@@ -105,7 +105,7 @@ describe('a turned-down or lapsed offer', () => {
     ] });
     render();
     const lines = [...container.querySelectorAll('.empire-row [data-testid=offer-outcome]')].map((e) => e.textContent);
-    expect(lines).toEqual([`Didn’t answer your Alliance offer · turn ${t}`, `Declined your Open Borders offer · turn ${t - 1}`]);
+    expect(lines).toEqual([`Didn’t answer your Alliance offer · turn\u00a0${t}`, `Declined your Open Borders offer · turn\u00a0${t - 1}`]);
     // On that empire's row only.
     expect(container.querySelector('.empire-row.open [data-testid=offer-outcome]')).not.toBeNull();
   });
@@ -121,7 +121,7 @@ describe('a turned-down or lapsed offer', () => {
         { type: 'ProposalInvalidated', proposal: offer('Peace', t - 1), effective_turn: t - 1, reason: 'War was declared' },
       ]),
     ];
-    expect(recentOfferOutcomes(view, reports, 0, 1).map((o) => o.text)).toEqual([`Your Peace offer ended: War was declared · turn ${t - 1}`]);
+    expect(recentOfferOutcomes(view, reports, 0, 1).map((o) => o.text)).toEqual([`Your Peace offer ended: War was declared · turn\u00a0${t - 1}`]);
   });
 
   it('gives way once the same offer is made again', async () => {

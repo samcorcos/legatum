@@ -50,12 +50,17 @@ it('Give Gold opens in place, forecasts what you keep, queues the gift with its 
   expect(orders()).toEqual([]);
 });
 
-it('a declined Alliance says why under the answer, without the score', async () => {
+it('a declined Alliance says why under the answer, with the score folded behind How they decided', async () => {
   const view = await start();
   const proposal: PeaceProposal = { id: 7, kind: 'Alliance', from: 0, to: 1, proposer: 0, created_turn: view.turn, respond_by: view.turn + 2, relation_version: 0,
     explanation: { score: -45, reasons: ['Base score: -10', 'Wars we give up: -35', 'Final score -45; accept at zero or higher'] } };
   act(() => useGame.setState({ reportHistory: [{ turn: view.turn, hash: '', lines: [[]], events: [[{ type: 'ProposalRejected', proposal, effective_turn: view.turn }]] }] }));
-  expect($('offer-outcome')!.innerHTML).toBe(`Declined your Alliance offer · turn ${view.turn}<br>They want to stay free to attack you.`);
+  expect($('offer-outcome')!.innerHTML).toBe(`Declined your Alliance offer · turn&nbsp;${view.turn}<br>They want to stay free to attack you.`);
+  const score = $<HTMLDetailsElement>('offer-score')!;
+  expect(score.open).toBe(false);
+  expect([...score.querySelectorAll('.bd-row')].map((r) => [...r.children].map((c) => c.textContent))).toEqual([
+    ['Starting score', '−10'], ['Giving up attacks on you', '−35'], ['Total', '−45']]);
+  expect(score.querySelector('p')!.textContent).toBe('They accept at 0 or more.');
 });
 
 it('a much larger army reads red with how many times yours it is, rounded down', async () => {

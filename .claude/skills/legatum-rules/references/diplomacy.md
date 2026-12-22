@@ -141,7 +141,7 @@ By default Hard charges 5 points per city for shared vision and up to 15 for mil
 Passage and the security benefit scale with distance to the nearest known city or unit
 (100% within 6 hexes, 60% within 10, 30% within 14, otherwise zero). Hard halves the security
 benefit because a partner can leave after the protected period. The response saves the signed
-contributions to the final score, grouping excess terms under “Other factors”. Diplomacy’s replies list gives one reason line (`replyReason`) and, behind “How they decided”, a table of the parts in plain names, the grouped ones as “Everything else” (`replyScore`, `SCORE_LINES` in `app/src/diplomaticReplies.ts`; no table when the saved parts don’t add up to the score). A demand that
+contributions to the final score, grouping excess terms under “Other factors”. Diplomacy’s replies list, and a declined offer on the phone’s empire page, give one reason line (`replyReason`) and, behind “How they decided”, a table of the parts in plain names, the grouped ones as “Everything else” (`replyScore`, `SCORE_LINES` in `app/src/diplomaticReplies.ts`; no table when the saved parts don’t add up to the score). A demand that
 forces refusal replaces the score with −100.
 
 Offers to us are answered best first against the budget earlier acceptances leave. Refused when the partner is at
