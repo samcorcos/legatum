@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from './store';
-import { FixtureClient } from './test/fixtureEngine';
+import { FixtureClient, refreshVision, spawnUnit } from './test/fixtureEngine';
 import { explorationFixture } from './test/explorationFixture';
 import { explorationCoreSave } from './test/explorationFixture';
 import { unitsNeedingOrders, setUnitOrder, describeOrder } from './orders';
@@ -12,6 +12,8 @@ import { feel } from './feel';
 import { coreFixture } from './test/coreFixture';
 import { wallsFixture } from './test/wallsFixture';
 import { pendingDecisions } from './turnFlow';
+import { addCampaignOrders, campaignOf, setCampaign } from './campaigns';
+import { fromOffset } from './hex';
 import type { Order, PlayerView } from './types';
 
 vi.mock('./client', async (original) => ({ ...await original<typeof import('./client')>(), createClient: async () => new FixtureClient() }));
@@ -85,6 +87,36 @@ it('Online submits client-planned orders before Ready using only the joined seat
   expect(orders).toHaveLength(1);
   expect(orders[0]).toMatchObject({ type: 'SetAutomation', unit: 0, automation: 'Explore', path: expect.any(Array) });
   expect(socket.sent.at(-1)).toMatchObject({ type: 'ready', ready: true });
+});
+
+it('Online keeps units in their campaign when the page reloads while Ready', async () => {
+  const setup = wallsFixture();
+  const horses = [[5, 6], [6, 6], [5, 7]].map(([c, r]) => spawnUnit(setup.fixture, 0, 'Horseman', fromOffset(c!, r!), false).id);
+  refreshVision(setup.fixture);
+  const engine = new FixtureClient();
+  engine.load(coreFixture(setup.fixture));
+  const first = engine.view(0);
+  engine.endTurn({ 0: await addCampaignOrders(first, setCampaign([], first, horses, setup.open)) });
+  const view = engine.view(0);
+  const held = await addCampaignOrders(view, []);
+  expect(held.length).toBeGreaterThan(0);
+
+  const sockets: FakeSocket[] = [];
+  vi.stubGlobal('WebSocket', class extends FakeSocket { constructor(url: string) { super(url); sockets.push(this); } });
+  useGame.setState({ client: null, views: null, net: { status: { mode: 'server', has_game: true, turn: view.turn, seats: [], is_local: false }, seats: [], mySeat: null, conn: 'connecting' } });
+  useGame.getState().joinSeat(0, 'Explorer');
+  const socket = sockets[0]; socket.open();
+  // The host still holds the list sent at Ready.
+  socket.push({ type: 'welcome', seat: 0, game_id: 'campaign', orders: held });
+  socket.push({ type: 'view', view });
+  await vi.waitFor(() => {
+    const s = useGame.getState();
+    expect(s.busy).toBeNull();
+    expect(s.views![0].units.filter((u) => campaignOf(u, s.orders[0]) === setup.open).map((u) => u.id)).toEqual(horses);
+  });
+  await useGame.getState().toggleReady();
+  expect(socket.sent.at(-1)).toMatchObject({ type: 'ready', ready: true });
+  expect(useGame.getState().orders[0].filter((o) => o.type === 'SetCampaign')).toEqual([]);
 });
 
 it('excludes persisted automation from the idle cycle and rejects planning for teammates', async () => {

@@ -31,7 +31,7 @@ import type {
   UnitKind,
 } from './types';
 import { addAutomatedOrders, addCityAutomatedOrders, automatedUnits, hasAutomatedCities } from './automation';
-import { addCampaignOrders, hasCampaigns } from './campaigns';
+import { addCampaignOrders, hasCampaigns, restoreCampaignOrders } from './campaigns';
 import { airOrderPlane, nextUnitNeedingOrders } from './orders';
 import { peacefulRangedAt } from './diplomacy';
 import { topDecision, nextDecision, pendingDecisions, type PendingDecision } from './turnFlow';
@@ -1515,6 +1515,21 @@ export const useGame = create<State>((set, get) => {
     set({ net: null, staging: null, stagingSeat: null, stagingConnected: false, stagingLeaving: false, joinCodeText: '', joinCodeRejected: null, joinCodeLockout: null });
   };
 
+  /** Ready waits (busy) until the campaigns' orders in the list the host handed back are told from the player's. */
+  const restoreCampaigns = async (rc: RemoteClient, view: PlayerView, held: Order[]) => {
+    if (get().client !== rc || get().busy || !hasCampaigns(view, held)) return;
+    set({ busy: 'Planning automation…' });
+    try {
+      const restored = await restoreCampaignOrders(view, held);
+      // A new list, so the map and the campaign cards read the orders again.
+      if (restored && get().client === rc) set({ orders: [...get().orders] });
+    } catch (error) {
+      console.error('legatum: planning the campaigns again after joining failed', error);
+    } finally {
+      if (get().client === rc && get().busy === 'Planning automation…') set({ busy: null });
+    }
+  };
+
   const connectRemote = (seat: Seat, name: string, token?: string) => {
     stopResolving();
     clearObserverTimer();
@@ -1628,6 +1643,8 @@ export const useGame = create<State>((set, get) => {
         };
         // Run after RemoteClient has installed the view and completed its reconnect handshake.
         queueMicrotask(readyObserver);
+        // Joining or reconnecting (not open yet): the host's copy of the orders has lost whose they are.
+        if (rc.state !== 'open') queueMicrotask(() => void restoreCampaigns(rc, view, orders[0]!));
         if (!prev || get().client !== rc) {
           // First view after joining.
           const importedIntros = hostedIntroHistory ?? [];
