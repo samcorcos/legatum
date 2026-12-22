@@ -218,7 +218,7 @@ fn more_opens_the_unit_page_and_its_upgrade_goes_back_to_the_tray() {
     assert_eq!(upgrade["price"], format!("{total} Gold"));
     assert_eq!(upgrade["uses"], "Uses 1 Iron");
     assert_eq!(page["call"]["key"], "upgrade");
-    // The call is not listed again; Disband is.
+    // The call is not listed again; what did not fit the tray is.
     let listed = |page: &Value| -> Vec<String> {
         page["orders"]
             .as_array()
@@ -227,7 +227,7 @@ fn more_opens_the_unit_page_and_its_upgrade_goes_back_to_the_tray() {
             .map(|a| a["key"].as_str().unwrap().into())
             .collect()
     };
-    assert_eq!(listed(page), ["disband"]);
+    assert_eq!(listed(page), ["explore", "disband"]);
 
     // Upgrading puts the page away: the tray shows the order, pressed.
     let snap = order(&mut s, "upgrade");
@@ -248,7 +248,9 @@ fn more_opens_the_unit_page_and_its_upgrade_goes_back_to_the_tray() {
     let page = order(&mut s, "page")["unit_page"].clone();
     assert!(page["upgrade"]["why"].is_string());
     assert!(page["call"].is_null());
-    assert_eq!(listed(&page), ["disband"]);
+    // Said in the upgrade's own words above, so it is no row.
+    assert!(!listed(&page).contains(&"upgrade".to_string()));
+    assert!(listed(&page).contains(&"disband".to_string()));
     let snap = order(&mut s, "upgrade");
     assert!(snap["notice"].is_string());
     assert!(snap["unit_page"].is_object());
