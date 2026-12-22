@@ -5,9 +5,11 @@ import {
   deleteAccount,
   deleteCloudSave,
   downloadCloudSave,
+  findImportableLocalSave,
   getAccountSession,
   getAccountSnapshot,
   getCampaignOwner,
+  importLocalSaveToAccount,
   refreshCloudSaves,
   requestSignInCode,
   resetAccountStateForTest,
@@ -1287,12 +1289,12 @@ describe('platform/accounts', () => {
     const turnOf = (campaign: string, turn: number, minute: number) => ({
       campaign, turn, savedAt: at(minute), label: 'A', faction: 'Rome', text: JSON.stringify({ version: 1, turn, savedAt: at(minute), game: '{}' }),
     });
-    let net: { online: boolean; listDown: boolean; saves: Map<string, { campaignId: string; revision: number; turn: number; savedAt: string }>; puts: string[]; bodies: string[] };
+    let net: { online: boolean; listDown: boolean; deleted: Set<string>; saves: Map<string, { campaignId: string; revision: number; turn: number; savedAt: string }>; puts: string[]; bodies: string[] };
 
     beforeEach(() => {
       vi.stubGlobal('indexedDB', new IDBFactory());
       resetAutosaveStoreForTests();
-      net = { online: true, listDown: false, saves: new Map(), puts: [], bodies: [] };
+      net = { online: true, listDown: false, deleted: new Set(), saves: new Map(), puts: [], bodies: [] };
       let who = '';
       globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         const url = String(input);
@@ -1309,6 +1311,7 @@ describe('platform/accounts', () => {
         const text = await new Response(new Blob([init.body as BlobPart]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
         const { turn, savedAt } = JSON.parse(text) as { turn: number; savedAt: string };
         const old = net.saves.get(campaignId), base = (init.headers as Record<string, string>)['X-Save-Base-Revision'];
+        if (!old && base && net.deleted.has(campaignId)) return Response.json({ reason: 'deleted' }, { status: 409 });
         if (old && base && Number(base) !== old.revision) return Response.json({ reason: 'conflict', save: old }, { status: 409 });
         const save = { campaignId, revision: (net.saves.get(campaignId)?.revision ?? 0) + 1, turn, savedAt };
         net.puts.push(`${who[0]}:${campaignId}:${turn}`);
@@ -1507,6 +1510,30 @@ describe('platform/accounts', () => {
       await refreshCloudSaves();
       expect(net.puts).toEqual([]);
       expect(net.saves.has('game-x')).toBe(false);
+    });
+
+    it('stops syncing a game removed on another device, keeps it here, and syncs it again when asked', async () => {
+      await signIn();
+      setCampaignOwner('game-x', 'acc-A');
+      expect(await play('game-x', 5, 5)).toBe(true);
+      net.saves.delete('game-x');
+      net.deleted.add('game-x');
+
+      expect(await play('game-x', 6, 6)).toBe(false);
+      expect(getAccountSnapshot()).toMatchObject({ syncState: 'synced', pendingCount: 0, cloudSaves: [] });
+      // Later turns, a reload and a refresh send nothing.
+      const sent = vi.mocked(globalThis.fetch).mock.calls.filter(([, init]) => init?.method === 'PUT').length;
+      expect(await play('game-x', 7, 7)).toBe(false);
+      resetAccountStateForTest();
+      await syncAfterSignIn();
+      expect(vi.mocked(globalThis.fetch).mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(sent);
+      expect(net.saves.has('game-x')).toBe(false);
+
+      const here = await findImportableLocalSave();
+      expect(here).toMatchObject({ campaign: 'game-x', turn: 7 });
+      expect(await importLocalSaveToAccount(here!)).toBe(true);
+      expect(net.saves.get('game-x')).toMatchObject({ turn: 7, revision: 1 });
+      expect(await play('game-x', 8, 8)).toBe(true);
     });
 
     it('drops a synced game as before, and one whose account or cloud copy is deleted', async () => {

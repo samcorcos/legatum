@@ -4,6 +4,7 @@
 
 use legatum_core::data;
 use legatum_core::economy::CityYields;
+use legatum_core::kind_set::KindSet;
 use legatum_core::view::*;
 use legatum_core::*;
 
@@ -344,8 +345,7 @@ impl ViewBuilder {
 
     /// `available` follows core's prerequisite + rolling two-era foundation legality.
     fn refresh_research(&mut self) {
-        let known: std::collections::BTreeSet<TechId> =
-            self.view.research.known.iter().copied().collect();
+        let known: KindSet<TechId> = self.view.research.known.iter().copied().collect();
         let era = legatum_core::eras::current_era(&known);
         let option = |t: TechId| {
             let def = legatum_core::eras::tech_def(t);

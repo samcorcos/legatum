@@ -220,6 +220,8 @@ div.m-row { cursor: default; }
 .m-emblem.good { box-shadow: inset 0 0 0 2px var(--good); color: var(--good); }
 .m-row-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .m-row-line b { font-weight: 700; }
+/* A health or Walls change stays on one line ("−41 health"). */
+.m-rrow .m-row-line b { white-space: nowrap; }
 .m-row-text small { font-size: 12.5px; color: var(--ink-2); line-height: 1.25; }
 .m-row.alarm .m-row-line { color: var(--bad); }
 .m-chev { transform: rotate(-90deg); color: var(--ink-2); flex: none; }

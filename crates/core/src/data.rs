@@ -1,6 +1,7 @@
 //! Game data tables and tuning constants. Starting values; balance comes from simulation.
 
 use crate::experiments::{FactionRule, FactionRuleSet};
+use crate::kind_set::KindSet;
 use crate::types::*;
 
 pub const UNIT_HP: i32 = 100;
@@ -269,6 +270,7 @@ pub const MAP_HEIGHT: i32 = 32;
 /// threshold or cost, never their VP (`goals::spec`).
 pub const FACTION_GOAL_VP: u32 = 2;
 
+#[derive(Clone, Copy)]
 pub struct UnitStats {
     pub cost: i32,
     pub moves: i32,
@@ -285,7 +287,14 @@ pub struct UnitStats {
 
 /// A unit's stats on the era curve: `design_stats` with its strengths scaled to its era.
 pub fn unit_stats(kind: UnitKind) -> UnitStats {
-    scale_to_era(design_stats(kind))
+    static STATS: std::sync::LazyLock<[UnitStats; UnitKind::ALL.len()]> =
+        std::sync::LazyLock::new(|| UnitKind::ALL.map(|kind| scale_to_era(design_stats(kind))));
+    debug_assert_eq!(
+        UnitKind::ALL[kind as usize],
+        kind,
+        "ALL must follow UnitKind order"
+    );
+    STATS[kind as usize]
 }
 
 fn scale_to_era(mut s: UnitStats) -> UnitStats {
@@ -688,7 +697,7 @@ pub fn unit_class(kind: UnitKind) -> Option<UnitClass> {
 /// Aircraft each city's hangar holds.
 pub const AIR_BASE_CAP: usize = 2;
 pub const STEALTH_AIR_BASE_CAP: usize = 3;
-pub fn air_base_cap(techs: &std::collections::BTreeSet<TechId>) -> usize {
+pub fn air_base_cap(techs: &KindSet<TechId>) -> usize {
     if techs.contains(&TechId::StealthTechnology) {
         STEALTH_AIR_BASE_CAP
     } else {
@@ -1381,7 +1390,7 @@ pub fn has_siege(kind: UnitKind, bought: bool) -> bool {
 /// (`rules::battle::siege_cover`, `forecast::siege_cover`, the AI): the unit’s era tier for built-in
 /// Siege, else the owner's siege tier (`siege_tier`) when the unit bought Siege (`bought_with`
 /// holds the owner's technologies then, `None` when it has none), else 0. Aircraft get 0.
-pub fn siege_cover(kind: UnitKind, bought_with: Option<&std::collections::BTreeSet<TechId>>) -> u8 {
+pub fn siege_cover(kind: UnitKind, bought_with: Option<&KindSet<TechId>>) -> u8 {
     if built_in_siege(kind) {
         unit_era_tier(kind)
     } else {
@@ -2368,7 +2377,7 @@ pub fn legacy_wall_tier<'a>(buildings: impl IntoIterator<Item = &'a BuildingKind
 /// The siege tier of an empire's Siege units: the highest siege technology it knows. Mathematics
 /// covers level I (the old Catapult), Machinery level II (the Trebuchet) and Metallurgy level III
 /// (the Bombard). 0: none of them, so Siege cannot be bought and covers nothing.
-pub fn siege_tier(techs: &std::collections::BTreeSet<TechId>) -> u8 {
+pub fn siege_tier(techs: &KindSet<TechId>) -> u8 {
     if techs.contains(&TechId::Metallurgy) {
         3
     } else if techs.contains(&TechId::Machinery) {

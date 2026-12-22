@@ -317,8 +317,8 @@ describe('garrisoned city forecasts (core combat::city_tile_defender)', () => {
   it('says city damage can overflow into the garrison', () => {
     const f = { ...base, garrison: { unit: 9, owner: 1, kind: 'Archer' as const, hp: 100, shielded: true } };
     expect(garrisonHeadline(f, view, 'Epoch', false)).toBe(
-      'Epoch absorbs damage first. The hit that empties its health carries on to the Archer garrison with the part of its damage the city did not absorb; later hits strike the garrison in full. A melee attacker captures if the garrison falls.');
-    expect(garrisonHeadline({ ...f, ranged: true }, view, 'Epoch', true)).toBe('Epoch absorbs damage first. The hit that empties its health carries on to the Archer garrison with the part of its damage the city did not absorb; later hits strike the garrison in full. Ranged fire cannot capture.');
+      'Epoch takes damage first, then its Archer garrison. A melee attacker captures if the garrison falls.');
+    expect(garrisonHeadline({ ...f, ranged: true }, view, 'Epoch', true)).toBe('Epoch takes damage first, then its Archer garrison.');
     expect(forecastWinLabel(f, true, false, false)).toBe('drop it to 0 health');
   });
 
@@ -409,12 +409,12 @@ it('a hit the Walls absorb leaves the city health whole, and an intercepted stri
   const m = forecastModel(f, true, view, attacker, target, []);
   expect(m.wallsLoss).toBe(24);
   expect(m.defAfter).toBe(150);
-  expect(m.headline.detail).toMatch(/loses 24 Alpine Redoubt/);
+  expect(m.headline.detail).toMatch(/'s Alpine Redoubt loses 24 health/);
   expect(m.headline.detail).not.toMatch(/city health/);
   // Part through: 30 dealt, 24 to the Walls, 6 to the health.
   const through = forecastModel({ ...f, expected_damage_to_defender: 30 }, true, view, attacker, target, []);
   expect(through.defAfter).toBe(144);
-  expect(through.headline.detail).toMatch(/loses 24 Alpine Redoubt and 6 city health/);
+  expect(through.headline.detail).toMatch(/'s Alpine Redoubt loses 24 health and the city loses 6 health/);
   // Air Defence meets the strike: nothing lands, on the Walls or the health.
   const met = forecastModel({ ...f, air_defence: { interceptor_strength: 40, striker_strength: 30, expected_damage_to_attacker: 18, loss_chance: 0 } },
     true, view, attacker, target, []);
@@ -466,7 +466,7 @@ it('the Walls pool with the other attacks queued on the city, as its health does
   expect(both.wallsLoss).toBe(32);
   // The headline is the whole assault, not this attack alone (#2114 review).
   expect(both.headline.detail).toBe('Your attacks take 32 Alpine Redoubt.');
-  expect(alone.headline.detail).toMatch(/loses 16 Alpine Redoubt/);
+  expect(alone.headline.detail).toMatch(/'s Alpine Redoubt loses 16 health/);
 });
 
 it('words the whole fight at a city from core numbers: city, garrison, capture, you', () => {
@@ -517,6 +517,8 @@ it('says who does what in a pooled city assault, air strikes included (#2106)', 
   const N = (k: string) => k;
   // Resolution order: air and ranged before melee.
   expect(assaultShareLines(a, 'Berea', L, N)).toEqual(['Bomber: −40 Walls', 'Bomber: −40 Walls', 'Bomber: stopped by Air Defence', 'Tank: −25 city health']);
+  // A teammate's strike could meet it first (#2539).
+  expect(assaultShareLines(a, 'Berea', L, N, undefined, 'Walls', (x) => x.unit === 4)[2]).toBe('Bomber: Air Defence may stop it');
   // One attack alone needs no breakdown: the card above is its share.
   expect(assaultShareLines({ ...a, shares: a.shares.slice(0, 1) }, 'Berea', L, N)).toEqual([]);
   expect(assaultShareLines({ ...a, shares: [{ ...a.shares[0], walls: 5, defenders: 12 }, a.shares[1]] }, 'Berea', L, N)[1]).toBe('Tank: −5 Walls, −25 city health, −12 health to the defenders');

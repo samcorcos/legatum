@@ -82,7 +82,7 @@ function RaceTab({ pg, view, focus, onFocus }: { pg: PostGame; view: PlayerView;
       </div>
       <p className="pg-note">
         {pg.decidedOnScore ? 'The score decided the game; final scores are on the right. The chart shows VP at the end of each turn.'
-          : pg.scored ? 'Final scores are listed on the right. Chart shows VP at the end of each turn.' : 'VP at the end of each turn.'} Bands are the eras, from the turn the first empire entered each one. Marks below: wars declared, cities captured. {touch ? 'Touch the chart for every empire’s VP on that turn; tap an empire to pick out its line.' : 'Point at the chart for every empire\'s VP on that turn; click an empire on the right to pick out its line.'}
+          : pg.scored ? 'Final scores are on the right. The chart shows VP at the end of each turn.' : 'VP at the end of each turn.'} Bands are the eras, from the turn the first empire entered each one. Marks below: wars declared, cities captured. {touch ? 'Touch the chart for every empire’s VP on that turn; tap an empire to pick out its line.' : 'Point at the chart for every empire\'s VP on that turn; click an empire on the right to pick out its line.'}
       </p>
     </div>
   );
@@ -161,9 +161,9 @@ const COLS: { key: keyof Omit<StatRow, 'empire'>; label: string; icon?: string; 
   { key: 'population', label: 'Population', icon: 'title-most-populous', title: 'Population at the end' },
   { key: 'production', label: 'Production', icon: 'yield-production', title: 'Production made over the whole game' },
   { key: 'science', label: 'Science', icon: 'yield-science', title: 'Science produced over the whole game' },
-  { key: 'techs', label: 'Techs', icon: 'emblem-tech', title: 'Technologies known at the end' },
+  { key: 'techs', label: 'Technologies', icon: METRICS.techs.icon, title: 'Technologies known at the end' },
   { key: 'peakArmy', label: 'Army', icon: METRICS.army.icon, title: `Army: ${POSTGAME_ARMY_TEXT}` },
-  { key: 'founded', label: 'Founded', icon: 'emblem-founded', title: 'Cities founded' },
+  { key: 'founded', label: 'Founded', icon: 'mark-found', title: 'Cities founded' },
   { key: 'captured', label: 'Taken', icon: 'emblem-captured', title: 'Cities captured or razed' },
   { key: 'lost', label: 'Lost', icon: 'ui-alert', title: 'Cities lost to capture or razing' },
   { key: 'wars', label: 'Wars', icon: 'ui-tally-battle', title: 'Wars fought' },
@@ -172,7 +172,8 @@ const COLS: { key: keyof Omit<StatRow, 'empire'>; label: string; icon?: string; 
 function StatsTab({ pg, playTime }: { pg: PostGame; playTime: ReturnType<typeof playTimeSummary> }) {
   // A game recorded before Production was kept has no Production column.
   // A score game shows the score that decided it in place of Peak VP.
-  const cols = COLS.filter((c) => (c.key !== 'production' || pg.stats.some((r) => r.production > 0)) && c.key !== (pg.scored ? 'peakVp' : 'score'));
+  const production = pg.stats.some((r) => r.production > 0);
+  const cols = COLS.filter((c) => (c.key !== 'production' || production) && c.key !== (pg.scored ? 'peakVp' : 'score'));
   const best = Object.fromEntries(cols.map((c) => [c.key, Math.max(...pg.stats.map((r) => r[c.key]))]));
   return (
     <div className="pg-tab pg-stats" role="tabpanel" aria-label="Statistics">
@@ -204,7 +205,7 @@ function StatsTab({ pg, playTime }: { pg: PostGame; playTime: ReturnType<typeof 
           </tbody>
         </table>
       </div>
-      <p className="pg-note">Cities: held at the end / most ever held. {pg.scored ? '' : 'Peak VP: most VP held at any point. '}Production and Science: made over the whole game. Army: {POSTGAME_ARMY_TEXT}. Taken and Lost: cities captured or razed. Bold is the highest in each column.</p>
+      <p className="pg-note">Cities: held at the end / most ever held. {pg.scored ? '' : 'Peak VP: most VP held at any point. '}{production ? 'Production and Science: totals' : 'Science: total'} for the whole game. Army: {POSTGAME_ARMY_TEXT}. Taken and Lost: cities captured or razed. Bold is the highest in each column.</p>
     </div>
   );
 }

@@ -197,8 +197,10 @@ export function garrisonHeadline(f: BattleForecast, view: PlayerView, cityName: 
   if (!g) return null;
   const name = itemName({ kind: 'Unit', unit: g.kind }, view.players.find((p) => p.id === g.owner)?.faction);
   if (g.shielded) {
-    return `${cityName} absorbs damage first. The hit that empties its health carries on to the ${name} garrison with the part of its damage the city did not absorb; later hits strike the garrison in full.`
-      + (ranged ? ' Ranged fire cannot capture.' : ' A melee attacker captures if the garrison falls.');
+    // The short rule only: how a hit carries over is in the Guide, and the longer form pushed the card's foot off a 1000x600 window (#2539).
+    return `${cityName} takes damage first, then its ${name} garrison.`
+      // A ranged attacker's card says it can't capture once, in its foot (`cityEntryWarning`); twice also cut the card at 1000x600 (#2539).
+      + (ranged ? '' : ' A melee attacker captures if the garrison falls.');
   }
   if (ranged) {
     const noun = air || f.spill?.destroys ? 'strike' : 'shot';
@@ -252,8 +254,9 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
  * comes before the one that walks in. `label` names each attack ("This Spearman", "Bomber from Kyoto"); `name` is a unit's
  * plain name. When the capture happens this turn one melee line "takes the city" (a UI label: see `combat.md`). Attacks
  * that do nothing merge into one "Not needed" line, so the list stays two or three lines (#2114 review). Empty for a lone attack.
+ * `mayPass`: a teammate's strike could meet the Air Defence before this one.
  */
-export function assaultShareLines(a: CityAssaultForecast, cityName: string, label: (share: AssaultShare) => string, name: (kind: UnitKind) => string, selected?: number, walls = 'Walls'): string[] {
+export function assaultShareLines(a: CityAssaultForecast, cityName: string, label: (share: AssaultShare) => string, name: (kind: UnitKind) => string, selected?: number, walls = 'Walls', mayPass: (share: AssaultShare) => boolean = () => false): string[] {
   const shares = a.shares ?? [];
   if (shares.length < 2) return [];
   const behind = a.garrison ? 'the garrison' : 'the defenders';
@@ -266,7 +269,7 @@ export function assaultShareLines(a: CityAssaultForecast, cityName: string, labe
   const lines: string[] = [];
   const idle: AssaultShare[] = [];
   for (const x of ordered) {
-    if (x.intercepted) { lines.push(`${label(x)}: stopped by Air Defence`); continue; }
+    if (x.intercepted) { lines.push(`${label(x)}: ${mayPass(x) ? 'Air Defence may stop it' : 'stopped by Air Defence'}`); continue; }
     if (!dealt(x) && x !== taker) { idle.push(x); continue; }
     const parts = [
       x.walls > 0 ? `−${x.walls} ${walls}` : null,

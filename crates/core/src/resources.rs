@@ -21,10 +21,11 @@
 use crate::data;
 use crate::events::Event;
 use crate::hex::Hex;
+use crate::kind_set::KindSet;
 use crate::state::{City, GameState, Player, Tile, Unit};
 use crate::types::*;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 pub mod placement;
 
@@ -225,7 +226,7 @@ pub fn known(resource: Resource, knows: impl Fn(TechId) -> bool) -> bool {
     stats(resource).revealed_by.is_none_or(knows)
 }
 
-pub fn known_to(resource: Resource, techs: &BTreeSet<TechId>) -> bool {
+pub fn known_to(resource: Resource, techs: &KindSet<TechId>) -> bool {
     known(resource, |t| techs.contains(&t))
 }
 
@@ -1597,7 +1598,7 @@ pub fn supply_views(state: &GameState, p: PlayerId) -> Vec<SupplyView> {
 /// The resource a viewer sees on a tile: bonus resources wherever the tile is explored,
 /// strategic ones only once the viewer knows the revealing technology. Deposits never move,
 /// so an explored tile remembers its resource exactly as it remembers its terrain.
-pub fn visible_resource(tile: &Tile, explored: bool, techs: &BTreeSet<TechId>) -> Option<Resource> {
+pub fn visible_resource(tile: &Tile, explored: bool, techs: &KindSet<TechId>) -> Option<Resource> {
     tile.resource.filter(|r| explored && known_to(*r, techs))
 }
 

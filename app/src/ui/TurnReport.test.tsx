@@ -5,6 +5,7 @@ import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CelebrationProvider } from '../celebrate/MomentLane';
+import { momentsForTurn } from '../celebrate/moments';
 import { FixtureClient } from '../test/fixtureEngine';
 import { pushReport, useGame, type TurnReport as Report } from '../store';
 import { contextFromViews, formatEvents } from '../format';
@@ -68,6 +69,18 @@ it('Last turn in This Turn shows how the turn went and reopens the report', () =
   expect($('.report')?.dataset.reportTurn).toBe('2');
   act(() => button.click());
   expect($('.report')).toBeNull();
+});
+
+it('the footer names This Turn only for a player: an observer has no such panel', () => {
+  useGame.setState({ reportOpen: true });
+  render();
+  expect($('.report-foot')?.textContent).toBe('Reopen any time: Turn report in This Turn, or L');
+  act(() => useGame.setState((s) => ({ observer: { ...s.observer, active: true } })));
+  expect($('.report-foot')?.textContent).toBe('Reopen any time: Turn report or L');
+  // An eliminated player whose teammate plays on has no This Turn either.
+  const out = { ...view, players: view.players.map((p) => p.id === view.me ? { ...p, alive: false } : p) };
+  act(() => useGame.setState((s) => ({ observer: { ...s.observer, active: false }, views: [out] })));
+  expect($('.report-foot')?.textContent).toBe('Reopen any time: Turn report or L');
 });
 
 it('shows the shared insignia on a promotion report line', () => {
@@ -213,4 +226,18 @@ it('opening a line brings its detail into view (#2174)', () => {
   act(() => text.click());
   expect(details.hidden).toBe(true);
   expect(spy).not.toHaveBeenCalled();
+});
+
+it('in a narrow window a choice made while a celebration holds the report back cancels the report (#2535)', () => {
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('max-width: 960px'), addEventListener() {}, removeEventListener() {} }));
+  const city = view.cities.find((c) => c.owner === 0)!;
+  const ruin: Event = { type: 'RuinExplored', unit: 2, owner: 0, at: city.pos, reward: { kind: 'Gold', amount: 40, balance: 80, affordable: null } };
+  const held = { ...report(3, [ruin]), moments: [momentsForTurn([ruin], 0, null, view)] };
+  act(() => useGame.setState({ report: held, reportHistory: [held], reportOpen: true }));
+  render();
+  expect($('.report'), 'the celebration comes first').toBeNull();
+  expect(useGame.getState().reportOpen).toBe(true);
+  act(() => useGame.getState().select({ kind: 'city', id: city.id }));
+  expect(useGame.getState().reportOpen, 'the report never opens over the panel just chosen').toBe(false);
+  expect($('.report')).toBeNull();
 });

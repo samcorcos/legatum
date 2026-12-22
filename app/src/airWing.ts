@@ -290,11 +290,11 @@ export function airDefenceSpent(view: PlayerView, orders: readonly Order[], plan
     && view.aircraft?.some((a) => a.id === o.plane && a.owner === view.me && a.kind !== 'StealthBomber'));
 }
 
-/** A teammate has an aircraft built before `plane` that can reach `target`: a strike by it would meet the Air Defence
+/** A teammate has an aircraft built before `plane` (its id) that can reach `target`: a strike by it would meet the Air Defence
  * first. The view shows a teammate's aircraft but never their air orders (#2532). */
-function teammateMayMeetDefence(view: PlayerView, plane: AircraftView, target: Hex): boolean {
+export function teammateMayMeetDefence(view: PlayerView, plane: number, target: Hex): boolean {
   return !!view.aircraft?.some((a) => {
-    if (a.owner === view.me || a.id >= plane.id || a.kind === 'StealthBomber') return false;
+    if (a.owner === view.me || a.id >= plane || a.kind === 'StealthBomber') return false;
     const base = view.cities.find((c) => c.id === a.city);
     return !!base && distance(base.pos, target) <= strikeRange(a.kind);
   });
@@ -304,7 +304,7 @@ function teammateMayMeetDefence(view: PlayerView, plane: AircraftView, target: H
  * once the order is given, and another strike can change the answer. Null when no Air Defence is in play. */
 function orderedStrikeDefence(view: PlayerView, orders: readonly Order[], plane: AircraftView, target: Hex): 'stopped' | 'may' | 'other' | 'another' | null {
   if (plane.kind === 'StealthBomber' || !view.cities.some((c) => hexEq(c.pos, target) && c.has_air_defence)) return null;
-  const teammate = teammateMayMeetDefence(view, plane, target);
+  const teammate = teammateMayMeetDefence(view, plane.id, target);
   if (airDefenceSpent(view, orders, plane.id, target)) return teammate ? 'another' : 'other';
   return teammate ? 'may' : 'stopped';
 }
@@ -384,8 +384,8 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
 /** What an aircraft upgrade gives, in a few words (the desktop card's Improve row and the phone's air wing page). */
 export function upgradeEffect(to: UnitKind): string {
   switch (to) {
-    case 'Fighter': return `Guards ${guardRange('Fighter')} tiles; strikes ${strikeRange('Fighter')} tiles away`;
-    case 'JetFighter': return `Guards ${guardRange('JetFighter')} tiles; strikes ${strikeRange('JetFighter')} tiles away`;
+    // One distance for both: a fighter guards as far as it strikes (airWing.test.ts holds it).
+    case 'Fighter': case 'JetFighter': return `Guards and strikes ${strikeRange(to)} tiles`;
     case 'Bomber': return `Strikes ${strikeRange('Bomber')} tiles away, +${siegeBonusOf('Bomber')} against city health`;
     case 'JetBomber': return `Strikes ${strikeRange('JetBomber')} tiles away, +${siegeBonusOf('JetBomber')} against city health`;
     case 'StealthFighter': return 'Guards against Stealth Bombers';

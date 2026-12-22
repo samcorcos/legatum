@@ -29,7 +29,7 @@ import { MeetingTakeover, showMeetingPlace } from './MeetingTakeover';
 import { RaidFilm, raidFilmWanted } from './RaidFilm';
 import { settleResearch } from './researchSettled';
 import { LossesCard } from './LossesCard';
-import { FightStrip, useStoryWaits } from './FightStrip';
+import { FightStrip, useReplayPlaying, useStoryWaits } from './FightStrip';
 import { laneDrop } from './laneDrop';
 import { effectiveResearchQueue } from '../orders';
 import './celebrate.css';
@@ -116,7 +116,10 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   // Research picked while a held card waited (behind the research screen) settles the card's "Choose research".
   const researchChosen = useGame((s) => { const v = s.views?.[s.seat]; return !!v && effectiveResearchQueue(s.orders[s.seat] ?? [], v.research).length > 0; });
   const planned = current ? batch.shown[play.index] ?? null : null;
-  const active = useMemo(() => settleResearch(planned, researchChosen), [planned, researchChosen]);
+  const settled = useMemo(() => settleResearch(planned, researchChosen), [planned, researchChosen]);
+  // A fight replayed from the Losses card plays where a timed card stands: the card steps aside, then comes back.
+  const aside = useReplayPlaying() && !!settled && !heldMoment(settled);
+  const active = aside ? null : settled;
   const release = useCallback(() => setPlay((p) => p && !p.released ? { ...p, released: true } : p), []);
   const unlockUp = useRef(false);
   const dismiss = useCallback(() => {
@@ -139,6 +142,8 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     return () => clearTimeout(timer);
   }, [active, dismiss]);
   useEffect(() => {
+    // A card stepped aside for a replay still ends as it would on screen: the map taken or the report opened, not Skip.
+    const active = settled;
     if (!active) return;
     // A card held for the player ignores pointers (a map pan or a click on End Turn leaves it up; a natural wonder card
     // with nothing to claim closes instead, see `MomentCardFilm`);
@@ -184,6 +189,8 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     const key = (e: KeyboardEvent) => {
       // A deferred moment must leave Escape to the open dialog; it resumes afterward.
       if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
+      // Out of sight, it leaves Escape to the fight (Skip) and Return to the game.
+      if (aside && e.key !== 'l' && e.key !== 'L') return;
       if (e.key === 'Escape') { e.preventDefault(); interrupt(); return; }
       // A shown card owns Return (its primary) and L (the turn report it was holding) until it ends.
       if (active.tier === 'minor') return;
@@ -201,7 +208,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     window.addEventListener('click', pointer, true);
     window.addEventListener('keydown', key, true);
     return () => { window.removeEventListener('pointerdown', pointer, true); window.removeEventListener('click', pointer, true); window.removeEventListener('keydown', key, true); };
-  }, [active, dismiss, interrupt, release]);
+  }, [settled, aside, dismiss, interrupt, release]);
   const more = () => {
     interrupt();
     const firstCollapsed = batch.collapsed[0];

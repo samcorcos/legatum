@@ -79,6 +79,7 @@
 //! that AI seat's public research evidence and shipped threat read each turn. Training cells only.
 use legatum_ai::{AiParams, Brain, OpponentMemory, ScriptedBrain};
 use legatum_core::economy::player_income;
+use legatum_core::kind_set::KindSet;
 use legatum_core::orders::Action;
 use legatum_core::rng::{Rng, purpose};
 use legatum_core::{
@@ -404,7 +405,7 @@ struct Recorded {
     /// Indices of his orders this turn that the validator refused in the recorded game too:
     /// he lost them for real, so the hybrid seat drops them instead of handing them to Hard.
     refused_then: BTreeSet<usize>,
-    techs: BTreeSet<TechId>,
+    techs: KindSet<TechId>,
     /// Teams his team was at war with in the recording, now or within `WAR_LOOKAHEAD` turns.
     wars: BTreeSet<legatum_core::TeamId>,
     /// Open proposals in the recorded game: id -> (from team, kind).

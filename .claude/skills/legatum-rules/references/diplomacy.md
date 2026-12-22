@@ -57,7 +57,7 @@ the two**, and a declined offer never survives the turn. Core takes **one ordina
 decline plus a war toward the same empire is invalid: the war alone settles the offer. The client mirrors this: `queueDiplomacy`
 replaces the order toward that team, except that declining an offer from a team the plan already declares War on, leaves or pays
 tribute to is a no-op (`endsOffers`), and `turnFlow.pendingDecisions` counts an offer as settled by a reply or by such an order
-toward its sender (`offerSettledBy`), so it is no longer "Respond to offer" and its Needs your decision card reads "Ended by your War on X".
+toward its sender (`offerSettledBy`), so it is no longer "Answer offer" and its Needs your decision card reads "Ended by your War on X".
 
 **A closed country (Japan's Sakoku vow, §8):** a closed empire cannot declare war, and no Alliance can be proposed or signed by a team with a closed member or with such a team (`diplomacy::closed_refusal` in `check_order`; the reason reads "X has closed the country (Sakoku): ..."), Peace is unaffected, and `passage_allowed` lets nobody but the closed empire's own team into its land at Peace (no Alliance passage or open road).
 
@@ -234,11 +234,11 @@ says whether it is on.
   button with one ready line and a separate Cancel ("✓ Open Borders offer: sent when you end the turn. You ask 40 Gold. Cancel"; "Accept Peace: happens when you end the turn."), `ui/QueuedDiplomacyLine.tsx` used by `Action`, `OfferCard`, `CallCard` in `DiplomacyPanel.tsx` and `GiftControl` in `GiveGold.tsx` (2026-11-27), so a second click cannot silently take the order back; Cancel takes focus when the order was just queued. An incoming
   offer's headline and For-you terms carry both lump-sum Gold and 30-turn Gold/turn ("Switzerland asks 40 Gold for Peace", "… offers Peace and 5 Gold/turn (30 turns)"); the turn button and the advisor name it by kind
   (`turnFlow.ts::offerDecisionLabel`: "Open Borders with X: your units may enter each other’s land · asks 40 Gold ·
-  respond by turn N"). Open Borders are drawn as emblem plus word, like Peace, on every surface (panel row, rivals
+  answer by turn N"). Open Borders are drawn as emblem plus word, like Peace, on every surface (panel row, rivals
   table, report lines): `TreatyEmblem kind="OpenBorders"` is Peace's ring with a two-way arrow in place of the star.
   The report says "Open Borders with X begin.", "X closed the borders." (or "Open Borders with X end: War."), "You
   gave Sparta 40 Gold for Open Borders" (a `GoldGiven` right after a `ProposalAccepted` with Gold), and an offer line
-  adds "they ask 40 Gold". App passage (`diplomacy.ts::canEnter`, used by routes, reach and the unit card) honours
+  reads "Peace offer from Sparta · they ask 40 Gold · answer by turn N" ("… to Sparta · they answer by turn N" for one you sent, "answer due by turn N" between two other empires). App passage (`diplomacy.ts::canEnter`, used by routes, reach and the unit card) honours
   `open_borders`; cities stay closed. Closing borders ends no pending offer (`endsOffers`), and the same treaty with
   other Gold counts as the same offer (`sameDiplomaticAction`). New local games and online rooms set `deals: true`
   (`lobby.ts`, `staging.ts::configFromLobby`, `StagingConfig::deals` in `crates/wasm/src/host/staging.rs`); a loaded save

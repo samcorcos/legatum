@@ -1,7 +1,7 @@
 import { empireOfPlayer } from './empires';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { addCity, addUnit, arenaView } from './test/arenaView';
-import { aircraftNeedingOrders, airChoices, airUpgrades, upgradeEffect, airHeadline, airRestingHeal, airTurnsToHeal, airOverlayFor, airState, fightersOnGuard, noTargetReason, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, strikeTargets, type Hold } from './airWing';
+import { aircraftNeedingOrders, airChoices, airUpgrades, upgradeEffect, airHeadline, airRestingHeal, airTurnsToHeal, airOverlayFor, airState, fightersOnGuard, noTargetReason, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, strikeRange, strikeTargets, guardRange, type Hold } from './airWing';
 import { nextDecision, pendingDecisions } from './turnFlow';
 import { momentsForTurn } from './celebrate/moments';
 import { contextFromViews, formatEvent } from './format';
@@ -499,5 +499,9 @@ describe('an aircraft upgrade, shared by the desktop card and the phone air wing
     // An aircraft with an order this turn takes no upgrade.
     expect(airUpgrades(v, plane, { kind: 'ordered' } as Parameters<typeof airUpgrades>[2], [], []).options).toEqual([]);
     expect(upgradeEffect('Bomber')).toMatch(/^Strikes \d+ tiles away, \+\d+ against city health$/);
+    for (const kind of ['Fighter', 'JetFighter'] as const) {
+      expect(upgradeEffect(kind)).toMatch(/^Guards and strikes \d+ tiles$/);
+      expect(guardRange(kind), `${kind}: one distance says both`).toBe(strikeRange(kind));
+    }
   });
 });

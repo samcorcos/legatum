@@ -38,6 +38,9 @@ void legatum_map_cover(LegatumMap *map, float top, float foot);
 double legatum_map_fights(LegatumMap *map);
 // The tile under pixel (x, y), in axial coordinates. 1 if it is on the shown map (*q, *r set), else 0.
 int32_t legatum_map_pick(LegatumMap *map, float x, float y, int32_t *q, int32_t *r);
+// Where the centre of the tile at axial (q, r) is drawn, in pixels of the layer (*x, *y; may be off screen). 1 if a
+// map is shown, else 0.
+int32_t legatum_map_place(LegatumMap *map, int32_t q, int32_t r, float *x, float *y);
 // Centre the map on the tile at axial (q, r): eased over a moment if animate, else at once. Asked
 // before the new turn is on screen, it waits until their team's fights have been shown.
 void legatum_map_focus(LegatumMap *map, int32_t q, int32_t r, int32_t animate);
@@ -91,7 +94,7 @@ LegatumClient *legatum_client_open_file(const uint8_t *text, size_t len, char **
 int32_t legatum_client_autosave(LegatumClient *client, const char *dir, int64_t saved_at_ms);
 // Continue the newest saved game (its newest turn that loads). NULL on failure, with the reason in *error.
 LegatumClient *legatum_client_continue(const char *dir, char **error);
-// The "Load an earlier turn" page as JSON ({"current","turns":[{"turn","detail","forecast"}],"empty"}): this
+// The "Load an earlier turn" page as JSON ({"leaving","turns":[{"turn","detail","forecast"}],"empty"}): this
 // game's kept turns before this one, newest first, timed against now_ms in a zone utc_offset_s east of UTC.
 char *legatum_client_earlier_turns(LegatumClient *client, const char *dir, int64_t now_ms, int32_t utc_offset_s);
 // Go back to the start of this game's kept turn `turn`: a new session (free the old one), or NULL with the
@@ -112,12 +115,26 @@ int32_t legatum_client_add_note(LegatumClient *client, const char *text, int64_t
 int32_t legatum_client_drop_last_note(LegatumClient *client);
 // The last note's text, or NULL if there is none. Free it with legatum_engine_free.
 char *legatum_client_last_note(LegatumClient *client);
+// Write your people's seal as a PNG of px device pixels to out_path (white, its shape in the alpha), from the
+// art beside terrain_dir (the web build's terrain/ folder). 1 if written, else 0.
+int32_t legatum_client_seal(LegatumClient *client, const char *terrain_dir, uint32_t px, const char *out_path);
 // These two touch no game, so any thread may call them. The newest save's record as JSON ({"campaign",
 // "turn","savedAt","label","faction","humans"}), or NULL if there is none; free it with legatum_engine_free.
 char *legatum_saves_latest(const char *dir);
 // Keep a save the classic screens made: meta_json is its record less the text, text its len bytes. 1 if kept.
 int32_t legatum_saves_keep(const char *dir, const char *meta_json, const uint8_t *text, size_t len);
 
+// Signing in and synced games (crates/native/src/cloud.rs): what to send to the accounts server and what its answers
+// mean; the app sends it and holds the session token. saves_dir is the autosaves' folder, state_dir its own. It lives
+// as long as the app. One JSON request, one JSON answer (free it with legatum_engine_free). Any thread, one call at a
+// time.
+typedef struct LegatumCloud LegatumCloud;
+LegatumCloud *legatum_cloud_new(const char *saves_dir, const char *state_dir);
+char *legatum_cloud_call(LegatumCloud *cloud, const char *request);
+// Engine thread: the request telling legatum_cloud_call this game was just kept. Free it with legatum_engine_free.
+char *legatum_client_cloud_note(LegatumClient *client);
+// Engine thread: open a downloaded synced game under its campaign id, checked as legatum_client_open_file does.
+LegatumClient *legatum_client_open_synced(const uint8_t *text, size_t len, const char *campaign, char **error);
 // Online games (crates/native/src/online.rs): the game list, hosting on this phone, the game room and the game with
 // other humans. Rust keeps all of it; the app moves bytes and draws. Each answer is {"ok":true,"v":OnlineView}: what
 // to draw, the one WebSocket wanted now ("socket": a new "gen" means close the old one and open this) and the web

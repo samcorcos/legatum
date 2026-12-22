@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Breakdown, CityYields, Faction, Yields } from '../types';
 import { iconUrl, resourceArtUrl } from '../icons';
+import { useGame } from '../store';
 import { YIELD_COLORS } from '../theme';
 import { Crest, FactionSeal } from '../brand/ornaments';
 import { wonderArt, wonderLineLabel, wonderOfLabel } from '../wonders';
@@ -81,16 +82,21 @@ export const TILE_PRIORITY_INFO = {
   Production: 'Tile score: 3 × Food + 8 × Production + Gold.',
 };
 
-/** Why the city chooses its next claim: said once per breakdown, not under every yield. */
-export const tileFocusNoteText = (focus: CityYields['focus'], reason: string) =>
-  `This city works every owned tile within its work radius. Its ${focus} focus steers its next claim (${reason}). ${TILE_PRIORITY_INFO[focus]}`;
+/** What a tile's score counts most under each focus (`economy.rs::tile_score`: a weighted sum, not a strict order). */
+const FOCUS_PICKS = {
+  Balanced: 'favours Food a little over Production',
+  Growth: 'favours Food far above anything else',
+  Production: 'favours Production far above anything else',
+};
 
-function TileFocusNote({ yields }: { yields: CityYields }) {
-  return (
-    <div className="bd-note">
-      {tileFocusNoteText(yields.focus, yields.focus_reason)}
-    </div>
-  );
+/** How the city chooses its next claim: said once per breakdown, not under every yield. An Egyptian city always claims for Food.
+ *  A natural wonder or a deposit can win over the focus (`cities.rs::claim_score`); only the Guide says so, to keep this short. */
+export const tileFocusNoteText = (focus: CityYields['focus'], egypt = false) =>
+  `When the city grows, it claims one of the nearest unowned tiles. ${egypt ? 'Egyptian cities pick mostly for Food, whatever they build' : `Its ${focus} focus ${FOCUS_PICKS[focus]}`}.`;
+
+export function TileFocusNote({ yields }: { yields: CityYields }) {
+  const egypt = useGame((s) => { const v = s.views?.[s.seat]; return v?.players.find((p) => p.id === v.me)?.faction === 'Egypt'; });
+  return <div className="bd-note tile-focus-note">{tileFocusNoteText(yields.focus, egypt)}</div>;
 }
 
 /** The decadence explanation once per breakdown, whenever one of the city's lines is a Decadence line. */
@@ -99,14 +105,14 @@ function CityDecadenceNote({ sources }: { sources: CityYields['sources'] }) {
   return line ? <OwnDecadenceNote fallback={decadenceLinePercent(line.label)} /> : null;
 }
 
-export function YieldSourceTable({ yields, k, context = true, title = true }: { yields: CityYields; k: YieldKey; context?: boolean; title?: boolean }) {
+export function YieldSourceTable({ yields, k, context = true, title = true, focusNote = context }: { yields: CityYields; k: YieldKey; context?: boolean; title?: boolean; focusNote?: boolean }) {
   const rows = yields.sources.filter((s) => s.yields[k] !== 0);
   return (
     <div className="bd">
       {title && <div className="bd-title">
         <YieldIcon k={k} /> {YIELD_LABEL[k]}
       </div>}
-      {context && <TileFocusNote yields={yields} />}
+      {focusNote && <TileFocusNote yields={yields} />}
       {rows.length === 0 && <div className="bd-row muted">No sources</div>}
       {rows.map((s, i) => {
         // A natural wonder's bonus is a named line of its own: its painting, "Grand Canyon +25%", the amount with its icon.

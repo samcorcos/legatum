@@ -86,7 +86,7 @@ export function VpTrack({ showGoal = false }: { showGoal?: boolean } = {}) {
   if (!view) return null;
   const finished = view.finished;
   const victoryClosed = view.finished || !!view.continued_after_victory;
-  // Incoming offers still awaiting a valid response: the same list as "Respond to offer".
+  // Incoming offers still awaiting a valid response: the same list as "Answer offer".
   const incoming = pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors })
     .filter((d) => d.kind === 'diplomacy').length;
   // A runaway leader (3 VP ahead of the next team, or close to winning) gets the coalition strip.

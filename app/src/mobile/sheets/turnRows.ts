@@ -99,9 +99,9 @@ function decisionRow(view: PlayerView, d: PendingDecision, i: number, alarms: re
       case 'goal': return { key, icon: 'vp', subject: d.title, sub: d.line };
       case 'diplomacy': {
         const call = view.diplomacy?.calls?.find((c) => c.id === d.id);
-        if (call) return { key, icon: 'treaty-offer', subject: teamName(view, call.ally), rest: 'calls you to war', sub: `Against ${teamName(view, call.target)} · reply by turn ${call.respond_by}` };
+        if (call) return { key, icon: 'treaty-offer', subject: teamName(view, call.ally), rest: 'calls you to war', sub: `Against ${teamName(view, call.target)} · answer by turn ${call.respond_by}` };
         const offer = view.diplomacy?.proposals.find((p) => p.id === d.id);
-        return { key, icon: 'treaty-offer', subject: teamName(view, d.team), rest: `offers ${TREATY[offer?.kind ?? 'Peace'] ?? 'a deal'}`, sub: offer ? `Reply by turn ${offer.respond_by}` : undefined };
+        return { key, icon: 'treaty-offer', subject: teamName(view, d.team), rest: `offers ${TREATY[offer?.kind ?? 'Peace'] ?? 'a deal'}`, sub: offer ? `Answer by turn ${offer.respond_by}` : undefined };
       }
     }
   }
@@ -121,7 +121,9 @@ export function short(line: ReportLine): ReportLine {
   if (line.hp?.length || line.literalPrefix || line.text.length <= 72) return line;
   const cut = line.text.indexOf('. ');
   if (cut < 0 || cut > 90) return line;
-  return { ...line, text: line.text.slice(0, cut + 1), details: [line.text.slice(cut + 2), ...line.details] };
+  const rest = line.text.slice(cut + 2);
+  // "Needs orders." alone is not worth a tap to open: the row then goes straight to the unit.
+  return { ...line, text: line.text.slice(0, cut + 1), details: rest === 'Needs orders.' ? line.details : [rest, ...line.details] };
 }
 
 /** A row's place, unless its sentence already names that place or its city ("Lucerne completed Granary" needs no

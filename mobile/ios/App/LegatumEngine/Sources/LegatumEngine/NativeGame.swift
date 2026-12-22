@@ -23,8 +23,13 @@ final class NativeGame: ObservableObject {
     /// The New game page's lobby.
     let setup = NativeSetup()
     @Published private(set) var snapshot: Snapshot?
-    /// A turn is resolving, or a game is starting: buttons wait.
-    @Published private(set) var busy = false
+    /// A turn is resolving, or a game is starting: buttons wait. When it clears, Settings' queued advisor changes
+    /// reach the game (after the answer that cleared it is drawn).
+    @Published private(set) var busy = false {
+        didSet {
+            if !busy { DispatchQueue.main.async { [weak self] in self?.sendSettingsChanges() } }
+        }
+    }
     /// The last resolved turn's lines, shown for a moment.
     @Published private(set) var summary: [SummaryLine] = []
     /// Why starting a game failed, on the title.
@@ -37,6 +42,19 @@ final class NativeGame: ObservableObject {
     @Published private(set) var continueFailed = false
     /// The title is still reading the newest save (at launch, or after the game just left was saved): it waits.
     @Published private(set) var refreshing = true
+    /// How to Play is open (NativeGuide.swift), over the title or the game.
+    @Published var guideOpen = false
+    /// The map tile the advisor rings is in the screen's lower third: its tip line moves under the top bar.
+    @Published private(set) var advisorTileLow = false
+    /// Your people's seal at the head of the advisor's tip line (white; tinted where it is drawn).
+    @Published private(set) var advisorSeal: UIImage?
+    private var advisorSealFaction: String?
+    /// A snapshot is already asked for while the advisor's plan is worked out (`adviseAfter`).
+    var advisorPolling = false
+    /// Settings' advisor changes waiting for a turn to finish resolving (`settingsChange`).
+    private var settingsQueue: [[String: Any]] = []
+    /// Settings' advisor changes the session has not answered yet: snapshots until then carry an older memory.
+    private(set) var settingsOpen = 0
     /// Settings or Load an earlier turn, over the title or the map (`NativeSaveFiles.swift`).
     @Published var sidePage: NativeSidePage?
     /// Why the side page's action failed, said on that page.
@@ -85,6 +103,13 @@ final class NativeGame: ObservableObject {
         engine.onMapFailure = { [weak self] reason in
             DispatchQueue.main.async { self?.onClassic(reason) }
         }
+        engine.onAdvisorLow = { [weak self] low in
+            DispatchQueue.main.async { self?.advisorTileLow = low }
+        }
+        // Settings' Show the advisor and Show every step again reach an open game (they also write the memory the
+        // next game reads).
+        NativeSettingsStore.onAdvisor = { [weak self] on in self?.settingsChange(["m": "advisor_on", "on": on]) }
+        NativeSettingsStore.onAdvisorReset = { [weak self] in self?.settingsChange(["m": "advisor_reset"]) }
         engine.onTurnShown = { [weak self] at in
             DispatchQueue.main.async {
                 self?.timing?.mapShown = at
@@ -102,6 +127,7 @@ final class NativeGame: ObservableObject {
         wireOnline()
         // Games that could not be sent before (no connection) go now.
         NativeUploads.flush()
+        NativeAccount.shared.resume()
         // No GPU work while the app is in the background.
         let center = NotificationCenter.default
         let feedback = self.feedback
@@ -112,6 +138,7 @@ final class NativeGame: ObservableObject {
         observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             feedback.setPaused(false)
             NativeUploads.flush()
+            NativeAccount.shared.resume()
             EngineThread.shared.async { engine.setPaused(false) }
         })
         // Reduce Motion, before the map is made and whenever the setting changes.
@@ -140,6 +167,20 @@ final class NativeGame: ObservableObject {
             engine.close()
             // The map is gone; let the view go on the main thread.
             DispatchQueue.main.async { withExtendedLifetime(view) {} }
+        }
+    }
+
+    /// Tell the map which tile the advisor rings (it says when that tile is low on the screen), and draw your
+    /// people's seal once per game.
+    private func trackAdvisor(_ next: Snapshot) {
+        let tile = next.advisor?.step?.target?.hex
+        let engine = self.engine
+        EngineThread.shared.async { engine.advisorTile = tile }
+        guard let faction = next.faction, faction != advisorSealFaction else { return }
+        advisorSealFaction = faction
+        EngineThread.shared.async {
+            let image = engine.seal(faction: faction, px: 66)
+            DispatchQueue.main.async { [weak self] in self?.advisorSeal = image }
         }
     }
 
@@ -190,7 +231,10 @@ final class NativeGame: ObservableObject {
     /// With `then`, a failure goes to it (nil on success) instead of the title's problem line.
     func launch(expecting: Int? = nil, then done: ((EngineError?) -> Void)? = nil,
                 _ start: @escaping (EngineSide) -> Result<Snapshot, EngineError>) {
-        guard !busy, !refreshing else { return }
+        guard !busy, !refreshing else {
+            done?(EngineError("Could not open this game right now. Try again in a moment."))
+            return
+        }
         busy = true
         problem = nil
         toldSaveFailed = false
@@ -200,7 +244,7 @@ final class NativeGame: ObservableObject {
             let noted: (on: Bool, notes: Int, last: String?)
             var earliest: Int?
             if case .success = result {
-                _ = engine.autosave()
+                if engine.autosave() { NativeAccount.shared.kept(engine.cloudNote()) }
                 engine.queueUpload()
                 noted = engine.feedbackState()
                 earliest = engine.earliestKeptTurn()
@@ -650,6 +694,7 @@ final class NativeGame: ObservableObject {
                 // The new turn is on screen first; then it is kept, and sent at the web's checkpoints.
                 EngineThread.shared.async {
                     let kept = engine.autosave()
+                    if kept { NativeAccount.shared.kept(engine.cloudNote()) }
                     engine.queueUpload()
                     let earliest = engine.earliestKeptTurn()
                     DispatchQueue.main.async { [weak self] in
@@ -684,16 +729,62 @@ final class NativeGame: ObservableObject {
         }
     }
 
-    private func apply(_ result: Result<Snapshot, EngineError>, haptic: Bool) {
+    /// The advisor's poll while its plan is worked out (`adviseAfter`): a snapshot drawn with no haptic or sound,
+    /// leaving any problem line as it is.
+    func pollAdvice() {
+        guard !busy, snapshot != nil else { return }
+        let engine = self.engine
+        EngineThread.shared.async {
+            let result = engine.call(["m": "snapshot"])
+            DispatchQueue.main.async { [weak self] in self?.apply(result, haptic: false, keepsProblem: true) }
+        }
+    }
+
+    /// A Settings change for the open game's advisor (`advisor_on`, `advisor_reset`). While a turn resolves it waits
+    /// in a queue, never dropped; until the session has answered it, snapshots do not write the advisor's memory
+    /// back over what Settings stored.
+    func settingsChange(_ request: [String: Any]) {
+        guard snapshot != nil else { return }
+        settingsQueue.append(request)
+        settingsOpen += 1
+        sendSettingsChanges()
+    }
+
+    private func sendSettingsChanges() {
+        guard !settingsQueue.isEmpty else { return }
+        guard snapshot != nil else {
+            settingsOpen -= settingsQueue.count
+            settingsQueue = []
+            return
+        }
+        guard !busy else { return }
+        let requests = settingsQueue
+        settingsQueue = []
+        let engine = self.engine
+        EngineThread.shared.async {
+            let results = requests.map { engine.call($0) }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                self.settingsOpen -= requests.count
+                if let last = results.last { self.apply(last, haptic: false, keepsProblem: true) }
+            }
+        }
+    }
+
+    private func apply(_ result: Result<Snapshot, EngineError>, haptic: Bool, keepsProblem: Bool = false) {
         switch result {
         case .success(let next):
             if haptic { Feel.after(snapshot, next) }
-            problem = nil
+            if !keepsProblem { problem = nil }
             // The last turn resolved under "End the game for everyone?": its words no longer fit.
             if next.finished, case .endGame(over: false)? = onlineAsk { onlineAsk = nil }
             snapshot = next
             showSummary(of: next)
+            adviseAfter(next)
+            trackAdvisor(next)
         case .failure(let error):
+            // A background answer (the advisor's poll, a Settings change) that failed changes nothing on screen.
+            if keepsProblem { return }
             // A request the session could not read is a bug, not a refusal: say so rather than fail silently.
             Feel.invalid()
             problem = error.message
@@ -770,6 +861,13 @@ final class EngineSide: NSObject {
     var onTurnShown: ((CFTimeInterval) -> Void)?
     /// Frames the map had presented when the last End turn changed the game; nil once its first frame is out.
     private var turnPresented: UInt64?
+    /// The tile the advisor rings, if any: `tick` says when it is in the lower third of the screen.
+    var advisorTile: HexPos? {
+        didSet { if advisorTile != oldValue { advisorLow = nil } }
+    }
+    private var advisorLow: Bool?
+    var onAdvisorLow: ((Bool) -> Void)?
+    private var layerHeight: Float = 0
 
     // MARK: Engine
 
@@ -857,6 +955,25 @@ final class EngineSide: NSObject {
         return replace(with: made, error: error, fallback: "This file could not be opened.")
     }
 
+    /// Open a downloaded synced game under its campaign id in place of any game open, as `openFile`.
+    func openSynced(_ data: Data, campaign: String) -> Result<Snapshot, EngineError> {
+        var error: UnsafeMutablePointer<CChar>?
+        let made = data.withUnsafeBytes { bytes in
+            campaign.withCString {
+                legatum_client_open_synced(bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count, $0, &error)
+            }
+        }
+        if made != nil { _ = autosave() }
+        return replace(with: made, error: error, fallback: "Your synced save could not be read.")
+    }
+
+    /// What to tell the synced games now that this game is kept (`NativeAccount.kept`).
+    func cloudNote() -> String? {
+        guard let client, let text = legatum_client_cloud_note(client) else { return nil }
+        defer { legatum_engine_free(text) }
+        return String(cString: text)
+    }
+
     /// The game as save-file text (the web's `legatum-save` envelope, this turn's orders included).
     func saveText() -> String? {
         guard let client, let text = legatum_client_save(client, NativeSaves.nowMs) else { return nil }
@@ -882,6 +999,8 @@ final class EngineSide: NSObject {
         ownClient = made
         // The AI plans its turn on a background thread while the player plans (on by default; asked for anyway).
         _ = call(["m": "plan_ahead", "on": true])
+        // The advisor remembers what this player has learned, across games.
+        _ = call(["m": "advisor_memory", "memory": AdvisorStore.load()])
         showGame()
         // Start with the first unit waiting for orders selected, and the map on it.
         return call(["m": "next_unit"])
@@ -1011,6 +1130,7 @@ final class EngineSide: NSObject {
     // MARK: Map
 
     func layout(layer: CAMetalLayer, width: UInt32, height: UInt32, scale: CGFloat) {
+        layerHeight = Float(height)
         if let map {
             legatum_map_resize(map, width, height)
             return
@@ -1094,6 +1214,36 @@ final class EngineSide: NSObject {
             turnPresented = nil
             onTurnShown?(link.targetTimestamp)
         }
+        placeAdvisor(map)
+    }
+
+    /// Say when the advisor's tile crosses into the screen's lower third (or there is no tile any more).
+    private func placeAdvisor(_ map: OpaquePointer) {
+        var low = false
+        if let tile = advisorTile, layerHeight > 0 {
+            var x: Float = 0
+            var y: Float = 0
+            guard legatum_map_place(map, tile.q, tile.r, &x, &y) != 0 else { return }
+            low = y > layerHeight * 2 / 3
+        }
+        if low != advisorLow {
+            advisorLow = low
+            onAdvisorLow?(low)
+        }
+    }
+
+    /// Your people's seal as a template image, written once per people and size (`legatum_client_seal`).
+    func seal(faction: String, px: UInt32) -> UIImage? {
+        guard let client, let web = Bundle.main.url(forResource: "public", withExtension: nil) else { return nil }
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("seal-\(faction)-\(px).png")
+        if !FileManager.default.fileExists(atPath: out.path) {
+            let terrain = web.appendingPathComponent("terrain").path
+            let made = terrain.withCString { dir in
+                out.path.withCString { path in legatum_client_seal(client, dir, px, path) }
+            }
+            guard made == 1 else { return nil }
+        }
+        return UIImage(contentsOfFile: out.path)?.withRenderingMode(.alwaysTemplate)
     }
 
     func close() {

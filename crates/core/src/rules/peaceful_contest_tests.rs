@@ -124,6 +124,24 @@ fn equal_strength_is_drawn_by_seed_and_the_same_on_every_replay() {
     assert_eq!(winners.len(), 2, "neither seat always wins a tie");
 }
 
+/// The AI reuses a playout for other dice seeds when it never read one (`dice_reads`).
+#[test]
+fn only_a_tied_contest_reads_the_dice_seed() {
+    let tile = hex(5, 5);
+    let reads = |rival: UnitKind| {
+        let mut s = at_peace(&[0, 1]);
+        let a = unit(&mut s, 0, UnitKind::Spearman, tile.neighbor(0));
+        let b = unit(&mut s, 1, rival, tile.neighbor(3));
+        goto(&mut s, a, tile);
+        goto(&mut s, b, tile);
+        let before = crate::dice_reads();
+        resolve_units(&s, &no_orders());
+        crate::dice_reads() - before
+    };
+    assert_eq!(reads(UnitKind::Scout), 0, "the stronger unit moves in");
+    assert_eq!(reads(UnitKind::Spearman), 1, "a tie is drawn");
+}
+
 #[test]
 fn co_op_partners_are_one_side_against_a_stronger_unit() {
     // P0 and P1 share a team; P2 is at Peace with both. Their Settler and Scout add up to 5,

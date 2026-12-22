@@ -8,6 +8,7 @@ use crate::GAMES;
 use crate::playback::{Look, Moment, Stage};
 use crate::session::{self, CLIENT_OWNER};
 use legatum_client::combat_fx::{Pt, world};
+use legatum_render::camera::ZoomLimits;
 use legatum_render::effects::FxFrame;
 use legatum_render::pieces::PieceFx;
 use legatum_render::terrain::TerrainArt;
@@ -257,13 +258,21 @@ impl NativeMap {
         }
         let now = self.clock.elapsed().as_secs_f64();
         let session = self.session();
-        self.stage.set_blank(!matches!(self.land, Land::Ready(_)));
+        let (w, h) = (self.config.width as f32, self.config.height as f32);
         if let Some((plan, cues)) = self.stage.sync(session, now)
             && let Land::Ready(land) = &mut self.land
             && let Some(seats) = land.1.seats()
         {
-            // The turn's lettering and aircraft are painted while the first units move.
+            // The turn's lettering and aircraft are painted while the first units move, and so are the units and
+            // banners around each fight the camera will go to.
             land.2.warm(plan, cues, seats, &self.camera);
+            if let Some(plan) = plan {
+                let (cam, clear) = (self.camera, Clear::of(h, self.covered, self.dpr_hint));
+                let beats = plan.queue.iter().flat_map(|q| &q.beats);
+                let fights = beats.map(|b| (b.start, clear.centre_on(b.center, cam.zoom, h)));
+                let stops = std::iter::once((0.0, cam.center)).chain(fights);
+                land.1.warm(plan, &cam, stops, w, h);
+            }
         }
         self.look(now);
         if let Some(glide) = &self.glide {
@@ -278,7 +287,6 @@ impl NativeMap {
             self.renderer
                 .set_overlay(&self.device, &self.queue, &mesh, &quads);
         }
-        let (w, h) = (self.config.width as f32, self.config.height as f32);
         match &mut self.land {
             Land::Ready(land) => {
                 let shown = land.0.visible(&self.camera, w, h);
@@ -305,6 +313,9 @@ impl NativeMap {
                     .set_effects(&self.device, &self.queue, FxFrame::default());
             }
         }
+        // For the next turn, after this frame took up the last: `ahead` and `sync` then answer alike for each turn.
+        let painted = matches!(&self.land, Land::Ready(land) if land.1.arrived());
+        self.stage.set_blank(!painted);
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f)
             | wgpu::CurrentSurfaceTexture::Suboptimal(f) => f,
@@ -411,6 +422,14 @@ impl NativeMap {
         let hex = self.camera.hex_at(x, y, w, h);
         let (c, r) = hex.to_offset();
         (c >= 0 && r >= 0 && c < self.dims.0 && r < self.dims.1).then_some(hex)
+    }
+
+    /// Where the centre of `hex` is drawn, in pixels of the layer (it may be off screen).
+    fn place(&self, hex: legatum_core::Hex) -> Option<[f32; 2]> {
+        self.shown?;
+        let (w, h) = (self.config.width as f32, self.config.height as f32);
+        let [x, y] = legatum_render::geom::hex_center(hex);
+        Some(self.camera.world_to_screen(x, y, w, h))
     }
 
     /// Centre the camera on a tile, at once or eased over a moment; for a turn whose fights are about to play, after
@@ -768,7 +787,8 @@ pub extern "C" fn legatum_map_zoom(map: *mut NativeMap, factor: f32, x: f32, y: 
         let (w, h) = (m.config.width as f32, m.config.height as f32);
         m.stage.take();
         m.glide = None;
-        m.camera.zoom_at(factor, x, y, w, h);
+        let limits = ZoomLimits::of(m.dims.0, m.dims.1, w, h, m.dpr_hint);
+        m.camera.zoom_at(factor, [x, y], [w, h], limits);
     });
 }
 
@@ -794,6 +814,37 @@ pub unsafe extern "C" fn legatum_map_pick(
                 }
                 if !r.is_null() {
                     *r = hex.r;
+                }
+            }
+            1
+        }
+        None => 0,
+    }
+}
+
+/// Where the centre of the tile at axial (`q`, `r`) is drawn, in pixels of the layer (`*x`, `*y`; it may be off
+/// screen). Returns 1 if a map is shown, else 0 (and leaves `*x`, `*y` alone). The advisor's tip line moves out of
+/// the way of the tile it rings.
+///
+/// # Safety
+/// `x` and `y` must be null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_map_place(
+    map: *mut NativeMap,
+    q: i32,
+    r: i32,
+    x: *mut f32,
+    y: *mut f32,
+) -> i32 {
+    match with_map(map, |m| m.place(legatum_core::Hex::new(q, r))) {
+        Some([px, py]) => {
+            // SAFETY: the caller passes writable pointers or null.
+            unsafe {
+                if !x.is_null() {
+                    *x = px;
+                }
+                if !y.is_null() {
+                    *y = py;
                 }
             }
             1

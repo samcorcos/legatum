@@ -19,7 +19,7 @@ interface Engine {
 interface Entry { turn: number; text: string; tone: string }
 type Marked = Entry & { mark: string };
 interface Report {
-  team_total: string | null;
+  team_total: { name: string; value: string } | null;
   standings: { name: string; fate: string | null; value: string; mine: boolean; alive: boolean }[];
   story: Entry[];
   measures: { label: string; note: string; first_turn: number; last_turn: number; target: number | null; high: number; spoken: string; lines: { name: string; mine: boolean; values: number[]; last: string }[] }[];
@@ -170,6 +170,28 @@ describe.skipIf(!available)('the Rust game report agrees with the web', () => {
     expect(rust.story.map((t) => t.turn)).toEqual([110, 111, 112, 113, 114, 115, 239, 248]);
   });
 
+  it('says a hold ended because its holder was eliminated, not that its VP fell', () => {
+    const view = JSON.parse(Game.load(postGameSave('swiss-win').game).view(0)) as PlayerView;
+    const [mate, foe] = view.players.filter((p) => p.id !== view.me);
+    const ended = (team: number, ...fallen: number[]) => {
+      view.history!.chronicle = [...fallen.map((player) => ({ kind: 'Eliminated' as const, turn: 90, player })), { kind: 'HoldBroken', turn: 90, team }];
+      const rust = JSON.parse(Game.client_call(JSON.stringify(view), '{"m":"game_report"}')) as Report;
+      expect(rust).toMatchObject(web(view));
+      return rust.story.at(-1)!.text;
+    };
+    const name = postGame(view)!.empires.find((e) => e.id === foe.id)!.label;
+    expect(ended(foe.team)).toBe(`${name} fell below the VP target, so the hold ended`);
+    expect(ended(foe.team, foe.id)).toMatch(new RegExp(`^${name} (was|were) eliminated, so the hold ended$`));
+    expect(ended(view.team, view.me)).toBe('Your empire fell, so the hold ended');
+    // With a teammate still standing, the team lost the hold on VP.
+    mate.team = view.team;
+    expect(ended(view.team, mate.id)).toBe('Your team fell below the VP target, so the hold ended');
+    expect(ended(view.team, mate.id, view.me)).toBe('Your team was eliminated, so the hold ended');
+    // Two empires on a rival team are plural.
+    mate.team = foe.team;
+    expect(ended(foe.team, mate.id, foe.id)).toMatch(/ & .+ were eliminated, so the hold ended$/);
+  });
+
   it('counts a city you took and then razed as taken, not lost', () => {
     const view = JSON.parse(Game.load(postGameSave('swiss-win').game).view(0)) as PlayerView;
     const foe = view.players.find((p) => p.id !== view.me)!;
@@ -196,13 +218,13 @@ describe.skipIf(!available)('the Rust game report agrees with the web', () => {
     };
     const vp = view.history!.empires.map((e) => e.vp.at(-1)!);
     const won = report({ winner: 0 });
-    expect(won.team_total).toBe(`Your team: ${vp[0]! + vp[1]!} VP`);
+    expect(won.team_total).toEqual({ name: 'Your team', value: `${vp[0]! + vp[1]!} VP` });
     expect(won.measures[0]!.target).toBeNull();
     expect(won.measures[0]!.spoken).not.toContain('target');
-    expect(report({ winner: 1 }).team_total).toMatch(new RegExp(`^.+ & .+: ${vp[2]! + vp[3]!} VP$`));
-    expect(report({ winner: null }).team_total).toBe(won.team_total);
+    expect(report({ winner: 1 }).team_total).toEqual({ name: expect.stringMatching(/^.+ & .+$/), value: `${vp[2]! + vp[3]!} VP` });
+    expect(report({ winner: null }).team_total).toEqual(won.team_total);
     view.players.forEach((p) => { p.score = [['Cities', 1, 600 + p.id]]; });
-    expect(report({ winner: 0 }).team_total).toBe('Your team: Score 1,201');
+    expect(report({ winner: 0 }).team_total).toEqual({ name: 'Your team', value: 'Score 1,201' });
   });
 
   it('marks gains and losses, but not a war you declared', () => {

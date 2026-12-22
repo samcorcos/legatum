@@ -10,6 +10,26 @@ function rectsOverlap(a: Box, b: Box): boolean {
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
+test('720x600: a spectator\'s bar does not cover the minimap', async ({ browser, baseURL, watchErrors }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 720, height: 600 } });
+  watchErrors(context);
+  await context.addInitScript(skipPeopleIntro);
+  const page = await context.newPage();
+  await page.goto('/?client=wasm');
+  await page.getByRole('button', { name: /^Single Player/ }).click();
+  await setMapSeed(page, '424242');
+  await page.getByRole('button', { name: /^Start game/ }).click();
+  await expect(page.locator('.minimap')).toBeVisible({ timeout: 60_000 });
+  // The bar an eliminated player gets, without playing a game to elimination.
+  await page.evaluate(() => {
+    const store = (window as unknown as GameWindow).legatum;
+    store.setState((s) => ({ spectator: { ...s.spectator, unlocked: true, perspective: 'god' } }));
+  });
+  await expect(page.getByTestId('spectator-bar')).toBeVisible();
+  await expect.poll(async () => rectsOverlap((await page.locator('.minimap').boundingBox())!, (await page.getByTestId('spectator-bar').boundingBox())!)).toBe(false);
+  await context.close();
+});
+
 test.describe('AI-vs-AI observer timelapse & layout at 1000x600', () => {
   test('selected city keeps minimap clear of the observer bar, and Clean hides minimap/report until Escape', async ({ browser, baseURL, watchErrors }) => {
     const context = await browser.newContext({ baseURL, viewport: { width: 1000, height: 600 } });
@@ -25,6 +45,14 @@ test.describe('AI-vs-AI observer timelapse & layout at 1000x600', () => {
 
     await expect(page.getByTestId('observer-bar')).toBeVisible({ timeout: 60_000 });
     await expect(page.locator('.loading-screen')).toHaveCount(0);
+
+    // An observer's Turn report control stands alone over the map, so it carries its own backing (#2535).
+    const reopen = page.locator('.turn-action-dock > .last-turn');
+    const backing = () => reopen.evaluate((e) => getComputedStyle(e).backgroundColor);
+    expect(await backing()).not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+    await reopen.hover();
+    expect(await backing(), 'the backing stays under the pointer').not.toMatch(/rgba\(0, 0, 0, 0\)|transparent/);
+    await page.mouse.move(0, 0);
 
     // 0. Clicking 1x speed select keeps focus on the select (regression: returnFocusAfterPointer used to steal focus)
     const speedSel = page.getByTestId('obs-speed');
@@ -62,6 +90,33 @@ test.describe('AI-vs-AI observer timelapse & layout at 1000x600', () => {
     expect(rectsOverlap(minimapBox!, barBox!)).toBe(false);
     expect(rectsOverlap(cityBox!, minimapBox!)).toBe(false);
     expect(minimapBox!.y + minimapBox!.height).toBeLessThanOrEqual(barBox!.y);
+
+    // The same at 1000 px and in narrower windows; up to 980 px the bar sits under the minimap, on one row and clear of the window's edge (#2535).
+    for (const width of [1000, 970, 860, 720]) {
+      await page.setViewportSize({ width, height: 600 });
+      await expect.poll(async () => {
+        const bar = (await page.locator('.observer-bar').boundingBox())!;
+        return bar.height < 50 && bar.x >= 12 && bar.x + bar.width <= width - 12;
+      }, { message: `${width}: the observer bar is one row, inside the window` }).toBe(true);
+      await expect.poll(async () => {
+        const [city, map, bar] = await Promise.all(['.city-panel', '.minimap', '.observer-bar'].map((q) => page.locator(q).boundingBox()));
+        return rectsOverlap(map!, bar!) || rectsOverlap(city!, map!);
+      }, { message: `${width}: the minimap is clear of the bar and the city panel` }).toBe(false);
+      // A report long enough to fill its height stops above the bar's controls.
+      await page.evaluate(() => {
+        const store = (window as unknown as GameWindow).legatum, s = store.getState();
+        const line = (i: number) => ({ category: 'cities' as const, text: `City ${i} grew`, details: [], at: null, players: [0], weight: 1 as const, tone: 'neutral' as const });
+        const lines = s.views!.map(() => Array.from({ length: 30 }, (_, i) => line(i)));
+        store.setState({ report: { turn: 1, hash: '', events: s.views!.map(() => []), lines }, reportOpen: true });
+      });
+      await expect(page.locator('.report')).toBeVisible();
+      await expect.poll(async () => rectsOverlap((await page.locator('.report').boundingBox())!, (await page.locator('.observer-bar').boundingBox())!),
+        { message: `${width}: a long report is clear of the observer bar` }).toBe(false);
+      await expect(page.locator('.minimap'), `${width}: no strip of minimap shows under the report`).toBeHidden();
+      await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ report: null, reportOpen: false }));
+      expect(await page.locator('.lr-track').evaluate((e) => e.scrollWidth - e.clientWidth), `${width}: every portrait is whole`).toBeLessThanOrEqual(0);
+    }
+    await page.setViewportSize({ width: 1000, height: 600 });
 
     // 2. Clean mode hides the minimap, city panel, and turn report even if L is pressed after a turn step.
     await page.getByTestId('obs-clean-hud').click();

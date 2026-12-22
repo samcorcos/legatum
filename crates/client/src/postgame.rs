@@ -17,8 +17,8 @@ const STORY: usize = 8;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct GameReport {
-    /// The winning team's total ("Your team: 20 VP"; yours after a draw), when that team is more than one empire.
-    pub team_total: Option<String>,
+    /// The winning team's total (yours after a draw), when that team is more than one empire.
+    pub team_total: Option<TeamTotal>,
     /// Best first: the winner, then by score in a score game, then by VP.
     pub standings: Vec<Standing>,
     pub story: Vec<Entry>,
@@ -27,6 +27,14 @@ pub struct GameReport {
     pub tallies: Vec<Tally>,
     /// The wars and the cities taken or razed, in order.
     pub battles: Vec<Entry>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct TeamTotal {
+    /// "Your team".
+    pub name: String,
+    /// "20 VP" or "Score 1,240".
+    pub value: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -135,7 +143,10 @@ pub fn game_report(view: &PlayerView, ink: impl Fn(PlayerId) -> String) -> Optio
     Some(GameReport {
         team_total: (side.len() > 1).then(|| {
             let total = side.iter().map(|e| value(e)).sum();
-            format!("{}: {}", team_of(view, first), figure(total))
+            TeamTotal {
+                name: team_of(view, first),
+                value: figure(total),
+            }
         }),
         standings: empires
             .iter()
@@ -619,12 +630,32 @@ fn tell(c: &Chronicle, view: &PlayerView) -> Told {
             ours(*t),
             if ours(*t) { "mine" } else { "against" },
         ),
-        Chronicle::HoldBroken { turn, team: t } => (
-            *turn,
-            format!("{} fell below the VP target, so the hold ended", team(*t)),
-            ours(*t),
-            if ours(*t) { "against" } else { "neutral" },
-        ),
+        Chronicle::HoldBroken { turn, team: t } => {
+            let who = team(*t);
+            let members = || view.players.iter().filter(|p| p.team == *t);
+            // A holder with every empire gone lost its hold to that, whatever its VP.
+            let gone = members().next().is_some()
+                && members().all(|p| {
+                    view.history.iter().flat_map(|h| &h.chronicle).any(|e| {
+                        matches!(e, Chronicle::Eliminated { turn: fell, player } if *player == p.id && fell <= turn)
+                    })
+                });
+            let how = if !gone {
+                format!("{who} fell below the VP target")
+            } else if who == "You" {
+                "Your empire fell".into()
+            } else if (!ours(*t) && members().count() > 1) || plural_people(&who) {
+                format!("{who} were eliminated")
+            } else {
+                format!("{who} was eliminated")
+            };
+            (
+                *turn,
+                format!("{how}, so the hold ended"),
+                ours(*t),
+                if ours(*t) { "against" } else { "neutral" },
+            )
+        }
         Chronicle::Won {
             turn,
             team: t,

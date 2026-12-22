@@ -234,7 +234,7 @@ const CASES: Record<Event['type'], [string, Event, Tone][]> = {
     ['theirs', ev({ type: 'TileClaimed', city: 1, owner: 2, tile: at }), 'neutral'],
   ],
   TileReleased: [
-    ['yours', ev({ type: 'TileReleased', city: 1, owner: 0, tile: at }), 'neutral'],
+    ['yours', ev({ type: 'TileReleased', city: 1, owner: 0, tile: at }), 'bad'],
     ['theirs', ev({ type: 'TileReleased', city: 1, owner: 2, tile: at }), 'neutral'],
   ],
   TilesReassigned: [
@@ -406,7 +406,7 @@ describe('"from where?" on combat lines', () => {
 
   it('melee names both losses, each coloured for its side', () => {
     const [m] = formatEvents([battle({ ranged: false, attacker_at: { q: 4, r: 1 }, damage_to_attacker: 12, attacker_hp_after: 88 })], ctx);
-    expect(m.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E: defender −35 health, attacker −12 health (88 health left). Needs orders.");
+    expect(m.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E: the Spearman −35 health, your Archer −12 health (88 health left). Needs orders.");
     expect(m.hp).toEqual([{ text: '−35 health', tone: 'good' }, { text: '−12 health', tone: 'bad' }]);
     expect(lineSegments(m).filter((s) => s.tone).map((s) => [s.text, s.tone])).toEqual([['−35 health', 'good'], ['−12 health', 'bad']]);
     expect(lineSegments(m).map((s) => s.text).join('')).toBe(m.text);
@@ -422,12 +422,12 @@ describe('"from where?" on combat lines', () => {
       attacker_hp_after: 75,
     });
     const [clampedDef] = formatEvents([defKill], { ...ctx, unitHpBefore: (id) => (id === 9 ? 33 : 100) });
-    expect(clampedDef.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E: defender −33 health, attacker −25 health. The defender was destroyed.");
+    expect(clampedDef.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E: the Spearman −33 health, your Archer −25 health. The Spearman was destroyed.");
     expect(clampedDef.hp).toEqual([{ text: '−33 health', tone: 'good' }, { text: '−25 health', tone: 'bad' }]);
     expect(clampedDef.details[1]).toBe('Dealt 37, took 25.');
 
     const [unknownDef] = formatEvents([defKill], ctx);
-    expect(unknownDef.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E: attacker −25 health. The defender was destroyed.");
+    expect(unknownDef.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E: your Archer −25 health. The Spearman was destroyed.");
     expect(unknownDef.hp).toEqual([{ text: '−25 health', tone: 'bad' }]);
     expect(unknownDef.details[1]).toBe('Dealt 37, took 25.');
 
@@ -439,7 +439,7 @@ describe('"from where?" on combat lines', () => {
       damage_to_attacker: 0,
       attacker_hp_after: 100,
     })], ctx);
-    expect(noLossesShown.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E. The defender was destroyed.");
+    expect(noLossesShown.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E. The Spearman was destroyed.");
     expect(noLossesShown.hp).toBeUndefined();
 
     const atkKill = battle({
@@ -451,19 +451,19 @@ describe('"from where?" on combat lines', () => {
       attacker_hp_after: 0,
     });
     const [clampedAtk] = formatEvents([atkKill], { ...ctx, unitHpBefore: (id) => (id === 7 ? 20 : 100) });
-    expect(clampedAtk.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E: defender −18 health, attacker −20 health. The attacker was destroyed.");
+    expect(clampedAtk.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E: the Spearman −18 health, your Archer −20 health. Your Archer was destroyed.");
     expect(clampedAtk.hp).toEqual([{ text: '−18 health', tone: 'good' }, { text: '−20 health', tone: 'bad' }]);
     expect(clampedAtk.details[1]).toBe('Dealt 18, took 45.');
 
     const [unknownAtk] = formatEvents([atkKill], ctx);
-    expect(unknownAtk.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E: defender −18 health. The attacker was destroyed.");
+    expect(unknownAtk.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E: the Spearman −18 health. Your Archer was destroyed.");
     expect(unknownAtk.hp).toEqual([{ text: '−18 health', tone: 'good' }]);
 
     const [upgradedDef] = formatEvents([
       ev({ type: 'UnitUpgraded', unit: 9, owner: 2, to: 'Spearman', gold: 50 }),
       defKill,
     ], { ...ctx, unitHpBefore: (id) => (id === 9 ? 33 : 100) }).filter((l) => l.category === 'combat');
-    expect(upgradedDef.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E: attacker −25 health. The defender was destroyed.");
+    expect(upgradedDef.text).toBe("Your Archer attacked P2's Spearman at Beacon, from 1 tile E: your Archer −25 health. The Spearman was destroyed.");
   });
 });
 
@@ -497,6 +497,9 @@ describe('victory hold lines', () => {
     expect(formatEvents([broken(2)], allied)[0]).toMatchObject({ tone: 'good', text: "Team 2's hold on 10 VP was broken after 6 of 10 turns" });
     const brokenEarly = ev({ type: 'VictoryHoldBroken', team: 2, turns_held: 3, vp: 9, target: 10 });
     expect(formatEvents([brokenEarly], allied)[0].text).toBe("Team 2's hold on 10 VP was broken after 3 of 10 turns");
+    expect(formatEvents([brokenEarly], allied)[0].details).toEqual(['VP fell to 9, below the 10 needed, so the count is back to zero.']);
+    // An eliminated team can still be at the target.
+    expect(formatEvents([ev({ type: 'VictoryHoldBroken', team: 2, turns_held: 3, vp: 11, target: 10 })], allied)[0].details).toEqual(['The last city fell, so the count is back to zero.']);
   });
 });
 

@@ -10,8 +10,8 @@ use super::{Block, Category, Ctx, ReportLine, Step, Target, Tone, battle, line};
 use crate::diplomacy::treaty_name;
 use legatum_core::campaigns::STALL_TURNS;
 use legatum_core::data::{
-    self, PROMOTION_STRENGTH_PERCENT, VP_HOLD_TURNS, building_name, is_great_work, tech_name,
-    unit_name,
+    self, GERMANY_GOAL_CITIES, PROMOTION_STRENGTH_PERCENT, VP_HOLD_TURNS, building_name,
+    is_great_work, tech_name, unit_name,
 };
 use legatum_core::diplomacy::pact::PactChange;
 use legatum_core::diplomacy::{PeaceProposal, Relation, RelationState, TreatyKind, WarCall};
@@ -19,7 +19,7 @@ use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::events::{
     CampaignEnd, Defender, FoodReward, PursuitOutcome, RuinReward, TileContestRule,
 };
-use legatum_core::goals::{SAKOKU_TURNS, SWISS_HOARD_GOLD, TOMB_TURNS};
+use legatum_core::goals::{INCA_GRANARIES_NET_FOOD, SAKOKU_TURNS, SWISS_HOARD_GOLD, TOMB_TURNS};
 use legatum_core::resources::{self, Resource};
 use legatum_core::rules::movement::{
     CITY_HELD, ENEMIES_IN_THE_WAY, FRIEND_BLOCK_PREFIX, MOVE_STOPPED_PREFIX, OUTMATCHED_PREFIX,
@@ -850,7 +850,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         } => {
             let why = match reason {
                 ExploreStopReason::Complete => "nothing reachable left to explore",
-                ExploreStopReason::Threatened => "known enemy military threatens this unit",
+                ExploreStopReason::Threatened => "an enemy unit you can see could attack it",
                 ExploreStopReason::Damaged => "health below 60",
                 ExploreStopReason::Blocked => "the planned route was blocked",
             };
@@ -918,7 +918,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                 turns(STALL_TURNS.into())
             );
             let text = if *owner == me {
-                format!("Your {stalled} Send more units, or give orders yourself.")
+                format!("Your {stalled} Send more units, bring Siege, or give orders yourself.")
             } else {
                 format!("{} {stalled}", ctx.whose(*owner))
             };
@@ -1484,7 +1484,8 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             ),
         )
         .at(*tile)
-        .players([*owner]),
+        .players([*owner])
+        .tone(ctx.tone_for(*owner, false)),
         Event::TilesReassigned {
             from,
             to,
@@ -2792,13 +2793,12 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
         )
         .weight(2),
         Event::ProposalCreated { proposal: p } => {
-            let verb = if p.to == own { "arrived" } else { "sent" };
             let ours = p.from == own;
             let gold = match p.gold {
                 0 => String::new(),
                 g if g > 0 => format!(
                     " · {} {g} Gold",
-                    if ours { "you pay" } else { "they offer" }
+                    if ours { "you offer" } else { "they offer" }
                 ),
                 g => format!(
                     " · {} {} Gold",
@@ -2806,14 +2806,19 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
                     -g
                 ),
             };
-            let ends = peace_war(ctx, p)
-                .map(|w| format!(" · would end {w}"))
-                .unwrap_or_default();
+            // Between two other empires "they" could be either one.
+            let answer = if p.to == own {
+                "answer"
+            } else if ours {
+                "they answer"
+            } else {
+                "answer due"
+            };
             dip(
                 &offer_teams(p),
                 format!(
-                    "{} {verb}{gold}{ends} · respond by turn {}",
-                    offer(ctx, p),
+                    "{}{gold} · {answer} by turn {}",
+                    offer_from(ctx, p),
                     p.respond_by
                 ),
             )
@@ -2889,6 +2894,12 @@ fn offer(ctx: &Ctx, p: &PeaceProposal) -> String {
         let other = if p.from == own { p.to } else { p.from };
         return format!("Peace with {}", ctx.empire(other));
     }
+    offer_from(ctx, p)
+}
+
+/// An offer still waiting for its answer: "Peace offer from Mongols".
+fn offer_from(ctx: &Ctx, p: &PeaceProposal) -> String {
+    let own = ctx.own_team();
     let sides = if p.to == own {
         format!("from {}", ctx.empire(p.from))
     } else if p.from == own {
@@ -3041,14 +3052,22 @@ fn goal_line(
             }
         ),
         (_, None) => {
-            let until = if faction == Faction::Switzerland {
-                format!(
-                    "{} hold {} Gold again",
-                    if player == ctx.me() { "you" } else { "they" },
-                    thousands(SWISS_HOARD_GOLD)
-                )
-            } else {
-                "its condition holds again".into()
+            let they = if player == ctx.me() { "you" } else { "they" };
+            let until = match faction {
+                Faction::Switzerland => {
+                    format!("{they} hold {} Gold again", thousands(SWISS_HOARD_GOLD))
+                }
+                Faction::Germany => {
+                    format!(
+                        "{they} have a Ruhr Foundry in every city again (at least {GERMANY_GOAL_CITIES} cities)"
+                    )
+                }
+                Faction::Inca => {
+                    format!(
+                        "{they} have a total surplus of {INCA_GRANARIES_NET_FOOD} Food a turn again"
+                    )
+                }
+                _ => "its condition holds again".into(),
             };
             format!("{who} lost {name} (−{vp} VP) until {until}")
         }

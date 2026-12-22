@@ -4,7 +4,7 @@ import { EarlierTurnDialog } from './EarlierTurnDialog';
 import { openGuide } from './guideState';
 import { SettingsDialog } from './SettingsDialog';
 import { AccountDialog } from './AccountDialog';
-import { accountsEnabled, useAccount } from '../platform/accounts';
+import { accountsEnabled, getCampaignOwner, useAccount } from '../platform/accounts';
 import { loadFromFile, saveToFile } from '../platform/files';
 import { checkSaveText } from '../platform/saveLimits';
 import { hostedRoomId } from '../net/hosting';
@@ -162,7 +162,7 @@ export function GameMenu() {
           )}
           {accountsEnabled() && (
             <button onClick={() => (setOpen(false), setAccountOpen(true))}>
-              {session ? (syncState === 'syncing' ? 'Account · Syncing…' : syncState === 'offline' ? 'Account · Offline' : 'Account · Synced') : 'Sign in…'}
+              {session ? (syncState === 'syncing' ? 'Account · Syncing…' : syncState === 'offline' ? 'Account · Offline' : syncState === 'synced' ? 'Account · Synced' : 'Account') : 'Sign in…'}
             </button>
           )}
           <button onClick={() => (setOpen(false), setSettingsOpen(true))}>Settings</button>
@@ -194,9 +194,11 @@ export function GameMenu() {
           <div className="menu-foot">
             {kind !== 'remote'
               ? session && accountsEnabled()
-                ? syncState === 'offline'
-                  ? 'Autosaved each turn · offline'
-                  : 'Autosaved & synced each turn'
+                ? getCampaignOwner(currentCampaign()) !== session.account.id
+                  ? 'Autosaved each turn · not synced'
+                  : syncState === 'offline'
+                    ? 'Autosaved each turn · offline'
+                    : 'Autosaved & synced each turn'
                 : 'Autosaved each turn'
               : hostHere
                 ? 'Online game · you host it: keep this tab open, or save to a file'
