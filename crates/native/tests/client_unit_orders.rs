@@ -464,18 +464,24 @@ fn disband_is_in_more_and_asks_first() {
     assert!(!keys(&snap, "actions").contains(&"cancel".to_string()));
     let snap = order(&mut s, "disband");
     assert!(!has_order(&snap, "DisbandUnit"));
-    // With another order queued, Disband hides and is refused rather than replacing it.
+    // With another order queued, Disband is still offered, says what it replaces, and replaces it.
     call(&mut s, json!({"m": "sleep"}));
     let snap = select(&mut s, unit);
     assert!(has_order(&snap, "SleepUnit"));
-    assert!(!keys(&snap, "more").contains(&"disband".to_string()));
-    assert!(!keys(&snap, "actions").contains(&"disband".to_string()));
+    assert!(keys(&snap, "more").contains(&"disband".to_string()));
+    assert_eq!(
+        action(&snap, "disband")["confirm"],
+        "Disband this Spearman? It is gone for good. Replaces its Fortify order."
+    );
     let snap = order(&mut s, "disband");
-    assert_eq!(snap["notice"], "Cancel its order first.");
-    assert!(has_order(&snap, "SleepUnit") && !has_order(&snap, "DisbandUnit"));
-    call(&mut s, json!({"m": "cancel_order", "unit": unit.0}));
-    select(&mut s, unit);
-    order(&mut s, "disband");
+    assert!(snap["notice"].is_null(), "{}", snap["notice"]);
+    let mine: Vec<_> = snap["orders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|o| o["unit"] == unit.0)
+        .collect();
+    assert_eq!(mine, [&json!({"type": "DisbandUnit", "unit": unit.0})]);
     let snap = call(&mut s, json!({"m": "end_turn"}));
     assert!(
         snap["units_needing_orders"]

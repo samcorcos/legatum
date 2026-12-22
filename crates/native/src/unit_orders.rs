@@ -329,16 +329,9 @@ impl ClientSession {
             UnitRequest::Siege => {
                 self.toggle(id, &pending, Order::UpgradeSiege { unit: id }, false)?
             }
+            // Its confirmation says which queued order it replaces.
             UnitRequest::Disband => {
-                if pending
-                    .as_ref()
-                    .is_some_and(|o| !matches!(o, Order::DisbandUnit { .. }))
-                {
-                    // Disband would replace its order without a word.
-                    self.notice = Some("Cancel its order first.".into());
-                } else {
-                    self.toggle(id, &pending, Order::DisbandUnit { unit: id }, false)?
-                }
+                self.toggle(id, &pending, Order::DisbandUnit { unit: id }, false)?
             }
             UnitRequest::Pillage => {
                 self.toggle(id, &pending, Order::Pillage { unit: id }, false)?
@@ -966,8 +959,7 @@ impl ClientSession {
             );
         }
         all.extend(found_last);
-        // Hidden while another order is queued: Disband would replace it (Cancel order first).
-        if !locked && pending.is_none_or(|o| matches!(o, Order::DisbandUnit { .. })) {
+        if !locked {
             // Once ordered it stays in the tray, pressed: a second tap takes it back.
             let disbanding = matches!(pending, Some(Order::DisbandUnit { .. }));
             let mut disband = UnitAction::new("disband", "Disband").on(disbanding);
@@ -976,7 +968,13 @@ impl ClientSession {
                     .disband_saves
                     .filter(|g| *g > 0)
                     .map(|g| format!("Saves {g} Gold a turn"));
-                disband.confirm = Some(format!("Disband this {name}? It is gone for good."));
+                // Another order queued is replaced, and the question says so in that order's words.
+                let replaces = pending
+                    .map(|o| format!(" {}", replaced_order(o, unit.military)))
+                    .unwrap_or_default();
+                disband.confirm = Some(format!(
+                    "Disband this {name}? It is gone for good.{replaces}"
+                ));
             }
             if disbanding {
                 all.push(disband);
@@ -1171,6 +1169,34 @@ fn split_actions(all: Vec<UnitAction>, pinned: Option<&str>) -> (Vec<UnitAction>
         .collect();
     let keys: Vec<&str> = kept.iter().chain(&shown).map(|a| a.key).collect();
     all.into_iter().partition(|a| keys.contains(&a.key))
+}
+
+/// The line a Disband question adds when the unit already has `order` this turn, in the words of that order's orb:
+/// "Replaces its Fortify order.", "Replaces its move."
+fn replaced_order(order: &Order, military: bool) -> String {
+    let what = match order {
+        Order::MoveUnit { .. } | Order::MoveUnitPath { .. } => return "Replaces its move.".into(),
+        Order::RangedAttack { .. } => return "Replaces its Ranged Attack.".into(),
+        Order::UpgradeUnit { .. } => "Upgrade",
+        Order::UpgradeSiege { .. } => "Siege",
+        Order::Pillage { .. } => "Pillage",
+        Order::SleepUnit {
+            until_healed: true, ..
+        } => "Heal",
+        Order::SleepUnit { .. } if military => "Fortify",
+        Order::SleepUnit { .. } => "Sleep",
+        Order::SkipUnit { .. } => "Skip turn",
+        Order::SetAutomation {
+            automation: Some(_),
+            ..
+        } => "Explore",
+        Order::SetAutomation { .. } => "Stop exploring",
+        Order::SetAutoFire { enabled: true, .. } => "Auto-fire",
+        Order::SetAutoFire { .. } => "Stop auto-fire",
+        Order::FoundCity { .. } => "Found city",
+        _ => return "Replaces its order.".into(),
+    };
+    format!("Replaces its {what} order.")
 }
 
 /// The orb that shows `order` pressed, for orders that are not moves.
