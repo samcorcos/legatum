@@ -154,7 +154,7 @@
     },
     {
      "k": "p",
-     "t": "You cannot attack a rival you are at Peace with. Declaring War while at Peace is a surprise war. It takes effect at once, so an attack ordered with it resolves the same turn. Attacking an empire you are at Peace with asks first: Declare War, or Keep the Peace. Signing Peace after War starts a 10-turn truce between the two teams. Neither may declare War on the other or be pulled back into that war by an ally until the shown end turn has passed. Permanent teammates share vision and victory. Giving Gold to a teammate is in the classic screens (Menu → Classic screens). It arrives next turn, after this turn's purchases, and you can give at most the Gold you had at the start of the turn. Alliances with other teams do not combine victory scores."
+     "t": "You cannot attack a rival you are at Peace with. Declaring War while at Peace is a surprise war. It takes effect at once, so an attack ordered with it resolves the same turn. Attacking an empire you are at Peace with asks first: Declare War, or Keep the Peace. Signing Peace after War starts a 10-turn truce between the two teams. Neither may declare War on the other or be pulled back into that war by an ally until the shown end turn has passed. Permanent teammates share vision and victory. To give Gold to a teammate, tap them under Your team in the Victory race. It arrives next turn, after this turn's purchases, and you can give at most the Gold you had at the start of the turn. A Gold Age card is also paid before gifts. Alliances with other teams do not combine victory scores."
     },
     {
      "k": "p",
@@ -456,7 +456,7 @@
     },
     {
      "k": "p",
-     "t": "A building or unit uses its supply for as long as it exists, and a build in progress holds its supply until it finishes. A new building or unit can start, be bought or be upgraded to only while supply is spare. If you don’t have any to spare, the production list says so and how to get more."
+     "t": "Each building or unit that needs a resource uses 1 supply for as long as it exists, and a build in progress holds its supply until it finishes. A new building or unit can start, be bought or be upgraded to only while supply is spare. If you don’t have any to spare, the production list says so and how to get more."
     },
     {
      "k": "p",
@@ -464,7 +464,7 @@
     },
     {
      "k": "p",
-     "t": "Each strategic resource has a supply, such as Iron 1 / 6: spare supply over total supply. Supply is in the classic screens (Menu → Classic screens)."
+     "t": "Each revealed strategic resource has a coin under the top bar showing its spare supply. A red mark means it is short or missing. Tap a coin to see what uses that supply, and tap a row to see it on the map. If something of yours needs a resource you have none of, its page names who holds the deposits you have seen. Show on map then goes to the nearest one you could take."
     },
     {
      "k": "p",
@@ -1192,7 +1192,7 @@
     },
     {
      "k": "p",
-     "t": "**Pay.** When a new Age opens, its score check offers to pay the card: tap the price. A Triumph, or a card you pay later, is paid in the classic screens (Menu → Classic screens). The payment happens when the turn ends. You can pay one Age card per turn."
+     "t": "**Pay.** A new Age’s score check offers to pay its card. Later, tap **Age card** under your row in the Victory race. Payment happens when the turn ends. You can pay one Age card per turn."
     },
     {
      "k": "p",
