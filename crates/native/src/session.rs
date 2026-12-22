@@ -278,6 +278,8 @@ pub struct Snapshot {
     pub moment: Option<crate::moments::Moment>,
     /// Moments waiting behind it, shown one at a time.
     pub moments_waiting: usize,
+    /// What the music is for: War or Peace, your people, your era.
+    pub music: legatum_client::music::MusicChoice,
 }
 
 #[derive(Debug, Serialize)]
@@ -1995,6 +1997,7 @@ impl ClientSession {
             moments_waiting: self.moments.len().saturating_sub(1),
             unit_orders: self.unit_order_snapshot(),
             economy: self.economy_snapshot(),
+            music: legatum_client::music::music_for_view(view),
         })
     }
 
