@@ -293,7 +293,7 @@ fn an_upgrade_waits_beside_a_promotion_on_the_unit_page() {
     });
     select(&mut s, unit);
     let page = order(&mut s, "page")["unit_page"].clone();
-    assert_eq!(page["call"]["key"], "show_promotion");
+    assert_eq!(page["call"]["key"], "promote");
     let rows = page["orders"].as_array().unwrap();
     let upgrade: Vec<_> = rows.iter().filter(|o| o["key"] == "upgrade").collect();
     assert_eq!(upgrade.len(), 1, "{page}");
@@ -420,8 +420,8 @@ fn the_unit_page_lists_promotions_held_and_on_offer() {
     assert_eq!(strength["value"], sum.to_string());
     let choices = page["choices"].as_array().unwrap();
     assert_eq!(choices.len(), 2);
-    // Promote brings back the tray's chooser, the one place a promotion is chosen.
-    assert_eq!(page["call"]["key"], "show_promotion");
+    // The page chooses it too (the dock's Choose takes the perk picked there), as the tray does.
+    assert_eq!(page["call"]["key"], "promote");
     let snap = order(&mut s, "show_promotion");
     assert!(snap["unit_page"].is_null());
     assert_eq!(snap["selected"]["promotion"]["open"], true);

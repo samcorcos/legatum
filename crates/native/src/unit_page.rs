@@ -158,7 +158,7 @@ impl ClientSession {
         let call = if view.finished {
             None
         } else if !choices.is_empty() {
-            Some(UnitAction::new("promote", "Promote"))
+            Some(UnitAction::new("promote", "Choose"))
         } else {
             find("upgrade")
                 .filter(|a| a.why.is_none() && self.plan.pending_unit_order(id).is_none())

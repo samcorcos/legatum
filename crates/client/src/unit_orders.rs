@@ -441,7 +441,12 @@ pub fn clear_promotion(orders: &mut Vec<Order>, unit: UnitId) {
 
 /// TS `canRename` (unit card) and the air page's: a veteran of yours at level 3, a land or sea soldier or an
 /// aircraft, may take a name of your choosing while the game goes on.
-pub fn may_rename(view: &PlayerView, owner: legatum_core::PlayerId, level: u8, military: bool) -> bool {
+pub fn may_rename(
+    view: &PlayerView,
+    owner: legatum_core::PlayerId,
+    level: u8,
+    military: bool,
+) -> bool {
     owner == view.me
         && !view.finished
         && military
@@ -455,7 +460,12 @@ pub fn clean_unit_name(raw: &str) -> Result<String, String> {
     sanitize_unit_name(raw).map_err(|_| {
         if raw.trim().is_empty() {
             "Type a name first.".to_string()
-        } else if raw.split_whitespace().collect::<Vec<_>>().join(" ").chars().count()
+        } else if raw
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ")
+            .chars()
+            .count()
             > MAX_UNIT_NAME_CHARS
         {
             format!("A name has at most {MAX_UNIT_NAME_CHARS} letters.")
@@ -684,13 +694,21 @@ mod tests {
         u.level = 3;
         assert!(may_rename(&view, u.owner, u.level, u.military));
         assert!(!may_rename(&view, u.owner, u.level, false));
-        assert!(!may_rename(&view, legatum_core::PlayerId(1), u.level, u.military));
+        assert!(!may_rename(
+            &view,
+            legatum_core::PlayerId(1),
+            u.level,
+            u.military
+        ));
     }
 
     /// TS `cleanUnitName` and `unitNameFits`, with the core's refusal of hidden characters.
     #[test]
     fn a_typed_name_is_cleaned_or_refused_in_a_sentence() {
-        assert_eq!(clean_unit_name("  The   Iron  Wall ").unwrap(), "The Iron Wall");
+        assert_eq!(
+            clean_unit_name("  The   Iron  Wall ").unwrap(),
+            "The Iron Wall"
+        );
         assert_eq!(clean_unit_name("   ").unwrap_err(), "Type a name first.");
         assert_eq!(
             clean_unit_name(&"é".repeat(33)).unwrap_err(),

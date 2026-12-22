@@ -621,7 +621,12 @@ impl ClientSession {
             }
         }
         rows.extend(self.plan.orders.iter().filter_map(|o| self.unit_trace(o)));
-        rows.extend(self.plan.orders.iter().filter_map(|o| self.veteran_trace(o)));
+        rows.extend(
+            self.plan
+                .orders
+                .iter()
+                .filter_map(|o| self.veteran_trace(o)),
+        );
         for b in self.city_buying() {
             rows.push(queued_row(
                 format!("Buying {} for {} Gold at turn end", b.name, b.price),

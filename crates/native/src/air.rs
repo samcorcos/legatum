@@ -19,8 +19,8 @@ use legatum_client::campaigns::{
 use legatum_client::city::bearing;
 use legatum_client::unit_orders::pending_promotion;
 use legatum_core::UnitKind;
-use legatum_core::rules::promotion::{perk_name, perk_summary};
 use legatum_core::data::{fighter_guard_radius, has_unlimited_air_range, is_fighter};
+use legatum_core::rules::promotion::{perk_name, perk_summary};
 use legatum_core::view::{AircraftView, CityView};
 use legatum_render::overlay::{AirMarks, AirRingMark};
 
@@ -470,12 +470,9 @@ impl ClientSession {
                 })?,
             },
             Request::DisbandAircraft { plane } => {
-                let disbanding = legatum_client::air::pending_air_order(
-                    &self.view,
-                    &self.plan.orders,
-                    plane,
-                )
-                .is_some_and(|o| matches!(o, Order::DisbandUnit { .. }));
+                let disbanding =
+                    legatum_client::air::pending_air_order(&self.view, &self.plan.orders, plane)
+                        .is_some_and(|o| matches!(o, Order::DisbandUnit { .. }));
                 if disbanding {
                     self.edit_plan(|plan, view| {
                         set_air_order(view, &mut plan.orders, plane, None)

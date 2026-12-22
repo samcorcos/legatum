@@ -19,7 +19,11 @@ struct UnitPageSnapshot: Decodable {
     let record: String?
     let notes: [String]
     let perks: [UnitPagePerk]
+    /// The promotion waiting, chosen here (Choose bottom right) as in the tray.
     let choices: [UnitOrderPerk]
+    let promotionNote: String?
+    /// Naming it, for a veteran of yours at level 3.
+    let rename: VeteranRename?
     let upgrade: UnitPageUpgrade?
     let city: UnitPageCity?
     /// The dock's filled button; nil: Back to the map.
@@ -62,6 +66,97 @@ struct UnitPageUpgrade: Decodable {
     let heldBack: String?
 }
 
+/// Naming a veteran, a unit or an aircraft (`RenameLine`).
+struct VeteranRename: Decodable {
+    let unit: UInt32
+    /// Its name, or the one it takes this turn; empty while it has none.
+    let name: String
+    /// "Rename", "Name unit" or "Name it".
+    let label: String
+    /// The longest name, in letters.
+    let max: Int
+}
+
+extension NativeGame {
+    /// Name a veteran (a free action); Feel.after gives the haptic.
+    func rename(_ unit: UInt32, _ name: String) { send(["m": "rename", "unit": Int(unit), "name": name]) }
+}
+
+/// The rename row of a veteran's page: a row that opens a field. While the field is open the page's dock says Save
+/// (`draft` is its text; nil: closed).
+struct VeteranRenameRow: View {
+    let rename: VeteranRename
+    @Binding var draft: String?
+    let busy: Bool
+    let save: () -> Void
+    @FocusState private var typing: Bool
+
+    var body: some View {
+        Group {
+            if let text = draft {
+                HStack(spacing: 8) {
+                    TextField("Its name", text: Binding(
+                        get: { text },
+                        // The core takes at most `max` letters: typing stops there.
+                        set: { draft = String(String.UnicodeScalarView($0.unicodeScalars.prefix(rename.max))) }
+                    ))
+                    .font(Atlas.body(17))
+                    .textInputAutocapitalization(.words)
+                    .disableAutocorrection(true)
+                    .submitLabel(.done)
+                    .focused($typing)
+                    .onSubmit(save)
+                    .accessibilityLabel("Name")
+                    Button("Cancel") { draft = nil }
+                        .font(Atlas.body(15))
+                        .foregroundColor(Atlas.accent)
+                }
+                .padding(.horizontal, 12)
+                .frame(minHeight: 48)
+                .onAppear { typing = true }
+            } else {
+                Button {
+                    Feel.select()
+                    draft = rename.name
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(rename.label)
+                            .font(Atlas.body(16))
+                            .foregroundColor(Atlas.ink)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundColor(Atlas.muted)
+                            .accessibilityHidden(true)
+                    }
+                    .padding(.vertical, 10)
+                    .padding(.horizontal, 12)
+                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(RowStyle())
+                .disabled(busy)
+            }
+        }
+        .rowGroup()
+    }
+}
+
+/// The dock's Save while a veteran's name is typed.
+struct VeteranRenameSave: View {
+    let busy: Bool
+    let save: () -> Void
+
+    var body: some View {
+        Button(action: save) {
+            Text("Save").frame(minWidth: 132)
+        }
+        .buttonStyle(AtlasButtonStyle(filled: true))
+        .disabled(busy)
+        .accessibilityLabel("Save the name")
+    }
+}
+
 struct UnitPageCity: Decodable {
     let id: UInt32
     let name: String
@@ -77,6 +172,10 @@ struct UnitPageView: View {
     @State private var open: String?
     /// The order waiting for "Are you sure?" (Disband).
     @State private var asking: UnitOrderAction?
+    /// The perk picked for the waiting promotion, which Choose takes.
+    @State private var picked: String?
+    /// The name being typed; nil: the field is closed.
+    @State private var draft: String?
 
     init(page: UnitPageSnapshot, snapshot: Snapshot, game: NativeGame) {
         self.page = page
@@ -120,11 +219,26 @@ struct UnitPageView: View {
         }
     }
 
+    private func saveName() {
+        guard let rename = page.rename, let text = draft else { return }
+        game.rename(rename.unit, text)
+        draft = nil
+    }
+
     @ViewBuilder private var dockButton: some View {
-        if let call = page.call {
+        if draft != nil {
+            VeteranRenameSave(busy: game.busy, save: saveName)
+        } else if let call = page.call, call.key == "promote" {
+            // The perk picked above; until one is, there is nothing to choose.
             Button {
-                // Promote opens the tray's chooser and gives no order, so nothing else would answer the tap.
-                if call.key == "show_promotion" { Feel.select() }
+                if let perk = picked { game.unitOrder("promote", ["perk": perk]) }
+            } label: {
+                Text(call.label).frame(minWidth: 132)
+            }
+            .buttonStyle(AtlasButtonStyle(filled: picked != nil))
+            .disabled(picked == nil || game.busy)
+        } else if let call = page.call {
+            Button {
                 game.runUnitOrder(call)
             } label: {
                 Text([call.label, call.sub].compactMap { $0 }.joined(separator: " · ")).frame(minWidth: 132)
@@ -240,7 +354,7 @@ struct UnitPageView: View {
 
     @ViewBuilder private var promotions: some View {
         let quiet = [page.next, page.record].compactMap { $0 }
-        if page.rank != nil || !quiet.isEmpty || !page.perks.isEmpty || !page.choices.isEmpty {
+        if page.rank != nil || !quiet.isEmpty || !page.perks.isEmpty || !page.choices.isEmpty || page.rename != nil {
             VStack(alignment: .leading, spacing: 8) {
                 SectionHeading(title: "Promotions")
                 if let rank = page.rank { strong(rank) }
@@ -254,11 +368,15 @@ struct UnitPageView: View {
                 if !page.choices.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         strong("Ready for a promotion")
-                        ForEach(page.choices, id: \.perk) { choice in
-                            line("\(choice.name): \(choice.summary)")
+                        PerkCards(choices: page.choices, picked: $picked) { perk in
+                            game.unitOrder("promote", ["perk": perk])
                         }
+                        if let text = page.promotionNote { note(text) }
                     }
-                    .modifier(UnitPageCard(answered: answered("show_promotion")))
+                    .modifier(UnitPageCard(answered: answered("promote") && picked != nil && draft == nil))
+                }
+                if let rename = page.rename {
+                    VeteranRenameRow(rename: rename, draft: $draft, busy: game.busy, save: saveName)
                 }
             }
         }
