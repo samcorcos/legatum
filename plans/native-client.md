@@ -284,7 +284,7 @@ the web's timings and in its order (moves and other teams' fights first, then yo
   two fingers also drag. The first unit's focus waits for the fights; after a tap the map still goes to that unit if it
   is out of sight and still selected. The turn's summary and game moments wait until the fights are over or the player
   touches the map (`legatum_map_fights`); an order given while a moment waits opens it. Reduce Motion shows the end at once, with the damage figures still and the camera jumping rather than
-  gliding; the map takes the setting when it starts and whenever it changes. With nothing to play, a frame does no
+  gliding; the map takes the setting when it starts and whenever it changes, and turned on during the fights it ends the wait too (`NativeGame.reduceMotion`). With nothing to play, a frame does no
   effect work. A turn's lettering and aircraft are painted on their own thread as its playback starts.
 - A game opens at the web's zoom, 0.9 (a tile 32 points from middle to corner), on every screen. Before, the opening
   zoom shrank with the screen, and on phones under about 430 points wide the fights showed only as far marks (dots and

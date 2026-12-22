@@ -72,6 +72,8 @@ final class NativeGame: ObservableObject {
     /// player touches the map.
     @Published private(set) var fighting = false
     private var fightsEnd: DispatchWorkItem?
+    /// Reduce Motion is on: the map shows the turn's end at once, so nothing waits for its fights.
+    private var still = false
     /// What the panels cover of the map, last measured.
     private var cover = MapCover()
 
@@ -113,13 +115,9 @@ final class NativeGame: ObservableObject {
             EngineThread.shared.async { engine.setPaused(false) }
         })
         // Reduce Motion, before the map is made and whenever the setting changes.
-        let reduceMotion: () -> Void = {
-            let still = UIAccessibility.isReduceMotionEnabled
-            EngineThread.shared.async { engine.setStill(still) }
-        }
-        reduceMotion()
-        observers.append(center.addObserver(forName: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil, queue: .main) { _ in
-            reduceMotion()
+        reduceMotion(UIAccessibility.isReduceMotionEnabled)
+        observers.append(center.addObserver(forName: UIAccessibility.reduceMotionStatusDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.reduceMotion(UIAccessibility.isReduceMotionEnabled)
         })
         // Keep this turn's orders when the app leaves the screen: it may not come back.
         observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: .main) { [weak self] _ in
@@ -513,10 +511,19 @@ final class NativeGame: ObservableObject {
         EngineThread.shared.async { engine.cover(top: top, foot: foot) }
     }
 
-    /// Hold the turn's summary and moments for the `seconds` its fights take.
+    /// Reduce Motion was turned on or off. On, it ends the fights on the map, so what waited for them shows now.
+    func reduceMotion(_ on: Bool) {
+        still = on
+        let engine = self.engine
+        EngineThread.shared.async { engine.setStill(on) }
+        if on { fightsOver() }
+    }
+
+    /// Hold the turn's summary and moments for the `seconds` its fights take. The engine may have counted them just
+    /// before Reduce Motion came on: then they no longer play.
     private func watchFights(_ seconds: Double) {
         fightsEnd?.cancel()
-        fighting = seconds > 0
+        fighting = seconds > 0 && !still
         guard fighting else { return }
         let end = DispatchWorkItem { [weak self] in self?.fightsOver() }
         fightsEnd = end
