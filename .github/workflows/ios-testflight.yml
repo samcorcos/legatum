@@ -84,8 +84,8 @@ jobs:
       build: ${{ steps.check.outputs.build }}
       screens_sha: ${{ steps.check.outputs.screens_sha }}
     steps:
-      # Only the nightly run can be skipped: every other trigger is already a reason to build.
-      - name: Skip the nightly run when the game has not changed in the last day
+      # Only the nightly run, and a `screens_of` run in a private repository, can be skipped.
+      - name: Skip a run with nothing to build
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
