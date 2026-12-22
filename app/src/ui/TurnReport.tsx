@@ -123,6 +123,14 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   useEffect(() => {
     if (!requested) set({ reportTurn: null, reportArrow: null });
   }, [requested, set]);
+  // Up to 960 px the report hides the unit and city panel (touch.css), so choosing something closes it. Picking the
+  // same thing again counts: `select` always makes a new selection.
+  useEffect(() => {
+    if (!open || embedded) return;
+    return useGame.subscribe((s, prev) => {
+      if (s.reportOpen && s.selection && s.selection !== prev.selection && globalThis.matchMedia?.('(min-width: 700px) and (max-width: 960px)').matches) set({ reportOpen: false });
+    });
+  }, [open, embedded, set]);
   useEffect(() => { setExpanded(null); }, [report]);
   // An opened line's detail is brought into view (#2174: near the bottom at 1000x600 it opened below the fold).
   // 'nearest' leaves the list where it is when the detail is already fully visible.

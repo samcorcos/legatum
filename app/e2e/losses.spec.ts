@@ -186,6 +186,12 @@ for (const [width, height] of [[720, 600], [800, 600], [960, 700]] as const) {
     await page.screenshot({ path: `${art}/${width}x${height}-21-narrow-report.png` });
     await page.keyboard.press('l');
     await expect(city).toBeVisible();
+    // The report hides the panel, so choosing what the panel shows closes the report, even the city already selected.
+    await page.keyboard.press('l');
+    await expect(city).toBeHidden();
+    await page.getByRole('button', { name: /^Choose production/ }).click();
+    await expect(report).toBeHidden();
+    await expect(city).toBeVisible();
   });
 }
 
