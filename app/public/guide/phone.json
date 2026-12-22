@@ -2179,6 +2179,14 @@
      "t": "Tap World map on the right edge to see the whole map; tap a place to go there. A red dot on it means a city of yours is under attack; an amber dot, that an army is closing on one. The World map’s key names each ring."
     },
     {
+     "k": "dt",
+     "t": "AI vs AI observer"
+    },
+    {
+     "k": "dd",
+     "t": "Open More options on New game and set First empire to Watch. The playback bar at the foot steps back or forward, changes the speed, chooses whose view you see (one empire’s, or Everything), and plays or pauses. A watched game is not saved."
+    },
+    {
      "k": "h",
      "t": "Save and resume"
     },

@@ -84,68 +84,102 @@ struct ObserverView: View {
     }
 }
 
-/// The top plaque: leave, the turn (and how the game ended), and the empires with the most VP.
+extension WatchSnapshot {
+    /// The last turn of a finished game is on screen: nothing comes after it, and the filled button leaves.
+    var atEnd: Bool { finished && !canForward }
+}
+
+/// The top plaque: leave (asked first while the game goes on), the turn, or how the game ended on its last turn, and
+/// the empires with the most VP.
 private struct ObserverTop: View {
     let watch: WatchSnapshot
     @ObservedObject var game: NativeGame
-
-    private var leaders: String {
-        watch.leaders.map { "\($0.name) \($0.vp)" }.joined(separator: " · ")
-    }
+    @State private var asking = false
 
     var body: some View {
         HStack(alignment: .center, spacing: 4) {
-            Button {
-                game.stopWatching()
-            } label: {
-                Image(systemName: "chevron.left")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(Atlas.ink)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+            // At the end the filled Back to title leaves: no second way out up here.
+            if !watch.atEnd {
+                Button {
+                    if watch.finished {
+                        game.stopWatching()
+                    } else {
+                        Feel.select()
+                        asking = true
+                    }
+                } label: {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundColor(Atlas.ink)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Stop watching")
             }
-            .accessibilityLabel("Back to title")
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Turn \(watch.turn)")
+            VStack(alignment: .leading, spacing: 4) {
+                // The end line names the turn already: the turn is never said twice.
+                Text(watch.atEnd ? (watch.endLine ?? "Turn \(watch.turn)") : "Turn \(watch.turn)")
                     .font(Atlas.title(18))
                     .foregroundColor(Atlas.ink)
-                if let end = watch.endLine {
-                    Text(end)
-                        .font(Atlas.body(14))
-                        .foregroundColor(Atlas.ink)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                    .fixedSize(horizontal: false, vertical: true)
                 if !watch.leaders.isEmpty {
-                    Text("VP: \(leaders)")
-                        .font(Atlas.body(12))
-                        .foregroundColor(Atlas.muted)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    LeaderGrid(leaders: watch.leaders)
                 }
             }
             .padding(.vertical, 6)
+            .padding(.leading, watch.atEnd ? 12 : 0)
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
         }
         .padding(.trailing, 14)
         .padding(.leading, 2)
         .plaque(corner: 22)
+        .confirmationDialog("Stop watching?", isPresented: $asking, titleVisibility: .visible) {
+            Button("Stop", role: .destructive) { game.stopWatching() }
+            Button("Keep watching", role: .cancel) {}
+        } message: {
+            Text("This game is not saved.")
+        }
+    }
+}
+
+/// The leaders' VP, two to a line: a long name is cut, its number never is.
+private struct LeaderGrid: View {
+    let leaders: [WatchLeader]
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12, alignment: .leading),
+                            GridItem(.flexible(), spacing: 12, alignment: .leading)],
+                  alignment: .leading, spacing: 2) {
+            ForEach(leaders) { leader in
+                HStack(spacing: 0) {
+                    Text("\(leader.name):")
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Text(" \(leader.vp) VP")
+                        .fixedSize()
+                }
+                .font(Atlas.body(12))
+                .foregroundColor(Atlas.muted)
+                .accessibilityElement(children: .combine)
+            }
+        }
     }
 }
 
 /// The playback bar: step back, step forward, the speed and whose eyes, then Play or Pause (filled, bottom right).
-/// Once the game is over, the filled button goes back to the title.
+/// A control that cannot act is hidden, not greyed. Once the game is over, the filled button goes back to the title.
 private struct ObserverPlaybackBar: View {
     let watch: WatchSnapshot
     @ObservedObject var game: NativeGame
 
     var body: some View {
-        HStack(spacing: 2) {
-            control("backward.end.fill", label: "Step back 1 turn", enabled: watch.canBack && !game.busy) {
-                game.watchSend(["m": "back"])
+        HStack(spacing: 0) {
+            if watch.canBack {
+                control("backward.end.fill", label: "Step back 1 turn") { game.watchSend(["m": "back"]) }
             }
-            control("forward.end.fill", label: "Step forward 1 turn", enabled: watch.canForward && !game.busy) {
-                game.watchSend(["m": "step"])
+            if watch.canForward {
+                control("forward.end.fill", label: "Step forward 1 turn") { game.watchSend(["m": "step"]) }
             }
             Button {
                 Feel.select()
@@ -177,40 +211,42 @@ private struct ObserverPlaybackBar: View {
             }
             .accessibilityLabel("Seen by: \(watch.perspective.name)")
             Spacer(minLength: 4)
-            if watch.finished && !watch.canForward {
-                Button {
-                    game.stopWatching()
-                } label: {
-                    Text("Back to title")
+            Group {
+                if watch.atEnd {
+                    Button {
+                        game.stopWatching()
+                    } label: {
+                        Text("Back to title").lineLimit(1).fixedSize()
+                    }
+                } else {
+                    Button {
+                        Feel.select()
+                        game.watchSend(["m": "play", "on": !watch.playing])
+                    } label: {
+                        Label(watch.playing ? "Pause" : "Play", systemImage: watch.playing ? "pause.fill" : "play.fill")
+                            .lineLimit(1)
+                            .fixedSize()
+                    }
                 }
-                .buttonStyle(AtlasButtonStyle(filled: true))
-            } else {
-                Button {
-                    Feel.select()
-                    game.watchSend(["m": "play", "on": !watch.playing])
-                } label: {
-                    Label(watch.playing ? "Pause" : "Play", systemImage: watch.playing ? "pause.fill" : "play.fill")
-                }
-                .buttonStyle(AtlasButtonStyle(filled: true))
-                .disabled(!watch.canForward)
             }
+            .buttonStyle(AtlasButtonStyle(filled: true))
+            .layoutPriority(1)
         }
         .padding(4)
         .plaque(corner: 22)
     }
 
-    private func control(_ symbol: String, label: String, enabled: Bool, action: @escaping () -> Void) -> some View {
+    private func control(_ symbol: String, label: String, action: @escaping () -> Void) -> some View {
         Button {
             Feel.select()
             action()
         } label: {
             Image(systemName: symbol)
                 .font(.system(size: 17, weight: .semibold))
+                .foregroundColor(Atlas.ink)
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
-        .foregroundColor(enabled ? Atlas.ink : Atlas.rule)
-        .disabled(!enabled)
         .accessibilityLabel(label)
     }
 }

@@ -526,12 +526,15 @@ the web's phone; with Watch, the page says "An AI plays this empire" and "Other 
 vs AI". The observer session has no seat and no orders. The map shows Everything (`observer_view_for`, the whole map with
 no fog) or one empire's own view, published for the map under a handle of its own per perspective (a new perspective
 opens on that empire's capital, with no fights carried over from another view); each turn's fights play from the events
-that perspective saw. The top plaque has Back to title, the turn (with how the game ended, once it has) and the four
-empires with the most VP; the playback bar at the foot has step back, step forward, the speed (½× to 8×, a tap steps to
-the next), whose eyes (a portrait, or a globe for Everything, opening Seen by) and Play or Pause, the one filled button,
-which becomes Back to title at the end. Swift keeps the clock: while playing, the snapshot says how long the turn stays
+that perspective saw. The top plaque has a leave control (asking "Stop watching?" while the game goes on: it is not
+saved), the turn (on a finished game's last turn, the end line instead) and the four empires with the most VP, two to a
+line, a name cut before its number; the playback bar at the foot has step back and step forward (each hidden when it
+cannot act), the speed (½× to 8×, a tap steps to the next), whose eyes (a portrait, or a globe for Everything, opening
+Seen by) and Play or Pause, the one filled button, which becomes Back to title at the end (the top leave control then
+goes). Watching, the setup lines say no team or empire is yours ("Each team plays to its own VP target.", "this game
+has 8"), on the web too. Swift keeps the clock: while playing, the snapshot says how long the turn stays
 (the speed's interval, or longer while its fights play; at 8× no fights are drawn), and the session plans the AI's next
-turn on another thread meanwhile. Step back goes through the last 40 turns (each a save in memory; the web keeps every
+turn on another thread meanwhile. the last 40 turns are kept to step back through (each a save in memory; the web keeps every
 turn) and forward shows them again before new turns are played. Headless in `crates/native/tests/observer.rs`: the
 Watch setup, the engine's own game while playing with the AI planned ahead, back and forward through the same turns,
 Everything and one empire's view, and the stop at the game's end. Not yet: the fights drawn faster at 2× and 4× (the web

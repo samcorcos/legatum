@@ -378,7 +378,9 @@ export function gameLine(l: Lobby): string {
   if (l.blitz) return `${RULES.blitz.turnLimit} turns. The highest score wins.`;
   const ts = teams(l);
   const first = ts[0];
-  return first && ts.every((t) => t.target === first.target) ? `Play to ${first.target} VP.` : 'Play to your team\'s VP target.';
+  return first && ts.every((t) => t.target === first.target) ? `Play to ${first.target} VP.`
+    // Watching, no team is the watcher's.
+    : l.observer ? 'Each team plays to its own VP target.' : 'Play to your team\'s VP target.';
 }
 
 /** Teams in play with their members and VP target (the core's scoring::team_target). */
@@ -422,7 +424,9 @@ export function notes(l: Lobby): string[] {
   if (sizeFits(l.mapSize, n)) return [];
   const s = MAP_SIZES[l.mapSize];
   const rec = s.min === s.max ? `${s.min}` : `${s.min}-${s.max}`;
-  return [`${l.mapSize} maps suit ${rec} empires; you have ${n}. ${recommendedSize(n)} is recommended.`];
+  // Watching, the empires are not the watcher's.
+  const whose = l.observer ? 'this game has' : 'you have';
+  return [`${l.mapSize} maps suit ${rec} empires; ${whose} ${n}. ${recommendedSize(n)} is recommended.`];
 }
 
 export function buildSetup(l: Lobby, own: Owned = owned()): GameSetup {

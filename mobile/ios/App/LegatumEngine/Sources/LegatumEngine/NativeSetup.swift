@@ -235,12 +235,12 @@ struct SetupView: View {
             ForEach(page.notes, id: \.self) { Hint(text: $0) }
         }
 
-        Disclosure(title: "More options", sub: page.isWatching ? "Watching every AI" : "Watch the AI play, map seed", open: $more)
+        Disclosure(title: "More options", sub: page.isWatching ? "Watch AI vs AI · map seed" : "Watch the AI play, map seed", open: $more)
         if more {
             // Reachable while watching too, so nothing here says "your" (legatum-ui).
             VStack(alignment: .leading, spacing: 8) {
                 SectionHeading(title: "First empire")
-                Segments(options: [Choice(id: "Play", line: "You lead it"), Choice(id: "Watch", line: "Every empire is AI")],
+                Segments(options: [Choice(id: "Play", line: "A person leads it"), Choice(id: "Watch", line: "Every empire is AI")],
                          chosen: page.isWatching ? "Watch" : "Play") { id in
                     setup.change(["m": "set_slot", "seat": 0, "patch": ["kind": id == "Watch" ? "ai" : "you"]])
                 }
