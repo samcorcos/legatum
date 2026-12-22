@@ -1,6 +1,6 @@
 //! The timeline on small hand-built turns; parity with the web's own is `app/src/combatFx.wasm.test.ts`.
 
-use super::queue::{BEAT_FLOOR_MS, BEAT_MAX_MS, QUEUE_BUDGET_MS, beat_gaps};
+use super::queue::{BEAT_FLOOR_MS, BEAT_LEAD_MS, BEAT_MAX_MS, QUEUE_BUDGET_MS, beat_gaps};
 use super::*;
 use legatum_core::events::Defender;
 use legatum_core::state::{GameSetup, Map, PlayerSetup};
@@ -239,7 +239,17 @@ fn our_fights_queue_with_losses_first_and_others_play_behind_them() {
 fn skipping_starts_every_waiting_fight_and_frees_the_camera() {
     let (events, view, ids) = three_fights();
     let plan = build_combat_plan(&events, Some(&view), &view, true).unwrap();
-    let t = plan.queue.as_ref().unwrap().beats[0].start + 10.0;
+    let first = &plan.queue.as_ref().unwrap().beats[0];
+    let shots = plan.shots.iter().map(|s| s.launch);
+    let blow = shots
+        .chain(plan.clashes.iter().map(|c| c.t))
+        .filter(|&t| t >= first.start)
+        .fold(f64::INFINITY, f64::min);
+    assert!(
+        blow >= first.start + BEAT_LEAD_MS,
+        "the camera gets there first"
+    );
+    let t = first.start + 10.0;
     let skipped = plan.skipped_at(t).unwrap();
     let launch = |p: &CombatPlan| {
         let mut all = p.shots.iter();
@@ -253,10 +263,14 @@ fn skipping_starts_every_waiting_fight_and_frees_the_camera() {
 
 #[test]
 fn many_beats_shorten_to_fit_but_never_below_the_floor() {
-    assert_eq!(beat_gaps(&[3000.0, 100.0]), [BEAT_MAX_MS, BEAT_FLOOR_MS]);
+    let floor = BEAT_LEAD_MS + BEAT_FLOOR_MS;
+    assert_eq!(
+        beat_gaps(&[3000.0, 100.0]),
+        [BEAT_LEAD_MS + BEAT_MAX_MS, floor]
+    );
     let many: f64 = beat_gaps(&[2500.0; 6]).iter().sum();
     assert!((many - QUEUE_BUDGET_MS).abs() < 1e-6);
-    assert_eq!(beat_gaps(&[2500.0; 20]), [BEAT_FLOOR_MS; 20]);
+    assert_eq!(beat_gaps(&[2500.0; 20]), [floor; 20]);
 }
 
 #[test]

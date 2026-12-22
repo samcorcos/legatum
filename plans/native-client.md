@@ -232,10 +232,11 @@ the web's timings and in its order (moves and other teams' fights first, then yo
 - `crates/render/src/effects/` draws it (one mesh and the lettering and aircraft as sprites) over the units and
   banners, which move, lunge, lose health and topple with it (`pieces/fx.rs`). `crates/render/tests/effects.rs`
   holds 14 moments against the web's own drawing (`tools/render-golden/effects/`).
-- `crates/native/src/playback.rs` plays it from the player's own report of the turn, so nothing out of sight is
-  drawn. The camera glides only to a fight outside the middle of the screen; a tap or drag plays the rest at once and
-  still does what it does; a pinch only takes the camera; the first unit's focus waits for the fights. Reduce Motion
-  shows the end at once, with the damage figures still and the camera jumping rather than gliding. With nothing to play, a frame does no effect work.
+- `crates/native/src/playback.rs` plays it from the player's own report of the turn, so nothing out of sight is drawn.
+  The camera glides only to a fight outside the middle of the screen and arrives before its first blow; a tap or drag
+  plays the rest at once and still does what it does; a pinch only takes the camera; the first unit's focus waits for
+  the fights. Reduce Motion shows the end at once, with the damage figures still and the camera jumping rather than
+  gliding. With nothing to play, a frame does no effect work.
 - Different from the web on purpose: Cormorant 700 for the "Intercepted" slip (the web's 600 and 500) and "Razed",
   Libre Franklin 700 for looted Gold (the web uses the browser's serif for both); a draining health bar moves in steps
   of 4, since each is a painted sprite.

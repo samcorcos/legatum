@@ -403,7 +403,8 @@ const CHUNK_UPLOADS_PER_FRAME: usize = 2;
 
 /// How long `legatum_map_focus` takes to glide to a tile.
 const FOCUS_SECONDS: f32 = 0.3;
-/// How long the glide to the next of the player's fights takes (`GLIDE_MS` in `queueCamera.ts`).
+/// How long the glide to the next of the player's fights takes (`GLIDE_MS` in `queueCamera.ts`): within the
+/// quiet each one opens with (`BEAT_LEAD_MS`).
 const FIGHT_SECONDS: f32 = 0.38;
 
 /// An eased move of the camera's centre.

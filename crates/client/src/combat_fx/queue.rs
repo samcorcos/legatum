@@ -1,7 +1,7 @@
 //! The engagement queue (#2097 Part 2): moves with no fight and other teams' fights play together as before; each
 //! engagement of the viewer's team (fights within [`ENGAGEMENT_RADIUS`] of one another, or sharing a unit or city)
 //! then plays on its own beat, losses first, then in the order they resolved. No fight is dropped: with many beats
-//! each one shortens, down to [`BEAT_FLOOR_MS`], to fit [`QUEUE_BUDGET_MS`].
+//! each fight shortens, down to [`BEAT_FLOOR_MS`] after its [`BEAT_LEAD_MS`], to fit [`QUEUE_BUDGET_MS`].
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
@@ -15,7 +15,9 @@ use super::plan::{fought, plan_for};
 use super::{CAPTURE_MS, CombatPlan, DEATH_MS, LOOT_MS, Pt, attacker_unit, world};
 
 const ENGAGEMENT_RADIUS: i32 = 2;
-/// The longest and the shortest one beat holds the stage.
+/// Each beat opens with this much quiet, so the camera reaches the fight before its first blow (#2241).
+pub(super) const BEAT_LEAD_MS: f64 = 400.0;
+/// The longest and the shortest a beat's fight holds the stage after its lead.
 pub(super) const BEAT_MAX_MS: f64 = 2500.0;
 pub(super) const BEAT_FLOOR_MS: f64 = 600.0;
 /// The whole queue's length when beats must shorten to fit; past the floor it runs longer rather than drop a fight.
@@ -24,8 +26,9 @@ pub(super) const QUEUE_BUDGET_MS: f64 = 8000.0;
 /// One engagement of the viewer's team in the queue.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Beat {
-    /// When it starts on the turn's clock: its own plan, shifted to start then.
+    /// When it takes the stage on the turn's clock; its own plan starts `lead` ms later.
     pub start: f64,
+    lead: f64,
     /// How long it holds the stage before the next one starts.
     pub gap: f64,
     /// Where to look (its first blow).
@@ -71,18 +74,16 @@ fn decisive_ms(p: &CombatPlan) -> f64 {
         .fold(0.0, f64::max)
 }
 
-/// Each beat's hold, from how long its fight takes: clamped, then shortened to fit the budget, never below the floor.
+/// Each beat's hold: its lead, then its fight clamped to [floor, max], the fights shortened to fit the budget but never
+/// below the floor.
 pub(super) fn beat_gaps(natural: &[f64]) -> Vec<f64> {
-    let gaps: Vec<f64> = natural
+    let hold = |n: &f64| n.clamp(BEAT_FLOOR_MS, BEAT_MAX_MS);
+    let sum: f64 = natural.iter().map(hold).sum();
+    let room = QUEUE_BUDGET_MS - BEAT_LEAD_MS * natural.len() as f64;
+    let k = if sum <= room { 1.0 } else { room / sum };
+    natural
         .iter()
-        .map(|n| n.clamp(BEAT_FLOOR_MS, BEAT_MAX_MS))
-        .collect();
-    let sum: f64 = gaps.iter().sum();
-    if sum <= QUEUE_BUDGET_MS {
-        return gaps;
-    }
-    gaps.iter()
-        .map(|g| (g * QUEUE_BUDGET_MS / sum).max(BEAT_FLOOR_MS))
+        .map(|n| BEAT_LEAD_MS + (hold(n) * k).max(BEAT_FLOOR_MS))
         .collect()
 }
 
@@ -334,6 +335,7 @@ pub(super) fn queued_plan(
         .map(|((g, plan), gap)| {
             let beat = Beat {
                 start: t,
+                lead: BEAT_LEAD_MS,
                 gap,
                 at: g.at,
                 center: world(g.at),
@@ -346,7 +348,7 @@ pub(super) fn queued_plan(
         .collect();
     let end = beats
         .iter()
-        .map(|b| b.start + decisive_ms(&b.plan).clamp(BEAT_FLOOR_MS, BEAT_MAX_MS))
+        .map(|b| b.start + b.lead + decisive_ms(&b.plan).clamp(BEAT_FLOOR_MS, BEAT_MAX_MS))
         .fold(0.0, f64::max);
     Some(with_queue(Queue {
         beats,
@@ -360,12 +362,9 @@ pub(super) fn queued_plan(
 /// The background with each beat's plan shifted to its start, as one plan on one clock.
 fn with_queue(q: Queue) -> CombatPlan {
     let mut out = q.background.clone();
-    for Beat {
-        plan: p, start: dt, ..
-    } in &q.beats
-    {
-        let dt = *dt;
-        let mut p = p.clone();
+    for b in &q.beats {
+        let dt = b.start + b.lead;
+        let mut p = b.plan.clone();
         p.shots.iter_mut().for_each(|s| s.launch += dt);
         p.clashes.iter_mut().for_each(|c| c.t += dt);
         p.deaths.iter_mut().for_each(|d| d.t += dt);
@@ -423,7 +422,9 @@ fn with_queue(q: Queue) -> CombatPlan {
 pub(super) fn skip_queue(plan: &CombatPlan, t: f64) -> Option<CombatPlan> {
     let mut q = plan.queue.as_deref().filter(|q| !q.skipped)?.clone();
     for b in &mut q.beats {
-        b.start = b.start.min(t);
+        if b.start + b.lead > t {
+            (b.start, b.lead) = (t, 0.0);
+        }
     }
     q.end = t;
     q.skipped = true;
