@@ -28,6 +28,7 @@ pub mod lobby;
 pub mod map_tap;
 pub mod marks;
 pub mod music;
+pub mod observer;
 pub mod path;
 pub mod pickers;
 pub mod plan;

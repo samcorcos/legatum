@@ -12,8 +12,6 @@ export function ObserverBar() {
   const observer = useGame((s) => s.observer);
   const spectator = useGame((s) => s.spectator);
   const view = useGame((s) => (s.views ? s.views[s.seat] : null));
-  const report = useGame((s) => s.report);
-  const reportOpen = useGame((s) => s.reportOpen);
   const set = useGame((s) => s.set);
   const togglePlay = useGame((s) => s.observerTogglePlay);
   const stepBack = useGame((s) => s.observerStepBack);
@@ -90,20 +88,6 @@ export function ObserverBar() {
             ))}
           </select>
         </label>
-        {report && (
-          <>
-            <span className="obs-sep" aria-hidden="true" />
-            <button
-              type="button"
-              className={`btn quiet obs-btn${reportOpen ? ' active' : ''}`}
-              onClick={() => set({ reportOpen: !reportOpen })}
-              aria-pressed={reportOpen}
-              data-testid="spectator-events"
-            >
-              Events
-            </button>
-          </>
-        )}
       </div>
     );
   }

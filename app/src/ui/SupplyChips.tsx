@@ -49,7 +49,7 @@ export function holdersText(view: Pick<PlayerView, 'tiles' | 'players' | 'me' | 
   if (unclaimed) {
     parts.push(unclaimed === 1
       ? `One ${name} deposit is unclaimed${place ? `, ${place}` : ''}.`
-      : `${unclaimed} ${name} deposits are unclaimed${place ? `, the nearest ${place}` : ''}.`);
+      : `${unclaimed} ${name} deposits are unclaimed${place ? `, the nearest one ${place}` : ''}.`);
   }
   if (held) parts.push(unclaimed
     ? `${empireHolds(empires)} ${held === 1 ? `another ${name} deposit` : `${held} other ${name} deposits`}.`
