@@ -1661,6 +1661,7 @@ impl Brain for ScriptedBrain {
             campaigns: self.campaigns.clone(),
             win_plan: self.win_plan,
             air: self.air_memory.lock().expect("air memory").clone(),
+            planning_campaigns: self.planning_campaigns.clone(),
         })
     }
     fn restore_opponent_memory(&mut self, memory: crate::OpponentMemory) {
@@ -1671,7 +1672,7 @@ impl Brain for ScriptedBrain {
         self.campaigns = memory.campaigns;
         self.win_plan = memory.win_plan;
         self.air_memory = std::sync::Mutex::new(memory.air);
-        self.planning_campaigns = None;
+        self.planning_campaigns = memory.planning_campaigns;
     }
 
     fn strategy_switches(&self) -> &[crate::opponents::StrategySwitch] {

@@ -64,3 +64,23 @@ fn reloading_every_turn_plays_the_same_game() {
         assert_eq!(kept.state.hash(), reloaded.state.hash());
     }
 }
+
+/// A save made after the AI has planned the turn (issue 2410): the reloaded game plans that turn
+/// from the same starting point, so every seat gives the same orders again.
+#[test]
+fn reloading_after_the_ai_planned_replans_the_same_orders() {
+    let mut game = air_era_game();
+    for _ in 0..20 {
+        let turn = game.state.turn;
+        let mut planned = game.ai_orders();
+        let mut reloaded = load(&game.save_json());
+        let mut again = reloaded.ai_orders();
+        planned.remove(&HUMAN);
+        again.remove(&HUMAN);
+        for (seat, orders) in &planned {
+            assert_eq!(orders, &again[seat], "turn {turn}, seat {}", seat.0);
+        }
+        planned.insert(HUMAN, human_orders(turn));
+        game.step(&planned);
+    }
+}
