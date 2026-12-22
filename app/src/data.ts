@@ -972,7 +972,7 @@ export function itemDescription(item: ProductionItem, faction?: Faction): string
   if (faction === 'Mongols' && item.kind === 'Building' && buildingFamily(item.building) === 'Market') return `${BUILDING_STATS[item.building].blurb}. ${MONGOLS_MARKET_NOTE}`;
   if (item.kind === 'Unit') {
     const stats = unitStatsFor(faction ?? 'India', item.unit);
-    return `${stats.strength} strength${stats.ranged ? `, ${stats.ranged} ranged · range ${stats.range}` : ''}, ${stats.moves} moves. ${UNIT_STATS[item.unit].blurb}`;
+    return `${stats.strength} strength${stats.ranged ? `, ${stats.ranged} ranged · range ${stats.range}` : ''}${unitClass(item.unit) === 'Air' ? '' : `, ${stats.moves} moves`}. ${UNIT_STATS[item.unit].blurb}`;
   }
   const successor = BUILDING_KINDS.find((b) => BUILDING_STATS[b].predecessor === item.building);
   if (successor) {

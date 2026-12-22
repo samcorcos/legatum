@@ -179,3 +179,5 @@ Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current ru
 **Disclosures in dialogs (UI review of #2444, 2026-12-22):** a disclosure under a line that already gives the reason is never labelled "Why?"; name what it opens ("How they decided"). One disclosure nested in another, in a dialog with its own Tab loop, needs a Tab and Shift+Tab wrap test with the outer one closed.
 
 **One word for a refused offer (UI review of #2451, 2026-12-22):** an offer is "declined" everywhere (rows, replies, alarms, turn report), never "rejected". A name in a score table must not read as a past event ("Giving up attacks on you", not "They couldn't attack you").
+
+**An aircraft has no moves (2026-12-22, #2415):** it flies from its hangar and never moves on the map, so a card, tooltip or stat row gives its strength and range, never the engine's "1 move".
