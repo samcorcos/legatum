@@ -141,8 +141,8 @@ increment 1, the Production line). Nothing is stored and nothing is paid:
   per deposit, "Iron near Lugano, with a Mine" 3), used: Breakdown ("Forge in Lugano" 1, "Pikeman ×3" 3), idle:
   [labels, newest first], held: ["Forge in Bern"], spare}>`; `ProductionOption.supply_need` and
   `resource_blocker`; `UnitView.upgrade_need` (own) and `unsupplied` (any visible unit, so a rival's forecast
-  is right); `CityDetail.idle_buildings: [{building, resource}]`. The top bar shows "Iron 5 / 6" (used /
-  supplied) with the breakdown tooltip; numbers come from the view only. Only revealed resources get a chip (`app/src/ui/SupplyChips.tsx::chipSupplies`); which technology reveals the next one is on the tech tree's "Reveals …" line (2026-12-06; the muted "Niter: revealed by Gunpowder" chip was removed).
+  is right); `CityDetail.idle_buildings: [{building, resource}]`. The top bar shows "Iron 1/6" (spare /
+  total supply) with the breakdown tooltip; numbers come from the view only. Only revealed resources get a chip (`app/src/ui/SupplyChips.tsx::chipSupplies`); which technology reveals the next one is on the tech tree's "Reveals …" line (2026-12-06; the muted "Niter: revealed by Gunpowder" chip was removed).
 - **Map (2026-10-22):** every start gets a Copper deposit 2 hexes out and an Iron deposit 3-5 hexes out (each
   nearer to it than to any other start) and 2 bonus resources exactly 2 hexes out (ring 1 stays bare, see Balanced founding sites); Niter, Coal, Oil and Silicon sit
   only in the borderlands (at least 4 hexes from every start, at most 1.5x farther from the nearest rival start
