@@ -2526,7 +2526,7 @@ impl ClientSession {
                 // As the web phone's cards (`cityCards.ts`): of the rows it cannot build, none that
                 // already stands somewhere ("The Yam Relay Station already stands in …") and none this
                 // people can never build. A row it can build is always listed.
-                let rows: Vec<_> = production_rows(view, city)
+                let mut rows: Vec<_> = production_rows(view, city)
                     .into_iter()
                     .filter(|r| match r.blocked.as_deref() {
                         None => true,
@@ -2536,7 +2536,13 @@ impl ClientSession {
                         }
                     })
                     .collect();
-                let current = rows.iter().position(|r| Some(r.item) == head);
+                // The build in hand shows the tile it stands on, not the row's own suggestion.
+                let current = head.and_then(|head| {
+                    let at = rows.iter().position(|r| r.covers(head))?;
+                    rows[at].show(head);
+                    Some(at)
+                });
+                rows.iter_mut().for_each(PickerRow::merge_alike);
                 PickerSnapshot::Production {
                     city,
                     rows,

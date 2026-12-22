@@ -8,7 +8,7 @@ use legatum_client::city::{
     YieldLine, growth_forecast, planned_yields, tile_where, unworked_tile_yields, yield_lines,
     yields_words,
 };
-use legatum_client::pickers::item_name;
+use legatum_client::pickers::{item_name, site_of};
 use legatum_core::view::{CityView, PlayerView};
 use legatum_core::{CityId, Hex, ProductionItem};
 use serde::Serialize;
@@ -46,6 +46,8 @@ pub struct Growth {
 #[derive(Debug, Serialize)]
 pub struct Making {
     pub name: String,
+    /// The tile it goes on, for a wonder or an improvement: "Hills (Iron), 2 tiles NE".
+    pub place: Option<String>,
     /// Progress and cost; no cost for a project, which runs until changed.
     pub stored: i32,
     pub cost: Option<i32>,
@@ -107,7 +109,7 @@ pub fn city_page(view: &PlayerView, plan: &Plan, id: CityId) -> Option<CityPage>
     let queue = plan.production_queue(view, id);
     let head = queue.first().copied();
     let yields = planned_yields(city, plan.production_edited(id), head)?;
-    let making = head.map(|item| making(city, item, faction));
+    let making = head.map(|item| making(view, city, item, faction));
     let walls = (city.walls_max_hp > 0).then(|| {
         legatum_core::data::building_name_for(faction, legatum_core::BuildingKind::Walls)
             .to_string()
@@ -172,7 +174,12 @@ pub fn city_page(view: &PlayerView, plan: &Plan, id: CityId) -> Option<CityPage>
 
 /// The build in hand: its progress, cost and turns, from the city while it is what the city already makes, else
 /// from the build's option (as the picker counts it).
-fn making(city: &CityView, item: ProductionItem, faction: legatum_core::Faction) -> Making {
+fn making(
+    view: &PlayerView,
+    city: &CityView,
+    item: ProductionItem,
+    faction: legatum_core::Faction,
+) -> Making {
     let name = item_name(&item, Some(faction));
     let project = matches!(item, ProductionItem::Project { .. });
     let d = city.detail.as_deref();
@@ -187,6 +194,7 @@ fn making(city: &CityView, item: ProductionItem, faction: legatum_core::Faction)
     };
     Making {
         name,
+        place: site_of(&item).map(|tile| tile_where(view, city.pos, tile)),
         stored,
         cost: cost.filter(|_| !project),
         turns: if project {
@@ -447,5 +455,65 @@ mod tests {
         } else {
             assert!(!queued && snap.notice.is_some());
         }
+    }
+
+    /// A wonder is one row that names its tile; another of its tiles can be chosen, and the row and the city
+    /// page then show that one.
+    #[test]
+    fn a_wonder_is_one_row_and_its_tile_can_be_changed() {
+        use crate::session::PickerSnapshot;
+        use legatum_client::pickers::PickerRow;
+        use legatum_core::{BuildingKind, ProductionItem};
+        fn picker(
+            s: &mut ClientSession,
+            city: legatum_core::CityId,
+        ) -> (Vec<PickerRow<ProductionItem>>, Option<usize>) {
+            let open = json!({ "m": "open_production", "city": city }).to_string();
+            match s.call(&open).unwrap().picker {
+                Some(PickerSnapshot::Production { rows, current, .. }) => (rows, current),
+                _ => panic!("the city's picker opens"),
+            }
+        }
+        let is_dam = |r: &PickerRow<ProductionItem>| {
+            matches!(
+                r.item,
+                ProductionItem::Wonder {
+                    building: BuildingKind::MaribDam,
+                    ..
+                }
+            )
+        };
+        let mut s = session(Faction::Switzerland);
+        let city = open_capital(&mut s).cities[0].id;
+        let mut found = None;
+        for _ in 0..60 {
+            s.call(r#"{"m":"research","tech":"Masonry"}"#).unwrap();
+            s.call(r#"{"m":"end_turn"}"#).unwrap();
+            let (rows, _) = picker(&mut s, city);
+            let mut open: Vec<_> = rows
+                .iter()
+                .filter(|r| r.blocked.is_none())
+                .map(|r| &r.name)
+                .collect();
+            let listed = open.len();
+            open.sort();
+            open.dedup();
+            assert_eq!(open.len(), listed, "two rows share a name: {open:?}");
+            if let Some(dam) = rows.iter().find(|r| is_dam(r)) {
+                found = Some(dam.clone());
+                break;
+            }
+        }
+        let dam = found.expect("Masonry opens the Marib Dam");
+        assert!(dam.sites.len() > 1);
+        assert_eq!(dam.sites[0].item, dam.item);
+        let other = dam.sites.last().unwrap().clone();
+        let build = json!({ "m": "build", "city": city, "item": other.item }).to_string();
+        assert_eq!(s.call(&build).unwrap().notice, None);
+        let (rows, current) = picker(&mut s, city);
+        assert_eq!(rows[current.unwrap()].item, other.item);
+        assert_eq!(rows.iter().filter(|r| is_dam(r)).count(), 1);
+        let making = open_capital(&mut s).city_page.unwrap().making.unwrap();
+        assert_eq!(making.place, Some(other.place));
     }
 }

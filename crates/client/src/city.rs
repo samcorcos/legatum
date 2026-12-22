@@ -243,6 +243,11 @@ pub fn unworked_tile_yields(view: &PlayerView, faction: Faction, at: Hex) -> Yie
     if tile.has_river() && terrain.is_land() && terrain.move_cost().is_some() {
         y.food += legatum_core::rivers::RIVER_TILE_FOOD;
     }
+    nile_yields(view, faction, y)
+}
+
+/// TS `resources.ts::nileYields`: a tile's yields under the Nile (Egypt) or the Mit'a (Inca).
+pub(crate) fn nile_yields(view: &PlayerView, faction: Faction, mut y: Yields) -> Yields {
     let rules = view.rule_experiments;
     if faction == Faction::Egypt && rules.egypt_nile() {
         y.food = y.food * rules.egypt_nile_food_percent() / 100;

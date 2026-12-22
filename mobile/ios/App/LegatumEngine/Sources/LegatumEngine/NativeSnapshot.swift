@@ -95,12 +95,24 @@ struct PickerRow: Decodable {
     let turns: Int?
     let cost: Int
     let blocked: String?
+    /// The tiles it can stand on, the one `item` names first; empty for a build that takes no tile.
+    let sites: [BuildSite]
 
     /// A project (Grow, Gold, Science...) runs until changed: it has no turns to finish.
     var isProject: Bool {
         if case .object(let o) = item, case .string("Project")? = o["kind"] { return true }
         return false
     }
+}
+
+/// One tile a wonder or an improvement can stand on (`Site`); its `item` builds it there.
+struct BuildSite: Decodable {
+    let item: JSONValue
+    /// "Hills (Iron), 2 tiles NE".
+    let place: String
+    /// "Gives up 2 Food", "Adds 1 Production".
+    let note: String
+    let turns: Int?
 }
 
 /// The open picker (`PickerSnapshot`, tagged by `kind`): a city's production, or research.

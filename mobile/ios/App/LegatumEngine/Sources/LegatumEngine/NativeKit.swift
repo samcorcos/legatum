@@ -140,7 +140,8 @@ struct Meter: View {
 }
 
 /// The rows of a picker (production or research): what can be chosen first, with its turns, then what cannot yet,
-/// greyed with the reason. A tap chooses.
+/// greyed with the reason. A tap chooses. A wonder or an improvement says which tile it goes on, and a menu under it
+/// builds it on another.
 struct PickerList: View {
     let picker: PickerSnapshot
     let game: NativeGame
@@ -148,8 +149,35 @@ struct PickerList: View {
     /// The row's right-hand figure: its turns, nothing for a project (it runs until changed), "—" when unknown.
     private func turns(_ row: PickerRow) -> String {
         if row.isProject { return "" }
-        guard let n = row.turns else { return "—" }
+        return count(row.turns)
+    }
+
+    private func count(_ turns: Int?) -> String {
+        guard let n = turns else { return "—" }
         return n == 1 ? "1 turn" : "\(n) turns"
+    }
+
+    /// The other tiles of a row's build, in a menu: choosing one builds it there.
+    private func otherTiles(_ row: PickerRow) -> some View {
+        Menu {
+            Section("Build it on another tile") {
+                ForEach(Array(row.sites.dropFirst().enumerated()), id: \.offset) { _, site in
+                    Button("\(site.place)\n\(site.note) · \(count(site.turns))") { game.choose(site.item, in: picker) }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Text("Another tile")
+                    .font(Atlas.body(14))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 12, weight: .semibold))
+            }
+            .foregroundColor(Atlas.ink)
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Build \(row.name) on another tile")
     }
 
     var body: some View {
@@ -167,6 +195,11 @@ struct PickerList: View {
                                 .foregroundColor(row.blocked == nil ? Atlas.ink : Atlas.muted)
                             if let reason = row.blocked {
                                 Text(reason)
+                                    .font(Atlas.body(12))
+                                    .foregroundColor(Atlas.muted)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            } else if let site = row.sites.first {
+                                Text("On \(site.place)\n\(site.note)")
                                     .font(Atlas.body(12))
                                     .foregroundColor(Atlas.muted)
                                     .fixedSize(horizontal: false, vertical: true)
@@ -192,6 +225,7 @@ struct PickerList: View {
                 }
                 .buttonStyle(RowStyle())
                 .disabled(row.blocked != nil)
+                if row.blocked == nil, row.sites.count > 1 { otherTiles(row) }
             }
         }
     }
