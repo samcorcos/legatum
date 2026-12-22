@@ -2,7 +2,7 @@ import { CALENDAR_NOTE, calendarLabel } from '../data';
 import { useCelebration } from '../celebrate/MomentLane';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { laneDrop } from '../celebrate/laneDrop';
-import { stepReport, toggleLastTurnReport, useGame, viewedReport } from '../store';
+import { isReadOnlyObserver, stepReport, toggleLastTurnReport, useGame, viewedReport } from '../store';
 import {
   CATEGORY_LABEL, contextFromViews, filterLines, groupLines, lineSegments, toneCounts,
   type EventCategory, type ReportFilter, type ReportLine, type Tone,
@@ -84,6 +84,8 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const reportFocus = useGame((s) => s.reportFocus);
   const requested = useGame((s) => s.reportOpen);
   const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
+  // An observer and an eliminated player have no This Turn panel to name.
+  const observing = useGame(isReadOnlyObserver);
   const { holding } = useCelebration();
   const open = requested && !holding;
   const seat = useGame((s) => s.seat);
@@ -310,7 +312,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
             </div>
           ))}
       </div>
-      {!touch && <div className="report-foot muted">Reopen any time: <b>Turn report</b> in This Turn, or <Kbd>L</Kbd></div>}
+      {!touch && <div className="report-foot muted">Reopen any time: <b>Turn report</b>{observing ? '' : ' in This Turn,'} or <Kbd>L</Kbd></div>}
     </aside>
   );
 }

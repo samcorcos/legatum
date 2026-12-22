@@ -269,8 +269,9 @@ out, and Delete account and each game's × on a second tap. A game started, or o
 after each End turn and after going back to an earlier turn; the title's Continue opens a synced game newer than the
 phone's. On the Account page, opening a synced game takes two steps, as Load an earlier turn does: a tap chooses it, and the dock says which
 turns are played again before "Continue turn N". Unlike the web, Continue never offers a synced copy of a game that has
-turns here the server refused or has not had yet: only the Account page does, with that cost. Nor does it offer
-another game while the phone's newest one could not be opened again from the Account page. The autosaves
+turns here the server refused or has not had yet, or orders for a turn not ended yet: only the Account page does,
+with that cost. Nor does it offer
+another game while the phone's newest one holds such orders or could not be opened again from the Account page. The autosaves
 (`saves.rs`) keep the newest turn of every synced game with turns still to send, however many games follow, also when
 the classic screens write them; a game never synced is kept only while it is one of the two newest. Removing a synced
 game leaves its unsent turns here, with a Sync button. Sync never replaces a copy on the server that this phone has not

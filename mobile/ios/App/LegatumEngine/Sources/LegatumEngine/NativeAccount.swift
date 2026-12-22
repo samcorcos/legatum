@@ -35,6 +35,8 @@ struct AccountState: Decodable, Equatable {
         let newest_here: Bool
         /// Why this phone cannot open it.
         let blocked: String?
+        /// What the second tap on its × costs, when the row tells the player to remove it.
+        let removal: String?
     }
 
     struct LocalGame: Decodable, Equatable {
@@ -308,6 +310,11 @@ final class NativeAccount: ObservableObject {
     func open(_ campaign: String, in game: NativeGame, fromTitle: Bool = false) {
         guard !game.busy, !game.refreshing, !game.isOnline, work == nil else { return }
         let id = start(.opening(campaign), cancellable: true)
+        // Trying again: what the title said about the last try goes.
+        if let old = titleProblem {
+            titleProblem = nil
+            if game.problem == old { game.problem = nil }
+        }
         let failed: (String) -> Void = { [self] why in
             guard asked == id else { return }
             finishWork()
