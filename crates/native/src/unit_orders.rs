@@ -651,6 +651,10 @@ impl ClientSession {
     /// The selected unit's buttons, More lines, promotion and status (TS `unitOrbs`, `splitOrbs`).
     pub(crate) fn unit_orders_of(&self, unit: &UnitView) -> UnitOrders {
         let view = &self.view;
+        if view.finished {
+            // The game is over: the tray keeps the unit's facts and the dock's Final standings leads.
+            return UnitOrders::default();
+        }
         let orders = &self.plan.orders;
         let pending = self.plan.pending_unit_order(unit.id);
         let locked = unit.occupation_lock.is_some();
@@ -686,8 +690,7 @@ impl ClientSession {
                 .as_ref()
                 .map(|b| legatum_client::unit_orders::found_short(b).to_string());
             found.why_full = blocker.as_ref().map(|b| found_blocker_text(view, b, false));
-            // Once the game is over the dock's Final standings leads, not an order.
-            found.primary = blocker.is_none() && !founding && !view.finished;
+            found.primary = blocker.is_none() && !founding;
             // Rome's Colonia Victrix: founding here scores its goal, as the web's Found button says.
             if blocker.is_none()
                 && legatum_core::goals::known_colonia_founder(view, unit)
@@ -717,7 +720,7 @@ impl ClientSession {
                     shot.why = Some("Can't fire now".into());
                     shot.why_full = Some(self.no_shot(unit));
                 } else {
-                    shot.primary = !view.finished;
+                    shot.primary = true;
                 }
             }
             if shot.why.is_some() {

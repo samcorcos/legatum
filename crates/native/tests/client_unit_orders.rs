@@ -383,6 +383,8 @@ fn a_scout_explores_on_its_own_when_the_turn_ends() {
     let mut scout = UnitId(0);
     let mut s = staged(false, |state| {
         city(state, ME, at(4, 4));
+        // The rival has a city, so the game goes on after this turn.
+        city(state, FOE, at(18, 12));
         scout = spawn_unit(state, ME, UnitKind::Scout, at(5, 5));
     });
     let snap = select(&mut s, scout);
@@ -643,22 +645,34 @@ fn a_founder_has_found_city_as_its_filled_orb() {
 }
 
 #[test]
-fn a_finished_game_fills_no_order() {
+fn a_finished_game_takes_no_unit_order() {
     let (mut settler, mut archer) = (UnitId(0), UnitId(0));
     let mut s = staged(true, |state| {
         city(state, ME, Hex::from_offset(4, 4));
         settler = spawn_unit(state, ME, UnitKind::Settler, Hex::from_offset(12, 4));
         archer = spawn_unit(state, ME, UnitKind::Archer, Hex::from_offset(12, 10));
+        // A promotion waits: its chooser would fill Choose beside Final standings.
+        state.units.get_mut(&archer).unwrap().xp = 20;
         spawn_unit(state, FOE, UnitKind::Spearman, Hex::from_offset(14, 10));
         state.finished = true;
     });
     call(&mut s, json!({ "m": "dismiss_moment" }));
-    // The dock's Final standings leads, so no orb is filled.
-    for (unit, key) in [(settler, "found"), (archer, "aim")] {
+    for unit in [settler, archer] {
         let snap = select(&mut s, unit);
-        let action = action(&snap, key);
-        assert!(action["why"].is_null(), "{action}");
-        assert_eq!(action["primary"], false, "{action}");
+        let selected = &snap["selected"];
+        assert_eq!(selected["actions"], json!([]), "{selected}");
+        assert_eq!(selected["more"], json!([]), "{selected}");
+        assert!(selected["promotion"].is_null(), "{selected}");
+    }
+    // Neither an enemy in range nor open ground previews an order: the tap only looks.
+    for (c, r) in [(14, 10), (12, 11)] {
+        select(&mut s, archer);
+        let snap = call(
+            &mut s,
+            json!({ "m": "tap", "hex": hex(Hex::from_offset(c, r)) }),
+        );
+        assert!(snap["preview"].is_null(), "{}", snap["preview"]);
+        assert!(orders_of(&snap).is_empty(), "{}", snap["orders"]);
     }
 }
 

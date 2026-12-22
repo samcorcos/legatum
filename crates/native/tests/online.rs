@@ -923,6 +923,13 @@ fn an_online_deal_table_says_it_has_no_price_and_a_new_turn_closes_it() {
         spawn_unit(state, GUEST, UnitKind::Spearman, Hex::from_offset(10, 6));
         spawn_unit(state, FOE, UnitKind::Spearman, Hex::from_offset(11, 6));
     });
+    // Its page says so once, over the offers, not on every row.
+    let snap = w.play(1, json!({ "m": "open_empire", "team": team }));
+    let page = &snap["empire"];
+    assert_eq!(page["offers_note"], "No live price in online games.");
+    let offers = page["offers"].as_array().unwrap();
+    assert!(!offers.is_empty(), "{page}");
+    assert!(offers.iter().all(|o| o["note"].is_null()), "{page}");
     let snap = w.play(
         1,
         json!({ "m": "open_deal", "team": team, "kind": "Alliance" }),

@@ -572,9 +572,6 @@ struct Carried {
 /// The most rewinds a game keeps (TS `MAX_REWINDS`): the oldest go first.
 const MAX_REWINDS: usize = 1000;
 
-/// An offer to an AI empire in an online game: the phone cannot ask the host for the AI's price yet.
-const ONLINE_NO_QUOTES: &str = "No live price in online games.";
-
 impl Carried {
     fn from_envelope(envelope: &SaveEnvelope) -> Carried {
         let rewinds = envelope
@@ -1767,7 +1764,7 @@ impl ClientSession {
                 affordable: false,
                 no_answer: false,
                 unavailable: false,
-                reason: Some(ONLINE_NO_QUOTES.into()),
+                reason: Some(crate::rivals::NO_LIVE_PRICE.into()),
                 blocked: true,
             });
         }
@@ -1958,6 +1955,11 @@ impl ClientSession {
     }
 
     fn tap(&mut self, hex: Hex) -> Result<(), String> {
+        if self.view.finished {
+            // The game is over: a tap looks at what is there and never previews an order.
+            self.select_at(hex);
+            return Ok(());
+        }
         if self.unit_order_tap(hex)? {
             return Ok(());
         }
