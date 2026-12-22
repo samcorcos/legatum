@@ -648,14 +648,12 @@ async function performUpload(
     if (resp.status === 409) {
       const data = (await resp.json().catch(() => ({}))) as { reason?: string; save?: CloudSaveSummary };
       if (!isCurrentSession(gen, current.account.id)) return false;
-      // Only treat 409 as superseded when the server genuinely holds a strictly higher turn (not a clock-skew or lineage conflict).
+      // A replayed predecessor that is stale is settled: its successor, still pending, goes next.
+      // The newest draft is not: the server cannot say whether its later turn holds this device's progress.
       // Never promote conflict metadata to knownCloudRevision until the client actually loads that cloud save.
-      if (!rewind && data.reason === 'stale' && data.save && data.save.turn > draft.turn) {
+      const superseded = pendingUploads.has(draft.campaign) && pendingUploads.get(draft.campaign)?.draft !== draft;
+      if (superseded && !rewind && data.reason === 'stale' && data.save && data.save.turn > draft.turn) {
         clearUncertainWriteIfMatches(draft.campaign, draft);
-        if (pendingUploads.get(draft.campaign)?.draft === draft) {
-          pendingUploads.delete(draft.campaign);
-          clearPendingSyncEntry(draft.campaign);
-        }
         const nextSaves = [data.save, ...snapshot.cloudSaves.filter((s) => s.campaignId !== data.save!.campaignId)].slice(0, 10);
         updateSnapshot({
           cloudSaves: nextSaves,
@@ -664,7 +662,7 @@ async function performUpload(
         });
         return true;
       }
-      // Unresolved conflict (e.g. device clock disagreement or rewind conflict): keep progress pending & visible.
+      // Unresolved conflict (e.g. a later turn on the server, device clock disagreement or rewind conflict): keep progress pending & visible.
       if (!pendingUploads.has(draft.campaign) || pendingUploads.get(draft.campaign)?.draft === draft) {
         pendingUploads.set(draft.campaign, { draft, rewind, baseRevision: effectiveBase, accountId: current.account.id });
       }
@@ -782,41 +780,33 @@ export function uploadCloudSave(
   draft: AutosaveDraft,
   options: { rewind?: boolean; forceClaim?: boolean } = {},
 ): Promise<boolean> {
+  if (!accountsEnabled()) return Promise.resolve(false);
   const current = snapshot.session;
-  const base = accountsUrl();
-  if (!current || !base) return Promise.resolve(false);
-
-  const owner = getCampaignOwner(draft.campaign);
-  if (owner && owner !== current.account.id) {
-    // Campaign belongs to a different account on this shared device; never upload it to this account.
-    return Promise.resolve(false);
-  }
-  if (!owner && !options.forceClaim) {
-    // Unowned local save requires explicit import before syncing.
-    return Promise.resolve(false);
-  }
-  if (!owner && options.forceClaim) {
+  if (current && options.forceClaim && !getCampaignOwner(draft.campaign)) {
     setCampaignOwner(draft.campaign, current.account.id);
   }
+  // Unowned local save requires explicit import before syncing.
+  const owner = getCampaignOwner(draft.campaign);
+  if (!owner) return Promise.resolve(false);
 
-  const gen = sessionGeneration;
   const prior = pendingUploads.get(draft.campaign);
   const persistedPrior = readPendingSyncMap()[draft.campaign];
   // Preserve rewind intent across subsequent offline turns and reloads until the server acknowledges.
   const rewind =
     !!options.rewind ||
     !!prior?.rewind ||
-    (persistedPrior?.accountId === current.account.id && persistedPrior.rewind);
+    (persistedPrior?.accountId === owner && persistedPrior.rewind);
   // Bind baseRevision strictly to THIS tab's loaded/acknowledged revision (or this campaign's acknowledged record on reload).
-  const persistedBase = persistedPrior?.accountId === current.account.id ? (persistedPrior.baseRevision ?? null) : null;
+  const persistedBase = persistedPrior?.accountId === owner ? (persistedPrior.baseRevision ?? null) : null;
   const baseRevision =
     loadedTabRevisions.get(draft.campaign) ??
     prior?.baseRevision ??
     persistedBase ??
-    findLatestRecordRevisionForCampaign(draft.campaign, draft.turn);
+    // A rewind leaves this device's newest synced turn, whatever turn it goes back to.
+    findLatestRecordRevisionForCampaign(draft.campaign, options.rewind ? Infinity : draft.turn);
   const uncertain = uncertainWrites.get(draft.campaign);
   const preservedPriorUncertain =
-    persistedPrior?.accountId === current.account.id &&
+    persistedPrior?.accountId === owner &&
     persistedPrior.uncertainHash &&
     persistedPrior.uncertainTurn !== undefined &&
     persistedPrior.uncertainSavedAt
@@ -835,8 +825,12 @@ export function uploadCloudSave(
     (!uncertain ||
       uncertain.predecessorHash === preservedPriorUncertain.uncertainHash ||
       preservedPriorUncertain.uncertainTurn !== uncertain.draft.turn);
+  // Never upload another account's campaign on a shared device, nor anything while signed out. A rewind is still
+  // noted for the owner, so it is sent as one after sign-in; other turns need no note (syncAfterSignIn sends them).
+  const uploads = current !== null && owner === current.account.id;
+  if (!uploads && !rewind) return Promise.resolve(false);
   setPendingSyncEntry(draft.campaign, {
-    accountId: current.account.id,
+    accountId: owner,
     turn: draft.turn,
     savedAt: draft.savedAt,
     rewind,
@@ -854,10 +848,13 @@ export function uploadCloudSave(
         : {}),
   });
 
+  if (!uploads) return Promise.resolve(false);
+
   // Record as pending immediately so a later turn replaces any queued older turn for the same campaign.
   pendingUploads.set(draft.campaign, { draft, rewind, baseRevision, accountId: current.account.id });
   updateSnapshot({ pendingCount: pendingUploads.size });
 
+  const gen = sessionGeneration;
   const run = uploadChain.then(() => flushCampaignUpload(draft.campaign, draft, current, gen));
   uploadChain = run.then(() => undefined, () => undefined);
   return run;

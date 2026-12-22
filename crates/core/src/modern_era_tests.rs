@@ -185,13 +185,13 @@ fn the_modern_units_stand_about_a_fifth_above_the_world_war_ones() {
     );
     assert_eq!(s(U::JetFighter).strength, 84);
     assert_eq!(s(U::JetFighter).ranged, 84);
-    assert_eq!(s(U::JetBomber).ranged, 92);
+    // Bomber strikes follow their own rule (`bomber_veteran_tests`), not the fifth.
+    assert_eq!(s(U::JetBomber).ranged, 82);
     for (modern, old) in [
         (U::MechanisedInfantry, U::Infantry),
         (U::MainBattleTank, U::Tank),
         (U::RocketArtillery, U::Artillery),
         (U::JetFighter, U::Fighter),
-        (U::JetBomber, U::Bomber),
     ] {
         let power = |k: U| s(k).strength.max(s(k).ranged);
         let percent = power(modern) * 100 / power(old);
@@ -233,7 +233,7 @@ fn jets_reach_farther_and_stealth_still_reaches_farther_than_jets() {
     assert!(data::is_bomber(UnitKind::JetBomber) && !data::is_fighter(UnitKind::JetBomber));
     assert_eq!(
         data::fighter_guard_radius(UnitKind::JetFighter),
-        data::FIGHTER_RANGE
+        data::JET_FIGHTER_STRIKE_RANGE
     );
 }
 
