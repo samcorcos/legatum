@@ -309,8 +309,7 @@ function findLatestRecordRevisionForCampaign(campaignId: string, maxTurn: number
     (e) => e.campaignId === campaignId && e.turn <= maxTurn,
   );
   if (entries.length === 0) return null;
-  entries.sort((a, b) => (Date.parse(b.savedAt) || 0) - (Date.parse(a.savedAt) || 0) || b.revision - a.revision);
-  return entries[0]!.revision;
+  return Math.max(...entries.map((e) => e.revision)); // The server only raises it; the device's clock can go back.
 }
 
 export function getTabLoadedRevision(campaignId: string): number | null {

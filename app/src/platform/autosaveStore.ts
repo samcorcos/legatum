@@ -121,6 +121,17 @@ const readAll = () => transact('readonly', (saves) => {
 
 const putRecord = (record: AutosaveRecord) => transact('readwrite', (saves) => { saves.put(record); return () => undefined; });
 
+/** Writes a turn and drops the game's later ones with it, so its highest turn is always the one played last. */
+const putTurn = (record: AutosaveRecord) => transact('readwrite', (saves) => {
+  saves.put(record);
+  const keys = saves.getAllKeys();
+  keys.onsuccess = () => {
+    const prefix = `${record.campaign}:`;
+    for (const key of keys.result as string[]) if (key.startsWith(prefix) && Number(key.slice(prefix.length)) > record.turn) saves.delete(key);
+  };
+  return () => undefined;
+});
+
 /** Every record, compacted ones included, without their text: what pruning and the turn list need. */
 const readAllTurns = () => transact('readonly', (saves) => {
   const request = saves.getAll();
@@ -241,11 +252,13 @@ export async function listCampaignTurns(campaign: string): Promise<AutosaveTurn[
   }
 }
 
-/** The newest turn of every game on this device; `plain` is false for a game kept only until it is sent. Never throws. */
+/** The newest turn of every game on this device; `plain` is false for a game kept only until it is sent (none of its turns is text). Never throws. */
 export async function listNewestTurns(): Promise<(AutosaveTurn & { plain: boolean })[]> {
   try {
     const skipped = readSkipped();
-    return newestPerGame((await readAllTurns()).filter((r) => !skipped.includes(r.id)));
+    const all = await readAllTurns();
+    const played = new Set(all.filter((r) => r.plain).map((r) => r.campaign));
+    return newestPerGame(all.filter((r) => !skipped.includes(r.id))).map((r) => ({ ...r, plain: played.has(r.campaign) }));
   } catch {
     return [];
   }
@@ -279,7 +292,7 @@ function askToKeep(campaign: string) {
 async function write(draft: AutosaveDraft, unsent: KeepUnsent): Promise<SaveBackend> {
   const record: AutosaveRecord = { ...draft, id: autosaveId(draft.campaign, draft.turn) };
   try {
-    await putRecord(record);
+    await putTurn(record);
   } catch (error) {
     // No database, or no room in it: the old single slot, so nothing regresses. If that fails too, say so.
     try {

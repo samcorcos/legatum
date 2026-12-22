@@ -1424,6 +1424,28 @@ describe('platform/accounts', () => {
       expect(await keptOfX()).toEqual([]);
     });
 
+    it('sends against the latest revision when the clock went back between two synced turns', async () => {
+      await signIn();
+      setCampaignOwner('game-x', 'acc-A');
+      await play('game-x', 9, 40);
+      await play('game-x', 10, 10);
+      await signOut();
+      await play('game-x', 11, 11);
+      await play('game-local', 1, 20);
+      await signIn();
+      await vi.waitFor(() => expect(net.saves.get('game-x')!.turn).toBe(11));
+    });
+
+    it('never clears the turns of the game being played, its last two stepped back from', async () => {
+      await signIn();
+      setCampaignOwner('game-y', 'acc-A');
+      for (let turn = 1; turn <= 8; turn++) await play('game-y', turn, turn);
+      localStorage.setItem('legatum.autosave.skipped.v1', JSON.stringify(['game-y:8', 'game-y:7']));
+      await refreshCloudSaves();
+      await refreshCloudSaves();
+      expect((await listCampaignTurns('game-y')).map((t) => t.turn)).toEqual([6, 5, 4, 3, 2, 1]);
+    });
+
     it('sends a waiting turn after a reload when the clock went back', async () => {
       await playXOffline();
       await play('game-x', 9, 4);
