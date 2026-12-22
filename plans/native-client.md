@@ -200,12 +200,14 @@ As built (2026-12-21): the lists of your cities and your units (`crates/client/s
 list as two pages, opened by Cities and Army in the game menu. Both keep the web's Needs you order, with this turn's
 decisions ahead of the rest, and the army counts them ("4 need orders") where the web counts idle units. A city's row
 is its name, what it makes with its turns (red when it needs you, "Library of Alexandria lost to Sparta" included) and
-its Production, and opens the city's page; a unit's is its name, its status and place, and its health, and selects it
+its Production, and opens the city's page, which closes back to the list (at that city's row, or at the top when the
+city was waiting, where the next one waits); a unit's is its name, its status and place, and its health, and selects it
 on the map. The dock answers the top row when it is a decision (Choose production, Give orders), with the accent
-outline on it, else Back to the map. Not yet: the web's other sorts, a city's other numbers (they are on its page),
+outline on it, else Back to the map. With some units waiting and some not, the army has two headings, "Need orders" and
+"The rest". Not yet: the web's other sorts, a city's other numbers (they are on its page),
 the upgrades (the "1 can upgrade" count, the row's "To" line, its Upgrade button and a queued upgrade's × Cancel;
 Upgrade is in the unit's tray, one tap away) and aircraft in the army list (the page says they are on their city's
-page, where they open). Also not yet: pictures on the rows, and back to the list after a city (#2442).
+page, where they open). Also not yet: pictures on the rows (#2442).
 
 As built (2026-12-21): game uploads and live game feedback. Native games are uploaded like the web's, at the same
 checkpoints and to the same server (`legatum_client_queue_upload`, `NativeUploads.swift`; pending files retried

@@ -10,6 +10,8 @@ struct CitiesPage: Decodable {
     let rows: [CityListRow]
     /// The first row, when its build is left to choose.
     let next: UInt32?
+    /// The city whose page was just closed: its row is brought back into view.
+    let at: UInt32?
 }
 
 struct CityListRow: Decodable {
@@ -87,6 +89,15 @@ struct ListsLayer: View {
     // MARK: Cities
 
     private func cities(_ page: CitiesPage) -> some View {
+        ScrollViewReader { scroll in
+            citiesPage(page)
+                .onAppear {
+                    if let at = page.at { scroll.scrollTo(at, anchor: .center) }
+                }
+        }
+    }
+
+    private func citiesPage(_ page: CitiesPage) -> some View {
         PageFrame(title: "Your cities", kicker: page.summary, dismiss: .close, onBack: { game.closePage() }) {
             if page.rows.isEmpty {
                 note("No cities yet. A Settler founds one.")
@@ -164,23 +175,40 @@ struct ListsLayer: View {
             if page.rows.isEmpty {
                 if !page.aircraft { note("No units.") }
             } else {
-                LazyVStack(spacing: 0) {
-                    ForEach(Array(page.rows.enumerated()), id: \.element.id) { index, row in
-                        if index > 0 { RowSeparator() }
-                        Button { game.showUnit(row) } label: { unitRow(row) }
-                            .buttonStyle(RowStyle())
-                            .accessibilityLabel(spoken(row))
-                            .accessibilityHint("Selects it on the map")
-                            .overlay(answered(row.id == page.next))
+                // The waiting units come first, so the split keeps the order. One kind alone needs no headings.
+                let waiting = page.rows.filter(\.waits), rest = page.rows.filter { !$0.waits }
+                if waiting.isEmpty || rest.isEmpty {
+                    units(page.rows, next: page.next)
+                } else {
+                    VStack(alignment: .leading, spacing: 8) {
+                        SectionHeading(title: "Need orders")
+                        units(waiting, next: page.next)
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        SectionHeading(title: "The rest")
+                        units(rest, next: nil)
                     }
                 }
-                .rowGroup()
             }
         } dock: {
             dock(page.rows.first { $0.id == page.next }.map { row in
                 ("Give orders", orders(row), { game.showUnit(row) })
             })
         }
+    }
+
+    private func units(_ rows: [ArmyListRow], next: UInt32?) -> some View {
+        LazyVStack(spacing: 0) {
+            ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                if index > 0 { RowSeparator() }
+                Button { game.showUnit(row) } label: { unitRow(row) }
+                    .buttonStyle(RowStyle())
+                    .accessibilityLabel(spoken(row))
+                    .accessibilityHint("Selects it on the map")
+                    .overlay(answered(row.id == next))
+            }
+        }
+        .rowGroup()
     }
 
     /// What VoiceOver says for Give orders: which unit, and where it is.

@@ -6,6 +6,8 @@ import SwiftUI
 
 struct CityPage: Decodable {
     let id: UInt32
+    /// Opened from the list of cities: closing the page goes back to it.
+    let fromList: Bool
     let name: String
     let capital: Bool
     let population: Int
@@ -147,7 +149,7 @@ struct CityPageView: View {
         PageFrame(
             title: page.name,
             kicker: "\(page.capital ? "Your capital" : "Your city") · \(page.population) population",
-            dismiss: .close,
+            dismiss: page.fromList ? .back : .close,
             onBack: { game.closePage() }
         ) {
             yields

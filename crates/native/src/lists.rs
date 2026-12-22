@@ -5,7 +5,7 @@
 //! it (`NativeLists.swift`).
 
 use legatum_client::empire_lists::{ArmyRow, CityRow, army_list, city_list};
-use legatum_client::{Plan, pending_decisions};
+use legatum_client::{Decision, Plan, pending_decisions};
 use legatum_core::view::PlayerView;
 use legatum_core::{CityId, Order, ProductionItem, UnitId};
 use serde::Serialize;
@@ -17,6 +17,8 @@ pub struct CitiesPage {
     pub rows: Vec<CityRow>,
     /// The first city, when its build is left to choose: the dock goes to it.
     pub next: Option<CityId>,
+    /// The city whose page was just closed: the list shows its row again.
+    pub at: Option<CityId>,
 }
 
 #[derive(Debug, Serialize)]
@@ -30,7 +32,14 @@ pub struct ArmyPage {
     pub next: Option<UnitId>,
 }
 
-pub fn cities_page(view: &PlayerView, plan: &Plan) -> CitiesPage {
+/// The city is one of this turn's decisions.
+pub fn city_waits(view: &PlayerView, plan: &Plan, city: CityId) -> bool {
+    pending_decisions(view, &plan.orders)
+        .iter()
+        .any(|d| matches!(d, Decision::City { id, .. } if *id == city))
+}
+
+pub fn cities_page(view: &PlayerView, plan: &Plan, at: Option<CityId>) -> CitiesPage {
     let mut rows = city_list(view, plan, &pending_decisions(view, &plan.orders));
     // A lost wonder race asks you to choose this turn, even with a queue waiting (it resumes at the city's next
     // production): say why the city asks.
@@ -63,6 +72,7 @@ pub fn cities_page(view: &PlayerView, plan: &Plan) -> CitiesPage {
     CitiesPage {
         summary: (!rows.is_empty()).then_some(summary),
         next: rows.first().filter(|r| r.waits).map(|r| r.id),
+        at,
         rows,
     }
 }
@@ -162,6 +172,46 @@ mod tests {
         let city = snap.city_page.unwrap();
         let line = city.yields.iter().find(|y| y.key == "production").unwrap();
         assert_eq!(line.value, production);
+    }
+
+    /// A city opened from the list closes back to it: at its own row, or at the top when it was waiting, where the next one
+    /// waits. Opened from the map, it closes to the map.
+    #[test]
+    fn a_city_opened_from_the_list_closes_back_to_it() {
+        let mut s = ClientSession::open_file(LONG).unwrap();
+        call(&mut s, json!({ "m": "plan_ahead", "on": false }));
+        let page = call(&mut s, json!({ "m": "open_cities" }))
+            .cities_page
+            .unwrap();
+        assert_eq!(page.at, None, "from the menu, the list opens at its top");
+        let calm = page.rows.last().unwrap();
+        assert!(!calm.waits);
+
+        let snap = call(&mut s, json!({ "m": "open_city", "city": calm.id }));
+        assert!(snap.city_page.unwrap().from_list);
+        let snap = call(&mut s, json!({ "m": "close_page" }));
+        assert!(snap.city_page.is_none() && snap.selected.is_none());
+        assert_eq!(snap.cities_page.unwrap().at, Some(calm.id));
+
+        let waiting = page.next.unwrap();
+        build_first(&mut s, waiting);
+        let list = call(&mut s, json!({ "m": "close_page" }))
+            .cities_page
+            .unwrap();
+        assert_eq!(list.at, None);
+        assert_ne!(list.next, Some(waiting));
+        assert!(list.next.is_some(), "the next city waits at the top");
+
+        // The list closes to the map, and a city opened from there does too.
+        assert!(
+            call(&mut s, json!({ "m": "close_page" }))
+                .cities_page
+                .is_none()
+        );
+        let snap = call(&mut s, json!({ "m": "open_city", "city": calm.id }));
+        assert!(!snap.city_page.unwrap().from_list);
+        let snap = call(&mut s, json!({ "m": "close_page" }));
+        assert!(snap.cities_page.is_none() && snap.city_page.is_none());
     }
 
     /// A city whose wonder a rival completed asks for a build though its queue is not empty: it is red, says why, and is
@@ -271,7 +321,7 @@ mod tests {
         view.cities.clear();
         let army = super::army_page(&view, &[]);
         assert!(army.rows.is_empty() && army.next.is_none() && army.summary.is_none());
-        let cities = super::cities_page(&view, &Default::default());
+        let cities = super::cities_page(&view, &Default::default(), None);
         assert!(cities.rows.is_empty() && cities.next.is_none() && cities.summary.is_none());
     }
 }
