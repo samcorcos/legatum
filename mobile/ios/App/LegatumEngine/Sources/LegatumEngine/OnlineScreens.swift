@@ -724,7 +724,7 @@ struct OnlineSeatBar: View {
                 } else {
                     if let seconds = status.secondsLeft {
                         Image(systemName: "clock").foregroundColor(Atlas.ink)
-                        Text(String(format: "%ld:%02ld", seconds / 60, seconds % 60)).font(Atlas.number(13))
+                        Text(OnlineWords.clock(seconds)).font(Atlas.number(13))
                     }
                     if planning > 0 {
                         if status.secondsLeft != nil { Text("·") }
@@ -830,6 +830,11 @@ enum OnlineWords {
     static func names(_ names: [String]) -> String {
         guard let last = names.last else { return "" }
         return names.count == 1 ? last : names.dropLast().joined(separator: ", ") + " and " + last
+    }
+
+    /// "1:35".
+    static func clock(_ seconds: Int) -> String {
+        String(format: "%ld:%02ld", seconds / 60, seconds % 60)
     }
 
     /// "1 minute 35 seconds left this turn".

@@ -42,6 +42,9 @@ struct Snapshot: Decodable {
     let report: TurnReport?
     /// The finished game's report, when open (NativeGameReport.swift).
     let gameReport: GameReportInfo?
+    /// The open list of your cities, or of your units (NativeLists.swift).
+    let citiesPage: CitiesPage?
+    let armyPage: ArmyPage?
     /// Aircraft and campaigns (NativeAir.swift, NativeCampaign.swift); optional so an older session still decodes.
     let airPage: AirWingPage?
     let airAim: AirAimState?

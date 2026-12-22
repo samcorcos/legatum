@@ -178,6 +178,9 @@ pub enum Request {
     },
     /// Open the last turn's report (`report` in the snapshot).
     OpenReport,
+    /// Open the list of your cities, or of your units (`crate::lists`).
+    OpenCities,
+    OpenArmy,
     /// Put the open page away (a city page puts its city down).
     ClosePage,
     /// Buy `tile` for `city` at the end of this turn, or cancel it when it is the one queued.
@@ -307,6 +310,9 @@ enum Page {
     Rivals,
     /// A met rival's page.
     Empire(TeamId),
+    /// Your cities, and your units (`crate::lists`).
+    Cities,
+    Army,
     /// The deal table with a met rival (its draft is `ClientSession::deal`).
     Deal(TeamId),
     /// The Score ledger.
@@ -371,6 +377,9 @@ pub struct Snapshot {
     pub report: Option<crate::report::Report>,
     /// The finished game's report, when open.
     pub game_report: Option<legatum_client::postgame::GameReport>,
+    /// The open list of your cities, or of your units.
+    pub cities_page: Option<crate::lists::CitiesPage>,
+    pub army_page: Option<crate::lists::ArmyPage>,
     /// The open air wing page.
     pub air_page: Option<air::AirPage>,
     /// Aiming an aircraft on the map.
@@ -577,9 +586,6 @@ struct Carried {
 
 /// The most rewinds a game keeps (TS `MAX_REWINDS`): the oldest go first.
 const MAX_REWINDS: usize = 1000;
-
-/// An offer to an AI empire in an online game: the phone cannot ask the host for the AI's price yet.
-const ONLINE_NO_QUOTES: &str = "No live price in online games.";
 
 /// End turn refused while the connection is down; a reconnect takes it back.
 const READY_WHEN_CONNECTED: &str = "You can be Ready once you are connected again.";
@@ -1418,6 +1424,10 @@ impl ClientSession {
                     .iter()
                     .any(|c| c.id == city && c.owner == self.view.me)
                 {
+                    // From the list of cities, the choice opens over its city's page.
+                    if self.page == Some(Page::Cities) {
+                        self.select(Some(Selection::City(city)));
+                    }
                     self.picker = Some(Picker::Production(city));
                     self.tap = None;
                 } else {
@@ -1535,6 +1545,8 @@ impl ClientSession {
                     self.notice = Some("No turn has ended yet.".into());
                 }
             }
+            Request::OpenCities => self.open_list(Page::Cities),
+            Request::OpenArmy => self.open_list(Page::Army),
             Request::ClosePage => self.close_page(),
             Request::BuyTile { city, tile } => {
                 if self.own_city(city) {
@@ -1784,7 +1796,7 @@ impl ClientSession {
                 affordable: false,
                 no_answer: false,
                 unavailable: false,
-                reason: Some(ONLINE_NO_QUOTES.into()),
+                reason: Some(crate::rivals::NO_LIVE_PRICE.into()),
                 blocked: true,
             });
         }
@@ -1819,7 +1831,16 @@ impl ClientSession {
             .any(|c| c.id == city && c.owner == self.view.me)
     }
 
-    /// Selecting your city opens its page; selecting anything else closes it.
+    /// Open the list of your cities or of your units, in place of any other page.
+    fn open_list(&mut self, page: Page) {
+        self.economy.page = None;
+        self.close_page();
+        self.page = Some(page);
+        self.picker = None;
+        self.tap = None;
+    }
+
+    /// Selecting your city opens its page; selecting anything else closes it, or the list it was chosen from.
     fn select(&mut self, selection: Option<Selection>) {
         if self.selected != selection {
             self.tap = None;
@@ -1833,7 +1854,13 @@ impl ClientSession {
         }
         match selection {
             Some(Selection::City(c)) => self.page = Some(Page::City(c)),
-            _ if matches!(self.page, Some(Page::City(_) | Page::Unit(_))) => self.page = None,
+            _ if matches!(
+                self.page,
+                Some(Page::City(_) | Page::Unit(_) | Page::Cities | Page::Army)
+            ) =>
+            {
+                self.page = None;
+            }
             _ => {}
         }
     }
@@ -2626,6 +2653,10 @@ impl ClientSession {
                 }
                 _ => None,
             },
+            cities_page: (self.page == Some(Page::Cities))
+                .then(|| crate::lists::cities_page(view, &self.plan)),
+            army_page: (self.page == Some(Page::Army))
+                .then(|| crate::lists::army_page(view, orders)),
             air_page: self.air_page(),
             air_aim: self.air_aim(),
             campaign: self.campaign_card(),
