@@ -6,6 +6,7 @@
 //! (`freeTechTarget`, `pickState`, `togglePick`). Every rule and number comes from the core's view
 //! (`rules::actions::ActionsView`, `goals::spec`); this is only what the screens say about it.
 
+use crate::diplomacy::verb_for;
 use crate::founding::empire_of_player;
 use crate::pickers::{item_name, unit_name};
 use crate::plan::effective_production;
@@ -458,9 +459,10 @@ pub fn goal_row(view: &PlayerView, orders: &[Order]) -> Option<GoalRow> {
             line: if held {
                 format!("It stands in {}", standing.name)
             } else {
+                let holder = empire_of_player(view, standing.holder);
                 format!(
-                    "{} holds it in {}. Retake the city.",
-                    empire_of_player(view, standing.holder),
+                    "{holder} {} it in {}. Retake the city.",
+                    verb_for(&holder, "hold"),
                     standing.name
                 )
             },

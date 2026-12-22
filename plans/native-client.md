@@ -566,7 +566,7 @@ opens on that empire's capital, with no fights carried over from another view); 
 that perspective saw. The top plaque has a leave control (asking "Stop watching?" while the game goes on: it is not
 saved), the turn (on a finished game's last turn, the end line instead) and the four empires with the most VP, two to a
 line, a name cut before its number; the playback bar at the foot has step back and step forward (each hidden when it
-cannot act), the speed (½× to 8×, a tap steps to the next), whose eyes (a portrait, or a globe for Everything, opening
+cannot act), the speed (½× to 8×, a tap steps to the next), whose eyes (a portrait, or a globe for God view, opening
 Seen by) and Play or Pause, the one filled button, which becomes Back to title at the end (the top leave control then
 goes). Watching, the setup lines say no team or empire is yours ("Each team plays to its own VP target.", "this game
 has 8"), on the web too. Swift keeps the clock: while playing, the snapshot says how long the turn stays
@@ -650,7 +650,8 @@ As built:
   the route drawn is the route ordered. The page carries the answer out with the ordinary map's commands (their
   refusals, the War question). Its wrapper carries `data-game-map`, so the advisor's ring finds tiles on it, barbarian camps
   wear their dashed hex, and a city's banner fades over a unit behind it
-  (`bannerUnitOverlapAlpha`, now in `crates/render`).
+  (`bannerUnitOverlapAlpha`, now in `crates/render`). On the iPhone, as on any touch screen, it fades only over the
+  selected unit: the session publishes what is in hand beside its marks (`session::focus`).
 - Checked by hand with `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers, on WebGL2; the current code
   is not proven on WebGPU. `tools/perf/rustmap-frames.cjs` times it against the TypeScript map on a Mac; there are no
   valid frame times yet.

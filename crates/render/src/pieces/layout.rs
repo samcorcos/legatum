@@ -659,6 +659,16 @@ pub struct Focus {
     pub touch: bool,
 }
 
+impl Focus {
+    /// Nothing in hand, on a touch screen.
+    pub const TOUCH: Focus = Focus {
+        selected_unit: None,
+        selected_city: None,
+        hover: None,
+        touch: true,
+    };
+}
+
 /// `BANNER_OVERLAP_ALPHA`: a zoomed-in banner with a unit of another tile behind it.
 pub const BANNER_OVERLAP_ALPHA: f32 = 0.42;
 /// `BANNER_FOCUS_ALPHA`: the unit behind it is selected or hovered.

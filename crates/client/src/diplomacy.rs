@@ -54,6 +54,20 @@ pub fn plural_people(name: &str) -> bool {
         .any(|p| name.starts_with(p))
 }
 
+/// Whether an empire's or team's name takes a plural verb (TS `pluralName`): a plural people, or several empires.
+pub fn plural_name(name: &str) -> bool {
+    plural_people(name) || name.contains(" & ")
+}
+
+/// The present-tense verb after an empire's or team's name (TS `verbFor`): "Rome offers", "Mongols offer".
+pub fn verb_for(name: &str, verb: &str) -> String {
+    if plural_name(name) {
+        verb.into()
+    } else {
+        format!("{verb}s")
+    }
+}
+
 /// One empire's name (TS `empireOfPlayer`): its people, with the player's own name when another team plays the
 /// same people.
 pub fn player_name(view: &PlayerView, p: &PlayerPublic) -> String {

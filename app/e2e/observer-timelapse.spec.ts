@@ -93,6 +93,54 @@ for (const touch of [false, true]) test(`${touch ? 'touch' : 'mouse'}: a long re
   await context.close();
 });
 
+for (const [width, height] of [[390, 664], [320, 568]]) test(`phone ${width}: a watcher picks whose view to see, and no line says "your"`, async ({ browser, baseURL, watchErrors }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: width!, height: height! }, hasTouch: true, isMobile: true });
+  watchErrors(context);
+  await context.addInitScript(skipPeopleIntro);
+  const page = await context.newPage();
+  await page.goto('/?client=wasm');
+  await page.getByRole('button', { name: /Single Player|Solo|New game/i }).first().tap();
+  await page.getByTestId('setup-more').tap();
+  await page.getByRole('radio', { name: 'Watch' }).tap();
+  await page.getByText(/^Watch AI vs AI/).tap();
+  await page.getByTestId('playback-perspective').tap({ timeout: 60_000 });
+  // The sheet stands on the screen, not inside the playback bar: its rows can be read and tapped.
+  const sheet = page.getByTestId('perspective-sheet');
+  await expect(sheet.getByRole('radio', { name: /God view/ })).toBeInViewport({ ratio: 1 });
+  await sheet.getByRole('radio').nth(1).tap();
+  await expect(sheet).toHaveCount(0);
+  await page.evaluate(() => {
+    const s = (window as unknown as GameWindow).legatum.getState();
+    s.select({ kind: 'city', id: s.views![s.seat]!.cities[0]!.id });
+  });
+  await expect(page.getByTestId('city-look')).toBeVisible();
+  await expect(page.getByTestId('city-look')).not.toContainText(/your|teammate/i);
+  await context.close();
+});
+
+test('touch tablet: the city numbers and the turn buttons keep their labels inside', async ({ browser, baseURL, watchErrors }) => {
+  const context = await browser.newContext({ baseURL, viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true });
+  watchErrors(context);
+  await context.addInitScript(skipPeopleIntro);
+  const page = await context.newPage();
+  await page.goto('/?client=wasm');
+  await page.getByRole('button', { name: /^Single Player/ }).click();
+  await setMapSeed(page, '424242');
+  await page.getByRole('button', { name: /^Start game/ }).click();
+  await expect(page.locator('.minimap')).toBeVisible({ timeout: 60_000 });
+  await page.evaluate(() => {
+    const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
+    s.select({ kind: 'city', id: v.cities.find((c) => c.owner === v.me)!.id });
+  });
+  for (const [width, height] of [[1024, 768], [768, 1024]]) {
+    await page.setViewportSize({ width: width!, height: height! });
+    await expect(page.locator('.cp-meta')).toBeVisible();
+    await expect.poll(() => page.locator('.cp-meta, .cp-meta .tip-trigger, .touch-turn-controls .btn').evaluateAll((all) =>
+      all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent)), { message: `${width}x${height}` }).toEqual([]);
+  }
+  await context.close();
+});
+
 test.describe('AI-vs-AI observer timelapse & layout at 1000x600', () => {
   test('selected city keeps minimap clear of the observer bar, and Clean hides minimap/report until Escape', async ({ browser, baseURL, watchErrors }) => {
     const context = await browser.newContext({ baseURL, viewport: { width: 1000, height: 600 } });

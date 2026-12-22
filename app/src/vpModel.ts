@@ -13,6 +13,7 @@ import {
 import { roman } from './brand/roman';
 import { cappedGoalLabel } from './ui/goalText';
 import { empireOfPlayer, livingPlayers, unmetTeam } from './empires';
+import { verbFor } from './plural';
 
 import { playerColor, playerInk } from './theme';
 import { buildTracks, teamHold, type TeamHold } from './vp';
@@ -253,7 +254,7 @@ export function buildVpModel(view: PlayerView, { neutral = false }: { neutral?: 
   const works = [baseWork, ...extraWorks];
   const capitalSources: Source[] = alive.flatMap((p) => (p.capitals_taken ?? []).map(([id, name]) => ({
     id: `capital-${p.id}-${id}`, kind: 'capital' as const, name, icon: 'city', vp: 1,
-    rule: `${hidden(p.id) ? UNMET_NAME : empireOfPlayer(view, p.id)} holds the original capital ${name}: 1 VP while holding it`,
+    rule: `${hidden(p.id) ? `${UNMET_NAME} holds` : `${empireOfPlayer(view, p.id)} ${verbFor(empireOfPlayer(view, p.id), 'hold')}`} the original capital ${name}: 1 VP while holding it`,
     terms: 'Held · follows the city', live: true, held: true,
     owners: [p.id], own: own([p.id]), facts: [{ id: p.id, value: 1, label: name }], unit: '',
   })));
@@ -422,7 +423,7 @@ export function heldPlace(view: PlayerView, of: PlayerId, faction: Faction): { p
 /** Who holds a held goal's item and, when the viewer can place it, where: public facts only (the holders come from every empire's public VP sources). */
 function heldHoldNote(view: PlayerView, faction: Faction, holders: PlayerId[], at: ReturnType<typeof heldPlace>, name: (id: PlayerId) => string): string {
   const names = holders.map(name).join(' and ');
-  const verb = holders.includes(view.me) && holders.length === 1 ? 'hold' : 'holds';
+  const verb = holders.length > 1 || holders.includes(view.me) ? 'hold' : verbFor(names, 'hold');
   if (faction === 'Mongols') {
     if (!holders.length) return 'Nobody holds the Yam Relay Station: it is not built, its tile is unclaimed, or it was destroyed';
     return `${names} ${verb} the Yam Relay Station${at?.city ? ` in ${at.city}` : ''}${at ? (at.seen ? ' · in view' : ' · last seen') : ''}`;
