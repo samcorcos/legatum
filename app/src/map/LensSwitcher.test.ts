@@ -143,8 +143,8 @@ it('the Settle legend names the selected unit, and a Colonia founder is shown it
   const host = document.body.appendChild(document.createElement('div'));
   const root = createRoot(host);
   const site = (rank: number, colonia: boolean): SettlementScore => ({ pos: { q: rank, r: 0 }, score: 50, quality: 50, band: 'Good', border_risk: false, rank, travel_turns: 2, ...(colonia ? { colonia } : {}) });
-  const render = (sites: SettlementScore[], coloniaFounder: boolean, founderName?: string) => act(() => root.render(createElement(LensSwitcher, {
-    lens: 'settle', onChange: () => {}, sites, onInspect: () => {}, settlerId: 7, players: [], coloniaFounder, founderName,
+  const render = (sites: SettlementScore[], coloniaFounder: boolean, founderName?: string, founderInHand?: boolean) => act(() => root.render(createElement(LensSwitcher, {
+    lens: 'settle', onChange: () => {}, sites, onInspect: () => {}, settlerId: 7, players: [], coloniaFounder, founderName, founderInHand,
   })));
   try {
     render([site(1, true), site(2, true)], true, 'Spearman');
@@ -155,6 +155,12 @@ it('the Settle legend names the selected unit, and a Colonia founder is shown it
     expect(host.querySelector('[data-testid="settle-colonia-none"]')?.textContent).toMatch(/^No site you know founds your Colonia Victrix\. A site counts if/);
     render([site(1, false)], false);
     expect(host.querySelector('[data-testid="settle-top-key"]')?.textContent).toBe('Top three for this Settler, marked on the map:');
+    // No founder selected: the sites are for the first one on the map.
+    render([site(1, false)], false, undefined, false);
+    expect(host.querySelector('[data-testid="settle-top-key"]')?.textContent).toBe('Top three for your Settler, marked on the map:');
+    // One Colonia site among ordinary ones: its row says what its map badge says.
+    render([site(1, true), site(2, false)], true, 'Spearman');
+    expect(host.querySelector('[data-settle-rank="1"]')?.textContent).toBe('Best Colonia site');
   } finally { act(() => root.unmount()); host.remove(); }
 });
 

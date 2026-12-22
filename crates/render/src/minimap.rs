@@ -407,14 +407,22 @@ fn paint_marks(
         }
     }
     // The alarm rings last, so no goal ring or scout hides one; a dark keyline round a light halo, so a ring reads
-    // by its shape as well as its red or amber.
+    // by its shape as well as its red or amber. Round a gilt goal ring it nests outside, sharing the dark line
+    // between.
     for c in &known {
         let Some(&(_, attack)) = marks.alarms.iter().find(|(id, _)| *id == c.id) else {
             continue;
         };
         let (x, y) = at(c.pos);
-        let size = if c.original_capital { 4.6 } else { 3.6 };
-        if let Some(p) = circle(x, y, size + 4.5) {
+        let goal = view.colonias.iter().chain(view.royal_tombs.iter());
+        let ring = if goal.into_iter().any(|g| g.city == c.id) {
+            11.6
+        } else if c.original_capital {
+            9.1
+        } else {
+            8.1
+        };
+        if let Some(p) = circle(x, y, ring) {
             pm.stroke_path(&p, &paint(DARK, 1.0), &stroke(6.6, None), t, None);
             pm.stroke_path(&p, &paint(LIGHT, 1.0), &stroke(4.5, None), t, None);
             let (ink, dash) = if attack {

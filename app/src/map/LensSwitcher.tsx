@@ -14,13 +14,15 @@ import './lenses.css';
  * shows only the "Lens: X" toggle (as on phones) until the selection is cleared.
  * `docked`: integrated along the top edge of the bottom-left Minimap on desktop/tablet (#992 Stage 1).
  * `shell`: the phone shell's Lens medallion, a short sheet when open (styled in mobile/shell/shared.css). */
-export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, players, me, collapsed = false, docked = false, coloniaFounder = false, founderName = 'Settler', shell = false }: {
+export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, players, me, collapsed = false, docked = false, coloniaFounder = false, founderName = 'Settler', founderInHand = true, shell = false }: {
   shell?: boolean;
   lens: MapLens; onChange(lens: MapLens): void; sites: SettlementScore[]; onInspect(hex: Hex): void; settlerId: number | null; players: PlayerPublic[]; me?: number; collapsed?: boolean; docked?: boolean;
   /** Rome: the selected unit founds the Colonia Victrix on a site that counts; the legend names the gilt ring, or says what a site needs when none is in view. */
   coloniaFounder?: boolean;
   /** The selected founder's name ("Spearman", "Settler"), so the legend names the unit actually selected. */
   founderName?: string;
+  /** That founder is the selected unit ("this Settler"), not the first one on the map ("your Settler"). */
+  founderInHand?: boolean;
 }) {
   const overlays = useOverlays();
   const overlaysOn = OVERLAYS.filter((o) => overlays[o]);
@@ -74,6 +76,7 @@ export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, play
     return () => { resize.disconnect(); game.style.removeProperty('--settle-legend-height'); };
   }, [persistentLegend]);
   const best = sites.filter((s) => s.rank !== null).sort((a, b) => a.rank! - b.rank!);
+  const whose = founderInHand ? 'this' : 'your';
   const coloniaBest = coloniaFounder && best.length > 0 && best.every((s) => s.colonia);
   const yieldsTooltip = isDocked ? `${OVERLAY_HINTS.yields} ${OVERLAY_LEGENDS.yields}` : OVERLAY_HINTS.yields;
   const yieldsToggle = <button type="button" role="checkbox" aria-checked={overlays.yields} aria-keyshortcuts={OVERLAY_KEYS.yields} data-overlay="yields" className="overlay-toggle" title={phone ? undefined : yieldsTooltip} onClick={() => toggleOverlay('yields')}>
@@ -114,7 +117,7 @@ export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, play
     {lens === 'settle' && <div className="lens-legend" aria-live="polite">
       <>
         {!persistentLegend && settleLegend}
-        {best.length ? <><p className="settle-top-key" data-testid="settle-top-key">{settlerId === null ? 'Top three from your capital, marked on the map:' : coloniaBest ? 'Top three Colonia sites for this veteran, marked on the map:' : `Top three for this ${founderName}, marked on the map:`}</p><div className={`settle-recommendations${coloniaBest ? ' colonia' : ''}`} aria-label="Recommended settlement sites">{best.map((s) => <button className="btn" key={s.rank} data-settle-rank={s.rank} onClick={() => { if (compact) close(); onInspect(s.pos); }} aria-label={s.rank === 1 ? (coloniaBest ? 'Inspect best Colonia site' : 'Inspect best spot') : `Inspect recommended site ${s.rank}`}>{s.rank === 1 ? (coloniaBest ? 'Best Colonia site' : 'Best spot') : `#${s.rank}`}</button>)}</div></>
+        {best.length ? <><p className="settle-top-key" data-testid="settle-top-key">{settlerId === null ? 'Top three from your capital, marked on the map:' : coloniaBest ? `Top three Colonia sites for ${whose} veteran, marked on the map:` : `Top three for ${whose} ${founderName}, marked on the map:`}</p><div className={`settle-recommendations${coloniaBest ? ' colonia' : ''}`} aria-label="Recommended settlement sites">{best.map((s) => <button className="btn" key={s.rank} data-settle-rank={s.rank} onClick={() => { if (compact) close(); onInspect(s.pos); }} aria-label={s.rank === 1 ? (s.colonia ? 'Inspect best Colonia site' : 'Inspect best spot') : `Inspect recommended site ${s.rank}`}>{s.rank === 1 ? (s.colonia ? 'Best Colonia site' : 'Best spot') : `#${s.rank}`}</button>)}</div></>
           : <p>No safe reachable recommendations. Explore more land or clear nearby threats.</p>}
         {settlerId === null && <p>Travel is counted from your capital. Select or train a Settler to compare from its position.</p>}
       </>

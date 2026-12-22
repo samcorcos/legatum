@@ -2,7 +2,8 @@
 //! `drawMinimapBase` and `drawMinimapOverlay`), on the p892 save.
 //!
 //! `fixtures/minimap-web.txt` holds cases in pairs of lines: a JSON case (the box in CSS px, the device pixel ratio,
-//! the cities ringed as under attack or approached, the main map's view, any cities made Colonias), then
+//! the cities ringed as under attack or approached, the main map's view, any cities made Colonias or
+//! original capitals), then
 //! `blocks w h <hex>`: the web image's size in device px and the mean colour of every 8x8 block of it
 //! (`tools/render-golden/web-minimap.cjs`). Painted on the CPU, so no GPU is needed.
 //!
@@ -62,6 +63,15 @@ fn the_world_map_matches_the_web() {
                 at: city.pos,
                 name: city.name.clone(),
             });
+        }
+        // Or make some original capitals (a frame, and a wider alarm ring): the save has none in sight.
+        for id in case["capitals"].as_array().into_iter().flatten() {
+            let id = CityId(id.as_u64().unwrap() as u32);
+            let mut cities: Vec<_> = shown.cities.iter().cloned().collect();
+            let city = cities.iter_mut().find(|c| c.id == id).expect("the city");
+            city.original_capital = true;
+            city.original_capital_of = Some(city.owner);
+            shown.cities = cities.into();
         }
         let map = Minimap::new(Arc::new(shown), f("maxW"), f("maxH"), f("dpr")).expect("a map");
         let image = map.draw(&marks(&case));

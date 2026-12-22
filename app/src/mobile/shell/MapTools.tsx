@@ -7,8 +7,10 @@ import { feel } from '../../feel';
 import { centerOnWorld } from '../../map/camera';
 import { MinimapCanvas, MinimapLegend } from '../../map/Minimap';
 import { useGame } from '../../store';
+import { alarmSummary } from '../../siege';
 import type { PlayerView } from '../../types';
 import { Icon } from '../../ui/index';
+import { useCityAlarms } from '../../ui/useCityAlarms';
 import { LineIcon } from '../kit/lineIcons';
 
 function WorldMap({ view, onClose }: { view: PlayerView; onClose: () => void }) {
@@ -69,11 +71,13 @@ function Ping() {
 export function MapTools({ view }: { view: PlayerView }) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
+  const alarms = useCityAlarms();
   return <>
     <div className="m-tools" data-testid="map-tools">
-      <button type="button" className="m-fl m-med m-map" aria-label="World map" aria-haspopup="dialog" aria-expanded={open} data-overlay-slot="map-overview" data-testid="world-map-button"
+      <button type="button" className="m-fl m-med m-map" aria-label={alarms.length ? `World map: ${alarmSummary(alarms)}` : 'World map'} aria-haspopup="dialog" aria-expanded={open} data-overlay-slot="map-overview" data-testid="world-map-button"
         onClick={() => { feel.select(); setOpen(true); }}>
         <LineIcon name="map" size={20} />
+        {alarms.length > 0 && <i className={`m-alarm${alarms.some((a) => a.kind === 'attack') ? '' : ' approach'}`} aria-hidden="true" data-testid="world-map-alarm" />}
       </button>
       <Ping />
     </div>

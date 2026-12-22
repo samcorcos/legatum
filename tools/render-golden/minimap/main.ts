@@ -7,12 +7,14 @@ import { drawMinimapBase, drawMinimapOverlay, minimapLayout } from '../../../app
 import { MAP_STYLES } from '../../../app/src/map/style';
 import { playerColor, setSeatFactions } from '../../../app/src/theme';
 
-type Case = { maxW: number; maxH: number; dpr: number; colonias?: number[]; alarms: [number, 'attack' | 'approach'][]; viewport: { x: number; y: number; w: number; h: number; zoom: number } | null };
+type Case = { maxW: number; maxH: number; dpr: number; colonias?: number[]; capitals?: number[]; alarms: [number, 'attack' | 'approach'][]; viewport: { x: number; y: number; w: number; h: number; zoom: number } | null };
 
 function paint(saved: PlayerView, c: Case): { w: number; h: number; data: Uint8ClampedArray } {
   // A case may make some of the cities Colonias (a gilt goal ring), which the save has none of.
   const colonias = (c.colonias ?? []).map((id) => { const city = saved.cities.find((x) => x.id === id)!; return { of: saved.me, holder: city.owner, city: id, at: city.pos, name: city.name }; });
-  const view = colonias.length ? { ...saved, colonias } as PlayerView : saved;
+  // Or original capitals (a frame, and a wider alarm ring).
+  const cities = saved.cities.map((x) => (c.capitals?.includes(x.id) ? { ...x, original_capital: true, original_capital_of: x.owner } : x));
+  const view = { ...saved, cities, ...(colonias.length ? { colonias } : {}) } as PlayerView;
   setSeatFactions(view.players.map((p) => p.faction));
   const l = minimapLayout(view, c.maxW, c.maxH);
   const w = Math.round(l.w * c.dpr), h = Math.round(l.h * c.dpr);

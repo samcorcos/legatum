@@ -256,9 +256,10 @@ export function drawMinimapOverlay(
   }
   // Rome's Colonia and Egypt's tomb: public wherever they stand (fog and unexplored land included), a gilt ring
   // round the holder's square.
-  const known = new Set(minimapCities(view).map((c) => c.id));
+  const known = new Set(minimapCities(view).map((c) => c.id)), gilt = new Set<number>();
   for (const g of goalCities(view)) {
     const p = at(g.at);
+    gilt.add(g.city);
     if (!known.has(g.city)) { ctx.fillStyle = color(g.holder); ctx.strokeStyle = ink.dark; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.rect(p.x - 3.6, p.y - 3.6, 7.2, 7.2); ctx.fill(); ctx.stroke(); }
     dot(p.x, p.y, 7.4, 'rgba(0,0,0,0)', ink.dark, 3.4); dot(p.x, p.y, 7.4, 'rgba(0,0,0,0)', CAPITAL_GILT, 1.8);
   }
@@ -279,12 +280,12 @@ export function drawMinimapOverlay(
     ctx.stroke();
   }
   // The alarm rings last, so no goal ring or scout hides one; a dark keyline round a light halo, so a ring reads
-  // by its shape as well as its red or amber.
+  // by its shape as well as its red or amber. Round a gilt goal ring it nests outside, sharing the dark line between.
   for (const c of minimapCities(view)) {
     const alarm = alarms?.get(c.id);
     if (!alarm) continue;
     const p = at(c.hex);
-    const ring = (c.capital ? 4.6 : 3.6) + 4.5;
+    const ring = gilt.has(c.id) ? 11.6 : (c.capital ? 4.6 : 3.6) + 4.5;
     ctx.beginPath();
     ctx.arc(p.x, p.y, ring, 0, Math.PI * 2);
     ctx.setLineDash([]);
