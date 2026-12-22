@@ -12,6 +12,9 @@ let accountTourPages: [TourPage] = [
     TourPage("account-wrong-code", save: nil,
              open: { await $0.sendCode(); $0.account.code = "000000"; $0.account.signIn() },
              shown: { $0.account.work == nil && $0.account.step == .code && $0.account.problem != nil && Keyboard.up }),
+    TourPage("account-cancelled", save: nil, open: { await $0.cancelLate() },
+             shown: { $0.account.state != nil && !$0.account.signedIn && $0.account.work == nil && $0.account.step == .code
+                 && !$0.keychainHasSignIn && lateCancelTested && Keyboard.up }),
     TourPage("account", open: { await $0.signIn(); await $0.syncThisGame(); await $0.playTurn() },
              shown: { $0.keychainHasSignIn && $0.account.state?.games.first?.turn == 21 && $0.account.state?.status == "Synced" }),
     TourPage("account-relaunched", save: nil, keeps: true, open: { await $0.reopenAccount() },
@@ -42,6 +45,9 @@ private enum Keyboard {
         center.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { _ in up = false }
     }
 }
+
+/// The cancelled sign-in had been accepted by the server (`cancelLate`).
+@MainActor private var lateCancelTested = false
 
 @MainActor
 private extension NativeGame {
@@ -126,6 +132,27 @@ private extension NativeGame {
         account.signIn()
         await wait { self.account.work == nil && !self.account.refreshing }
         ScreenTourScene.log("Signed in: \(account.signedIn), \(account.problem ?? "no problem"), Keychain \(keychainStatus)")
+    }
+
+    /// Cancel once the server has said yes, but before the app can keep the session: the main thread is held meanwhile.
+    func cancelLate() async {
+        await sendCode()
+        let code = await newCode()
+        account.code = code
+        cancelHeldSignIn()
+        // What would sync, were anyone signed in.
+        account.resume()
+        account.refresh()
+        await wait { !self.account.refreshing }
+        // A code works once: refused now, the app's own sign-in had used it, so the cancel did come late.
+        lateCancelTested = await ask("POST", "v1/auth/verify-code", ["email": "screens@example.com", "code": code])["token"] == nil
+        ScreenTourScene.log("Cancelled late: \(lateCancelTested), signed in: \(account.signedIn), Keychain \(keychainStatus)")
+    }
+
+    private func cancelHeldSignIn() {
+        account.signIn()
+        Thread.sleep(forTimeInterval: 5)
+        account.cancel()
     }
 
     /// The Keychain's own answer when asked for the sign-in: 0 is there, -25300 is not.

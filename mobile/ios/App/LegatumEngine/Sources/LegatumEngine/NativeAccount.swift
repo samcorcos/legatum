@@ -231,8 +231,14 @@ final class NativeAccount: ObservableObject {
             guard let token = v["token"] as? String, let id = v["id"] as? String,
                   let address = v["email"] as? String else { throw EngineError("Unexpected reply from the accounts service.") }
             self.token = token
-            // Cancelled as the answer came in: end the session it began.
-            guard !http.left(number) else {
+            // Cancel and this take turns on the main thread, so either the session is ended here, never kept, or it is
+            // too late to cancel.
+            let wanted: Bool = DispatchQueue.main.sync {
+                guard self.asked == number else { return false }
+                self.cancellable = false
+                return true
+            }
+            guard wanted else {
                 http.begin(0)
                 return endSession()
             }
