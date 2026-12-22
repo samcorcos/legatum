@@ -14,9 +14,12 @@ export function bonusWords(bonus: Exclude<MoveBonus, null>): string {
 /** "1 move", "3 moves". */
 export const moveCount = (moves: number) => `${moves} ${moves === 1 ? 'move' : 'moves'}`;
 
+/** "or 4 if its empire knows Railways": a rival on a road whose Railways the viewer can't tell. */
+export const maybeRailwayWords = (moves: number) => `or ${moves + RAILWAY_MOVES - ROAD_MOVES} if its empire knows Railways`;
+
 /** "Moves this turn: 4, including 2 from starting on a railway." / "Moves this turn: 2." / "Moves this turn: 3, or 4 if its empire knows Railways." */
 export function movesSentence(moves: number, max: number, bonus: MoveBonus): string {
-  if (bonus === 'maybeRailway') return `Moves this turn: ${moves}, or ${moves + RAILWAY_MOVES - ROAD_MOVES} if its empire knows Railways.`;
+  if (bonus === 'maybeRailway') return `Moves this turn: ${moves}, ${maybeRailwayWords(moves)}.`;
   const extra = Math.max(0, moves - max);
   return extra && bonus ? `Moves this turn: ${moves}, including ${extra} ${bonusWords(bonus)}.` : `Moves this turn: ${moves}.`;
 }

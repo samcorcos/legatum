@@ -422,7 +422,7 @@ function CallCard({ call, view, forecastView, orders, current }: { call: WarCall
       </div>
     </>}
     <details className="rules-details"><summary>How this call works</summary>
-      <p>An ally that is attacked is defended by its allies at once. A war an ally starts is a call to arms: join it or decline, and the Alliance stands either way. Joining resolves when the turn does, like a declaration, and its allies’ enemies defend against you at once.</p>
+      <p>An ally that is attacked is defended by its allies at once. A war an ally starts is a call to arms: join it or decline, and the Alliance stands either way. If you join, you are at War when the turn ends, and any allies of {target} then join against you.</p>
       <p>The call stays open for turn {call.created_turn}{call.respond_by > call.created_turn ? ` and turn ${call.respond_by}` : ''}. It ends early if the war ends or the Alliance does.</p>
       <p>{RESOLUTION_RULE}</p>
       <p className="muted">{TEAMMATE_RULE}</p>
