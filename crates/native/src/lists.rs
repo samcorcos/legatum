@@ -17,7 +17,8 @@ pub struct CitiesPage {
     pub rows: Vec<CityRow>,
     /// The first city, when its build is left to choose: the dock goes to it.
     pub next: Option<CityId>,
-    /// The city whose page was just closed: the list shows its row again.
+    /// The city whose page was just closed, so the list shows its row again; None when it was waiting when opened
+    /// (the list then opens at its top).
     pub at: Option<CityId>,
 }
 

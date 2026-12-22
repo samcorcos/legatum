@@ -10,7 +10,7 @@ struct CitiesPage: Decodable {
     let rows: [CityListRow]
     /// The first row, when its build is left to choose.
     let next: UInt32?
-    /// The city whose page was just closed: its row is brought back into view.
+    /// The city whose page was just closed: its row is brought back into view. Nil when it was waiting when opened.
     let at: UInt32?
 }
 

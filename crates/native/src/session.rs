@@ -182,7 +182,8 @@ pub enum Request {
     /// Open the list of your cities, or of your units (`crate::lists`).
     OpenCities,
     OpenArmy,
-    /// Put the open page away (a city page puts its city down).
+    /// Put the open page away (a city page puts its city down, and goes back to the list of cities when it was opened
+    /// from there).
     ClosePage,
     /// Buy `tile` for `city` at the end of this turn, or cancel it when it is the one queued.
     BuyTile {
