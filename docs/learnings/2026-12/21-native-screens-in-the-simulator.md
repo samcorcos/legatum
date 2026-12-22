@@ -3,9 +3,13 @@
 PR #2383, issue 2374. `mobile/ios/screens/run.sh` photographs the SwiftUI pages.
 
 - **The map crashed every game in the Simulator.** When wgpu 31 opens a Metal device it tries out indirect command buffers
-  (`wgpu_hal::metal::icb_probe`), and the Simulator's Metal driver asserts and aborts the app instead of refusing. wgpu
-  skips the probe under `InstanceFlags::STRICT_WEBGPU_COMPLIANCE`, so `crates/native/src/map.rs` sets that flag, for the
-  Simulator target only. A first guess, that the default limits were refused, was wrong: the crash report had the answer.
+  (`wgpu_hal::metal::icb_probe`), and the Simulator's Metal driver asserts and aborts the app instead of refusing. The tour
+  app replaces that one Metal method with one that answers nil, which wgpu takes for "not supported". Dead end:
+  `InstanceFlags::STRICT_WEBGPU_COMPLIANCE` also skips the probe, but then wgpu finds no adapter in the Simulator.
+- **wgpu's default limits are refused there too**: "Limit 'max_inter_stage_shader_variables' value 16 is better than allowed
+  15". By wgpu-hal's table every chip before the A11 gives 15, so an iPhone 6s or 7, which iOS 15 still runs on, would have
+  got no map either (read in the source, not tried on such a phone). `crates/native/src/map.rs` now asks only for what the
+  renderer's headless tests ask.
 - **Read the crash report.** An app that crashes in the Simulator is a process of the Mac: `simctl launch` prints its pid
   (`kill -0` tells at once that it is gone) and the report is in `~/Library/Logs/DiagnosticReports/<app>*.ips`.
 - **`sips --cropOffset 0 0` crops the middle, not the top left.** It made every 320 pt picture look shifted by half the

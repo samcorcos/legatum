@@ -64,13 +64,10 @@ impl NativeMap {
             ..Default::default()
         }))
         .ok()?;
-        // TEMPORARY (PR 2383): does the Simulator refuse the default limits the app asks for?
-        match pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())) {
-            Ok(_) => eprintln!("legatum map: the default limits are granted"),
-            Err(e) => eprintln!("legatum map: the default limits are refused: {e}"),
-        }
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("legatum map"),
+            // Only what the renderer needs, as its headless tests ask (crates/render/src/headless.rs). wgpu's defaults ask
+            // for 16 values between shader stages, and Metal below the A11 chip, the iOS Simulator's too, gives 15.
             required_limits:
                 wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
             ..Default::default()
