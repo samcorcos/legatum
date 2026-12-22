@@ -264,9 +264,17 @@ it('offers the same synced game after a failed download, then the local save aft
 });
 
 it.each([
-  ['a failed download keeps the same synced game when this device has no save', new Response('unavailable', { status: 503 }), 'Turn 9 '],
-  ['a synced save that cannot be read gives way to the next synced game', new Response('not a save'), 'Turn 30 '],
-])('%s', async (_name, download, offered) => {
+  ['a failed download keeps the same synced game when this device has no save', new Response('unavailable', { status: 503 }), 'Turn 9 ', false],
+  ['a failed download keeps the same synced game when this device has only an older version\'s save', new Response('unavailable', { status: 503 }), 'Turn 9 ', true],
+  ['a synced save that cannot be read gives way to the next synced game', new Response('not a save'), 'Turn 30 ', false],
+])('%s', async (_name, download, offered, olderSave) => {
+  if (olderSave) {
+    const client = new FixtureClient();
+    await client.newGame(coopVsAiSetup('42', [{ name: 'Sam', faction: 'Rome' }]));
+    const save = saveFile(client, [client.view(0)]);
+    const game = JSON.stringify({ ...JSON.parse(save.game), save_version: 1 });
+    await writeAutosave({ campaign: 'older-rules', turn: 1, savedAt: '2026-12-13T08:00:00.000Z', label: 'Sam', faction: 'Rome', text: JSON.stringify({ ...save, game }) });
+  }
   localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'a'.repeat(64), account: { id: 'acc-1', email: 'sam@example.com' } }));
   setAccountsUrlForTest('https://accounts.playlegatum.com');
   resetAccountStateForTest();
@@ -274,7 +282,7 @@ it.each([
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL) => (String(input).endsWith('/v1/saves')
     ? Response.json({ saves: [
         { ...save, campaignId: 'older', turn: 30, savedAt: '2026-12-13T09:00:00.000Z', faction: 'Egypt', updatedAt: 1797163300000 },
-        { ...save, campaignId: `newer-${offered}`, turn: 9, savedAt: '2026-12-13T12:00:00.000Z', faction: 'Athens', updatedAt: 1797163200000 },
+        { ...save, campaignId: `newer-${offered}-${olderSave}`, turn: 9, savedAt: '2026-12-13T12:00:00.000Z', faction: 'Athens', updatedAt: 1797163200000 },
       ] })
     : download.clone())));
   try {
@@ -282,6 +290,14 @@ it.each([
     const cloud = () => host.querySelector('[data-testid="continue-cloud"]') as HTMLButtonElement;
     for (let i = 0; i < 3; i++) if (i === 0 || download.status === 503) await press(cloud());
     expect(cloud().textContent).toContain(offered);
+    if (download.status === 503) expect(host.querySelector('[role="alert"]')?.textContent).toContain('try again');
+    // The older save really is on this device, and really cannot be continued.
+    if (olderSave) {
+      act(() => localStorage.removeItem('legatum.account.v1'));
+      resetAccountStateForTest();
+      await wait(50);
+      expect(host.textContent).toContain('Saved game (older version)');
+    }
   } finally {
     setAccountsUrlForTest(null);
     resetAccountStateForTest();

@@ -155,8 +155,9 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
   const { session, cloudSaves } = useAccount();
   const [records, setRecords] = useState<AutosaveRecord[] | null>(null);
   const [loadingCloud, setLoadingCloud] = useState(false);
-  // A failed download keeps the same game in Continue, to try again. After a second one, this device's save takes over.
+  // A failed download keeps the same game in Continue, to try again (localTakesOver).
   const [failedDownloads, setFailedDownloads] = useState(0);
+  const [downloadError, setDownloadError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
     void listAutosaves().then((list) => { if (live) setRecords(list); });
@@ -171,11 +172,21 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
   const usable = slots.filter((slot) => slot.save && !unreadableAutosaves.has(slot.record.id));
   const firstSlot = slots[0];
   const firstUsable = usable[0];
+  const auto = firstUsable?.save ?? null;
+  const builds = useSiteBuilds();
+  // An autosave made with other rules continues in the build that made it, while the site still serves it.
+  const elsewhere = auto && !saveHasCurrentRules(auto.game) ? buildForSave(builds, saveRulesVersion(auto.game), auto.build) : null;
+  const olderAuto = !!auto && !elsewhere && (!saveHasCurrentRules(auto.game) || olderAutosaves.has(auto.savedAt));
+  // A game with other players carries on only as an online host: Continue takes it there.
+  const autoNeedsHost = !!auto && needsOnlineHost(auto);
+  const autoBlocked = autoNeedsHost && !online?.relay;
+  // After two failed downloads this device's save takes over, if it can be continued at all.
+  const localTakesOver = (failures: number) => failures >= 2 && !!auto && !olderAuto && !autoBlocked;
   // If signed in and a cloud save is newer than the newest local autosave (or no local save exists), offer it in Continue.
   // Entries that would not open are skipped.
   const newestCloud: CloudSaveSummary | null = (() => {
     if (!accountsEnabled() || !session || cloudSaves.length === 0) return null;
-    if (failedDownloads >= 2 && firstUsable) return null;
+    if (localTakesOver(failedDownloads)) return null;
     const top = cloudSaves.find((s) => !unopenableCloudSaves.has(cloudEntryKey(s)));
     if (!top) return null;
     if (!firstUsable) return top;
@@ -199,17 +210,14 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
     if (!result.ok) {
       if (result.downloadFailed) setFailedDownloads((n) => n + 1);
       else unopenableCloudSaves.add(cloudEntryKey(summary));
-      set({ error: result.downloadFailed && failedDownloads >= 1 && firstUsable
-        ? 'Could not download your synced game. Continue opens the game saved on this device instead.' : result.error });
+      const message = result.downloadFailed && localTakesOver(failedDownloads + 1)
+        ? 'Could not download your synced game. Continue opens the game saved on this device instead.' : result.error;
+      setDownloadError(result.downloadFailed ? message : null);
+      set({ error: message });
       refresh((n) => n + 1);
     }
   };
-  const auto = firstUsable?.save ?? null;
   const skipped = auto && firstSlot && firstUsable && firstSlot.record !== firstUsable.record ? firstSlot.record.turn : null;
-  const builds = useSiteBuilds();
-  // An autosave made with other rules continues in the build that made it, while the site still serves it.
-  const elsewhere = auto && !saveHasCurrentRules(auto.game) ? buildForSave(builds, saveRulesVersion(auto.game), auto.build) : null;
-  const olderAuto = !!auto && !elsewhere && (!saveHasCurrentRules(auto.game) || olderAutosaves.has(auto.savedAt));
   // New games start on the newest version; this tab may be an older one (finishing a game, or open since a deploy).
   const behind = !views && isBehind(builds);
   const startSolo = () => (behind ? navigate(newestUrl({ menu: 'solo' })) : openSetup('solo'));
@@ -218,9 +226,6 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
   // While a game is open, Resume returns to it. Continue shows beside it only for a different saved game.
   const client = useGame((s) => s.client);
   const autoIsOpen = !!views && (!firstSlot || client?.kind !== 'remote' && firstSlot.record.campaign === currentCampaign());
-  // A game with other players carries on only as an online host: Continue takes it there.
-  const autoNeedsHost = !!auto && needsOnlineHost(auto);
-  const autoBlocked = autoNeedsHost && !online?.relay;
   const continueAuto = async (record: AutosaveRecord, save: SaveFile) => {
     if (needsOnlineHost(save) && online?.relay) return onHostSave(save);
     await continueAutosave(record, save);
@@ -294,7 +299,7 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
   // While a message shows, starting a new game is the way forward, so it takes the primary slot.
   // After a failed download the way forward is still Continue, as the message says.
   const hasContinue = !!auto || !!newestCloud;
-  const newGameNext = !!error && failedDownloads === 0;
+  const newGameNext = !!error && error !== downloadError;
   const newGamePrimary = !views && records !== null && (!hasContinue || newGameNext || (!newestCloud && (olderAuto || unreadableAuto || autoBlocked)));
   const continuePrimary = !views && hasContinue && !newGameNext && (!!newestCloud || (!olderAuto && !unreadableAuto && !autoBlocked));
   // Carrying on a game has one place: the top of the menu, as Resume or as the primary Continue.
