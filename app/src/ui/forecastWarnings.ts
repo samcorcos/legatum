@@ -198,7 +198,8 @@ export function garrisonHeadline(f: BattleForecast, view: PlayerView, cityName: 
   const name = itemName({ kind: 'Unit', unit: g.kind }, view.players.find((p) => p.id === g.owner)?.faction);
   if (g.shielded) {
     return `${cityName} absorbs damage first. The hit that empties its health carries on to the ${name} garrison with the part of its damage the city did not absorb; later hits strike the garrison in full.`
-      + (ranged ? ' Ranged fire cannot capture.' : ' A melee attacker captures if the garrison falls.');
+      // A ranged attacker's card says it can't capture once, in its foot (`cityEntryWarning`); twice also cut the card at 1000x600 (#2539).
+      + (ranged ? '' : ' A melee attacker captures if the garrison falls.');
   }
   if (ranged) {
     const noun = air || f.spill?.destroys ? 'strike' : 'shot';
