@@ -226,17 +226,12 @@ struct GameReportPage: View {
         LazyVStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 if index > 0 { RowSeparator() }
-                let mark = ReportPage.mark(row.mark)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: mark.symbol)
-                        .font(.system(size: mark.size))
-                        .foregroundColor(mark.colour)
-                        .frame(width: 12)
-                        .accessibilityHidden(true)
+                    ToneMark(tone: row.mark)
                     Text(row.text)
                         .font(Atlas.body(15).weight(row.tone == "neutral" ? .regular : .semibold))
                         .foregroundColor(Atlas.ink)
-                        .accessibilityLabel(mark.said + row.text)
+                        .accessibilityLabel(ToneMark.said(row.mark, row.text))
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     Text("Turn \(row.turn)")

@@ -172,9 +172,28 @@ As built:
 As built: the city page and the turn report (`crates/native/src/city.rs`, `report.rs`; `NativeCity.swift`,
 `NativeReport.swift`). Tapping your city opens its page (no city tray): yields with their sources on a tap
 (`crates/client/src/city.rs`, after `cityStats`), growth, the build and its plan with Change production in the
-bottom-right slot (the picker is a pushed page), tile buying as a list with each tile's yields, defence and buildings. The report is
-built in Rust from the turn's events for the subset that concerns the player (`format.ts` has 113 cases; deals,
-campaigns and movement are not ported yet), and the end-of-turn lines are its first four.
+bottom-right slot (the picker is a pushed page), tile buying as a list with each tile's yields, defence and buildings.
+The report is built in Rust from the turn's events with every event line `format.ts` writes
+(`crates/client/src/report/`, one arm per event with no catch-all; parity `app/src/report.wasm.test.ts`, on the fixture
+saves' real turns and constructed events of every type, and it fails when `format.ts` gains a case Rust lacks).
+`crates/native/src/report.rs` keeps what concerns the player and a rival's public news, files it as War, Your empire or
+The world by the line's category as the web's phone does (except that your own Wars and peaces go under War, and your
+own finds and eras under Your empire), and leaves moves out. A long row is cut to its first sentence as on the web's
+phone (`ReportLine::short`, after `turnRows.ts::short`, in the same parity test); a line that shows a health change or
+opens with a unit's own name stays whole. The rest opens under the row, with Show on map if it has a place. Three more
+differences from the web's phone (UI review of #2378): a siege is told once, by the city's "was attacked" line without
+its battles, or by the capture if the city fell; a city of yours at 0 health leads War; and every victory line that
+names you, goal and Age actions included, goes in the Victory race section, not The world. That section leads the
+report, with a victory hold and the game's end first. An offer of Peace to you is under War. The end-of-turn lines are
+your cities at 0 health, the first two whatever their length, then the report's other major news, any offer to you
+included, then its routine news (your cities' own shots, and goal steps that win or lose no VP, are routine): four at
+most, fewer when they are long, marked ▲ or ▼, for 4 seconds from when no game moment covers them. Not yet: a teammate's
+lines, which are dropped (the web's phone defaults to Team; settle this before native team or online games), except that
+a teammate's besieged city is listed and reads like yours; any sign of how many lines the summary left out; short rows
+without a place can't be tapped; what each attacker lost to the city's defence, which the web's details show; an emblem
+for each kind of news; folding routine rows; a line's detail rows and health bars; the Everyone filter and earlier
+turns' reports; and the phone sheet's lines that come from no event (where a Settler could go, a garrison free to leave,
+an objective or victory close).
 
 As built (2026-12-21): the lists of your cities and your units (`crates/client/src/empire_lists.rs`, parity in
 `app/src/client.wasm.test.ts`; `crates/native/src/lists.rs`, `NativeLists.swift`), the web phone's Cities and Army
@@ -309,7 +328,7 @@ plate with what it gains and costs and the one filled button; ordered, the row s
 technologies are a decision ("Choose free technologies") with their own page. The research picker carries the
 research goal (a later era's technology, its own list) and, once every technology is known, the Science
 conversion. Byzantium taps a rival city to see its price and buy it. Not yet: buying items other than the current
-build (the web's catalogue Buy) and the turn report's lines for purchases; the Age card payment is the moments lane's.
+build (the web's catalogue Buy); the Age card payment is the moments lane's.
 
 As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `campaigns.rs`; `crates/native/src/air.rs`;
 `NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: what it is

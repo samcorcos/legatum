@@ -233,6 +233,16 @@ pub fn tile_where(view: &PlayerView, from: Hex, at: Hex) -> String {
 /// the Nile (Egypt: more Food, no Production) or the Mit'a (Inca: more Production, no Gold). An improvement left on
 /// it is not counted.
 pub fn unworked_tile_yields(view: &PlayerView, faction: Faction, at: Hex) -> Yields {
+    land_yields(view, faction, at, false)
+}
+
+/// The same with its improvement, built and not pillaged (TS `resources.ts::tileYields`).
+pub fn tile_yields(view: &PlayerView, faction: Faction, at: Hex) -> Yields {
+    land_yields(view, faction, at, true)
+}
+
+fn land_yields(view: &PlayerView, faction: Faction, at: Hex, improved: bool) -> Yields {
+    use legatum_core::{improvements, resources};
     let Some(tile) = view.tile(at) else {
         return Yields::ZERO;
     };
@@ -242,6 +252,23 @@ pub fn unworked_tile_yields(view: &PlayerView, faction: Faction, at: Hex) -> Yie
     let mut y = legatum_core::data::terrain_yields(faction, terrain);
     if tile.has_river() && terrain.is_land() && terrain.move_cost().is_some() {
         y.food += legatum_core::rivers::RIVER_TILE_FOOD;
+    }
+    if let Some(built) = tile.improvement.filter(|i| improved && !i.pillaged) {
+        match tile
+            .resource
+            .filter(|r| improvements::kind_for(*r) == built.kind)
+        {
+            Some(r) => {
+                y += resources::stats(r).bonus;
+                if built.upgraded {
+                    y += improvements::upgrade_yields(r);
+                }
+                if built.railways && improvements::production_bonus_tech(r).is_some() {
+                    y.production += 1;
+                }
+            }
+            None => y += improvements::terrain_base_yields(built.kind),
+        }
     }
     nile_yields(view, faction, y)
 }

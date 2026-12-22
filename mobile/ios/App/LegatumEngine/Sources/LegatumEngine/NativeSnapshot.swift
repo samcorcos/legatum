@@ -262,7 +262,7 @@ struct LastTurn: Decodable {
     let turn: Int?
     let finished: Bool?
     /// A few lines about what happened to the player.
-    let lines: [String]?
+    let lines: [SummaryLine]?
     /// Where the engine's End turn time went (milliseconds).
     let ms: TurnMs?
 }
