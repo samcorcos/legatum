@@ -493,10 +493,11 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   // Why the city isn't growing, or null while it grows: the breakdown's note and the bar's hover line.
   const growthHeld = effectiveRazing && d.resistance === 0 ? `Growth is paused while ${city.name} is being razed.`
     : growth?.state === 'starving' ? `Stored Food runs out and ${city.name} loses 1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}. Build a Farm or a Granary to add Food.`
-    : growth?.state === 'resisting' ? `No growth during resistance (${d.resistance} turns).`
+    : growth?.state === 'resisting' ? `No growth during resistance (${d.resistance} turn${d.resistance === 1 ? '' : 's'} left).`
     : tombStopped ? TOMB_CITY_NOTE
     : tributeHolds ? `Until the Tribute is paid, ${city.name} doesn't grow. Any surplus Food goes to the Tribute.`
     : egyptBuilding ? `While ${city.name} is building, its surplus Food goes into the build and the city doesn't grow. Choose Grow to grow it instead.`
+    : growth?.state !== 'growing' ? 'A city grows when it has Food left after its people eat. Build a Farm or a Granary to add Food.'
     : null;
   const growthTip = (
     <div className="bd">
@@ -1204,7 +1205,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
       <div className="cp-progress" data-testid="city-progress">
         <div className="cp-progress-cell cp-territory-bar" onPointerEnter={() => setClaimHover(true)} onPointerLeave={() => setClaimHover(false)}
           onFocus={() => setClaimHover(true)} onBlur={() => setClaimHover(false)}>
-          <Tip as="div" content={growthTip} summary={growthHeld ?? (growth?.state === 'growing' ? `Grows at ${d.growth_threshold} Food. Each growth claims one more tile.` : 'A city grows when it has Food left after its people eat.')}>
+          <Tip as="div" content={growthTip} summary={growthHeld ?? `Grows at ${d.growth_threshold} Food. Each growth claims one more tile.`}>
             <ProgressBar testId="city-growth" label={growthLabel} name={growthLabelText} color={YIELD_COLORS.food}
               value={d.food_stored} max={d.growth_threshold} amount={`${d.food_stored}/${d.growth_threshold}`} foot={claimFoot ?? <span />}
               turns={growthTurns} tone={growth?.state === 'starving' ? 'bad' : growth?.state === 'growing' ? 'neutral' : 'paused'} />
