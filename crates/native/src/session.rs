@@ -23,6 +23,8 @@ pub use air::Aim;
 /// child module, so it reads the session's state without widening it.
 #[path = "economy.rs"]
 pub mod economy;
+#[path = "team.rs"]
+pub mod team;
 use legatum_client::envelope::{EnvelopeInfo, SaveEnvelope, build_envelope, parse_envelope};
 use legatum_client::founding::{found_blocker_text, is_founder_candidate};
 use legatum_client::intent::{TapAction, TapMode, TapOrder, tap_order};
@@ -319,6 +321,9 @@ enum Page {
     Ledger,
     /// The finished game's report, from the end's filled button.
     GameReport,
+    /// A teammate's page, and an Age card's Pay page (`team.rs`).
+    Teammate(PlayerId),
+    AgePay(u8),
 }
 
 enum Planner {
@@ -404,6 +409,8 @@ pub struct Snapshot {
     pub unit_orders: unit_orders::UnitOrderSnapshot,
     /// Buying, automation, the faction goal, research extras and Buy a city (`economy.rs`).
     pub economy: economy::EconomySnapshot,
+    /// A teammate's page and an Age card's Pay page (`team.rs`).
+    pub team: team::TeamSnapshot,
     /// The game moment on screen (an era, a score check, a wonder, a loss, the end), over everything else.
     pub moment: Option<crate::moments::Moment>,
     /// Moments waiting behind it, shown one at a time.
@@ -575,6 +582,8 @@ pub struct ClientSession {
     unit_orders: unit_orders::UnitOrderState,
     /// The economy's open page (`economy.rs`).
     economy: economy::Economy,
+    /// A Triumph's chosen veterans (`team.rs`).
+    team: team::TeamUi,
 }
 
 /// The envelope fields a save carries through the native screens untouched (TS `SaveFile`'s extras).
@@ -832,6 +841,7 @@ impl ClientSession {
             online: None,
             unit_orders: Default::default(),
             economy: economy::Economy::default(),
+            team: team::TeamUi::default(),
         };
         // A finished game opens on its end, as the web's end plate does.
         if session.view.finished {
@@ -892,6 +902,7 @@ impl ClientSession {
             next_moment: 1,
             lens: Default::default(),
             online: Some(remote),
+            team: team::TeamUi::default(),
         };
         // Coming back to a game that is over opens on its end, as a finished save does; to one that goes on without
         // you, on your empire's fall.
@@ -1384,6 +1395,12 @@ impl ClientSession {
             return self.snapshot();
         }
         let handled = self.economy_call(request);
+        if handled != Ok(false) {
+            self.publish_marks();
+            handled?;
+            return self.snapshot();
+        }
+        let handled = self.team_call(request);
         if handled != Ok(false) {
             self.publish_marks();
             handled?;
@@ -1959,6 +1976,12 @@ impl ClientSession {
                 }
             });
         }
+        // A Triumph chooses its veterans on the card's Pay page.
+        if let (Some("choose_veterans"), Some(era)) = (m.action, m.era) {
+            return self
+                .team_call(&json!({ "m": "open_age_pay", "era": era }).to_string())
+                .map(|_| ());
+        }
         match (m.action, m.city) {
             (Some("race"), _) => {
                 self.close_page();
@@ -2000,6 +2023,7 @@ impl ClientSession {
                 self.select(None);
             }
             Some(Page::Air) => self.close_air(),
+            Some(Page::AgePay(_)) => self.close_age_pay(),
             _ => {}
         }
     }
@@ -2727,6 +2751,7 @@ impl ClientSession {
             moments_waiting: self.moments.len().saturating_sub(1),
             unit_orders: self.unit_order_snapshot(),
             economy: self.economy_snapshot(),
+            team: self.team_snapshot(),
             music: legatum_client::music::music_for_view(view),
         })
     }

@@ -17,7 +17,7 @@ import { campaignsOf, phaseLabel } from './campaigns';
 import { incomingOffers } from './diplomacy';
 import { unmetTeam } from './empires';
 import { buildTracks } from './vp';
-import { dealsOn, mutuallyRevealedResources, offerGoldForecast, offerGptForecast, offerResourcesForecast, freeGold, freeGpt } from './deals';
+import { dealsOn, mutuallyRevealedResources, offerGoldForecast, offerGptForecast, offerResourcesForecast, freeGold, freeGpt, giftForecast } from './deals';
 import { aiDealTargetForTerms, DEAL_KINDS, firstDealKind, proposeAction, unavailableReason } from './quickTrade';
 import { dealVerdict } from './dealDraft';
 import { relationWith, unqueuedTeams } from './diplomacy';
@@ -28,12 +28,15 @@ import { ledgerEmpires, ledgerRows } from './mobile/pages/race/raceRows';
 import { distance, hexAt, tileIndex } from './hex';
 import { armyList, cityList, sortArmy } from './mobile/pages/empireLists';
 import { recordLine } from './battleRecord';
-import { ARTILLERY_HEADLINE, builtInSiege, firesIndirect, HARRYING_HEADLINE, ignoresWounds, isHorseMounted } from './data';
+import { ARTILLERY_HEADLINE, builtInSiege, firesIndirect, HARRYING_HEADLINE, ignoresWounds, isHorseMounted, isNoGoldPlayer } from './data';
 import { canEnter } from './diplomacy';
 import { classWords, rankLine, statTiles } from './mobile/pages/unitFacts';
 import { strengthBonus } from './promotion';
 import { upgradeGain, upgradeStepBreakdown } from './ui/UnitImprovements';
 import { classRule, siegeNote } from './unitNotes';
+import { ageCards, paymentWords, riskLine, type AgeCard } from './ageCards';
+import { firstVeterans, payBlocker, payRows, vpAfter } from './ui/ageCard/payDialog';
+import { recommendedCard, turnsToScore } from './pointsAvailable';
 import type { DealSuggestion, Faction, Hex, Order, PlayerView, ResourceTerm, TreatyKind, UnitKind, UnitView } from './types';
 
 const pkg = new URL('./wasm-pkg/legatum.js', import.meta.url);
@@ -385,4 +388,42 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
   }
 
   it('compared a coalition move on some save', () => { expect(coalitionMoves).toBeGreaterThan(0); });
+
+  // Age cards and paying one (`crates/client/src/age_cards.rs`), and Gold to a teammate (`diplomacy::gift_teammates`).
+  it('Age cards, their Pay plate and gifts to a teammate match', () => {
+    let cards = 0;
+    let mates = 0;
+    for (const save of list) {
+      for (const view of views(save.text)) {
+        const orders: Order[] = [];
+        const ts = ageCards(view, orders);
+        const rust = call<{ cards: { card: AgeCard; rows: unknown; vp: unknown; risk: string; words: string; first: number[]; blocker: string | null; turns: number | null }[]; recommended: number | null }>(view, { m: 'age_cards', orders });
+        expect(rust.cards.map((c) => c.card), `${save.name} cards (player ${view.me})`).toEqual(ts);
+        rust.cards.forEach((r, i) => {
+          const c = ts[i];
+          const first = firstVeterans(c);
+          expect(r.rows, `${c.name} rows`).toEqual(payRows(view, c));
+          expect(r.vp).toEqual(vpAfter(view, c));
+          expect(r.risk).toEqual(riskLine(c));
+          expect(r.words).toEqual(paymentWords(c));
+          expect(r.first).toEqual(first);
+          expect(r.blocker).toEqual(payBlocker(c, first));
+          expect(r.turns).toEqual(turnsToScore(view, c));
+          cards++;
+        });
+        expect(rust.recommended, `${save.name} recommended card`).toEqual(recommendedCard(view, ts.filter((c) => c.paid), null)?.era ?? null);
+        // Gifts: who can take one, and the forecast of 50 Gold; a finished game as if it went on too, so the team
+        // game's last turn counts.
+        for (const v of [view, { ...view, finished: false }]) {
+          const gifts = call<{ to: number; forecast: { keep: number; theirs: number | null } }[]>(v, { m: 'team_gifts', orders, amount: 50 });
+          const tsMates = isNoGoldPlayer(v) || v.finished ? [] : v.players.filter((p) => p.team === v.team && p.id !== v.me && p.alive && !isNoGoldPlayer(v, p.id));
+          expect(gifts.map((g) => g.to), `${save.name} teammates (player ${v.me})`).toEqual(tsMates.map((p) => p.id));
+          gifts.forEach((g) => expect(g.forecast).toEqual(giftForecast(v, g.to, 50, orders)));
+          mates += gifts.length;
+        }
+      }
+    }
+    expect(cards, 'Age cards compared').toBeGreaterThan(0);
+    expect(mates, 'teammates compared').toBeGreaterThan(0);
+  }, 300_000);
 });

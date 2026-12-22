@@ -489,6 +489,51 @@ fn a_team_of_two_humans_shares_a_team() {
     assert_eq!(w.turn(1), 2);
 }
 
+/// A guest's Gold to its human teammate goes to the host with its plan, its row in the queued strip names the host's
+/// empire, and the turn that ends with it moves the Gold.
+#[test]
+fn a_guest_gives_gold_to_its_teammate_through_the_host() {
+    let mut w = started(true);
+    let page = w.play(1, json!({ "m": "open_rivals" }));
+    let team = page["rivals"]["team"].as_array().unwrap().clone();
+    assert_eq!(team.len(), 1, "the host is the guest's teammate: {team:?}");
+    let host = team[0]["player"].clone();
+    assert_eq!(host, w.snapshot(0)["me"]);
+    let snap = w.play(1, json!({ "m": "open_teammate", "player": host }));
+    assert!(snap["team"]["teammate"].is_object(), "{snap}");
+    let snap = w.play(1, json!({ "m": "give_gold_to", "to": host, "amount": 5 }));
+    assert!(snap["notice"].is_null(), "{}", snap["notice"]);
+    let gift = json!({ "type": "GiveGold", "to": host, "amount": 5 });
+    assert!(
+        snap["orders"].as_array().unwrap().contains(&gift),
+        "{}",
+        snap["orders"]
+    );
+    let strip = snap["economy"]["strip"].as_array().unwrap();
+    assert!(
+        strip
+            .iter()
+            .any(|r| r["cancel"] == json!({ "m": "cancel_gift_to", "to": host })),
+        "{strip:?}"
+    );
+    // The host's answer holds no refusal of it.
+    let snap = w.snapshot(1);
+    assert!(snap["notice"].is_null(), "{}", snap["notice"]);
+    assert!(snap["orders"].as_array().unwrap().contains(&gift));
+    w.play(0, json!({ "m": "end_turn" }));
+    w.play(1, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(1), 2);
+    let events = w.snapshot(1)["last_turn"]["events"].clone();
+    assert!(
+        events
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["type"] == "GoldGiven" && e["to"] == host),
+        "{events}"
+    );
+}
+
 #[test]
 fn a_guest_who_drops_reconnects_to_its_seat() {
     let mut w = started(false);

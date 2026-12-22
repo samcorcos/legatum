@@ -158,6 +158,17 @@ As built:
   page, and a met rival's page with offers to answer (the turn button's first decision), Peace, Alliance and Open
   Borders at the AI's price now, Give Gold, treaty endings and Declare War (two taps), each queued order with ×;
   headless in `crates/native/tests/client_diplomacy.rs`.
+- Your team and Age cards paid later (#2556; `crates/native/src/team.rs`, `NativeTeam.swift`; the rules in
+  `crates/client/src/age_cards.rs` and `diplomacy::{gift_teammates, gift_forecast}`, parity in
+  `app/src/client.wasm.test.ts`, headless in `crates/native/tests/client_team.rs` and `online.rs`): the Rivals page
+  lists Your team (living teammates who use Gold), each row opening the teammate's page with Give Gold (a stepper,
+  what you keep and what they will have, and the filled "Give 50 Gold"); a gift, to a teammate or a rival, is a row in
+  the queued strip with ×. Under your own row the race offers the Age card that can be paid now ("Age card: 450 Gold
+  for +1 VP"), as the web phone does, and it opens the card's Pay page (the web phone's Pay plate): what you pay with
+  your own numbers, what you get, a Triumph's veterans with a checkmark on each one chosen (the most promoted chosen
+  first), the exposure, and Pay with the price. A Triumph's score check says Choose veterans and opens the same page.
+  The web's `recommendedCard` prefers the card the Hard advisor would pay; the phone runs no advisor plan, so it offers
+  the oldest card that scores this turn.
 - The deal table, the coalition's call and the Score ledger (`crates/native/src/deal.rs`, `NativeDeals.swift`; the
   rules in `crates/client/src/{deals,coalition,ledger}.rs`, parity in `app/src/client.wasm.test.ts`, headless in
   `crates/native/tests/client_deals.rs`): a rival's page opens the deal table (agreement chips, Gold, Gold a turn and

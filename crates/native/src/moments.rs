@@ -48,7 +48,7 @@ pub struct Moment {
     pub primary: String,
     /// What the filled button does after putting the moment away: "research" opens the research picker,
     /// "production" the city's production picker, "race" the victory race, "pay" pays the Age's card this turn,
-    /// "title" leaves the game.
+    /// "choose_veterans" opens a Triumph's Pay page, "title" leaves the game.
     /// None: just put it away.
     pub action: Option<&'static str>,
     /// The city `action` "production" is for.
@@ -928,6 +928,12 @@ fn era_moment(view: &PlayerView, era: u8, first: bool) -> Moment {
 
 /// A new Age's score check (`AgePlate`): your VP as the target's boxes, where you stand, the Age's card. `era` is
 /// 1-based.
+/// `age_moment` for the session's tests.
+#[cfg(test)]
+pub(crate) fn age_moment_for_tests(view: &PlayerView, era: u8) -> Moment {
+    age_moment(view, era)
+}
+
 fn age_moment(view: &PlayerView, era: u8) -> Moment {
     let era_view = view.eras.iter().find(|x| x.era == era);
     let name = era_view.map_or_else(
@@ -1082,6 +1088,12 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
                 .as_ref()
                 .map_or_else(|| "Pay the price".into(), pay_label);
             m.action = Some("pay");
+            m.era = Some(era);
+            m.later = Some("Not now");
+        } else if !paid && ready && choose {
+            // A Triumph's veterans are chosen on the card's Pay page, most promoted first.
+            m.primary = "Choose veterans".into();
+            m.action = Some("choose_veterans");
             m.era = Some(era);
             m.later = Some("Not now");
         }

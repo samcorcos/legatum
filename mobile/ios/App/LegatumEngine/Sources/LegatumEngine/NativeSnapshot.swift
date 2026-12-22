@@ -71,6 +71,8 @@ struct Snapshot: Decodable {
     let raze: UnitOrderRaze?
     /// Buying, automation, the faction goal, research extras and Buy a city (NativeEconomy.swift).
     let economy: EconomySnapshot?
+    /// A teammate's page and an Age card's Pay page (NativeTeam.swift).
+    let team: TeamSnapshot?
 }
 
 /// One thing left to decide (`Decision` in crates/client/src/plan.rs, tagged by `kind`).

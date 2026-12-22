@@ -581,6 +581,34 @@ impl ClientSession {
                     row.line = line;
                     rows.push(row);
                 }
+                // A gift of Gold, to a teammate or a rival (`team.rs`): its own row, so it can be taken back here.
+                Order::GiveGold { to, amount } => {
+                    let name = legatum_client::founding::empire_of_player(&self.view, *to);
+                    let mate = self
+                        .view
+                        .players
+                        .iter()
+                        .any(|p| p.id == *to && p.team == self.view.team);
+                    let open = if mate {
+                        json!({ "m": "open_teammate", "player": to })
+                    } else {
+                        let team = self
+                            .view
+                            .players
+                            .iter()
+                            .find(|p| p.id == *to)
+                            .map(|p| p.team);
+                        json!({ "m": "open_empire", "team": team })
+                    };
+                    let mut row = queued_row(
+                        format!("Gold to {name}"),
+                        Some(open),
+                        json!({ "m": "cancel_gift_to", "to": to }),
+                        format!("Cancel the Gold to {name}"),
+                    );
+                    row.line = Some(format!("{amount} Gold at turn end"));
+                    rows.push(row);
+                }
                 // An aircraft's upgrade spends Gold and has no mark on the map (strikes, recon and rebases do).
                 Order::UpgradeAircraft { plane, to } => {
                     let view = &self.view;

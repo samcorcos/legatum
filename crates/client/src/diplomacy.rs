@@ -463,6 +463,45 @@ pub fn can_gift_to(view: &PlayerView, team: TeamId) -> bool {
         && relation_with(view, team).is_some_and(|r| r.state != RelationState::War)
 }
 
+/// When a gift arrives, in the Guide's words (TS `deals.ts::GIFT_ARRIVES`).
+pub const GIFT_ARRIVES: &str = "It arrives next turn, after this turn’s purchases.";
+
+/// Your living teammates Gold can go to, in seat order (TS `GiveGold.tsx::TeamGifts`): none when you use no Gold or
+/// the game is over, and never a teammate who uses none.
+pub fn gift_teammates(view: &PlayerView) -> Vec<PlayerId> {
+    if no_gold(view, view.me) || view.finished {
+        return Vec::new();
+    }
+    view.players
+        .iter()
+        .filter(|p| p.team == view.team && p.id != view.me && p.alive && !no_gold(view, p.id))
+        .map(|p| p.id)
+        .collect()
+}
+
+/// What a gift of `amount` to `to` leaves: the Gold you keep, and theirs after it (TS `giftForecast`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct GiftForecast {
+    pub keep: i32,
+    pub theirs: Option<i32>,
+}
+
+pub fn gift_forecast(
+    view: &PlayerView,
+    to: PlayerId,
+    amount: i32,
+    orders: &[Order],
+) -> GiftForecast {
+    GiftForecast {
+        keep: free_gold(view, orders) - amount,
+        theirs: view
+            .players
+            .iter()
+            .find(|p| p.id == to)
+            .map(|p| p.gold + amount),
+    }
+}
+
 /// The viewer uses Gold (not the Inca's moneyless Mit'a).
 pub fn uses_gold(view: &PlayerView) -> bool {
     !no_gold(view, view.me)
