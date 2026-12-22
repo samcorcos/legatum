@@ -412,9 +412,8 @@ pub struct Snapshot {
     pub advisor: Option<AdvisorCard>,
     /// The advisor's plan for this turn is still being worked out: ask again shortly for its advice.
     pub advisor_pending: bool,
-    /// What the advisor remembers, for the phone to keep. None in an online game, where the advisor is off, so the
-    /// phone's memory is never overwritten by the session's blank one.
-    pub advisor_memory: Option<AdvisorMemory>,
+    /// What the advisor remembers, for the phone to keep.
+    pub advisor_memory: AdvisorMemory,
     /// The finished game's report, when open.
     pub game_report: Option<legatum_client::postgame::GameReport>,
     /// The open list of your cities, or of your units.
@@ -982,7 +981,7 @@ impl ClientSession {
             moments: std::collections::VecDeque::new(),
             films: std::collections::HashSet::new(),
             next_moment: 1,
-            // The advisor is off in online games for now (`advice_now`).
+            // The phone keeps what the advisor remembers and sends it (`advisor_memory`), as for a game of its own.
             advisor: AdvisorMemory::default(),
             advisor_skipped: Vec::new(),
             advice: Advice::Idle,
@@ -1006,6 +1005,7 @@ impl ClientSession {
             let first = next_unit_needing_orders(&session.view, &session.plan.orders, None);
             session.select(first.map(Selection::Unit));
         }
+        session.start_advice();
         session.publish_marks();
         Ok(session)
     }
@@ -1065,6 +1065,8 @@ impl ClientSession {
         // A reconnect can skip turns: only a turn told as it ends is played on the map.
         let live = new_turn && resync.is_none();
         let mut held = false;
+        // The turn that ended, for the advisor's practice (as End turn's).
+        let ended = (new_turn && same_game).then(|| self.plan.orders.clone());
         match resync {
             Some(orders) if new_turn => {
                 remote.sent = Some(orders.clone());
@@ -1089,6 +1091,13 @@ impl ClientSession {
             self.drop_campaign_orders();
         }
         if new_turn {
+            if let Some(orders) = ended {
+                let practised = legatum_client::advisor::practised(&before, &orders);
+                self.advisor.practise(&practised);
+            }
+            self.advisor_skipped.clear();
+            // Last turn's advice, ready or still being worked out, is let go: the new turn gets its own.
+            self.advice = Advice::Idle;
             self.notice = None;
             self.quotes.borrow_mut().clear();
             self.deal.borrow_mut().new_turn();
@@ -1105,6 +1114,7 @@ impl ClientSession {
                 let first = next_unit_needing_orders(&self.view, &self.plan.orders, None);
                 self.select(first.map(Selection::Unit));
             }
+            self.start_advice();
         }
         if let Some(result) = turn {
             let events = result["events"].clone();
@@ -2872,7 +2882,7 @@ impl ClientSession {
                 suggestion,
             }),
             advisor_pending: matches!(self.advice, Advice::Running(_)),
-            advisor_memory: self.online.is_none().then(|| self.advisor.clone()),
+            advisor_memory: self.advisor.clone(),
             game_report: match self.page {
                 Some(Page::GameReport) => {
                     let seats = legatum_render::pieces::Seats::of(view);
@@ -2931,8 +2941,13 @@ impl ClientSession {
 
     /// The advisor's suggestion for this moment.
     fn advice_now(&self) -> Option<Suggestion> {
-        // The advisor is off in online games for now.
-        if self.online.is_some() {
+        // Online, a Ready seat has nothing left to do (the turn button takes Ready back), and without the host the
+        // button is off.
+        if self
+            .online
+            .as_ref()
+            .is_some_and(|r| r.ready || r.conn != crate::online::seat::Conn::Open)
+        {
             return None;
         }
         let plan = match &self.advice {
@@ -2947,6 +2962,7 @@ impl ClientSession {
             memory: &self.advisor,
             skipped: &self.advisor_skipped,
             extra: &self.air_decisions(),
+            online: self.online.is_some(),
         })
         .map(|suggestion| self.advice_in_tray(suggestion))
     }
@@ -2974,7 +2990,7 @@ impl ClientSession {
     fn start_advice(&mut self) {
         if !self.advisor.enabled
             || self.view.finished
-            || self.online.is_some()
+            || !in_play(&self.view)
             || !matches!(self.advice, Advice::Idle)
         {
             return;
@@ -3966,6 +3982,28 @@ mod tests {
             .map(|c| (c.hex.q, c.visible))
             .collect();
         assert_eq!(marked, [(4, true), (6, false)]);
+    }
+
+    /// A seat that joins or comes back mid-turn gets its plan from its first view, and each new turn gets its own.
+    #[test]
+    fn an_online_seat_is_advised_from_its_first_view() {
+        let save =
+            include_str!("../../wasm/tests/fixtures/saves/p892-alliance-loop-t20.current.legatum");
+        let view = ClientSession::load(save).unwrap().view.clone();
+        let remote = crate::online::RemoteTurn::new("g".into(), 0, false);
+        let mut guest = ClientSession::remote(view.clone(), Vec::new(), remote).unwrap();
+        let planned = |s: &mut ClientSession| {
+            assert!(!matches!(s.advice, Advice::Idle), "no plan was started");
+            s.wait_for_advice();
+            assert!(matches!(&s.advice, Advice::Ready(orders) if !orders.is_empty()));
+        };
+        planned(&mut guest);
+        guest.advisor_skipped.push("research".into());
+        let mut next = view;
+        next.turn += 1;
+        guest.remote_view(next, "g", None, None);
+        assert!(guest.advisor_skipped.is_empty());
+        planned(&mut guest);
     }
 
     /// What the map plays of a turn comes from the player's own report of it, never from the whole turn: fights in a

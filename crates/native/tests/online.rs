@@ -469,11 +469,8 @@ fn two_humans_play_turns_through_the_relay() {
     );
     assert!(s["last_turn"]["lines"].is_array(), "{}", s["last_turn"]);
     assert_eq!(s["online"]["ready"], false);
-    // The advisor is off in online games for now, and leaves the phone's memory alone.
-    assert!(
-        s["advisor"].is_null() && s["advisor_memory"].is_null(),
-        "{s}"
-    );
+    // The advisor counts the turn's practice, for the phone to keep.
+    assert_eq!(s["advisor_memory"]["practice"]["endTurn"], 1);
 
     // Ready can be taken back before everyone is Ready.
     w.play(0, json!({ "m": "end_turn" }));
@@ -1043,6 +1040,40 @@ fn a_refused_ready_is_forgotten_once_connected_again() {
     let snap = w.snapshot(1);
     assert_eq!(snap["online"]["connection"], "open", "{}", snap["online"]);
     assert!(snap["notice"].is_null(), "{}", snap["notice"]);
+}
+
+#[test]
+fn the_advisor_says_ready_online_and_is_quiet_once_ready_or_offline() {
+    let mut w = staged_online(false, |state| {
+        spawn_unit(state, GUEST, UnitKind::Spearman, Hex::from_offset(6, 6));
+    });
+    let memory = json!({ "seen": ["report", "howToWin"] });
+    w.play(1, json!({ "m": "advisor_memory", "memory": memory }));
+    w.play(1, json!({ "m": "skip" }));
+    let snap = w.play(1, json!({ "m": "open_research" }));
+    let tech = snap["picker"]["rows"][0]["item"].clone();
+    w.play(1, json!({ "m": "research", "tech": tech }));
+    let snap = w.snapshot(1);
+    assert_eq!(snap["decisions"], json!([]));
+    let step = |snap: &Value| snap["advisor"]["steps"][0].clone();
+    // The turn button reads Ready, so the step does too.
+    assert_eq!(step(&snap)["instruction"], "Tap Ready.", "{snap}");
+    assert_eq!(step(&snap)["target"]["name"], "turn");
+    // Ready, and the host is not: the button would take Ready back, so nothing points at it.
+    let snap = w.play(1, json!({ "m": "end_turn" }));
+    assert_eq!(snap["online"]["ready"], true);
+    assert!(snap["advisor"].is_null(), "{}", snap["advisor"]);
+    let snap = w.play(1, json!({ "m": "end_turn" }));
+    assert_eq!(step(&snap)["instruction"], "Tap Ready.");
+    // The button is off without the host, and back with it.
+    w.lose_network(1);
+    let snap = w.snapshot(1);
+    assert_ne!(snap["online"]["connection"], "open");
+    assert!(snap["advisor"].is_null(), "{}", snap["advisor"]);
+    w.wait(3000.0);
+    let snap = w.snapshot(1);
+    assert_eq!(snap["online"]["connection"], "open");
+    assert_eq!(step(&snap)["instruction"], "Tap Ready.");
 }
 
 #[test]

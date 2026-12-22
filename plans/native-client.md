@@ -212,7 +212,8 @@ for three turns), worded for taps and pointing at native controls: a gilt ring o
 the top-bar research line or the menu, and on the advised picker row. The Hard AI plan it follows runs on a
 background thread. Since #2360 it teaches the tray's orders by their labels (Fortify or Sleep, Skip turn, Heal,
 Upgrade, Explore, Ranged Attack). Not ported yet: strategy tips, discovery lessons, the new-era card and the economy
-orders (`docs/design/advisor-discovery.md`, Native screens). The tip is spec §6's one line with
+orders (`docs/design/advisor-discovery.md`, Native screens). It works in online games too, where its last step is
+"Tap Ready." and it is quiet once you are Ready or while the connection is down. The tip is spec §6's one line with
 your seal and ×. The native Guide names only controls the SwiftUI screens have: `GuideContent.tsx` takes `native`,
 and `guideExport.test.tsx` fails on any word for a control native lacks. Each lane that lands a feature natively
 (#2360 unit orders, #2363 online, #2359 economy; Settings and saves, #2352, have landed) writes its native Guide lines in the same
