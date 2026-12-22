@@ -444,7 +444,7 @@ impl Effects {
         if let Some((plan, t)) = plan {
             fx.plan(plan, t, (cam.w, cam.h));
         }
-        // The cities' own come last, on top.
+        // The tiles' and cities' figures come last, over the living units'.
         let (units, tiles): (Vec<&Cue>, Vec<&Cue>) = cues.iter().partition(|c| c.unit.is_some());
         for c in units.into_iter().chain(tiles) {
             // The plate over an interception already says it.

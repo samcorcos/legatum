@@ -1667,7 +1667,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
   });
 
   // Battle results from the last turn: damage and losses by the units and cities that took them, fading out.
-  // The cities' own come last, on top.
+  // The tiles' and cities' figures come last, over the living units'.
   const cues = [...(inp.cues ?? [])].sort((a, b) => Number(a.unit == null) - Number(b.unit == null));
   for (const c of cues) {
     if (c.alpha <= 0) continue;
