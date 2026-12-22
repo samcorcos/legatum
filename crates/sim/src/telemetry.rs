@@ -171,6 +171,22 @@ pub struct BalanceEmpire {
     /// `units` is free but too hurt to march.
     #[serde(default)]
     pub free: u32,
+    /// Each of our cities with a threat within `FRONT_REACH` tiles.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub threatened: Vec<ThreatenedCity>,
+}
+
+/// The land and sea military units within `FRONT_REACH` tiles of one threatened city, ours
+/// against the threats (#2134). A unit in reach of several counts at the nearest only. Strength
+/// is the Army number's (`army::unit_value`), so it leaves out the city's own.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThreatenedCity {
+    pub ours: u32,
+    pub our_strength: i32,
+    pub threats: u32,
+    pub threat_strength: i32,
+    /// Of `threats`, barbarians.
+    pub barbarians: u32,
 }
 
 /// Every empire's public standing after one resolved turn (diplomacy system measure, #2071).
@@ -187,11 +203,14 @@ const FRONT_REACH: i32 = 4;
 /// so its free count can read low).
 const FIT_HP: i32 = 60;
 
-/// `BalanceEmpire`'s garrison, defending, fighting and free counts for `me`.
-fn army_split(state: &GameState, me: PlayerId, wars: &[u8]) -> [u32; 4] {
+fn near(a: legatum_core::Hex, b: legatum_core::Hex) -> bool {
+    a.distance(b) <= FRONT_REACH
+}
+
+/// Tiles of `me`'s cities with a threat within `FRONT_REACH`.
+fn threatened_cities(state: &GameState, me: PlayerId) -> Vec<legatum_core::Hex> {
     use legatum_core::rules::{is_military, is_threat};
-    let near = |a: legatum_core::Hex, b: legatum_core::Hex| a.distance(b) <= FRONT_REACH;
-    let threatened: Vec<_> = state
+    state
         .cities_of(me)
         .map(|c| c.pos)
         .filter(|&c| {
@@ -200,7 +219,38 @@ fn army_split(state: &GameState, me: PlayerId, wars: &[u8]) -> [u32; 4] {
                 .values()
                 .any(|u| is_military(u.kind) && is_threat(state, me, u.owner) && near(c, u.pos))
         })
-        .collect();
+        .collect()
+}
+
+/// `BalanceEmpire::threatened` for `me`.
+fn home_defence(state: &GameState, me: PlayerId) -> Vec<ThreatenedCity> {
+    use legatum_core::rules::{is_military, is_threat};
+    let cities = threatened_cities(state, me);
+    let mut out = vec![ThreatenedCity::default(); cities.len()];
+    for u in state.units.values().filter(|u| is_military(u.kind)) {
+        let nearest = (0..cities.len())
+            .filter(|&i| near(cities[i], u.pos))
+            .min_by_key(|&i| cities[i].distance(u.pos));
+        let Some(city) = nearest.map(|i| &mut out[i]) else {
+            continue;
+        };
+        let strength = legatum_core::army::unit_value(state, u);
+        if u.owner == me {
+            city.ours += 1;
+            city.our_strength += strength;
+        } else if is_threat(state, me, u.owner) {
+            city.threats += 1;
+            city.threat_strength += strength;
+            city.barbarians += u32::from(u.owner.is_barbarian());
+        }
+    }
+    out
+}
+
+/// `BalanceEmpire`'s garrison, defending, fighting and free counts for `me`.
+fn army_split(state: &GameState, me: PlayerId, wars: &[u8]) -> [u32; 4] {
+    use legatum_core::rules::is_military;
+    let threatened = threatened_cities(state, me);
     let targets: Vec<_> = wars
         .iter()
         .flat_map(|q| state.cities_of(PlayerId(*q)).map(|c| c.pos))
@@ -284,6 +334,7 @@ fn balance_row(turn: u32, state: &GameState) -> BalanceRow {
                 defending,
                 fighting,
                 free,
+                threatened: home_defence(state, p.id),
                 wars,
             }
         })
@@ -2326,6 +2377,45 @@ mod tests {
         assert_eq!(army_split(&state, me, &[1]), [1, 1, 1, 1]);
         // With no war listed, a unit at that city is free.
         assert_eq!(army_split(&state, me, &[]), [1, 1, 0, 2]);
+    }
+
+    #[test]
+    fn home_defence_counts_each_unit_at_the_nearest_threatened_city() {
+        use legatum_core::{Hex, army::unit_value, diplomacy::RelationState, game::spawn_unit};
+        let mut setup = GameSetup::all_ai(1);
+        setup.players.truncate(2);
+        let mut state = blank_game(&setup, Map::new(40, 16, Terrain::Plains));
+        let (me, foe) = (PlayerId(0), PlayerId(1));
+        for (owner, q) in [(me, 4), (me, 10), (me, 20), (foe, 34)] {
+            let settler = spawn_unit(&mut state, owner, UnitKind::Settler, Hex::new(q, 3));
+            legatum_core::rules::cities::found_city(&mut state, settler, &mut Vec::new()).unwrap();
+        }
+        for r in &mut state.diplomacy.as_mut().unwrap().relations {
+            r.state = RelationState::War;
+        }
+        let at = |state: &mut GameState, owner, q| {
+            let id = spawn_unit(state, owner, UnitKind::Spearman, Hex::new(q, 3));
+            unit_value(state, &state.units[&id])
+        };
+        let ours = at(&mut state, me, 4) + at(&mut state, me, 6); // in reach of both cities
+        at(&mut state, me, 20); // at a quiet city
+        assert_eq!(home_defence(&state, me), []);
+        let theirs = at(&mut state, foe, 8); // in reach of both, nearer the second
+        assert_eq!(
+            home_defence(&state, me),
+            [
+                ThreatenedCity {
+                    ours: 2,
+                    our_strength: ours,
+                    ..Default::default()
+                },
+                ThreatenedCity {
+                    threats: 1,
+                    threat_strength: theirs,
+                    ..Default::default()
+                },
+            ]
+        );
     }
 
     #[test]
