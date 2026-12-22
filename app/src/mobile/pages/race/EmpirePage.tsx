@@ -115,7 +115,7 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
 
       {stats && <ul className="m-ep-figs" aria-label={`${name} in numbers`}>
         {!isNoGoldPlayer(view) && <li><Icon name="yield-gold" size={18} /><b>{shortNumber(stats.gold)}</b><small>Gold</small></li>}
-        <li className={strong ? 'strong' : undefined} aria-label={`Army points ${stats.army}${times ? `: ${times} times yours` : ''}`}><Icon name="title-strongest-army" size={18} /><b>{shortNumber(stats.army)}</b><small>{ratio ? `${ratio >= 100 ? '100×+' : `${times}×`} yours` : 'Army points'}</small></li>
+        <li className={strong ? 'strong' : undefined} aria-label={`Army points ${stats.army.toLocaleString('en-US')}${times ? `: ${times} times yours` : ''}`}><Icon name="title-strongest-army" size={18} /><b>{shortNumber(stats.army)}</b><small>{ratio ? `${ratio >= 100 ? '100+×' : `${times}×`} yours` : 'Army points'}</small></li>
         <li><Icon name="city" size={18} /><b>{stats.cities}</b><small>{stats.cities === 1 ? 'City' : 'Cities'}</small></li>
         <li><Icon name="yield-science" size={18} /><b>+{shortNumber(stats.science)}</b><small>Science</small></li>
       </ul>}
