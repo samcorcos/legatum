@@ -291,9 +291,11 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     expect(d.y + d.height).toBeLessThanOrEqual(size.height);
     await expect(dialog.locator('.tree-node[data-tech="Masonry"]')).toHaveAttribute('data-state', 'researching');
     await expect(dialog.locator('.tree-node[data-tech="Writing"]')).toHaveAttribute('data-state', 'queued');
-    for (const tech of ['Currency', 'Sailing', 'IronWorking', 'Horsemanship']) {
+    for (const tech of ['Currency', 'Sailing', 'IronWorking']) {
       await expect(dialog.locator(`.tree-node[data-tech="${tech}"]`)).toHaveAttribute('data-state', 'available');
     }
+    // Horsemanship needs Iron Working first.
+    await expect(dialog.locator('.tree-node[data-tech="Horsemanship"]')).toHaveAttribute('data-state', 'locked');
     expect(blocking(await auditLayout(page, { minTarget: 24 })).filter((i) => /tech-modal|era-|research-/.test(i.where))).toEqual([]);
   });
 }
