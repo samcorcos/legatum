@@ -293,11 +293,12 @@ final class NativeGame: ObservableObject {
 
     func backToTitle() {
         guard !busy else { return }
+        Feel.select()
         if isOnline {
-            leaveOnlineGame()
+            // The end plate's and a fallen empire's Back to title: a host's leaving stops the game for everyone, so it asks.
+            if snapshot?.online?.host == true { askEndOnlineGame() } else { leaveOnlineGame() }
             return
         }
-        Feel.select()
         // The title waits for the save of the game just left, so Continue names it from its first frame.
         refreshing = true
         continueFailed = false

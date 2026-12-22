@@ -399,8 +399,9 @@ struct Foot: View {
                 }
                 .frame(minWidth: 132)
             }
-            .buttonStyle(AtlasButtonStyle(filled: !trayLeads && snapshot.online?.ready != true))
-            .disabled(game.busy || (snapshot.online.map { $0.connection != "open" } ?? false))
+            .buttonStyle(AtlasButtonStyle(filled: !trayLeads && (snapshot.finished || snapshot.online?.ready != true)))
+            // Final standings opens on this phone alone: only Ready needs the host.
+            .disabled(game.busy || (!snapshot.finished && (snapshot.online.map { $0.connection != "open" } ?? false)))
         }
         .confirmationDialog(awayTitle, isPresented: $confirmingAway, titleVisibility: .visible) {
             Button("End the turn") { game.endTurn() }

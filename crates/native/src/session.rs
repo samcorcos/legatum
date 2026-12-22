@@ -732,12 +732,16 @@ impl ClientSession {
             carried: Carried::default(),
             economy: economy::Economy::default(),
             unit_orders: Default::default(),
-            // An online game's moments are not queued yet (plans/native-client.md); the end still shows from the view.
             moments: std::collections::VecDeque::new(),
             films: std::collections::HashSet::new(),
             next_moment: 1,
             online: Some(remote),
         };
+        // Coming back to a game that is over opens on its end, as a finished save does.
+        if session.view.finished {
+            let end = crate::moments::end_moment(&session.view, None);
+            session.queue_moments(vec![end]);
+        }
         crate::online::publish_view(session.handle, &session.view);
         let first = next_unit_needing_orders(&session.view, &session.plan.orders, None);
         session.select(first.map(Selection::Unit));
@@ -777,7 +781,7 @@ impl ClientSession {
             None if new_turn => self.plan = Plan::default(),
             None => {}
         }
-        self.view = view;
+        let before = std::mem::replace(&mut self.view, view);
         if new_turn {
             self.quotes.borrow_mut().clear();
             self.tap = None;
@@ -793,6 +797,8 @@ impl ClientSession {
         if let Some(result) = turn {
             let events = result["events"].clone();
             let report = turn_report(&self.view, &result, &events);
+            let moments = crate::moments::moments(&before, &self.view, &parse_events(&events));
+            self.queue_moments(moments);
             let lines = crate::report::summary(&report, TURN_LINES);
             self.report = Some(report);
             self.last_turn = Some(json!({
@@ -803,6 +809,10 @@ impl ClientSession {
                 "winner": result["winner"],
                 "events": events,
             }));
+        } else if self.view.finished && !before.finished {
+            // The game ended while this phone was away: its last turn's events are gone, but not its end.
+            let end = crate::moments::end_moment(&self.view, None);
+            self.queue_moments(vec![end]);
         }
         crate::online::publish_view(self.handle, &self.view);
         self.publish_marks();
