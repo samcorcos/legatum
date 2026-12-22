@@ -49,6 +49,18 @@ enum Request {
         city: CityId,
     },
     ResearchRows,
+    /// Air targets around each own city at each range (`legatum_client::air::spots_in`):
+    /// `[{city, range, hostile, peaceful}]`.
+    AirSpots {
+        #[serde(default)]
+        orders: Vec<Order>,
+        ranges: Vec<i32>,
+    },
+    /// The seat's campaigns as they stand with `orders`: `[{city, members, label}]`.
+    Campaigns {
+        #[serde(default)]
+        orders: Vec<Order>,
+    },
     /// The race, best first: `[{team, rank, unmet, ...}]` (`legatum_client::diplomacy::race`).
     Race,
     /// The fights of `events` as a timeline (`legatum_client::combat_fx`), the view being the one after them, and what
@@ -160,6 +172,28 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
             json!(legatum_client::pickers::production_rows(&view, city))
         }
         Request::ResearchRows => json!(legatum_client::pickers::research_rows(&view)),
+        Request::AirSpots { orders, ranges } => json!(
+            view.cities
+                .iter()
+                .filter(|c| c.owner == view.me)
+                .flat_map(|c| ranges.iter().map(move |r| (c, *r)))
+                .map(|(c, r)| {
+                    let (hostile, peaceful) =
+                        legatum_client::air::spots_in(&view, c.pos, Some(r), &orders);
+                    json!({ "city": c.id, "range": r, "hostile": hostile, "peaceful": peaceful })
+                })
+                .collect::<Vec<_>>()
+        ),
+        Request::Campaigns { orders } => json!(
+            legatum_client::campaigns::campaigns_of(&view, &orders)
+                .iter()
+                .map(|c| json!({
+                    "city": c.city,
+                    "members": c.members.iter().map(|u| u.id).collect::<Vec<_>>(),
+                    "label": c.label(),
+                }))
+                .collect::<Vec<_>>()
+        ),
         Request::Race => json!(legatum_client::diplomacy::race(&view)),
         Request::CombatFx {
             events,

@@ -131,6 +131,7 @@ pub fn paint(art: &TerrainArt, piece: &Piece, dpr: f64) -> Painted {
         Piece::Banner(b) => banners::paint_banner(pa, b, dpr),
         Piece::Seal(s) => banners::paint_seal(pa, s, dpr),
         Piece::Name(n) => banners::paint_name(pa, n, dpr),
+        Piece::Wing(w) => banners::paint_wing(pa, w, dpr),
     };
     let (pixels, origin) = pen.finish();
     Painted { pixels, origin }

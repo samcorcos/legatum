@@ -11,10 +11,11 @@ python3 tools/render-golden/blocks.py --marks DIR FIXTURE
     in device px): rewrites each case's `blocks` line with the bounding box of the drawn pixels, padded by 16 and
     snapped to 8, and the mean colour of every 8x8 block in it, laid over the map's background (BG). The same for
     crates/render/tests/fixtures/effects-web.txt, from web-marks.cjs --effects.
-python3 tools/render-golden/blocks.py --crops RGBA WIDTH OUT.txt
+python3 tools/render-golden/blocks.py --crops RGBA WIDTH OUT.txt [AIR_RGBA]
     crates/render/tests/fixtures/pieces-web-blocks.txt, from a web-map.cjs dump (OUT.rgba of the p892 save, camera on
     col 20 row 23 at zoom 1.2, 1200x800, dpr 1): the mean colour of every 8x8 block of each crop in CROPS below (city
-    banners and units, clear of the medallions, selection and strength cues the native map does not draw yet)."""
+    banners and units, clear of the medallions, selection and strength cues the native map does not draw yet), then
+    with AIR_RGBA (the same dump of p892-sea-rect-t141-air) each crop in AIR_CROPS (the air wing badges)."""
 import os
 import sys
 B = 32
@@ -78,10 +79,13 @@ if sys.argv[1] == '--marks':
     sys.exit(0)
 CROPS = [("thun", 528, 290, 672, 338), ("bern", 344, 508, 488, 556), ("zurich", 84, 452, 220, 500),
          ("sakai", 1000, 86, 1096, 102), ("swiss_unit", 528, 44, 584, 108), ("unit_column", 152, 100, 256, 244)]
+AIR_CROPS = [("air_thun", 640, 264, 672, 304), ("air_bern", 456, 480, 504, 520)]
 if sys.argv[1] == '--crops':
-    d, w, dst = open(sys.argv[2], 'rb').read(), int(sys.argv[3]), sys.argv[4]
+    plain, w, dst = open(sys.argv[2], 'rb').read(), int(sys.argv[3]), sys.argv[4]
+    air = open(sys.argv[5], 'rb').read() if len(sys.argv) > 5 else None
     out = []
-    for name, x0, y0, x1, y1 in CROPS:
+    for name, x0, y0, x1, y1 in CROPS + (AIR_CROPS if air else []):
+        d = air if name.startswith('air_') else plain
         vals = []
         for by in range(y0, y1, 8):
             for bx in range(x0, x1, 8):
