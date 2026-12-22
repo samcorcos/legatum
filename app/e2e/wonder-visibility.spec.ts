@@ -217,7 +217,8 @@ for (const size of SIZES) {
     expect(art.width).toBeGreaterThanOrEqual(40);
     await expect(card.locator('.tilecard-lead-name')).toHaveText('Iron');
     await expect(card.locator('.tilecard-lead-kind')).toHaveText('Strategic resource');
-    await expect(card.locator('.tilecard-benefits li')).toHaveCount(2);
+    // What a Mine adds, how much it supplies, and what uses it.
+    await expect(card.locator('.tilecard-benefits li')).toHaveText([/with a Mine$/, /^Supplies/, /^Used by/]);
     await expect(card.getByTestId('tile-improvement')).toContainText('Unclaimed: bring it inside your borders');
     await expect(card.locator('.tilecard-terrain')).toHaveText('Forest');
     const r = (await card.boundingBox())!;
