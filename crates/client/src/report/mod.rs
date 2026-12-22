@@ -18,6 +18,7 @@ use legatum_core::rules::movement::MOVE_STOPPED_PREFIX;
 use legatum_core::view::PlayerView;
 use legatum_core::{CityId, Event, Faction, Hex, PlayerId, TeamId, UnitId, UnitKind};
 pub use names::{age_name, cap, with_the};
+/// The supply tip's words (`crate::supply`).
 pub use names::{plural_unit, with_article};
 use serde::Serialize;
 

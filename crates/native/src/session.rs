@@ -14,6 +14,9 @@
 
 use crate::GAMES;
 use crate::playback::{self, Playback};
+/// The supply coins and each supply's page (`crates/native/src/supply.rs`).
+#[path = "supply.rs"]
+pub mod supply;
 #[path = "unit_orders.rs"]
 pub mod unit_orders;
 
@@ -24,9 +27,6 @@ pub use air::Aim;
 /// child module, so it reads the session's state without widening it.
 #[path = "economy.rs"]
 pub mod economy;
-/// The supply coins and each supply's page (`crates/native/src/supply.rs`).
-#[path = "supply.rs"]
-pub mod supply;
 use legatum_client::envelope::{EnvelopeInfo, SaveEnvelope, build_envelope, parse_envelope};
 use legatum_client::founding::{found_blocker_text, is_founder_candidate};
 use legatum_client::intent::{TapAction, TapMode, TapOrder, tap_order};

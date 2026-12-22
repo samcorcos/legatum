@@ -489,25 +489,6 @@ fn a_team_of_two_humans_shares_a_team() {
     assert_eq!(w.turn(1), 2);
 }
 
-/// A guest's supply coins and page come from its own view, as in a local game.
-#[test]
-fn a_guest_sees_its_supply() {
-    let mut w = staged_online(false, |state| {
-        let settler = spawn_unit(state, GUEST, UnitKind::Settler, Hex::from_offset(8, 6));
-        legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
-        let iron = legatum_core::resources::stats(legatum_core::resources::Resource::Iron)
-            .revealed_by
-            .unwrap();
-        state.players[GUEST.0 as usize].techs.insert(iron);
-    });
-    let coins = w.snapshot(1)["supply"]["coins"].clone();
-    assert_eq!(coins[0]["resource"], "Iron", "{coins}");
-    let page =
-        w.play(1, json!({ "m": "open_supply", "resource": "Iron" }))["supply"]["page"].clone();
-    assert_eq!(page["title"], "0 of 0 Iron at work", "{page}");
-    assert!(page["no_deposit"].is_string(), "{page}");
-}
-
 #[test]
 fn a_guest_who_drops_reconnects_to_its_seat() {
     let mut w = started(false);
@@ -535,6 +516,25 @@ fn a_guest_who_drops_reconnects_to_its_seat() {
     w.play(1, json!({ "m": "end_turn" }));
     assert_eq!(w.turn(1), 2);
     assert_eq!(w.snapshot(1)["cities"].as_array().unwrap().len(), 1);
+}
+
+/// A guest's supply coins and page come from its own view, as in a local game.
+#[test]
+fn a_guest_sees_its_supply() {
+    let mut w = staged_online(false, |state| {
+        let settler = spawn_unit(state, GUEST, UnitKind::Settler, Hex::from_offset(8, 6));
+        legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
+        let iron = legatum_core::resources::stats(legatum_core::resources::Resource::Iron)
+            .revealed_by
+            .unwrap();
+        state.players[GUEST.0 as usize].techs.insert(iron);
+    });
+    let coins = w.snapshot(1)["supply"]["coins"].clone();
+    assert_eq!(coins[0]["resource"], "Iron", "{coins}");
+    let page =
+        w.play(1, json!({ "m": "open_supply", "resource": "Iron" }))["supply"]["page"].clone();
+    assert_eq!(page["title"], "0 of 0 Iron at work", "{page}");
+    assert!(page["no_deposit"].is_string(), "{page}");
 }
 
 #[test]
