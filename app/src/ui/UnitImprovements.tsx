@@ -115,7 +115,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
         </span>)}</span>
     </p>}
     {reasons.map((reason, i) => <p className="act-reason improve-reason" id={`${id}-${i}`} key={reason}>
-      {reasons.length > 1 || (upgradeChecklist && reason === siegeWhy) || (!!upgradeWhy !== !!siegeWhy && !!check && !!offer) ? !/^(Siege|Upgrade)( and Siege)? needs? /.test(reason) && <b>{reason === upgradeWhy && !upgradeChecklist ? 'Upgrade' : 'Siege'}: </b> : null}
+      {reasons.length > 1 || (upgradeChecklist && reason === siegeWhy) || (!!upgradeWhy !== !!siegeWhy && !!check && !!offer) ? !/^(Siege|Upgrade)( and Siege)? (needs?|costs|is) /.test(reason) && <b>{reason === upgradeWhy && !upgradeChecklist ? 'Upgrade' : 'Siege'}: </b> : null}
       {((reason === upgradeWhy && check?.need && reason.includes(check.need)) || (reason === siegeWhy && SIEGE_USES_IRON && reason.includes('Iron')))
         ? <ResourceReason text={reason} resource={reason === upgradeWhy && check?.need ? check.need : 'Iron'} />
         : <Amounts text={reason} />}

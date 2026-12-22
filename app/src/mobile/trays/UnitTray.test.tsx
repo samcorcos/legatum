@@ -50,11 +50,19 @@ it("a busy unit's tray keeps Fortify and Skip turn; a blocked order is no orb on
 
 it("the page names Siege once in the reason it can't be added", () => {
   const { unit, v } = busy();
-  const blocked = { ...unit, siege_offer: { ...unit.siege_offer!, blocker: 'Siege: needs 1 Iron: you have none yet.' } };
-  render(<UnitPage unit={blocked} view={v} onClose={() => {}} />);
-  const rules = document.querySelector('[data-testid="unit-rules"]')!.textContent!;
-  expect(rules).toContain('Siege: needs 1 Iron: you have none yet.');
-  expect(rules).not.toMatch(/Siege: siege/i);
+  const none = { resource: 'Iron', revealed: true, revealed_by: null, supplied: { total: 0, parts: [] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 0 };
+  const poor = { ...v, supply: [none] } as unknown as PlayerView;
+  const lines = [
+    ['Siege: needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders, or build a Mine on one for +1 Iron.', 'Siege needs 1 Iron. You have no Iron: bring an Iron deposit inside your borders.'],
+    ['Siege is equipped only in your own territory', 'Siege is equipped only in your own territory.'],
+  ];
+  for (const [blocker, line] of lines) {
+    render(<UnitPage unit={{ ...unit, siege_offer: { ...unit.siege_offer!, blocker } }} view={poor} onClose={() => {}} />);
+    const rules = document.querySelector('[data-testid="unit-rules"]')!.textContent!;
+    expect(rules).toContain(line);
+    expect(rules).not.toMatch(/Siege: siege/i);
+    cleanup();
+  }
 });
 
 it('draws a bonus move in gilt, apart from the ink moves of the allowance', () => {

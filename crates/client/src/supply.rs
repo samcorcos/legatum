@@ -741,10 +741,10 @@ pub fn missing_note(view: &PlayerView, s: &SupplyView) -> MissingNote {
     }
 }
 
-/// TS `noDepositText`: with no deposit supplying it, the one step that helps. `None` when the missing note already
-/// says you have seen none.
-fn no_deposit_text(s: &SupplyView, missing: Option<&MissingNote>) -> Option<String> {
-    if !s.supplied.parts.is_empty() || missing.is_some_and(|m| m.target.is_none()) {
+/// TS `noDepositText`: with no deposit supplying it, the one step that helps. `None` when missing: the title
+/// says you have none, and who holds the deposits is the step.
+fn no_deposit_text(s: &SupplyView, missing: bool) -> Option<String> {
+    if !s.supplied.parts.is_empty() || missing {
         return None;
     }
     let name = rname(s.resource);
@@ -842,10 +842,9 @@ pub fn supply_tip(view: &PlayerView, s: &SupplyView) -> SupplyTip {
     let faction = me_faction(view);
     let levy = levy_until(view, s);
     let chip = supply_chip(view, s);
-    let missing = chip.missing.then(|| missing_note(view, s));
     SupplyTip {
-        no_deposit: no_deposit_text(s, missing.as_ref()),
-        missing,
+        no_deposit: no_deposit_text(s, chip.missing),
+        missing: chip.missing.then(|| missing_note(view, s)),
         chip,
         at_work: supply_at_work(s),
         users: used_entries(view, s),

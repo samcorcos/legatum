@@ -412,7 +412,7 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
             spareText: spareText(s, view.research.era, faction, levy),
             deposits: depositRows(s, view, faction),
             signed: ['Germany: deposits supply double', ...s.supplied.parts.slice(s.deposits?.length ?? 0).map(([label]) => label)],
-            noDeposit: noDepositText(s, chip.missing ? { users: '', holders: '', target: levy !== null ? null : depositHolders(view, s.resource).nearest } : null),
+            noDeposit: noDepositText(s, chip.missing),
             rule: supplyRuleText(s.resource, faction),
           };
         });

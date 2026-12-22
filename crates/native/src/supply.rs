@@ -77,7 +77,7 @@ pub struct SupplyPage {
     pub nearest: Option<Hex>,
     /// When short: what idle means (the title already says how many are idle).
     pub short_note: Option<String>,
-    /// "Where your Iron goes" (not when missing with no rows, or with no supply and no user).
+    /// "Where your Iron goes", or "What needs Iron" when missing (not when missing with no rows, or with no supply and no user).
     pub goes: Option<String>,
     pub rows: Vec<SupplyRow>,
     /// "Nothing uses your Iron yet."
@@ -212,7 +212,7 @@ impl ClientSession {
                             "Idle buildings yield nothing, and idle units fight {UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns."
                         )
                     }),
-                    goes: (!none && !(missing && rows.is_empty())).then(|| format!("Where your {name} goes")),
+                    goes: (!none && !(missing && rows.is_empty())).then(|| if missing { format!("What needs {name}") } else { format!("Where your {name} goes") }),
                     nothing: (!none && !missing && rows.is_empty())
                         .then(|| format!("Nothing uses your {name} yet.")),
                     rows,

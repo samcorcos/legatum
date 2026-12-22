@@ -292,18 +292,17 @@ it('the missing tooltip is titled "Missing Niter", not "0 of 0 Niter at work", a
   // Who holds the deposits is its own line, not in red.
   expect(html).toContain('<div class="bd-note supply-missing-note">Byzantium holds 1 Niter deposit you have seen.');
   expect(html).toContain('Show on map');
-  // It says which ones are idle, and the step that helps.
-  expect(html).toContain('Where your Niter goes');
+  // It says which ones are idle, and having none is said once: who holds the deposits is the step.
+  expect(html).toContain('What needs Niter');
+  expect(html).not.toContain('Where your Niter goes');
   expect(html).toContain('Bank in Bern');
-  expect(html).toContain('No Niter deposit inside your borders yet. Bring one inside to get Niter.');
-  // With none seen, "Explore for one" is the only step: the no-deposit line would say it again.
+  expect(html).not.toContain('No Niter deposit inside your borders yet');
   const unseen = renderToStaticMarkup(<SupplyTip s={s} missing={{ users: 'x', holders: 'You have seen no Niter deposit yet. Explore for one.', target: null }} />);
   expect(unseen).not.toContain('Show on map');
-  expect(unseen).not.toContain('inside your borders yet');
   // Missing only for an upgrade: nothing to list and nothing to sum.
   const upgrade = renderToStaticMarkup(<SupplyTip s={supplyOf('Niter')} missing={{ users: 'x', holders: 'y', target: { q: 3, r: 1 } }} />);
   expect(upgrade).toContain('Missing Niter');
-  expect(upgrade).not.toMatch(/Where your|Nothing uses|Spare/);
+  expect(upgrade).not.toMatch(/Where your|What needs|Nothing uses|Spare/);
 });
 
 it('names occupation and pillage on the affected deposit and clears each reason when supply returns', () => {

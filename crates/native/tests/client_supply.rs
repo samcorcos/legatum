@@ -57,16 +57,25 @@ fn a_supply_you_lack_says_who_holds_it_and_shows_the_nearest_deposit() {
         holders.contains(" Iron deposits are unclaimed, the nearest one "),
         "{holders}"
     );
-    // Nothing to list while you have none: the dock shows the nearest deposit you could take.
-    assert!(page["goes"].is_null() && rows(&page).is_empty());
+    // What uses it is listed, so what waits on it can be found on the map; the dock shows the nearest deposit you could
+    // take. The title says there is none, so no spare is counted.
+    assert_eq!(page["goes"], "What needs Iron");
+    let users = rows(&page);
+    assert!(
+        !users.is_empty()
+            && users
+                .iter()
+                .all(|r| !r["targets"].as_array().unwrap().is_empty()),
+        "{users:?}"
+    );
+    assert!(
+        page["spare"].is_null() && page["nothing"].is_null(),
+        "{page}"
+    );
     assert!(page["nearest"].is_object(), "{page}");
     assert_eq!(page["supplied_total"], 0);
-    assert!(
-        page["no_deposit"]
-            .as_str()
-            .unwrap()
-            .starts_with("No Iron deposit inside your borders yet. Bring one inside to get Iron.")
-    );
+    // Having none is said once.
+    assert!(page["no_deposit"].is_null(), "{page}");
     assert!(
         page["rule"]
             .as_str()

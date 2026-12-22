@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ownerName } from '../../barbarians';
 import { unseated } from '../../capitalMark';
 import { cancelSelected, disbandSelected, renameUnit } from '../../commands';
-import { ARTILLERY_HEADLINE, builtInSiege, factionGoalVp, firesIndirect, HARRYING_HEADLINE, ignoresWounds, isHorseMounted, itemName } from '../../data';
+import { ARTILLERY_HEADLINE, builtInSiege, factionGoalVp, firesIndirect, HARRYING_HEADLINE, ignoresWounds, isHorseMounted, itemName, SIEGE_USES_IRON } from '../../data';
 import { feel } from '../../feel';
 import { COLONIA_REACH, isColoniaFounder } from '../../goalCities';
 import { perkName, perkSummary } from '../../promotion';
@@ -24,6 +24,7 @@ import { useUnitCard } from '../../ui/unitCardModel';
 import { CampaignSection } from '../campaigns/Campaigns';
 import { OrbButton } from '../trays/UnitTray';
 import { moveOrb, splitOrbs, unitOrbs } from '../trays/unitOrbs';
+import { improvementReason } from '../shared';
 import { classWords, rankLine, statTiles } from './unitFacts';
 
 export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: PlayerView; onClose: () => void }) {
@@ -80,7 +81,10 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
     // A blocked order has no orb here: its sentence says what it would do and why not now.
     const lower = (why: string) => `${why.charAt(0).toLowerCase()}${why.slice(1).replace(/\.$/, '')}`;
     if (m.upgrade?.blocker && !m.doomed) notes.push(`Upgrades to ${itemName({ kind: 'Unit', unit: m.upgrade.to }, m.madeBy)}: ${lower(m.upgrade.blocker)}.`);
-    if (unit.siege_offer && m.siegeBlocked) notes.push(`Siege: ${lower(m.siegeBlocked.replace(/^Siege:? (?=needs |costs )/, ''))}.`);
+    if (unit.siege_offer && m.siegeBlocked) {
+      const why = improvementReason(m.siegeBlocked, SIEGE_USES_IRON ? 'Iron' : null, view)!.replace(/^Siege: /, '').replace(/\.$/, '');
+      notes.push(why.startsWith('Siege ') ? `${why}.` : `Siege: ${lower(why)}.`);
+    }
     // Sparta's Retire: the core's own sentence names the Agoge ("Lucerne has no Agoge: build one to retire veterans here").
     if (m.veteran?.blocker && !m.retiring) notes.push(`${m.veteran.blocker.replace(/\.$/, '')}.`);
     if (m.canFound && m.foundBlocked) notes.push(`${m.foundLabel}: ${lower(m.foundBlocked)}.`);
