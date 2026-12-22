@@ -144,7 +144,7 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
     // No answer needed if a declaration or Alliance exit makes the call lapse before Join.
     ...incomingCalls(view).filter((c) => !callEnding(view, plans, c) && !plans.some((q) => q.order.type === 'RespondToProposal' && q.order.proposal === c.id))
       .sort((a, b) => a.id - b.id).map((c): PendingDecision => ({ kind: 'diplomacy', id: c.id, team: c.ally, call: true,
-        label: `Call to arms: ${teamName(view, c.ally)} asks you to join its war on ${teamName(view, c.target)} (answer by turn ${c.respond_by})` })),
+        label: `Call to arms: ${teamName(view, c.ally)} asks you to join its war on ${teamName(view, c.target)} · answer by turn ${c.respond_by}` })),
     // A rival's broadcast left free technologies to choose: the prompt persists until they are chosen.
     ...siegeDecisions(view, local?.siegeSeen?.[view.me]),
     ...[readyGoalAction(view, valid, local?.goalDecisionSeen ?? {}, local?.selection?.kind === 'unit' ? local.selection.id ?? null : null)].filter((g): g is NonNullable<typeof g> => !!g)

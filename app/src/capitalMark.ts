@@ -23,6 +23,11 @@ export interface CapitalMark {
 }
 
 type MarkView = Pick<PlayerView, 'me' | 'team' | 'players'>;
+const NOBODY = -1;
+
+/** The view for words that say "you" or "your" to someone who only watches: they own nothing, so every empire goes by its name. */
+export const unseated = (view: PlayerView): PlayerView => ({ ...view, me: NOBODY, team: NOBODY });
+
 type MarkCity = Pick<CityView, 'id' | 'owner' | 'original_capital' | 'original_capital_of'>;
 
 /** The mark for a city, or null when it is not an original capital (a replacement capital gets none). */
@@ -43,10 +48,11 @@ export function capitalMark(view: MarkView, city: MarkCity): CapitalMark | null 
 const possessive = (name: string) => (name.endsWith('s') ? `${name}'` : `${name}'s`);
 
 /** The one plain line every surface prints for a mark. */
-export function capitalLine(view: Pick<MarkView, 'players'>, mark: CapitalMark): string {
+export function capitalLine(view: Pick<MarkView, 'players'> & { me?: PlayerId }, mark: CapitalMark): string {
   if (mark.own) return 'Your original capital. A rival scores 1 VP while it holds it.';
   const empire = empireOfPlayer(view, mark.founder);
   if (mark.teammate) return `Your teammate's original capital (${empire}). A rival scores 1 VP while it holds it.`;
+  if (view.me === NOBODY) return `${possessive(empire)} original capital. A rival scores 1 VP while it holds it.`;
   if (mark.scored === 'you') return `${possessive(empire)} original capital. You score 1 VP while you hold it.`;
   if (mark.scored === 'teammate') return `${possessive(empire)} original capital. Your teammate scores 1 VP while holding it.`;
   return `${possessive(empire)} original capital. Hold it to score 1 VP.`;

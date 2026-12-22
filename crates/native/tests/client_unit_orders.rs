@@ -293,7 +293,7 @@ fn an_upgrade_waits_beside_a_promotion_on_the_unit_page() {
     });
     select(&mut s, unit);
     let page = order(&mut s, "page")["unit_page"].clone();
-    assert_eq!(page["call"]["key"], "show_promotion");
+    assert_eq!(page["call"]["key"], "promote");
     let rows = page["orders"].as_array().unwrap();
     let upgrade: Vec<_> = rows.iter().filter(|o| o["key"] == "upgrade").collect();
     assert_eq!(upgrade.len(), 1, "{page}");
@@ -420,8 +420,8 @@ fn the_unit_page_lists_promotions_held_and_on_offer() {
     assert_eq!(strength["value"], sum.to_string());
     let choices = page["choices"].as_array().unwrap();
     assert_eq!(choices.len(), 2);
-    // Promote brings back the tray's chooser, the one place a promotion is chosen.
-    assert_eq!(page["call"]["key"], "show_promotion");
+    // The page chooses it too (the dock's Choose takes the perk picked there), as the tray does.
+    assert_eq!(page["call"]["key"], "promote");
     let snap = order(&mut s, "show_promotion");
     assert!(snap["unit_page"].is_null());
     assert_eq!(snap["selected"]["promotion"]["open"], true);
@@ -464,7 +464,24 @@ fn disband_is_in_more_and_asks_first() {
     assert!(!keys(&snap, "actions").contains(&"cancel".to_string()));
     let snap = order(&mut s, "disband");
     assert!(!has_order(&snap, "DisbandUnit"));
-    order(&mut s, "disband");
+    // With another order queued, Disband is still offered, says what it replaces, and replaces it.
+    call(&mut s, json!({"m": "sleep"}));
+    let snap = select(&mut s, unit);
+    assert!(has_order(&snap, "SleepUnit"));
+    assert!(keys(&snap, "more").contains(&"disband".to_string()));
+    assert_eq!(
+        action(&snap, "disband")["confirm"],
+        "Disband this Spearman? It is gone for good. Replaces its Fortify order."
+    );
+    let snap = order(&mut s, "disband");
+    assert!(snap["notice"].is_null(), "{}", snap["notice"]);
+    let mine: Vec<_> = snap["orders"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|o| o["unit"] == unit.0)
+        .collect();
+    assert_eq!(mine, [&json!({"type": "DisbandUnit", "unit": unit.0})]);
     let snap = call(&mut s, json!({"m": "end_turn"}));
     assert!(
         snap["units_needing_orders"]
@@ -472,6 +489,25 @@ fn disband_is_in_more_and_asks_first() {
             .unwrap()
             .iter()
             .all(|u| u != unit.0)
+    );
+}
+
+/// A Scout sleeps rather than fortifies, and its Disband question names its order the way its orb does.
+#[test]
+fn a_sleeping_scouts_disband_names_its_sleep_order() {
+    let mut scout = UnitId(0);
+    let mut s = staged(false, |state| {
+        city(state, ME, at(4, 4));
+        scout = spawn_unit(state, ME, UnitKind::Scout, at(5, 4));
+    });
+    let snap = select(&mut s, scout);
+    assert_eq!(action(&snap, "sleep")["label"], "Sleep");
+    call(&mut s, json!({"m": "sleep"}));
+    let snap = select(&mut s, scout);
+    assert!(has_order(&snap, "SleepUnit"));
+    assert_eq!(
+        action(&snap, "disband")["confirm"],
+        "Disband this Scout? It is gone for good. Replaces its Sleep order."
     );
 }
 
@@ -1200,4 +1236,21 @@ fn the_unit_page_has_every_key_its_swift_structs_need() {
     );
     let held = order(&mut s, "page")["unit_page"].clone();
     has(PAGE, "UnitPagePerk", &held["perks"][0]);
+}
+
+#[test]
+fn a_second_tap_on_the_selected_units_tile_goes_on_to_its_city() {
+    let (mut home, mut spearman) = (CityId(0), UnitId(0));
+    let mut s = staged(false, |state| {
+        home = city(state, ME, at(6, 6));
+        spearman = spawn_unit(state, ME, UnitKind::Spearman, at(6, 6));
+    });
+    // The first tap takes the unit standing there, the next goes on to the city (the web's `tileCycle`).
+    let snap = call(&mut s, json!({"m": "tap", "hex": hex(at(6, 6))}));
+    assert_eq!(snap["selected"]["kind"], "unit", "{}", snap["selected"]);
+    assert_eq!(snap["selected"]["id"], spearman.0);
+    let snap = call(&mut s, json!({"m": "tap", "hex": hex(at(6, 6))}));
+    assert_eq!(snap["selected"]["kind"], "city", "{}", snap["selected"]);
+    assert_eq!(snap["selected"]["id"], home.0);
+    assert!(snap["preview"].is_null(), "{}", snap["preview"]);
 }

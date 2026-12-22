@@ -33,7 +33,7 @@ use tiny_skia::Pixmap;
 pub use art::PieceArt;
 pub use fx::PieceFx;
 use ink::{Ink, Pen};
-pub use layout::{CssCamera, Piece, Placed};
+pub use layout::{CssCamera, Focus, Piece, Placed};
 
 use crate::camera::Camera;
 use crate::terrain::art::TerrainArt;
@@ -204,6 +204,7 @@ pub struct Pieces {
     tx: mpsc::Sender<(Piece, Painted)>,
     rx: mpsc::Receiver<(Piece, Painted)>,
     frame: u64,
+    focus: layout::Focus,
     /// A frame has shown every piece it placed.
     arrived: bool,
 }
@@ -225,8 +226,14 @@ impl Pieces {
             tx,
             rx,
             frame: 0,
+            focus: layout::Focus::default(),
             arrived: false,
         }
+    }
+
+    /// What the player has in hand, for the banners' fade. True if it changed.
+    pub fn set_focus(&mut self, focus: layout::Focus) -> bool {
+        std::mem::replace(&mut self.focus, focus) != focus
     }
 
     /// Show this view from now on.
@@ -278,7 +285,7 @@ impl Pieces {
         let cam = CssCamera::of(camera, self.dpr, w, h);
         let towns = self.art.cities.as_ref();
         let fx = self.fx.as_ref();
-        layout::layout(view, seats, &self.art.pieces, towns, cam, fx)
+        layout::layout(view, seats, &self.art.pieces, towns, cam, fx, &self.focus)
     }
 
     /// What is placed on screen, the fallen among it with how far each has toppled (radians, and its foot).

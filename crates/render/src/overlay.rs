@@ -119,31 +119,20 @@ pub struct SettleMark {
     pub faded: bool,
 }
 
-#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct Route {
-    /// Where the unit stands.
-    pub from: Hex,
-    pub steps: Vec<RouteStep>,
-    /// In attack ink.
-    pub attack: bool,
-    /// Waiting for a second tap: the last roundel is inverted with a tap-again ring (`pathConfirm`).
-    pub confirm: bool,
-}
+pub use legatum_client::marks::{PendingLine, Route, RouteStep};
 
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct RouteStep {
-    pub hex: Hex,
-    /// 1-based turn the unit enters it.
-    pub turn: i32,
-    /// A turn ends here: a roundel.
-    pub ends_turn: bool,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
-pub struct PendingLine {
-    pub from: Hex,
-    pub to: Hex,
-    pub attack: bool,
+impl Marks {
+    /// The marks of the turn being planned (`legatum_client::marks`), with no air, campaign or lens marks.
+    pub fn of_turn(turn: legatum_client::marks::TurnMarks) -> Marks {
+        Marks {
+            selected: turn.selected,
+            reach: turn.reach,
+            reach_from: turn.reach_from,
+            route: turn.route,
+            pending: turn.pending,
+            ..Marks::default()
+        }
+    }
 }
 
 /// The atlas look's overlay inks (`ATLAS.ink` in `app/src/map/style.ts`) and the selection mark's

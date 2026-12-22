@@ -23,7 +23,7 @@ export function goalShortName(action: Extract<PendingDecision, { kind: 'goal' }>
 export function nextWords(view: PlayerView, d: PendingDecision, alarmLine: string | undefined): { kicker: string; what: string; art?: string | null; icon?: string } {
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   switch (d.kind) {
-    case 'diplomacy': return { kicker: 'Next', what: view.diplomacy?.calls?.some((c) => c.id === d.id) ? 'Call to arms' : 'Answer offer', icon: 'vp' };
+    case 'diplomacy': return { kicker: 'Next', what: view.diplomacy?.calls?.some((c) => c.id === d.id) ? 'Answer call to arms' : 'Answer offer', icon: 'treaty-offer' };
     case 'siege': return { kicker: alarmLine ?? 'City under attack', what: view.cities.find((c) => c.id === d.id)?.name ?? 'Your city', icon: 'ui-alert' };
     case 'treasury': return { kicker: 'Out of Gold', what: 'Gold', icon: 'ui-alert' };
     case 'goal': return { kicker: 'Next', what: d.title, icon: 'vp' };

@@ -8,6 +8,9 @@ import { loadRustMap } from './load';
 import RustMap from './RustMap';
 import type { FromMap, ToMap } from './rustmap.worker';
 
+vi.mock('../commands', () => ({ issueMapMove: vi.fn(), moveSelected: vi.fn(), rangedSelected: vi.fn() }));
+const commands = await import('../commands');
+
 // The page's side of the worker. The drawing itself runs in e2e-hosted/rustmap.spec.ts.
 class FakeWorker {
   static last: FakeWorker;
@@ -20,7 +23,7 @@ class FakeWorker {
   say(data: FromMap) { this.onmessage!({ data }); }
 }
 
-const view = { me: 0, width: 20, height: 14, tiles: [] } as never;
+const view = { me: 0, width: 20, height: 14, tiles: [], players: [], units: [], cities: [] } as never;
 const drawn: FromMap & { type: 'drawn' } = { type: 'drawn', settled: false, ms: 1 };
 let root: Root;
 let onFail: ReturnType<typeof vi.fn<() => void>>;
@@ -137,4 +140,23 @@ it('asks for the ordinary map when its own files do not arrive', async () => {
   const Lazy = lazy(() => loadRustMap(() => Promise.reject(new Error('offline'))));
   await act(async () => root.render(<Suspense fallback={null}><Lazy webgl={false} onFail={onFail} /></Suspense>));
   expect(onFail).toHaveBeenCalledOnce();
+});
+
+it('tells the worker what is in hand, asks it what a right-click does, and carries out its answer', async () => {
+  useGame.setState({ selection: { kind: 'unit', id: 4 }, orders: [[]] });
+  show();
+  const worker = FakeWorker.last;
+  const turn = worker.sent.findLast((m) => m.type === 'turn');
+  expect(turn && JSON.parse(turn.json)).toMatchObject({ selected: { kind: 'unit', id: 4 }, orders: [], tap: null });
+  const wrap = document.querySelector('[data-rust-map]')!;
+  const click = new MouseEvent('contextmenu', { clientX: 0, clientY: 0, cancelable: true, bubbles: true });
+  wrap.dispatchEvent(click);
+  expect(click.defaultPrevented).toBe(true);
+  const asked = worker.sent.at(-1)!;
+  expect(asked.type).toBe('tap');
+  if (asked.type !== 'tap') return;
+  expect(JSON.parse(asked.json)).toMatchObject({ seat: 0, now: true, selected: { kind: 'unit', id: 4 } });
+  const order = { type: 'MoveUnit', unit: 4, to: JSON.parse(asked.json).hex };
+  await act(async () => worker.say({ type: 'tapped', id: asked.id, answer: JSON.stringify({ action: 'order', order }) }));
+  expect(commands.issueMapMove).toHaveBeenCalledWith(order);
 });

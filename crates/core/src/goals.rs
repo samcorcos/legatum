@@ -792,7 +792,7 @@ pub fn view(state: &GameState, p: PlayerId) -> Option<FactionGoalView> {
                 net.clamp(0, target),
                 target,
                 format!(
-                    "{}{} of +{} net Food/turn",
+                    "{}{} of +{} surplus Food a turn",
                     if net >= 0 { "+" } else { "" },
                     net,
                     target

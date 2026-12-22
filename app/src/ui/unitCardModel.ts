@@ -87,7 +87,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
   // An idle unit's strength as the forecast counts it: the core's own loss, off the strength shown.
   const idleLoss = unit.unsupplied ? unit.unsupplied_loss ?? 0 : 0;
   const fullStrength = unit.strength + strengthBonus(unit.strength, level);
-  const teammate = !mine && owner?.team === view.team;
+  const teammate = !mine && !observerActive && owner?.team === view.team;
   const exploring = isExploring(unit, orders);
   const campaignCity = mine ? campaignOf(unit, orders ?? []) : null;
   const campaignName = campaignCity === null ? null : view.cities.find((c) => c.id === campaignCity)?.name ?? 'an enemy city';

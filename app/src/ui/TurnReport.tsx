@@ -180,7 +180,8 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const newer = index >= 0 && index < history.length - 1 ? history[index + 1] : null;
   const isLatest = report === latest;
   const close = () => set({ reportOpen: false });
-  const kicker = <div className="report-kicker">{isLatest ? 'Latest' : `${(latest?.turn ?? report.turn) - report.turn} turn${(latest?.turn ?? report.turn) - report.turn === 1 ? '' : 's'} ago`}</div>;
+  const turnsAgo = (latest?.turn ?? report.turn) - report.turn;
+  const age = !isLatest && <span className="report-age">{turnsAgo} turn{turnsAgo === 1 ? '' : 's'} ago</span>;
   const show = (l: ReportLine) => {
     if (!l.at) return;
     jumpTo(l.at, true);
@@ -195,12 +196,11 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
     }}>
       <div className={`report-head${embedded ? ' compact' : ''}`}>
         <div className="report-head-main">
-          {!embedded && kicker}
-          {!embedded && <h3>Turn report</h3>}
+          {!embedded && <div className="report-title"><h3>Turn report</h3>{age}</div>}
           <div className="report-stepper" role="group" aria-label="Turn">
             <button className="icon-btn report-step" disabled={!older} onClick={() => stepReport(-1)}
               aria-label={older ? `Previous turn: turn ${older.turn}` : 'No earlier report'} title={older ? `Turn ${older.turn} ([)` : `Reports are kept for the last ${history.length} turns`}>{'\u25C0\uFE0E'}</button>
-            <span className="report-turn" title={CALENDAR_NOTE}>Turn {report.turn} · {calendarLabel(report.turn)}{embedded && kicker}</span>
+            <span className="report-turn" title={CALENDAR_NOTE}>Turn {report.turn} · {calendarLabel(report.turn)}{embedded && age}</span>
             <button className="icon-btn report-step" disabled={!newer} onClick={() => stepReport(1)}
               aria-label={newer ? `Next turn: turn ${newer.turn}` : 'This is the latest report'} title={newer ? `Turn ${newer.turn} (])` : 'Latest report'}>{'\u25B6\uFE0E'}</button>
           </div>
