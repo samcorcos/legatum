@@ -65,6 +65,10 @@ describe('situational tips', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)).toMatchObject({
       id: `tip:war:${city.id}`, title: `Defend ${city.name}`, why: `${people} has 1 military unit near ${city.name}.`,
     });
+    const faction = r.faction;
+    r.faction = 'Mongols';
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(/^Mongols.* have 1 military unit near /);
+    r.faction = faction;
     unit.pos = city.pos;
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe(`tip:war:${city.id}`);
     unit.pos = neighbors(city.pos)[0];
@@ -370,6 +374,8 @@ describe('situational tips', () => {
     const buy = strategyTip(v, {});
     expect(buy).toMatchObject({ id: 'tip:buy', title: 'You can buy Pylos', steps: [{ target: { kind: 'tile' } }, { target: { kind: 'control', name: 'buyCity' } }] });
     expect(buy!.why).toContain('costs 400 Gold');
+    v.players.find((p) => p.id === r.id)!.faction = 'Mongols';
+    expect(strategyTip(v, {})!.why).toMatch(/Mongols[^.]* get the Gold/);
     // A queued purchase, or a refusal, ends it.
     expect(strategyTip(v, {}, false, null, [{ type: 'BuyCity', city: 7002 }])?.id).not.toBe('tip:buy');
     v.city_buys = [{ city: 7002, buyer: v.me, price: 400, breakdown, blocker: 'One city purchase per turn' }];
@@ -852,7 +858,7 @@ describe('coalition tip', () => {
     v.air_contacts = [{ owner: rival.id, kind: null, turn: v.turn }, { owner: rival.id, kind: 'StealthBomber', turn: v.turn - 1 }];
     expect(tip()!.id).toBe(id);
     expect(tip()!.steps[1].target).toEqual({ kind: 'control', name: 'build', value: 'u:StealthFighter' });
-    expect(tip()!.why).toContain('have Stealth Bombers. Only Stealth Fighters intercept them');
+    expect(tip()!.why).toContain('has Stealth Bombers. Only Stealth Fighters intercept them');
 
     // A Jet Fighter or an Air Defence doesn't stop it, so neither quiets the tip. A Stealth Fighter does.
     v.aircraft = [{ id: 99, owner: v.me, kind: 'JetFighter', city: city.id, hp: 100 } as never];

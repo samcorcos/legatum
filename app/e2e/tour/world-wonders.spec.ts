@@ -3,6 +3,7 @@ import { coreFixture } from '../../src/test/coreFixture';
 import { improvementCity } from '../../src/test/improvementsFixture';
 import { contextFromViews, formatEvents } from '../../src/format';
 import { empireOfPlayer } from '../../src/empires';
+import { pluralName } from '../../src/plural';
 import type { Event } from '../../src/types';
 import { SIZES, loadFixture, primaries, selectThing, shot, type GameWindow } from './helpers';
 
@@ -114,7 +115,7 @@ for (const size of SIZES) test.describe(`world wonder race ${size.name}`, () => 
     }, city.id);
     await selectThing(page, 'city', city.id);
     // gate-allow: the article now comes from data.ts theName(), which still prints "the" before these names
-    await expect(page.locator('.production-warning')).toContainText(`${empireOfPlayer(rival.view, rival.id)} is also building the Marib Dam and should finish in about 2 turns`);
+    await expect(page.locator('.production-warning')).toContainText(`${empireOfPlayer(rival.view, rival.id)} ${pluralName(empireOfPlayer(rival.view, rival.id)) ? 'are' : 'is'} also building the Marib Dam and should finish in about 2 turns`);
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, 'marib-dam-race-warning');
   });

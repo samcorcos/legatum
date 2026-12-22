@@ -3,6 +3,7 @@
 import { IMPROVEMENT_INFO, RULES, TECH_NAME, forgesName, itemName, pluralUnit } from './data';
 import { improvementGain, improvementKindFor, improvementProductionBonusTech, improvementUpgradeYields } from './improvements';
 import { empireOfPlayer, PEOPLE_NAME } from './empires';
+import { possessiveName } from './plural';
 import { distance, hexAt } from './hex';
 import { terrainYields } from './settlement';
 import type { BuildingKind, Faction, Hex, ImprovementKind, PlayerView, Resource, ResourceClass, SupplyView, TechId, Terrain, TileView, UnitKind, Yields } from './types';
@@ -213,15 +214,16 @@ export const supplyRuleText = (r: Resource, faction?: string): string => `Each $
 /**
  * The tile card's benefits for a resource, one short line each: what it gives the tile's improvement
  * and, for strategic ones, the supply a deposit inside your borders gives and what uses it. Someone who only
- * watches (`watching`) reads the same lines without "your".
+ * watches (`watching`) reads the same lines without "your", with the
+ * name of the empire that holds the tile (`holder`).
  */
-export function resourceBenefitLines(r: Resource, known: readonly TechId[], faction?: string, watching = false): string[] {
+export function resourceBenefitLines(r: Resource, known: readonly TechId[], faction?: string, watching = false, holder?: string): string[] {
   const info = RESOURCE_INFO[r];
   const gain = nileYields(faction, improvementGain(r, known));
   const bonus = YIELD_WORD.filter(([k]) => gain[k]).map(([k, word]) => `+${gain[k]} ${word}`).join(', ');
   const lines = bonus ? [`${bonus} with ${aWorks(r)}`] : info.class === 'Strategic' ? [] : [emptyBonusLine(r, faction, watching)];
   if (info.class === 'Strategic') {
-    lines.push(`Supplies ${supplyPerDeposit(faction)} ${info.name} inside ${watching ? "an empire's" : 'your'} borders, ${supplyPerDeposit(faction) + supplyPerMine(faction)} with ${aWorks(r)}`);
+    lines.push(`Supplies ${supplyPerDeposit(faction)} ${info.name} inside ${!watching ? 'your' : holder ? possessiveName(holder) : 'an empire’s'} borders, ${supplyPerDeposit(faction) + supplyPerMine(faction)} with ${aWorks(r)}`);
     // What the resource is for, so a first-time player can tell Niter from Coal by the card alone.
     const users = resourceUsers(r, faction);
     if (users) lines.push(`Used by ${watching ? users.replace(/^your /, '') : users}`);

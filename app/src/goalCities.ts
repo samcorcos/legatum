@@ -102,7 +102,7 @@ export function goalCityLine(view: HoldView, g: GoalCity): string {
   const holder = empireOfPlayer(view, g.holder), scores = verbFor(holder, 'score');
   if (isUnseated(view)) return `${what}: ${holder} ${scores} ${vp} VP while holding it.`;
   return g.of === view.me
-    ? `${what}: ${holder} ${scores} its ${vp} VP while holding it. Retake the city to score them.`
+    ? `${what}: ${holder} ${scores} ${vp} VP while holding it. Retake the city to score them.`
     : `${what}: ${holder} ${scores} ${vp} VP while holding it. Take the city to take the points.`;
 }
 

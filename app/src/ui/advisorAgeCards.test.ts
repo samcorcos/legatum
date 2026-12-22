@@ -8,6 +8,7 @@ import type { Order, PlayerView } from '../types';
 import { ageEra, ageView } from '../celebrate/ageCardFixture';
 import { payDanger, strategyTip, TIP_COOLDOWN, type TipLog } from './advisorTips';
 import { targetElement } from './Advisor';
+import { BARBARIAN } from '../barbarians';
 import { pointsAvailable } from '../pointsAvailable';
 import { ageCards as playCards } from '../ageCards';
 import { leadCard } from './EraObjectives';
@@ -145,6 +146,10 @@ describe('paying while exposed', () => {
 
   it('is safe at Peace with no enemy near', () => {
     expect(payDanger(ageView())).toBeNull();
+    const camp = ageView();
+    camp.cities = [{ id: 1, owner: 0, name: 'Rome', pos: { q: 1, r: 1 } }] as never;
+    camp.units = [{ id: 9, owner: BARBARIAN, military: true, hp: 100, pos: { q: 1, r: 2 } }] as never;
+    expect(payDanger(camp)).toBe('Barbarians have 1 military unit near Rome.');
   });
 });
 

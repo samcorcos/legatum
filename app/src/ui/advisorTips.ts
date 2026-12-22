@@ -106,7 +106,7 @@ function warTip(v: PlayerView, touch: boolean, selection: { kind: string; id: nu
   const fallback = city.detail?.options.find((o) => o.item.kind === 'Unit' && UNIT_STATS[o.item.unit].military && !o.resource_blocker)?.item;
   return { key: `war:${city.id}`, kind: 'war', title: closest ? `Defend ${city.name}` : `${people} declared war`,
     why: count === 0 ? `${people} declared war on your team. Defend ${city.name}.`
-      : `${people} ${isBarbarian(owner) ? 'have' : 'has'} ${count} military ${count === 1 ? 'unit' : 'units'} near ${city.name}.`,
+      : `${people} ${pluralName(people) ? 'have' : 'has'} ${count} military ${count === 1 ? 'unit' : 'units'} near ${city.name}.`,
     current: selection?.kind === 'city' && selection.id === city.id ? 1 : 0,
     steps: [openCityStep(v, touch, selection, city),
       { instruction: build ? `Build ${itemName(build, v.players.find((p) => p.id === v.me)?.faction)}.` : 'Build a military unit.',
@@ -235,7 +235,8 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
     || (o.type === 'UpgradeAircraft' && stealth && (v.aircraft ?? []).some((a) => a.id === o.plane && a.owner === v.me && a.kind === 'JetFighter')));
   if (hasFighter || hasAirDef || queuedOrBuilding) return null;
   const people = empireOfPlayer(v, attackerId);
-  const threat = strikeEvent ? `${people} struck from the air.` : `${people} have aircraft.`;
+  const have = pluralName(people) ? 'have' : 'has';
+  const threat = strikeEvent ? `${people} struck from the air.` : `${people} ${have} aircraft.`;
   const key = `airDefense:${attackerId}`;
   const faction = v.players.find((p) => p.id === v.me)?.faction;
   // Prefer a city near the strike (or capital) that can defend now.
@@ -253,7 +254,7 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
     const n = clicksTo(v, city.pos, selection, (c) => c.kind === 'air' && c.id === plane.id);
     return {
       key, kind: 'airDefense', title: `Upgrade your ${name}`,
-      why: `${people} have Stealth Bombers. Only ${to}s intercept them, within ${guardRange(upgrade.to)} tiles of their city.`,
+      why: `${people} ${have} Stealth Bombers. Only ${to}s intercept them, within ${guardRange(upgrade.to)} tiles of their city.`,
       current: n === 0 ? 1 : 0,
       steps: [
         { instruction: `${click(touch)} ${city.name}${n > 1 ? ` ${n} times` : ''} to select your ${name}.`, target: tile(city.pos) },
@@ -270,7 +271,7 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
       const label = itemName(pick, faction);
       const why = pick.kind === 'Building'
         ? `${threat} Air Defence guards its city from air strikes.`
-        : stealth ? `${people} have Stealth Bombers. Only ${label}s intercept them, within ${guardRange('StealthFighter')} tiles of their city.`
+        : stealth ? `${people} ${have} Stealth Bombers. Only ${label}s intercept them, within ${guardRange('StealthFighter')} tiles of their city.`
         : `${threat} ${label}s intercept air strikes within ${guardRange((pick as Extract<ProductionItem, { kind: 'Unit' }>).unit)} tiles of their city.`;
       return {
         key, kind: 'airDefense', title: 'Defend against air strikes',

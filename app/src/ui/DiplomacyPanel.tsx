@@ -738,7 +738,7 @@ function DiplomaticReply({ view, reply }: { view: PlayerView; reply: NonNullable
   const { proposal: p, accepted } = reply;
   const reason = replyReason(reply), score = replyScore(reply);
   return <article className="diplomacy-item">
-    <strong><Icon name={accepted ? 'ui-check' : 'ui-cross'} size={12} className={`ui-mark ${accepted ? 'pos' : 'neg'}`} /> {teamName(view, p.to)} {accepted ? 'accepted' : 'declined'} {p.from === view.team ? 'your' : `${teamName(view, p.from)}’s`} {treatyName(p)} offer · turn {reply.effective_turn}</strong>
+    <strong><Icon name={accepted ? 'ui-check' : 'ui-cross'} size={12} className={`ui-mark ${accepted ? 'pos' : 'neg'}`} /> {teamName(view, p.to)} {accepted ? 'accepted' : 'declined'} {p.from === view.team ? 'your' : possessiveName(teamName(view, p.from))} {treatyName(p)} offer · turn {reply.effective_turn}</strong>
     {reason && <p>{reason}</p>}
     {score && <details><summary aria-label={`How they decided: ${teamName(view, p.to)}, turn ${reply.effective_turn}`}>How they decided</summary>
       <BreakdownTable b={score.table} signedLabels={score.table.parts.map(([label]) => label)} />
