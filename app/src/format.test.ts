@@ -447,7 +447,7 @@ describe('event formatting', () => {
     expect(formatEvent({ ...base, target_at: { q: 3, r: 1 }, outcome: 'Attacked' }, ctx).text)
       .toBe("Saint Veyra's Scout slipped away; your Spearman followed and attacked it at this tile");
     expect(formatEvent({ ...base, target_at: { q: 2, r: 1 }, outcome: 'AwaitingWar' }, ctx).text)
-      .toBe("Your Spearman will attack Saint Veyra's Scout at this tile when War begins next turn");
+      .toBe("Your Spearman will attack Saint Veyra's Scout at this tile when War starts next turn");
   });
 
   it('says why an order failed in the line itself', () => {

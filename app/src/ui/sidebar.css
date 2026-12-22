@@ -313,17 +313,18 @@ h3.sidebar-section-link { margin: 0 0 4px; }
   pointer-events: auto;
 }
 
-/* Siege alerts inside bottom-right turn details */
+/* Siege alerts inside bottom-right turn details. The full card is for windows with room for it; up to 640px tall,
+   siege.css's two-line card applies instead, so the race column above keeps its height (#2320). */
 .right-sidebar .siege-alerts { padding: 5px 0; }
 .right-sidebar .siege-card { border: 0; border-left: 2px solid var(--siege); background: none; padding: 6px 8px; gap: 5px; }
-.right-sidebar .siege-head { flex-wrap: wrap; }
-.right-sidebar .siege-title { flex: 1; font-size: 15px; }
-.right-sidebar .siege-empire, .right-sidebar .siege-compact-facts, .right-sidebar .siege-go-short { display: none; }
-.right-sidebar .siege-hp { display: flex; }
-.right-sidebar .siege-forecast { display: flex; font-size: 12px; }
-.right-sidebar .siege-who, .right-sidebar .siege-go-full { display: inline; }
-.right-sidebar .siege-card .siege-foot { position: static; flex-wrap: wrap; }
-.right-sidebar .siege-go { min-height: 28px; font-size: 11px; }
+@media (min-height: 641px) {
+  .right-sidebar .siege-head { flex-wrap: wrap; }
+  .right-sidebar .siege-title { flex: 1; font-size: 15px; }
+  .right-sidebar .siege-empire { display: none; }
+  .right-sidebar .siege-forecast { font-size: 12px; }
+  .right-sidebar .siege-card .siege-foot { flex-wrap: wrap; }
+  .right-sidebar .siege-go { font-size: 11px; }
+}
 
 /* Short viewport compaction */
 @media (max-height: 700px) {
