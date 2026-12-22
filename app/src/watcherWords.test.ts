@@ -29,7 +29,11 @@ async function text(node: ReactElement): Promise<string> {
   document.body.append(host);
   const root = createRoot(host);
   await act(async () => root.render(node));
-  const out = host.textContent!;
+  // Text nodes are joined with spaces, so a word never runs into the one before it.
+  const walk = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+  const parts: string[] = [];
+  while (walk.nextNode()) parts.push(walk.currentNode.textContent!);
+  const out = parts.join(' ');
   await act(async () => root.unmount());
   return out;
 }
@@ -39,7 +43,7 @@ afterEach(() => { watch(false); document.body.innerHTML = ''; vi.unstubAllGlobal
 describe('words for someone who only watches', () => {
   const tiles: [string, PlayerView][] = [
     ['an unclaimed wonder', view({ wonder: 'Uluru' })],
-    ['a wonder in a city', view({ wonder: 'Uluru', owner: 0 }, { cities: [city({ detail: { territory: [hex], breakdown: [], yields: {} } } as unknown as Partial<CityView>)] })],
+    ['a wonder in a city', view({ wonder: 'Uluru', owner: 0 }, { cities: [city({ detail: { territory: [hex], yields: { sources: [] } } } as unknown as Partial<CityView>)] })],
     ['a camp', view({}, { barbarian_camps: [{ pos: hex, visible: true }] })],
     ['an original capital', view({ owner: 0 }, { cities: [city()] })],
   ];
@@ -64,6 +68,6 @@ describe('words for someone who only watches', () => {
 
   it('a goal city names its holder', () => {
     const g = { kind: 'colonia' as const, of: 1, holder: 0, city: 1, name: 'Ostia', at: hex };
-    expect(goalCityLine(unseated(view({})), g as never)).toMatch(/^Rome's Colonia Victrix: the Celts score|^Rome's Colonia Victrix: Celts scores/);
+    expect(goalCityLine(unseated(view({})), g as never)).toBe("Rome's Colonia Victrix: Celts scores 2 VP while holding it.");
   });
 });

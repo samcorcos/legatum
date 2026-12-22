@@ -1,8 +1,9 @@
 // Watching a game on a phone (docs/design/phone-native/02-spec.md, section 12, "Watching a game"): the command
 // cluster's plaque becomes one floating capsule at the foot, with step back, Play or Pause (filled, the one primary),
 // step forward, the speed (a tap steps to the next) and whose eyes the map is seen through, as a portrait that opens a
-// sheet of every empire and Everything. The turn medallion stays at its left with no badge. An eliminated player
+// sheet of every empire and God view. The turn medallion stays at its left with no badge. An eliminated player
 // watching a live game keeps the cluster's End turn and gets the portrait on its own (`PerspectiveMedallion`).
+import { createPortal } from 'react-dom';
 import { useEffect, useState } from 'react';
 import { endTurn } from '../../gameOutcome';
 import { leaderPortraitUrl } from '../../brand/ornaments';
@@ -49,7 +50,7 @@ function PerspectiveSheet({ view, value, onPick, onClose }: { view: PlayerView; 
     { key: 'god', name: 'God view', sub: 'The whole map, no fog' },
     ...view.players.map((p) => ({ key: p.id as ObserverPerspective, name: empireOfPlayer(view, p.id), sub: p.alive ? `${p.vp} VP` : 'Eliminated', people: p.faction })),
   ];
-  return <>
+  const sheet = <>
     <div className="m-dim" aria-hidden="true" onClick={onClose} />
     <section className="m-fl m-sheet m-persp-sheet" role="dialog" aria-label="Seen by" data-testid="perspective-sheet" data-game-overlay="">
       <header className="m-sh"><h2>Seen by</h2><span className="m-grow" />
@@ -67,6 +68,9 @@ function PerspectiveSheet({ view, value, onPick, onClose }: { view: PlayerView; 
       </div>
     </section>
   </>;
+  // The button's bar is positioned, so a sheet drawn inside it would be only as tall as the bar.
+  const shell = document.querySelector('.m-shell');
+  return shell ? createPortal(sheet, shell) : sheet;
 }
 
 /** An eliminated player's portrait medallion, over the turn medallion while they watch the rest of the game. */
