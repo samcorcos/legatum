@@ -17,8 +17,8 @@ macro_rules! kind {
     ($kind:ty, $all:expr, $retired:expr) => {
         impl Kind for $kind {
             const KINDS: &'static [Self] = &{
-                // `ALL` may be in another order. Leaving a kind out fails to compile here, or for
-                // the last kinds of the enum trips the assertion in `insert`.
+                // `ALL` can skip retired kinds. Leaving a kind out of both lists fails to compile
+                // here, or for the last kinds of the enum trips the assertion in `insert`.
                 let (all, retired) = ($all, $retired);
                 let mut kinds = [all[0]; $all.len() + $retired.len()];
                 assert!(kinds.len() <= 64);
