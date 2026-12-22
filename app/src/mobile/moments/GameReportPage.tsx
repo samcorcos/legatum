@@ -53,7 +53,7 @@ function Summary({ pg }: { pg: PostGame }) {
       {pg.empires.map((e) => <li key={e.id} className={`${e.mine ? 'mine' : ''}${e.alive ? '' : ' fallen'}`}>
         <Portrait faction={e.faction} size={36} />
         <p><b>{e.label}</b><small>{e.winner ? 'Won the game' : e.fell !== undefined ? `Fell on turn ${e.fell}` : e.alive ? 'Still standing' : 'Fallen'}</small></p>
-        <span className="m-gr-vp"><Icon name="vp" size={16} /><b>{fmt(final.get(e.id) ?? 0)}</b></span>
+        <span className="m-gr-vp">{pg.scored ? <small>Score</small> : <Icon name="vp" size={16} />}<b>{fmt(final.get(e.id) ?? 0)}</b></span>
       </li>)}
     </ol>
     {story.length > 0 && <>
@@ -74,7 +74,8 @@ function OverTime({ pg, view }: { pg: PostGame; view: PlayerView }) {
   const lines = pg.empires.map((e) => ({ e, values: seriesOf(h, metric, e.id) }));
   const W = 360, H = 200, pad = 4;
   const turns = Math.max(1, pg.lastTurn - pg.firstTurn);
-  const max = Math.max(1, ...lines.flatMap((l) => l.values));
+  const target = metric === 'vp' ? pg.target : null;
+  const max = Math.max(1, target ?? 0, ...lines.flatMap((l) => l.values));
   const x = (i: number) => pad + ((W - 2 * pad) * i) / turns;
   const y = (v: number) => H - pad - ((H - 2 * pad) * v) / max;
   const path = (values: number[]) => values.map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join('');
@@ -89,11 +90,11 @@ function OverTime({ pg, view }: { pg: PostGame; view: PlayerView }) {
     <figure className="m-gr-chart" data-testid="report-chart">
       <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={`${METRICS[metric].label} of every empire over the game`}>
         <line x1={pad} x2={W - pad} y1={H - pad} y2={H - pad} className="axis" />
-        {metric === 'vp' && pg.target ? <line x1={pad} x2={W - pad} y1={y(pg.target)} y2={y(pg.target)} className="target" /> : null}
+        {target ? <line x1={pad} x2={W - pad} y1={y(target)} y2={y(target)} className="target" /> : null}
         {lines.filter((l) => !l.e.mine).map((l) => <path key={l.e.id} d={path(l.values)} stroke={l.e.ink} className={focus !== null && focus !== l.e.id ? 'dim' : undefined} />)}
         {lines.filter((l) => l.e.mine).map((l) => <path key={l.e.id} d={path(l.values)} stroke={l.e.ink} className={`mine${focus !== null && focus !== l.e.id ? ' dim' : ''}`} />)}
       </svg>
-      <figcaption><span>Turn {pg.firstTurn}</span><span>{METRICS[metric].note}</span><span>Turn {pg.lastTurn}</span></figcaption>
+      <figcaption><span>Turn {pg.firstTurn}</span><span>{target ? `VP each turn · target ${target}` : METRICS[metric].note}</span><span>Turn {pg.lastTurn}</span></figcaption>
     </figure>
     <ol className="m-gr-rows compact" aria-label="At the end">
       {[...lines].sort((a, b) => final(b.values) - final(a.values)).map((l) => <li key={l.e.id} className={l.e.mine ? 'mine' : undefined}>
