@@ -38,7 +38,7 @@ struct ToneMark: View {
 
     var body: some View {
         Image(systemName: tone == "good" ? "arrowtriangle.up.fill" : tone == "bad" ? "arrowtriangle.down.fill" : "circle.fill")
-            .font(.system(size: tone == "neutral" ? 7 : 12))
+            .font(.system(size: tone == "good" || tone == "bad" ? 12 : 7))
             .foregroundColor(tone == "good" ? Atlas.good : tone == "bad" ? Atlas.bad : Atlas.rule)
             .frame(width: 12)
             .accessibilityHidden(true)

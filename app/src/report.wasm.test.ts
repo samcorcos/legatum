@@ -442,6 +442,7 @@ describe.skipIf(!available)('the Rust turn report says what format.ts says', () 
 
   it('reads the same for constructed events of every type, alone and together', () => {
     expect(views.length, 'the real turns ran first').toBe(list.length);
+    expect(views.some((v) => v.before !== v.after), 'at least one save played real turns').toBe(true);
     views.forEach((real, n) => {
       for (const { name, before, after } of variants(real.before, real.after)) {
         const p = new Chooser(after, before ?? after, 1000 + n);
