@@ -5,6 +5,7 @@ import { isNoGoldPlayer } from './data';
 import { empireMembers } from './empires';
 import { STRATEGIC_RESOURCES } from './resources';
 import { goldAfterPurchases } from './ui/productionPurchases';
+import { verbFor } from './plural';
 import type { ActiveGptDeal, ActiveResourceDeal, GameAction, Order, PeaceProposal, PlayerId, PlayerView, Resource, ResourceTerm, TeamId, TreatyKind } from './types';
 
 /** Core `diplomacy::MAX_DEAL_GOLD`: an offer carries at most this much Gold either way. */
@@ -370,16 +371,17 @@ export function incomingOfferHeadline(empire: string, p: Pick<PeaceProposal, 'go
   const res = p.resources ?? [];
   const offers = formatTerms(Math.max(0, g), Math.max(0, gpt), res.filter((r) => r.amount > 0));
   const asks = formatTerms(Math.max(0, -g), Math.max(0, -gpt), res.filter((r) => r.amount < 0).map((r) => ({ resource: r.resource, amount: -r.amount })));
+  const offer = verbFor(empire, 'offer'), ask = verbFor(empire, 'ask');
   if (p.kind === 'Trade') {
-    if (offers && asks) return `${empire} offers ${offers} for ${asks}`;
-    if (offers) return `${empire} offers ${offers}`;
-    if (asks) return `${empire} asks ${asks}`;
-    return `${empire} offers ${what}`;
+    if (offers && asks) return `${empire} ${offer} ${offers} for ${asks}`;
+    if (offers) return `${empire} ${offer} ${offers}`;
+    if (asks) return `${empire} ${ask} ${asks}`;
+    return `${empire} ${offer} ${what}`;
   }
-  if (offers && asks) return `${empire} offers ${what} and ${offers} for ${asks}`;
-  if (offers) return `${empire} offers ${what} and ${offers}`;
-  if (asks) return `${empire} asks ${asks} for ${what}`;
-  return `${empire} offers ${what}`;
+  if (offers && asks) return `${empire} ${offer} ${what} and ${offers} for ${asks}`;
+  if (offers) return `${empire} ${offer} ${what} and ${offers}`;
+  if (asks) return `${empire} ${ask} ${asks} for ${what}`;
+  return `${empire} ${offer} ${what}`;
 }
 
 /** A sent offer's Gold/GPT/resource line ("You pay 40 Gold if they accept."), or null without extra terms. */

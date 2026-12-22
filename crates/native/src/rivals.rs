@@ -8,7 +8,7 @@
 use legatum_client::diplomacy::{
     Slot, ai_deal_target, borders_open, can_gift_to, diplomacy_slot, empire_name, free_gold,
     gift_recipient, gold_for_viewer, incoming_offers, is_score_game, race, relation_misfit,
-    relation_with, treaty_name, unmet_team, uses_gold, war_declaration,
+    relation_with, treaty_name, unmet_team, uses_gold, verb_for, war_declaration,
 };
 use legatum_core::diplomacy::{
     Agreement, BETRAYAL_TURNS, DiplomaticAction, ProposalId, RelationState, TreatyKind,
@@ -806,7 +806,11 @@ pub fn empire_page(
         .map(|p| AnswerCard {
             id: p.id,
             call: false,
-            title: format!("{name} offers {}", treaty_name(p.kind)),
+            title: format!(
+                "{name} {} {}",
+                verb_for(&name, "offer"),
+                treaty_name(p.kind)
+            ),
             lines: answer_lines(
                 gold_for_viewer(view, p),
                 if p.from == view.team {
@@ -846,7 +850,8 @@ pub fn empire_page(
                 id: c.id,
                 call: true,
                 title: format!(
-                    "{name} calls you to war with {}",
+                    "{name} {} you to war with {}",
+                    verb_for(&name, "call"),
                     empire_name(view, c.target)
                 ),
                 lines: vec![format!("Answer by turn {}.", c.respond_by)],

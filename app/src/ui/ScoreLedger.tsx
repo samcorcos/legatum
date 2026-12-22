@@ -19,6 +19,7 @@ import { EmpireCrest, EraObjectives, FAMILY_ICON, Meter, VpPips, VpSeal, empireV
 import { holdWords } from '../raceView';
 import { TWO_VP_AGE } from '../ageCards';
 import { type Source, type VpEmpire, type VpModel, type VpRow } from '../vpModel';
+import { pluralName, verbFor } from '../plural';
 import type { ObjectiveFamily, PlayerView } from '../types';
 import './scoreLedger.css';
 
@@ -43,9 +44,9 @@ function WorkCell({ s, e }: { s: Source; e: VpEmpire }) {
   if (s.owners.includes(e.id)) return <div className="sl-cell"><Token e={e} icon={s.icon} title={`${e.isMe ? 'You' : e.name}: ${f?.label ?? 'world wonder'} · +${s.vp} VP`} /><small className="sl-under">{f?.label}</small></div>;
   if (f?.label) {
     const [name, prog] = f.label.split(/ (?=\d)/);
-    return <div className="sl-cell"><Socket title={`${e.isMe ? 'You are' : `${e.name} is`} building the ${f.label}`} /><small className="sl-under">{name}<span className="sl-building"> {prog}</span></small></div>;
+    return <div className="sl-cell"><Socket title={`${e.isMe ? 'You are' : `${e.name} ${pluralName(e.name) ? 'are' : 'is'}`} building the ${f.label}`} /><small className="sl-under">{name}<span className="sl-building"> {prog}</span></small></div>;
   }
-  return <div className="sl-cell"><Socket title={`${e.isMe ? 'You have' : `${e.name} has`} no world wonder`} /></div>;
+  return <div className="sl-cell"><Socket title={`${e.isMe ? 'You have' : `${e.name} ${pluralName(e.name) ? 'have' : 'has'}`} no world wonder`} /></div>;
 }
 
 /** The faction goal row: each empire's own goal (and any held goal its colours score for). */
@@ -76,9 +77,10 @@ function GoalCell({ model, e, held }: { model: VpModel; e: VpEmpire; held: boole
 function CapitalCell({ model, e }: { model: VpModel; e: VpEmpire }) {
   const names = model.capitals.find((c) => c.owner === e.id)?.names ?? [];
   const who = e.isMe ? 'You' : e.name;
-  if (!names.length) return <div className="sl-cell"><Socket title={`${who} ${e.isMe ? 'hold' : 'holds'} no rival's first capital`} /><small className="sl-under">None held</small></div>;
+  const holds = e.isMe ? 'hold' : verbFor(e.name, 'hold');
+  if (!names.length) return <div className="sl-cell"><Socket title={`${who} ${holds} no rival's first capital`} /><small className="sl-under">None held</small></div>;
   return <div className="sl-cell">
-    <span className="sl-tokens">{names.map((n) => <Token key={n} e={e} icon="city" title={`${who} ${e.isMe ? 'hold' : 'holds'} ${n} · 1 VP while ${e.isMe ? 'you hold' : 'it holds'} it`} />)}</span>
+    <span className="sl-tokens">{names.map((n) => <Token key={n} e={e} icon="city" title={`${who} ${holds} ${n} · 1 VP while ${e.isMe ? 'you hold' : pluralName(e.name) ? 'they hold' : 'it holds'} it`} />)}</span>
     <small className="sl-under">{names.join(', ')}</small>
   </div>;
 }

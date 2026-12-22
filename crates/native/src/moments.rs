@@ -7,7 +7,7 @@
 //! Each plate is a kicker, a title and at most three lines, in the web plates' words, with the era painting and a
 //! film when the web has one. Smaller events (a city founded, a technology) stay in the turn report.
 
-use legatum_client::diplomacy::plural_people;
+use legatum_client::diplomacy::{plural_name, verb_for};
 use legatum_client::pickers::item_name;
 use legatum_client::report::cap;
 use legatum_core::history::Chronicle;
@@ -1013,15 +1013,12 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
             )
         } else {
             let name = team_label(view, hold.team);
-            let many = !unmet(view, hold.team)
-                && (view.players.iter().filter(|p| p.team == hold.team).count() > 1
-                    || plural_people(&name));
             format!(
                 "{} {} {} VP and {} in {turns} unless someone stops them.",
                 cap(&name),
-                if many { "hold" } else { "holds" },
+                verb_for(&name, "hold"),
                 hold.vp,
-                if many { "win" } else { "wins" }
+                verb_for(&name, "win")
             )
         });
     }
@@ -1192,9 +1189,7 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
         Some(_) if mine_won => "Victory".to_string(),
         Some(team) => {
             let name = team_label(view, team);
-            let many =
-                view.players.iter().filter(|p| p.team == team).count() > 1 || plural_people(&name);
-            format!("{} {}", cap(&name), if many { "win" } else { "wins" })
+            format!("{} {}", cap(&name), verb_for(&name, "win"))
         }
         None => "Draw".to_string(),
     };
@@ -1214,10 +1209,7 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
         } else {
             cap(&team_label(view, team))
         };
-        let plural = name == "You"
-            || name.contains(" & ")
-            || plural_people(&name)
-            || (mine_won && you != "You");
+        let plural = name == "You" || plural_name(&name) || (mine_won && you != "You");
         let target = view
             .standings
             .iter()
@@ -1457,6 +1449,17 @@ mod tests {
             p.faction = faction;
             assert_eq!(end_moment(&view, None).title, title);
         }
+    }
+
+    /// A winning team of two peoples nobody here has met reads as one empire, so the plate never tells there are two.
+    #[test]
+    fn an_unmet_winning_team_reads_as_one_empire() {
+        let (mut view, _, rival) = views();
+        let team = view.players.iter().find(|p| p.id == rival).unwrap().team;
+        assert!(view.players.iter().filter(|p| p.team == team).count() > 1);
+        view.winner = Some(team);
+        view.diplomacy.met.retain(|t| *t != team);
+        assert_eq!(end_moment(&view, None).title, "An unknown empire wins");
     }
 
     /// The score check's verb agrees with the holder's name, and an unmet holder's never tells what it is.

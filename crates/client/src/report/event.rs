@@ -7,7 +7,7 @@ use super::names::{
 };
 use super::reasons::{city_production_failure, quarry_escaped, true_minus, victory_suffix};
 use super::{Block, Category, Ctx, ReportLine, Step, Target, Tone, battle, line};
-use crate::diplomacy::{plural_people, treaty_name};
+use crate::diplomacy::{plural_name, plural_people, treaty_name, verb_for};
 use legatum_core::campaigns::STALL_TURNS;
 use legatum_core::data::{
     self, GERMANY_GOAL_CITIES, PROMOTION_STRENGTH_PERCENT, VP_HOLD_TURNS, building_name,
@@ -2244,7 +2244,10 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             let subject = match (own, ctx.own_subject()) {
                 (true, "You") => "You win".into(),
                 (true, team) => format!("{team} wins"),
-                (false, _) => format!("{} wins", ctx.empire(*team)),
+                (false, _) => {
+                    let name = ctx.empire(*team);
+                    format!("{name} {}", verb_for(&name, "win"))
+                }
             };
             line(Victory, format!("{subject}{}", victory_suffix(reason)))
                 .weight(2)
@@ -2667,11 +2670,13 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
                     if t.state == RelationState::Alliance && t.between(*team, *ally))
             });
             if new_ally && enemy == own {
-                let subject = if ["Mongols", "Aztecs", "Celts"].contains(&joiner.as_str()) {
-                    format!("The {joiner}")
-                } else {
-                    joiner
-                };
+                let subject =
+                    if plural_people(&joiner) && !joiner.contains(" & ") && !joiner.contains(" · ")
+                    {
+                        format!("The {joiner}")
+                    } else {
+                        joiner
+                    };
                 return Some(
                     dip(
                         &[r.a, r.b],
@@ -2719,7 +2724,10 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
         Event::CallToArms { call } => {
             let (ally, team, target) = call_names(ctx, call);
             let text = if call.team == own {
-                format!("{ally} calls you to arms against {target}")
+                format!(
+                    "{ally} {} you to arms against {target}",
+                    verb_for(&ally, "call")
+                )
             } else if call.ally == own {
                 format!("You called {team} to arms against {target}")
             } else {
@@ -2794,7 +2802,7 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
             } else {
                 ctx.empire(p.from)
             };
-            let s = if ours || p.to == own || plural_people(&from) || from.contains(" & ") {
+            let s = if ours || p.to == own || plural_name(&from) {
                 ""
             } else {
                 "s"
