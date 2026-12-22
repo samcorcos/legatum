@@ -1598,10 +1598,22 @@ impl Planner<'_> {
         new_oil && !old_oil && self.bomber_oil_reserved(Some(legatum_core::Resource::Oil))
     }
 
+    /// Target guard Fighter count for this turn: `air_guard_fighters` once rival aircraft have
+    /// been seen (`air_front_seen`), or `air_guard_unseen` (clamped to `air_guard_fighters`) when
+    /// Hard is inferring the threat only from a rival's era (#2344).
+    fn guard_fighter_target(&self) -> i32 {
+        let want = self.decisions.air_guard_fighters;
+        if self.difficulty == AiDifficulty::Hard && !self.air_front_seen() {
+            self.decisions.air_guard_unseen.min(want)
+        } else {
+            want
+        }
+    }
+
     /// `air_guard_fighters`: how many guard aircraft are still missing while enemy aircraft are
     /// known. Fighters, Biplanes (they upgrade) and those being built or bought this turn count.
     pub(crate) fn guard_fighters_missing(&self) -> i32 {
-        let want = self.decisions.air_guard_fighters;
+        let want = self.guard_fighter_target();
         if want <= 0 || self.difficulty == AiDifficulty::Easy || !self.air_front() {
             return 0;
         }
@@ -1717,10 +1729,14 @@ impl Planner<'_> {
     /// known. Every pass's order to build something else in its city this turn is dropped,
     /// unless an enemy army threatens that city.
     fn keep_guard_builds(&mut self) {
-        if self.decisions.air_guard_fighters <= 0
-            || self.difficulty == AiDifficulty::Easy
-            || !self.air_front()
-        {
+        if self.difficulty == AiDifficulty::Easy || !self.air_front() {
+            return;
+        }
+        let keep_fighters = self.guard_fighter_target() > 0;
+        let keep_bombers = self.difficulty == AiDifficulty::Hard
+            && self.decisions.air_guard_fighters > 0
+            && (self.decisions.air_offense_v2 & 2) != 0;
+        if !keep_fighters && !keep_bombers {
             return;
         }
         let kept: Vec<legatum_core::CityId> = self
@@ -1732,8 +1748,8 @@ impl Planner<'_> {
                 self.ctx.threat[*ci] <= 0
                     && c.detail.as_ref().is_some_and(|d| {
                         matches!(d.producing, Some(ProductionItem::Unit { unit })
-                            if data::is_fighter(unit)
-                                || ((self.decisions.air_offense_v2 & 2) != 0 && data::is_bomber(unit)))
+                            if (keep_fighters && data::is_fighter(unit))
+                                || (keep_bombers && data::is_bomber(unit)))
                     })
             })
             .map(|(_, c)| c.id)
