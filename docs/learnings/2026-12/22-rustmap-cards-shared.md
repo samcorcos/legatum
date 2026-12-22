@@ -14,3 +14,8 @@ Issue 2613, the Rust map's inputs behind `?rustmap=1`.
   TypeScript `tapOrder` keeps the player's mode (`normal`). `useMapPreview` matches a preview to the player's mode,
   so the Rust map stores the preview with the player's mode and keeps the worker's own copy beside it for the second
   tap (`RustMap.tsx`, `rustTap`).
+- In the hosted e2e, a press that starts on the selected unit drags a route on both maps (`gestures.ts` `pathDrag`), so
+  a test that pans by the pointer must clear the selection first. And after a touch card opens, the map may glide
+  (the phone shell, or the card stepping aside), so a tile's screen point taken before it is stale: read it again.
+- `scripts/build-rustmap.sh` takes `LEGATUM_WASM_NO_OPT=1` (wasm-pack `--no-opt`), as `scripts/build-wasm.sh` does,
+  for machines where wasm-pack cannot fetch its own `wasm-opt`.

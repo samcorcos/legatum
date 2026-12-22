@@ -632,7 +632,9 @@ As built:
   opens the touch card. The cards are MapCanvas's own (`app/src/map/MapCards.tsx`, shared by both maps), and the
   waiting tap and open card live in one store (`app/src/map/mapTouch.ts`). The wrapper takes keyboard focus
   (`tabIndex={0}`, `role="application"`), so the game's keys work on it.
-- Checked by hand with `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers, on WebGL2; the current code
+- Checked by hand with `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers, on WebGL2 (it covers the
+  hover and forecast cards, the touch card on a first tap, long press, double tap, a dragged route, a Shift stop and
+  keyboard focus; `LEGATUM_SHOTS=<folder>` also saves the cards on both maps at 1000x600 and 1440x900); the current code
   is not proven on WebGPU. `tools/perf/rustmap-frames.cjs` times it against the TypeScript map on a Mac; there are no
   valid frame times yet.
 
