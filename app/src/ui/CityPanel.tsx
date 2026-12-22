@@ -1175,7 +1175,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
           if (!a) return <span key={`empty-${i}`} className="hangar-slot empty" role="img" aria-label="Empty hangar slot" data-testid="hangar-slot-empty" />;
           const name = baseItemName({ kind: 'Unit', unit: a.kind }, owner?.faction);
           // What it does this turn, as its card says it ("Striking this turn, so it will not intercept"): the card moves on after an order.
-          const doing = a.owner === view.me ? airHeadline(a, city, airState(view, city, a, acceptedOrders, airHeld), view, orders) : null;
+          const doing = a.owner === view.me ? airHeadline(a, city, airState(view, city, a, acceptedOrders, airHeld), view, acceptedOrders) : null;
           const active = selection?.kind === 'air' && selection.id === a.id;
           return <Tip key={a.id} content={`${name} · ${a.hp} health${doing ? ` · ${doing}` : ''}. Select it.`}>
             <button className={`hangar-slot filled${active ? ' active' : ''}`} aria-pressed={active} aria-label={`${name}, ${a.hp} health${doing ? `, ${doing}` : ''}`} data-testid="hangar-slot" data-plane-slot={a.id} onClick={() => useGame.getState().select({ kind: 'air', id: a.id }, true)}>

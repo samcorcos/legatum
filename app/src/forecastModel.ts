@@ -522,7 +522,7 @@ export interface StripSide {
 }
 
 /** Why a strike lands on a city whose Air Defence stops one strike a turn. */
-export const AIR_DEFENCE_SPENT = 'Air Defence meets your other strike.';
+export const AIR_DEFENCE_SPENT = 'Air Defence stops your other strike, not this one.';
 
 /** The phone's forecast strip, from the same model as the desktop card: the outcome in words, both sides as numbers on
  * health bars, the strengths for "Why?", and the one order the strip gives. */

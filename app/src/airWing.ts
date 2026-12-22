@@ -136,8 +136,9 @@ export function airHeadline(plane: AircraftView, city: CityView, state: AirState
   const unlimited = hasUnlimitedAirRange(plane.kind);
   if (state.kind === 'ordered' && state.order.type === 'DisbandUnit') return 'Disbands at turn end';
   if (state.kind === 'ordered' && state.order.type === 'AirStrike') {
-    const doing = isFighter(plane.kind) ? 'Striking this turn, so it will not intercept' : 'Striking this turn';
-    return view ? doing + orderedStrikeDefence(view, orders, plane, state.order.target) : doing;
+    // What the Air Defence does matters more than the guard it gives up, and a phone's hangar row has no room for both.
+    const defence = view ? ORDERED_STRIKE[orderedStrikeDefence(view, orders, plane, state.order.target) ?? 'none'] : '';
+    return defence || !isFighter(plane.kind) ? `Striking this turn${defence}` : 'Striking this turn, so it will not intercept';
   }
   if ((state.kind === 'guard' || state.kind === 'idle') && state.healing) {
     const turns = airTurnsToHeal(plane, orders);
@@ -290,11 +291,12 @@ export function airDefenceSpent(view: PlayerView, orders: readonly Order[], plan
 }
 
 /** What an Air Defence does to a strike you ordered, after "Striking this turn" on its aircraft: the forecast is gone
- * once the order is given, and another strike can change the answer. Empty when no Air Defence is in play. */
-function orderedStrikeDefence(view: PlayerView, orders: readonly Order[], plane: AircraftView, target: Hex): string {
-  if (plane.kind === 'StealthBomber' || !view.cities.some((c) => hexEq(c.pos, target) && c.has_air_defence)) return '';
-  return airDefenceSpent(view, orders, plane.id, target) ? ' · Air Defence meets your other strike' : ' · Air Defence stops it';
+ * once the order is given, and another strike can change the answer. Null when no Air Defence is in play. */
+function orderedStrikeDefence(view: PlayerView, orders: readonly Order[], plane: AircraftView, target: Hex): 'stopped' | 'other' | null {
+  if (plane.kind === 'StealthBomber' || !view.cities.some((c) => hexEq(c.pos, target) && c.has_air_defence)) return null;
+  return airDefenceSpent(view, orders, plane.id, target) ? 'other' : 'stopped';
 }
+const ORDERED_STRIKE = { stopped: ' · Air Defence stops the strike', other: ' · Air Defence stops your other strike', none: '' };
 
 /** `forecast` is null at Peace (`peace`: declare War first); a War declared this turn (`spot.surprise`) is projected, so it has one (#2099). */
 export type StrikeTarget = { at: Hex; name: string; spot: Spot; peace: boolean; forecast: BattleForecast | null };
@@ -351,6 +353,8 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
   const refusedText = refused?.type === 'Rebase' ? `Rebasing to ${view.cities.find((c) => c.id === refused.to)?.name ?? 'another city'}`
     : refused ? describeOrder(refused, view).replace(/^[^:]*: /, '').replace(/^./, (c) => c.toUpperCase()) : '';
   const headline = airHeadline(plane, city, state, view, accepted);
+  // An order that is known to fail reads as bad news, not as an order given.
+  const stopped = state.kind === 'ordered' && state.order.type === 'AirStrike' && orderedStrikeDefence(view, accepted, plane, state.order.target) === 'stopped';
   const range = strikeRange(plane.kind);
   const status = observer
     ? (fighter ? `Based in ${city.name} · guards ${guardRange(plane.kind)} tiles` : `Based in ${city.name}`)
@@ -361,7 +365,7 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
     : headline;
   // Asleep, or not yet answered with nothing to strike: the hold puts it to sleep; otherwise it holds for this turn.
   const holdSleeps = asleep || (unanswered && !ready);
-  return { refused, status, holdSleeps, state, fighter, unlimited, reach, inReach, heldNow, asleep, healing, unanswered, ready, answered, rebases, canRebase, reconWhy, healOffered, healPrimary, holdLabel, showHold, showSkip, strikePrimary, holdPrimary };
+  return { refused, stopped, status, holdSleeps, state, fighter, unlimited, reach, inReach, heldNow, asleep, healing, unanswered, ready, answered, rebases, canRebase, reconWhy, healOffered, healPrimary, holdLabel, showHold, showSkip, strikePrimary, holdPrimary };
 }
 
 /** What an aircraft upgrade gives, in a few words (the desktop card's Improve row and the phone's air wing page). */

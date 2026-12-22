@@ -811,7 +811,7 @@ impl ClientSession {
                         plane.id,
                         at,
                     ))
-                .then(|| "Air Defence meets your other strike".to_string()),
+                .then(|| "Air Defence stops your other strike".to_string()),
                 safe: landed.is_some(),
                 intercept: f.as_ref().and_then(|f| f.air_defence.as_ref()).map(|d| {
                     if d.loss_chance >= 100 {
@@ -1392,16 +1392,16 @@ mod tests {
             let target = snap.air_aim.unwrap().target.expect("the aimed strike");
             (target.intercept.is_some(), target.note)
         };
-        const MEETS_OTHER: &str = "Air Defence meets your other strike";
+        const MEETS_OTHER: &str = "Air Defence stops your other strike";
         call(&mut w.session, strike(second));
         assert_eq!(row(&mut w, first), STOPPED, "the lower id still meets it");
-        assert!(status(&mut w, second).ends_with(" · Air Defence stops it"));
+        assert!(status(&mut w, second).ends_with(" · Air Defence stops the strike"));
         assert_eq!(aim(&mut w, first), (true, None));
         call(&mut w.session, strike(first));
         assert_eq!(row(&mut w, first), STOPPED);
         assert_ne!(row(&mut w, second), STOPPED, "the other one passes");
         // The order already given says so too, so it isn't taken back for nothing.
-        assert!(status(&mut w, first).ends_with(" · Air Defence stops it"));
+        assert!(status(&mut w, first).ends_with(" · Air Defence stops the strike"));
         assert!(status(&mut w, second).ends_with(MEETS_OTHER));
         call(
             &mut w.session,

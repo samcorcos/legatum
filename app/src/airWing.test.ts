@@ -124,10 +124,12 @@ describe('what an aircraft is doing, in plain words', () => {
     city2.has_air_defence = true;
     const at = (plane: number): Order => ({ type: 'AirStrike', plane, target: city2.pos });
     const says = (plane: typeof bomber, orders: Order[]) => airHeadline(plane, city, airState(v, city, plane, orders, undefined), v, orders);
-    expect(says(bomber, [at(51)])).toBe('Striking this turn · Air Defence stops it');
-    expect(says(bomber, [at(51), at(50)])).toBe('Striking this turn · Air Defence meets your other strike');
-    expect(says(fighter, [at(51), at(50)])).toBe('Striking this turn, so it will not intercept · Air Defence stops it');
+    expect(says(bomber, [at(51)])).toBe('Striking this turn · Air Defence stops the strike');
+    expect(says(bomber, [at(51), at(50)])).toBe('Striking this turn · Air Defence stops your other strike');
+    expect(says(fighter, [at(51), at(50)])).toBe('Striking this turn · Air Defence stops the strike');
     expect(says({ ...bomber, kind: 'StealthBomber' }, [at(51)])).toBe('Striking this turn');
+    expect(airChoices(v, city, bomber, [at(51)], [], undefined).stopped).toBe(true);
+    expect(airChoices(v, city, bomber, [at(51), at(50)], [], undefined).stopped).toBe(false);
     // An ordered Fighter is not on guard.
     expect(fightersOnGuard(v, [strike], undefined)).toEqual([]);
   });

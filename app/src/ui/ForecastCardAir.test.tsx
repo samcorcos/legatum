@@ -74,9 +74,12 @@ describe('an air strike on a walled city', () => {
     const city = addCity(v, 2, 'Nicaea', at(8, 5));
     const passes: BattleForecast = { ...strike, air_defence_spent: true };
     render(<ForecastCard forecast={passes} ranged view={v} unit={bomber} target={city.pos} />);
-    expect(container.querySelector('[data-testid="forecast-air-defence"]')?.textContent).toBe('Air Defence meets your other strike.');
+    expect(container.querySelector('[data-testid="forecast-air-defence"]')?.textContent).toBe('Air Defence stops your other strike, not this one.');
     const m = forecastModel(passes, true, v, bomber, city.pos, []);
-    expect(forecastStrip(passes, m, { ranged: true, air: true })).toMatchObject({ strength: [40, 30], line: 'Air Defence meets your other strike.' });
+    expect(forecastStrip(passes, m, { ranged: true, air: true })).toMatchObject({ strength: [40, 30], line: 'Air Defence stops your other strike, not this one.' });
+    // A fallen city's people are hit, and Why? still says why the strike lands.
+    const kills: BattleForecast = { ...passes, defender_hp: 0, bombard: { population: 3, population_lost: 1, destroys: false, camp: false } };
+    expect(forecastWhy(kills, m, v, bomber, city.pos, { ranged: true }).notes.map((n) => n.key)).toEqual(['air-defence']);
   });
 
   it('lists the Walls apart from the city health in the target picker, and names a certain result as the card does', () => {

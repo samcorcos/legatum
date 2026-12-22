@@ -66,7 +66,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const shown = !observerActive && air.plane === plane.id ? air.what : null;
   // What it can be told and which answer leads (airWing.ts::airChoices, shared with the phone's air tray).
   const { state, fighter, unlimited, reach, inReach, heldNow, asleep, healing, unanswered, answered, rebases, canRebase, reconWhy,
-    healOffered, healPrimary, holdLabel, showHold, showSkip, strikePrimary, holdPrimary, status, refused, holdSleeps } = airChoices(view, city, plane, orders, errors, held, shown, observerActive);
+    healOffered, healPrimary, holdLabel, showHold, showSkip, strikePrimary, holdPrimary, status, refused, stopped, holdSleeps } = airChoices(view, city, plane, orders, errors, held, shown, observerActive);
   const name = itemName({ kind: 'Unit', unit: plane.kind }, faction);
   // Air promotions and its nose-art name (core `rules::promotion`, `battle_record::earned_air_name`).
   const pendingPromote = pendingPromoteOrder(orders, plane.id);
@@ -124,7 +124,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
           <Tip as="span" content={planeName ? 'Strikes and interceptions it has fought, and the enemy units it destroyed.' : "An aircraft's third promotion gives it a name."}><RecordTally record={plane.record} /></Tip>
         </p>}
       </div>
-      <div className={`up-status ${!observerActive && why.length ? 'bad' : !observerActive && state.kind === 'ordered' ? 'pending' : !observerActive && unanswered ? '' : 'standing'}`}>{status}</div>
+      <div className={`up-status ${!observerActive && (why.length || stopped) ? 'bad' : !observerActive && state.kind === 'ordered' ? 'pending' : !observerActive && unanswered ? '' : 'standing'}`}>{status}</div>
       {!observerActive && why.length > 0 && <p className="up-status-why" data-testid="unit-order-error">{why[0]}</p>}
       {plane.unsupplied && <p className="up-status-why up-unsupplied" data-testid="unit-unsupplied"><Icon name="ui-alert" size={12} className="ui-mark" /> No {plane.unsupplied} supply: strikes and interceptions are {UNSUPPLIED_STRENGTH_PERCENT}% weaker.</p>}
     </div>
@@ -226,7 +226,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
                   <span className="air-sep" aria-hidden="true">·</span>
                   {t.peace ? 'Declare War and strike'
                   : !t.forecast ? 'The strike happens once the War starts'
-                  : t.forecast.air_defence ? <>Air Defence stops it: your {name} {t.forecast.air_defence.loss_chance > 0 ? 'is destroyed' : <>loses <Amounts text={`${t.forecast.air_defence.expected_damage_to_attacker} health`} /></>} · {t.forecast.air_defence.interceptor_strength} against {t.forecast.air_defence.striker_strength}</>
+                  : t.forecast.air_defence ? <>Air Defence stops it: your {name} {t.forecast.air_defence.loss_chance >= 100 ? 'is destroyed' : <>loses <Amounts text={`${t.forecast.air_defence.expected_damage_to_attacker} health`} /></>} · your strength {t.forecast.air_defence.striker_strength} against {t.forecast.air_defence.interceptor_strength}</>
                   : <><Amounts text={strikeOutcome(t.forecast, view.cities.some((c) => hexEq(c.pos, t.at)), itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === t.spot.owner)?.faction))} />{t.forecast.win_chance < 100 && t.forecast.city_hp_percent != null ? ` · ${name}s deal ${t.forecast.city_hp_percent}% damage to city health` : ''}</>}</span>
               </button>
             </li>);

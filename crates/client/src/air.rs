@@ -301,9 +301,9 @@ fn ordered_strike_defence(
     if plane.kind == UnitKind::StealthBomber || !defended {
         ""
     } else if air_defence_spent(view, orders, plane.id, target) {
-        " · Air Defence meets your other strike"
+        " · Air Defence stops your other strike"
     } else {
-        " · Air Defence stops it"
+        " · Air Defence stops the strike"
     }
 }
 
@@ -322,11 +322,10 @@ fn ordered_line(
     };
     match order {
         Order::AirStrike { target, .. } => {
-            format!(
-                "Striking {} this turn{cut}{}",
-                target_words(view, *target),
-                ordered_strike_defence(view, orders, plane, *target)
-            )
+            // The Air Defence's part matters more than the guard a Fighter gives up; a row has no room for both.
+            let defence = ordered_strike_defence(view, orders, plane, *target);
+            let tail = if defence.is_empty() { cut } else { defence };
+            format!("Striking {} this turn{tail}", target_words(view, *target))
         }
         Order::AirRecon { .. } if fighter => "Scouting this turn; it still guards".into(),
         Order::AirRecon { .. } => "Scouting this turn".into(),

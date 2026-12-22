@@ -3098,6 +3098,7 @@ dialog.settings-modal {
   color: var(--ink);
 }
 /* A route note (following a friend) is information: plain ink on a quiet rule, never the accent bar. */
+.forecast-shield.good { border-left-color: var(--good); }
 .forecast-shield.route-note { border-left-color: var(--rule-2); font-weight: 400; color: var(--ink-2); }
 /* A unit with a bow and a charge (the Keshig): the card is the charge; the shot is this one strip under the head, with its key. */
 .forecast-key { margin-left: 6px; padding: 1px 5px; border: 1px solid var(--frame); border-radius: 3px; background: var(--panel-3); font: 600 10px/1.2 var(--sans); letter-spacing: 0.04em; text-transform: none; color: var(--ink-2); }
