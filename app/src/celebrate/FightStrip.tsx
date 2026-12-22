@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { create } from 'zustand';
 import { useGame } from '../store';
 import { useCombatFx } from '../feel';
 import { observerAnimElapsedMs } from '../observer';
@@ -8,6 +9,12 @@ import { useReducedMotion } from '../ui/useReducedMotion';
 import { useCoarsePointer } from '../ui/useCoarsePointer';
 
 /**
+ * The playback whose fights are over. Shared, so the strip leaves in the same update that lets the story and alarms in:
+ * a clock in each would show both until the slower one caught up.
+ */
+const useFightsOver = create<{ anim: unknown }>(() => ({ anim: null }));
+
+/**
  * Whether your fights are playing one at a time now (the queue is live, not held, not skipped and not over): the
  * advisor stands down meanwhile, so its card never covers the strip and its Skip. False with map animations off.
  */
@@ -15,13 +22,13 @@ export function useFightsPlaying(): boolean {
   const q = useGame((s) => (s.anim?.hold ? undefined : s.anim?.plan?.queue));
   const anim = useGame((s) => s.anim);
   const still = motionStill(useReducedMotion(), useCombatFx().enabled);
-  const [over, setOver] = useState<unknown>(null);
+  const over = useFightsOver((s) => s.anim);
   const live = !!anim && !!q && !q.skipped && !still;
   useEffect(() => {
     if (!anim || !q || !live) return;
     const left = q.end - observerAnimElapsedMs(anim, performance.now());
     // Keyed by the playback, not its plan: a playback restarted on the same plan plays its fights again.
-    const timer = setTimeout(() => setOver(anim), Math.max(0, left / Math.max(0.25, anim.rate ?? 1)));
+    const timer = setTimeout(() => useFightsOver.setState({ anim }), Math.max(0, left / Math.max(0.25, anim.rate ?? 1)));
     return () => clearTimeout(timer);
   }, [anim, q, live]);
   return live && over !== anim;
@@ -46,11 +53,10 @@ export function useStoryWaits(): boolean {
  */
 export function FightStrip({ phone = false }: { phone?: boolean }) {
   const anim = useGame((s) => s.anim);
-  const still = motionStill(useReducedMotion(), useCombatFx().enabled);
+  const live = useFightsPlaying();
   // A touch screen has no Esc key: the chip says only Skip.
   const touch = useCoarsePointer(true) || phone;
-  const q = !still && !anim?.hold ? anim?.plan?.queue : undefined;
-  const live = !!q && !q.skipped;
+  const q = anim?.plan?.queue;
   const [beat, setBeat] = useState(-1);
   useEffect(() => {
     if (!anim || !q || !live) { setBeat(-1); return; }
