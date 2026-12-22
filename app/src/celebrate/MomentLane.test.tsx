@@ -505,6 +505,57 @@ describe('the Losses card (#2097)', () => {
     expect(host.querySelector('.moment-card:not(.losses-card)')).toBeNull();
   });
 
+  it('a story stepped aside for a replay does not come back once Return takes you on, and Return still reaches the game', async () => {
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    await lossesCelebrationFixture({ story: true });
+    render();
+    act(() => vi.advanceTimersByTime(useGame.getState().anim!.plan!.total + 100));
+    click('.losses-strip .btn');
+    const replay = useGame.getState().anim!.plan!;
+    expect(card()).toBeNull();
+    const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+    act(() => { window.dispatchEvent(enter); });
+    expect(enter.defaultPrevented).toBe(false);
+    act(() => vi.advanceTimersByTime(replay.total + 100));
+    expect(host.querySelector('.moment-card:not(.losses-card)')).toBeNull();
+  });
+
+  it('Esc pressed twice to skip a replay leaves the story card that came back; a later Esc closes it', async () => {
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    await lossesCelebrationFixture({ story: true });
+    render();
+    act(() => vi.advanceTimersByTime(useGame.getState().anim!.plan!.total + 100));
+    click('.losses-strip .btn');
+    const esc = (init: KeyboardEventInit = {}) => act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true, ...init })); });
+    // The first Esc is the fight's (the map skips it); the card is back, and the second press 100 ms on is not for it.
+    esc();
+    act(() => useGame.getState().skipFights());
+    expect(card()?.textContent).toContain('The buried hoard');
+    act(() => vi.advanceTimersByTime(100));
+    esc();
+    expect(card()?.textContent).toContain('The buried hoard');
+    // Nor is a key still held down.
+    act(() => vi.advanceTimersByTime(500));
+    esc({ repeat: true });
+    expect(card()?.textContent).toContain('The buried hoard');
+    esc();
+    expect(host.querySelector('.moment-card:not(.losses-card)')).toBeNull();
+  });
+
+  it('after a replay the losses strip comes back with the story card, not after the fight\'s last marks fade', async () => {
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    await lossesCelebrationFixture({ story: true });
+    render();
+    act(() => vi.advanceTimersByTime(useGame.getState().anim!.plan!.total + 100));
+    click('.losses-strip .btn');
+    const replay = useGame.getState().anim!.plan!;
+    expect(replay.total).toBeGreaterThan(replay.queue!.end + 100);
+    expect(host.querySelector('.losses-strip')).toBeNull();
+    act(() => vi.advanceTimersByTime(replay.queue!.end + 50));
+    expect(card()?.textContent).toContain('The buried hoard');
+    expect(host.querySelector('.losses-strip')).not.toBeNull();
+  });
+
   it('a skipped queue lets the story start at once', async () => {
     const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
     await lossesCelebrationFixture({ story: true });
