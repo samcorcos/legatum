@@ -22,6 +22,9 @@ use legatum_core::data::{fighter_guard_radius, has_unlimited_air_range, is_fight
 use legatum_core::view::{AircraftView, CityView};
 use legatum_render::overlay::{AirMarks, AirRingMark};
 
+/// A strike's result line while an online game's host has not answered its forecast yet.
+const HOST_PENDING: &str = "Waiting for the host…";
+
 /// What the player is aiming an aircraft at on the map.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -501,6 +504,7 @@ impl ClientSession {
                 let f = self.strike_forecast(plane.id, s.at);
                 let result = match &f {
                     Some(f) => strike_outcome(f, s.city, walls(s.owner)),
+                    None if self.strike_pending(plane.id, s.at) => HOST_PENDING.into(),
                     None if s.surprise => "When the War starts".into(),
                     None => "No strike possible".into(),
                 };
@@ -642,7 +646,27 @@ impl ClientSession {
         }
     }
 
+    fn strike_ask(plane: UnitId, at: Hex) -> crate::online::ForecastAsk {
+        crate::online::ForecastAsk {
+            unit: plane,
+            target: at,
+            ranged: true,
+            wars: Vec::new(),
+        }
+    }
+
+    /// Online, the host has not answered this strike's forecast yet.
+    fn strike_pending(&self, plane: UnitId, at: Hex) -> bool {
+        self.online
+            .as_ref()
+            .is_some_and(|r| r.forecast_pending(&Self::strike_ask(plane, at)))
+    }
+
     fn strike_forecast(&self, plane: UnitId, at: Hex) -> Option<BattleForecast> {
+        if let Some(remote) = &self.online {
+            // Online, the host forecasts it (an online seat holds no game).
+            return remote.forecast(Self::strike_ask(plane, at));
+        }
         let answer = self
             .with_game(|g| g.forecast_json(self.me, plane.0, at.q, at.r, "Ranged"))
             .ok()?;
@@ -709,7 +733,13 @@ impl ClientSession {
                 at,
                 name: spot_name,
                 result: f.as_ref().map_or_else(
-                    || "Strikes when the War starts".to_string(),
+                    || {
+                        if self.strike_pending(plane.id, at) {
+                            HOST_PENDING.to_string()
+                        } else {
+                            "Strikes when the War starts".to_string()
+                        }
+                    },
                     |f| strike_outcome(f, target_city.is_some(), walls),
                 ),
                 defender_hp: f.as_ref().map_or(0, |f| f.defender_hp),
