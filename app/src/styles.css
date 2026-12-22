@@ -1381,6 +1381,7 @@ dialog.settings-modal {
   gap: 12px;
   padding: 8px 12px;
 }
+.settings-row .map-view button:disabled { opacity: 0.45; cursor: default; }
 .settings-row .lbl {
   flex: none;
 }
