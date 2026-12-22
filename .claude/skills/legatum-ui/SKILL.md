@@ -126,7 +126,8 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
     - An empty list says "none yet" only after it has loaded.
     - A native Continue never replaces a game the player can't reach another way.
     - A "not synced" state names the game on its row and gives the next step.
-    - A synced game removed on another device stays on this one, and stops syncing until the player presses Sync on its "not synced yet" row.
+    - A synced game removed on another device stops syncing here and is kept like any unsynced game: while it is the newest game on this device, the Account page offers to sync it on its "not synced yet" row.
+    - A "synced" line in a game's menu is about that game: it checks that the open game belongs to the signed-in account, not only that the last sync worked.
     - An error that tells the player to do something has a control for it on that page.
     - A wait on the network can always be left.
     - A confirm that orders something (the faction goal) is a plate: your leader over the era's painting, the question as the title, gains and costs as short icon lines, a row per city it touches, `Not now` quiet and one filled button that names the order.

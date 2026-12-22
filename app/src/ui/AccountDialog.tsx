@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { calendarLabel } from '../data';
-import { signOut } from '../platform/accounts';
+import { refreshCloudSaves, signOut } from '../platform/accounts';
 import { cloudPeoplesLabel, emptySavesLine, syncStatusLabel, useAccountFlow } from '../platform/accountFlow';
 import { useTwoTap } from '../mobile/kit/useTwoTap';
 import { PRIVACY_URL } from '../platform/gameUpload';
@@ -145,7 +145,7 @@ export function AccountDialog({
               type="button"
               className="btn"
               disabled={loadingSaves}
-              onClick={() => void flow.refresh()}
+              onClick={() => void refreshCloudSaves()}
             >
               {loadingSaves ? 'Refreshing…' : 'Refresh'}
             </button>

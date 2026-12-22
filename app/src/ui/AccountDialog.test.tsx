@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountDialog } from './AccountDialog';
-import { resetAccountStateForTest, setAccountsUrlForTest } from '../platform/accounts';
+import { getAccountSession, resetAccountStateForTest, setAccountsUrlForTest, setCampaignOwner, uploadCloudSave } from '../platform/accounts';
 import { resetAutosaveStoreForTests, writeAutosave } from '../platform/autosaveStore';
 
 let root: Root;
@@ -291,6 +291,23 @@ describe('AccountDialog', () => {
     await flush();
     expect(host.querySelector('.account-status')!.textContent).toBe('1 game not synced');
     expect(host.querySelector('[data-testid="import-local-save"]')!.textContent).toContain('Turn 7 on this device');
+  });
+
+  it('offers to sync a game again once its upload learns it was removed on another device', async () => {
+    signIn();
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    resetAutosaveStoreForTests();
+    const turn = { campaign: 'camp-gone', turn: 9, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Rome', text: '{}' };
+    setCampaignOwner('camp-gone', getAccountSession()!.account.id);
+    await writeAutosave(turn);
+    globalThis.fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => init?.method === 'PUT'
+      ? Response.json({ reason: 'deleted' }, { status: 409 }) : Response.json({ saves: [] })) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await flush();
+    expect(host.querySelector('[data-testid="import-local-save"]')).toBeNull();
+    await act(async () => { await uploadCloudSave(turn); });
+    await flush();
+    expect(host.querySelector('[data-testid="import-local-save"]')!.textContent).toContain('Turn 9 on this device');
   });
 
   it('asks about deleting the account on the safe choice, and drops the question when a refresh signs out', async () => {

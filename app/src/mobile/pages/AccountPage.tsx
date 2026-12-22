@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { leaderPortraitUrl } from '../../brand/ornaments';
 import { calendarLabel } from '../../data';
 import { feel } from '../../feel';
-import { signOut } from '../../platform/accounts';
+import { refreshCloudSaves, signOut } from '../../platform/accounts';
 import { cloudPeoplesLabel, cloudSaveFaction, emptySavesLine, savedDay, syncStatusLabel, useAccountFlow } from '../../platform/accountFlow';
 import { PRIVACY_URL } from '../../platform/gameUpload';
 import type { SaveFile } from '../../store';
@@ -80,7 +80,7 @@ export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: ()
       <p className="m-hint m-account-email" data-testid="account-email">{session.account.email}</p>
       <h2 className="m-sec">Synced games
         <span className="m-grow" />
-        <button type="button" className="m-link m-sec-link" disabled={loadingSaves} onClick={() => void flow.refresh()}>{loadingSaves ? 'Refreshing…' : 'Refresh'}</button>
+        <button type="button" className="m-link m-sec-link" disabled={loadingSaves} onClick={() => void refreshCloudSaves()}>{loadingSaves ? 'Refreshing…' : 'Refresh'}</button>
       </h2>
       {emptyLine && <p className="m-hint m-account-empty">{emptyLine}</p>}
       {(cloudSaves.length > 0 || importRow) && <ul className="m-rows" data-testid="cloud-saves-list">

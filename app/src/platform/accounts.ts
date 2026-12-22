@@ -745,7 +745,8 @@ async function performUpload(
       const data = (await resp.json().catch(() => ({}))) as { reason?: string; save?: CloudSaveSummary };
       if (!isCurrentSession(gen, current.account.id)) return false;
       if (data.reason === 'deleted') {
-        // Removed from the account on another device. It stays here as an unsynced game, which the Account page offers to sync.
+        // Removed from the account on another device. It stays here as an unsynced game;
+        // while it is this device's newest, the Account page offers to sync it.
         forgetCloudCopy(draft.campaign);
         updateSnapshot({ syncState: pendingUploads.size > 0 || uncertainWrites.size > 0 ? 'offline' : 'synced' });
         return false;
