@@ -730,7 +730,7 @@
     },
     {
      "k": "p",
-     "t": "One unit does both jobs: the Mongol Keshig, a Cataphract with a bow. It replaces the Cataphract from Horsemanship (in the Ancient era the Mongols ride ordinary Horsemen). Each turn it either charges or shoots, never both. Tap an enemy to charge it: it rides onto it, and a charge can take a city. Its shot is in the classic screens (Menu → Classic screens). It fires at a target within 2 tiles: 17 ranged from where it stands, with no return fire. A shot never moves it or takes a city. A shot fights as a ranged unit and a charge as a mounted one, so neither the melee line nor a mounted target gets a bonus against its arrows. Its next upgrade is a Knight, which loses the bow."
+     "t": "One unit does both jobs: the Mongol Keshig, a Cataphract with a bow. It replaces the Cataphract from Horsemanship (in the Ancient era the Mongols ride ordinary Horsemen). Each turn it either charges or shoots, never both. Tap an enemy to charge it: it rides onto it, and a charge can take a city. To shoot, tap Ranged Attack, pick a target, then tap Ranged Attack again. It fires at a target within 2 tiles: 17 ranged from where it stands, with no return fire. A shot never moves it or takes a city. A shot fights as a ranged unit and a charge as a mounted one, so neither the melee line nor a mounted target gets a bonus against its arrows. Its next upgrade is a Knight, which loses the bow."
     },
     {
      "k": "h",
@@ -846,7 +846,7 @@
     },
     {
      "k": "p",
-     "t": "**Disband.** Disbanding an aircraft is in the classic screens (Menu → Classic screens). You can cancel before ending the turn. The aircraft leaves when the turn ends. You can buy or move another aircraft into its slot that turn. Any Oil or Silicon it used goes back to your supply."
+     "t": "**Disband.** Open the aircraft from its city’s page and tap Disband, then Disband again to confirm. If it already has an order this turn, tap Cancel order first. To keep it after all, tap Cancel order before you end the turn. The aircraft leaves when the turn ends. You can buy or move another aircraft into its slot that turn. Any Oil or Silicon it used goes back to your supply."
     },
     {
      "k": "p",
@@ -946,7 +946,7 @@
     },
     {
      "k": "p",
-     "t": "Military units that survive a fight earn experience. They earn more for melee than for ranged fire, more for attacking, and more against stronger enemies. A kill earns extra experience. Fighting barbarians earns full experience until the first promotion, at 16 experience, and half experience after that. A unit gains promotion levels automatically at 16, 46, 90, 150, 226 experience, up to level 5, healing up to 20 health on each level-up before the next turn starts. Each level adds 10% of its starting strength to its melee and ranged strength. At levels 1, 2 and 3, land military units also unlock a permanent veteran promotion. Choose one of two perks as a free action: the unit still acts this turn. It replaces the unit’s tray. Golden enlisted insignia show the level: one, two, then three chevrons at levels 1–3; levels 4 and 5 add one and two rockers below them. Spartan military units start at level 1, earn experience 50% faster, and are the only ones to reach level 6, Spartan Veteran, with three rockers and a gilt Λ. Upgrades keep promotions and perks. Every land and sea military unit keeps a battle record: battles fought, enemies destroyed and cities taken. Its page (More) shows the record and its promotions. The third perk names the unit from its record; renaming it is in the classic screens (Menu → Classic screens). A unit you have already named keeps its name. The name stays with the unit through upgrades."
+     "t": "Military units that survive a fight earn experience. They earn more for melee than for ranged fire, more for attacking, and more against stronger enemies. A kill earns extra experience. Fighting barbarians earns full experience until the first promotion, at 16 experience, and half experience after that. A unit gains promotion levels automatically at 16, 46, 90, 150, 226 experience, up to level 5, healing up to 20 health on each level-up before the next turn starts. Each level adds 10% of its starting strength to its melee and ranged strength. At levels 1, 2 and 3, land military units also unlock a permanent veteran promotion. Choose one of two perks as a free action: the unit still acts this turn. It replaces the unit’s tray. Golden enlisted insignia show the level: one, two, then three chevrons at levels 1–3; levels 4 and 5 add one and two rockers below them. Spartan military units start at level 1, earn experience 50% faster, and are the only ones to reach level 6, Spartan Veteran, with three rockers and a gilt Λ. Upgrades keep promotions and perks. Every land and sea military unit keeps a battle record: battles fought, enemies destroyed and cities taken. Its page (More) shows the record and its promotions. The third perk names the unit from its record. To rename it, tap Rename on its page, type the name and tap Save. A unit you have already named keeps its name. The name stays with the unit through upgrades."
     },
     {
      "k": "p",
@@ -954,7 +954,7 @@
     },
     {
      "k": "p",
-     "t": "**Air promotions.** At levels 1, 2 and 3, an aircraft also picks one of two air perks, as a free action. The pairs are Dogfighter or Dive Bomber, then Precision Bombing or Ground Crew, then Ace or Pathfinder. Dogfighter and Ace make it stronger in interceptions, when a Fighter or an Air Defence meets a strike. Dive Bomber, Precision Bombing and Pathfinder make its strikes stronger. Ground Crew repairs it faster in its hangar. Every aircraft keeps a battle record. Its third perk gives it a name from its people's own history, as if painted on its nose. A Biplane, Fighter or Bomber gets a propeller name; later aircraft get a jet name. Choosing its perks and renaming it are in the classic screens (Menu → Classic screens). The perks and the name stay through upgrades."
+     "t": "**Air promotions.** At levels 1, 2 and 3, an aircraft also picks one of two air perks, as a free action. The pairs are Dogfighter or Dive Bomber, then Precision Bombing or Ground Crew, then Ace or Pathfinder. Dogfighter and Ace make it stronger in interceptions, when a Fighter or an Air Defence meets a strike. Dive Bomber, Precision Bombing and Pathfinder make its strikes stronger. Ground Crew repairs it faster in its hangar. Every aircraft keeps a battle record. Its third perk gives it a name from its people's own history, as if painted on its nose. A Biplane, Fighter or Bomber gets a propeller name; later aircraft get a jet name. Open the aircraft’s page, tap a perk, then tap Choose. A veteran aircraft can be named there too. The perks and the name stay through upgrades."
     },
     {
      "k": "p",
