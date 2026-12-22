@@ -3218,6 +3218,9 @@ dialog.settings-modal {
   .forecast-head { gap: 2px; padding: 6px 16px 4px; }
   .forecast-sides { padding: 6px 16px; }
   .forecast-bd { padding: 5px 16px; gap: 12px; }
+  /* A long label ("Siege against city health") wraps to a second line; at the panel's 24 px a line, two of them cut off the
+     Jet Bomber's card on a walled, garrisoned city (#2539). */
+  .forecast-bd .bd-row:not(.bd-total) { gap: 4px; min-height: 21px; font-size: 12px; line-height: 16px; }
   .forecast-bd .bd-total { min-height: 24px; line-height: 24px; }
   /* The whole-fight card is the tallest: its strength tables give up a few pixels a row at short windows. */
   .forecast:has(.forecast-assault) .forecast-bd .bd-row { min-height: 19px; line-height: 19px; }
@@ -3251,6 +3254,9 @@ dialog.settings-modal {
   .forecast:has(.forecast-assault-shares) .fside.right .fside-delta { display: none; }
   /* Keeping those facts costs the "N attacks" heading's line: the strength totals give way, as on a hold card (they show above the bars). */
   .forecast:has(.forecast-assault-shares) .forecast-bd .bd-total { display: none; }
+  /* A pooled headline that names the city's Walls takes two lines (#2539): the city-fire warning is set as small as the lock warning. */
+  .forecast:has(.forecast-assault-shares) .forecast-city-fire { font-size: 12px; line-height: 1.2; }
+  .forecast:has(.forecast-assault-shares) .forecast-outcome { line-height: 1.2; }
   /* The aftermath and fortification lines are headline-level, so they stay; they buy their room with width and tighter margins. */
   .forecast { width: 368px; }
   .forecast-aftermath.severe, .forecast-fortify { margin-top: 4px; }

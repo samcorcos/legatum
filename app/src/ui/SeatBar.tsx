@@ -1,5 +1,6 @@
 import { GoalActionRow } from './GoalActions';
 import { FactionGoalProgressLine } from './FactionGoalProgress';
+import { keepTurns } from '../format';
 import { AUTOMATION_NO_CHOICE, automatedUnits } from '../automation';
 import { campaignOffer, hasCampaigns, useCampaignOffers } from '../campaigns';
 import { CampaignRows, useCampaignDispatchUp } from './Campaigns';
@@ -194,12 +195,12 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
       kind: 'waiting',
     };
   } else if (next?.kind === 'diplomacy') {
-    // One short line: a wrapped deadline pushes the turn button down.
+    // Short: an offer fits one line unless two empires share a people ("Switzerland · AI 2"). A call to arms often takes two; the deadline is never split.
     const offer = view.diplomacy?.proposals.find((p) => p.id === next.id);
     const call = view.diplomacy?.calls?.find((c) => c.id === next.id);
     cta = call
-      ? { label: 'Answer call to arms', sub: `${teamName(view, call.ally)} · war on ${teamName(view, call.target)} · by T${call.respond_by}`, onClick: goToPending, kind: 'todo' }
-      : { label: 'Answer offer', sub: offer ? `${teamName(view, next.team)} · by T${offer.respond_by}` : next.label, onClick: goToPending, kind: 'todo' };
+      ? { label: 'Answer call to arms', sub: `${teamName(view, call.ally)} · war on ${teamName(view, call.target)} · by turn ${call.respond_by}`, onClick: goToPending, kind: 'todo' }
+      : { label: 'Answer offer', sub: offer ? `${teamName(view, next.team)} · by turn ${offer.respond_by}` : next.label, onClick: goToPending, kind: 'todo' };
   } else if (next?.kind === 'siege') {
     // A city an enemy can strike next turn outranks every routine decision (user, 2026-10-08).
     const alarm = alarms.find((a) => a.cityId === next.id);
@@ -337,10 +338,10 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
         <div className="turn-action-dock" data-testid="turn-action-dock">
           <EndTurnConfirmation onConfirm={confirmEndTurn} />
           {countdown}
-          <button className={`cta ${cta.kind}${ctaStill ? ' cta-still' : ''}${next?.kind === 'diplomacy' && view.diplomacy?.calls?.some((c) => c.id === next.id) ? ' cta-call' : ''}${stepped ? ' stepped' : ''}${cta.label === 'Choose production' ? ` cta-production${automationNeedsChoice ? ' cta-long' : ''}` : cta.sub.length > 32 || next?.kind === 'siege' ? ' cta-long' : ''}`} onClick={cta.onClick} disabled={!!busy || (view.finished && cta.kind !== 'todo') || disconnected || cta.disabled}>
+          <button className={`cta ${cta.kind}${ctaStill ? ' cta-still' : ''}${next?.kind === 'diplomacy' && view.diplomacy?.calls?.some((c) => c.id === next.id) ? ' cta-call' : ''}${stepped ? ' stepped' : ''}${cta.label === 'Choose production' ? ` cta-production${automationNeedsChoice ? ' cta-long' : ''}` : cta.sub.length > 32 || next?.kind === 'siege' || (next?.kind === 'diplomacy' && cta.kind === 'todo') ? ' cta-long' : ''}`} onClick={cta.onClick} disabled={!!busy || (view.finished && cta.kind !== 'todo') || disconnected || cta.disabled}>
             <span className="cta-label">{cta.label}</span>
             <span className="cta-sub">
-              <span><Amounts text={cta.sub} /></span> {!cta.act && !touch && !returnOwned && ((cta.kind === 'todo' && !ready[seat]) || cta.kind === 'ready') && <Kbd>Return</Kbd>}
+              <span><Amounts text={keepTurns(cta.sub)} /></span> {!cta.act && !touch && !returnOwned && ((cta.kind === 'todo' && !ready[seat]) || cta.kind === 'ready') && <Kbd>Return</Kbd>}
             </span>
             {cta.act && <span className="cta-act">{cta.act} {!touch && !returnOwned && !ready[seat] && <Kbd>Return</Kbd>}</span>}
           </button>

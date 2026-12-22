@@ -168,6 +168,23 @@ As built:
   page, and a met rival's page with offers to answer (the turn button's first decision), Peace, Alliance and Open
   Borders at the AI's price now, Give Gold, treaty endings and Declare War (two taps), each queued order with ×;
   headless in `crates/native/tests/client_diplomacy.rs`.
+- Your team and Age cards paid later (#2556; `crates/native/src/team.rs`, `NativeTeam.swift`; the rules in
+  `crates/client/src/age_cards.rs` and `diplomacy::{gift_teammates, gift_forecast}`, parity in
+  `app/src/client.wasm.test.ts`, headless in `crates/native/tests/client_team.rs` and `online.rs`): the Rivals page
+  lists Your team (living teammates who use Gold), each row opening the teammate's page with Give Gold (a stepper,
+  what you keep and what they will have, and the filled "Give 50 Gold"); a gift, to a teammate or a rival, is a row in
+  the queued strip with ×. Under your own row the race offers the Age card that can be paid now ("Age card: 450 Gold
+  for +1 VP"), as the web phone does, and it opens the card's Pay page (the web phone's Pay plate): what you pay with
+  your own numbers, what you get, a Triumph's veterans with a checkmark on each one chosen (the most promoted chosen
+  first), the exposure, and Pay with the price. A Triumph's score check says Choose veterans and opens the same page.
+  The web's `recommendedCard` prefers the card the Hard advisor would pay; the phone runs no advisor plan, so it offers
+  the oldest ready card that scores this turn, else the oldest ready card. One payment a turn: once one is queued, the
+  race shows its trace under your own row with × instead of offering another, and a Pay page that would replace it
+  says so above Pay. While a Triumph's veterans are still to choose, that reason is the dock's line above a quiet Pay.
+  A gift counts the purchases and a queued Gold Age card paid first (`diplomacy::free_gold`), and every surface shows
+  the Gold that arrives ("Giving 50 Gold to the Mongols", its strip row's second line the cost, "−50 Gold"). Every
+  Age card payment, the score check's Pay included, goes through `age_cards::pay_age_card`, so it replaces the one
+  queued and says so first.
 - The deal table, the coalition's call and the Score ledger (`crates/native/src/deal.rs`, `NativeDeals.swift`; the
   rules in `crates/client/src/{deals,coalition,ledger}.rs`, parity in `app/src/client.wasm.test.ts`, headless in
   `crates/native/tests/client_deals.rs`): a rival's page opens the deal table (agreement chips, Gold, Gold a turn and
@@ -295,7 +312,8 @@ its own); the game menu's own Account row (it is in Settings).
 As built: game moments (`crates/native/src/moments.rs`, `NativeMoments.swift`). The session finds them in each
 resolved turn's events and queues them, one on screen at a time over everything: your new era (what it brings, the
 era's film, Choose research when nothing is queued), a new Age's score check (your VP as the target's boxes, where
-you stand, the Age card, its price on the filled button when it can be paid now, then a row in the queued strip
+you stand, the Age card, its price on the filled button when it can be paid now (a Triumph says Choose veterans
+and opens its Pay page), then a row in the queued strip
 with a × until the turn ends), a world wonder you built (its film), a wonder race
 lost (the refund, Choose production when the city is left idle), a wonder or city taken or razed, any team reaching
 its victory target (the web alarm's words, See the race), your empire's fall, and the end (Victory, the winner, or Draw, the reason, the first three, the victory or defeat film). Each is a
@@ -399,7 +417,7 @@ plate with what it gains and costs and the one filled button; ordered, the row s
 technologies are a decision ("Choose free technologies") with their own page. The research picker carries the
 research goal (a later era's technology, its own list) and, once every technology is known, the Science
 conversion. Byzantium taps a rival city to see its price and buy it. Not yet: buying items other than the current
-build (the web's catalogue Buy); the Age card payment is the moments lane's.
+build (the web's catalogue Buy).
 
 As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `campaigns.rs`; `crates/native/src/air.rs`;
 `NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: what it is
@@ -446,7 +464,8 @@ the web's timings and in its order (moves and other teams' fights first, then yo
   port of `map/combatFx.ts` and `cues.ts`; parity: `app/src/combatFx.wasm.test.ts`, hand-built and real turns).
 - `crates/render/src/effects/` draws it (one mesh and the lettering and aircraft as sprites) over the units and
   banners, which move, lunge, lose health and topple with it (`pieces/fx.rs`). `crates/render/tests/effects.rs`
-  holds 14 moments against the web's own drawing (`tools/render-golden/effects/`).
+  holds 14 moments against the web's own drawing (`tools/render-golden/effects/`). The damage figures go by where the
+  frame put the units and banners (`Pieces::place_cues`), and none is drawn behind the top bar.
 - `crates/native/src/playback.rs` plays it from the player's own report of the turn, so nothing out of sight is drawn.
   In an online game that is the report the host sends the seat; after a reconnect that skipped turns nothing plays.
   The camera glides only to a fight outside the middle of the part of the map the panels leave clear (Swift measures
@@ -563,6 +582,17 @@ already sends the whole map once a seat's team is out, and Ready still paces the
 (`observer_perspective`) is not cheap on the online session, which reads `view.me` as the player's own seat (its
 eliminated check, its map handle, its moments); it needs that seat kept apart from the view's anchor first.
 
+As built (2026-12-22, #2556): Supply (`crates/client/src/supply.rs`, a port of `SupplyChips.tsx` and the supply half
+of `resources.ts`, parity in `app/src/client.wasm.test.ts`; `crates/native/src/supply.rs`, `NativeSupply.swift`;
+headless in `crates/native/tests/client_supply.rs` and `online.rs`). Under the top bar, a coin for each revealed
+strategic resource (the web phone's supply rail): its painting, its spare, and the alert mark when short or missing;
+VoiceOver reads the web's one line. A tap opens that supply's page, the web's supply tip: what is at work, where the
+supply goes (a tap on a row shows its unit or city on the map, the next one each time), what builds in progress hold,
+the shortage, the spare and what it still pays for, and each deposit by its place. For a supply you have none of while
+something waits on it (a building, unit, build or upgrade), the page says who needs it and who holds the deposits you
+have seen (or that a Levy takes it); when there is a deposit you could take, the dock's filled Show on map goes to the
+nearest one. Nothing here is an order, so online it reads the seat's own view the same way.
+
 ### Phase 2b exit: the native screens are the only ones
 
 Decision: `docs/design/decisions/2026-12/22-native-screens-default.md` (issue 2611). As built (2026-12-22, Draft
@@ -581,7 +611,7 @@ until the maintainer checks a TestFlight build):
   already carries to a later turn is left alone. Done once (UserDefaults `classicSavesImported`), skipped with no web
   view when the old storage is empty, retried on later launches (10 at most) if the page could not read it. The web's
   autosave mirror (`app/src/platform/appSaves.ts`) is gone; `legatum_saves_keep` stays for the cloud tests.
-- The Guide's native lines say what is not in the app yet instead of sending the player to Classic screens, and
+- The Guide's native lines say what is not in the app yet (watching an online game as an observer) instead of sending the player to Classic screens, and
   `guideExport.test.tsx` fails on any line that names them. A save with other human players says the app cannot host
   it yet and points to the website.
 - Still in the app, for the maintainer to drop with a change to `.github/workflows/ios-testflight.yml`: Capacitor

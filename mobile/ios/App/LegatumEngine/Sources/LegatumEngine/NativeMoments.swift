@@ -61,6 +61,8 @@ struct MomentCardInfo: Decodable, Equatable {
     let text: String
     let vp: Int
     let paid: Bool
+    /// "Replaces your payment for the Tribute." when another Age's payment is queued.
+    let replaces: String?
 }
 
 struct MomentStandingInfo: Decodable, Equatable {
@@ -557,6 +559,12 @@ struct MomentCardRow: View {
                     .font(Atlas.body(14))
                     .foregroundColor(Atlas.muted)
                     .fixedSize(horizontal: false, vertical: true)
+                if let replaces = card.replaces {
+                    Text(replaces)
+                        .font(Atlas.body(14))
+                        .foregroundColor(Atlas.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer(minLength: 4)
             Text("+\(card.vp) VP")

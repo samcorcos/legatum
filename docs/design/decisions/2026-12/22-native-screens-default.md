@@ -18,9 +18,9 @@ Date: 2026-12-22 (the Phase 2b exit in `plans/native-client.md`; issue 2611, par
    view. The old storage is kept as it is. The web build's autosave mirror (`app/src/platform/appSaves.ts`, PR 2334)
    is retired.
 4. What the native screens still lack is said plainly where the player looks for it ("not in the app yet"), since
-   there are no other screens to send them to. At the time of writing: Supply (PR 2566), Gold to a teammate and an
-   Age card paid later or by Triumph (PR 2559), watching an online game as an observer, and hosting a saved game with
-   other players (the website does it).
+   there are no other screens to send them to. At the time of writing (Supply, Gold to a teammate and Age cards paid
+   later landed in PRs 2566 and 2559): watching an online game as an observer, and hosting a saved game with other
+   players (the website does it).
 5. The app still carries the web build's files (`public/`: art, audio, films, the Guide's `phone.json`,
    `app-config.json`), which the native screens read. Dropping the web build's own code from the app (its scripts,
    styles and WebAssembly) and Capacitor itself needs the iPhone workflow changed, so it is a separate change for the
