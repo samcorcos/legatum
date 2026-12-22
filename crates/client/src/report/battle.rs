@@ -328,6 +328,32 @@ fn target_name(ctx: &Ctx, b: &Battle) -> String {
     }
 }
 
+/// TS `battleSides`: how the losses name the attacker and the target: "your Archer" and "the Scout", or a city by its
+/// name. Two units with one name are told apart by their owners.
+fn sides(ctx: &Ctx, b: &Battle, attacker: UnitId) -> (String, String) {
+    let short = |owner: PlayerId, name: &str| {
+        format!("{} {name}", if owner == ctx.me() { "your" } else { "the" })
+    };
+    let atk = ctx.unit_name(attacker, b.attacker_owner, None);
+    let def = match *b.defender {
+        Defender::City { city, .. } => return (short(b.attacker_owner, &atk), ctx.city(city)),
+        Defender::Unit {
+            unit, unit_kind, ..
+        } => ctx.unit_name(unit, b.defender_owner(), Some(unit_kind)),
+    };
+    if atk != def {
+        return (short(b.attacker_owner, &atk), short(b.defender_owner(), &def));
+    }
+    let full = |owner: PlayerId| {
+        if owner.is_barbarian() {
+            format!("the Barbarian {atk}")
+        } else {
+            format!("{} {atk}", ctx.whose(owner))
+        }
+    };
+    (full(b.attacker_owner), full(b.defender_owner()))
+}
+
 /// TS `assaultForce`: "your 3 Spartan Hoplites", "Sparta's 2 Archers and Scout".
 pub fn force(ctx: &Ctx, fights: &[Battle]) -> String {
     let mut kinds: Vec<(String, usize)> = Vec::new();
@@ -664,11 +690,16 @@ pub fn battle_line(ctx: &Ctx, b: &Battle) -> ReportLine {
         .filter(|n| *n > 0)
         .and_then(|n| unit_loss(n, b.attacker_hp_after, atk_before));
     let marked = def_marked || atk_loss.is_some();
-    let losses: Vec<String> = def_loss
-        .map(|l| format!("defender {l}"))
+    let (atk_side, def_side) = sides(ctx, b, attacker);
+    let mut losses: Vec<String> = atk_loss
+        .map(|n| format!("{atk_side} −{n} health"))
         .into_iter()
-        .chain(atk_loss.map(|n| format!("attacker −{n} health")))
+        .chain(def_loss.map(|l| format!("{def_side} {l}")))
         .collect();
+    // The player's own loss comes last, next to the health left.
+    if attacking {
+        losses.reverse();
+    }
     let losses = losses.join(", ");
     let fight = format!("{atk} {verb} {def}{place}{comma_from}");
     if both {
@@ -700,13 +731,13 @@ pub fn battle_line(ctx: &Ctx, b: &Battle) -> ReportLine {
             if Some(*unit) == dying && (!ctx.mine(*owner) || unit_name.is_some()))
     });
     let outcome = if told {
-        ""
+        String::new()
     } else if b.defender_hp_after > 0 {
-        " The attacker was destroyed."
+        format!(" {} was destroyed.", cap(&atk_side))
     } else if b.defender_unit().is_some() {
-        " The defender was destroyed."
+        format!(" {} was destroyed.", cap(&def_side))
     } else {
-        " The city fell to 0 health."
+        " The city fell to 0 health.".into()
     };
     let losses = if losses.is_empty() {
         losses

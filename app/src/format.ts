@@ -659,6 +659,21 @@ function unitHpBeforeBattle(e: Battle, unitId: number, ctx: ReportContext): numb
   return ctx.unitHpBefore?.(unitId) ?? null;
 }
 
+/**
+ * How the losses name each side, attacker first: "your Archer" and "the Scout", or a city by its name. Two units with
+ * one name are told apart by their owners.
+ */
+function battleSides(ctx: ReportContext, e: Battle, attacker: number): [string, string] {
+  const d = e.defender;
+  const short = (owner: PlayerId, name: string) => `${owner === ctx.me ? 'your' : 'the'} ${name}`;
+  const atkName = unitName(ctx, attacker, e.attacker_owner);
+  if (d.kind === 'City') return [short(e.attacker_owner, atkName), ctx.cityName(d.city)];
+  const defName = unitName(ctx, d.unit, d.owner, d.unit_kind);
+  if (atkName !== defName) return [short(e.attacker_owner, atkName), short(d.owner, defName)];
+  const full = (owner: PlayerId) => (isBarbarian(owner) ? `the Barbarian ${atkName}` : `${possessive(ctx, owner)} ${atkName}`.replace(/^Your /, 'your '));
+  return [full(e.attacker_owner), full(d.owner)];
+}
+
 function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   if (typeof e.attacker !== 'number') return cityShotLine(e, e.attacker.city, ctx, mine);
   if (e.defender.kind === 'Unit' && isFighter(e.defender.unit_kind)) return interceptionLine(e, ctx, mine);
@@ -778,14 +793,15 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const verb = e.meeting ? 'clashed with' : 'attacked';
   const showDefLoss = !omitDefDebit;
   const showAtkLoss = e.damage_to_attacker > 0 && !omitAtkDebit;
-  const losses = [
-    ...(showDefLoss ? [`defender ${defLossText}`] : []),
-    ...(showAtkLoss ? [`attacker ${toAtk.text}`] : []),
-  ].join(', ');
-  const hp = [
-    ...(showDefLoss ? defMarks : []),
-    ...(showAtkLoss ? [toAtk] : []),
+  const [atkSide, defSide] = battleSides(ctx, e, e.attacker);
+  // Your own loss comes last, next to the health you have left.
+  const sides = [
+    ...(showAtkLoss ? [{ text: `${atkSide} ${toAtk.text}`, hp: [toAtk] }] : []),
+    ...(showDefLoss ? [{ text: `${defSide} ${defLossText}`, hp: defMarks }] : []),
   ];
+  if (mine(e.attacker_owner)) sides.reverse();
+  const losses = sides.map((x) => x.text).join(', ');
+  const hp = sides.flatMap((x) => x.hp);
   if (both) {
     // One attack per order (G18): whoever attacked and left its opponent standing needs orders.
     const next = mine(e.attacker_owner) || (e.meeting && mine(d.owner)) ? ' Needs orders.' : '';
@@ -815,8 +831,8 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const outcome = destroyedFollows
     ? ''
     : e.defender_hp_after <= 0
-      ? d.kind === 'City' ? 'The city fell to 0 health.' : 'The defender was destroyed.'
-      : 'The attacker was destroyed.';
+      ? d.kind === 'City' ? 'The city fell to 0 health.' : `${cap(defSide)} was destroyed.`
+      : `${cap(atkSide)} was destroyed.`;
   const body = losses
     ? (outcome ? `: ${losses}. ${outcome}` : `: ${losses}.`)
     : (outcome ? `. ${outcome}` : '.');
@@ -1002,7 +1018,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       return `Peace with ${empire(p.from === ctx.teamId ? p.to : p.from)}`;
     return offerFrom(p);
   };
-  // An offer still waiting for its answer: "Peace offer from the Mongols".
+  // An offer still waiting for its answer: "Peace offer from Mongols".
   const offerFrom = (p: Parameters<typeof offer>[0]) =>
     `${offerLabel(p)} offer ${ctx.teamId === p.to ? `from ${empire(p.from)}` : ctx.teamId === p.from ? `to ${empire(p.to)}` : `from ${empire(p.from)} to ${empire(p.to)}`}`;
   // Deals: an offer's Gold, from the viewer's side ("they offer 40 Gold", "you ask 40 Gold").
@@ -1010,7 +1026,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     const g = p.gold ?? 0;
     if (!g) return '';
     const ours = ctx.teamId === p.from;
-    return g > 0 ? ` · ${ours ? 'you pay' : 'they offer'} ${g} Gold` : ` · ${ours ? 'you ask' : 'they ask'} ${-g} Gold`;
+    return g > 0 ? ` · ${ours ? 'you offer' : 'they offer'} ${g} Gold` : ` · ${ours ? 'you ask' : 'they ask'} ${-g} Gold`;
   };
   const peaceWar = (p: { from: number; to: number }) => ctx.teamId === p.from || ctx.teamId === p.to
     ? `your war with ${empire(ctx.teamId === p.from ? p.to : p.from)}`
@@ -1681,6 +1697,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       return line('cities', `${ctx.cityName(e.city)} gave up a tile${e.tile ? ` ${at(ctx, e.tile)}` : ''} as its population fell`, {
         at: e.tile,
         players: [e.owner],
+        tone: toneFor(e.owner, false),
       });
     case 'TilesReassigned':
       return line('cities', `${ctx.cityName(e.to)} took over ${e.tiles.length} ${e.tiles.length === 1 ? 'tile' : 'tiles'} from ${ctx.cityName(e.from)} so it can work ${e.tiles.length === 1 ? 'it' : 'them'}`, {

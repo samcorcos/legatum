@@ -459,7 +459,7 @@ describe('event formatting', () => {
   it('explains battles with the numbers that decided them', () => {
     const l = formatEvent(battle, { ...ctx, unitHpBefore: (id) => (id === 9 ? 55 : 100) });
     expect(l.category).toBe('combat');
-    expect(l.text).toBe("Your Spearman attacked Hollow Crown's Scout at this tile: defender −55 health, attacker −12 health. The defender was destroyed.");
+    expect(l.text).toBe("Your Spearman attacked Hollow Crown's Scout at this tile: the Scout −55 health, your Spearman −12 health. The Scout was destroyed.");
     expect(l.hp).toEqual([{ text: '−55 health', tone: 'good' }, { text: '−12 health', tone: 'bad' }]);
     expect(l.details[0]).toBe('Strength 20 (Spearman 20) vs 8 (Scout 5, Hills terrain +5, Wounded −2)');
     expect(l.details[1]).toContain('Dealt 55, took 12.');
@@ -492,11 +492,14 @@ describe('event formatting', () => {
     const barbarian: Event = { ...battle, defender: { kind: 'Unit', unit: 9, owner: 255, unit_kind: 'Spearman' },
       damage_to_defender: 20, damage_to_attacker: 32, attacker_hp_after: 68, defender_hp_after: 80 };
     expect(formatEvent(barbarian, camp)).toMatchObject({ category: 'combat', weight: 2,
-      text: 'Your Spearman attacked the Barbarian Spearman at the camp 2 tiles NE of Levy Reach: defender −20 health, attacker −32 health (68 health left). Needs orders.' });
+      text: 'Your Spearman attacked the Barbarian Spearman at the camp 2 tiles NE of Levy Reach: the Barbarian Spearman −20 health, your Spearman −32 health (68 health left). Needs orders.' });
     // The defender's side reads as before; a kill or a loss needs no "Needs orders".
     expect(formatEvent({ ...barbarian, attacker_owner: 3, defender: { kind: 'Unit', unit: 9, owner: 0, unit_kind: 'Spearman' } }, ctx).text)
       .not.toContain('Needs orders');
-    expect(formatEvent(battle, ctx).text).toContain('The defender was destroyed.');
+    // Your own loss is the last one, whoever attacked, so "health left" is plainly yours.
+    expect(formatEvent({ ...battle, attacker_owner: 3, defender: { kind: 'Unit', unit: 9, owner: 0, unit_kind: 'Scout' }, defender_hp_after: 45 }, ctx).text)
+      .toMatch(/, your Scout −55 health \(45 health left\)\.$/);
+    expect(formatEvent(battle, ctx).text).toContain('The Scout was destroyed.');
   });
 
   it('G21: a unit hit while pulling back says where it got to, for both sides', () => {
@@ -1345,7 +1348,7 @@ describe('single death and tile per fight (#2153)', () => {
     };
     const lines = formatEvents([fight, fell], withPlace);
     expect(lines).toHaveLength(2);
-    expect(lines[0].text).not.toContain('The attacker was destroyed');
+    expect(lines[0].text).not.toContain('was destroyed');
     expect(lines[0].text).toContain('5 tiles E of Agra');
     expect(lines[1].text).toContain('1st Legio');
     expect(lines[1].text).toContain('5 tiles E of Agra');
@@ -1366,7 +1369,7 @@ describe('single death and tile per fight (#2153)', () => {
     };
     const lines = formatEvents([fight, fell], withPlace);
     expect(lines).toHaveLength(2);
-    expect(lines[0].text).not.toContain('The defender was destroyed');
+    expect(lines[0].text).not.toContain('was destroyed');
     expect(lines[1].text).toContain('was destroyed');
     expect(lines[1].text).toContain('5 tiles E of Agra');
   });
@@ -1384,6 +1387,6 @@ describe('single death and tile per fight (#2153)', () => {
     };
     const lines = formatEvents([fight, fell], withPlace);
     expect(lines).toHaveLength(1);
-    expect(lines[0].text).toContain('The attacker was destroyed.');
+    expect(lines[0].text).toMatch(/ Your .+ was destroyed\.$/);
   });
 });

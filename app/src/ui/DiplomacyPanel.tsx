@@ -322,7 +322,7 @@ function OfferCard({ p, view, forecastView, orders, current, ending }: {
     </> : <div className="offer-actions">
       {accept && <OfferResponse p={p} action={accept} view={forecastView} orders={orders} hotkey={current && !accept.blocked_reason ? 'A' : undefined} />}
       {decline && <OfferResponse p={p} action={decline} view={forecastView} orders={orders} hotkey={current ? 'D' : undefined} />}
-      <span className="offer-deadline">Respond by turn {p.respond_by}</span>
+      <span className="offer-deadline">Answer by turn {p.respond_by}</span>
     </div>}
     {scope && accept && !ending && !queuedDecline && <p className="offer-agree" data-testid="offer-agree">Both teams must agree.</p>}
     {accept?.blocked_reason && !queuedDecline && !ending && <p className="muted">Can’t accept now: {accept.blocked_reason}</p>}

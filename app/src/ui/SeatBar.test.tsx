@@ -79,7 +79,7 @@ it('the incoming-offer primary action and End Turn review open the same inbox', 
   act(() => host.querySelector<HTMLButtonElement>('.cta')!.click());
   expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTeam: 1, ready: [false] });
   act(() => { useGame.setState({ diplomacyOpen: false }); readyAndPass(); });
-  expect(host.querySelector('dialog li')?.textContent).toBe(`Peace with ${empireTitle(view, 1)}: ends only your war with ${empireTitle(view, 1)} · respond by turn ${view.turn + 2}`);
+  expect(host.querySelector('dialog li')?.textContent).toBe(`Peace with ${empireTitle(view, 1)}: ends only your war with ${empireTitle(view, 1)} · answer by turn ${view.turn + 2}`);
   act(() => host.querySelector<HTMLButtonElement>('dialog .primary')!.click());
   expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTeam: 1, endTurnConfirmation: null, ready: [false] });
   act(() => useGame.setState({ orders: [[{ type: 'RespondToProposal', proposal: 30, accept: true }]] }));

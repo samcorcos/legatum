@@ -1484,7 +1484,8 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             ),
         )
         .at(*tile)
-        .players([*owner]),
+        .players([*owner])
+        .tone(ctx.tone_for(*owner, false)),
         Event::TilesReassigned {
             from,
             to,
@@ -2797,7 +2798,7 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
                 0 => String::new(),
                 g if g > 0 => format!(
                     " · {} {g} Gold",
-                    if ours { "you pay" } else { "they offer" }
+                    if ours { "you offer" } else { "they offer" }
                 ),
                 g => format!(
                     " · {} {} Gold",
@@ -2889,7 +2890,7 @@ fn offer(ctx: &Ctx, p: &PeaceProposal) -> String {
     offer_from(ctx, p)
 }
 
-/// An offer still waiting for its answer: "Peace offer from the Mongols".
+/// An offer still waiting for its answer: "Peace offer from Mongols".
 fn offer_from(ctx: &Ctx, p: &PeaceProposal) -> String {
     let own = ctx.own_team();
     let sides = if p.to == own {
