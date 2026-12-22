@@ -1134,7 +1134,8 @@ dialog.settings-modal {
 .supply-tip .supply-missing-note { margin-bottom: 6px; }
 .supply-tip .supply-used { min-width: 0; }
 /* "2 of 2 Iron at work" is one title: both figures in the title's own face. */
-.supply-tip > .bd-title .amt-n { font-family: inherit; font-weight: inherit; }
+.supply-tip > .bd-title { gap: 0.25em; }
+.supply-tip > .bd-title .amt-n { font-family: inherit; font-weight: inherit; font-variant-numeric: inherit; }
 .supply-tip .supply-row-idle { font-weight: 600; white-space: nowrap; }
 .supply-tip .supply-user > .supply-count { min-width: 24px; text-align: right; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
 .supply-tip .supply-user > .supply-show-cell { flex: none; width: 112px; text-align: right; }

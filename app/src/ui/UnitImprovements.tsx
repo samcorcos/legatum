@@ -71,13 +71,14 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
   const held = unit.upgrade_held_back;
   let upgradeWhy = improvementReason(check?.blocker ?? null, check?.need, view);
   let siegeWhy = improvementReason(siegeBlocker ?? null, SIEGE_USES_IRON ? 'Iron' : null, view);
+  // With more than one need unmet the upgrade shows its own checklist, so Siege keeps its own line.
+  const upgradeChecklist = !!check && check.needs.filter((n) => !n.met).length > 1;
   // The same shortage blocks both: one line for both, not two.
-  if (upgradeWhy?.startsWith('Upgrade needs ') && siegeWhy?.startsWith('Siege needs ') && upgradeWhy.slice('Upgrade'.length) === siegeWhy.slice('Siege'.length)) {
+  if (!upgradeChecklist && upgradeWhy?.startsWith('Upgrade needs ') && siegeWhy?.startsWith('Siege needs ') && upgradeWhy.slice('Upgrade'.length) === siegeWhy.slice('Siege'.length)) {
     upgradeWhy = siegeWhy = `Upgrade and Siege need ${upgradeWhy.slice('Upgrade needs '.length)}`;
   }
   // The same territory rule blocks both: one line for both.
-  if (upgradeWhy === UPGRADE_TERRITORY && siegeWhy === 'Siege is equipped only in your own territory') upgradeWhy = siegeWhy = 'Upgrade and Siege: only in your territory';
-  const upgradeChecklist = !!check && check.needs.filter((n) => !n.met).length > 1;
+  if (!upgradeChecklist && upgradeWhy === UPGRADE_TERRITORY && siegeWhy === 'Siege is equipped only in your own territory') upgradeWhy = siegeWhy = 'Upgrade and Siege: only in your territory';
   const reasons = [...new Set([upgradeChecklist ? null : upgradeWhy, siegeWhy].filter((r): r is string => !!r))];
   const upgradeReasonId = upgradeChecklist ? `${id}-upgrade-needs` : upgradeWhy ? `${id}-${reasons.indexOf(upgradeWhy)}` : undefined;
   const siegeReasonId = siegeWhy ? `${id}-${reasons.indexOf(siegeWhy)}` : undefined;
