@@ -29,6 +29,6 @@ it('has a line for every part of the score the AI can save', () => {
   const rust = readFileSync(new URL('../../crates/ai/src/diplomacy.rs', import.meta.url), 'utf8');
   const start = rust.indexOf('("Base score", -10)');
   const block = rust.slice(start, rust.indexOf('];', start));
-  const labels = [...block.matchAll(/\(\s*"([^"]+)",/g), ...rust.matchAll(/terms\.push\(\("([^"]+)",/g)].map((m) => m[1]);
+  const labels = [...block.matchAll(/\(\s*"([^"]+)",/g), ...rust.matchAll(/details\.terms\.push\(\("([^"]+)",/g)].map((m) => m[1]);
   expect([...new Set(labels)].sort()).toEqual(Object.keys(SCORE_LINES).sort());
 });
