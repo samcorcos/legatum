@@ -60,6 +60,10 @@ it('a much larger army reads red with how many times yours it is, rounded down',
   };
   expect(armies(113, 628)).toEqual([true, '5.5× yours', 'Army points 628: 5.5 times yours']);
   expect(armies(100, 150)).toEqual([true, '1.5× yours', 'Army points 150: 1.5 times yours']);
+  expect(armies(100, 1000)).toEqual([true, '10× yours', 'Army points 1,000: 10 times yours']);
+  expect(armies(10, 999)).toEqual([true, '99× yours', 'Army points 999: 99 times yours']);
+  expect(armies(1, 100)).toEqual([true, '100+× yours', 'Army points 100: 100 times yours']);
+  expect(armies(1, 10600)).toEqual([true, '100+× yours', 'Army points 10,600: 10,600 times yours']);
   expect(armies(100, 149)).toEqual([false, 'Army points', 'Army points 149']);
   expect(armies(0, 40)).toEqual([true, 'Army points', 'Army points 40']);
 });
@@ -141,7 +145,7 @@ it('Make a deal opens the phone deal table: a chip per agreement, Gold on your s
   act(() => page.querySelector<HTMLButtonElement>('[data-testid="deal-you-give"] [aria-label="10 more"]')!.click());
   expect($('deal-amount')!.textContent).toBe('60');
   expect($('deal-forecast')!.textContent).toContain('You pay 60 Gold when they accept.');
-  expect(page.querySelector('.m-dl-when')!.textContent).toMatch(/answers within 3 turns\. If they accept, it starts on turn \d+\.$/);
+  expect(page.querySelector('.m-dl-when')!.textContent).toMatch(/answer within 3 turns\. If they accept, it starts on turn \d+\.$/);
   const offer = $('deal-propose')!;
   if (!offer.disabled) {
     act(() => offer.click());

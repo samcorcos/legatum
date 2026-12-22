@@ -153,9 +153,18 @@ As built:
 - Diplomacy and the victory race (`crates/native/src/rivals.rs`, `NativeRivals.swift`; the rules and order slots in
   `crates/client/src/diplomacy.rs`, parity in `app/src/client.wasm.test.ts`): the race on the top bar, the Rivals
   page, and a met rival's page with offers to answer (the turn button's first decision), Peace, Alliance and Open
-  Borders at the AI's price now, Give Gold, treaty endings and Declare War (two taps), each queued order with Cancel;
-  headless in `crates/native/tests/client_diplomacy.rs`. Not yet: the deal table (Gold per turn, resources, What
-  would it take?), the coalition pact and the Score ledger.
+  Borders at the AI's price now, Give Gold, treaty endings and Declare War (two taps), each queued order with ×;
+  headless in `crates/native/tests/client_diplomacy.rs`.
+- The deal table, the coalition's call and the Score ledger (`crates/native/src/deal.rs`, `NativeDeals.swift`; the
+  rules in `crates/client/src/{deals,coalition,ledger}.rs`, parity in `app/src/client.wasm.test.ts`, headless in
+  `crates/native/tests/client_deals.rs`): a rival's page opens the deal table (agreement chips, Gold, Gold a turn and
+  strategic resources on either side with steppers and ×, each term's forecast under it, their live answer, What
+  would it take? when they want more, and Offer deal). The empire page's Make a deal and each offer row's Offer both
+  open the deal table (the row's on that agreement at their price): one path to an offer. The Rivals page has a
+  Coalition section against a runaway, and its dock's button is Join the coalition or a Declare War armed by a first
+  tap ("Declare War and join" when it also pledges); your own row opens the Score ledger, one empire at a time. Not yet: the Quick deals tab, Counter on an offer, the war plate's army comparison,
+  goal controls, portraits and treaty marks, online games' quotes, and the full consequence lines on the deal table
+  (what an Alliance costs, the wars it joins beyond the first line).
 
 As built: the city page and the turn report (`crates/native/src/city.rs`, `report.rs`; `NativeCity.swift`,
 `NativeReport.swift`). Tapping your city opens its page (no city tray): yields with their sources on a tap
@@ -196,7 +205,8 @@ Read more, the Game report and One more turn.
 
 As built (2026-12-21): the unit orders beyond moving (`crates/native/src/unit_orders.rs`,
 `crates/client/src/unit_orders.rs`, `UnitOrders.swift`). The unit tray is one row of orbs (spec §4): at most four
-orders and More. Found city (for a founder) or Ranged Attack (with a target in reach) is the first orb, filled; then
+orders and More. Found city (when the founder can found here) or Ranged Attack (with a target in reach) is the first orb, filled
+(a soldier's blocked Found city ranks last); then
 Upgrade and Siege with their Gold, Heal with its turns, Pillage with what it pays, Explore, Auto-fire in a city, Add a
 stop on a route, Fortify or Sleep, Skip turn, and Cancel order. Disband (asked first; once ordered it stays pressed
 in the tray) and orders that cannot be given now, with the reason, are in More. A waiting promotion takes the tray's

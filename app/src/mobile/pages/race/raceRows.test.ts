@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { TradeRow } from '../../../quickTrade';
+import { upkeepNote, type TradeRow } from '../../../quickTrade';
 import type { TreatyKind } from '../../../types';
 import type { VpEmpire, VpModel, VpRow } from '../../../vpModel';
 import { ledgerEmpires, priceTag, quickDealSections, raceItems, rankWord } from './raceRows';
@@ -53,9 +53,20 @@ describe('quick deals', () => {
   });
 
   it('prices read from your side: + they pay you, − you pay, Free', () => {
-    expect(priceTag(trade(1, 'willing', -40))).toEqual({ text: '+40', tone: 'gain' });
-    expect(priceTag(trade(1, 'willing', 80))).toEqual({ text: '−80', tone: 'cost' });
+    expect(priceTag(trade(1, 'willing', -40))).toEqual({ text: '+40', tone: 'gain', gold: 40 });
+    expect(priceTag(trade(1, 'willing', 80))).toEqual({ text: '−80', tone: 'cost', gold: -80 });
     expect(priceTag(trade(1, 'willing', 0))).toEqual({ text: 'Free', tone: 'free' });
     expect(priceTag(trade(1, 'refused'))).toEqual({ text: 'No', tone: 'muted' });
+  });
+
+  it('an Alliance with upkeep is never Free: its upkeep is the price, or the note beside a Gold price', () => {
+    const ally = (gold: number, status: TradeRow['status'] = 'willing'): TradeRow => ({ ...trade(1, status, gold), upkeep: 3 });
+    expect(priceTag(ally(0))).toEqual({ text: '−3 a turn', tone: 'cost', gold: -3, perTurn: true });
+    expect(upkeepNote(ally(0))).toBeNull();
+    expect(priceTag(ally(-40)).text).toBe('+40');
+    expect(upkeepNote(ally(-40))).toBe('You pay 3 Gold a turn');
+    expect(upkeepNote(ally(80, 'unaffordable'))).toBe('You pay 3 Gold a turn');
+    expect(upkeepNote(ally(80, 'queued'))).toBeNull();
+    expect(upkeepNote(trade(1, 'willing', 80))).toBeNull();
   });
 });
