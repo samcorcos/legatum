@@ -7,3 +7,4 @@ Issue 2456. On the iPhone, the moment plates' words ran off the right edge.
   drawing. The column around it takes that width, so its text wraps past the screen.
 - Give the painting an exact width: read it from the page's `GeometryReader` and use `.frame(width:height:)`.
 - Short lines hide it: they start at the left edge and look right. Check with the longest line, at 320 pt.
+- Found by reading the code; Simulator pictures had not yet confirmed the fix when this was written.
