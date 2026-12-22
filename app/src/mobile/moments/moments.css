@@ -40,6 +40,8 @@
 .m-plate h1 { margin: 4px 0 8px; font: 600 36px/1.02 var(--display); text-wrap: balance; overflow-wrap: anywhere; }
 .m-plate-lines { margin: 0 0 6px; font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
 .m-plate-lines.one { -webkit-line-clamp: 2; line-clamp: 2; color: var(--ink-2); font-size: 13.5px; }
+/* An aircraft's rules run to four lines on a phone; the plate has the room. */
+.m-plate.unit .m-plate-lines { -webkit-line-clamp: 4; line-clamp: 4; }
 .m-plate-lines.warn { color: var(--accent); font-weight: 600; }
 .m-plate-text.open { max-height: 38vh; overflow-y: auto; overscroll-behavior: contain; }
 .m-plate-text.open .m-plate-lines { display: block; -webkit-line-clamp: none; line-clamp: none; }

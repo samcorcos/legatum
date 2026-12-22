@@ -862,7 +862,7 @@
     },
     {
      "k": "p",
-     "t": "**Air Defence.** Guided Missiles unlocks this city building. It meets one air strike a turn on its own city. The strike fails and the aircraft trades damage with a Jet Fighter. The Air Defence takes none and uses no hangar slot. A Stealth Bomber passes it, as it passes every Fighter but a Stealth Fighter. The strike forecast says when a city has one."
+     "t": "**Air Defence.** Guided Missiles unlocks this city building. It meets one air strike a turn on its own city. The strike fails and the aircraft trades damage with a Jet Fighter. The Air Defence takes none and uses no hangar slot. A Stealth Bomber passes it, as it passes every Fighter but a Stealth Fighter. The strike forecast says when Air Defence will stop your strike. It counts your own strikes, but not a teammate’s."
     },
     {
      "k": "p",

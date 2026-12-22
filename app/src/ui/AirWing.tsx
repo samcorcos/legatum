@@ -20,8 +20,9 @@ import { RecordTally } from './TallyMarks';
 import { recordLine } from '../battleRecord';
 import { perkName, perkSummary } from '../promotion';
 import { ImproveRow } from './UnitImprovements';
+import { warForecast } from '../map/targetTags';
 import { RelationBadge, RingMedallion } from './ringMedallion';
-import { queuedWarTeams, relationKindOf } from '../diplomacy';
+import { relationKindOf } from '../diplomacy';
 import { useScrollHint } from './useScrollHint';
 import { Star } from '../brand/ornaments';
 import { PlayerBadge } from './PlayerBadge';
@@ -209,11 +210,9 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
       {shown === 'strike' && client && <ul ref={revealPicker} className="air-targets" aria-label={unlimited ? `${name} targets on the map` : `${name} targets within ${range} tiles`}>
         {(() => {
           // The badge shows the real relation (an ally reads Alliance), apart from whether a strike needs a declaration first.
-          const wars = queuedWarTeams(view, orders);
+          const w = warForecast(client, view, orders, errors);
           const promote = pendingPromote ? [{ unit: plane.id, perk: pendingPromote.perk }] : undefined;
-          const targets = strikeTargets(reach.hostile, reach.peaceful, (at) => wars.length > 0
-            ? client.forecast(view.me, plane.id, at, 'Ranged', promote, wars)
-            : client.forecast(view.me, plane.id, at, 'Ranged', promote))
+          const targets = strikeTargets(reach.hostile, reach.peaceful, (at) => w.forecast(plane.id, at, 'Ranged', promote))
             .map((t) => ({ ...t, relation: t.peace ? relationKindOf(view, t.spot.owner) ?? 'Peace' : 'War' as const }));
           return targets.length === 0
             ? <li className="hint">{noTargetReason(view, city, plane.kind, orders)}</li>

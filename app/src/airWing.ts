@@ -277,6 +277,14 @@ export function aircraftAsUnit(plane: AircraftView, city: CityView): UnitView {
   };
 }
 
+/** Another strike you ordered on `target` meets its Air Defence, so this aircraft's passes it. The Air Defence meets one
+ * strike a turn, the lowest aircraft id's whatever the order they were given in; a Stealth Bomber's never counts
+ * (core `rules::air::air_defence_at`). */
+export function airDefenceSpent(view: PlayerView, orders: readonly Order[], plane: number, target: Hex): boolean {
+  return orders.some((o) => o.type === 'AirStrike' && o.plane < plane && hexEq(o.target, target)
+    && view.aircraft?.some((a) => a.id === o.plane && a.owner === view.me && a.kind !== 'StealthBomber'));
+}
+
 /** `forecast` is null at Peace (`peace`: declare War first); a War declared this turn (`spot.surprise`) is projected, so it has one (#2099). */
 export type StrikeTarget = { at: Hex; name: string; spot: Spot; peace: boolean; forecast: BattleForecast | null };
 

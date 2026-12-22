@@ -94,7 +94,10 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-readout-in { position: relative; display: inline-flex; align-items: center; gap: 5px; }
 .m-readout-in::after { content: ''; position: absolute; left: 21px; bottom: -3px; width: calc((100% - 21px) * var(--m-done, 0%) / 100%); max-width: calc(100% - 21px); height: 2px; border-radius: 1px; background: var(--ink-2); }
 .m-alarm { left: var(--m-alarm-left, 48px); top: calc(var(--m-top) + 50px); height: 32px; max-width: calc(100% - 56px); border-radius: 16px; padding: 0 12px 0 8px; display: inline-flex; align-items: center; gap: 6px;
-  background: var(--accent); border-color: var(--accent); color: var(--spend-ink); font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  background: var(--accent); border-color: var(--accent); color: var(--spend-ink); font-weight: 600; font-size: 13px; white-space: nowrap; cursor: pointer; }
+/* A long city name gives way; the count of other cities never does. */
+.m-alarm-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.m-alarm-more { flex: none; margin-left: -2px; }
 .m-alarm::before { content: ''; position: absolute; inset: -6px 0; }
 /* A faction readout (the Swiss Reserve, Egypt's Tomb) heads the rail: the alarm sits under it, never over it. */
 .m-extras:empty { display: none; }
