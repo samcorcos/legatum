@@ -65,10 +65,8 @@ pub struct AirMarks {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AirRingMark {
     pub radius: i32,
-    /// A Fighter's guard ring: dashed, in the neutral guard ink.
+    /// A Fighter's ring (it guards as far as it strikes): dashed, in the neutral guard ink. A Bomber's is solid.
     pub guard: bool,
-    /// A Fighter's strike ring is dotted; a Bomber's is solid.
-    pub dotted: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -216,13 +214,7 @@ impl Overlay {
                 } else {
                     [air.colour[0], air.colour[1], air.colour[2], 242]
                 };
-                let dash: Option<[f32; 2]> = if ring.guard {
-                    Some([7.0 * k, 5.0 * k])
-                } else if ring.dotted {
-                    Some([1.5 * k, 4.0 * k])
-                } else {
-                    None
-                };
+                let dash: Option<[f32; 2]> = ring.guard.then_some([7.0 * k, 5.0 * k]);
                 for line in boundary(&tiles) {
                     stroke(&mut m, &line, 5.0 * k, rgba(inks::RING_UNDER), None, true);
                     stroke(
@@ -775,14 +767,10 @@ mod tests {
         let mut o = Overlay::new(None, 2.0);
         let (marked, _) = o.build(2.0);
         let base = Hex::from_offset(8, 8);
-        let ring = |radius, guard, dotted| AirRingMark {
-            radius,
-            guard,
-            dotted,
-        };
+        let ring = |radius, guard| AirRingMark { radius, guard };
         let air = AirMarks {
             center: base,
-            rings: vec![ring(8, false, false), ring(4, true, false)],
+            rings: vec![ring(8, false), ring(5, true)],
             candidates: vec![Hex::from_offset(10, 8), Hex::from_offset(12, 9)],
             hot: Some(Hex::from_offset(10, 8)),
             attack: true,

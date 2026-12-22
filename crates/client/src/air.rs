@@ -579,9 +579,8 @@ pub struct AirRing {
     pub radius: i32,
     /// "Bomber strikes 8 tiles".
     pub label: String,
-    /// A Fighter's guard ring (dashed); otherwise a strike ring, dotted for a Fighter, solid for a Bomber.
+    /// A Fighter's ring (dashed): it guards as far as it strikes. Otherwise a Bomber's strike ring (solid).
     pub guard: bool,
-    pub dotted: bool,
 }
 
 /// TS `airRings`: the rings for the kinds based in a city, widest first; unlimited-range aircraft have none.
@@ -601,21 +600,19 @@ pub fn air_rings(kinds: &[UnitKind]) -> Vec<AirRing> {
             continue;
         }
         let name = unit_name(kind);
+        // A Fighter guards as far as it strikes (rules 164), so one ring shows both.
         if is_fighter(kind) {
             let r = fighter_guard_radius(kind);
             rings.push(AirRing {
                 radius: r,
-                label: format!("{name} guards {r} tiles"),
+                label: format!("{name} guards and strikes {r} tiles"),
                 guard: true,
-                dotted: false,
             });
-        }
-        if let Some(r) = reach(kind) {
+        } else if let Some(r) = reach(kind) {
             rings.push(AirRing {
                 radius: r,
                 label: format!("{name} strikes {r} tiles"),
                 guard: false,
-                dotted: is_fighter(kind),
             });
         }
     }
@@ -718,16 +715,15 @@ mod tests {
     #[test]
     fn rings_follow_the_web_widest_first() {
         let rings = air_rings(&[UnitKind::Fighter, UnitKind::Bomber]);
-        let got: Vec<(i32, bool, bool, &str)> = rings
+        let got: Vec<(i32, bool, &str)> = rings
             .iter()
-            .map(|r| (r.radius, r.guard, r.dotted, r.label.as_str()))
+            .map(|r| (r.radius, r.guard, r.label.as_str()))
             .collect();
         assert_eq!(
             got,
             vec![
-                (8, false, false, "Bomber strikes 8 tiles"),
-                (5, false, true, "Fighter strikes 5 tiles"),
-                (4, true, false, "Fighter guards 4 tiles"),
+                (8, false, "Bomber strikes 8 tiles"),
+                (5, true, "Fighter guards and strikes 5 tiles"),
             ]
         );
         // A Stealth Bomber reaches the whole map: no ring.
@@ -738,7 +734,7 @@ mod tests {
     fn upgrade_effects_say_the_new_reach() {
         assert_eq!(
             upgrade_effect(UnitKind::Fighter),
-            "Guards 4 tiles; strikes 5 tiles away"
+            "Guards 5 tiles; strikes 5 tiles away"
         );
         assert!(upgrade_effect(UnitKind::Bomber).starts_with("Strikes 8 tiles away, +"));
     }

@@ -748,20 +748,18 @@ impl ClientSession {
             .filter(|a| a.city == city.id && a.owner == view.me)
             .map(|a| a.kind)
             .collect();
-        // While aiming, only the aiming aircraft's strike ring; on its page, the whole hangar's rings.
+        // While aiming, only the aiming aircraft's ring (a Fighter's guards as far as it strikes); on its page, the
+        // whole hangar's rings.
         let kinds = if self.air.aim.is_some() {
             vec![plane.kind]
         } else {
             kinds
         };
-        let aiming = self.air.aim.is_some();
         let rings = air_rings(&kinds)
             .into_iter()
-            .filter(|r| !aiming || !r.guard)
             .map(|r| AirRingMark {
                 radius: r.radius,
                 guard: r.guard,
-                dotted: r.dotted,
             })
             .collect();
         let candidates = match self.air.aim {
