@@ -72,8 +72,9 @@ it("a rival's unit names its class, with the class rule behind a tap", () => {
   // Every World War class says the same rule, a ranged unit's included.
   for (const kind of ['Infantry', 'Tank', 'Artillery'] as const) {
     expect(line(kind).textContent).toBe(`${classRule(kind)!.name} · ${UNIT_STATS[kind].blurb}`);
-    fireEvent.click(document.querySelector('.m-line .tip-trigger')!);
-    expect(document.querySelector('.tip-bubble')?.textContent).toContain(NO_CLASS_BONUS);
+    const tag = document.querySelector('.m-line .tip-trigger')!;
+    fireEvent.click(tag);
+    expect(document.getElementById(tag.getAttribute('aria-describedby')!)?.textContent).toContain(NO_CLASS_BONUS);
   }
   expect(line('Settler', false).textContent).toBe(UNIT_STATS.Settler.blurb);
 });

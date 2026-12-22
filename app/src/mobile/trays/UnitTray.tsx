@@ -73,7 +73,7 @@ export function UnitTray({ unit, view, onMore }: { unit: UnitView; view: PlayerV
   if (!m.mine) {
     const cls = !m.teammate && unit.military ? classRule(unit.kind as UnitKind) : null;
     return shell(<>{head}{stats}<p className="m-line">
-      {cls && <><Tip content={cls.rule} summary={cls.name}><span className="m-look-why">{cls.name}</span></Tip>{' · '}</>}
+      {cls && <><Tip content={<p><b>{cls.name}.</b> {cls.rule}</p>} summary={cls.name}><span className="m-look-why">{cls.name}</span></Tip>{' · '}</>}
       {m.teammate ? `Commanded by ${m.owner?.name}` : m.stats.blurb}
     </p></>);
   }
