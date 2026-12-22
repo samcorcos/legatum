@@ -579,7 +579,7 @@ speeds its animations up; native turns at those speeds wait for the fights), tap
 turn report and game moments while watching, the clean HUD toggle and Fit world, timelapse recording, and keeping a
 watched game (it is not autosaved; leaving ends it).
 
-As built (2026-12-22, #2638): watching an online game once your empire is out of it, as the web's spectator mode does
+As built (2026-12-22, #2638, #2646): watching an online game once your empire is out of it, as the web's spectator mode does
 ("Watch the rest of the game"). The session stays the online game's; the seat (`ClientSession::me`) is kept apart from
 the view's anchor, which is another empire's while watching through its eyes. The seat reads the host's `observer` and
 `perspective` on each view and its `observer_perspectives` welcome (`seat::Watch`); `RemoteTurn::watch_status` gives
