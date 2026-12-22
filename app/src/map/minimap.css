@@ -105,7 +105,7 @@
   }
 }
 /* Up to 1180 px a report beside a city panel stands over the shifted minimap: hide it, never leave a strip (as
-   touch.css does at 960 px and below). In the desktop frame the minimap stands in the console, clear of both. */
+   touch.css does in a short window at 960 px and below). In the desktop frame the minimap stands in the console, clear of both. */
 @media (min-width: 961px) and (max-width: 1180px) {
   .game:not(.desk-game):has(.report):has(.city-panel) .minimap { visibility: hidden; }
 }
