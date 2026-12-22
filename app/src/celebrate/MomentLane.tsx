@@ -127,9 +127,12 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   const backAt = useRef(-Infinity);
   if (wasAside.current && !aside) backAt.current = performance.now();
   wasAside.current = aside;
-  // The start time of the card that last stepped aside, which names that one showing of it.
+  // A card's start time names one showing of it: the last card seen, and the last seen card that stepped aside. One
+  // first reached while a replay plays has shown nothing yet.
+  const seenStart = useRef<number | null>(null);
   const asideStart = useRef<number | null>(null);
-  if (aside && play) asideStart.current = play.started;
+  if (active && play) seenStart.current = play.started;
+  if (aside && play && seenStart.current === play.started) asideStart.current = play.started;
   const release = useCallback(() => setPlay((p) => p && !p.released ? { ...p, released: true } : p), []);
   const unlockUp = useRef(false);
   const dismiss = useCallback(() => {

@@ -493,6 +493,18 @@ describe('the Losses card (#2097)', () => {
     expect(card()?.textContent).toContain('The buried hoard');
   });
 
+  it('a story first reached during a replay still shows its Gold chip when it appears', async () => {
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    await lossesCelebrationFixture({ story: true });
+    const anim = useGame.getState().anim!, plan = anim.plan!;
+    useGame.setState({ anim: { ...anim, plan: { ...plan, queue: { ...plan.queue!, replay: true } } } });
+    render();
+    expect(card()).toBeNull();
+    act(() => vi.advanceTimersByTime(plan.total + 100));
+    expect(card()?.textContent).toContain('The buried hoard');
+    expect(host.querySelector('[data-celebrate-delta="gold"]')).not.toBeNull();
+  });
+
   it.each(['report', 'map'] as const)('a story stepped aside for a replay does not come back once you open the %s', async (what) => {
     const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
     await lossesCelebrationFixture({ story: true });
