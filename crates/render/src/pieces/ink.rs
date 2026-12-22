@@ -3,9 +3,10 @@
 //! device pixel ratio as the web's `canvas(w, h, dpr)` does. Skia draws the web's canvas, so tiny-skia (its port)
 //! draws the same shapes with the same edges.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
-use ab_glyph::{Font, FontVec, OutlineCurve};
+use ab_glyph::{Font, FontVec, GlyphId, OutlineCurve};
 use tiny_skia::{
     BlendMode, Color, FillRule, FilterQuality, GradientStop, LineCap, LineJoin, Paint, Path,
     PathBuilder, Pixmap, PixmapPaint, Point, RadialGradient, Rect, SpreadMode, Stroke, StrokeDash,
@@ -117,22 +118,36 @@ pub fn health_color(f: f64) -> Ink {
 pub struct Face {
     font: FontVec,
     upem: f64,
+    /// Pairs set closer or wider than their advances, in font units.
+    kerns: HashMap<(GlyphId, GlyphId), i16>,
 }
 
 impl Face {
     pub fn new(font: FontVec) -> Face {
         let upem = font.units_per_em().unwrap_or(1000.0) as f64;
-        Face { font, upem }
+        let kerns = kerning(&font);
+        Face { font, upem, kerns }
     }
 
-    /// `measureText(text).width` at `px` (no kerning: the web measures and draws these strings without it, or
-    /// letter by letter).
+    /// Each glyph of `text` with where it starts, and where the last one ends (font units), kerned as Chromium's
+    /// canvas kerns by default.
+    fn set(&self, text: &str) -> (Vec<(GlyphId, f64)>, f64) {
+        let mut out: Vec<(GlyphId, f64)> = Vec::with_capacity(text.len());
+        let mut pen = 0.0;
+        for c in text.chars() {
+            let id = self.font.glyph_id(c);
+            if let Some(&(last, _)) = out.last() {
+                pen += self.kerns.get(&(last, id)).copied().unwrap_or(0) as f64;
+            }
+            out.push((id, pen));
+            pen += self.font.h_advance_unscaled(id) as f64;
+        }
+        (out, pen)
+    }
+
+    /// `measureText(text).width` at `px`.
     pub fn width(&self, text: &str, px: f64) -> f64 {
-        text.chars()
-            .map(|c| self.font.h_advance_unscaled(self.font.glyph_id(c)) as f64)
-            .sum::<f64>()
-            * px
-            / self.upem
+        self.set(text).1 * px / self.upem
     }
 
     /// The ascent and descent (positive) at `px`.
@@ -149,9 +164,8 @@ impl Face {
     fn path(&self, text: &str, x: f64, y: f64, px: f64, ts: Transform) -> Option<Path> {
         let k = px / self.upem;
         let mut pb = PathBuilder::new();
-        let mut pen = x;
-        for c in text.chars() {
-            let id = self.font.glyph_id(c);
+        for (id, start) in self.set(text).0 {
+            let pen = x + start * k;
             if let Some(o) = self.font.outline(id) {
                 let at = |p: ab_glyph::Point| {
                     let mut q =
@@ -193,10 +207,61 @@ impl Face {
                     pb.close();
                 }
             }
-            pen += self.font.h_advance_unscaled(id) as f64 * k;
         }
         pb.finish()
     }
+}
+
+/// The face's kerning pairs (its GPOS `kern` feature; `ab_glyph` reads only the old `kern` table, which these faces
+/// do not have) among the letters, figures and signs the map is lettered in.
+fn kerning(font: &FontVec) -> HashMap<(GlyphId, GlyphId), i16> {
+    use ttf_parser::gpos::{PairAdjustment, PositioningSubtable};
+    let mut out = HashMap::new();
+    let Some(gpos) = ttf_parser::Face::parse(font.as_slice(), 0)
+        .ok()
+        .and_then(|f| f.tables().gpos)
+    else {
+        return out;
+    };
+    let Some(kern) = gpos.features.find(ttf_parser::Tag::from_bytes(b"kern")) else {
+        return out;
+    };
+    let pairs: Vec<PairAdjustment> = kern
+        .lookup_indices
+        .into_iter()
+        .filter_map(|i| gpos.lookups.get(i))
+        .flat_map(|l| l.subtables.into_iter::<PositioningSubtable>())
+        .filter_map(|s| match s {
+            PositioningSubtable::Pair(p) => Some(p),
+            _ => None,
+        })
+        .collect();
+    let glyphs: Vec<GlyphId> = (' '..='\u{ff}')
+        .chain(['\u{2212}'])
+        .map(|c| font.glyph_id(c))
+        .filter(|g| g.0 != 0)
+        .collect();
+    for &a in &glyphs {
+        for &b in &glyphs {
+            let (first, second) = (ttf_parser::GlyphId(a.0), ttf_parser::GlyphId(b.0));
+            // The first subtable that speaks of the pair settles it.
+            let found = pairs.iter().find_map(|p| {
+                let at = p.coverage().get(first)?;
+                match p {
+                    PairAdjustment::Format1 { sets, .. } => sets.get(at)?.get(second),
+                    PairAdjustment::Format2 {
+                        classes, matrix, ..
+                    } => matrix.get((classes.0.get(first), classes.1.get(second))),
+                }
+            });
+            if let Some((v, _)) = found
+                && v.x_advance != 0
+            {
+                out.insert((a, b), v.x_advance);
+            }
+        }
+    }
+    out
 }
 
 /// The two faces the pieces are lettered in: Cormorant 700 (`FONTS.atlas.display`) and Libre Franklin 700
@@ -524,7 +589,8 @@ impl Pen {
             Baseline::Alphabetic => y,
             Baseline::Middle => {
                 let (a, d) = face.metrics(px);
-                y + (a - d) / 2.0
+                // As Chromium does: the middle of the em box, the ascent and descent scaled to fill one em.
+                y + px * (a - d) / (a + d) / 2.0
             }
         };
         let Some(path) = face.path(text, x, y, px, self.ts()) else {
@@ -586,5 +652,25 @@ impl Pen {
             Arc::new(out),
             (self.origin.0 - cx0 as f64, self.origin.1 - cy0 as f64),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// The widths are Chromium's `measureText` in the same faces (px, with its default kerning).
+    #[test]
+    fn text_is_as_wide_as_the_browser_sets_it() {
+        let art = concat!(env!("CARGO_MANIFEST_DIR"), "/../../app/public/terrain");
+        let art = super::super::PieceArt::locate(std::path::Path::new(art));
+        let faces = art.faces.unwrap();
+        for (face, text, px, web) in [
+            (&faces.sans, "Destroyed", 18.0, 89.945),
+            (&faces.sans, "Shot down", 12.0, 61.020),
+            (&faces.sans, "\u{2212}24", 12.0, 22.992),
+            (&faces.display, "Destroyed", 18.0, 71.910),
+        ] {
+            let ours = face.width(text, px);
+            assert!((ours - web).abs() < 0.01, "{text}: {ours}, the web {web}");
+        }
     }
 }

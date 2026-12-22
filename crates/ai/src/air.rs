@@ -976,16 +976,21 @@ pub(crate) fn production_value_with_offense(
     }
     let unlimited = data::has_unlimited_air_range(unit);
     let reach = data::unit_stats(unit).range + 1;
+    let enemies: Vec<legatum_core::PlayerId> = view
+        .players
+        .iter()
+        .map(|p| p.id)
+        .filter(|&p| !p.is_barbarian() && view.at_war(me, p))
+        .collect();
     let war_from = |pos: legatum_core::Hex| {
-        view.units.iter().any(|u| {
-            u.military
-                && view.at_war(me, u.owner)
-                && !u.owner.is_barbarian()
-                && (unlimited || u.pos.distance(pos) <= reach)
-        }) || view
-            .cities
+        let near = |at: legatum_core::Hex| unlimited || at.distance(pos) <= reach;
+        view.units
             .iter()
-            .any(|c| view.at_war(me, c.owner) && (unlimited || c.pos.distance(pos) <= reach))
+            .any(|u| u.military && enemies.contains(&u.owner) && near(u.pos))
+            || view
+                .cities
+                .iter()
+                .any(|c| (enemies.contains(&c.owner) || c.owner.is_barbarian()) && near(c.pos))
     };
     let war_in_reach = war_from(city.pos);
     let any_own_war_in_reach = bomber_offense

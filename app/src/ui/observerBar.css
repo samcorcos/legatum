@@ -164,6 +164,15 @@
   }
 }
 
+/* Narrower, the bar reaches the corner the minimap sits in, so the minimap and the panel above it move up. */
+@media (min-width: 700px) and (max-width: 960px) {
+  .game:has(.observer-bar:not(.clean)) { --lens-bottom: 68px; }
+}
+/* Up to 760 px the bar wraps to two rows. */
+@media (min-width: 700px) and (max-width: 760px) {
+  .game:has(.observer-bar:not(.clean)) { --lens-bottom: 100px; }
+}
+
 @media (max-width: 1120px) {
   .observer-bar:not(.clean):not(.spectator-bar) {
     right: calc(var(--race-width, 320px) + 12px);

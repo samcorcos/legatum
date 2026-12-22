@@ -31,6 +31,8 @@ pub struct PieceArt {
     /// The icon set by name (`icons.ts`: `assets/icons/*.svg`, and every `heraldry/glyph-<faction>.svg` as both
     /// `glyph-<faction>` and `faction-<faction>`).
     icons: HashMap<String, PathBuf>,
+    /// The aircraft and drone seen from above (`units/air/<slug>-plan.png`), for [`crate::effects`].
+    pub plans: PathBuf,
     tinted: Mutex<Tinted>,
     roundel_cache: Mutex<Roundels>,
     /// The faces, when found (without them the pieces are drawn unlettered).
@@ -95,6 +97,7 @@ impl PieceArt {
             miniatures,
             roundels,
             icons,
+            plans: base.join("units/air"),
             tinted: Mutex::new(HashMap::new()),
             roundel_cache: Mutex::new(HashMap::new()),
             faces,

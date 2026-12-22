@@ -104,6 +104,7 @@ struct MapToolsFoot<FootView: View>: View {
         VStack(alignment: .trailing, spacing: 8) {
             if free, tool == .lens, let lens = snapshot.lens {
                 LensSheet(lens: lens, game: game) { tool = nil }
+                    .coversMap(foot: true)
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             } else {
                 if free, tool == nil {
@@ -111,6 +112,7 @@ struct MapToolsFoot<FootView: View>: View {
                         .transition(.opacity)
                 }
                 foot()
+                    .coversMap(foot: true)
             }
         }
         .animation(.easeOut(duration: 0.18), value: tool)
@@ -170,7 +172,9 @@ struct MapToolsColumn: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 8) {
             if lens?.settle == true {
+                // It spans a phone; the medallions alone leave the middle of the map, where fights play, clear.
                 SettleKey()
+                    .coversMap(foot: true)
             }
             medallion("square.3.layers.3d", label: "Lens", value: lens.map { $0.settle ? "Settle" : "Default" },
                       marked: lens?.settle == true, open: .lens)
@@ -580,6 +584,7 @@ extension NativeGame {
 
     /// Centre the map on the point under `at` of the world map drawn into `box`.
     func worldMapGo(box: CGSize, at: CGPoint, animate: Bool) {
+        fightsOver()
         let engine = self.engine
         // Reduce Motion: the map jumps there instead of gliding.
         let glide = animate && !UIAccessibility.isReduceMotionEnabled

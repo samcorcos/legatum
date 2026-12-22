@@ -52,9 +52,9 @@ Each phase ships on its own and is tested before the next starts.
 - Still to port from the web map: wonders' name labels (Georgia, not shipped), the Yam Relay Station's rhumb lines
   and badge (names keep clear of it on the web) and Sakoku's palisade, Egypt's Royal Tomb (its three stages and the
   finished painting; `app-dist.sh` must then also copy `construction/goal-*`); on units and banners, the selection
-  mark's banner lift (the mark itself, reach, routes and pending orders are 2a PR 3's), lenses and previews, siege rings and bars, veteran name
-  ribbons, the strength cue, occupation padlocks, air wings, Rome's Colonia and Egypt's tomb seals; yields; and every
-  animation.
+  mark's banner lift (the mark itself, reach, routes and pending orders are 2a PR 3's), previews, siege rings and bars, veteran name
+  ribbons, the strength cue, occupation padlocks, Rome's Colonia and Egypt's tomb seals; yields; and
+  animation other than a turn's fights (below): plain moves, idle life and the map's other moments.
 - Tested against the web's own painting in headless Chromium: `crates/render/tests/terrain.rs` holds per-block
   colours of web-painted chunks; a chunk passes at mean difference ≤ 1 of 255 and no block over 8.
 - Exit: the native map looks like the web map at every zoom, and holds 60 fps while chunks paint.
@@ -381,6 +381,38 @@ refused in the web's words when it is not a save, is damaged, has older rules or
 web save the phone does not use (rewinds, unit intros, live feedback) ride through its saves unchanged. The test
 switch and Turn times stay until native is the default.
 
+As built (2026-12-21): the turn's fights on the map. After End turn the map plays them as the web does: shots,
+clashes, damage, falling units, Walls breaking, cities taken, razed and looted, air strikes and interceptions, on
+the web's timings and in its order (moves and other teams' fights first, then your team's one at a time, losses first).
+- What is where at each moment is a pure function of the turn's events in Rust (`crates/client/src/combat_fx/`, a
+  port of `map/combatFx.ts` and `cues.ts`; parity: `app/src/combatFx.wasm.test.ts`, hand-built and real turns).
+- `crates/render/src/effects/` draws it (one mesh and the lettering and aircraft as sprites) over the units and
+  banners, which move, lunge, lose health and topple with it (`pieces/fx.rs`). `crates/render/tests/effects.rs`
+  holds 14 moments against the web's own drawing (`tools/render-golden/effects/`).
+- `crates/native/src/playback.rs` plays it from the player's own report of the turn, so nothing out of sight is drawn.
+  In an online game that is the report the host sends the seat; after a reconnect that skipped turns nothing plays.
+  The camera glides only to a fight outside the middle of the part of the map the panels leave clear (Swift measures
+  the top bar, the summary, the foot, the Lens sheet and the Settle key: `legatum_map_cover`; the medallions stand
+  beside that middle), and arrives before its first blow. A tap or drag plays
+  the rest at once and still does what it does. A pinch takes the camera, and usually plays the rest too, because its
+  two fingers also drag. The first unit's focus waits for the fights; after a tap the map still goes to that unit if it
+  is out of sight and still selected. The turn's summary and game moments wait until the fights are over or the player
+  touches the map (`legatum_map_fights`); an order given while a moment waits opens it. The Lens and World map buttons
+  do not end the fights; going somewhere from their sheets does, as a drag does. Reduce Motion shows the end at once, with the damage figures still and the camera jumping rather than
+  gliding; the map takes the setting when it starts and whenever it changes, and turned on during the fights it ends the wait too (`NativeGame.reduceMotion`); figures not yet shown then appear only within 5 s of the fights' start. A turn that resolves before the map's paintings are in plays no fights, and its report does not wait (`Stage::set_blank`). With nothing to play, a frame does no
+  effect work. A turn's lettering and aircraft are painted on their own thread as its playback starts.
+- A game opens at the web's zoom, 0.9 (a tile 32 points from middle to corner), on every screen. Before, the opening
+  zoom shrank with the screen, and on phones under about 430 points wide the fights showed only as far marks (dots and
+  rings). Pinching out still gives those.
+- The battle haptics (`battleWon`, `battleLost`) and their sounds come 0.12 s apart after the new turn's.
+- Different from the web on purpose: Cormorant 700 for the "Intercepted" slip (the web's 600 and 500) and "Razed",
+  Libre Franklin 700 for looted Gold (the web uses the browser's serif for both); a draining health bar moves in steps
+  of 4, since each is a painted sprite.
+- Not yet: moves on a turn with no fight in it (units stand where they ended, as before), the strip that names your
+  losses with "n of m" and Skip (`FightStrip.tsx`), replaying a fight from the turn report, battle sounds, the painted
+  attack and march sprite sheets, march dust, a siege's idle smoke, the moments between fights (founding, growth,
+  borders, victory points), the capture celebration (`celebrate/mapEffect.ts`) and the Map animations setting.
+
 As built: the peoples' paintings (`NativePortraits.swift`). `PeoplePortrait` is the web phone's round portrait (40 pt in
 a row, 56 pt in the people picker, a dashed "?" for an empire not met or a random people); `PeopleBanner` is the wide
 strip over the New game page's "You play" card and a rival's page (the painting's top half, at most 430 pt wide,
@@ -424,8 +456,7 @@ Not yet (map tools):
 - The badges' placement round tokens, the HUD and the screen's edges, and drawing them over the units (`drawLens`'s
   `unitBottoms`, `avoid` and clamps).
 - Tapping a tile under Settle for why it scores as it does (the web's site card).
-- Ping and a teammate's pings (only with a human teammate, in online games), and the
-  battle cues ("−24", "Destroyed") drawn over the map after a turn.
+- Ping and a teammate's pings (only with a human teammate, in online games).
 - The city alarm's plate and capture forecast (`app/src/mobile/pages/race/AlarmPlate.tsx`), the HUD's alarm chip and
   This turn's alarm row: the native screens ring the city on the world map and badge its button only.
 - The amber approach ring beside the gilt goal ring and orange empires: check its hue in the next minimap pass.

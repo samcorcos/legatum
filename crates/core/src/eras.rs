@@ -415,10 +415,12 @@ pub fn queue_blocker(
 /// then direct prerequisites in declaration order, never repeating a technology. Empty when
 /// `target` is already known.
 pub fn research_path(known: &BTreeSet<TechId>, target: TechId) -> Vec<TechId> {
-    let mut have = known.clone();
+    // One bit per technology.
+    const { assert!(TECHS.len() <= 64) };
+    let mut have = known.iter().fold(0u64, |bits, t| bits | 1 << *t as u64);
     let mut path = Vec::new();
-    fn visit(tech: TechId, have: &mut BTreeSet<TechId>, path: &mut Vec<TechId>) {
-        if have.contains(&tech) {
+    fn visit(tech: TechId, have: &mut u64, path: &mut Vec<TechId>) {
+        if *have & (1 << tech as u64) != 0 {
             return;
         }
         if let Some(max_era) = foundation_era(tech) {
@@ -429,7 +431,7 @@ pub fn research_path(known: &BTreeSet<TechId>, target: TechId) -> Vec<TechId> {
         for &prereq in prerequisites(tech) {
             visit(prereq, have, path);
         }
-        have.insert(tech);
+        *have |= 1 << tech as u64;
         path.push(tech);
     }
     visit(target, &mut have, &mut path);
