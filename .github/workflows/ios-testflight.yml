@@ -90,6 +90,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SCREENS_OF: ${{ inputs.screens_of }}
+          PRIVATE: ${{ github.event.repository.private }}
         run: |
           set -euo pipefail
           # Another branch's code never runs on master, where the caches of the signed build are saved.
@@ -101,6 +102,12 @@ jobs:
           if [ -n "$SCREENS_OF" ] && { ! git check-ref-format "refs/heads/$SCREENS_OF" || [[ $SCREENS_OF == *[#%]* ]]; }; then
             echo "::error title=Native screens::screens_of must be a plain branch name."
             exit 1
+          fi
+          # Mac runners cost money in a private repository, and `screens` does nothing there: build nothing for it either.
+          if [ -n "$SCREENS_OF" ] && [ "$PRIVATE" = "true" ]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Native screens::No screenshots are taken in a private repository."
+            exit 0
           fi
           # Its commit now, so the engine and the screens come from the same one. refs/heads/ rules out a fork's pull request.
           if [ -n "$SCREENS_OF" ]; then

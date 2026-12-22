@@ -154,7 +154,7 @@ To cut one by hand: Actions → **iPhone test build** → Run workflow, on `mast
 `screens` is for reviewers: on a pull request it opens the native pages listed in `mobile/ios/screens/Pages.swift` in the iOS Simulator, on the engine
 `ios-engine` built, and keeps the pictures for a week as the `native-screens` artifact (`mobile/README.md`). It can
 also be run by hand to photograph another branch (`screens_of`); such a run is refused on `master`, runs only
-`ios-engine` and `screens`, and builds no app to sign or upload. It reads no secrets, and does nothing if the repository is private, where Mac runners cost money.
+`ios-engine` and `screens`, and builds no app to sign or upload. It reads no secrets, and does nothing if the repository is private, where Mac runners cost money (a by-hand run then builds nothing at all).
 
 Apple processes an upload for a few minutes before it shows in TestFlight. A pull request that changes `mobile/`,
 the workflow, `app-dist.yml`, `tools/release/app-dist.sh`, `tools/release/bundle-films.mjs` or the native engine runs jobs 1 to 4 and `screens` only, as a build check. Without the secrets below the upload is skipped with a
