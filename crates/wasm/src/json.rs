@@ -182,7 +182,7 @@ fn migrate_legacy_walls(value: &mut Value) {
 
 pub const UPGRADABLE_RULES_VERSION: u32 = 49;
 
-/// Read a rules-49 to rules-164 saved state as a current (rules-165) one, for analysis that starts from
+/// Read a rules-49 to rules-165 saved state as a current (rules-166) one, for analysis that starts from
 /// recorded positions which cannot be regenerated (hill-climb do-no-harm states). `json` is a save
 /// (`save_version` 49 to 165) or a bare state line with no `save_version` (`audit_states` output; a
 /// line carrying `capitals_taken` is read as rules 49, any other as rules 50 or later). See
