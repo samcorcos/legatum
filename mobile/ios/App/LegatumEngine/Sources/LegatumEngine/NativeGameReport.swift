@@ -162,7 +162,7 @@ struct GameReportPage: View {
             if let total = report.teamTotal {
                 Text(total)
                     .font(Atlas.body(16).weight(.semibold))
-                    .foregroundColor(Atlas.ink)
+                    .foregroundColor(report.standings.contains { $0.score } ? Atlas.ink : Atlas.vp)
                     .fixedSize(horizontal: false, vertical: true)
             }
             VStack(spacing: 0) {

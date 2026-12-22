@@ -6,11 +6,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ForecastCard, ForecastSummary } from './ForecastCard';
 import { strikeOutcome } from './AirWing';
-import { forecastModel, forecastStrip } from '../forecastModel';
+import { forecastModel, forecastStrip, targetTag } from '../forecastModel';
 import { forecastWhy } from '../forecastWhy';
 import { useGame } from '../store';
 import { addCity, addUnit, arenaView } from '../test/arenaView';
-import type { BattleForecast } from '../types';
+import type { BattleForecast, CityAssaultForecast } from '../types';
 
 const at = (q: number, r: number) => ({ q, r });
 
@@ -80,6 +80,40 @@ describe('an air strike on a walled city', () => {
     // A fallen city's people are hit, and Why? still says why the strike lands.
     const kills: BattleForecast = { ...passes, defender_hp: 0, bombard: { population: 3, population_lost: 1, destroys: false, camp: false } };
     expect(forecastWhy(kills, m, v, bomber, city.pos, { ranged: true }).notes.map((n) => n.key)).toEqual(['air-defence']);
+  });
+
+  it("says \"may\" when a teammate's older aircraft could meet the Air Defence first (#2539)", async () => {
+    const v = await arenaView('Mongols');
+    const bomber = addUnit(v, 0, 'Bomber', at(6, 5));
+    const city = addCity(v, 2, 'Nicaea', at(8, 5));
+    const says = (f: BattleForecast) => {
+      const m = forecastModel(f, true, v, bomber, city.pos, []);
+      return [m.headline.title, m.headline.detail, forecastStrip(f, m, { ranged: true, air: true }).line, targetTag(f, m).text];
+    };
+    const met = (loss_chance: number): BattleForecast => ({ ...strike, air_defence_teammate: true,
+      air_defence: { interceptor_strength: 50, striker_strength: 40, expected_damage_to_attacker: 18, loss_chance } });
+    const survives = 'If Air Defence stops it, your Bomber loses 18 health and Nicaea takes no damage.';
+    expect(says(met(0))).toEqual(['Air Defence may stop the strike', survives, survives, 'Stopped?']);
+    expect(forecastWhy(met(0), forecastModel(met(0), true, v, bomber, city.pos, []), v, bomber, city.pos, { ranged: true }).notes)
+      .toContainEqual(expect.objectContaining({ key: 'air-defence', text: "A teammate's strike may meet the Air Defence first." }));
+    const dies = 'Air Defence may stop the strike. If it does, Nicaea takes no damage.';
+    expect(says(met(100))).toEqual(['Your Bomber may be destroyed', dies, dies, 'Stopped?']);
+    expect(says({ ...strike, air_defence_spent: true, air_defence_teammate: true })[2]).toBe('Air Defence stops another strike, not this one.');
+  });
+
+  it('a shot at a garrisoned city names the city, and the hover card has no line to open (#2539)', async () => {
+    const v = await arenaView('Mongols');
+    const archer = addUnit(v, 0, 'Archer', at(6, 5));
+    const city = addCity(v, 2, 'Berea', at(8, 5));
+    const f: BattleForecast = { ...strike, expected_damage_to_defender: 14, walls: { ...strike.walls!, expected_damage: 14, break_chance: 0 } };
+    const assault: CityAssaultForecast = { attacks: 1, can_capture: false, city_hp: 200, city_hp_after: 200, walls_hp: 40, walls_hp_after: 26, city_falls_chance: 0,
+      capture_chance: 0, reply: 0, garrison: { hp: 100, hp_after: 100, destroyed_chance: 0 } } as unknown as CityAssaultForecast;
+    expect(forecastModel(f, true, v, archer, city.pos, [], assault).headline).toMatchObject({
+      title: 'Berea holds this turn', detail: 'You deal more damage: Berea loses 14 Alpine Redoubt; you lose no health.' });
+    render(<ForecastCard forecast={f} ranged view={v} unit={archer} target={city.pos} assault={assault} />);
+    expect(container.querySelector('[data-testid="forecast-capture-rules"]')).not.toBeNull();
+    render(<ForecastCard forecast={f} ranged view={v} unit={archer} target={city.pos} assault={assault} anchor={{ x: 100, y: 100 } as never} />);
+    expect(container.querySelectorAll('details')).toHaveLength(0);
   });
 
   it('lists the Walls apart from the city health in the target picker, and names a certain result as the card does', () => {

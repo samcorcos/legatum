@@ -22,8 +22,8 @@ struct GameView: View {
             || game.snapshot?.team?.pageOpen == true
     }
 
-    /// A game moment covers everything, pages included (NativeMoments.swift).
-    private var momentOpen: Bool { game.snapshot?.moment != nil }
+    /// A game moment covers everything, pages included (NativeMoments.swift), once the turn's fights are over.
+    private var momentOpen: Bool { game.snapshot?.moment != nil && !game.fighting }
 
     var body: some View {
         ZStack {
@@ -33,15 +33,17 @@ struct GameView: View {
             if let snapshot = game.snapshot {
                 VStack(spacing: 8) {
                     TopBar(snapshot: snapshot, game: game)
+                        .coversMap()
                     if let online = snapshot.online, !snapshot.finished {
                         let bar = OnlineSeatBar(status: online, open: game.openOnlineSeats)
-                        if bar.shown { bar }
+                        if bar.shown { bar.coversMap() }
                     }
                     if !game.summary.isEmpty {
                         TurnSummary(lines: game.summary) {
                             game.dismissSummary()
                             game.openReport()
                         }
+                        .coversMap()
                         .transition(.opacity)
                     }
                     Spacer(minLength: 0)
@@ -52,6 +54,7 @@ struct GameView: View {
                 .padding(.horizontal, 8)
                 .padding(.bottom, 4)
                 .animation(.easeOut(duration: 0.18), value: game.summary)
+                .onPreferenceChange(MapCoverKey.self) { game.mapCovered($0) }
                 .accessibilityHidden(pageOpen)
             }
             if mapTool == .world, !pageOpen {
@@ -117,13 +120,13 @@ struct GameView: View {
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing))
                     .accessibilityHidden(momentOpen)
             }
-            if let snapshot = game.snapshot, let moment = snapshot.moment {
+            if momentOpen, let snapshot = game.snapshot, let moment = snapshot.moment {
                 MomentView(moment: moment, waiting: snapshot.momentsWaiting ?? 0, game: game)
                     .transition(.opacity)
             }
         }
         .animation(.easeOut(duration: 0.22), value: pageOpen)
-        .animation(.easeOut(duration: 0.22), value: game.snapshot?.moment?.id)
+        .animation(.easeOut(duration: 0.22), value: momentOpen ? game.snapshot?.moment?.id : nil)
         // The world map sheet comes and goes with a fade; a page over the map (a moment counts) puts the map tools away.
         .animation(.easeOut(duration: 0.18), value: mapTool)
         .onChange(of: pageOpen) { if $0 { mapTool = nil } }

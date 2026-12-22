@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountDialog } from './AccountDialog';
 import { resetAccountStateForTest, setAccountsUrlForTest } from '../platform/accounts';
+import { resetAutosaveStoreForTests, writeAutosave } from '../platform/autosaveStore';
 
 let root: Root;
 let host: HTMLDivElement;
@@ -220,5 +222,106 @@ describe('AccountDialog', () => {
     await act(async () => button('Delete permanently').click());
     await flush();
     expect(host.querySelector('[role="alert"]')!.textContent).toBe('We could not confirm your account was deleted. Check your connection and try again.');
+  });
+
+  it.each([
+    ['a refused session after no answer', [0, 401], 'You have been signed out. Your account may already be deleted.'],
+    ['a refused session at the first try', [401], 'Your session expired. Sign in again to delete your account.'],
+    ['a refused session once the list has loaded since', [0, 'refresh', 401], 'Your session expired. Sign in again to delete your account.'],
+  ] as const)('deleting the account: %s', async (_name, steps, says) => {
+    signIn();
+    let status = 0;
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== 'DELETE') return Response.json({ saves: [] });
+      if (status === 0) throw new TypeError('Failed to fetch');
+      return Response.json({ error: 'unauthorized' }, { status });
+    }) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await flush();
+    await act(async () => button('Delete account').click());
+    for (const step of steps) {
+      if (step === 'refresh') await act(async () => button('Refresh').click());
+      else { status = step; await act(async () => button('Delete permanently').click()); }
+      await flush();
+    }
+    expect(host.querySelector('#account-email-input')).toBeTruthy();
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe(says);
+    // Signing in again starts clean: the question is not still open.
+    await act(async () => signIn());
+    await flush();
+    expect(button('Delete account')).toBeTruthy();
+    expect(button('Delete permanently')).toBeUndefined();
+  });
+
+  it('still says the account may be gone when a list asked for before the deletion answers after it', async () => {
+    signIn();
+    let answerList!: () => void;
+    const list = new Promise<void>((r) => { answerList = r; });
+    const deletions = [() => { throw new TypeError('Failed to fetch'); }, () => Response.json({ error: 'unauthorized' }, { status: 401 })];
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === 'DELETE') return deletions.shift()!();
+      await list;
+      return Response.json({ saves: [] });
+    }) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await flush();
+    await act(async () => button('Delete account').click());
+    await act(async () => button('Delete permanently').click());
+    await flush();
+    answerList();
+    await flush();
+    expect(host.textContent).toContain('No synced games yet.');
+    await act(async () => button('Delete permanently').click());
+    await flush();
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe('You have been signed out. Your account may already be deleted.');
+  });
+
+  it('does not say "Synced" while the first list loads, nor while a game here is in no account', async () => {
+    signIn();
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    resetAutosaveStoreForTests();
+    await writeAutosave({ campaign: 'camp-local', turn: 7, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Rome', text: '{}' });
+    let answer!: () => void;
+    const listed = new Promise<void>((r) => { answer = r; });
+    globalThis.fetch = vi.fn(async () => { await listed; return Response.json({ saves: [] }); }) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await flush();
+    expect(host.querySelector('.account-status')!.textContent).toBe('Syncing…');
+    answer();
+    await flush();
+    expect(host.querySelector('.account-status')!.textContent).toBe('1 game not synced');
+    expect(host.querySelector('[data-testid="import-local-save"]')!.textContent).toContain('Turn 7 on this device');
+  });
+
+  it('asks about deleting the account on the safe choice, and drops the question when a refresh signs out', async () => {
+    signIn();
+    let status = 200;
+    globalThis.fetch = vi.fn(async () => Response.json({ saves: [{ campaignId: 'camp-1', turn: 18, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Athens', rulesVersion: 148, sizeBytes: 1024, updatedAt: 1 }] }, { status })) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await flush();
+    await act(async () => host.querySelector<HTMLButtonElement>('.account-save-remove')!.click());
+    expect(host.querySelector('.account-save-row.armed')).toBeTruthy();
+    await act(async () => button('Delete account').click());
+    // One red question at a time.
+    expect(host.querySelector('.account-save-row.armed')).toBeNull();
+    expect(document.activeElement).toBe(button('Cancel'));
+    status = 401;
+    await act(async () => button('Refresh').click());
+    await flush();
+    expect(host.querySelector('#account-email-input')).toBeTruthy();
+    status = 200;
+    await act(async () => signIn());
+    await flush();
+    expect(button('Delete permanently')).toBeUndefined();
+  });
+
+  it('says "Tap" on a touch tablet', async () => {
+    signIn();
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('coarse'), addEventListener() {}, removeEventListener() {} }));
+    globalThis.fetch = vi.fn(async () => Response.json({}, { status: 503 })) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await flush();
+    expect(host.textContent).toContain('Tap Refresh to try again.');
+    expect(host.textContent).not.toContain('Click');
   });
 });

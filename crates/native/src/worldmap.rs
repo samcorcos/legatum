@@ -151,7 +151,8 @@ pub unsafe extern "C" fn legatum_map_minimap_free(pixels: *mut u8, width: u32, h
 }
 
 /// Centre the map on the point under (`x`, `y`) points of the world map drawn at `max_w` x `max_h`: eased over a
-/// moment if `animate`, else at once (a drag follows the finger).
+/// moment if `animate`, else at once (a drag follows the finger). Like dragging the map itself, it ends the wait for
+/// the fights still to play.
 #[unsafe(no_mangle)]
 pub extern "C" fn legatum_map_minimap_go(
     map: *mut NativeMap,
@@ -163,6 +164,7 @@ pub extern "C" fn legatum_map_minimap_go(
 ) {
     with_map(map, |m| {
         if let Some(to) = m.world.world_point(max_w, max_h, x, y) {
+            m.take();
             m.center_on(to, animate != 0);
         }
     });

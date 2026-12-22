@@ -1,2 +1,2 @@
 export { Tip } from './Tip';
-export { BreakdownTable, YieldIcon, YieldSourceTable, Bar,   Kbd, Icon,  } from './bits';
+export { BreakdownTable, YieldIcon, YieldSourceTable, TileFocusNote, Bar,   Kbd, Icon,  } from './bits';

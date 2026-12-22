@@ -238,7 +238,7 @@ says whether it is on.
   table, report lines): `TreatyEmblem kind="OpenBorders"` is Peace's ring with a two-way arrow in place of the star.
   The report says "Open Borders with X begin.", "X closed the borders." (or "Open Borders with X end: War."), "You
   gave Sparta 40 Gold for Open Borders" (a `GoldGiven` right after a `ProposalAccepted` with Gold), and an offer line
-  adds "they ask 40 Gold". App passage (`diplomacy.ts::canEnter`, used by routes, reach and the unit card) honours
+  reads "Peace offer from Sparta · they ask 40 Gold · answer by turn N" ("… to Sparta · they answer by turn N" for one you sent). App passage (`diplomacy.ts::canEnter`, used by routes, reach and the unit card) honours
   `open_borders`; cities stay closed. Closing borders ends no pending offer (`endsOffers`), and the same treaty with
   other Gold counts as the same offer (`sameDiplomaticAction`). New local games and online rooms set `deals: true`
   (`lobby.ts`, `staging.ts::configFromLobby`, `StagingConfig::deals` in `crates/wasm/src/host/staging.rs`); a loaded save

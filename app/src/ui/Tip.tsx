@@ -413,13 +413,16 @@ function avoidBoxes(trigger: HTMLElement | null, near = false): Box[] {
   return boxes;
 }
 
-/** Over a phone's map, where a tip may go: under the top row, and above the open tray or the turn button. A sheet covers the turn button. */
+/** Over a phone's map, where a tip may go: under the top row, and above an open sheet's buttons, the open tray or the turn button. A sheet covers the turn button. */
 function phoneBand(trigger: HTMLElement | null): { top: number; bottom: number } | null {
   const row = document.querySelector('.m-top');
   if (!trigger || !row || trigger.closest('dialog')) return null;
-  const floor = trigger.closest('.m-tray') ?? (trigger.closest('.m-sheet') ? null : document.querySelector('.m-tray') ?? document.querySelector('.m-turn'));
+  const floor = trigger.closest('.m-tray') ?? (trigger.closest('.m-sheet') ? null : document.querySelector('.m-sheet-foot') ?? document.querySelector('.m-tray') ?? document.querySelector('.m-turn'));
   return { top: row.getBoundingClientRect().bottom, bottom: floor?.getBoundingClientRect().top || window.innerHeight };
 }
+
+/** The least height a phone tip is worth squeezing into: a title and two lines, then it scrolls. */
+const MIN_ROOM = 104;
 
 function Bubble({ id, rect, trigger, placement, children, mode, onClose, near }: {
   id: string;
@@ -442,7 +445,7 @@ function Bubble({ id, rect, trigger, placement, children, mode, onClose, near }:
     // A phone tip fits its band, above or below what was tapped, and a long one scrolls inside. With too little room for that it keeps its own height.
     const band = phoneBand(trigger.current);
     const room = band ? Math.max(Math.min(rect.top, band.bottom) - band.top, band.bottom - Math.max(rect.bottom, band.top)) - 16 : 0;
-    const fits = band && room >= 120 ? band : null;
+    const fits = band && room >= MIN_ROOM ? band : null;
     el.style.maxHeight = fits ? `${room}px` : '';
     const b = el.getBoundingClientRect();
     const bar = document.querySelector('.topbar');

@@ -289,10 +289,10 @@ pub fn target_words(view: &PlayerView, at: Hex) -> String {
 
 /// TS `teammateMayMeetDefence`: a teammate has an aircraft built before `plane` that can reach `target`, so a strike by
 /// it would meet the Air Defence first. The view shows a teammate's aircraft but never their air orders (#2532).
-fn teammate_may_meet_defence(view: &PlayerView, plane: &AircraftView, target: Hex) -> bool {
+pub fn teammate_may_meet_defence(view: &PlayerView, plane: UnitId, target: Hex) -> bool {
     view.aircraft.iter().any(|a| {
         a.owner != view.me
-            && a.id < plane.id
+            && a.id < plane
             && a.kind != UnitKind::StealthBomber
             && view
                 .cities
@@ -316,7 +316,7 @@ fn ordered_strike_defence(
         ""
     } else {
         let spent = air_defence_spent(view, orders, plane.id, target);
-        match (spent, teammate_may_meet_defence(view, plane, target)) {
+        match (spent, teammate_may_meet_defence(view, plane.id, target)) {
             (true, true) => " · Air Defence stops another strike",
             (true, false) => " · Air Defence stops your other strike",
             (false, true) => " · Air Defence may stop it",
@@ -711,15 +711,12 @@ pub fn air_defence_spent(view: &PlayerView, orders: &[Order], plane: UnitId, tar
     })
 }
 
-/// TS `strikeOutcome`: what a strike does, in a few words.
+/// TS `strikeOutcome`: what a strike that lands does, in a few words.
 pub fn strike_outcome(
     f: &legatum_core::forecast::BattleForecast,
     city: bool,
     walls: &str,
 ) -> String {
-    if f.air_defence.is_some() {
-        return "Air Defence stops it".into();
-    }
     if let Some(b) = &f.bombard {
         return if b.camp {
             "Destroys the camp (no Gold)".into()

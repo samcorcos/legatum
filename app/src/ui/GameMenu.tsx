@@ -162,7 +162,7 @@ export function GameMenu() {
           )}
           {accountsEnabled() && (
             <button onClick={() => (setOpen(false), setAccountOpen(true))}>
-              {session ? (syncState === 'syncing' ? 'Account · Syncing…' : syncState === 'offline' ? 'Account · Offline' : 'Account · Synced') : 'Sign in…'}
+              {session ? (syncState === 'syncing' ? 'Account · Syncing…' : syncState === 'offline' ? 'Account · Offline' : syncState === 'synced' ? 'Account · Synced' : 'Account') : 'Sign in…'}
             </button>
           )}
           <button onClick={() => (setOpen(false), setSettingsOpen(true))}>Settings</button>
