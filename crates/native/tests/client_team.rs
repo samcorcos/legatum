@@ -95,7 +95,11 @@ fn gold_goes_to_a_teammate_from_your_team_and_comes_back_with_its_x() {
         .unwrap_or_else(|| panic!("a strip row: {strip:?}"));
     assert_eq!(row["line"], "\u{2212}5 Gold");
     assert_eq!(row["open"], json!({ "m": "open_teammate", "player": mate }));
-    assert_eq!(row["cancel_label"], "Cancel: Giving 5 Gold to Egypt");
+    assert_eq!(row["cancel_label"], "Cancel the gift to Egypt");
+    assert_eq!(
+        given["team"]["teammate"]["cancel_label"],
+        "Cancel: Giving 5 Gold to Egypt"
+    );
 
     // Back on the race, the teammate's row keeps the trace.
     let race = call(&mut s, json!({ "m": "open_rivals" }));

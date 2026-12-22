@@ -53,6 +53,8 @@ struct TeammatePageInfo: Decodable {
     let them: String
     let queued: Int
     let queuedLine: String?
+    /// The ×'s label: "Cancel: Giving 4 Gold to Egypt".
+    let cancelLabel: String?
     let rule: String
 }
 
@@ -235,7 +237,7 @@ struct RaceAgeCardLine: View {
         }
         .buttonStyle(RowStyle())
         .accessibilityLabel(card.line)
-        .accessibilityHint("Weigh it and pay")
+        .accessibilityHint("See what it costs and pay")
     }
 }
 
@@ -280,7 +282,7 @@ struct TeammatePageView: View {
             VStack(alignment: .leading, spacing: 8) {
                 SectionHeading(title: "Give Gold")
                 if let line = page.queuedLine {
-                    QueuedTrace(text: line) { game.cancelGiftTo(page.player) }
+                    QueuedTrace(text: line, cancelSpoken: page.cancelLabel) { game.cancelGiftTo(page.player) }
                 } else if page.free < 1 {
                     TeamNote(text: "You have no Gold to give.")
                 } else {
@@ -479,7 +481,7 @@ struct AgePayPageView: View {
                     .buttonStyle(RowStyle())
                     .disabled(!v.canPick)
                     .accessibilityAddTraits(v.picked ? .isSelected : [])
-                    .accessibilityValue(v.canPick ? "" : "Put back another veteran first")
+                    .accessibilityValue(v.canPick ? "" : "Tap a chosen veteran first to remove it")
                 }
             }
             .rowGroup()

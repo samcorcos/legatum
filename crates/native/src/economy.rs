@@ -609,7 +609,12 @@ impl ClientSession {
                         title.clone(),
                         Some(open),
                         json!({ "m": "cancel_gift_to", "to": to }),
-                        format!("Cancel: {title}"),
+                        format!(
+                            "Cancel the gift to {}",
+                            legatum_client::report::with_the(
+                                &legatum_client::founding::empire_of_player(&self.view, *to)
+                            )
+                        ),
                     );
                     row.line = Some(super::team::gift_cost(&self.view, &self.plan.orders, *to));
                     rows.push(row);

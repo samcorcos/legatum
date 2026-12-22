@@ -91,6 +91,8 @@ pub struct TeammatePage {
     /// Gold already queued to them, with what arrives when purchases come first.
     pub queued: i32,
     pub queued_line: Option<String>,
+    /// Its ×'s VoiceOver label: "Cancel: Giving 4 Gold to Egypt".
+    pub cancel_label: Option<String>,
     /// "It arrives next turn, after this turn's purchases." (shown while nothing is queued).
     pub rule: &'static str,
 }
@@ -283,10 +285,39 @@ pub(super) fn gift_title(view: &PlayerView, orders: &[Order], to: PlayerId) -> S
     )
 }
 
-/// A queued gift's cost, its strip row's second line: "−50 Gold", or "Purchases are paid first" when none arrives.
+/// What is paid before this turn's gifts, as a cause in words (one wording per cause, on the strip and the page):
+/// "purchases", "Age card" or "purchases and Age card", with its verb.
+fn paid_first(view: &PlayerView, orders: &[Order]) -> &'static str {
+    let bought: Vec<Order> = orders
+        .iter()
+        .filter(|o| {
+            matches!(
+                o,
+                Order::UpgradeUnit { .. }
+                    | Order::BuyItem { .. }
+                    | Order::BuyTile { .. }
+                    | Order::BuyCity { .. }
+            )
+        })
+        .cloned()
+        .collect();
+    let purchases = legatum_client::purchase::spent_elsewhere(view, &bought, None) > 0;
+    let age = legatum_client::diplomacy::age_gold(view, orders) > 0;
+    match (purchases, age) {
+        (true, true) => "purchases and Age card are paid first",
+        (false, true) => "Age card is paid first",
+        _ => "purchases are paid first",
+    }
+}
+
+/// A queued gift's cost, its strip row's second line: "−50 Gold", or, when none of it arrives, why: "Purchases are
+/// paid first", "Your Age card is paid first", "Purchases and Age card are paid first".
 pub(super) fn gift_cost(view: &PlayerView, orders: &[Order], to: PlayerId) -> String {
     match gift_arrives(view, orders, to) {
-        0 => "Purchases are paid first".into(),
+        0 => match paid_first(view, orders) {
+            "Age card is paid first" => "Your Age card is paid first".into(),
+            why => cap(why),
+        },
         n => format!("\u{2212}{} Gold", thousands(n)),
     }
 }
@@ -300,13 +331,9 @@ pub fn gift_line(view: &PlayerView, orders: &[Order], to: PlayerId) -> Option<St
         let arrives = gift_arrives(view, orders, to);
         let them = with_the(&empire_of_player(view, to));
         if arrives < queued {
-            let first = if legatum_client::diplomacy::age_gold(view, orders) > 0 {
-                "your purchases and Age card are paid first"
-            } else {
-                "your purchases are paid first"
-            };
+            let first = paid_first(view, orders);
             format!(
-                "Giving {} of {} Gold to {them}: {first}.",
+                "Giving {} of {} Gold to {them}: your {first}.",
                 thousands(arrives),
                 thousands(queued)
             )
@@ -344,6 +371,7 @@ fn teammate_page(view: &PlayerView, orders: &[Order], player: PlayerId) -> Optio
         them,
         queued,
         queued_line: gift_line(view, orders, player),
+        cancel_label: (queued > 0).then(|| format!("Cancel: {}", gift_title(view, orders, player))),
         rule: GIFT_ARRIVES,
     })
 }
@@ -435,7 +463,8 @@ fn age_pay_page(
         risk_line(card)
     };
     if let Some(next) = &card.next_price {
-        risk.push_str(&format!(" Next Age it costs {}.", price_words(next)));
+        // The same words as the web phone's Pay plate (`PayPlate.tsx`).
+        risk.push_str(&format!(" Next Age: {}.", price_words(next)));
     }
     let button = format!("Pay {cost}");
     let replaces = replaces_line(view, orders, card.era);
@@ -888,7 +917,7 @@ mod tests {
     fn a_gold_age_card_is_paid_before_a_gift() {
         let mate = PlayerId(1);
         // Every Age begun, to find one whose card costs Gold.
-        let (mut s, _, _) = team_game(0);
+        let (mut s, city, item) = team_game(0);
         let mut s = edited(&mut s, |st| {
             let turn = st.turn;
             for p in &mut st.players {
@@ -930,7 +959,7 @@ mod tests {
         assert_eq!(page.free, 0, "{page:?}");
         assert_eq!(
             page.queued_line.as_deref(),
-            Some("Giving 4 of 10 Gold to Egypt: your purchases and Age card are paid first.")
+            Some("Giving 4 of 10 Gold to Egypt: your Age card is paid first.")
         );
         let row = snap
             .economy
@@ -954,6 +983,27 @@ mod tests {
                 .filter(|o| matches!(o, Order::GiveGold { .. }))
                 .count(),
             1
+        );
+        // A purchase too: nothing is left for the gift, and both causes are named, alike on the page and the strip.
+        s.plan.orders.push(Order::BuyItem { city, item });
+        let snap = call(&mut s, json!({ "m": "open_teammate", "player": mate }));
+        assert_eq!(
+            snap.team.teammate.unwrap().queued_line.as_deref(),
+            Some("Giving 0 of 10 Gold to Egypt: your purchases and Age card are paid first.")
+        );
+        let row = snap
+            .economy
+            .strip
+            .iter()
+            .find(|r| r.title == "Giving 0 of 10 Gold to Egypt")
+            .unwrap_or_else(|| panic!("{:?}", snap.economy.strip));
+        assert_eq!(
+            row.line.as_deref(),
+            Some("Purchases and Age card are paid first")
+        );
+        assert_eq!(
+            row.cancel_label.as_deref(),
+            Some("Cancel the gift to Egypt")
         );
     }
 }
