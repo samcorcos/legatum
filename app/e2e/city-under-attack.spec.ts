@@ -179,7 +179,7 @@ for (const size of SIZES) test.describe(`city under attack ${size.name}`, () => 
     await expect(card.locator('.siege-num')).toHaveText('100/100 Walls');
     await expect(card.locator('.siege-forecast')).toHaveText('Holds about 4 turns unless reinforced');
     await expect(card.locator('.siege-head')).toContainText(/Waypost Seven is under attack · .+/);
-    await expect(card.locator('.siege-compact-facts')).toHaveText('100/100 Walls · Hit last turn · Falls in 4 turns');
+    await expect(card.locator('.siege-compact-facts')).toHaveText('100/100 Walls · Hit last turn · Falls in about 4 turns');
     expect(await card.locator('.siege-compact-facts').evaluate((el) => el.scrollWidth <= el.clientWidth), 'the deciding facts fit on the compact line').toBe(true);
     // A short window shows the two-line card, a taller one the full card (#2320).
     const short = size.height <= 640;
@@ -203,7 +203,7 @@ for (const size of SIZES) test.describe(`city under attack ${size.name}`, () => 
     await expect(alerts.locator('.siege-card')).toHaveCount(1);
     const rows = alerts.locator('.siege-row');
     // Soonest to fall first; a city that is holding comes after it.
-    await expect(rows).toHaveText([/^Copper Hill · Falls in \d+ turns›$/, /^Granary Bend · Holds for now›$/, /^Northwatch · .+›$/]);
+    await expect(rows).toHaveText([/^Copper Hill · Falls in about \d+ turns›$/, /^Granary Bend · Holds for now›$/, 'Northwatch · No enemy can strike it now›']);
     await shot(page, size.name, '07-several-alarms');
     const layout = await page.locator('.right-sidebar .turn-details').evaluate((el) => ({
       bottom: el.getBoundingClientRect().bottom,
@@ -243,7 +243,7 @@ for (const size of SIZES) test.describe(`city under attack ${size.name}`, () => 
     // The short window's card keeps when it arrives and who is coming, whole (#2320).
     const facts = card.locator('.siege-compact-facts');
     await expect(facts).toBeVisible({ visible: size.height <= 640 });
-    await expect(facts).toHaveText(/^2 turns away · 2 Spearmen from .+ within 3 tiles$/);
+    await expect(facts).toHaveText(/^2 turns away · 2 Spearmen from .+ within 3 tiles\.$/);
     expect(await card.evaluate((el) => [el, ...el.querySelectorAll('.siege-head, .siege-compact-facts')].filter((x) => x.scrollWidth > x.clientWidth + 1).map((x) => x.className)), 'nothing runs off the card').toEqual([]);
     await expect(card.locator('.siege-who')).toContainText(/2 Spearmen from .+ within 3 tiles/);
     await expect(card.locator('.siege-forecast')).toContainText('Reaches it');

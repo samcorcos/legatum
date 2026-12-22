@@ -333,7 +333,7 @@ export function captureForecast(view: PlayerView, cityId: number, attackers: rea
     .filter((m): m is { u: UnitView; mode: 'ranged' | 'melee' } => m.mode !== null);
   const later = [...modes, ...joiners];
   const at = (t: number) => (t <= 1 ? modes : later);
-  if (!modes.length) return { perTurn: 0, wallsPerTurn: 0, forecast: { turns: null, level: 'quiet', text: 'Nothing beside it now', short: 'nothing beside it', detail: `${city.name} regains ${CITY_HEAL} health a turn while no enemy stands next to it.` } };
+  if (!modes.length) return { perTurn: 0, wallsPerTurn: 0, forecast: { turns: null, level: 'quiet', text: 'No enemy can strike it now', short: 'no enemy can strike it', detail: `${city.name} regains ${CITY_HEAL} health a turn while no enemy stands next to it.` } };
   const wound = (h: number) => idiv(CITY_HP - h, 20);
   const defense = (hp: number) => Math.max(1, city.strength + wound(city.hp) - wound(hp));
   const melee = modes.some((m) => m.mode === 'melee');
@@ -500,7 +500,8 @@ export function citiesUnderAttack(view: PlayerView, lastHits: readonly CityHit[]
         detail: `${forceText(army.map((u) => ({ kind: u.kind, faction: factionOf(view, u.owner) })))} stand${army.length === 1 ? 's' : ''} ${nearest} tiles from ${city.name}, ${army.length} units${army.every((u) => isBarbarian(u.owner)) ? '' : ', at War with you'}.` } });
   }
   const rank = (a: CityAlarm) => (a.kind === 'attack' ? 0 : 10) + { now: 0, soon: 1, holding: 2, quiet: 3 }[a.forecast.level];
-  const falls = (a: CityAlarm) => Math.min(a.forecast.joinTurns ?? Infinity, a.forecast.turns ?? Infinity, 999);
+  // A city ranged units will wear down to 0 health comes after any that falls, before one that is only holding.
+  const falls = (a: CityAlarm) => Math.min(a.forecast.joinTurns ?? Infinity, a.forecast.turns ?? Infinity, /0 health/.test(a.forecast.short) ? 998 : 999);
   return out.sort((a, b) => rank(a) - rank(b) || falls(a) - falls(b) || a.hp - b.hp || a.cityId - b.cityId);
 }
 

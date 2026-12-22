@@ -10,7 +10,7 @@ import './siege.css';
 /** What the attackers are doing, in plain sentences: "A Field Cannon from Sparta is hitting the Walls for about 75 a turn. One more is within 3 tiles."
  * Before any hit has landed, it says what they can do: "...can hit the Walls for about 75 a turn." (#1665). */
 export function whoLine(a: CityAlarm): string {
-  if (a.kind === 'approach') return `${a.force} from ${a.from} within 3 tiles`;
+  if (a.kind === 'approach') return `${a.force} from ${a.from} within 3 tiles.`;
   if (a.attackers.length) {
     const verb = !a.attackedLastTurn ? 'can hit' : a.attackers.length === 1 ? 'is hitting' : 'are hitting';
     const who = `${a.force.charAt(0).toUpperCase()}${a.force.slice(1)} from ${a.from} ${verb}`;
@@ -19,7 +19,7 @@ export function whoLine(a: CityAlarm): string {
     const more = k ? ` ${k === 1 ? 'One more is' : `${k} more are`} within 3 tiles.` : '';
     return `${who} ${loss}.${more}`;
   }
-  return 'Hit last turn; nothing can strike it next turn';
+  return 'Hit last turn; nothing can strike it next turn.';
 }
 
 /** "−80 last turn", or the plain fact when only the city's own record is left (a loaded game). */
@@ -34,31 +34,43 @@ function useGoToCity(a: CityAlarm): () => void {
   return () => { select({ kind: 'city', id: a.cityId }, true); feel.select(); };
 }
 
-const alarmTitle = (a: CityAlarm) => a.kind === 'approach' ? `Army closing on ${a.name}` : `${a.name} is under attack`;
+const alarmTitle = (a: CityAlarm) => a.kind === 'approach' ? `Army closing on ${a.name}` : a.forecast.level === 'quiet' ? `${a.name} was attacked` : `${a.name} is under attack`;
 const approachTime = (a: CityAlarm) => a.forecast.text.includes('next turn') ? '1 turn away' : '2 turns away';
 
 /** The forecast in a few words, for the short window's card and the one-line rows. */
 function compactForecast(a: CityAlarm): string {
   // Before any hit lands, the countdown is what could happen, not what is happening (#1665).
-  const hit = a.attackedLastTurn, { turns, joinTurns, text } = a.forecast;
-  if (a.hp <= 0) return text;
+  const hit = a.attackedLastTurn, { turns, joinTurns, short, level, text } = a.forecast;
   if (joinTurns !== undefined) {
     if (turns !== null) return hit ? `Falls in ${joinTurns}–${turns} turns` : `Could fall in ${joinTurns}–${turns} turns`;
-    return joinTurns <= 1 ? 'May fall next turn' : `May fall in ${joinTurns} turns`;
+    return joinTurns <= 1 ? 'May fall next turn' : `May fall in about ${joinTurns} turns`;
   }
   if (turns === 1) return hit ? 'Falls next turn' : 'Could fall next turn';
-  if (turns !== null) return hit ? `Falls in ${turns} turns` : `Could fall in ${turns} turns`;
-  return text.startsWith('Holds for now') ? 'Holds for now' : text;
+  if (turns !== null) return hit ? `Falls in about ${turns} turns` : `Could fall in about ${turns} turns`;
+  if (level === 'quiet') return text;
+  return short === 'holding for now' ? 'Holds for now' : short.charAt(0).toUpperCase() + short.slice(1);
+}
+
+/** What the city's defenders have left: its Walls while they stand (they take the hits first), else its health. */
+function defenses(a: CityAlarm) {
+  const walled = a.walls > 0 && a.wallsMax > 0;
+  return walled ? { walled, now: a.walls, max: a.wallsMax, unit: a.wallsName ?? 'Walls' } : { walled, now: a.hp, max: a.maxHp, unit: 'health' };
 }
 
 const fullStory = (a: CityAlarm) => <>{a.forecast.text}. {whoLine(a)}<br />{a.forecast.detail}</>;
+
+/** A row's hover opens with the numbers the card shows. */
+function RowStory({ a }: { a: CityAlarm }) {
+  const { now, max, unit } = defenses(a), lost = lostText(a);
+  return <>{a.kind === 'attack' && <><b>{now}/{max} {unit}</b>{lost && <> · {lost}</>}<br /></>}{fullStory(a)}</>;
+}
 
 /** One alarm on one line: the city and its countdown, the whole row going there, with the rest on hover. */
 function SiegeRow({ a }: { a: CityAlarm }) {
   const go = useGoToCity(a);
   const fact = a.kind === 'attack' ? compactForecast(a) : `Army ${approachTime(a)}`;
   return (
-    <Tip content={fullStory(a)} className="siege-row-tip" placement="top">
+    <Tip content={<RowStory a={a} />} className="siege-row-tip" placement="top">
       <button className={`siege-row ${a.kind}`} data-city={a.cityId} data-kind={a.kind} onClick={go} aria-label={`${alarmTitle(a)}. ${fact}. Go to ${a.name}`}>
         <span className="siege-mark" aria-hidden="true"><Icon name={a.kind === 'attack' ? 'ui-siege' : 'ui-alert'} size={14} /></span>
         <span className="siege-row-text"><b>{a.name}</b> · {fact}</span>
@@ -71,11 +83,7 @@ function SiegeRow({ a }: { a: CityAlarm }) {
 function SiegeCard({ a }: { a: CityAlarm }) {
   const go = useGoToCity(a);
   const lost = lostText(a);
-  // While the Walls stand they take the hits, so the card shows their stone bar, not the city's health.
-  const walled = a.walls > 0 && a.wallsMax > 0;
-  const now = walled ? a.walls : a.hp;
-  const max = walled ? a.wallsMax : a.maxHp;
-  const unit = walled ? a.wallsName ?? 'Walls' : 'health';
+  const { walled, now, max, unit } = defenses(a);
   const fill = Math.max(0, Math.min(100, (now / max) * 100));
   const before = walled
     ? (a.hit?.wallsBefore != null ? Math.max(0, Math.min(100, (a.hit.wallsBefore / a.wallsMax) * 100)) : fill)

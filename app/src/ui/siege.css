@@ -64,6 +64,7 @@
 }
 .siege-row.approach { --siege: var(--y-production); }
 .siege-row:hover { background: color-mix(in srgb, var(--siege) 9%, var(--panel)); }
+:root .siege-row:focus-visible { outline-width: 2px; outline-offset: -2px; }
 .siege-row .siege-mark { width: 16px; height: 16px; box-shadow: none; }
 .siege-row-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .siege-row b { text-decoration: underline; text-underline-offset: 2px; }
