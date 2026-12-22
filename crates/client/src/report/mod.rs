@@ -61,6 +61,9 @@ pub struct ReportLine {
     /// The event it tells, by its place in the turn's events; none for a city's "was attacked" line.
     #[serde(skip)]
     pub event: Option<usize>,
+    /// It shows a health change or opens with a player's own name (TS `hp`, `literalPrefix`), so a phone row never cuts it.
+    #[serde(skip)]
+    whole: bool,
 }
 
 fn line(category: Category, text: impl Into<String>) -> ReportLine {
@@ -77,21 +80,15 @@ fn line(category: Category, text: impl Into<String>) -> ReportLine {
         weight: 0,
         tone: Tone::Neutral,
         event: None,
+        whole: false,
     }
 }
 
 impl ReportLine {
-    /// A phone row's one sentence, and the rest of a long line, which opens under it (TS `turnRows.ts::short`). As
-    /// there, a line that shows a fight's damage ("−35 health") or a fallen unit's own name stays whole. `events` are
-    /// the ones the line was made from.
-    pub fn short(&self, events: &[VisibleEvent]) -> (&str, Option<&str>) {
-        let whole = self.event.is_none_or(|i| match &events[i] {
-            VisibleEvent::Complete(Event::Battle { .. }) => self.text.contains('−'),
-            VisibleEvent::Complete(Event::UnitDestroyed { unit_name, .. }) => unit_name.is_some(),
-            _ => false,
-        });
+    /// A phone row's one sentence, and the rest of a long line, which opens under it (TS `turnRows.ts::short`).
+    pub fn short(&self) -> (&str, Option<&str>) {
         let length = |s: &str| s.encode_utf16().count();
-        if whole || length(&self.text) <= 72 {
+        if self.whole || length(&self.text) <= 72 {
             return (&self.text, None);
         }
         match self.text.split_once(". ") {
@@ -112,6 +109,10 @@ impl ReportLine {
     }
     fn weight(mut self, weight: u8) -> Self {
         self.weight = weight;
+        self
+    }
+    fn whole(mut self, whole: bool) -> Self {
+        self.whole = whole;
         self
     }
     fn tone(mut self, tone: Tone) -> Self {

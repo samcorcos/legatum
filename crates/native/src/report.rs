@@ -109,7 +109,7 @@ pub fn report(
         .filter_map(|l| {
             let event = event(l);
             let part = part(view, l, event)?;
-            let (text, more) = l.short(events);
+            let (text, more) = l.short();
             let row = Row {
                 weight: weight(view, l, event),
                 text: text.into(),

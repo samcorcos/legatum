@@ -164,7 +164,7 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
                 .map(|events| {
                     legatum_client::report::format_events(before.as_deref(), &view, events)
                         .iter()
-                        .map(|l| json!({ "line": l, "short": l.short(events) }))
+                        .map(|l| json!({ "line": l, "short": l.short() }))
                         .collect::<Vec<_>>()
                 })
                 .collect::<Vec<_>>()

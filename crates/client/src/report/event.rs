@@ -794,6 +794,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             .players([*owner])
             .weight(ctx.news_weight(*owner))
             .tone(tone)
+            .whole(unit_name.is_some())
         }
         Event::UnitAwakened {
             unit,
