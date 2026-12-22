@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   accountsEnabled,
+  adoptCloudRevision,
   deleteAccount,
   deleteCloudSave,
   downloadCloudSave,
@@ -499,6 +500,44 @@ describe('platform/accounts', () => {
       Object.defineProperty(globalThis, 'indexedDB', { value: origIdb, configurable: true, writable: true });
     }
   });
+
+  for (const outcome of ['refused', 'failed', 'dropped', 'accepted'] as const) {
+    it(`a deleted cloud save stays deleted when an upload on its way is ${outcome}`, async () => {
+      let onServer = true;
+      let settle!: () => void;
+      const held = new Promise<void>((done) => { settle = done; });
+      let puts = 0;
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith('/v1/auth/verify-code')) return Response.json({ token: 'a'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } });
+        if (init?.method === 'DELETE') { onServer = false; return Response.json({ ok: true }); }
+        if (init?.method !== 'PUT') return Response.json({ saves: [] });
+        puts++;
+        await held;
+        if (outcome === 'refused') return Response.json({ reason: 'conflict' }, { status: 409 });
+        if (outcome === 'failed') return new Response(null, { status: 503 });
+        if (outcome === 'dropped') throw new TypeError('network');
+        onServer = true;
+        return Response.json({ save: { campaignId: 'camp-del', revision: 2, turn: 5, savedAt: '2026-12-13T12:05:00Z' } });
+      }) as unknown as typeof fetch;
+      expect((await verifySignInCode('a@example.com', '123456')).ok).toBe(true);
+      await vi.waitFor(() => expect(getAccountSnapshot().syncState).toBe('synced'));
+      setCampaignOwner('camp-del', 'acc-A');
+
+      const uploading = uploadCloudSave({ campaign: 'camp-del', turn: 5, savedAt: '2026-12-13T12:05:00Z', label: 'A', text: '{"turn":5}' });
+      await vi.waitFor(() => expect(puts).toBe(1));
+      const deleting = deleteCloudSave('camp-del');
+      await new Promise((done) => setTimeout(done, 5));
+      settle();
+      await uploading;
+      expect(await deleting).toBe(true);
+      await retryPendingUploads();
+
+      expect(onServer).toBe(false);
+      expect(puts).toBe(1);
+      expect(getAccountSnapshot().pendingCount).toBe(0);
+      expect(globalThis.localStorage.getItem('legatum.pendingSync.v1')).toBeNull();
+    });
+  }
 
   it('retries ordinary autosaves after reload and clears marker once server catches up', async () => {
     globalThis.localStorage.setItem(
@@ -1152,6 +1191,67 @@ describe('platform/accounts', () => {
       expect(await play(40, 20, true)).toBe(true);
       expect(server.save!.turn).toBe(40);
     });
+
+    it('after a reload, two synced turns saved in the same millisecond use the later revision', async () => {
+      const server = serve();
+      await signIn();
+      setCampaignOwner(campaign, account.id);
+      await play(50, 5);
+      await play(40, 5, true);
+      resetAccountStateForTest();
+      server.puts.length = 0;
+      await uploadCloudSave(turnDraft(51, 6));
+      expect(server.puts).toEqual([{ turn: 51, rewind: false, base: 2, status: 200 }]);
+    });
+
+    it("opening the cloud's copy drops an unsettled upload this device left behind", async () => {
+      const server = serve();
+      await signIn();
+      setCampaignOwner(campaign, account.id);
+      await play(10, 10);
+      const online = globalThis.fetch;
+      globalThis.fetch = vi.fn(async () => new Response(null, { status: 503 })) as unknown as typeof fetch;
+      expect(await play(11, 11)).toBe(false);
+      globalThis.fetch = online;
+      server.save = { campaignId: campaign, revision: 5, turn: 14, savedAt: at(14) };
+
+      adoptCloudRevision(campaign, 5);
+      server.puts.length = 0;
+      expect(await play(14, 15)).toBe(true);
+      expect(server.puts).toEqual([{ turn: 14, rewind: false, base: 5, status: 200 }]);
+      expect(getAccountSnapshot().syncState).toBe('synced');
+    });
+
+    for (const outcome of ['fails', 'lands'] as const) {
+      it(`opening the cloud's copy keeps its revision when an upload on its way ${outcome} afterwards`, async () => {
+        const server = serve();
+        await signIn();
+        setCampaignOwner(campaign, account.id);
+        await play(10, 10);
+        const online = globalThis.fetch;
+        let settle!: () => void;
+        const held = new Promise<void>((done) => { settle = done; });
+        const sending = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+          await held;
+          return outcome === 'fails' ? new Response(null, { status: 503 }) : online(input, init);
+        });
+        globalThis.fetch = sending as unknown as typeof fetch;
+        const before = play(11, 11);
+        await vi.waitFor(() => expect(sending).toHaveBeenCalledTimes(1));
+
+        const adopted = server.save!.revision;
+        adoptCloudRevision(campaign, adopted);
+        globalThis.fetch = online;
+        server.puts.length = 0;
+        const after = uploadCloudSave(turnDraft(10, 12));
+        settle();
+        await before;
+        // A later save that landed on the server is refused, never overwritten by the older copy.
+        expect(await after).toBe(outcome === 'fails');
+        expect(server.puts.at(-1)).toEqual({ turn: 10, rewind: false, base: adopted, status: outcome === 'fails' ? 200 : 409 });
+        expect(server.save!.turn).toBe(outcome === 'fails' ? 10 : 11);
+      });
+    }
 
     it('notes no ordinary turn while signed out', async () => {
       serve();
