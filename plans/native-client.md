@@ -227,8 +227,8 @@ switch and Turn times stay until native is the default.
 
 As built: the peoples' paintings (`NativePortraits.swift`). `PeoplePortrait` is the web phone's round portrait (40 pt in
 a row, 56 pt in the people picker, a dashed "?" for an empire not met or a random people); `PeopleBanner` is the wide
-strip over the New game page's "You play" card and a rival's page (112 to 160 pt high, cut 8% down where the web cuts
-18%, so both heads are whole in every painting). The race rows show the portrait where the rank was, and the rank moves
+strip over the New game page's "You play" card and a rival's page (the painting's top half, at most 430 pt wide,
+or 260 on a phone on its side, where the web cuts 18% down, so both faces are whole in every painting). The race rows show the portrait where the rank was, and the rank moves
 under the name ("2nd · War"). The pictures are the repository's 512 px paintings as JPEGs, copied by
 `tools/release/native-portraits.sh` (run by `app-dist.sh`; 1.1 MB) and scaled to their place off the main thread;
 `crates/native/tests/people_art.rs` fails when a people has no painting or emblem in the app. The web's phone rows show

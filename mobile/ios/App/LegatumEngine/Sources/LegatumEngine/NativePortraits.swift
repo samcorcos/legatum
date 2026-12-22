@@ -103,32 +103,40 @@ struct PeoplePortrait: View {
     }
 }
 
-/// A people's painting as a full-width strip over the card or page that names them; `fades` melts its foot into the
-/// page. It is cut 8% down, higher than the web's 18%, which takes the top off the taller head in most paintings.
+/// The top half of a people's painting as a strip over the card or page that names them; `fades` melts its edges into
+/// the page. Its height follows the painting's width, never the screen's height, so every phone shows the same half:
+/// both faces down to the chin (the lowest, in Russia's painting, is 45% down).
 struct PeopleBanner: View {
     let faction: String?
     var fades = false
+    @Environment(\.verticalSizeClass) private var vertical
 
-    /// 19% of the screen, 112 to 160 pt, as on the web's phone setup.
-    private var height: CGFloat { min(160, max(112, UIScreen.main.bounds.height * 0.19)) }
+    /// The painting stops growing here and sits in the middle of a wider page; smaller on a phone on its side, so the
+    /// page's first lines still show.
+    private var widest: CGFloat { vertical == .compact ? 260 : 430 }
 
     var body: some View {
         if let faction {
-            PeoplePainting(faction: faction, points: UIScreen.main.bounds.width) { image in
-                GeometryReader { geo in
-                    let side = max(geo.size.width, height)
-                    ZStack {
-                        Atlas.rule.opacity(fades ? 0 : 0.4)
-                        image?.resizable()
-                    }
-                    .frame(width: side, height: side)
-                    .offset(y: (height - side) * 0.08)
-                }
-                .frame(height: height)
-                .clipped()
-                .mask(LinearGradient(stops: [.init(color: .black, location: 0.8),
-                                             .init(color: fades ? .clear : .black, location: 1)],
-                                     startPoint: .top, endPoint: .bottom))
+            PeoplePainting(faction: faction, points: 430) { image in
+                Color.clear
+                    .aspectRatio(2, contentMode: .fit)
+                    .overlay(alignment: .top) { image?.resizable().scaledToFill() }
+                    .clipped()
+                    .mask(LinearGradient(stops: [.init(color: .black, location: 0.9),
+                                                 .init(color: fades ? .clear : .black, location: 1)],
+                                         startPoint: .top, endPoint: .bottom))
+                    .frame(maxWidth: widest)
+                    .frame(maxWidth: .infinity)
+                    .background(Atlas.rule.opacity(fades ? 0 : 0.4))
+                    .mask(GeometryReader { geo in
+                        // Only a painting narrower than its page has side edges to melt.
+                        let side: Color = fades && geo.size.width > widest ? .clear : .black
+                        LinearGradient(stops: [.init(color: side, location: 0), .init(color: .black, location: 0.1),
+                                               .init(color: .black, location: 0.9), .init(color: side, location: 1)],
+                                       startPoint: .leading, endPoint: .trailing)
+                            .frame(width: fades ? min(geo.size.width, widest) : geo.size.width)
+                            .frame(maxWidth: .infinity)
+                    })
             }
             .id(faction)
         }

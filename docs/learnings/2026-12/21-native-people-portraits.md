@@ -11,9 +11,11 @@
   its own column for the line under the name ("2nd · War").
 - **An unmet empire's people must not reach the page.** The session sends no `faction` for one (`RaceTeam::face` is
   none), so no view can show its face by mistake; `client_diplomacy.rs` checks it.
-- **Look at every people in a crop, not one.** The web's `center 18%` strip cuts the taller head in most of the 13
-  paintings at 160 pt (Rome's man lost everything above the eyes). Cut 8% down, both heads are whole in all of them.
-  The web's setup card still has the 18% crop.
+- **Size a painting's strip from the painting's width, and look at every people at every size.** A strip whose height
+  followed the screen's height showed a different share of the painting on each phone: at 320 and 375x667 it lost the
+  mouth and chin of Russia's woman, and 430 was worse than 390. The heads start about 2% down and the lowest chin is
+  about 45% down, so the strip is the painting's top half, with a fade that starts no higher than 45%. The web's
+  `center 18%` strip cuts the taller head in most of the 13 paintings at 160 pt; its setup card still has that crop.
 - **A small harness app shows a native page in minutes.** The Swift package's sources, a short `main.swift` and the
   simulator build of `liblegatum_native.a` compile with one `swiftc` call; a fixture save opened through
   `NativeGame.launch { $0.openFile(data) }` gives real rivals. Wait for the title's save check first: `launch` ignores
