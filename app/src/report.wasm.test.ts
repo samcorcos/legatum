@@ -415,18 +415,20 @@ describe.skipIf(!available)('the Rust turn report says what format.ts says', () 
   });
 
   for (const save of list) {
-    it(`${save.name}: three real turns read the same for every living empire`, () => {
+    it(`${save.name}: three real turns, or up to the game's end, read the same for every living empire`, () => {
       client.load(save.game);
       let lines = 0;
       for (let turn = 0; turn < 3; turn++) {
         const players = living(client.view(0));
         const before = new Map(players.map((p) => [p, client.view(p)]));
-        const events = client.endTurn({}).events_by_player ?? {};
+        const result = client.endTurn({});
+        const events = result.events_by_player ?? {};
         for (const p of players) {
           const after = client.view(p);
           lines += compare({ before: before.get(p)!, after, turns: [events[p] ?? []] }, `player ${p}, turn ${turn}`);
           if (turn === 0 && p === players[0]) views.push({ name: save.name, before: before.get(p)!, after });
         }
+        if (result.finished) break;
       }
       expect(lines).toBeGreaterThan(0);
     }, 300_000);
