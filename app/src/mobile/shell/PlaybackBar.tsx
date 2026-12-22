@@ -28,7 +28,7 @@ function faction(view: PlayerView, id: number) { return view.players.find((p) =>
 function PerspectiveButton({ view, className }: { view: PlayerView; className: string }) {
   const [perspective, setPerspective] = usePerspective();
   const [open, setOpen] = useState(false);
-  const who = perspective === 'god' ? 'Everything' : empireOfPlayer(view, perspective);
+  const who = perspective === 'god' ? 'God view' : empireOfPlayer(view, perspective);
   const people = perspective === 'god' ? undefined : faction(view, perspective);
   return <>
     <button type="button" className={className} aria-label={`Seen by: ${who}`} aria-haspopup="dialog" data-testid="playback-perspective"
@@ -46,7 +46,7 @@ function PerspectiveSheet({ view, value, onPick, onClose }: { view: PlayerView; 
     return () => window.removeEventListener('keydown', close, true);
   }, [onClose]);
   const rows: { key: ObserverPerspective; name: string; sub: string; people?: PlayerView['players'][number]['faction'] }[] = [
-    { key: 'god', name: 'Everything', sub: 'The whole map, no fog' },
+    { key: 'god', name: 'God view', sub: 'The whole map, no fog' },
     ...view.players.map((p) => ({ key: p.id as ObserverPerspective, name: empireOfPlayer(view, p.id), sub: p.alive ? `${p.vp} VP` : 'Eliminated', people: p.faction })),
   ];
   return <>

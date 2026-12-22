@@ -297,7 +297,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
 
   // Egypt's Royal Tomb work: none of its cities builds or grows (core `economy`), and every panel says so.
   const tombStopped = city.owner === view.me && tombWorking(view);
-  const fallLine = capitalFallLine(view, city);
+  const fallLine = capitalFallLine(reader, city);
   const queuedRaze = city.owner === view.me ? queuedRazeOrder(orders, city.id) : undefined;
   const effectiveRazing = queuedRaze ? queuedRaze.razing !== false : Boolean(city.razing);
   const showingRazing = city.owner === view.me ? effectiveRazing : Boolean(city.visible && city.razing);
@@ -312,7 +312,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
       {capMark && !(capMark.founder === view.me && city.owner === view.me) && <div className="cp-capital"><CapitalNote view={reader} mark={capMark} testId="city-capital" /></div>}
       {/* Rome's Colonia and Egypt's tomb: public goal cities, named with whose goal it is and who scores now. */}
       {goalCitiesAt(view, city.id).map((g) => <div key={g.kind} className="cp-capital cp-goal-city" data-testid={`city-goal-${g.kind}`}>
-        <Icon name={GOAL_CITY_ICON[g.kind]} size={16} /><span>{goalCityLine(view, g)}</span>
+        <Icon name={GOAL_CITY_ICON[g.kind]} size={16} /><span>{goalCityLine(reader, g)}</span>
       </div>)}
       {tombStopped && <div className="cp-capital cp-goal-city cp-tomb-work" data-testid="city-tomb-work"><Icon name="goal-royal-tomb" size={16} /><span>{TOMB_CITY_NOTE}</span></div>}
       {/* The fall of Constantinople: a Byzantine capital says what taking it does, to everyone. */}
@@ -341,7 +341,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   );
 
   if (!d) {
-    const teammate = owner?.team === view.team;
+    const teammate = owner?.team === reader.team;
     return (
       <div className="panel city-panel" style={{ ['--pc' as string]: col }}>
         {head}
