@@ -246,8 +246,8 @@ says whether it is on.
   state; `app/src/offerStatus.ts`): while an offer between the pair is open, the empire's other offers read, where
   they would stand (above Give Gold), "Not now: Alliance, Open Borders. Waiting for Athens’ answer to your
   Open Borders offer, due turn 6." (or "Athens’ Peace offer waits for your answer under Empires, due turn N.") in place
-  of core's "This pair already has an outstanding proposal"; our offer they rejected, let lapse or that was
-  invalidated shows on their row for 5 turns ("Rejected your Open Borders offer · turn 5", "Didn’t answer your …",
+  of core's "This pair already has an outstanding proposal"; our offer they declined, let lapse or that was
+  invalidated shows on their row for 5 turns ("Declined your Open Borders offer · turn 5", "Didn’t answer your …",
   "Your Peace offer ended: War was declared · …"; `recentOfferOutcomes` over `reportHistory`, so only this session's
   last 20 turns) until the same offer is open again; with a diplomatic order toward an empire queued, each other
   action button says "Replaces your Open Borders offer" under it (`replacesText`). A treaty taking effect for the

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import { replyReason, SCORE_LINES } from './diplomaticReplies';
+import { replyReason, replyScore, SCORE_LINES } from './diplomaticReplies';
 
 const reply = (accepted: boolean, score: number | null, ...reasons: string[]) => ({ accepted, proposal: { explanation: { score, reasons } } });
 
@@ -32,4 +32,13 @@ it('has a line for every part of the score the AI can save', () => {
   const block = rust.slice(start, rust.indexOf('];', start));
   const labels = [...block.matchAll(/\(\s*"([^"]+)",/g), ...rust.matchAll(/details\s*\.terms\s*\.push\(\(\s*"([^"]+)",/g)].map((m) => m[1]);
   expect([...new Set(labels)].sort()).toEqual(Object.keys(SCORE_LINES).sort());
+});
+
+it('names every part of the score in the table and leaves out the notes', () => {
+  expect(replyScore(reply(false, -31, 'Proposer victory progress: 15%', 'Wars we would join: 1', 'Base score: -10', 'Shared enemy: +25', 'Other factors: -46', 'Final score -31; accept at zero or higher'))).toEqual({
+    table: { total: -31, parts: [['Starting score', -10], ['You share an enemy', 25], ['Everything else', -46]] }, decided: true,
+  });
+  // Declined on a passing score: the table must not claim the score decided it.
+  expect(replyScore(reply(false, 12, 'Base score: -10', 'Shared enemy: +22'))?.decided).toBe(false);
+  expect(replyScore(reply(false, null, 'The proposer is too close to victory'))).toBeNull();
 });
