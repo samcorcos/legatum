@@ -132,7 +132,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
     - An empty list says "none yet" only after it has loaded.
     - A native Continue never replaces a game the player can't reach another way.
     - A "not synced" state names the game on its row and gives the next step.
-    - A synced game removed on another device stops syncing here and is kept: the Account page offers to sync it on its "not synced yet" row. An older game's unsent last turn is offered the same way, one game at a time, after this device's newest game.
+    - A synced game removed on another device stops syncing here. While it is this device's newest game, or holds a turn that was never sent, it is kept and the Account page offers to sync it on its "not synced yet" row: one game at a time, an unclaimed newest game first.
     - A "synced" line in a game's menu is about that game: it checks that the open game belongs to the signed-in account, not only that the last sync worked.
     - An error that tells the player to do something has a control for it on that page.
     - A wait on the network can always be left.
