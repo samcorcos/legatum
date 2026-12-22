@@ -54,6 +54,8 @@ pub struct Collector {
     promotions: BTreeMap<u8, u64>,
     turn_50: Option<Turn50Snapshot>,
     balance: Vec<BalanceRow>,
+    prev_units: BTreeMap<legatum_core::UnitId, u8>,
+    lost_units: BTreeMap<u8, u32>,
     faction_goal_turns: BTreeMap<u8, u32>,
     capital_vp_turns: Vec<(u8, u32)>,
     capture_objective_turns: Vec<(u8, u32)>,
@@ -174,6 +176,8 @@ pub struct BalanceEmpire {
     /// Each of our cities with a threat within `FRONT_REACH` tiles.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub threatened: Vec<ThreatenedCity>,
+    #[serde(default)]
+    pub lost: u32,
 }
 
 /// The land and sea military units within `FRONT_REACH` tiles of one threatened city, ours
@@ -335,6 +339,7 @@ fn balance_row(turn: u32, state: &GameState) -> BalanceRow {
                 fighting,
                 free,
                 threatened: home_defence(state, p.id),
+                lost: 0,
                 wars,
             }
         })
@@ -780,9 +785,24 @@ impl Collector {
     /// Call once after Session::step, using the turn number from BEFORE that step.
     pub fn observe_resolved_turn(&mut self, resolved_turn: u32, state: &GameState) {
         self.holds.observe_resolved_turn(resolved_turn);
+        for (id, owner) in std::mem::take(&mut self.prev_units) {
+            if !state.units.contains_key(&id) {
+                *self.lost_units.entry(owner).or_default() += 1;
+            }
+        }
+        self.prev_units = state
+            .units
+            .values()
+            .filter(|u| legatum_core::rules::is_military(u.kind))
+            .map(|u| (u.id, u.owner.0))
+            .collect();
         if resolved_turn.is_multiple_of(BALANCE_EVERY) || state.setup.rule_experiments.score_victory
         {
-            self.balance.push(balance_row(resolved_turn, state));
+            let mut row = balance_row(resolved_turn, state);
+            for p in &mut row.players {
+                p.lost = self.lost_units.get(&p.player).copied().unwrap_or(0);
+            }
+            self.balance.push(row);
         }
         self.goal_cities.observe_resolved_turn(resolved_turn, state);
         self.borders.observe_resolved_turn(resolved_turn, state);

@@ -378,7 +378,7 @@ impl Planner<'_> {
 
     /// Gene `gather_hold` (module doc): hold stragglers short of the enemy's reach.
     pub(crate) fn hold_stragglers(&mut self, army: &[&UnitView]) {
-        if self.decisions.gather_hold <= 0 && self.decisions.avoid_fire <= 0
+        if self.decisions.gather_hold <= 0 && self.seat_gene() <= 0
             || !self.hard_defense()
             || !self.at_war()
         {
@@ -467,14 +467,20 @@ impl Planner<'_> {
                 None => Order::SkipUnit { unit },
             };
         }
-        if self.decisions.avoid_fire > 1 {
+        if self.seat_gene() > 1 {
             self.step_out_of_fire(army, &assault);
         }
     }
 
+    fn seat_gene(&self) -> i32 {
+        const LEVEL: i32 = 1;
+        const PARITY: u8 = 0;
+        if self.view().me.0 % 2 == PARITY { LEVEL } else { 0 }
+    }
+
     /// Gene `avoid_fire`: a healthy unit on `h` could be brought under `SOUND_HP` next turn.
     fn heavy_fire(&self, u: &UnitView, h: Hex, hp: i32) -> bool {
-        self.decisions.avoid_fire > 0
+        self.seat_gene() > 0
             && u.hp >= self.recover_hp_for(u)
             && hp - self.incoming_at(u, h, hp, None) < SOUND_HP
     }
