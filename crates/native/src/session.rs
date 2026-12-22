@@ -1059,14 +1059,16 @@ impl ClientSession {
         let same_game = remote.game_id == game_id;
         let new_turn = !same_game || self.view.turn != view.turn;
         remote.game_id = game_id.to_string();
+        // The turn that ended, for the advisor's practice (as End turn's), if the player ended it with Ready: a turn
+        // that ran out, or passed while this phone was away, teaches nothing.
+        let ended = (new_turn && same_game && resync.is_none() && remote.readied)
+            .then(|| self.plan.orders.clone());
         if new_turn {
             remote.new_turn();
         }
         // A reconnect can skip turns: only a turn told as it ends is played on the map.
         let live = new_turn && resync.is_none();
         let mut held = false;
-        // The turn that ended, for the advisor's practice (as End turn's).
-        let ended = (new_turn && same_game).then(|| self.plan.orders.clone());
         match resync {
             Some(orders) if new_turn => {
                 remote.sent = Some(orders.clone());
@@ -2941,8 +2943,8 @@ impl ClientSession {
 
     /// The advisor's suggestion for this moment.
     fn advice_now(&self) -> Option<Suggestion> {
-        // Online, a Ready seat has nothing left to do (the turn button takes Ready back), and without the host the
-        // button is off.
+        // Online, a Ready seat has nothing left to do (the turn button takes Ready back). While the connection is down
+        // the advisor is silent: the host cannot take a Ready.
         if self
             .online
             .as_ref()
@@ -2963,6 +2965,7 @@ impl ClientSession {
             skipped: &self.advisor_skipped,
             extra: &self.air_decisions(),
             online: self.online.is_some(),
+            has_report: self.last_turn.is_some(),
         })
         .map(|suggestion| self.advice_in_tray(suggestion))
     }
@@ -3998,11 +4001,19 @@ mod tests {
             assert!(matches!(&s.advice, Advice::Ready(orders) if !orders.is_empty()));
         };
         planned(&mut guest);
+        // It has no Turn report to open yet, so the advice starts with how to win, never with a missing menu row.
+        let id = |s: &ClientSession| s.advice_now().map(|a| a.id);
+        assert_eq!(id(&guest).as_deref(), Some("howToWin"));
+        guest.advisor.mark_seen("howToWin");
+        let snap = serde_json::to_value(guest.snapshot().unwrap()).unwrap();
+        assert!(snap["advisor"]["id"].is_string(), "{}", snap["advisor"]);
         guest.advisor_skipped.push("research".into());
         let mut next = view;
         next.turn += 1;
         guest.remote_view(next, "g", None, None);
         assert!(guest.advisor_skipped.is_empty());
+        // The turn ended without this player's Ready: nothing was practised.
+        assert!(guest.advisor.practice.is_empty());
         planned(&mut guest);
     }
 

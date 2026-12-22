@@ -199,6 +199,8 @@ pub struct AdvisorInput<'a> {
     pub extra: &'a [Decision],
     /// An online game: the turn button reads Ready, and the turn ends when everyone is.
     pub online: bool,
+    /// The menu has a Turn report: false when the game was joined or opened and no turn has ended since.
+    pub has_report: bool,
 }
 
 const RESEARCH_FALLBACK: &str = "Research gives your empire new choices.";
@@ -1106,7 +1108,7 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
     if screen.report_open || screen.rivals_open || screen.war_prompt {
         return None;
     }
-    if view.turn > 1 && !memory.seen("report") && !screen.picker_open() {
+    if view.turn > 1 && input.has_report && !memory.seen("report") && !screen.picker_open() {
         return Some(Suggestion {
             id: "report".into(),
             title: "Read the Turn report".into(),
@@ -1122,7 +1124,7 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
     }
     if view.turn >= 3
         && !view.continued_after_victory
-        && memory.seen("report")
+        && (memory.seen("report") || !input.has_report)
         && !memory.seen("howToWin")
         && !screen.picker_open()
         && screen.city_page.is_none()

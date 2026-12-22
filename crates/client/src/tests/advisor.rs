@@ -33,6 +33,7 @@ fn ask(
         skipped: &[],
         extra: &[],
         online: false,
+        has_report: true,
     })
 }
 
@@ -129,6 +130,7 @@ fn a_city_after_the_first_decision_is_reached_through_its_page() {
         skipped: &[format!("unit:{}", u.0)],
         extra: &[],
         online: false,
+        has_report: true,
     })
     .unwrap();
     assert_eq!(card.title, "Build Settler in City 1");
@@ -363,6 +365,7 @@ fn lessons_come_first_and_end_turn_last() {
         skipped: &[],
         extra: &[],
         online: true,
+        has_report: true,
     })
     .unwrap();
     assert_eq!(card.id, "endTurn");
@@ -786,6 +789,7 @@ fn aircraft_are_left_to_their_own_page() {
             skipped: &[],
             extra: &air,
             online: false,
+            has_report: true,
         })
     };
     // With an idle city as well, the card is about the city.
