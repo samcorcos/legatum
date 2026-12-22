@@ -54,7 +54,8 @@ struct SupplyPageInfo: Decodable {
     let nothing: String?
     /// When short: what needs it and what supplies it.
     let totals: [Int]?
-    let spare: Int
+    /// Left out when short, missing, or nothing supplies or uses it.
+    let spare: Int?
     let spareText: String?
     let supplied: String
     let deposits: [SupplyDepositRow]
@@ -194,9 +195,9 @@ struct SupplyPageView: View {
                     }
                 }
             }
-            // A supply you lack has nothing to sum: the title and the note above say it all.
+            // A supply you lack has nothing to sum: the title and the notes above say it all.
             if page.missing == nil {
-                sums
+                if page.totals != nil || page.spare != nil { sums }
                 if let text = page.spareText { note(text) }
                 VStack(alignment: .leading, spacing: 8) {
                     SectionHeading(title: page.supplied)
@@ -267,8 +268,8 @@ struct SupplyPageView: View {
                 line("Needs", "\(totals[0])", colour: Atlas.bad)
                 RowSeparator()
                 line("Supplies", "\(totals[1])")
-            } else {
-                line("Spare", "\(page.spare)", bold: true)
+            } else if let spare = page.spare {
+                line("Spare", "\(spare)", bold: true)
             }
         }
         .rowGroup()

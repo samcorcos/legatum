@@ -48,6 +48,15 @@ it("a busy unit's tray keeps Fortify and Skip turn; a blocked order is no orb on
   expect(document.querySelector('[data-testid="unit-rules"]')?.textContent).toMatch(/Siege: \w/);
 });
 
+it("the page names Siege once in the reason it can't be added", () => {
+  const { unit, v } = busy();
+  const blocked = { ...unit, siege_offer: { ...unit.siege_offer!, blocker: 'Siege: needs 1 Iron: you have none yet.' } };
+  render(<UnitPage unit={blocked} view={v} onClose={() => {}} />);
+  const rules = document.querySelector('[data-testid="unit-rules"]')!.textContent!;
+  expect(rules).toContain('Siege: needs 1 Iron: you have none yet.');
+  expect(rules).not.toMatch(/Siege: siege/i);
+});
+
 it('draws a bonus move in gilt, apart from the ink moves of the allowance', () => {
   const { unit, v } = busy();
   const here = tileIndex(unit.pos, v.width, v.height);

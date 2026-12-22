@@ -38,7 +38,7 @@ import { ageCards, paymentWords, riskLine, type AgeCard } from './ageCards';
 import { firstVeterans, payBlocker, payRows, vpAfter } from './ui/ageCard/payDialog';
 import { recommendedCard, turnsToScore } from './pointsAvailable';
 import type { DealSuggestion, Faction, Hex, Order, PlayerView, ResourceTerm, TreatyKind, UnitKind, UnitView } from './types';
-import { chipSupplies, depositRows, holdersText, spareText, supplyChip } from './ui/SupplyChips';
+import { chipSupplies, depositRows, holdersText, noDepositText, spareText, supplyChip } from './ui/SupplyChips';
 import { RESOURCE_INFO, depositHolders, fixClause, heldEntries, idleEntries, levyClause, levyUntil, resourceUsers, supplyAtWork, supplyRuleText, usedEntries } from './resources';
 
 const pkg = new URL('./wasm-pkg/legatum.js', import.meta.url);
@@ -413,7 +413,7 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
             spareText: spareText(s, view.research.era, faction, levy),
             deposits: depositRows(s, view, faction),
             signed: ['Germany: deposits supply double', ...s.supplied.parts.slice(s.deposits?.length ?? 0).map(([label]) => label)],
-            noDeposit: s.supplied.parts.length === 0 ? `No ${name} deposit inside your borders yet. ${fixClause(s.resource, false, faction)}` : null,
+            noDeposit: noDepositText(s, chip.missing ? { users: '', holders: '', target: levy !== null ? null : depositHolders(view, s.resource).nearest } : null),
             rule: supplyRuleText(s.resource, faction),
           };
         });

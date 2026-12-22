@@ -43,9 +43,13 @@ it('with no deposit says to bring one inside the borders', () => {
   expect(supplySummary(none)).toBe('Iron: no deposit inside your borders yet');
   const tip = document.createElement('div');
   tip.innerHTML = renderToStaticMarkup(<SupplyTip s={none} />);
-  expect(tip.textContent).toContain('No Iron deposit inside your borders yet. Bring an Iron deposit inside your borders, or build a Mine on one for +1 Iron.');
-  // The fix is said once, and the foot is the rule's first sentence: the Guide has the rest.
-  expect(tip.textContent!.match(/Bring an Iron deposit/g)).toHaveLength(1);
+  // Having none is said once: no "0 of 0", no empty list of users and no Spare row. The fix names only the deposit,
+  // as a Mine adds supply only on one. The foot is the rule's first sentence: the Guide has the rest.
+  expect([...tip.querySelector('.supply-tip')!.children].map((e) => e.textContent)).toEqual([
+    'No Iron yet',
+    'No Iron deposit inside your borders yet. Bring one inside to get Iron.',
+    'Each Iron deposit inside your borders supplies 2 Iron, 3 with a Mine.',
+  ]);
   expect(tip.querySelector('.supply-tip')!.lastElementChild!.textContent).toBe('Each Iron deposit inside your borders supplies 2 Iron, 3 with a Mine.');
 });
 
@@ -288,7 +292,18 @@ it('the missing tooltip is titled "Missing Niter", not "0 of 0 Niter at work", a
   // Who holds the deposits is its own line, not in red.
   expect(html).toContain('<div class="bd-note supply-missing-note">Byzantium holds 1 Niter deposit you have seen.');
   expect(html).toContain('Show on map');
-  expect(renderToStaticMarkup(<SupplyTip s={s} missing={{ users: 'x', holders: 'y', target: null }} />)).not.toContain('Show on map');
+  // It says which ones are idle, and the step that helps.
+  expect(html).toContain('Where your Niter goes');
+  expect(html).toContain('Bank in Bern');
+  expect(html).toContain('No Niter deposit inside your borders yet. Bring one inside to get Niter.');
+  // With none seen, "Explore for one" is the only step: the no-deposit line would say it again.
+  const unseen = renderToStaticMarkup(<SupplyTip s={s} missing={{ users: 'x', holders: 'You have seen no Niter deposit yet. Explore for one.', target: null }} />);
+  expect(unseen).not.toContain('Show on map');
+  expect(unseen).not.toContain('inside your borders yet');
+  // Missing only for an upgrade: nothing to list and nothing to sum.
+  const upgrade = renderToStaticMarkup(<SupplyTip s={supplyOf('Niter')} missing={{ users: 'x', holders: 'y', target: { q: 3, r: 1 } }} />);
+  expect(upgrade).toContain('Missing Niter');
+  expect(upgrade).not.toMatch(/Where your|Nothing uses|Spare/);
 });
 
 it('names occupation and pillage on the affected deposit and clears each reason when supply returns', () => {
@@ -307,7 +322,8 @@ it('deposit labels name the resource’s own works', () => {
   expect(renderToStaticMarkup(<SupplyTip s={oil} />)).toContain('with an Oil Well');
   const empty = document.createElement('div');
   empty.innerHTML = renderToStaticMarkup(<SupplyTip s={supplyOf('Oil')} />);
-  expect(empty.textContent).toContain('build an Oil Well on one for +1 Oil');
+  expect(empty.textContent).toContain('Bring one inside to get Oil.');
+  expect(empty.textContent).toContain('with an Oil Well');
 });
 
 it('the Oil shortage names aircraft and routes an idle plane to its hangar city', () => {

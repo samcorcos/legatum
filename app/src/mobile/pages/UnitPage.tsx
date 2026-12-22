@@ -80,7 +80,7 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
     // A blocked order has no orb here: its sentence says what it would do and why not now.
     const lower = (why: string) => `${why.charAt(0).toLowerCase()}${why.slice(1).replace(/\.$/, '')}`;
     if (m.upgrade?.blocker && !m.doomed) notes.push(`Upgrades to ${itemName({ kind: 'Unit', unit: m.upgrade.to }, m.madeBy)}: ${lower(m.upgrade.blocker)}.`);
-    if (unit.siege_offer && m.siegeBlocked) notes.push(`Siege: ${lower(m.siegeBlocked)}.`);
+    if (unit.siege_offer && m.siegeBlocked) notes.push(`Siege: ${lower(m.siegeBlocked.replace(/^Siege:? (?=needs |costs )/, ''))}.`);
     // Sparta's Retire: the core's own sentence names the Agoge ("Lucerne has no Agoge: build one to retire veterans here").
     if (m.veteran?.blocker && !m.retiring) notes.push(`${m.veteran.blocker.replace(/\.$/, '')}.`);
     if (m.canFound && m.foundBlocked) notes.push(`${m.foundLabel}: ${lower(m.foundBlocked)}.`);

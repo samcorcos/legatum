@@ -65,7 +65,7 @@ fn a_supply_you_lack_says_who_holds_it_and_shows_the_nearest_deposit() {
         page["no_deposit"]
             .as_str()
             .unwrap()
-            .starts_with("No Iron deposit inside your borders yet. Bring an Iron deposit")
+            .starts_with("No Iron deposit inside your borders yet. Bring one inside to get Iron.")
     );
     assert!(
         page["rule"]

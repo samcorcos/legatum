@@ -77,14 +77,15 @@ pub struct SupplyPage {
     pub nearest: Option<Hex>,
     /// When short: what idle means (the title already says how many are idle).
     pub short_note: Option<String>,
-    /// "Where your Iron goes" (not when missing).
+    /// "Where your Iron goes" (not when missing with no rows, or with no supply and no user).
     pub goes: Option<String>,
     pub rows: Vec<SupplyRow>,
     /// "Nothing uses your Iron yet."
     pub nothing: Option<String>,
     /// When short: what needs it and what supplies it (7 and 6).
     pub totals: Option<(i32, i32)>,
-    pub spare: i32,
+    /// Left out when short, missing, or nothing supplies or uses it.
+    pub spare: Option<i32>,
     /// What the spare can still pay for, or the fix (not when missing or idle).
     pub spare_text: Option<String>,
     /// "Iron supplied" and its rows, or why there are none.
@@ -167,6 +168,12 @@ impl ClientSession {
                 let name = tip.chip.name.clone();
                 let idle = s.idle.len();
                 let missing = tip.missing.is_some();
+                // Nothing supplies it and nothing uses it: the title and the no-deposit line say it all.
+                let none = tip.no_deposit.is_some()
+                    && !missing
+                    && idle == 0
+                    && tip.users.is_empty()
+                    && tip.held.is_empty();
                 let mut rows: Vec<SupplyRow> = tip
                     .users
                     .iter()
@@ -205,13 +212,13 @@ impl ClientSession {
                             "Idle buildings yield nothing, and idle units fight {UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns."
                         )
                     }),
-                    goes: (!missing).then(|| format!("Where your {name} goes")),
-                    nothing: (!missing && rows.is_empty())
+                    goes: (!none && !(missing && rows.is_empty())).then(|| format!("Where your {name} goes")),
+                    nothing: (!none && !missing && rows.is_empty())
                         .then(|| format!("Nothing uses your {name} yet.")),
-                    rows: if missing { Vec::new() } else { rows },
+                    rows,
                     totals: (idle > 0).then_some((s.used.total, s.supplied.total)),
-                    spare: tip.spare,
-                    // With no deposit and nothing using it, the no-deposit line already says the fix.
+                    spare: (!none && !missing && idle == 0).then_some(tip.spare),
+                    // With no deposit, the no-deposit line already says the fix.
                     spare_text: (!missing && idle == 0 && tip.no_deposit.is_none())
                         .then(|| tip.spare_text.clone()),
                     supplied: format!("{name} supplied"),
