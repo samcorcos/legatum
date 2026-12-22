@@ -59,14 +59,14 @@ test('declining Switzerland’s Alliance, then declaring War and attacking, neve
   const cta = page.locator('.seatbar .cta').first();
   const incomingBadge = page.getByTestId('leader-ribbon-toggle').locator('.lr-diplo-badge');
   const inbox = page.getByRole('dialog', { name: 'Diplomacy', exact: true });
-  await expect(cta).toContainText('Respond to offer');
+  await expect(cta).toContainText('Answer offer');
   await expect(incomingBadge).toHaveText('1');
 
   // 1. Decline the offer: it is answered.
   await cta.click();
   await inbox.getByRole('button', { name: 'Decline', exact: true }).click();
   expect(await orders(page)).toEqual([{ type: 'RespondToProposal', proposal: 2, accept: false }]);
-  await expect(cta).not.toContainText('Respond to offer');
+  await expect(cta).not.toContainText('Answer offer');
 
   // 2. Order a Spearman onto a Swiss Spearman at Peace: Declare War and attack.
   await page.evaluate((id) => {
@@ -83,8 +83,8 @@ test('declining Switzerland’s Alliance, then declaring War and attacking, neve
   ];
   await expect.poll(() => orders(page)).toEqual(plan);
 
-  // The war ends the offer: no "Respond to offer", no inbox count, and the card says why.
-  await expect(cta).not.toContainText('Respond to offer');
+  // The war ends the offer: no "Answer offer", no inbox count, and the card says why.
+  await expect(cta).not.toContainText('Answer offer');
   await expect(incomingBadge).toHaveCount(0);
   await openRivals(page);
   await page.getByTestId('leader-ribbon-popover').getByRole('button', { name: 'Diplomacy', exact: true }).click();
@@ -110,5 +110,5 @@ test('declining Switzerland’s Alliance, then declaring War and attacking, neve
     };
   }, SPEARMAN);
   expect(after).toEqual({ battle: true, failed: [], withdrawn: true, offers: 0 });
-  await expect(cta).not.toContainText('Respond to offer');
+  await expect(cta).not.toContainText('Answer offer');
 });

@@ -293,9 +293,15 @@ describe('split counterattack reports', () => {
     ]);
   });
 
+  it('says what brings a lost goal back', () => {
+    const lost = (faction: Faction, player: number) => formatEvents([{ type: 'FactionGoalLost', player, faction, vp: 2 } as Event], context)[0].text;
+    expect(lost('Germany', context.me)).toMatch(/ until you have a Ruhr Foundry in every city again \(at least 4 cities\)$/);
+    expect(lost('Inca', 2)).toMatch(/ until they have a surplus of 100 Food a turn again$/);
+  });
+
   it('tells an ally whose campaign stalled, and gives only its owner the advice', () => {
     const stalled = (owner: number) => formatEvents([{ type: 'CampaignStalled', owner, city: 4, city_name: 'Gergovia' } as Event], context)[0].text;
-    expect(stalled(context.me)).toBe('Your campaign on Gergovia has stalled: no damage to the city for 2 turns. Send more units, or give orders yourself.');
+    expect(stalled(context.me)).toBe('Your campaign on Gergovia has stalled: no damage to the city for 2 turns. Send more units, bring Siege, or give orders yourself.');
     expect(stalled(2)).toBe("Hollow Crown's campaign on Gergovia has stalled: no damage to the city for 2 turns.");
   });
 

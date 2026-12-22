@@ -87,12 +87,12 @@ it('counts only incoming offers, prioritizes responding, and makes Accept primar
   act(() => root.render(<><VpTrack /><SeatBar /><DiplomacyPanel /></>));
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="leader-ribbon-toggle"]')?.click());
   expect(button('Diplomacy').textContent).toBe('Diplomacy (1)');
-  expect(button('Respond to offer')).toBeTruthy();
+  expect(button('Answer offer')).toBeTruthy();
   expect(button('Accept Alliance').classList.contains('primary')).toBe(true);
   expect(button('Decline').classList.contains('primary')).toBe(false);
   act(() => button('Accept Alliance').click());
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'RespondToProposal', proposal: 1, accept: true });
-  expect(button('Respond to offer')).toBeUndefined();
+  expect(button('Answer offer')).toBeUndefined();
   // The badge counts offers still awaiting a response, like the primary action.
   expect(button('Diplomacy').textContent).toBe('Diplomacy');
   // G17: answering the last offer closes the inbox; a notice confirms it, with Undo.
@@ -118,11 +118,11 @@ it('Decline closes the inbox with a notice; Undo from the notice restores the of
   act(() => button('Decline').click());
   expect(useGame.getState().diplomacyOpen).toBe(false);
   expect(useGame.getState().notice?.text).toMatch(/^Alliance from .+ declined$/);
-  expect(button('Respond to offer')).toBeUndefined();
+  expect(button('Answer offer')).toBeUndefined();
   act(() => undoNotice());
   expect(useGame.getState().orders[0]).toEqual([]);
   expect(useGame.getState()).toMatchObject({ notice: null, diplomacyOpen: true, diplomacyTeam: 1 });
-  expect(button('Respond to offer')).toBeTruthy();
+  expect(button('Answer offer')).toBeTruthy();
   // Any other order edit ends the chance to undo from the notice (the card and dock still can).
   act(() => button('Decline').click());
   act(() => useGame.getState().editOrders((o) => [...o, { type: 'SkipUnit', unit: 999 }]));
