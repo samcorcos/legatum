@@ -2330,7 +2330,7 @@ dialog.settings-modal {
 /* On a phone the × has the right margin to itself: it stays put while a long breakdown scrolls, and adds no height to a short one. */
 .m-phone .tip-pinned > .tip-close {
   position: sticky;
-  top: 0;
+  top: -12px; /* sticky counts from inside the tip's 12px padding */
   width: 44px;
   height: 44px;
   margin: -12px -44px -32px 0;
