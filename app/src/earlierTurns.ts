@@ -13,9 +13,10 @@ export async function earlierTurns(campaign: string, current: number): Promise<A
   return (await listCampaignTurns(campaign)).filter((t) => t.turn < current);
 }
 
-/** The turn being left: a finished game names the turn it ended on, as its end plate does (the view has moved to the next). */
+/** The turn being left, and where choosing one leads. A finished game names the turn it ended on, as its end plate does (the view has moved to the next). */
 export const leavingTurn = (view: PlayerView | undefined, current: number): string =>
-  view?.finished && !view.continued_after_victory ? `The game ended on turn ${endTurn(view)}.` : `You are on turn ${current}.`;
+  view?.finished && !view.continued_after_victory ? `This game ended on turn ${endTurn(view)}. It opens at the start of the turn you choose.`
+    : `You are on turn ${current}. The game opens at the start of the turn you choose.`;
 
 /** Which turns are played again, and that what was done in them is lost. */
 export function earlierTurnForecast(pick: number, current: number): string {

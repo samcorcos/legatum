@@ -47,7 +47,7 @@ export function EarlierTurnPage({ current, onClose }: { /** The turn being left:
       {turns === null ? <p className="m-hint">Looking for saved turns…</p>
         : !turns.length ? <p className="m-empty" data-testid="earlier-none">{NO_EARLIER_TURN}</p>
         : <>
-          <p className="m-hint">{leaving} The game opens at the start of the turn you choose.</p>
+          <p className="m-hint">{leaving}</p>
           <ul className="m-rows" role="radiogroup" aria-label="Saved turns">
             {turns.map((t) => {
               const on = t.id === chosen;
