@@ -10,7 +10,7 @@ function rectsOverlap(a: Box, b: Box): boolean {
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
-test('720x600: a spectator\'s bar does not cover the minimap', async ({ browser, baseURL, watchErrors }) => {
+test('720x600: a spectator\'s bar covers neither the minimap nor the turn dock', async ({ browser, baseURL, watchErrors }) => {
   const context = await browser.newContext({ baseURL, viewport: { width: 720, height: 600 } });
   watchErrors(context);
   await context.addInitScript(skipPeopleIntro);
@@ -27,6 +27,7 @@ test('720x600: a spectator\'s bar does not cover the minimap', async ({ browser,
   });
   await expect(page.getByTestId('spectator-bar')).toBeVisible();
   await expect.poll(async () => rectsOverlap((await page.locator('.minimap').boundingBox())!, (await page.getByTestId('spectator-bar').boundingBox())!)).toBe(false);
+  expect(rectsOverlap((await page.getByTestId('turn-action-dock').boundingBox())!, (await page.getByTestId('spectator-bar').boundingBox())!)).toBe(false);
   await context.close();
 });
 
