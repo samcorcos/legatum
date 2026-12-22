@@ -112,6 +112,14 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
     await page.getByRole('button', { name: /^Continue/ }).tap();
     await expect(page.locator('.m-shell')).toBeAttached({ timeout: 60_000 });
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+    // The plate and the city tray say it in the key's words, and the plate shows the city's whole name.
+    const plate = page.getByTestId('mobile-alarm'), said = plate.locator('span').first();
+    await expect(said).toHaveText(kind === 'attack' ? 'Waypost Seven under attack' : 'Army closing on Waypost Seven');
+    expect(await said.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+    await plate.tap();
+    await expect(page.getByTestId('city-alarm')).toHaveText(kind === 'attack' ? 'Waypost Seven is under attack' : 'Army closing on Waypost Seven');
+    await page.screenshot({ path: info.outputPath(`city-tray-${kind}-${size.width}.png`) });
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
     const map = page.getByTestId('world-map-button'), dot = page.getByTestId('world-map-alarm');
     await expect(map).toHaveAccessibleName(kind === 'attack' ? 'World map: 1 city under attack' : 'World map: Army closing on 1 city');
     await expect(dot).toHaveCSS('background-color', kind === 'attack' ? 'rgb(193, 39, 27)' : 'rgb(184, 101, 29)');
