@@ -467,13 +467,30 @@ fn poll(owner: u32, handle: u32, player: u8, built: u64, force: bool) -> Poll {
                 None => Poll::Same,
             }
         }
-        _ => Poll::Gone,
+        Some(_) => Poll::Gone,
+        // An online game's view, sent by its host (`crate::online`).
+        None if owner == crate::session::CLIENT_OWNER => {
+            match crate::online::shown_view(handle, built, force) {
+                Some(Some((change, view))) if view.me.0 == player => {
+                    Poll::Changed(change, Box::new(view))
+                }
+                Some(Some(_)) | None => Poll::Gone,
+                Some(None) => Poll::Same,
+            }
+        }
+        None => Poll::Gone,
     })
 }
 
 /// The game a native screen shows for web view `owner`: its newest game with a human seat, as that human sees it;
 /// else its newest game, as player 0. The menu's backdrop game has no human seat, so a game being played wins.
 pub fn pick_game(owner: u32) -> Option<(u32, u8)> {
+    // An online game being played wins over any game held here.
+    if owner == crate::session::CLIENT_OWNER
+        && let Some(online) = crate::online::newest_view()
+    {
+        return Some(online);
+    }
     GAMES.with(|g| {
         let games = g.borrow();
         let mut mine: Vec<_> = games.iter().filter(|(_, (o, _))| *o == owner).collect();
