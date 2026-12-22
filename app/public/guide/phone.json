@@ -70,7 +70,7 @@
     },
     {
      "k": "p",
-     "t": "Fortify, Sleep, Heal and Skip turn are in the tray; see Rest and make space. Explore sends a Scout or any land military unit to explore on its own, until nothing is left to explore. Auto-fire keeps a ranged unit in your city firing at the best visible enemy in range every turn. More opens the unit’s page: its strength, moves, health and sight, with what makes each up, its level and promotions, its upgrade and price, and the orders the tray has no room for. Disband, on that page, removes the unit when the turn ends."
+     "t": "Fortify, Sleep and Skip turn are in the tray, and Heal in its tray or its page (More); see Rest and make space. Explore sends a Scout or any land military unit to explore on its own, until nothing is left to explore. Auto-fire keeps a ranged unit in your city firing at the best visible enemy in range every turn. More opens the unit’s page: its strength, moves, health and sight, with what makes each up, its level and promotions, its upgrade and price, and the orders the tray has no room for. Disband, on that page, removes the unit when the turn ends."
     },
     {
      "k": "p",
@@ -256,7 +256,7 @@
     },
     {
      "k": "p",
-     "t": "From the planning turn after capture, open a city you hold but did not found, other than an original capital (original capitals cannot be razed), and turn Raze on. While Raze is on, growth is paused and the city loses 1 population each turn after combat and ownership changes. You gain 10 Gold per population removed (0 for the Inca), and the city is destroyed at 0 population. Turning Raze off stops further losses without restoring lost population; recapturing the city clears Raze and cancels that turn’s loss and Gold payout. World wonders and faction goal buildings in the city are destroyed when it reaches 0 population, along with any VP they give. Anyone who can see the city sees its razing countdown. The Celts instead burn cities automatically on capture for a stronger sack, except original capitals and cities they founded."
+     "t": "From the planning turn after capture, open a city you hold but did not found, other than an original capital (original capitals cannot be razed), and tap Raze this city. While Raze is on, growth is paused and the city loses 1 population each turn after combat and ownership changes. You gain 10 Gold per population removed (0 for the Inca), and the city is destroyed at 0 population. Stop razing stops further losses without restoring lost population; recapturing the city clears Raze and cancels that turn’s loss and Gold payout. World wonders and faction goal buildings in the city are destroyed when it reaches 0 population, along with any VP they give. Anyone who can see the city sees its razing countdown. The Celts instead burn cities automatically on capture for a stronger sack, except original capitals and cities they founded."
     },
     {
      "k": "h",
@@ -508,7 +508,7 @@
     },
     {
      "k": "p",
-     "t": "There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War, Modern and Future, with five or six technologies each. Researching a technology requires its direct prerequisites and every technology two or more eras back. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt has no Production, so it skips Bronze Working and its Workshop, and Assembly Line and its Factory wonder. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn, and every empire sees it. Research lists the technologies you can research next, with their turns; tap one to research it. One that still needs another technology is greyed out and says which. A research goal queues everything it needs."
+     "t": "There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War, Modern and Future, with five or six technologies each. Researching a technology requires its direct prerequisites and every technology two or more eras back. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt has no Production, so it skips Bronze Working and its Workshop, and Assembly Line and its Factory wonder. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn. The first empire into each era is named in every turn report. Research lists the technologies you can research next, with their turns; tap one to research it. One that still needs another technology is greyed out and says which. A research goal queues everything it needs."
     },
     {
      "k": "p",
@@ -722,7 +722,7 @@
     },
     {
      "k": "p",
-     "t": "Archers and every other ranged unit fire from up to two tiles away, and the target can't hit back. Tap an enemy in range, then tap Ranged Attack. They cannot fire and move in the same turn. A ranged unit in one of your cities can turn on Auto-fire from its tray. It stays there and fires at the best visible enemy in range each turn, or holds when no shot is legal. It never declares War or spends Gold. Moving it or tapping Stop auto-fire returns it to your orders."
+     "t": "Archers and every other ranged unit fire from up to two tiles away, and the target can't hit back. Tap an enemy in range, then tap Ranged Attack. They cannot fire and move in the same turn. A ranged unit in one of your cities can turn on Auto-fire from its tray or its page (More). It stays there and fires at the best visible enemy in range each turn, or holds when no shot is legal. It never declares War or spends Gold. Moving it or tapping Stop auto-fire returns it to your orders."
     },
     {
      "k": "p",
@@ -1058,7 +1058,7 @@
     },
     {
      "k": "p",
-     "t": "Skip turn lasts one turn: the unit does nothing and asks for orders again next turn. Military units on land can Fortify. Scouts, units at sea and civilians other than Settlers can Sleep. Heal is for a damaged unit. It rests and heals at the usual rate; the Heal button shows the turns to full. The turn the unit is at full health the order ends, a notice says so and the unit asks for orders. It wakes early for a new enemy like Fortify and Sleep. It heals nothing in closed foreign land, where the button is off. If Peace or expanding borders close the land under a healing unit, the order ends with a notice and it asks for orders again. An enemy military unit wakes either order once, with a notice, when it comes into sight within the unit’s full movement range. It counts whether the enemy arrives or walks closer. Sight shared by your team counts, but explored fog does not. Enemies already that close when you choose the order do not wake it again unless they leave that range and return. A different enemy arriving also wakes it. A waiting ranged unit does not fire, and any new order replaces Fortify, Sleep or Heal. Units left without orders stay put and return next turn."
+     "t": "Skip turn lasts one turn: the unit does nothing and asks for orders again next turn. Military units on land can Fortify. Scouts, units at sea and civilians other than Settlers can Sleep. Heal is for a damaged unit. It rests and heals at the usual rate; the Heal button shows the turns to full. The turn the unit is at full health the order ends, the turn report says so and the unit asks for orders. It wakes early for a new enemy like Fortify and Sleep. It heals nothing in closed foreign land, where the button is off. If Peace or expanding borders close the land under a healing unit, the order ends and it asks for orders again. An enemy military unit wakes either order once when it comes into sight within the unit’s full movement range. It counts whether the enemy arrives or walks closer. Sight shared by your team counts, but explored fog does not. Enemies already that close when you choose the order do not wake it again unless they leave that range and return. A different enemy arriving also wakes it. A waiting ranged unit does not fire, and any new order replaces Fortify, Sleep or Heal. Units left without orders stay put and return next turn."
     },
     {
      "k": "p",
@@ -1140,7 +1140,7 @@
     },
     {
      "k": "p",
-     "t": "Any empire may join the coalition against the leader, and AI empires join more often the more they fear it. Joining is free and is not an Alliance. The Victory race lists the coalition’s members and their army points near the leader. A member’s army points count in full if one of its cities is within 8 tiles of a leader’s city. It counts less with distance, and not at all from 16 tiles."
+     "t": "Any empire may join the coalition against the leader, and AI empires join more often the more they fear it. Joining is free and is not an Alliance. The Victory race lists the coalition’s members and their army points together near the leader. A member’s army points count in full if one of its cities is within 8 tiles of a leader’s city. It counts less with distance, and not at all from 16 tiles."
     },
     {
      "k": "p",
@@ -1256,7 +1256,7 @@
     },
     {
      "k": "p",
-     "t": "Each era unlocks one world wonder, and each adds its yield to its city. Ancient: the Marib Dam (Masonry, +1 Food). Classical: the Library of Alexandria (Philosophy, +1 Science). Medieval: the Grand Canal (Guilds, +2 Gold, or +2 Food for the Inca). Renaissance: the Venetian Arsenal (Military Engineering, +2 Production). Industrial: the Suez Canal (Steam Power, +2 Gold). Machine Age: the Highland Park Ford Plant (Assembly Line, +3 Production). World War: Bletchley Park (Electronics, +3 Science). Modern: Kennedy Space Center (Guided Missiles, +3 Science). Future: Fab 18 (Robotics, +4 Production). The Library of Alexandria needs a Library in its city, and the Highland Park Ford Plant a Factory. For the Suez Canal, own two Banks and build it in one of them. Each can be completed only once in the world. Each empire may complete at most one. All give their builder 1 VP while held. Choose an owned land tile within three tiles of the city when you build it. Choosing the tile is in the classic screens (Menu → Classic screens). The tile gives up its yield and improvement, stays with the city even when population falls, and changes hands with the city on capture. The canals are built on one land tile like any wonder; they do not carry units or open sea routes. World wonders must be built with Production."
+     "t": "Each era unlocks one world wonder, and each adds its yield to its city. Ancient: the Marib Dam (Masonry, +1 Food). Classical: the Library of Alexandria (Philosophy, +1 Science). Medieval: the Grand Canal (Guilds, +2 Gold, or +2 Food for the Inca). Renaissance: the Venetian Arsenal (Military Engineering, +2 Production). Industrial: the Suez Canal (Steam Power, +2 Gold). Machine Age: the Highland Park Ford Plant (Assembly Line, +3 Production). World War: Bletchley Park (Electronics, +3 Science). Modern: Kennedy Space Center (Guided Missiles, +3 Science). Future: Fab 18 (Robotics, +4 Production). The Library of Alexandria needs a Library in its city, and the Highland Park Ford Plant a Factory. For the Suez Canal, own two Banks and build it in one of them. Each can be completed only once in the world. Each empire may complete at most one. All give their builder 1 VP while held. It stands on an owned land tile within three tiles of the city. On this app the city picks the tile; to choose it yourself, use the classic screens. The tile gives up its yield and improvement, stays with the city even when population falls, and changes hands with the city on capture. The canals are built on one land tile like any wonder; they do not carry units or open sea routes. World wonders must be built with Production."
     },
     {
      "k": "p",
@@ -1532,7 +1532,7 @@
     },
     {
      "k": "p",
-     "t": "**The Yam Network (Mongols):** follows the Yam Relay Station’s tile. Choose an owned land tile within three tiles of its city when queuing it (in the classic screens: Menu → Classic screens); the station replaces that tile’s yield and improvement. It costs 600 Production, or Gold. Each Mongol empire gets one and can rebuild it if destroyed. Finishing it lays roads between every city on the map and the station’s city, including enemy cities (see Roads). Whoever holds its tile scores 2 VP and opens their land at Peace to all empires’ units. Capturing the city takes the tile, points and open road; a Celtic sack destroys the station. When the holder changes, units standing on land that has just closed must move out."
+     "t": "**The Yam Network (Mongols):** follows the Yam Relay Station’s tile. It stands on an owned land tile within three tiles of its city. On this app the city picks the tile; to choose it yourself, use the classic screens. The station replaces that tile’s yield and improvement. It costs 600 Production, or Gold. Each Mongol empire gets one and can rebuild it if destroyed. Finishing it lays roads between every city on the map and the station’s city, including enemy cities (see Roads). Whoever holds its tile scores 2 VP and opens their land at Peace to all empires’ units. Capturing the city takes the tile, points and open road; a Celtic sack destroys the station. When the holder changes, units standing on land that has just closed must move out."
     },
     {
      "k": "p",
