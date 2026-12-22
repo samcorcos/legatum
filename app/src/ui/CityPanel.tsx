@@ -493,7 +493,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   // Why the city isn't growing, or null while it grows: the breakdown's note and the bar's hover line.
   const growthHeld = effectiveRazing && d.resistance === 0 ? `Growth is paused while ${city.name} is being razed.`
     : growth?.state === 'starving' ? `Stored Food runs out and ${city.name} loses 1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}. Build a Farm or a Granary to add Food.`
-    : growth?.state === 'resisting' ? `No growth during resistance (${d.resistance} turn${d.resistance === 1 ? '' : 's'} left).`
+    : growth?.state === 'resisting' ? (d.resistance === 1 ? 'No growth during resistance (1 turn).' : `No growth during resistance (${d.resistance} turns).`)
     : tombStopped ? TOMB_CITY_NOTE
     : tributeHolds ? `Until the Tribute is paid, ${city.name} doesn't grow. Any surplus Food goes to the Tribute.`
     : egyptBuilding ? `While ${city.name} is building, its surplus Food goes into the build and the city doesn't grow. Choose Grow to grow it instead.`
