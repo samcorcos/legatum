@@ -28,6 +28,8 @@ struct AccountState: Decodable, Equatable {
         let detail: String
         /// What opening it costs on this phone, if anything.
         let forecast: String?
+        /// It is this phone's newest game, so opening it takes that one's place.
+        let newest_here: Bool
         /// Why this phone cannot open it.
         let blocked: String?
     }
@@ -134,8 +136,7 @@ final class NativeAccount: ObservableObject {
                 finish(ask(["m": "listed", "status": reply.status, "body": reply.text]))
                 push()
             }
-            DispatchQueue.main.async { self.refreshing = false }
-            show()
+            show { self.refreshing = false }
         }
     }
 
@@ -201,7 +202,7 @@ final class NativeAccount: ObservableObject {
                 endSession()
                 // The code is used up, so trying again starts from a new one.
                 DispatchQueue.main.async { self.changeEmail() }
-                throw EngineError("This phone could not keep your sign-in. Try again.")
+                throw EngineError("This phone could not save your sign-in. Try again.")
             }
             DispatchQueue.main.async {
                 self.code = ""
@@ -336,7 +337,8 @@ final class NativeAccount: ObservableObject {
     private func exchange(_ request: [String: Any], then answer: String,
                           _ extra: [String: Any] = [:]) throws -> [String: Any] {
         let reply = send(try ask(request).get())
-        let result = ask(extra.merging(["m": answer, "status": reply.status, "body": reply.text]) { $1 })
+        let result = ask(extra.merging(["m": answer, "status": reply.status, "body": reply.text,
+                                        "never_left": reply.neverLeft]) { $1 })
         finish(result)
         let v = try result.get()
         if let ended = v["error"] as? String { throw EngineError(ended) }
@@ -387,20 +389,20 @@ final class NativeAccount: ObservableObject {
     private func send(_ http: [String: Any]) -> AccountHTTP.Reply {
         guard let server = Self.server, let path = http["path"] as? String, path.hasPrefix("/v1/"),
               let url = URL(string: server.absoluteString + path), url.host == server.host,
-              let limit = http["max_bytes"] as? Int else { return .none }
+              let limit = http["max_bytes"] as? Int else { return .unsent }
         var request = URLRequest(url: url)
         request.httpMethod = http["method"] as? String
         for (name, value) in http["headers"] as? [String: String] ?? [:] {
             request.setValue(value, forHTTPHeaderField: name)
         }
         if http["auth"] as? Bool == true {
-            guard let token else { return .none }
+            guard let token else { return .unsent }
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
         if let body = http["body"] as? String {
             request.httpBody = Data(body.utf8)
         } else if let file = http["body_file"] as? String {
-            guard let data = try? Data(contentsOf: URL(fileURLWithPath: file)) else { return .none }
+            guard let data = try? Data(contentsOf: URL(fileURLWithPath: file)) else { return .unsent }
             request.httpBody = data
         }
         return self.http.send(request, limit: limit)
@@ -414,8 +416,11 @@ private final class AccountHTTP: NSObject, URLSessionDataDelegate {
         /// 0: no answer, or one that was cut off or too big.
         let status: Int
         let data: Data
+        /// The request cannot have reached the server.
+        var neverLeft = false
         var text: String { String(decoding: data, as: UTF8.self) }
         static let none = Reply(status: 0, data: Data())
+        static let unsent = Reply(status: 0, data: Data(), neverLeft: true)
     }
 
     private let lock = NSLock()
@@ -446,7 +451,7 @@ private final class AccountHTTP: NSObject, URLSessionDataDelegate {
         if closed {
             lock.unlock()
             task.cancel()
-            return .none
+            return .unsent
         }
         self.task = task
         self.limit = limit
@@ -490,6 +495,15 @@ private final class AccountHTTP: NSObject, URLSessionDataDelegate {
         } else {
             data.append(chunk)
         }
+    }
+
+    // Comes before `didCompleteWithError`. Not one try (URLSession may make several) got as far as sending: only then is
+    // it certain that the server never saw the request.
+    func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+        lock.lock()
+        defer { lock.unlock() }
+        let tries = metrics.transactionMetrics
+        if task === self.task, !tries.isEmpty, tries.allSatisfy({ $0.requestStartDate == nil }) { reply = .unsent }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {

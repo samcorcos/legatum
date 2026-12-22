@@ -243,13 +243,14 @@ every reply, `crates/native/src/cloud.rs` for what to send and what an answer me
 Keychain and HTTPS, `NativeAccountPage.swift`), against the website's accounts server, unchanged, in builds with
 `LEGATUM_ACCOUNTS_URL` (`accountsUrl` in `public/app-config.json`). Settings has the web's Account section; its page is
 the email, then the 6-digit code, then the synced games, Sync for a game on this phone no account has, Refresh, Sign
-out, and Delete account and each game's × on a second tap. A game started while signed in goes up after it starts,
+out, and Delete account and each game's × on a second tap. A game started, or opened from a saved file, while signed in goes up after it starts,
 after each End turn and after going back to an earlier turn; the title's Continue opens a synced game newer than the
-phone's. Opening a synced game takes two steps, as Load an earlier turn does: a tap chooses it, and the dock says which
+phone's. On the Account page, opening a synced game takes two steps, as Load an earlier turn does: a tap chooses it, and the dock says which
 turns are played again before "Continue turn N". Unlike the web, Continue never offers a synced copy of a game that has
 turns here the server refused or has not had yet: only the Account page does, with that cost. An upload is kept on
 the phone until it is answered and sent again byte for byte if it was not, so a lost answer never looks like another
-device's save. Headless in `crates/native/tests/cloud.rs`. Not yet: the leader's portrait on a synced game's row;
+device's save. Headless in `crates/native/tests/cloud.rs`; signing in has not yet been seen to work in a running
+app. Not yet: the leader's portrait on a synced game's row;
 opening one with other human players (the row says so); one sign-in for the native and the classic screens (each keeps
 its own); the game menu's own Account row (it is in Settings).
 

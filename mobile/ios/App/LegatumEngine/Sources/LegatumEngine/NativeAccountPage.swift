@@ -221,6 +221,7 @@ private struct SyncedGamesPage: View {
     @State private var chosen: String?
     /// What was tapped once and acts on a second tap: a game's campaign, or `deleteKey`.
     @State private var armed: String?
+    @State private var armedAt = Date.distantPast
     private static let deleteKey = "delete account"
 
     private var games: [AccountState.SyncedGame] { account.state?.games ?? [] }
@@ -244,13 +245,13 @@ private struct SyncedGamesPage: View {
                     .buttonStyle(AtlasButtonStyle())
                     .disabled(account.refreshing || waiting)
                 }
-                if games.isEmpty && local == nil {
-                    Text(account.refreshing && account.state?.listed != true ? "Looking for synced games…"
-                         : "No synced games yet. Your games sync after each turn.")
+                if let line = emptyLine {
+                    Text(line)
                         .font(Atlas.body(15))
                         .foregroundColor(Atlas.muted)
                         .fixedSize(horizontal: false, vertical: true)
-                } else {
+                }
+                if !games.isEmpty || local != nil {
                     VStack(spacing: 0) {
                         ForEach(Array(games.enumerated()), id: \.element.campaign) { index, row in
                             if index > 0 { RowSeparator() }
@@ -309,20 +310,33 @@ private struct SyncedGamesPage: View {
         }
     }
 
-    /// What opening it costs on this phone; over a game, that the game stays.
-    private func cost(of row: AccountState.SyncedGame) -> String? {
-        row.forecast ?? (game.snapshot == nil ? nil : "Your current game stays saved on this phone.")
+    /// Why no synced game is listed: "none yet" only once the list has loaded.
+    private var emptyLine: String? {
+        if account.state?.listed != true {
+            return account.refreshing ? "Looking for synced games…"
+                : "Could not load your synced games. Tap Refresh to try again."
+        }
+        return games.isEmpty && local == nil ? "No synced games yet. Your games sync after each turn." : nil
     }
 
-    /// Run `act` on the second tap; the first arms the row for a few seconds.
+    /// What opening it costs on this phone; over another game, that the game stays.
+    private func cost(of row: AccountState.SyncedGame) -> String? {
+        row.forecast ?? (game.snapshot == nil || row.newest_here ? nil : "Your current game stays saved on this phone.")
+    }
+
+    /// Run `act` on the second tap; the first arms the row for a few seconds. A double tap never completes it: a second
+    /// tap within 0.35 s does nothing (the web's `useTwoTap`).
     private func secondTap(_ key: String, seconds: Double, _ act: () -> Void) {
         if armed == key {
+            guard Date().timeIntervalSince(armedAt) > 0.35 else { return }
             armed = nil
             act()
         } else {
             Feel.select()
+            let now = Date()
             armed = key
-            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { if armed == key { armed = nil } }
+            armedAt = now
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { if armedAt == now { armed = nil } }
         }
     }
 

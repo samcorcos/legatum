@@ -20,6 +20,7 @@ use legatum_client::account::{self, Account, CloudSave};
 use legatum_client::savefile;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{CStr, c_char};
 use std::fs;
@@ -34,15 +35,18 @@ const MAX_SAVE_BYTES: usize = 16 << 20;
 /// The most bytes read of any answer but a save.
 const MAX_REPLY_BYTES: usize = 256 << 10;
 
+const FAILED: &str = "Something went wrong. Try again.";
 const SESSION_ENDED: &str = "Your session expired. Sign in again.";
-const ACCOUNT_GONE: &str = "Your account is deleted. Games on this phone stay.";
+const DELETE_EXPIRED: &str = "Your session expired. Sign in again to delete your account.";
+const MAYBE_DELETED: &str = "You have been signed out. Your account may already be deleted.";
+const DELETE_UNCONFIRMED: &str =
+    "We could not confirm your account was deleted. Check your connection and try again.";
 const DOWNLOAD_FAILED: &str =
     "Could not download your synced game. Check your connection and try again.";
 const SAVE_UNREADABLE: &str = "Your synced save could not be read.";
 const OTHER_VERSION: &str =
     "This synced game was made by a different version of Legatum and can't be loaded.";
-const OTHER_PLAYERS: &str =
-    "This game has other players. Open it in the classic screens to host it online.";
+const OTHER_PLAYERS: &str = "This game has other players. Tap Classic screens on the title screen, then host it from Account.";
 const REMOVE_FAILED: &str = "Could not remove this synced game. Try again in a moment.";
 const DELETE_FAILED: &str = "Could not delete your account. Try again.";
 const SYNC_FAILED: &str = "Could not sync this game right now. Try again in a moment.";
@@ -158,6 +162,9 @@ enum Request {
     AccountDeleted {
         status: u16,
         body: String,
+        /// No answer came, and the request cannot have reached the server.
+        #[serde(default)]
+        never_left: bool,
     },
     Page {
         now_ms: i64,
@@ -187,7 +194,7 @@ pub enum Note {
 struct Ledger {
     /// Oldest first.
     games: Vec<Game>,
-    /// The account the player asked to delete, when no certain answer came: if its session is over, it is gone.
+    /// The account the player asked to delete, when no certain answer came: it may be gone (`session_over`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     deleting: Option<String>,
 }
@@ -207,6 +214,12 @@ struct Game {
     /// An upload whose answer has not come: its bytes are in `<campaign>.sending`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sending: Option<Sending>,
+}
+
+impl Game {
+    fn unsent(&self) -> bool {
+        self.pending.is_some() || self.sending.is_some()
+    }
 }
 
 #[derive(Clone, Copy, Default, Serialize, Deserialize)]
@@ -229,9 +242,9 @@ struct Sending {
 pub struct Page {
     pub email: Option<String>,
     /// Beside the title: "Synced", "Syncing…", "Offline" or "1 game not synced".
-    pub status: &'static str,
+    pub status: String,
     /// Under the email on Settings' row.
-    pub settings: &'static str,
+    pub settings: String,
     pub listed: bool,
     pub games: Vec<GameRow>,
     pub local: Option<LocalRow>,
@@ -245,8 +258,10 @@ pub struct GameRow {
     pub turn: u32,
     /// "3690 BC · Today".
     pub detail: String,
-    /// What opening it costs, when this phone has the same game at that turn or a later one.
+    /// What opening it costs, when this phone has the same game at that turn or a later one, or never synced.
     pub forecast: Option<String>,
+    /// It is the newest game on this phone, so opening it takes that one's place.
+    pub newest_here: bool,
     /// Why this phone cannot open it.
     pub blocked: Option<&'static str>,
 }
@@ -276,7 +291,9 @@ pub struct Cloud {
     listed: bool,
     /// The last exchange failed.
     offline: bool,
-    /// Games not to try again until the next list or the next turn: the server refused them.
+    /// The account whose session ended while it was not known whether it was deleted.
+    doubted: Option<Account>,
+    /// Games not to try again until the next list or the next turn: the server refused them, or they cannot be sent.
     held: BTreeSet<String>,
     /// Synced games that did not open: Continue does not offer them again.
     failed: BTreeSet<(String, Option<u64>)>,
@@ -321,6 +338,7 @@ impl Cloud {
             list: Vec::new(),
             listed: false,
             offline: false,
+            doubted: None,
             held: BTreeSet::new(),
             failed: BTreeSet::new(),
         }
@@ -369,6 +387,13 @@ impl Cloud {
             .find(|g| g.campaign == campaign && g.account == *id)
     }
 
+    /// The games that belong to the account signed in.
+    fn games(&self) -> impl Iterator<Item = &Game> {
+        let id = self.account.as_ref().map(|a| a.id.as_str());
+        let games = self.ledger.games.iter();
+        games.filter(move |g| Some(g.account.as_str()) == id)
+    }
+
     /// Make the game the signed-in account's, unless another account has it.
     fn claim(&mut self, campaign: &str) -> Result<Option<&mut Game>, String> {
         let id = self.account_id()?.to_string();
@@ -395,43 +420,54 @@ impl Cloud {
         self.list.insert(0, save);
     }
 
-    /// 401: the session is over. The app drops the token.
-    fn session_over(&mut self) -> Value {
-        let why = if self.deleted_unanswered() {
-            self.forget_account();
-            ACCOUNT_GONE
-        } else {
-            self.set_account(None);
-            SESSION_ENDED
-        };
-        json!({ "signed_out": true, "error": why })
+    /// Every answer to a signed-in request comes here first. 401: the session is over, and this is what to tell the
+    /// app. Any other answer shows that the session works, so the account was not deleted.
+    fn ended(&mut self, status: u16) -> Option<Value> {
+        if status == 401 {
+            return Some(self.session_over(SESSION_ENDED));
+        }
+        if (200..500).contains(&status) && self.maybe_deleted() {
+            self.ledger.deleting = None;
+            let _ = self.write();
+        }
+        None
     }
 
-    /// Whether the player asked to delete this account and never heard back.
-    fn deleted_unanswered(&self) -> bool {
+    /// The session is over: the app drops the token. That does not show whether the account was deleted, so what was
+    /// not sent stays for the next sign-in to it.
+    fn session_over(&mut self, why: &str) -> Value {
+        let doubt = self.maybe_deleted();
+        let account = self.account.take();
+        self.set_account(None);
+        if doubt {
+            self.doubted = account;
+        }
+        json!({ "signed_out": true, "error": if doubt { MAYBE_DELETED } else { why } })
+    }
+
+    /// Whether the player asked to delete this account and got no certain answer.
+    fn maybe_deleted(&self) -> bool {
         let id = self.account.as_ref().map(|a| &a.id);
         id.is_some() && self.ledger.deleting.as_ref() == id
     }
 
-    /// The account is deleted: nothing on this phone names it any more, and its games here stay. The server has done
-    /// it, so a phone that cannot write only keeps the ids.
-    fn forget_account(&mut self) {
-        if let Some(account) = self.account.take() {
-            let mine = |g: &Game| g.account == account.id;
-            for game in self.ledger.games.iter().filter(|g| mine(g)) {
-                self.drop_sending(&game.campaign);
-            }
-            self.ledger.games.retain(|g| !mine(g));
+    /// A deleted account: nothing on this phone names it any more, and its games here stay. The server has done it, so
+    /// a phone that cannot write only keeps the ids.
+    fn forget_account(&mut self, id: &str) {
+        for game in self.ledger.games.iter().filter(|g| g.account == id) {
+            self.drop_sending(&game.campaign);
+        }
+        self.ledger.games.retain(|g| g.account != id);
+        if self.ledger.deleting.as_deref() == Some(id) {
             self.ledger.deleting = None;
         }
-        self.set_account(None);
         let _ = self.write();
     }
 
     /// Answer one request: `{"ok": true, "v": …}` or `{"ok": false, "e": the player's line}`.
     pub fn call(&mut self, request: &str) -> String {
         let answer = serde_json::from_str::<Request>(request)
-            .map_err(|_| "bad request".to_string())
+            .map_err(|_| FAILED.to_string())
             .and_then(|r| self.handle(r));
         match answer {
             Ok(v) => json!({ "ok": true, "v": v }),
@@ -490,6 +526,17 @@ impl Cloud {
                 let (token, account) =
                     account::read_session(&body).ok_or(account::UNEXPECTED_REPLY)?;
                 self.set_account(Some(account.clone()));
+                // A new session for the account it was: not deleted. A new account for the same address: deleted.
+                if self.maybe_deleted() {
+                    self.ledger.deleting = None;
+                    let _ = self.write();
+                }
+                if let Some(old) = self.doubted.take()
+                    && old.email == account.email
+                    && old.id != account.id
+                {
+                    self.forget_account(&old.id);
+                }
                 Ok(json!({ "token": token, "id": account.id, "email": account.email }))
             }
             Request::List => {
@@ -515,7 +562,9 @@ impl Cloud {
                 self.write().map_err(|_| SYNC_FAILED.to_string())?;
                 Ok(json!({ "campaign": local.campaign }))
             }
-            Request::LocalSynced { campaign } if self.unsent(Some(&campaign)) => {
+            Request::LocalSynced { campaign }
+                if self.games().any(|g| g.campaign == campaign && g.unsent()) =>
+            {
                 Err(SYNC_FAILED.into())
             }
             Request::LocalSynced { .. } => done,
@@ -527,10 +576,10 @@ impl Cloud {
                 request.max_bytes = MAX_SAVE_BYTES;
                 value(request)
             }
-            Request::Downloaded { status } => match status {
-                401 => Ok(self.session_over()),
-                s if ok(s) => done,
-                _ => Err(DOWNLOAD_FAILED.into()),
+            Request::Downloaded { status } => match self.ended(status) {
+                Some(over) => Ok(over),
+                None if ok(status) => done,
+                None => Err(DOWNLOAD_FAILED.into()),
             },
             Request::Opened { campaign, ok } => self.opened(&campaign, ok),
             Request::Remove { campaign } => {
@@ -540,9 +589,9 @@ impl Cloud {
                 }
                 value(http("DELETE", format!("/v1/saves/{campaign}"), true))
             }
-            Request::Removed { campaign, status } => match status {
-                401 => Ok(self.session_over()),
-                s if ok(s) => {
+            Request::Removed { campaign, status } => match self.ended(status) {
+                Some(over) => Ok(over),
+                None if ok(status) => {
                     // The game on this phone stays, and is no account's: it is not synced again unasked.
                     if self.mine(&campaign).is_some() {
                         self.ledger.games.retain(|g| g.campaign != campaign);
@@ -553,7 +602,7 @@ impl Cloud {
                     let _ = self.write();
                     done
                 }
-                _ => Err(REMOVE_FAILED.into()),
+                None => Err(REMOVE_FAILED.into()),
             },
             Request::SignOut => {
                 self.set_account(None);
@@ -563,35 +612,29 @@ impl Cloud {
                 self.account_id()?;
                 value(http("DELETE", "/v1/account", true))
             }
-            Request::AccountDeleted { status, body } => match status {
-                401 => {
-                    // Asked before with no answer: that one was done. Else the session had simply ended.
-                    let gone = self.deleted_unanswered();
-                    self.forget_account();
-                    Ok(if gone {
-                        json!({ "signed_out": true })
-                    } else {
-                        json!({
-                            "signed_out": true,
-                            "error": "Your session expired. Sign in again to delete your account.",
-                        })
-                    })
-                }
+            Request::AccountDeleted {
+                status,
+                body,
+                never_left,
+            } => match status {
+                401 => Ok(self.session_over(DELETE_EXPIRED)),
                 s if ok(s) => {
-                    self.forget_account();
+                    let id = self.account_id()?.to_string();
+                    self.set_account(None);
+                    self.forget_account(&id);
                     Ok(json!({ "signed_out": true }))
                 }
+                0 if never_left => Err(account::UNREACHABLE.into()),
                 // No certain answer: it may be done.
                 0 | 500.. => {
                     self.ledger.deleting = self.account.as_ref().map(|a| a.id.clone());
                     let _ = self.write();
-                    Err(if status == 0 {
-                        account::UNREACHABLE.into()
-                    } else {
-                        account::error_message(&body, DELETE_FAILED)
-                    })
+                    Err(DELETE_UNCONFIRMED.into())
                 }
-                _ => Err(account::error_message(&body, DELETE_FAILED)),
+                _ => {
+                    self.ended(status);
+                    Err(account::error_message(&body, DELETE_FAILED))
+                }
             },
             Request::Page {
                 now_ms,
@@ -603,8 +646,8 @@ impl Cloud {
     }
 
     fn listed(&mut self, status: u16, body: &str) -> Result<Value, String> {
-        if status == 401 {
-            return Ok(self.session_over());
+        if let Some(over) = self.ended(status) {
+            return Ok(over);
         }
         let Some(saves) = ok(status).then(|| account::read_saves(body)).flatten() else {
             self.offline = true;
@@ -613,10 +656,6 @@ impl Cloud {
         self.offline = false;
         self.listed = true;
         self.list = saves;
-        // The session works, so the account was not deleted.
-        if self.ledger.deleting.take().is_some() {
-            let _ = self.write();
-        }
         Ok(json!({}))
     }
 
@@ -685,12 +724,12 @@ impl Cloud {
         Ok(None)
     }
 
-    /// Write a game's newest kept turn to its `.sending` file. False if there is nothing the server would take.
+    /// Write a game's newest kept turn to its `.sending` file. False if there is none, or it cannot be sent.
     fn prepare(&mut self, campaign: &str, rewind: bool) -> Result<bool, String> {
-        let kept = self
-            .newest_turn(campaign)
-            .and_then(|m| Some((saves::read(&self.saves, &m).ok()?, m)));
-        let packed = match kept {
+        let kept = self.newest_turn(campaign);
+        // Unreadable, or bigger than the server takes: it stays unsent, and visible as such.
+        let stuck = kept.is_some();
+        let packed = match kept.and_then(|m| Some((saves::read(&self.saves, &m).ok()?, m))) {
             Some((text, meta)) if text.len() <= MAX_SAVE_BYTES => {
                 Some((gzip(&text)?, meta)).filter(|(bytes, _)| bytes.len() <= MAX_GZIP_SAVE_BYTES)
             }
@@ -702,11 +741,13 @@ impl Cloud {
                 saves::write_atomic(&self.sending_file(campaign), &bytes)?;
                 Some((meta.turn, ascii(meta.faction.as_deref().unwrap_or(""))))
             }
-            // Its turns are no longer kept, or it is too big: there is nothing to send.
             None => None,
         };
+        if stuck && sending.is_none() {
+            self.held.insert(campaign.into());
+        }
         let game = self.mine(campaign).expect("the caller found it");
-        game.pending = None;
+        game.pending = (stuck && sending.is_none()).then_some(Pending { rewind });
         game.sending = sending.map(|(turn, faction)| Sending {
             base: game.revision,
             rewind,
@@ -719,8 +760,8 @@ impl Cloud {
     }
 
     fn sent(&mut self, campaign: &str, status: u16, body: &str) -> Result<Value, String> {
-        if status == 401 {
-            return Ok(self.session_over());
+        if let Some(over) = self.ended(status) {
+            return Ok(over);
         }
         let reply: Value = serde_json::from_str(body).unwrap_or_default();
         let save = reply
@@ -745,7 +786,7 @@ impl Cloud {
             (400 | 409 | 413, _) => {
                 game.pending.get_or_insert_default().rewind |= sending.rewind;
                 self.held.insert(campaign.into());
-                self.offline = true;
+                self.offline = false;
                 false
             }
             // No answer, or one that says nothing certain: the same bytes go again later.
@@ -800,39 +841,33 @@ impl Cloud {
             .filter(|m| !self.ledger.games.iter().any(|g| g.campaign == m.campaign))
     }
 
-    /// Whether the signed-in account has progress on this phone the server has not confirmed.
-    fn unsent(&self, campaign: Option<&str>) -> bool {
-        let id = self.account.as_ref().map(|a| a.id.as_str());
-        self.ledger.games.iter().any(|g| {
-            Some(g.account.as_str()) == id
-                && campaign.is_none_or(|c| c == g.campaign)
-                && (g.pending.is_some() || g.sending.is_some())
-        })
+    /// Whether this phone has progress in a game that the server has not confirmed, or may not have.
+    fn only_here(&self, campaign: &str) -> bool {
+        let game = self.games().find(|g| g.campaign == campaign);
+        game.is_some_and(Game::unsent)
+            || game.and_then(|g| g.revision).is_none() && self.newest_turn(campaign).is_some()
     }
 
     /// TS TitleScreen `newestCloud`: the synced game Continue opens when it is newer than what this phone keeps.
-    /// Never one that would drop progress on this phone the server does not have: the Account page says what that costs.
+    /// Never one that would drop progress only this phone has: the Account page says what that costs. The next one that
+    /// costs nothing is taken instead.
     fn offer(&self) -> Option<Offer> {
         let top = self.list.iter().find(|s| {
-            !s.has_other_players() && !self.failed.contains(&(s.campaign.clone(), s.revision))
+            !s.has_other_players()
+                && !self.failed.contains(&(s.campaign.clone(), s.revision))
+                && !self.only_here(&s.campaign)
         })?;
         let newer = match saves::latest(&self.saves) {
             None => true,
             Some(local) if local.campaign == top.campaign => {
-                let known = self
-                    .ledger
-                    .games
-                    .iter()
-                    .find(|g| g.campaign == top.campaign)
-                    .and_then(|g| g.revision);
-                !self.unsent(Some(&top.campaign))
-                    && match (top.revision, known) {
-                        (Some(t), Some(k)) => t > k,
-                        _ => {
-                            top.turn > local.turn
-                                || (top.turn == local.turn && top.saved_ms > local.when())
-                        }
+                let known = self.games().find(|g| g.campaign == top.campaign);
+                match (top.revision, known.and_then(|g| g.revision)) {
+                    (Some(t), Some(k)) => t > k,
+                    _ => {
+                        top.turn > local.turn
+                            || (top.turn == local.turn && top.saved_ms > local.when())
                     }
+                }
             }
             Some(local) => top.saved_ms > local.when(),
         };
@@ -845,16 +880,27 @@ impl Cloud {
 
     pub fn page(&self, now_ms: i64, utc_offset_s: i32, syncing: bool) -> Page {
         let local = self.local_to_sync();
-        let offline = self.offline || self.unsent(None);
-        let (status, settings) = if syncing {
-            ("Syncing…", "Syncing…")
-        } else if offline {
-            ("Offline", "Offline")
-        } else if local.is_some() {
-            ("1 game not synced", "Your games are kept across devices")
-        } else {
-            ("Synced", "Your games are kept across devices")
+        const KEPT: &str = "Your games are kept across devices";
+        // While the server cannot be reached, only what it will not take is more than "Offline".
+        let unsent = self.games().filter(|g| g.unsent());
+        let stuck = unsent.filter(|g| !self.offline || self.held.contains(&g.campaign));
+        let stuck = stuck.count();
+        let waiting = match stuck + usize::from(local.is_some()) {
+            1 => "1 game not synced".to_string(),
+            n => format!("{n} games not synced"),
         };
+        let (status, settings) = if syncing {
+            ("Syncing…".into(), "Syncing…".into())
+        } else if stuck > 0 {
+            (waiting.clone(), waiting)
+        } else if self.offline {
+            ("Offline".into(), "Offline".into())
+        } else if local.is_some() {
+            (waiting, KEPT.into())
+        } else {
+            ("Synced".into(), KEPT.into())
+        };
+        let newest = saves::latest(&self.saves).map(|m| m.campaign);
         let games = self.list.iter().map(|s| {
             let here = self.newest_turn(&s.campaign).map(|m| m.turn);
             GameRow {
@@ -866,15 +912,19 @@ impl Cloud {
                     legatum_core::calendar::calendar_label(s.turn),
                     account::saved_day(s.saved_ms, now_ms, utc_offset_s)
                 ),
-                forecast: here.filter(|h| *h >= s.turn).map(|h| {
-                    if h == s.turn {
+                forecast: here.and_then(|h| match h.cmp(&s.turn) {
+                    Ordering::Greater => Some(savefile::earlier_turn_forecast(s.turn, h)),
+                    Ordering::Equal => Some(format!(
+                        "Turn {h} opens as it was synced. Orders you gave on this phone are lost."
+                    )),
+                    Ordering::Less => self.only_here(&s.campaign).then(|| {
                         format!(
-                            "Turn {h} opens as it was synced. Orders you gave on this phone are lost."
+                            "Turn {h} on this phone is not synced. Opening turn {} replaces it.",
+                            s.turn
                         )
-                    } else {
-                        savefile::earlier_turn_forecast(s.turn, h)
-                    }
+                    }),
                 }),
+                newest_here: newest.as_ref() == Some(&s.campaign),
                 blocked: s.has_other_players().then_some(OTHER_PLAYERS),
             }
         });
@@ -953,7 +1003,7 @@ pub unsafe extern "C" fn legatum_cloud_call(
         let (cloud, text) = unsafe { (&mut *cloud, CStr::from_ptr(request)) };
         Ok(cloud.call(text.to_str().unwrap_or("")))
     });
-    crate::session::c_text(answer.unwrap_or_else(|_| {
-        json!({ "ok": false, "e": "Something went wrong. Try again." }).to_string()
-    }))
+    crate::session::c_text(
+        answer.unwrap_or_else(|_| json!({ "ok": false, "e": FAILED }).to_string()),
+    )
 }

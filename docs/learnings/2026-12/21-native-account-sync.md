@@ -15,7 +15,15 @@ Signing in and cloud saves for the iPhone app's own screens (`crates/native/src/
   while signed out, took the refusal as settled, said "Synced" and offered the abandoned later turn. The mark is now
   written whoever is signed in, and a refused upload is never settled. Comparing the save times instead does not work:
   another device can save later than this phone's own unsent turn, and the two clocks need not agree.
-- **After a delete whose answer was lost, 401 means it worked.** "Sign in again" would then make a new account.
+- **A 401 never proves that an account was deleted.** After Delete account with no answer, the next 401 usually means the
+  delete worked, but the session may only have expired (90 days) or been ended elsewhere, and the account still be there.
+  The phone read it as deleted and threw away turns it had not sent. It now signs out, says the account "may already be
+  deleted" and keeps what is unsent. Only a 200 to the delete, or the same address signing in to a new account id,
+  clears it; any answer from 200 to 499 but 401 shows the session works, so the delete did not. A delete that never left
+  the phone is not remembered: `URLSessionTaskMetrics` with no `requestStartDate` on any try. The error code alone does
+  not say so, since `URLSession` may resend a `DELETE` by itself and report only the last try.
+- **"Continue" must ask what only this phone has, not which game was played last.** Unsent turns of an older game were
+  lost when another game was the newest here and a second device had played the older one on.
 - **The iOS Keychain outlives the app.** Deleting the app leaves the session token, so a reinstall would come up signed
   in. The app keeps a mark in UserDefaults (which goes with the app) and clears the Keychain when it is missing. Neither
   can be read before the phone's first unlock, when iOS may already start the app: check `isProtectedDataAvailable`

@@ -2,7 +2,8 @@ import Foundation
 import Security
 
 // The Account pages of the screenshot tour (run.sh), signing in for real against the accounts server that
-// account-server.sh starts on this Mac. In this order: a page that `keeps` goes on from what the one before it left.
+// account-server.sh starts on this Mac. Not yet run. In this order: a page that `keeps` goes on from what the one before
+// it left.
 let accountTourPages: [TourPage] = [
     TourPage("account-email", save: nil, open: { $0.openAccount() },
              shown: { $0.account.step == .email && !$0.keychainHasSignIn }),

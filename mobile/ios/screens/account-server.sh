@@ -10,6 +10,7 @@ case $1 in
     (
       cp -R infra/accounts "$build/accounts"
       cd "$build/accounts"
+      rm -f .dev.vars* # a developer's own keys: with a real email key, the code would be sent
       export CI=1 WRANGLER_SEND_METRICS=false
       npm ci --no-audit --no-fund
       npx wrangler d1 migrations apply legatum-accounts --local
