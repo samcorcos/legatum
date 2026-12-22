@@ -33,3 +33,9 @@ npx electron-builder --dir           # an unpacked app in release/; LEGATUM_DESK
 ```
 
 `LEGATUM_WEB_ROOT` points the app at another build, and `LEGATUM_USER_DATA` keeps its saves in another folder.
+
+## Pinned build packages
+
+`overrides` in `package.json` replaces four packages electron-builder 26 uses while packaging (`tar`, `minimatch`,
+`plist`, `semver`) with versions that have no known vulnerabilities. None of them is in the finished app. When moving to
+electron-builder 27, remove the overrides and run `npm audit`.
