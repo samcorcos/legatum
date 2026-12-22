@@ -760,7 +760,7 @@ fn unsent_progress_survives_a_delete_that_found_the_session_over() {
                 assert_eq!(over["signed_out"], true);
                 let says = match (lost, next) {
                     (Some(_), _) => MAYBE_DELETED,
-                    (None, "listed") => "Your session expired. Sign in again.",
+                    (None, "listed") => "You were signed out. Sign in again.",
                     _ => "Your session expired. Sign in again to delete your account.",
                 };
                 assert_eq!(over["error"], says);
@@ -777,7 +777,7 @@ fn unsent_progress_survives_a_delete_that_found_the_session_over() {
                 );
                 // The account is there after all: a session that ends later is only that.
                 let over = ask(&mut phone, "listed", 401).unwrap();
-                assert_eq!(over["error"], "Your session expired. Sign in again.");
+                assert_eq!(over["error"], "You were signed out. Sign in again.");
             }
         }
     }
@@ -813,7 +813,7 @@ fn a_delete_is_doubted_only_while_nothing_has_settled_it() {
         );
         phone
     };
-    let expired = "Your session expired. Sign in again.";
+    let expired = "You were signed out. Sign in again.";
     for (settles, answer) in [
         (
             true,
@@ -1229,7 +1229,7 @@ fn continue_never_hides_a_game_nothing_else_opens() {
     };
     assert_eq!(
         detail(x.campaign()),
-        "Turn 2 on this phone is not synced. Open turn 1 to replace it, or remove the synced game to sync yours."
+        "Turn 2 here is not synced. To keep it, remove the synced game, then tap Sync."
     );
     assert_eq!(detail(newer.campaign()), "4000 BC · Today");
 
@@ -1290,7 +1290,7 @@ fn sync_does_not_replace_a_copy_this_phone_has_not_seen() {
     );
     assert_eq!(
         page["games"][0]["detail"],
-        "Turn 2 on this phone is not synced. Open turn 2 to replace it, or remove the synced game to sync yours."
+        "Turn 2 here is not synced. To keep it, remove the synced game, then tap Sync."
     );
     // The same on a phone that never had it on this account.
     let mut three = Phone::new("unseen-3");
@@ -1330,7 +1330,7 @@ fn a_game_left_behind_is_warned_about_with_what_the_player_can_do() {
     let warns = (json!(MAY_NOT_REOPEN), false);
     assert_eq!(strands(&mut phone), warns);
     let row = phone.page()["games"][0]["detail"].clone();
-    assert_eq!(row, "Turn 2 on this phone is not synced");
+    assert_eq!(row, "Turn 2 on this phone is not synced.");
     phone.push(&mut server);
     assert_eq!(strands(&mut phone).0, Value::Null);
     // It did not open.
@@ -1524,7 +1524,7 @@ fn continue_keeps_a_game_that_failed_to_download() {
     assert_eq!(one.page()["offer"]["campaign"], *campaign);
     assert_eq!(
         fail(&mut one),
-        "Could not download your synced game, which is still in your account. Continue opens this phone's save."
+        "Could not download your synced game. Continue opens this phone's save."
     );
     assert_eq!(one.page()["offer"], Value::Null);
     one.list(&server);
@@ -1650,4 +1650,77 @@ fn a_download_that_finds_the_sign_in_over_says_so() {
     two.sign_in("acc-1");
     two.list(&server);
     assert_eq!(two.page()["offer"]["campaign"], s.campaign());
+}
+
+/// "Remove the synced game, then tap Sync" is said only where Remove leaves a row with Sync: for a refused turn, or for
+/// this phone's newest game when no account has it. Not for an older one, nor for one with other human players.
+#[test]
+fn the_advice_to_remove_a_synced_game_leaves_a_row_with_sync() {
+    const ADVICE: &str =
+        "Turn 2 here is not synced. To keep it, remove the synced game, then tap Sync.";
+    const PLAIN: &str = "Turn 2 on this phone is not synced.";
+    let detail = |phone: &mut Phone, campaign: &str| {
+        let page = phone.page();
+        let mut rows = page["games"].as_array().unwrap().iter();
+        let row = rows.find(|g| g["campaign"] == campaign).unwrap();
+        row["detail"].as_str().unwrap().to_string()
+    };
+    let remove = |phone: &mut Phone, server: &mut Server, campaign: &str| {
+        phone.ok(json!({"m": "remove", "campaign": campaign}));
+        server.saves.remove(campaign);
+        phone.ok(json!({"m": "removed", "campaign": campaign, "status": 200}));
+        phone.list(server);
+        let page = phone.page();
+        let mut rows = page["local"].as_array().unwrap().iter();
+        rows.any(|r| r["campaign"] == campaign)
+    };
+    for case in ["newest", "older", "other players", "refused"] {
+        let mut server = Server::default();
+        let mut one = Phone::new("advice-1");
+        one.sign_in("acc-1");
+        let mut s = game();
+        one.keep(&mut s, 1_000, &mut server);
+        let campaign = s.campaign().to_string();
+        end_turn(&mut s);
+        // Signed out, this phone plays on: no account has the game here.
+        let mut two = Phone::new("advice-2");
+        match case {
+            "other players" => {
+                let mut save: Value = serde_json::from_str(&s.save(2_000).unwrap()).unwrap();
+                save["names"] = json!(["Ada", "Ben"]);
+                let meta = legatum_native::saves::SaveMeta {
+                    campaign: campaign.clone(),
+                    turn: 2,
+                    saved_at: legatum_client::envelope::iso_timestamp(2_000),
+                    label: "Ada & Ben".into(),
+                    faction: None,
+                    humans: None,
+                };
+                legatum_native::saves::keep(&two.saves(), &meta, &save.to_string()).unwrap();
+            }
+            _ => two.keep(&mut s, 2_000, &mut server),
+        }
+        if case == "older" {
+            two.keep(&mut game(), 3_000, &mut server);
+        }
+        two.sign_in("acc-1");
+        if case == "refused" {
+            // Sync, before the list shows that the server has another copy.
+            two.ok(json!({"m": "sync_local", "campaign": campaign}));
+        }
+        two.list(&server);
+        if case == "refused" {
+            // It need not be the newest here.
+            two.keep(&mut game(), 3_000, &mut server);
+        }
+        let keeps = matches!(case, "newest" | "refused");
+        let says = if keeps { ADVICE } else { PLAIN };
+        assert_eq!(detail(&mut two, &campaign), says, "{case}");
+        assert_eq!(remove(&mut two, &mut server, &campaign), keeps, "{case}");
+        if keeps {
+            two.ok(json!({"m": "sync_local", "campaign": campaign}));
+            two.push(&mut server);
+            assert_eq!(server.saves[&campaign].turn, 2, "{case}");
+        }
+    }
 }

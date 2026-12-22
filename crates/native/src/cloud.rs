@@ -43,7 +43,7 @@ const SERVER_KEEPS: usize = 10;
 const MAX_REPLY_BYTES: usize = 256 << 10;
 
 const FAILED: &str = "Something went wrong. Try again.";
-const SESSION_ENDED: &str = "Your session expired. Sign in again.";
+const SESSION_ENDED: &str = "You were signed out. Sign in again.";
 /// TS `resumeCloudSave`, and TitleScreen on a phone, whose title has no Sign in button.
 const OPEN_EXPIRED: &str = "You were signed out. Sign in again to open your synced games.";
 const OPEN_EXPIRED_TITLE: &str =
@@ -52,8 +52,9 @@ const DELETE_EXPIRED: &str = "Your session expired. Sign in again to delete your
 const MAYBE_DELETED: &str = "You have been signed out. Your account may already be deleted.";
 const DELETE_UNCONFIRMED: &str =
     "We could not confirm your account was deleted. Check your connection and try again.";
-/// TS TitleScreen, for a phone.
-const LOCAL_INSTEAD: &str = "Could not download your synced game, which is still in your account. Continue opens this phone's save.";
+/// TS TitleScreen, which adds that the game is still in the account: it may have been removed on another device.
+const LOCAL_INSTEAD: &str =
+    "Could not download your synced game. Continue opens this phone's save.";
 const DOWNLOAD_FAILED: &str =
     "Could not download your synced game. Check your connection and try again.";
 const SAVE_UNREADABLE: &str = "Your synced save could not be read.";
@@ -1151,6 +1152,8 @@ impl Cloud {
             ("Synced".into(), KEPT.into())
         };
         let newest = saves::latest(&self.saves).map(|m| m.campaign);
+        // Removing the synced copy of one of these leaves a row with Sync (`only_local`).
+        let unclaimed = self.unclaimed().map(|m| m.campaign);
         let games = self.list.iter().map(|s| {
             let here = self.newest_turn(&s.campaign).map(|m| m.turn);
             let unsynced = here.filter(|h| {
@@ -1164,14 +1167,13 @@ impl Cloud {
                 detail: match unsynced {
                     Some(h)
                         if self.refused.contains(&s.campaign)
-                            || !self.ledger.games.iter().any(|g| g.campaign == s.campaign) =>
+                            || unclaimed.as_ref() == Some(&s.campaign) =>
                     {
                         format!(
-                            "Turn {h} on this phone is not synced. Open turn {} to replace it, or remove the synced game to sync yours.",
-                            s.turn
+                            "Turn {h} here is not synced. To keep it, remove the synced game, then tap Sync."
                         )
                     }
-                    Some(h) => format!("Turn {h} on this phone is not synced"),
+                    Some(h) => format!("Turn {h} on this phone is not synced."),
                     None => format!(
                         "{} · {}",
                         legatum_core::calendar::calendar_label(s.turn),

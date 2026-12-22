@@ -226,14 +226,14 @@ another game while the phone's newest one could not be opened again from the Acc
 (`saves.rs`) keep the newest turn of every synced game with turns still to send, however many games follow, also when
 the classic screens write them; a game never synced is kept only while it is one of the two newest. Removing a synced
 game leaves its unsent turns here, with a Sync button. Sync never replaces a copy on the server that this phone has not
-seen: it is refused like any other conflict. As on the web, synced games are listed and offered last played first, and a
+seen in the list it has just read: it is refused like any other conflict. As on the web, synced games are listed and offered last played first, and a
 game that failed to download stays in Continue; after a second failure Continue opens this phone's own game. An online game is not
 synced: its host keeps it. An upload is kept on
 the phone until it is answered and sent again byte for byte if it was not, so a lost answer never looks like another
 device's save. Headless in `crates/native/tests/cloud.rs`; signing in has worked in an iPhone simulator against a
 local server (`mobile/ios/screens/AccountTour.swift`), and has not been tried on an iPhone. Not yet: a game removed on another device still comes
-back if it is removed between this phone's list and its next upload, or if the account lists 10 games again (#2441
-fixes it on the server); the leader's portrait on a synced game's row; hiding Refresh;
+back if it is removed between this phone's list and its next upload, if the account lists 10 games again (#2441
+fixes it on the server), or if the removed game's first upload was never answered; the leader's portrait on a synced game's row; hiding Refresh;
 "On this phone" on rows that look alike; ignoring a tap on the title's Continue in its first 400 ms; opening one with other human players (the row says so); dropping the game uploaded longest ago from the list past ten,
 before the next Refresh (#2496); one sign-in for the native and the classic screens (each keeps
 its own); the game menu's own Account row (it is in Settings).
