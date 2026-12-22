@@ -22,6 +22,8 @@ use legatum_core::{Event, PlayerId};
 pub struct Playback {
     plan: Option<CombatPlan>,
     cues: Vec<Cue>,
+    /// Where the map goes once the fights are over, when the session knows it already.
+    next: Option<Hex>,
 }
 
 impl Playback {
@@ -32,7 +34,14 @@ impl Playback {
         Playback {
             plan: build_combat_plan(&events, Some(before), after, true),
             cues: battle_cues(&events, after),
+            next: None,
         }
+    }
+
+    /// Then show the new turn's first unit. An online game's new turn is drawn as soon as it arrives, which may be
+    /// before the screens ask for that unit.
+    pub fn then_go_to(self, next: Option<Hex>) -> Playback {
+        Playback { next, ..self }
     }
 }
 
@@ -170,19 +179,21 @@ impl Stage {
                 beat: None,
             });
         let on = self.on.as_ref()?;
+        self.held = self.held.or(on.turn.next);
         Some((on.plan.as_ref(), &on.turn.cues))
     }
 
     /// The map is asked to go to `hex`. True: go now. False: it waits for the fights, because the turn that asks is
-    /// not on screen yet; the player asking while they play takes the map.
+    /// not on screen yet, or it was to go there after them anyway; the player asking while they play takes the map.
     pub fn go_now(&mut self, hex: Hex) -> bool {
         let new_turn = self.seen.is_some_and(|(h, n)| turn_of(h) > n);
-        if new_turn {
+        let waiting = self.held == Some(hex) && self.on.as_ref().is_some_and(|s| !s.taken);
+        if new_turn || waiting {
             self.held = Some(hex);
-        } else {
-            self.take();
+            return false;
         }
-        !new_turn
+        self.take();
+        true
     }
 
     /// The player moves the map (a pinch or a drag): the camera is theirs, and the fights play on.
@@ -214,14 +225,16 @@ impl Stage {
         }
     }
 
-    /// How many seconds the fights of the turn game `handle` has just resolved will play one after another, before
-    /// its first frame: what tells how the turn went waits that long. 0 with Reduce Motion on.
-    pub fn ahead(&self, handle: u32) -> f64 {
-        let new_turn = self
-            .seen
-            .is_some_and(|(h, n)| h == handle && turn_of(h) > n);
-        if self.still || !new_turn {
+    /// How many seconds more the fights of the turn game `handle` has just resolved will play one after another: what
+    /// tells how the turn went waits that long. 0 with Reduce Motion on, and once the player has taken the map.
+    pub fn ahead(&self, handle: u32, now: f64) -> f64 {
+        let Some((_, n)) = self.seen.filter(|s| s.0 == handle && !self.still) else {
             return 0.0;
+        };
+        if turn_of(handle) == n {
+            let on = self.on.as_ref().filter(|s| !s.taken);
+            let end = on.and_then(|s| Some(s.start + s.plan.as_ref()?.queue_end() / 1000.0));
+            return end.map_or(0.0, |end| (end - now).max(0.0));
         }
         TURNS.with(|t| {
             let turns = t.borrow();
@@ -462,13 +475,39 @@ mod tests {
     #[test]
     fn the_report_waits_for_the_fights_of_the_turn_just_resolved() {
         let s = stage(8, false);
-        let wait = s.ahead(8);
+        let wait = s.ahead(8, 9.5);
         assert!(wait > 1.0, "two fights one after the other: {wait}");
-        assert_eq!(s.ahead(9), 0.0, "another game");
-        assert_eq!(stage(8, true).ahead(8), 0.0, "Reduce Motion");
+        assert_eq!(s.ahead(9, 9.5), 0.0, "another game");
+        assert_eq!(stage(8, true).ahead(8, 9.5), 0.0, "Reduce Motion");
         let mut s = stage(8, false);
         s.sync(Some(8), 10.0);
-        assert_eq!(s.ahead(8), 0.0, "on screen already");
+        let left = s.ahead(8, 10.5);
+        assert!(
+            (left - (wait - 0.5)).abs() < 1e-6,
+            "on screen already: {left}"
+        );
+        assert_eq!(s.ahead(8, 60.0), 0.0, "over");
+        s.skip(10.6);
+        assert_eq!(s.ahead(8, 10.6), 0.0, "skipped");
+    }
+
+    #[test]
+    fn an_online_turn_drawn_before_its_unit_is_asked_for_still_shows_its_fights_first() {
+        let mut s = stage(9, false);
+        let first = Hex::new(1, 1);
+        publish(9, turn().then_go_to(Some(first)));
+        s.sync(Some(9), 10.0);
+        assert!(!s.go_now(first), "the screens ask a frame late");
+        let plan = s.on.as_ref().unwrap().plan.as_ref().unwrap();
+        let fight = 10.01 + plan.queue.as_ref().unwrap().beats[0].start / 1000.0;
+        assert!(matches!(s.look(fight, |_| false), Some(Look::Fight(_))));
+        assert_eq!(s.look(end_of(&s), |_| false), Some(Look::Unit(first)));
+        // The player asking for it by its button, which skips the fights first, goes there now.
+        let mut s = stage(9, false);
+        publish(9, turn().then_go_to(Some(first)));
+        s.sync(Some(9), 10.0);
+        s.skip(10.1);
+        assert!(s.go_now(first));
     }
 
     #[test]

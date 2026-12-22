@@ -40,6 +40,8 @@ struct Snapshot: Decodable {
     /// The open city page (NativeCity.swift) or turn report (NativeReport.swift).
     let cityPage: CityPage?
     let report: TurnReport?
+    /// An online game's seats and Ready (OnlineGame.swift); nil in a game on this phone alone.
+    let online: OnlineTurnStatus?
     /// The game moment on screen, over everything (NativeMoments.swift), and how many wait behind it.
     let moment: MomentInfo?
     let momentsWaiting: Int?

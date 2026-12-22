@@ -611,13 +611,30 @@ fn poll(owner: u32, handle: u32, player: u8, built: u64, force: bool) -> Poll {
                 None => Poll::Same,
             }
         }
-        _ => Poll::Gone,
+        Some(_) => Poll::Gone,
+        // An online game's view, sent by its host (`crate::online`).
+        None if owner == crate::session::CLIENT_OWNER => {
+            match crate::online::shown_view(handle, built, force) {
+                Some(Some((change, view))) if view.me.0 == player => {
+                    Poll::Changed(change, Box::new(view))
+                }
+                Some(Some(_)) | None => Poll::Gone,
+                Some(None) => Poll::Same,
+            }
+        }
+        None => Poll::Gone,
     })
 }
 
 /// The game a native screen shows for web view `owner`: its newest game with a human seat, as that human sees it;
 /// else its newest game, as player 0. The menu's backdrop game has no human seat, so a game being played wins.
 pub fn pick_game(owner: u32) -> Option<(u32, u8)> {
+    // An online game being played wins over any game held here.
+    if owner == crate::session::CLIENT_OWNER
+        && let Some(online) = crate::online::newest_view()
+    {
+        return Some(online);
+    }
     GAMES.with(|g| {
         let games = g.borrow();
         let mut mine: Vec<_> = games.iter().filter(|(_, (o, _))| *o == owner).collect();
@@ -707,11 +724,14 @@ pub extern "C" fn legatum_map_cover(map: *mut NativeMap, top: f32, foot: f32) {
     with_map(map, |m| m.cover(top, foot));
 }
 
-/// Call right after End turn: for how many seconds the turn's fights will play one after another (0: none do). The
+/// Call right after a turn ends: for how many more seconds its fights will play one after another (0: none do). The
 /// turn's summary and moments wait that long, or until the player touches the map.
 #[unsafe(no_mangle)]
 pub extern "C" fn legatum_map_fights(map: *mut NativeMap) -> f64 {
-    with_map(map, |m| m.session().map_or(0.0, |h| m.stage.ahead(h)))
+    with_map(map, |m| {
+        let now = m.clock.elapsed().as_secs_f64();
+        m.session().map_or(0.0, |h| m.stage.ahead(h, now))
+    })
 }
 
 /// Zoom by `factor` about the pixel (`x`, `y`) (a pinch).
