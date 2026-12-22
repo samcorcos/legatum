@@ -1,6 +1,6 @@
 //! The map's dynamic pieces, drawn as the web map draws them over its land: units (the painted miniatures zoomed
 //! in, the class roundels zoomed out) and city banners (the lettered banners zoomed in, the seals and names zoomed
-//! out). A port of the unit and banner parts of `app/src/map/render.ts` `draw` and of `app/src/map/sprites.ts`.
+//! out), and the bonus on a natural wonder ([`wonders`]). A port of the unit and banner parts of `app/src/map/render.ts` `draw` and of `app/src/map/sprites.ts`.
 //!
 //! Each piece is painted on the CPU once (tiny-skia, at the device pixel ratio, as the web paints its cached sprite
 //! canvases) and shown by the GPU as a textured square ([`crate::gpu::MapRenderer::set_sprites`]). Pieces keep the
@@ -19,6 +19,7 @@ pub mod fx;
 pub mod ink;
 pub mod layout;
 pub mod units;
+pub mod wonders;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, mpsc};
@@ -132,6 +133,7 @@ pub fn paint(art: &TerrainArt, piece: &Piece, dpr: f64) -> Painted {
         Piece::Seal(s) => banners::paint_seal(pa, s, dpr),
         Piece::Name(n) => banners::paint_name(pa, n, dpr),
         Piece::Wing(w) => banners::paint_wing(pa, w, dpr),
+        Piece::Wonder(w) => wonders::paint(pa, w, dpr),
     };
     let (pixels, origin) = pen.finish();
     Painted { pixels, origin }
@@ -167,7 +169,7 @@ fn family(piece: &Piece) -> (Piece, f64) {
             s.r2 as f64,
         ),
         Piece::Pip(p) => (Piece::Pip(units::PipLook { hp: 0, ..p.clone() }), 1.0),
-        Piece::Name(_) | Piece::Wing(_) => (piece.clone(), 1.0),
+        Piece::Name(_) | Piece::Wing(_) | Piece::Wonder(_) => (piece.clone(), 1.0),
     }
 }
 

@@ -2439,6 +2439,7 @@ impl ClientSession {
             pending,
             air,
             campaigns,
+            camps: legatum_render::overlay::camp_marks(view),
             settle: self.lens.marks(view, unit.map(|u| u.id), &self.plan.orders),
         }
     }
@@ -3473,6 +3474,27 @@ pub(crate) fn head_turns(city: &legatum_core::view::CityView, head: ProductionIt
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A camp's dashed hex reaches the map: seen ones and remembered ones.
+    #[test]
+    fn the_camps_a_player_knows_are_marked() {
+        let save =
+            include_str!("../../wasm/tests/fixtures/saves/p892-alliance-loop-t20.current.legatum");
+        let mut s = ClientSession::load(save).unwrap();
+        assert!(s.marks().camps.is_empty());
+        for (q, visible) in [(4, true), (6, false)] {
+            let pos = Hex { q, r: 4 };
+            let camp = legatum_core::view::BarbarianCampView { pos, visible };
+            s.view.barbarian_camps.push(camp);
+        }
+        let marked: Vec<_> = s
+            .marks()
+            .camps
+            .iter()
+            .map(|c| (c.hex.q, c.visible))
+            .collect();
+        assert_eq!(marked, [(4, true), (6, false)]);
+    }
 
     /// What the map plays of a turn comes from the player's own report of it, never from the whole turn: fights in a
     /// late game's fog are not in it, and every one that plays was in sight before or after the turn.

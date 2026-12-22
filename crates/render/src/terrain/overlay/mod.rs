@@ -37,7 +37,7 @@ use legatum_core::resources::Resource;
 use legatum_core::types::{
     BuildingKind, Faction, ImprovementKind, ProductionItem, TechId, Terrain,
 };
-use legatum_core::view::PlayerView;
+use legatum_core::view::{CityView, PlayerView};
 use tiny_skia::{Pixmap, PixmapPaint, Transform};
 
 use super::sprite::{Canvas, Sprite};
@@ -351,6 +351,48 @@ fn construction_stage(k: f64) -> u8 {
     }
 }
 
+/// Whether a town stands in a ring of Walls (`cityRing`): finished ones in sight, or ones being built while the city
+/// builds no wonder.
+fn has_ring(view: &PlayerView, c: &CityView) -> bool {
+    let producing = c.detail.as_ref().and_then(|d| d.producing.as_ref());
+    let wonder =
+        matches!(producing, Some(ProductionItem::Wonder { .. })) || c.construction.is_some();
+    let walls_site = c.walls_building
+        || c.constantinople_walls_stage > 0
+        || (c.owner == view.me
+            && matches!(
+                producing,
+                Some(ProductionItem::Building {
+                    building: BuildingKind::Walls | BuildingKind::WallsOfConstantinople
+                })
+            ));
+    (c.visible && c.walls) || (!wonder && walls_site)
+}
+
+/// What an explored town covers in world units (min x, min y, max x, max y), where `cityRing` places it, and the
+/// town's scale (`cityArtCovers`).
+pub(crate) fn town_cover(
+    view: &PlayerView,
+    art: &towns::CityArt,
+    c: &CityView,
+) -> Option<([f64; 4], f64)> {
+    let (w, h) = (view.width, view.height);
+    let tiles = &view.tiles;
+    let ct = tile_of(c.pos, w, h).filter(|&i| tiles[i].explored)?;
+    let era = view
+        .players
+        .iter()
+        .find(|p| p.id == c.owner)
+        .map_or(0, |p| p.era.max(1) as usize - 1);
+    let ring = has_ring(view, c);
+    let blocked = towns::blocked_dirs(ct, w, h, |j| (tiles[j].explored, tiles[j].terrain));
+    let tier = towns::city_tier(c.population);
+    let (_, p) = towns::place_city(art, era, tier, c.id.0 as i64, ring, &blocked);
+    let f = towns::footprint(if ring { p.ring_scale } else { p.town_scale });
+    let (x, y) = (center_x(ct, w) + p.dx, center_y(ct, w) + p.dy);
+    Some(([x + f[0], y + f[1], x + f[2], y + f[3]], p.town_scale))
+}
+
 impl Overlays {
     /// What the banners cover at a chunk's level (world units), as `cityBanners` gives it.
     fn banner_covers(&self, level: usize) -> &[[f64; 4]] {
@@ -419,8 +461,6 @@ impl Overlays {
             let (x, y) = hex_world(c.pos);
             o.camps.push((x, y, c.visible));
         }
-        let player = |id| view.players.iter().find(|p| p.id == id);
-        let era_of = |id| player(id).map_or(0, |p| p.era.max(1) as usize - 1);
         let any_road = tiles.iter().any(|t| t.road != 0);
         let seats = crate::pieces::Seats::of(view);
         // Sites (`sitesOf`): a chosen wonder tile, own or public; else Walls being built (drawn with the town).
@@ -448,15 +488,6 @@ impl Overlays {
                     )
                 }),
             };
-            let walls_site = c.walls_building
-                || c.constantinople_walls_stage > 0
-                || (c.owner == view.me
-                    && matches!(
-                        d.and_then(|d| d.producing.as_ref()),
-                        Some(ProductionItem::Building {
-                            building: BuildingKind::Walls | BuildingKind::WallsOfConstantinople
-                        })
-                    ));
             if let Some((b, tile, k)) = wonder
                 && let Some(t) = tile_of(tile, w, h)
             {
@@ -464,16 +495,9 @@ impl Overlays {
             }
             // `cityArtCovers` (explored towns, at the placement `cityRing` gives them).
             if tiles[ct].explored {
-                let ring = (c.visible && c.walls) || (wonder.is_none() && walls_site);
-                if let Some(ca) = &art.cities {
-                    let blocked =
-                        towns::blocked_dirs(ct, w, h, |j| (tiles[j].explored, tiles[j].terrain));
-                    let tier = towns::city_tier(c.population);
-                    let (_, p) =
-                        towns::place_city(ca, era_of(c.owner), tier, c.id.0 as i64, ring, &blocked);
-                    let f = towns::footprint(if ring { p.ring_scale } else { p.town_scale });
-                    let (x, y) = (center_x(ct, w) + p.dx, center_y(ct, w) + p.dy);
-                    let town = [x + f[0], y + f[1], x + f[2], y + f[3]];
+                if let Some((town, town_scale)) =
+                    art.cities.as_ref().and_then(|ca| town_cover(view, ca, c))
+                {
                     o.covers.push(town);
                     o.cover_tiles.push(ct);
                     o.ref_covers.push(layout::reference_banner_cover(
@@ -481,7 +505,7 @@ impl Overlays {
                         &seats,
                         &art.pieces,
                         c,
-                        p.town_scale,
+                        town_scale,
                         landmarks::REF_ZOOM,
                     ));
                     o.ref_covers.push(town);

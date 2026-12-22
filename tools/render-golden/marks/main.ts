@@ -15,6 +15,11 @@ import * as render from '../../../app/src/map/render';
 import { drawAirRings, type AirOverlay } from '../../../app/src/map/airOverlay';
 import { drawLens } from '../../../app/src/map/drawLens';
 import type { SiteBand } from '../../../app/src/map/settleAdvice';
+import { drawWonderBadges } from '../../../app/src/map/wonderArt';
+import { tokenHalf } from '../../../app/src/map/grid';
+import { tintedIcon } from '../../../app/src/icons';
+import { YIELD_FILL } from '../../../app/src/map/yieldIcons';
+import type { PlayerView, Wonder } from '../../../app/src/types';
 
 type Marks = {
   width: number; height: number;
@@ -22,6 +27,12 @@ type Marks = {
   route: { from: Hex; steps: { hex: Hex; turn: number; ends_turn: boolean }[]; attack: boolean; confirm: boolean } | null;
   pending: { from: Hex; to: Hex; attack: boolean }[];
   settle?: { hex: Hex; band: SiteBand; rank?: number; colonia?: boolean; faded?: boolean }[];
+  camps?: { hex: Hex; visible: boolean }[];
+  /** The natural wonders' badges (crates/render/src/pieces/wonders.rs), units resting on some of their tiles. */
+  wonders?: { hex: Hex; wonder: Wonder; visible: boolean }[];
+  units?: Hex[];
+  /** The screen's dark edge (crates/render/src/shader.wgsl). */
+  vignette?: boolean;
   air?: { center: Hex; rings: { radius: number; guard: boolean }[]; colour: number[] } | null;
 };
 type Cam = { x: number; y: number; zoom: number };
@@ -61,7 +72,38 @@ function paint(ctx: CanvasRenderingContext2D, m: Marks, cam: Cam, w: number, h: 
     const hex = '#' + m.air.colour.slice(0, 3).map((c) => c.toString(16).padStart(2, '0')).join('');
     drawAirRings(ctx, { center: m.air.center, rings, candidates: [], pickKind: null, hover: null }, W, H, hex, px);
   }
+  // Barbarian camps: a faint wash inside a dashed red hex, fainter where only remembered.
+  for (const camp of m.camps ?? []) {
+    const p = hexToPixel(camp.hex, HEX_SIZE);
+    ctx.beginPath();
+    hexPath(ctx, p.x, p.y, HEX_SIZE * 0.9);
+    ctx.fillStyle = rgba(S.barb.ink, camp.visible ? 0.1 : 0.06);
+    ctx.fill();
+    ctx.setLineDash([5 * px, 3 * px]);
+    ctx.strokeStyle = rgba(S.barb.blood, camp.visible ? 0.9 : 0.5);
+    ctx.lineWidth = S.pen.line * px;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
   screenT();
+  if (m.vignette) {
+    ctx.save();
+    ctx.translate(w / 2, h * 0.52);
+    ctx.scale(w, h);
+    const gr = ctx.createRadialGradient(0, 0, 0, 0, 0, 0.72);
+    gr.addColorStop(0.55, rgba(S.vignetteColor, 0));
+    gr.addColorStop(1, rgba(S.vignetteColor, S.vignette));
+    ctx.fillStyle = gr;
+    ctx.fillRect(-0.5, -0.52, 1, 1);
+    ctx.restore();
+  }
+  if (m.wonders) {
+    const tiles: { explored: boolean; visible: boolean; wonder?: Wonder }[] = Array.from({ length: W * H }, () => ({ explored: false, visible: false }));
+    for (const t of m.wonders) tiles[tileIndex(t.hex, W, H)] = { explored: true, visible: t.visible, wonder: t.wonder };
+    const t = tokenHalf(hexPx);
+    const units = (m.units ?? []).map((u) => { const p = S2(u); return { x: p.x - t, y: p.y - t, w: t * 2, h: t * 2 }; });
+    drawWonderBadges(ctx, { width: W, height: H, tiles } as unknown as PlayerView, cam as Parameters<typeof drawWonderBadges>[2], w, h, dpr, false, [], units)();
+  }
   // Pending move lines for other units.
   for (const l of m.pending) {
     const a = S2(l.from);
@@ -98,6 +140,12 @@ function paint(ctx: CanvasRenderingContext2D, m: Marks, cam: Cam, w: number, h: 
 async function ready() {
   for (const f of ['700 13px "Cormorant"', '600 13px "Libre Franklin"', '700 12px "Libre Franklin"']) await document.fonts.load(f);
   await document.fonts.ready;
+  // The badges' yield icons load on first use: ask for each at both densities, then give them time to decode.
+  const icons = () => (['food', 'production', 'gold', 'science'] as const).every((k) => [1, 2].every((d) => tintedIcon(`yield-${k}`, YIELD_FILL[k], Math.round(12 * 1.05 * d))));
+  for (let i = 0; !icons(); i++) {
+    if (i > 200) throw new Error('the yield icons did not load');
+    await new Promise((r) => setTimeout(r, 50));
+  }
 }
 
 (window as unknown as { golden: unknown }).golden = { paint, ready };

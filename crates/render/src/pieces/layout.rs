@@ -20,6 +20,7 @@ use super::banners::{
 };
 use super::fx::PieceFx;
 use super::units::{self, Badge, PIP_HALF, PipLook, UnitLook};
+use super::wonders::{self, WonderLook};
 use crate::noise::js_round;
 use crate::terrain::towns::{CityArt, city_tier};
 
@@ -55,6 +56,7 @@ pub enum Piece {
     Seal(SealLook),
     Name(String),
     Wing(WingLook),
+    Wonder(WonderLook),
 }
 
 /// A piece placed on screen: its anchor in CSS px from the viewport's top-left, and its opacity.
@@ -96,13 +98,13 @@ impl CssCamera {
         )
     }
 
-    fn screen(&self, world: [f32; 2]) -> (f64, f64) {
+    pub(super) fn screen(&self, world: [f32; 2]) -> (f64, f64) {
         let p = self.at(Pt::new(world[0] as f64, world[1] as f64));
         (p.x, p.y)
     }
 }
 
-type Rect = (f64, f64, f64, f64);
+pub(super) type Rect = (f64, f64, f64, f64);
 
 /// `bannerLift`: how far a token behind a zoomed-in banner rises so its head shows above it.
 fn banner_lift(x: f64, y: f64, tw: f64, hex_px: f64, covers: &[Rect]) -> f64 {
@@ -569,8 +571,8 @@ pub fn reference_banner_cover(
     ]
 }
 
-/// Everything drawn for units and city banners, in the web's order, for this camera, at a moment of a playback (`fx`)
-/// or at rest.
+/// Everything drawn for units, city banners and natural wonders' badges, in the web's order, for this camera, at a
+/// moment of a playback (`fx`) or at rest.
 pub fn layout(
     view: &PlayerView,
     seats: &Seats,
@@ -580,7 +582,9 @@ pub fn layout(
     fx: Option<&PieceFx>,
 ) -> Vec<Placed> {
     let banners = banner_items(view, seats, art, towns, cam, true, fx);
-    let mut out = Vec::new();
+    let covers: Vec<Rect> = banners.iter().map(|b| b.cover).collect();
+    // The wonders' badges go under everything here, except those a unit would hide.
+    let (mut out, badges_over) = wonders::place(view, art, towns, cam, &covers, fx);
     for b in &banners {
         if let Some((seal, sx, sy, _)) = &b.far {
             out.push(Placed {
@@ -598,6 +602,7 @@ pub fn layout(
         .map(|b| b.cover)
         .collect();
     units_into(&mut out, view, seats, art, cam, &lift_covers, fx);
+    out.extend(badges_over);
     for b in &banners {
         if let Some((nx, ny)) = b.name {
             out.push(Placed {
