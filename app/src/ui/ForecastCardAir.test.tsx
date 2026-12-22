@@ -123,7 +123,7 @@ describe('an air strike on a walled city', () => {
     const assault: CityAssaultForecast = { attacks: 1, can_capture: false, city_hp: 200, city_hp_after: 200, walls_hp: 40, walls_hp_after: 26, city_falls_chance: 0,
       capture_chance: 0, reply: 0, garrison: { hp: 100, hp_after: 100, destroyed_chance: 0 } } as unknown as CityAssaultForecast;
     expect(forecastModel(f, true, v, archer, city.pos, [], assault).headline).toMatchObject({
-      title: 'Berea holds this turn', detail: 'You deal more damage: Berea loses 14 Alpine Redoubt; you lose no health.' });
+      title: 'Berea holds this turn', detail: "You deal more damage: Berea's Alpine Redoubt loses 14 health; you lose no health." });
     render(<ForecastCard forecast={f} ranged view={v} unit={archer} target={city.pos} assault={assault} />);
     expect(container.querySelector('[data-testid="forecast-capture-rules"]')).not.toBeNull();
     render(<ForecastCard forecast={f} ranged view={v} unit={archer} target={city.pos} assault={assault} anchor={{ x: 100, y: 100 } as never} />);

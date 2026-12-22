@@ -1,8 +1,8 @@
-# 2026-12-22: The observer bar in a 700 to 960 px window (issue 2535)
+# 2026-12-22: The observer bar in a narrow window (issue 2535)
 
 - **A box placed by `right` alone shrinks to the room on its left.** The observer bar was measured from the Victory
   race's width. At 720 px that left 388 px for a 392 px bar, so it wrapped to two rows and touched the window's edge
-  although most of the row was free: an observer's race is a short strip, not a column. From 700 to 960 px the bar now
+  although most of the row was free: an observer's race is a short strip, not a column. From 700 to 980 px the bar now
   starts at the minimap's left edge (`observerBar.css`), stays on one row, and the minimap needs one lift, not two.
 - **Two height queries that should be opposites: write one as `not all and (...)`.** `min-height: 701px` and
   `max-height: 700px` both miss a window 700.5 px tall, which browser zoom produces (`touch.css`).
@@ -12,3 +12,9 @@
 - **The spectator bar is an observer bar too.** `.game:has(.observer-bar:not(.clean))` matches an eliminated player's
   spectator bar, which up to 760 px still spans the window above the turn dock. Removing the two-row lift put the
   minimap under it. Its own lift needs the longer selector (`.observer-bar.spectator-bar:not(.clean)`) to win.
+- **A breakpoint copied from the page layout is not where a box runs out of room.** The bar's switch sat at 960 px,
+  where the panels change, but the bar still ran over the minimap's corner up to about 975 px. Its own switch is now at
+  980 px. Measure the overlap at each side of a breakpoint, not only at the usual window sizes.
+- **Reserve the foot of a panel with a variable, not one rule per width.** The report's height was limited above the bar
+  only up to 960 px, so at 1000x600 a long report covered Play, Step and Speed. The report now reads `--report-foot`,
+  and the observer bar sets it.

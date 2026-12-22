@@ -1258,6 +1258,23 @@ mod tests {
     }
 
     #[test]
+    fn the_settle_lens_steps_aside_while_an_aircraft_aims() {
+        let mut w = world(5);
+        call(&mut w.session, json!({"m": "set_lens", "lens": "settle"}));
+        assert!(!w.session.marks().settle.is_empty());
+        for aim in ["strike", "recon"] {
+            call(
+                &mut w.session,
+                json!({"m": "aim_air", "plane": w.bomber.0, "aim": aim}),
+            );
+            assert!(w.session.marks().settle.is_empty(), "{aim}");
+            // The lens itself stays on: its sites come back with the aim put away.
+            call(&mut w.session, json!({"m": "stop_aim"}));
+            assert!(!w.session.marks().settle.is_empty(), "after {aim}");
+        }
+    }
+
+    #[test]
     fn a_strike_is_aimed_on_the_map_forecast_then_ordered_and_cancelled() {
         let mut w = world(5);
         call(

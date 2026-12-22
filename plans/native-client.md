@@ -210,9 +210,10 @@ differences from the web's phone (UI review of #2378): a siege is told once, by 
 its battles, or by the capture if the city fell; a city of yours at 0 health leads War; and every victory line that
 names you, goal and Age actions included, goes in the Victory race section, not The world. That section leads the
 report, with a victory hold and the game's end first. An offer of Peace to you is under War. The end-of-turn lines are
-your cities at 0 health, the first two whatever their length, then the report's other major news, any offer to you
-included, then its routine news (your cities' own shots, and goal steps that win or lose no VP, are routine): four at
-most, fewer when they are long, marked ▲ or ▼, for 4 seconds from when no game moment covers them. Not yet: a teammate's
+your cities at 0 health, the first two whatever their length, then a victory hold or the game's end, which always
+show, then the report's other major news, any offer to you included, then its routine news (your cities' own shots,
+and goal steps that win or lose no VP, are routine): four at most (more only if the lines that always show run past
+that), fewer when they are long, marked ▲ or ▼, for 4 seconds from when no game moment covers them. Not yet: a teammate's
 lines, which are dropped (the web's phone defaults to Team; settle this before native team or online games), except that
 a teammate's besieged city is listed and reads like yours; any sign of how many lines the summary left out; short rows
 without a place can't be tapped; what each attacker lost to the city's defence, which the web's details show; an emblem
@@ -286,8 +287,9 @@ out, and Delete account and each game's × on a second tap. A game started, or o
 after each End turn and after going back to an earlier turn; the title's Continue opens a synced game newer than the
 phone's. On the Account page, opening a synced game takes two steps, as Load an earlier turn does: a tap chooses it, and the dock says which
 turns are played again before "Continue turn N". Unlike the web, Continue never offers a synced copy of a game that has
-turns here the server refused or has not had yet: only the Account page does, with that cost. Nor does it offer
-another game while the phone's newest one could not be opened again from the Account page. The autosaves
+turns here the server refused or has not had yet, or orders for a turn not ended yet: only the Account page does,
+with that cost. Nor does it offer
+another game while the phone's newest one holds such orders or could not be opened again from the Account page. The autosaves
 (`saves.rs`) keep the newest turn of every synced game with turns still to send, however many games follow, also when
 the classic screens write them; a game never synced is kept only while it is one of the two newest. Removing a synced
 game leaves its unsent turns here, with a Sync button. Sync never replaces a copy on the server that this phone has not
@@ -314,7 +316,7 @@ its victory target (the web alarm's words, See the race), your empire's fall, an
 plate on the era painting (greyed for a loss) with at most three lines, closed by its filled button bottom right or
 the quiet one beside it; your fall offers View the map, with Back to title (Leave game online) as the quiet button,
 the end offers the Game report (below), and Final standings (the filled turn button once the game is over) shows the
-end again, without its film or haptic. While connected, an online game's turn timer stays on screen over a plate or film (`MomentClock`). A finished game selects no unit, so it offers no unit order. Nothing opens under a moment (`ClientSession::call`), and a guest whose empire
+end again, without its film or haptic. While connected, an online game's turn timer stays on screen over a plate or film (`MomentClock`). A finished game selects no unit and takes no order from any page (`edit_plan`: "The game is over."). Nothing opens under a moment (`ClientSession::call`), and a guest whose empire
 fell while its phone was away is told when it comes back, without the turn or its place. Films play once a session,
 letterboxed, with Skip; a film that fails ends at once, and live feedback stops listening while one plays. Not ported yet: first contact, a first
 unit, a veteran's name, a technology's unlocks, natural wonders, a VP scored, the raid film, a wonder's history and
@@ -498,8 +500,9 @@ selected Settler (or a Roman veteran that can found) brings Settle by itself, un
 it, as `resolveLens`. Under Settle the map shows each scored site's wash in its band's green with a rim, the top three
 ringed in ink and named by badges ("Best spot", "#2", "#3"; gilt "Best Colonia site"), Rome's Colonia sites in gilt
 (`overlay.rs` `SettleMark`, the web's `drawLens` tint and labels passes, golden in `crates/render/tests/marks.rs`), and
-the key (the five bands) stays on a slip above the medallions, or in the unit tray when a founder in hand brought the
-lens on. Choosing Settle keeps the sheet open; it grows to the top three as rows that move the map there, scored for the selected founder or, with none, for a stand-in Settler at
+the key (the five bands) stays on a slip above the medallions; the unit tray and a campaign member's card carry a
+one-line key instead. Aiming an aircraft hides the sites until the aim is put away; the lens stays on.
+Choosing Settle keeps the sheet open; it grows to the top three as rows that move the map there, scored for the selected founder or, with none, for a stand-in Settler at
 the capital, in the web's words. The world map is the web's minimap (`minimapView.ts`) painted by the renderer on the
 CPU: terrain, fog, borders, units, cities and capitals, goal cities, your scouts, the map's view framed, and your
 cities under attack (red ring) or with an army closing (amber, dashed), as `citiesUnderAttack` sorts them, drawn last

@@ -1,5 +1,6 @@
 /* Yield amounts: a signed number and its icon, sized to the text around it (legatum-ui). */
 .amt { display: inline-flex; align-items: baseline; white-space: nowrap; }
+.amt-bracket { white-space: nowrap; }
 /* The gap sits between the number and its icon only: the screen-reader word is a flex item too and
    took a second gap, which showed as "(+2 🌾 )" (m6). */
 .amt-n { margin-inline-end: 0.15em; }

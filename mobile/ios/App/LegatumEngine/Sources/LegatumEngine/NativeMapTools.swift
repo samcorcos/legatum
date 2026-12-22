@@ -7,7 +7,8 @@ import UIKit
 // opens a short sheet in the foot's place (Default or Settle; the web's `LensSwitcher` on a phone), and the Settle
 // lens keeps its key on a slip above the medallions. The world map is a sheet the width of the screen over the
 // dimmed map; a tap moves the map there and puts the sheet away. The tools hide while a surface is at the foot
-// (`Foot.hasSurface`); a unit's tray then carries the Settle key itself (`SettleTrayKey`). The lens and its sites are the session's (crates/native/src/lens.rs); the world map is drawn
+// (`Foot.hasSurface`); the unit tray and a campaign member's card then carry the Settle key's line
+// (`SettleTrayKey`). The lens and its sites are the session's (crates/native/src/lens.rs); the world map is drawn
 // by the renderer (crates/render/src/minimap.rs, crates/native/src/worldmap.rs).
 
 /// The map tool sheet open over the map.
@@ -195,8 +196,8 @@ struct SettleKey: View {
     }
 }
 
-/// The Settle key in any unit's tray while the lens is on (a founder in hand brings it on; the tray hides the tools and
-/// their key).
+/// The Settle key's line in the unit tray and on a campaign member's card while the lens is on (a founder in hand brings
+/// it on; those surfaces hide the tools and their key).
 struct SettleTrayKey: View {
     let lens: LensSnapshot
 

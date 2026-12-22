@@ -1033,9 +1033,9 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     const ours = ctx.teamId === p.from;
     return g > 0 ? ` · ${ours ? 'you offer' : 'they offer'} ${g} Gold` : ` · ${ours ? 'you ask' : 'they ask'} ${-g} Gold`;
   };
-  // Between two other empires "they ask 40 Gold · they answer" would be two different empires.
-  const answerWords = (p: { gold?: number; from: number; to: number }) =>
-    ctx.teamId === p.to ? 'answer' : p.gold && ctx.teamId !== p.from ? 'answer due' : 'they answer';
+  // Between two other empires "they" could be either one.
+  const answerWords = (p: { from: number; to: number }) =>
+    ctx.teamId === p.to ? 'answer' : ctx.teamId === p.from ? 'they answer' : 'answer due';
   const peaceWar = (p: { from: number; to: number }) => ctx.teamId === p.from || ctx.teamId === p.to
     ? `your war with ${empire(ctx.teamId === p.from ? p.to : p.from)}`
     : `the war between ${empire(p.from)} and ${empire(p.to)}`;
@@ -2081,7 +2081,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const own = e.team === ctx.teamId, ally = !own && !!ctx.allied?.(e.team);
       return line('victory', `${own ? 'Your' : possessiveOf(empire(e.team))} hold on ${e.target} VP was broken after ${e.turns_held} of ${HOLD_TURNS} turns`, {
         weight: 2, tone: own || ally ? 'bad' : 'good',
-        details: [`VP fell to ${e.vp}, below the ${e.target} needed, so the count is back to zero.`],
+        // Still at the target: the holder was eliminated.
+        details: [`${e.vp >= e.target ? 'The last city fell' : `VP fell to ${e.vp}, below the ${e.target} needed`}, so the count is back to zero.`],
       });
     }
     case 'GameWon':
@@ -2523,6 +2524,9 @@ export function toneCounts(lines: ReportLine[]): Record<Tone, number> {
   for (const l of lines) out[l.tone]++;
   return out;
 }
+
+/** "turn 18" never breaks before its number. */
+export const keepTurns = (text: string) => text.replace(/\bturn (?=\d)/g, 'turn\u00a0');
 
 /** A line's text split around any literal prefix and HP marks, in order. */
 export function lineSegments(l: ReportLine): { text: string; tone?: Tone; literal?: boolean }[] {

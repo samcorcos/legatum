@@ -384,8 +384,8 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
 /** What an aircraft upgrade gives, in a few words (the desktop card's Improve row and the phone's air wing page). */
 export function upgradeEffect(to: UnitKind): string {
   switch (to) {
-    case 'Fighter': return `Guards ${guardRange('Fighter')} tiles; strikes ${strikeRange('Fighter')} tiles away`;
-    case 'JetFighter': return `Guards ${guardRange('JetFighter')} tiles; strikes ${strikeRange('JetFighter')} tiles away`;
+    // One distance for both: a fighter guards as far as it strikes (airWing.test.ts holds it).
+    case 'Fighter': case 'JetFighter': return `Guards and strikes ${strikeRange(to)} tiles`;
     case 'Bomber': return `Strikes ${strikeRange('Bomber')} tiles away, +${siegeBonusOf('Bomber')} against city health`;
     case 'JetBomber': return `Strikes ${strikeRange('JetBomber')} tiles away, +${siegeBonusOf('JetBomber')} against city health`;
     case 'StealthFighter': return 'Guards against Stealth Bombers';

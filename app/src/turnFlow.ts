@@ -17,7 +17,7 @@ import { AUTOMATION_NO_CHOICE, cityAutomationPreview } from './automation';
 import { tombOnAfterOrders } from './goalCities';
 import { coloniaSiteKnown } from './settlement';
 
-export type DecisionTarget = { kind: 'unit' | 'city' | 'siege' | 'promotion'; id: number } | { kind: 'air'; id: number; city?: number } | { kind: 'research' } | { kind: 'freeTechs' } | { kind: 'diplomacy'; id: number; team: number }
+export type DecisionTarget = { kind: 'unit' | 'city' | 'siege' | 'promotion'; id: number } | { kind: 'air'; id: number; city?: number } | { kind: 'research' } | { kind: 'freeTechs' } | { kind: 'diplomacy'; id: number; team: number; /** A call to arms, not an offer. */ call?: true }
   | { kind: 'goal'; action: 'Swarm' | 'Sakoku' | 'Broadcast' | 'CallTheWild' | 'Retire' | 'Colonia' | 'ScorchedEarth'; title: string; line: string; act?: string }
   | { kind: 'treasury'; target: { kind: 'unit' | 'city'; id: number } | null };
 /** `issue`: why the unit's queued order fails; `fix`: that as one sentence naming the unit. */
@@ -115,7 +115,7 @@ function siegeDecisions(view: PlayerView, seen: { turn: number; cities: number[]
 export function offerDecisionLabel(view: PlayerView, p: PeaceProposal): string {
   const g = goldForViewer(view, p);
   const gold = g > 0 ? ` · pays ${g} Gold` : g < 0 ? ` · asks ${-g} Gold` : '';
-  if (p.kind === 'Alliance') return `Alliance offer${gold}: answer by turn ${p.respond_by}`;
+  if (p.kind === 'Alliance') return `Alliance offer from ${teamName(view, proposalCounterparty(view, p, view.team))}${gold} · answer by turn ${p.respond_by}`;
   if (p.kind === 'OpenBorders') return `Open Borders with ${teamName(view, proposalCounterparty(view, p, view.team))}: your units may enter each other’s land${gold} · answer by turn ${p.respond_by}`;
   if (p.kind === 'Trade') return `Trade offer with ${teamName(view, proposalCounterparty(view, p, view.team))}${gold} · answer by turn ${p.respond_by}`;
   return `${peaceScope(view, p).title}${gold} · answer by turn ${p.respond_by}`;
@@ -143,7 +143,7 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
         label: offerDecisionLabel(view, p) })),
     // No answer needed if a declaration or Alliance exit makes the call lapse before Join.
     ...incomingCalls(view).filter((c) => !callEnding(view, plans, c) && !plans.some((q) => q.order.type === 'RespondToProposal' && q.order.proposal === c.id))
-      .sort((a, b) => a.id - b.id).map((c): PendingDecision => ({ kind: 'diplomacy', id: c.id, team: c.ally,
+      .sort((a, b) => a.id - b.id).map((c): PendingDecision => ({ kind: 'diplomacy', id: c.id, team: c.ally, call: true,
         label: `Call to arms: ${teamName(view, c.ally)} asks you to join its war on ${teamName(view, c.target)} (answer by turn ${c.respond_by})` })),
     // A rival's broadcast left free technologies to choose: the prompt persists until they are chosen.
     ...siegeDecisions(view, local?.siegeSeen?.[view.me]),

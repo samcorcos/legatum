@@ -955,6 +955,18 @@ mod tests {
     }
 
     #[test]
+    fn a_finished_game_takes_no_order() {
+        let mut s = session(Faction::Rome);
+        let research = json!({ "m": "research", "tech": "Masonry" });
+        let ordered = call(&mut s, research.clone()).orders.len();
+        assert!(ordered > 0, "a game that goes on takes it");
+        let mut s = edited(&mut s, |st| st.finished = true);
+        let snap = call(&mut s, research);
+        assert_eq!(snap.notice.as_deref(), Some("The game is over."));
+        assert!(snap.orders.is_empty(), "{:?}", snap.orders);
+    }
+
+    #[test]
     fn the_aztecs_kindle_the_new_fire_only_with_population_to_spare() {
         let mut s = session(Faction::Aztecs);
         let snap = call(&mut s, json!({ "m": "snapshot" }));
