@@ -169,7 +169,16 @@ impl ClientSession {
             after: upgrade_after(view, unit),
             why: match action {
                 Some(a) => a.why.as_ref().and(a.why_full.clone()),
-                None => self.refusal(Order::UpgradeUnit { unit: unit.id }),
+                // Online only the host can refuse an order, so the missing technology is read from the view.
+                None => self
+                    .refusal(Order::UpgradeUnit { unit: unit.id })
+                    .or_else(|| {
+                        let tech = legatum_core::data::unit_stats(to).requires?;
+                        (!view.research.known.contains(&tech)).then(|| {
+                            let tech = legatum_core::data::tech_name(tech);
+                            format!("Upgrading to {} needs {tech}.", name(to))
+                        })
+                    }),
             },
             held_back: unit.upgrade_held_back.as_ref().map(|h| {
                 format!(

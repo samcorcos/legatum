@@ -822,3 +822,19 @@ fn an_online_deal_table_says_it_has_no_price_and_a_new_turn_closes_it() {
     assert_eq!(w.turn(1), 2);
     assert!(w.snapshot(1)["deal"].is_null());
 }
+
+#[test]
+fn a_guests_unit_page_says_what_an_upgrade_needs() {
+    let mut spear = UnitId(0);
+    let mut w = staged_online(false, |state| {
+        spear = spawn_unit(state, GUEST, UnitKind::Spearman, Hex::from_offset(10, 6));
+    });
+    w.play(1, json!({ "m": "select_unit", "unit": spear.0 }));
+    let snap = w.play(1, json!({ "m": "unit_order", "do": "page" }));
+    // The phone cannot ask the core, so the page reads the missing technology from the view.
+    let why = snap["unit_page"]["upgrade"]["why"].as_str();
+    assert!(
+        why.is_some_and(|w| w.ends_with("needs Mathematics.")),
+        "{why:?}"
+    );
+}
