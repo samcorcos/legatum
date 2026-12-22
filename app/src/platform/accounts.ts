@@ -13,6 +13,8 @@ import { localGet, localSet, safeRemoveItem } from './storage';
 
 const SESSION_KEY = 'legatum.account.v1';
 const CAMPAIGN_OWNERS_STORAGE = 'legatum.owners.v1';
+/** Games removed from their account on another device while turns here were unsent, with that account. */
+const REMOVED_ELSEWHERE_STORAGE = 'legatum.removedElsewhere.v1';
 const PENDING_SYNC_STORAGE = 'legatum.pendingSync.v1';
 const CLOUD_REVISIONS_STORAGE = 'legatum.revisions.v1';
 const RECORD_REVISIONS_STORAGE = 'legatum.recordRevisions.v1';
@@ -103,9 +105,10 @@ function readStoredSession(): AccountSession | null {
   }
 }
 
-function readCampaignOwners(): Record<string, string> {
+/** Campaign ids with the account each belongs (or belonged) to. */
+function readAccountMap(key: string): Record<string, string> {
   try {
-    const raw = localGet(CAMPAIGN_OWNERS_STORAGE);
+    const raw = localGet(key);
     if (!raw) return {};
     const parsed = JSON.parse(raw) as unknown;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
@@ -117,6 +120,16 @@ function readCampaignOwners(): Record<string, string> {
   } catch {
     return {};
   }
+}
+
+const readCampaignOwners = () => readAccountMap(CAMPAIGN_OWNERS_STORAGE);
+const readRemovedElsewhere = () => readAccountMap(REMOVED_ELSEWHERE_STORAGE);
+
+function clearRemovedElsewhere(campaignId: string): void {
+  const removed = readRemovedElsewhere();
+  if (!(campaignId in removed)) return;
+  delete removed[campaignId];
+  localSet(REMOVED_ELSEWHERE_STORAGE, JSON.stringify(removed));
 }
 
 interface PersistedPendingSync {
@@ -347,6 +360,7 @@ export function setCampaignOwner(campaignId: string, accountId: string): void {
   owners[campaignId] = accountId;
   const entries = Object.entries(owners).slice(-MAX_TRACKED_OWNERS);
   localSet(CAMPAIGN_OWNERS_STORAGE, JSON.stringify(Object.fromEntries(entries)));
+  clearRemovedElsewhere(campaignId);
 }
 
 export function clearCampaignOwner(campaignId: string): void {
@@ -361,13 +375,16 @@ export function clearCampaignOwner(campaignId: string): void {
 function forgetAccountGames(accountId: string): void {
   for (const [campaignId, owner] of Object.entries(readCampaignOwners())) if (owner === accountId) clearCampaignOwner(campaignId);
   for (const [campaignId, entry] of Object.entries(readPendingSyncMap())) if (entry.accountId === accountId) clearPendingSyncEntry(campaignId);
+  for (const [campaignId, account] of Object.entries(readRemovedElsewhere())) if (account === accountId) clearRemovedElsewhere(campaignId);
 }
 
 /**
  * Whether a game's newest kept turn still has to reach its owner's account, so starting another game must not drop it.
- * A turn played while signed out leaves no note, only a save the server never acknowledged.
+ * A turn played while signed out leaves no note, only a save the server never acknowledged. A game removed on another
+ * device is kept too: only the player can say whether to sync it again (`findImportableLocalSave`).
  */
 export function unsentTurn(newest: AutosaveTurn): boolean {
+  if (newest.campaign in readRemovedElsewhere()) return true;
   const owner = getCampaignOwner(newest.campaign);
   if (!owner) return false;
   if (readPendingSyncMap()[newest.campaign]?.accountId === owner) return true;
@@ -698,6 +715,7 @@ function forgetCloudCopy(campaignId: string): void {
   pendingUploads.delete(campaignId);
   uncertainWrites.delete(campaignId);
   clearCampaignOwner(campaignId);
+  clearRemovedElsewhere(campaignId);
   clearPendingSyncEntry(campaignId);
   clearKnownCloudRevision(campaignId);
   updateSnapshot({
@@ -745,9 +763,10 @@ async function performUpload(
       const data = (await resp.json().catch(() => ({}))) as { reason?: string; save?: CloudSaveSummary };
       if (!isCurrentSession(gen, current.account.id)) return false;
       if (data.reason === 'deleted') {
-        // Removed from the account on another device. It stays here as an unsynced game;
-        // while it is this device's newest, the Account page offers to sync it.
+        // Removed from the account on another device. It stays here as an unsynced game, and the Account page offers
+        // to sync it.
         forgetCloudCopy(draft.campaign);
+        localSet(REMOVED_ELSEWHERE_STORAGE, JSON.stringify({ ...readRemovedElsewhere(), [draft.campaign]: current.account.id }));
         updateSnapshot({ syncState: pendingUploads.size > 0 || uncertainWrites.size > 0 ? 'offline' : 'synced' });
         return false;
       }
@@ -1046,7 +1065,8 @@ async function settleKeptGames(current: AccountSession, gen: number): Promise<vo
   const kept = (await listNewestTurns()).filter((t) => !t.plain);
   for (const turn of kept) {
     if (!isCurrentSession(gen, current.account.id)) return;
-    if (getCampaignOwner(turn.campaign) !== current.account.id) continue;
+    const removed = readRemovedElsewhere()[turn.campaign] === current.account.id;
+    if (!removed && getCampaignOwner(turn.campaign) !== current.account.id) continue;
     const note = readPendingSyncMap()[turn.campaign];
     if (note?.rewind) continue;
     const onServer = snapshot.cloudSaves.find((s) => s.campaignId === turn.campaign);
@@ -1054,8 +1074,9 @@ async function settleKeptGames(current: AccountSession, gen: number): Promise<vo
       pendingUploads.delete(turn.campaign);
       uncertainWrites.delete(turn.campaign);
       clearPendingSyncEntry(turn.campaign);
+      clearRemovedElsewhere(turn.campaign);
       await dropKeptTurn(turn.id);
-    } else if (!note) {
+    } else if (!note && !removed) {
       const draft = await keptDraft(turn);
       if (draft && isCurrentSession(gen, current.account.id)) await uploadCloudSave(draft);
     }
@@ -1193,13 +1214,19 @@ async function performDelete(campaignId: string, current: AccountSession, gen: n
   }
 }
 
-/** Return the newest unowned local autosave on this device, if any, for explicit user import. */
+/**
+ * A game on this device for the player to sync, if any: the newest one when no account owns it, else an older one of
+ * this account that was removed on another device before its last turns were sent.
+ */
 export async function findImportableLocalSave(): Promise<AutosaveRecord | null> {
   try {
-    const local = await listAutosaves();
-    const newest = local[0];
-    if (!newest) return null;
-    return getCampaignOwner(newest.campaign) === null ? newest : null;
+    const newest = (await listAutosaves())[0];
+    const removed = readRemovedElsewhere();
+    const account = snapshot.session?.account.id;
+    if (newest && getCampaignOwner(newest.campaign) === null && (removed[newest.campaign] ?? account) === account) return newest;
+    const kept = (await listNewestTurns()).find((t) => account !== undefined && removed[t.campaign] === account);
+    const draft = kept ? await keptDraft(kept) : null;
+    return kept && draft ? { ...draft, id: kept.id } : null;
   } catch {
     return null;
   }

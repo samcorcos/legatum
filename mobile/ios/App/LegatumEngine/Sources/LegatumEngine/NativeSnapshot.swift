@@ -17,6 +17,8 @@ struct Snapshot: Decodable {
     let shownTurn: Int
     /// What the music is for: War or Peace, your people and your era (NativeSound.swift).
     let music: MusicChoice?
+    /// The supply coins and the open supply's page (NativeSupply.swift).
+    let supply: SupplySnapshot?
     let finished: Bool
     let gold: Int
     let goldPerTurn: Int
@@ -78,6 +80,8 @@ struct Snapshot: Decodable {
     let raze: UnitOrderRaze?
     /// Buying, automation, the faction goal, research extras and Buy a city (NativeEconomy.swift).
     let economy: EconomySnapshot?
+    /// A teammate's page and an Age card's Pay page (NativeTeam.swift).
+    let team: TeamSnapshot?
 }
 
 /// One thing left to decide (`Decision` in crates/client/src/plan.rs, tagged by `kind`).

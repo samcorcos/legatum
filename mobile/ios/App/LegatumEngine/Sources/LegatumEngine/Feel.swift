@@ -135,15 +135,18 @@ private struct AtlasButtonBody: View {
 /// A floating paper surface with an ink hairline (the spec's plaque and tray).
 struct Plaque: ViewModifier {
     var corner: CGFloat = 18
+    /// The hairline: ink, or Atlas.bad for a plaque that carries an alert.
+    var edge: Color = Atlas.ink.opacity(0.85)
 
     func body(content: Content) -> some View {
         content
             .background(RoundedRectangle(cornerRadius: corner).fill(Atlas.paper))
-            .overlay(RoundedRectangle(cornerRadius: corner).stroke(Atlas.ink.opacity(0.85), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: corner).stroke(edge, lineWidth: 1))
             .shadow(color: Color.black.opacity(0.18), radius: 6, x: 0, y: 2)
     }
 }
 
 extension View {
     func plaque(corner: CGFloat = 18) -> some View { modifier(Plaque(corner: corner)) }
+    func plaque(corner: CGFloat = 18, edge: Color) -> some View { modifier(Plaque(corner: corner, edge: edge)) }
 }
