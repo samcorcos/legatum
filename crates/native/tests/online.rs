@@ -1407,3 +1407,136 @@ fn a_finished_online_game_opens_on_its_end_with_no_lens_on() {
     assert_eq!(snap["lens"]["lens"], "default", "{}", snap["lens"]);
     assert!(snap["lens"]["best"].as_array().unwrap().is_empty());
 }
+
+/// A veteran Spearman of the guest's at level 3, a Fighter with a promotion waiting and a Bomber, both in its city.
+fn veterans_online() -> (World, UnitId, UnitId, UnitId) {
+    let (mut vet, mut fighter, mut bomber) = (UnitId(0), UnitId(0), UnitId(0));
+    let w = staged_online(false, |state| {
+        let settler = spawn_unit(state, GUEST, UnitKind::Settler, Hex::from_offset(4, 6));
+        let home =
+            legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
+        // The host's seat and a rival live on, so the game goes on after the turn.
+        for (owner, col) in [(PlayerId(0), 12), (FOE, 19)] {
+            let settler = spawn_unit(state, owner, UnitKind::Settler, Hex::from_offset(col, 10));
+            legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
+        }
+        vet = spawn_unit(state, GUEST, UnitKind::Spearman, Hex::from_offset(5, 6));
+        let u = state.units.get_mut(&vet).unwrap();
+        u.xp = 100;
+        u.promotions = vec![
+            legatum_core::VeteranPerk::Bulwark,
+            legatum_core::VeteranPerk::HoldTheLine,
+            legatum_core::VeteranPerk::Stalwart,
+        ];
+        for (id, kind, xp) in [
+            (&mut fighter, UnitKind::Fighter, 20),
+            (&mut bomber, UnitKind::Bomber, 0),
+        ] {
+            *id = state.alloc_unit_id();
+            state.aircraft.push(Aircraft {
+                id: *id,
+                kind,
+                city: home,
+                hp: 100,
+                xp,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+        }
+    });
+    (w, vet, fighter, bomber)
+}
+
+/// An online seat holds no game: names, perks and an aircraft's Disband go to the host as orders, which it takes
+/// when the turn ends.
+#[test]
+fn a_guest_names_a_veteran_promotes_an_aircraft_and_disbands_another() {
+    let (mut w, vet, fighter, bomber) = veterans_online();
+    let snap = w.play(
+        1,
+        json!({ "m": "rename", "unit": vet.0, "name": "The Iron Wall" }),
+    );
+    assert!(snap["notice"].is_null(), "{}", snap["notice"]);
+    let page = w.play(1, json!({ "m": "open_air", "plane": fighter.0 }))["air_page"].clone();
+    let perk = page["promotion"]["choices"][0]["perk"].clone();
+    assert!(perk.is_string(), "{page}");
+    let snap = w.play(
+        1,
+        json!({ "m": "promote_aircraft", "plane": fighter.0, "perk": perk }),
+    );
+    assert!(snap["notice"].is_null(), "{}", snap["notice"]);
+    let snap = w.play(1, json!({ "m": "disband_aircraft", "plane": bomber.0 }));
+    assert!(snap["notice"].is_null(), "{}", snap["notice"]);
+    assert_eq!(
+        snap["air_page"]["disband"]["on"], true,
+        "{}",
+        snap["air_page"]
+    );
+    // The host takes all three: nothing comes back refused.
+    w.play(1, json!({ "m": "snapshot" }));
+    let snap = w.snapshot(1);
+    assert!(snap["notice"].is_null(), "{}", snap["notice"]);
+    let orders = snap["orders"].to_string();
+    for kind in ["RenameUnit", "PromoteUnit", "DisbandUnit"] {
+        assert!(orders.contains(kind), "{kind} in {orders}");
+    }
+    // Each has its row in the list of queued orders, with its ×.
+    w.play(1, json!({ "m": "deselect" }));
+    let rows = w.play(1, json!({ "m": "open_queued" }))["economy"]["queued"]["rows"].clone();
+    let lines: Vec<&str> = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["line"].as_str().unwrap_or(""))
+        .collect();
+    assert!(
+        lines.contains(&"Named “The Iron Wall” at turn end"),
+        "{rows}"
+    );
+    assert!(lines.contains(&"Disbands at turn end"), "{rows}");
+    assert!(lines.iter().any(|l| l.starts_with("Takes ")), "{rows}");
+    w.play(1, json!({ "m": "close_page" }));
+
+    w.play(1, json!({ "m": "end_turn" }));
+    w.play(0, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(1), 2);
+    let snap = w.snapshot(1);
+    assert_eq!(snap["finished"], false);
+    let planes = snap["aircraft"].as_array().unwrap();
+    assert_eq!(planes.len(), 1, "the Bomber is disbanded: {planes:?}");
+    let page = w.play(1, json!({ "m": "open_air", "plane": fighter.0 }))["air_page"].clone();
+    assert_eq!(page["perks"][0]["chosen_now"], false, "{page}");
+    assert_eq!(page["perks"].as_array().unwrap().len(), 1);
+    w.play(1, json!({ "m": "select_unit", "unit": vet.0 }));
+    let page = w.play(1, json!({ "m": "unit_order", "do": "page" }))["unit_page"].clone();
+    assert_eq!(page["name"], "The Iron Wall", "{page}");
+}
+
+#[test]
+fn a_guests_keshig_aims_its_ranged_attack_through_the_host() {
+    let mut keshig = UnitId(0);
+    let mut w = staged_online(true, |state| {
+        state.player_mut(GUEST).faction = Faction::Mongols;
+        keshig = spawn_unit(state, GUEST, UnitKind::Cataphract, Hex::from_offset(6, 6));
+        spawn_unit(state, FOE, UnitKind::Spearman, Hex::from_offset(8, 6));
+    });
+    w.play(1, json!({ "m": "select_unit", "unit": keshig.0 }));
+    let snap = w.play(1, json!({ "m": "unit_order", "do": "aim" }));
+    assert_eq!(snap["preview"]["ranged"], true, "{}", snap["preview"]);
+    // The host answers the forecast.
+    let snap = w.snapshot(1);
+    assert!(
+        snap["preview"]["forecast"].is_object(),
+        "{}",
+        snap["preview"]
+    );
+    let snap = w.play(1, json!({ "m": "tap", "hex": at(8, 6) }));
+    assert!(
+        snap["orders"].to_string().contains("RangedAttack"),
+        "{}",
+        snap["orders"]
+    );
+    w.play(1, json!({ "m": "snapshot" }));
+    assert!(w.snapshot(1)["notice"].is_null());
+}
