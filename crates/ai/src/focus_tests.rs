@@ -127,3 +127,42 @@ fn a_lone_straggler_stops_short_of_the_enemy_but_a_group_goes_on() {
         assert_eq!(held, !friends, "friends {friends}: {:?}", p.orders);
     }
 }
+
+/// Gene `avoid_fire`: three enemy Spearmen can bring a healthy Spearman under 60 health.
+#[test]
+fn a_healthy_unit_stays_out_of_heavy_fire() {
+    let build = |at: Hex| {
+        ViewBuilder::new(20, 12)
+            .city(1, ME, Hex::new(2, 6), 3)
+            .city(2, ENEMY, Hex::new(18, 6), 3)
+            .unit(10, ME, UnitKind::Spearman, at)
+            .unit(30, ENEMY, UnitKind::Spearman, Hex::new(12, 5))
+            .unit(31, ENEMY, UnitKind::Spearman, Hex::new(12, 6))
+            .unit(32, ENEMY, UnitKind::Spearman, Hex::new(12, 7))
+            .build()
+    };
+    // 1: a move into the fire stops short.
+    for gene in [0, 1] {
+        let v = build(Hex::new(8, 6));
+        let a = army(&v);
+        let mut p = planner(&v, 0, 0);
+        p.decisions.avoid_fire = gene;
+        let go = Order::MoveUnit {
+            unit: a[0].id,
+            to: Hex::new(10, 6),
+        };
+        p.unit_order(a[0].id, go.clone());
+        p.hold_stragglers(&a);
+        assert_eq!(p.orders.contains(&go), gene == 0, "{:?}", p.orders);
+    }
+    // 2: a unit left standing in it steps out.
+    for gene in [1, 2] {
+        let v = build(Hex::new(10, 6));
+        let a = army(&v);
+        let mut p = planner(&v, 0, 0);
+        p.decisions.avoid_fire = gene;
+        p.hold_stragglers(&a);
+        assert_eq!(!p.orders.is_empty(), gene == 2, "{:?}", p.orders);
+        assert_valid(&v, &p.orders);
+    }
+}

@@ -49,6 +49,8 @@ use std::collections::BTreeMap;
 
 /// Most attackers priced in one plan (the distribution has 41^k outcomes; six fit in a u64).
 const MAX_ATTACKERS: usize = 6;
+/// Gene `avoid_fire`: the health a sound unit should keep through the enemy's next turn.
+const SOUND_HP: i32 = 60;
 const ROLLS: u64 = (combat::ROLL_MAX - combat::ROLL_MIN + 1) as u64;
 
 /// One attacker in a plan: its order and the damage it deals at each roll.
@@ -376,7 +378,10 @@ impl Planner<'_> {
 
     /// Gene `gather_hold` (module doc): hold stragglers short of the enemy's reach.
     pub(crate) fn hold_stragglers(&mut self, army: &[&UnitView]) {
-        if self.decisions.gather_hold <= 0 || !self.hard_defense() || !self.at_war() {
+        if self.decisions.gather_hold <= 0 && self.decisions.avoid_fire <= 0
+            || !self.hard_defense()
+            || !self.at_war()
+        {
             return;
         }
         let mine: BTreeMap<legatum_core::UnitId, &UnitView> = army
@@ -431,17 +436,25 @@ impl Planner<'_> {
                     .count() as i32;
                 self.incoming_at(u, h, hp, None) / (1 + beside)
             };
-            let threshold = hp * self.decisions.gather_hold / 100;
-            let there = share(end, &ends);
-            if there < threshold || there <= share(u.pos, &ends) {
+            let threshold = match self.decisions.gather_hold {
+                0 => i32::MAX,
+                percent => hp * percent / 100,
+            };
+            let straggles = |h: Hex, ends: &BTreeMap<legatum_core::UnitId, Hex>| {
+                let there = share(h, ends);
+                there >= threshold && there > share(u.pos, ends)
+            };
+            let heavy = |h: Hex| self.heavy_fire(u, h, hp);
+            let worse = heavy(end)
+                && self.incoming_at(u, end, hp, None) > self.incoming_at(u, u.pos, hp, None);
+            if !straggles(end, &ends) && !worse {
                 continue;
             }
             // The last tile short of the threshold along the route, or stay.
-            let stop = route[..route.len() - 1]
-                .iter()
-                .rev()
-                .copied()
-                .find(|h| share(*h, &ends) < threshold && self.free_tile_for(u, *h));
+            let stop =
+                route[..route.len() - 1].iter().rev().copied().find(|h| {
+                    share(*h, &ends) < threshold && !heavy(*h) && self.free_tile_for(u, *h)
+                });
             ends.insert(unit, stop.unwrap_or(u.pos));
             holds.push((i, unit, stop));
         }
@@ -453,6 +466,66 @@ impl Planner<'_> {
                 }
                 None => Order::SkipUnit { unit },
             };
+        }
+        if self.decisions.avoid_fire > 1 {
+            self.step_out_of_fire(army, &assault);
+        }
+    }
+
+    /// Gene `avoid_fire`: a healthy unit on `h` could be brought under `SOUND_HP` next turn.
+    fn heavy_fire(&self, u: &UnitView, h: Hex, hp: i32) -> bool {
+        self.decisions.avoid_fire > 0
+            && u.hp >= self.recover_hp_for(u)
+            && hp - self.incoming_at(u, h, hp, None) < SOUND_HP
+    }
+
+    /// Gene `avoid_fire` 2: a healthy unit that would stand still under heavy fire, with nothing
+    /// to shoot and no city of ours beside it, steps to the nearest tile out of it.
+    fn step_out_of_fire(
+        &mut self,
+        army: &[&UnitView],
+        assault: &std::collections::BTreeSet<legatum_core::UnitId>,
+    ) {
+        let committed = self.committed_fire();
+        for u in army {
+            let order = self
+                .orders
+                .iter()
+                .position(|o| matches!(o, Order::SkipUnit { unit } if *unit == u.id));
+            if order.is_none() && self.has_acted(u.id)
+                || u.kind == legatum_core::UnitKind::Scout
+                || assault.contains(&u.id)
+                || self
+                    .ctx
+                    .own_cities
+                    .iter()
+                    .any(|c| c.pos.distance(u.pos) <= 1)
+                || !self.heavy_fire(u, u.pos, u.hp)
+                || self.best_shot(u, &committed).is_some()
+            {
+                continue;
+            }
+            let mut tiles = u.pos.within(u.max_moves.max(1));
+            tiles.sort_by_key(|h| (h.distance(u.pos), *h));
+            let Some(to) = tiles.into_iter().find(|h| {
+                *h != u.pos
+                    && self.free_tile_for(u, *h)
+                    && !self.heavy_fire(u, *h, u.hp)
+                    && self.reaches_this_turn(u, *h)
+            }) else {
+                continue;
+            };
+            let step = Order::MoveUnit { unit: u.id, to };
+            match order {
+                Some(i) => {
+                    self.mil_dest.insert(to);
+                    self.orders[i] = step;
+                }
+                None => {
+                    self.mil_dest.insert(to);
+                    self.unit_order(u.id, step);
+                }
+            }
         }
     }
 }
