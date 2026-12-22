@@ -2315,12 +2315,6 @@ impl<'a> Planner<'a> {
         self.air_front_bases().is_some()
     }
 
-    /// Whether enemy aircraft have actually been seen (hangar sighting or battle report,
-    /// `by_era = 0`) rather than inferred only from a rival's public era (#2344).
-    pub(crate) fn air_front_seen(&self) -> bool {
-        crate::air::front::front(self.view(), 0).is_some()
-    }
-
     /// This turn's guard bases, nearest the known air threat first (`air::front`).
     pub(crate) fn air_front_bases(&self) -> Option<&[legatum_core::CityId]> {
         self.air_front_known
