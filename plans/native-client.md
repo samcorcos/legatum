@@ -297,7 +297,7 @@ its victory target (the web alarm's words, See the race), your empire's fall, an
 plate on the era painting (greyed for a loss) with at most three lines, closed by its filled button bottom right or
 the quiet one beside it; your fall offers View the map, with Back to title (Leave game online) as the quiet button,
 the end offers the Game report (below), and Final standings (the filled turn button once the game is over) shows the
-end again, without its film or haptic. While connected, an online game's turn timer stays on screen over a plate or film (`MomentClock`). A finished game selects no unit, so it offers no unit order. Nothing opens under a moment (`ClientSession::call`), and a guest whose empire
+end again, without its film or haptic. While connected, an online game's turn timer stays on screen over a plate or film (`MomentClock`). A finished game selects no unit and takes no order from any page (`edit_plan`: "The game is over."). Nothing opens under a moment (`ClientSession::call`), and a guest whose empire
 fell while its phone was away is told when it comes back, without the turn or its place. Films play once a session,
 letterboxed, with Skip; a film that fails ends at once, and live feedback stops listening while one plays. Not ported yet: first contact, a first
 unit, a veteran's name, a technology's unlocks, natural wonders, a VP scored, the raid film, a wonder's history and

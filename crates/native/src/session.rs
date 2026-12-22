@@ -2281,8 +2281,13 @@ impl ClientSession {
         Ok(())
     }
 
-    /// Apply an edit to the plan, kept only if the core accepts the orders it adds or changes.
+    /// Apply an edit to the plan, kept only if the core accepts the orders it adds or changes. Once the game is over
+    /// none is, whichever page asks: no turn would carry it out.
     fn edit_plan(&mut self, edit: impl FnOnce(&mut Plan, &PlayerView)) -> Result<(), String> {
+        if self.view.finished {
+            self.notice = Some("The game is over.".into());
+            return Ok(());
+        }
         let mut next = self.plan.clone();
         edit(&mut next, &self.view);
         let before = self.validate(&self.plan.orders)?;
