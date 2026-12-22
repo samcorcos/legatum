@@ -97,7 +97,7 @@ export function forecastHeadline(p: {
   if (p.intercepted && p.mayPass) {
     return p.loss >= 100
       ? { kind: 'loss', tone: 'bad', tradeTone: 'bad', detail: `Air Defence may stop the strike. If it does, ${target} takes no damage.`, title: `Your ${p.unitLabel} may be destroyed` }
-      : { kind: 'survive', tone: 'bad', tradeTone: 'bad', detail: `If it does, your ${p.unitLabel} loses ${p.youLose} health and ${target} takes no damage.`, title: 'Air Defence may stop the strike' };
+      : { kind: 'survive', tone: 'bad', tradeTone: 'bad', detail: `If Air Defence stops it, your ${p.unitLabel} loses ${p.youLose} health and ${target} takes no damage.`, title: 'Air Defence may stop the strike' };
   }
   if (p.intercepted) {
     return p.loss >= 100
@@ -509,7 +509,7 @@ export function targetTag(f: BattleForecast, m: ReturnType<typeof forecastModel>
   // Rules 141: nothing defends it, so a hit takes population, and the last one (or an empty camp) is destroyed.
   if (f.bombard) return f.bombard.camp || f.bombard.destroys ? { text: '✕', tone: 'kill' } : { text: `−${f.bombard.population_lost}`, tone: 'hit' };
   const lost = (m ? m.loss : f.loss_chance) >= 100;
-  if (f.air_defence) return { text: f.air_defence_teammate ? 'Stopped?' : 'Stopped', tone: lost ? 'loss' : 'stopped' };
+  if (f.air_defence) return { text: f.air_defence_teammate ? 'Stopped?' : 'Stopped', tone: lost && !f.air_defence_teammate ? 'loss' : 'stopped' };
   const walls = m ? m.wallsLoss : 0;
   // When other attacks are pooled on a city, match the forecast strip's pooled Walls and health figures (#2159).
   const pooledHpLoss = m?.pooledCity ? Math.max(0, f.defender_hp - m.defAfter) : null;

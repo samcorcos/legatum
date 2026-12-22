@@ -517,6 +517,8 @@ it('says who does what in a pooled city assault, air strikes included (#2106)', 
   const N = (k: string) => k;
   // Resolution order: air and ranged before melee.
   expect(assaultShareLines(a, 'Berea', L, N)).toEqual(['Bomber: −40 Walls', 'Bomber: −40 Walls', 'Bomber: stopped by Air Defence', 'Tank: −25 city health']);
+  // A teammate's strike could meet it first (#2539).
+  expect(assaultShareLines(a, 'Berea', L, N, undefined, 'Walls', (x) => x.unit === 4)[2]).toBe('Bomber: Air Defence may stop it');
   // One attack alone needs no breakdown: the card above is its share.
   expect(assaultShareLines({ ...a, shares: a.shares.slice(0, 1) }, 'Berea', L, N)).toEqual([]);
   expect(assaultShareLines({ ...a, shares: [{ ...a.shares[0], walls: 5, defenders: 12 }, a.shares[1]] }, 'Berea', L, N)[1]).toBe('Tank: −5 Walls, −25 city health, −12 health to the defenders');

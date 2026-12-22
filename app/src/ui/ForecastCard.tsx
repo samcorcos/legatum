@@ -10,6 +10,7 @@ import { playerColor } from '../theme';
 import { useGame } from '../store';
 import { siegeTier } from '../combat';
 import { WALLS_STONE } from '../map/siegeMark';
+import { teammateMayMeetDefence } from '../airWing';
 import { assaultShareLines, bombardText, compassFrom, garrisonHeadline, homecoming, homecomingLine, wallsLine } from './forecastWarnings';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { unitEra } from '../map/unitEra';
@@ -47,7 +48,7 @@ function AssaultBlock({ m, view, unit, home }: { m: ReturnType<typeof forecastMo
   if (!t) return null;
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   // Always shown: nothing in a hover card can be clicked (pointer-events: none), so the list is kept short instead (#2114 review).
-  const shares = assaultShareLines(m.assault!, m.city!.name, (x) => shareLabel(view, x, unit.id, m.city!.pos), (k) => itemName({ kind: 'Unit', unit: k }, faction), unit.id, itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === m.city!.owner)?.faction));
+  const shares = assaultShareLines(m.assault!, m.city!.name, (x) => shareLabel(view, x, unit.id, m.city!.pos), (k) => itemName({ kind: 'Unit', unit: k }, faction), unit.id, itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === m.city!.owner)?.faction), (x) => teammateMayMeetDefence(view, x.unit, m.city!.pos));
   return (
     <div className="forecast-assault" data-testid="forecast-assault" data-capture={m.assault!.capture_chance} data-attacks={m.assault!.attacks}>
       <div className="forecast-assault-title">{t.title}</div>
@@ -288,7 +289,7 @@ export function ForecastCard({
       {n.spill && <div className={n.spill.tone === 'bad' ? 'forecast-risk bad' : 'forecast-shield'} data-testid="forecast-spill">{n.spill.text}</div>}
       {n.walls && <div className={`forecast-shield forecast-walls${n.walls.tone === 'good' ? ' good' : ''}`} data-testid="forecast-walls">{n.walls.text}</div>}
       {n['city-heal'] && <div className="forecast-foot forecast-note" data-testid="forecast-city-heal">{n['city-heal'].text}</div>}
-      {n['air-defence'] && <div className="forecast-shield good" data-testid="forecast-air-defence">{n['air-defence'].text}</div>}
+      {n['air-defence'] && <div className={`forecast-shield${n['air-defence'].tone === 'good' ? ' good' : ''}`} data-testid="forecast-air-defence">{n['air-defence'].text}</div>}
       {n.counter && <div className="forecast-foot forecast-counter" data-testid="forecast-counter-split">{n.counter.text}</div>}
       {/* The city's shot changes the outcome, so it is a red risk row up top, never a footnote. */}
       {n['city-fire'] && <div className="forecast-risk bad forecast-city-fire" data-testid="forecast-city-fire" role="alert">

@@ -163,6 +163,10 @@ for (const size of [{ width: 320, height: 568 }, { width: 390, height: 664 }]) t
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().editOrders(() => []));
     await aim(page, 901, city);
     await expect(strip).toContainText('Air Defence may stop the strike');
+    expect(await strip.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await snap(page, `${kind}-5-may`);
+    await strip.getByRole('button', { name: /^Why/ }).tap();
+    await expect(page.getByTestId('why-note-air-defence')).toHaveText("A teammate's strike may meet the Air Defence first.");
+    await snap(page, `${kind}-6-may-why`);
   });
 });

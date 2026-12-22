@@ -49,6 +49,7 @@ export interface ForecastWhy {
 }
 
 const airDefenceNote = (f: BattleForecast): WhyNote[] => {
+  if (f.air_defence && f.air_defence_teammate) return [{ key: 'air-defence', text: "A teammate's strike may meet the Air Defence first.", tone: 'plain', icon: 'unit-bomber' }];
   const text = airDefenceSpentText(f);
   return text ? [{ key: 'air-defence', text, tone: 'good', icon: 'unit-bomber' }] : [];
 };

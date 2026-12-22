@@ -843,16 +843,17 @@ impl ClientSession {
                 }),
                 safe: landed.is_some(),
                 intercept: f.as_ref().and_then(|f| f.air_defence.as_ref()).map(|d| {
-                    let may = self.teammate_first(plane.id, at);
-                    let meets = if may { "may meet" } else { "meets" };
-                    if d.loss_chance >= 100 {
-                        let shoots = if may { "shoot" } else { "shoots" };
-                        format!("An Air Defence {meets} it and {shoots} it down")
-                    } else {
-                        format!(
-                            "An Air Defence {meets} it: −{} health, the strike does not land",
-                            d.expected_damage_to_attacker
-                        )
+                    let lost = d.loss_chance >= 100;
+                    let health = d.expected_damage_to_attacker;
+                    match (self.teammate_first(plane.id, at), lost) {
+                        (true, true) => "An Air Defence may shoot it down".to_string(),
+                        (true, false) => {
+                            format!("An Air Defence may stop it. If it does: −{health} health")
+                        }
+                        (false, true) => "An Air Defence meets it and shoots it down".to_string(),
+                        (false, false) => format!(
+                            "An Air Defence meets it: −{health} health, the strike does not land"
+                        ),
                     }
                 }),
             }
@@ -1469,12 +1470,7 @@ mod tests {
         w.session.air.target = Some(city);
         let target = w.session.air_aim().unwrap().target.unwrap();
         assert_eq!(target.result, "Air Defence may stop it");
-        assert!(
-            target
-                .intercept
-                .unwrap()
-                .starts_with("An Air Defence may meet it")
-        );
+        assert!(target.intercept.unwrap().starts_with("An Air Defence may "));
     }
 
     /// Research opened over an aim hides the aim's forecast: a tap on the map only puts it away.
