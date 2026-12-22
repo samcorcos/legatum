@@ -268,8 +268,8 @@ As built:
 - In `crates/render`, art is read through `files.rs` and background painting goes through `work.rs`. Natively both
   are the disk and the threads they were. In the browser the worker supplies the files, decoded as they are first
   painted, and paints waiting chunks between frames.
-- Checked by `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers, and timed against the TypeScript map
-  by `tools/perf/rustmap-frames.cjs`.
+- Checked by `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers. `tools/perf/rustmap-frames.cjs` times
+  it against the TypeScript map on a Mac; there are no valid frame times yet.
 
 Not yet:
 
