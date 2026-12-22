@@ -182,6 +182,40 @@ pub enum Request {
         city: CityId,
         tile: Hex,
     },
+    /// The deal table with `team` (`crate::deal`), on `kind` (else the first that can be offered) at `gold`.
+    OpenDeal {
+        team: TeamId,
+        #[serde(default)]
+        kind: Option<TreatyKind>,
+        #[serde(default)]
+        gold: i32,
+    },
+    DealKind {
+        kind: TreatyKind,
+    },
+    /// Set a term from its side: `key` "gold", "gpt" or a resource; `mine` the side you give; 0 removes it.
+    DealTerm {
+        key: String,
+        mine: bool,
+        amount: i32,
+    },
+    /// What would it take?: the Gold set to their price.
+    DealTakeIt,
+    /// Queue the drafted offer, replacing the order queued toward them.
+    OfferDeal,
+    /// Back to the empire's page.
+    CloseDeal,
+    /// The Score ledger (back returns to the race).
+    OpenLedger,
+    /// Join the coalition against the race's runaway (`legatum_client::coalition`): the pledge alone, or War with
+    /// Alliance offers to its enemies and the pledge when it is open.
+    PledgeCoalition,
+    JoinCoalition,
+    /// Drop one queued part of it: "war", "alliance" (to `team`) or "pledge".
+    CancelCoalition {
+        part: String,
+        team: TeamId,
+    },
     /// Put the moment on screen away (`moment` in the snapshot). With `act`, also do what its filled button says:
     /// open the research picker, or the production picker of its city.
     DismissMoment {
@@ -217,6 +251,10 @@ enum Page {
     Rivals,
     /// A met rival's page.
     Empire(TeamId),
+    /// The deal table with a met rival (its draft is `ClientSession::deal`).
+    Deal(TeamId),
+    /// The Score ledger.
+    Ledger,
 }
 
 enum Planner {
@@ -265,6 +303,10 @@ pub struct Snapshot {
     pub rivals: Option<crate::rivals::RivalsPage>,
     /// A met rival's page, when open.
     pub empire: Option<crate::rivals::EmpirePage>,
+    /// The deal table, when open.
+    pub deal: Option<crate::deal::DealPage>,
+    /// The Score ledger, when open.
+    pub ledger: Option<legatum_client::ledger::Ledger>,
     /// The open city page.
     pub city_page: Option<crate::city::CityPage>,
     /// The open turn report.
@@ -426,6 +468,8 @@ pub struct ClientSession {
     carried: Carried,
     /// The AI's prices for offers this turn, by the AI asked and the kind (the game does not change until End turn).
     quotes: RefCell<BTreeMap<(PlayerId, TreatyKind), Option<crate::rivals::Quote>>>,
+    /// The deal being drafted and the AI's answers to its terms this turn.
+    deal: RefCell<crate::deal::DealState>,
     /// The player's spoken notes for this game (`crate::feedback`), kept in its saves and uploads.
     notes: Vec<Value>,
     /// Live game feedback is on for this game: Continue turns it back on.
@@ -665,6 +709,7 @@ impl ClientSession {
             next_moment: 1,
             carried: Carried::default(),
             quotes: RefCell::new(BTreeMap::new()),
+            deal: RefCell::default(),
             notes: extras.notes,
             feedback_on: extras.feedback_on,
             uploaded_turn: None,
@@ -1148,6 +1193,97 @@ impl ClientSession {
                     self.notice = Some("That city is not yours.".into());
                 }
             }
+            Request::OpenDeal { team, kind, gold } => {
+                if legatum_client::diplomacy::living_rival(&self.view, team)
+                    && !legatum_client::diplomacy::unmet_team(&self.view, team)
+                {
+                    self.deal.borrow_mut().draft =
+                        Some(crate::deal::Draft::open(&self.view, team, kind, gold));
+                    self.page = Some(Page::Deal(team));
+                } else {
+                    self.notice = Some("You haven't met this empire yet.".into());
+                }
+            }
+            Request::DealKind { kind } => {
+                if let Some(d) = self.deal.borrow_mut().draft.as_mut() {
+                    d.kind = Some(kind);
+                }
+            }
+            Request::DealTerm { key, mine, amount } => {
+                let sign = if mine { 1 } else { -1 };
+                if let Some(d) = self.deal.borrow_mut().draft.as_mut() {
+                    match key.as_str() {
+                        "gold" => d.gold = legatum_client::deals::clamp_gold(amount * sign),
+                        "gpt" => d.gpt = legatum_client::deals::clamp_gpt(amount * sign),
+                        name => {
+                            if let Ok(r) = serde_json::from_value(Value::String(name.into())) {
+                                d.set_resource(r, amount * sign);
+                            }
+                        }
+                    }
+                }
+            }
+            Request::DealTakeIt => {
+                let page = self.deal_page();
+                let price = page
+                    .as_ref()
+                    .filter(|p| p.ask)
+                    .and_then(|_| self.deal_price());
+                match (price, self.deal.borrow_mut().draft.as_mut()) {
+                    (Some(gold), Some(d)) => d.gold = legatum_client::deals::clamp_gold(gold),
+                    _ => self.notice = Some("They have no price for these terms.".into()),
+                }
+            }
+            Request::OfferDeal => {
+                let draft = self.deal.borrow().draft.clone();
+                if let Some(d) = draft {
+                    match crate::deal::offer_order(&self.view, &self.plan.orders, &d) {
+                        Ok(order) => {
+                            self.diplomacy(order)?;
+                            if self.notice.is_none() {
+                                self.deal.borrow_mut().draft = None;
+                                self.page = Some(Page::Empire(d.team));
+                            }
+                        }
+                        Err(why) => self.notice = Some(why),
+                    }
+                }
+            }
+            Request::CloseDeal => {
+                let draft = self.deal.borrow_mut().draft.take();
+                self.page = draft.map(|d| Page::Empire(d.team));
+            }
+            Request::OpenLedger => {
+                self.close_page();
+                self.page = Some(Page::Ledger);
+                self.picker = None;
+                self.tap = None;
+            }
+            Request::PledgeCoalition | Request::JoinCoalition => {
+                let pledge = matches!(request, Request::PledgeCoalition);
+                let view = &self.view;
+                let next = legatum_client::coalition::coalition_target(view).and_then(|r| {
+                    let allies =
+                        legatum_client::coalition::coalition_allies(view, &self.plan.orders, &r);
+                    if pledge {
+                        Some(legatum_client::coalition::pledge_orders(
+                            &self.plan.orders,
+                            r.team,
+                        ))
+                    } else {
+                        legatum_client::coalition::join_orders(view, &self.plan.orders, &r, &allies)
+                    }
+                });
+                match next {
+                    Some(orders) => self.edit_plan(|plan, _| plan.orders = orders)?,
+                    None => {
+                        self.notice = Some("No empire is running away with the race now.".into())
+                    }
+                }
+            }
+            Request::CancelCoalition { part, team } => {
+                crate::deal::cancel_part(&mut self.plan.orders, &part, team);
+            }
             Request::DismissMoment { act } => self.dismiss_moment(act)?,
             Request::ShowEnd => {
                 if self.view.finished
@@ -1215,6 +1351,47 @@ impl ClientSession {
                 Ok(())
             }
         }
+    }
+
+    /// The open deal table.
+    fn deal_page(&self) -> Option<crate::deal::DealPage> {
+        let Some(Page::Deal(_)) = self.page else {
+            return None;
+        };
+        let draft = self.deal.borrow().draft.clone()?;
+        Some(crate::deal::deal_page(
+            &self.view,
+            &self.plan.orders,
+            &draft,
+            &mut |ai, kind, gpt, res| self.deal_quote(ai, kind, gpt, res),
+        ))
+    }
+
+    /// Their price for the draft's terms (positive: you pay), when they would agree.
+    fn deal_price(&self) -> Option<i32> {
+        let d = self.deal.borrow().draft.clone()?;
+        let ai = legatum_client::deals::ai_deal_target_for_terms(&self.view, d.team, &d.resources)?;
+        let q = self.deal_quote(ai, d.kind?, d.gpt, &d.resources)?;
+        (q.acceptable && !q.no_answer && !q.unavailable).then_some(q.gold)
+    }
+
+    /// The AI `ai`'s answer to an offer of `kind` with these Gold a turn and leases (asked once per terms a turn).
+    fn deal_quote(
+        &self,
+        ai: PlayerId,
+        kind: TreatyKind,
+        gpt: i32,
+        resources: &[legatum_core::diplomacy::ResourceTerm],
+    ) -> Option<legatum_client::deals::DealQuote> {
+        self.deal
+            .borrow_mut()
+            .quote(ai, kind, gpt, resources, |kind_json, res_json| {
+                self.with_game(|g| {
+                    g.suggest_trade_gold_json(self.me, ai.0, kind_json, gpt, res_json)
+                })
+                .ok()
+                .and_then(|text| serde_json::from_str(&text).ok())
+            })
     }
 
     /// The AI `ai`'s price for our offer of `kind` (asked once a turn).
@@ -1612,6 +1789,7 @@ impl ClientSession {
         self.page = None;
         self.economy.page = None;
         self.quotes.borrow_mut().clear();
+        self.deal.borrow_mut().new_turn();
         self.turn_save = None;
         let step = Instant::now();
         self.start_planner()?;
@@ -1985,6 +2163,8 @@ impl ClientSession {
                 }
                 _ => None,
             },
+            deal: self.deal_page(),
+            ledger: (self.page == Some(Page::Ledger)).then(|| legatum_client::ledger::ledger(view)),
             city_page: match self.page {
                 Some(Page::City(id)) => crate::city::city_page(view, &self.plan, id),
                 _ => None,

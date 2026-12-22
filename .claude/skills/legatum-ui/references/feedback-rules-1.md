@@ -76,7 +76,7 @@ Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current ru
 - **Keyboard first:** Return confirms or advances (including closing overlays and "what happened"); Esc closes; accept and decline have keys. Show shortcuts on buttons.
 - **Explain "why not".** Disabled or invalid actions say why in plain words, with how to fix it (e.g. a blocked ranged shot: "This unit can't shoot past the Forest at X. Fire from a hill, or move next to the target."). Never a silent bounce or a stuck "needs orders" loop.
 - **Locked upgrades nest under the building they follow; they don't take a full card until they can be built.** Keep the upgrade visible as a compact, actionable row, and preserve the full explanation on hover.
-- **Costs are loud:** a cost (e.g. an Alliance's upkeep) must be visibly a cost, in red, never looking like a free lunch.
+- **Costs are loud:** a cost (e.g. an Alliance's upkeep, or the Gold for leaving it early) must be visibly a cost, in red, never looking like a free lunch.
 - **Neutral "nothing yet" lines are muted ink, never green** (8.9.4 review: "No discounts yet" on research cards). Green means a real gain.
 - **A defeat line's rank handles ties** ("finished tied for 2nd, 1 VP short"; the 8.9.4 reveal said "2nd" while tied at 9).
 - **A held card's call to action follows live state, not the state when it was planned** (2026-11-22, PR #32: the era card reopened research Sam had already picked behind it). A card or takeover that waits behind a dialog derives any primary that depends on pending orders (Choose research) when it shows. Tour such a card in each state, plus the flow where the state changes while it waits.
