@@ -1,0 +1,90 @@
+//! The finished game's report in the native session: opened by the end's filled button, back to the end, away to
+//! the map.
+
+use legatum_client::postgame::GameReport;
+use legatum_native::session::{ClientSession, Snapshot};
+use serde_json::json;
+
+const SWISS_WIN: &str =
+    include_str!("../../wasm/tests/fixtures/saves/postgame-swiss-win-t203.current.legatum");
+
+fn call(s: &mut ClientSession, request: serde_json::Value) -> Snapshot {
+    s.call(&request.to_string()).expect("the session answers")
+}
+
+fn open() -> (ClientSession, GameReport) {
+    let mut s = ClientSession::open_file(SWISS_WIN).unwrap();
+    let snap = call(&mut s, json!({ "m": "snapshot" }));
+    let end = snap.moment.expect("a finished game opens on its end");
+    assert_eq!(
+        (end.kind, end.primary.as_str(), end.later, end.later_action),
+        ("victory", "Game report", Some("View the map"), None)
+    );
+    assert!(snap.game_report.is_none());
+    let snap = call(&mut s, json!({ "m": "dismiss_moment", "act": true }));
+    assert!(snap.moment.is_none());
+    (s, snap.game_report.expect("the report is open"))
+}
+
+#[test]
+fn the_end_opens_the_report_and_back_returns_to_it() {
+    let (mut s, _) = open();
+    let snap = call(&mut s, json!({ "m": "show_end" }));
+    assert!(snap.game_report.is_none());
+    assert_eq!(snap.moment.map(|m| m.kind), Some("victory"));
+    let snap = call(&mut s, json!({ "m": "dismiss_moment", "act": true }));
+    assert!(snap.game_report.is_some());
+    let snap = call(&mut s, json!({ "m": "close_page" }));
+    assert!(snap.game_report.is_none() && snap.moment.is_none());
+}
+
+#[test]
+fn the_report_holds_the_standings_the_lines_and_the_battles() {
+    let (_, report) = open();
+    let first = &report.standings[0];
+    assert_eq!(
+        (first.name.as_str(), first.fate.as_str(), first.mine),
+        ("You", "Won the game", true)
+    );
+    assert!(first.value.ends_with(" VP"), "{first:?}");
+    assert_eq!(report.standings.len(), 8);
+    assert_eq!(report.story.len(), 8);
+    assert!(!report.tallies.is_empty() && !report.battles.is_empty());
+
+    // This game was recorded before Territory and Production were kept.
+    let labels: Vec<_> = report.measures.iter().map(|m| m.label).collect();
+    assert_eq!(
+        labels,
+        [
+            "Victory points",
+            "Cities",
+            "Population",
+            "Science",
+            "Techs",
+            "Gold",
+            "Army points"
+        ]
+    );
+    for m in &report.measures {
+        // Yours is the one unbroken line, and no two empires share a pattern or an ink.
+        let mut styles: Vec<_> = m.lines.iter().map(|l| l.style).collect();
+        styles.sort();
+        assert_eq!(styles, (0..8).collect::<Vec<_>>(), "{}", m.label);
+        assert_eq!(m.lines.iter().find(|l| l.style == 0).unwrap().name, "You");
+        let inks: std::collections::BTreeSet<_> = m.lines.iter().map(|l| &l.ink).collect();
+        assert_eq!(inks.len(), 8, "{}", m.label);
+        assert!(m.lines.iter().all(|l| l.ink.len() == 7));
+        // Every point is on the chart.
+        let turns = (m.last_turn - m.first_turn + 1) as usize;
+        for l in &m.lines {
+            assert!(!l.values.is_empty() && l.values.len() <= turns);
+            assert!(l.values.iter().all(|v| (m.low..=m.high).contains(v)));
+        }
+        assert!(m.spoken.contains(" You ended on "), "{}", m.spoken);
+    }
+    let vp = &report.measures[0];
+    assert_eq!(
+        vp.note,
+        format!("VP each turn · target {}", vp.target.unwrap())
+    );
+}

@@ -179,16 +179,21 @@ with a × until the turn ends), a world wonder you built (its film), a wonder ra
 lost (the refund, Choose production when the city is left idle), a wonder or city taken or razed, your empire's
 fall, and the end (Victory, the winner, or Draw, the reason, the first three, the victory or defeat film). Each is a
 plate on the era painting (greyed for a loss) with at most three lines, closed by its filled button bottom right or
-the quiet one beside it; the end and your fall offer View the map, with Back to title as the quiet button, and
+the quiet one beside it; your fall offers View the map, with Back to title as the quiet button, the end the Game report (below), and
 Final standings (the filled turn button once the game is over) shows the end again, without its
 film or haptic. Films play once a session,
 letterboxed, with Skip; a film that fails ends at once, and live feedback stops listening while one plays. Not ported yet: first contact, a first
 unit, a veteran's name, a technology's unlocks, natural wonders, a VP scored, the raid film, a wonder's history and
-Read more, the Game report and One more turn.
+Read more and One more turn.
 
-In progress (#2369): the game report (`crates/client/src/postgame.rs`, `NativeGameReport.swift`), the web phone's Game
-report as a native page behind the end plate: Summary (final standings, your story), Over time (one measure at a time,
-a line per empire) and Battles (wars, cities taken and lost).
+As built (2026-12-22, #2369): the game report (`crates/client/src/postgame.rs`, `NativeGameReport.swift`), the web
+phone's Game report as a native page. The end plate's filled button is Game report, with View the map beside it; Back
+returns to the plate, and the dock holds View the map and Back to title. Summary is the final standings and your story;
+Over time is one measure at a time, picked from a menu, with a line per empire told apart by ink and dash pattern;
+Battles is each empire's wars and cities taken and lost, then the list. A finished game without a record keeps the old
+plate. Parity: `app/src/postgame.wasm.test.ts`, from every seat of two finished games. Not yet: the people's portraits
+and the measures' icons, a score-by-turn chart for Blitz (the history has no score series; the report gives the final
+scores and says the score decided it), and the desktop report's extras (map replay, eras, the statistics table).
 
 As built (2026-12-21): the unit orders beyond moving (`crates/native/src/unit_orders.rs`,
 `crates/client/src/unit_orders.rs`, `UnitOrders.swift`). The unit tray is one row of orbs (spec §4): at most four

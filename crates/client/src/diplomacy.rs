@@ -42,20 +42,23 @@ pub fn empire_name(view: &PlayerView, team: TeamId) -> String {
     }
     members
         .iter()
-        .map(|p| {
-            let people = legatum_core::data::faction_name(p.faction);
-            let twin = view
-                .players
-                .iter()
-                .any(|o| o.id != p.id && o.team != p.team && o.faction == p.faction);
-            if twin && p.name != people {
-                format!("{people} · {}", p.name)
-            } else {
-                people.to_string()
-            }
-        })
+        .map(|p| player_name(view, p))
         .collect::<Vec<_>>()
         .join(" & ")
+}
+
+/// One player's part of `empire_name` (TS `empireNameOf([p], players)`).
+pub fn player_name(view: &PlayerView, p: &PlayerPublic) -> String {
+    let people = legatum_core::data::faction_name(p.faction);
+    let twin = view
+        .players
+        .iter()
+        .any(|o| o.id != p.id && o.team != p.team && o.faction == p.faction);
+    if twin && p.name != people {
+        format!("{people} · {}", p.name)
+    } else {
+        people.to_string()
+    }
 }
 
 /// The relation between the viewer's team and `team`, if any (TS `relationWith`).

@@ -217,6 +217,8 @@ enum Page {
     Rivals,
     /// A met rival's page.
     Empire(TeamId),
+    /// The finished game's report, from the end's filled button.
+    GameReport,
 }
 
 enum Planner {
@@ -269,6 +271,8 @@ pub struct Snapshot {
     pub city_page: Option<crate::city::CityPage>,
     /// The open turn report.
     pub report: Option<crate::report::Report>,
+    /// The finished game's report, when open.
+    pub game_report: Option<legatum_client::postgame::GameReport>,
     /// The Declare War prompt and a captured city's raze toggle (`unit_orders.rs`).
     #[serde(flatten)]
     pub unit_orders: unit_orders::UnitOrderSnapshot,
@@ -1150,6 +1154,9 @@ impl ClientSession {
             }
             Request::DismissMoment { act } => self.dismiss_moment(act)?,
             Request::ShowEnd => {
+                if self.page == Some(Page::GameReport) {
+                    self.page = None;
+                }
                 if self.view.finished
                     && !self
                         .moments
@@ -1322,6 +1329,12 @@ impl ClientSession {
                 self.page = None;
                 self.picker = Some(Picker::Production(city));
                 self.tap = None;
+            }
+            (Some("game_report"), _) => {
+                self.close_page();
+                self.picker = None;
+                self.tap = None;
+                self.page = Some(Page::GameReport);
             }
             _ => {}
         }
@@ -1991,6 +2004,16 @@ impl ClientSession {
             },
             report: match self.page {
                 Some(Page::Report) => self.report.clone(),
+                _ => None,
+            },
+            game_report: match self.page {
+                Some(Page::GameReport) => {
+                    let seats = legatum_render::pieces::Seats::of(view);
+                    legatum_client::postgame::game_report(view, |p| {
+                        let [r, g, b] = seats.ink(p).rgb;
+                        format!("#{r:02x}{g:02x}{b:02x}")
+                    })
+                }
                 _ => None,
             },
             moment: self.moments.front().cloned(),

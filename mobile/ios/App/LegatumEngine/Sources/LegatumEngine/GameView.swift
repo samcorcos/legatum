@@ -11,7 +11,7 @@ struct GameView: View {
     private var pageOpen: Bool {
         game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.rivals != nil
             || game.snapshot?.empire != nil || game.sidePage != nil || game.snapshot?.economy?.pageOpen == true
-            || game.snapshot?.warPrompt != nil || momentOpen
+            || game.snapshot?.warPrompt != nil || game.snapshot?.gameReport != nil || momentOpen
     }
 
     /// A game moment covers everything, pages included (NativeMoments.swift).
@@ -67,6 +67,8 @@ struct GameView: View {
                     CityPageView(page: page, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, let report = snapshot.report {
                     ReportPage(report: report, snapshot: snapshot, game: game)
+                } else if let report = game.snapshot?.gameReport {
+                    GameReportPage(report: report, game: game)
                 } else if let snapshot = game.snapshot, let prompt = snapshot.warPrompt {
                     // Declare War, asked when a unit attacks an empire at Peace (UnitOrders.swift).
                     UnitOrderWarPage(prompt: prompt, snapshot: snapshot, game: game)

@@ -1181,9 +1181,16 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
         "defeat" => film("defeat"),
         _ => None,
     };
-    m.primary = "View the map".into();
-    m.later = Some("Back to title");
-    m.later_action = Some("title");
+    if view.history.as_ref().is_some_and(|h| !h.empires.is_empty()) {
+        // Back to title is on the report, as on the web's phone report.
+        m.primary = "Game report".into();
+        m.action = Some("game_report");
+        m.later = Some("View the map");
+    } else {
+        m.primary = "View the map".into();
+        m.later = Some("Back to title");
+        m.later_action = Some("title");
+    }
     m
 }
 
