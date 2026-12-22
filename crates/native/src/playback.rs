@@ -447,7 +447,7 @@ mod tests {
         let mut s = stage(7, false);
         s.sync(Some(7), 10.0);
         let beat = s.on.as_ref().unwrap().plan.as_ref().unwrap().queue.as_ref();
-        let now = 10.0 + beat.unwrap().beats[0].start / 1000.0;
+        let now = 10.01 + beat.unwrap().beats[0].start / 1000.0;
         assert_eq!(s.look(now, |_| true), None, "in sight");
         assert_eq!(s.look(now, |_| false), None, "looked at once a fight");
         s.look_again();
