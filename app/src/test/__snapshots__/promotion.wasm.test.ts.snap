@@ -74,7 +74,7 @@ exports[`WASM promotion behavior > wasm matches the fixtureClient exactly 1`] = 
     "soldier": 2,
   },
   "lines": [
-    "Your Spearman attacked Byzantium's Spearman 9 tiles SE of Keep 0, from 1 tile W: defender −30 health, attacker −30 health (70 health left). Needs orders.",
+    "Your Spearman attacked Byzantium's Spearman 9 tiles SE of Keep 0, from 1 tile W: Byzantium's Spearman −30 health, your Spearman −30 health (70 health left). Needs orders.",
     "Your Spearman was promoted to level 1 (+10% strength, +20 health)",
   ],
   "melee": [

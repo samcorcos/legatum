@@ -659,6 +659,11 @@ function unitHpBeforeBattle(e: Battle, unitId: number, ctx: ReportContext): numb
   return ctx.unitHpBefore?.(unitId) ?? null;
 }
 
+/** "your city Tara", or "Sparta's city" when you have not seen it to know its name. */
+function attackedCity(ctx: ReportContext, owner: PlayerId, city: number): string {
+  return `${owner === ctx.me ? 'your' : possessiveOf(who(ctx, owner))} city ${ctx.cityName(city)}`.replace(/ a city$/, '');
+}
+
 /**
  * How the losses name each side, attacker first: "your Archer" and "the Scout", or a city by its name. Two units with
  * one name are told apart by their owners.
@@ -667,7 +672,7 @@ function battleSides(ctx: ReportContext, e: Battle, attacker: number): [string, 
   const d = e.defender;
   const short = (owner: PlayerId, name: string) => `${owner === ctx.me ? 'your' : 'the'} ${name}`;
   const atkName = unitName(ctx, attacker, e.attacker_owner);
-  if (d.kind === 'City') return [short(e.attacker_owner, atkName), ctx.cityName(d.city)];
+  if (d.kind === 'City') return [short(e.attacker_owner, atkName), ctx.cityName(d.city).replace(/^a city$/, 'the city')];
   const defName = unitName(ctx, d.unit, d.owner, d.unit_kind);
   if (atkName !== defName) return [short(e.attacker_owner, atkName), short(d.owner, defName)];
   const full = (owner: PlayerId) => (isBarbarian(owner) ? `the Barbarian ${atkName}` : `${possessive(ctx, owner)} ${atkName}`.replace(/^Your /, 'your '));
@@ -685,7 +690,7 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   const lower = (s: string) => s.replace(/^Your /, 'your ');
   const defName = d.kind === 'Unit'
     ? lower(unitLabel(ctx, d.unit, d.owner, d.unit_kind))
-    : `${d.owner === ctx.me ? 'your' : possessiveOf(who(ctx, d.owner))} city ${ctx.cityName(d.city)}`;
+    : attackedCity(ctx, d.owner, d.city);
   const def = d.kind === 'Unit' && isBarbarian(d.owner) ? `the ${defName}` : defName;
   const from = battleFrom(e, mine);
   const where = targetWhere(ctx, d, e.at);
@@ -797,7 +802,7 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
   // Your own loss comes last, next to the health you have left.
   const sides = [
     ...(showAtkLoss ? [{ text: `${atkSide} ${toAtk.text}`, hp: [toAtk] }] : []),
-    ...(showDefLoss ? [{ text: `${defSide} ${defLossText}`, hp: defMarks }] : []),
+    ...(showDefLoss ? [{ text: totalOnly ? `${defLossText} to ${defSide}` : `${defSide} ${defLossText}`, hp: defMarks }] : []),
   ];
   if (mine(e.attacker_owner)) sides.reverse();
   const losses = sides.map((x) => x.text).join(', ');
@@ -2280,7 +2285,7 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
       const lower = (s: string) => s.replace(/^Your /, 'your ');
       const defName = d.kind === 'Unit'
         ? lower(unitLabel(ctx, d.unit, d.owner, d.unit_kind))
-        : `${d.owner === ctx.me ? 'your' : possessiveOf(who(ctx, d.owner))} city ${ctx.cityName(d.city)}`;
+        : attackedCity(ctx, d.owner, d.city);
       const def = d.kind === 'Unit' && isBarbarian(d.owner) ? `the ${defName}` : defName;
       const where = targetWhere(ctx, d, e.at);
       const rawTotal = group.reduce((sum, b) => sum + b.damage_to_defender, 0);

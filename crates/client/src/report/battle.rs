@@ -314,7 +314,10 @@ fn striker(ctx: &Ctx, unit: UnitId, b: &Battle) -> String {
 fn target_name(ctx: &Ctx, b: &Battle) -> String {
     let owner = b.defender_owner();
     match *b.defender {
-        Defender::City { city, .. } => format!("{} city {}", ctx.whose(owner), ctx.city(city)),
+        // Without its name when the player has never seen it: "Sparta's city".
+        Defender::City { city, .. } => format!("{} city {}", ctx.whose(owner), ctx.city(city))
+            .trim_end_matches(" a city")
+            .into(),
         Defender::Unit {
             unit, unit_kind, ..
         } => {
@@ -336,7 +339,13 @@ fn sides(ctx: &Ctx, b: &Battle, attacker: UnitId) -> (String, String) {
     };
     let atk = ctx.unit_name(attacker, b.attacker_owner, None);
     let def = match *b.defender {
-        Defender::City { city, .. } => return (short(b.attacker_owner, &atk), ctx.city(city)),
+        Defender::City { city, .. } => {
+            let name = match ctx.city(city) {
+                unseen if unseen == "a city" => "the city".into(),
+                name => name,
+            };
+            return (short(b.attacker_owner, &atk), name);
+        }
         Defender::Unit {
             unit, unit_kind, ..
         } => ctx.unit_name(unit, b.defender_owner(), Some(unit_kind)),
@@ -697,7 +706,13 @@ pub fn battle_line(ctx: &Ctx, b: &Battle) -> ReportLine {
     let mut losses: Vec<String> = atk_loss
         .map(|n| format!("{atk_side} −{n} health"))
         .into_iter()
-        .chain(def_loss.map(|l| format!("{def_side} {l}")))
+        .chain(def_loss.map(|l| {
+            if def_marked {
+                format!("{def_side} {l}")
+            } else {
+                format!("{l} to {def_side}")
+            }
+        }))
         .collect();
     // The player's own loss comes last, next to the health left.
     if attacking {
