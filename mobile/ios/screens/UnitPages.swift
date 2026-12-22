@@ -4,17 +4,25 @@ let unitPages: [TourPage] = [
     TourPage("unit-page", open: { $0.unitOrder("page") }, shown: { $0.snapshot?.unitPage != nil }),
     TourPage("unit-page-ranged", save: "p892-blue-rects-t117.current.legatum",
              open: { $0.selectUnit(82); $0.unitOrder("page") }, shown: { $0.snapshot?.unitPage?.tiles.count == 5 }),
-    TourPage("unit-page-roman", save: nil,
-             open: { await $0.playAsRome(); $0.selectUnit(3); $0.unitOrder("page") },
+    TourPage("unit-page-roman", save: nil, open: { await $0.playAsRome(); $0.unitOrder("page") },
              shown: { $0.snapshot?.unitPage?.orders.contains { $0.key == "found" && $0.why != nil } == true }),
+    // Five buttons on the tray: four orders and More.
+    TourPage("unit-five-buttons", save: nil, map: true, open: { await $0.playAsRome() },
+             shown: { $0.snapshot?.selected?.actions?.count == 4 }),
 ]
 
 @MainActor
 private extension NativeGame {
-    /// No save here has a Roman player: start a game as Rome, whose soldier is unit 3.
+    /// No save here has a Roman player: start a game as Rome and select its soldier, who can't found a city yet.
     func playAsRome() async {
         setup.reset(faction: "Rome")
         newGame()
         await wait { self.screen == .game && !self.busy }
+        for id in UInt32(0)...8 {
+            selectUnit(id)
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            guard let unit = snapshot?.selected, unit.isUnit, unit.id == id else { continue }
+            if unit.actions?.contains(where: { $0.key == "found" && $0.why != nil }) == true { return }
+        }
     }
 }
