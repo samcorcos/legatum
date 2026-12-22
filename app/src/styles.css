@@ -1139,6 +1139,7 @@ dialog.settings-modal {
 .m-phone .supply-tip .supply-user > .supply-show-cell { width: 100%; text-align: left; }
 .m-phone .supply-tip .supply-user > .supply-show-cell:empty { display: none; }
 /* The tap area is taller than the words: underline the words, not the area. */
+.m-phone .supply-tip .supply-missing-note { margin-bottom: 6px; }
 /* The negative margins keep that area from opening a gap around the words. */
 .m-phone .supply-tip .supply-missing-note .supply-show-map { position: relative; margin-block: -13px; border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
 /* Positioned, so the next row doesn't take the taps on the part it overlaps. */
