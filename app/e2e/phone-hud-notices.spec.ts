@@ -121,6 +121,7 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
     await expect(key.getByText('Under attack')).toHaveCount(kind === 'attack' ? 1 : 0);
     await expect(key.getByText('Army closing')).toHaveCount(kind === 'attack' ? 0 : 1);
     expect(await outside(page)).toEqual([]);
+    await settled(page.getByTestId('world-map'));
     await page.screenshot({ path: info.outputPath(`world-map-${kind}-${size.width}.png`) });
   });
 

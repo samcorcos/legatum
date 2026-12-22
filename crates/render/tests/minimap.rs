@@ -73,6 +73,13 @@ fn the_world_map_matches_the_web() {
             city.original_capital_of = Some(city.owner);
             shown.cities = cities.into();
         }
+        // Or capitals you hold the point of (a dashed frame).
+        for id in case["scored"].as_array().into_iter().flatten() {
+            let id = CityId(id.as_u64().unwrap() as u32);
+            let me = shown.me;
+            let you = shown.players.iter_mut().find(|p| p.id == me).unwrap();
+            you.capitals_taken.push((id, String::new()));
+        }
         let map = Minimap::new(Arc::new(shown), f("maxW"), f("maxH"), f("dpr")).expect("a map");
         let image = map.draw(&marks(&case));
         let (w, h) = (image.width() as usize, image.height() as usize);

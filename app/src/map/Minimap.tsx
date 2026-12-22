@@ -222,7 +222,7 @@ export function MinimapCanvas({ view, maxW, maxH, onPick, label }: CanvasProps) 
 }
 
 /** The key to the minimap's marks, the alarm rings only while one is drawn. `label` names it for a screen reader (the phone's world map sheet: World map key). */
-export function MinimapLegend({ label = 'Minimap legend' }: { label?: string }) {
+export function MinimapLegend({ label }: { label: string }) {
   const alarms = useCityAlarms();
   return (
     <ul className="minimap-legend" aria-label={label}>

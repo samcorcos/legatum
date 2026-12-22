@@ -282,9 +282,10 @@ export function drawMinimapOverlay(
   // The alarm rings last, so no goal ring or scout hides one; a dark keyline round a light halo, so a ring reads
   // by its shape as well as its red or amber. Round a capital's frame or a gilt goal ring it is
   // wider, so both show.
-  for (const c of minimapCities(view)) {
+  // Red goes over amber where two rings cross.
+  for (const kind of ['approach', 'attack'] as const) for (const c of minimapCities(view)) {
     const alarm = alarms?.get(c.id);
-    if (!alarm) continue;
+    if (alarm !== kind) continue;
     const p = at(c.hex);
     const ring = c.capital || gilt.has(c.id) ? 11.6 : 8.1;
     ctx.beginPath();

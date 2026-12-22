@@ -203,7 +203,7 @@ pub enum Request {
         mine: bool,
         amount: i32,
     },
-    /// What would it take?: the Gold set to their price.
+    /// What would it take? or Use their price: the Gold set to their price.
     DealTakeIt,
     /// Queue the drafted offer, replacing the order queued toward them.
     OfferDeal,
@@ -1477,7 +1477,7 @@ impl ClientSession {
                 let page = self.deal_page();
                 let price = page
                     .as_ref()
-                    .filter(|p| p.ask)
+                    .filter(|p| p.ask || p.use_price)
                     .and_then(|_| self.deal_price());
                 match (price, self.deal.borrow_mut().draft.as_mut()) {
                     (Some(gold), Some(d)) => d.gold = legatum_client::deals::clamp_gold(gold),

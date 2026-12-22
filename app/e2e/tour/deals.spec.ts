@@ -266,5 +266,10 @@ test.describe('deals 320x568', () => {
     await expect(line).toContainText('They want to stay free to attack you.');
     await line.scrollIntoViewIfNeeded();
     await shot(page, size, 'd10-phone-declined-reason');
+    const score = page.getByTestId('offer-score');
+    await score.getByText('How they decided').click();
+    await expect(score.getByText('They accept at 0 or more.')).toBeVisible();
+    await score.scrollIntoViewIfNeeded();
+    await shot(page, size, 'd11-phone-declined-score');
   });
 });

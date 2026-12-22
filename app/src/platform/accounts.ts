@@ -403,8 +403,13 @@ let snapshot: AccountSnapshot = {
 
 const listeners = new Set<() => void>();
 
+/** When a synced game was last played. The server lists by upload time, and an old game's turn can arrive late. */
+export const playedAt = (save: CloudSaveSummary): number => Date.parse(save.savedAt) || save.updatedAt;
+
 function updateSnapshot(patch: Partial<AccountSnapshot>): void {
   snapshot = { ...snapshot, ...patch };
+  // One order everywhere (Continue, both account lists): last played first.
+  if (patch.cloudSaves) snapshot.cloudSaves = [...patch.cloudSaves].sort((a, b) => playedAt(b) - playedAt(a));
   for (const listener of listeners) listener();
 }
 

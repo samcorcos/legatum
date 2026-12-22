@@ -149,7 +149,7 @@ it('the Settle legend names the selected unit, and a Colonia founder is shown it
   try {
     render([site(1, true), site(2, true)], true, 'Spearman');
     expect(host.querySelector('[data-testid="settle-top-key"]')?.textContent).toBe('Top three Colonia sites for this veteran, marked on the map:');
-    expect(host.querySelector('.settle-recommendations.colonia [data-settle-rank="1"]')?.textContent).toBe('Best Colonia site');
+    expect(host.querySelector('.btn.colonia[data-settle-rank="1"]')?.textContent).toBe('Best Colonia site');
     render([site(1, false), site(2, false)], true, 'Spearman');
     expect(host.querySelector('[data-testid="settle-top-key"]')?.textContent).toBe('Top three for this Spearman, marked on the map:');
     expect(host.querySelector('[data-testid="settle-colonia-none"]')?.textContent).toMatch(/^No site you know founds your Colonia Victrix\. A site counts if/);
@@ -158,9 +158,10 @@ it('the Settle legend names the selected unit, and a Colonia founder is shown it
     // No founder selected: the sites are for the first one on the map.
     render([site(1, false)], false, undefined, false);
     expect(host.querySelector('[data-testid="settle-top-key"]')?.textContent).toBe('Top three for your Settler, marked on the map:');
-    // One Colonia site among ordinary ones: its row says what its map badge says.
+    // Each button follows its own site, as the map badges do (the core ranks no mixed list today).
     render([site(1, true), site(2, false)], true, 'Spearman');
-    expect(host.querySelector('[data-settle-rank="1"]')?.textContent).toBe('Best Colonia site');
+    expect(host.querySelector('.btn.colonia[data-settle-rank="1"]')?.textContent).toBe('Best Colonia site');
+    expect(host.querySelector('.btn.colonia[data-settle-rank="2"]')).toBeNull();
   } finally { act(() => root.unmount()); host.remove(); }
 });
 
