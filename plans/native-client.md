@@ -207,11 +207,10 @@ in place of the SF Symbols ink glyphs (iOS 15 cannot draw SVG; they need convert
 web's target tags with damage on the map for a ranged unit.
 
 Not yet (unit orders, UI review of #2360):
-- Queued non-move orders (Upgrade, Siege, Disband, Pillage, Heal, Explore, Auto-fire) leave no trace on the map once
-  the unit is put down. They get rows in the economy lane's "At turn end" queued strip (#2359,
-  `crates/native/src/economy.rs`, now on master) after this branch merges, each with its own ×. A mark on the unit's
-  counter needs the pieces layer: the overlay (`crates/render/src/overlay.rs`) draws under the units, so a mark there
-  would be hidden.
+- A queued Upgrade, Siege, Disband, Pillage, Heal, Explore or Auto-fire has a row over the turn button
+  (`economy.rs::unit_trace`): a tap selects the unit, its × cancels the order. A queued promotion has none yet. A mark on
+  the unit's counter needs the pieces layer: the overlay (`crates/render/src/overlay.rs`) draws under the units, so a
+  mark there would be hidden.
 - Spec §4 parity: an occupation-locked unit's tray (the web's lock line and its one order), Promote as a filled orb
   when a promotion waits, the doomed unit's Upgrade as its filled orb, and Disband offered first while bankrupt.
 

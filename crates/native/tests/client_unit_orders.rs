@@ -656,3 +656,129 @@ fn a_blocked_founder_says_why_in_short_on_the_orb_and_in_full_above() {
     let full = found["why_full"].as_str().unwrap();
     assert_eq!(snap["selected"]["status"], full);
 }
+
+/// Orders the map does not draw keep a row over the turn button once their unit is put down: a tap selects the unit,
+/// and the × takes the order back whatever is selected.
+#[test]
+fn queued_unit_orders_leave_a_trace_with_its_own_cancel() {
+    let mut units = [UnitId(0); 5];
+    let mut s = staged(true, |state| {
+        city(state, ME, at(4, 4));
+        city(state, FOE, at(12, 8));
+        let farm = at(12, 8).neighbors()[0];
+        let t = state.map.get_mut(farm).unwrap();
+        t.improved = true;
+        t.terrain_improvement = Some(ImprovementKind::Farm);
+        let mine = state.map.get_mut(at(4, 4).neighbors()[3]).unwrap();
+        mine.resource = Some(legatum_core::resources::Resource::Iron);
+        mine.improved = true;
+        let p = state.player_mut(ME);
+        p.techs.extend([TechId::Mathematics, TechId::IronWorking]);
+        p.gold = 500;
+        units = [
+            spawn_unit(state, ME, UnitKind::Spearman, at(5, 4)),
+            spawn_unit(state, ME, UnitKind::Spearman, farm),
+            spawn_unit(state, ME, UnitKind::Archer, at(4, 4)),
+            spawn_unit(state, ME, UnitKind::Scout, at(5, 5)),
+            spawn_unit(state, ME, UnitKind::Spearman, at(3, 4)),
+        ];
+        state.units.get_mut(&units[1]).unwrap().hp = 60;
+        state.units.get_mut(&units[4]).unwrap().hp = 40;
+    });
+    for (unit, what, kind, title, line, cancel) in [
+        (
+            units[0],
+            "upgrade",
+            "UpgradeUnit",
+            "Spearman",
+            "Upgrades to Phalangite at turn end",
+            "Cancel upgrading Spearman",
+        ),
+        (
+            units[0],
+            "disband",
+            "DisbandUnit",
+            "Spearman",
+            "Disbands at turn end",
+            "Cancel disbanding Spearman",
+        ),
+        (
+            units[1],
+            "pillage",
+            "Pillage",
+            "Spearman",
+            "Pillages at turn end",
+            "Cancel pillaging with Spearman",
+        ),
+        (
+            units[2],
+            "auto_fire",
+            "SetAutoFire",
+            "Archer",
+            "Fires from its city each turn",
+            "Cancel auto-fire for Archer",
+        ),
+        (
+            units[3],
+            "explore",
+            "SetAutomation",
+            "Scout",
+            "Explores on its own",
+            "Cancel exploring with Scout",
+        ),
+        (
+            units[4],
+            "heal",
+            "SleepUnit",
+            "Spearman",
+            "Rests until healed",
+            "Cancel healing Spearman",
+        ),
+    ] {
+        select(&mut s, unit);
+        let snap = order(&mut s, what);
+        assert!(has_order(&snap, kind), "{what}: {}", snap["notice"]);
+        let snap = call(&mut s, json!({"m": "deselect"}));
+        let strip = snap["economy"]["strip"].as_array().unwrap();
+        assert_eq!(strip.len(), 1, "{what}: {strip:?}");
+        let row = strip[0].clone();
+        assert_eq!(row["title"], title);
+        assert_eq!(row["line"], line);
+        assert_eq!(row["cancel_label"], cancel);
+        let snap = call(&mut s, row["open"].clone());
+        assert_eq!(snap["selected"]["id"], unit.0, "a tap selects the unit");
+        call(&mut s, json!({"m": "deselect"}));
+        let snap = call(&mut s, row["cancel"].clone());
+        assert!(!has_order(&snap, kind), "{what}: the × takes it back");
+        assert!(snap["economy"]["strip"].as_array().unwrap().is_empty());
+    }
+
+    // Several fold into one row that counts orders, whose list holds every one.
+    for (unit, what) in [
+        (units[0], "disband"),
+        (units[1], "pillage"),
+        (units[4], "heal"),
+    ] {
+        select(&mut s, unit);
+        order(&mut s, what);
+    }
+    let snap = call(&mut s, json!({"m": "deselect"}));
+    let strip = snap["economy"]["strip"].as_array().unwrap();
+    assert_eq!(strip.len(), 2);
+    assert_eq!(strip[1]["title"], "2 more orders at turn end");
+    let snap = call(&mut s, strip[1]["open"].clone());
+    let rows = snap["economy"]["queued"]["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 3);
+    // The × on the last row closes the list, and the next order does not bring it back.
+    for row in rows {
+        call(&mut s, row["cancel"].clone());
+    }
+    select(&mut s, units[4]);
+    let snap = order(&mut s, "heal");
+    assert!(snap["economy"]["queued"].is_null());
+    // A tap in the list goes to the unit on the map.
+    let snap = call(&mut s, json!({"m": "open_queued"}));
+    let rows = snap["economy"]["queued"]["rows"].as_array().unwrap();
+    let snap = call(&mut s, rows[0]["open"].clone());
+    assert!(snap["economy"]["queued"].is_null(), "the list closes");
+}
