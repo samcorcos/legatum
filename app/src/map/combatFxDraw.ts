@@ -2,6 +2,7 @@
 // The look is the atlas's (legatum-art): engraved arrows and trails, painted smoke and dust, and vellum for a flash.
 // Soft washes, fire and stone are pre-rendered, so a late-game turn with dozens of fights stays cheap.
 // Zoomed out (the far tier) the combat playback keeps only its strongest marks.
+import { HEX_SIZE } from './grid';
 import { ARC, CAPTURE_MS, INTERCEPT_BURSTS, INTERCEPT_LABEL_MS, LOOT_MS, interceptEnd, interceptImpacts, interceptPoses, rnd, type AirPose, type CombatPlan, type Craft, type FxCapture, type FxClash, type FxDeath, type FxIntercept, type FxLoot, type FxShot, type Pt } from './combatFx';
 import { FONTS } from './sprites';
 import { UNIT_NAME } from '../data';

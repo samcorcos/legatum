@@ -18,7 +18,7 @@ A resolved turn is now played back on the map in the order the rules resolved it
 | Air strike | An engraved aircraft silhouette crosses high over the target, its shadow sliding below, and drops its bombs. | Bomber and Fighter (Modern on). |
 | Air strike met in the air | Drawn as an air fight, never a melee: the striker flies in, the defending Fighter climbs from its city (or a city's Air Defence fires from the ground), they trade machine-gun bursts, and the loser falls trailing smoke, short of the target on open ground (a crash, not a bomb's blast); a striker that lives turns back, its strike not landed, and a Fighter that lives flies home to its city. A plate beside the fight, above both aircraft, reads "Intercepted", then what came of it: "Your Jet Bomber shot down" (red: your loss), "Fighter shot down" (green: theirs), "Both aircraft shot down" or "The strike did not land". The map cue ("Intercepted" or "Shot down") sits where they met and stands in for the plate with map animations off, and the report says the loss once, in the interception line. Sounds: engines, machine guns, a blast where one lands (`docs/design/sound-sources.md`). | Fighter or Air Defence against any strike (`combatFx.ts` `FxIntercept`). |
 
-Every damage cue ("−31", "Destroyed") waits for its own blow, so cues appear in sequence, not all at once. A living unit's figure goes with the unit; a city's sits above its banner and meters (`cueSpot`, issue 2428).
+Every damage cue ("−31", "Destroyed") waits for its own blow, so cues appear in sequence, not all at once. A living unit's figure goes with the unit, below it where a city's banner fills the space above; a city's sits above its banner and meters (`cueSpot`, issue 2428).
 
 ## Art rules (legatum-art)
 

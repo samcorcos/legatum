@@ -249,27 +249,35 @@ fn figures_at(case: &Value, t: f64) -> Vec<(String, f64, f64)> {
 #[test]
 fn a_damage_figure_goes_with_what_lost_the_health() {
     let foe = rival(&common::view(SAVE));
+    let minus = |n: i32| json!(n);
     let mut s = Scene::new(3);
-    s.fight(foe, "Knight", at(19, 21), at(20, 21), false);
-    s.events[0]["damage_to_attacker"] = json!(12);
+    s.fight(foe, "Knight", at(19, 20), at(20, 20), false);
+    s.events[0]["damage_to_attacker"] = minus(12);
     let city = s.city(foe, at(20, 24), 40, false);
-    s.storm(foe, "Archer", at(18, 24), city, at(20, 24), true);
-    s.events[1]["damage_to_defender"] = json!(8);
+    s.storm(foe, "Pikeman", at(20, 25), city, at(20, 24), false);
+    s.events[1]["damage_to_defender"] = minus(8);
+    s.events[1]["damage_to_attacker"] = minus(10);
     let case = s.case("figures", at(20, 22), 1.2, 1.0, |p| p.clashes[0].t);
     let clash = case["t"].as_f64().unwrap();
-    let of = |t: f64, text: &str| {
+    let of = |t: f64, n: i32| {
         let all = figures_at(&case, t);
-        let one = all.iter().find(|c| c.0 == text).unwrap();
+        let one = all.iter().find(|c| c.0 == format!("\u{2212}{n}")).unwrap();
         (one.1, one.2)
     };
-    // The Knight lunges, and its own loss goes with it.
-    let (still, lunging) = (of(0.0, "\u{2212}12"), of(clash, "\u{2212}12"));
-    assert!(lunging.0 > still.0 + 5.0, "{still:?} {lunging:?}");
-    // The city's is above its banner: a banner's bottom edge alone is half a hex over the centre.
-    let banner = pieces_at(&case, clash).0.into_iter();
-    let banner = banner.filter(|p| matches!(p.piece, Piece::Banner(_)));
-    let banner = banner.map(|p| p.y).next().unwrap();
-    assert!(of(clash, "\u{2212}8").1 < banner - 10.0);
+    let pieces = pieces_at(&case, 0.0).0;
+    let place = |of: &dyn Fn(&Piece) -> bool| pieces.iter().find(|p| of(&p.piece)).unwrap();
+    let unit = |name: &'static str| {
+        place(&move |p| matches!(p, Piece::Unit(u) if u.slug.is_some_and(|s| s.contains(name))))
+    };
+    // On open ground: over the unit, and steady while it lunges.
+    let knight = unit("knight");
+    assert!((of(0.0, 12).0 - knight.x).abs() < 0.01 && of(0.0, 12).1 < knight.y - 30.0);
+    assert_eq!(of(0.0, 12), of(clash, 12));
+    // The city's is above its banner; the unit just below the city wears its own underneath, clear of the banner.
+    let banner = place(&|p| matches!(p, Piece::Banner(_)));
+    assert!(of(clash, 8).1 < banner.y - 10.0);
+    let pikeman = unit("pikeman");
+    assert!(of(clash, 10).1 > pikeman.y + 30.0, "{:?}", of(clash, 10));
 }
 
 fn battle(over: Value) -> Value {

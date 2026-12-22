@@ -358,7 +358,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
 - A count drawn on a health bar (population on an undefended 0-health city, rules 141) is separate fixed-size pips with the empty track visible beside them, never segments stretched across the bar: on the map a bar's fill length always means health (UI review, 2026-12-11).
 - A counter of pips on the map is at least 4 CSS px per pip at dpr 1; an empty slot is a pale fill, never a 1 px outline (an outlined 3 px square is a 1 px hole and reads as filled); check it in a dpr 1 shot at 1440x900 (UI review of PR 2118, Walls upgrade pips).
 - Every order that changes the map gets its resolve cue, even with no health damage (a bombard hit shows "−1 population"): check `map/cues.ts` and `combatFx.buildCombatPlan` cover any new event (2026-12-11).
-- Battle figures and captions on the map keep clear of the city's banner and meters, and of the aircraft or units they describe. A unit's figure goes with the unit that lost the health, never with the tile, where another unit may stand by then (#2428).
+- Battle figures and captions on the map keep clear of the city's banner and meters, and of the aircraft or units they describe. A unit's figure goes with the unit that lost the health, never with the tile, where another unit may stand by then; it goes below the unit where a city's banner fills the space above (#2428).
 
 ## Cities, units and lists
 

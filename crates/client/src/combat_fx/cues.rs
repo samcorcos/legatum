@@ -15,6 +15,8 @@ use super::{Pt, attacker_unit};
 
 pub const CUE_HOLD_MS: f64 = 3500.0;
 pub const CUE_FADE_MS: f64 = 1500.0;
+/// How far a cue drifts up (px).
+pub const CUE_DRIFT: f64 = 10.0;
 
 /// Good: the player's side came out ahead here; bad: the player lost something.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize)]
@@ -206,7 +208,7 @@ pub fn cues_at(
                 rise: if still {
                     0.0
                 } else {
-                    (e / 60.0).min(10.0) + pop
+                    (e / 60.0).min(CUE_DRIFT) + pop
                 },
                 ..c.clone()
             })

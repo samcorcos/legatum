@@ -29,7 +29,6 @@ use legatum_core::types::{PlayerId, UnitKind};
 use tiny_skia::{BlendMode, FilterQuality, Pixmap, PixmapPaint, Transform};
 
 use crate::camera::Camera;
-use crate::noise::js_round;
 use crate::pieces::ink::{Align, Baseline, Ink, Pen, atlas};
 use crate::pieces::layout::{CUE_LIFT, FAR_HEX_PX, HEX_SIZE};
 use crate::pieces::{CssCamera, Seats, figure_size};

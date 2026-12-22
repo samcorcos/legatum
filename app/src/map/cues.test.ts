@@ -56,13 +56,16 @@ it('each figure belongs to the living unit that lost the health, wherever it now
   expect(battleCues([battle({ defender: city })], after)[0].unit).toBeNull();
 });
 
-it('a figure keeps clear of the banner, and of the unit it is about', () => {
-  const size = 18, hexPx = 43, tile = { x: 100, y: 100 };
-  // Over the unit as drawn, lunge and all.
-  expect(cueSpot(size, hexPx, tile, { x: 120, y: 90, inCity: false }, undefined)).toEqual({ x: 120, y: 90 - hexPx * 0.95 });
-  // Above the city's whole banner block.
-  expect(cueSpot(size, hexPx, tile, undefined, { y: 40 }).y + size / 2).toBeLessThan(40);
-  // Below a unit inside a city: its token ends about half a hex under its centre, and the figure drifts up 10 px.
-  expect(cueSpot(size, hexPx, tile, { x: 100, y: 113, inCity: true }, { y: 40 }).y - size / 2 - 10).toBeGreaterThan(113 + hexPx * 0.5);
-  expect(cueSpot(size, hexPx, tile, undefined, undefined)).toEqual({ x: 100, y: 100 - hexPx * 0.95 });
+it('a figure keeps clear of every banner, and of the unit it is about', () => {
+  const size = 18, hexPx = 43, tile = { x: 100, y: 100 }, unit = { x: 120, y: 90, reach: 44 };
+  const spot = (u: typeof unit | undefined, own?: { x: number; y: number; w: number; h: number }, all = own ? [own] : []) => cueSpot('−35', size, hexPx, tile, u, own, all);
+  expect(spot(unit)).toEqual({ x: 120, y: 90 - hexPx * 0.95 });
+  expect(spot(undefined)).toEqual({ x: 100, y: 100 - hexPx * 0.95 });
+  // A city's own loss: above its whole banner block.
+  const banner = { x: 40, y: 20, w: 120, h: 50 };
+  expect(spot(undefined, banner).y + size / 2).toBeLessThan(banner.y);
+  // A unit in the city or just below it: its figure would sit on the banner's meters, so it goes under the unit, drift and all.
+  expect(spot(unit, undefined, [banner]).y - size / 2 - 10).toBeGreaterThanOrEqual(unit.y + unit.reach);
+  // Beside the banner there is room above.
+  expect(spot({ ...unit, x: 200 }, undefined, [banner]).y).toBe(90 - hexPx * 0.95);
 });

@@ -1297,8 +1297,8 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
   const unitBottoms = new Map<number, number>();
   const liftedHits: { hex: Hex; rect: Rect }[] = [];
   const drawnUnits: DrawnUnitBox[] = [];
-  // Where each token's centre is, for the damage figures that go with it.
-  const unitCentres = new Map<number, { x: number; y: number; inCity: boolean }>();
+  // Where each token stands (a lunge aside) and how far down it reaches, for the damage figures that go with it.
+  const unitStands = new Map<number, { x: number; y: number; reach: number }>();
   // A held garrison stands in its city, under the banner: its padlock is drawn after the banners so it is never hidden.
   const lockMarks: { x: number; y: number; w: number }[] = [];
   // Veteran name ribbons are drawn after every token, so a neighbour's figure never cuts one in half.
@@ -1349,6 +1349,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
         liftedHits.push({ hex: u.pos, rect: { x: left, y: top, w: right - left, h: y + tw * 1.3 - top } });
       }
     }
+    if (inp.cues?.length) unitStands.set(u.id, { x, y, reach: far ? tw : tw * 1.85 + 11 });
     const shift = inp.unitShift?.get(u.id);
     if (shift) { x += shift.x * z; y += shift.y * z; }
     const faction = factionOf.get(u.owner);
@@ -1360,7 +1361,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
     const stride = inp.march?.get(u.id);
     // Animated sprites already animate their stride; keep their ground anchor fixed instead of applying static token lift.
     if (stride && !animFrame) y += stride.lift * z;
-    if (inp.cues?.length) unitCentres.set(u.id, { x, y, inCity: cityTiles.has(k) });
     const tile = tileIndex(u.pos, W, H);
     unitBottoms.set(tile, Math.max(unitBottoms.get(tile) ?? 0, y - S2(u.pos).y + tw + 4));
     const doomed = u.owner === view.me && !!inp.doomedUnits?.has(u.id);
@@ -1670,7 +1670,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
   for (const c of inp.cues ?? []) {
     if (c.alpha <= 0) continue;
     const size = Math.round(Math.max(12, Math.min(18, hexPx * 0.5)));
-    const p = cueSpot(size, hexPx, S2(c.hex), c.unit != null ? unitCentres.get(c.unit) : undefined, banners.find((b) => hexEq(b.c.pos, c.hex))?.cover);
+    const p = cueSpot(c.text, size, hexPx, S2(c.hex), c.unit != null ? unitStands.get(c.unit) : undefined, banners.find((b) => hexEq(b.c.pos, c.hex))?.cover, bannerCovers);
     ctx.save();
     ctx.globalAlpha = c.alpha;
     ctx.font = `700 ${size}px ${FONTS[look].sans}`;

@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 
-use legatum_client::combat_fx::{Cue, Pt, world};
+use legatum_client::combat_fx::{CUE_DRIFT, Cue, Pt, world};
 use legatum_core::data::unit_era_tier;
 use legatum_core::hex::Hex;
 use legatum_core::types::{
@@ -571,38 +571,40 @@ pub fn reference_banner_cover(
     ]
 }
 
-/// Where the last layout put what damage figures go by (CSS px): each token's centre and whether it stands in a city,
-/// and the top of each city's banner block (or seal).
+/// Where the last layout put what damage figures go by (CSS px): where each token stands (a lunge aside) with how far
+/// down it reaches, and what each city's banner block (or seal) covers.
 #[derive(Default)]
 pub struct Spots {
-    units: HashMap<UnitId, (Pt, bool)>,
-    covers: HashMap<Hex, f64>,
+    units: HashMap<UnitId, (Pt, f64)>,
+    covers: Vec<(Hex, Rect)>,
 }
 
 impl Spots {
     /// `cueSpot`: the middle of a damage figure `size` px tall, before its drift. Over the unit that lost the health,
-    /// above a city's whole banner, or over the bare tile. A unit inside a city wears it below, where it covers neither
-    /// the unit nor the banner.
+    /// or above a city's whole banner, or over the bare tile. A unit's figure that would meet a banner goes below the
+    /// unit.
     pub fn of_cue(&self, c: &Cue, size: f64, cam: &CssCamera) -> Pt {
-        let hex_px = HEX_SIZE * cam.zoom;
-        let lift = hex_px * CUE_LIFT;
-        if let Some(&(p, in_city)) = c.unit.and_then(|id| self.units.get(&id)) {
-            let dy = if in_city {
-                hex_px * CITY_UNIT_CUE_DROP + size / 2.0
-            } else {
-                -lift
-            };
-            return Pt::new(p.x, p.y + dy);
-        }
-        let p = cam.at(world(c.hex));
-        let y = self.covers.get(&c.hex).map(|top| top - size / 2.0 - 5.0);
-        Pt::new(p.x, y.unwrap_or(p.y - lift))
+        let lift = HEX_SIZE * cam.zoom * CUE_LIFT;
+        let Some(&(p, reach)) = c.unit.and_then(|id| self.units.get(&id)) else {
+            let p = cam.at(world(c.hex));
+            let own = self.covers.iter().find(|(hex, _)| *hex == c.hex);
+            return Pt::new(p.x, own.map_or(p.y - lift, |o| o.1.1 - size / 2.0 - 5.0));
+        };
+        let y = p.y - lift;
+        let half = c.text.chars().count() as f64 * size * 0.3;
+        let meets = self.covers.iter().any(|&(_, (bx, by, bw, bh))| {
+            p.x + half > bx
+                && p.x - half < bx + bw
+                && y + size / 2.0 > by
+                && y - size / 2.0 - CUE_DRIFT < by + bh
+        });
+        let below = p.y + reach + size / 2.0 + CUE_DRIFT;
+        Pt::new(p.x, if meets { below } else { y })
     }
 }
 
 /// How far over a tile's or a unit's centre its damage figure is (hexes).
 pub(crate) const CUE_LIFT: f64 = 0.95;
-const CITY_UNIT_CUE_DROP: f64 = 1.1;
 
 /// Everything drawn for units, city banners and natural wonders' badges, in the web's order, for this camera, at a
 /// moment of a playback (`fx`) or at rest; and where the units and banners are.
@@ -616,7 +618,7 @@ pub fn layout(
 ) -> (Vec<Placed>, Spots) {
     let banners = banner_items(view, seats, art, towns, cam, true, fx);
     let mut spots = Spots {
-        covers: banners.iter().map(|b| (b.city.pos, b.cover.1)).collect(),
+        covers: banners.iter().map(|b| (b.city.pos, b.cover)).collect(),
         ..Spots::default()
     };
     let covers: Vec<Rect> = banners.iter().map(|b| b.cover).collect();
@@ -764,7 +766,7 @@ fn place_far_names(items: &mut [BannerItem], art: &PieceArt, me: PlayerId) {
 #[allow(clippy::too_many_arguments)]
 fn units_into(
     out: &mut Vec<Placed>,
-    spots: &mut HashMap<UnitId, (Pt, bool)>,
+    spots: &mut HashMap<UnitId, (Pt, f64)>,
     view: &PlayerView,
     seats: &Seats,
     art: &PieceArt,
@@ -817,12 +819,13 @@ fn units_into(
         if !far && !in_city {
             y -= banner_lift(x, y, token_half(hex_px), hex_px, lift_covers);
         }
+        let reach = if far { tw } else { tw * 1.85 + 11.0 };
+        spots.insert(u.id, (Pt::new(x, y), reach));
         if let Some(fx) = fx {
             let shift = fx.shift(u.id);
             x += shift.x * cam.zoom;
             y += shift.y * cam.zoom;
         }
-        spots.insert(u.id, (Pt::new(x, y), in_city));
         let hp = fx.and_then(|fx| fx.unit_hp(u.id)).unwrap_or(u.hp);
         let faction = seats.player_faction(u.owner);
         let barbarian = u.owner == PlayerId::BARBARIAN;

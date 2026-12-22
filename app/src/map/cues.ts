@@ -74,18 +74,22 @@ export function battleCues(events: Event[], view: PlayerView): MapCue[] {
   return cues;
 }
 
+type Box = { x: number; y: number; w: number; h: number };
 /**
- * Where a cue's middle is drawn (screen px, before its drift): over the unit that lost the health (`unit`: its token's
- * centre as drawn), above a city's whole banner block (`cover`: the banner on the cue's tile), or over the bare tile
- * (`tile`: its centre). A unit inside a city wears it below, where it covers neither the unit nor the banner.
+ * Where a cue's middle is drawn (screen px, before its drift): over the unit that lost the health (`unit`: where its
+ * token stands, and how far down it reaches), or above a city's whole banner block (`own`: the banner on the cue's
+ * tile), or over the bare tile (`tile`: its centre). A unit's figure that would meet a city's banner (`banners`) goes
+ * below the unit.
  */
-export function cueSpot(size: number, hexPx: number, tile: { x: number; y: number }, unit: { x: number; y: number; inCity: boolean } | undefined, cover: { y: number } | undefined): { x: number; y: number } {
-  if (unit) return { x: unit.x, y: unit.y + (unit.inCity ? hexPx * CITY_UNIT_CUE_DROP + size / 2 : -hexPx * CUE_LIFT) };
-  if (cover) return { x: tile.x, y: cover.y - size / 2 - 5 };
-  return { x: tile.x, y: tile.y - hexPx * CUE_LIFT };
+export function cueSpot(text: string, size: number, hexPx: number, tile: { x: number; y: number }, unit: { x: number; y: number; reach: number } | undefined, own: Box | undefined, banners: readonly Box[]): { x: number; y: number } {
+  if (!unit) return { x: tile.x, y: own ? own.y - size / 2 - 5 : tile.y - hexPx * CUE_LIFT };
+  const y = unit.y - hexPx * CUE_LIFT, half = text.length * size * 0.3;
+  const meets = banners.some((b) => unit.x + half > b.x && unit.x - half < b.x + b.w && y + size / 2 > b.y && y - size / 2 - CUE_DRIFT < b.y + b.h);
+  return { x: unit.x, y: meets ? unit.y + unit.reach + size / 2 + CUE_DRIFT : y };
 }
 const CUE_LIFT = 0.95;
-const CITY_UNIT_CUE_DROP = 1.1;
+/** How far a cue drifts up (px). */
+const CUE_DRIFT = 10;
 
 /** A clicked combat line's arrow: attacker (when the viewer saw it) to target, then it fades. */
 export interface ReportArrow {
@@ -115,7 +119,7 @@ export function cuesAt(cues: MapCue[], elapsed: number, reducedMotion: boolean, 
     const alpha = e <= CUE_HOLD_MS ? 1 : 1 - (e - CUE_HOLD_MS) / CUE_FADE_MS;
     // A delayed cue pops in: a quick lift as its blow lands, then the usual slow drift.
     const pop = delay && e < 160 ? (1 - e / 160) * -6 : 0;
-    out.push({ ...c, alpha, rise: reducedMotion ? 0 : Math.min(10, e / 60) + pop });
+    out.push({ ...c, alpha, rise: reducedMotion ? 0 : Math.min(CUE_DRIFT, e / 60) + pop });
   }
   return out;
 }
