@@ -20,9 +20,9 @@ async function startGame(page: Page, people?: string, advisor = false) {
   await page.getByRole('button', { name: /^(Single Player|New game)/ }).tap();
   await setMapSeed(page, '424242');
   if (people) {
-    // The empire card opens the roster; a people's tile opens its card (mobile/pregame/PeopleRoster.tsx).
-    await page.getByTestId('setup-hero').tap();
-    await page.locator(`[data-testid="roster-tile"][data-faction="${people}"]`).tap();
+    await page.getByRole('button', { name: 'Change' }).tap();
+    for (let i = 0; i < 14 && !(await page.getByRole('tab', { name: people, exact: true }).count()); i++) await page.getByRole('tablist', { name: 'Peoples' }).getByRole('tab').last().tap();
+    await page.getByRole('tab', { name: people, exact: true }).tap();
     await page.getByRole('button', { name: `Play as ${people}` }).tap();
   }
   await page.getByRole('button', { name: /^Start game/ }).tap();
