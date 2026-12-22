@@ -91,7 +91,7 @@ test('end a turn with combat, close the report, reopen it from Last turn, step b
   await expect(report).not.toHaveAttribute('data-report-turn', String(shot.turn));
   await report.getByRole('button', { name: /^Previous turn/ }).click();
   await expect(report).toHaveAttribute('data-report-turn', String(shot.turn));
-  await expect(report.locator('.report-kicker')).toHaveText('1 turn ago');
+  await expect(report.locator('.report-age')).toHaveText('1 turn ago');
   await expect(report.locator('.chip[data-category="combat"]')).toContainText('good');
 
   // Click the combat line: the map centres on the target and draws an arrow from the Archer.

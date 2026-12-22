@@ -132,7 +132,7 @@ export function TopBar() {
       </div>
       <div className="tb-stats">
         {godView ? (
-          <span className="obs-god-badge" data-testid="obs-god-badge">{observer.active ? 'Observer · God view' : 'Spectating · Full map'}</span>
+          <span className="obs-god-badge" data-testid="obs-god-badge">{observer.active ? 'Observer' : 'Spectating'} · God view</span>
         ) : <>
         {observer.active && (
           <span className="obs-seat-badge" data-testid="obs-seat-badge">{empireOfPlayer(view, view.me)}</span>
