@@ -3,8 +3,11 @@
 # get it, so the two never drift: the website build (scripts/build-web.sh), less the files only a web host needs,
 # plus every cinematic packed in (tools/release/bundle-films.mjs), so a whole game plays with no connection.
 # Usage: tools/release/app-dist.sh [--skip-wasm]      (arguments go to scripts/build-web.sh)
+#        tools/release/app-dist.sh --art-only         (no web build: only the art this script adds to app/public's, for
+#                                                      the native screens' screenshots, mobile/ios/screens/art.sh)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+if [ "${1:-}" != --art-only ]; then
 scripts/build-web.sh "$@"
 # The README's teaser video, and the host files a static web host reads (headers, the not-found page).
 rm -rf app/dist/media app/dist/_headers app/dist/404.html
@@ -23,6 +26,7 @@ GAMES_URL="${games_url%/}" RELAY_URL="${relay_url%/}" BUILD_LABEL="$build_label"
   process.stdout.write(JSON.stringify({ gamesUrl: e.GAMES_URL, relayUrl: e.RELAY_URL, buildLabel: e.BUILD_LABEL }) + "\n");
 ' > app/dist/app-config.json
 node tools/release/bundle-films.mjs app/dist
+fi
 # The native map (crates/render, the iPhone app) paints towns from the same city art the web map imports
 # (app/src/map/cityArt.ts); Vite renames those files, so the apps also carry them under their own names.
 mkdir -p app/dist/terrain/construction
