@@ -217,7 +217,7 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
       if (result.downloadFailed) setFailedDownloads((n) => n + 1);
       else if (!result.signedOut) unopenableCloudSaves.add(cloudEntryKey(summary));
       const message = result.downloadFailed && localTakesOver(failedDownloads + 1)
-        ? 'Could not download your synced game. It is still in your account. Continue opens this device\'s save.'
+        ? 'Could not download your synced game, which is still in your account. Continue opens this device\'s save.'
         // A phone's title has no Sign in button: it is in Settings.
         : result.signedOut && phone ? 'You were signed out. Sign in again in Settings to open your synced games.' : result.error;
       setKeepsContinue(result.downloadFailed || result.signedOut ? message : null);
