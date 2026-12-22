@@ -69,6 +69,27 @@ export function aiDealTarget(view: PlayerView, team: TeamId): PlayerView['player
   return living.length > 0 && living.every((p) => !p.is_human) ? living[0] : undefined;
 }
 
+const refusals = new WeakMap<PlayerView, Map<string, boolean>>();
+/**
+ * Whether AI empire `team` would turn down a `kind` offer now, whatever Gold you can put on it: the answer the deal
+ * page shows. Local games only; false when the answer isn't known at once (online, a human empire, no live quotes).
+ */
+export function refusesDeal(client: Pick<GameClient, 'suggestDealGold'> | null | undefined, view: PlayerView, team: TeamId, kind: TreatyKind): boolean {
+  if (typeof client?.suggestDealGold !== 'function') return false;
+  const target = aiDealTarget(view, team);
+  if (!target) return false;
+  const known = refusals.get(view) ?? new Map<string, boolean>();
+  refusals.set(view, known);
+  const key = `${team}:${kind}`;
+  let refuses = known.get(key);
+  if (refuses === undefined) {
+    const quote = client.suggestDealGold(view.me, target.id, kind);
+    refuses = !quote.unavailable && (!!quote.no_answer || !quote.acceptable || !quote.affordable);
+    known.set(key, refuses);
+  }
+  return refuses;
+}
+
 /**
  * The living AI seat on `team` that satisfies core's single-recipient rule for `resources`.
  * Falls back to `aiDealTarget` when `resources` is empty or no member is eligible yet.

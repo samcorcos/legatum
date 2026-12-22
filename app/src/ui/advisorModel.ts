@@ -23,7 +23,7 @@ import type { LockLog } from './advisorTips';
 import { celticSack, occupiedCityName } from './forecastWarnings';
 import { perkName } from '../promotion';
 import { reachesThisTurn } from '../map/battlePreview';
-import type { BattleForecast, BuildingKind, CityView, ImprovementKind, Event, Hex, Order, OrderError, PlayerView, TeamId, TechId, UnitView } from '../types';
+import type { BattleForecast, BuildingKind, CityView, ImprovementKind, Event, Hex, Order, OrderError, PlayerView, TeamId, TechId, TreatyKind, UnitView } from '../types';
 import type { TurnReport } from '../store';
 
 /** Keep the old key: disabling first-game hints also disables the advisor. */
@@ -47,6 +47,8 @@ export interface AdvisorContext {
   pingArmed?: boolean;
   /** True when "What would it take?" AI deal Gold quotes are on offer (local games, or an online host that answers them). */
   canSuggestDeal?: boolean;
+  /** Whether an empire would turn down a treaty now, where that is known at once (local games). */
+  refuses?: (team: TeamId, kind: TreatyKind) => boolean;
   /** Optional lessons pause for the rest of a turn after one is learned. */
   discoveryTurn?: number;
   yieldsVisible?: boolean;
@@ -542,7 +544,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   }
   // Situational advice comes before the routine decisions, but never interrupts a unit or panel already in hand.
   if (welcomeSeen && !ctx.techOpen && !ctx.placingBuild) {
-    const tip = strategyTip(v, tips, ctx.touch, ctx.selection, validOrders(ctx), ctx.placingTile ?? null, locks, ctx.events ?? [], plan, !!ctx.phone, ctx.shell ? { team: ctx.diplomacyTeam ?? null, clock: !!ctx.turnClock } : null, ctx.placePreview ?? null);
+    const tip = strategyTip(v, tips, ctx.touch, ctx.selection, validOrders(ctx), ctx.placingTile ?? null, locks, ctx.events ?? [], plan, !!ctx.phone, ctx.shell ? { team: ctx.diplomacyTeam ?? null, clock: !!ctx.turnClock } : null, ctx.placePreview ?? null, ctx.refuses);
     // Clicks on a city the tip rings select its own units and aircraft first: keep the tip up until the city opens.
     // (With one of its units in hand, the step rings that unit card's Open city link instead of the tile.)
     const first = tip?.steps[0]?.target;

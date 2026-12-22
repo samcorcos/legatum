@@ -3367,14 +3367,18 @@ struct AdvisorSeat {
 }
 
 pub fn advisor_orders_json(view_json: &str) -> Result<String, String> {
-    let view: PlayerView =
+    let mut view: PlayerView =
         serde_json::from_str(view_json).map_err(|e| format!("invalid view: {e}"))?;
-    let faction = view
+    let me = view.me;
+    let seat = view
         .players
-        .iter()
-        .find(|p| p.id == view.me)
-        .map(|p| p.faction)
+        .iter_mut()
+        .find(|p| p.id == me)
         .ok_or("the view has no player for its seat")?;
+    // The brain plays this seat, so it plans as an AI: a team's treaty offers come only from its
+    // first AI seat (`plan_diplomacy`), and a human seat's plan would never hold one.
+    seat.is_human = false;
+    let faction = seat.faction;
     ADVISOR.with(|cell| {
         let mut slot = cell.borrow_mut();
         let same_seat = slot
