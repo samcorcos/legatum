@@ -15,8 +15,8 @@ enum NativeSidePage: Equatable {
 
 /// The "Load an earlier turn" page (`EarlierTurns` in session.rs).
 struct EarlierTurnsList: Decodable, Equatable {
-    /// The turn being left.
-    let current: Int
+    /// The turn being left, and where choosing one leads.
+    let leaving: String
     /// The kept turns before it, newest first.
     let turns: [EarlierTurnRow]
     /// What the page says when there are none.
@@ -208,7 +208,7 @@ struct EarlierTurnsPage: View {
                     .foregroundColor(Atlas.muted)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
-                Text("You are on turn \(list.current). The game opens at the start of the turn you choose.")
+                Text(list.leaving)
                     .font(Atlas.body(15))
                     .foregroundColor(Atlas.muted)
                     .fixedSize(horizontal: false, vertical: true)

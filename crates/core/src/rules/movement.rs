@@ -1528,16 +1528,7 @@ fn settle_by_force(
         .copied()
         .filter(|s| force_of(s) == top)
         .collect();
-    let best = crate::rng::seeded_order(
-        state.dice_seed(),
-        &[
-            state.turn as u64,
-            purpose::UNIT_CONTEST,
-            tile.q as u64,
-            tile.r as u64,
-        ],
-        &tied,
-    )[0];
+    let best = draw_for_tile(state, tile, &tied);
     let mut winners = Vec::new();
     for r in rivals {
         let mine = side[&state.units[r].owner];
@@ -1570,6 +1561,20 @@ fn settle_by_force(
 /// (`settle_peaceful_contest`); the rest names the winner and both strengths ("Sparta's
 /// Hoplite is stronger (25 against 15) and moved in"). The client headlines it.
 pub const OUTMATCHED_PREFIX: &str = "outmatched: ";
+
+/// Which of the sides tied for `tile` takes it: by lot, or the only one there is.
+fn draw_for_tile<T: Ord + Copy>(state: &GameState, tile: Hex, tied: &[T]) -> T {
+    if let [only] = tied {
+        return *only;
+    }
+    let parts = [
+        state.turn as u64,
+        purpose::UNIT_CONTEST,
+        tile.q as u64,
+        tile.r as u64,
+    ];
+    crate::rng::seeded_order(state.dice_seed(), &parts, tied)[0]
+}
 
 /// A unit's strength in a peaceful contest for a tile: its meeting strength (combat strength
 /// after damage, with no terrain or fortification). Civilians have none.
@@ -1638,16 +1643,7 @@ fn settle_peaceful_contest(
         .filter(|t| force[t] == top)
         .collect();
     let drawn = tied.len() > 1;
-    let side = crate::rng::seeded_order(
-        state.dice_seed(),
-        &[
-            state.turn as u64,
-            purpose::UNIT_CONTEST,
-            tile.q as u64,
-            tile.r as u64,
-        ],
-        &tied,
-    )[0];
+    let side = draw_for_tile(state, tile, &tied);
     // Name the winning side by its unit ("Sparta's Spartan Hoplite"), or by its strongest
     // unit's owner when several of its units add up ("Sparta's units").
     let winners = &members[&side];

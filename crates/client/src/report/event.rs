@@ -1484,7 +1484,8 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             ),
         )
         .at(*tile)
-        .players([*owner]),
+        .players([*owner])
+        .tone(ctx.tone_for(*owner, false)),
         Event::TilesReassigned {
             from,
             to,
@@ -2792,13 +2793,12 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
         )
         .weight(2),
         Event::ProposalCreated { proposal: p } => {
-            let verb = if p.to == own { "arrived" } else { "sent" };
             let ours = p.from == own;
             let gold = match p.gold {
                 0 => String::new(),
                 g if g > 0 => format!(
                     " · {} {g} Gold",
-                    if ours { "you pay" } else { "they offer" }
+                    if ours { "you offer" } else { "they offer" }
                 ),
                 g => format!(
                     " · {} {} Gold",
@@ -2806,14 +2806,12 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
                     -g
                 ),
             };
-            let ends = peace_war(ctx, p)
-                .map(|w| format!(" · would end {w}"))
-                .unwrap_or_default();
+            let answer = if p.to == own { "answer" } else { "they answer" };
             dip(
                 &offer_teams(p),
                 format!(
-                    "{} {verb}{gold}{ends} · respond by turn {}",
-                    offer(ctx, p),
+                    "{}{gold} · {answer} by turn {}",
+                    offer_from(ctx, p),
                     p.respond_by
                 ),
             )
@@ -2889,6 +2887,12 @@ fn offer(ctx: &Ctx, p: &PeaceProposal) -> String {
         let other = if p.from == own { p.to } else { p.from };
         return format!("Peace with {}", ctx.empire(other));
     }
+    offer_from(ctx, p)
+}
+
+/// An offer still waiting for its answer: "Peace offer from Mongols".
+fn offer_from(ctx: &Ctx, p: &PeaceProposal) -> String {
+    let own = ctx.own_team();
     let sides = if p.to == own {
         format!("from {}", ctx.empire(p.from))
     } else if p.from == own {

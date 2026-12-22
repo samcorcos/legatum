@@ -49,6 +49,14 @@ Each phase ships on its own and is tested before the next starts.
   stales only the chunks its changes reach (names by the set kept at each level, towns, banners and camps by their
   footprint): on real turns of p893, 6 to 18 of 45 chunks at level 5, and a test checks against a fresh painter that
   no changed chunk is missed. Taking the view in costs 5 to 25 ms off the drawing thread, mostly the painter's copy.
+- A natural wonder's bonus (`crates/render/src/pieces/wonders.rs`: "+25%" and the yield's icon on a pill clear of
+  banners and towns, over a unit that would hide it; zoomed out, a seal with a pip in the yield's colour), the dashed
+  red hex on a barbarian camp (`overlay.rs` `CampMark`) and the screen's soft dark edge (`shader.wgsl`, drawn with
+  painted land). Golden cases in `crates/render/tests/marks.rs`. Four differences from the web: the pill's text
+  stays 12 px where the web shrinks it to 10; the pill draws over a route or reach edge, not under it; the camp's wash
+  and dashes lie over its painting, not under it; and the dark edge lies over the names of seas and ranges and the
+  camp paintings (all painted into the land) and under the badges, camp hexes, air rings and Settle
+  washes, which the web darkens.
 - Still to port from the web map: wonders' name labels (Georgia, not shipped), the Yam Relay Station's rhumb lines
   and badge (names keep clear of it on the web) and Sakoku's palisade, Egypt's Royal Tomb (its three stages and the
   finished painting; `app-dist.sh` must then also copy `construction/goal-*`); on units and banners, the selection
@@ -392,6 +400,9 @@ the web's timings and in its order (moves and other teams' fights first, then yo
 - A game opens at the web's zoom, 0.9 (a tile 32 points from middle to corner), on every screen. Before, the opening
   zoom shrank with the screen, and on phones under about 430 points wide the fights showed only as far marks (dots and
   rings). Pinching out still gives those.
+- A pinch goes as close as on the web, 2.4, and as far out as 0.28, or until the whole map fits on a smaller screen
+  (`ZoomLimits`). Both count points, so 2x and 3x phones zoom equally far. The land's finest paintings are 4.8 pixels
+  per world pixel, so on a 3x phone the closest zoom stretches them by half, as the web does there.
 - The battle haptics (`battleWon`, `battleLost`) and their sounds come 0.12 s apart after the new turn's.
 - Different from the web on purpose: Cormorant 700 for the "Intercepted" slip (the web's 600 and 500) and "Razed",
   Libre Franklin 700 for looted Gold (the web uses the browser's serif for both); a draining health bar moves in steps
@@ -492,9 +503,10 @@ Not yet:
 - Selection, reach, orders, animation and every other map input. The minimap, the lens buttons, the compass rose and
   the advisor's ring on a tile are not shown.
 - City banners do not fade over a unit behind them (`bannerUnitOverlapAlpha`). Port this before players get this map.
-- What the native map also lacks: the natural wonders' badges (their only mark zoomed out) and their "+25%" labels,
-  the dashed red hex around a barbarian camp and the edge vignette (all three are #2443), and the marks listed as
-  still to port under Phase 1c (a city under attack shows no alarm).
+- The dashed red hex around a barbarian camp, which the native map draws from its session's marks. (The natural
+  wonders' badges and the edge vignette come with the pieces and the painted land, so both maps have them.)
+- What the native map also lacks: the marks listed as still to port under Phase 1c (a city under attack shows no
+  alarm).
 - Names and resource medallions are painted into the chunks, so between two chunk levels they shrink a little (at zoom
   1.8 a medallion is three quarters of the TypeScript map's size). The TypeScript map keeps their size at every zoom.
 - The opening view is centred on the whole window; the TypeScript map allows for the panels around it.

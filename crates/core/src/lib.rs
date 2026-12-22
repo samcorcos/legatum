@@ -190,7 +190,7 @@ pub use hex::Hex;
 pub use orders::{Order, OrderError};
 pub use resources::{Resource, ResourceClass, SupplyUser};
 pub use rules::{resolve_turn, validate_orders};
-pub use state::{AiDifficulty, GameSetup, GameState, PlayerSetup};
+pub use state::{AiDifficulty, GameSetup, GameState, PlayerSetup, dice_reads};
 
 #[cfg(test)]
 mod bicycle_tests;

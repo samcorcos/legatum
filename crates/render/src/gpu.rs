@@ -12,7 +12,7 @@ use crate::chunks::Painted;
 use crate::effects::FxFrame;
 use crate::palette;
 use crate::pieces::SpriteQuad;
-use crate::scene::{CHUNK, Mesh, SPRITE, Vertex};
+use crate::scene::{CHUNK, Mesh, SPRITE, VIGNETTE, Vertex};
 use std::sync::Arc;
 use wgpu::util::DeviceExt;
 
@@ -30,6 +30,8 @@ pub struct MapRenderer {
     /// world rectangle each covers.
     chunks: Vec<(Arc<tiny_skia::Pixmap>, [f32; 4], wgpu::BindGroup)>,
     chunk_vertices: Option<wgpu::Buffer>,
+    /// The screen's soft dark edge, over the painted land and under the marks and pieces. Drawn only with painted land.
+    vignette: MeshBuffers,
     /// At most this many new chunk textures a frame (None: all of them). The rest wait for later frames, showing
     /// the older painting of the same place meanwhile (or the stand-in under it).
     chunk_budget: Option<usize>,
@@ -135,6 +137,8 @@ impl MapRenderer {
             multiview_mask: None,
             cache: None,
         });
+        let mut vignette = MeshBuffers::default();
+        vignette.set(device, &vignette_mesh());
         MapRenderer {
             pipeline,
             globals,
@@ -143,6 +147,7 @@ impl MapRenderer {
             no_chunk,
             chunks: Vec::new(),
             chunk_vertices: None,
+            vignette,
             chunk_budget: None,
             chunk_uploads: 0,
             sprites: SpriteLayer::default(),
@@ -340,12 +345,35 @@ impl MapRenderer {
                 }
             }
             self.mesh.draw(&mut pass, &self.no_chunk);
+            if self.chunk_vertices.is_some() {
+                self.vignette.draw(&mut pass, &self.no_chunk);
+            }
             self.overlay_mesh.draw(&mut pass, &self.no_chunk);
             self.overlay_sprites.draw(&mut pass);
             self.sprites.draw(&mut pass);
             self.effects.draw(&mut pass);
         }
         queue.submit([encoder.finish()]);
+    }
+}
+
+/// The whole screen as one square in clip space, for the vignette.
+fn vignette_mesh() -> Mesh {
+    let corner = |x: f32, y: f32| Vertex {
+        pos: [2.0 * x - 1.0, 1.0 - 2.0 * y],
+        color: palette::VIGNETTE,
+        uv: [x, y],
+        style: [VIGNETTE, 0, 0, 0],
+    };
+    Mesh {
+        vertices: vec![
+            corner(0.0, 0.0),
+            corner(1.0, 0.0),
+            corner(1.0, 1.0),
+            corner(0.0, 1.0),
+        ],
+        indices: vec![0, 1, 2, 0, 2, 3],
+        ..Mesh::default()
     }
 }
 

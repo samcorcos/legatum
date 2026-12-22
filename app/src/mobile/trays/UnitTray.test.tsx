@@ -54,3 +54,12 @@ it('draws a bonus move in gilt, apart from the ink moves of the allowance', () =
   expect(document.querySelectorAll('.move-pips i.on')).toHaveLength(2);
   expect(document.querySelectorAll('.move-pips i.bonus')).toHaveLength(1);
 });
+
+it("a rival's unit says its class before what it is", () => {
+  const foe = view.players.find((p) => p.team !== view.team)!;
+  const rival: UnitView = { ...view.units.find((u) => u.owner === view.me && u.military && u.kind !== 'Scout')!, id: 9_999, owner: foe.id };
+  const v = { ...view, units: [...view.units, rival] };
+  act(() => { useGame.setState({ views: [v] }); });
+  render(<UnitTray unit={rival} view={v} onMore={() => {}} />);
+  expect(document.querySelector('.m-line')?.textContent).toMatch(/^(Melee line|Ranged|Mounted)\. \w/);
+});

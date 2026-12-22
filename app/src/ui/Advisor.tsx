@@ -761,22 +761,27 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
         // A tile target takes the side away from the middle of the window; other steps keep the usual slot.
         const tileToClear = step?.target?.kind === 'tile' ? target : heldTile;
         // Only a tile under the card's own column moves it out of the usual slot.
-        const tileTops = tileToClear && blockers.includes(tileToClear) ? tileCardTops(tileToClear, box.height, innerHeight) : [];
-        const options = [...tileTops, home, ...blockers.map((r) => r.bottom + 12), ...blockers.map((r) => r.top - 12 - box.height)]
-          .filter((top) => top >= 64 && top <= floor);
+        const topsFor = (rects: DOMRect[]) => [...(tileToClear && rects.includes(tileToClear) ? tileCardTops(tileToClear, box.height, innerHeight) : []),
+          home, ...rects.map((r) => r.bottom + 12), ...rects.map((r) => r.top - 12 - box.height)].filter((top) => top >= 64 && top <= floor);
+        const options = topsFor(blockers);
         const cities = blockers.filter((r) => r !== tools);
         const best = options.find(clearOf(blockers)) ?? (legend ? undefined : options.find(clearOf(cities))) ?? options.find(clearOf(must));
         let next = best === undefined || best === home ? null : Math.round(best);
         // No height clears every banner, or in a narrow window the usual place covers a side panel: try either map edge, then beside an open panel.
         let nextLeft: number | null = null;
-        // Judged for the CSS slot (the centre), not the card's current place, so it cannot flip back and forth.
-        // In the narrowest windows the centre would clip the turn button, so the slot stops short of it.
+        // Judged for the CSS slot (the centre), not the card's current column, so it cannot flip back and forth.
+        const inColumn = (rects: DOMRect[], left: number) => rects.filter((r) => r.right > left && r.left < left + box.width);
+        // In the narrowest windows a card low in the centre would clip the turn button, so there the slot stops short of
+        // it. A card that fits higher up keeps the centre: moving it would only cover more of an open panel.
         const dock = document.querySelector('.game .turn-action-dock')?.getBoundingClientRect();
-        const slot = Math.min(innerWidth / 2 - box.width / 2, dock?.width ? dock.left - 12 - box.width : Infinity);
+        const centre = innerWidth / 2 - box.width / 2;
+        const atCentre = inColumn(every, centre);
+        const centreTop = topsFor(atCentre).find(clearOf(atCentre));
+        const clipsDock = !!dock?.width && dock.left - 12 < centre + box.width && (centreTop === undefined || centreTop + box.height + 8 > dock.top);
+        const slot = clipsDock ? dock.left - 12 - box.width : centre;
         const slotFits = (rects: DOMRect[]) => {
-          const atSlot = rects.filter((r) => r.right > slot && r.left < slot + box.width);
-          const slotOptions = [home, ...atSlot.map((r) => r.bottom + 12), ...atSlot.map((r) => r.top - 12 - box.height)].filter((top) => top >= 64 && top <= floor);
-          return !atSlot.length || !!slotOptions.find(clearOf(atSlot));
+          const atSlot = inColumn(rects, slot);
+          return !atSlot.length || !!topsFor(atSlot).find(clearOf(atSlot));
         };
         // The edges belong to the free map: never slide over the Victory race sidebar, Age cards, This Turn, minimap, or an open unit or city panel.
         const panels = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .age-cards, .game .turn-action-dock, .game .turn-details, .d-rail, .minimap, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
@@ -849,7 +854,7 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
             if (Math.sign(shift) === (nextLeft < innerWidth / 2 ? 1 : -1)) centerOnWorld(viewport.x - shift / viewport.zoom, viewport.y, true);
           }
         }
-        if (nextLeft === null && slot < innerWidth / 2 - box.width / 2) nextLeft = slot + box.width / 2;
+        if (nextLeft === null && slot < centre) nextLeft = slot + box.width / 2;
         if (next !== cardTop) setCardTop(next);
         if (nextLeft !== cardLeft) setCardLeft(nextLeft);
       }

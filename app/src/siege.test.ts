@@ -381,8 +381,8 @@ describe('the turn report line', () => {
     const meleeHit = battle(attackers[0], 10, 200, { ranged: false, damage_to_attacker: 12 });
     const meleeLines = formatEvents([meleeHit], contextFromViews(before, after));
     const meleeCombat = meleeLines.find((l) => l.category === 'combat')!;
-    expect(meleeCombat.text).toContain('defender −10 Walls, attacker −12 health (169 Walls left)');
-    expect(meleeCombat.hp).toEqual([{ text: '−10 Walls', tone: 'bad' }, { text: '−12 health', tone: 'good' }]);
+    expect(meleeCombat.text).toContain(` −12 health, ${after.cities.find((c) => c.id === (meleeHit as { defender: { city: number } }).defender.city)!.name} −10 Walls (169 Walls left)`);
+    expect(meleeCombat.hp).toEqual([{ text: '−12 health', tone: 'good' }, { text: '−10 Walls', tone: 'bad' }]);
 
     // Combined melee assault fully absorbed by Walls.
     const combined = formatEvents([battle(attackers[0], 6, 200), battle(attackers[1], 4, 200)], contextFromViews(before, after));
