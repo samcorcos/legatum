@@ -650,6 +650,19 @@ pub fn aircraft_needing_orders<'v>(
     out
 }
 
+/// TS `airDefenceSpent`: another strike you ordered on `target` meets its Air Defence, so `plane`'s passes it. The
+/// Air Defence meets one strike a turn, the lowest aircraft id's whatever the order they were given in; a Stealth
+/// Bomber's never counts (core `rules::air::air_defence_at`).
+pub fn air_defence_spent(view: &PlayerView, orders: &[Order], plane: UnitId, target: Hex) -> bool {
+    view.aircraft.iter().any(|a| {
+        a.id < plane
+            && a.owner == view.me
+            && a.kind != UnitKind::StealthBomber
+            && matches!(pending_air_order(view, orders, a.id),
+                Some(Order::AirStrike { target: t, .. }) if *t == target)
+    })
+}
+
 /// TS `strikeOutcome`: what a strike does, in a few words.
 pub fn strike_outcome(
     f: &legatum_core::forecast::BattleForecast,
@@ -728,6 +741,81 @@ mod tests {
         );
         // A Stealth Bomber reaches the whole map: no ring.
         assert!(air_rings(&[UnitKind::StealthBomber]).is_empty());
+    }
+
+    /// Which strikes the Air Defence meets, as `air_defence_spent` says it and as the turn resolves it.
+    #[test]
+    fn an_air_defence_is_spent_on_the_strike_that_resolution_says_it_meets() {
+        use legatum_core::state::{Aircraft, GameSetup, Map};
+        use legatum_core::{BuildingKind, Event, Faction, Terrain, game, resolve_turn};
+        let setup = GameSetup::standard(3, [Faction::Switzerland, Faction::Byzantium]);
+        let map = Map::new(setup.width, setup.height, Terrain::Grassland);
+        let mut s = game::blank_game(&setup, map);
+        s.turn = 5;
+        for r in &mut s.diplomacy.as_mut().unwrap().relations {
+            r.state = legatum_core::diplomacy::RelationState::War;
+        }
+        let me = PlayerId(0);
+        let foe = s
+            .players
+            .iter()
+            .find(|p| p.team != s.team_of(me))
+            .unwrap()
+            .id;
+        let target = Hex::from_offset(9, 5);
+        let mut found = |owner, at| {
+            let settler = game::spawn_unit(&mut s, owner, UnitKind::Settler, at);
+            legatum_core::rules::cities::found_city(&mut s, settler, &mut Vec::new()).unwrap()
+        };
+        let (home, city) = (found(me, Hex::from_offset(3, 5)), found(foe, target));
+        let buildings = &mut s.cities.get_mut(&city).unwrap().buildings;
+        buildings.insert(BuildingKind::AirDefence);
+        game::spawn_unit(&mut s, me, UnitKind::Scout, Hex::from_offset(7, 5));
+        let mut base = |kind| {
+            let id = s.alloc_unit_id();
+            s.aircraft.push(Aircraft {
+                id,
+                kind,
+                city: home,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+            id
+        };
+        let stealth = base(UnitKind::StealthBomber);
+        let (first, second) = (base(UnitKind::Bomber), base(UnitKind::Bomber));
+        legatum_core::visibility::update_explored(&mut s);
+        let view = legatum_core::player_view(&s, me);
+        for ordered in [
+            vec![first],
+            vec![second],
+            vec![first, second],
+            vec![second, first],
+            vec![stealth, second],
+            vec![second, stealth, first],
+        ] {
+            let orders: Vec<Order> = ordered
+                .iter()
+                .map(|&plane| Order::AirStrike { plane, target })
+                .collect();
+            let (_, events) = resolve_turn(&s, &[(me, orders.clone())].into());
+            for &plane in ordered.iter().filter(|p| **p != stealth) {
+                let met = events.iter().any(|e| {
+                    matches!(e, Event::Battle { attacker, ranged: false, .. }
+                        if attacker.unit() == Some(plane))
+                });
+                let landed = events.iter().any(|e| {
+                    matches!(e, Event::Battle { attacker, ranged: true, .. }
+                        if attacker.unit() == Some(plane))
+                });
+                assert_ne!(met, landed, "{ordered:?}: {plane:?} fought once");
+                let spent = air_defence_spent(&view, &orders, plane, target);
+                assert_eq!(spent, landed, "{ordered:?}: {plane:?}");
+            }
+        }
     }
 
     #[test]

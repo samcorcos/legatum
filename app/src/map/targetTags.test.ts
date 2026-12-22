@@ -108,6 +108,25 @@ describe('a War declared this turn (#2099)', () => {
     expect(client.forecast).toHaveBeenLastCalledWith(0, 1, v.units[1].pos, 'Melee', undefined, [1]);
   });
 
+  it('one Air Defence stops one of your strikes: the lowest aircraft id, whichever was ordered first (#2509)', () => {
+    const plane = (id: number, kind = 'Bomber', owner = 0) => ({ id, kind, owner, city: 1, hp: 100 });
+    const v = { ...peaceView(), aircraft: [plane(7), plane(8), plane(9, 'StealthBomber'), plane(3, 'StealthBomber'), plane(2, 'Bomber', 1)] } as unknown as PlayerView;
+    const duel = { interceptor_strength: 50, striker_strength: 40, expected_damage_to_attacker: 18, loss_chance: 0 };
+    const client = { forecast: vi.fn(() => ({ ...hit(30), air_defence: duel })) };
+    const city = { q: 5, r: 3 };
+    const strike = (id: number, target = city): Order => ({ type: 'AirStrike', plane: id, target });
+    const stopped = (id: number, orders: Order[], errors: { index: number }[] = []) => !!warForecast(client, v, orders, errors).forecast(id, city, 'Ranged')?.air_defence;
+    expect(stopped(8, [])).toBe(true);
+    expect(stopped(8, [strike(7)])).toBe(false);
+    expect(warForecast(client, v, [strike(7)]).forecast(8, city, 'Ranged')?.expected_damage_to_defender).toBe(30);
+    expect([stopped(7, [strike(8), strike(7)]), stopped(8, [strike(8), strike(7)])]).toEqual([true, false]);
+    // These don't use the Air Defence up: its own strike, one elsewhere, a Stealth Bomber's, a rival's, a refused one.
+    expect(stopped(8, [strike(8)])).toBe(true);
+    expect(stopped(8, [strike(7, { q: 5, r: 4 })])).toBe(true);
+    expect(stopped(8, [strike(3), strike(2)])).toBe(true);
+    expect(stopped(8, [strike(7)], [{ index: 0 }])).toBe(true);
+  });
+
   it('pools queued attacks on a walled city so the map tag matches the forecast strip (#2159)', async () => {
     const v = await arenaView('Mongols');
     const archer1 = addUnit(v, 0, 'Archer', at(6, 5));

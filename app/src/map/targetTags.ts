@@ -3,7 +3,7 @@
 // the damage as a number and a mark (✕ destroyed, ▼ your unit is lost). An aircraft aiming a strike tags what it can
 // hit. The words and numbers come from the shared forecast model (forecastModel.ts), so a tag never disagrees with the
 // forecast strip a tap opens. Tags are worked out once per selection and order change, never per frame.
-import { aircraftAsUnit, spotsIn, strikeRange, hasUnlimitedAirRange } from '../airWing';
+import { aircraftAsUnit, airDefenceSpent, spotsIn, strikeRange, hasUnlimitedAirRange } from '../airWing';
 import { attacksInMelee } from '../data';
 import { atWar, queuedWarTeams, withQueuedWars } from '../diplomacy';
 import type { GameClient } from '../client';
@@ -24,15 +24,21 @@ export type AssaultForecast = (unit: number, at: Hex, mode: AttackMode, alongsid
 
 /** What every phone combat surface forecasts with (the tags, the air tray, its target list): this turn's queued surprise
  * wars count as War (#2099), in the core's forecast (`pendingWars`) and in the view the model and the target search read,
- * as the map's hover and the desktop cards do. Without it a target of a War declared this turn has no forecast. */
-export function warForecast(client: Pick<GameClient, 'forecast'> & Partial<Pick<GameClient, 'assault'>>, view: PlayerView, orders: readonly Order[]): { view: PlayerView; forecast: Forecast; assault?: AssaultForecast } {
+ * as the map's hover and the desktop cards do. Without it a target of a War declared this turn has no forecast.
+ * An aircraft's strike also counts your other strikes (`errors`: the refused orders, which don't count): one Air Defence
+ * stops only one of them (#2509). */
+export function warForecast(client: Pick<GameClient, 'forecast'> & Partial<Pick<GameClient, 'assault'>>, view: PlayerView, orders: readonly Order[], errors: readonly { index: number }[] = []): { view: PlayerView; forecast: Forecast; assault?: AssaultForecast } {
   const wars = queuedWarTeams(view, orders);
+  const accepted = orders.filter((_, index) => !errors.some((e) => e.index === index));
   const assault: AssaultForecast | undefined = client.assault
     ? (unit, at, mode, alongside, pending) => (wars.length > 0 ? client.assault!(view.me, unit, at, mode, alongside, pending, wars) : client.assault!(view.me, unit, at, mode, alongside, pending))
     : undefined;
   return {
     view: withQueuedWars(view, wars),
-    forecast: (unit, at, mode, pending) => (wars.length > 0 ? client.forecast(view.me, unit, at, mode, pending, wars) : client.forecast(view.me, unit, at, mode, pending)),
+    forecast: (unit, at, mode, pending) => {
+      const f = wars.length > 0 ? client.forecast(view.me, unit, at, mode, pending, wars) : client.forecast(view.me, unit, at, mode, pending);
+      return f?.air_defence && airDefenceSpent(view, accepted, unit, at) ? { ...f, air_defence: undefined } : f;
+    },
     assault,
   };
 }
