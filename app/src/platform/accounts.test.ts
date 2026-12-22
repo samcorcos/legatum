@@ -1436,6 +1436,22 @@ describe('platform/accounts', () => {
       await vi.waitFor(() => expect(net.saves.get('game-x')!.turn).toBe(11));
     });
 
+    it('keeps syncing a game the server dropped and made again', async () => {
+      await signIn();
+      setCampaignOwner('game-x', 'acc-A');
+      for (let turn = 1; turn <= 5; turn++) await play('game-x', turn, turn);
+      net.saves.delete('game-x');
+      resetAccountStateForTest();
+      expect(await play('game-x', 6, 6)).toBe(true);
+      expect(net.saves.get('game-x')!.revision).toBe(1);
+      await signOut();
+      await play('game-x', 7, 7);
+      await signIn();
+      await vi.waitFor(() => expect(net.saves.get('game-x')!.turn).toBe(7));
+      expect(await play('game-x', 8, 8)).toBe(true);
+      expect(getAccountSnapshot().syncState).toBe('synced');
+    });
+
     it('never clears the turns of the game being played, its last two stepped back from', async () => {
       await signIn();
       setCampaignOwner('game-y', 'acc-A');

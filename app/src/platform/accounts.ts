@@ -309,7 +309,8 @@ function findLatestRecordRevisionForCampaign(campaignId: string, maxTurn: number
     (e) => e.campaignId === campaignId && e.turn <= maxTurn,
   );
   if (entries.length === 0) return null;
-  return Math.max(...entries.map((e) => e.revision)); // The server only raises it; the device's clock can go back.
+  // The one recorded last: the device's clock can go back, and a game the server dropped starts again at revision 1.
+  return entries.at(-1)!.revision;
 }
 
 export function getTabLoadedRevision(campaignId: string): number | null {
