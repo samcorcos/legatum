@@ -225,6 +225,19 @@ pub fn pair(a: TeamId, b: TeamId) -> (TeamId, TeamId) {
     (a.min(b), a.max(b))
 }
 
+/// The relation between two teams. New games list every pair of teams 0..n in order, so the
+/// pair's place is known; any other list is searched.
+pub fn relation_between(relations: &[Relation], a: TeamId, b: TeamId) -> Option<&Relation> {
+    let (a, b) = pair(a, b);
+    let teams = (1 + 8 * relations.len()).isqrt().div_ceil(2);
+    let (i, j) = (usize::from(a.0), usize::from(b.0));
+    let place = (i < j && j < teams).then(|| i * (2 * teams - i - 1) / 2 + j - i - 1);
+    place
+        .and_then(|p| relations.get(p))
+        .filter(|r| r.between(a, b))
+        .or_else(|| relations.iter().find(|r| r.between(a, b)))
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PeaceProposal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -474,7 +487,7 @@ impl DiplomacyState {
     }
 
     pub fn relation(&self, a: TeamId, b: TeamId) -> Option<&Relation> {
-        self.relations.iter().find(|r| r.between(a, b))
+        relation_between(&self.relations, a, b)
     }
 
     /// The side `team` fights on: itself and everyone it is allied with.

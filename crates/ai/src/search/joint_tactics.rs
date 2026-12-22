@@ -3,7 +3,7 @@
 //! Covers every active combat theater (attacking enemy cities, defending threatened own cities,
 //! and active field clashes within 3 hexes of enemies at War) using Portfolio Greedy Search
 //! (PGS) + per-unit coordinate descent directly on a local `PlayerView`-only tactical arena
-//! stepped with `legatum_core::rules::resolve_tactical_turn` + lightweight city healing.
+//! stepped with `legatum_core::rules::play_tactical_turn` + lightweight city healing.
 //!
 //! Design invariants:
 //! - **Zero fog cheating:** builds its local tactical arena strictly from `PlayerView` (visible
@@ -27,7 +27,7 @@ use legatum_core::game::blank_game;
 use legatum_core::kind_set::KindSet;
 use legatum_core::rng::Rng;
 use legatum_core::rules::units::order_unit;
-use legatum_core::rules::{is_military, resolve_tactical_turn};
+use legatum_core::rules::{is_military, play_tactical_turn};
 use legatum_core::state::Map;
 use legatum_core::view::UnitView;
 use legatum_core::{
@@ -513,7 +513,7 @@ impl ViewArena {
 }
 
 /// Lightweight city healing matching `legatum_core::rules::cities::heal_cities` without running
-/// economy/production/growth. Called right after `resolve_tactical_turn` (when `state.turn` has
+/// economy/production/growth. Called right after `play_tactical_turn` (when `state.turn` has
 /// just been incremented, so `prev_turn = state.turn - 1`).
 fn heal_arena_cities(state: &mut GameState) {
     let prev_turn = state.turn.saturating_sub(1);
@@ -991,9 +991,8 @@ impl Rollouts<'_> {
                     orders.insert(p.id, fast_tactical_orders_state(&s, p.id, foe_target));
                 }
             }
-            let (mut next, _) = resolve_tactical_turn(&s, &orders);
-            heal_arena_cities(&mut next);
-            s = next;
+            play_tactical_turn(&mut s, &orders);
+            heal_arena_cities(&mut s);
 
             if let Some(cid) = theater.city {
                 let owner = s.cities.get(&cid).map(|c| c.owner);

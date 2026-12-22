@@ -40,6 +40,18 @@ pub fn check(
     gold: i32,
     earlier_iron: i32,
 ) -> Result<Breakdown, String> {
+    check_with_supply(state, player, unit, gold, earlier_iron, None)
+}
+
+/// [`check`], reading Iron from one view's counts (`resources::ViewSupply`) when given.
+pub(crate) fn check_with_supply(
+    state: &GameState,
+    player: PlayerId,
+    unit: UnitId,
+    gold: i32,
+    earlier_iron: i32,
+    supply: Option<&crate::resources::ViewSupply>,
+) -> Result<Breakdown, String> {
     let u = state.units.get(&unit).ok_or("no such unit")?;
     let name = data::unit_name_for(state.player(player).faction, u.kind);
     if data::built_in_siege(u.kind) {
@@ -67,7 +79,7 @@ pub fn check(
     if price.total > 0 && gold < price.total {
         return Err(format!("Siege costs {} Gold, you have {gold}", price.total));
     }
-    if let Some(reason) = iron_blocker(state, player, earlier_iron) {
+    if let Some(reason) = iron_blocker(state, player, earlier_iron, supply) {
         return Err(format!(
             "Siege: {}",
             crate::rules::units::lowercase_first(&reason)
@@ -78,7 +90,12 @@ pub fn check(
 
 /// Why no Iron can be spared for one more Siege unit (`None` when Siege uses none, or one is
 /// spare after `earlier` others in the same order list).
-pub fn iron_blocker(state: &GameState, player: PlayerId, earlier: i32) -> Option<String> {
+pub(crate) fn iron_blocker(
+    state: &GameState,
+    player: PlayerId,
+    earlier: i32,
+    supply: Option<&crate::resources::ViewSupply>,
+) -> Option<String> {
     let need = crate::resources::siege_need()?;
-    crate::resources::shortage_after_orders(state, player, need, earlier)
+    crate::resources::shortage_after_with_supply(state, player, need, None, earlier, supply)
 }
