@@ -2,7 +2,8 @@
 
 `forecast_air_strike` fills `expected_damage_to_defender`, `defender_hp` and `win_chance` as if the strike landed, and
 says in `air_defence` that it does not. Reading the damage alone put a defended city first in the target list (web and
-native), pre-chose it on the native air page, and drew its health falling on the aimed strike's card.
+native), pre-chose it on the native air page, and drew its health falling on the native
+aimed strike's card.
 
 - **Read `air_defence` before any other number of an air forecast.** Target lists sort a stopped strike last.
 - **What the filled button does is decided in Rust** (`AirPage::best`), where a test can hold it, not in Swift.
