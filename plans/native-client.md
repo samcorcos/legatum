@@ -246,16 +246,19 @@ As built (2026-12-21): the unit page (`crates/native/src/unit_page.rs`, `crates/
 health and sight as figures, each with its rule and what adds up to it on a tap (the level's bonus, a missing supply, a
 road's extra moves); the level and what the next one needs, the battle record, the promotions held and the ones on
 offer; the next form with what it gains, its price step by step, the supply it uses, and why it can't upgrade now; the
-class rule and what holds where the unit stands; its city; and the orders that did not fit the tray. The dock's button
-is Promote (it brings back the tray's chooser), else Upgrade, else Back to the map. An order given from the page is the
-tray's own (`unit_order`) and puts the page away: Upgrade, Siege, Pillage and Disband show pressed in the tray; Heal,
-Explore and Auto-fire move on to the next unit waiting; each keeps its row over the turn button once no unit is
-selected. The figures' rules, the class, the level, the record and the notes are the web's words, checked against its
-TypeScript for every unit in sight but barbarians on the fixture saves (`app/src/client.wasm.test.ts`). The upgrade says
-the health a Roman unit's Castrum restores (`unit_facts::upgrade_after`). Why an upgrade or Siege is refused is the
-core's reason said under that order's name (`plain_reason`: "Needs Mathematics."), not compared with the web, whose
-page words it with the order's name in it ("Upgrade needs 1 Iron.") and whose Siege says "equipped only in your own
-territory".
+class rule and what holds where the unit stands; its city; and the orders that did not fit the tray, with an Upgrade the
+dock does not answer and a Found city it cannot give yet. The dock's button is Promote (it brings back the tray's
+chooser), else Upgrade with its price, else Back to the map. An order given from the page is the tray's own
+(`unit_order`) and puts the page away: Upgrade, Siege, Pillage and Disband show pressed in the tray; Heal, Explore and
+Auto-fire move on to the next unit waiting; each keeps its row over the turn button once no unit is selected. The
+figures' rules, the class, the level, the record and the notes are the web's words, checked against its TypeScript for
+every unit in sight but barbarians on the fixture saves (`app/src/client.wasm.test.ts`). The upgrade says the health a
+Roman unit's Castrum restores (`unit_facts::upgrade_after`). Why an upgrade or Siege is refused is the core's reason
+said under that order's name (`plain_reason`: "Needs Mathematics."), not compared with the web, whose phone page puts it
+in a sentence naming the order ("Upgrades to Phalangite: needs Mathematics."). Native also words its own for Gold
+("Upgrade costs 60 Gold, you have 10.", web: "needs 60 Gold (…)"), for Siege's territory ("Siege can be added only in
+your territory.", web: "equipped only in your own territory") and for supply (the deposit step only, without the Mine,
+when you have none; no counts when all of it is in use).
 
 Not yet (unit page): naming a veteran (Rename), the unit's painting, its one-line description, the tally marks beside
 the record, "No battles yet", a campaign member's section (#2362), Sparta's Retire reason, the occupation-lock line, the

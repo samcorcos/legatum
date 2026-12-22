@@ -190,6 +190,14 @@ pub fn plain_reason(why: &str) -> String {
         }
         _ => {}
     }
+    // All in use: how many, and which builds hold some, are on the supply's own table.
+    if let Some((none, rest)) = text.split_once(": all ")
+        && none.ends_with(" to spare")
+        && let Some(at) = rest.find("Bring another ")
+    {
+        let fix = rest[at..].split(" for +").next().unwrap_or_default();
+        return format!("{none}. {}", sentence(fix));
+    }
     // With none at all, a deposit is the only step: the Mine on it comes after.
     match text.split_once(": you have none yet. ") {
         Some((needs, fix)) => {
@@ -460,10 +468,6 @@ mod tests {
             (
                 "Upgrading to Phalangite: needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders, or build a Mine on one for +1 Iron.",
                 "Needs 1 Iron, and you have none. Bring an Iron deposit inside your borders.",
-            ),
-            (
-                "Siege: no Iron to spare: all 2 of your Iron are in use.",
-                "No Iron to spare: all 2 of your Iron are in use.",
             ),
             (
                 "Upgrading to Phalangite: needs Iron: Iron Working reveals Iron on the map",

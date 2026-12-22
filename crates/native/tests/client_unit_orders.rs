@@ -324,6 +324,45 @@ fn a_missing_supply_is_explained_once_on_the_unit_page() {
     assert_eq!(siege["sub"], "Full damage to Walls up to level I");
 }
 
+/// The same with all the Iron in use: neither the count nor the builds that hold some are repeated here.
+#[test]
+fn a_supply_all_in_use_is_explained_shortly_on_the_unit_page() {
+    use legatum_core::ProductionItem;
+    use legatum_core::resources::{Resource, shortage};
+    for held in [false, true] {
+        let mut unit = UnitId(0);
+        let mut core = String::new();
+        let mut s = staged(false, |state| {
+            let home = city(state, ME, at(4, 4));
+            unit = spawn_unit(state, ME, UnitKind::Spearman, at(5, 4));
+            for col in 6..10 {
+                spawn_unit(state, ME, UnitKind::Phalangite, at(col, 8));
+            }
+            let mine = state.map.get_mut(at(4, 4).neighbors()[3]).unwrap();
+            mine.resource = Some(Resource::Iron);
+            mine.improved = true;
+            if held {
+                state.cities.get_mut(&home).unwrap().producing = Some(ProductionItem::Unit {
+                    unit: UnitKind::Phalangite,
+                });
+            }
+            let p = state.player_mut(ME);
+            p.techs.extend([TechId::Mathematics, TechId::IronWorking]);
+            p.gold = 500;
+            core = shortage(state, ME, Resource::Iron, None).expect("no Iron to spare");
+        });
+        assert!(core.starts_with("No Iron to spare: all "), "{core}");
+        assert_eq!(core.contains(" held for "), held, "{core}");
+        select(&mut s, unit);
+        let page = order(&mut s, "page")["unit_page"].clone();
+        let why = "No Iron to spare. Bring another Iron deposit inside your borders, or build a Mine on one.";
+        assert_eq!(page["upgrade"]["why"], why, "{core}");
+        let rows = page["orders"].as_array().unwrap();
+        let siege = rows.iter().find(|a| a["key"] == "siege").unwrap();
+        assert_eq!(siege["why_full"], "No spare Iron.");
+    }
+}
+
 #[test]
 fn explore_from_the_unit_page_moves_on_and_keeps_its_row() {
     let mut first = UnitId(0);
