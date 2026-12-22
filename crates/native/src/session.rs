@@ -3481,6 +3481,8 @@ mod tests {
         let save =
             include_str!("../../wasm/tests/fixtures/saves/p892-alliance-loop-t20.current.legatum");
         let mut s = ClientSession::load(save).unwrap();
+        assert!(!s.marks().camps.is_empty(), "the save knows a camp");
+        s.view.barbarian_camps.clear();
         assert!(s.marks().camps.is_empty());
         for (q, visible) in [(4, true), (6, false)] {
             let pos = Hex { q, r: 4 };
