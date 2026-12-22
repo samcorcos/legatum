@@ -24,7 +24,10 @@ export async function skipEraFilm(page: Page) {
 /** Escape closes the current turn's interstitial queue, as it does for a player. */
 export async function dismissInterstitials(page: Page) {
   const screen = page.getByTestId('alarm-screen');
+  // An alarm waits for your fights to play, then ignores keys for a moment so the Esc that skipped them can't close it.
+  await expect(page.getByTestId('fight-strip')).toHaveCount(0, { timeout: 15_000 });
   if (await screen.isVisible()) {
+    await expect(screen).toHaveAttribute('data-armed', '');
     await page.keyboard.press('Escape');
     await expect(screen).toHaveCount(0);
   }
