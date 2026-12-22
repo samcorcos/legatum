@@ -72,6 +72,14 @@ async function followRing(page: Page, phone: boolean, target: Locator) {
   await (phone ? page.touchscreen.tap(x, y) : page.mouse.click(x, y));
 }
 
+/** The desktop card stands clear of `what`, on screen now. */
+async function expectClearOf(card: Locator, what: Locator, message: string) {
+  await expect.poll(async () => {
+    const c = (await card.boundingBox())!, w = (await what.boundingBox())!;
+    return c.x + c.width <= w.x || c.x >= w.x + w.width || c.y + c.height <= w.y || c.y >= w.y + w.height;
+  }, { message }).toBe(true);
+}
+
 test.describe.configure({ mode: 'parallel' });
 for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () => {
   const { phone } = size;
@@ -187,6 +195,10 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
     }
     if (phone) await followRing(page, phone, page.locator('.m-race'));
     else await openRivals(page);
+    if (!phone) {
+      await expectClearOf(card, page.locator('.game .leader-ribbon'), 'the card leaves the faces in view');
+      await expectClearOf(card, page.locator('.game .lr-popover'), 'the card leaves the open race table in view');
+    }
     await picture(page, 'coalition-2-race');
     await followRing(page, phone, page.locator('[data-testid="join-coalition"]:visible, [data-advisor-target="coalition"]:visible').first());
     await picture(page, 'coalition-3-confirm');
@@ -207,6 +219,7 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
     await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), city);
     const card = page.locator(`[data-testid="advisor"][data-advisor-id="city:${city}"]`);
     await expect(card).toBeVisible();
+    if (!phone) await expectClearOf(card, page.locator('.game .age-cards'), 'the card leaves the Age cards and their Pay button in view');
     await picture(page, 'wonder-1-build');
     const ring = page.getByTestId('advisor-ring');
     /** The ring's centre: it pulses in place, so only its centre stands still. */

@@ -787,15 +787,22 @@ impl ClientSession {
             carried: Carried::default(),
             economy: economy::Economy::default(),
             unit_orders: Default::default(),
-            // An online game's moments are not queued yet (plans/native-client.md); the end still shows from the view.
             moments: std::collections::VecDeque::new(),
             films: std::collections::HashSet::new(),
             next_moment: 1,
             online: Some(remote),
         };
+        // Coming back to a game that is over opens on its end, as a finished save does.
+        if session.view.finished {
+            let end = crate::moments::end_moment(&session.view, None);
+            session.queue_moments(vec![end]);
+        }
         crate::online::publish_view(session.handle, &session.view);
-        let first = next_unit_needing_orders(&session.view, &session.plan.orders, None);
-        session.select(first.map(Selection::Unit));
+        // A finished game has no orders to give.
+        if !session.view.finished {
+            let first = next_unit_needing_orders(&session.view, &session.plan.orders, None);
+            session.select(first.map(Selection::Unit));
+        }
         session.publish_marks();
         Ok(session)
     }
@@ -832,7 +839,7 @@ impl ClientSession {
             None if new_turn => self.plan = Plan::default(),
             None => {}
         }
-        self.view = view;
+        let before = std::mem::replace(&mut self.view, view);
         if new_turn {
             self.quotes.borrow_mut().clear();
             self.deal.borrow_mut().new_turn();
@@ -843,12 +850,17 @@ impl ClientSession {
             self.economy.page = None;
             self.reset_unit_orders();
             self.selected = None;
-            let first = next_unit_needing_orders(&self.view, &self.plan.orders, None);
-            self.select(first.map(Selection::Unit));
+            // A finished game has no orders to give.
+            if !self.view.finished {
+                let first = next_unit_needing_orders(&self.view, &self.plan.orders, None);
+                self.select(first.map(Selection::Unit));
+            }
         }
         if let Some(result) = turn {
             let events = result["events"].clone();
             let report = turn_report(&self.view, &result, &events);
+            let moments = crate::moments::moments(&before, &self.view, &parse_events(&events));
+            self.queue_moments(moments);
             let lines = crate::report::summary(&report, TURN_LINES);
             self.report = Some(report);
             self.last_turn = Some(json!({
@@ -859,6 +871,10 @@ impl ClientSession {
                 "winner": result["winner"],
                 "events": events,
             }));
+        } else if self.view.finished && !before.finished {
+            // The game ended while this phone was away: its last turn's events are gone, but not its end.
+            let end = crate::moments::end_moment(&self.view, None);
+            self.queue_moments(vec![end]);
         }
         crate::online::publish_view(self.handle, &self.view);
         self.publish_marks();
@@ -1693,6 +1709,10 @@ impl ClientSession {
             {
                 m.film = Some(film);
             }
+            // Online, the way out leads to the list of games, not the title (the web's plate says the same).
+            if self.online.is_some() && m.later_action == Some("title") {
+                m.later = Some("Leave game");
+            }
             m.id = self.next_moment;
             self.next_moment += 1;
             self.moments.push_back(m);
@@ -1721,6 +1741,12 @@ impl ClientSession {
             });
         }
         match (m.action, m.city) {
+            (Some("race"), _) => {
+                self.close_page();
+                self.page = Some(Page::Rivals);
+                self.picker = None;
+                self.tap = None;
+            }
             (Some("research"), _) => {
                 self.close_page();
                 self.page = None;
@@ -3760,6 +3786,12 @@ mod tests {
         assert!(last.film.is_none(), "its film already played this session");
         let snap = s.call(r#"{"m":"dismiss_moment"}"#).unwrap();
         assert!(snap.moment.is_none() && snap.moments_waiting == 0);
+        // See the race opens the race page.
+        let mut hold = Moment::new("hold", "A rival nears victory".into(), "Rome".into(), "bad");
+        hold.action = Some("race");
+        s.queue_moments(vec![hold]);
+        let snap = s.call(r#"{"m":"dismiss_moment","act":true}"#).unwrap();
+        assert!(snap.moment.is_none() && snap.rivals.is_some());
         // Nothing to put away: nothing happens.
         assert!(
             s.call(r#"{"m":"dismiss_moment","act":true}"#)
