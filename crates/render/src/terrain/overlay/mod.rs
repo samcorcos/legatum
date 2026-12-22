@@ -4,10 +4,10 @@
 //! 1. natural wonders (`wonderArt.ts` `drawWonderArt`), behind any town beside them;
 //! 2. improvement paintings (`improvementArt.ts` `drawImprovements`), stepping aside for city banners and towns, then
 //!    the visible towns beside an improvement stamped over them again;
-//! 3. built wonders (`landmarks.ts` `drawLandmarks`), behind any town beside them, their spots chosen against every
+//! 3. roads (`roadArt.ts`), behind the towns they reach and under every built wonder, site and medallion;
+//! 4. built wonders (`landmarks.ts` `drawLandmarks`), behind any town beside them, their spots chosen against every
 //!    banner and town at the reference zoom (`referenceBannerCovers`);
-//! 4. wonder sites under construction (`constructionFx.ts` `drawConstructionSites`, the stage paintings);
-//! 5. roads (`roadArt.ts`), behind the towns they reach;
+//! 5. wonder sites under construction (`constructionFx.ts` `drawConstructionSites`, the stage paintings);
 //! 6. known resources (`resourceIcons.ts` `drawResourceIcons`): medallions beside banners and towns, dots zoomed out;
 //! 7. sea, range and region names (`labels.ts`, `sprites.ts` `drawLabel`), zoomed out clear of the seals and their
 //!    names;
@@ -764,7 +764,22 @@ impl TerrainPainter {
                 });
             }
         }
-        // 3. Built wonders.
+        // 3. Roads, under the built wonders, their sites and badges, and the medallions: a road never crosses one.
+        if o.road.iter().any(|&r| r != 0) {
+            let draw = |pm: &mut Pixmap| roads::paint(pm, &v, o, land);
+            if !v.far && !o.road_towns.is_empty() {
+                self.behind_towns(
+                    out,
+                    c,
+                    tiles,
+                    &|i| o.road_towns.binary_search(&i).is_ok(),
+                    &draw,
+                );
+            } else {
+                draw(out);
+            }
+        }
+        // 4. Built wonders.
         if v.far {
             landmarks::paint_work_seals(out, &v, &o.works, art, land);
         } else if !o.works.is_empty() {
@@ -782,26 +797,11 @@ impl TerrainPainter {
                 draw(out);
             }
         }
-        // 4. Wonder sites.
+        // 5. Wonder sites.
         if !o.sites.is_empty() {
             landmarks::paint_sites(out, &v, &o.sites, art, land);
         }
-        // 5. Roads.
-        if o.road.iter().any(|&r| r != 0) {
-            let draw = |pm: &mut Pixmap| roads::paint(pm, &v, o, land);
-            if !v.far && !o.road_towns.is_empty() {
-                self.behind_towns(
-                    out,
-                    c,
-                    tiles,
-                    &|i| o.road_towns.binary_search(&i).is_ok(),
-                    &draw,
-                );
-            } else {
-                draw(out);
-            }
-        }
-        // 6. Known resources, over the roads: a road never crosses a medallion.
+        // 6. Known resources.
         resources::paint(out, &v, o, &art.resources, land.w, tiles);
         // 7. Names.
         if let Some(fonts) = &art.fonts {

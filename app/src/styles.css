@@ -927,6 +927,7 @@ dialog.settings-modal {
   touch-action: none;
   cursor: default;
 }
+.map-canvas[data-map-mode="3d"] { position: relative; }
 .map-canvas.is-ranged {
   cursor: crosshair;
 }

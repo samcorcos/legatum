@@ -95,8 +95,11 @@ pub enum Request {
     Skip,
     /// The selected unit rests until woken (fortify).
     Sleep,
-    /// Drop the selected unit's order for this turn.
-    CancelOrder,
+    /// Drop this turn's order of `unit` (the selected unit when absent).
+    CancelOrder {
+        #[serde(default)]
+        unit: Option<UnitId>,
+    },
     /// Open the production picker for a city, or the research picker.
     OpenProduction {
         city: CityId,
@@ -261,6 +264,8 @@ pub struct Snapshot {
     pub unit_orders: unit_orders::UnitOrderSnapshot,
     /// Buying, automation, the faction goal, research extras and Buy a city (`economy.rs`).
     pub economy: economy::EconomySnapshot,
+    /// What the music is for: War or Peace, your people, your era.
+    pub music: legatum_client::music::MusicChoice,
 }
 
 #[derive(Debug, Serialize)]
@@ -943,6 +948,7 @@ impl ClientSession {
             }
             Request::SelectUnit { unit } => {
                 if self.own_unit(unit).is_some() {
+                    self.economy.page = None;
                     self.select(Some(Selection::Unit(unit)));
                 } else {
                     self.notice = Some("That unit is not yours.".into());
@@ -970,9 +976,14 @@ impl ClientSession {
                 unit: u,
                 until_healed: false,
             })?,
-            Request::CancelOrder => {
-                if let Some(Selection::Unit(u)) = self.selected {
+            Request::CancelOrder { unit } => {
+                let selected = match self.selected {
+                    Some(Selection::Unit(u)) => Some(u),
+                    _ => None,
+                };
+                if let Some(u) = unit.or(selected) {
                     self.plan.clear_unit_order(u);
+                    self.close_empty_queue();
                 }
             }
             Request::OpenProduction { city } => {
@@ -1869,6 +1880,7 @@ impl ClientSession {
             },
             unit_orders: self.unit_order_snapshot(),
             economy: self.economy_snapshot(),
+            music: legatum_client::music::music_for_view(view),
         })
     }
 
