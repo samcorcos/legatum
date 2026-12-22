@@ -908,6 +908,17 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         "opening_policies": openings.policies,
         "ai_primitives": cli.ai_primitives,
     });
+    for r in raw["games"].as_array().into_iter().flatten() {
+        let rows = r["telemetry"]["balance"].as_array().cloned().unwrap_or_default();
+        let seats: Vec<_> = r["players"].as_array().into_iter().flatten().enumerate().map(|(i, p)| {
+            let mine: Vec<_> = rows.iter().filter_map(|b| b["players"].get(i)).collect();
+            let alive = mine.iter().filter(|b| b["alive"] == true).count();
+            let units: u64 = mine.iter().filter(|b| b["alive"] == true).filter_map(|b| b["units"].as_u64()).sum();
+            let lost = mine.last().map_or(0, |b| b["lost"].as_u64().unwrap_or(0));
+            json!([alive, units, lost, p["cities"], p["cities_captured"], p["cities_lost"]])
+        }).collect();
+        eprintln!("AHF {}", json!([r["seed"], r["panic"].is_string(), r["winner_players"], seats]));
+    }
     fs::write(
         &json_path,
         serde_json::to_string_pretty(&raw).expect("records serialize"),
