@@ -877,7 +877,10 @@ pub fn assault_line(ctx: &Ctx, group: &[Battle]) -> ReportLine {
     let owner = b.defender_owner();
     let hp_after = group.iter().map(|b| b.defender_hp_after).min().unwrap_or(0);
     let force = force(ctx, group);
-    let split = format!("the attackers shared its counterattack: {}", counter_split(group));
+    let split = format!(
+        "the attackers shared its counterattack: {}",
+        counter_split(group)
+    );
     let text = match *b.defender {
         Defender::City { city, .. } => {
             let strikes: Vec<_> = group.iter().map(|b| city_strike(ctx, b)).collect();

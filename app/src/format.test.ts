@@ -510,7 +510,7 @@ describe('event formatting', () => {
     expect(advanced[0].text).toBe('Your Spearman hit the retreating Archer (−38 health) and took its tile. The Archer got away with 20 health.');
     expect(advanced[0].details.join(' ')).toContain('It finished its move, and the attacker took its old tile.');
     const stopped = formatEvents([{ ...leaving, attacker: 7, attacker_owner: 0, defender: { kind: 'Unit', unit: 9, owner: 2, unit_kind: 'Archer' } }], ctx);
-    expect(stopped[0].text).toBe('Your Spearman hit the retreating Archer (−38 health). The Archer was stopped with 20 health. Needs orders.');
+    expect(stopped[0].text).toBe('Your Spearman hit the retreating Archer (−38 health). The Archer was stopped with 20 health.');
     expect(stopped[0].details.join(' ')).toContain('Its way was blocked, so it kept its tile.');
     expect(formatEvents([{ ...leaving, attacker_at: { q: 4, r: 1 } }], ctx)[0].text)
       .toBe("Your Archer was hit by Hollow Crown's Scout from 1 tile E while pulling back (−38 health) and was stopped");
