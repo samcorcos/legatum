@@ -4,7 +4,8 @@ A Cloudflare Worker (`infra/accounts`) that provides optional passwordless email
 
 - **Sign-in:** `POST /v1/auth/request-code` emails a 6-digit one-time code via [Resend](https://resend.com); `POST /v1/auth/verify-code` exchanges it for a revocable 90-day bearer session token (only the SHA-256 hash is stored in D1).
 - **Cloud saves:** Signed-in clients automatically upload their latest autosave (`PUT /v1/saves/<campaignId>`) after each turn. Saves are stored gzipped in a private R2 bucket (`legatum-saves`) with metadata in D1, capped at 10 campaigns per account (oldest pruned automatically).
-- **Account deletion:** `DELETE /v1/account` deletes the account, all sessions, all cloud-save rows, and every R2 save object for that account.
+- **Deleted saves stay deleted:** `DELETE /v1/saves/<campaignId>` leaves a marker (account, campaign, time) for 90 days. An upload that names a base revision for that game is refused with `409` and `reason: "deleted"`, so another device's next turn cannot bring it back. An upload with no base revision syncs the game again. Saves the server prunes leave no marker.
+- **Account deletion:** `DELETE /v1/account` deletes the account, all sessions, all cloud-save rows and deleted-save markers, and every R2 save object for that account.
 - **Privacy separation:** Accounts are never joined to anonymous game uploads (`infra/games`) or online relay rooms (`infra/relay`). Request observability logs are disabled (`observability.enabled = false`), and OTP rate limiting uses only salted hashes in a Durable Object.
 
 ## Local development & tests
@@ -35,5 +36,7 @@ npx wrangler r2 bucket create legatum-saves
 npx wrangler secret put RESEND_API_KEY
 npx wrangler deploy
 ```
+
+To update a Worker that is already live, apply new migrations first (`npx wrangler d1 migrations apply legatum-accounts --remote`), then `npx wrangler deploy`: the code expects the new tables.
 
 Then set the `LEGATUM_ACCOUNTS_URL` repository variable (`https://accounts.playlegatum.com`) so `.github/workflows/deploy-web.yml` passes it into `scripts/build-web.sh`. Without `LEGATUM_ACCOUNTS_URL`, the web build hides the account UI and makes no requests to this Worker.

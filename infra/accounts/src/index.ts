@@ -33,6 +33,8 @@ export interface Env {
 const CODE_TTL_MS = 10 * 60 * 1000;
 const MAX_CODE_ATTEMPTS = 5;
 const SESSION_TTL_MS = 90 * 24 * 60 * 60 * 1000;
+/** How long a deleted save refuses uploads from devices that had synced it. */
+const DELETED_SAVE_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 const MAX_GZIP_SAVE_BYTES = 4 * 1024 * 1024;
 const MAX_JSON_SAVE_BYTES = 16 * 1024 * 1024;
 const CAMPAIGN_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -395,6 +397,7 @@ async function handleDeleteAccount(auth: { account: AccountRow }, env: Env): Pro
     env.DB.prepare("DELETE FROM auth_codes WHERE email = ?").bind(auth.account.email),
     env.DB.prepare("DELETE FROM sessions WHERE account_id = ?").bind(auth.account.id),
     env.DB.prepare("DELETE FROM cloud_saves WHERE account_id = ?").bind(auth.account.id),
+    env.DB.prepare("DELETE FROM deleted_saves WHERE account_id = ?").bind(auth.account.id),
     env.DB.prepare("DELETE FROM links WHERE account_id = ?").bind(auth.account.id),
     env.DB.prepare("DELETE FROM entitlements WHERE account_id = ?").bind(auth.account.id),
     env.DB.prepare("DELETE FROM accounts WHERE id = ?").bind(auth.account.id),
@@ -551,13 +554,18 @@ async function handlePutSave(
     }
 
     if (!existing) {
+      // A base revision means this device had synced the game: if the player deleted it since, it stays deleted.
+      // No base revision means a new sync, which is let in and clears the marker.
+      const deletedAfter = now - DELETED_SAVE_TTL_MS;
       try {
-        const res = await env.DB.prepare(
-          `INSERT INTO cloud_saves (account_id, campaign_id, object_key, revision, content_hash, turn, saved_at, label, faction, rules_version, size_bytes, updated_at)
-           SELECT ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?
-           WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?)`,
-        )
-          .bind(
+        const [insertRes] = await env.DB.batch([
+          env.DB.prepare(
+            `INSERT INTO cloud_saves (account_id, campaign_id, object_key, revision, content_hash, turn, saved_at, label, faction, rules_version, size_bytes, updated_at)
+             SELECT ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?
+             WHERE EXISTS (SELECT 1 FROM accounts WHERE id = ?)
+               AND (? = 1 OR NOT EXISTS (
+                 SELECT 1 FROM deleted_saves WHERE account_id = ? AND campaign_id = ? AND deleted_at > ?))`,
+          ).bind(
             auth.account.id,
             campaignId,
             objectKey,
@@ -570,9 +578,17 @@ async function handlePutSave(
             gzBytes.byteLength,
             now,
             auth.account.id,
-          )
-          .run();
-        if ((res.meta.changes ?? 0) > 0) {
+            baseRevision === null ? 1 : 0,
+            auth.account.id,
+            campaignId,
+            deletedAfter,
+          ),
+          env.DB.prepare(
+            `DELETE FROM deleted_saves WHERE account_id = ? AND campaign_id = ?
+               AND EXISTS (SELECT 1 FROM cloud_saves WHERE account_id = ? AND campaign_id = ?)`,
+          ).bind(auth.account.id, campaignId, auth.account.id, campaignId),
+        ]);
+        if ((insertRes?.meta.changes ?? 0) > 0) {
           nextRevision = 1;
           supersededKey = null;
           committed = true;
@@ -580,6 +596,17 @@ async function handlePutSave(
         }
       } catch {
         // Unique constraint race: loop and re-evaluate against the winning row.
+      }
+      if (baseRevision !== null) {
+        const marker = await env.DB.prepare(
+          "SELECT 1 AS ok FROM deleted_saves WHERE account_id = ? AND campaign_id = ? AND deleted_at > ?",
+        )
+          .bind(auth.account.id, campaignId, deletedAfter)
+          .first<{ ok: number }>();
+        if (marker) {
+          await env.SAVES.delete(objectKey);
+          return json({ error: "This cloud save was deleted.", reason: "deleted" }, 409);
+        }
       }
     } else {
       const candidateRevision = existing.revision + 1;
@@ -722,16 +749,23 @@ async function handleDeleteSave(auth: { account: AccountRow }, campaignId: strin
     .bind(auth.account.id, campaignId)
     .first<{ revision: number; object_key: string }>();
   if (!current) return json({ ok: true });
+  const now = Date.now();
   const delBatch = await env.DB.batch([
     env.DB.prepare(
       `INSERT OR REPLACE INTO pending_r2_deletes (prefix, created_at)
        SELECT object_key, ? FROM cloud_saves WHERE account_id = ? AND campaign_id = ? AND revision = ?`,
-    ).bind(Date.now(), auth.account.id, campaignId, current.revision),
+    ).bind(now, auth.account.id, campaignId, current.revision),
+    // Same condition as the delete below, so a delete that lost to a newer upload leaves no marker.
+    env.DB.prepare(
+      `INSERT OR REPLACE INTO deleted_saves (account_id, campaign_id, deleted_at)
+       SELECT account_id, campaign_id, ? FROM cloud_saves WHERE account_id = ? AND campaign_id = ? AND revision = ?`,
+    ).bind(now, auth.account.id, campaignId, current.revision),
     env.DB.prepare(
       "DELETE FROM cloud_saves WHERE account_id = ? AND campaign_id = ? AND revision = ?",
     ).bind(auth.account.id, campaignId, current.revision),
+    env.DB.prepare("DELETE FROM deleted_saves WHERE deleted_at <= ?").bind(now - DELETED_SAVE_TTL_MS),
   ]);
-  if ((delBatch[1]?.meta.changes ?? 0) > 0) {
+  if ((delBatch[2]?.meta.changes ?? 0) > 0) {
     await deleteObjectAndClearQueue(env, current.object_key);
     return json({ ok: true });
   }
