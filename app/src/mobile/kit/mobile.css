@@ -138,6 +138,9 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-th { display: flex; align-items: center; gap: 8px; min-height: 30px; }
 .m-th.art { padding-left: 76px; }
 .m-th h2 { font: 600 22px/1 var(--display); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* A long unit name (Autonomous Armour, a veteran's name) wraps at 320 px instead of being cut. */
+.m-unit .m-th h2 { white-space: normal; overflow: visible; line-height: 1.1; text-wrap: balance; overflow-wrap: anywhere; }
+.m-unit .m-th .m-x { align-self: flex-start; }
 .m-x { width: 36px; height: 36px; margin: -6px -8px -6px 0; border-radius: 50%; display: grid; place-items: center; color: var(--ink-2); background: none; border: 0; flex: none; cursor: pointer; }
 .m-x::before { content: ''; position: absolute; width: 44px; height: 44px; }
 .m-stats { display: flex; align-items: center; gap: 12px; min-height: 24px; font-size: 13px; }

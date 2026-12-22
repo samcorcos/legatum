@@ -250,6 +250,15 @@ pub enum Request {
     CancelAirOrder {
         plane: UnitId,
     },
+    /// Choose one of an aircraft's two air perks (free: it still flies).
+    PromoteAircraft {
+        plane: UnitId,
+        perk: legatum_core::VeteranPerk,
+    },
+    /// Disband an aircraft at the end of the turn (its one order), or take that back.
+    DisbandAircraft {
+        plane: UnitId,
+    },
     /// Join units to the campaign against `city`, or take them out (None).
     SetCampaign {
         units: Vec<UnitId>,
@@ -309,6 +318,19 @@ pub enum Request {
     CancelAgePayment,
     /// The unit orders beyond moving (`unit_orders.rs`): `{"m": "unit_order", "do": "upgrade"}`.
     UnitOrder(unit_orders::UnitRequest),
+    /// Name a veteran of yours at level 3, a unit or an aircraft (free: its order is kept).
+    Rename {
+        unit: UnitId,
+        name: String,
+    },
+    /// Take back this turn's name for the unit or aircraft (its row in the queued strip).
+    CancelRename {
+        unit: UnitId,
+    },
+    /// Take back this turn's promotion of the unit or aircraft (its row in the queued strip).
+    CancelPromotion {
+        unit: UnitId,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1747,6 +1769,8 @@ impl ClientSession {
             | Request::UpgradeAircraft { .. }
             | Request::HoldAir { .. }
             | Request::CancelAirOrder { .. }
+            | Request::PromoteAircraft { .. }
+            | Request::DisbandAircraft { .. }
             | Request::SetCampaign { .. }
             | Request::LaunchCampaign
             | Request::DeclineCampaign) => self.air_request(request)?,
@@ -1867,6 +1891,15 @@ impl ClientSession {
                 .orders
                 .retain(|o| Self::age_payment_era(o).is_none()),
             Request::UnitOrder(request) => self.unit_order(request)?,
+            Request::Rename { unit, name } => self.rename(unit, &name)?,
+            Request::CancelRename { unit } => {
+                legatum_client::unit_orders::clear_rename(&mut self.plan.orders, unit);
+                self.close_empty_queue();
+            }
+            Request::CancelPromotion { unit } => {
+                legatum_client::unit_orders::clear_promotion(&mut self.plan.orders, unit);
+                self.close_empty_queue();
+            }
             Request::PlanAhead { on } => {
                 if !on {
                     // A plan still running is let go: End turn plans as usual, the same orders.
@@ -2293,8 +2326,13 @@ impl ClientSession {
         Ok(())
     }
 
-    /// Apply an edit to the plan, kept only if the core accepts the orders it adds or changes.
+    /// Apply an edit to the plan, kept only if the core accepts the orders it adds or changes. Once the game is over
+    /// none is, whichever page asks: no turn would carry it out.
     fn edit_plan(&mut self, edit: impl FnOnce(&mut Plan, &PlayerView)) -> Result<(), String> {
+        if self.view.finished {
+            self.notice = Some("The game is over.".into());
+            return Ok(());
+        }
         let mut next = self.plan.clone();
         edit(&mut next, &self.view);
         let before = self.validate(&self.plan.orders)?;
@@ -2569,7 +2607,13 @@ impl ClientSession {
             air,
             campaigns,
             camps: legatum_render::overlay::camp_marks(view),
-            settle: self.lens.marks(view, unit.map(|u| u.id), &self.plan.orders),
+            // Aiming an aircraft is its own question: a Settle badge could cover a target's ring, and the aim bar has no
+            // room for the lens's key.
+            settle: if self.air_aiming() {
+                Vec::new()
+            } else {
+                self.lens.marks(view, unit.map(|u| u.id), &self.plan.orders)
+            },
         }
     }
 
@@ -3191,7 +3235,7 @@ fn risk_text(view: &PlayerView, risk: &RouteRisk) -> (String, bool) {
     (text, false)
 }
 
-/// The most the end-of-turn summary says; the report page has the rest.
+/// The most the end-of-turn summary says, but for the lines that always show; the report page has the rest.
 const TURN_LINES: usize = 4;
 
 /// The report of the turn `result` resolved, from the events the player saw.
