@@ -21,9 +21,11 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
           { id: 'settler-tour', eventIndex: 1, tier: 'major', owner: view.me, faction: 'Mongols', partner: false, at: null, title: 'Settler', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'settler', kind: 'Settler', faction: 'Mongols' } },
           { id: 'archer-tour', eventIndex: 1, tier: 'major', owner: view.me, faction: 'Rome', partner: false, at: null, title: 'Archer', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'archer', kind: 'Archer', faction: 'Rome' } },
           { id: 'bomber-tour', eventIndex: 1, tier: 'major', owner: view.me, faction: 'Mongols', partner: false, at: null, title: 'Bomber', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'bomber', kind: 'Bomber', faction: 'Mongols' } },
+          { id: 'infantry-tour', eventIndex: 1, tier: 'major', owner: view.me, faction: 'Rome', partner: false, at: null, title: 'Infantry', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'infantry', kind: 'Infantry', faction: 'Rome' } },
+          { id: 'autonomous-armour-tour', eventIndex: 1, tier: 'major', owner: view.me, faction: 'Rome', partner: false, at: null, title: 'Autonomous Armour', effect: '', lore: '', details: [], deltas: [], unitIntro: { id: 'autonomous-armour', kind: 'AutonomousArmour', faction: 'Rome' } },
         ]] } });
       });
-      for (const name of ['Keshig', 'Gaesatae', 'Musketman', 'Settler', 'Archer', 'Bomber']) {
+      for (const name of ['Keshig', 'Gaesatae', 'Musketman', 'Settler', 'Archer', 'Bomber', 'Infantry', 'Autonomous Armour']) {
         const card = page.getByTestId('unit-intro');
         await expect(card.getByRole('heading', { name, exact: true })).toBeVisible();
         await expect(card.locator('video')).toHaveCount(0);
@@ -32,6 +34,9 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
           await expect(card).not.toContainText(/Holds ground|pike phalanx/i);
         }
         if (name === 'Bomber') await expect(card).not.toContainText(/moves|Movement/);
+        // A World War unit's text adds to the line above the stats, and says the class rule once.
+        if (name === 'Infantry') await expect(card).toContainText('Stronger than Trench Infantry, the melee line before it. No class bonuses for or against it.');
+        if (name === 'Autonomous Armour') await expect(card).toContainText('Armour of the Future era, stronger than the Main Battle Tank. No class bonuses for or against it.');
         if (name === 'Archer') expect((await card.textContent())!.match(/can't hit back/g)).toHaveLength(1);
         if (name === 'Keshig') {
           await card.getByRole('button', { name: 'How to Play', exact: true }).click();
@@ -56,7 +61,10 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
           const rect = el.getBoundingClientRect();
           return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
         })).toBe(true);
+        // The focus ring around Continue (3 px, 3 px out) stays clear of the line above it.
+        const note = (await card.locator('.unit-intro-note').boundingBox())!;
         const button = (await continueButton.boundingBox())!;
+        expect(button.y - (note.y + note.height)).toBeGreaterThanOrEqual(8);
         expect(button.y).toBeGreaterThanOrEqual(0); expect(button.y + button.height).toBeLessThanOrEqual(viewport.height);
         const help = card.getByRole('button', { name: 'How to Play', exact: true });
         await help.hover();
@@ -71,7 +79,7 @@ for (const viewport of [{ width: 1000, height: 600 }, { width: 1440, height: 900
           const background = luminance(getComputedStyle(el.closest('.unit-intro-card')!).backgroundColor);
           return (Math.max(text, background) + .05) / (Math.min(text, background) + .05);
         })).toBeGreaterThanOrEqual(4.5);
-        await page.screenshot({ path: info.outputPath(`${name.toLowerCase()}.png`), animations: 'disabled' });
+        await page.screenshot({ path: info.outputPath(`${name.toLowerCase().replace(' ', '-')}.png`), animations: 'disabled' });
         await page.keyboard.press('Enter');
       }
       await expect(page.getByTestId('unit-intro')).toHaveCount(0);
