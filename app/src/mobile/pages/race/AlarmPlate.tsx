@@ -16,7 +16,7 @@ import { VpTrack } from './parts';
 import { Plate, Row } from './WarPeacePlate';
 import './race.css';
 
-/** Return waits this long after the plate appears, so a Return already on its way (ending the turn) can't act on it. */
+/** Keys wait this long after the plate appears, so a Return (ending the turn) or an Esc (skipping the fights) already on its way can't act on it. */
 const ARM_MS = 600;
 
 /** Whether another full-screen surface is up (a page, a plate, a dialog): an alarm waits for it to close. */
@@ -61,7 +61,7 @@ function AlarmPlate({ view, alarms, pendingCount, primary }: { view: PlayerView;
   const threat = fighting ? threatFrom(view, top.team) : null;
   const allies = top.coalition?.map((a) => a.team) ?? [];
   useEffect(() => {
-    // The primary takes the focus (after the frame gave it to its ×); Return acts on it only once armed.
+    // The primary takes the focus (after the frame gave it to its ×); keys act on it only once armed.
     go.current?.focus({ preventScroll: true });
     const timer = setTimeout(() => { armed.current = true; }, ARM_MS);
     const key = (e: KeyboardEvent) => {
@@ -69,8 +69,9 @@ function AlarmPlate({ view, alarms, pendingCount, primary }: { view: PlayerView;
       if (e.key === 'Enter' && armed.current && (e.target as HTMLElement | null)?.closest?.('button')) return;
       e.preventDefault(); e.stopImmediatePropagation();
       if (e.repeat || e.isComposing) return;
+      if (!armed.current) return;
       if (e.key === 'Escape') dismissAllAlarms(pendingCount);
-      else if (armed.current) primary.act();
+      else primary.act();
     };
     window.addEventListener('keydown', key, true);
     return () => { clearTimeout(timer); window.removeEventListener('keydown', key, true); };

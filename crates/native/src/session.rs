@@ -95,8 +95,11 @@ pub enum Request {
     Skip,
     /// The selected unit rests until woken (fortify).
     Sleep,
-    /// Drop the selected unit's order for this turn.
-    CancelOrder,
+    /// Drop this turn's order of `unit` (the selected unit when absent).
+    CancelOrder {
+        #[serde(default)]
+        unit: Option<UnitId>,
+    },
     /// Open the production picker for a city, or the research picker.
     OpenProduction {
         city: CityId,
@@ -945,6 +948,7 @@ impl ClientSession {
             }
             Request::SelectUnit { unit } => {
                 if self.own_unit(unit).is_some() {
+                    self.economy.page = None;
                     self.select(Some(Selection::Unit(unit)));
                 } else {
                     self.notice = Some("That unit is not yours.".into());
@@ -972,9 +976,14 @@ impl ClientSession {
                 unit: u,
                 until_healed: false,
             })?,
-            Request::CancelOrder => {
-                if let Some(Selection::Unit(u)) = self.selected {
+            Request::CancelOrder { unit } => {
+                let selected = match self.selected {
+                    Some(Selection::Unit(u)) => Some(u),
+                    _ => None,
+                };
+                if let Some(u) = unit.or(selected) {
                     self.plan.clear_unit_order(u);
+                    self.close_empty_queue();
                 }
             }
             Request::OpenProduction { city } => {
