@@ -501,7 +501,7 @@ impl ClientSession {
                 let f = self.strike_forecast(plane.id, s.at);
                 let result = match &f {
                     Some(f) => strike_outcome(f, s.city, walls(s.owner)),
-                    None if s.surprise => "When the War begins".into(),
+                    None if s.surprise => "When the War starts".into(),
                     None => "No strike possible".into(),
                 };
                 let damage = f.as_ref().map_or(-1, |f| f.expected_damage_to_defender);
@@ -709,7 +709,7 @@ impl ClientSession {
                 at,
                 name: spot_name,
                 result: f.as_ref().map_or_else(
-                    || "Strikes when the War begins".to_string(),
+                    || "Strikes when the War starts".to_string(),
                     |f| strike_outcome(f, target_city.is_some(), walls),
                 ),
                 defender_hp: f.as_ref().map_or(0, |f| f.defender_hp),
@@ -1015,6 +1015,11 @@ mod tests {
     /// A small map at War: your two cities (a Bomber and a Biplane in the first), an enemy city 6 tiles east with a
     /// Rifleman beside it, and three of your Riflemen near it. `turn` sets the turn (offers wait for turn 100).
     fn world(turn: u32) -> World {
+        world_at(turn, legatum_core::diplomacy::RelationState::War)
+    }
+
+    /// The same map with every empire in `relation` (Peace for a surprise war).
+    fn world_at(turn: u32, relation: legatum_core::diplomacy::RelationState) -> World {
         let mut setup = GameSetup::standard(3, [Faction::Switzerland, Faction::Byzantium]);
         // The Standard map's size: a campaign's look-ahead builds a whole map from the setup.
         setup.players[1].is_human = false;
@@ -1022,7 +1027,7 @@ mod tests {
         let mut state = blank_game(&setup, Map::new(w, h, Terrain::Grassland));
         state.turn = turn;
         for r in &mut state.diplomacy.as_mut().unwrap().relations {
-            r.state = legatum_core::diplomacy::RelationState::War;
+            r.state = relation;
         }
         let home = city(&mut state, ME, at(3, 5));
         let second = city(&mut state, ME, at(3, 12));
@@ -1197,6 +1202,43 @@ mod tests {
             hp_after < hp_before,
             "the strike landed: {hp_before} -> {hp_after}"
         );
+    }
+
+    /// War declared this turn makes a Peace target strikable in the same turn: the page and the aim say the strike
+    /// waits for the War to start (the web's words, "starts", never "begins").
+    #[test]
+    fn a_surprise_war_target_strikes_when_the_war_starts() {
+        let mut w = world_at(5, legatum_core::diplomacy::RelationState::Peace);
+        let foe_team = w
+            .session
+            .view
+            .players
+            .iter()
+            .find(|p| p.id == FOE)
+            .unwrap()
+            .team;
+        w.session.plan.orders.push(Order::DeclareWar {
+            against: foe_team,
+            breach: false,
+        });
+        let snap = call(
+            &mut w.session,
+            json!({"m": "open_air", "plane": w.bomber.0}),
+        );
+        let page = snap.air_page.expect("the air wing page");
+        let row = page
+            .targets
+            .iter()
+            .find(|t| t.at == w.foe_unit)
+            .expect("the surprise-war target is listed");
+        assert_eq!(row.result, "When the War starts");
+        call(
+            &mut w.session,
+            json!({"m": "aim_air", "plane": w.bomber.0, "aim": "strike"}),
+        );
+        let snap = call(&mut w.session, json!({"m": "tap", "hex": w.foe_unit}));
+        let aimed = snap.air_aim.unwrap().target.expect("the aimed strike");
+        assert_eq!(aimed.result, "Strikes when the War starts");
     }
 
     #[test]

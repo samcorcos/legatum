@@ -253,6 +253,38 @@ struct Foot: View {
         return false
     }
 
+    /// Whether the foot shows a bottom surface: the picker, a previewed move or attack, an aim, a campaign offer or
+    /// a selected unit's tray (`surface`'s chain). The goal strip is left out on purpose: the map tools stay above
+    /// it. Anything that shows or hides by "nothing at the foot" asks this.
+    static func hasSurface(_ s: Snapshot) -> Bool {
+        if s.picker != nil || s.preview != nil || s.airAim != nil || s.campaignOffer != nil { return true }
+        if let selected = s.selected, selected.isUnit { return true }
+        return false
+    }
+
+    /// The one bottom surface, in `hasSurface`'s order.
+    @ViewBuilder private var surface: some View {
+        if let picker = snapshot.picker {
+            PickerSheet(picker: picker, snapshot: snapshot, game: game)
+        } else if let preview = snapshot.preview {
+            ForecastStrip(preview: preview, game: game)
+        } else if let aim = snapshot.airAim {
+            AirAimBar(aim: aim, game: game)
+        } else if let offer = snapshot.campaignOffer {
+            CampaignOfferPlate(offer: offer, game: game)
+        } else if let selected = snapshot.selected, selected.isUnit {
+            // Your city opens its page (NativeCity.swift), not a tray. A waiting promotion is the tray; a campaign's
+            // member shows its campaign.
+            if let promotion = selected.promotion, promotion.open {
+                UnitOrderPromotionTray(unit: selected, promotion: promotion, game: game)
+            } else if let card = snapshot.campaign, card.member {
+                CampaignCardView(card: card, unit: selected, game: game)
+            } else {
+                UnitTray(unit: selected, game: game, campaign: snapshot.campaign)
+            }
+        }
+    }
+
     /// The turn button's words: the first decision left, in the web's words, or End turn.
     private var turnLabel: (title: String, sub: String?) {
         if game.busy { return ("Ending turn…", nil) }
@@ -285,24 +317,8 @@ struct Foot: View {
                 NoticeLine(text: "The game is over.")
             }
             // One bottom surface: an offer that asks a question takes the tray's place, never stacks above it.
-            if let picker = snapshot.picker {
-                PickerSheet(picker: picker, snapshot: snapshot, game: game)
-            } else if let preview = snapshot.preview {
-                ForecastStrip(preview: preview, game: game)
-            } else if let aim = snapshot.airAim {
-                AirAimBar(aim: aim, game: game)
-            } else if let offer = snapshot.campaignOffer {
-                CampaignOfferPlate(offer: offer, game: game)
-            } else if let selected = snapshot.selected, selected.isUnit {
-                // Your city opens its page (NativeCity.swift), not a tray. A waiting promotion is the tray; a
-                // campaign's member shows its campaign.
-                if let promotion = selected.promotion, promotion.open {
-                    UnitOrderPromotionTray(unit: selected, promotion: promotion, game: game)
-                } else if let card = snapshot.campaign, card.member {
-                    CampaignCardView(card: card, unit: selected, game: game)
-                } else {
-                    UnitTray(unit: selected, game: game, campaign: snapshot.campaign)
-                }
+            if Foot.hasSurface(snapshot) {
+                surface
             } else if let rows = snapshot.economy?.strip, !snapshot.finished, GoalStrip.shows(rows) {
                 // The faction goal's action and the queued orders, over the turn button (NativeEconomy.swift).
                 GoalStrip(rows: rows, game: game)
