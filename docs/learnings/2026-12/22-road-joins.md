@@ -8,4 +8,5 @@ Date: 2026-12-22 (`app/src/map/roadArt.ts`, `crates/render/src/terrain/overlay/r
 - **The one real flaw was a ring across the road where seen land meets remembered land.** Seen and remembered roads are
   two strokes, and each ended in a round, inked cap over the other. Ends are now flat. A junction needs a round join
   at its centre, so its first two links are one stroke there.
-- **The golden bound is too coarse for this.** The ring moved a 32-pixel block by 1 of 255. Look at the chunk.
+- **The golden test could not see it.** Web and native drew the same ring, and the test only holds native to web. Flat
+  ends moved the fixture's blocks by at most 3 of 255, mostly by 1. Look at the chunk.
