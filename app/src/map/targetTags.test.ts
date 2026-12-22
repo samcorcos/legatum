@@ -123,7 +123,11 @@ describe('a War declared this turn (#2099)', () => {
     // A stopped strike does nothing to a fallen city's people, whatever the core says one that lands would do.
     const fallen = { forecast: vi.fn(() => ({ ...hit(0), air_defence: duel, bombard: { population: 3, population_lost: 1, destroys: false, camp: false } })) };
     expect(warForecast(fallen, v, []).forecast(8, city, 'Ranged')?.bombard).toBeUndefined();
-    expect(warForecast(fallen, v, [strike(7)]).forecast(8, city, 'Ranged')?.bombard?.population_lost).toBe(1);
+    // One a teammate's may shield keeps it aside, for the list that says both outcomes (#2539); a certain stop keeps nothing.
+    const near = { ...v, cities: [{ id: 1, owner: 1, pos: { q: 5, r: 2 } }] } as unknown as PlayerView;
+    const may = warForecast(fallen, near, []).forecast(8, city, 'Ranged');
+    expect([may?.air_defence_teammate, may?.bombard, may?.landed?.bombard?.population_lost]).toEqual([true, undefined, 1]);
+    expect(warForecast(fallen, v, []).forecast(8, city, 'Ranged')?.landed).toBeUndefined();
     expect([stopped(7, [strike(8), strike(7)]), stopped(8, [strike(8), strike(7)])]).toEqual([true, false]);
     // These don't use the Air Defence up: its own strike, one elsewhere, a Stealth Bomber's, a rival's, a refused one.
     expect(stopped(8, [strike(8)])).toBe(true);

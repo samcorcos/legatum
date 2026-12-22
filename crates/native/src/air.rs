@@ -978,11 +978,9 @@ impl ClientSession {
                     // A strike that may get through says both outcomes (#2539), as the web's target list does.
                     let lands = strike_outcome(f, target_city.is_some(), walls);
                     match (self.teammate_first(plane.id, at), lost) {
-                        (true, true) => {
-                            format!("An Air Defence may shoot it down. If the strike lands: {lands}")
-                        }
+                        (true, true) => format!("An Air Defence may shoot it down. If not: {lands}"),
                         (true, false) => format!(
-                            "An Air Defence may stop it. If it does: −{health} health. If it lands: {lands}"
+                            "An Air Defence may stop it: your {name} loses {health} health. If not: {lands}"
                         ),
                         (false, true) => "An Air Defence meets it and shoots it down".to_string(),
                         (false, false) => format!(
@@ -1626,7 +1624,7 @@ mod tests {
         // Both outcomes: what the strike does if it gets through follows what the Air Defence does.
         let f = w.session.strike_forecast(ours, city).unwrap();
         assert!(
-            intercept.ends_with(&format!(" lands: {}", strike_outcome(&f, true, "Walls"))),
+            intercept.ends_with(&format!(". If not: {}", strike_outcome(&f, true, "Walls"))),
             "{intercept}"
         );
     }

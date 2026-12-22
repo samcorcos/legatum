@@ -41,7 +41,8 @@ export function warForecast(client: Pick<GameClient, 'forecast'> & Partial<Pick<
       const teammate = teammateMayMeetDefence(view, unit, at) || undefined;
       if (airDefenceSpent(view, accepted, unit, at)) return { ...f, air_defence: undefined, air_defence_spent: true, air_defence_teammate: teammate };
       // The core still says what a strike that lands would do to a fallen city's people: a stopped one does nothing.
-      return { ...f, bombard: undefined, spill: undefined, air_defence_teammate: teammate };
+      // A strike that may still get through keeps them aside (`landed`), for the list that says both outcomes (#2539).
+      return { ...f, bombard: undefined, spill: undefined, air_defence_teammate: teammate, landed: teammate && (f.bombard || f.spill) ? { bombard: f.bombard, spill: f.spill } : undefined };
     },
     assault,
   };

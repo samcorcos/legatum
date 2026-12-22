@@ -114,9 +114,8 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await giveAway(page);
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().editOrders(() => []));
     await hover(901);
-    await expect(row).toContainText(/Air Defence may stop it. If it does, your Bomber (is destroyed|loses \d+ health)/);
     // Both outcomes in the list too, as on the card (#2539).
-    await expect(row).toContainText(/\. If it lands: (−\d+|Drops|Destroys|No damage)/);
+    await expect(row).toContainText(/Air Defence may stop it: your Bomber (is destroyed|loses \d+ health) \(your strength \d+ against \d+\)\. If not: (−\d+|Drops|Destroys|No damage)/);
     await expect(page.locator('.forecast')).toContainText(/If Air Defence stops (it|the strike),.*If not, /);
     await expect(page.locator('.forecast details')).toHaveCount(0);
     expect(await row.locator('.air-forecast').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
