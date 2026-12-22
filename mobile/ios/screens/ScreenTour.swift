@@ -45,6 +45,11 @@ extension NativeGame {
         try? await Task.sleep(nanoseconds: 1_000_000_000)
     }
 
+    /// Play until a game moment covers the screen, 5 turns at most.
+    func playToMoment() async {
+        for _ in 0..<5 where snapshot?.moment == nil { await playTurn() }
+    }
+
     /// Bring the map twice as close, about a point a third of the way down the screen.
     func zoomIn() async {
         try? await Task.sleep(nanoseconds: 2_000_000_000) // the map is centred when it first shows
