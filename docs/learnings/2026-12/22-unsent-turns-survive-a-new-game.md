@@ -15,3 +15,6 @@ the newest turn where it is while its account has not had it.
 - An older build of the site still deletes it: its `prune` knows nothing of this.
 - A turn played while signed out has no marker. It counts as waiting while its owner is not signed in and the server
   never acknowledged that exact save.
+- So once the owner is signed in, such a turn counts as sent even if `syncAfterSignIn` did not send it (the saves list
+  failed, or the tab closed first; only signing in runs it): starting another game then still drops it.
+- A browser without `CompressionStream` keeps the waiting turn as text, so it is not hidden there.
