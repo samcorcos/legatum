@@ -634,7 +634,6 @@
     align-self: start;
     gap: 3px 16px;
   }
-  .fs-hero-text > .fs-paid-note,
   .fs-hero-text > .fs-lore {
     grid-column: 1 / -1;
   }
@@ -651,6 +650,14 @@
   }
   .fs-lore {
     max-width: none;
+    text-wrap: balance;
+  }
+  /* A paid people: the note takes the tagline's line, as on its tile, so the sheet still fits. */
+  .fs-sheet-motto:has(+ .fs-paid-note) {
+    display: none;
+  }
+  .fs-hero-text > .fs-paid-note {
+    margin: 0;
   }
   .fs-col {
     padding: 7px 11px;

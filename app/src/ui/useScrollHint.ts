@@ -12,7 +12,8 @@ export function useScrollHint() {
     const measure = () => setOverflow((was) => {
       if (el.clientHeight === 0) return was;
       const hint = el.parentElement?.querySelector(':scope > .unit-scroll-hint')?.getBoundingClientRect().height ?? 0;
-      return el.scrollHeight > el.clientHeight + hint + 1;
+      // Exact heights, not the rounded clientHeight, so the answer is the same with the hint up or down.
+      return el.scrollHeight > el.getBoundingClientRect().height + hint + 1;
     });
     const observer = new ResizeObserver(measure);
     observer.observe(el);
