@@ -751,16 +751,16 @@ fn retreat(
     } else {
         ""
     };
+    let hp = b.defender_hp_after;
     let end = if reached.is_some() {
-        "got away"
+        format!("got away with {hp} health")
     } else {
-        "was stopped"
+        format!("was stopped and has {hp} health left")
     };
     base(
         Category::Combat,
         format!(
-            "{atk} hit the retreating {name}{from} (−{loss} health){advanced}. The {name} {end} with {} health.",
-            b.defender_hp_after
+            "{atk} hit the retreating {name}{from} (−{loss} health){advanced}. The {name} {end}."
         ),
     )
 }
@@ -900,13 +900,13 @@ pub fn assault_line(ctx: &Ctx, group: &[Battle]) -> ReportLine {
                 format!(" ({hp_after} health left)")
             };
             format!(
-                "{}{} {} a combined assault by {force}; {split}{left}",
+                "{}{} {} a combined assault by {force}; {split}",
                 if owner == ctx.me() { "Your city " } else { "" },
                 ctx.city(city),
                 if hp_after <= 0 {
-                    "fell to 0 health under"
+                    "fell to 0 health under".into()
                 } else {
-                    "held against"
+                    format!("held{left} against")
                 }
             )
         }
@@ -925,7 +925,7 @@ pub fn assault_line(ctx: &Ctx, group: &[Battle]) -> ReportLine {
                     cap(&name)
                 ),
                 None => format!(
-                    "{} held {place} against a combined assault by {force}; {split} ({hp_after} health left)",
+                    "{} held {place} ({hp_after} health left) against a combined assault by {force}; {split}",
                     cap(&name)
                 ),
             }

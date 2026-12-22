@@ -909,17 +909,24 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             };
             line(Orders, text).players([*owner]).weight(2).tone(tone)
         }
+        // An ally reads this line too: the campaign is its owner's.
         Event::CampaignStalled {
             owner, city_name, ..
-        } => line(
-            Orders,
-            format!(
-                "Your campaign on {city_name} has stalled after {STALL_TURNS} turns with no damage. Send more units or give new orders."
-            ),
-        )
-        .players([*owner])
-        .weight(2)
-        .tone(ctx.tone_for(*owner, false)),
+        } => {
+            let stalled = format!(
+                "campaign on {city_name} has stalled: no damage to the city for {}.",
+                turns(STALL_TURNS.into())
+            );
+            let text = if *owner == me {
+                format!("Your {stalled} Send more units, or give orders yourself.")
+            } else {
+                format!("{} {stalled}", ctx.whose(*owner))
+            };
+            line(Orders, text)
+                .players([*owner])
+                .weight(2)
+                .tone(ctx.tone_for(*owner, false))
+        }
         Event::UnitDisbanded {
             unit,
             owner,
@@ -1816,7 +1823,8 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             let left = turns(TOMB_TURNS.saturating_sub(*n));
             let text = if *player == me {
                 format!(
-                    "You started the Royal Tomb: no city builds or grows for {left}."
+                    "You {} the Royal Tomb: your cities don't build or grow for {left}.",
+                    if *n > 0 { "resumed" } else { "started" }
                 )
             } else {
                 format!(

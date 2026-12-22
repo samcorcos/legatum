@@ -770,7 +770,7 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
       });
     }
     const name = unitName(ctx, d.unit, d.owner, d.unit_kind);
-    return line('combat', `${atk} hit the retreating ${name}${from} (${toDef.text})${advanced ? ' and took its tile' : ''}. The ${name} ${reached ? 'got away' : 'was stopped'} with ${e.defender_hp_after} health.`, {
+    return line('combat', `${atk} hit the retreating ${name}${from} (${toDef.text})${advanced ? ' and took its tile' : ''}. The ${name} ${reached ? `got away with ${e.defender_hp_after} health` : `was stopped and has ${e.defender_hp_after} health left`}.`, {
       ...base, hp: [toDef],
     });
   }
@@ -1477,7 +1477,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     }
     case 'CampaignStalled':
-      return line('orders', `Your campaign on ${e.city_name} has stalled after ${CAMPAIGN_STALL_TURNS} turns with no damage. Send more units or give new orders.`, {
+      // An ally reads this line too: the campaign is its owner's.
+      return line('orders', `${e.owner === ctx.me ? 'Your' : possessiveOf(who(ctx, e.owner))} campaign on ${e.city_name} has stalled: no damage to the city for ${turnsWord(CAMPAIGN_STALL_TURNS)}.${e.owner === ctx.me ? ' Send more units, or give orders yourself.' : ''}`, {
         players: [e.owner], weight: 2, tone: toneFor(e.owner, false), icon: 'mark-campaign',
       });
     case 'UnitDisbanded':
@@ -1838,7 +1839,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'TombStarted': {
       const left = Math.max(0, RULES.tombTurns - e.turns);
       return line('victory', e.player === ctx.me
-        ? `You started the Royal Tomb: no city builds or grows for ${turnsWord(left)}.`
+        ? `You ${e.turns > 0 ? 'resumed' : 'started'} the Royal Tomb: your cities don't build or grow for ${turnsWord(left)}.`
         : `${who(ctx, e.player)} is building its Royal Tomb: its cities do not build or grow. ${turnsWord(left)} of work left`, {
         players: [e.player], weight: 2, tone: 'neutral', icon: 'goal-royal-tomb',
       });
@@ -2137,7 +2138,7 @@ const POPULATION_GATE = /^(?:\w[\w ]*? needs|Requires) population (\d+) \(curren
 const plainBlocker = (reason: string) => reason
   .replace(POPULATION_GATE, 'it needs $1 population and the city has $2')
   .replace(/^[A-Z](?=[a-z])/, (c) => c.toLowerCase())
-  .replace(/^(no .+? to spare): /, '$1, ') // the caller's sentence already has its colon
+  .replace(/^no .+? to spare: (?=all )/, '') // the caller's sentence already has its colon
   .replace(/\.+$/, ''); // the caller adds the full stop ("build Upgrade Walls instead.." read twice)
 
 /**
@@ -2365,10 +2366,10 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
               : ` (${wallsWord} breached, ${hpAfter} health left)`
           : ` (${hpAfter} health left)`;
       const text = d.kind === 'City'
-        ? `${d.owner === ctx.me ? 'Your city ' : ''}${ctx.cityName(d.city)} ${hpAfter <= 0 ? 'fell to 0 health under' : 'held against'} a combined assault by ${force}; ${split}${cityLeft}`
+        ? `${d.owner === ctx.me ? 'Your city ' : ''}${ctx.cityName(d.city)} ${hpAfter <= 0 ? 'fell to 0 health under' : `held${cityLeft} against`} a combined assault by ${force}; ${split}`
         : fallenName
           ? `${fallenName} (${unitLabel(ctx, d.unit, d.owner, d.unit_kind).replace(/^Your /, 'your ')}) fell ${at(ctx, e.at)} in a combined assault by ${force}; ${split}`
-          : `${cap(unitLabel(ctx, d.unit, d.owner, d.unit_kind))} ${hpAfter <= 0 ? 'was destroyed' : 'held'} ${at(ctx, e.at)} ${hpAfter <= 0 ? 'in' : 'against'} a combined assault by ${force}; ${split}${hpAfter > 0 ? ` (${hpAfter} health left)` : ''}`;
+          : `${cap(unitLabel(ctx, d.unit, d.owner, d.unit_kind))} ${hpAfter <= 0 ? 'was destroyed' : 'held'} ${at(ctx, e.at)} ${hpAfter <= 0 ? 'in' : `(${hpAfter} health left) against`} a combined assault by ${force}; ${split}`;
       const assaultLoss = d.kind === 'Unit' && hpAfter <= 0 && mine(d.owner) && group.some((b) => !mine(b.attacker_owner));
       out.push(line(assaultLoss ? 'losses' : 'combat', text, {
         at: e.at, from: e.attacker_at ?? null, players: [e.attacker_owner, d.owner], weight: 2,
