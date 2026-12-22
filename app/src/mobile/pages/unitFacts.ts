@@ -5,6 +5,7 @@ import { unitEra } from '../../map/unitEra';
 import { movesSentence, type MoveBonus } from '../../moveWords';
 import { STRENGTH_PERCENT, strengthBonus } from '../../promotion';
 import { isTopRank } from '../../rankInsignia';
+import { sightSentence } from '../../unitNotes';
 import type { Faction, UnitKind, UnitView } from '../../types';
 
 export interface StatTile { key: string; icon: string; value: string; word: string; tip: string; bad?: boolean }
@@ -27,7 +28,7 @@ export function statTiles(unit: Pick<UnitView, 'hp' | 'max_moves' | 'military' |
   tiles.push({ key: 'health', icon: 'mark-heal', value: String(unit.hp), word: 'health', bad: unit.hp < 35,
     tip: o.woundsIgnored ? `Health ${unit.hp} of 100. Its wounds cost it no strength.` : `Health ${unit.hp} of 100. Strength drops by 1 for every 10 health lost.` });
   if (o.mine && unit.sight != null) tiles.push({ key: 'sight', icon: 'effect-insight', value: String(unit.sight), word: 'sight',
-    tip: o.onHills ? `Sees ${unit.sight} tiles, counting 1 for Hills.` : `Sees ${unit.sight} tiles. Hills add 1.` });
+    tip: sightSentence(unit.sight, !!o.onHills) });
   return tiles;
 }
 

@@ -1,5 +1,5 @@
 import { recordLine } from '../battleRecord';
-import { classRule, siegeNote } from '../unitNotes';
+import { classRule, siegeNote, sightSentence } from '../unitNotes';
 import { cleanUnitName, unitNameDraftOk, unitNameFits } from '../promotionChoices';
 import { RecordTally } from './TallyMarks';
 import { ownerName } from '../barbarians';
@@ -52,7 +52,7 @@ import { useUnitCard } from './unitCardModel';
 export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) {
   const { scroll, overflow } = useScrollHint();
   useLayoutEffect(() => { if (scroll.current) scroll.current.scrollTop = 0; }, [unit.id, scroll]);
-  const { mode, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, idleLoss, fullStrength, teammate, exploring, campaignCity, campaignName, joinCampaign, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, lastShot, upgradeSavesIt, status, broken, why, gold, siegeGold, upgrade, fireLine, siegeBlocked, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, primaryImprovement } = useUnitCard(unit, view);
+  const { mode, mine, over, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, onWater, onHills, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, idleLoss, fullStrength, teammate, exploring, campaignCity, campaignName, joinCampaign, pending, pendingPromote, veteranName, canRename, standing, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, lastShot, upgradeSavesIt, status, broken, why, gold, siegeGold, upgrade, fireLine, siegeBlocked, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, lead, primaryImprovement } = useUnitCard(unit, view);
   const improvements = <UnitImprovements unit={unit} view={view} check={upgrade} primary={primaryImprovement}
     pending={pending?.type} gold={gold} siegeGold={siegeGold} siegeBlocker={siegeBlocked} noSiege={doomed} />;
 
@@ -134,7 +134,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
           </>
         )}
         {mine && unit.sight != null && (
-          <Tip content={`How far this unit sees: ${unit.sight} tiles. Hills give +1 sight and see over Forest and Hills. Mountains still block.`} className="up-stat">
+          <Tip content={`${sightSentence(unit.sight, onHills)} Units on Hills see over Forest and Hills; Mountains still block.`} className="up-stat">
             <span className="lbl"><RingMedallion icon="effect-insight" tone="neutral" size={22} />Sight</span>
             <b>{unit.sight}</b>
           </Tip>

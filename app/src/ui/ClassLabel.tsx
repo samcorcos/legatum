@@ -1,4 +1,4 @@
-import { CLASS_NAME, RULES, unitClass, unitEraTier } from '../data';
+import { CLASS_NAME, NO_CLASS_BONUS, RULES, unitClass, unitEraTier } from '../data';
 import type { UnitClass, UnitKind } from '../types';
 
 /** The unit's class word ("Ranged"), or null for Scouts and civilians. */
@@ -19,7 +19,7 @@ export function classSentence(kind: UnitKind): string | null {
   const cls = unitClass(kind);
   if (!cls || cls === 'Air') return null;
   // The triangle ends at the World War era (core `combat::TRIANGLE_END_ERA_TIER`).
-  if (unitEraTier(kind) >= RULES.triangleEndsAtEraTier) return `${CLASS_NAME[cls]}. No class bonuses from the World War era.`;
+  if (unitEraTier(kind) >= RULES.triangleEndsAtEraTier) return `${CLASS_NAME[cls]}. ${NO_CLASS_BONUS}`;
   return LINE[cls] ? `${CLASS_NAME[cls]}. ${LINE[cls]}` : null;
 }
 
