@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { calendarLabel } from '../data';
-import { deleteCloudSave, refreshCloudSaves, signOut } from '../platform/accounts';
+import { refreshCloudSaves, signOut } from '../platform/accounts';
 import { cloudPeoplesLabel, emptySavesLine, syncStatusLabel, useAccountFlow } from '../platform/accountFlow';
 import { useTwoTap } from '../mobile/kit/useTwoTap';
 import { PRIVACY_URL } from '../platform/gameUpload';
@@ -37,7 +37,7 @@ export function AccountDialog({
 
   // A synced game's × asks for a second click, as on the phone: one click never deletes a save.
   const remove = useTwoTap<string>();
-  const emptyLine = emptySavesLine(flow, 'Click');
+  const emptyLine = emptySavesLine(flow, !!importable, 'Click');
   const statusLabel = syncStatusLabel(syncState);
 
   return (
@@ -147,9 +147,8 @@ export function AccountDialog({
             </button>
           </div>
 
-          {emptyLine ? (
-            <p className="account-save-sub">{emptyLine}</p>
-          ) : (
+          {emptyLine && <p className="account-save-sub account-empty">{emptyLine}</p>}
+          {cloudSaves.length > 0 && (
             <div className="account-saves-list" data-testid="cloud-saves-list">
               {cloudSaves.map((s) => {
                 const armed = remove.armed === s.campaignId;
@@ -177,7 +176,7 @@ export function AccountDialog({
                       className="btn quiet account-save-remove"
                       aria-label={armed ? `Click again to remove ${cloudPeoplesLabel(s)}` : `Remove ${cloudPeoplesLabel(s)}`}
                       disabled={resumingId !== null || busy}
-                      onClick={() => { if (remove.tap(s.campaignId)) void deleteCloudSave(s.campaignId); }}
+                      onClick={() => { if (remove.tap(s.campaignId)) void flow.removeSave(s.campaignId); }}
                     >
                       <Icon name="ui-cross" size={14} />
                     </button>

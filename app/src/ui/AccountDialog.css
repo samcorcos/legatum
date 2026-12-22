@@ -145,6 +145,10 @@
   color: var(--label-color);
 }
 
+.account-empty {
+  margin: 0 0 8px;
+}
+
 .account-save-actions {
   display: flex;
   align-items: center;

@@ -6,7 +6,9 @@ import type { SaveFile } from '../store';
 import type { Faction } from '../types';
 import {
   deleteAccount,
+  deleteCloudSave,
   findImportableLocalSave,
+  getAccountSession,
   importLocalSaveToAccount,
   refreshCloudSaves,
   requestSignInCode,
@@ -51,9 +53,10 @@ export function syncStatusLabel(sync: SyncState): string {
 }
 
 /** Why no synced game is listed, or null when a game is: "none yet" only once the list has loaded. */
-export function emptySavesLine(account: Pick<AccountSnapshot, 'cloudSaves' | 'listed' | 'loadingSaves' | 'syncState'>, press: 'Tap' | 'Click'): string | null {
+export function emptySavesLine(account: Pick<AccountSnapshot, 'cloudSaves' | 'listed' | 'loadingSaves' | 'syncState'>, waiting: boolean, press: 'Tap' | 'Click'): string | null {
   if (account.cloudSaves.length > 0) return null;
-  if (account.listed) return 'No synced games yet. Your games sync after each turn.';
+  // A game on this device waiting to sync says enough: no "none yet" over it.
+  if (account.listed) return waiting ? null : 'No synced games yet. Your games sync after each turn.';
   // Idle is the moment before the first request goes out.
   return account.loadingSaves || account.syncState === 'idle' ? 'Looking for synced games…' : `Could not load your synced games. ${press} Refresh to try again.`;
 }
@@ -66,6 +69,7 @@ export function signInCode(typed: string): string | null {
 
 export const EMAIL_MISSING = 'Enter your email address.';
 export const CODE_INVALID = 'Enter the 6-digit code from your email.';
+export const REMOVE_FAILED = 'Could not remove this synced game. Try again in a moment.';
 export const SYNC_FAILED = 'Could not sync this game right now. Try again in a moment.';
 
 /** The sign-in steps, the synced games and what each action does. `onClose` puts the account away once a game opens. */
@@ -140,6 +144,12 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
     else setError(SYNC_FAILED);
   };
 
+  const removeSave = async (id: string) => {
+    setError(null);
+    // Signed out instead (an expired session): the sign-in page shows, and nothing there is about this game.
+    if (!await deleteCloudSave(id) && getAccountSession()) setError(REMOVE_FAILED);
+  };
+
   /** True once the account is gone. */
   const removeAccount = async (): Promise<boolean> => {
     setBusy(true);
@@ -152,6 +162,6 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
 
   return {
     ...account, step, email, setEmail, code, setCode, devCode, busy, resumingId, importable, importing, error,
-    sendCode, submitCode, changeEmail, resume, importLocal, removeAccount,
+    sendCode, submitCode, changeEmail, resume, importLocal, removeSave, removeAccount,
   };
 }

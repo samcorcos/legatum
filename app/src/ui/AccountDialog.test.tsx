@@ -167,7 +167,7 @@ describe('AccountDialog', () => {
     signIn();
     const removed = vi.fn();
     globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      if (init?.method === 'DELETE') { removed(); return Response.json({ ok: true }); }
+      if (init?.method === 'DELETE') { removed(); return Response.json({}, { status: removed.mock.calls.length === 1 ? 500 : 200 }); }
       return Response.json({ saves: [{ campaignId: 'camp-1', turn: 18, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Athens', rulesVersion: 148, sizeBytes: 1024, updatedAt: 1 }] });
     }) as unknown as typeof fetch;
     await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
@@ -181,7 +181,14 @@ describe('AccountDialog', () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 380)); });
     await act(async () => x.click());
     await flush();
-    expect(removed).toHaveBeenCalledOnce();
+    // The server refused: the game stays and the window says so. Asked again, it goes.
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe('Could not remove this synced game. Try again in a moment.');
+    await act(async () => x.click());
+    await act(async () => { await new Promise((r) => setTimeout(r, 380)); });
+    await act(async () => x.click());
+    await flush();
+    expect(removed).toHaveBeenCalledTimes(2);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(host.textContent).toContain('No synced games yet.');
   });
 
