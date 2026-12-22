@@ -48,7 +48,7 @@ pub struct Moment {
     pub primary: String,
     /// What the filled button does after putting the moment away: "research" opens the research picker,
     /// "production" the city's production picker, "race" the victory race, "pay" pays the Age's card this turn,
-    /// "title" leaves the game.
+    /// "choose_veterans" opens a Triumph's Pay page, "title" leaves the game.
     /// None: just put it away.
     pub action: Option<&'static str>,
     /// The city `action` "production" is for.
@@ -81,6 +81,9 @@ pub struct MomentCard {
     pub text: String,
     pub vp: u32,
     pub paid: bool,
+    /// Another Age's payment already queued, which Pay would replace: "Replaces your payment for the Tribute."
+    /// (set from this turn's orders as the snapshot is made).
+    pub replaces: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -926,6 +929,17 @@ fn era_moment(view: &PlayerView, era: u8, first: bool) -> Moment {
     m
 }
 
+/// `age_moment` for the session's tests.
+#[cfg(test)]
+pub(crate) fn age_moment_for_tests(view: &PlayerView, era: u8) -> Moment {
+    age_moment(view, era)
+}
+
+/// The painting of the Age `era` (1-based), as its score check shows it: the Pay page's art (`team.rs`).
+pub(crate) fn age_art(era: u8) -> String {
+    era_art(usize::from(era.saturating_sub(1)))
+}
+
 /// A new Age's score check (`AgePlate`): your VP as the target's boxes, where you stand, the Age's card. `era` is
 /// 1-based.
 fn age_moment(view: &PlayerView, era: u8) -> Moment {
@@ -1084,6 +1098,12 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
             m.action = Some("pay");
             m.era = Some(era);
             m.later = Some("Not now");
+        } else if !paid && ready && choose {
+            // A Triumph's veterans are chosen on the card's Pay page, most promoted first.
+            m.primary = "Choose veterans".into();
+            m.action = Some("choose_veterans");
+            m.era = Some(era);
+            m.later = Some("Not now");
         }
         m.card = Some(MomentCard {
             name: card.name.clone(),
@@ -1094,6 +1114,7 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
             },
             vp: card.vp,
             paid,
+            replaces: None,
         });
         m.vp = Some(MomentVp {
             have,

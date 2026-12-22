@@ -547,6 +547,7 @@ impl ClientSession {
                 .find(|c| c.id == id)
                 .map_or_else(|| "your city".to_string(), |c| c.name.clone())
         };
+        let mut gifted = std::collections::HashSet::new();
         for o in &self.plan.orders {
             match o {
                 Order::BuyItem { city, item } => {
@@ -579,6 +580,43 @@ impl ClientSession {
                         "Cancel the payment".into(),
                     );
                     row.line = line;
+                    rows.push(row);
+                }
+                // A gift of Gold, to a teammate or a rival (`team.rs`): its own row, so it can be taken back here.
+                // Gifts to one empire fold into one row, whose × takes them all back.
+                Order::GiveGold { to, .. } => {
+                    if !gifted.insert(*to) {
+                        continue;
+                    }
+                    let mate = self
+                        .view
+                        .players
+                        .iter()
+                        .any(|p| p.id == *to && p.team == self.view.team);
+                    let open = if mate {
+                        json!({ "m": "open_teammate", "player": to })
+                    } else {
+                        let team = self
+                            .view
+                            .players
+                            .iter()
+                            .find(|p| p.id == *to)
+                            .map(|p| p.team);
+                        json!({ "m": "open_empire", "team": team })
+                    };
+                    let title = super::team::gift_title(&self.view, &self.plan.orders, *to);
+                    let mut row = queued_row(
+                        title.clone(),
+                        Some(open),
+                        json!({ "m": "cancel_gift_to", "to": to }),
+                        format!(
+                            "Cancel the gift to {}",
+                            legatum_client::report::with_the(
+                                &legatum_client::founding::empire_of_player(&self.view, *to)
+                            )
+                        ),
+                    );
+                    row.line = Some(super::team::gift_cost(&self.view, &self.plan.orders, *to));
                     rows.push(row);
                 }
                 // An aircraft's upgrade spends Gold and has no mark on the map (strikes, recon and rebases do).

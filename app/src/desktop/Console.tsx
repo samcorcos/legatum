@@ -57,7 +57,7 @@ function ThisTurn({ view, turn, tools, onOpenList }: { view: PlayerView; turn: T
           return (
             <button key={keyOf(d)} type="button" className={`d-chip${d === next ? ' on' : ''}${d.kind === 'siege' || d.kind === 'treasury' ? ' alarm' : ''}`} title={w.what.toLowerCase().includes(kind.toLowerCase()) ? w.what : `${kind}: ${w.what}`} disabled={busy || ready}
               onClick={() => { useGame.getState().openDecision(d); feel.select(); }}>
-              {w.art ? <img src={w.art} alt="" width={32} height={32} draggable={false} /> : <span className="d-chip-art"><Glyph name={w.icon ?? 'mark-move'} size={20} /></span>}
+              {w.art ? <img src={w.art} alt="" width={32} height={32} draggable={false} /> : <span className="d-chip-art"><Glyph name={w.icon ?? 'mark-move'} size={w.icon?.startsWith('treaty-') ? 28 : 20} /></span>}
               <span><small>{kind}</small><b>{w.what}</b></span>
             </button>
           );

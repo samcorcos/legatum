@@ -2526,8 +2526,8 @@ export function toneCounts(lines: ReportLine[]): Record<Tone, number> {
   return out;
 }
 
-/** "turn 18" never breaks before its number, and no line starts with a "·". */
-export const keepTurns = (text: string) => text.replace(/\bturn (?=\d)/g, 'turn\u00a0').replaceAll(' · ', '\u00a0· ');
+/** "turn 18" never breaks before its number, nor "answer by turn 18" anywhere, and no line starts with a "·". */
+export const keepTurns = (text: string) => text.replace(/\b(?:answer )?(?:by )?turn (?=\d)/gi, (m) => m.replaceAll(' ', '\u00a0')).replaceAll(' · ', '\u00a0· ');
 
 /** A line's text split around any literal prefix and HP marks, in order. */
 export function lineSegments(l: ReportLine): { text: string; tone?: Tone; literal?: boolean }[] {
