@@ -240,23 +240,25 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
   // Prefer a city near the strike (or capital) that can defend now.
   const ordered = hitAt ? [...cities].sort((a, b) => distance(a.pos, hitAt) - distance(b.pos, hitAt) || a.id - b.id) : cities;
   // Against Stealth Bombers, a Jet Fighter you have becomes the Stealth Fighter for Gold, sooner than one can be built.
-  for (const city of stealth ? ordered : []) {
-    if (!covers(city.pos, guardRange('StealthFighter'))) continue;
-    for (const plane of (v.aircraft ?? []).filter((a) => a.owner === v.me && a.city === city.id)) {
-      const upgrade = airUpgrades(v, plane, airState(v, city, plane, [...orders], undefined), [...orders], []).options.find((u) => guards(u.to) && !u.blocker);
-      if (!upgrade) continue;
-      const name = itemName({ kind: 'Unit', unit: plane.kind }, faction), to = itemName({ kind: 'Unit', unit: upgrade.to }, faction);
-      const n = clicksTo(v, city.pos, selection, (c) => c.kind === 'air' && c.id === plane.id);
-      return {
-        key, kind: 'airDefense', title: `Upgrade your ${name}`,
-        why: `${people} have Stealth Bombers. Only ${to}s intercept them, within ${guardRange(upgrade.to)} tiles of their city.`,
-        current: n === 0 ? 1 : 0,
-        steps: [
-          { instruction: `${click(touch)} ${city.name}${n > 1 ? ` ${n} times` : ''} to select your ${name}.`, target: tile(city.pos) },
-          { instruction: `${click(touch)} Upgrade to ${to}.`, target: { kind: 'control', name: 'upgrade' } },
-        ],
-      };
-    }
+  // The one selected comes first, so the tip never sends you from it to another.
+  const jets = !stealth ? [] : ordered.filter((c) => covers(c.pos, guardRange('StealthFighter')))
+    .flatMap((city) => (v.aircraft ?? []).filter((a) => a.owner === v.me && a.city === city.id).map((plane) => ({ city, plane })));
+  const chosen = jets.findIndex(({ plane }) => selection?.kind === 'air' && plane.id === selection.id);
+  if (chosen > 0) jets.unshift(...jets.splice(chosen, 1));
+  for (const { city, plane } of jets) {
+    const upgrade = airUpgrades(v, plane, airState(v, city, plane, [...orders], undefined), [...orders], []).options.find((u) => guards(u.to) && !u.blocker);
+    if (!upgrade) continue;
+    const name = itemName({ kind: 'Unit', unit: plane.kind }, faction), to = itemName({ kind: 'Unit', unit: upgrade.to }, faction);
+    const n = clicksTo(v, city.pos, selection, (c) => c.kind === 'air' && c.id === plane.id);
+    return {
+      key, kind: 'airDefense', title: `Upgrade your ${name}`,
+      why: `${people} have Stealth Bombers. Only ${to}s intercept them, within ${guardRange(upgrade.to)} tiles of their city.`,
+      current: n === 0 ? 1 : 0,
+      steps: [
+        { instruction: `${click(touch)} ${city.name}${n > 1 ? ` ${n} times` : ''} to select your ${name}.`, target: tile(city.pos) },
+        { instruction: `${click(touch)} Upgrade to ${to}.`, target: { kind: 'control', name: 'upgrade' } },
+      ],
+    };
   }
   for (const city of ordered) {
     const opts = city.detail?.options ?? [];

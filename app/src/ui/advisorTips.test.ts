@@ -879,6 +879,9 @@ describe('coalition tip', () => {
     v.aircraft = [{ ...plane, id: 98, kind: 'Bomber', upgrade_options: [] }, plane];
     expect(tip()!.steps[0].instruction).toBe(`Click ${city.name} ${before + 1} times to select your Jet Fighter.`);
     expect(strategyTip(v, {}, false, { kind: 'air', id: 98 }, [], null, {}, [airStrike], [])!).toMatchObject({ current: 0, steps: [{ instruction: `Click ${city.name} to select your Jet Fighter.` }, {}] });
+    // Two Jet Fighters: the one already selected is the one to upgrade.
+    v.aircraft = [plane, { ...plane, id: 97 }];
+    expect(strategyTip(v, {}, false, { kind: 'air', id: 97 }, [], null, {}, [airStrike], [])!.current).toBe(1);
     v.aircraft = [plane];
     // Without the Gold for it, building one is the advice.
     v.economy = { ...v.economy, gold: 50 };
