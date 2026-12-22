@@ -92,7 +92,9 @@ private struct SignInPage: View {
                 hint("Keep your games across devices. We email you a 6\u{2011}digit code: no password.")
                 field("Email address") {
                     // `verbatim`: SwiftUI draws an address in a plain placeholder as a blue link.
-                    TextField("Email address", text: $account.email, prompt: Text(verbatim: "you@example.com"))
+                    TextField("Email address", text: $account.email,
+                              prompt: Text(verbatim: "you@example.com").foregroundColor(Atlas.muted))
+                        .tint(Atlas.ink)
                         .textContentType(.emailAddress)
                         .keyboardType(.emailAddress)
                         .textInputAutocapitalization(.never)
@@ -106,7 +108,9 @@ private struct SignInPage: View {
                 hint("Enter the 6\u{2011}digit code sent to \(account.email.trimmingCharacters(in: .whitespaces)).")
                 field("6-digit code") {
                     HStack(spacing: 8) {
-                        TextField("000000", text: $account.code)
+                        TextField("6-digit code", text: $account.code,
+                                  prompt: Text(verbatim: "000000").foregroundColor(Atlas.muted))
+                            .tint(Atlas.ink)
                             .textContentType(.oneTimeCode)
                             .keyboardType(.numberPad)
                             .font(Atlas.number(20))
@@ -152,9 +156,14 @@ private struct SignInPage: View {
             }
         }
         .disabled(waiting)
-        .onChange(of: account.step) { focus = $0 == .code ? .code : .email }
+        // A field cannot take the keyboard while the page is disabled, so this step's field takes it once the answer is in.
+        .onChange(of: waiting) { if !$0 { DispatchQueue.main.async(execute: focusField) } }
         // The keyboard comes up once the page has slid in.
-        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { focus = account.step == .code ? .code : .email } }
+        .onAppear { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: focusField) }
+    }
+
+    private func focusField() {
+        focus = account.step == .code ? .code : .email
     }
 
     private var label: String {

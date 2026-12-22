@@ -32,6 +32,13 @@ case $1 in
       sleep 2
     done
     ;;
-  simulator) xcrun simctl keychain "$2" add-root-cert "$build/cert.pem" ;;
-  stop) [ -z "${accounts_pid:-}" ] || kill "$accounts_pid" 2> /dev/null || true ;;
+  simulator)
+    xcrun simctl keychain "$2" add-root-cert "$build/cert.pem"
+    # No "slide your finger" tip over the first keyboard.
+    xcrun simctl spawn "$2" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
+    ;;
+  stop)
+    # What the server was asked, and how long each answer took.
+    [ ! -e "$build/accounts.log" ] || grep -E '(GET|PUT|POST|DELETE) /v1/' "$build/accounts.log" || true
+    [ -z "${accounts_pid:-}" ] || kill "$accounts_pid" 2> /dev/null || true ;;
 esac

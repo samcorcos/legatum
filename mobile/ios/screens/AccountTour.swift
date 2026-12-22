@@ -1,27 +1,49 @@
 import Foundation
 import Security
+import UIKit
 
 // The Account pages of the screenshot tour (run.sh), signing in for real against the accounts server that
 // account-server.sh starts on this Mac. In this order: a page that `keeps` goes on from what the one before
 // it left.
 let accountTourPages: [TourPage] = [
     TourPage("account-email", save: nil, open: { $0.openAccount() },
-             shown: { $0.account.step == .email && !$0.keychainHasSignIn }),
-    TourPage("account-code", save: nil, open: { await $0.sendCode() }, shown: { $0.account.step == .code }),
+             shown: { $0.account.step == .email && !$0.keychainHasSignIn && Keyboard.up }),
+    TourPage("account-code", save: nil, open: { await $0.sendCode() }, shown: { $0.account.step == .code && Keyboard.up }),
     TourPage("account", open: { await $0.signIn(); $0.account.syncLocal(); await $0.playTurn() },
              shown: { $0.keychainHasSignIn && $0.account.state?.games.first?.turn == 21 && $0.account.state?.status == "Synced" }),
-    TourPage("account-relaunched", save: nil, keeps: true, open: { $0.openAccount() },
+    TourPage("account-relaunched", save: nil, keeps: true, open: { await $0.reopenAccount() },
              shown: { $0.account.signedIn && $0.account.state?.games.first?.turn == 21 }),
     TourPage("account-signed-out", save: nil, keeps: true,
              open: { game in await game.wait { game.account.signedIn }; game.openAccount(); game.account.signOut() },
-             shown: { !$0.account.signedIn && $0.account.state != nil && !$0.keychainHasSignIn }),
+             shown: { !$0.account.signedIn && $0.account.state != nil && !$0.keychainHasSignIn && Keyboard.up }),
 ]
+
+/// Whether the keyboard has finished coming up: a picture before that shows it half drawn.
+private enum Keyboard {
+    static var up = false
+
+    static func watch() {
+        let center = NotificationCenter.default
+        center.addObserver(forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main) { _ in up = true }
+        center.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { _ in up = false }
+    }
+}
 
 @MainActor
 private extension NativeGame {
     var account: NativeAccount { NativeAccount.shared }
 
+    /// After a relaunch: when the page shows the account, and when the list behind it has loaded.
+    func reopenAccount() async {
+        openAccount()
+        await wait { self.account.signedIn }
+        ScreenTourScene.log("Account shown: \(account.signedIn)")
+        await wait { self.account.state?.listed == true }
+        ScreenTourScene.log("List loaded: \(account.state?.listed == true)")
+    }
+
     func openAccount() {
+        Keyboard.watch()
         ScreenTourScene.show(AccountPage(game: self, leaveLabel: "Back to the map", onLeave: {}, onBack: {}))
     }
 
