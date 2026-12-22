@@ -140,7 +140,8 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-th h2 { font: 600 22px/1 var(--display); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 /* A long unit name (Autonomous Armour, a veteran's name) wraps at 320 px instead of being cut. */
 .m-unit .m-th h2 { white-space: normal; overflow: visible; line-height: 1.1; text-wrap: balance; overflow-wrap: anywhere; }
-.m-unit .m-th .m-x { align-self: flex-start; }
+/* Above the stats' own tap areas: with four stats the last one reaches under the × at 320 px and took part of its taps. */
+.m-unit .m-th .m-x { align-self: flex-start; position: relative; z-index: 1; }
 .m-x { width: 36px; height: 36px; margin: -6px -8px -6px 0; border-radius: 50%; display: grid; place-items: center; color: var(--ink-2); background: none; border: 0; flex: none; cursor: pointer; }
 .m-x::before { content: ''; position: absolute; width: 44px; height: 44px; }
 .m-stats { display: flex; align-items: center; gap: 12px; min-height: 24px; font-size: 13px; }
@@ -158,7 +159,8 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-line.warn { color: var(--bad); font-weight: 600; }
 .m-line.closing { color: var(--y-production); font-weight: 600; }
 .m-orbs { display: flex; justify-content: space-around; align-items: flex-start; gap: 2px; margin-top: 10px; }
-.m-orb { flex: 1 1 0; min-width: 0; max-width: 76px; padding: 0; border: 0; background: none; color: var(--ink); text-align: center; font: 600 12px/1.15 var(--sans); cursor: pointer; }
+/* A column is never narrower than its longest word ("Mechanised" at 320 px): the others give up the room. */
+.m-orb { flex: 1 1 0; min-width: min-content; max-width: 76px; padding: 0; border: 0; background: none; color: var(--ink); text-align: center; font: 600 12px/1.15 var(--sans); cursor: pointer; }
 .m-orb u { display: grid; place-items: center; width: 48px; height: 48px; margin: 0 auto 4px; border-radius: 50%; border: 1px solid var(--ink); background: var(--m-paper); text-decoration: none; }
 .m-orb.pri u { background: var(--primary-bg); color: var(--primary-ink); box-shadow: inset 0 0 0 2px var(--primary-bg), inset 0 0 0 3px var(--primary-rule); }
 .m-orb.on u { box-shadow: inset 0 0 0 2px var(--ink); }
