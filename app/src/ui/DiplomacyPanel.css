@@ -365,6 +365,7 @@ dialog.diplomacy-takeover::backdrop {
 .diplomacy-panel details[open] > summary::before { transform: rotate(90deg); }
 @media (hover: hover) { .diplomacy-panel details > summary:hover { text-decoration: underline; text-underline-offset: 3px; } }
 .rules-details { margin: 6px 0 0; font-size: 13px; }
+.diplomacy-panel .rules-details .offer-meaning { font-size: inherit; }
 .diplomacy-rules {
   margin-top: auto;
   padding: 6px 12px;

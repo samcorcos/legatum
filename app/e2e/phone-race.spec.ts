@@ -193,7 +193,10 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     expect(await tiny(page)).toEqual([]);
     expect(await filled(page)).toBeLessThanOrEqual(1);
     await shot(page, `empire-${size.width}`);
+    await expect(page.getByTestId('empire-bar')).toBeHidden();
     await empire.locator('.m-vr-body').evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    // Where the page scrolls far enough to take the title under Back, the bar beside it has the name.
+    if (size.width === 320) await expect(page.getByTestId('empire-bar')).toBeVisible();
     await shot(page, `empire-end-${size.width}`);
 
     // Give Gold opens in place with its forecast; queued, it is a line with its own Cancel.
