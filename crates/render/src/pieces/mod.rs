@@ -28,7 +28,7 @@ use tiny_skia::Pixmap;
 
 pub use art::PieceArt;
 use ink::{Ink, Pen};
-pub use layout::{CssCamera, Piece, Placed};
+pub use layout::{CssCamera, Focus, Piece, Placed};
 
 use crate::camera::Camera;
 use crate::terrain::art::TerrainArt;
@@ -181,6 +181,7 @@ pub struct Pieces {
     tx: mpsc::Sender<(Piece, Painted)>,
     rx: mpsc::Receiver<(Piece, Painted)>,
     frame: u64,
+    focus: layout::Focus,
 }
 
 impl Pieces {
@@ -199,7 +200,13 @@ impl Pieces {
             tx,
             rx,
             frame: 0,
+            focus: layout::Focus::default(),
         }
+    }
+
+    /// What the player has in hand, for the banners' fade. True if it changed.
+    pub fn set_focus(&mut self, focus: layout::Focus) -> bool {
+        std::mem::replace(&mut self.focus, focus) != focus
     }
 
     /// Show this view from now on.
@@ -239,7 +246,14 @@ impl Pieces {
             w: w as f64 / self.dpr,
             h: h as f64 / self.dpr,
         };
-        layout::layout(view, seats, &self.art.pieces, self.art.cities.as_ref(), cam)
+        layout::layout(
+            view,
+            seats,
+            &self.art.pieces,
+            self.art.cities.as_ref(),
+            cam,
+            &self.focus,
+        )
     }
 
     /// The pieces to draw for `camera` on a `w` x `h` device-px target, bottom first. Asks for the ones not painted.

@@ -549,6 +549,90 @@ pub fn reference_banner_cover(
     ]
 }
 
+/// What the player has in hand: a banner over the selected or hovered unit fades further (`bannerUnitOverlapAlpha`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Focus {
+    pub selected_unit: Option<legatum_core::UnitId>,
+    pub selected_city: Option<legatum_core::types::CityId>,
+    /// The tile under the mouse.
+    pub hover: Option<Hex>,
+    /// A touch screen: no hover, and a unit merely behind a banner leaves it whole.
+    pub touch: bool,
+}
+
+/// `BANNER_OVERLAP_ALPHA`: a zoomed-in banner with a unit of another tile behind it.
+pub const BANNER_OVERLAP_ALPHA: f32 = 0.42;
+/// `BANNER_FOCUS_ALPHA`: the unit behind it is selected or hovered.
+pub const BANNER_FOCUS_ALPHA: f32 = 0.18;
+
+/// A drawn unit's footprint (`DrawnUnitBox`).
+#[derive(Clone, Copy, Debug)]
+pub struct UnitBox {
+    pub id: legatum_core::UnitId,
+    pub pos: Hex,
+    pub rect: Rect,
+}
+
+/// `unitOverlapRect`: a zoomed-in unit's footprint with its roundel, miniature drop, era plaque and health bar, in
+/// CSS px, for token half-width `w` at (`x`, `y`).
+pub fn unit_overlap_rect(
+    x: f64,
+    y: f64,
+    w: f64,
+    mini: bool,
+    military: bool,
+    wounded: bool,
+) -> Rect {
+    let left = (x - w).min(x - w * 0.9 - 10.0);
+    let top = (y - w * 1.15).min(y - w * 0.85 - 10.0);
+    let right = x + w * 1.35;
+    let mut bottom = y + w * 1.3;
+    if mini {
+        let mut drop = w * 0.8;
+        if military {
+            let side = units::mini_side(w);
+            let py = y + side * 0.4 + side * 0.09 * 0.55;
+            drop = drop.max(py + units::plaque_height(w) / 2.0 + 1.5 - (y + w * 1.04 + 3.0));
+        }
+        bottom = bottom.max(y + w * 1.04 + 3.0 + drop + if wounded { 8.0 } else { 2.0 });
+    } else if wounded {
+        bottom = bottom.max(y + w * 1.04 + 11.0);
+    }
+    (left, top, right - left, bottom - top)
+}
+
+/// `bannerUnitOverlapAlpha`: how opaque a zoomed-in banner covering `cover` is with `units` drawn. A unit on the
+/// city's own tile stands under the banner and never fades it.
+pub fn banner_unit_overlap_alpha(
+    cover: Rect,
+    city_pos: Hex,
+    city_selected: bool,
+    units: &[UnitBox],
+    focus: &Focus,
+) -> f32 {
+    let mut overlapped = false;
+    for u in units.iter().filter(|u| u.pos != city_pos) {
+        let r = u.rect;
+        if r.0 + r.2 <= cover.0
+            || r.0 >= cover.0 + cover.2
+            || r.1 + r.3 <= cover.1
+            || r.1 >= cover.1 + cover.3
+        {
+            continue;
+        }
+        overlapped = true;
+        // A touch screen has no hover: only a selected unit behind the banner fades it.
+        if Some(u.id) == focus.selected_unit || (!focus.touch && focus.hover == Some(u.pos)) {
+            return BANNER_FOCUS_ALPHA;
+        }
+    }
+    if !overlapped || city_selected || focus.touch {
+        1.0
+    } else {
+        BANNER_OVERLAP_ALPHA
+    }
+}
+
 /// Everything drawn for units and city banners, in the web's order, for this camera.
 pub fn layout(
     view: &PlayerView,
@@ -556,6 +640,7 @@ pub fn layout(
     art: &PieceArt,
     towns: Option<&CityArt>,
     cam: CssCamera,
+    focus: &Focus,
 ) -> Vec<Placed> {
     let banners = banner_items(view, seats, art, towns, cam, true);
     let mut out = Vec::new();
@@ -575,7 +660,7 @@ pub fn layout(
         .filter(|b| b.far.is_none())
         .map(|b| b.cover)
         .collect();
-    units_into(&mut out, view, seats, art, cam, &lift_covers);
+    let drawn = units_into(&mut out, view, seats, art, cam, &lift_covers);
     for b in &banners {
         if let Some((nx, ny)) = b.name {
             out.push(Placed {
@@ -589,11 +674,13 @@ pub fn layout(
     }
     for b in &banners {
         if let Some(look) = &b.look {
+            let selected = focus.selected_city == Some(b.city.id);
             out.push(Placed {
                 piece: Piece::Banner(look.clone()),
                 x: b.x,
                 y: b.y,
-                alpha: b.alpha,
+                alpha: b.alpha
+                    * banner_unit_overlap_alpha(b.cover, b.city.pos, selected, &drawn, focus),
                 snap_css: true,
             });
         }
@@ -703,7 +790,8 @@ fn units_into(
     art: &PieceArt,
     cam: CssCamera,
     lift_covers: &[Rect],
-) {
+) -> Vec<UnitBox> {
+    let mut drawn = Vec::new();
     let hex_px = HEX_SIZE * cam.zoom;
     let far = hex_px < FAR_HEX_PX;
     let tw = if far { PIP_HALF } else { token_half(hex_px) };
@@ -748,6 +836,14 @@ fn units_into(
         let faction = seats.player_faction(u.owner);
         let barbarian = u.owner == PlayerId::BARBARIAN;
         let slug = units::figure_slug(art, u.kind, faction, barbarian);
+        if !far {
+            let rect = unit_overlap_rect(x, y, tw, slug.is_some(), u.military, u.hp < 100);
+            drawn.push(UnitBox {
+                id: u.id,
+                pos: u.pos,
+                rect,
+            });
+        }
         let color = if barbarian {
             super::ink::atlas::BARB_BLOOD
         } else {
@@ -829,6 +925,7 @@ fn units_into(
             snap_css: false,
         });
     }
+    drawn
 }
 
 #[cfg(test)]
@@ -856,6 +953,70 @@ mod tests {
         // Clear of it, beside or below: no lift.
         assert_eq!(banner_lift(200.0, 100.0, 15.0, 43.2, &[banner]), 0.0);
         assert_eq!(banner_lift(100.0, 120.0, 15.0, 43.2, &[banner]), 0.0);
+    }
+
+    #[test]
+    fn a_banner_fades_over_a_unit_behind_it_as_on_the_web() {
+        // bannerOrder.test.ts's cases for bannerUnitOverlapAlpha.
+        let cover = (100.0, 100.0, 80.0, 30.0);
+        let city = Hex::from_offset(5, 5);
+        let behind = UnitBox {
+            id: legatum_core::UnitId(7),
+            pos: Hex::from_offset(5, 4),
+            rect: (120.0, 110.0, 30.0, 30.0),
+        };
+        let mouse = Focus::default();
+        let touch = Focus {
+            touch: true,
+            ..mouse
+        };
+        let alpha = |units: &[UnitBox], selected: bool, focus: &Focus| {
+            banner_unit_overlap_alpha(cover, city, selected, units, focus)
+        };
+        assert_eq!(alpha(&[], false, &mouse), 1.0);
+        assert_eq!(alpha(&[behind], false, &mouse), BANNER_OVERLAP_ALPHA);
+        // The city itself selected keeps its banner whole; so does a touch screen with nothing in hand.
+        assert_eq!(alpha(&[behind], true, &mouse), 1.0);
+        assert_eq!(alpha(&[behind], false, &touch), 1.0);
+        // The unit hovered (never on a touch screen) or selected fades it further.
+        let hovered = Focus {
+            hover: Some(behind.pos),
+            ..mouse
+        };
+        assert_eq!(alpha(&[behind], false, &hovered), BANNER_FOCUS_ALPHA);
+        let hovered_touch = Focus {
+            touch: true,
+            ..hovered
+        };
+        assert_eq!(alpha(&[behind], false, &hovered_touch), 1.0);
+        let selected = Focus {
+            selected_unit: Some(behind.id),
+            ..touch
+        };
+        assert_eq!(alpha(&[behind], false, &selected), BANNER_FOCUS_ALPHA);
+        // A unit on the city's own tile, or clear of the cover, never fades it.
+        let garrison = UnitBox {
+            pos: city,
+            ..behind
+        };
+        let beside = UnitBox {
+            rect: (190.0, 100.0, 20.0, 20.0),
+            ..behind
+        };
+        assert_eq!(alpha(&[garrison, beside], false, &hovered), 1.0);
+    }
+
+    #[test]
+    fn a_units_footprint_reaches_down_to_its_plaque() {
+        // unitOverlapRect: a plain token, a wounded one, and a military miniature with its era plaque.
+        assert_eq!(
+            unit_overlap_rect(100.0, 100.0, 10.0, false, false, false),
+            (81.0, 81.5, 32.5, 31.5)
+        );
+        let wounded = unit_overlap_rect(100.0, 100.0, 10.0, false, false, true).3;
+        assert!((wounded - 39.9).abs() < 1e-9);
+        let (_, _, _, h) = unit_overlap_rect(100.0, 100.0, 10.0, true, true, false);
+        assert!(h > wounded);
     }
 
     #[test]

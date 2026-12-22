@@ -1,0 +1,104 @@
+// Taps and clicks on the map drawn by Rust (RustMap.tsx). What a tap does with the selected unit is decided in the
+// worker by the shared client logic the iPhone uses (`legatum_client::map_tap`); this file hands it what the player
+// has in hand and carries out its answer through the store and the same commands as the TypeScript map.
+import { feel } from '../feel';
+import { hexEq } from '../hex';
+import { tileCycle } from '../map/tileCycle';
+import type { TapOrder } from '../map/tapOrders';
+import { isReadOnlyObserver, useGame } from '../store';
+import type { Hex, Order } from '../types';
+import { issueMapMove, moveSelected, rangedSelected } from '../commands';
+import { occupationSelectionNotice } from '../ui/forecastWarnings';
+
+type State = ReturnType<typeof useGame.getState>;
+
+/** What the player has in hand, as the worker reads it (`Turn` in `crates/painted-map-web`). */
+export type Turn = {
+  orders: Order[];
+  selected: { kind: 'unit' | 'city'; id: number } | null;
+  tap: TapOrder | null;
+  hover: Hex | null;
+  mode: State['mode'];
+  touch: boolean;
+};
+
+/** A tap's question to the worker: what is in hand, whose seat, which tile, and whether to order at once. */
+export type TapAsk = Turn & { seat: number; hex: Hex; now: boolean };
+
+/** `legatum_client::map_tap::MapTap`. */
+export type MapTap =
+  | { action: 'select' | 'unreachable' | 'peaceful' | 'noshot' | 'clear' }
+  | { action: 'preview'; order: TapOrder }
+  | { action: 'order'; order: Order };
+
+/** The worker draws and answers for the seat's own turn only: a read-only observer or a finished game has no hand. */
+export function turnOf(s: State, tap: TapOrder | null, hover: Hex | null, touch: boolean): Turn {
+  const playing = !isReadOnlyObserver(s) && !s.views?.[s.seat]?.finished;
+  const sel = s.selection;
+  return {
+    orders: playing ? (s.orders[s.seat] ?? []) : [],
+    // An aircraft or a campaign is the TypeScript map's for now.
+    selected: sel && (sel.kind === 'unit' || sel.kind === 'city') ? { kind: sel.kind, id: sel.id } : null,
+    tap: playing ? tap : null,
+    hover: touch ? null : hover,
+    mode: s.mode,
+    touch,
+  };
+}
+
+/** A click that selects (MapCanvas `clickHex`): your units on the tile, then its hangar, its city, the others' units, in turn. */
+export function selectAt(h: Hex) {
+  const s = useGame.getState();
+  const v = s.views?.[s.seat];
+  if (!v || h.r < 0 || h.r >= v.height) return;
+  if (s.pingMode) {
+    s.sendPing(h);
+    return;
+  }
+  const here = v.units.filter((u) => hexEq(u.pos, h));
+  const lockedOwn = here.find((u) => u.owner === v.me && u.occupation_lock != null);
+  const cands = tileCycle(v, h);
+  if (!cands.length) {
+    s.select(lockedOwn ? { kind: 'unit', id: lockedOwn.id } : null);
+    return;
+  }
+  const cur = s.selection;
+  const idx = cur ? cands.findIndex((c) => c.kind === cur.kind && c.id === cur.id) : -1;
+  s.select(cands[(idx + 1) % cands.length]);
+  if (lockedOwn && !cands.some((c) => c.kind === 'unit' && here.some((u) => u.id === c.id && u.owner === v.me))) {
+    s.set({ error: occupationSelectionNotice(v, lockedOwn) });
+  }
+  feel.select();
+}
+
+/** Carry out the worker's answer for a tap on `hex`. Returns the tap now waiting for its second tap, if any. */
+export function applyTap(answer: MapTap, hex: Hex): TapOrder | null {
+  const s = useGame.getState();
+  switch (answer.action) {
+    case 'select':
+      selectAt(hex);
+      return null;
+    case 'preview':
+      feel.preview();
+      return answer.order;
+    case 'unreachable':
+      s.set({ error: "It can't get there." });
+      feel.invalid();
+      return null;
+    // A team at Peace asks about War; the unit's own tile drops its order. Both as a right-click on the ordinary map.
+    case 'peaceful':
+    case 'clear':
+      moveSelected(hex);
+      return null;
+    case 'noshot':
+      rangedSelected(hex);
+      return null;
+    case 'order': {
+      const o = answer.order;
+      // A shot goes through the ranged command, with its refusals (out of range, no clear line, nothing there).
+      if (o.type === 'RangedAttack') rangedSelected(o.target);
+      else if (o.type === 'MoveUnit' || o.type === 'MoveUnitPath') issueMapMove(o);
+      return null;
+    }
+  }
+}

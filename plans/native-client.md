@@ -452,15 +452,29 @@ As built:
 - In `crates/render`, art is read through `files.rs` and background painting goes through `work.rs`. Natively both are
   the disk and the threads they were. In the browser the worker supplies the files, decoded as they are first painted,
   and paints waiting chunks between frames.
+- It takes the map's orders (#2558). A click or tap selects (the ordinary map's cycle through a tile). With a unit in
+  hand the worker draws its reach, the route to the hovered tile, to a tapped tile waiting for its second tap, or to
+  where its order sends it, and the other units' order lines. A tap previews and a second tap orders; a right-click,
+  or a click in move or ranged mode, orders at once; a ranged unit shoots what it can hit. What a tap does and the
+  marks come from `legatum_client::map_tap` and `legatum_client::marks`, which the iPhone's session now uses too, so
+  the route drawn is the route ordered. The page carries the answer out with the ordinary map's commands (their
+  refusals, the War question). The advisor's ring finds tiles on it, and a city's banner fades over a unit behind it
+  (`bannerUnitOverlapAlpha`, now in `crates/render`).
 - Checked by hand with `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers, on WebGL2; the current code
   is not proven on WebGPU. `tools/perf/rustmap-frames.cjs` times it against the TypeScript map on a Mac; there are no
   valid frame times yet.
 
 Not yet:
 
-- Selection, reach, orders, animation and every other map input. The minimap, the lens buttons, the compass rose and
-  the advisor's ring on a tile are not shown.
-- City banners do not fade over a unit behind them (`bannerUnitOverlapAlpha`). Port this before players get this map.
+- Map inputs still the ordinary map's only: hovering for the tile card and the forecast card, a long press's tile card,
+  a double tap's zoom, dragging a route from the unit, Shift's stops on a route, tile pickers (a wonder's site, a tile
+  to buy, an improvement), an aircraft's base and targets, a campaign's ring, Ping, keyboard shortcuts on the map.
+  Selecting an aircraft or a campaign draws nothing yet.
+- The route planner is the iPhone's (`legatum_client::route`): it does not yet steer clear of known enemy reach or
+  plan through friends sure to clear their tile, as the ordinary map's does, and a War declared this turn does not
+  yet open the way for the preview.
+- Animation; the minimap, the lens buttons and the compass rose.
+- A faded banner fades as one picture: the ordinary map keeps a besieged city's health bar at least 78% opaque.
 - What the native map also lacks: the natural wonders' badges (their only mark zoomed out) and their "+25%" labels,
   the dashed red hex around a barbarian camp and the edge vignette (all three are #2443), and the marks listed as
   still to port under Phase 1c (a city under attack shows no alarm).
