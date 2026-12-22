@@ -794,3 +794,27 @@ fn an_order_the_host_refuses_leaves_the_guests_plan() {
     w.call(1, json!({ "m": "pump" }));
     assert!(w.snapshot(1)["orders"].as_array().unwrap().is_empty());
 }
+
+#[test]
+fn an_online_deal_table_says_it_has_no_price_and_a_new_turn_closes_it() {
+    let mut team = 0;
+    let mut w = staged_online(false, |state| {
+        team = state.player(FOE).team.0;
+        spawn_unit(state, GUEST, UnitKind::Spearman, Hex::from_offset(10, 6));
+        spawn_unit(state, FOE, UnitKind::Spearman, Hex::from_offset(11, 6));
+    });
+    let snap = w.play(
+        1,
+        json!({ "m": "open_deal", "team": team, "kind": "Alliance" }),
+    );
+    // The AI's answer is the host's: neither "would accept" nor a refusal.
+    let deal = &snap["deal"];
+    assert_eq!(deal["verdict"]["tone"], "muted", "{deal}");
+    let text = deal["verdict"]["text"].as_str().unwrap();
+    assert!(text.starts_with("Live price quotes aren"), "{text}");
+
+    w.play(1, json!({ "m": "end_turn" }));
+    w.play(0, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(1), 2);
+    assert!(w.snapshot(1)["deal"].is_null());
+}

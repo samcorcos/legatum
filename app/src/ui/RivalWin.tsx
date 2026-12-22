@@ -5,7 +5,7 @@ import { openDeclareWar, openJoinCoalition, useCoalitionAllies } from '../warPro
 export { openDeclareWar, openJoinCoalition, useCoalitionAllies };
 import { queueDiplomacy } from '../diplomacy';
 import { empireTitle, headNameIfMet } from '../empires';
-import { allianceCost, atWarLine, coalitionLine, joinButtonLabel, pactAgainst, pactBreakdown, pactLine, pactReachRule, pactRule, rivalLine, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
+import { allianceCost, atWarLine, coalitionLine, DECLARE_AND_JOIN, joinButtonLabel, pactAgainst, pactBreakdown, pactLine, pactReachRule, pactRule, rivalLine, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
 import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
 import { BreakdownTable, Icon } from './bits';
 import { Amounts } from './Amounts';
@@ -57,7 +57,7 @@ export function RivalWin({ view, rival, declare = true, showSummary = true }: { 
 
 /**
  * The strip under a runaway leader's row in the Victory race: how far ahead it is, who already fights it, and one primary
- * action. With enemies you may ally with, "Join the coalition" declares War, offers each of them an Alliance and pledges
+ * action. With enemies you may ally with, "Declare War and join" declares War, offers each of them an Alliance and pledges
  * to the coalition pact in one confirmation; with none, it is the pledge alone, and declaring War is a quieter link.
  * Already at War with it, the strip offers the Alliances alone.
  */
@@ -79,7 +79,7 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
   const drop = (team: number, type: 'DeclareWar' | 'ProposeTreaty') => editOrders((list) => list.filter((o) => !(o.type === type && (o.type === 'DeclareWar' ? o.against === team : o.to === team && o.kind === 'Alliance'))));
   // The coalition pact (rules 97): with nobody to ally with yet, Join the coalition is a pledge, and every member declares
   // War together once their army points near the leader match its own. Declaring War alone stays as a quieter link.
-  // With allies, Join the coalition declares War, offers the Alliances and pledges too, so the label means one thing.
+  // With allies, Declare War and join declares War, offers the Alliances and pledges too, so the label says War first.
   const pact = pactAgainst(view, rival.team);
   const member = !!pact?.members.includes(view.team);
   const pledge = orders.find((o) => o.type === 'Coalition' && o.against === rival.team);
@@ -89,10 +89,10 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
   const pactText = pact ? pactLine(view, pact) : null;
   const joinBlocked = pact && !member && !pledge ? pact.join_blocked : null;
   const pledgeOffered = canPledge && !pledge;
-  // On the ally path the button says Join the coalition only when it really adds you; a member, or one already pledged
+  // On the ally path the button says Declare War and join only when it really adds you; a member, or one already pledged
   // or blocked from joining, sees what it does: declare War and offer the Alliances.
   const declareLabel = joinButtonLabel(view, rival.team, allies, orders);
-  const joins = declareLabel === 'Join the coalition';
+  const joins = declareLabel === DECLARE_AND_JOIN;
   const pledged = !!(pledge && pledge.type === 'Coalition' && pledge.join);
   const quietDeclare = pledgeOffered || pledged || (!allies.length && member);
   const reason = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}${/[.!?]$/.test(text) ? '' : '.'}`;

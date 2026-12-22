@@ -153,9 +153,18 @@ As built:
 - Diplomacy and the victory race (`crates/native/src/rivals.rs`, `NativeRivals.swift`; the rules and order slots in
   `crates/client/src/diplomacy.rs`, parity in `app/src/client.wasm.test.ts`): the race on the top bar, the Rivals
   page, and a met rival's page with offers to answer (the turn button's first decision), Peace, Alliance and Open
-  Borders at the AI's price now, Give Gold, treaty endings and Declare War (two taps), each queued order with Cancel;
-  headless in `crates/native/tests/client_diplomacy.rs`. Not yet: the deal table (Gold per turn, resources, What
-  would it take?), the coalition pact and the Score ledger.
+  Borders at the AI's price now, Give Gold, treaty endings and Declare War (two taps), each queued order with ×;
+  headless in `crates/native/tests/client_diplomacy.rs`.
+- The deal table, the coalition's call and the Score ledger (`crates/native/src/deal.rs`, `NativeDeals.swift`; the
+  rules in `crates/client/src/{deals,coalition,ledger}.rs`, parity in `app/src/client.wasm.test.ts`, headless in
+  `crates/native/tests/client_deals.rs`): a rival's page opens the deal table (agreement chips, Gold, Gold a turn and
+  strategic resources on either side with steppers and ×, each term's forecast under it, their live answer, What
+  would it take? when they want more, and Offer deal). The empire page's Make a deal and each offer row's Offer both
+  open the deal table (the row's on that agreement at their price): one path to an offer. The Rivals page has a
+  Coalition section against a runaway, and its dock's button is Join the coalition or a Declare War armed by a first
+  tap ("Declare War and join" when it also pledges); your own row opens the Score ledger, one empire at a time. Not yet: the Quick deals tab, Counter on an offer, the war plate's army comparison,
+  goal controls, portraits and treaty marks, online games' quotes, and the full consequence lines on the deal table
+  (what an Alliance costs, the wars it joins beyond the first line).
 
 As built: the city page and the turn report (`crates/native/src/city.rs`, `report.rs`; `NativeCity.swift`,
 `NativeReport.swift`). Tapping your city opens its page (no city tray): yields with their sources on a tap
@@ -188,7 +197,7 @@ Swift moves bytes (one `URLSessionWebSocketTask`, a few requests). Tested on Lin
 relay's frame rules (`crates/native/tests/online.rs`): two humans' turns, a team of two humans, reconnect, seat
 taken over, removal and leaving, a late guest, a Large map. Not yet: the host's turn timer setting, the invite
 link (the web's link needs the site's address and build id, which the app does not carry), map pings, deal quotes,
-the observer's perspective, hosting from a save on the screens (the engine path, `Host { save }`, exists and the tests use it), deal prices from AI empires (the offer row is blocked: "Not in online games yet."), and the host's game history. Forecasts, the war prompt's fight included, come from the host; an order the host refuses leaves the plan with its reason (while Ready, that sends the plan again and clears Ready, so the player taps Ready again; the notice says why). A same-turn reconnect forgets the answers still owed (`RemoteTurn::reconnected`), so a late answer never pairs with the wrong list and a lost forecast is asked again. An online game's menu has no Load an earlier turn or Save to file (the host keeps its turns). A host's game stops when the app
+the observer's perspective, hosting from a save on the screens (the engine path, `Host { save }`, exists and the tests use it), deal prices from AI empires (the offer row is blocked: "Not in online games yet."; the deal table says live price quotes aren't available), and the host's game history. Forecasts, the war prompt's fight included, come from the host; an order the host refuses leaves the plan with its reason (while Ready, that sends the plan again and clears Ready, so the player taps Ready again; the notice says why). A same-turn reconnect forgets the answers still owed (`RemoteTurn::reconnected`), so a late answer never pairs with the wrong list and a lost forecast is asked again. An online game's menu has no Load an earlier turn or Save to file (the host keeps its turns). A host's game stops when the app
 leaves the screen (iOS suspends it; the relay keeps the room 120 s), as closing the tab does on the web.
 
 As built: game moments (`crates/native/src/moments.rs`, `NativeMoments.swift`). The session finds them in each

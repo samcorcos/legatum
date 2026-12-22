@@ -7,6 +7,7 @@ import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } fro
 import { ageCards, priceWords } from '../../../ageCards';
 import { recommendedCard } from '../../../pointsAvailable';
 import { dealsOn } from '../../../deals';
+import { isNoGoldPlayer } from '../../../data';
 import { empireTitle, unmetTeam } from '../../../empires';
 import { feel } from '../../../feel';
 import { incomingCalls, incomingOffers, sameDiplomaticAction, treatyLabel } from '../../../diplomacy';
@@ -24,8 +25,8 @@ import { Icon } from '../../../ui/index';
 import { ScoreParts } from '../../../ui/ScoreParts';
 import { isScoreGame, ledgerName, ordinal, teamScores, thousands } from '../../../score';
 import { RULES } from '../../../data';
-import { GoldDelta, PageNav, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
-import { ledgerEmpires, ledgerRows, priceTag, quickDealSections, inScoreRaceOrder, raceItems, type DealSection } from './raceRows';
+import { DealNotes, DealPrice, PageNav, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
+import { ledgerEmpires, ledgerRows, quickDealSections, inScoreRaceOrder, raceItems, type DealSection } from './raceRows';
 
 export type RaceTab = 'race' | 'ledger' | 'deals';
 
@@ -63,7 +64,7 @@ export function RacePage({ view, tab, onTab, onClose, onAnswer, under }: {
             onClick={() => { onTab(id); feel.select(); }}>{label}</button>)}
       </div>
       {current === 'race' && <RaceList view={view} model={model} onLedger={(i) => { setLedgerAt(i); onTab('ledger'); }} />}
-      {current === 'ledger' && <Ledger model={model} at={ledgerAt} onAt={setLedgerAt} />}
+      {current === 'ledger' && <Ledger view={view} model={model} at={ledgerAt} onAt={setLedgerAt} />}
       {current === 'deals' && <QuickDeals view={view} onAnswer={onAnswer} />}
     </div>
     {current === 'race' && <RaceDock view={view} />}
@@ -149,7 +150,7 @@ function RaceDock({ view }: { view: PlayerView }) {
 }
 
 /** The Score ledger: one empire per screen, yours first; swipe or tap a portrait in the strip for the next. */
-function Ledger({ model, at, onAt }: { model: VpModel; at: number; onAt: (i: number) => void }) {
+function Ledger({ view, model, at, onAt }: { view: PlayerView; model: VpModel; at: number; onAt: (i: number) => void }) {
   const pages = ledgerEmpires(model);
   const i = Math.min(Math.max(0, at), pages.length - 1);
   const page = pages[i];
@@ -165,7 +166,7 @@ function Ledger({ model, at, onAt }: { model: VpModel; at: number; onAt: (i: num
     if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) go(i + (dx < 0 ? 1 : -1));
   };
   return <div className="m-vr-ledger" data-testid="race-ledger" onPointerDown={down} onPointerUp={up} onPointerCancel={() => { start.current = null; }}>
-    <LedgerPage model={model} row={page.row} e={page.e} />
+    <LedgerPage model={model} row={page.row} e={page.e} gold={!isNoGoldPlayer(view, page.e.id)} />
     {pages.length > 1 && <>
       <div className="m-vr-strip" role="tablist" aria-label="Empires">
         {pages.map((p, n) => <button key={p.e.id} type="button" role="tab" aria-selected={n === i} aria-label={p.e.isMe ? 'You' : p.e.name}
@@ -179,7 +180,8 @@ function Ledger({ model, at, onAt }: { model: VpModel; at: number; onAt: (i: num
   </div>;
 }
 
-function LedgerPage({ model, row, e }: { model: VpModel; row: VpRow; e: VpEmpire }) {
+/** `gold`: the empire uses Gold (the Inca's treasury is not shown). */
+function LedgerPage({ model, row, e, gold }: { model: VpModel; row: VpRow; e: VpEmpire; gold: boolean }) {
   const lines = ledgerRows(model, e);
   const who = e.isMe ? 'You' : e.name;
   return <>
@@ -201,7 +203,7 @@ function LedgerPage({ model, row, e }: { model: VpModel; row: VpRow; e: VpEmpire
         </span> : l.vp > 0 ? <b className="m-vr-plus">+{l.vp}</b> : null}
       </li>)}
     </ul>
-    <p className="m-vr-gold"><Icon name="yield-gold" size={14} /> <b>{e.gold.toLocaleString('en-US')}</b> Gold in the treasury</p>
+    {gold && <p className="m-vr-gold"><Icon name="yield-gold" size={14} /> <b>{e.gold.toLocaleString('en-US')}</b> Gold in the treasury</p>}
   </>;
 }
 
@@ -262,7 +264,7 @@ function DealSectionView({ view, s }: { view: PlayerView; s: DealSection }) {
           onCancel={() => editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, r.action!.order)))}>sent when you end the turn</QueuedLine>
           : <button type="button" className="m-row" data-testid={`deal-row-${s.kind}-${r.team}`} onClick={() => openDeal(r.team, s.kind, r.status === 'willing' ? r.gold : null)}>
             <Portrait faction={face(r.team)} size={36} />
-            <span className="m-row-text"><span className="m-row-line"><b>{name(r.team)}</b> {rel(r)}</span>{r.joinWar ? <small>{r.joinWar}</small> : r.status === 'human' ? <small>Make a deal to ask</small> : null}</span>
+            <span className="m-row-text"><span className="m-row-line"><b>{name(r.team)}</b> {rel(r)}</span><DealNotes r={r} /></span>
             <DealPrice r={r} />
             <Icon name="ui-chevron-down" size={14} className="m-chev" />
           </button>}
@@ -277,11 +279,4 @@ function DealSectionView({ view, s }: { view: PlayerView; s: DealSection }) {
       {open && s.folded.length > 1 && s.folded.map((r) => <li key={`no-${r.team}`}>{refused(r)}</li>)}
     </ul>
   </section>;
-}
-
-function DealPrice({ r }: { r: TradeRow }) {
-  const tag = priceTag(r);
-  // `gold` is what you pay: negative when they pay you.
-  if (tag.tone === 'gain' || tag.tone === 'cost') return <GoldDelta n={-(r.gold ?? 0)} />;
-  return <span className={`m-vr-price ${tag.tone}`}>{tag.text}</span>;
 }
