@@ -54,7 +54,7 @@ These are the design rules the project holds itself to. Where the game falls sho
 
 ## See it
 
-These clips are recorded from the running game.
+These clips and pictures are recorded from the running game.
 
 <p align="center">
   <img src="docs/media/loop-opening.webp" alt="A new game: the capital trains a Scout, the first units explore, and the map opens up over nine turns." width="880">
@@ -86,7 +86,7 @@ These clips are recorded from the running game.
     <td valign="top"><sub>The research tree shows what every technology unlocks, and the side panel says what you gain.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/media/loop-diplomacy.webp" alt="Diplomacy: an empire declined an Alliance, with the factors in its decision listed." width="100%"></td>
+    <td width="50%"><img src="docs/media/loop-diplomacy.webp" alt="Diplomacy: India declined an Alliance offer, with its reason and a table of what counted for and against it." width="100%"></td>
     <td width="50%"><img src="docs/media/loop-factions.webp" alt="The faction picker: the peoples, each with a sheet of strengths and the price that pays for them." width="100%"></td>
   </tr>
   <tr>

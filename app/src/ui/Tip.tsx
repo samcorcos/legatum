@@ -386,9 +386,9 @@ export function placeBubble(
 
 /**
  * What a tooltip should stay clear of: its own panel (when it isn't most of the screen), the
- * primary controls (unit actions, the This Turn panel with End turn) and the top bar's readouts.
+ * primary controls (unit actions, the This Turn panel with End turn, a phone tray) and the top bar's readouts.
  */
-const PRIMARY = '.unit-panel .actions, .seatbar, .topbar, .research-detail .primary, [data-tip-avoid]';
+const PRIMARY = '.unit-panel .actions, .m-tray, .seatbar, .topbar, .research-detail .primary, [data-tip-avoid]';
 function avoidBoxes(trigger: HTMLElement | null, near = false): Box[] {
   if (!trigger) return [];
   const screen = window.innerWidth * window.innerHeight;
@@ -403,6 +403,8 @@ function avoidBoxes(trigger: HTMLElement | null, near = false): Box[] {
   for (const el of document.querySelectorAll(PRIMARY)) {
     // Behind a modal, the page's controls don't matter.
     if (modal && !modal.contains(el)) continue;
+    // A phone tray is kept clear only by its own tips: one from the top of the screen would jump over the top row.
+    if (el.matches('.m-tray') && !el.contains(trigger)) continue;
     // A hover-only label may cover the area it sits in (the sidebar), never a control elsewhere.
     if (near && el.contains(trigger)) continue;
     const r = el.getBoundingClientRect();

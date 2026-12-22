@@ -11,6 +11,8 @@ export { openGuide } from '../ui/guideState';
 export { saveAndReport } from '../ui/TurnFailureDialog';
 // VP on offer opens the desktop's own route to it (the Age card's Pay plate, or the faction act's decision).
 export { openPoints } from '../ui/ageCard/openPoints';
+/** A unit's moves as pips, a bonus move in gilt. */
+export { MAX_MOVE_PIPS, MovePips } from '../ui/MovePips';
 /** The one shared film player (letterboxed on an upright screen) and the moment playback the plates read
  * (mobile/moments/). Both stay where they are: the desktop takeovers use the same ones. */
 export { Cinematic } from '../celebrate/Cinematic';
