@@ -195,7 +195,7 @@ impl ObserverSession {
         }
     }
 
-    /// The events of a turn result the perspective saw: all of them for Everything.
+    /// The events of a turn result the perspective saw: all of them for God view.
     fn seen(&self, result: &Value) -> Value {
         match self.perspective {
             None => result["events"].clone(),

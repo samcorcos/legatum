@@ -565,7 +565,7 @@ opens on that empire's capital, with no fights carried over from another view); 
 that perspective saw. The top plaque has a leave control (asking "Stop watching?" while the game goes on: it is not
 saved), the turn (on a finished game's last turn, the end line instead) and the four empires with the most VP, two to a
 line, a name cut before its number; the playback bar at the foot has step back and step forward (each hidden when it
-cannot act), the speed (½× to 8×, a tap steps to the next), whose eyes (a portrait, or a globe for Everything, opening
+cannot act), the speed (½× to 8×, a tap steps to the next), whose eyes (a portrait, or a globe for God view, opening
 Seen by) and Play or Pause, the one filled button, which becomes Back to title at the end (the top leave control then
 goes). Watching, the setup lines say no team or empire is yours ("Each team plays to its own VP target.", "this game
 has 8"), on the web too. Swift keeps the clock: while playing, the snapshot says how long the turn stays

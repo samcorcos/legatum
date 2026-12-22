@@ -10,7 +10,7 @@ import { useGame } from './store';
 import type { CityView, PlayerView } from './types';
 import { TileCard } from './ui/TileCard';
 
-const YOU = /\byou(r|rs)?\b|teammate/i;
+const YOU = /\byou(r|rs)?\b|teammate|\b(take|grow|clear|move) (it|a|the)\b/i;
 const hex = { q: 1, r: 1 };
 const city = (extra: Partial<CityView> = {}) => ({
   id: 1, name: 'Bern', owner: 0, founder: 0, pos: hex, visible: true, population: 4, strength: 12, hp: 200, max_hp: 200,

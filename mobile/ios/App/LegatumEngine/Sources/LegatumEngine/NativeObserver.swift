@@ -27,7 +27,7 @@ struct WatchSnapshot: Decodable {
     let music: MusicChoice?
 }
 
-/// Whose eyes the map is seen through: Everything (no `who`), or one empire.
+/// Whose eyes the map is seen through: God view (no `who`), or one empire.
 struct WatchPerspective: Decodable, Identifiable {
     let who: Int?
     let name: String
@@ -265,7 +265,7 @@ private struct ObserverPlaybackBar: View {
     }
 }
 
-/// Seen by: Everything, or one empire's own view. A tap chooses and closes.
+/// Seen by: God view, or one empire's own view. A tap chooses and closes.
 private struct PerspectivePage: View {
     let watch: WatchSnapshot
     @ObservedObject var game: NativeGame
@@ -277,7 +277,7 @@ private struct PerspectivePage: View {
                     Button {
                         Feel.select()
                         game.watchPerspectivesOpen = false
-                        // Everything is a null `who`.
+                        // God view is a null `who`.
                         let who: Any = row.who.map { $0 as Any } ?? NSNull()
                         game.watchSend(["m": "perspective", "who": who])
                     } label: {

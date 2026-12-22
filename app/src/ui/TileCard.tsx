@@ -23,7 +23,7 @@ import { FactionSeal } from '../brand/ornaments';
 import { RankMark } from './RankMark';
 import { buildingArtSlug, slugUrl } from '../unlockArt';
 import { pendingProduction, productionQueue, sleepOrderText } from '../orders';
-import { capitalMark, replacementTileLine, unseated } from '../capitalMark';
+import { capitalMark, isUnseated, replacementTileLine, unseated } from '../capitalMark';
 import { CapitalNote, ReplacementNote } from './CapitalStar';
 import { GOAL_CITY_ICON, goalCities, goalCitiesAt, goalCityLine, tombSiteAt, tombSiteLine } from '../goalCities';
 import { cityBuyTileLines } from '../buyCity';
@@ -37,7 +37,7 @@ export function constantinopleWallsLine(view: PlayerView, city: { owner: number 
   const vp = factionGoalVp('Byzantium');
   return city.owner === view.me
     ? `Walls of Constantinople: ${vp} VP while they stand. Lose the city and they are destroyed`
-    : `Walls of Constantinople: ${vp} VP to ${empireOfPlayer(view, city.owner)}. Take the city and they are destroyed`;
+    : `Walls of Constantinople: ${vp} VP to ${empireOfPlayer(view, city.owner)}. ${isUnseated(view) ? 'Taking the city destroys them' : 'Take the city and they are destroyed'}`;
 }
 
 /** Delayed hover card describing a tile. */
@@ -104,7 +104,8 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
   const builder = view.cities.filter((c) => c.owner === view.me)
     .sort((x, y) => Number(holds(y)) - Number(holds(x)) || distance(x.pos, hex) - distance(y.pos, hex))[0];
   const dormantNote = resource && kind && isDormant(t, view.me, faction, view.research?.known)
-    ? `${isStrategic(resource) ? `Its ${bonusYieldName(resource)} bonus is dormant` : 'Dormant'}: build the ${improvementName(kind)}${builder ? ` from ${builder.name}'s production list` : " from a city's production list"}`
+    ? watching ? (isStrategic(resource) ? `Its ${bonusYieldName(resource)} bonus waits for a ${improvementName(kind)}` : `Dormant until a ${improvementName(kind)} is built`)
+    : `${isStrategic(resource) ? `Its ${bonusYieldName(resource)} bonus is dormant` : 'Dormant'}: build the ${improvementName(kind)}${builder ? ` from ${builder.name}'s production list` : " from a city's production list"}`
     : null;
   // The next action for the tile's resource: improve it (yours), claim it (nobody's) or who holds it.
   const ownerName = owner ? empireOfPlayer(view, owner.id) : 'another empire';
@@ -213,14 +214,14 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
         <div className="tilecard-row barbarian-camp">
           <span className="swatch" style={{ background: BARBARIAN_INK.blood }} /> <b>Barbarian camp</b>
           {!camp.visible && <span className="muted"> · last seen</span>}
-          <div className="muted">Clear it with a military unit for <Amount n={CAMP_CLEAR_GOLD} unit={isNoGoldPlayer(view) ? 'Food' : 'Gold'} />{isNoGoldPlayer(view) ? ` in ${watching ? 'its' : 'your'} nearest city` : ''} once its guard is gone.</div>
+          <div className="muted">{watching ? <>Clearing it pays <Amount n={CAMP_CLEAR_GOLD} unit="Gold" /> once its guard is gone.</> : <>Clear it with a military unit for <Amount n={CAMP_CLEAR_GOLD} unit={isNoGoldPlayer(view) ? 'Food' : 'Gold'} />{isNoGoldPlayer(view) ? ' in your nearest city' : ''} once its guard is gone.</>}</div>
         </div>
       )}
       {city && <div className="tilecard-row">{city.name}{city.visible ? <> · pop {city.population} · strength {city.strength}{!isNoGoldPlayer(view) && city.capture_bounty !== undefined && city.capture_bounty !== null && <> · Capture bounty: ~<Amount n={city.capture_bounty} unit="Gold" /></>}</> : <>{city.walls && <> · {itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city.owner)?.faction)} {wallLevelLabel(Math.max(1, city.walls_level ?? 1))}</>} · out of sight</>}</div>}
       {city?.visible && (city.walls_max_hp ?? 0) > 0 && (city.walls_hp ?? 0) > 0 && <div className="tilecard-row" data-testid="tile-walls">{itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city.owner)?.faction)}{city.walls ? ` ${wallLevelLabel(Math.max(1, city.walls_level ?? 1))}` : ''} · {city.walls_hp} of {city.walls_max_hp}{(city.walls_upgrades ?? 0) > 0 && (city.walls_upgrades ?? 0) < MAX_WALL_UPGRADES && <> · <span style={{ whiteSpace: 'nowrap' }}>{city.walls_upgrades} of {MAX_WALL_UPGRADES} upgrades</span></>}</div>}
       {fire && <div className={`tilecard-row${fire.fires && view.players.find((p) => p.id === city?.owner)?.team !== view.team ? ' bad' : ''}`} data-testid="tile-city-fire">{fire.text}</div>}
       {city?.visible && city.razing && <div className="tilecard-row bad" data-testid="tile-razing">Razing: −1 population/turn ({city.population} {city.population === 1 ? 'turn' : 'turns'} left)</div>}
-      {city?.greece_captive_tech && <div className="tilecard-row">Capture it: +1 free technology</div>}
+      {city?.greece_captive_tech && <div className="tilecard-row">{watching ? `${empireOfPlayer(view, view.me)} gets 1 free technology for taking it` : 'Capture it: +1 free technology'}</div>}
       {city && (() => {
         const mark = capitalMark(reader, city);
         const replaced = replacementTileLine(reader, city);
@@ -299,7 +300,7 @@ function WonderLead({ view, hex, t, watching }: { view: PlayerView; hex: Hex; wa
       <ul className="tilecard-benefits">
         <li data-testid="wonder-bonus">{wonderBonusParts(wonder).lead}<b>{wonderBonusParts(wonder).amount}</b><YieldIcon k={info.yield} />.</li>
         <li data-testid="wonder-owner" className={t.owner === null ? undefined : 'good'}>
-          {t.owner === null ? "Unclaimed: grow a city's borders over it to own it."
+          {t.owner === null ? watching ? 'Unclaimed.' : "Unclaimed: grow a city's borders over it to own it."
             : holder ? <>{watching && owner ? `Held by ${empireOfPlayer(view, owner.id)} (${holder.name})` : `Held by your city ${holder.name}`}{mine?.amount ? <>: <b>+{mine.amount} {wonderYieldWord(wonder)}</b><YieldIcon k={info.yield} /> each turn</> : ''}.</>
             : <>Held by {owner ? empireOfPlayer(view, owner.id) : 'another empire'}.</>}
         </li>

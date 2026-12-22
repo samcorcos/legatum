@@ -106,7 +106,7 @@ fn watch_on_the_new_game_page_starts_a_game_with_no_seat() {
     assert_eq!(first["can_forward"], true);
     assert_eq!(first["speed"], "1×");
     assert_eq!(first["next_in_ms"], Value::Null, "paused: no clock");
-    assert_eq!(first["perspective"]["name"], "Everything");
+    assert_eq!(first["perspective"]["name"], "God view");
     let rows = first["perspectives"].as_array().unwrap();
     assert_eq!(rows.len(), parsed["players"].as_array().unwrap().len() + 1);
     assert!(rows[1]["sub"].as_str().unwrap().ends_with("VP"));
@@ -211,7 +211,7 @@ fn the_map_shows_everything_or_one_empires_own_view() {
     watch.call(json!({ "m": "step" }));
     assert_eq!(watch.session().view().me.0, 2);
     let s = watch.call(json!({ "m": "perspective", "who": null }));
-    assert_eq!(s["perspective"]["name"], "Everything");
+    assert_eq!(s["perspective"]["name"], "God view");
     assert!(watch.session().view().tiles.iter().all(|t| t.explored));
 }
 

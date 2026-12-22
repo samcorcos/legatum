@@ -88,22 +88,22 @@ pub fn step_delay_ms(speed: Speed, fights_ms: f64) -> u32 {
 /// One choice of whose eyes the map is seen through (`PerspectiveSheet`'s rows).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct PerspectiveRow {
-    /// The empire; none for Everything.
+    /// The empire; none for God view.
     pub who: Option<PlayerId>,
     pub name: String,
     /// "The whole map, no fog", "12 VP" or "Eliminated".
     pub sub: String,
-    /// Whose portrait the row shows; none for Everything.
+    /// Whose portrait the row shows; none for God view.
     pub faction: Option<Faction>,
     /// The map is seen this way now.
     pub on: bool,
 }
 
-/// Everything first, then every empire in seat order (`PerspectiveSheet`).
+/// God view first, then every empire in seat order (`PerspectiveSheet`).
 pub fn perspective_rows(view: &PlayerView, current: Option<PlayerId>) -> Vec<PerspectiveRow> {
     let mut rows = vec![PerspectiveRow {
         who: None,
-        name: "Everything".into(),
+        name: "God view".into(),
         sub: "The whole map, no fog".into(),
         faction: None,
         on: current.is_none(),

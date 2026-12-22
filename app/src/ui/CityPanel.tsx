@@ -160,7 +160,9 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   const fire = city.visible ? cityFireStatus(view, city) : null;
   const heal = city.visible ? cityHealStatus(city) : null;
   // Rules 141: at 0 health with nobody inside, every hit kills population.
-  const exposed = cityExposedLine(view, city);
+  const observerActive = useGame(isReadOnlyObserver);
+  const reader = observerActive ? unseated(view) : view;
+  const exposed = cityExposedLine(reader, city);
   const noGold = isNoGoldPlayer(view);
   // Your own city's bounty is what a captor would take: noise until it is worth defending over.
   const bounty = captureBounty(view, city);
@@ -236,8 +238,6 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   });
   // The star marks the original capital for the whole game (the scoring rule), not the current capital. In the common case, your own
   // founding city, the line is a tooltip so it costs the build list no room; any other original capital prints it under the head.
-  const observerActive = useGame(isReadOnlyObserver);
-  const reader = observerActive ? unseated(view) : view;
   const capMark = capitalMark(reader, city);
   const capKicker = (placement: 'right' | 'bottom') => capMark
     ? <Tip content={capitalLine(reader, capMark)} placement={placement}><CapitalStarGlyph mark={capMark} size={11} /></Tip> : <KickerDot />;
@@ -309,7 +309,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
       {showingRazing && <div className="cp-status cp-exposed" data-testid="city-razing-status">
         <span>Razing — loses 1 population/turn ({razeTurns} {razeTurns === 1 ? 'turn' : 'turns'} left){city.owner === view.me && !noGold ? ' · +10 Gold/turn' : ''}</span>
       </div>}
-      {capMark && !(capMark.founder === view.me && city.owner === view.me) && <div className="cp-capital"><CapitalNote view={reader} mark={capMark} testId="city-capital" /></div>}
+      {capMark && !(capMark.founder === reader.me && city.owner === reader.me) && <div className="cp-capital"><CapitalNote view={reader} mark={capMark} testId="city-capital" /></div>}
       {/* Rome's Colonia and Egypt's tomb: public goal cities, named with whose goal it is and who scores now. */}
       {goalCitiesAt(view, city.id).map((g) => <div key={g.kind} className="cp-capital cp-goal-city" data-testid={`city-goal-${g.kind}`}>
         <Icon name={GOAL_CITY_ICON[g.kind]} size={16} /><span>{goalCityLine(reader, g)}</span>
