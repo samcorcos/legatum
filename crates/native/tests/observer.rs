@@ -1,7 +1,7 @@
 //! Watching a game on the native screens (`crates/native/src/observer.rs`), only through the C entry points the app
 //! calls: the New game page's Watch gives a game with no human seat; playing it (with the AI planned ahead on another
 //! thread) gives the game a direct engine plays; stepping back and forward shows the same turns again; the map shows
-//! Everything or one empire's own view; and the playback stops at the game's end.
+//! God view or one empire's own view; and the playback stops at the game's end.
 
 use legatum_native::observer::{
     ObserverSession, legatum_observer_call, legatum_observer_free, legatum_observer_new,
@@ -187,7 +187,7 @@ fn the_map_shows_everything_or_one_empires_own_view() {
         watch.call(json!({ "m": "step" }));
     }
     let all = watch.session().view().clone();
-    assert!(all.tiles.iter().all(|t| t.explored), "Everything: no fog");
+    assert!(all.tiles.iter().all(|t| t.explored), "God view: no fog");
     let god_map = watch.call(json!({ "m": "snapshot" }))["map"].clone();
 
     let s = watch.call(json!({ "m": "perspective", "who": 2 }));
@@ -207,7 +207,7 @@ fn the_map_shows_everything_or_one_empires_own_view() {
         legatum_native::map::pick_game(CLIENT_OWNER),
         Some((s["map"].as_u64().unwrap() as u32, 2))
     );
-    // Its turns go on in its own view; back to Everything.
+    // Its turns go on in its own view; back to God view.
     watch.call(json!({ "m": "step" }));
     assert_eq!(watch.session().view().me.0, 2);
     let s = watch.call(json!({ "m": "perspective", "who": null }));

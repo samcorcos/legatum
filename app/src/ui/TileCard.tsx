@@ -7,7 +7,7 @@ import { empireOfPlayer, placeName } from '../empires';
 import { Icon, YIELD_KEYS, YIELD_LABEL, YieldIcon } from './bits';
 import { RelationBadge } from './ringMedallion';
 import { terrainYields } from '../settlement';
-import { RESOURCE_INFO, bonusYieldName, empireHolds, improvedTerrainBonus, isStrategic, lackedResources, nileYields, resourceBenefitLines, tileYields } from '../resources';
+import { RESOURCE_INFO, aWorks, bonusYieldName, empireHolds, improvedTerrainBonus, isStrategic, lackedResources, nileYields, resourceBenefitLines, tileYields } from '../resources';
 import { playerColor, playerInk } from '../theme';
 import { cityOccupiedLine, cityProductionWarning, occupationLockWarning, occupationTileLine } from './forecastWarnings';
 import { growThenText, productionProgress, projectRate, yieldsText } from '../cityProgress';
@@ -104,7 +104,7 @@ export function TileCard({ view, hex, anchor, routeWarning, blockedReason, reinf
   const builder = view.cities.filter((c) => c.owner === view.me)
     .sort((x, y) => Number(holds(y)) - Number(holds(x)) || distance(x.pos, hex) - distance(y.pos, hex))[0];
   const dormantNote = resource && kind && isDormant(t, view.me, faction, view.research?.known)
-    ? watching ? (isStrategic(resource) ? `Its ${bonusYieldName(resource)} bonus waits for a ${improvementName(kind)}` : `Dormant until a ${improvementName(kind)} is built`)
+    ? watching ? (isStrategic(resource) ? `Its ${bonusYieldName(resource)} bonus waits for ${aWorks(resource)}` : `Dormant until it has ${aWorks(resource)}`)
     : `${isStrategic(resource) ? `Its ${bonusYieldName(resource)} bonus is dormant` : 'Dormant'}: build the ${improvementName(kind)}${builder ? ` from ${builder.name}'s production list` : " from a city's production list"}`
     : null;
   // The next action for the tile's resource: improve it (yours), claim it (nobody's) or who holds it.

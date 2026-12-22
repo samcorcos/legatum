@@ -1,6 +1,6 @@
 //! Watching a game on the native screens (`plans/native-client.md`, Phase 2b; the web's `observer.ts` and the
 //! phone's `PlaybackBar.tsx`): every empire is AI, and the session has no seat. It holds no orders and no UI state
-//! but the playback's: play or pause, the speed, whose eyes the map is seen through (Everything, the whole map with no
+//! but the playback's: play or pause, the speed, whose eyes the map is seen through (God view, the whole map with no
 //! fog, or one empire's own view), and the turns played so far, to step back through them.
 //!
 //! The map draws the view this session publishes (`crate::online::publish_view`, under a handle of its own for each
@@ -44,7 +44,7 @@ pub enum Request {
     Back,
     /// The next speed, round to the slowest.
     Speed,
-    /// See the map as Everything (none) or as one empire.
+    /// See the map as God view (none) or as one empire.
     Perspective {
         who: Option<u8>,
     },
@@ -86,7 +86,7 @@ pub struct WatchSnapshot {
 pub struct ObserverSession {
     game: Game,
     view: PlayerView,
-    /// None: Everything.
+    /// None: God view.
     perspective: Option<PlayerId>,
     /// The handle the map draws `view` under.
     shown: u32,
