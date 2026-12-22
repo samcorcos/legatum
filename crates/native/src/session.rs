@@ -332,6 +332,8 @@ enum Planner {
 #[derive(Debug, Serialize)]
 pub struct Snapshot {
     pub turn: u32,
+    /// The turn the map names: a finished game's is the one it ended on (`moments::end_turn`).
+    pub shown_turn: u32,
     pub me: PlayerId,
     pub faction: String,
     pub finished: bool,
@@ -2552,6 +2554,7 @@ impl ClientSession {
         });
         Ok(Snapshot {
             turn: view.turn,
+            shown_turn: crate::moments::end_turn(view),
             me: view.me,
             faction: format!("{faction:?}"),
             finished: view.finished,

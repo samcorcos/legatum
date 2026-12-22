@@ -1128,21 +1128,34 @@ pub fn fallen_moment(view: &PlayerView) -> Moment {
     m
 }
 
+/// The turn to show (`gameOutcome.ts::endTurn`): a finished game's is the one its win or draw is recorded on (the view
+/// has already moved to the next), on the end plate, the report and the map alike.
+pub fn end_turn(view: &PlayerView) -> u32 {
+    if !view.finished || view.continued_after_victory {
+        return view.turn;
+    }
+    view.history
+        .iter()
+        .flat_map(|h| &h.chronicle)
+        .find_map(|c| match c {
+            Chronicle::Won { turn, .. } | Chronicle::Drawn { turn } => Some(*turn),
+            _ => None,
+        })
+        .unwrap_or_else(|| view.turn_limit.map_or(view.turn, |l| view.turn.min(l)))
+}
+
 /// The end of the game (`EndGamePlate`, `gameOutcome.ts`): Victory, the winner's name on a loss, or Draw, the
 /// reason in one sentence, where you finished, and the first three. `won` is the core's reason (this turn's
 /// `GameWon`; else the chronicle's).
 pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
-    // The view has already moved to the next turn: the game ended on the turn its win or draw is recorded on.
-    let (ended, chronicle) = view
+    let chronicle = view
         .history
         .iter()
         .flat_map(|h| &h.chronicle)
         .find_map(|c| match c {
-            Chronicle::Won { turn, reason, .. } => Some((Some(*turn), Some(reason.clone()))),
-            Chronicle::Drawn { turn } => Some((Some(*turn), None)),
+            Chronicle::Won { reason, .. } => Some(reason.clone()),
             _ => None,
-        })
-        .unwrap_or_default();
+        });
     let reason_text = won.map(str::to_string).or(chronicle);
     // A score game is decided by score: its ranking, its gap and its podium are in points.
     let score_game = is_score_game(view);
@@ -1168,7 +1181,7 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
         None => rows,
     };
     let mine_won = winner == Some(view.team);
-    let turn = ended.unwrap_or_else(|| view.turn_limit.map_or(view.turn, |l| view.turn.min(l)));
+    let turn = end_turn(view);
     let kind = match winner {
         Some(_) if mine_won => "victory",
         Some(_) => "defeat",

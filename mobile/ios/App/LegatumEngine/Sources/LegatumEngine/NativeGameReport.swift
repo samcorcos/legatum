@@ -344,7 +344,7 @@ private struct GameReportOverTime: View {
                 VStack(spacing: 0) {
                     ForEach(Array(measure.lines.enumerated()), id: \.offset) { index, line in
                         if index > 0 { RowSeparator() }
-                        row(line)
+                        row(line, vp: measure.label == "VP")
                     }
                 }
                 .rowGroup()
@@ -354,7 +354,7 @@ private struct GameReportOverTime: View {
         }
     }
 
-    private func row(_ line: GameReportLine) -> some View {
+    private func row(_ line: GameReportLine, vp: Bool) -> some View {
         let on = focus == line.style
         return Button {
             Feel.select()
@@ -378,7 +378,9 @@ private struct GameReportOverTime: View {
                         .foregroundColor(Atlas.accent)
                         .accessibilityHidden(true)
                 }
-                Text(line.last).font(Atlas.number(15))
+                Text(line.last)
+                    .font(Atlas.number(15))
+                    .foregroundColor(vp ? Atlas.vp : Atlas.ink)
             }
             .foregroundColor(Atlas.ink)
             .modifier(GameReportRow())

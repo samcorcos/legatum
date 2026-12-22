@@ -131,8 +131,8 @@ During a hold, the Score ledger shows the net loss needed by turn end (current V
   Science, Technologies, Gold and Army points (`app/src/postgame.ts` `GROWTH_METRICS`), hiding a series the record
   lacks; the Statistics table adds Production made over the whole game when it is recorded.
   Razing a city you captured counts as taken once and never as lost.
-- The view of a finished game has already moved to the next turn, so the end plate and the reveal show the turn the
-  chronicle's `Won` or `Drawn` is recorded on (`gameOutcome.ts::endTurn`, `moments.rs::end_moment`), as the charts do.
+- The view of a finished game has already moved to the next turn, so the end plate, the reveal and the map's turn counter show the turn the
+  chronicle's `Won` or `Drawn` is recorded on (`gameOutcome.ts::endTurn`, `moments.rs::end_turn`), as the charts do.
 - `chronicle` is a list of `history::Chronicle` entries (tag `kind`, each with `turn`) mapped from the turn's
   events in `chronicle_entry`: `Founded`, `Captured`, `Razed`, `War` (`by` set when one team declared),
   `Peace`, `Era`, `GreatWork`, `Wonder`, `Objective`, `Goal` (first completion

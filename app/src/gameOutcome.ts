@@ -59,9 +59,13 @@ export function gameWonReason(view: PlayerView, reportWon?: string): string | un
   return won && won.kind === 'Won' ? won.reason : undefined;
 }
 
-/** The turn a finished game ended on: the one its win or draw is recorded on (the view has already moved to the next). */
+/**
+ * The turn to show: a finished game's is the one its win or draw is recorded on (the view has already moved to the next),
+ * on the end plate, the report and the map alike.
+ */
 export function endTurn(view: PlayerView): number {
-  const end = view.finished ? view.history?.chronicle?.find((c) => c.kind === 'Won' || c.kind === 'Drawn') : undefined;
+  if (!view.finished || view.continued_after_victory) return view.turn;
+  const end = view.history?.chronicle?.find((c) => c.kind === 'Won' || c.kind === 'Drawn');
   return end?.turn ?? Math.min(view.turn, view.turn_limit ?? view.turn);
 }
 

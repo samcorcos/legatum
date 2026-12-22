@@ -19,6 +19,7 @@ fn call(s: &mut ClientSession, request: serde_json::Value) -> Snapshot {
 fn open(save: &str) -> (ClientSession, GameReport) {
     let mut s = ClientSession::open_file(save).unwrap();
     let snap = call(&mut s, json!({ "m": "snapshot" }));
+    let shown = snap.shown_turn;
     let end = snap.moment.expect("a finished game opens on its end");
     let kicker = end.kicker.clone();
     assert_eq!(
@@ -29,10 +30,10 @@ fn open(save: &str) -> (ClientSession, GameReport) {
     let snap = call(&mut s, json!({ "m": "dismiss_moment", "act": true }));
     assert!(snap.moment.is_none());
     let report = snap.game_report.expect("the report is open");
-    // The plate, the charts and the win's own line name one last turn.
+    // The map, the plate, the charts and the win's own line name one last turn.
     let last = report.story.last().unwrap().turn;
     assert_eq!(kicker, format!("Turn {last}"));
-    assert_eq!(report.measures[0].last_turn, last);
+    assert_eq!((report.measures[0].last_turn, shown), (last, last));
     (s, report)
 }
 

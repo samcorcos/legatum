@@ -85,6 +85,7 @@ for (const size of SIZES) {
         await page.locator('.gr-actions .btn.primary').click();
         const report = page.getByTestId('postgame-report');
         await expect(report).toBeVisible();
+        const ended = (await report.locator('.go-kicker').textContent())!.match(/Turn (\d+)/)![1]!;
         await expect(page.locator('.pg-actions .btn.primary')).toHaveText('Return to title');
         await snap(page, `${f}-report-race`, size);
         await fits(page, size);
@@ -106,6 +107,8 @@ for (const size of SIZES) {
         // Closed to look at the map, the turn dock's primary reopens the report.
         await page.getByRole('button', { name: 'Keep looking at the map' }).click();
         await expect(page.locator('dialog.gameover')).toHaveCount(0);
+        // The map names the turn the game ended on, as the report did.
+        await expect(page.getByTestId('turn-number')).toHaveText(ended);
         {
           await openRivals(page);
           const rivals = page.getByTestId('leader-ribbon-popover');

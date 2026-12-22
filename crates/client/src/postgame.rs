@@ -118,7 +118,10 @@ pub fn game_report(view: &PlayerView, ink: impl Fn(PlayerId) -> String) -> Optio
     let last_turn = h.first_turn + turns - 1;
     let score_game = is_score_game(view);
     let empires = empires(view, h, last_turn, score_game);
-    let timeline: Vec<Told> = h.chronicle.iter().map(|c| tell(c, view)).collect();
+    let mut timeline: Vec<Told> = h.chronicle.iter().map(|c| tell(c, view)).collect();
+    if let Some(at) = winning_hold(&h.chronicle) {
+        timeline[at].size = 0;
+    }
     let value = |e: &Empire| match score_game {
         true => i64::from(e.score),
         false => last(series(h, e.id, |s| ints(&s.vp))),
@@ -396,9 +399,20 @@ struct Told {
     major: bool,
     /// A war, or a city taken or razed.
     battle: bool,
-    /// How big a moment it is: 0 the ending, 1 what you won and lost, 2 your wars and the world's turning points,
+    /// How big a moment it is: 0 the ending and the hold that won it, 1 what you won and lost, 2 your wars and the world's turning points,
     /// 3 the rest.
     size: u8,
+}
+
+/// Where the hold that won the game starts: the last one its winner started, when a hold decided it.
+fn winning_hold(chronicle: &[Chronicle]) -> Option<usize> {
+    let winner = chronicle.iter().find_map(|c| match c {
+        Chronicle::Won { team, reason, .. } if reason.contains(" VP for ") => Some(*team),
+        _ => None,
+    })?;
+    chronicle
+        .iter()
+        .rposition(|c| matches!(c, Chronicle::HoldStarted { team, .. } if *team == winner))
 }
 
 /// "Your story" (TS `storyOf`): the biggest moments about you or the whole game, in turn order. Among moments of one

@@ -88,7 +88,7 @@ export interface TimelineEntry {
   yours: boolean;
   /** A turning point of the whole game (shown in "Your story" even when it is not yours). */
   major: boolean;
-  /** How big a moment it is: 0 the ending, 1 what you won and lost, 2 your wars and the world's turning points, 3 the rest. */
+  /** How big a moment it is: 0 the ending and the hold that won it, 1 what you won and lost, 2 your wars and the world's turning points, 3 the rest. */
   size: number;
 }
 
@@ -204,9 +204,12 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
   };
   const targets = new Set(view.standings.map((s) => s.target));
   const eras = eraBands(h, chronicle);
+  // How a game won by a hold was won: the last hold its winner started is as big as the win.
+  const won = chronicle.find((c) => c.kind === 'Won');
+  const hold = won?.kind === 'Won' && / VP for \d+ turns?$/.test(won.reason) ? chronicle.findLast((c) => c.kind === 'HoldStarted' && c.team === won.team) : undefined;
   const timeline = chronicle.flatMap((c) => {
     const t = timelineEntry(c, view, nameOf, teamName, neutral);
-    return t ? [{ ...t, major: MAJOR.has(c.kind) || (c.kind === 'Era' && c.first), size: sizeOf(c, t.yours, !neutral && c.kind === 'Eliminated' && c.player === view.me) }] : [];
+    return t ? [{ ...t, major: MAJOR.has(c.kind) || (c.kind === 'Era' && c.first), size: c === hold ? 0 : sizeOf(c, t.yours, !neutral && c.kind === 'Eliminated' && c.player === view.me) }] : [];
   });
   const markers = chronicle.flatMap((c) => marker(c, view, nameOf, teamName, neutral));
   return {

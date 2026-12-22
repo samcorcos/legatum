@@ -11,6 +11,8 @@ struct HexPos: Decodable, Equatable {
 
 struct Snapshot: Decodable {
     let turn: Int
+    /// The turn the map names: a finished game's is the one it ended on.
+    let shownTurn: Int
     /// What the music is for: War or Peace, your people and your era (NativeSound.swift).
     let music: MusicChoice?
     let finished: Bool

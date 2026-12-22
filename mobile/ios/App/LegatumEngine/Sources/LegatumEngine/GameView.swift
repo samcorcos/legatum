@@ -162,7 +162,7 @@ struct TopBar: View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 12) {
-                    Text("Turn \(snapshot.turn)")
+                    Text("Turn \(snapshot.shownTurn)")
                         .font(Atlas.title(18))
                         .foregroundColor(Atlas.ink)
                     Text("\(snapshot.gold) Gold (\(signed(snapshot.goldPerTurn)))")

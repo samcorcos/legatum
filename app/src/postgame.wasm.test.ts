@@ -156,6 +156,20 @@ describe.skipIf(!available)('the Rust game report agrees with the web', () => {
     expect(rust.story.map((t) => t.turn)).toEqual([25, 30, 31, 32, 33, 34, 35, 202]);
   });
 
+  it('says when a rival started the hold that beat you, however much you won and lost', () => {
+    const view = JSON.parse(Game.load(postGameSave('rival-win').game).view(0)) as PlayerView;
+    const foe = view.winner!, from = view.players.find((p) => p.team === foe)!.id;
+    view.history!.chronicle = [
+      { kind: 'HoldStarted', turn: 100, team: foe }, { kind: 'HoldBroken', turn: 104, team: foe },
+      ...[110, 111, 112, 113, 114, 115, 116, 117, 118].map((turn) => ({ kind: 'Captured' as const, turn, by: view.me, from, city: `City ${turn}` })),
+      { kind: 'HoldStarted', turn: 239, team: foe },
+      { kind: 'Won', turn: 248, team: foe, reason: 'AI 2 held 10 of 10 VP for 10 turns' },
+    ];
+    const rust = JSON.parse(Game.client_call(JSON.stringify(view), '{"m":"game_report"}')) as Report;
+    expect(rust).toMatchObject(web(view));
+    expect(rust.story.map((t) => t.turn)).toEqual([110, 111, 112, 113, 114, 115, 239, 248]);
+  });
+
   it('counts a city you took and then razed as taken, not lost', () => {
     const view = JSON.parse(Game.load(postGameSave('swiss-win').game).view(0)) as PlayerView;
     const foe = view.players.find((p) => p.id !== view.me)!;
