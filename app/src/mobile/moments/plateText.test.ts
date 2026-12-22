@@ -53,7 +53,7 @@ describe('phone moment plates', () => {
 
 describe('a first unit\'s lines', () => {
   it('drops a clause the description already says, and names the era', () => {
-    expect(unitLines('Holds ground and takes cities; beats mounted units.', 'The rifle line of the Industrial age. +40% strength against mounted units.'))
+    expect(unitLines('Holds ground and takes cities; beats mounted units.', 'The rifle line of the Industrial era. +40% strength against mounted units.'))
       .toBe('Holds ground and takes cities. The rifle line of the Industrial Era. +40% strength against mounted units.');
     expect(unitLines('Fast; scouts ahead', 'The Machine age tank.')).toBe('Fast; scouts ahead. The Machine Age tank.');
     expect(unitLines('Founds a city', '')).toBe('Founds a city.');

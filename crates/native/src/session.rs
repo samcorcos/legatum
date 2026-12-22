@@ -2258,8 +2258,13 @@ impl ClientSession {
         Ok(())
     }
 
-    /// Apply an edit to the plan, kept only if the core accepts the orders it adds or changes.
+    /// Apply an edit to the plan, kept only if the core accepts the orders it adds or changes. Once the game is over
+    /// none is, whichever page asks: no turn would carry it out.
     fn edit_plan(&mut self, edit: impl FnOnce(&mut Plan, &PlayerView)) -> Result<(), String> {
+        if self.view.finished {
+            self.notice = Some("The game is over.".into());
+            return Ok(());
+        }
         let mut next = self.plan.clone();
         edit(&mut next, &self.view);
         let before = self.validate(&self.plan.orders)?;
@@ -2455,9 +2460,14 @@ impl ClientSession {
             air: self.air_marks(),
             campaigns: self.campaign_targets(),
             camps: legatum_render::overlay::camp_marks(&self.view),
-            settle: self
-                .lens
-                .marks(&self.view, unit.map(|u| u.id), &self.plan.orders),
+            // Aiming an aircraft is its own question: a Settle badge could cover a target's ring, and the aim bar has no
+            // room for the lens's key.
+            settle: if self.air_aiming() {
+                Vec::new()
+            } else {
+                self.lens
+                    .marks(&self.view, unit.map(|u| u.id), &self.plan.orders)
+            },
             ..Marks::of_turn(turn)
         }
     }
@@ -3079,7 +3089,7 @@ fn risk_text(view: &PlayerView, risk: &RouteRisk) -> (String, bool) {
     (text, false)
 }
 
-/// The most the end-of-turn summary says; the report page has the rest.
+/// The most the end-of-turn summary says, but for the lines that always show; the report page has the rest.
 const TURN_LINES: usize = 4;
 
 /// The report of the turn `result` resolved, from the events the player saw.

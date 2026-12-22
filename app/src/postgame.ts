@@ -18,7 +18,7 @@ export const METRICS: Record<Metric, { label: string; short: string; icon: strin
   vp: { label: 'VP', short: 'VP', icon: 'vp', note: 'VP at the end of each turn' },
   cities: { label: 'Cities', short: 'Cities', icon: 'city', note: 'Cities held at the end of each turn' },
   territory: { label: 'Territory', short: 'Tiles', icon: 'improvement-pasture', note: 'Tiles owned at the end of each turn' },
-  population: { label: 'Population', short: 'Population', icon: 'emblem-growth', note: 'Population of all cities' },
+  population: { label: 'Population', short: 'Population', icon: 'title-most-populous', note: 'Population of all cities' },
   production: { label: 'Production', short: 'Production', icon: 'yield-production', note: 'Production made by all cities each turn' },
   science: { label: 'Science', short: 'Science', icon: 'yield-science', note: 'Science produced each turn' },
   techs: { label: 'Technologies', short: 'Technologies', icon: 'title-most-advanced', note: 'Technologies known at the end of each turn' },
