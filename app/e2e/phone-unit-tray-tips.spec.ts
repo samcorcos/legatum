@@ -1,5 +1,6 @@
 // The phone unit tray's stats explain themselves on a tap (docs/design/phone-native/02-spec.md, "Slip"): the slip is
-// at most 280 px wide and never covers the tray's orders, and a bonus move is drawn in gilt.
+// at most 280 px wide and never covers the tray's orders, and a bonus move is drawn in gilt. A city's long breakdowns
+// scroll between the top row and the tray.
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
@@ -44,6 +45,23 @@ for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) t
       expect(s.width).toBeLessThanOrEqual(280);
       expect(s.y).toBeGreaterThanOrEqual(0);
       expect(s.y + s.height, 'the slip ends above the tray').toBeLessThanOrEqual(t.y);
+      await slip.getByRole('button', { name: 'Close breakdown' }).tap();
+      await expect(slip).toHaveCount(0);
+    }
+    // A city's yields have the longest breakdowns: they scroll between the top row and the city's tray.
+    await page.evaluate(() => {
+      const st = (window as unknown as GameWindow).legatum, s = st.getState(), v = s.views![s.seat]!;
+      st.getState().select({ kind: 'city', id: v.cities.find((c) => c.owner === v.me)!.id });
+    });
+    const city = page.getByTestId('city-tray'), yields = city.locator('.m-cstat');
+    await expect(city).toBeVisible();
+    for (let i = 0; i < await yields.count(); i++) {
+      await yields.nth(i).tap();
+      await expect(slip).toHaveCount(1);
+      const s = (await slip.boundingBox())!, t = (await city.boundingBox())!, row = (await page.locator('.m-top').boundingBox())!;
+      if (i === 0) await page.screenshot({ path: info.outputPath(`city-tip-${size.width}.png`) });
+      expect(s.y, 'the slip starts under the top row').toBeGreaterThanOrEqual(row.y + row.height);
+      expect(s.y + s.height, 'the slip ends above the city tray').toBeLessThanOrEqual(t.y);
       await slip.getByRole('button', { name: 'Close breakdown' }).tap();
       await expect(slip).toHaveCount(0);
     }
