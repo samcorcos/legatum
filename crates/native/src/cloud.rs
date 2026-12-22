@@ -955,6 +955,14 @@ impl Cloud {
         let Some(sending) = game.sending.clone() else {
             return Ok(json!({}));
         };
+        // Removed on another device: as `drop_deleted`, which a full list or an older one keeps from seeing it.
+        if status == 409 && reply["reason"] == "deleted" {
+            self.offline = false;
+            self.off_server(campaign);
+            self.list.retain(|s| s.campaign != campaign);
+            self.write()?;
+            return Ok(json!({}));
+        }
         let confirmed = save.as_ref().and_then(|s| s.revision);
         let settled = match (status, confirmed) {
             (s, Some(revision)) if ok(s) => {
