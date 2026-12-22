@@ -175,7 +175,11 @@
     .game .report { max-height: calc(100% - var(--story-top) - var(--report-drop, 0px) - var(--lens-height, 260px) - var(--lens-bottom) - 12px); }
     .game:has(.moment-card) .report { max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - var(--lens-height, 260px) - var(--lens-bottom) - 20px); }
   }
-  @media (max-height: 700px) { .game:has(.report) .minimap { visibility: hidden; } }
+  @media (max-height: 700px) {
+    .game:has(.report) .minimap { visibility: hidden; }
+    /* An observer's report still stops above the bar with Play, Step and Speed. */
+    .game:has(.observer-bar:not(.clean)) .report { max-height: calc(100% - var(--story-top) - var(--report-drop, 0px) - var(--lens-bottom)); }
+  }
   /* A card over an open panel leaves it little height: each loss already opens its own tile, so its button goes. */
   .game .losses-card footer { display: none; }
   /* With a panel open a rival's notice shows at the foot of the map, clear of the panel's title and close button. */
