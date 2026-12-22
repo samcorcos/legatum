@@ -1,7 +1,7 @@
 //! The iPhone app's autosaves (`plans/native-client.md` Phase 2a, PR 6): files in one folder the app gives
-//! (Application Support), written by the native game screens after each turn and mirrored from the classic
-//! screens' autosaves (the web's `writeAutosave`, posted to the app by `app/src/platform/appSaves.ts`), so
-//! Continue on the native title picks up whichever game was played last.
+//! (Application Support), written by the game screens after each turn, so Continue on the title picks up the
+//! game played last. The app's old web-view screens' autosaves came here too: mirrored as they were written
+//! (`legatum_saves_keep`, until the native screens became the only ones), then brought across once (`import`).
 //!
 //! Each save is two files: `<campaign>.<turn>.save` (the `legatum-save` envelope's text, exactly as the
 //! web's Save to file writes it) and `<campaign>.<turn>.meta.json` (what the title shows: the web's
@@ -10,11 +10,11 @@
 //!
 //! Kept, as the web's `app/src/platform/autosaveStore.ts` keeps them: a game's newest `SLOTS` turns, and
 //! none of its turns after the one just written (a line of play the player went back from). Unlike the web,
-//! the game before the newest one keeps its turns too (`CAMPAIGNS`): one side's game is never deleted by
-//! the other side's, so switching between the classic and the native screens loses nothing.
+//! the game before the newest one keeps its turns too (`CAMPAIGNS`), so the game the player switched from
+//! (or a game brought across from the old screens) is not lost to the next one.
 //!
 //! A game with turns the accounts server has not had (`UNSENT`, written by `crate::cloud`) also keeps its newest turn,
-//! however many games come after it, whichever side's screens write them.
+//! however many games come after it.
 //!
 //! The store touches no game, so any thread may call it; one lock keeps writes and reads in order.
 
@@ -136,28 +136,66 @@ fn unsent(dir: &Path) -> Vec<String> {
 
 /// Keep one turn's save, then drop what the store no longer keeps (see the module comment).
 pub fn keep(dir: &Path, meta: &SaveMeta, text: &str) -> Result<(), String> {
+    let meta = &counted(meta, text)?;
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    write(dir, meta, text)?;
+    prune(dir, Some(meta));
+    Ok(())
+}
+
+/// Bring one autosave of the app's old web-view screens into the store, once, on the first launch after the
+/// native screens became the only ones (`ClassicSavesImport.swift`). Unlike `keep`, the save is not taken as the
+/// newest game: games rank by when they were saved, so an old game never pushes out a newer one, and a game the
+/// store already holds a later turn of (mirrored before, or played on here since) is left alone. Send a game's
+/// turns oldest first. Whether the save is in the store afterwards.
+pub fn import(dir: &Path, meta: &SaveMeta, text: &str) -> Result<bool, String> {
+    let meta = &counted(meta, text)?;
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let held = |m: &SaveMeta| m.campaign == meta.campaign && m.turn == meta.turn;
+    if list(dir)
+        .iter()
+        .any(|m| m.campaign == meta.campaign && m.turn > meta.turn)
+    {
+        return Ok(false);
+    }
+    write(dir, meta, text)?;
+    prune(dir, None);
+    Ok(list(dir).iter().any(held))
+}
+
+/// The record with what the store reads from the save itself: its human seats, and whether it holds orders.
+fn counted(meta: &SaveMeta, text: &str) -> Result<SaveMeta, String> {
     check_campaign(&meta.campaign)?;
     let envelope = legatum_client::envelope::parse_envelope(text)?;
-    let meta = &SaveMeta {
+    Ok(SaveMeta {
         humans: Some(u32::try_from(envelope.names.len()).unwrap_or(u32::MAX)),
         orders: envelope
             .pending_orders()
             .is_some_and(|seats| seats.iter().any(|seat| !seat.is_empty())),
         ..meta.clone()
-    };
-    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    })
+}
+
+/// Write one save's two files. Call under the lock.
+fn write(dir: &Path, meta: &SaveMeta, text: &str) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|e| format!("could not make {}: {e}", dir.display()))?;
     let stem = stem(dir, &meta.campaign, meta.turn);
     write_atomic(&with_ext(&stem, ".save"), text.as_bytes())?;
     let meta_text = serde_json::to_string(meta).map_err(|e| e.to_string())?;
-    write_atomic(&with_ext(&stem, ".meta.json"), meta_text.as_bytes())?;
+    write_atomic(&with_ext(&stem, ".meta.json"), meta_text.as_bytes())
+}
 
-    // Newest first; the game just written is the newest, so it is counted first.
-    let mut games: Vec<(&str, usize)> = vec![(meta.campaign.as_str(), 0)];
+/// Drop what the store no longer keeps. With `newest`, the save just written: its game counts as the newest, and
+/// its later turns go. Without, games rank by when they were saved. Call under the lock.
+fn prune(dir: &Path, newest: Option<&SaveMeta>) {
+    // Newest first; the game just written, if any, is counted first.
+    let mut games: Vec<(&str, usize)> = newest
+        .map(|m| vec![(m.campaign.as_str(), 0)])
+        .unwrap_or_default();
     let all = list(dir);
     let unsent = unsent(dir);
     for m in &all {
-        if m.campaign == meta.campaign && m.turn > meta.turn {
+        if newest.is_some_and(|n| m.campaign == n.campaign && m.turn > n.turn) {
             remove(dir, m);
             continue;
         }
@@ -177,7 +215,6 @@ pub fn keep(dir: &Path, meta: &SaveMeta, text: &str) -> Result<(), String> {
             remove(dir, m);
         }
     }
-    Ok(())
 }
 
 /// The newest save, if any.
@@ -287,7 +324,7 @@ mod tests {
         save(&dir, "web-1", 8, 2_000);
         save(&dir, "native-1", 1, 3_000);
         save(&dir, "native-1", 2, 4_000);
-        // The classic screens' game survives the native one, and Continue offers the newest.
+        // The game before survives the newest one, and Continue offers the newest.
         assert_eq!(
             kept(&dir),
             vec![
@@ -330,6 +367,78 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join("ok.3.save"), "x").unwrap();
         assert_eq!(latest(&dir), None);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// A save of `campaign`'s turn as the old screens' record has it, for `import`.
+    fn import_one(dir: &Path, campaign: &str, turn: u32, ms: i64) -> bool {
+        let text = build_envelope(
+            "{}".into(),
+            EnvelopeInfo {
+                turn,
+                names: vec!["Player 1".into()],
+                saved_at_ms: ms,
+                ..Default::default()
+            },
+        )
+        .to_text();
+        let meta = SaveMeta {
+            campaign: campaign.into(),
+            turn,
+            saved_at: legatum_client::envelope::iso_timestamp(ms),
+            label: "Player 1".into(),
+            faction: None,
+            humans: None,
+            orders: false,
+        };
+        import(dir, &meta, &text).expect("read")
+    }
+
+    #[test]
+    fn an_old_game_brought_across_never_pushes_out_a_newer_one() {
+        let dir = folder("import-old");
+        save(&dir, "native-1", 4, 5_000);
+        save(&dir, "native-2", 9, 6_000);
+        // Older than both games here: it would be the third game, so it is not kept, and they are.
+        assert!(!import_one(&dir, "web-1", 30, 1_000));
+        let games: Vec<String> = kept(&dir).into_iter().map(|(c, _)| c).collect();
+        assert_eq!(games, vec!["native-2", "native-1"]);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_newer_game_brought_across_leads_and_keeps_its_turns() {
+        let dir = folder("import-new");
+        save(&dir, "native-1", 4, 1_000);
+        // Oldest first, as the app sends them.
+        for (turn, ms) in [(10, 7_000), (11, 8_000), (12, 9_000), (13, 10_000)] {
+            assert!(import_one(&dir, "web-1", turn, ms));
+        }
+        assert_eq!(
+            latest(&dir).map(|m| (m.campaign, m.turn)),
+            Some(("web-1".into(), 13))
+        );
+        let turns: Vec<u32> = game_turns(&dir, "web-1").iter().map(|m| m.turn).collect();
+        assert_eq!(turns, vec![13, 12, 11]);
+        // The native game is the game before: it stays.
+        assert_eq!(game_turns(&dir, "native-1").len(), 1);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_game_the_store_already_carries_further_is_left_alone() {
+        let dir = folder("import-held");
+        // Mirrored at turn 12, then played on here to turn 14.
+        save(&dir, "web-1", 12, 1_000);
+        save(&dir, "web-1", 13, 2_000);
+        save(&dir, "web-1", 14, 3_000);
+        assert!(!import_one(&dir, "web-1", 11, 500));
+        assert!(!import_one(&dir, "web-1", 12, 1_000));
+        let turns: Vec<u32> = game_turns(&dir, "web-1").iter().map(|m| m.turn).collect();
+        assert_eq!(turns, vec![14, 13, 12]);
+        // The same turn again (an import cut off and run once more) is no harm.
+        assert!(import_one(&dir, "web-1", 14, 3_000));
+        assert_eq!(game_turns(&dir, "web-1").len(), 3);
         let _ = fs::remove_dir_all(&dir);
     }
 }

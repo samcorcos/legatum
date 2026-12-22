@@ -28,7 +28,7 @@
     },
     {
      "k": "p",
-     "t": "Multiplayer on the title lists the games being hosted, the website’s included. Host a game runs the game on your phone, so play online only with people you know. Keep the app open while you play: if it closes, the game stops for everyone. Friends join from the list, type its private code if it has one, and take a seat. In the game the turn button reads Ready, and the turn ends when every human seat is Ready. Watching as an observer is in the classic screens (Menu → Classic screens). In an online game, Classic screens is only on the title."
+     "t": "Multiplayer on the title lists the games being hosted, the website’s included. Host a game runs the game on your phone, so play online only with people you know. Keep the app open while you play: if it closes, the game stops for everyone. Friends join from the list, type its private code if it has one, and take a seat. In the game the turn button reads Ready, and the turn ends when every human seat is Ready. Watching an online game as an observer is not in the app yet."
     },
     {
      "k": "h",
@@ -154,7 +154,7 @@
     },
     {
      "k": "p",
-     "t": "You cannot attack a rival you are at Peace with. Declaring War while at Peace is a surprise war. It takes effect at once, so an attack ordered with it resolves the same turn. Attacking an empire you are at Peace with asks first: Declare War, or Keep the Peace. Signing Peace after War starts a 10-turn truce between the two teams. Neither may declare War on the other or be pulled back into that war by an ally until the shown end turn has passed. Permanent teammates share vision and victory. Giving Gold to a teammate is in the classic screens (Menu → Classic screens). It arrives next turn, after this turn's purchases, and you can give at most the Gold you had at the start of the turn. Alliances with other teams do not combine victory scores."
+     "t": "You cannot attack a rival you are at Peace with. Declaring War while at Peace is a surprise war. It takes effect at once, so an attack ordered with it resolves the same turn. Attacking an empire you are at Peace with asks first: Declare War, or Keep the Peace. Signing Peace after War starts a 10-turn truce between the two teams. Neither may declare War on the other or be pulled back into that war by an ally until the shown end turn has passed. Permanent teammates share vision and victory. Giving Gold to a teammate is not in the app yet. It arrives next turn, after this turn's purchases, and you can give at most the Gold you had at the start of the turn. Alliances with other teams do not combine victory scores."
     },
     {
      "k": "p",
@@ -464,7 +464,7 @@
     },
     {
      "k": "p",
-     "t": "Each strategic resource has a supply, such as Iron 1 / 6: spare supply over total supply. Supply is in the classic screens (Menu → Classic screens)."
+     "t": "Each strategic resource has a supply, such as Iron 1 / 6: spare supply over total supply. Supply is not shown in the app yet."
     },
     {
      "k": "p",
@@ -1192,7 +1192,7 @@
     },
     {
      "k": "p",
-     "t": "**Pay.** When a new Age opens, its score check offers to pay the card: tap the price. A Triumph, or a card you pay later, is paid in the classic screens (Menu → Classic screens). The payment happens when the turn ends. You can pay one Age card per turn."
+     "t": "**Pay.** When a new Age opens, its score check offers to pay the card: tap the price. A Triumph, or a card you pay later, cannot be paid in the app yet. The payment happens when the turn ends. You can pay one Age card per turn."
     },
     {
      "k": "p",

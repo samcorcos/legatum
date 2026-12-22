@@ -11,9 +11,9 @@ pub const NOT_A_SAVE_MESSAGE: &str = "This file is not a Legatum save. Nothing w
 pub const DAMAGED_SAVE_MESSAGE: &str = "This save file is damaged and can't be loaded. Your save file is kept; choose another file or start a new game.";
 /// The file's format is one this build does not read.
 pub const NEWER_FORMAT_MESSAGE: &str = "This save file was made by a different version of Legatum and can't be loaded. Your save file is kept; choose another file or start a new game.";
-/// A game with more than one human seat: the phone's screens play one. The web's own words point to
-/// hosting it online, which the web's screens do: the title's Classic screens button opens them.
-pub const OTHER_PLAYERS_MESSAGE: &str = "This game has other players. Tap Classic screens on the title screen, then open Multiplayer and choose Host a saved game.";
+/// A game with more than one human seat: the phone's screens play one, and cannot host a saved game online yet,
+/// so this points to the website, whose Multiplayer does.
+pub const OTHER_PLAYERS_MESSAGE: &str = "This game has other players, and the app cannot host a saved game yet. Open the file on the website, then choose Multiplayer and Host a saved game.";
 /// Any other reason a save did not open: the engine's words go to the log, never the screen.
 pub const COULD_NOT_OPEN_MESSAGE: &str = "The saved game could not be opened. Nothing was changed; choose another file or start a new game.";
 /// "Load an earlier turn" with nothing earlier kept. The phone's store keeps 3 turns a game

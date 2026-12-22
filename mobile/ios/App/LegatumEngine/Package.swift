@@ -1,7 +1,7 @@
 // swift-tools-version: 5.9
 import PackageDescription
 
-// Legatum's engine as native code (crates/native, issue 2280), the web-view bridge the game reaches it through, and
+// Legatum's engine as native code (crates/native, issue 2280), the app's SwiftUI game screens around it, and
 // the natively drawn map (crates/render, issue 2298).
 // LegatumEngineC.xcframework is built from the Rust crate by tools/release/ios-engine.sh; it is not in Git.
 let package = Package(

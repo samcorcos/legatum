@@ -162,7 +162,7 @@ loads the web view, and the test switch and the Turn times diagnostic go.
 As built:
 - New game (`NativeSetup.swift`) with your people, Standard or Blitz, opponents (count, people, teams), AI level,
   map size and seed, on the web's lobby rules ported to Rust (`crates/client/src/lobby.rs`, `lobby_call`; parity:
-  `app/src/lobby.wasm.test.ts`, 400 random runs of 30 changes); the title is Continue, New game, Multiplayer and Classic screens.
+  `app/src/lobby.wasm.test.ts`, 400 random runs of 30 changes); the title is Continue, New game, Multiplayer, How to Play, Open a saved file and Settings (Classic screens went at the exit, below).
 - Diplomacy and the victory race (`crates/native/src/rivals.rs`, `NativeRivals.swift`; the rules and order slots in
   `crates/client/src/diplomacy.rs`, parity in `app/src/client.wasm.test.ts`): the race on the top bar, the Rivals
   page, and a met rival's page with offers to answer (the turn button's first decision), Peace, Alliance and Open
@@ -437,7 +437,7 @@ rewind in the save as the web does. Save to file writes the web's envelope as `l
 share sheet; Open a saved file (the title only: it replaces a game) takes a `.json` or `.legatum` file from the document picker,
 refused in the web's words when it is not a save, is damaged, has older rules or other human players. Fields of a
 web save the phone does not use (rewinds, unit intros, live feedback) ride through its saves unchanged. The test
-switch and Turn times stay until native is the default.
+switch and Turn times went at the exit (below).
 
 As built (2026-12-21): the turn's fights on the map. After End turn the map plays them as the web does: shots,
 clashes, damage, falling units, Walls breaking, cities taken, razed and looted, air strikes and interceptions, on
@@ -562,6 +562,33 @@ watched game (it is not autosaved; leaving ends it). Online watching after your 
 already sends the whole map once a seat's team is out, and Ready still paces the turns, but choosing whose eyes
 (`observer_perspective`) is not cheap on the online session, which reads `view.me` as the player's own seat (its
 eliminated check, its map handle, its moments); it needs that seat kept apart from the view's anchor first.
+
+### Phase 2b exit: the native screens are the only ones
+
+Decision: `docs/design/decisions/2026-12/22-native-screens-default.md` (issue 2611). As built (2026-12-22, Draft
+until the maintainer checks a TestFlight build):
+- `SceneDelegate.swift` opens `NativeScreens.makeRoot()` straight away; with no Metal device or no engine answer the
+  app shows a page that says why (`StartProblemView`), and a map that cannot start sends an offline game back to the
+  title, kept, with the reason. The Capacitor web view (`AppViewController`), the web view's engine bridge
+  (`EngineBridge`), the three-finger test map (`NativeMapViewController.swift`), `Main.storyboard`, the Settings
+  bundle with the test switch, the title's and the game menu's Classic screens, and the game menu's Turn times (with
+  its timing of End turn) are gone.
+- Saves: the old screens' autosaves are brought across once (`ClassicSavesImport.swift`): a hidden web view at
+  `capacitor://localhost`, served a page of a few lines by the app, reads IndexedDB `legatum-autosave-v1` (gzipped
+  older turns unpacked) and the old localStorage slot, skips the turns the crash screen stepped back from, and posts
+  each game's newest 3 turns, oldest first, to `legatum_saves_import` (`crates/native/src/saves.rs` `import`, tested
+  there): games rank by when they were saved, so an old one never pushes out a newer native game, and a game the store
+  already carries to a later turn is left alone. Done once (UserDefaults `classicSavesImported`), skipped with no web
+  view when the old storage is empty, retried on later launches (10 at most) if the page could not read it. The web's
+  autosave mirror (`app/src/platform/appSaves.ts`) is gone; `legatum_saves_keep` stays for the cloud tests.
+- The Guide's native lines say what is not in the app yet instead of sending the player to Classic screens, and
+  `guideExport.test.tsx` fails on any line that names them. A save with other human players says the app cannot host
+  it yet and points to the website.
+- Still in the app, for the maintainer to drop with a change to `.github/workflows/ios-testflight.yml`: Capacitor
+  (`npx cap sync ios` copies `app/dist` to `public/`, and `CapApp-SPM` is still linked), the web build's own scripts,
+  styles and WebAssembly in `public/`, and the web side's `app/src/platform/nativeEngine.ts`, which CI's "Play the web
+  build on the native engine" job still checks. The native screens read `public/` for the map's art (`terrain/`),
+  portraits (`people/`), audio, films (`cinematics/`), the Guide (`guide/phone.json`) and `app-config.json`.
 
 ## Phase 3. Web and desktop use the Rust map
 

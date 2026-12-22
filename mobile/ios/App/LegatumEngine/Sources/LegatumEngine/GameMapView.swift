@@ -2,9 +2,15 @@ import QuartzCore
 import SwiftUI
 import UIKit
 
+/// A view whose layer is a `CAMetalLayer`, for the Rust renderer to draw into.
+class MetalLayerView: UIView {
+    override class var layerClass: AnyClass { CAMetalLayer.self }
+    var metalLayer: CAMetalLayer { layer as! CAMetalLayer }
+}
+
 /// The game's map on the native screens: a Metal layer the Rust renderer draws into on the engine thread, with
 /// drag to pan, pinch to zoom and tap to select, aim and confirm. There is no double-tap zoom here: waiting to tell
-/// a single tap from a double one would delay every tap (the hidden test screen keeps it).
+/// a single tap from a double one would delay every tap.
 final class GameMapView: MetalLayerView, UIGestureRecognizerDelegate {
     weak var game: NativeGame?
     private var laidOut: CGSize = .zero

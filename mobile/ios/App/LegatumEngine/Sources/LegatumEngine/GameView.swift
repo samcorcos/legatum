@@ -185,10 +185,6 @@ struct TopBar: View {
     let snapshot: Snapshot
     @ObservedObject var game: NativeGame
 
-    private func seconds(_ value: Double) -> String {
-        String(format: "%.2f s", value)
-    }
-
     private var research: String {
         guard let tech = snapshot.research.queue.first else { return "No research chosen" }
         guard let turns = snapshot.research.turnsLeft else { return tech.name }
@@ -275,14 +271,6 @@ struct TopBar: View {
                         OnlineMenuItems(status: online, game: game)
                     } else {
                         Button("Back to title") { game.backToTitle() }
-                        Button("Classic screens") { game.useClassicScreens() }
-                    }
-                }
-                if let last = game.turnTimes.last, let slowest = game.turnTimes.max(by: { $0.seconds < $1.seconds }) {
-                    // The test screens' turn timer (plans/native-client.md, PR 7).
-                    Section("Turn times") {
-                        Text("Latest turn: \(seconds(last.seconds)) (\(seconds(last.engineSeconds)) of it working out the turn)")
-                        Text("Slowest turn: \(seconds(slowest.seconds)) (turn \(slowest.turn))")
                     }
                 }
             } label: {

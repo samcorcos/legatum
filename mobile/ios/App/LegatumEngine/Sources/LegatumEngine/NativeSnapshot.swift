@@ -276,15 +276,6 @@ struct LastTurn: Decodable {
     let lines: [SummaryLine]?
     /// The turn's battle haptics (docs/design/haptics.md): "battleWon", "battleLost".
     let feel: [String]?
-    /// Where the engine's End turn time went (milliseconds).
-    let ms: TurnMs?
-}
-
-struct TurnMs: Decodable {
-    /// The whole End turn in the engine.
-    let total: Double?
-    /// Waiting for the AI's plan, made while the player planned.
-    let wait: Double?
 }
 
 struct FactionChoice: Decodable, Identifiable, Equatable {

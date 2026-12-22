@@ -14,7 +14,7 @@
 //! another device. (The web keeps the sent turn's hash instead, because its older turns may be gone.)
 //!
 //! The autosaves keep only two games, so they are told which games have something unsent (`saves::protect`), and keep
-//! the newest turn of those too, also when the classic screens write them.
+//! the newest turn of those too.
 //!
 //! One call at a time (the app holds a lock). A turn is marked as soon as it is kept, without waiting for a request
 //! under way, so a `Mark` or `Opened` may come between any request and its answer.
@@ -60,7 +60,7 @@ const DOWNLOAD_FAILED: &str =
 const SAVE_UNREADABLE: &str = "Your synced save could not be read.";
 const OTHER_VERSION: &str =
     "This synced game was made by a different version of Legatum and can't be loaded.";
-const OTHER_PLAYERS: &str = "This game has other players. Tap Classic screens on the title screen, then host it from Account.";
+const OTHER_PLAYERS: &str = "This game has other players, and the app cannot host it yet. Open it from the website's title screen to host it online.";
 const REMOVE_FAILED: &str = "Could not remove this synced game. Try again in a moment.";
 const DELETE_FAILED: &str = "Could not delete your account. Try again.";
 const NOT_REFRESHED: &str = "Could not refresh";

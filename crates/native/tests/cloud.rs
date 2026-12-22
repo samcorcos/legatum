@@ -633,7 +633,7 @@ fn a_downloaded_save_is_checked_like_a_chosen_file() {
     assert!(
         open(&two, "a")
             .unwrap()
-            .starts_with("This game has other players.")
+            .starts_with("This game has other players,")
     );
     let older = changed(&|_, g| g["save_version"] = json!(1));
     assert_eq!(

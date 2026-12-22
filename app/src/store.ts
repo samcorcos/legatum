@@ -70,7 +70,6 @@ import { hostedGameSave, hostingRecord, startHosting, stopHosting } from './net/
 import { RelayRefusal } from './net/browserHost';
 import { HOST_AWAY, HOST_OFFLINE, connectionFirst, roomBase } from './platform/relayLobby';
 import { checkSaveText } from './platform/saveLimits';
-import { mirrorAutosaveToApp } from './platform/appSaves';
 import { listAutosaves, newCampaignId, readPendingOrders, writeAutosave as keepAutosave, writePendingOrders, type AutosaveRecord } from './platform/autosaveStore';
 import { adoptCloudRevision, claimNewCampaignIfSignedIn, getTabLoadedRevision, restoreTabRevisionForRecord, unsentTurn, uploadCloudSave } from './platform/accounts';
 import { abandonGameHistory, recordGameHistory } from './platform/archive';
@@ -746,7 +745,6 @@ function writeAutosave(client: GameClient, views: PlayerView[], uploadNow = fals
       .then(() => { if (useGame.getState().autosaveNotice) useGame.getState().set({ autosaveNotice: false }); })
       .catch(failed);
     void uploadCloudSave(draft, { rewind: uploadNow });
-    mirrorAutosaveToApp(draft);
     savedGame = save.game;
   } catch {
     failed();

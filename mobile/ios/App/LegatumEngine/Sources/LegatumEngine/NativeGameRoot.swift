@@ -2,36 +2,53 @@ import Metal
 import SwiftUI
 import UIKit
 
-/// The native game screens behind the iOS Settings switch "New game screens (test)" (plans/native-client.md,
-/// Phase 2a; docs/design/decisions/2026-12/21-native-2a-turn-loop.md). With the switch on, the app opens these
-/// SwiftUI screens and never creates the web view, so the game plays with Lockdown Mode on.
+/// The app's game screens, in SwiftUI around the natively drawn map: the app's only screens since the end of
+/// Phase 2b (plans/native-client.md; docs/design/decisions/2026-12/22-native-screens-default.md). No web view is
+/// created to play, so the game plays with Lockdown Mode on.
 public enum NativeScreens {
-    /// The Settings.bundle switch (UserDefaults), off unless the player turns it on.
-    public static let settingKey = "nativeUI"
-
-    public static var isOn: Bool { UserDefaults.standard.bool(forKey: settingKey) }
-
-    /// Why the native screens cannot start on this phone, or nil if they can.
-    public static func startProblem() -> String? {
+    /// Why the game cannot start on this phone, or nil if it can.
+    static func startProblem() -> String? {
         if MTLCreateSystemDefaultDevice() == nil {
-            return "The new game screens need a graphics chip this phone does not have."
+            return "Legatum needs a graphics chip this phone does not have."
         }
         if LegatumEngine.protocolVersion() == nil {
-            return "The game stopped working."
+            return "The game stopped working. Close Legatum and open it again."
         }
         return nil
     }
 
-    /// The native screens' root. `onClassic` is called on the main thread to go back to the classic screens, with
-    /// the reason when the native side failed (nil when the player chose to).
-    public static func makeRoot(onClassic: @escaping (String?) -> Void) -> UIViewController {
-        // Every way off these screens passes here: the native music stops, so the classic screens' music plays alone
-        // and the app-return and interruption observers find no track to resume.
-        let game = NativeGame(onClassic: { reason in
-            NativeSound.shared.stopMusic()
-            onClassic(reason)
-        })
-        return UIHostingController(rootView: NativeGameRoot(game: game))
+    /// The app's root: the title, or a page that says why the game cannot start. On the first launch after the
+    /// update, the old web-view screens' autosaves are brought across (`ClassicSavesImport`), and the title's
+    /// Continue is read again once they are in.
+    public static func makeRoot() -> UIViewController {
+        if let problem = startProblem() {
+            return UIHostingController(rootView: StartProblemView(problem: problem))
+        }
+        let game = NativeGame()
+        let root = UIHostingController(rootView: NativeGameRoot(game: game))
+        ClassicSavesImport.runOnce(in: root.view) { _ in game.refreshSaved() }
+        return root
+    }
+}
+
+/// The game cannot start on this phone: what is wrong, on the title's paper.
+struct StartProblemView: View {
+    let problem: String
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("Legatum")
+                .font(Atlas.title(44))
+                .foregroundColor(Atlas.ink)
+            Text(problem)
+                .font(Atlas.body(16))
+                .foregroundColor(Atlas.bad)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Atlas.paper.ignoresSafeArea())
     }
 }
 
@@ -62,16 +79,7 @@ struct NativeGameRoot: View {
     }
 }
 
-extension NativeGame {
-    /// Turn the switch off and open the classic screens.
-    func useClassicScreens() {
-        Feel.select()
-        UserDefaults.standard.set(false, forKey: NativeScreens.settingKey)
-        onClassic(nil)
-    }
-}
-
-/// The title: Continue the newest saved game (the native screens' or the classic screens'), or New game, which opens
+/// The title: Continue the newest saved game, or New game, which opens
 /// the setup page. As on the web's title, carrying on a game is the one primary when there is one, and Continue is
 /// left out when there is none.
 struct TitleView: View {
@@ -221,9 +229,6 @@ struct TitleView: View {
                 }
                 .buttonStyle(AtlasButtonStyle())
                 .disabled(waiting)
-
-                Button("Classic screens") { game.useClassicScreens() }
-                    .buttonStyle(AtlasButtonStyle())
             }
             .padding(16)
             .background(Atlas.paper)
