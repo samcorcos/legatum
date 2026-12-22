@@ -222,7 +222,7 @@ fn doing(
     let edited = plan.production_edited(city.id);
     let changed = edited && d.producing != Some(item);
     if tomb_working(view) {
-        return with("Waits for the Royal Tomb", false);
+        return with("Waits for the tomb", false);
     }
     let waiting = !edited && d.producing.is_none();
     if !waiting
