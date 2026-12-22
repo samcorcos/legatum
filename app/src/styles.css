@@ -1138,8 +1138,10 @@ dialog.settings-modal {
 .m-phone .supply-tip .supply-user > .supply-show-cell { width: 100%; text-align: left; }
 .m-phone .supply-tip .supply-user > .supply-show-cell:empty { display: none; }
 /* The tap area is taller than the words: underline the words, not the area. */
-.m-phone .supply-tip .supply-user .supply-show-map { margin-block: -16px -13px; border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
-/* A small phone's slip has room for a few lines: the first title says how much is at work, so the users follow it at once. */
+.m-phone .supply-tip .supply-missing-note .supply-show-map { border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
+/* Positioned, so the next row doesn't take the taps on the part it overlaps. */
+.m-phone .supply-tip .supply-user .supply-show-map { position: relative; margin-block: -16px -13px; border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
+/* A phone's slip has room for a few lines: the first title says how much is at work, so the users follow it at once. */
 .m-phone .tip-bubble .supply-tip, .m-phone .supply-tip .supply-used { margin-top: 0; }
 .m-phone .supply-tip .supply-used > .bd-title { display: none; }
 .m-phone .supply-tip .bd-title { padding-bottom: 4px; margin-bottom: 0; }

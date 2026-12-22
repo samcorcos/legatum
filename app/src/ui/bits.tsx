@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Breakdown, CityYields, Faction, Yields } from '../types';
 import { iconUrl, resourceArtUrl } from '../icons';
+import { useGame } from '../store';
 import { YIELD_COLORS } from '../theme';
 import { Crest, FactionSeal } from '../brand/ornaments';
 import { wonderArt, wonderLineLabel, wonderOfLabel } from '../wonders';
@@ -81,23 +82,20 @@ export const TILE_PRIORITY_INFO = {
   Production: 'Tile score: 3 × Food + 8 × Production + Gold.',
 };
 
-/** What each focus wants most, in the order of its tile score. */
-const FOCUS_ORDER = {
-  Balanced: 'Food, then Production, then Gold',
-  Growth: 'Food, then Production, then Gold',
-  Production: 'Production, then Food, then Gold',
+/** What a tile's score counts most under each focus (`economy.rs::tile_score`: a weighted sum, not a strict order). */
+const FOCUS_PICKS = {
+  Balanced: 'Food counts a little more than Production',
+  Growth: 'Food counts far more than anything else',
+  Production: 'Production counts far more than anything else',
 };
 
-/** Why the city chooses its next claim: said once per breakdown, not under every yield. */
-export const tileFocusNoteText = (focus: CityYields['focus']) =>
-  `When the city grows, it claims a new tile. Its ${focus} focus prefers ${FOCUS_ORDER[focus]}.`;
+/** How the city chooses its next claim: said once per breakdown, not under every yield. An Egyptian city always claims for Food. */
+export const tileFocusNoteText = (focus: CityYields['focus'], egypt = false) =>
+  `When the city grows, it claims one of the nearest unowned tiles. ${egypt ? 'Egyptian cities pick mostly for Food, whatever they build' : `Its ${focus} focus picks which: ${FOCUS_PICKS[focus]}`}.`;
 
 export function TileFocusNote({ yields }: { yields: CityYields }) {
-  return (
-    <div className="bd-note">
-      {tileFocusNoteText(yields.focus)}
-    </div>
-  );
+  const egypt = useGame((s) => { const v = s.views?.[s.seat]; return v?.players.find((p) => p.id === v.me)?.faction === 'Egypt'; });
+  return <div className="bd-note">{tileFocusNoteText(yields.focus, egypt)}</div>;
 }
 
 /** The decadence explanation once per breakdown, whenever one of the city's lines is a Decadence line. */

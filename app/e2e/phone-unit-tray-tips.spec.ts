@@ -64,7 +64,7 @@ for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) t
       if (i === 0) await page.screenshot({ path: info.outputPath(`city-tip-${size.width}.png`) });
       const grow = await yields.nth(i).getByTestId('city-stat-grow').count() > 0;
       if (grow) await page.screenshot({ path: info.outputPath(`grow-tip-${size.width}.png`) });
-      await expect(slip.getByText('it claims a new tile'), 'only the growth slip says how the next tile is picked').toHaveCount(grow ? 1 : 0);
+      await expect(slip.getByText('it claims one of the nearest unowned tiles'), 'only the growth slip says how the next tile is picked').toHaveCount(grow ? 1 : 0);
       expect(s.y, 'the slip starts under the top row').toBeGreaterThanOrEqual(row.y + row.height);
       expect(s.y + s.height, 'the slip ends above the city tray').toBeLessThanOrEqual(t.y);
       // Scrolled to its end, the last line shows whole and the × has not moved.
@@ -122,6 +122,12 @@ for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) t
     await expect(slip).toHaveCount(1);
     const coalSlip = (await slip.boundingBox())!, spare = (await slip.locator('.bd-total').first().boundingBox())!;
     expect(spare.y + spare.height, 'the Spare line shows without a scroll').toBeLessThanOrEqual(coalSlip.y + coalSlip.height);
+    // The rows sit close, but the link keeps its whole 44 px of height: its box alone would not show a row lying over it.
+    const live = await slip.locator('.supply-show-map').first().evaluate((el) => {
+      const r = el.getBoundingClientRect(), x = r.left + r.width / 2;
+      return Array.from({ length: Math.floor(r.height) }, (_, i) => document.elementFromPoint(x, r.top + i + 0.5)).filter((hit) => hit === el).length;
+    });
+    expect(live, 'the link takes taps over its full height').toBeGreaterThanOrEqual(43);
     await slip.evaluate((el) => { el.scrollTop = el.scrollHeight; });
     const lastRow = (await slip.locator('.bd > :last-child').last().boundingBox())!;
     expect(lastRow.y + lastRow.height, 'the last line can be reached').toBeLessThanOrEqual(coalSlip.y + coalSlip.height);
