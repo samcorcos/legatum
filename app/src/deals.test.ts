@@ -133,7 +133,9 @@ describe('report lines', () => {
 
   it('never says "they" for both sides of an offer between two other empires', () => {
     const [line] = texts([{ type: 'ProposalCreated', proposal: { ...proposal(-40), from: 1, to: 2 } }]);
-    expect(line).toMatch(/they ask 40 Gold · answer due by turn \d+$/);
+    expect(line).toMatch(/ · Sparta asks 40 Gold · answer due by turn \d+$/);
+    const [mongols] = texts([{ type: 'ProposalCreated', proposal: { ...proposal(40), from: 2, to: 1 } }]);
+    expect(mongols).toMatch(/ offers? 40 Gold · answer due by turn \d+$/);
   });
 });
 

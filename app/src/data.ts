@@ -704,8 +704,8 @@ export const FACTION_GOAL: Record<Faction, FactionGoal> = {
   },
   Inca: {
     name: 'The Imperial Granaries', live: goalLive('Inca'), icon: 'yield-food',
-    rule: () => `Have a total surplus of ${RULES.incaGranariesNetFood} Food a turn across all your cities`,
-    detail: () => `Have a total surplus of ${RULES.incaGranariesNetFood} Food a turn across all your cities, after feeding your people and army`,
+    rule: () => `Make at least ${RULES.incaGranariesNetFood} surplus Food a turn across your cities`,
+    detail: () => `Make at least ${RULES.incaGranariesNetFood} surplus Food a turn across your cities, after feeding your people and army`,
   },
 };
 

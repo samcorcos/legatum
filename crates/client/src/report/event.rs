@@ -7,7 +7,7 @@ use super::names::{
 };
 use super::reasons::{city_production_failure, quarry_escaped, true_minus, victory_suffix};
 use super::{Block, Category, Ctx, ReportLine, Step, Target, Tone, battle, line};
-use crate::diplomacy::treaty_name;
+use crate::diplomacy::{plural_people, treaty_name};
 use legatum_core::campaigns::STALL_TURNS;
 use legatum_core::data::{
     self, GERMANY_GOAL_CITIES, PROMOTION_STRENGTH_PERCENT, VP_HOLD_TURNS, building_name,
@@ -31,14 +31,6 @@ use legatum_core::{
     BuildingKind, CityId, Event, Faction, Hex, PlayerId, ProductionItem, TeamId, TechId, UnitKind,
     Yields,
 };
-
-/// "You reopened", or a rival's, by whose it is.
-fn plural_people(name: &str) -> bool {
-    ["Mongols", "Celts", "Aztecs"].iter().any(|p| {
-        name.strip_prefix(p)
-            .is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_'))
-    })
-}
 
 fn building_of(item: &ProductionItem) -> Option<BuildingKind> {
     match item {
@@ -2794,19 +2786,27 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
         .weight(2),
         Event::ProposalCreated { proposal: p } => {
             let ours = p.from == own;
+            // Between two other empires "they" could be either one, so the sender is named.
+            let from = if ours {
+                "you".into()
+            } else if p.to == own {
+                "they".into()
+            } else {
+                ctx.empire(p.from)
+            };
+            let s = if ours || p.to == own || plural_people(&from) || from.contains(" & ") {
+                ""
+            } else {
+                "s"
+            };
             let gold = match p.gold {
                 0 => String::new(),
-                g if g > 0 => format!(
-                    " · {} {g} Gold",
-                    if ours { "you offer" } else { "they offer" }
-                ),
                 g => format!(
-                    " · {} {} Gold",
-                    if ours { "you ask" } else { "they ask" },
-                    -g
+                    " · {from} {}{s} {} Gold",
+                    if g > 0 { "offer" } else { "ask" },
+                    g.abs()
                 ),
             };
-            // Between two other empires "they" could be either one.
             let answer = if p.to == own {
                 "answer"
             } else if ours {
@@ -3064,7 +3064,7 @@ fn goal_line(
                 }
                 Faction::Inca => {
                     format!(
-                        "{they} have a total surplus of {INCA_GRANARIES_NET_FOOD} Food a turn again"
+                        "{they} make at least {INCA_GRANARIES_NET_FOOD} surplus Food a turn again"
                     )
                 }
                 _ => "its condition holds again".into(),
