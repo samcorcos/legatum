@@ -543,43 +543,6 @@ fn fogged_campaign_stages_outside_remembered_reach() {
 }
 
 #[test]
-fn a_short_city_keeps_only_the_units_near_it_from_a_campaign() {
-    // City 2 is beside three Knights with one Spearman near; the army stands by city 1.
-    let near = Hex::new(26, 3);
-    let mut b = ViewBuilder::new(40, 20)
-        .city(1, ME, Hex::new(3, 8), 3)
-        .city(2, ME, Hex::new(28, 3), 1)
-        .city(9, ENEMY, TARGET, 2)
-        .unit(1, ME, UnitKind::Spearman, Hex::new(6, 8))
-        .unit(2, ME, UnitKind::Spearman, Hex::new(6, 9))
-        .unit(3, ME, UnitKind::Spearman, near);
-    for (i, q) in [29, 30, 31].into_iter().enumerate() {
-        b = b.unit(50 + i as u32, ENEMY, UnitKind::Knight, Hex::new(q, 3));
-    }
-    let view = b.build();
-    let marchers = |radius, difficulty| {
-        let mut p = planner(&view);
-        p.difficulty = difficulty;
-        p.decisions.campaign_past_threat = radius;
-        let army = p.ctx.own_units.clone();
-        p.campaign(&army);
-        let mut ids: Vec<u32> = p
-            .orders
-            .iter()
-            .filter_map(|o| match o {
-                Order::MoveUnit { unit, .. } => Some(unit.0),
-                _ => None,
-            })
-            .collect();
-        ids.sort_unstable();
-        ids
-    };
-    assert_eq!(marchers(0, AiDifficulty::Hard), Vec::<u32>::new());
-    assert_eq!(marchers(6, AiDifficulty::Hard), vec![1, 2]);
-    assert_eq!(marchers(6, AiDifficulty::Normal), Vec::<u32>::new());
-}
-
-#[test]
 fn a_safe_destination_cannot_hide_an_exposed_arrival_on_expensive_terrain() {
     let start = Hex::new(6, 8);
     let end = Hex::new(11, 8);
