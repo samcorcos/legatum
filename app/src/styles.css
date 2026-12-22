@@ -1743,6 +1743,8 @@ dialog.settings-modal {
   overflow: auto;
   /* CityPanel keeps the clicked build card in place when Now producing and Queue change height. */
   overflow-anchor: none;
+  /* A row brought into view stops below the sticky head, never under it. */
+  scroll-padding-top: var(--cp-head-h, 0px);
   scrollbar-width: none;
 }
 .city-panel::-webkit-scrollbar {

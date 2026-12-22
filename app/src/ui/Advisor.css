@@ -86,9 +86,9 @@
 .hint-settings input { margin: 0; accent-color: var(--accent); }
 .hint-settings-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px; padding-top: 8px; font-size: 10px; color: var(--ink-2); }
 .hint-settings-foot button, .menu-pop .hint-settings-foot button { padding: 4px 0; font-size: 11px; text-decoration: underline; text-underline-offset: 3px; color: var(--accent); }
-/* Clear of an open city or unit panel at the slot in the middle of a small window. */
-@media (max-width: 1100px) {
-  .advisor-card, .advisor-card.welcome { width: 320px; }
+/* Clear of an open city or unit panel at the slot in the middle of a small window: 320px at 1000 wide, 280px at 960. */
+@media (min-width: 700px) and (max-width: 1100px) {
+  .advisor-card, .advisor-card.welcome { width: clamp(280px, calc(100vw - 680px), 320px); }
 }
 
 .advisor-step { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 8px; margin-top: 10px; }
@@ -98,4 +98,3 @@
 .advisor-ring.map-target.advisor-ring--place { color: #fff8e6; filter: drop-shadow(0 0 8px rgba(24, 18, 8, 0.85)) drop-shadow(0 0 14px var(--gilt)); }
 dialog.tech-modal:has(.advisor-card.in-dialog) .modal-foot { min-height: 48px; visibility: hidden; }
 @media (prefers-reduced-motion: reduce) { .advisor-ring { animation: none; } }
-@media (max-width: 600px) { .advisor-card { top: var(--story-top, 76px); left: var(--story-left, 8px); transform: none; } }

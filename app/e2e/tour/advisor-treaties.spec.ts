@@ -241,11 +241,19 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
       await expectClearOf(card, page.locator('.game .city-panel'), 'the card leaves the city panel in view');
       expect(await placesDuringPan(page, card), 'the card keeps its place while the map pans').toBeLessThanOrEqual(5);
       const full = page.viewportSize()!;
-      await page.setViewportSize({ width: 1000, height: 600 });
-      await expect.poll(async () => {
-        const c = (await card.boundingBox())!;
-        return c.x >= 0 && c.x + c.width <= 1000 && c.y >= 0 && c.y + c.height <= 600;
-      }, { message: 'a smaller window keeps the whole card in view' }).toBe(true);
+      for (const small of [{ width: 1000, height: 600 }, { width: 960, height: 700 }]) {
+        await page.setViewportSize(small);
+        await expect.poll(async () => {
+          const c = (await card.boundingBox())!;
+          return c.x >= 0 && c.x + c.width <= small.width && c.y >= 0 && c.y + c.height <= small.height;
+        }, { message: 'a smaller window keeps the whole card in view' }).toBe(true);
+        await expectClearOf(card, page.locator('.game .city-panel'), `the card leaves the city panel in view at ${small.width} px`);
+        await expectClearOf(card, page.locator('.game .age-cards'), `the card leaves the Age cards in view at ${small.width} px`);
+        // Opened afresh, the panel shows the build the step names, below its own head.
+        await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+        await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), city);
+        await expect(page.getByTestId('advisor-ring')).toBeVisible();
+      }
       await page.setViewportSize(full);
       await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), city);
     }

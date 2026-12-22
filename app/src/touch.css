@@ -166,7 +166,6 @@
   .game { --race-top: calc(var(--hud-height) + 8px); --race-width: calc(100% - 16px); --story-left: 8px; --story-right: 8px; --story-top: calc(var(--race-top) + 108px); }
   .game .report { width: calc(100% - 16px); }
   .game .report { max-height: calc(100% - var(--story-top) - 16px); }
-  .game .left-dock { top: var(--story-top); }
   .game:has(.moment-card) .left-dock { top: calc(var(--story-top) + var(--moment-lane-height, 0px) + 8px); }
 }
 /* A greyed-out map action says why on its own line under the buttons (a touch has no hover). */
