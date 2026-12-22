@@ -9,9 +9,9 @@ import type { PlayerView, UnitKind, UnitView } from '../../types';
 import { unitCardUrl } from '../../unitArt';
 import { Amounts } from '../../ui/Amounts';
 import { Icon, Tip } from '../../ui/index';
-import { MAX_MOVE_PIPS, MovePips } from '../../ui/MovePips';
 import { occupationLead } from '../../ui/forecastWarnings';
 import { useUnitCard } from '../../ui/unitCardModel';
+import { MAX_MOVE_PIPS, MovePips } from '../shared';
 import { bankruptcyTarget, splitOrbs, unitOrbs, type Orb } from './unitOrbs';
 
 export function OrbButton({ o, finished }: { o: Orb; finished: boolean }) {
