@@ -108,6 +108,15 @@ describe.skipIf(!available)('the Rust game report agrees with the web', () => {
     expect(rust).toMatchObject(expected);
   });
 
+  it('gives a plural people a plural verb', () => {
+    const view = JSON.parse(Game.load(postGameSave('swiss-win').game).view(0)) as PlayerView;
+    view.players.find((p) => p.id === 5)!.faction = 'Inca';
+    view.history!.chronicle!.push({ kind: 'Eliminated', turn: 203, player: 5 }, { kind: 'Eliminated', turn: 203, player: 3 });
+    const rust = JSON.parse(Game.client_call(JSON.stringify(view), '{"m":"game_report"}')) as Report;
+    expect(rust).toMatchObject(web(view));
+    expect(rust.story.slice(-2).map((t) => t.text)).toEqual(['Inca were eliminated', 'Athens was eliminated']);
+  });
+
   it('sums the winning team over its members, and draws no target, with two empires a team', () => {
     const view = JSON.parse(Game.load(postGameSave('swiss-win').game).view(0)) as PlayerView;
     view.players.forEach((p) => { p.team = Math.floor(p.id / 2); });

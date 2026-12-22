@@ -11,6 +11,7 @@ pub mod geom;
 pub mod gpu;
 pub mod headless;
 pub mod landscape;
+pub mod minimap;
 pub mod noise;
 pub mod overlay;
 pub mod palette;

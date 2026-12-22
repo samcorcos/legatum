@@ -4,7 +4,7 @@
 //! number is one the core recorded: this file only picks, sorts, counts and words them.
 
 use crate::deals::thousands;
-use crate::diplomacy::{empire_name, is_score_game, player_name};
+use crate::diplomacy::{empire_name, is_score_game, player_name, plural_people};
 use legatum_core::history::{Chronicle, EmpireHistory, GameHistory};
 use legatum_core::view::PlayerView;
 use legatum_core::{BuildingKind, PlayerId, TeamId};
@@ -558,10 +558,7 @@ fn tell(c: &Chronicle, view: &PlayerView) -> Told {
             let who = name(*player);
             let text = if *player == view.me {
                 "Your empire fell".into()
-            } else if ["Mongols", "Celts", "Aztecs"]
-                .iter()
-                .any(|p| who.starts_with(p))
-            {
+            } else if plural_people(&who) {
                 format!("{who} were eliminated")
             } else {
                 format!("{who} was eliminated")

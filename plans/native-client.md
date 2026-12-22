@@ -286,6 +286,42 @@ refused in the web's words when it is not a save, is damaged, has older rules or
 web save the phone does not use (rewinds, unit intros, live feedback) ride through its saves unchanged. The test
 switch and Turn times stay until native is the default.
 
+As built (2026-12-21): map lenses, the world map and city alarms (`NativeMapTools.swift`; `crates/client/src/lens.rs`,
+`alarms.rs`; `crates/native/src/lens.rs`, `worldmap.rs`; `crates/render/src/minimap.rs`). Two medallions on the right
+edge above the turn button, hidden while a surface is at the foot (`Foot.hasSurface`: the picker, the forecast strip
+or a unit's tray; the goal strip is not one, so the tools stay above it): the Lens (marked while Settle is on) and the
+world map (a red dot while a city of yours is under attack or has an army closing, counted in its VoiceOver value). Once the game is over the tools go and the lens is Default, so a Settle lens left on goes too. The Lens opens a short sheet in the foot's place with Default and Settle as radio rows; a
+selected Settler (or a Roman veteran that can found) brings Settle by itself, unless the player chose another lens for
+it, as `resolveLens`. Under Settle the map shows each scored site's wash in its band's green with a rim, the top three
+ringed in ink and named by badges ("Best spot", "#2", "#3"; gilt "Best Colonia site"), Rome's Colonia sites in gilt
+(`overlay.rs` `SettleMark`, the web's `drawLens` tint and labels passes, golden in `crates/render/tests/marks.rs`), and
+the key (the five bands) stays on a slip above the medallions, or in the unit tray when a founder in hand brought the
+lens on. Choosing Settle keeps the sheet open; it grows to the top three as rows that move the map there, scored for the selected founder or, with none, for a stand-in Settler at
+the capital, in the web's words. The world map is the web's minimap (`minimapView.ts`) painted by the renderer on the
+CPU: terrain, fog, borders, units, cities and capitals, goal cities, your scouts, the map's view framed, and your
+cities under attack (red ring) or with an army closing (amber, dashed), as `citiesUnderAttack` sorts them, drawn last
+with a dark keyline so a ring reads by shape as well as hue (the web's `minimapView.ts` changed with it); a tap moves the
+map there and closes the sheet, a drag pans under the finger (golden in `crates/render/tests/minimap.rs`). VoiceOver
+offers each alarmed city and the capital as actions on the image. The badges sit where the web's would on an unbounded
+screen with no units (divergence: the web also keeps them clear of tokens, the HUD and the screen's edges, and draws
+them over the units; the native badges are in the overlay, under the units).
+
+Not yet (map tools):
+- The Yields overlay (the Lens's third choice on the web: yield icons per tile, from the web's yield icon art, and
+  the terrain art faded a little under it).
+- The terrain art fading under Settle (`terrain.ts` `setArtFade`): the native land keeps its full art under the
+  lens's washes, so the washes read a little weaker on woods and hills than on the web. It needs a repaint of the
+  chunks with the art faded.
+- The badges' placement round tokens, the HUD and the screen's edges, and drawing them over the units (`drawLens`'s
+  `unitBottoms`, `avoid` and clamps).
+- Tapping a tile under Settle for why it scores as it does (the web's site card).
+- Ping and a teammate's pings (only with a human teammate, in online games), and the
+  battle cues ("−24", "Destroyed") drawn over the map after a turn.
+- The city alarm's plate and capture forecast (`app/src/mobile/pages/race/AlarmPlate.tsx`), the HUD's alarm chip and
+  This turn's alarm row: the native screens ring the city on the world map and badge its button only.
+- The amber approach ring beside the gilt goal ring and orange empires: check its hue in the next minimap pass.
+- An in-context check of the overlay (Settle washes, badges) over painted terrain, once composite screenshots exist.
+
 As built (2026-12-21): the music (`crates/client/src/music.rs`, `NativeSound.swift`; parity with `feel/sound.ts` in
 `app/src/music.wasm.test.ts`). The snapshot says what the music is for (War or Peace, your people, your era), and Rust
 names the track, as on the web: a game opens on your people's own track, War music plays while you are at War with a

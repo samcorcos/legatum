@@ -1,7 +1,8 @@
 import { mkdir } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { test, expect } from './fixtures';
-import { TECHS, TECH_ERA, eraTechs } from '../src/data';
+import { RULES, TECHS, TECH_ERA, eraTechs } from '../src/data';
+import type { TechId } from '../src/types';
 import { coreFixture } from '../src/test/coreFixture';
 import { researchFixture } from '../src/test/researchFixture';
 
@@ -14,7 +15,12 @@ for (const size of sizes) for (const [era, name] of eras.entries()) {
     test.setTimeout(90_000);
     await page.setViewportSize(size);
     const f = researchFixture('India');
-    f.players[0].techs = TECHS.filter((t) => TECH_ERA[t] < era);
+    // Every earlier technology, and enough of this era's openers that two technologies are on offer.
+    const known = new Set(TECHS.filter((t) => TECH_ERA[t] < era));
+    const prerequisites = (t: TechId) => (RULES.techs as unknown as Record<TechId, { prerequisites?: TechId[] }>)[t].prerequisites ?? [];
+    const open = () => TECHS.filter((t) => TECH_ERA[t] === era && !known.has(t) && prerequisites(t).every((p) => known.has(p)));
+    while (open().length < 2) known.add(open()[0]);
+    f.players[0].techs = [...known];
     f.players[0].research = null as never;
     f.players[0].research_queue = [];
     const game = coreFixture(f);

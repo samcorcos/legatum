@@ -20,9 +20,8 @@ async function startGame(page: Page, people?: string, advisor = false) {
   await page.getByRole('button', { name: /^(Single Player|New game)/ }).tap();
   await setMapSeed(page, '424242');
   if (people) {
-    await page.getByRole('button', { name: 'Change' }).tap();
-    for (let i = 0; i < 14 && !(await page.getByRole('tab', { name: people, exact: true }).count()); i++) await page.getByRole('tablist', { name: 'Peoples' }).getByRole('tab').last().tap();
-    await page.getByRole('tab', { name: people, exact: true }).tap();
+    await page.getByRole('button', { name: /^You play: / }).tap();
+    await page.getByTestId('people-roster').getByRole('button', { name: new RegExp(`^${people}\\b`) }).tap();
     await page.getByRole('button', { name: `Play as ${people}` }).tap();
   }
   await page.getByRole('button', { name: /^Start game/ }).tap();
@@ -187,6 +186,8 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
 
     // Ordering it: the row then says it is ordered, with × to cancel.
     await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ goalDialog: 'Tomb' }));
+    // The plate is hidden until its pictures decode (data-ready): wait before hit-testing its button.
+    await expect(plate).toHaveAttribute('data-ready', 'true');
     await uncovered(confirm);
     await confirm.tap();
     await expect(plate).toHaveCount(0);
