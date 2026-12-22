@@ -234,11 +234,11 @@ says whether it is on.
   button with one ready line and a separate Cancel ("✓ Open Borders offer: sent when you end the turn. You ask 40 Gold. Cancel"; "Accept Peace: happens when you end the turn."), `ui/QueuedDiplomacyLine.tsx` used by `Action`, `OfferCard`, `CallCard` in `DiplomacyPanel.tsx` and `GiftControl` in `GiveGold.tsx` (2026-11-27), so a second click cannot silently take the order back; Cancel takes focus when the order was just queued. An incoming
   offer's headline and For-you terms carry both lump-sum Gold and 30-turn Gold/turn ("Switzerland asks 40 Gold for Peace", "… offers Peace and 5 Gold/turn (30 turns)"); the turn button and the advisor name it by kind
   (`turnFlow.ts::offerDecisionLabel`: "Open Borders with X: your units may enter each other’s land · asks 40 Gold ·
-  respond by turn N"). Open Borders are drawn as emblem plus word, like Peace, on every surface (panel row, rivals
+  answer by turn N"). Open Borders are drawn as emblem plus word, like Peace, on every surface (panel row, rivals
   table, report lines): `TreatyEmblem kind="OpenBorders"` is Peace's ring with a two-way arrow in place of the star.
   The report says "Open Borders with X begin.", "X closed the borders." (or "Open Borders with X end: War."), "You
   gave Sparta 40 Gold for Open Borders" (a `GoldGiven` right after a `ProposalAccepted` with Gold), and an offer line
-  adds "they ask 40 Gold". App passage (`diplomacy.ts::canEnter`, used by routes, reach and the unit card) honours
+  reads "Peace offer from Sparta · they ask 40 Gold · answer by turn N" ("… to Sparta · they answer by turn N" for one you sent). App passage (`diplomacy.ts::canEnter`, used by routes, reach and the unit card) honours
   `open_borders`; cities stay closed. Closing borders ends no pending offer (`endsOffers`), and the same treaty with
   other Gold counts as the same offer (`sameDiplomaticAction`). New local games and online rooms set `deals: true`
   (`lobby.ts`, `staging.ts::configFromLobby`, `StagingConfig::deals` in `crates/wasm/src/host/staging.rs`); a loaded save

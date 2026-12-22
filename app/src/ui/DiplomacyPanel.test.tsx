@@ -176,7 +176,7 @@ it('opens the inbox from a received-offer report line', () => {
   const event: Event = { type: 'ProposalCreated', proposal: view.diplomacy.proposals[0] };
   useGame.setState({ diplomacyOpen: false, reportOpen: true, report: { turn: 1, hash: '1', events: [[event]], lines: [formatEvents([event], contextFromViews(null, view))] } });
   act(() => root.render(<TurnReport />));
-  expect(container.textContent).toContain('arrived');
+  expect(container.textContent).toContain(' · answer by turn ');
   act(() => button('Open Diplomacy').click());
   expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTeam: 1, reportOpen: false });
 });
@@ -319,7 +319,7 @@ it('turns an incoming offer into one decision card: who, what it means, what it 
   expect(lines.at(-1)!.classList.contains('gain')).toBe(true);
   expect([...card.querySelectorAll('.offer-actions button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Accept Alliance', 'Decline']);
   expect(card.querySelectorAll('.offer-actions .cost-chip')).toHaveLength(0);
-  expect(card.querySelector('.offer-deadline')!.textContent).toBe('Respond by turn 3');
+  expect(card.querySelector('.offer-deadline')!.textContent).toBe('Answer by turn 3');
   // Every rule stays reachable, collapsed.
   const rules = card.querySelector<HTMLDetailsElement>('details.rules-details')!;
   expect(rules.open).toBe(false);

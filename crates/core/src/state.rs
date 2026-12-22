@@ -1169,7 +1169,8 @@ pub struct Player {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameState {
     /// Optional continuation-only RNG seed for dice. Absent in recorded games, so their
-    /// serialized states and hashes retain the original game-seed stream.
+    /// serialized states and hashes retain the original game-seed stream. Read it only through
+    /// `dice_seed()`, which counts the reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dice_seed: Option<u64>,
     /// Wonders that have paid their first-sighting reward, independent of current ownership.
@@ -1225,9 +1226,20 @@ pub struct GameState {
     pub history: crate::history::GameHistory,
 }
 
+thread_local! {
+    static DICE_READS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+
+/// How often this thread has read a state's dice seed. If it is unchanged across a resolution,
+/// that resolution comes out the same for every `dice_seed`.
+pub fn dice_reads() -> u64 {
+    DICE_READS.with(std::cell::Cell::get)
+}
+
 impl GameState {
     /// Dice and stochastic turn resolution use this stream; map and objectives use setup.seed.
     pub fn dice_seed(&self) -> u64 {
+        DICE_READS.with(|n| n.set(n.get() + 1));
         self.dice_seed.unwrap_or(self.setup.seed)
     }
 

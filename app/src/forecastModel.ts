@@ -57,6 +57,8 @@ export function forecastHeadline(p: {
   wallsLose?: number;
   /** A visible Air Defence meets an air strike: it does not land (core `forecast::AirDefenceForecast`). */
   intercepted?: boolean;
+  /** A teammate's strike could meet that Air Defence first (`air_defence_teammate`): the words say "may". */
+  mayPass?: boolean;
   /** A Celtic capture: the city burns for Gold (the core sends `sack_gold`). */
   sacked?: boolean;
   /** The Walls and health figures are the whole pooled assault on the city, not this attack alone (#2114 review). */
@@ -69,7 +71,7 @@ export function forecastHeadline(p: {
   garrisonHit?: boolean;
 }): ForecastHeadline {
   const action = winAction(p.winLabel, p.defName, p.cityName, p.sacked);
-  const target = p.garrisonHit && p.cityName ? `${p.cityName}'s ${p.defName} garrison` : p.cityName && /capture|0 health/.test(p.winLabel) ? p.cityName : `the ${p.defName}`;
+  const target = p.garrisonHit && p.cityName ? `${p.cityName}'s ${p.defName} garrison` : p.cityName ?? `the ${p.defName}`;
   const walls = p.wallsLose ?? 0;
   const theyTotal = p.theyLose + walls;
   const tradeTone: ForecastHeadline['tone'] = p.youLose > theyTotal ? 'bad' : theyTotal > p.youLose ? 'good' : 'even';
@@ -83,7 +85,7 @@ export function forecastHeadline(p: {
     : walls > 0
     ? p.youLose > theyTotal
       ? `You take more damage: you lose ${p.youLose} health, ${theirs}.`
-      : `You deal more damage: ${theirs}; you lose ${p.youLose} health.`
+      : `You deal more damage: ${theirs}; you lose ${p.youLose > 0 ? p.youLose : 'no'} health.`
     : p.youLose <= 0
     ? `You deal more damage: ${target} loses ${p.theyLose} health, you none.`
     : p.youLose > p.theyLose
@@ -92,6 +94,11 @@ export function forecastHeadline(p: {
         ? `You deal more damage: ${target} loses ${p.theyLose} health, you ${p.youLose}.`
         : `An even trade: you each lose ${p.youLose} health.`;
   // Combat has no roll (rules 103): each chance is 0 or 100, so the outcome is certain.
+  if (p.intercepted && p.mayPass) {
+    return p.loss >= 100
+      ? { kind: 'loss', tone: 'bad', tradeTone: 'bad', detail: `Air Defence may stop the strike. If it does, ${target} takes no damage.`, title: `Your ${p.unitLabel} may be destroyed` }
+      : { kind: 'survive', tone: 'bad', tradeTone: 'bad', detail: `If Air Defence stops it, your ${p.unitLabel} loses ${p.youLose} health and ${target} takes no damage.`, title: 'Air Defence may stop the strike' };
+  }
   if (p.intercepted) {
     return p.loss >= 100
       ? { kind: 'loss', tone: 'bad', tradeTone: 'bad', detail: `Air Defence stops the strike: ${target} takes no damage.`, title: `Your ${p.unitLabel} will be destroyed` }
@@ -119,7 +126,7 @@ export function forecastHeadline(p: {
     return { kind: 'win', tone: 'good', tradeTone: p.pooled || p.youLose <= 0 ? 'good' : 'even', detail: captureDetail, title: `You will ${action}` };
   }
   if (p.win >= 100) return { kind: 'win', tone: 'good', tradeTone, detail, title: `You will ${action}` };
-  const title = p.cityName && /capture|0 health/.test(p.winLabel) ? `${p.cityName} holds this turn` : 'Both units survive';
+  const title = p.cityName && (!p.garrisonHit || /capture|0 health/.test(p.winLabel)) ? `${p.cityName} holds this turn` : 'Both units survive';
   return { kind: 'survive', tone: 'even', tradeTone, detail, title };
 }
 
@@ -268,7 +275,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const baseHeadline = forecastHeadline({
     win, loss, winLabel, unitLabel, defName, cityName: city?.name ?? null,
     youLose, theyLose: !city && combined ? ownDefLoss : f.defender_hp - defAfter, ranged,
-    wallsLose: wallsLoss, intercepted: !!intercept, sacked: f.sack_gold != null,
+    wallsLose: wallsLoss, intercepted: !!intercept, mayPass: f.air_defence_teammate, sacked: f.sack_gold != null,
     pooled: pooledCity, garrisonHit: !!city && !!defUnit?.military,
     wallsName: city ? itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city.owner)?.faction) : undefined,
   });
@@ -502,7 +509,7 @@ export function targetTag(f: BattleForecast, m: ReturnType<typeof forecastModel>
   // Rules 141: nothing defends it, so a hit takes population, and the last one (or an empty camp) is destroyed.
   if (f.bombard) return f.bombard.camp || f.bombard.destroys ? { text: '✕', tone: 'kill' } : { text: `−${f.bombard.population_lost}`, tone: 'hit' };
   const lost = (m ? m.loss : f.loss_chance) >= 100;
-  if (f.air_defence) return { text: 'Stopped', tone: lost ? 'loss' : 'stopped' };
+  if (f.air_defence) return { text: f.air_defence_teammate ? 'Stopped?' : 'Stopped', tone: lost && !f.air_defence_teammate ? 'loss' : 'stopped' };
   const walls = m ? m.wallsLoss : 0;
   // When other attacks are pooled on a city, match the forecast strip's pooled Walls and health figures (#2159).
   const pooledHpLoss = m?.pooledCity ? Math.max(0, f.defender_hp - m.defAfter) : null;
@@ -521,8 +528,9 @@ export interface StripSide {
   name: string; hp: number; after: number; max: number; lost: boolean; walls: { hp: number; after: number; max: number } | null;
 }
 
-/** Why a strike lands on a city whose Air Defence stops one strike a turn. */
-export const AIR_DEFENCE_SPENT = 'Air Defence stops your other strike, not this one.';
+/** Why a strike lands on a city whose Air Defence stops one strike a turn. With a teammate's older aircraft in reach, the one stopped may be theirs. */
+export const airDefenceSpentText = (f: BattleForecast): string | null =>
+  !f.air_defence_spent ? null : f.air_defence_teammate ? 'Air Defence stops another strike, not this one.' : 'Air Defence stops your other strike, not this one.';
 
 /** The phone's forecast strip, from the same model as the desktop card: the outcome in words, both sides as numbers on
  * health bars, the strengths for "Why?", and the one order the strip gives. */
@@ -553,7 +561,7 @@ export function forecastStrip(f: BattleForecast, m: ReturnType<typeof forecastMo
     ? m.win >= 100 && /capture/.test(m.winLabel) ? 'It keeps its full population (you founded it).' : m.homeLine
     : null;
   // Why a strike on a defended city fails or gets through. A stopped one the aircraft survives has it as its title.
-  const airDefence = f.air_defence_spent ? AIR_DEFENCE_SPENT : m.intercepted && lost ? m.headline.detail : null;
+  const airDefence = airDefenceSpentText(f) ?? (m.intercepted && (lost || f.air_defence_teammate) ? m.headline.detail : null);
   const cityHeld = !!m.city && !(m.defUnit && m.defUnit.military);
   const walls = cityHeld && f.walls && (f.walls.max_hp ?? 0) > 0 ? { hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0 } : null;
   return {

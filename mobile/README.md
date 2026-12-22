@@ -32,7 +32,8 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   (`plans/native-client.md`, Phase 2a). If the native side cannot start (no GPU, or the engine does not answer), the
   classic screens open with a short notice; the title and the game's menu have a "Classic screens" row that turns
   the switch off. What the native screens cover so far, in `ios/App/LegatumEngine/Sources/LegatumEngine/`:
-  - the title (`NativeGameRoot.swift`): Continue the newest saved game, or New game;
+  - the title (`NativeGameRoot.swift`): Continue the newest saved game (or, signed in, a newer
+    synced game), or New game;
   - New game (`NativeSetup.swift`): your people, Standard or Blitz, the opponents (count, people, teams), the AI
     level, the map size and the map seed, with Start game bottom right. The rules are the web's, ported to Rust
     (`crates/client/src/lobby.rs`, called through the engine's `lobby_call`) and kept in step with
@@ -40,8 +41,9 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   - saves (`NativeSaves.swift`, `crates/native/src/saves.rs`): files in Application Support/Autosaves, written
     after a game starts, after each turn, when the app goes to the background and on Back to title (this
     turn's orders included); the classic screens' autosaves are copied there too (`app/src/platform/appSaves.ts`
-    posts each one to the app), so Continue opens whichever game was played last. The newest game keeps 3 turns
-    and the game before it is kept too. Not yet the other way: the classic screens do not see a game played here;
+    posts each one to the app), so Continue opens whichever game was played last (signed in, a newer synced game takes its
+    place). The newest game keeps 3 turns and the game before it is kept too; an
+    older synced game with turns still to send keeps its newest one. Not yet the other way: the classic screens do not see a game played here;
   - the game (`GameView.swift`): the native map full bleed (drag, pinch, tap to select, preview and confirm on a
     second tap), turn, Gold and Science on top (the research line opens research), the unit tray (one row of orbs, four buttons and More: Found city or Ranged Attack first, Upgrade and Siege, Heal, Pillage, Explore, Auto-fire, Add a stop on a route, Fortify
     or Sleep, Skip, Cancel order; Disband and orders that cannot be given now, with the reason, are on the unit page
@@ -121,6 +123,12 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   - Settings (`NativeSettings.swift`, from the title and the game menu): Sound, Effects and Music volumes, Vibration,
     Show the advisor and Show every step again, and the version line (the web build's Playtest label from `buildLabel` in `public/app-config.json` when the app carries one, else the app version); Settings has the filled Back button in its dock; the native screens play the web's sounds and
     music from the bundled `public/audio` (`NativeSound.swift`; the music follows War and Peace, your people and your era (`crates/client/src/music.rs` names the track), yields to the player's own audio and resumes after interruptions; this playback has not yet been run or heard);
+  - signing in and synced games (`NativeAccount.swift`, `NativeAccountPage.swift`, `crates/native/src/cloud.rs`):
+    Settings' Account row, as on the web's phone page, against the same accounts server (`infra/accounts`; its address
+    is `accountsUrl` in `public/app-config.json`, from `LEGATUM_ACCOUNTS_URL`; empty means no accounts). The session
+    token is kept only in the iOS Keychain, on this phone only, and goes only to that server over HTTPS; Sign out
+    deletes it. What is synced is in Application Support/Cloud, without the token or the email; signing in has
+    worked in an iPhone simulator against a local server, and has not been tried on an iPhone;
   - saves to and from files (`NativeSaveFiles.swift`, `crates/client/src/savefile.rs`): Load an earlier turn (this
     game's kept turns, "Go back to turn N"), Save to file (the web's `legatum-turn-N.legatum.json`, to the share
     sheet; neither in an online game) and Open a saved file (the title only, since it replaces a game; the document picker; a file that is not a save, is damaged, has older rules or has
