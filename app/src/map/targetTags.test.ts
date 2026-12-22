@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { addCity, addUnit, arenaView } from '../test/arenaView';
 import type { BattleForecast, Order, PlayerView, UnitView } from '../types';
-import { landTargets, MAX_TAGS, placeTags, unitTags, warForecast } from './targetTags';
+import { drawTargetTags, landTargets, MAX_TAGS, placeTags, tagParts, unitTags, warForecast, type DrawnTag } from './targetTags';
 
 const at = (q: number, r: number) => ({ q, r });
 const hit = (dealt: number, win = 0): BattleForecast => ({
@@ -75,6 +75,56 @@ describe('target tags', () => {
     const crowd = placeTags([{ hex: at(2, 0), w: 120 }, { hex: at(2, 0), w: 120 }], screen, 30, { banners: [banner], keepOut: [chrome] });
     expect(crowd).toEqual([{ x: 200, y: 268 }, { x: 200, y: 268 }]);
     expect(crowd.some((s) => overlaps(s, banner.box, 120))).toBe(false);
+  });
+});
+
+describe('drawing a tag', () => {
+  /** A canvas that records what is drawn; each letter is 6 px wide. */
+  const record = () => {
+    const words: { text: string; x: number }[] = [], strokes: { x: number; y: number }[][] = [], fills: { x: number; y: number }[][] = [];
+    let path: { x: number; y: number }[] = [];
+    const point = (x: number, y: number) => { path.push({ x, y }); };
+    const ctx = {
+      save() {}, restore() {}, roundRect() {}, closePath() {},
+      beginPath() { path = []; }, moveTo: point, lineTo: point,
+      fill() { if (path.length) fills.push(path); }, stroke() { if (path.length) strokes.push(path); },
+      measureText: (t: string) => ({ width: t.length * 6 }), fillText: (text: string, x: number) => { words.push({ text, x }); },
+    } as unknown as CanvasRenderingContext2D;
+    return { ctx, words, strokes, fills };
+  };
+  const draw = (tag: Omit<DrawnTag, 'hex'>) => {
+    const r = record();
+    drawTargetTags(r.ctx, [{ hex: at(0, 0), ...tag }], () => ({ x: 100, y: 100 }), 30, 'sans', { bad: 'red', ink: 'ink', paper: 'paper' }, { w: 200, h: 200 });
+    return r;
+  };
+
+  it('splits the marks from the words', () => {
+    expect(tagParts({ text: '−44 ✕', tone: 'kill' })).toEqual({ down: false, words: '−44', cross: true });
+    expect(tagParts({ text: '−44 ✕', tone: 'loss' })).toEqual({ down: true, words: '−44', cross: true });
+    expect(tagParts({ text: '✕', tone: 'kill' })).toEqual({ down: false, words: '', cross: true });
+    expect(tagParts({ text: 'Stopped', tone: 'loss' })).toEqual({ down: true, words: 'Stopped', cross: false });
+    expect(tagParts({ text: 'Walls −28', tone: 'hit' })).toEqual({ down: false, words: 'Walls −28', cross: false });
+  });
+
+  it('▼ and ✕ are shapes, never letters: the map\'s lettering has neither (#2637)', () => {
+    const kill = draw({ text: '−44 ✕', tone: 'kill' });
+    expect(kill.words.map((w) => w.text)).toEqual(['−44']);
+    expect([kill.fills.length, kill.strokes.length]).toEqual([0, 1]);
+    const lost = draw({ text: '−12', tone: 'loss' });
+    expect(lost.words.map((w) => w.text)).toEqual(['−12']);
+    expect([lost.fills.length, lost.strokes.length]).toEqual([1, 0]);
+    const both = draw({ text: '−44 ✕', tone: 'loss' });
+    expect(both.words.map((w) => w.text)).toEqual(['−44']);
+    expect([both.fills.length, both.strokes.length]).toEqual([1, 1]);
+    // ▼, then the number, then ✕, clear of each other and centred on the tag.
+    const xs = (p: { x: number }[]) => p.map((q) => q.x);
+    expect(Math.max(...xs(both.fills[0]))).toBeLessThan(both.words[0].x);
+    expect(Math.min(...xs(both.strokes[0]))).toBeGreaterThan(both.words[0].x + 18);
+    expect(both.words[0].x + 9).toBeCloseTo(100);
+    // A mark alone sits in the middle, with no words drawn.
+    const lone = draw({ text: '✕', tone: 'kill' });
+    expect(lone.words).toEqual([]);
+    expect((Math.min(...xs(lone.strokes[0])) + Math.max(...xs(lone.strokes[0]))) / 2).toBeCloseTo(100);
   });
 });
 
