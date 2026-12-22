@@ -1,5 +1,6 @@
 import type { Event, Faction, PlayerView, UnitKind } from '../types';
-import { itemName, itemSummary, itemDescription, UNIT_KINDS, FACTIONS, UNIT_STATS, unitStatsFor, NO_CLASS_BONUS, RULES, unitClass, unitEraTier } from '../data';
+import { itemName, itemSummary, itemDescription, UNIT_KINDS, FACTIONS, UNIT_STATS, unitStatsFor, NO_CLASS_BONUS } from '../data';
+import { lostClassBonus } from '../unitNotes';
 import { hasUnlimitedAirRange, isAircraft, strikeRange } from '../airText';
 import { unitArtSlug } from '../unitArt';
 import type { Moment } from './moments';
@@ -45,8 +46,7 @@ export function unitIntroCopy(card: UnitIntroCard) {
     : isAircraft(card.kind) ? stats.blurb : full.startsWith(`${stats.strength} strength`) ? base.blurb : full;
   const summary = moves(itemSummary(item, card.faction));
   // This card has no class line, so the rule stands here. Ranged units get no class bonus in any era.
-  const cls = unitClass(card.kind);
-  const noClassBonus = (cls === 'Melee' || cls === 'Mounted') && unitEraTier(card.kind) >= RULES.triangleEndsAtEraTier;
+  const noClassBonus = lostClassBonus(card.kind);
   return { name: itemName(item, card.faction), summary, description: [withoutLead(moves(description), summary), noClassBonus && NO_CLASS_BONUS].filter(Boolean).join(' '), stats, aircraft: isAircraft(card.kind), strikeRange: !isAircraft(card.kind) ? null : hasUnlimitedAirRange(card.kind) ? 'Map' : strikeRange(card.kind), guide: card.kind === 'Settler' ? 'cities' as const : card.kind === 'Scout' ? 'start' as const : 'combat' as const };
 }
 /** Only successful, resolved acquisitions, never unlocks, orders, or a newly visible rival. */

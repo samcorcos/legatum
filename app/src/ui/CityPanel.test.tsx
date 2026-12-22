@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { CityPanel } from './CityPanel';
 import { CityList } from './CityList';
-import { signed } from './bits';
+import { signed, TileFocusNote } from './bits';
 import { TileCard } from './TileCard';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
@@ -675,9 +675,20 @@ it('explains a building once: the tile-focus context appears a single time, only
   expect(info, 'a building with a forecast offers its breakdown from an ⓘ').not.toBeNull();
   act(() => info!.click());
   const pinned = document.querySelector<HTMLElement>('[aria-label="Breakdown"]')!;
-  expect(pinned.textContent!.match(/This city works every owned tile within its work radius/g)).toHaveLength(1);
+  expect(pinned.textContent!.match(/When the city grows, it claims one of the nearest unowned tiles/g)).toHaveLength(1);
   expect(pinned.textContent).toContain('After completion');
   expect(pinned.querySelectorAll('.bd-title').length).toBeLessThanOrEqual(3);
+});
+
+it('the focus note says an Egyptian city claims for Food, whatever it builds', () => {
+  const as = (faction: string) => {
+    useGame.setState({ seat: 0, views: [{ me: 0, players: [{ id: 0, faction }] }] as never });
+    act(() => root.render(<TileFocusNote yields={{ focus: 'Production' } as never} />));
+    return container.textContent;
+  };
+  expect(as('Sparta')).toContain('Its Production focus picks which: Production counts far more');
+  expect(as('Egypt')).toContain('Egyptian cities pick mostly for Food, whatever they build.');
+  act(() => root.render(null));
 });
 
 it('Build replaces the current item; Queue and Shift+click append without spending earned Production', async () => {

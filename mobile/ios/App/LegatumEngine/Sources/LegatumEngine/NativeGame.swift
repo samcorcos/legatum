@@ -102,6 +102,7 @@ final class NativeGame: ObservableObject {
         wireOnline()
         // Games that could not be sent before (no connection) go now.
         NativeUploads.flush()
+        NativeAccount.shared.resume()
         // No GPU work while the app is in the background.
         let center = NotificationCenter.default
         let feedback = self.feedback
@@ -112,6 +113,7 @@ final class NativeGame: ObservableObject {
         observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { _ in
             feedback.setPaused(false)
             NativeUploads.flush()
+            NativeAccount.shared.resume()
             EngineThread.shared.async { engine.setPaused(false) }
         })
         // Reduce Motion, before the map is made and whenever the setting changes.
@@ -190,7 +192,10 @@ final class NativeGame: ObservableObject {
     /// With `then`, a failure goes to it (nil on success) instead of the title's problem line.
     func launch(expecting: Int? = nil, then done: ((EngineError?) -> Void)? = nil,
                 _ start: @escaping (EngineSide) -> Result<Snapshot, EngineError>) {
-        guard !busy, !refreshing else { return }
+        guard !busy, !refreshing else {
+            done?(EngineError("Could not open this game right now. Try again in a moment."))
+            return
+        }
         busy = true
         problem = nil
         toldSaveFailed = false
@@ -200,7 +205,7 @@ final class NativeGame: ObservableObject {
             let noted: (on: Bool, notes: Int, last: String?)
             var earliest: Int?
             if case .success = result {
-                _ = engine.autosave()
+                if engine.autosave() { NativeAccount.shared.kept(engine.cloudNote()) }
                 engine.queueUpload()
                 noted = engine.feedbackState()
                 earliest = engine.earliestKeptTurn()
@@ -650,6 +655,7 @@ final class NativeGame: ObservableObject {
                 // The new turn is on screen first; then it is kept, and sent at the web's checkpoints.
                 EngineThread.shared.async {
                     let kept = engine.autosave()
+                    if kept { NativeAccount.shared.kept(engine.cloudNote()) }
                     engine.queueUpload()
                     let earliest = engine.earliestKeptTurn()
                     DispatchQueue.main.async { [weak self] in
@@ -855,6 +861,25 @@ final class EngineSide: NSObject {
         }
         if made != nil { _ = autosave() }
         return replace(with: made, error: error, fallback: "This file could not be opened.")
+    }
+
+    /// Open a downloaded synced game under its campaign id in place of any game open, as `openFile`.
+    func openSynced(_ data: Data, campaign: String) -> Result<Snapshot, EngineError> {
+        var error: UnsafeMutablePointer<CChar>?
+        let made = data.withUnsafeBytes { bytes in
+            campaign.withCString {
+                legatum_client_open_synced(bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count, $0, &error)
+            }
+        }
+        if made != nil { _ = autosave() }
+        return replace(with: made, error: error, fallback: "Your synced save could not be read.")
+    }
+
+    /// What to tell the synced games now that this game is kept (`NativeAccount.kept`).
+    func cloudNote() -> String? {
+        guard let client, let text = legatum_client_cloud_note(client) else { return nil }
+        defer { legatum_engine_free(text) }
+        return String(cString: text)
     }
 
     /// The game as save-file text (the web's `legatum-save` envelope, this turn's orders included).
