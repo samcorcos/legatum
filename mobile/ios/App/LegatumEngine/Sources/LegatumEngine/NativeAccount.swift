@@ -102,21 +102,17 @@ final class NativeAccount: ObservableObject {
     private static let folder = NativeSaves.folder.deletingLastPathComponent()
         .appendingPathComponent("Cloud", isDirectory: true)
 
-    private init() {
-        guard Self.enabled else { return }
-        queue.async { [self] in
-            cloud = NativeSaves.folder.path.withCString { saves in
-                Self.folder.path.withCString { legatum_cloud_new(saves, $0) }
-            }
-        }
-    }
+    private init() {}
 
-    /// Read the session an earlier run kept, once. Before the phone's first unlock neither the Keychain nor
-    /// UserDefaults can be read, so that waits until the app is next on screen.
+    /// Read what is synced and the session an earlier run kept, once. Before the phone's first unlock neither files,
+    /// the Keychain nor UserDefaults can be read, so that waits until the app is next on screen.
     private func load() {
         guard !loaded, let server = Self.server, UIApplication.shared.isProtectedDataAvailable else { return }
         loaded = true
         queue.async { [self] in
+            cloud = NativeSaves.folder.path.withCString { saves in
+                Self.folder.path.withCString { legatum_cloud_new(saves, $0) }
+            }
             guard let kept = AccountKeychain.read(for: server) else { return }
             token = kept.token
             _ = ask(["m": "session", "account": ["id": kept.id, "email": kept.email]])
@@ -143,12 +139,13 @@ final class NativeAccount: ObservableObject {
         }
     }
 
-    /// A game was just kept in the autosaves (`EngineSide.cloudNote`): it goes up if it is this account's.
+    /// A game was just kept in the autosaves (`EngineSide.cloudNote`): it goes up if it is this account's. Told signed
+    /// out too, so that going back to an earlier turn still counts at the next sign-in.
     func kept(_ note: String?) {
         guard Self.enabled, let note else { return }
         queue.async { [self] in
-            guard token != nil else { return }
             _ = call(note)
+            guard token != nil else { return }
             show(syncing: true)
             push()
             show()
@@ -352,7 +349,7 @@ final class NativeAccount: ObservableObject {
         token = nil
         AccountKeychain.clear()
         let why = v["error"] as? String
-        if let why { DispatchQueue.main.async { self.problem = why } }
+        DispatchQueue.main.async { self.problem = why }
     }
 
     /// Read the page again and show it on the main thread, with `then` in the same step.

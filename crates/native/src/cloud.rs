@@ -35,6 +35,7 @@ const MAX_SAVE_BYTES: usize = 16 << 20;
 const MAX_REPLY_BYTES: usize = 256 << 10;
 
 const SESSION_ENDED: &str = "Your session expired. Sign in again.";
+const ACCOUNT_GONE: &str = "Your account is deleted. Games on this phone stay.";
 const DOWNLOAD_FAILED: &str =
     "Could not download your synced game. Check your connection and try again.";
 const SAVE_UNREADABLE: &str = "Your synced save could not be read.";
@@ -43,6 +44,7 @@ const OTHER_VERSION: &str =
 const OTHER_PLAYERS: &str =
     "This game has other players. Open it in the classic screens to host it online.";
 const REMOVE_FAILED: &str = "Could not remove this synced game. Try again in a moment.";
+const DELETE_FAILED: &str = "Could not delete your account. Try again.";
 const SYNC_FAILED: &str = "Could not sync this game right now. Try again in a moment.";
 
 /// One request for the app to send to the accounts server.
@@ -185,6 +187,9 @@ pub enum Note {
 struct Ledger {
     /// Oldest first.
     games: Vec<Game>,
+    /// The account the player asked to delete, when no certain answer came: if its session is over, it is gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    deleting: Option<String>,
 }
 
 /// One game synced from this phone.
@@ -269,8 +274,6 @@ pub struct Cloud {
     account: Option<Account>,
     list: Vec<CloudSave>,
     listed: bool,
-    /// The account signed in just now: its first list also sends this phone's newest game if it is behind.
-    just_signed_in: bool,
     /// The last exchange failed.
     offline: bool,
     /// Games not to try again until the next list or the next turn: the server refused them.
@@ -317,7 +320,6 @@ impl Cloud {
             account: None,
             list: Vec::new(),
             listed: false,
-            just_signed_in: false,
             offline: false,
             held: BTreeSet::new(),
             failed: BTreeSet::new(),
@@ -346,7 +348,6 @@ impl Cloud {
         self.account = account;
         self.list.clear();
         self.listed = false;
-        self.just_signed_in = false;
         self.offline = false;
         self.held.clear();
         self.failed.clear();
@@ -396,8 +397,35 @@ impl Cloud {
 
     /// 401: the session is over. The app drops the token.
     fn session_over(&mut self) -> Value {
+        let why = if self.deleted_unanswered() {
+            self.forget_account();
+            ACCOUNT_GONE
+        } else {
+            self.set_account(None);
+            SESSION_ENDED
+        };
+        json!({ "signed_out": true, "error": why })
+    }
+
+    /// Whether the player asked to delete this account and never heard back.
+    fn deleted_unanswered(&self) -> bool {
+        let id = self.account.as_ref().map(|a| &a.id);
+        id.is_some() && self.ledger.deleting.as_ref() == id
+    }
+
+    /// The account is deleted: nothing on this phone names it any more, and its games here stay. The server has done
+    /// it, so a phone that cannot write only keeps the ids.
+    fn forget_account(&mut self) {
+        if let Some(account) = self.account.take() {
+            let mine = |g: &Game| g.account == account.id;
+            for game in self.ledger.games.iter().filter(|g| mine(g)) {
+                self.drop_sending(&game.campaign);
+            }
+            self.ledger.games.retain(|g| !mine(g));
+            self.ledger.deleting = None;
+        }
         self.set_account(None);
-        json!({ "signed_out": true, "error": SESSION_ENDED })
+        let _ = self.write();
     }
 
     /// Answer one request: `{"ok": true, "v": …}` or `{"ok": false, "e": the player's line}`.
@@ -462,7 +490,6 @@ impl Cloud {
                 let (token, account) =
                     account::read_session(&body).ok_or(account::UNEXPECTED_REPLY)?;
                 self.set_account(Some(account.clone()));
-                self.just_signed_in = true;
                 Ok(json!({ "token": token, "id": account.id, "email": account.email }))
             }
             Request::List => {
@@ -517,10 +544,13 @@ impl Cloud {
                 401 => Ok(self.session_over()),
                 s if ok(s) => {
                     // The game on this phone stays, and is no account's: it is not synced again unasked.
-                    self.ledger.games.retain(|g| g.campaign != campaign);
+                    if self.mine(&campaign).is_some() {
+                        self.ledger.games.retain(|g| g.campaign != campaign);
+                        self.drop_sending(&campaign);
+                    }
                     self.list.retain(|s| s.campaign != campaign);
-                    self.drop_sending(&campaign);
-                    self.write()?;
+                    // The server has done it, whether or not this can be written.
+                    let _ = self.write();
                     done
                 }
                 _ => Err(REMOVE_FAILED.into()),
@@ -534,33 +564,34 @@ impl Cloud {
                 value(http("DELETE", "/v1/account", true))
             }
             Request::AccountDeleted { status, body } => match status {
-                0 => Err(account::UNREACHABLE.into()),
                 401 => {
-                    self.set_account(None);
-                    Ok(json!({
-                        "signed_out": true,
-                        "error": "Your session expired. Sign in again to delete your account.",
-                    }))
+                    // Asked before with no answer: that one was done. Else the session had simply ended.
+                    let gone = self.deleted_unanswered();
+                    self.forget_account();
+                    Ok(if gone {
+                        json!({ "signed_out": true })
+                    } else {
+                        json!({
+                            "signed_out": true,
+                            "error": "Your session expired. Sign in again to delete your account.",
+                        })
+                    })
                 }
                 s if ok(s) => {
-                    // Nothing names the deleted account any more; its games on this phone stay.
-                    let id = self.account_id()?.to_string();
-                    let (gone, kept) = std::mem::take(&mut self.ledger.games)
-                        .into_iter()
-                        .partition(|g| g.account == id);
-                    self.ledger.games = kept;
-                    for game in &gone {
-                        let game: &Game = game;
-                        self.drop_sending(&game.campaign);
-                    }
-                    self.set_account(None);
-                    self.write()?;
+                    self.forget_account();
                     Ok(json!({ "signed_out": true }))
                 }
-                _ => Err(account::error_message(
-                    &body,
-                    "Could not delete your account. Try again.",
-                )),
+                // No certain answer: it may be done.
+                0 | 500.. => {
+                    self.ledger.deleting = self.account.as_ref().map(|a| a.id.clone());
+                    let _ = self.write();
+                    Err(if status == 0 {
+                        account::UNREACHABLE.into()
+                    } else {
+                        account::error_message(&body, DELETE_FAILED)
+                    })
+                }
+                _ => Err(account::error_message(&body, DELETE_FAILED)),
             },
             Request::Page {
                 now_ms,
@@ -582,32 +613,24 @@ impl Cloud {
         self.offline = false;
         self.listed = true;
         self.list = saves;
-        // TS `syncAfterSignIn`: this phone's newest game goes up if it is this account's and the server is behind.
-        if std::mem::take(&mut self.just_signed_in)
-            && let Some(local) = saves::latest(&self.saves)
-        {
-            let behind = match self.list.iter().find(|s| s.campaign == local.campaign) {
-                Some(cloud) => local.when() > cloud.saved_ms || local.turn > cloud.turn,
-                None => true,
-            };
-            if behind && let Some(game) = self.mine(&local.campaign) {
-                game.pending.get_or_insert_default();
-                self.write()?;
-            }
+        // The session works, so the account was not deleted.
+        if self.ledger.deleting.take().is_some() {
+            let _ = self.write();
         }
         Ok(json!({}))
     }
 
+    /// The game's own account has progress to send, whoever is signed in now: a game gone back while signed out must
+    /// still replace the server's later turn once its player signs in again.
     fn mark(&mut self, campaign: &str, note: Note) -> Result<Value, String> {
-        if self.account.is_none() || !account::is_id(campaign) {
+        if !account::is_id(campaign) {
             return Ok(json!({}));
         }
-        let game = if note == Note::New {
-            self.claim(campaign)?
-        } else {
-            self.mine(campaign)
-        };
-        if let Some(game) = game {
+        if note == Note::New && self.account.is_some() {
+            self.claim(campaign)?;
+        }
+        let mut games = self.ledger.games.iter_mut();
+        if let Some(game) = games.find(|g| g.campaign == campaign) {
             game.pending.get_or_insert_default().rewind |= note == Note::Rewound;
             self.held.remove(campaign);
             self.write()?;
@@ -716,16 +739,9 @@ impl Cloud {
                 game.revision = Some(revision);
                 true
             }
-            // The server has a later turn of this same game: ours is out of date, and nothing is lost.
-            (409, _)
-                if !sending.rewind
-                    && reply.get("reason").and_then(Value::as_str) == Some("stale")
-                    && save.as_ref().is_some_and(|s| s.turn > sending.turn) =>
-            {
-                true
-            }
-            // Refused: the game went on differently on another device, or the server will not take it. Its progress
-            // stays unsent, and visible as such, until the next turn or list tries again.
+            // Refused: the server has a later turn or another line of play, or will not take it. Never settled, as the
+            // server cannot say whether its save holds this one's progress: that stays unsent, and visible as such,
+            // until the next turn or list tries again.
             (400 | 409 | 413, _) => {
                 game.pending.get_or_insert_default().rewind |= sending.rewind;
                 self.held.insert(campaign.into());
@@ -810,9 +826,13 @@ impl Cloud {
                     .find(|g| g.campaign == top.campaign)
                     .and_then(|g| g.revision);
                 !self.unsent(Some(&top.campaign))
-                    && (matches!((top.revision, known), (Some(t), Some(k)) if t > k)
-                        || top.turn > local.turn
-                        || (top.turn == local.turn && top.saved_ms > local.when()))
+                    && match (top.revision, known) {
+                        (Some(t), Some(k)) => t > k,
+                        _ => {
+                            top.turn > local.turn
+                                || (top.turn == local.turn && top.saved_ms > local.when())
+                        }
+                    }
             }
             Some(local) => top.saved_ms > local.when(),
         };

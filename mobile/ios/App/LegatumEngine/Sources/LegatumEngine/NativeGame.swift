@@ -170,7 +170,10 @@ final class NativeGame: ObservableObject {
     /// With `then`, a failure goes to it (nil on success) instead of the title's problem line.
     func launch(expecting: Int? = nil, then done: ((EngineError?) -> Void)? = nil,
                 _ start: @escaping (EngineSide) -> Result<Snapshot, EngineError>) {
-        guard !busy, !refreshing else { return }
+        guard !busy, !refreshing else {
+            done?(EngineError("Could not open this game right now. Try again in a moment."))
+            return
+        }
         busy = true
         problem = nil
         toldSaveFailed = false

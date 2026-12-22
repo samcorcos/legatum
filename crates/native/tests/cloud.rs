@@ -405,6 +405,77 @@ fn a_game_goes_only_to_its_own_account_and_only_when_asked() {
     assert_eq!(phone.page()["local"]["turn"], 4);
 }
 
+/// Going back to an earlier turn while signed out, or signed in to another account, still counts once signed in again:
+/// the server's later turn is replaced, and never taken for this phone's progress.
+#[test]
+fn going_back_while_signed_out_replaces_the_later_turn() {
+    for other in [false, true] {
+        let (mut phone, mut server) = (Phone::new("back-signed-out"), Server::default());
+        phone.sign_in("acc-1");
+        let mut s = game();
+        phone.keep(&mut s, 1_000, &mut server);
+        for ms in [2_000, 3_000, 4_000, 5_000] {
+            end_turn(&mut s);
+            phone.keep(&mut s, ms, &mut server);
+        }
+        phone.ok(json!({"m": "sign_out"}));
+        let mut theirs = Server::default();
+        if other {
+            phone.sign_in("acc-2");
+        }
+        let mut back = s.load_earlier(&phone.saves(), 3, 6_000).unwrap();
+        phone.keep(&mut back, 6_000, &mut theirs);
+        end_turn(&mut back);
+        phone.keep(&mut back, 7_000, &mut theirs);
+        assert!(theirs.saves.is_empty());
+
+        phone.sign_in("acc-1");
+        phone.list(&server);
+        assert_eq!(phone.page()["offer"], Value::Null);
+        phone.push(&mut server);
+        let stored = &server.saves[s.campaign()];
+        assert_eq!(
+            (stored.turn, stored.text.as_str()),
+            (4, back.save(7_000).unwrap().as_str())
+        );
+        let page = phone.page();
+        assert_eq!(
+            (&page["status"], &page["offer"]),
+            (&json!("Synced"), &Value::Null)
+        );
+    }
+}
+
+/// The first upload's answer is lost and another phone plays further from it: what this phone played meanwhile is
+/// refused, stays marked unsent, and Continue does not offer the other line over it.
+#[test]
+fn a_refused_turn_is_never_called_synced() {
+    let mut server = Server::default();
+    let (mut one, mut two) = (Phone::new("refused-one"), Phone::new("refused-two"));
+    one.sign_in("acc-1");
+    let mut s = game();
+    server.lose = vec![true];
+    one.keep(&mut s, 1_000, &mut server);
+    let campaign = s.campaign().to_string();
+    two.sign_in("acc-1");
+    two.list(&server);
+    let mut t = ClientSession::open_synced(&server.saves[&campaign].text, &campaign).unwrap();
+    two.ok(json!({"m": "opened", "campaign": campaign, "ok": true}));
+    for ms in [2_000, 9_000] {
+        end_turn(&mut t);
+        two.keep(&mut t, ms, &mut server);
+    }
+    end_turn(&mut s);
+    one.keep(&mut s, 3_000, &mut server);
+    one.list(&server);
+    assert_eq!(server.saves[&campaign].turn, 3);
+    let page = one.page();
+    assert_eq!(
+        (&page["status"], &page["offer"]),
+        (&json!("Offline"), &Value::Null)
+    );
+}
+
 /// A second phone opens the game, plays on, and the first phone, which also played on, is told rather than overwritten.
 #[test]
 fn a_synced_game_opens_on_another_phone_and_two_lines_of_play_never_overwrite() {
@@ -568,4 +639,100 @@ fn an_ended_session_signs_out_and_a_deleted_account_leaves_no_trace() {
     assert_eq!(gone["signed_out"], true);
     assert!(!phone.everything_written().contains("acc-1"));
     assert!(s.autosave(&phone.saves(), 3_000).is_ok(), "the games stay");
+}
+
+/// One game synced, one turn of it unsent, and the state file made impossible to write.
+fn phone_that_cannot_write(name: &str) -> (Phone, String) {
+    let (mut phone, mut server) = (Phone::new(name), Server::default());
+    phone.sign_in("acc-1");
+    let mut s = game();
+    phone.keep(&mut s, 1_000, &mut server);
+    server.lose = vec![false];
+    end_turn(&mut s);
+    phone.keep(&mut s, 2_000, &mut server);
+    let state = phone.root.join("Cloud/sync.json");
+    std::fs::remove_file(&state).unwrap();
+    std::fs::create_dir_all(state.join("in the way")).unwrap();
+    (phone, s.campaign().into())
+}
+
+#[test]
+fn what_the_server_has_done_stands_when_the_phone_cannot_write() {
+    let (mut phone, campaign) = phone_that_cannot_write("no-write-delete");
+    let sending = phone.root.join(format!("Cloud/{campaign}.sending"));
+    assert!(sending.is_file());
+    let gone = phone.ok(json!({"m": "account_deleted", "status": 200, "body": ""}));
+    assert_eq!(gone, json!({"signed_out": true}));
+    assert!(!sending.exists());
+    assert_eq!(phone.page()["email"], Value::Null);
+
+    let (mut phone, campaign) = phone_that_cannot_write("no-write-remove");
+    phone.ok(json!({"m": "removed", "campaign": campaign, "status": 200}));
+    assert_eq!(phone.page()["games"], json!([]));
+}
+
+/// Delete account reached the server but its answer was lost: the next answer of any kind is that nobody is signed in.
+#[test]
+fn a_deleted_account_is_known_to_be_gone_when_the_answer_was_lost() {
+    for (again, closed) in [(true, false), (false, false), (false, true)] {
+        let (mut phone, mut server) = (Phone::new("lost-delete"), Server::default());
+        phone.sign_in("acc-1");
+        let mut s = game();
+        server.lose = vec![false];
+        phone.keep(&mut s, 1_000, &mut server);
+        phone.ok(json!({"m": "delete_account"}));
+        assert!(
+            phone
+                .ask(json!({"m": "account_deleted", "status": 0, "body": ""}))
+                .is_err()
+        );
+        if closed {
+            phone.restart("acc-1");
+        }
+        if again {
+            phone.ok(json!({"m": "delete_account"}));
+            let gone = phone.ok(json!({"m": "account_deleted", "status": 401, "body": ""}));
+            assert_eq!(gone, json!({"signed_out": true}));
+        } else {
+            let gone = phone.ok(json!({"m": "listed", "status": 401, "body": ""}));
+            assert_eq!(
+                gone["error"],
+                "Your account is deleted. Games on this phone stay."
+            );
+        }
+        assert_eq!(phone.page()["email"], Value::Null);
+        assert!(!phone.everything_written().contains("acc-1"));
+        assert!(
+            !phone
+                .root
+                .join(format!("Cloud/{}.sending", s.campaign()))
+                .exists()
+        );
+    }
+
+    // The delete never reached the server, as a list shows: a session that ends later is only that.
+    let mut phone = Phone::new("no-delete");
+    phone.sign_in("acc-1");
+    assert!(
+        phone
+            .ask(json!({"m": "account_deleted", "status": 0, "body": ""}))
+            .is_err()
+    );
+    phone.list(&Server::default());
+    let over = phone.ok(json!({"m": "listed", "status": 401, "body": ""}));
+    assert_eq!(over["error"], "Your session expired. Sign in again.");
+}
+
+#[test]
+fn removing_a_synced_game_leaves_another_accounts_progress() {
+    let (mut phone, mut server) = (Phone::new("remove-other"), Server::default());
+    phone.sign_in("acc-1");
+    let mut s = game();
+    server.lose = vec![false];
+    phone.keep(&mut s, 1_000, &mut server);
+    phone.sign_in("acc-2");
+    phone.ok(json!({"m": "removed", "campaign": s.campaign(), "status": 200}));
+    phone.sign_in("acc-1");
+    assert_eq!(phone.push(&mut server), 1);
+    assert_eq!(server.saves[s.campaign()].turn, 1);
 }

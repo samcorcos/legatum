@@ -10,6 +10,12 @@ Signing in and cloud saves for the iPhone app's own screens (`crates/native/src/
 - **Say how a game came to be once, at its first save.** The web claims a new game for the account only when it is
   created. The native session keeps saying "new" unless that is taken away after the first save, and then signing in
   mid-game would claim a game the player never chose to sync.
+- **Going back a turn must be remembered for the game's account, signed in or not.** The server refuses a lower turn
+  sent without `X-Save-Rewind` as `stale`, which looks the same as "another device is ahead". The phone dropped the mark
+  while signed out, took the refusal as settled, said "Synced" and offered the abandoned later turn. The mark is now
+  written whoever is signed in, and a refused upload is never settled. Comparing the save times instead does not work:
+  another device can save later than this phone's own unsent turn, and the two clocks need not agree.
+- **After a delete whose answer was lost, 401 means it worked.** "Sign in again" would then make a new account.
 - **The iOS Keychain outlives the app.** Deleting the app leaves the session token, so a reinstall would come up signed
   in. The app keeps a mark in UserDefaults (which goes with the app) and clears the Keychain when it is missing. Neither
   can be read before the phone's first unlock, when iOS may already start the app: check `isProtectedDataAvailable`
