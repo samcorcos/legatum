@@ -23,6 +23,8 @@ struct OnlineView: Decodable {
     /// A muted status line for the dock (never a refusal).
     let note: String?
     let hostLeads: Bool
+    /// The saved game chosen to host ("Ada & Bo · Turn 40 · 1200 BC"): the dock says Host this save.
+    let hostSave: String?
     let room: OnlineRoom?
     let connection: String?
     let notice: String?
@@ -194,6 +196,28 @@ final class OnlineSide: NSObject, URLSessionWebSocketDelegate {
         guard let online, let text = EngineSide.json(request) else { return }
         let answer = text.withCString { legatum_online_call(online, $0, Self.now) }
         after(answer)
+    }
+
+    /// Choose a save file's bytes to host (Multiplayer's Host a saved game); one that cannot be hosted is the notice.
+    func chooseSave(_ data: Data) {
+        guard let online else { return }
+        let answer = data.withUnsafeBytes { raw in
+            legatum_online_choose_save(online, raw.bindMemory(to: UInt8.self).baseAddress, raw.count, Self.now)
+        }
+        after(answer)
+    }
+
+    /// The hosted game as a save file's text (the host's Save to file), or why there is none.
+    func hostedSave() -> Result<String, EngineError> {
+        guard let online else { return .failure(EngineError("There is no game to save yet.")) }
+        var error: UnsafeMutablePointer<CChar>?
+        guard let text = legatum_online_save(online, NativeSaves.nowMs, &error) else {
+            let reason = error.map { String(cString: $0) } ?? "There is no game to save yet."
+            if let error { legatum_engine_free(error) }
+            return .failure(EngineError(reason))
+        }
+        defer { legatum_engine_free(text) }
+        return .success(String(cString: text))
     }
 
     /// Send what the game screen queued (its orders, Ready, forecasts) after a session call.
@@ -460,6 +484,12 @@ final class OnlineModel: ObservableObject {
 
     func setCode(_ code: String) {
         send(["m": "code", "code": code])
+    }
+
+    /// Choose a save file to host: a picked file or a downloaded synced game.
+    func chooseSave(_ data: Data) {
+        let side = self.side
+        EngineThread.shared.async { side.chooseSave(data) }
     }
 
     private func show(_ next: OnlineView) {

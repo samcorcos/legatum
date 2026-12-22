@@ -89,14 +89,10 @@ struct TitleView: View {
         return "\(who) · Turn \(save.turn)"
     }
 
-    /// A save this screen can continue.
-    private var continuable: SaveRecord? {
-        game.saved.flatMap { $0.hasOtherPlayers ? nil : $0 }
-    }
-
-    /// Continue leads while there is a game to carry on, unless Continue failed.
+    /// Continue leads while there is a game to carry on (continued, or hosted when it has other players), unless
+    /// Continue failed.
     private var continueLeads: Bool {
-        account.state?.offer != nil || (continuable != nil && !game.continueFailed)
+        account.state?.offer != nil || (game.saved != nil && !game.continueFailed)
     }
 
     private var waiting: Bool { game.busy || game.refreshing || account.work != nil }
@@ -165,12 +161,13 @@ struct TitleView: View {
                     .buttonStyle(AtlasButtonStyle(filled: true))
                     .disabled(waiting)
                 } else if let save = game.saved {
+                    // A game with other players carries on online: hosting it opens Multiplayer with it chosen.
                     Button {
-                        game.continueGame()
+                        if save.hasOtherPlayers { game.hostAutosave(save) } else { game.continueGame() }
                     } label: {
                         VStack(spacing: 1) {
-                            Text(game.continuing ? "Opening…" : "Continue")
-                            Text(save.hasOtherPlayers ? "This game has other players" : describe(save))
+                            Text(game.continuing ? "Opening…" : save.hasOtherPlayers ? "Host online" : "Continue")
+                            Text(save.hasOtherPlayers ? "\(describe(save)) · friends join you" : describe(save))
                                 .font(.system(size: 12))
                                 .minimumScaleFactor(1)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -180,7 +177,7 @@ struct TitleView: View {
                         .padding(.vertical, 4)
                     }
                     .buttonStyle(AtlasButtonStyle(filled: continueLeads))
-                    .disabled(waiting || save.hasOtherPlayers)
+                    .disabled(waiting)
                 }
                 Button {
                     game.openSetup()
