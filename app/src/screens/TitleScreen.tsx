@@ -173,10 +173,12 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
   // Entries that failed to download or open are skipped so Continue falls back to the local autosave.
   const newestCloud: CloudSaveSummary | null = (() => {
     if (!accountsEnabled() || !session || cloudSaves.length === 0) return null;
-    const top = cloudSaves.find((s) => !failedCloudSaves.has(cloudEntryKey(s))) ?? null;
+    // By when it was played: the server lists by upload time, and an old game's turn can arrive late.
+    const playedAt = (s: CloudSaveSummary) => Date.parse(s.savedAt) || s.updatedAt;
+    const top = cloudSaves.filter((s) => !failedCloudSaves.has(cloudEntryKey(s))).sort((a, b) => playedAt(b) - playedAt(a))[0];
     if (!top) return null;
     if (!firstUsable) return top;
-    const cloudMs = Date.parse(top.savedAt) || top.updatedAt;
+    const cloudMs = playedAt(top);
     const localMs = Date.parse(firstUsable.record.savedAt) || 0;
     if (top.campaignId === firstUsable.record.campaign) {
       const knownRev = getKnownCloudRevision(top.campaignId);

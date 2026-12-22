@@ -21,6 +21,10 @@ describe('MovePips', () => {
     expect(coast.getAttribute('aria-label')).toBe('3 moves, including 1 from starting on the coast');
     expect(coast.querySelectorAll('i.bonus')).toHaveLength(1);
   });
+  it('counts a single move as "1 move"', () => {
+    const { container } = render(<MovePips moves={1} max={2} bonus={null} />);
+    expect(container.querySelector('.move-pips')!.getAttribute('aria-label')).toBe('1 move');
+  });
   it('says the bonus once in the hover sentence', () => {
     expect(movesSentence(4, 2, 'railway')).toBe('Moves this turn: 4, including 2 from starting on a railway.');
     expect(movesSentence(3, 2, 'road')).toBe('Moves this turn: 3, including 1 from starting on a road.');

@@ -36,10 +36,8 @@ function Side({ side, mine, war }: { side: StripSide; mine: boolean; war?: boole
       <div className="m-fhp" data-testid={mine ? 'strip-you-hp' : 'strip-them-hp'} data-after={side.lost ? 'lost' : side.after}>
         {side.walls && <span className="m-fword">Health</span>}
         {bar(side.hp, side.lost ? 0 : side.after, side.max)}
-        {/* Sparta's kill heal reads as on the desktop card: "63 → 100" after the fight's loss (#2113 review). */}
-        <span className="m-num">{side.hp} → {side.lost ? <b>lost</b> : side.healTo ? <>{side.after !== side.hp && <>{side.after} → </>}<b>{side.healTo}</b></> : <b>{side.after}</b>}</span>
-        {/* No loss figure after a heal: the chain already shows it, and "−35" ran off the tray at 320 (#2174). */}
-        {!side.lost && !side.healTo && side.after < side.hp && <span className="m-neg">−{side.hp - side.after}</span>}
+        <span className="m-num">{side.hp} → {side.lost ? <b>lost</b> : <b>{side.after}</b>}</span>
+        {!side.lost && side.after < side.hp && <span className="m-neg">−{side.hp - side.after}</span>}
       </div>
     </div>
   );
@@ -62,9 +60,7 @@ export function StripView({ s, warn, blocked, canOrder, onOrder, onClose, onWhy,
       {s.you && s.them && <div className="m-fc"><Side side={s.you} mine /><Side side={s.them} mine={false} war /></div>}
       {(blocked ?? warn) && <p className="m-line warn" role="alert" data-testid="strip-warning">{blocked ?? warn}</p>}
       <div className="m-aim">
-        {/* A jump in health says why next to "Why?" (Sparta's kill heal, #2160). */}
         <button type="button" className="m-link m-grow m-why" data-testid="strip-why" onClick={onWhy}>
-          {s.why && <span className="m-why-note" data-testid="strip-why-note">{s.why} </span>}
           Why?{s.strength && <> Strength <span className="m-num">{s.strength[0]}</span> vs <span className="m-num">{s.strength[1]}</span></>}
         </button>
         {canOrder && <button type="button" className="m-btn pri" data-primary-action data-testid="strip-order" disabled={!!blocked} onClick={onOrder}>{s.verb}</button>}
