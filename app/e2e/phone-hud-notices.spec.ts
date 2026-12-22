@@ -471,8 +471,8 @@ for (const size of [...SIZES, { width: 360, height: 640 }, { width: 375, height:
         st.setState({ views });
       }, gold);
       await expect(pill).toHaveClass(/\bhold\b/);
-      // The race is never cut: "wins in 4 turns" ("win" for the Mongols) in full.
-      await expect(pill).toContainText(/wins? in \d+ turns?$/);
+      // The race is never cut: "wins in 4 turns" in full.
+      await expect(pill).toContainText(/wins in \d+ turns?$/);
       // At 360 px and narrower (and at 375 while a rival holds) the Reserve's /5k gives way first; its hairline, ring
       // (and the slip) stay.
       await expect(treasury.getByTestId('gold-hoard-readout')).toBeVisible({ visible: size.width > 375 });

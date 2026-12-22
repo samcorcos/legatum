@@ -1012,8 +1012,9 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
             )
         } else {
             let name = team_label(view, hold.team);
-            let many = view.players.iter().filter(|p| p.team == hold.team).count() > 1
-                || plural_people(&name);
+            let many = !unmet(view, hold.team)
+                && (view.players.iter().filter(|p| p.team == hold.team).count() > 1
+                    || plural_people(&name));
             format!(
                 "{} {} {} VP and {} in {turns} unless someone stops them.",
                 cap(&name),
@@ -1429,6 +1430,47 @@ mod tests {
             let p = view.players.iter_mut().find(|p| p.id == rival).unwrap();
             p.faction = faction;
             assert_eq!(end_moment(&view, None).title, title);
+        }
+    }
+
+    /// The score check's verb agrees with the holder's name, and an unmet holder's never tells what it is.
+    #[test]
+    fn the_score_check_says_a_plural_people_hold_and_win() {
+        let (mut view, _, rival) = views();
+        let team = view.players.iter().find(|p| p.id == rival).unwrap().team;
+        let s = view.standings.iter_mut().find(|s| s.team == team).unwrap();
+        s.vp = s.target;
+        s.victory_hold = Some(legatum_core::view::VictoryHold {
+            turns_held: 6,
+            turns_needed: 10,
+        });
+        let mut line = |faction: Faction, met: bool| {
+            view.players
+                .iter_mut()
+                .find(|p| p.id == rival)
+                .unwrap()
+                .faction = faction;
+            view.diplomacy.met.retain(|t| *t != team);
+            if met {
+                view.diplomacy.met.push(team);
+            }
+            let m = age_moment(&view, 3);
+            m.lines
+                .iter()
+                .find(|l| l.contains("unless someone stops them"))
+                .unwrap_or_else(|| panic!("no hold line: {m:?}"))
+                .clone()
+        };
+        let plural = line(Faction::Mongols, true);
+        assert!(
+            plural.contains("Mongols hold ") && plural.contains(" and win in 4 turns"),
+            "{plural}"
+        );
+        for singular in [line(Faction::Rome, true), line(Faction::Mongols, false)] {
+            assert!(
+                singular.contains(" holds ") && singular.contains(" and wins in 4 turns"),
+                "{singular}"
+            );
         }
     }
 

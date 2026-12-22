@@ -217,7 +217,7 @@ for (const [width, height] of [[390, 664], [375, 667]]) test(`phone ${width}: th
   // The shell (#2178): the race pill counts down, the race page's dock holds the coalition move, the war plate confirms.
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
   const pill = page.locator('.m-race');
-  await expect(pill).toContainText(/wins? in 5 turns$/);
+  await expect(pill).toContainText(/wins in 5 turns$/);
   await pill.click();
   const dock = page.getByTestId('race-dock');
   await expect(dock).toBeInViewport();
