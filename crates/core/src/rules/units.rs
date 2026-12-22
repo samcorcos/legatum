@@ -406,7 +406,7 @@ pub fn check_upgrade(
         state.player(player).faction,
     ) {
         if !state.cities_of(player).any(|c| c.pos == u.pos) {
-            return Err("Inca units upgrade only in your own cities.".into());
+            return Err("Inca units must stand in an own city to upgrade.".into());
         }
     } else if state.map.get(u.pos).and_then(|t| t.owner) != Some(player) {
         return Err("units upgrade only in own territory".into());
