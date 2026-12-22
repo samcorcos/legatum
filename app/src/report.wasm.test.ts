@@ -259,7 +259,6 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
     };
   },
   UnitDestroyed: (p) => ({ unit: p.unit(), owner: p.player(), unit_kind: p.kind(), at: p.tile(), ...(p.chance(0.3) ? { unit_name: 'Shield of Bern' } : {}) }),
-  SpartaKillHeal: (p) => ({ player: p.player(false), unit: p.unit(), victim_owner: p.player(), unit_kind: p.kind(), hp_healed: 40, healer_kinds: Array.from({ length: p.int(2) }, () => p.kind()) }),
   UnitDisbanded: (p) => ({ unit: p.unit(), owner: p.player(), reason: 'no Gold for its upkeep' }),
   SettlerCaptured: (p) => ({ unit: p.unit(), from: p.player(), to: p.player(), at: p.tile() }),
   CityFounded: (p) => ({ city: p.city(), owner: p.player(false), name: 'Turin', at: p.tile() }),
@@ -355,7 +354,7 @@ const TYPES = Object.keys(BUILD) as Type[];
 const build = (type: Type, p: Chooser): Event => ({ type, ...BUILD[type](p) }) as Event;
 /** The events lines fold together or read from one another. */
 const LINKED: Type[] = ['Battle', 'Battle', 'Battle', 'Battle', 'Battle', 'UnitDestroyed', 'UnitDestroyed', 'CityCaptured', 'UnitMoved', 'UnitMoved', 'MoveBlocked', 'MoveBlocked',
-  'CityRazed', 'CityBombarded', 'CityReinforced', 'UnitUpgraded', 'SpartaKillHeal', 'BarbarianScoutSpotted', 'SettlerCaptured', 'WarDeclared', 'WarJoined', 'TreatyActivated'];
+  'CityRazed', 'CityBombarded', 'CityReinforced', 'UnitUpgraded', 'BarbarianScoutSpotted', 'SettlerCaptured', 'WarDeclared', 'WarJoined', 'TreatyActivated'];
 const GOALS: Type[] = ['FactionGoalCompleted', 'FactionGoalCompleted', 'FactionGoalLost', 'FactionGoalLost', 'CityCaptured', 'CityRazed', 'CityFounded', 'TombRaised', 'ProductionCompleted',
   'SakokuReopened', 'EraEntered', 'AgeBegan', 'ProposalAccepted', 'GoldGiven'];
 

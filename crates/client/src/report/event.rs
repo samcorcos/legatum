@@ -795,43 +795,6 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             .weight(ctx.news_weight(*owner))
             .tone(tone)
         }
-        Event::SpartaKillHeal {
-            player,
-            unit,
-            victim_owner,
-            unit_kind,
-            hp_healed,
-            healer_kinds,
-        } => {
-            let lost = unit_name(*unit_kind);
-            let theirs = if mine(*victim_owner) {
-                format!("your {lost}")
-            } else {
-                format!("{} {lost}", ctx.possessive(*victim_owner))
-            };
-            let owner = ctx.possessive(*player);
-            let healer = match healer_kinds.as_slice() {
-                [] => "Spartan units".into(),
-                [one] => format!("{owner} {}", unit_item(*one, ctx.faction(*player))),
-                _ if *player == me => "Your Spartan units".into(),
-                _ => format!("{owner} units"),
-            };
-            let fell = ctx.complete().find_map(|x| match x {
-                Event::UnitDestroyed { unit: u, at, .. } if u == unit => Some(*at),
-                _ => None,
-            });
-            line(
-                Combat,
-                format!(
-                    "{} healed +{hp_healed} health by destroying {theirs}.",
-                    cap(&healer)
-                ),
-            )
-            .at(fell)
-            .players([*player, *victim_owner])
-            .weight(2)
-            .tone(ctx.swing(*player, *victim_owner))
-        }
         Event::UnitAwakened {
             unit,
             owner,

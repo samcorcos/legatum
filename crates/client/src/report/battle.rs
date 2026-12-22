@@ -489,21 +489,14 @@ fn interception(ctx: &Ctx, b: &Battle, attacker: UnitId, fighter: UnitKind) -> R
 }
 
 /// TS `unitHpBeforeBattle`: a unit's health as this battle began, when it is known.
-fn unit_hp_before(ctx: &Ctx, b: &Battle, unit: UnitId, owner: PlayerId) -> Option<i32> {
+fn unit_hp_before(ctx: &Ctx, b: &Battle, unit: UnitId) -> Option<i32> {
     if ctx
         .complete()
         .any(|e| matches!(e, Event::UnitUpgraded { unit: u, .. } if *u == unit))
     {
         return None;
     }
-    for (i, e) in ctx.events[..b.i].iter().enumerate().rev() {
-        if matches!(e, VisibleEvent::Complete(Event::SpartaKillHeal { player, .. }) if *player == owner)
-        {
-            return None;
-        }
-        let Some(prev) = ctx.battles.iter().find(|x| x.i == i) else {
-            continue;
-        };
+    for prev in ctx.battles.iter().rev().filter(|x| x.i < b.i) {
         if prev.target() == Target::Unit(unit) {
             return Some(prev.defender_hp_after);
         }
@@ -577,7 +570,7 @@ pub fn battle_line(ctx: &Ctx, b: &Battle) -> ReportLine {
     // What the defender lost, in words; none for a unit that fell with its health before unknown.
     let def_loss = match (b.defender_unit(), strike) {
         (Some((unit, _)), _) => {
-            let before = unit_hp_before(ctx, b, unit, owner);
+            let before = unit_hp_before(ctx, b, unit);
             unit_loss(b.damage_to_defender, b.defender_hp_after, before)
                 .map(|n| format!("−{n} health"))
         }
@@ -648,7 +641,7 @@ pub fn battle_line(ctx: &Ctx, b: &Battle) -> ReportLine {
     } else {
         "attacked"
     };
-    let atk_before = unit_hp_before(ctx, b, attacker, b.attacker_owner);
+    let atk_before = unit_hp_before(ctx, b, attacker);
     let atk_loss = Some(b.damage_to_attacker)
         .filter(|n| *n > 0)
         .and_then(|n| unit_loss(n, b.attacker_hp_after, atk_before));

@@ -87,11 +87,7 @@ impl ReportLine {
         let fight = self.event.is_none_or(|i| {
             matches!(
                 &events[i],
-                VisibleEvent::Complete(
-                    Event::Battle { .. }
-                        | Event::UnitDestroyed { .. }
-                        | Event::SpartaKillHeal { .. }
-                )
+                VisibleEvent::Complete(Event::Battle { .. } | Event::UnitDestroyed { .. })
             )
         });
         let length = |s: &str| s.encode_utf16().count();

@@ -794,8 +794,17 @@ fn a_guests_report_matches_the_same_seat_in_a_local_game() {
         }
         assert_eq!(w.turn(1), turn);
         local.call(r#"{"m":"end_turn"}"#).unwrap();
+        // No page opens under a game moment.
+        let dismiss = json!({ "m": "dismiss_moment" });
+        while !w.snapshot(1)["moment"].is_null() {
+            w.play(1, dismiss.clone());
+        }
+        while local.snapshot().unwrap().moment.is_some() {
+            local.call(&dismiss.to_string()).unwrap();
+        }
         let online = w.play(1, json!({ "m": "open_report" }));
         let alone = serde_json::to_value(local.call(r#"{"m":"open_report"}"#).unwrap()).unwrap();
+        assert!(online["report"].is_object(), "turn {turn}");
         assert_eq!(online["report"], alone["report"], "turn {turn}");
         assert_eq!(online["last_turn"]["lines"], alone["last_turn"]["lines"]);
         told += &online["report"].to_string();
