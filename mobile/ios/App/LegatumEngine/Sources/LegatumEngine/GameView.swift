@@ -12,6 +12,7 @@ struct GameView: View {
         game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.rivals != nil
             || game.snapshot?.empire != nil || game.snapshot?.airPage != nil
             || game.sidePage != nil || game.snapshot?.economy?.pageOpen == true
+            || game.snapshot?.warPrompt != nil
     }
 
     var body: some View {
@@ -64,6 +65,9 @@ struct GameView: View {
                     CityPageView(page: page, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, let report = snapshot.report {
                     ReportPage(report: report, snapshot: snapshot, game: game)
+                } else if let snapshot = game.snapshot, let prompt = snapshot.warPrompt {
+                    // Declare War, asked when a unit attacks an empire at Peace (UnitOrders.swift).
+                    UnitOrderWarPage(prompt: prompt, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, let page = snapshot.airPage {
                     AirWingPageView(page: page, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, snapshot.rivals != nil || snapshot.empire != nil {
@@ -240,9 +244,12 @@ struct Foot: View {
     private var trayLeads: Bool {
         if snapshot.picker != nil || snapshot.preview != nil { return true }
         if snapshot.airAim?.target != nil || snapshot.campaignOffer != nil { return true }
-        if let selected = snapshot.selected, selected.isUnit, selected.order == nil, selected.found?.ok == true {
+        // The unit tray's filled orb (Found city, Ranged Attack) leads.
+        if let selected = snapshot.selected, selected.isUnit, selected.actions?.contains(where: { $0.primary }) == true {
             return true
         }
+        // The promotion chooser's Choose is the tray's call to action.
+        if let selected = snapshot.selected, selected.isUnit, selected.promotion?.open == true { return true }
         return false
     }
 
@@ -287,8 +294,11 @@ struct Foot: View {
             } else if let offer = snapshot.campaignOffer {
                 CampaignOfferPlate(offer: offer, game: game)
             } else if let selected = snapshot.selected, selected.isUnit {
-                // Your city opens its page (NativeCity.swift), not a tray. A campaign's member shows its campaign.
-                if let card = snapshot.campaign, card.member {
+                // Your city opens its page (NativeCity.swift), not a tray. A waiting promotion is the tray; a
+                // campaign's member shows its campaign.
+                if let promotion = selected.promotion, promotion.open {
+                    UnitOrderPromotionTray(unit: selected, promotion: promotion, game: game)
+                } else if let card = snapshot.campaign, card.member {
                     CampaignCardView(card: card, unit: selected, game: game)
                 } else {
                     UnitTray(unit: selected, game: game, campaign: snapshot.campaign)
@@ -376,7 +386,7 @@ struct NoticeLine: View {
     }
 }
 
-/// The × at a tray's top right: puts the selection down.
+/// The × at a tray's top right: puts the selection down (or, with its own `label`, what that says).
 struct CloseButton: View {
     /// What VoiceOver says it does.
     var label = "Close"
@@ -429,38 +439,24 @@ struct UnitTray: View {
                 Spacer()
                 CloseButton { game.deselect() }
             }
-            Text(campaign.map { "Headed for \($0.cityName)" } ?? unit.order.map(orderLine) ?? stats)
+            Text(campaign.map { "Headed for \($0.cityName)" } ?? unit.status ?? unit.order.map(orderLine) ?? stats)
                 .font(Atlas.body(14))
-                .foregroundColor(unit.order == nil ? Atlas.ink : Atlas.muted)
-            HStack(spacing: 8) {
-                if unit.order != nil {
-                    Button("Cancel order") { game.cancelOrder() }
-                        .buttonStyle(AtlasButtonStyle())
-                    if let campaign, !campaign.member {
-                        Button(campaign.joining ? "Join campaign" : "Start campaign") {
-                            game.setCampaign([unit.id], city: campaign.city)
-                        }
-                        .buttonStyle(AtlasButtonStyle())
-                        .accessibilityHint("Joins the campaign against \(campaign.cityName)")
-                    }
-                } else {
-                    if let found = unit.found {
-                        Button("Found city") { game.found() }
-                            .buttonStyle(AtlasButtonStyle(filled: found.ok))
-                            .disabled(!found.ok)
-                    }
-                    Button("Skip") { game.skip() }
-                        .buttonStyle(AtlasButtonStyle())
-                    Button("Sleep") { game.sleep() }
-                        .buttonStyle(AtlasButtonStyle())
+                .foregroundColor(campaign == nil && unit.status == nil && unit.order == nil ? Atlas.ink : Atlas.muted)
+            if let campaign, !campaign.member, unit.order != nil {
+                Button(campaign.joining ? "Join campaign" : "Start campaign") {
+                    game.setCampaign([unit.id], city: campaign.city)
                 }
+                .buttonStyle(AtlasButtonStyle())
+                .accessibilityHint("Joins the campaign against \(campaign.cityName)")
             }
-            if unit.order == nil, let found = unit.found, !found.ok, let blocker = found.blocker {
-                Text(blocker)
+            if unit.addingStops == true {
+                Text("Tap where the route goes next. Tap its end to finish.")
                     .font(Atlas.body(13))
                     .foregroundColor(Atlas.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            // One row of orbs; Found city is the first of them for a founder.
+            UnitOrderButtons(unit: unit, game: game)
         }
         .padding(.leading, 14)
         .padding(.trailing, 4)
@@ -480,14 +476,71 @@ struct ForecastStrip: View {
 
     private var when: String {
         let again = preview.attack ? "tap the target again" : "tap the tile again"
+        if preview.ranged == true { return "Fires this turn · \(again)" }
         if preview.turns <= 1 {
             return "\(preview.attack ? "Attacks" : "Arrives") this turn · \(again)"
         }
         return "\(preview.attack ? "Reaches it in" : "Takes") \(preview.turns) turns · \(again)"
     }
 
-    private func headline(_ f: Forecast) -> (text: String, colour: Color) {
-        switch (f.winChance >= 100, f.lossChance >= 100) {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline) {
+                Text(preview.ranged == true ? "Ranged Attack" : preview.attack ? "Attack" : "Move here")
+                    .font(Atlas.title(22))
+                    .foregroundColor(Atlas.ink)
+                Spacer()
+                CloseButton { game.deselect() }
+            }
+            if let f = preview.forecast {
+                ForecastRows(forecast: f)
+            }
+            Text(when)
+                .font(Atlas.body(14))
+                .foregroundColor(Atlas.muted)
+            if let risk = preview.riskText {
+                Text(risk)
+                    .font(Atlas.body(13))
+                    .foregroundColor(preview.riskCalm == true ? Atlas.muted : Atlas.bad)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if preview.ranged == true {
+                // The strip's call to action, bottom right, like every native dock's.
+                HStack {
+                    Spacer(minLength: 0)
+                    Button {
+                        game.confirm()
+                    } label: {
+                        Text("Ranged Attack").frame(minWidth: 132)
+                    }
+                    .buttonStyle(AtlasButtonStyle(filled: true))
+                }
+                .padding(.trailing, 10)
+            } else {
+                Button {
+                    game.confirm()
+                } label: {
+                    Text(preview.attack ? "Attack" : "Move").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(AtlasButtonStyle(filled: true))
+                .padding(.trailing, 10)
+            }
+        }
+        .padding(.leading, 14)
+        .padding(.trailing, 4)
+        .padding(.bottom, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .plaque()
+    }
+}
+
+/// How a fight goes, as the forecast strip and the Declare War page show it: the outcome, both sides' health before
+/// and after, and the warnings.
+struct ForecastRows: View {
+    let forecast: Forecast
+
+    private var headline: (text: String, colour: Color) {
+        switch (forecast.winChance >= 100, forecast.lossChance >= 100) {
         case (true, true): return ("Both sides are destroyed", Atlas.ink)
         case (true, false): return ("You win the fight", Atlas.good)
         case (false, true): return ("Your unit is destroyed", Atlas.bad)
@@ -512,52 +565,22 @@ struct ForecastStrip: View {
     }
 
     var body: some View {
+        let f = forecast
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(preview.attack ? "Attack" : "Move here")
-                    .font(Atlas.title(22))
-                    .foregroundColor(Atlas.ink)
-                Spacer()
-                CloseButton { game.deselect() }
-            }
-            if let f = preview.forecast {
-                let line = headline(f)
-                Text(line.text)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(line.colour)
-                health(f.cityFire > 0 ? "Your unit (city fire included)" : "Your unit", f.attackerHp, f.attackerHpAfter)
-                    .padding(.trailing, 10)
-                health("The target", f.defenderHp, f.defenderHpAfter)
-                    .padding(.trailing, 10)
-                ForEach([f.strike, f.risk].compactMap { $0 }, id: \.self) { line in
-                    Text(line)
-                        .font(Atlas.body(13))
-                        .foregroundColor(Atlas.bad)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            Text(when)
-                .font(Atlas.body(14))
-                .foregroundColor(Atlas.muted)
-            if let risk = preview.riskText {
-                Text(risk)
+            Text(headline.text)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(headline.colour)
+            health(f.cityFire > 0 ? "Your unit (city fire included)" : "Your unit", f.attackerHp, f.attackerHpAfter)
+                .padding(.trailing, 10)
+            health("The target", f.defenderHp, f.defenderHpAfter)
+                .padding(.trailing, 10)
+            ForEach([f.strike, f.risk].compactMap { $0 }, id: \.self) { line in
+                Text(line)
                     .font(Atlas.body(13))
-                    .foregroundColor(preview.riskCalm == true ? Atlas.muted : Atlas.bad)
+                    .foregroundColor(Atlas.bad)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Button {
-                game.confirm()
-            } label: {
-                Text(preview.attack ? "Attack" : "Move").frame(maxWidth: .infinity)
-            }
-            .buttonStyle(AtlasButtonStyle(filled: true))
-            .padding(.trailing, 10)
         }
-        .padding(.leading, 14)
-        .padding(.trailing, 4)
-        .padding(.bottom, 12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .plaque()
     }
 }
 

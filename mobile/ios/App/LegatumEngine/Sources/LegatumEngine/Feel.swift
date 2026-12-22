@@ -28,9 +28,12 @@ enum Feel {
         if after.notice != nil {
             invalid()
         } else if after.orders != before?.orders {
-            // An order was given, changed or cancelled; confirming a previewed attack, or an air strike, is the firmer one.
+            // An order was given, changed or cancelled; confirming a previewed attack, an air strike, or declaring War
+            // from the prompt, is the firmer one.
             let strikes = { (s: Snapshot?) in s?.orders.filter { $0.type == "AirStrike" }.count ?? 0 }
-            if (before?.preview?.attack == true && after.preview == nil) || strikes(after) > strikes(before) {
+            if before?.warPrompt?.attacks == true && after.warPrompt == nil {
+                commitAttack()
+            } else if (before?.preview?.attack == true && after.preview == nil) || strikes(after) > strikes(before) {
                 commitAttack()
             } else {
                 commit()

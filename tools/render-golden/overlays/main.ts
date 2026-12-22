@@ -70,11 +70,6 @@ function paint(ctx: CanvasRenderingContext2D, lv: number, cx: number, cy: number
     }
     if (!isFar(hexPx) && beside.size) terrain.stampTowns(ctx, cam, w, h, dpr, (tile) => beside.has(tile) && v.tiles[tile]?.visible === true);
   }
-  const sites = [...landmarksOf(v), ...sitesOf(v).filter((x) => !x.walls)];
-  const boxes = landmarkBoxes(sites, toScreen, hexPx, referenceBannerCovers(v, 'atlas', new Map()));
-  if (on('landmarks')) drawLandmarks(ctx, v, toScreen, hexPx, w, h, dpr, undefined, boxes, stamp);
-  if (on('sites')) drawConstructionSites(ctx, v, toScreen, hexPx, w, h, dpr, undefined, boxes);
-  if (on('resources')) drawResourceIcons(ctx, v, cam, w, h, dpr, 'atlas', bannerCovers, townCovers);
   if (on('roads')) {
     const paintRoads = (g: CanvasRenderingContext2D) => { g.save(); g.setTransform(dpr, 0, 0, dpr, 0, 0); drawRoads(g, v, S2, hexPx, w, h); g.restore(); };
     if (!isFar(hexPx) && v.cities.length && v.tiles.some((t) => t.road)) {
@@ -87,6 +82,11 @@ function paint(ctx: CanvasRenderingContext2D, lv: number, cx: number, cy: number
       else paintRoads(ctx);
     } else paintRoads(ctx);
   }
+  const sites = [...landmarksOf(v), ...sitesOf(v).filter((x) => !x.walls)];
+  const boxes = landmarkBoxes(sites, toScreen, hexPx, referenceBannerCovers(v, 'atlas', new Map()));
+  if (on('landmarks')) drawLandmarks(ctx, v, toScreen, hexPx, w, h, dpr, undefined, boxes, stamp);
+  if (on('sites')) drawConstructionSites(ctx, v, toScreen, hexPx, w, h, dpr, undefined, boxes);
+  if (on('resources')) drawResourceIcons(ctx, v, cam, w, h, dpr, 'atlas', bannerCovers, townCovers);
   if (on('labels')) {
     const S = MAP_STYLES.atlas;
     const lscale = Math.max(0.8, Math.min(1.35, Math.sqrt(z / 0.9)));

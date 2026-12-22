@@ -13,6 +13,8 @@
 //! played without it (`crates/native/tests/client_turn_loop.rs` checks the saves match byte for byte).
 
 use crate::GAMES;
+#[path = "unit_orders.rs"]
+pub mod unit_orders;
 
 #[path = "air.rs"]
 mod air;
@@ -225,6 +227,8 @@ pub enum Request {
     LaunchCampaign,
     /// Not now: the offer asks again only when another unit is sent there.
     DeclineCampaign,
+    /// The unit orders beyond moving (`unit_orders.rs`): `{"m": "unit_order", "do": "upgrade"}`.
+    UnitOrder(unit_orders::UnitRequest),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -313,6 +317,9 @@ pub struct Snapshot {
     pub campaigns: Vec<air::CampaignRow>,
     /// Your aircraft, by base: the city page lists its own and opens their page.
     pub aircraft: Vec<air::AircraftLine>,
+    /// The Declare War prompt and a captured city's raze toggle (`unit_orders.rs`).
+    #[serde(flatten)]
+    pub unit_orders: unit_orders::UnitOrderSnapshot,
     /// Buying, automation, the faction goal, research extras and Buy a city (`economy.rs`).
     pub economy: economy::EconomySnapshot,
 }
@@ -355,6 +362,9 @@ pub enum Selected {
         order: Option<Order>,
         /// Found city: None for a unit that never founds; else whether it can here, and why not.
         found: Option<FoundState>,
+        /// Its other orders, its promotion and what it was told (`unit_orders.rs`).
+        #[serde(flatten)]
+        orders: unit_orders::UnitOrders,
     },
     City {
         id: CityId,
@@ -385,11 +395,13 @@ pub struct Preview {
     pub risk_text: Option<String>,
     /// The risk is only a note (following a friend through a tile), not a warning.
     pub risk_calm: bool,
+    /// A ranged shot: the unit stays and fires.
+    pub ranged: bool,
 }
 
 /// The fight as the web's forecast card counts it (`forecastModel.ts`, a lone attack): a walled
 /// city's shot is folded in when it falls on this unit (`city_fire_outcome`).
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ForecastSummary {
     pub win_chance: u32,
     pub loss_chance: u32,
@@ -458,6 +470,8 @@ pub struct ClientSession {
     uploaded_turn: Option<u32>,
     /// Aircraft and campaigns (`air.rs`).
     air: air::AirUi,
+    /// The unit orders' state for this turn (`unit_orders.rs`).
+    unit_orders: unit_orders::UnitOrderState,
     /// The economy's open page (`economy.rs`).
     economy: economy::Economy,
 }
@@ -690,6 +704,7 @@ impl ClientSession {
             feedback_on: extras.feedback_on,
             uploaded_turn: None,
             air: air::AirUi::default(),
+            unit_orders: Default::default(),
             economy: economy::Economy::default(),
         };
         if !orders.is_empty() {
@@ -1169,6 +1184,7 @@ impl ClientSession {
             | Request::SetCampaign { .. }
             | Request::LaunchCampaign
             | Request::DeclineCampaign) => self.air_request(request)?,
+            Request::UnitOrder(request) => self.unit_order(request)?,
             Request::PlanAhead { on } => {
                 if !on {
                     // A plan still running is let go: End turn plans as usual, the same orders.
@@ -1338,6 +1354,9 @@ impl ClientSession {
     }
 
     fn tap(&mut self, hex: Hex) -> Result<(), String> {
+        if self.unit_order_tap(hex)? {
+            return Ok(());
+        }
         let Some(unit) = self.selected_unit() else {
             self.select_at(hex);
             return Ok(());
@@ -1397,6 +1416,15 @@ impl ClientSession {
             self.notice = Some("Tap where it should go first.".into());
             return Ok(());
         };
+        if tap.mode == TapMode::Ranged {
+            return self.give(
+                tap.unit,
+                Order::RangedAttack {
+                    unit: tap.unit,
+                    target: tap.target,
+                },
+            );
+        }
         let route = self.route(tap.unit, tap.target);
         let Some(path) = route.path else {
             self.tap = None;
@@ -1538,14 +1566,19 @@ impl ClientSession {
         }
         let wait_ms = ms(start);
         let step = Instant::now();
-        // Automated cities choose their builds now, as the web's Ready does; campaigns then add their members'
-        // orders (`orders_with_campaigns` only appends to the plan).
-        let mut submitted = self.orders_with_automation();
-        submitted.extend(
-            self.orders_with_campaigns()
-                .into_iter()
-                .skip(self.plan.orders.len()),
-        );
+        // Automated cities choose their builds now, as the web's Ready does; exploring units take their next step;
+        // campaigns then add their members' orders (`orders_with_campaigns` only appends to the plan), for units
+        // without an order of their own.
+        let mut submitted = self.explore_orders(self.orders_with_automation());
+        let extra: Vec<Order> = self
+            .orders_with_campaigns()
+            .into_iter()
+            .skip(self.plan.orders.len())
+            .filter(|o| {
+                unit_action(o).is_none_or(|u| !submitted.iter().any(|p| unit_action(p) == Some(u)))
+            })
+            .collect();
+        submitted.extend(extra);
         let orders = json!({ self.me.to_string(): submitted }).to_string();
         let result = self.with_game(|g| g.end_turn_json(&orders))?;
         let mut result: Value = serde_json::from_str(&result).map_err(|e| e.to_string())?;
@@ -1554,6 +1587,7 @@ impl ClientSession {
         self.view = self.with_game(|g| g.player_view(self.me))?;
         let view_ms = ms(step);
         self.plan = Plan::default();
+        self.reset_unit_orders();
         self.selected = None;
         self.tap = None;
         self.picker = None;
@@ -1611,8 +1645,30 @@ impl ClientSession {
             .unwrap_or_default();
         let route = unit.and_then(|u| {
             let (to, confirm) = match self.tap {
+                Some(tap) if tap.unit == u.id && tap.mode == TapMode::Ranged => return None,
                 Some(tap) if tap.unit == u.id => (tap.target, true),
                 _ => match self.plan.pending_unit_order(u.id) {
+                    Some(Order::MoveUnitPath {
+                        path,
+                        stop_on_block: true,
+                        ..
+                    }) => {
+                        let steps = legatum_client::unit_orders::route_steps(view, u, path);
+                        let end = *path.last()?;
+                        return (!steps.is_empty()).then(|| Route {
+                            from: u.pos,
+                            steps: steps
+                                .iter()
+                                .map(|s| RouteStep {
+                                    hex: s.hex,
+                                    turn: s.turn,
+                                    ends_turn: s.ends_turn,
+                                })
+                                .collect(),
+                            attack: legatum_client::intent::enemy_at(view, end),
+                            confirm: false,
+                        });
+                    }
                     Some(Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. }) => {
                         (*to, false)
                     }
@@ -1653,9 +1709,10 @@ impl ClientSession {
                     }
                     _ => return None,
                 };
+                // The selected unit's route is drawn above; its queued shot is a line like the others'.
                 let u = self
                     .own_unit(id)
-                    .filter(|u| Some(u.id) != unit.map(|s| s.id))?;
+                    .filter(|u| ranged || Some(u.id) != unit.map(|s| s.id))?;
                 Some(PendingLine {
                     from: u.pos,
                     to,
@@ -1721,6 +1778,7 @@ impl ClientSession {
                 max_moves: u.max_moves,
                 military: u.military,
                 order: self.plan.pending_unit_order(u.id).cloned(),
+                orders: self.unit_orders_of(u),
                 found: is_founder_candidate(view, u).then(|| {
                     let blocker = found_city_blocker(view, u);
                     FoundState {
@@ -1769,6 +1827,25 @@ impl ClientSession {
             })
             .unwrap_or_default();
         let preview = self.tap.map(|tap| {
+            if tap.mode == TapMode::Ranged {
+                return Preview {
+                    unit: tap.unit,
+                    to: tap.target,
+                    route: RoutePreview {
+                        path: Some(Vec::new()),
+                        steps: Vec::new(),
+                        turns: 1,
+                        attack: true,
+                        attack_in_place: true,
+                        risk: None,
+                        crossed: Vec::new(),
+                    },
+                    forecast: self.shot_forecast(tap.unit, tap.target),
+                    risk_text: None,
+                    risk_calm: false,
+                    ranged: true,
+                };
+            }
             let route = self.route(tap.unit, tap.target);
             let forecast = route
                 .attack
@@ -1782,6 +1859,7 @@ impl ClientSession {
                 forecast,
                 risk_calm: risk.as_ref().is_some_and(|(_, calm)| *calm),
                 risk_text: risk.map(|(text, _)| text),
+                ranged: false,
             }
         });
         let decisions = self.decisions();
@@ -1912,6 +1990,7 @@ impl ClientSession {
             campaign_offer: self.campaign_offer(),
             campaigns: self.campaign_rows(),
             aircraft: self.aircraft_lines(),
+            unit_orders: self.unit_order_snapshot(),
             economy: self.economy_snapshot(),
         })
     }

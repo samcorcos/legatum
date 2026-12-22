@@ -44,6 +44,10 @@ struct Snapshot: Decodable {
     let campaign: CampaignCard?
     let campaignOffer: CampaignOffer?
     let campaigns: [CampaignRow]?
+    /// Declare War on an empire at Peace, asked when a unit attacks it (UnitOrders.swift).
+    let warPrompt: UnitOrderWarPrompt?
+    /// The open city page's raze toggle, for a city you captured (UnitOrders.swift).
+    let raze: UnitOrderRaze?
     /// Buying, automation, the faction goal, research extras and Buy a city (NativeEconomy.swift).
     let economy: EconomySnapshot?
 }
@@ -180,6 +184,12 @@ struct Selected: Decodable {
     let maxMoves: Int?
     let order: OrderTag?
     let found: FoundState?
+    /// Its order buttons, the More pop-up's lines, its promotion and what it was told (UnitOrders.swift).
+    let actions: [UnitOrderAction]?
+    let more: [UnitOrderAction]?
+    let promotion: UnitOrderPromotion?
+    let status: String?
+    let addingStops: Bool?
     // A city.
     let population: Int?
     let queue: [Named]?
@@ -189,7 +199,7 @@ struct Selected: Decodable {
 }
 
 /// The fight as the web's card counts it, a walled city's shot included (`ForecastSummary`).
-struct Forecast: Decodable {
+struct Forecast: Decodable, Equatable {
     let winChance: Int
     let lossChance: Int
     let expectedDamageToAttacker: Int
@@ -213,6 +223,8 @@ struct Preview: Decodable {
     let forecast: Forecast?
     let riskText: String?
     let riskCalm: Bool?
+    /// A ranged shot: the unit stays and fires.
+    let ranged: Bool?
 }
 
 struct LastTurn: Decodable {
