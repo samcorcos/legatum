@@ -93,7 +93,7 @@
 .m-cstats.big { gap: 16px; min-height: 44px; font-size: 16px; border-bottom: 1px solid var(--rule); flex-wrap: wrap; }
 :root:root .m-cstats.big .m-cstat { min-height: 44px; }
 .m-row-meter { flex: none; width: 56px; }
-:root:root .m-row .m-qx { width: 44px; height: 44px; margin: 0 -8px 0 0; }
+:root:root .m-row .m-qx { width: 44px; height: 44px; margin: 0 -8px 0 0; position: relative; }
 .m-row .m-qx + .m-qx { margin-left: -6px; }
 .m-row.quiet .m-row-line { color: var(--ink-2); }
 .m-row.quiet .m-pic { opacity: .55; filter: grayscale(.6); }

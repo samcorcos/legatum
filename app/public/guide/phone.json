@@ -802,7 +802,7 @@
     },
     {
      "k": "li",
-     "t": "The **melee line** counters mounted units: Spearman, Phalangite, Pikeman, Musketman, Rifleman, Trench Infantry, Infantry, Mechanised Infantry, Hunter-Killer."
+     "t": "**Melee line** units counter mounted units: Spearman, Phalangite, Pikeman, Musketman, Rifleman, Trench Infantry, Infantry, Mechanised Infantry, Hunter-Killer."
     },
     {
      "k": "li",
@@ -818,7 +818,7 @@
     },
     {
      "k": "p",
-     "t": "The matchup is a number, never hidden. While both units are from before the World War era, the melee line gets +40% of its strength before bonuses against mounted. Mounted gets the same bonus charging ranged units, but none when they shoot at it. A newer unit can outweigh a counter's bonus, so keep your counters up to date. Ranged has no class bonus: its range is its edge. A horse (Horseman to Cavalry) is stronger than its era's melee line, and it costs more. Charging a city costs a horse 33% of its strength before bonuses; armour, from the Early Tank on, pays nothing. Units upgrade along their line as research opens each era."
+     "t": "The matchup is a number, never hidden. While both units are from before the World War era, the melee line gets +40% of its strength before bonuses against mounted. Mounted gets the same bonus charging ranged units, but none when they shoot at it. A newer unit can outweigh a counter's bonus, so keep your counter units up to date. Ranged has no class bonus: its range is its edge. A horse (Horseman to Cavalry) is stronger than its era's melee line, and it costs more. Charging a city costs a horse 33% of its strength before bonuses; armour, from the Early Tank on, pays nothing. Units upgrade along their line as research opens each era."
     },
     {
      "k": "p",
