@@ -14,6 +14,8 @@ const turn = (page: Page) => page.evaluate(() => { const s = (window as unknown 
 type Box = { x: number; y: number; width: number; height: number };
 const apart = (a: Box, b: Box) => a.x >= b.x + b.width - 0.5 || a.x + a.width <= b.x + 0.5 || a.y >= b.y + b.height - 0.5 || a.y + a.height <= b.y + 0.5;
 const box = async (l: Locator) => (await l.boundingBox())!;
+/** A notice rises 12 px into place (kit/mobile.css, m-rise): where it stands is where it comes to rest. */
+const settled = (l: Locator) => l.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => undefined));
 /** The control at its own centre is the one a tap reaches (nothing covers it). */
 const uncovered = (l: Locator) => l.evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); });
 /** The smallest font size of any element under `root` that shows text. */
@@ -258,6 +260,7 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
     // The desktop toast is not mounted in the shell.
     await expect(page.locator('.game-error-toast, .toast.decision-notice, .toast.save-notice, .busy')).toHaveCount(0);
     const check = async (what: string) => {
+      await settled(error);
       const e = await box(error);
       // A long refusal is a short plate: two lines at 390, three at the 320 floor.
       expect(e.height, `${what}: a short plate`).toBeLessThanOrEqual(size.width < 360 ? 74 : 58);
@@ -300,6 +303,7 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
       'No city has a free tile for a new wild camp'].entries()) {
       await page.evaluate((error) => (window as unknown as GameWindow).legatum.getState().set({ error }), raw);
       await expect(error).toBeVisible();
+      await settled(error);
       const text = error.locator('.m-note-text');
       const lines = await text.evaluate((el) => Math.round((el.getBoundingClientRect().height - 14) / parseFloat(getComputedStyle(el).lineHeight)));
       expect(lines, `refusal ${i}: lines`).toBeLessThanOrEqual(size.width < 360 ? 3 : 2);

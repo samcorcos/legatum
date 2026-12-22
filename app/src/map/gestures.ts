@@ -24,6 +24,16 @@ export function fitWorldCamera(bounds: WorldBounds, size: Size, padding = 24): C
   };
 }
 
+/** Keep `c` on the world, moving it in place. */
+export function clampCamera(c: Camera, b: WorldBounds, { w, h }: Size) {
+  const halfW = w / 2 / c.zoom;
+  const halfH = h / 2 / c.zoom;
+  const clamp = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : Math.max(lo, Math.min(hi, v)));
+  // Allow panning a bit past the edge so edge tiles can be centered under panels.
+  c.x = clamp(c.x, b.minX - halfW * 0.6 + 40, b.maxX + halfW * 0.6 - 40);
+  c.y = clamp(c.y, b.minY - halfH * 0.6 + 40, b.maxY + halfH * 0.6 - 40);
+}
+
 /** Keep the world point under `from` anchored under `to`, including at the zoom limits. */
 export function zoomCamera(camera: Camera, size: Size, from: Point, to: Point, factor: number, minZoom = MIN_ZOOM): Camera {
   const zoom = Math.max(minZoom, Math.min(MAX_ZOOM, camera.zoom * factor));
