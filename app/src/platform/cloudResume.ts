@@ -4,6 +4,7 @@ import { needsOnlineHost, parseAutosave, useGame, type SaveFile } from '../store
 
 export type CloudResumeResult =
   | { ok: true }
+  /** `downloadFailed`: the save never arrived, so the same game is worth trying again. */
   | { ok: false; error: string; downloadFailed?: boolean };
 
 /**
@@ -31,7 +32,7 @@ export async function resumeCloudSave(
   }
   const save = parseAutosave(text);
   if (!save) {
-    return { ok: false, error: 'Your synced save could not be read.', downloadFailed: true };
+    return { ok: false, error: 'Your synced save could not be read.' };
   }
   if (needsOnlineHost(save)) {
     const online = useGame.getState().online;
