@@ -86,6 +86,7 @@ fn line(category: Category, text: impl Into<String>) -> ReportLine {
 
 impl ReportLine {
     /// A phone row's one sentence, and the rest of a long line, which opens under it (TS `turnRows.ts::short`).
+    /// "Needs orders." alone is not worth a tap to open, so it is dropped.
     pub fn short(&self) -> (&str, Option<&str>) {
         let length = |s: &str| s.encode_utf16().count();
         if self.whole || length(&self.text) <= 72 {
@@ -93,7 +94,8 @@ impl ReportLine {
         }
         match self.text.split_once(". ") {
             Some((first, rest)) if length(first) <= 90 => {
-                (&self.text[..first.len() + 1], Some(rest))
+                let rest = Some(rest).filter(|r| *r != "Needs orders.");
+                (&self.text[..first.len() + 1], rest)
             }
             _ => (&self.text, None),
         }

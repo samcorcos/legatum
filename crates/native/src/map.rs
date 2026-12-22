@@ -424,6 +424,14 @@ impl NativeMap {
         (c >= 0 && r >= 0 && c < self.dims.0 && r < self.dims.1).then_some(hex)
     }
 
+    /// Where the centre of `hex` is drawn, in pixels of the layer (it may be off screen).
+    fn place(&self, hex: legatum_core::Hex) -> Option<[f32; 2]> {
+        self.shown?;
+        let (w, h) = (self.config.width as f32, self.config.height as f32);
+        let [x, y] = legatum_render::geom::hex_center(hex);
+        Some(self.camera.world_to_screen(x, y, w, h))
+    }
+
     /// Centre the camera on a tile, at once or eased over a moment; for a turn whose fights are about to play, after
     /// them.
     fn focus(&mut self, hex: legatum_core::Hex, animate: bool) {
@@ -806,6 +814,37 @@ pub unsafe extern "C" fn legatum_map_pick(
                 }
                 if !r.is_null() {
                     *r = hex.r;
+                }
+            }
+            1
+        }
+        None => 0,
+    }
+}
+
+/// Where the centre of the tile at axial (`q`, `r`) is drawn, in pixels of the layer (`*x`, `*y`; it may be off
+/// screen). Returns 1 if a map is shown, else 0 (and leaves `*x`, `*y` alone). The advisor's tip line moves out of
+/// the way of the tile it rings.
+///
+/// # Safety
+/// `x` and `y` must be null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_map_place(
+    map: *mut NativeMap,
+    q: i32,
+    r: i32,
+    x: *mut f32,
+    y: *mut f32,
+) -> i32 {
+    match with_map(map, |m| m.place(legatum_core::Hex::new(q, r))) {
+        Some([px, py]) => {
+            // SAFETY: the caller passes writable pointers or null.
+            unsafe {
+                if !x.is_null() {
+                    *x = px;
+                }
+                if !y.is_null() {
+                    *y = py;
                 }
             }
             1

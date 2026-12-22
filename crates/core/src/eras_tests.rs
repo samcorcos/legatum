@@ -2,6 +2,7 @@
 //! diffusion, legacy saves, Railways, Walls levels and the research forecast.
 use crate::eras;
 use crate::events::Event;
+use crate::kind_set::KindSet;
 use crate::rules::cities::{
     apply_city_orders, process_research, validate_city_order, validate_city_orders,
 };
@@ -135,7 +136,7 @@ fn costs_rise_from_each_era_to_the_next() {
 
 #[test]
 fn current_era_matches_table_scan_for_tech_subsets() {
-    let old_definition = |known: &BTreeSet<TechId>| {
+    let old_definition = |known: &KindSet<TechId>| {
         (0..=eras::LAST_ERA)
             .find(|era| eras::era_techs(*era).any(|tech| !known.contains(&tech)))
             .unwrap_or(eras::LAST_ERA)
@@ -150,10 +151,10 @@ fn current_era_matches_table_scan_for_tech_subsets() {
             assert!(eras::TECHS[index - 1].era <= eras::TECHS[index].era);
         }
     }
-    let mut subsets = vec![BTreeSet::new(), TechId::ALL.into_iter().collect()];
+    let mut subsets = vec![KindSet::new(), TechId::ALL.into_iter().collect()];
     let mut seed = 0x5eed_1234_9876_abcd_u64;
     for _ in 0..2_048 {
-        let mut known = BTreeSet::new();
+        let mut known = KindSet::new();
         for tech in TechId::ALL {
             // Fixed integer RNG: reproducible subsets, including gaps before later known techs.
             seed ^= seed << 13;
@@ -176,7 +177,7 @@ fn current_era_matches_table_scan_for_tech_subsets() {
 
 #[test]
 fn current_era_is_the_first_era_with_an_unknown_tech() {
-    let mut known = BTreeSet::new();
+    let mut known = KindSet::new();
     assert_eq!(eras::current_era(&known), 0);
     // Later-era techs do not move an empire out of an era it has not finished.
     known.extend(eras::era_techs(3));
@@ -344,11 +345,11 @@ fn set_research_and_queue_reject_other_eras_known_techs_and_duplicates() {
 
 #[test]
 fn prerequisite_graph_is_acyclic_and_all_45_paths_are_legal() {
-    let empty = BTreeSet::new();
+    let empty = KindSet::new();
     for target in TechId::ALL {
         let path = eras::research_path(&empty, target);
         assert_eq!(path.last(), Some(&target), "{target:?} must end path");
-        let unique: BTreeSet<TechId> = path.iter().copied().collect();
+        let unique: KindSet<TechId> = path.iter().copied().collect();
         assert_eq!(unique.len(), path.len(), "{target:?} path has duplicates");
         for i in 0..path.len() {
             assert_eq!(
@@ -391,7 +392,7 @@ fn rolling_two_era_foundation_allows_early_classical_rush_and_gates_medieval() {
 
     // Education's research_path from scratch includes all Ancient techs + Philosophy + Mathematics
     // (and Iron Working, which Mathematics needs), without requiring Engineering or CodeOfLaws.
-    let edu_path = eras::research_path(&BTreeSet::new(), Education);
+    let edu_path = eras::research_path(&KindSet::new(), Education);
     for ancient in eras::era_techs(0) {
         assert!(edu_path.contains(&ancient), "missing ancient {ancient:?}");
     }
@@ -416,7 +417,7 @@ fn rolling_two_era_foundation_boundaries_across_all_eras() {
     for era in 2..eras::ERA_COUNT as u8 {
         let target = eras::era_techs(era).next().unwrap();
         assert_eq!(eras::foundation_era(target), Some(era - 2));
-        let mut known: BTreeSet<TechId> = TechId::ALL
+        let mut known: KindSet<TechId> = TechId::ALL
             .into_iter()
             .filter(|t| eras::era_of_tech(*t) <= era - 2)
             .collect();
@@ -912,7 +913,7 @@ fn legacy_building_names_load_as_their_replacements() {
     let loaded: GameState = serde_json::from_value(saved).unwrap();
     assert_eq!(
         loaded.cities[&id].buildings,
-        BTreeSet::from([BuildingKind::Castle, BuildingKind::Mill])
+        KindSet::from([BuildingKind::Castle, BuildingKind::Mill])
     );
     assert_eq!(data::fort_tier(&loaded.cities[&id].buildings), 1);
 }
@@ -978,8 +979,8 @@ fn identifiers_renamed_in_rules_52_load_from_their_old_names() {
     for (old, kind) in buildings {
         let quoted = format!("\"{old}\"");
         assert_eq!(serde_json::from_str::<BuildingKind>(&quoted).unwrap(), kind);
-        let set: BTreeSet<BuildingKind> = serde_json::from_str(&format!("[{quoted}]")).unwrap();
-        assert_eq!(set, BTreeSet::from([kind]));
+        let set: KindSet<BuildingKind> = serde_json::from_str(&format!("[{quoted}]")).unwrap();
+        assert_eq!(set, KindSet::from([kind]));
         let written = serde_json::to_string(&kind).unwrap();
         assert_ne!(written, quoted);
         // The Library of Alexandria keeps the identifier `GreatLibrary` (rules 83): its painting and
@@ -1726,24 +1727,24 @@ fn ancient_sailing_invariants_and_faction_skips() {
     }
     // Every playable faction gets benefit from Sailing (none skip it); Egypt still skips BronzeWorking & AssemblyLine.
     for faction in Faction::ALL {
-        let skipped: BTreeSet<TechId> =
+        let skipped: KindSet<TechId> =
             data::skipped_techs(crate::experiments::RuleExperiments::default(), faction).collect();
         assert!(
             !skipped.contains(&TechId::Sailing),
             "{faction:?} must not skip Sailing"
         );
     }
-    let egypt_skips: BTreeSet<TechId> = data::skipped_techs(
+    let egypt_skips: KindSet<TechId> = data::skipped_techs(
         crate::experiments::RuleExperiments::default(),
         Faction::Egypt,
     )
     .collect();
     assert_eq!(
         egypt_skips,
-        BTreeSet::from([TechId::BronzeWorking, TechId::AssemblyLine])
+        KindSet::from([TechId::BronzeWorking, TechId::AssemblyLine])
     );
     // Knowing all Ancient techs except Sailing keeps current_era at Ancient (0) and blocks Medieval foundation.
-    let almost_ancient: BTreeSet<TechId> = eras::era_techs(0)
+    let almost_ancient: KindSet<TechId> = eras::era_techs(0)
         .filter(|&t| t != TechId::Sailing)
         .collect();
     assert_eq!(eras::current_era(&almost_ancient), 0);
@@ -1880,7 +1881,7 @@ fn jet_engines_requires_flight_and_air_power_not_heavy_ordnance() {
         eras::prerequisites(TechId::JetEngines),
         &[TechId::Flight, TechId::AirPower]
     );
-    let mut known: BTreeSet<TechId> = eras::TECHS
+    let mut known: KindSet<TechId> = eras::TECHS
         .iter()
         .filter(|d| d.era <= 5)
         .map(|d| d.id)
@@ -1910,7 +1911,7 @@ fn jet_engines_requires_flight_and_air_power_not_heavy_ordnance() {
 fn no_unlock_needs_a_resource_before_its_reveal_tech() {
     use crate::resources::{Resource, building_need, siege_need, stats, unit_need};
     use crate::types::{BuildingKind, Faction, UnitKind};
-    fn all_needed(t: TechId, out: &mut BTreeSet<TechId>) {
+    fn all_needed(t: TechId, out: &mut KindSet<TechId>) {
         if let Some(max) = crate::eras::foundation_era(t) {
             for d in crate::eras::TECHS.iter().take_while(|d| d.era <= max) {
                 if out.insert(d.id) {
@@ -1932,7 +1933,7 @@ fn no_unlock_needs_a_resource_before_its_reveal_tech() {
         let Some(reveal) = stats(need).revealed_by.filter(|r| *r != tech) else {
             return;
         };
-        let mut needed = BTreeSet::new();
+        let mut needed = KindSet::new();
         all_needed(tech, &mut needed);
         if !needed.contains(&reveal) {
             late.push(format!(
@@ -1969,7 +1970,7 @@ fn no_unlock_needs_a_resource_before_its_reveal_tech() {
 #[test]
 fn upgrade_lines_follow_the_tech_tree() {
     use crate::types::{BuildingKind, Faction, UnitKind};
-    fn needed(t: TechId, out: &mut BTreeSet<TechId>) {
+    fn needed(t: TechId, out: &mut KindSet<TechId>) {
         if let Some(max) = crate::eras::foundation_era(t) {
             for d in crate::eras::TECHS.iter().take_while(|d| d.era <= max) {
                 if out.insert(d.id) {
@@ -1988,7 +1989,7 @@ fn upgrade_lines_follow_the_tech_tree() {
         let (Some(from), Some(to)) = (from, to) else {
             return;
         };
-        let mut n = BTreeSet::new();
+        let mut n = KindSet::new();
         needed(to, &mut n);
         if from != to && !n.contains(&from) {
             gaps.push(format!("{what}: {to:?} does not require {from:?}"));

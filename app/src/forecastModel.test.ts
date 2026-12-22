@@ -31,7 +31,7 @@ describe('forecastHeadline: the outcome in words (user, 2026-11-25)', () => {
     expect(forecastHeadline({ ...city, win: 100, sacked: true }).title).toBe('You will sack Lugano');
     expect(forecastHeadline(city).title).toBe('Lugano holds this turn');
     expect(forecastHeadline({ ...city, youLose: 50, theyLose: 20 }).detail).toBe('You take more damage: you lose 50 health, Lugano 20.');
-    expect(forecastHeadline({ ...base, ranged: true, youLose: 0, theyLose: 31 }).detail).toBe('You deal more damage: the Spearman loses 31 health, you none.');
+    expect(forecastHeadline({ ...base, ranged: true, youLose: 0, theyLose: 31 }).detail).toBe('You deal more damage: the Spearman loses 31 health; you lose no health.');
   });
 
   it('at a city on 0 health the damage line names the garrison that takes the hit, never the city (#2167)', () => {

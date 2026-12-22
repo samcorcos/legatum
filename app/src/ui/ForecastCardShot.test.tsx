@@ -61,7 +61,7 @@ describe('the shoot-or-charge forecast', () => {
     const alt = byTestId('forecast-shot-alt');
     expect(alt.textContent).toContain('Or shoot instead');
     expect(alt.textContent).toContain('R, then click');
-    expect(alt.textContent).toContain('you none');
+    expect(alt.textContent).toContain('you lose no health');
     expect(alt.textContent).not.toContain("can't take a city");
   });
 

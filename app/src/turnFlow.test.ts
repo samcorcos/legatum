@@ -246,7 +246,7 @@ it('can decline two allies calling against the same target', () => {
 
 // Playtest 8.9.2 T20: Switzerland offered an Alliance, he declined, then declared War on it to
 // attack. The war replaced the decline (one diplomatic order per empire), so the offer came back as
-// "Respond to offer"; answering it replaced the war, and his attacks failed. A war or an Alliance left
+// "Answer offer"; answering it replaced the war, and his attacks failed. A war or an Alliance left
 // toward the sender ends the offer at resolution, so it is no longer a decision.
 it('a queued war or exit toward the sender settles its offer, and declining keeps the war', () => {
   const offer = { id: 30, from: 1, to: view.team, proposer: 1, kind: 'Alliance' as const, created_turn: view.turn,

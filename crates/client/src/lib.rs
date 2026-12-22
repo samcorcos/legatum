@@ -7,12 +7,14 @@
 
 pub mod account;
 pub mod age_cards;
+pub mod advisor;
 pub mod air;
 pub mod alarms;
 pub mod campaigns;
 pub mod city;
 pub mod coalition;
 pub mod combat_fx;
+pub mod cycle;
 pub mod deals;
 pub mod diplomacy;
 pub mod doomed;

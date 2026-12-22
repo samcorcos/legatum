@@ -1,6 +1,7 @@
 //! Opt-in, stateful opening policies. Memory is derived only from successive PlayerViews;
 //! neither tuning nor observation can read GameState. Sim tapes record the resulting orders.
 use crate::{Brain, Knobs, ScriptedBrain, Strategy, analysis::offense_power, scripted::Planner};
+use legatum_core::kind_set::KindSet;
 use legatum_core::view::CityView;
 use legatum_core::{
     BuildingKind, CityId, Order, PlayerView, ProductionItem, TeamId, TechId, UnitId, UnitKind,
@@ -1222,7 +1223,7 @@ impl Planner<'_> {
             if weight == 0 || self.view().research.known.contains(tech) {
                 continue;
             }
-            let mut needed = BTreeSet::new();
+            let mut needed = KindSet::new();
             crate::investment::prerequisites(*tech, &self.view().research.known, &mut needed);
             needed.insert(*tech);
             if let Some(opt) = self

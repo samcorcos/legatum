@@ -36,12 +36,20 @@ public enum NativeScreens {
 }
 
 struct NativeGameRoot: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var game: NativeGame
 
     var body: some View {
         switch game.screen {
         case .title:
-            TitleView(game: game)
+            ZStack {
+                TitleView(game: game)
+                if game.guideOpen {
+                    GuideView(close: { game.closeGuide() })
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom))
+                }
+            }
+            .animation(.easeOut(duration: 0.22), value: game.guideOpen)
         case .setup:
             SetupView(game: game, setup: game.setup)
         case .online:
@@ -182,6 +190,14 @@ struct TitleView: View {
                     game.openOnline()
                 } label: {
                     Text("Multiplayer").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(AtlasButtonStyle())
+                .disabled(waiting)
+
+                Button {
+                    game.openGuide()
+                } label: {
+                    Text("How to Play").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(AtlasButtonStyle())
                 .disabled(waiting)

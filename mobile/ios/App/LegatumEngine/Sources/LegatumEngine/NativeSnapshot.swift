@@ -11,6 +11,8 @@ struct HexPos: Decodable, Equatable {
 
 struct Snapshot: Decodable {
     let turn: Int
+    /// Your people's id ("Switzerland"), for the advisor's seal.
+    let faction: String?
     /// The turn the map names: a finished game's is the one it ended on.
     let shownTurn: Int
     /// What the music is for: War or Peace, your people and your era (NativeSound.swift).
@@ -42,6 +44,11 @@ struct Snapshot: Decodable {
     /// The open city page (NativeCity.swift) or turn report (NativeReport.swift).
     let cityPage: CityPage?
     let report: TurnReport?
+    /// The advisor's next step (NativeAdvisor.swift), and whether its plan is still being worked out.
+    let advisor: AdvisorCard?
+    let advisorPending: Bool?
+    /// What the advisor remembers, kept on the phone (`AdvisorStore`).
+    let advisorMemory: JSONValue?
     /// The finished game's report, when open (NativeGameReport.swift).
     let gameReport: GameReportInfo?
     /// The open list of your cities, or of your units (NativeLists.swift).
@@ -221,6 +228,8 @@ struct Selected: Decodable {
     let found: FoundState?
     /// Its order buttons, its promotion and what it was told (UnitOrders.swift).
     let actions: [UnitOrderAction]?
+    /// The orders under More, now on the unit page: only for the advisor's ring on More.
+    let more: [UnitOrderAction]?
     let promotion: UnitOrderPromotion?
     let status: String?
     let addingStops: Bool?
