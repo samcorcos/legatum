@@ -16,6 +16,7 @@
 
 pub mod city;
 pub mod cloud;
+pub mod deal;
 pub mod feedback;
 pub mod map;
 pub mod moments;

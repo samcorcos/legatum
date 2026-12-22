@@ -179,13 +179,17 @@ export function pactLine(view: PlayerView, pact: PactView): string | null {
   return `Coalition: ${names}. Army points near them: ${pactFigure(pact)}.${pactTwoNote(pact)}`;
 }
 
+/** The declare button's label when the click also adds you to the pact: it declares War, so it says so first. */
+export const DECLARE_AND_JOIN = 'Declare War and join';
+
 /**
  * The coalition strip's declare button label, shared with the advisor so it never names a button that isn't there:
- * "Join the coalition" only when the click really adds you to the pact, else what it does.
+ * "Declare War and join" only when the click really adds you to the pact, else what it does. A move that declares War
+ * always starts "Declare War".
  */
 export function joinButtonLabel(view: PlayerView, team: TeamId, allies: readonly TeamId[], orders: readonly Order[]): string {
   if (!allies.length) return `Declare War on ${headNameIfMet(view, team)}`;
-  if (pledgesWithWar(view, team, allies, orders)) return 'Join the coalition';
+  if (pledgesWithWar(view, team, allies, orders)) return DECLARE_AND_JOIN;
   // A member of a launched coalition still to declare does so next turn anyway: the button only brings that forward.
   return allyWarLabel(view, team, allies.length);
 }

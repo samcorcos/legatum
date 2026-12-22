@@ -4,7 +4,7 @@ import { improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemN
 import { siegeTier } from '../combat';
 import { dealsOn } from '../deals';
 import { empireTitle, headNameIfMet } from '../empires';
-import { coalitionTarget, joinButtonLabel, pactAgainst } from '../rivalWin';
+import { coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel, pactAgainst } from '../rivalWin';
 import { tombWorking } from '../goalCities';
 import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
 import { upgradeCheck } from './UnitImprovements';
@@ -103,16 +103,16 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   // A runaway leader: the race panel's strip under its row offers to join the empires already fighting it.
   if (!ctx.selection && !ctx.placingBuild && available('coalition')) {
     const rival = coalitionTarget(v);
-    // Only while the strip shows Join the coalition: no War on them queued yet, and some ally has no diplomacy order from you.
-    // Only while that button reads Join the coalition (`joinButtonLabel`): a member, one already pledged or blocked from
-    // joining sees Declare War and offer an Alliance there instead, so this lesson waits.
-    const joinLabel = !!rival && joinButtonLabel(v, rival.team, unqueuedTeams(v, ctx.orders, rival.offers.map((o) => o.team)), ctx.orders) === 'Join the coalition';
+    // Only while the strip shows Declare War and join: no War on them queued yet, and some ally has no diplomacy order from
+    // you. Only while that button reads so (`joinButtonLabel`): a member, one already pledged or blocked from joining sees
+    // Declare War and offer an Alliance there instead, so this lesson waits.
+    const joinLabel = !!rival && joinButtonLabel(v, rival.team, unqueuedTeams(v, ctx.orders, rival.offers.map((o) => o.team)), ctx.orders) === DECLARE_AND_JOIN;
     if (rival && joinLabel && rival.declare && 'action' in rival.declare && !ctx.orders.some((o) => o.type === 'DeclareWar' && o.against === rival.team)
       && unqueuedTeams(v, ctx.orders, rival.offers.map((o) => o.team)).length > 0) {
       const people = headNameIfMet(v, rival.team).replace(/^the /, 'The ');
       return lesson('coalition', `Join the coalition against ${headNameIfMet(v, rival.team)}`,
-        `${people} are pulling ahead. Join the coalition to declare War on them and offer an Alliance to everyone already fighting them.`,
-        [{ instruction: ctx.touch ? 'Open the Victory race, then tap Join the coalition.' : 'Click Join the coalition under their row in the Victory race.', target: control('coalition') }], 0);
+        `${people} are pulling ahead. Declare War and join: it declares War on them, offers an Alliance to everyone already fighting them, and joins the coalition.`,
+        [{ instruction: ctx.touch ? `Open the Victory race, then tap ${DECLARE_AND_JOIN}.` : `Click ${DECLARE_AND_JOIN} under their row in the Victory race.`, target: control('coalition') }], 0);
     }
     // Nobody to ally with yet: Join the coalition is a pledge to the pact (rules 97), shown while you may still join.
     const pact = rival ? pactAgainst(v, rival.team) : null;

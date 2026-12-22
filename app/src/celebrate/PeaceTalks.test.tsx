@@ -190,7 +190,7 @@ it('the live answer and What would it take? follow their price, and stay quiet f
   render();
   const verdict = () => host.querySelector('[data-testid=deal-verdict]');
   expect(suggestDealGold).toHaveBeenLastCalledWith(0, aiPlayer.id, 'Peace', 0);
-  expect(verdict()?.textContent).toBe('Athens wants more. They accept if you pay 40 Gold.');
+  expect(verdict()?.textContent).toBe('The Athenians want more. They accept if you pay 40 Gold.');
   act(() => inTable('What would it take?')!.click());
   expect(host.querySelector<HTMLInputElement>('[data-testid=deal-you-give] input')?.value).toBe('40');
   expect(verdict()?.getAttribute('data-verdict')).toBe('yes');
@@ -206,18 +206,18 @@ it('the live answer and What would it take? follow their price, and stay quiet f
   // A genuine refusal disables the button and uses bounded neutral wording, surfacing a public reason when given.
   price = { acceptable: false, gold: 0, affordable: false };
   act(() => useGame.setState({ views: [{ ...view }] }));
-  expect(verdict()?.textContent).toBe('Athens won’t agree to Peace at any price right now.');
+  expect(verdict()?.textContent).toBe('The Athenians won’t agree to Peace at any price right now.');
   expect(inTable('What would it take?')!.disabled).toBe(true);
 
   price = { acceptable: false, gold: 0, affordable: false, reason: 'You lead the victory race.' };
   act(() => useGame.setState({ views: [{ ...view }] }));
-  expect(verdict()?.textContent).toBe('Athens refuses Peace right now. You lead the victory race.');
+  expect(verdict()?.textContent).toBe('The Athenians won’t agree to Peace at any price right now. You lead the victory race.');
   expect(inTable('What would it take?')!.disabled).toBe(true);
 
   // A human empire answers for itself.
   const humanView = { ...view, players: view.players.map((p) => (p.team === 1 ? { ...p, is_human: true } : p)) };
   act(() => useGame.setState({ views: [humanView] }));
-  expect(verdict()?.textContent).toBe('Athens is a player: they answer for themselves.');
+  expect(verdict()?.textContent).toBe('The Athenians answer for themselves: a player leads them.');
   expect(inTable('What would it take?')!.disabled).toBe(true);
 });
 
@@ -241,9 +241,9 @@ it('the live answer works in an online game by asking the host', async () => {
     const verdict = () => host.querySelector('[data-testid=deal-verdict]');
     await act(async () => { vi.advanceTimersByTime(300); });
     expect(requestDealGold).toHaveBeenLastCalledWith(0, aiPlayer.id, 'Peace', 0);
-    expect(verdict()?.textContent).toBe('Asking Athens…');
+    expect(verdict()?.textContent).toBe('Asking the Athenians…');
     await act(async () => answer({ acceptable: true, gold: 80, affordable: true }));
-    expect(verdict()?.textContent).toBe('Athens wants more. They accept if you pay 80 Gold.');
+    expect(verdict()?.textContent).toBe('The Athenians want more. They accept if you pay 80 Gold.');
 
     // A host that can't price Gold a turn is not asked about it.
     addTo('deal-you-give', '+ Gold a turn');
