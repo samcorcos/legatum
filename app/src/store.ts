@@ -72,7 +72,7 @@ import { HOST_AWAY, HOST_OFFLINE, connectionFirst, roomBase } from './platform/r
 import { checkSaveText } from './platform/saveLimits';
 import { mirrorAutosaveToApp } from './platform/appSaves';
 import { listAutosaves, newCampaignId, readPendingOrders, writeAutosave as keepAutosave, writePendingOrders, type AutosaveRecord } from './platform/autosaveStore';
-import { adoptCloudRevision, claimNewCampaignIfSignedIn, getTabLoadedRevision, restoreTabRevisionForRecord, uploadCloudSave } from './platform/accounts';
+import { adoptCloudRevision, claimNewCampaignIfSignedIn, getTabLoadedRevision, restoreTabRevisionForRecord, unsentTurn, uploadCloudSave } from './platform/accounts';
 import { abandonGameHistory, recordGameHistory } from './platform/archive';
 import { ASTRA_PLAYTEST, historyToRecord, isAstraPlaytestPage, isHistoryCheckpoint } from './platform/gameUpload';
 import { currentActivePlaySeconds, currentPlaySessionId, resetActivePlayTurn } from './activePlayTime';
@@ -742,7 +742,7 @@ function writeAutosave(client: GameClient, views: PlayerView[], uploadNow = fals
     }
     checkSaveText(contents);
     const draft = { campaign: game, turn: save.turn, savedAt: save.savedAt, label: save.names.join(' & '), faction: first.players.filter((p) => p.is_human).map((p) => p.faction).join(' & '), text: contents };
-    void keepAutosave(draft)
+    void keepAutosave(draft, unsentTurn)
       .then(() => { if (useGame.getState().autosaveNotice) useGame.getState().set({ autosaveNotice: false }); })
       .catch(failed);
     void uploadCloudSave(draft, { rewind: uploadNow });
