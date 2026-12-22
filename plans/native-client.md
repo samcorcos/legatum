@@ -283,7 +283,8 @@ another game while the phone's newest one could not be opened again from the Acc
 (`saves.rs`) keep the newest turn of every synced game with turns still to send, however many games follow, also when
 the classic screens write them; a game never synced is kept only while it is one of the two newest. Removing a synced
 game leaves its unsent turns here, with a Sync button. Sync never replaces a copy on the server that this phone has not
-seen: it is refused like any other conflict. An online game is not
+seen: it is refused like any other conflict. As on the web, synced games are listed and offered last played first, and a
+game that failed to download stays in Continue; after a second failure Continue opens this phone's own game. An online game is not
 synced: its host keeps it. An upload is kept on
 the phone until it is answered and sent again byte for byte if it was not, so a lost answer never looks like another
 device's save. Headless in `crates/native/tests/cloud.rs`; signing in has worked in an iPhone simulator against a

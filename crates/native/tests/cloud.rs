@@ -1472,3 +1472,77 @@ fn removing_a_synced_game_leaves_another_accounts_progress() {
     assert_eq!(phone.push(&mut server), 1);
     assert_eq!(server.saves[s.campaign()].turn, 1);
 }
+
+/// Last played first wherever synced games are listed or offered: the server lists by upload time (#2472).
+#[test]
+fn synced_games_are_listed_last_played_first() {
+    let (mut one, mut server) = (Phone::new("order"), Server::default());
+    one.sign_in("acc-1");
+    let (mut a, mut b) = (game(), game());
+    one.keep(&mut a, 1_000, &mut server);
+    one.keep(&mut b, 2_000, &mut server);
+    let mut two = Phone::new("order-2");
+    two.sign_in("acc-1");
+    let saves = [a.campaign(), b.campaign()].map(|c| server.summary(c));
+    two.ok(json!({"m": "list"}));
+    let body = json!({ "saves": saves }).to_string();
+    two.ok(json!({"m": "listed", "status": 200, "body": body}));
+    let page = two.page();
+    assert_eq!(page["games"][0]["campaign"], b.campaign());
+    assert_eq!(page["offer"]["campaign"], b.campaign());
+}
+
+/// "Try again" leaves the same game on offer; the second failure hands Continue to this phone's own game, if it has
+/// one, and says so. A new list tries the synced game again (#2472).
+#[test]
+fn continue_keeps_a_game_that_failed_to_download() {
+    let (mut one, mut server) = (Phone::new("lost"), Server::default());
+    one.sign_in("acc-1");
+    let mut s = game();
+    let campaign = s.campaign().to_string();
+    let fail = |phone: &mut Phone| {
+        phone.ok(json!({"m": "download", "campaign": campaign}));
+        assert!(phone.ask(json!({"m": "downloaded", "status": 0})).is_err());
+        phone.ok(json!({"m": "opened", "campaign": campaign, "ok": false}))["instead"].clone()
+    };
+    one.keep(&mut s, 1_000, &mut server);
+    let mut two = Phone::new("lost-2");
+    two.sign_in("acc-1");
+    two.list(&server);
+    // With nothing of its own to open, the phone keeps offering the synced game.
+    for _ in 0..3 {
+        assert_eq!(fail(&mut two), Value::Null);
+        assert_eq!(two.page()["offer"]["campaign"], *campaign);
+    }
+    // Phone one has turn 1 and the server turn 2.
+    let mut t = ClientSession::open_synced(&server.saves[&campaign].text, &campaign).unwrap();
+    two.opened(&campaign, true);
+    end_turn(&mut t);
+    two.keep(&mut t, 2_000, &mut server);
+    one.list(&server);
+    assert_eq!(fail(&mut one), Value::Null);
+    assert_eq!(one.page()["offer"]["campaign"], *campaign);
+    assert_eq!(
+        fail(&mut one),
+        "Could not download your synced game. Continue opens the game saved on this phone instead."
+    );
+    assert_eq!(one.page()["offer"], Value::Null);
+    one.list(&server);
+    assert_eq!(one.page()["offer"]["campaign"], *campaign);
+}
+
+/// A game is named by its peoples, also when the server has only the players' names and this phone has the game.
+#[test]
+fn a_synced_game_is_named_by_its_peoples() {
+    let (mut phone, mut server) = (Phone::new("named"), Server::default());
+    phone.sign_in("acc-1");
+    let mut s = game();
+    phone.keep(&mut s, 1_000, &mut server);
+    server.saves.get_mut(s.campaign()).unwrap().faction = String::new();
+    phone.list(&server);
+    assert_eq!(phone.page()["games"][0]["name"], "Egypt");
+    let mut other = Phone::new("named-2");
+    other.sign_in("acc-1");
+    other.list(&server);
+    assert_eq!(other.page()["games"][0]["name"], "Player");
+}

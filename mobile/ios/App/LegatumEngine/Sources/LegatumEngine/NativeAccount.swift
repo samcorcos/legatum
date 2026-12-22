@@ -97,6 +97,8 @@ final class NativeAccount: ObservableObject {
     /// `deleteKey`).
     @Published var chosen: String?
     @Published var armed: String?
+    /// What the title says about its Continue: it goes when Continue offers a synced game again.
+    var titleProblem: String?
     static let deleteKey = "delete account"
 
     var signedIn: Bool { state?.email != nil }
@@ -303,7 +305,12 @@ final class NativeAccount: ObservableObject {
         let failed: (String) -> Void = { [self] why in
             guard asked == id else { return }
             finishWork()
-            if fromTitle { game.problem = why } else { problem = why }
+            if fromTitle {
+                game.problem = why
+                titleProblem = why
+            } else {
+                problem = why
+            }
         }
         queue.async { [self] in
             do {
@@ -335,8 +342,8 @@ final class NativeAccount: ObservableObject {
                     }
                 }
             } catch {
-                if fromTitle, !http.left(id) { opened(campaign, ok: false) }
-                let why = (error as? EngineError)?.message ?? ""
+                let instead = fromTitle && !http.left(id) ? opened(campaign, ok: false) : nil
+                let why = instead ?? (error as? EngineError)?.message ?? ""
                 DispatchQueue.main.async {
                     // A game that did not open has its haptic from `launch`.
                     if self.asked == id { Feel.invalid() }
@@ -346,9 +353,12 @@ final class NativeAccount: ObservableObject {
         }
     }
 
-    private func opened(_ campaign: String, ok: Bool) {
-        _ = ask(["m": "opened", "campaign": campaign, "ok": ok])
+    /// What Continue does instead, once the synced game would not download twice.
+    @discardableResult
+    private func opened(_ campaign: String, ok: Bool) -> String? {
+        let answer = try? ask(["m": "opened", "campaign": campaign, "ok": ok]).get()
         show()
+        return answer?["instead"] as? String
     }
 
     // MARK: Plumbing

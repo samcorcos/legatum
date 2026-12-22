@@ -105,6 +105,11 @@ struct TitleView: View {
             NativeSound.shared.playMusic(.title)
             account.refresh()
         }
+        .onChange(of: account.state?.offer?.campaign) { offered in
+            guard offered != nil, let old = account.titleProblem else { return }
+            account.titleProblem = nil
+            if game.problem == old { game.problem = nil }
+        }
     }
 
     private var titleStack: some View {

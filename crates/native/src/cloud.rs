@@ -48,6 +48,9 @@ const DELETE_EXPIRED: &str = "Your session expired. Sign in again to delete your
 const MAYBE_DELETED: &str = "You have been signed out. Your account may already be deleted.";
 const DELETE_UNCONFIRMED: &str =
     "We could not confirm your account was deleted. Check your connection and try again.";
+/// TS TitleScreen, for a phone.
+const LOCAL_INSTEAD: &str =
+    "Could not download your synced game. Continue opens the game saved on this phone instead.";
 const DOWNLOAD_FAILED: &str =
     "Could not download your synced game. Check your connection and try again.";
 const SAVE_UNREADABLE: &str = "Your synced save could not be read.";
@@ -337,6 +340,10 @@ pub struct Cloud {
     refused: BTreeSet<String>,
     /// Synced games that did not open: Continue does not offer them again.
     failed: BTreeSet<(String, Option<u64>)>,
+    /// Whether the game being downloaded has arrived.
+    arrived: bool,
+    /// Continue's downloads that failed in a row: the second hands Continue to this phone's own game.
+    lost_downloads: u32,
 }
 
 fn ok(status: u16) -> bool {
@@ -384,6 +391,8 @@ impl Cloud {
             held: BTreeSet::new(),
             refused: BTreeSet::new(),
             failed: BTreeSet::new(),
+            arrived: false,
+            lost_downloads: 0,
         };
         let _ = cloud.protect();
         cloud
@@ -424,6 +433,7 @@ impl Cloud {
         self.held.clear();
         self.refused.clear();
         self.failed.clear();
+        self.lost_downloads = 0;
         self.downloading = None;
     }
 
@@ -471,10 +481,26 @@ impl Cloud {
         saves::game_turns(&self.saves, campaign).into_iter().next()
     }
 
-    /// Put a save the server confirmed at the head of the list.
+    /// Put a save the server confirmed in the list.
     fn relist(&mut self, save: CloudSave) {
         self.list.retain(|s| s.campaign != save.campaign);
         self.list.insert(0, save);
+        self.sort_list();
+    }
+
+    /// Last played first (TS `updateSnapshot`): the server lists by upload time, and an old turn can arrive late.
+    fn sort_list(&mut self) {
+        self.list.sort_by_key(|s| std::cmp::Reverse(s.saved_ms));
+    }
+
+    /// The peoples of a listed game; when the server has none, those of this phone's copy, before the players' names.
+    fn name(&self, save: &CloudSave) -> String {
+        let mut save = save.clone();
+        if save.faction.is_empty() {
+            let here = self.newest_turn(&save.campaign).and_then(|m| m.faction);
+            save.faction = here.unwrap_or_default();
+        }
+        account::peoples_label(&save)
     }
 
     /// Every answer to a signed-in request comes here first. 401: the session is over, and this is what to tell the
@@ -600,6 +626,7 @@ impl Cloud {
                 self.account_id()?;
                 if !keep_held {
                     self.held.clear();
+                    self.lost_downloads = 0;
                 }
                 value(http("GET", "/v1/saves", true))
             }
@@ -639,13 +666,17 @@ impl Cloud {
                 let save = self.list.iter().find(|s| s.campaign == campaign);
                 let save = save.ok_or(DOWNLOAD_FAILED)?;
                 self.downloading = Some((campaign, save.revision));
+                self.arrived = false;
                 let mut request = http("GET", format!("/v1/saves/{}", save.campaign), true);
                 request.max_bytes = MAX_SAVE_BYTES;
                 value(request)
             }
             Request::Downloaded { status } => match self.ended(status) {
                 Some(over) => Ok(over),
-                None if ok(status) => done,
+                None if ok(status) => {
+                    self.arrived = true;
+                    done
+                }
                 None => Err(DOWNLOAD_FAILED.into()),
             },
             Request::Opened { campaign, ok } => self.opened(&campaign, ok),
@@ -724,6 +755,7 @@ impl Cloud {
         self.unrefreshed = false;
         self.listed = true;
         self.list = saves;
+        self.sort_list();
         self.drop_deleted(body);
         self.hold_unplaced();
         Ok(json!({}))
@@ -951,10 +983,17 @@ impl Cloud {
     fn opened(&mut self, campaign: &str, ok: bool) -> Result<Value, String> {
         let asked = self.downloading.take().filter(|(c, _)| c == campaign);
         let revision = asked.and_then(|(_, revision)| revision);
-        if !ok {
+        if !ok && self.arrived {
             self.failed.insert((campaign.into(), revision));
             return Ok(json!({}));
         }
+        if !ok {
+            // It never arrived, so Continue keeps it, to try again.
+            self.lost_downloads += 1;
+            let instead = self.local_takes_over().then_some(LOCAL_INSTEAD);
+            return Ok(json!({ "instead": instead }));
+        }
+        self.lost_downloads = 0;
         let id = self.account_id()?.to_string();
         self.ledger.games.retain(|g| g.campaign != campaign);
         self.ledger.games.push(Game {
@@ -1032,10 +1071,18 @@ impl Cloud {
             || game.and_then(|g| g.revision).is_none() && self.newest_turn(campaign).is_some()
     }
 
+    /// TS TitleScreen `localTakesOver`: after two failed downloads Continue opens this phone's own game, if it can.
+    fn local_takes_over(&self) -> bool {
+        self.lost_downloads >= 2 && self.newest_here().is_some()
+    }
+
     /// TS TitleScreen `newestCloud`: the synced game Continue opens when it is newer than what this phone keeps.
     /// Never one that would drop progress only this phone has, or `strands` a game: the Account page says what that costs. The next one that
     /// costs nothing is taken instead.
     fn offer(&self) -> Option<Offer> {
+        if self.local_takes_over() {
+            return None;
+        }
         let top = self.list.iter().find(|s| {
             !s.has_other_players()
                 && !self.failed.contains(&(s.campaign.clone(), s.revision))
@@ -1057,7 +1104,7 @@ impl Cloud {
         };
         newer.then(|| Offer {
             campaign: top.campaign.clone(),
-            name: account::peoples_label(top),
+            name: self.name(top),
             turn: top.turn,
         })
     }
@@ -1100,7 +1147,7 @@ impl Cloud {
             });
             GameRow {
                 campaign: s.campaign.clone(),
-                name: account::peoples_label(s),
+                name: self.name(s),
                 turn: s.turn,
                 detail: match unsynced {
                     Some(h)
