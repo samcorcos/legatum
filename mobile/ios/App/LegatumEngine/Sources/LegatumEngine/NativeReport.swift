@@ -41,8 +41,8 @@ struct ReportPage: View {
     /// A good line is marked ▲, a bad one ▼ (and said so to VoiceOver); the rest a small dot.
     private func mark(_ tone: String) -> (symbol: String, colour: Color, size: CGFloat, said: String) {
         switch tone {
-        case "good": return ("arrowtriangle.up.fill", Atlas.good, 11, "Good: ")
-        case "bad": return ("arrowtriangle.down.fill", Atlas.bad, 11, "Bad: ")
+        case "good": return ("arrowtriangle.up.fill", Atlas.good, 12, "Good: ")
+        case "bad": return ("arrowtriangle.down.fill", Atlas.bad, 12, "Bad: ")
         default: return ("circle.fill", Atlas.rule, 7, "")
         }
     }
