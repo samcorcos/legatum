@@ -401,6 +401,11 @@ export function tileCardTops(target: DOMRect, cardHeight: number, windowHeight: 
   return target.top + target.height / 2 >= windowHeight / 2 ? [above, below] : [below, above];
 }
 
+/** Whether the card covers any of `rects`. */
+export function cardCovers(rects: DOMRect[], card: DOMRect): boolean {
+  return rects.some((r) => card.left < r.right && card.right > r.left && card.top < r.bottom && card.bottom > r.top);
+}
+
 /** Find a map edge, or else a place right beside one of `panels`, that covers none of `rects` with the card's top at `top`. */
 export function cardEdgePosition(rects: DOMRect[], cardWidth: number, cardHeight: number, windowWidth: number, top: number, panels: DOMRect[] = []): number | null {
   const beside = panels.flatMap((r) => [r.right + 12, r.left - 12 - cardWidth]).filter((left) => left >= 16 && left <= windowWidth - cardWidth - 16);
@@ -665,6 +670,8 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
   useEffect(() => { setCardTop(null); setCardLeft(null); setPlaceRect(null); }, [suggestion?.id, suggestion?.current, inPlacement]);
   // The card that last nudged the map to show the units it names: once per card and screen edge, so the player keeps the camera.
   const panned = useRef<string | null>(null);
+  // The card, step and selection the current place is for, and how much it covers there (0: nothing it keeps clear of).
+  const held = useRef<{ key: string; since: number; covers: number | null } | null>(null);
   // When the current card first showed at this edge: the nudge comes only then, never while the player is panning later.
   const shownAt = useRef<{ id: string; at: number } | null>(null);
   useLayoutEffect(() => {
@@ -755,11 +762,23 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
           const slotOptions = [home, ...atSlot.map((r) => r.bottom + 12), ...atSlot.map((r) => r.top - 12 - box.height)].filter((top) => top >= 64 && top <= floor);
           return !atSlot.length || !!slotOptions.find(clearOf(atSlot));
         };
+        // The edges belong to the free map: never slide over the Victory race sidebar, Age cards, This Turn, minimap, or an open unit or city panel.
+        const panels = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .age-cards, .game .turn-action-dock, .game .turn-details, .d-rail, .minimap, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
         // Named units count when an edge can clear them too; otherwise the card places as if they were not named.
         const others = every.filter((r) => !named.includes(r));
-        if (!slotFits(every)) {
-          // The edges belong to the free map: never slide over the Victory race sidebar, Age cards, This Turn, minimap, or an open unit or city panel.
-          const panels = [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover, .game .sidebar-goal, .game .age-cards, .game .turn-action-dock, .game .turn-details, .d-rail, .minimap, .unit-panel, .city-panel')].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
+        // While the map pans, the card stays put until it would cover more than it did when it settled there. Its first
+        // moments are free: a panel may still be opening.
+        const key = `${suggestion.id}:${suggestion.current}:${selection?.kind}:${selection?.id}`;
+        if (held.current?.key !== key) held.current = { key, since: performance.now(), covers: null };
+        const place = held.current;
+        const covers = [every, every.filter((r) => r !== tools), others, every.filter(isMust)]
+          .findIndex((rects) => !cardCovers(cardLeft === null ? rects : [...rects, ...panels], box));
+        const settled = performance.now() - place.since > 600;
+        if (settled && place.covers === null) place.covers = covers;
+        if (settled && covers >= 0 && covers <= place.covers!) {
+          next = cardTop;
+          nextLeft = cardLeft;
+        } else if (!slotFits(every)) {
           const edgeTops = [home, ...panels.map((r) => Math.round(r.bottom + 12))].filter((top, i, a) => top >= 64 && top <= floor && a.indexOf(top) === i);
           const passes = named.length && !slotFits(others) ? [every, others] : [every];
           // The usual column can't even clear what the step is about: a city's banner gives way before that does.
@@ -802,6 +821,7 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
             if (Math.sign(shift) === (nextLeft < innerWidth / 2 ? 1 : -1)) centerOnWorld(viewport.x - shift / viewport.zoom, viewport.y, true);
           }
         }
+        if (next !== cardTop || nextLeft !== cardLeft) held.current.covers = null;
         if (next !== cardTop) setCardTop(next);
         if (nextLeft !== cardLeft) setCardLeft(nextLeft);
       }
@@ -835,7 +855,7 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
     : inPlacement && placeRect
       ? { left: placeRect.left, top: placeRect.top, bottom: 'auto', width: placeRect.width }
       : cardTop !== null || cardLeft !== null
-        ? { ...(cardTop !== null ? { top: cardTop, bottom: 'auto' } : {}), ...(cardLeft !== null ? { left: cardLeft } : {}) }
+        ? { ...(cardTop !== null ? { top: cardTop, bottom: 'auto' } : {}), ...(cardLeft !== null ? { left: cardLeft, transform: 'translateX(-50%)' } : {}) }
         : undefined;
   const resolvedStepTarget = step?.target?.kind === 'control' ? targetElement(step.target) : null;
   const effectiveAnchorKind = liveAnchorKind ?? targetAnchorKind(resolvedStepTarget);

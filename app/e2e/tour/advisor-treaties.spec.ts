@@ -80,6 +80,21 @@ async function expectClearOf(card: Locator, what: Locator, message: string) {
   }, { message }).toBe(true);
 }
 
+/** How many places the card takes while the map is dragged slowly. */
+async function placesDuringPan(page: Page, card: Locator) {
+  const { width, height } = page.viewportSize()!;
+  const places = new Set<string>();
+  await page.mouse.move(width * 0.55, height * 0.55);
+  await page.mouse.down();
+  for (let i = 1; i <= 40; i++) {
+    await page.mouse.move(width * 0.55 - i * 3, height * 0.55 - i * 1.5);
+    await page.waitForTimeout(30);
+    places.add(JSON.stringify(await card.boundingBox()));
+  }
+  await page.mouse.up();
+  return places.size;
+}
+
 test.describe.configure({ mode: 'parallel' });
 for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () => {
   const { phone } = size;
@@ -220,6 +235,12 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
     const card = page.locator(`[data-testid="advisor"][data-advisor-id="city:${city}"]`);
     await expect(card).toBeVisible();
     if (!phone) await expectClearOf(card, page.locator('.game .age-cards'), 'the card leaves the Age cards and their Pay button in view');
+    if (!phone) {
+      await expectClearOf(card, page.locator('.game .city-panel'), 'the card leaves the city panel in view');
+      await page.waitForTimeout(1_000); // The card settles in its first moments.
+      expect(await placesDuringPan(page, card), 'the card keeps its place while the map pans').toBeLessThanOrEqual(2);
+      await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), city);
+    }
     await picture(page, 'wonder-1-build');
     const ring = page.getByTestId('advisor-ring');
     /** The ring's centre: it pulses in place, so only its centre stands still. */
