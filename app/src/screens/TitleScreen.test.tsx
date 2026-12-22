@@ -262,7 +262,7 @@ it('offers the same synced game after a failed download, then the local save aft
     const named = (name: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith(name))!;
     await press(named('Multiplayer'));
     expect(host.textContent).not.toContain('Could not download');
-    await press(named('Back'));
+    await press(named('← Back'));
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(host.querySelector('[data-testid="continue-cloud"]')?.classList.contains('primary')).toBe(true);
   } finally {
