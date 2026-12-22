@@ -305,6 +305,15 @@ dialog.co-sheet::backdrop {
   transition: transform 0.12s ease, color 0.12s ease;
 }
 
+/* The smallest window (1000 px) has no room to spare: tighter cells keep the row's arrow in view, with no sideways scroll. */
+@media (max-width: 1100px) {
+  .co-sort,
+  .co-table td,
+  .co-table tbody th {
+    padding-inline: 5px;
+  }
+}
+
 /* ---------- Cell Typography & Badges ---------- */
 .co-city {
   display: inline-flex;

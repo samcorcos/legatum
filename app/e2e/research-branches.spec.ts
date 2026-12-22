@@ -46,7 +46,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await page.screenshot({ path: `${out}${size.width}/medieval-foundation.png` });
     await node('Writing').click();
     await research.getByRole('button', { name: 'Remove Writing from the queue' }).click();
-    await expectPlan(['Irrigation', 'BronzeWorking', 'Currency', 'Masonry', 'Sailing']);
+    await expectPlan(['Irrigation', 'BronzeWorking', 'Currency', 'Masonry', 'Sailing', 'IronWorking']);
     await page.keyboard.press('Escape');
     await expect(research).toBeHidden();
   });

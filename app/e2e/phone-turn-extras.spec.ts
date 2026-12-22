@@ -20,9 +20,8 @@ async function startGame(page: Page, people?: string, advisor = false) {
   await page.getByRole('button', { name: /^(Single Player|New game)/ }).tap();
   await setMapSeed(page, '424242');
   if (people) {
-    await page.getByRole('button', { name: 'Change' }).tap();
-    for (let i = 0; i < 14 && !(await page.getByRole('tab', { name: people, exact: true }).count()); i++) await page.getByRole('tablist', { name: 'Peoples' }).getByRole('tab').last().tap();
-    await page.getByRole('tab', { name: people, exact: true }).tap();
+    await page.getByRole('button', { name: /^You play: / }).tap();
+    await page.getByTestId('people-roster').getByRole('button', { name: new RegExp(`^${people}\\b`) }).tap();
     await page.getByRole('button', { name: `Play as ${people}` }).tap();
   }
   await page.getByRole('button', { name: /^Start game/ }).tap();
