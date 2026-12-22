@@ -342,7 +342,10 @@ fn sides(ctx: &Ctx, b: &Battle, attacker: UnitId) -> (String, String) {
         } => ctx.unit_name(unit, b.defender_owner(), Some(unit_kind)),
     };
     if atk != def {
-        return (short(b.attacker_owner, &atk), short(b.defender_owner(), &def));
+        return (
+            short(b.attacker_owner, &atk),
+            short(b.defender_owner(), &def),
+        );
     }
     let full = |owner: PlayerId| {
         if owner.is_barbarian() {
