@@ -61,7 +61,7 @@ mkdir -p "$app/public"
 # The art the shipped app carries, but no sound: this app must stay silent on a developer's Mac.
 tools/release/app-dist.sh --art-only > /dev/null
 cp -R app/public/terrain "$app/public/"
-cp -R app/dist/terrain "$app/public/"
+rsync -a --exclude audio --exclude cinematics app/dist/ "$app/public/"
 cp -R crates/wasm/tests/fixtures/saves "$app/saves"
 cat > "$app/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>

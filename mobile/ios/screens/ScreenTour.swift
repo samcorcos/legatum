@@ -13,13 +13,16 @@ import UIKit
 struct TourPage {
     let name: String
     let save: String?
+    /// The map is in the picture: wait for its paintings, which load for several seconds behind flat colours.
+    let map: Bool
     let open: @MainActor (NativeGame) async -> Void
     let shown: @MainActor (NativeGame) -> Bool
 
-    init(_ name: String, save: String? = "p892-alliance-loop-t20.current.legatum",
+    init(_ name: String, save: String? = "p892-alliance-loop-t20.current.legatum", map: Bool = false,
          open: @escaping @MainActor (NativeGame) async -> Void, shown: @escaping @MainActor (NativeGame) -> Bool) {
         self.name = name
         self.save = save
+        self.map = map
         self.open = open
         self.shown = shown
     }
@@ -133,9 +136,9 @@ final class ScreenTourScene: UIResponder, UIWindowSceneDelegate {
         guard await game.wait({ !game.busy && page.shown(game) }) else {
             return finish(failed: "The page never opened. Notice: \(game.snapshot?.notice ?? game.problem ?? "none").")
         }
-        // The page slides in, the turn's summary leaves after 4 seconds, and the map draws its paintings.
+        // The page slides in, and the turn's summary leaves after 4 seconds.
         await game.wait { game.summary.isEmpty }
-        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        try? await Task.sleep(nanoseconds: (page.map ? 15 : 2) * 1_000_000_000)
         guard page.shown(game) else { return finish(failed: "The page closed again.") }
         finish(failed: nil)
     }
