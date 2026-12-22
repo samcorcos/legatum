@@ -50,11 +50,11 @@ describe('treaty offers in the advisor’s plan', () => {
       (team, kind) => dealPrice({ suggestDealGold: () => ({ acceptable: true, gold, affordable: gold <= view.economy.gold }) }, view, [], team, kind));
     const desk = asks(10, null)!;
     expect(desk.id).toBe('tip:peace:7');
-    expect(desk.why).toMatch(/ They ask 10 Gold\.$/);
+    expect(desk.why).toMatch(/ For 10 Gold, they stop attacking and you can rebuild\.$/);
     expect(desk.steps[0].instruction).toBe('Click Sparta in the rivals list, then click Make a deal, pick Peace, then click What would it take?');
     expect(asks(10, { team: 7 })!.steps[1].instruction).toBe('Tap Make a deal, pick Peace, then tap What would it take?');
     // They would pay you: nothing to add.
-    expect(asks(-50, null)!.why).not.toContain('They ask');
+    expect(asks(-50, null)!.why).toMatch(/ They can't attack you at Peace, so you can rebuild\.$/);
     // More than your free Gold: a sure refusal.
     expect(asks(base.economy.gold + 1, null)?.id).not.toBe('tip:peace:7');
   });

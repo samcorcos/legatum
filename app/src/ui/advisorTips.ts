@@ -739,14 +739,16 @@ const diplomacySteps = (touch: boolean, team: TeamId, name: string, goal: 'Peace
   }],
 };
 
-/** What an empire asks for a treaty now (`quickTrade.ts::dealPrice`). In a local game the advisor never sends you to a sure
- *  refusal; online the answer comes later (null), so the tip shows without a price. */
+/** What an empire asks for a treaty now (`quickTrade.ts::dealPrice`). In a local game the Peace and Alliance tips
+ *  never send you to a sure refusal (the coalition tip isn't checked); online the answer comes later (null), so the tip
+ *  shows without a price. */
 type DealPrice = (team: TeamId, kind: TreatyKind) => number | 'refused' | null;
 const unknownPrice: DealPrice = () => null;
-/** The deal table's steps, and what they ask: with a price, its own button fills the Gold in. */
-const dealWords = (touch: boolean, kind: 'Peace' | 'Alliance', price: number | 'refused' | null) => typeof price === 'number' && price > 0
-  ? { act: `${click(touch)} Make a deal, pick ${kind}, then ${click(touch).toLowerCase()} What would it take?`, asks: ` They ask ${price} Gold.` }
-  : { act: `${click(touch)} Make a deal and pick ${kind}.`, asks: '' };
+/** The deal table's steps: when they ask for Gold, its own button fills it in. */
+const dealAct = (touch: boolean, kind: 'Peace' | 'Alliance', gold: number) => gold > 0
+  ? `${click(touch)} Make a deal, pick ${kind}, then ${click(touch).toLowerCase()} What would it take?` : `${click(touch)} Make a deal and pick ${kind}.`;
+/** The Gold in a price (0 when nothing is asked or it isn't known). */
+const goldAsked = (price: number | 'refused' | null) => (typeof price === 'number' ? price : 0);
 /** `act` after another step in the same sentence. */
 const thenAct = (act: string) => act.charAt(0).toLowerCase() + act.slice(1).replace(/\.$/, '');
 
@@ -758,15 +760,17 @@ function peaceTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan:
   const name = empireTitle(v, offer.to);
   const theirs = teamArmy(v, offer.to), mine = teamArmy(v, v.team);
   const leader = raceLeader(v);
+  const gold = goldAsked(dealPrice(offer.to, 'Peace'));
+  const costs = gold ? `costs ${gold} Gold and ` : '';
   const why = theirs > mine
-    ? `Army points: ${name} ${theirs}, you ${mine}. They can't attack you at Peace, so you can rebuild.`
+    ? `Army points: ${name} ${theirs}, you ${mine}. ${gold ? `For ${gold} Gold, they stop attacking and you can rebuild.` : "They can't attack you at Peace, so you can rebuild."}`
     : leader && leader.team !== offer.to && relationWith(v, leader.team)?.state !== 'Alliance'
-      ? `${leads(v, leader)} Peace with ${name} frees your army to stop ${empireTitle(v, leader.team)}.`
-      : `Peace with ${name} frees your army for other work.`;
-  const words = dealWords(touch, 'Peace', dealPrice(offer.to, 'Peace'));
-  return { key: `peace:${offer.to}`, kind: 'peace', title: `Make Peace with ${name}`, why: why + words.asks,
-    ...diplomacySteps(touch, offer.to, name, 'Peace with', thenAct(words.act), shell,
-      { instruction: words.act, target: { kind: 'control', name: 'makeDeal', value: String(offer.to) } }) };
+      ? `${leads(v, leader)} Peace with ${name} ${costs}frees your army to stop ${empireTitle(v, leader.team)}.`
+      : `Peace with ${name} ${costs}frees your army for other work.`;
+  const act = dealAct(touch, 'Peace', gold);
+  return { key: `peace:${offer.to}`, kind: 'peace', title: `Make Peace with ${name}`, why,
+    ...diplomacySteps(touch, offer.to, name, 'Peace with', thenAct(act), shell,
+      { instruction: act, target: { kind: 'control', name: 'makeDeal', value: String(offer.to) } }) };
 }
 
 /** The Hard plan offers an Alliance (AI `diplomacy`: allies against the race leader, or for safety). */
@@ -791,14 +795,16 @@ function allyTip(v: PlayerView, touch: boolean, phone: boolean, orders: readonly
   const name = empireTitle(v, offer.to);
   const leader = raceLeader(v);
   const why = leader && leader.team !== offer.to && relationWith(v, leader.team)?.state !== 'Alliance'
-    ? `${leads(v, leader)} Ally with ${name} so you can stop ${empireTitle(v, leader.team)} together.`
+    ? `Ally with ${name} to stop the race leader, ${empireTitle(v, leader.team)} (${leader.vp} of ${leader.target} VP).`
     : `${name} would help you if you are attacked.`;
-  const words = dealWords(touch, 'Alliance', dealPrice(offer.to, 'Alliance'));
+  const gold = goldAsked(dealPrice(offer.to, 'Alliance'));
+  const act = dealAct(touch, 'Alliance', gold);
   const action = v.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === offer.to && a.order.kind === 'Alliance');
-  const cost = action ? allianceCost(action) : '';
-  return { key: `ally:${offer.to}`, kind: 'ally', title: `Ally with ${name}`, why: `${why}${cost ? ` It costs ${cost}.` : ''}${words.asks}`,
-    ...diplomacySteps(touch, offer.to, name, 'Alliance with', thenAct(words.act), shell,
-      { instruction: words.act, target: { kind: 'control', name: 'makeDeal', value: String(offer.to) } }) };
+  // What they ask and the signing fee are both paid now, so they read as one sum.
+  const cost = action ? allianceCost({ ...action, cost: action.cost + gold }) : gold ? `${gold} Gold now` : '';
+  return { key: `ally:${offer.to}`, kind: 'ally', title: `Ally with ${name}`, why: `${why}${cost ? ` It costs ${cost}.` : ''}`,
+    ...diplomacySteps(touch, offer.to, name, 'Alliance with', thenAct(act), shell,
+      { instruction: act, target: { kind: 'control', name: 'makeDeal', value: String(offer.to) } }) };
 }
 
 /** Hard's coalition Gold (AI `plan_coalition_gift`): a little Gold to a partner at War with the race leader. */

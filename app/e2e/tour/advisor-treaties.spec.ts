@@ -24,12 +24,14 @@ const TIP_GAP = 4;
 const WINDOWS = [...SIZES.map((s) => ({ ...s, phone: false })), { name: '390x664', width: 390, height: 664, phone: true }] as const;
 
 /** The save played from `seat`, `later` turns on with no orders from it. The flags are flipped in place, because a parsed and re-written save would round its u64 words. */
-function saveFor(name: string, seat: number, later: number) {
+function saveFor(name: string, seat: number, later: number, deals = false) {
   const text = gunzipSync(readFileSync(fileURLToPath(new URL(`../saves/${name}.current.legatum.gz`, import.meta.url)))).toString('utf8');
   let n = 0;
   // Every player is listed twice, in seat order: in the game and in its setup.
-  const out = text.replace(/(is_human\\?":)(?:true|false)/g, (_, key: string) => `${key}${n++ % PLAYERS === seat}`);
+  let out = text.replace(/(is_human\\?":)(?:true|false)/g, (_, key: string) => `${key}${n++ % PLAYERS === seat}`);
   expect(n, 'each player listed twice').toBe(2 * PLAYERS);
+  // The saves were made with deals off, which leaves the setting out of their setup.
+  if (deals) out = out.replace('\\"setup\\":{', '\\"setup\\":{\\"deals\\":true,');
   if (!later) return out;
   initSync({ module: readFileSync(fileURLToPath(new URL('../../src/wasm-pkg/legatum_bg.wasm', import.meta.url))) });
   const file = JSON.parse(out) as { game: string; turn: number };
@@ -39,7 +41,7 @@ function saveFor(name: string, seat: number, later: number) {
 }
 
 /** Continue `name` as `seat`, with every lesson learned and every tip but `kind` shown too lately to come up again. */
-async function open(page: Page, phone: boolean, name: string, seat: number, turn: number, kind: string, later = 0) {
+async function open(page: Page, phone: boolean, name: string, seat: number, turn: number, kind: string, later = 0, deals = false) {
   const tips = Object.fromEntries(OTHER_TIPS.filter((k) => k !== kind).map((k) => [k, turn - TIP_GAP]));
   const hints = { enabled: true, seen: LESSONS,
     practice: { move: 3, fortify: 3, skip: 3, explore: 3, endTurn: 3, closeResearch: 3 }, tips };
@@ -47,7 +49,7 @@ async function open(page: Page, phone: boolean, name: string, seat: number, turn
     if (!location.protocol.startsWith('http')) return;
     localStorage.setItem('legatum.autosave.v1', save);
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify(hints));
-  }, { save: saveFor(name, seat, later), hints });
+  }, { save: saveFor(name, seat, later, deals), hints });
   await page.goto('/?client=wasm');
   const go = page.getByRole('button', { name: /^Continue/ });
   await (phone ? go.tap() : go.click());
@@ -126,6 +128,37 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
     await expect.poll(async () => (await queued(page)).some((o) => o.type === 'ProposeTreaty' && o.kind === treaty && o.to === to)).toBe(true);
     // The offer is out, so the tip has nothing left to ask.
     await expect(card).toHaveCount(0);
+  });
+
+  test('a Peace they want Gold for: the tip names the price, and What would it take? fills it in', async ({ page }) => {
+    test.setTimeout(180_000);
+    await open(page, phone, 'p892-race-panel-t203', 0, 204, 'peace', 1, true);
+    const card = tipCard(page, 'peace:6');
+    const urgent = page.locator('[data-testid="advisor"]').filter({ hasText: 'Answer this first' }).getByRole('button', { name: 'Not now' });
+    await expect(card.or(urgent).first()).toBeVisible();
+    if (await urgent.count()) await (phone ? urgent.tap() : urgent.click());
+    await expect(card).toContainText('For 125 Gold, they stop attacking and you can rebuild.');
+    await picture(page, 'priced-1-tip');
+    if (phone) {
+      await followRing(page, phone, page.locator('.m-race'));
+      const row = page.getByTestId('race-page').locator('.m-vr-row[data-rival-team="6"]');
+      await row.scrollIntoViewIfNeeded();
+      await followRing(page, phone, row);
+      await expect(card.locator('.advisor-step')).toContainText('Tap Make a deal, pick Peace, then tap What would it take?');
+      await picture(page, 'priced-2-empire');
+      await followRing(page, phone, page.getByTestId('empire-page').getByTestId('make-deal'));
+    } else {
+      await expect(card).toContainText('Make a deal, pick Peace, then click What would it take?');
+      await followRing(page, phone, page.locator('.game .panel.vp [data-rival-team="6"]:visible').first());
+      await page.getByTestId('make-deal').click();
+    }
+    const press = (at: Locator) => (phone ? at.tap() : at.click());
+    await press(page.getByTestId('deal-kind-Peace'));
+    await press(page.getByTestId('deal-suggest'));
+    await expect(page.getByText(/would accept these terms now\./)).toBeVisible();
+    await picture(page, 'priced-3-deal');
+    await press(page.getByTestId('deal-propose'));
+    await expect.poll(async () => (await queued(page)).some((o) => o.type === 'ProposeTreaty' && o.kind === 'Peace' && o.to === 6 && (o.gold ?? 0) > 0)).toBe(true);
   });
 
   test('the coalition: from the tip to War and an Alliance offer', async ({ page }) => {
