@@ -1,5 +1,5 @@
 // The phone's floating instruments over the map: treasury, the victory race, research and the menu across the top,
-// strategic supplies down the left edge, and one red chip when a city is under attack or an army is closing on it (02-spec.md, section 5).
+// strategic supplies down the left edge, and one chip, red for a city under attack and amber for an army closing on it (02-spec.md, section 5).
 import { useMemo, type ReactNode } from 'react';
 import { endTurn } from '../../gameOutcome';
 import { pointsAvailable } from '../../pointsAvailable';
@@ -184,7 +184,7 @@ function Alarm() {
   if (!first) return null;
   const more = alarms.length - 1;
   return (
-    <button type="button" className="m-fl m-alarm" data-testid="mobile-alarm" onClick={() => { useGame.getState().select({ kind: 'city', id: first.cityId }, true); feel.select(); }}>
+    <button type="button" className={`m-fl m-alarm${first.kind === 'approach' ? ' approach' : ''}`} data-testid="mobile-alarm" onClick={() => { useGame.getState().select({ kind: 'city', id: first.cityId }, true); feel.select(); }}>
       <Icon name="ui-alert" size={15} />
       <span className="m-alarm-text">{first.kind === 'attack' ? `${first.name} under attack` : `Army closing on ${first.name}`}</span>{' '}
       {more > 0 && <span className="m-alarm-more">· +{more}</span>}

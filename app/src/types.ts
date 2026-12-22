@@ -1707,6 +1707,8 @@ export interface BattleForecast {
   city_hp_percent?: number | null;
   /** An air strike on a city with an Air Defence: the strike is met and does not land (core `forecast::AirDefenceForecast`); absent for a Stealth Bomber, which passes it. */
   air_defence?: AirDefenceForecast;
+  /** Set by the app, not the core (map/targetTags.ts `warForecast`): the city's Air Defence meets another strike of yours, so this one passes it. */
+  air_defence_spent?: true;
   /** Rules 141 (core `forecast::BombardForecast`): a shot or strike on a hostile city at 0 health with nobody in it kills population; on an empty barbarian camp it destroys the camp. */
   bombard?: BombardForecast;
   /** Rules 147: this air strike kills the city's fallen garrison with damage to spare, so it also kills population (core `BattleForecast::spill`). */
@@ -1725,6 +1727,9 @@ export interface BombardForecast {
 export interface AirDefenceForecast {
   interceptor_strength: number;
   striker_strength: number;
+  /** What each strength is made of. */
+  interceptor_parts?: [string, number][];
+  striker_parts?: [string, number][];
   expected_damage_to_attacker: number;
   loss_chance: number;
 }

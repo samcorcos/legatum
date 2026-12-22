@@ -270,6 +270,25 @@ for (const size of SIZES) test.describe(`City tray at ${size.width}×${size.heig
     await expect(tray).toBeVisible();
   });
 
+  test('a build with five figures keeps each inside its tile (#2522)', async ({ page }) => {
+    test.setTimeout(150_000);
+    await openLate(page);
+    await selectCity(page);
+    await page.locator('[data-testid="build-card"][data-item="u:Cavalry"]').tap();
+    const tiles = page.locator('.m-build-tiles .m-tile');
+    await expect(tiles).toHaveCount(5);
+    const spilled = await tiles.evaluateAll((els) => els.filter((el) => {
+      const box = el.getBoundingClientRect(), figure = el.querySelector('.m-tile-num')!.getBoundingClientRect(), row = el.parentElement!.getBoundingClientRect();
+      return figure.left < box.left || figure.right > box.right || box.right > row.right + 0.5;
+    }).map((el) => el.textContent));
+    expect(spilled).toEqual([]);
+    // A Settler's four share one line, at 320 px too.
+    await page.getByTestId('build-detail-back').tap();
+    await page.locator('[data-testid="build-card"][data-item="u:Settler"]').tap();
+    await expect(tiles).toHaveCount(4);
+    expect(new Set(await tiles.evaluateAll((els) => els.map((el) => Math.round(el.getBoundingClientRect().top)))).size).toBe(1);
+  });
+
   test('with the advisor on, its ring follows a card the strip has scrolled away, and the tray stays within its height', async ({ page }) => {
     test.setTimeout(180_000);
     await startTurnOne(page, true);

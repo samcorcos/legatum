@@ -168,7 +168,7 @@ fn a_city_lost_and_the_end_fire_when_a_neighbour_takes_everything() {
         .unwrap_or_else(|| panic!("a city lost: {seen:?}"));
     assert_eq!(lost.tone, "bad");
     assert!(lost.lines[0].starts_with("Taken by "), "{lost:?}");
-    assert!(lost.at.is_some(), "Show on the map");
+    assert!(lost.at.is_some(), "Show on map");
     let end = seen
         .iter()
         .find(|m| matches!(m.kind, "fallen" | "defeat"))

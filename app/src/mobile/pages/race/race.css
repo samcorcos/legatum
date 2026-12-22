@@ -187,6 +187,8 @@ div.m-vr-row { cursor: default; }
 .m-war .m-ep-title h1 { font-size: 30px; line-height: 1.05; }
 /* A long title at 320 lifts the kicker onto the painting: a paper wash under the words keeps a red kicker readable (#2131). The same for a long empire name. */
 .m-war .m-ep-title, .m-empire .m-ep-title { left: 0; right: 0; padding: 8px 14px 0; background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--panel) 80%, transparent) 10px); }
+/* An empire's name is one short line more often than not: a longer ramp, so the wash doesn't start as a band across the painting. */
+.m-empire .m-ep-title { padding-top: 40px; background-image: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--panel) 80%, transparent) 40px); }
 .m-war-rows { list-style: none; margin: 10px 0 0; padding: 0; }
 .m-war-rows li { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 0; font-size: 14px; line-height: 1.3; }
 .m-war-rows li + li { border-top: 1px solid var(--rule); }

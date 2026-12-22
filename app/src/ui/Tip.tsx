@@ -429,6 +429,10 @@ function Bubble({ id, rect, trigger, placement, children, mode, onClose, near }:
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || !rect) { setPos(null); return; }
+    const tray = trigger.current?.closest('.m-tray'), row = tray && document.querySelector('.m-top');
+    // A phone tray's tip fits between the top row and the tray, and a long one scrolls inside. On a screen too short for that it keeps its own height.
+    const room = tray && row ? tray.getBoundingClientRect().top - row.getBoundingClientRect().bottom - 16 : 0;
+    el.style.maxHeight = room >= 120 ? `${room}px` : '';
     const b = el.getBoundingClientRect();
     const bar = document.querySelector('.topbar');
     const top = bar && !bar.contains(trigger.current) ? bar.getBoundingClientRect().bottom : 0;
