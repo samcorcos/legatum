@@ -8,9 +8,9 @@
 //! painted ahead of the land ([`crate::work::spawn_first`]), and until it is back the same piece at its last size
 //! stands in, scaled. The pieces around a turn's fights are asked for before the camera goes there ([`Pieces::warm`]).
 //!
-//! Selection, reach, routes and pending orders are `crate::overlay`'s. Not drawn yet: every attack preview;
-//! plain moves and idle animation; siege rings and bars; veteran name ribbons; the strength cue; occupation
-//! padlocks; air wings over banners; Rome's Colonia and Egypt's tomb seals; the Yam station badge. A banner with a unit
+//! Selection, reach, routes, pending orders and a queued shot's outline are `crate::overlay`'s. Not drawn yet: the
+//! attack preview and the target mark under the pointer; plain moves and idle animation; the siege ring's
+//! breathing; veteran name ribbons; Rome's Colonia and Egypt's tomb seals; the Yam station badge. A banner with a unit
 //! behind it stays whole, as the web draws it on a touch screen (`bannerUnitOverlapAlpha`); with a mouse the web fades
 //! it to 42%.
 
