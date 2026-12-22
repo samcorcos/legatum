@@ -7,7 +7,7 @@ import { empireOfPlayer } from '../empires';
 import { withThe } from '../resources';
 import { playerColor } from '../theme';
 import type { Order, PlayerId, PlayerView } from '../types';
-import { Amount } from './Amounts';
+import { Amount, Amounts } from './Amounts';
 import { PortraitRoundel } from './premium';
 import { GoldStepper } from './GoldStepper';
 import { isNoGoldPlayer } from '../data';
@@ -58,7 +58,7 @@ export function GiftControl({ view, to, orders, defaultAmount = 50 }: { view: Pl
   const Cap = inSentence.charAt(0).toUpperCase() + inSentence.slice(1);
   const queued = orders.some((o) => o.type === 'GiveGold' && o.to === to);
   const justQueued = useJustQueued(queued);
-  const { promised, arrives } = queuedGift(view, to, orders);
+  const gift = queuedGift(view, to, orders);
   const free = freeGold(view, orders);
   // Text, so clearing the field leaves it empty instead of snapping to 0.
   const [text, setText] = useState(() => String(Math.min(defaultAmount, Math.max(0, free))));
@@ -68,7 +68,7 @@ export function GiftControl({ view, to, orders, defaultAmount = 50 }: { view: Pl
   const give = () => { if (valid) useGame.getState().editOrders((os) => [...os, { type: 'GiveGold', to, amount }]); };
   const cancel = () => useGame.getState().editOrders((os) => os.filter((o) => !(o.type === 'GiveGold' && o.to === to)));
   return queued
-    ? <QueuedDiplomacyLine name="Gift" onCancel={cancel} testId="gift-queued" focus={justQueued}>you give <Amount n={arrives} unit="Gold" /> to {inSentence} when you end the turn.{arrives < promised && ` ${giftShort(promised)}`}</QueuedDiplomacyLine>
+    ? <QueuedDiplomacyLine name="Gift" onCancel={cancel} testId="gift-queued" focus={justQueued}>you give <Amount n={gift.arrives} unit="Gold" /> to {inSentence} when you end the turn.{gift.arrives < gift.promised && <> <Amounts text={giftShort(gift)} /></>}</QueuedDiplomacyLine>
     : <div className="gift-control">
         <GoldStepper value={text} onChange={setText} max={Math.max(1, free)} label={`Gold to give ${inSentence}`} />
         <button className="btn" disabled={!valid} onClick={give} data-testid="give-gold">Give Gold</button>

@@ -420,11 +420,13 @@ export function queuedGift(view: PlayerView, to: PlayerId, orders: Order[]): { p
 }
 
 /** Why a queued gift arrives short: the Gold ordered against what is left for it. */
-export const giftShort = (promised: number): string => `Your other payments go first, so not all ${n(promised)} Gold arrives.`;
+export const giftShort = ({ promised, arrives }: { promised: number; arrives: number }): string => arrives === 0
+  ? 'Your other payments go first, so no Gold is left for this gift.'
+  : `Your other payments go first, so not all ${n(promised)} Gold arrives.`;
 
 /**
  * The forecast for a gift: what you keep and what the teammate has next turn (before either side's
- * income). Gold already promised in queued orders (gifts, offers you pay for) is not yours to keep.
+ * income). Gold already promised in queued orders (gifts, a Tribute, Buy a city, offers you pay for) is not yours to keep.
  */
 export function giftForecast(view: PlayerView, to: PlayerId, amount: number, orders: Order[]): { keep: number; theirs: number | null } {
   const keep = freeGold(view, orders) - amount;

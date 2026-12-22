@@ -4,7 +4,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { freeGold, offerGoldForecast, queuedGift } from '../deals';
+import { freeGold, giftShort, offerGoldForecast, queuedGift } from '../deals';
 import { withoutOrdersTo } from '../diplomacy';
 import { GiftControl, giftForecast } from './GiveGold';
 import { buyChoice } from './CityBuy';
@@ -52,6 +52,7 @@ describe('Gold left for gifts, offers and Buy a city', () => {
     expect(queuedGift(v, 1, [gift, tribute])).toEqual({ promised: 200, arrives: 50 });
     expect(queuedGift(v, 1, [tribute, gift])).toEqual({ promised: 200, arrives: 50 });
     expect(queuedGift(v, 1, [gift])).toEqual({ promised: 200, arrives: 200 });
+    expect(giftShort({ promised: 200, arrives: 0 })).toBe('Your other payments go first, so no Gold is left for this gift.');
   });
 
   it('checks Buy a city against what this turn\'s purchases leave', () => {

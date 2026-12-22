@@ -236,10 +236,10 @@ function GiveGold({ view, team, orders, primary = false }: { view: PlayerView; t
   const [amount, setAmount] = useState(() => Math.min(50, Math.max(0, free)));
   const name = empireTitle(view, team);
   if (queued) {
-    const { promised, arrives } = queuedGift(view, to, orders);
+    const gift = queuedGift(view, to, orders);
     return <div className="m-ep-gift" data-testid="rival-gift">
-      <QueuedLine name={`Gift of ${arrives.toLocaleString('en-US')} Gold`} testId="gift-queued" focus={just} onCancel={() => editOrders((os) => os.filter((o) => !(o.type === 'GiveGold' && o.to === to)))}>
-        to {name} when you end the turn{arrives < promised && `. ${giftShort(promised)}`}
+      <QueuedLine name={`Gift of ${gift.arrives.toLocaleString('en-US')} Gold`} testId="gift-queued" focus={just} onCancel={() => editOrders((os) => os.filter((o) => !(o.type === 'GiveGold' && o.to === to)))}>
+        to {name} when you end the turn{gift.arrives < gift.promised && `. ${giftShort(gift)}`}
       </QueuedLine>
     </div>;
   }
