@@ -144,40 +144,11 @@ fn goal_words(faction: Faction, kind: Option<GoalKind>) -> GoalWords {
             name: "Scorched Earth",
             action: Some("Enact Scorched Earth"),
         },
-        Faction::Switzerland => GoalWords {
-            name: "The Reserve",
-            action: None,
-        },
-        Faction::India => GoalWords {
-            name: "The Imperial Diwan",
-            action: None,
-        },
-        Faction::Byzantium => GoalWords {
-            name: "The Walls of Constantinople",
-            action: None,
-        },
-        Faction::Germany => GoalWords {
-            name: "Ruhr Foundries",
-            action: None,
-        },
-        Faction::Mongols => GoalWords {
-            name: "The Yam Network",
-            action: None,
-        },
-        Faction::Rome => GoalWords {
-            name: "Colonia Victrix",
-            action: None,
-        },
-        Faction::Inca => GoalWords {
-            name: "The Imperial Granaries",
+        _ => GoalWords {
+            name: "Faction goal",
             action: None,
         },
     }
-}
-
-/// The name of a faction's goal (TS `FACTION_GOAL[faction].name`).
-pub fn goal_name(faction: Faction) -> &'static str {
-    goal_words(faction, None).name
 }
 
 /// TS `factionGoalVp`.

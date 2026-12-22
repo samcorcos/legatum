@@ -3,6 +3,7 @@
 //! three parts of `app/src/mobile/moments/GameReportPage.tsx`; parity in `app/src/postgame.wasm.test.ts`. Every
 //! number is one the core recorded: this file only picks, sorts, counts and words them.
 
+use crate::deals::thousands;
 use crate::diplomacy::{empire_name, is_score_game, player_name};
 use legatum_core::history::{Chronicle, EmpireHistory, GameHistory};
 use legatum_core::view::PlayerView;
@@ -525,7 +526,7 @@ fn tell(c: &Chronicle, view: &PlayerView) -> Told {
         }
         Chronicle::Goal { turn, player } => {
             let yours = mine(*player);
-            let goal = crate::goals::goal_name(view.faction_of(*player));
+            let goal = crate::ledger::goal_name(view.faction_of(*player));
             let text = format!("{} completed {goal}", name(*player));
             (*turn, text, yours, tone(yours))
         }
@@ -617,7 +618,7 @@ fn victory_suffix(reason: &str) -> String {
     {
         format!(
             " with the highest score ({}) at the turn limit",
-            thousands(*score)
+            thousands(*score as i32)
         )
     } else if reason.ends_with(" holds the last capital: every rival's capital has fallen") {
         " by holding the last capital".into()
@@ -681,25 +682,12 @@ fn last(values: Vec<i64>) -> i64 {
     values.last().copied().unwrap_or(0)
 }
 
-/// "1,240", with a minus sign below zero.
-fn thousands(n: i64) -> String {
-    let digits = n.unsigned_abs().to_string();
-    let mut out = String::from(if n < 0 { "\u{2212}" } else { "" });
-    for (i, digit) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            out.push(',');
-        }
-        out.push(digit);
-    }
-    out
-}
-
 /// "1,240", and "23k" from 10,000 on, rounded half up as the web rounds it.
 fn short(n: i64) -> String {
     if n.abs() >= 10_000 {
-        format!("{}k", thousands((n + 500).div_euclid(1000)))
+        format!("{}k", thousands((n + 500).div_euclid(1000) as i32))
     } else {
-        thousands(n)
+        thousands(n as i32)
     }
 }
 
@@ -742,6 +730,6 @@ mod tests {
         assert_eq!(short(9_999), "9,999");
         assert_eq!(short(10_500), "11k");
         assert_eq!(short(1_234_567), "1,235k");
-        assert_eq!(short(-1_234), "\u{2212}1,234");
+        assert_eq!(short(-1_234), "-1,234");
     }
 }

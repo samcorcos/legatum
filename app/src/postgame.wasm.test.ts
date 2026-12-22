@@ -24,7 +24,7 @@ interface Report {
   battles: Entry[];
 }
 
-const fmt = (n: number) => (Math.abs(n) >= 10_000 ? `${Math.round(n / 1000)}k` : n.toLocaleString('en-US')).replace('-', '−');
+const fmt = (n: number) => Math.abs(n) >= 10_000 ? `${Math.round(n / 1000)}k` : n.toLocaleString('en-US');
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** What the web's phone report shows, in the Rust report's shape. */

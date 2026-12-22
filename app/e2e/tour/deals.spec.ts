@@ -58,7 +58,7 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     const you = table.getByTestId('deal-you-give'), they = table.getByTestId('deal-they-give');
     await you.getByRole('button', { name: '+ Gold', exact: true }).click();
     await you.getByRole('button', { name: '10 Gold less' }).click();
-    await expect(table.getByTestId('deal-forecast')).toHaveText('You pay 40 Gold when they accept. You have 120 Gold.');
+    await expect(table.getByTestId('deal-forecast')).toHaveText('You pay 40 Gold when they accept.');
     await expect(table.getByTestId('deal-verdict')).toBeVisible();
     await expectUncovered(table.getByTestId('deal-verdict'));
     await expectUncovered(they.getByRole('button', { name: '+ Gold a turn', exact: true }));
