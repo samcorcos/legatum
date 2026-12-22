@@ -69,6 +69,29 @@ export function aiDealTarget(view: PlayerView, team: TeamId): PlayerView['player
   return living.length > 0 && living.every((p) => !p.is_human) ? living[0] : undefined;
 }
 
+const prices = new WeakMap<PlayerView, Map<string, DealSuggestion>>();
+/**
+ * What AI empire `team` asks for a `kind` offer now, as the deal page prices it: the Gold you add (0 when they take it as
+ * it stands), 'refused' when no Gold you have would do, or null when the answer isn't known at once (online games, a
+ * human empire, no live quotes).
+ */
+export function dealPrice(client: Pick<GameClient, 'suggestDealGold'> | null | undefined, view: PlayerView, orders: readonly Order[], team: TeamId, kind: TreatyKind): number | 'refused' | null {
+  if (typeof client?.suggestDealGold !== 'function') return null;
+  const target = aiDealTarget(view, team);
+  if (!target) return null;
+  const known = prices.get(view) ?? new Map<string, DealSuggestion>();
+  prices.set(view, known);
+  const key = `${team}:${kind}`;
+  const quote = known.get(key) ?? client.suggestDealGold(view.me, target.id, kind);
+  known.set(key, quote);
+  if (quote.unavailable) return null;
+  if (quote.no_answer || !quote.acceptable) return 'refused';
+  const gold = Math.max(0, clampDealGold(quote.gold));
+  // An Alliance's signing fee comes out of the same Gold.
+  const fee = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === team && a.order.kind === kind)?.cost ?? 0;
+  return gold > 0 && (!quote.affordable || gold + fee > freeGold(view, withoutOrdersTo(view, orders, team))) ? 'refused' : gold;
+}
+
 /**
  * The living AI seat on `team` that satisfies core's single-recipient rule for `resources`.
  * Falls back to `aiDealTarget` when `resources` is empty or no member is eligible yet.

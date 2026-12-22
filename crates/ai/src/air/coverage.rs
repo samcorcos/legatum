@@ -47,7 +47,7 @@ pub(super) fn prize_guard_value(
     let radius = plane
         .and_then(|id| view.aircraft.iter().find(|a| a.id == id).map(|a| a.kind))
         .map(data::fighter_guard_radius)
-        .unwrap_or(data::FIGHTER_RANGE);
+        .unwrap_or(data::fighter_guard_radius(UnitKind::Fighter));
     view.cities
         .iter()
         .filter(|c| c.owner == view.me && (c.is_capital || !c.great_works.is_empty()))
@@ -150,7 +150,7 @@ pub(super) fn guard_value(
             {
                 data::fighter_guard_radius(UnitKind::StealthFighter)
             } else {
-                data::FIGHTER_RANGE
+                data::fighter_guard_radius(UnitKind::Fighter)
             }
         });
     let exposed = |pos| {

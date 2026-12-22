@@ -26,7 +26,7 @@ export function AirWatch({ view }: { view: PlayerView }) {
       {guards.slice(0, SHOWN).map(({ plane, city }) => <li key={plane.id}>
         <button onClick={() => { select({ kind: 'city', id: city.id }, true); feel.select(); }}>
           <Icon name={unitIconName(plane.kind, faction)} size={16} />
-          <span><b>{itemName({ kind: 'Unit', unit: plane.kind }, faction)} on guard</b> · {city.name} · covers {guardRange()} tiles</span>
+          <span><b>{itemName({ kind: 'Unit', unit: plane.kind }, faction)} on guard</b> · {city.name} · covers {guardRange(plane.kind)} tiles</span>
           <span className="air-watch-go" aria-hidden="true">›</span>
         </button>
       </li>)}

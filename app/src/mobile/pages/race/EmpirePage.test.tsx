@@ -50,6 +50,20 @@ it('Give Gold opens in place, forecasts what you keep, queues the gift with its 
   expect(orders()).toEqual([]);
 });
 
+it('a much larger army reads red with how many times yours it is, rounded down', async () => {
+  const view = await start();
+  const armies = (mine: number, theirs: number) => {
+    const next = { ...view, players: view.players.map((p) => ({ ...p, army: p.id === view.me ? mine : p.team === view.team ? 0 : theirs })) };
+    act(() => { useGame.setState({ views: [next] }); root.render(<RaceLayer view={next} />); });
+    const li = document.querySelector('.m-ep-figs [aria-label^="Army points"]')!;
+    return [li.classList.contains('strong'), li.querySelector('small')!.textContent, li.getAttribute('aria-label')];
+  };
+  expect(armies(113, 628)).toEqual([true, '5.5× yours', 'Army points 628: 5.5 times yours']);
+  expect(armies(100, 150)).toEqual([true, '1.5× yours', 'Army points 150: 1.5 times yours']);
+  expect(armies(100, 149)).toEqual([false, 'Army points', 'Army points 149']);
+  expect(armies(0, 40)).toEqual([true, 'Army points', 'Army points 40']);
+});
+
 it('Make a deal opens the deal table; back returns to the race', async () => {
   await start();
   const deal = $('make-deal')!;

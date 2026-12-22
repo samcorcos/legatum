@@ -640,7 +640,7 @@ describe('diplomacy tips from the Hard plan', () => {
     expect(tip).toMatchObject({ id: `tip:peace:${enemy}`, steps: [{ instruction: expect.stringMatching(/^Click .+ in the rivals list, then click Make a deal and pick Peace\.$/), target: { kind: 'control', name: 'rivalRow', value: String(enemy) } }] });
     expect(tip.steps).toHaveLength(1);
     expect(tip.title).toMatch(/^Make Peace with /);
-    expect(tip.why).toMatch(/^Army points: .+ 40, you \d+\. Peace keeps your cities safe while you rebuild\.$/);
+    expect(tip.why).toMatch(/^Army points: .+ 40, you \d+\. They can't attack you at Peace, so you can rebuild\.$/);
     // Already offered, or no longer at War: no tip.
     expect(strategyTip(v, {}, false, null, plan, null, {}, [], plan)?.id).not.toBe(`tip:peace:${enemy}`);
     setRelation(v, enemy, 'Peace');
@@ -660,23 +660,23 @@ describe('diplomacy tips from the Hard plan', () => {
     const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
     expect(tip).toMatchObject({ id: `tip:ally:${friend}`, steps: [{ instruction: expect.stringMatching(/then click Make a deal and pick Alliance\.$/), target: { kind: 'control', name: 'rivalRow', value: String(friend) } }] });
     expect(tip.steps).toHaveLength(1);
-    expect(tip.why).toMatch(/^Race leader: (.+), 12 of 20 VP\. Ally with .+ so you can stop \1 together\.$/);
+    expect(tip.why).toMatch(/^Ally with .+ to stop the race leader, .+ \(12 of 20 VP\)\./);
     // A leader you haven't met stays unnamed, as in the Victory race.
     v.diplomacy.met = v.diplomacy.met!.filter((t) => t !== leader);
-    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(/^Allies defend each other at once\./);
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(/ would help you if you are attacked\./);
     v.diplomacy.met = [...v.diplomacy.met, leader];
     // Off the shell, `touch` chooses only the verb.
     expect(strategyTip(v, {}, true, null, [], null, {}, [], plan, false)!.steps[0].instruction).toMatch(/^Tap .+ in the rivals list, then tap Make a deal and pick Alliance\.$/);
     // The phone shell keeps the card over the empire's page: the row first, then that page's Make a deal.
     const shell = strategyTip(v, {}, true, null, [], null, {}, [], plan, true, { team: null })!;
     expect(shell.current).toBe(0);
-    expect(shell.steps.map((x) => x.instruction)).toEqual([expect.stringMatching(/^Open the Victory race and tap [^,]+\.$/), 'Tap Make a deal and pick Alliance.']);
+    expect(shell.steps.map((x) => x.instruction)).toEqual([expect.stringMatching(/^Alliance with .+: tap the Victory race\.$/), 'Tap Make a deal and pick Alliance.']);
     expect(shell.steps[1].target).toEqual({ kind: 'control', name: 'makeDeal', value: String(friend) });
     expect(strategyTip(v, {}, true, null, [], null, {}, [], plan, true, { team: friend })!.current).toBe(1);
     expect(strategyTip(v, {}, true, null, [], null, {}, [], plan, true, { team: leader })!.current).toBe(0);
     // Below half the target there is no race leader to name.
     lead(v, leader, 9);
-    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(/^Allies defend each other at once\./);
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(/ would help you if you are attacked\./);
   });
 
   it('suggests Gold for a partner at War with the race leader, as the Hard plan gives it', async () => {
@@ -776,7 +776,13 @@ describe('coalition tip', () => {
     const buildTip = strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])!;
     expect(buildTip.id).toBe(`tip:airDefense:${rival.id}`);
     expect(buildTip.title).toBe('Defend against air strikes');
+    expect(buildTip.why).toContain('Fighters intercept air strikes within 5 tiles.');
     expect(buildTip.steps[1].target).toEqual({ kind: 'control', name: 'build', value: 'u:Fighter' });
+    // The distance is the picked aircraft's own guard range.
+    const fighterDetail = city.detail!;
+    city.detail = { ...fighterDetail, options: [{ ...fighterOpt, item: { kind: 'Unit', unit: 'Biplane' } } as never, ...fighterDetail.options.slice(1)] };
+    expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])!.why).toContain('Biplanes intercept air strikes within 3 tiles.');
+    city.detail = fighterDetail;
 
     // 2. Suppressed when a Fighter is in slot 0, in a saved second queue slot, staged via
     //    SetProductionQueue, or owned; fires again if a pending order removes the Fighter.
@@ -814,6 +820,7 @@ describe('coalition tip', () => {
     const resTip = strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])!;
     expect(resTip.id).toBe(`tip:airDefense:${rival.id}`);
     expect(resTip.title).toContain('Air Power');
+    expect(resTip.why).toContain('within 5 tiles');
     v.research.current = 'AirPower' as never;
     expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])?.id).not.toBe(`tip:airDefense:${rival.id}`);
   });
