@@ -163,6 +163,9 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     const row = tip.locator('.supply-user').filter({ hasText: /^Phalangites?\d/ });
     await expect(row).toHaveCount(1);
     await expect(tip).toContainText(/Enough for (?:one|\d+) more|Bring another Iron deposit/);
+    // A row with a Show on map link is as tall as a deposit's row, which has none.
+    const deposit = tip.locator('.bd-row').filter({ hasText: /^Iron\b/ }).first();
+    expect((await row.boundingBox())!.height).toBe((await deposit.boundingBox())!.height);
     await shot(page, `supply-where-${size.name}`);
     await row.getByRole('button', { name: /^Show .* on the map$/ }).click();
     await expect.poll(() => page.evaluate(async () => {

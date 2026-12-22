@@ -1132,7 +1132,8 @@ dialog.settings-modal {
 .supply-tip .supply-row-idle { font-weight: 600; white-space: nowrap; }
 .supply-tip .supply-user > .supply-count { min-width: 24px; text-align: right; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
 .supply-tip .supply-user > .supply-show-cell { flex: none; width: 112px; text-align: right; }
-.supply-tip .supply-user .supply-show-map { font-size: 13px; }
+/* The underline hangs below the row's line, so a row with a link is as tall as one without. */
+.supply-tip .supply-user .supply-show-map { font-size: 13px; margin-bottom: -3px; }
 /* A long name that wraps keeps its lines close, so it reads as one entry: a user, a held build or a deposit. */
 .supply-tip .bd-row:not(.bd-total) { padding-block: 3px; line-height: 18px; }
 /* A phone slip is too narrow for a name beside its link: the link goes under the name. */
