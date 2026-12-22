@@ -22,7 +22,13 @@ pub enum Speed {
 }
 
 /// Every speed, slowest first (`OBSERVER_SPEEDS`).
-pub const SPEEDS: [Speed; 5] = [Speed::Half, Speed::One, Speed::Two, Speed::Four, Speed::Eight];
+pub const SPEEDS: [Speed; 5] = [
+    Speed::Half,
+    Speed::One,
+    Speed::Two,
+    Speed::Four,
+    Speed::Eight,
+];
 
 /// Added to the fights' length before the next turn, so their smoke clears (`observerStepDelayMs`'s pad).
 fn pad_ms(speed: Speed) -> f64 {

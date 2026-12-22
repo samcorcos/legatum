@@ -37,7 +37,9 @@ fn watch_setup(seed: &str) -> (Value, String) {
     assert_eq!(page["watching"], false);
     let change = json!({ "m": "set_slot", "seat": 0, "patch": { "kind": "ai" } });
     let page = lobby(json!({ "m": "apply", "lobby": page["lobby"], "change": change }));
-    let setup = engine(json!({ "m": "lobby_call", "a": [json!({ "m": "setup", "lobby": page["lobby"] }).to_string()] }));
+    let setup = engine(
+        json!({ "m": "lobby_call", "a": [json!({ "m": "setup", "lobby": page["lobby"] }).to_string()] }),
+    );
     (page, setup.as_str().unwrap().to_owned())
 }
 
@@ -58,9 +60,10 @@ impl Watch {
     fn call(&self, request: Value) -> Value {
         let text = CString::new(request.to_string()).unwrap();
         // SAFETY: a live session and a valid string.
-        let answer: Value =
-            serde_json::from_str(&take(unsafe { legatum_observer_call(self.0, text.as_ptr()) }))
-                .unwrap();
+        let answer: Value = serde_json::from_str(&take(unsafe {
+            legatum_observer_call(self.0, text.as_ptr())
+        }))
+        .unwrap();
         assert_eq!(answer["ok"], true, "{request}: {answer}");
         answer["v"].clone()
     }
@@ -116,7 +119,9 @@ fn watch_on_the_new_game_page_starts_a_game_with_no_seat() {
 
     // A game with a human seat is played on the game screens, not watched.
     let human = lobby(json!({ "m": "new", "mode": "solo", "seed": "7", "level": "Normal" }));
-    let human = engine(json!({ "m": "lobby_call", "a": [json!({ "m": "setup", "lobby": human["lobby"] }).to_string()] }));
+    let human = engine(
+        json!({ "m": "lobby_call", "a": [json!({ "m": "setup", "lobby": human["lobby"] }).to_string()] }),
+    );
     assert!(Watch::new(human.as_str().unwrap()).is_err());
 }
 
@@ -188,10 +193,16 @@ fn the_map_shows_everything_or_one_empires_own_view() {
     let s = watch.call(json!({ "m": "perspective", "who": 2 }));
     assert_eq!(s["perspective"]["who"], 2);
     assert_eq!(s["perspective"]["on"], true);
-    assert_ne!(s["map"], god_map, "a new view on the map, with no fights from another");
+    assert_ne!(
+        s["map"], god_map,
+        "a new view on the map, with no fights from another"
+    );
     let seen = watch.session().view();
     assert_eq!(seen.me.0, 2);
-    assert!(seen.tiles.iter().any(|t| !t.explored), "an empire sees its own fog");
+    assert!(
+        seen.tiles.iter().any(|t| !t.explored),
+        "an empire sees its own fog"
+    );
     assert_eq!(
         legatum_native::map::pick_game(CLIENT_OWNER).map(|(h, p)| (h, p)),
         Some((s["map"].as_u64().unwrap() as u32, 2))

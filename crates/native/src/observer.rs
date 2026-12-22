@@ -35,7 +35,9 @@ struct Kept {
 pub enum Request {
     Snapshot,
     /// Play or pause.
-    Play { on: bool },
+    Play {
+        on: bool,
+    },
     /// One turn forward: a kept turn again, or a new one played.
     Step,
     /// One turn back (pauses).
@@ -43,9 +45,13 @@ pub enum Request {
     /// The next speed, round to the slowest.
     Speed,
     /// See the map as Everything (none) or as one empire.
-    Perspective { who: Option<u8> },
+    Perspective {
+        who: Option<u8>,
+    },
     /// Reduce Motion: the map shows how fights ended, so nothing waits for them.
-    Still { on: bool },
+    Still {
+        on: bool,
+    },
 }
 
 /// What the observer screen draws.
@@ -224,8 +230,8 @@ impl ObserverSession {
             if let Some(planned) = self.planner.take().and_then(|t| t.join().ok()) {
                 self.game.adopt_planned_turn(planned);
             }
-            let result: Value = serde_json::from_str(&self.game.end_turn_json("{}")?)
-                .map_err(|e| e.to_string())?;
+            let result: Value =
+                serde_json::from_str(&self.game.end_turn_json("{}")?).map_err(|e| e.to_string())?;
             self.kept.push_back(Kept {
                 save: self.game.save_json(),
                 result: Some(result.clone()),
@@ -239,9 +245,7 @@ impl ObserverSession {
         let after = self.view_for(self.perspective)?;
         let before = std::mem::replace(&mut self.view, after);
         let fights = match &result {
-            Some(r) if !self.speed.timelapse() => {
-                Playback::of(&self.seen(r), &before, &self.view)
-            }
+            Some(r) if !self.speed.timelapse() => Playback::of(&self.seen(r), &before, &self.view),
             _ => Playback::default(),
         };
         self.fights_ms = if self.still { 0.0 } else { fights.length_ms() };

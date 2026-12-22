@@ -148,4 +148,16 @@ void legatum_online_free_bytes(uint8_t *bytes, size_t len);
 LegatumClient *legatum_online_client(LegatumOnline *online);
 void legatum_online_free(LegatumOnline *online);
 
+// Watching a game in which every empire is AI (crates/native/src/observer.rs): a session with no seat and no orders.
+// Same thread as the engine calls. Its view is shown by legatum_map_show(map, LEGATUM_CLIENT_OWNER); show it again
+// when a snapshot's "map" changes (a new perspective).
+typedef struct LegatumObserver LegatumObserver;
+// Start from GameSetup JSON with no human seat. NULL on failure, with the reason in *error (free it with
+// legatum_engine_free).
+LegatumObserver *legatum_observer_new(const char *setup_json, char **error);
+// One request ({"m":"step"}, {"m":"play","on":true}, {"m":"perspective","who":2}, ...), answered
+// {"ok":true,"v":snapshot} or {"ok":false,"e":message}. Free the answer with legatum_engine_free.
+char *legatum_observer_call(LegatumObserver *observer, const char *request);
+void legatum_observer_free(LegatumObserver *observer);
+
 #endif

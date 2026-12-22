@@ -48,6 +48,8 @@ struct NativeGameRoot: View {
             OnlineScreen(game: game, online: game.online)
         case .game:
             GameView(game: game)
+        case .watch:
+            ObserverView(game: game)
         }
     }
 }
