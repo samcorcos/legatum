@@ -54,7 +54,7 @@ fn a_supply_you_lack_says_who_holds_it_and_shows_the_nearest_deposit() {
     );
     let holders = page["holders"].as_str().unwrap();
     assert!(
-        holders.contains(" Iron deposits are unclaimed, the nearest "),
+        holders.contains(" Iron deposits are unclaimed, the nearest one "),
         "{holders}"
     );
     // Nothing to list while you have none: the dock shows the nearest deposit you could take.

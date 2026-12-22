@@ -562,7 +562,7 @@ pub fn holders_text(view: &PlayerView, r: Resource) -> String {
         parts.push(match (&place, survey.unclaimed) {
             (Some(p), 1) => format!("One {name} deposit is unclaimed, {p}."),
             (None, 1) => format!("One {name} deposit is unclaimed."),
-            (Some(p), n) => format!("{n} {name} deposits are unclaimed, the nearest {p}."),
+            (Some(p), n) => format!("{n} {name} deposits are unclaimed, the nearest one {p}."),
             (None, n) => format!("{n} {name} deposits are unclaimed."),
         });
     }
