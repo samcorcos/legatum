@@ -348,7 +348,7 @@ describe.skipIf(!available)('city strike core behavior', () => {
 
 // Reinforcing your own city goes first (core `movement::reserves`, user 2026-10-04): a unit stepping
 // into its owner's own empty city, which an enemy attacks that round, arrives first and is the garrison.
-const reinforceEvents = (es: Event[]) => es.filter((e) => ['Battle', 'UnitDestroyed', 'UnitMoved', 'CityReinforced', 'CityCaptured', 'MoveBlocked', 'Bounce', 'SpartaKillHeal'].includes(e.type));
+const reinforceEvents = (es: Event[]) => es.filter((e) => ['Battle', 'UnitDestroyed', 'UnitMoved', 'CityReinforced', 'CityCaptured', 'MoveBlocked', 'Bounce'].includes(e.type));
 describe.skipIf(!available)('reinforcement core behavior', () => {
   beforeAll(async () => {
     const pkg = '../wasm-pkg/legatum.js', mod = await import(/* @vite-ignore */ pkg);
@@ -415,15 +415,5 @@ describe.skipIf(!available)('reinforcement core behavior', () => {
     const second = unit(s, 1, 'Spearman', { q: 10, r: 9 });
     const events = play(s, { ...orders(attacker.id, defender.id), 1: [second.id, defender.id].map((id) => ({ type: 'MoveUnit' as const, unit: id, to: target })) }, reinforceEvents);
     expect(reinforced(events)).toEqual([expect.objectContaining({ unit: defender.id })]);
-  });
-
-  it('a garrison killed by overflow is a Spartan kill: everyone who hit the city tile shares the heal', () => {
-    const s = fixture(); s.players[0].faction = 'Sparta';
-    addCity(s, 1, target, 1, false);
-    const garrison = unit(s, 1, 'Spearman', target, 1);
-    const attackers = [{ q: 9, r: 8 }, { q: 10, r: 7 }].map((h) => unit(s, 0, 'Spearman', h, 40));
-    const events = play(s, { 0: attackers.map((u) => ({ type: 'MoveUnit' as const, unit: u.id, to: target })) }, reinforceEvents);
-    expect(events.some((e) => e.type === 'UnitDestroyed' && e.unit === garrison.id)).toBe(true);
-    expect(events).toEqual(expect.arrayContaining([expect.objectContaining({ type: 'SpartaKillHeal', player: 0, unit: garrison.id })]));
   });
 });

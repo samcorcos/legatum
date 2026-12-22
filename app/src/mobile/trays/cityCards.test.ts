@@ -221,6 +221,16 @@ describe('kept progress', () => {
 });
 
 describe('a Settler\'s city upkeep', () => {
+  it('gives a land unit its moves, and an aircraft only its range', async () => {
+    const { detailFacts } = await import('./cityCards');
+    const city = cityWith({ options: [opt(spearman, 40, 10), opt({ kind: 'Unit', unit: 'Fighter' }, 400, 40)] });
+    const view = viewWith(city), cards = buildCards({ view, city, orders: [] }, null);
+    const keys = (key: string) => detailFacts(cards.find((c) => c.key === key)!, view, city).tiles.map((t) => t.key);
+    expect(keys('u:Spearman')).toContain('moves');
+    expect(keys('u:Fighter')).toContain('ranged');
+    expect(keys('u:Fighter')).not.toContain('moves');
+  });
+
   it('adds the next city\'s upkeep as a tile, and none when cities cost nothing or the empire has no Gold', async () => {
     const { detailFacts } = await import('./cityCards');
     const city = cityWith({ options: [opt(settler, 80, 10)] });

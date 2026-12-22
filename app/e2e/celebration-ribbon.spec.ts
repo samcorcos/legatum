@@ -13,6 +13,8 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) test.describe(`Desktop
     state.turn = 32;
     const city = state.cities.find(c => c.owner === 0)!;
     city.name = 'Sarai';
+    // Mongol-founded, so taking it is a capture; a city you founded reads "Retaken from".
+    city.founder = 1;
     await loadFixture(page, coreFixture(state), state.turn);
     await page.evaluate(() => {
       const game = (window as unknown as GameWindow).legatum.getState();
