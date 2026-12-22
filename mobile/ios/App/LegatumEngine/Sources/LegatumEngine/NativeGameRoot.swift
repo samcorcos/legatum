@@ -52,6 +52,8 @@ struct NativeGameRoot: View {
             .animation(.easeOut(duration: 0.22), value: game.guideOpen)
         case .setup:
             SetupView(game: game, setup: game.setup)
+        case .online:
+            OnlineScreen(game: game, online: game.online)
         case .game:
             GameView(game: game)
         }
@@ -150,6 +152,14 @@ struct TitleView: View {
                     Text("New game").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(AtlasButtonStyle(filled: !continueLeads))
+                .disabled(waiting)
+
+                Button {
+                    game.openOnline()
+                } label: {
+                    Text("Multiplayer").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(AtlasButtonStyle())
                 .disabled(waiting)
 
                 Button {

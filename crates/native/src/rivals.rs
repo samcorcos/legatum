@@ -33,6 +33,9 @@ pub struct Quote {
     pub unavailable: bool,
     #[serde(default)]
     pub reason: Option<String>,
+    /// No price can be asked here (an online game on the phone): the offer row is blocked with `reason`, not refused.
+    #[serde(skip)]
+    pub blocked: bool,
 }
 
 /// The race in one line, always on the top bar: your VP (or score) and the best rival's.
@@ -590,6 +593,9 @@ pub fn offer_row(
     let Some(q) = quote(ai, kind) else {
         return Some((row("refused", None, Some(REFUSED.into())), None));
     };
+    if q.blocked {
+        return Some((row("blocked", None, q.reason), None));
+    }
     if q.unavailable || q.no_answer {
         return Some((row("refused", None, Some(REFUSED.into())), None));
     }

@@ -28,7 +28,7 @@
     },
     {
      "k": "p",
-     "t": "Multiplayer and the observer are in the classic screens (Menu → Classic screens)."
+     "t": "Multiplayer on the title lists the games being hosted, the website’s included. Host a game runs the game on your phone, so play online only with people you know, and keep the app open while you play: if it closes, the game stops for everyone. Friends join from the list, type its private code if it has one, and take a seat. In the game the turn button reads Ready, and the turn ends when every human seat is Ready. Watching as an observer is in the classic screens (Menu → Classic screens)."
     },
     {
      "k": "h",
@@ -94,7 +94,7 @@
     },
     {
      "k": "p",
-     "t": "The button at the bottom right takes you to each decision that needs orders. When none are left, it reads End turn. To end the turn earlier, tap End turn anyway beside it, then tap again to confirm."
+     "t": "The button at the bottom right takes you to each decision that needs orders. When none are left, it reads End turn. To end the turn earlier, tap End turn anyway beside it, then tap again to confirm. In an online game they read Ready and Ready anyway."
     },
     {
      "k": "p",
