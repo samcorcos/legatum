@@ -95,7 +95,7 @@ export interface DealDraft {
   /** Their price in Gold from your side when they would agree (negative: they pay you); null while not known. */
   price: number | null;
   /** Their price is more Gold than you have free after the other queued orders: What would it take? can't meet it
-   * (the phone disables it then and says so; the desktop's error under the Gold says it after the tap). */
+   * (the phone then says so instead of showing it; the desktop's error under the Gold says it after the tap). */
   overBudget: boolean;
   /** Their answer at these terms: yes, they want more, no; null while it is not known. */
   answer: 'yes' | 'more' | 'no' | null;
@@ -163,7 +163,7 @@ export function useDealDraft(view: PlayerView, team: TeamId, init: { kind?: Trea
   const overBudget = !noGoldPrice && price !== null && price > 0 && price > freeGold(view, rest);
   const canAsk = priced && !noGoldPrice;
   const answer = quote.status !== 'done' || supplyError ? null : priced && !noGoldPrice ? (acceptsAt(quote.quote, gold) ? 'yes' : 'more') : 'no';
-  const noGoldVerdict: DealVerdict = { tone: 'no', text: `They want Gold for these terms, and ${isNoGoldPlayer(view) ? 'you use no Gold' : `Gold can’t change hands with ${dealName(view, team)}`}.` };
+  const noGoldVerdict: DealVerdict = { tone: 'no', text: `They want Gold for these terms, but ${isNoGoldPlayer(view) ? 'you use no Gold' : `you can’t give Gold to ${dealName(view, team)}`}.` };
   const verdict = kind && !engineBlocked && !supplyError
     ? (noGoldPrice ? noGoldVerdict : dealVerdict(view, team, kind, gold, gpt, resources.length > 0, quote)) : null;
   return {

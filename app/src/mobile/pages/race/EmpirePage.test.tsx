@@ -173,25 +173,37 @@ it('the deal dock follows their answer: What would it take? only when they want 
   const hint = () => document.getElementById($('deal-propose')!.getAttribute('aria-describedby')!)!.textContent;
   show();
   expect(verdict()).toContain('want more.');
+  // More than you have to give: no start, and the hint is the reason alone.
+  act(() => $('deal-you-give-add-gold')!.click());
+  for (let i = 0; i < 10; i++) act(() => document.querySelector<HTMLButtonElement>('[data-testid="deal-you-give"] [aria-label="10 more"]')!.click());
+  expect($('deal-propose')!.disabled).toBe(true);
+  expect(document.querySelector('.m-dl-when')).toBeNull();
+  expect(hint()).toBe('You have 120 Gold, so offer at most 120.');
+  act(() => document.querySelector<HTMLButtonElement>('[data-testid="deal-you-give"] .m-dl-remove')!.click());
   expect(buttons()).toEqual(['Offer deal', 'What would it take? (filled)']);
   act(() => $('deal-suggest')!.click());
   expect(verdict()).toContain('would accept these terms now.');
+  // Offer deal is under the finger now: a double tap queues nothing, and focus is on it.
+  expect(document.activeElement).toBe($('deal-propose'));
+  act(() => $('deal-propose')!.click());
+  expect(orders()).toEqual([]);
   expect(buttons()).toEqual(['Offer deal (filled)']);
   // More Gold than you have, a refusal, and Gold that can't change hands: quiet, and the hint leads with the reason.
   price = { acceptable: true, gold: 500, affordable: true }; show();
   expect(verdict()).toMatch(/ want 500 Gold from you; you have 120\.$/);
   expect(buttons()).toEqual(['Offer deal']);
   expect(hint()!.startsWith(verdict()!)).toBe(true);
+  expect(document.querySelector('.m-dl-when')).toBeNull();
   price = { acceptable: false, gold: 0, affordable: false, reason: 'You lead the victory race.' }; show();
   expect(buttons()).toEqual(['Offer deal']);
   expect(hint()).toContain('You lead the victory race. Sent when you end the turn;');
   price = { acceptable: true, gold: 40, affordable: true };
   act(() => useGame.setState({ diplomacyTakeover: null }));
   show(1);
-  expect(verdict()).toBe('They want Gold for these terms, and Gold can’t change hands with the Inca.');
+  expect(verdict()).toBe('They want Gold for these terms, but you can’t give Gold to the Inca.');
   expect(buttons()).toEqual(['Offer deal']);
   show(0);
-  expect(verdict()).toBe('They want Gold for these terms, and you use no Gold.');
+  expect(verdict()).toBe('They want Gold for these terms, but you use no Gold.');
   expect(buttons()).toEqual(['Offer deal']);
 });
 

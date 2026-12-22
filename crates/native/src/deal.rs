@@ -167,9 +167,10 @@ pub struct DealPage {
     pub offer_filled: bool,
     /// Why Offer deal is quiet or greyed (VoiceOver's value).
     pub offer_why: Option<String>,
-    /// "Starts turn 34 if accepted.", above the buttons.
+    /// "Starts turn 34 if accepted.", above the buttons; none when the terms can't be sent or the offer is doomed.
     pub when: Option<String>,
-    /// The whole sentence, for VoiceOver: "Sent when you end the turn; the Spartans answer within 3 turns. …".
+    /// The whole sentence, for VoiceOver: "Sent when you end the turn; the Spartans answer within 3 turns. …". None when
+    /// the terms can't be sent.
     pub when_full: Option<String>,
 }
 
@@ -292,14 +293,14 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
         })
     } else if no_gold_price && engine_blocked.is_none() {
         let none = if uses_gold(view) {
-            format!("Gold can\u{2019}t change hands with {name}")
+            format!("you can\u{2019}t give Gold to {name}")
         } else {
             "you use no Gold".to_string()
         };
         Some(Verdict {
             tone: "no",
             strong: None,
-            text: format!("They want Gold for these terms, and {none}."),
+            text: format!("They want Gold for these terms, but {none}."),
         })
     } else {
         d.kind
@@ -404,7 +405,7 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
         .filter(|_| !(at_war && !why_lines.is_empty() && d.kind != Some(TreatyKind::Peace)));
     let offer_enabled = blocked.is_none();
     let ask = view.diplomacy.deals && more;
-    let when = action.as_ref().filter(|_| engine_blocked.is_none());
+    let when = action.as_ref().filter(|_| offer_enabled);
     DealPage {
         team,
         title: format!("Deal with {name}"),
@@ -430,7 +431,10 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
         offer_why: if !offer_enabled {
             blocked.clone()
         } else if doomed {
-            verdict.as_ref().map(|v| v.text.clone())
+            verdict.as_ref().map(|v| match v.strong.as_deref() {
+                Some(strong) => format!("{strong} {}", v.text),
+                None => v.text.clone(),
+            })
         } else {
             None
         },
@@ -438,7 +442,7 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
         ask,
         offer_filled: offer_enabled && !ask && !doomed,
         offer_enabled,
-        when: when.map(|a| format!("Starts turn {} if accepted.", a.effective_turn)),
+        when: when.filter(|_| !doomed).map(|a| format!("Starts turn {} if accepted.", a.effective_turn)),
         when_full: when.map(|a| {
             format!(
                 "Sent when you end the turn; {name} answer within 3 turns. If they accept, it starts on turn {}.",
@@ -899,10 +903,10 @@ mod tests {
     fn a_gold_price_that_cannot_be_paid_says_whose_rule_it_is() {
         // Seats 0 (you) and 1; the Inca use no Gold.
         for (inca, text) in [
-            (0, "They want Gold for these terms, and you use no Gold."),
+            (0, "They want Gold for these terms, but you use no Gold."),
             (
                 1,
-                "They want Gold for these terms, and Gold can\u{2019}t change hands with the Inca.",
+                "They want Gold for these terms, but you can\u{2019}t give Gold to the Inca.",
             ),
         ] {
             let mut v = view();
@@ -924,6 +928,38 @@ mod tests {
             assert_eq!(page.verdict.unwrap().text, text);
             assert!(!page.ask && !page.offer_filled);
             assert_eq!(page.offer_why.as_deref(), Some(text));
+            assert!(page.when.is_none(), "a doomed offer promises no start");
+            assert!(page.when_full.is_some(), "it can still be sent");
         }
+    }
+
+    #[test]
+    fn a_refusal_is_spoken_whole_and_an_offer_that_cannot_be_sent_has_no_start() {
+        let v = view();
+        let page = |gpt: i32| {
+            let d = Draft {
+                team: TeamId(1),
+                kind: Some(TreatyKind::OpenBorders),
+                gold: 0,
+                gpt,
+                resources: Vec::new(),
+            };
+            deal_page(&v, &[], &d, &mut |_, _, _, _| {
+                Some(DealQuote {
+                    reason: Some("You lead the victory race.".into()),
+                    ..DealQuote::default()
+                })
+            })
+        };
+        let refused = page(0);
+        assert_eq!(
+            refused.offer_why.as_deref(),
+            Some(
+                "The Swiss won\u{2019}t agree to Open Borders at any price right now. You lead the victory race."
+            )
+        );
+        let blocked = page(999);
+        assert!(!blocked.offer_enabled);
+        assert!(blocked.when.is_none() && blocked.when_full.is_none());
     }
 }

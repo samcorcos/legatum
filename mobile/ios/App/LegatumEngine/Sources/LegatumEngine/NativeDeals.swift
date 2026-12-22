@@ -255,6 +255,8 @@ struct DealPageView: View {
     let page: DealPage
     let snapshot: Snapshot
     @ObservedObject var game: NativeGame
+    /// When What would it take? was tapped: Offer deal lands under that finger, so it ignores taps for 0.4 s.
+    @State private var takenAt = Date.distantPast
 
     var body: some View {
         PageFrame(title: page.title, dismiss: .back, onBack: { game.closeDeal() }) {
@@ -439,7 +441,10 @@ struct DealPageView: View {
             HStack(spacing: 8) {
                 if page.ask {
                     offerButton
-                    Button { game.dealTakeIt() } label: { DealDockLabel(text: "What would it take?") }
+                    Button {
+                        takenAt = Date()
+                        game.dealTakeIt()
+                    } label: { DealDockLabel(text: "What would it take?") }
                         .buttonStyle(AtlasButtonStyle(filled: true))
                 } else {
                     offerButton
@@ -450,7 +455,10 @@ struct DealPageView: View {
 
     private var offerButton: some View {
         let filled = page.offerFilled && !page.ask
-        return Button { game.offerDeal() } label: {
+        return Button {
+            guard Date().timeIntervalSince(takenAt) > 0.4 else { return }
+            game.offerDeal()
+        } label: {
             if filled { DealDockLabel(text: "Offer deal") } else { Text("Offer deal") }
         }
         .buttonStyle(AtlasButtonStyle(filled: filled))

@@ -5,7 +5,8 @@
 // want more does `What would it take?` show, filled, with a quiet `Offer deal` beside it. A doomed offer (they refuse, or
 // want more Gold than you have) leaves `Offer deal` quiet under the red answer. The draft, the answer and the forecasts are
 // `dealDraft.ts`, shared with the desktop plate.
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { resourceArtUrl } from '../../../icons';
 import { DEAL_GOLD_STEP, DEAL_GPT_STEP, GPT_DEAL_TURNS, MAX_DEAL_GOLD, MAX_DEAL_GPT, RESOURCE_DEAL_TURNS, type DealForecast } from '../../../deals';
 import { dealName, dealSubject, useDealDraft, type AddableResource, type SideResource } from '../../../dealDraft';
@@ -19,6 +20,9 @@ import type { Faction, PlayerView, Resource, ResourceTerm, TeamId, TreatyKind } 
 import { Icon } from '../../../ui/index';
 import { PageNav, Portrait, TreatyMark } from './parts';
 
+/** What would it take? puts Offer deal under the finger that tapped it: Offer deal ignores taps for this long after. */
+const SWAP_GUARD_MS = 400;
+
 /** The first `n` sentences of a definition: the phone shows the rule, the Guide the rest. */
 export const firstSentences = (text: string, n = 2) => text.split(/(?<=[.!?])\s+/).slice(0, n).join(' ');
 
@@ -29,7 +33,19 @@ export function DealPage({ view, team, kind, gold, gpt, resources, onClose }: {
   const name = dealName(view, team);
   const they = dealSubject(view, team);
   useEffect(() => { feel.sheet(); }, []);
-  const offer = () => { if (d.propose()) { feel.queue(); onClose(); } };
+  const page = useRef<HTMLElement>(null), offerButton = useRef<HTMLButtonElement>(null);
+  const takenAt = useRef(-Infinity);
+  const offer = () => {
+    if (performance.now() - takenAt.current < SWAP_GUARD_MS) return;
+    if (d.propose()) { feel.queue(); onClose(); }
+  };
+  const takeIt = () => {
+    takenAt.current = performance.now();
+    // What would it take? goes away: focus passes to Offer deal, or to the page while another term still blocks it.
+    flushSync(() => d.takeIt());
+    (offerButton.current?.disabled ? page : offerButton).current?.focus({ preventScroll: true });
+    feel.select();
+  };
   const atWar = relationWith(view, team)?.state === 'War';
   // Peace is a chip only while at War: at Peace or allied it can't be offered, and saying so is noise.
   const kinds = d.kinds.filter((k) => k.kind !== 'Peace' || atWar);
@@ -45,7 +61,7 @@ export function DealPage({ view, team, kind, gold, gpt, resources, onClose }: {
   const shortText = short ? `${they} want ${d.price!.toLocaleString('en-US')} Gold from you; you have ${d.freeGold.toLocaleString('en-US')}.` : null;
   const doomed = short || d.answer === 'no';
   const errors = [...new Set(d.forecasts.flatMap((f) => f.error ?? []))].slice(0, 2);
-  const sent = d.action && !d.engineBlocked;
+  const sent = d.action && !d.blocked;
   // What a screen reader hears on Offer deal: why it is quiet or greyed, then when it is sent and answered.
   const hint = [d.blocked ?? (doomed ? shortText ?? [d.verdict?.strong, d.verdict?.text].filter(Boolean).join(' ') : null),
     sent && `Sent when you end the turn; ${name} answer within 3 turns. If they accept, it starts on turn ${d.action!.effective_turn}.`].filter(Boolean).join(' ');
@@ -55,7 +71,7 @@ export function DealPage({ view, team, kind, gold, gpt, resources, onClose }: {
   const consequences = d.consequences.filter((t) => !peaceNote.has(t.text));
   const otherWars = d.kind === 'Peace' && continuingWars(view, view.team, team).length > 0;
   const face = (t: TeamId): Faction | undefined => (t === view.team ? view.players.find((p) => p.id === view.me)?.faction : empireMembers(view, t)[0]?.faction);
-  return <section className="m-rpage m-deal" role="dialog" aria-label={`Deal with ${name}`} data-testid="deal-page" data-game-overlay="">
+  return <section ref={page} tabIndex={-1} className="m-rpage m-deal" role="dialog" aria-label={`Deal with ${name}`} data-testid="deal-page" data-game-overlay="">
     <PageNav title={`Deal with ${name}`} onBack={onClose} backLabel="Close the deal" />
     <div className="m-vr-body">
       <div className="m-chips m-dl-kinds" role="group" aria-label="Agreement">
@@ -93,10 +109,11 @@ export function DealPage({ view, team, kind, gold, gpt, resources, onClose }: {
           {verdict.retry && <> <button type="button" className="m-link" onClick={d.retry}>Ask again</button></>}
         </p>}
       {errors.map((e) => <p key={e} className="m-dl-line error" role="alert" data-testid="deal-error">{e}</p>)}
-      {sent && <p className="m-dl-when">Starts turn {d.action!.effective_turn} if accepted.</p>}
+      {sent && !doomed && <p className="m-dl-when">Starts turn {d.action!.effective_turn} if accepted.</p>}
       <div className="m-vr-dock-row">
-        <button type="button" className={`m-btn grow${more || doomed || d.blocked ? '' : ' pri'}`} data-testid="deal-propose" disabled={!!d.blocked} aria-describedby="deal-hint" onClick={offer}>Offer deal</button>
-        {d.deals && more && <button type="button" className="m-btn grow pri" data-testid="deal-suggest" onClick={() => { d.takeIt(); feel.select(); }}>What would it take?</button>}
+        <button type="button" className={`m-btn grow${more || doomed || d.blocked ? '' : ' pri'}`} data-testid="deal-propose" disabled={!!d.blocked} aria-describedby="deal-hint" ref={offerButton}
+          onKeyDown={(e) => { if (e.repeat) e.preventDefault(); }} onClick={offer}>Offer deal</button>
+        {d.deals && more && <button type="button" className="m-btn grow pri" data-testid="deal-suggest" onClick={takeIt}>What would it take?</button>}
       </div>
       <span id="deal-hint" hidden>{hint}</span>
     </footer>

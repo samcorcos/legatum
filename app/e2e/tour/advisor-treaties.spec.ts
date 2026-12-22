@@ -159,6 +159,8 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
     await press(page.getByTestId('deal-suggest'));
     await expect(page.getByText(/would accept these terms now\./)).toBeVisible();
     await picture(page, 'priced-3-deal');
+    // The phone's Offer deal ignores a double tap for 400 ms.
+    await page.waitForTimeout(500);
     await press(page.getByTestId('deal-propose'));
     await expect.poll(async () => (await queued(page)).some((o) => o.type === 'ProposeTreaty' && o.kind === 'Peace' && o.to === 6 && (o.gold ?? 0) > 0)).toBe(true);
   });

@@ -92,11 +92,13 @@ fn gold_and_gold_a_turn_forecasts_say_who_pays_and_what_is_left() {
         offer_gold_forecast(&v, -30, &[]).unwrap().text,
         "They pay you 30 Gold when they accept."
     );
-    let f = offer_gpt_forecast(&v, 5, &[]).unwrap();
     assert_eq!(
-        f.text,
-        "You pay 5 Gold a turn for 30 turns (150 total). You have 4 Gold a turn to spare."
+        offer_gpt_forecast(&v, 4, &[]).unwrap().text,
+        "You pay 4 Gold a turn for 30 turns (120 total). You have 4 Gold a turn to spare."
     );
+    // Over it, only the error says what is spare.
+    let f = offer_gpt_forecast(&v, 5, &[]).unwrap();
+    assert_eq!(f.text, "You pay 5 Gold a turn for 30 turns (150 total).");
     assert_eq!(
         f.error.as_deref(),
         Some("You have 4 Gold a turn to spare, so offer at most 4.")
