@@ -159,7 +159,7 @@ it('gives a reply one plain line and keeps the AI score, in plain words, behind 
   const why = item.querySelector('details')!;
   expect(why.open).toBe(false);
   expect([...why.querySelectorAll('.bd-row')].map((r) => [...r.children].map((c) => c.textContent))).toEqual([
-    ['Starting score', '−10'], ["They couldn't attack you", '−35'], ['Total', '−45']]);
+    ['Starting score', '−10'], ['Giving up attacks on you', '−35'], ['Total', '−45']]);
   expect(why.querySelector('p')!.textContent).toBe('They accept at 0 or more.');
   expect(item.querySelector('strong')!.textContent).toMatch(/ declined your Alliance offer · turn 3$/);
   expect(item.querySelector('strong .neg')).not.toBeNull();
