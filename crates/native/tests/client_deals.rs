@@ -67,17 +67,32 @@ fn what_would_it_take_fills_their_price_and_the_offer_is_queued_with_a_trace() {
     assert_eq!(deal["ask"], true);
     assert_eq!(deal["offer_filled"], false);
     assert!(
-        deal["when"].as_str().unwrap().ends_with(" if accepted."),
+        deal["when"]
+            .as_str()
+            .unwrap()
+            .starts_with("If accepted, can start on turn "),
         "{}",
         deal["when"]
     );
+    assert_eq!(deal["use_price"], false, "they want more, not less");
 
     let d = call(&mut s, json!({ "m": "deal_take_it" }));
     assert_eq!(d["deal"]["verdict"]["tone"], "yes", "{}", d["deal"]);
     assert_eq!(d["deal"]["ask"], false, "not shown once they would accept");
     assert_eq!(d["deal"]["offer_filled"], true);
+    assert_eq!(d["deal"]["use_price"], false, "their price is on the table");
     let price = d["deal"]["you_give"]["terms"][0]["value"].as_i64().unwrap();
     assert!(price > 0);
+    // More than they ask: a quiet Use their price takes it back down.
+    let d = call(
+        &mut s,
+        json!({ "m": "deal_term", "key": "gold", "mine": true, "amount": price + 5 }),
+    );
+    assert_eq!(d["deal"]["use_price"], true, "{}", d["deal"]);
+    assert_eq!(d["deal"]["offer_filled"], true, "Offer deal stays filled");
+    let d = call(&mut s, json!({ "m": "deal_take_it" }));
+    assert_eq!(d["deal"]["you_give"]["terms"][0]["value"], price);
+    assert_eq!(d["deal"]["use_price"], false);
     // The forecast sits under its term.
     assert!(
         d["deal"]["you_give"]["terms"][0]["forecast"]["text"]
@@ -180,6 +195,21 @@ fn a_trade_of_gold_a_turn_is_priced_checked_and_queued() {
     assert!(d["deal"].is_null());
     assert_eq!(d["empire"]["team"], INDIA);
     assert_eq!(orders_of(&d, "ProposeTreaty").len(), 1);
+    // With terms on both sides, the trace says who gives what.
+    call(
+        &mut s,
+        json!({ "m": "open_deal", "team": INDIA, "kind": "Trade", "gold": 10 }),
+    );
+    call(
+        &mut s,
+        json!({ "m": "deal_term", "key": "gpt", "mine": false, "amount": 5 }),
+    );
+    let d = call(&mut s, json!({ "m": "offer_deal" }));
+    assert!(d["notice"].is_null(), "{}", d["notice"]);
+    assert_eq!(
+        d["empire"]["deal_queued"]["detail"],
+        "You give 10 Gold; they give 5 Gold a turn"
+    );
 }
 
 #[test]

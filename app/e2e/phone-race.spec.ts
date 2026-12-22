@@ -314,11 +314,11 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     await page.waitForTimeout(2000);
     const uncut = () => deal.locator('.m-vr-dock-row .m-btn').evaluateAll((bs) => bs.every((b) => b.scrollWidth <= b.clientWidth + 1 && b.getBoundingClientRect().right <= innerWidth));
     expect(await uncut()).toBe(true);
-    // Their price above your free Gold: said in red, and What would it take? is neither filled nor tappable.
+    // Their price above your free Gold: said in red, and What would it take? isn't shown.
     if (await deal.locator('[data-verdict="short"]').count()) {
       await expect(deal.locator('[data-verdict="short"]')).toContainText(/want [\d,]+ Gold from you; you have 120\./);
-      await expect(deal.getByTestId('deal-suggest')).toBeDisabled();
-      await expect(deal.getByTestId('deal-suggest')).not.toHaveClass(/\bpri\b/);
+      await expect(deal.getByTestId('deal-suggest')).toHaveCount(0);
+      await expect(deal.getByTestId('deal-propose')).not.toHaveClass(/\bpri\b/);
     }
     if (await deal.getByTestId('deal-propose').isDisabled()) await expect(deal.locator('[data-verdict="yes"]')).toHaveCount(0);
     expect(await filled(page)).toBeLessThanOrEqual(1);
@@ -335,6 +335,57 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     await shot(page, `war-plate-${size.width}`);
     await tapTop(page, page.getByTestId('war-keep'));
     await expect(plate).toHaveCount(0);
+  });
+
+  test('What would it take? tapped twice fills in their price and queues nothing; Offer deal then has focus and queues it', async ({ page }) => {
+    test.setTimeout(160_000);
+    await openStaged(page, staged());
+    await page.evaluate(() => { const { client } = (window as unknown as GameWindow).legatum.getState();
+      Object.assign(client!, { suggestDealGold: () => ({ acceptable: true, gold: 60, affordable: true }) }); });
+    await tapTop(page, page.locator('.m-race'));
+    await tapTop(page, page.getByTestId('race-page').locator('button.m-vr-row[data-rival-team]').first());
+    await tapTop(page, page.getByTestId('make-deal'));
+    const deal = page.getByTestId('deal-page'), offer = deal.getByTestId('deal-propose');
+    const offers = () => page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return (s.orders[s.seat] ?? []).filter((o) => o.type === 'ProposeTreaty').length; });
+    await tapTop(page, deal.getByTestId('deal-kind-OpenBorders'));
+    // One row, and tapped twice in the same place.
+    const b = (await deal.getByTestId('deal-suggest').boundingBox())!, o = (await offer.boundingBox())!;
+    expect(o.y).toBe(b.y);
+    await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+    await page.waitForTimeout(150);
+    await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+    await expect(deal.locator('[data-verdict="yes"]')).toBeVisible();
+    await expect(offer).toBeFocused();
+    expect(await offers()).toBe(0);
+    // A held Return doesn't offer it either.
+    await tapTop(page, deal.locator('.m-dl-remove'));
+    await deal.getByTestId('deal-suggest').focus();
+    await page.keyboard.down('Enter');
+    await expect(offer).toBeFocused();
+    await page.waitForTimeout(500);
+    await page.keyboard.down('Enter');
+    expect(await offers()).toBe(0);
+    await page.keyboard.up('Enter');
+    await expect(deal).toBeVisible();
+    await shot(page, `deal-taken-${size.width}`);
+    // More than they ask: a quiet Use their price sits on Offer deal's row, both on one line, and takes the Gold back down.
+    await tapTop(page, deal.getByLabel('10 more'));
+    const theirs = deal.getByTestId('deal-use-price');
+    const t = (await theirs.boundingBox())!, f = (await offer.boundingBox())!;
+    expect(t.y).toBe(f.y);
+    expect(t.height).toBe(f.height);
+    expect(t.x).toBeGreaterThanOrEqual(0);
+    expect(f.x + f.width).toBeLessThanOrEqual(size.width);
+    expect(await theirs.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await shot(page, `deal-use-price-${size.width}`);
+    await tapTop(page, theirs);
+    await expect(theirs).toHaveCount(0);
+    await expect(deal.getByTestId('deal-amount')).toHaveText('60');
+    expect(await offers()).toBe(0);
+    await page.waitForTimeout(450);
+    await tapTop(page, offer);
+    await expect(deal).toHaveCount(0);
+    expect(await offers()).toBe(1);
   });
 
   test('an incoming offer: the sheet wraps, Change terms; answered quietly, its row becomes the queued answer with Cancel', async ({ page }) => {
@@ -406,7 +457,7 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     await expect(deal).toBeVisible();
     await expect(deal.getByTestId('deal-kind-Peace')).toHaveAttribute('aria-pressed', 'true');
     await expect(deal.getByTestId('deal-kinds-why')).toHaveText('At War: make Peace first.');
-    await expect(deal.getByTestId('deal-peace-scope')).toHaveText(/^Ends only your war with Switzerland\./);
+    await expect(deal.getByTestId('deal-peace-scope')).toHaveText(/^Ends only your war with the Swiss\./);
     expect(await sideways(page)).toBe(false);
     expect(await filled(page)).toBeLessThanOrEqual(1);
     await shot(page, `deal-at-war-${size.width}`);

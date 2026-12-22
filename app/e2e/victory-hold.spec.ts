@@ -90,7 +90,7 @@ for (const size of SIZES) {
       const screen = page.getByRole('alertdialog', { name: 'You have 10 VP' });
       await expect(screen).toBeVisible();
       await expect(alarm(page)).toHaveAttribute('data-armed', '');
-      await expect(screen).toContainText('Hold it for 10 turns to win; every rival will now come for you.');
+      await expect(screen).toContainText('Hold it for 10 turns to win. Your rivals will try to stop you.');
       await expect(screen).toContainText('You win the game when the count reaches 10 turns.');
       await expectFits(page, /^See the race/);
       await shot(page, 'hold-self');

@@ -348,7 +348,7 @@ struct RivalsPageView: View {
     var body: some View {
         PageFrame(title: "Victory race", dismiss: .close, onBack: { game.closeRivals() }) {
             if let call = page.coalition {
-                CoalitionSection(call: call, game: game)
+                CoalitionSection(call: call, armed: declareArmedAt != nil && waiting == nil, game: game)
             }
             VStack(spacing: 0) {
                 ForEach(Array(page.rows.enumerated()), id: \.offset) { index, row in
@@ -619,15 +619,14 @@ struct EmpirePageView: View {
     private func offerRow(_ row: OfferRow) -> some View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(row.name)
-                        .font(Atlas.body(17))
-                        .foregroundColor(row.canOffer || row.state == "queued" ? Atlas.ink : Atlas.muted)
-                    if let price = row.price {
-                        Text(price)
-                            .font(Atlas.number(14))
-                            .foregroundColor(row.tone == "gain" ? Atlas.good : row.tone == "cost" ? Atlas.bad : Atlas.muted)
-                    }
+                Text(row.name)
+                    .font(Atlas.body(17))
+                    .foregroundColor(row.canOffer || row.state == "queued" ? Atlas.ink : Atlas.muted)
+                // On its own line: beside the name, "You pay 3 Gold a turn" wraps at 320 pt.
+                if let price = row.price {
+                    Text(price)
+                        .font(Atlas.number(14))
+                        .foregroundColor(row.state == "refused" ? Atlas.muted : row.tone == "gain" ? Atlas.good : row.tone == "cost" ? Atlas.bad : Atlas.muted)
                 }
                 if let note = row.note { RivalsNote(text: note) }
                 if let upkeep = row.upkeep { RivalsNote(text: upkeep, colour: Atlas.bad) }

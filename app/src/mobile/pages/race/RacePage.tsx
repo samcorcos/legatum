@@ -241,7 +241,7 @@ function DealSectionView({ view, s }: { view: PlayerView; s: DealSection }) {
   const refused = (r: TradeRow) => <button type="button" className="m-row" data-testid={`deal-refused-${s.kind}-${r.team}`} onClick={() => openDeal(r.team, s.kind, null)}>
     <Portrait faction={face(r.team)} size={32} />
     <span className="m-row-text"><span className="m-row-line"><b>{name(r.team)}</b></span><small>{r.reason ?? 'Would not accept right now.'}</small></span>
-    <span className="m-vr-ask">What would it take?</span>
+    <Icon name="ui-chevron-down" size={14} className="m-chev" />
   </button>;
   // Nobody would agree: the agreement is one line, opening the refusals (or the one refusal's deal table).
   if (!s.rows.length) return <section className="m-vr-deal-sec none" data-testid={`deals-${s.kind}`}>
@@ -251,7 +251,7 @@ function DealSectionView({ view, s }: { view: PlayerView; s: DealSection }) {
         <span className="m-row-art m-emblem"><TreatyMark kind={s.kind} size={22} /></span>
         <span className="m-row-text"><span className="m-row-line"><b>{treatyLabel(s.kind)}</b></span>
           <small>{s.folded.length === 1 ? `${name(s.folded[0].team)} would refuse` : `${s.folded.length} empires would refuse`}</small></span>
-        {s.folded.length === 1 ? <span className="m-vr-ask">What would it take?</span> : <Icon name={open ? 'ui-chevron-up' : 'ui-chevron-down'} size={14} className="m-chev-v" />}
+        {s.folded.length === 1 ? <Icon name="ui-chevron-down" size={14} className="m-chev" /> : <Icon name={open ? 'ui-chevron-up' : 'ui-chevron-down'} size={14} className="m-chev-v" />}
       </button></li>
       {open && s.folded.length > 1 && s.folded.map((r) => <li key={`no-${r.team}`}>{refused(r)}</li>)}
     </ul>

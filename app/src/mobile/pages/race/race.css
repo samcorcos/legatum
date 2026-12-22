@@ -85,7 +85,6 @@ div.m-vr-row { cursor: default; }
 .m-vr-price.muted { font-weight: 600; font-size: 13px; color: var(--ink-2); }
 .m-vr-free { flex: none; font-weight: 700; color: var(--ink-2); }
 .m-vr-coin { margin-left: 2px; vertical-align: -2px; }
-.m-vr-ask { flex: none; font-weight: 600; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
 .m-vr-fold .m-row-line { color: var(--ink-2); }
 
 /* An empire's page: its painting fades into the paper; the back medallion floats on it. */
@@ -108,6 +107,11 @@ div.m-vr-row { cursor: default; }
 .m-ep-figs li.strong, .m-ep-figs li.strong small { color: var(--bad); }
 .m-ep-where p { margin: 8px 0 0; font-size: 13px; line-height: 1.35; color: var(--ink-2); }
 .m-ep-where p.m-pos { color: var(--good); } .m-ep-where p.m-neg { color: var(--bad); }
+.m-ep-score summary { display: flex; align-items: center; gap: 4px; width: fit-content; min-height: 44px; font: 600 13px/1.3 var(--sans); color: var(--ink); list-style: none; }
+.m-ep-score summary::-webkit-details-marker { display: none; }
+.m-ep-score[open] .m-chev-v { transform: rotate(180deg); }
+.m-ep-score .bd { min-width: 0; max-width: 340px; margin-top: 0; }
+.m-ep-score .bd + p { margin: 0 0 8px; }
 .m-ep-offer { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; padding: 8px 10px; border: 1px solid var(--ink); border-radius: 12px; background: var(--tip-bg); }
 .m-ep-offer .m-btn { flex: none; }
 .m-ep-sent { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 13px; color: var(--ink-2); }
@@ -150,8 +154,9 @@ div.m-vr-row { cursor: default; }
 .m-dl-kinds .m-chip:disabled { color: var(--muted); border-style: dashed; border-color: var(--rule-2); background: none; cursor: default; }
 .m-dl-side { margin-top: 6px; }
 .m-dl-side .m-rows { border-top: 1px solid var(--rule); }
-.m-dl-term { display: flex; align-items: center; gap: 8px; min-height: 52px; }
-.m-dl-unit { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; line-height: 1.2; }
+.m-dl-term { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-height: 52px; padding: 4px 0; }
+.m-dl-term .m-dl-line { flex: 0 0 100%; padding-bottom: 4px; }
+.m-dl-unit { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 6px; font-weight: 600; font-size: 14px; line-height: 1.2; }
 .m-dl-unit img, .m-dl-unit svg { flex: none; }
 .m-dl-stepper { flex: none; gap: 6px; margin: 0; }
 .m-dl-stepper .m-x { width: 40px; height: 40px; margin: 0; border: 1px solid var(--ink); color: var(--ink); font-size: 18px; }
@@ -168,8 +173,9 @@ div.m-vr-row { cursor: default; }
 .m-dl-line.error { font-weight: 600; }
 .m-dl-line.gain, .m-dl-verdict.yes { color: var(--good); }
 .m-dl-verdict.muted, .m-dl-when { color: var(--ink-2); }
+/* Offer deal and What would it take? share one row at 320 px. */
+:root .m-dl-dock .m-btn.grow { padding: 0 12px; }
 .m-dl-verdict .m-vr-check { margin-right: 4px; vertical-align: -2px; }
-.m-dl-when { font-size: 12px; text-align: center; }
 
 /* The war plate: the rival's painting, the question, what happens as icon rows, Keep the Peace and a red Declare War. */
 .m-war-kicker { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--ink-2); }

@@ -53,7 +53,7 @@ for (const size of SIZES) test.describe(`wall levels ${size.name}`, () => {
     const tileCard = page.locator('.tilecard');
     await aim(page, city(setup.walled).pos, tileCard);
     await expect(tileCard).toContainText('Berea');
-    await expect(tileCard).toContainText(/Walls \d+\/\d+/);
+    await expect(tileCard).toContainText('Walls II · 150 of 150');
     await shot(page, size, 'wall-levels-tile-hover');
     await frame(page, open.pos, 2.6);
     await shot(page, size, 'wall-levels-rival-building');

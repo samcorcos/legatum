@@ -52,6 +52,8 @@ pub struct NativeMap {
     presented: u64,
     /// The last readout `legatum_map_frame` handed out, kept alive until the next one.
     report: CString,
+    /// The world map of the shown view (`crate::worldmap`).
+    pub(crate) world: crate::worldmap::WorldMap,
 }
 
 impl NativeMap {
@@ -137,6 +139,7 @@ impl NativeMap {
             glide: None,
             presented: 0,
             report: CString::default(),
+            world: Default::default(),
         })
     }
 
@@ -173,6 +176,7 @@ impl NativeMap {
             Poll::Changed(change, view) => (change, Arc::new(*view)),
         };
         self.dims = (view.width, view.height);
+        self.world.set_view(view.clone());
         let painted = matches!(self.land, Land::Ready(_));
         match &mut self.land {
             Land::Ready(land) => {
@@ -393,6 +397,12 @@ impl NativeMap {
         self.glide = None;
     }
 
+    /// The player moves the map: the fights still waiting play now, and the camera stays where the player puts it.
+    pub(crate) fn take(&mut self) {
+        self.touch();
+        self.stage.take();
+    }
+
     /// The tile under pixel (`x`, `y`), if it is on the shown map.
     fn pick(&self, x: f32, y: f32) -> Option<legatum_core::Hex> {
         self.shown?;
@@ -408,7 +418,24 @@ impl NativeMap {
         if !self.stage.go_now(hex) {
             return;
         }
-        let to = legatum_render::geom::hex_center(hex);
+        self.center_on(legatum_render::geom::hex_center(hex), animate);
+    }
+
+    /// The map's view in world px (centre x and y, width, height), with a game shown.
+    pub(crate) fn viewport(&self) -> Option<[f32; 4]> {
+        self.shown?;
+        let z = self.camera.zoom.max(1e-6);
+        let c = self.camera.center;
+        Some([
+            c[0],
+            c[1],
+            self.config.width as f32 / z,
+            self.config.height as f32 / z,
+        ])
+    }
+
+    /// Centre the camera on world point `to`, at once or eased over a moment.
+    pub(crate) fn center_on(&mut self, to: [f32; 2], animate: bool) {
         if animate {
             self.go(to, FOCUS_SECONDS);
         } else {
@@ -673,7 +700,7 @@ pub unsafe extern "C" fn legatum_map_new(
     }
 }
 
-fn with_map<R: Default>(map: *mut NativeMap, f: impl FnOnce(&mut NativeMap) -> R) -> R {
+pub(crate) fn with_map<R: Default>(map: *mut NativeMap, f: impl FnOnce(&mut NativeMap) -> R) -> R {
     if map.is_null() {
         return R::default();
     }
@@ -698,8 +725,7 @@ pub extern "C" fn legatum_map_show(map: *mut NativeMap, owner: u32) -> i32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn legatum_map_pan(map: *mut NativeMap, dx: f32, dy: f32) {
     with_map(map, |m| {
-        m.touch();
-        m.stage.take();
+        m.take();
         m.camera.pan_by(dx, dy);
     });
 }

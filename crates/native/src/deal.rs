@@ -104,7 +104,7 @@ pub struct KindChip {
 pub struct Term {
     /// "gold", "gpt", or the resource ("Iron").
     pub key: String,
-    /// "Gold", "Gold a turn, 30 turns", "Iron, 30 turns".
+    /// "Gold", "Gold a turn" (its forecast says for how long), "Iron, 30 turns".
     pub unit: String,
     pub value: i32,
     pub max: i32,
@@ -160,6 +160,9 @@ pub struct DealPage {
     /// They want more: What would it take? is the filled button, with a quiet Offer deal beside it. Else it is not
     /// shown at all.
     pub ask: bool,
+    /// They would accept, and for less than you put on the table (or would pay you): a quiet Use their price beside
+    /// Offer deal sets the Gold to their price.
+    pub use_price: bool,
     /// Offer deal can be tapped (the terms can be sent).
     pub offer_enabled: bool,
     /// Offer deal is the filled button: not when they want more, nor when the offer is doomed (they refuse at any
@@ -167,9 +170,10 @@ pub struct DealPage {
     pub offer_filled: bool,
     /// Why Offer deal is quiet or greyed (VoiceOver's value).
     pub offer_why: Option<String>,
-    /// "Starts turn 34 if accepted.", above the buttons.
+    /// "If accepted, can start on turn 34.", above the buttons; none when the terms can't be sent or the offer is doomed.
     pub when: Option<String>,
-    /// The whole sentence, for VoiceOver: "Sent when you end the turn; the Spartans answer within 3 turns. …".
+    /// The whole sentence, for VoiceOver: "Sent when you end the turn; the Spartans answer within 3 turns. …". None when
+    /// the terms can't be sent.
     pub when_full: Option<String>,
 }
 
@@ -292,14 +296,14 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
         })
     } else if no_gold_price && engine_blocked.is_none() {
         let none = if uses_gold(view) {
-            format!("{name} use no Gold")
+            format!("you can\u{2019}t give Gold to {name}")
         } else {
             "you use no Gold".to_string()
         };
         Some(Verdict {
             tone: "no",
             strong: None,
-            text: format!("They want Gold for this; {none}."),
+            text: format!("They want Gold for these terms, but {none}."),
         })
     } else {
         d.kind
@@ -351,10 +355,7 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
             && a.upkeep > 0
             && uses_gold(view)
         {
-            explain.push(format!(
-                "Upkeep {} Gold a turn, free while either of you fights an empire close to winning.",
-                a.upkeep
-            ));
+            explain.push(format!("Upkeep {} Gold a turn.", a.upkeep));
         }
     }
     let replaces = action
@@ -404,7 +405,12 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
         .filter(|_| !(at_war && !why_lines.is_empty() && d.kind != Some(TreatyKind::Peace)));
     let offer_enabled = blocked.is_none();
     let ask = view.diplomacy.deals && more;
-    let when = action.as_ref().filter(|_| engine_blocked.is_none());
+    let use_price = view.diplomacy.deals
+        && gold_both
+        && engine_blocked.is_none()
+        && !short
+        && price.is_some_and(|p| deals::clamp_gold(p) < d.gold);
+    let when = action.as_ref().filter(|_| offer_enabled);
     DealPage {
         team,
         title: format!("Deal with {name}"),
@@ -430,18 +436,22 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
         offer_why: if !offer_enabled {
             blocked.clone()
         } else if doomed {
-            verdict.as_ref().map(|v| v.text.clone())
+            verdict.as_ref().map(|v| match v.strong.as_deref() {
+                Some(strong) => format!("{strong} {}", v.text),
+                None => v.text.clone(),
+            })
         } else {
             None
         },
         verdict,
         ask,
+        use_price,
         offer_filled: offer_enabled && !ask && !doomed,
         offer_enabled,
-        when: when.map(|a| format!("Starts turn {} if accepted.", a.effective_turn)),
+        when: when.filter(|_| !doomed).map(|a| format!("If accepted, can start on turn {}.", a.effective_turn)),
         when_full: when.map(|a| {
             format!(
-                "Sent when you end the turn; {name} answer within 3 turns. If they accept, it starts on turn {}.",
+                "Sent when you end the turn; {name} answer within 3 turns. If they accept, it can start on turn {}.",
                 a.effective_turn
             )
         }),
@@ -473,7 +483,6 @@ fn sides(
     gold_both: bool,
     forecasts: &Forecasts,
 ) -> (Side, Side) {
-    let turns = legatum_client::deals::GPT_DEAL_TURNS;
     let lease = legatum_client::deals::RESOURCE_DEAL_TURNS;
     let free = free_gold(view, rest);
     let free_gpt = deals::free_gpt(view, rest);
@@ -500,7 +509,7 @@ fn sides(
         if gpt > 0 && gpt_here {
             terms.push(Term {
                 key: "gpt".into(),
-                unit: format!("Gold a turn, {turns} turns"),
+                unit: "Gold a turn".into(),
                 value: gpt,
                 max: MAX_DEAL_GPT,
                 step: DEAL_GPT_STEP,
@@ -651,7 +660,7 @@ pub struct CoalitionDock {
     pub queued: Vec<QueuedPart>,
 }
 
-/// "2 VP from a Swiss win", "Holding for a Swiss win", "The Swiss lead by 3 VP": the headline, short.
+/// "2 VP from a Swiss win", "The Swiss win if they keep their VP", "The Swiss lead by 3 VP": the headline, short.
 pub fn coalition_headline(view: &PlayerView, r: &coalition::RivalWin) -> String {
     let unmet = legatum_client::diplomacy::unmet_team(view, r.team);
     if r.left > coalition::NEAR_VP {
@@ -662,6 +671,16 @@ pub fn coalition_headline(view: &PlayerView, r: &coalition::RivalWin) -> String 
                 "{} lead by {} VP",
                 coalition::capitalised(&coalition::head_name(view, r.team)),
                 r.lead
+            )
+        };
+    }
+    if r.left == 0 {
+        return if unmet {
+            "An unknown empire wins if it keeps its VP".into()
+        } else {
+            format!(
+                "{} win if they keep their VP",
+                coalition::capitalised(&coalition::head_name(view, r.team))
             )
         };
     }
@@ -682,11 +701,7 @@ pub fn coalition_headline(view: &PlayerView, r: &coalition::RivalWin) -> String 
         };
         format!("{article} {adjective} win")
     };
-    if r.left == 0 {
-        format!("Holding for {win}")
-    } else {
-        format!("{} VP from {win}", r.left)
-    }
+    format!("{} VP from {win}", r.left)
 }
 
 pub fn coalition_dock(view: &PlayerView, orders: &[Order]) -> Option<CoalitionDock> {
@@ -870,5 +885,116 @@ mod tests {
         assert!(orders.iter().any(|o| matches!(o, Order::DeclareWar { .. })));
         cancel_part(&mut orders, "war", TeamId(1));
         assert!(orders.is_empty());
+    }
+
+    #[test]
+    fn a_rival_at_the_target_wins_if_they_keep_their_vp() {
+        let mut v = view();
+        let standings: Vec<_> = v
+            .standings
+            .iter()
+            .map(|s| legatum_core::view::TeamStanding {
+                vp: if s.team == TeamId(1) { 10 } else { 0 },
+                ..s.clone()
+            })
+            .collect();
+        v.standings = standings.into();
+        let dock = coalition_dock(&v, &[]).unwrap();
+        assert_eq!(dock.headline, "The Swiss win if they keep their VP");
+        assert_eq!(dock.line, "The Swiss have 10 VP and are holding it.");
+    }
+
+    #[test]
+    fn a_gold_price_that_cannot_be_paid_says_whose_rule_it_is() {
+        // Seats 0 (you) and 1; the Inca use no Gold.
+        for (inca, text) in [
+            (0, "They want Gold for these terms, but you use no Gold."),
+            (
+                1,
+                "They want Gold for these terms, but you can\u{2019}t give Gold to the Inca.",
+            ),
+        ] {
+            let mut v = view();
+            v.players[inca].faction = Faction::Inca;
+            let d = Draft {
+                team: TeamId(1),
+                kind: Some(TreatyKind::OpenBorders),
+                gold: 0,
+                gpt: 0,
+                resources: Vec::new(),
+            };
+            let page = deal_page(&v, &[], &d, &mut |_, _, _, _| {
+                Some(DealQuote {
+                    acceptable: true,
+                    gold: 40,
+                    ..DealQuote::default()
+                })
+            });
+            assert_eq!(page.verdict.unwrap().text, text);
+            assert!(!page.ask && !page.offer_filled);
+            assert_eq!(page.offer_why.as_deref(), Some(text));
+            assert!(page.when.is_none(), "a doomed offer promises no start");
+            assert!(page.when_full.is_some(), "it can still be sent");
+        }
+    }
+
+    #[test]
+    fn use_their_price_shows_only_for_a_lower_price_you_can_pay() {
+        let v = view();
+        let have = free_gold(&v, &[]);
+        let shows = |gold: i32, price: i32| {
+            let d = Draft {
+                team: TeamId(1),
+                kind: Some(TreatyKind::OpenBorders),
+                gold,
+                gpt: 0,
+                resources: Vec::new(),
+            };
+            deal_page(&v, &[], &d, &mut |_, _, _, _| {
+                Some(DealQuote {
+                    acceptable: true,
+                    gold: price,
+                    ..DealQuote::default()
+                })
+            })
+            .use_price
+        };
+        assert!(shows(0, -20), "they would pay you");
+        assert!(!shows(0, 0), "their price is on the table");
+        assert!(!shows(0, 20), "they want more");
+        assert!(
+            !shows(have + 50, have + 10),
+            "a price above your Gold can't be met"
+        );
+    }
+
+    #[test]
+    fn a_refusal_is_spoken_whole_and_an_offer_that_cannot_be_sent_has_no_start() {
+        let v = view();
+        let page = |gpt: i32| {
+            let d = Draft {
+                team: TeamId(1),
+                kind: Some(TreatyKind::OpenBorders),
+                gold: 0,
+                gpt,
+                resources: Vec::new(),
+            };
+            deal_page(&v, &[], &d, &mut |_, _, _, _| {
+                Some(DealQuote {
+                    reason: Some("You lead the victory race.".into()),
+                    ..DealQuote::default()
+                })
+            })
+        };
+        let refused = page(0);
+        assert_eq!(
+            refused.offer_why.as_deref(),
+            Some(
+                "The Swiss won\u{2019}t agree to Open Borders at any price right now. You lead the victory race."
+            )
+        );
+        let blocked = page(999);
+        assert!(!blocked.offer_enabled);
+        assert!(blocked.when.is_none() && blocked.when_full.is_none());
     }
 }
