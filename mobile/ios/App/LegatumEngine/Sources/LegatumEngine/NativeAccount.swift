@@ -97,7 +97,8 @@ final class NativeAccount: ObservableObject {
     /// `deleteKey`).
     @Published var chosen: String?
     @Published var armed: String?
-    /// What the title says about its Continue: it goes when Continue offers a synced game again.
+    /// What the title says about its Continue: it goes when the player signs in again or Continue offers a synced game
+    /// again.
     var titleProblem: String?
     static let deleteKey = "delete account"
 
@@ -297,8 +298,7 @@ final class NativeAccount: ObservableObject {
     }
 
     /// Download a synced game and open it in place of any game open (kept first in the autosaves), as Open a saved
-    /// file does. `fromTitle`: Continue asked for it, so a failure is said on the title and Continue goes back to
-    /// the game on this phone. Until the download is in, `cancel` leaves everything as it was.
+    /// file does. `fromTitle`: Continue asked for it, so a failure is said on the title. Until the download is in, `cancel` leaves everything as it was.
     func open(_ campaign: String, in game: NativeGame, fromTitle: Bool = false) {
         guard !game.busy, !game.refreshing, !game.isOnline, work == nil else { return }
         let id = start(.opening(campaign), cancellable: true)
@@ -321,7 +321,9 @@ final class NativeAccount: ObservableObject {
                 let answer = ask(["m": "downloaded", "status": reply.status])
                 finish(answer)
                 let v = try answer.get()
-                if let ended = v["error"] as? String { throw EngineError(ended) }
+                if let ended = v["error"] as? String {
+                    throw EngineError(fromTitle ? v["title"] as? String ?? ended : ended)
+                }
                 DispatchQueue.main.async {
                     guard self.asked == id else { return }
                     self.cancellable = false

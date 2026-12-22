@@ -44,13 +44,16 @@ const MAX_REPLY_BYTES: usize = 256 << 10;
 
 const FAILED: &str = "Something went wrong. Try again.";
 const SESSION_ENDED: &str = "Your session expired. Sign in again.";
+/// TS `resumeCloudSave`, and TitleScreen on a phone, whose title has no Sign in button.
+const OPEN_EXPIRED: &str = "You were signed out. Sign in again to open your synced games.";
+const OPEN_EXPIRED_TITLE: &str =
+    "You were signed out. Sign in again in Settings to open your synced games.";
 const DELETE_EXPIRED: &str = "Your session expired. Sign in again to delete your account.";
 const MAYBE_DELETED: &str = "You have been signed out. Your account may already be deleted.";
 const DELETE_UNCONFIRMED: &str =
     "We could not confirm your account was deleted. Check your connection and try again.";
 /// TS TitleScreen, for a phone.
-const LOCAL_INSTEAD: &str =
-    "Could not download your synced game. Continue opens the game saved on this phone instead.";
+const LOCAL_INSTEAD: &str = "Could not download your synced game, which is still in your account. Continue opens this phone's save.";
 const DOWNLOAD_FAILED: &str =
     "Could not download your synced game. Check your connection and try again.";
 const SAVE_UNREADABLE: &str = "Your synced save could not be read.";
@@ -672,14 +675,21 @@ impl Cloud {
                 request.max_bytes = MAX_SAVE_BYTES;
                 value(request)
             }
-            Request::Downloaded { status } => match self.ended(status) {
-                Some(over) => Ok(over),
-                None if ok(status) => {
-                    self.arrived = true;
-                    done
+            Request::Downloaded { status: 401 } => {
+                let mut over = self.session_over(OPEN_EXPIRED);
+                if over["error"] == OPEN_EXPIRED {
+                    over["title"] = OPEN_EXPIRED_TITLE.into();
                 }
-                None => Err(DOWNLOAD_FAILED.into()),
-            },
+                Ok(over)
+            }
+            Request::Downloaded { status } => {
+                self.ended(status);
+                if !ok(status) {
+                    return Err(DOWNLOAD_FAILED.into());
+                }
+                self.arrived = true;
+                done
+            }
             Request::Opened { campaign, ok } => self.opened(&campaign, ok),
             Request::Remove { campaign } => {
                 self.account_id()?;

@@ -1524,7 +1524,7 @@ fn continue_keeps_a_game_that_failed_to_download() {
     assert_eq!(one.page()["offer"]["campaign"], *campaign);
     assert_eq!(
         fail(&mut one),
-        "Could not download your synced game. Continue opens the game saved on this phone instead."
+        "Could not download your synced game, which is still in your account. Continue opens this phone's save."
     );
     assert_eq!(one.page()["offer"], Value::Null);
     one.list(&server);
@@ -1622,4 +1622,32 @@ fn an_older_ledger_still_loads() {
     phone.restart("acc-1");
     assert_eq!(phone.list_and_push(&mut server), 1);
     assert_eq!(phone.page()["status"], "Synced");
+}
+
+/// A sign-in that ended is said as such, not as a failed download, and after signing in again Continue offers the
+/// same game (#2496).
+#[test]
+fn a_download_that_finds_the_sign_in_over_says_so() {
+    let (mut one, mut server) = (Phone::new("expired"), Server::default());
+    one.sign_in("acc-1");
+    let mut s = game();
+    one.keep(&mut s, 1_000, &mut server);
+    let mut two = Phone::new("expired-2");
+    two.sign_in("acc-1");
+    two.list(&server);
+    two.ok(json!({"m": "download", "campaign": s.campaign()}));
+    let over = two.ok(json!({"m": "downloaded", "status": 401}));
+    assert_eq!(over["signed_out"], true);
+    assert_eq!(
+        (&over["error"], &over["title"]),
+        (
+            &json!("You were signed out. Sign in again to open your synced games."),
+            &json!("You were signed out. Sign in again in Settings to open your synced games.")
+        )
+    );
+    // The title reports every download that did not arrive.
+    two.ok(json!({"m": "opened", "campaign": s.campaign(), "ok": false}));
+    two.sign_in("acc-1");
+    two.list(&server);
+    assert_eq!(two.page()["offer"]["campaign"], s.campaign());
 }

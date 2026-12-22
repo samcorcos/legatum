@@ -367,11 +367,12 @@ private struct SyncedGamesPage: View {
 
     /// Why no synced game is listed: "none yet" only once the list has loaded.
     private var emptyLine: String? {
+        guard games.isEmpty else { return nil }
         if account.state?.listed != true {
             return account.refreshing ? "Looking for synced games…"
                 : "Could not load your synced games. Tap Refresh to try again."
         }
-        return games.isEmpty && local.isEmpty ? "No synced games yet. Your games sync after each turn." : nil
+        return local.isEmpty ? "No synced games yet. Your games sync after each turn." : nil
     }
 
     /// What opening it costs on this phone, then, over another game, whether that one can be opened again here.

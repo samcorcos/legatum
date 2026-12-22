@@ -234,7 +234,8 @@ device's save. Headless in `crates/native/tests/cloud.rs`; signing in has worked
 local server (`mobile/ios/screens/AccountTour.swift`), and has not been tried on an iPhone. Not yet: a game removed on another device still comes
 back if it is removed between this phone's list and its next upload, or if the account lists 10 games again (#2441
 fixes it on the server); the leader's portrait on a synced game's row; hiding Refresh;
-"On this phone" on rows that look alike; ignoring a tap on the title's Continue in its first 400 ms; opening one with other human players (the row says so); one sign-in for the native and the classic screens (each keeps
+"On this phone" on rows that look alike; ignoring a tap on the title's Continue in its first 400 ms; opening one with other human players (the row says so); dropping the game uploaded longest ago from the list past ten,
+before the next Refresh (#2496); one sign-in for the native and the classic screens (each keeps
 its own); the game menu's own Account row (it is in Settings).
 
 As built: game moments (`crates/native/src/moments.rs`, `NativeMoments.swift`). The session finds them in each
