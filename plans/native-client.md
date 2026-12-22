@@ -624,16 +624,32 @@ As built:
   refusals, the War question). Its wrapper carries `data-game-map`, so the advisor's ring finds tiles on it, barbarian camps
   wear their dashed hex, and a city's banner fades over a unit behind it
   (`bannerUnitOverlapAlpha`, now in `crates/render`).
+- Tile pickers, aircraft and campaigns (#2616). A tap or click takes a picker's pick first (`tilePickers.ts`
+  `pickerClick`, as the ordinary map's `clickHex`): a wonder's site, a terrain improvement's tile, a tile to buy, a
+  selected city's improvable tile, an aircraft's strike, recon or rebase target. The page works the pickers' tiles out
+  with the ordinary map's own functions (`improveOverlayFor`, `placeSitesFor` and `placeOverlayFor`, `queuedBuysFor`)
+  and the worker draws them (`legatum_render::overlay::Pickers`): the lit tiles, the hovered one, the dimmed map and
+  Gold prices while buying, purchases queued, and the phone's confirm mark. A selected city or aircraft draws its
+  hangar's rings with their labels and the open picker's targets, the aircraft's selection mark on its base, and
+  queued strikes and recons a line from the base and a reticle or ring on the target; each running campaign's target
+  wears the iPhone's ring. The air and campaign logic is shared with the iPhone: `legatum_client::air::{air_overlay,
+  picker_tiles, air_order_line}` and `campaigns::campaign_targets`.
 - Checked by hand with `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers, on WebGL2; the current code
   is not proven on WebGPU. `tools/perf/rustmap-frames.cjs` times it against the TypeScript map on a Mac; there are no
   valid frame times yet.
 
 Not yet:
 
-- Map inputs still the ordinary map's only: hovering for the tile card and the forecast card, a long press's tile card,
-  a double tap's zoom, dragging a route from the unit, Shift's stops on a route, tile pickers (a wonder's site, a tile
-  to buy, an improvement), an aircraft's base and targets, a campaign's ring, keyboard shortcuts on the map.
-  Selecting an aircraft or a campaign draws nothing yet.
+- Map inputs still the ordinary map's only: hovering for the tile card and the forecast card (a hovered strike
+  target's forecast, a placement's words), a long press's tile card, a double tap's zoom, dragging a route from the
+  unit, Shift's stops on a route, keyboard shortcuts on the map.
+- The pickers' marks are one layer under the units and banners: the ordinary map draws the hovered or clicked tile,
+  the prices, the confirm mark and the air picker's targets over the unit standing there. A ring's label sits at its
+  first bearing (up and right) and does not yet move clear of the base, the banners, the panels or the screen's edge;
+  a hovered rebase city off the screen gets no plate at its edge; buying a tile does not dim beyond the map's edge.
+  A campaign is a ring on its target, as on the iPhone, not the ordinary map's hatched arrow with its name and stage,
+  and its members still draw their own order lines. Rebase targets and air order lines do not yet leave out orders the
+  engine refused.
 - The route planner is the iPhone's (`legatum_client::route`): it does not yet steer clear of known enemy reach or
   plan through friends sure to clear their tile, as the ordinary map's does, and a War declared this turn does not
   yet open the way for the preview.
