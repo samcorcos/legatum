@@ -8,6 +8,7 @@ import { useDealDraft, type AddableResource, type DealVerdict, type SideResource
 import { relationWith, treatyLabel } from '../diplomacy';
 import { empireTitle } from '../empires';
 import { treatyDefinition } from '../treaties';
+import { pluralName, verbFor } from '../plural';
 import type { PlayerView, Resource, ResourceTerm, TeamId, TreatyKind } from '../types';
 import { Amounts } from '../ui/Amounts';
 import { Terms } from '../ui/DiplomacyPanel';
@@ -135,7 +136,7 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
             onGold={gold < 0 ? null : (n) => d.setGold(n)} onGpt={gpt < 0 ? null : (n) => d.setGpt(n)}
             onResource={(r, n) => d.setResource(r, n)}
             startGold={Math.max(1, Math.min(50, d.freeGold))} startGpt={Math.max(1, Math.min(5, d.freeGpt))} />
-          <Side title={`${name} gives`} testId="deal-they-give" gold={Math.max(0, -gold)} gpt={Math.max(0, -gpt)}
+          <Side title={`${name} ${verbFor(name, 'give')}`} testId="deal-they-give" gold={Math.max(0, -gold)} gpt={Math.max(0, -gpt)}
             resources={d.theirs} addableResources={d.theirAddable}
             onGold={gold > 0 ? null : (n) => d.setGold(-n)} onGpt={gpt > 0 ? null : (n) => d.setGpt(-n)}
             onResource={(r, n) => d.setResource(r, -n)}
@@ -163,7 +164,7 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
             {deals && <button type="button" className={`btn ${d.answer === 'more' ? 'primary' : 'quiet'}`} data-testid="deal-suggest" disabled={!d.canAsk} onClick={d.takeIt}>What would it take?</button>}
             <button ref={send} className={`btn ${proposeTone}`} data-testid="deal-propose" disabled={!!blocked} onClick={propose}>Propose deal</button>
           </div>
-          {action && !engineBlocked && <p className="pt-deal-window" data-testid="deal-window">Sent when you end the turn; {name} has up to 3 turns to answer. If they accept, it can start on turn {action.effective_turn}.</p>}
+          {action && !engineBlocked && <p className="pt-deal-window" data-testid="deal-window">Sent when you end the turn; {name} {pluralName(name) ? 'have' : 'has'} up to 3 turns to answer. If they accept, it can start on turn {action.effective_turn}.</p>}
         </footer>
       </section>
       <People view={view} team={team} />

@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { queueDiplomacy, withLocalDiplomacy } from '../diplomacy';
 import { empireMembers, empireTitle } from '../empires';
 import { useGame } from '../store';
+import { verbFor } from '../plural';
 import type { DiplomaticAction, PeaceProposal, PlayerView, TeamId } from '../types';
 import { goldTerm, offerForecast, offerHeadline, respondToOffer } from '../ui/DiplomacyPanel';
 import { PortraitFrame } from '../ui/premium';
@@ -139,7 +140,7 @@ function OfferPlate({ view, proposal, close }: { view: PlayerView; proposal: Pea
         <h1>{offerHeadline(proposal, view)}</h1>
         {lead && <blockquote>“{PEACE_OFFER[lead.faction]}”</blockquote>}
         <div className="pt-ledger">
-          <section><h2>{empireTitle(view, team)} gives</h2><p>Peace, guaranteed 10 turns</p>{gains.map((g) => <p key={g.text} className="gain">{g.text}</p>)}</section>
+          <section><h2>{empireTitle(view, team)} {verbFor(empireTitle(view, team), 'give')}</h2><p>Peace, guaranteed 10 turns</p>{gains.map((g) => <p key={g.text} className="gain">{g.text}</p>)}</section>
           <section><h2>You give</h2><p>Peace, guaranteed 10 turns</p>{costs.map((c) => <p key={c.text} className="cost">{c.text}</p>)}</section>
         </div>
         {forecast.filter((line) => line.icon !== 'yield-gold' && !line.text.startsWith('Peace guaranteed') && line.text !== 'Costs no Gold').map((line) => <p className="pt-detail" key={line.text}>{line.text}</p>)}
