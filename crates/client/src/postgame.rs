@@ -266,9 +266,9 @@ fn measures(
             let all = || rows.iter().flat_map(|(_, values, _)| values).copied();
             let high = all().max().unwrap_or(0).max(i64::from(target.unwrap_or(0)));
             let (low, high) = (all().min().unwrap_or(0).min(0), high.max(1));
-            let mut spoken = format!("{label}, turn {} to turn {last_turn}.", h.first_turn);
+            let mut spoken = format!("{label}, turns {} to {last_turn}.", h.first_turn);
             if let Some((_, _, end)) = rows.iter().find(|(e, _, _)| e.id == view.me) {
-                spoken.push_str(&format!(" You ended on {}.", short(*end)));
+                spoken.push_str(&format!(" You ended with {}.", thousands(*end as i32)));
             }
             // The highest point of the game: the first turn it was reached.
             if let Some((e, turn, value)) = rows
@@ -277,11 +277,16 @@ fn measures(
                 .min_by_key(|(_, t, v)| (Reverse(*v), *t))
             {
                 spoken.push_str(&format!(
-                    " Highest: {}, {} on turn {}.",
+                    " {} had the most: {}, on turn {}.",
                     e.label,
-                    short(value),
+                    thousands(value as i32),
                     h.first_turn + turn as u32
                 ));
+            }
+            if let Some(target) = target {
+                spoken.push_str(&format!(" The target was {target} VP."));
+            } else if vp && on_score {
+                spoken.push_str(" The score decided the game.");
             }
             Some(Measure {
                 label,
@@ -421,7 +426,8 @@ fn tell(c: &Chronicle, view: &PlayerView) -> Told {
         } => {
             let lost = mine(*from) && !mine(*by);
             let (by_name, from_name) = (name(*by), name(*from));
-            let text = match (*bombed, *ordered, lost) {
+            // A teammate's lost city is theirs, not yours.
+            let text = match (*bombed, *ordered, *from == view.me) {
                 (true, _, true) => {
                     format!("{by_name} bombarded {city} to ruins (one of your cities)")
                 }
@@ -518,9 +524,11 @@ fn tell(c: &Chronicle, view: &PlayerView) -> Told {
         } => {
             let yours = mine(*player);
             let text = format!(
-                "{} scored the {}: {objective} (+1 VP)",
+                "{} scored the {} with {}: +{} VP",
                 name(*player),
-                in_sentence(*era, "Age")
+                in_sentence(*era, "Age"),
+                objective.split(':').next().unwrap_or_default(),
+                legatum_core::objectives::card_vp(*era)
             );
             (*turn, text, yours, tone(yours))
         }

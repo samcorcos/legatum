@@ -1,6 +1,7 @@
 // The post-game report's model: the core's recorded history (`PlayerView.history`, present only once a game is
 // finished) arranged for the charts, the timeline and the statistics table. Presentation only: every number is
 // one the core recorded; this file only picks, sums, ranks and words them.
+import { cardName, cardVp } from './ageCards';
 import { gameWonReason } from './gameOutcome';
 import { victorySuffix } from './victoryReason';
 import { ageName, ERA_NAMES, eraWords, FACTION_GOAL, itemName, theName } from './data';
@@ -221,7 +222,9 @@ function timelineEntry(c: Chronicle, view: PlayerView, nameOf: (id: PlayerId | n
     }
     case 'Razed': {
       const lost = yoursP(c.from) && !yoursP(c.by);
-      return { ...base, icon: 'ui-alert', text: c.bombed ? `${nameOf(c.by)} bombarded ${c.city} to ruins${lost ? ' (one of your cities)' : ` (a city of ${nameOf(c.from)})`}` : c.ordered ? `${nameOf(c.by)} razed ${c.city}` : `${nameOf(c.by)} sacked ${c.city}${lost ? ', one of your cities' : `, a city of ${nameOf(c.from)}`}`, who: [c.by, c.from].filter((x) => x < 255), tone: lost ? 'against' : yoursP(c.by) ? 'mine' : 'neutral', yours: yoursP(c.by, c.from) };
+      // A teammate's lost city is theirs, not yours.
+      const own = !neutral && c.from === view.me;
+      return { ...base, icon: 'ui-alert', text: c.bombed ? `${nameOf(c.by)} bombarded ${c.city} to ruins${own ? ' (one of your cities)' : ` (a city of ${nameOf(c.from)})`}` : c.ordered ? `${nameOf(c.by)} razed ${c.city}` : `${nameOf(c.by)} sacked ${c.city}${own ? ', one of your cities' : `, a city of ${nameOf(c.from)}`}`, who: [c.by, c.from].filter((x) => x < 255), tone: lost ? 'against' : yoursP(c.by) ? 'mine' : 'neutral', yours: yoursP(c.by, c.from) };
     }
     case 'War': {
       const declarer = c.by ?? null;
@@ -249,7 +252,7 @@ function timelineEntry(c: Chronicle, view: PlayerView, nameOf: (id: PlayerId | n
       return { ...base, icon: 'emblem-ruin', text: `${nameOf(c.player)} discovered ${WONDER_INFO[c.wonder]?.name ?? c.wonder}`, who: [c.player], tone: yoursP(c.player) ? 'mine' : 'neutral', yours: yoursP(c.player) };
     case 'Objective': {
       const name = ERA_NAMES[c.era - 1] ?? `era ${c.era}`;
-      return { ...base, icon: 'emblem-milestone', text: `${nameOf(c.player)} scored the ${ageName(name)}: ${c.objective} (+1 VP)`, who: [c.player], tone: yoursP(c.player) ? 'mine' : 'neutral', yours: yoursP(c.player) };
+      return { ...base, icon: 'emblem-milestone', text: `${nameOf(c.player)} scored the ${ageName(name)} with ${cardName(c.objective)}: +${cardVp(c.era)} VP`, who: [c.player], tone: yoursP(c.player) ? 'mine' : 'neutral', yours: yoursP(c.player) };
     }
     case 'Goal': {
       const faction = view.players.find((p) => p.id === c.player)?.faction;

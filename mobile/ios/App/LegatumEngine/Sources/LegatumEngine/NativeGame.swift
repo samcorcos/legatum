@@ -385,9 +385,9 @@ final class NativeGame: ObservableObject {
         screen = .online
     }
 
-    /// Ask before ending the game for every player.
+    /// Ask before ending the game for every player, or before closing a finished one.
     func askEndOnlineGame() {
-        onlineAsk = .endGame
+        onlineAsk = snapshot?.finished == true ? .closeFinished : .endGame
     }
 
     /// Ask before taking a player out of the game or the room.

@@ -80,11 +80,20 @@ fn the_report_holds_the_standings_the_lines_and_the_battles() {
             assert!(!l.values.is_empty() && l.values.len() <= turns);
             assert!(l.values.iter().all(|v| (m.low..=m.high).contains(v)));
         }
-        assert!(m.spoken.contains(" You ended on "), "{}", m.spoken);
+        assert!(m.spoken.contains(" You ended with "), "{}", m.spoken);
     }
     let vp = &report.measures[0];
     assert_eq!(
         vp.note,
         format!("VP each turn · target {}", vp.target.unwrap())
+    );
+    assert_eq!(
+        vp.spoken,
+        "Victory points, turns 1 to 202. You ended with 7. You had the most: 7, on turn 131. The target was 10 VP."
+    );
+    // Whole numbers aloud, however long.
+    assert_eq!(
+        report.measures[5].spoken,
+        "Gold, turns 1 to 202. You ended with 1,607. You had the most: 1,884, on turn 185."
     );
 }

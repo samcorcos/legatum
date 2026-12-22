@@ -134,6 +134,19 @@ describe('postGame', () => {
     expect(pg.timeline[0]).toMatchObject({ text, tone: 'against' });
   });
 
+  it('says what an Age card was worth, and calls a city yours only when it was', () => {
+    const v = view({ ...history, chronicle: [
+      { kind: 'Objective', turn: 5, player: 1, era: 8, objective: 'Tribute: pay 1900 Gold' },
+      { kind: 'Razed', turn: 5, by: 1, from: 2, city: 'Sparta' },
+      { kind: 'Razed', turn: 5, by: 1, from: 0, city: 'Bern' },
+    ] });
+    v.players = v.players.map((p) => (p.id === 2 ? { ...p, team: 0 } : p));
+    expect(postGame(v)!.timeline.map((t) => [t.text, t.tone])).toEqual([
+      ['Mongols scored the Modern Age with Tribute: +2 VP', 'neutral'],
+      ['Mongols sacked Sparta, a city of Sparta', 'against'],
+      ['Mongols sacked Bern, one of your cities', 'against'],
+    ]);
+  });
   it('keeps the draw in the timeline', () => {
     const pg = postGame(view({ ...history, chronicle: [{ kind: 'Drawn', turn: 6 }] }, { winner: null }))!;
     expect(pg.timeline[0]).toMatchObject({ text: 'The game ended in a draw', tone: 'neutral' });

@@ -1182,7 +1182,7 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
         _ => None,
     };
     if view.history.as_ref().is_some_and(|h| !h.empires.is_empty()) {
-        // Back to title is on the report, as on the web's phone report.
+        // Back to title is on the report only (the web's end plate also keeps its own link).
         m.primary = "Game report".into();
         m.action = Some("game_report");
         m.later = Some("View the map");

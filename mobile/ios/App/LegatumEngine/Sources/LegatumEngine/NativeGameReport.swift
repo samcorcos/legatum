@@ -108,8 +108,11 @@ struct GameReportPage: View {
                 }
                 .buttonStyle(AtlasButtonStyle())
                 Spacer(minLength: 0)
-                Button(game.isOnline ? "Leave game" : "Back to title") { leave() }
-                    .buttonStyle(AtlasButtonStyle(filled: true))
+                // The pair fits 288 pt: the quiet one shrinks first.
+                Button { leave() } label: {
+                    Text(game.isOnline ? "Leave game" : "Back to title").frame(minWidth: 132)
+                }
+                .buttonStyle(AtlasButtonStyle(filled: true))
             }
         }
     }
@@ -340,7 +343,7 @@ private struct GameReportOverTime: View {
         }
         .buttonStyle(RowStyle())
         .accessibilityAddTraits(on ? .isSelected : [])
-        .accessibilityHint("Picks out its line on the chart")
+        .accessibilityHint("Highlights this line on the chart")
     }
 }
 

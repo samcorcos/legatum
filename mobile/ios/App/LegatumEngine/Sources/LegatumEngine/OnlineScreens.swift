@@ -82,12 +82,15 @@ struct OnlineField: View {
 /// A host action that affects other players, asked first (`NativeGame.onlineAsk`).
 enum OnlineAsk {
     case endGame
+    /// The same once the game has ended: the others are still looking at the result.
+    case closeFinished
     /// `empire` is set in a game under way: the adjective ("Mongol") of the empire that gets no orders.
     case remove(seat: Int, name: String, empire: String?)
 
     var title: String {
         switch self {
         case .endGame: return "End the game for everyone?"
+        case .closeFinished: return "Close the game for everyone?"
         case .remove(_, let name, _): return "Remove \(name)?"
         }
     }
@@ -95,6 +98,7 @@ enum OnlineAsk {
     var message: String {
         switch self {
         case .endGame: return "Every player leaves and the game stops."
+        case .closeFinished: return "The other players lose the result and the game report."
         case .remove(_, _, let empire):
             if let empire { return "The \(empire) empire gets no orders until you open the seat." }
             return "Their seat stays closed until you open it."
@@ -120,6 +124,12 @@ struct OnlineAskDialog: ViewModifier {
                     game.leaveOnlineGame()
                 }
                 Button("Keep playing", role: .cancel) {}
+            case .closeFinished:
+                Button("Close the game", role: .destructive) {
+                    Feel.select()
+                    game.leaveOnlineGame()
+                }
+                Button("Stay", role: .cancel) {}
             case .remove(let seat, let name, _):
                 Button("Remove", role: .destructive) { game.onlineSeat(seat, remove: true) }
                 Button("Keep \(name)", role: .cancel) {}
@@ -810,7 +820,7 @@ struct OnlineMenuItems: View {
     var body: some View {
         Button("Players") { game.openOnlineSeats() }
         if status.host {
-            Button("End the game for everyone", role: .destructive) {
+            Button(game.snapshot?.finished == true ? "Close the game for everyone" : "End the game for everyone", role: .destructive) {
                 Feel.select()
                 game.askEndOnlineGame()
             }

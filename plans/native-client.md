@@ -217,7 +217,8 @@ Read more and One more turn.
 
 As built (2026-12-22, #2369): the game report (`crates/client/src/postgame.rs`, `NativeGameReport.swift`), the web
 phone's Game report as a native page. The end plate's filled button is Game report, with View the map beside it; Back
-returns to the plate, and the dock holds View the map and Back to title. Summary is the final standings and your story;
+returns to the plate, and the dock holds View the map and Back to title (the web's plate also keeps a Back to title link; this one does
+not). Summary is the final standings and your story;
 Over time is one measure at a time, picked from a menu, with a line per empire told apart by ink and dash pattern;
 Battles is each empire's wars and cities taken and lost, then the list. A finished game without a record keeps the old
 plate. Parity: `app/src/postgame.wasm.test.ts`, from every seat of two finished games. Not yet: the people's portraits
