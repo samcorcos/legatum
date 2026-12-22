@@ -22,8 +22,8 @@ import { buildVpModel } from '../../../vpModel';
 import { useTradeRows } from '../../../ui/dealQuotes';
 import { Icon } from '../../../ui/index';
 import { openDeal } from './RacePage';
-import { GoldDelta, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
-import { priceTag, rankWord } from './raceRows';
+import { DealNotes, DealPrice, GoldDelta, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
+import { rankWord } from './raceRows';
 
 const shortNumber = (n: number) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n.toLocaleString('en-US'));
 
@@ -51,8 +51,9 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
   const stats = row ? teamStats(view, row) : null;
   const myArmy = mine ? teamStats(view, mine).army : 0;
   const strong = !!stats && stats.army > 0 && stats.army >= myArmy * STRONG_ARMY_RATIO;
-  // Rounded down, so it never overstates; with no army of yours there is no ratio to give.
-  const times = strong && myArmy > 0 ? shortNumber(Math.floor((stats.army / myArmy) * 10) / 10) : null;
+  // Rounded down, so it never overstates; with no army of yours there is no ratio to give. The tenth matters only below 10×.
+  const ratio = strong && myArmy > 0 ? stats.army / myArmy : null;
+  const times = ratio && (ratio < 10 ? Math.floor(ratio * 10) / 10 : Math.floor(ratio)).toLocaleString('en-US');
   const rank = row ? rankWord(model, row) : null;
 
   const d = view.diplomacy;
@@ -114,7 +115,7 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
 
       {stats && <ul className="m-ep-figs" aria-label={`${name} in numbers`}>
         {!isNoGoldPlayer(view) && <li><Icon name="yield-gold" size={18} /><b>{shortNumber(stats.gold)}</b><small>Gold</small></li>}
-        <li className={strong ? 'strong' : undefined} aria-label={`Army points ${stats.army}${times ? `: ${times} times yours` : ''}`}><Icon name="title-strongest-army" size={18} /><b>{shortNumber(stats.army)}</b><small>{times ? `${times}× yours` : 'Army points'}</small></li>
+        <li className={strong ? 'strong' : undefined} aria-label={`Army points ${stats.army.toLocaleString('en-US')}${times ? `: ${times} times yours` : ''}`}><Icon name="title-strongest-army" size={18} /><b>{shortNumber(stats.army)}</b><small>{ratio ? `${ratio >= 100 ? '100+×' : `${times}×`} yours` : 'Army points'}</small></li>
         <li><Icon name="city" size={18} /><b>{stats.cities}</b><small>{stats.cities === 1 ? 'City' : 'Cities'}</small></li>
         <li><Icon name="yield-science" size={18} /><b>+{shortNumber(stats.science)}</b><small>Science</small></li>
       </ul>}
@@ -157,13 +158,12 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
           <h2 className="m-vr-sec">{name} would agree to</h2>
           <ul className="m-rows">
             {agree.map(([k, r]) => {
-              const tag = priceTag(r);
               return <li key={k}>
                 <button type="button" className="m-row" data-testid={`empire-deal-${k}`} onClick={() => openDeal(team, k, r.status === 'willing' ? r.gold : null)}>
                   <span className="m-row-art m-emblem"><TreatyMark kind={k} size={24} /></span>
                   <span className="m-row-text"><span className="m-row-line"><b>{treatyLabel(k)}</b></span>
-                    {r.joinWar ? <small>{r.joinWar}</small> : r.status === 'human' ? <small>Make a deal to ask</small> : null}</span>
-                  {tag.tone === 'gain' || tag.tone === 'cost' ? <GoldDelta n={-(r.gold ?? 0)} /> : <span className={`m-vr-price ${tag.tone}`}>{tag.text}</span>}
+                    <DealNotes r={r} /></span>
+                  <DealPrice r={r} />
                   <Icon name="ui-chevron-down" size={14} className="m-chev" />
                 </button>
               </li>;

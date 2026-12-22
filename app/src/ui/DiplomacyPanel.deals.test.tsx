@@ -82,9 +82,9 @@ it('the deal table: Gold you give, its forecast and stepper, then Propose deal q
   act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Alliance]')!.click());
   expect(side('deal-you-give').textContent).toContain('Nothing yet.');
   addTo('deal-you-give', '+ Gold');
-  expect(table()!.querySelector('[data-testid=deal-forecast]')!.textContent).toBe('You pay 50 Gold when they accept. You have 120 Gold.');
+  expect(table()!.querySelector('[data-testid=deal-forecast]')!.textContent).toBe('You pay 50 Gold when they accept.');
   act(() => side('deal-you-give').querySelector<HTMLButtonElement>('button[aria-label="10 Gold less"]')!.click());
-  expect(table()!.querySelector('[data-testid=deal-forecast]')!.textContent).toBe('You pay 40 Gold when they accept. You have 120 Gold.');
+  expect(table()!.querySelector('[data-testid=deal-forecast]')!.textContent).toBe('You pay 40 Gold when they accept.');
   // Gold sits on one side only: the other side can't add it too.
   expect([...side('deal-they-give').querySelectorAll('.dt-add-btn')].map((b) => b.textContent)).toEqual(['+ Gold a turn']);
   act(() => inTable('Propose deal')!.click());
@@ -177,14 +177,14 @@ it('the live answer: below their price they want more; What would it take? fills
   act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Alliance]')!.click());
   expect(quotes).toHaveBeenLastCalledWith(0, ai.id, 'Alliance', 0);
   expect(verdict()!.getAttribute('data-verdict')).toBe('no');
-  expect(verdict()!.textContent).toBe('Athens wants more. They accept if you pay 60 Gold.');
+  expect(verdict()!.textContent).toBe('The Athenians want more. They accept if you pay 60 Gold.');
   // The primary follows their answer: What would it take? while they want more, Propose once they accept.
   expect(inTable('What would it take?')!.classList.contains('primary')).toBe(true);
   expect(inTable('Propose deal')!.classList.contains('primary')).toBe(false);
   act(() => inTable('What would it take?')!.click());
   expect(side('deal-you-give').querySelector('input')!.value).toBe('60');
   expect(verdict()!.getAttribute('data-verdict')).toBe('yes');
-  expect(verdict()!.textContent).toContain('Athens would accept these terms now.');
+  expect(verdict()!.textContent).toContain('The Athenians would accept these terms now.');
   expect(inTable('Propose deal')!.classList.contains('primary')).toBe(true);
   // Gold a turn on the table is part of the price they quote; a new term starts at what you can spare.
   addTo('deal-you-give', '+ Gold a turn');
@@ -203,11 +203,11 @@ it('a refusal or a lapse says so, surfaces any refusal reason, and leaves the te
   render();
   act(() => button('Make a deal')!.click());
   act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-OpenBorders]')!.click());
-  expect(verdict()!.textContent).toBe('Athens refuses Open Borders right now. You lead the victory race.');
+  expect(verdict()!.textContent).toBe('The Athenians won’t agree to Open Borders at any price right now. You lead the victory race.');
   expect(inTable('What would it take?')!.disabled).toBe(true);
   expect(inTable('Propose deal')!.classList.contains('primary')).toBe(false);
   act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Alliance]')!.click());
-  expect(verdict()!.textContent).toBe('Athens won’t answer any Alliance offer this turn.');
+  expect(verdict()!.textContent).toBe('The Athenians won’t answer any Alliance offer this turn.');
 });
 
 it('prices ask the living AI seat on a 2-AI team when the first seat is eliminated', async () => {
@@ -277,13 +277,13 @@ it('unsupported quoting shows unavailable pricing rather than a refusal, and rea
   expect(openCell?.textContent).toContain('No price');
   act(() => button('Make a deal')!.click());
   act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-OpenBorders]')!.click());
-  expect(verdict()!.textContent).toBe('Live price quotes aren’t available for Athens in this mode.');
+  expect(verdict()!.textContent).toBe('Live price quotes aren’t available for the Athenians in this mode.');
   expect(verdict()!.getAttribute('data-verdict')).toBeNull();
   expect(inTable('What would it take?')!.disabled).toBe(true);
   expect(inTable('Propose deal')!.classList.contains('primary')).toBe(true);
   // Genuine reason-less refusal uses bounded language rather than "whatever the Gold".
   act(() => table()!.querySelector<HTMLButtonElement>('[data-testid=deal-kind-Alliance]')!.click());
-  expect(verdict()!.textContent).toBe('Athens won’t agree to Alliance at any price right now.');
+  expect(verdict()!.textContent).toBe('The Athenians won’t agree to Alliance at any price right now.');
   expect(verdict()!.getAttribute('data-verdict')).toBe('no');
   expect(inTable('Propose deal')!.classList.contains('primary')).toBe(false);
 });

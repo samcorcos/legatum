@@ -58,13 +58,13 @@ export function dismissAllAlarms(pendingCount: number): void {
 
 export interface AlarmPrimary {
   label: string;
-  /** Red: the button itself is hostile (Declare War, Join the coalition). */
+  /** Red: the button itself is hostile (Declare War, Declare War and join). */
   hostile: boolean;
   act(): void;
 }
 
 /**
- * The alarm's one primary. Against a rival close to winning: Join the coalition when others already fight it and you may
+ * The alarm's one primary. Against a rival close to winning: Declare War and join when others already fight it and you may
  * ally with them, else Declare War when it is legal (the war plate confirms it), else the race. Otherwise Continue when
  * more alarms wait, Show the lost city, or Show on map for a war on you.
  */

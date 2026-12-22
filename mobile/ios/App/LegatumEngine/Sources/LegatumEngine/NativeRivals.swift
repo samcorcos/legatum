@@ -27,6 +27,10 @@ struct RaceFigure: Decodable {
 struct RivalsPage: Decodable {
     let scoreGame: Bool
     let rows: [RivalRow]
+    /// The coalition's call against a runaway leader: a section at the top and the dock's button (NativeDeals.swift).
+    let coalition: CoalitionCall?
+    /// What your own row opens: "Score ledger".
+    let ledger: String?
 }
 
 /// A team's row, or several empires not met yet folded into one (`RivalRow`, tagged by `kind`).
@@ -72,9 +76,20 @@ struct EmpirePage: Decodable {
     let gift: GiftState?
     let endings: [EndingRow]
     let war: WarRow?
+    /// An agreement can be drafted on the deal table now: the dock's Make a deal.
+    let canDeal: Bool?
+    /// A deal queued to them that the offer rows don't show: "Offering Trade" over its terms.
+    let dealQueued: QueuedDeal?
 
     /// The first offer or call still to answer: the page's foot answers it.
     var waiting: AnswerCard? { answers.first { $0.answered == nil } }
+}
+
+/// A queued deal's trace (`QueuedDeal`): short, with the whole sentence spoken.
+struct QueuedDeal: Decodable {
+    let text: String
+    let detail: String?
+    let spoken: String
 }
 
 struct EmpireStats: Decodable {
@@ -107,7 +122,11 @@ struct OfferRow: Decodable {
     let price: String?
     let tone: String?
     let note: String?
+    /// An Alliance's upkeep beside a Gold price, said in the cost colour.
+    let upkeep: String?
     let replaces: String?
+    /// Their price from your side: the deal table opens at it.
+    let gold: Int?
 
     var canOffer: Bool { state == "willing" || state == "ask" }
 }
@@ -305,7 +324,11 @@ struct RivalsLayer: View {
     @ObservedObject var game: NativeGame
 
     var body: some View {
-        if let empire = snapshot.empire {
+        if let deal = snapshot.deal {
+            DealPageView(page: deal, snapshot: snapshot, game: game)
+        } else if let ledger = snapshot.ledger {
+            LedgerPageView(ledger: ledger, game: game)
+        } else if let empire = snapshot.empire {
             EmpirePageView(page: empire, snapshot: snapshot, game: game)
         } else if let rivals = snapshot.rivals {
             RivalsPageView(page: rivals, snapshot: snapshot, game: game)
@@ -322,8 +345,14 @@ struct RivalsPageView: View {
     /// The first rival with an offer or call to answer: the dock's filled button goes to it (else back to the map).
     private var waiting: RivalRow? { page.rows.first { $0.waiting == true && $0.opens == true } }
 
+    /// Declare War from the coalition's call is armed by a first tap.
+    @State private var declareArmedAt: Date? = nil
+
     var body: some View {
         PageFrame(title: "Victory race", dismiss: .close, onBack: { game.closeRivals() }) {
+            if let call = page.coalition {
+                CoalitionSection(call: call, game: game)
+            }
             VStack(spacing: 0) {
                 ForEach(Array(page.rows.enumerated()), id: \.offset) { index, row in
                     if index > 0 { RowSeparator() }
@@ -332,15 +361,35 @@ struct RivalsPageView: View {
             }
             .rowGroup()
         } dock: {
-            RivalsDock(notice: snapshot.notice ?? game.problem) {
-                if let row = waiting, let team = row.team {
-                    Button { game.openEmpire(team) } label: { DockLabel(text: "Answer \(row.name ?? "the offer")") }
-                        .buttonStyle(AtlasButtonStyle(filled: true))
-                } else {
-                    Button { game.closeRivals() } label: { DockLabel(text: "Back to the map") }
-                        .buttonStyle(AtlasButtonStyle(filled: true))
+            VStack(alignment: .trailing, spacing: 8) {
+                // Armed, Declare War says when the War starts, in red, above the button.
+                if declareArmedAt != nil, waiting == nil, let armed = page.coalition?.armed {
+                    DealNote(text: armed, colour: Atlas.bad)
+                }
+                RivalsDock(notice: snapshot.notice ?? game.problem) {
+                    rivalsButton
                 }
             }
+        }
+        .onChange(of: page.coalition?.kind) { _ in declareArmedAt = nil }
+    }
+
+    /// The dock's one filled button: an offer to answer first, then the coalition's move, else back to the map.
+    @ViewBuilder
+    private var rivalsButton: some View {
+        if let row = waiting, let team = row.team {
+            Button { game.openEmpire(team) } label: { DockLabel(text: "Answer \(row.name ?? "the offer")") }
+                .buttonStyle(AtlasButtonStyle(filled: true))
+                .accessibilityLabel("Answer \(row.name ?? "the offer")")
+        } else if let call = page.coalition, call.kind == "pledge" {
+            Button { game.pledgeCoalition() } label: { DockLabel(text: call.label ?? "Join the coalition") }
+                .buttonStyle(AtlasButtonStyle(filled: true))
+                .accessibilityLabel(call.spoken ?? call.label ?? "Join the coalition")
+        } else if let call = page.coalition, call.kind == "declare" {
+            CoalitionDeclareButton(call: call, game: game, armedAt: $declareArmedAt)
+        } else {
+            Button { game.closeRivals() } label: { DockLabel(text: "Back to the map") }
+                .buttonStyle(AtlasButtonStyle(filled: true))
         }
     }
 
@@ -369,9 +418,23 @@ struct RivalsPageView: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
             .frame(minHeight: 56)
-        } else if row.opens == true, let team = row.team {
-            Button { game.openEmpire(team) } label: { teamLine(row, chevron: true) }
+        } else if row.you == true, page.ledger != nil {
+            // Your own row opens the Score ledger: every way each empire scores.
+            Button { game.openLedger() } label: { teamLine(row, chevron: true) }
                 .buttonStyle(RowStyle())
+                .accessibilityHint("Open the \(page.ledger ?? "Score ledger")")
+        } else if row.opens == true, let team = row.team {
+            VStack(spacing: 0) {
+                Button { game.openEmpire(team) } label: { teamLine(row, chevron: true) }
+                    .buttonStyle(RowStyle())
+                // What you queued toward them stays in view with × after their page closes.
+                if let queued = row.queued {
+                    QueuedTrace(text: queued) { game.cancelDiplomacy(team: team) }
+                        // Under the name, past the portrait.
+                        .padding(.leading, 62)
+                        .padding(.trailing, 4)
+                }
+            }
         } else {
             teamLine(row, chevron: false)
         }
@@ -399,7 +462,7 @@ struct RivalsPageView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 standingLine(row)
-                ForEach([row.hold, row.queued].compactMap { $0 }, id: \.self) { line in
+                ForEach([row.hold, row.opens == true ? nil : row.queued].compactMap { $0 }, id: \.self) { line in
                     Text(line)
                         .font(Atlas.body(13))
                         .foregroundColor(Atlas.muted)
@@ -451,6 +514,9 @@ struct EmpirePageView: View {
             ForEach(page.sent, id: \.self) { line in
                 Text(line).font(Atlas.body(14)).foregroundColor(Atlas.muted)
             }
+            if let deal = page.dealQueued {
+                QueuedTrace(text: deal.text, detail: deal.detail, spoken: deal.spoken) { game.cancelDiplomacy(team: page.team) }
+            }
             if !page.offers.isEmpty { offers }
             if let gift = page.gift { giveGold(gift) }
             if !page.endings.isEmpty || page.war != nil { endingsAndWar }
@@ -461,6 +527,10 @@ struct EmpirePageView: View {
                         .buttonStyle(AtlasButtonStyle())
                     Button { game.answer(card.id, accept: true) } label: { DockLabel(text: card.accept) }
                         .buttonStyle(AtlasButtonStyle(filled: true))
+                } else if page.canDeal == true {
+                    Button { game.openDeal(page.team) } label: { DockLabel(text: "Make a deal") }
+                        .buttonStyle(AtlasButtonStyle(filled: true))
+                        .accessibilityLabel("Make a deal with \(page.name)")
                 } else {
                     Button { game.closeRivals() } label: { DockLabel(text: "Back to the map") }
                         .buttonStyle(AtlasButtonStyle(filled: true))
@@ -512,7 +582,8 @@ struct EmpirePageView: View {
     private func figure(_ value: String, _ label: String, colour: Color) -> some View {
         VStack(spacing: 2) {
             Text(value).font(Atlas.number(16)).foregroundColor(colour)
-            Text(label).font(Atlas.body(12)).foregroundColor(Atlas.muted).fixedSize()
+            Text(label).font(Atlas.body(12)).foregroundColor(Atlas.muted).lineLimit(2).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity)
     }
@@ -568,17 +639,25 @@ struct EmpirePageView: View {
                             .foregroundColor(row.tone == "gain" ? Atlas.good : row.tone == "cost" ? Atlas.bad : Atlas.muted)
                     }
                 }
-                ForEach([row.note, row.replaces].compactMap { $0 }, id: \.self) { line in
-                    RivalsNote(text: line)
-                }
+                if let note = row.note { RivalsNote(text: note) }
+                if let upkeep = row.upkeep { RivalsNote(text: upkeep, colour: Atlas.bad) }
+                if let replaces = row.replaces { RivalsNote(text: replaces) }
             }
             Spacer(minLength: 8)
             if row.state == "queued" {
-                Button("Cancel") { game.cancelDiplomacy(team: page.team) }
-                    .buttonStyle(AtlasButtonStyle())
+                Button { game.cancelDiplomacy(team: page.team) } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(Atlas.ink)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Cancel: offering \(row.name)")
             } else if row.canOffer {
-                Button("Offer") { game.offer(team: page.team, kind: row.kind) }
+                // One path: the row's Offer opens the deal table on that agreement at their price.
+                Button("Offer") { game.openDeal(page.team, kind: row.kind, gold: row.gold ?? 0) }
                     .buttonStyle(AtlasButtonStyle())
+                    .accessibilityLabel("Offer \(row.name)")
             }
         }
         .padding(.horizontal, 12)
@@ -667,24 +746,13 @@ struct EmpirePageView: View {
     }
 }
 
-/// A queued order's line: a check, what happens, and Cancel.
+/// A queued order's line: a check, what happens, and × to cancel it (`QueuedTrace`, NativeDeals.swift).
 private struct QueuedLine: View {
     let text: String
     let cancel: () -> Void
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "checkmark")
-                .font(Atlas.title(13))
-                .foregroundColor(Atlas.good)
-            Text(text)
-                .font(Atlas.title(14))
-                .foregroundColor(Atlas.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
-            Button("Cancel", action: cancel)
-                .buttonStyle(AtlasButtonStyle())
-        }
+        QueuedTrace(text: text, cancel: cancel)
     }
 }
 

@@ -363,13 +363,47 @@ fn an_offer_goes_at_the_price_the_ai_named() {
     );
     assert_eq!(gold_of(&order), -30);
 
-    // Free.
+    // No Gold either way: an Alliance is never "Free", its upkeep is the price (the web's `priceTag`), and beside a
+    // Gold price the upkeep is its own line saying who pays (`upkeepNote`).
+    let upkeep = view
+        .diplomacy
+        .actions
+        .iter()
+        .find(|a| {
+            matches!(&a.order, Order::ProposeTreaty { to, kind: TreatyKind::Alliance, .. } if *to == sparta)
+        })
+        .map(|a| a.upkeep)
+        .unwrap();
+    assert!(
+        upkeep > 0,
+        "an Alliance with Sparta costs upkeep in this save"
+    );
+    assert_eq!(row.upkeep, Some(format!("You pay {upkeep} Gold a turn.")));
     let (row, order) = offer_row(&view, &[], sparta, TreatyKind::Alliance, &mut |_, _| {
         Some(quote(0))
     })
     .unwrap();
-    assert_eq!(row.price.as_deref(), Some("Free"));
+    let per_turn = format!("You pay {upkeep} Gold a turn");
+    assert_eq!(
+        (row.price.as_deref(), row.tone),
+        (Some(per_turn.as_str()), Some("cost"))
+    );
+    assert_eq!(row.upkeep, None);
+    assert!(!row.note.as_deref().unwrap_or("").contains("Upkeep"));
     assert_eq!(gold_of(&order), 0);
+    // Queued at no Gold, it still reads as its upkeep.
+    let (row, _) = offer_row(
+        &view,
+        order.as_slice(),
+        sparta,
+        TreatyKind::Alliance,
+        &mut |_, _| Some(quote(0)),
+    )
+    .unwrap();
+    assert_eq!(
+        (row.state, row.price.as_deref()),
+        ("queued", Some(per_turn.as_str()))
+    );
 
     // You pay 600 of the treasury: offered. With a gift queued that leaves 599 free: refused with the reason,
     // never queued (the Gold queued orders promise is not yours to offer).
@@ -393,4 +427,5 @@ fn an_offer_goes_at_the_price_the_ai_named() {
     assert_eq!(row.state, "refused");
     assert!(order.is_none());
     assert_eq!(row.note.as_deref(), Some("Asks 600 Gold: you have 599."));
+    assert_eq!(row.upkeep, Some(format!("You pay {upkeep} Gold a turn.")));
 }

@@ -7,10 +7,10 @@
 import { useEffect } from 'react';
 import { resourceArtUrl } from '../../../icons';
 import { DEAL_GOLD_STEP, DEAL_GPT_STEP, GPT_DEAL_TURNS, MAX_DEAL_GOLD, MAX_DEAL_GPT, RESOURCE_DEAL_TURNS } from '../../../deals';
-import { useDealDraft, type AddableResource, type SideResource } from '../../../dealDraft';
+import { dealName, dealSubject, useDealDraft, type AddableResource, type SideResource } from '../../../dealDraft';
 import { relationWith, treatyLabel } from '../../../diplomacy';
 import { agreeLines } from '../../../diplomacyTerms';
-import { empireMembers, empireTitle } from '../../../empires';
+import { empireMembers } from '../../../empires';
 import { continuingWars } from '../../../peaceScope';
 import { feel } from '../../../feel';
 import { treatyDefinition } from '../../../treaties';
@@ -25,7 +25,8 @@ export function DealPage({ view, team, kind, gold, gpt, resources, onClose }: {
   view: PlayerView; team: TeamId; kind?: TreatyKind | null; gold?: number; gpt?: number; resources?: ResourceTerm[]; onClose: () => void;
 }) {
   const d = useDealDraft(view, team, { kind, gold, gpt, resources, phone: true });
-  const name = empireTitle(view, team);
+  const name = dealName(view, team);
+  const they = dealSubject(view, team);
   useEffect(() => { feel.sheet(); }, []);
   const offer = () => { if (d.propose()) { feel.queue(); onClose(); } };
   const atWar = relationWith(view, team)?.state === 'War';
@@ -59,11 +60,11 @@ export function DealPage({ view, team, kind, gold, gpt, resources, onClose }: {
       {whyLines.length > 0 && <p className="m-vr-why" data-testid="deal-kinds-why">{whyLines.join(' ')}</p>}
       {d.deals ? <>
         <Side title="You give" faction={face(view.team)} testId="deal-you-give" gold={Math.max(0, d.gold)} gpt={Math.max(0, d.gpt)} resources={d.ours} addable={d.ourAddable}
-          onGold={d.gold < 0 ? null : (n) => d.setGold(n)} onGpt={d.gpt < 0 ? null : (n) => d.setGpt(n)} onResource={(r, n) => d.setResource(r, n)}
+          onGold={d.gold < 0 || !d.goldBoth ? null : (n) => d.setGold(n)} onGpt={d.gpt < 0 || !d.goldBoth ? null : (n) => d.setGpt(n)} onResource={(r, n) => d.setResource(r, n)}
           startGold={Math.max(1, Math.min(50, d.freeGold))} startGpt={Math.max(1, Math.min(5, d.freeGpt))}
-          note={`You have ${d.freeGold.toLocaleString('en-US')} Gold to spend${d.freeGpt > 0 ? ` · +${d.freeGpt} a turn` : ''}`} />
-        <Side title={`${name} gives`} faction={face(team)} testId="deal-they-give" gold={Math.max(0, -d.gold)} gpt={Math.max(0, -d.gpt)} resources={d.theirs} addable={d.theirAddable}
-          onGold={d.gold > 0 ? null : (n) => d.setGold(-n)} onGpt={d.gpt > 0 ? null : (n) => d.setGpt(-n)} onResource={(r, n) => d.setResource(r, -n)}
+          note={d.goldBoth ? `You have ${d.freeGold.toLocaleString('en-US')} Gold to spend${d.freeGpt > 0 ? ` · +${d.freeGpt} a turn` : ''}` : undefined} />
+        <Side title={`${they} give`} faction={face(team)} testId="deal-they-give" gold={Math.max(0, -d.gold)} gpt={Math.max(0, -d.gpt)} resources={d.theirs} addable={d.theirAddable}
+          onGold={d.gold > 0 || !d.goldBoth ? null : (n) => d.setGold(-n)} onGpt={d.gpt > 0 || !d.goldBoth ? null : (n) => d.setGpt(-n)} onResource={(r, n) => d.setResource(r, -n)}
           startGold={50} startGpt={5} />
       </> : <p className="m-vr-why">Gold trades are off in this game.</p>}
       {d.kind && <div className="m-dl-explain">
@@ -78,7 +79,7 @@ export function DealPage({ view, team, kind, gold, gpt, resources, onClose }: {
     </div>
     <footer className="m-vr-dock m-dl-dock">
       {d.forecasts.map((f, i) => <p key={i} className={`m-dl-line ${f.error ? 'error' : f.tone}`} role={f.error ? 'alert' : undefined} data-testid="deal-forecast">{f.error ?? f.text}</p>)}
-      {short ? <p className="m-dl-verdict no" role="status" data-testid="deal-verdict" data-verdict="short">{name} wants {d.price!.toLocaleString('en-US')} Gold from you; you have {d.freeGold.toLocaleString('en-US')}.</p>
+      {short ? <p className="m-dl-verdict no" role="status" data-testid="deal-verdict" data-verdict="short">{they} want {d.price!.toLocaleString('en-US')} Gold from you; you have {d.freeGold.toLocaleString('en-US')}.</p>
         : verdict && <p className={`m-dl-verdict ${verdict.tone}`} role="status" data-testid="deal-verdict" data-verdict={verdict.tone === 'muted' ? undefined : verdict.tone}>
           {verdict.tone === 'yes' && <Icon name="ui-check" size={14} className="m-vr-check" />}
           {verdict.strong && <b>{verdict.strong} </b>}{verdict.text}
@@ -89,7 +90,7 @@ export function DealPage({ view, team, kind, gold, gpt, resources, onClose }: {
         {d.deals && <button type="button" className={`m-btn grow${more ? ' pri' : ''}`} data-testid="deal-suggest" disabled={!canAsk} onClick={() => { d.takeIt(); feel.select(); }}>What would it take?</button>}
         <button type="button" className={`m-btn grow${more || short || d.answer === 'no' || d.blocked ? '' : ' pri'}`} data-testid="deal-propose" disabled={!!d.blocked} onClick={offer}>Offer deal</button>
       </div>
-      {d.action && !d.engineBlocked && <p className="m-dl-when">Sent when you end the turn; {name} answers within 3 turns. If they accept, it starts on turn {d.action.effective_turn}.</p>}
+      {d.action && !d.engineBlocked && <p className="m-dl-when">Sent when you end the turn; {name} answer within 3 turns. If they accept, it starts on turn {d.action.effective_turn}.</p>}
     </footer>
   </section>;
 }

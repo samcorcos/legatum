@@ -87,6 +87,10 @@ pub fn strip(view: &PlayerView) -> RaceStrip {
 pub struct RivalsPage {
     pub score_game: bool,
     pub rows: Vec<RivalRow>,
+    /// The coalition's call against a runaway leader, in the dock (`crate::deal::coalition_dock`).
+    pub coalition: Option<crate::deal::CoalitionDock>,
+    /// "Score ledger" ("VP ledger" in a score game): what your own row opens.
+    pub ledger: &'static str,
 }
 
 #[derive(Debug, Serialize)]
@@ -253,6 +257,12 @@ pub fn rivals_page(view: &PlayerView, orders: &[Order]) -> RivalsPage {
     RivalsPage {
         score_game,
         rows: out,
+        coalition: crate::deal::coalition_dock(view, orders),
+        ledger: if score_game {
+            "VP ledger"
+        } else {
+            "Score ledger"
+        },
     }
 }
 
@@ -284,6 +294,19 @@ pub struct EmpirePage {
     pub endings: Vec<EndingRow>,
     /// Declare War, last; none while at War.
     pub war: Option<WarRow>,
+    /// An agreement can be drafted on the deal table now (the dock's Make a deal).
+    pub can_deal: bool,
+    /// A deal queued to them with terms the offer rows don't show (a Trade, Gold a turn, leases).
+    pub deal_queued: Option<QueuedDeal>,
+}
+
+/// A queued deal's trace: "Offering Trade" over "40 Gold, 5 Gold a turn ⇄ 2 Iron", the full sentence spoken.
+#[derive(Debug, Serialize)]
+pub struct QueuedDeal {
+    pub text: String,
+    pub detail: Option<String>,
+    /// "Offering Trade: you give 40 Gold; they give 2 Iron for 30 turns".
+    pub spoken: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -322,14 +345,20 @@ pub struct OfferRow {
     /// "willing" (they would agree), "ask" (a human empire: they decide), "refused", "blocked" (can't be offered
     /// now) or "queued" (offered when you end the turn).
     pub state: &'static str,
-    /// "Free", "They pay 40 Gold", "You pay 80 Gold".
+    /// "Free", "They pay 40 Gold", "You pay 80 Gold", or an Alliance's upkeep when it asks no Gold ("You pay 3 Gold a
+    /// turn"): an Alliance is never "Free".
     pub price: Option<String>,
     /// "gain", "cost" or "free".
     pub tone: Option<&'static str>,
-    /// Why not, or what comes with it ("Joins you to the war against Rome.", "Upkeep 3 Gold a turn.").
+    /// Why not, or what comes with it ("Joins you to the war against Rome.").
     pub note: Option<String>,
+    /// An Alliance's upkeep beside a Gold price, in the cost colour ("You pay 3 Gold a turn."); none when the upkeep
+    /// is the price itself (the web's `quickTrade.ts::upkeepNote`).
+    pub upkeep: Option<String>,
     /// Offering it replaces the order queued toward them ("Replaces your declaration of War.").
     pub replaces: Option<String>,
+    /// Their price from your side (positive you pay): the deal table opens at it.
+    pub gold: i32,
 }
 
 #[derive(Debug, Serialize)]
@@ -426,6 +455,20 @@ fn price(gold: i32) -> (String, &'static str) {
     }
 }
 
+/// The price of an Alliance that asks no Gold is its upkeep, never "Free" (the web's `raceRows.ts::priceTag`).
+fn price_with_upkeep(gold: i32, upkeep: i32) -> (String, &'static str) {
+    if gold == 0 && upkeep > 0 {
+        (format!("You pay {} Gold a turn", gold_text(upkeep)), "cost")
+    } else {
+        price(gold)
+    }
+}
+
+/// The upkeep line beside a Gold price, or none (with no Gold either way the upkeep is the price).
+fn upkeep_note(gold: i32, upkeep: i32) -> Option<String> {
+    (gold != 0 && upkeep > 0).then(|| format!("You pay {} Gold a turn.", gold_text(upkeep)))
+}
+
 /// The core action for offering `kind` to `team`.
 fn propose_action(view: &PlayerView, team: TeamId, kind: TreatyKind) -> Option<&DiplomaticAction> {
     view.diplomacy.actions.iter().find(
@@ -475,14 +518,20 @@ pub fn offer_row(
         } else {
             None
         },
+        upkeep: None,
+        gold: 0,
     };
+    // What an Alliance costs each turn it lasts, for an empire that uses Gold.
+    let upkeep = propose_action(view, team, kind)
+        .filter(|_| kind == TreatyKind::Alliance && uses_gold(view))
+        .map_or(0, |a| a.upkeep.max(0));
     if let Some(Order::ProposeTreaty { gold, .. }) = orders.iter().find(
         |o| matches!(o, Order::ProposeTreaty { to, kind: k, .. } if *to == team && *k == kind),
     ) {
         return Some((
             row(
                 "queued",
-                Some(price(*gold)),
+                Some(price_with_upkeep(*gold, upkeep)),
                 Some("Offered when you end the turn".into()),
             ),
             None,
@@ -506,7 +555,7 @@ pub fn offer_row(
         };
         return Some((row("blocked", None, Some(why)), None));
     }
-    // What comes with it, said under it: the wars an Alliance joins you to, its upkeep.
+    // What comes with it, said under it: the wars an Alliance joins you to (its upkeep is the price or its own line).
     let mut notes: Vec<String> = Vec::new();
     let joins: Vec<TeamId> = action
         .new_wars
@@ -517,13 +566,18 @@ pub fn offer_row(
     if !joins.is_empty() {
         notes.push(format!(
             "Joins you to the war against {}.",
-            names(view, &joins)
-        ));
-    }
-    if kind == TreatyKind::Alliance && action.upkeep > 0 && uses_gold(view) {
-        notes.push(format!(
-            "Upkeep {} Gold a turn, free while either of you fights an empire close to winning.",
-            action.upkeep
+            joins
+                .iter()
+                .fold(Vec::<TeamId>::new(), |mut seen, t| {
+                    if !seen.contains(t) {
+                        seen.push(*t);
+                    }
+                    seen
+                })
+                .iter()
+                .map(|t| legatum_client::coalition::head_name(view, *t))
+                .collect::<Vec<_>>()
+                .join(" and ")
         ));
     }
     let note = (!notes.is_empty()).then(|| notes.join(" "));
@@ -560,20 +614,22 @@ pub fn offer_row(
         .collect();
     let have = free_gold(view, &others).max(0);
     if gold > 0 && (!q.affordable || gold > have) {
-        return Some((
-            row(
-                "refused",
-                Some(price(gold)),
-                Some(format!(
-                    "Asks {} Gold: you have {}.",
-                    gold_text(gold),
-                    gold_text(have)
-                )),
-            ),
-            None,
-        ));
+        let mut short = row(
+            "refused",
+            Some(price(gold)),
+            Some(format!(
+                "Asks {} Gold: you have {}.",
+                gold_text(gold),
+                gold_text(have)
+            )),
+        );
+        short.upkeep = upkeep_note(gold, upkeep);
+        return Some((short, None));
     }
-    Some((row("willing", Some(price(gold)), note), Some(order(gold))))
+    let mut willing = row("willing", Some(price_with_upkeep(gold, upkeep)), note);
+    willing.upkeep = upkeep_note(gold, upkeep);
+    willing.gold = gold;
+    Some((willing, Some(order(gold))))
 }
 
 fn relation_lines(view: &PlayerView, team: TeamId) -> Vec<String> {
@@ -916,5 +972,108 @@ pub fn empire_page(
         gift,
         endings,
         war,
+        can_deal: legatum_client::deals::first_deal_kind(view, team, None).is_some(),
+        deal_queued: orders.iter().find_map(|o| match o {
+            Order::ProposeTreaty {
+                to,
+                kind,
+                gold_per_turn,
+                resources,
+                ..
+            } if *to == team
+                && (*kind == TreatyKind::Trade || *gold_per_turn != 0 || !resources.is_empty()) =>
+            {
+                Some(QueuedDeal {
+                    text: format!("Offering {}", treaty_name(*kind)),
+                    detail: deal_terms_short(o),
+                    spoken: deal_words(*kind, o),
+                })
+            }
+            _ => None,
+        }),
     })
+}
+
+/// A queued deal's terms in a few words, yours first: "40 Gold, 5 Gold a turn ⇄ 2 Iron".
+fn deal_terms_short(order: &Order) -> Option<String> {
+    let Order::ProposeTreaty {
+        gold,
+        gold_per_turn,
+        resources,
+        ..
+    } = order
+    else {
+        return None;
+    };
+    let side = |sign: i32| -> String {
+        let mut out = Vec::new();
+        if gold * sign > 0 {
+            out.push(format!("{} Gold", gold_text(gold * sign)));
+        }
+        if gold_per_turn * sign > 0 {
+            out.push(format!("{} Gold a turn", gold_per_turn * sign));
+        }
+        for t in resources.iter().filter(|t| t.amount * sign > 0) {
+            out.push(format!(
+                "{} {}",
+                t.amount * sign,
+                legatum_client::deals::resource_name(t.resource)
+            ));
+        }
+        out.join(", ")
+    };
+    let (give, get) = (side(1), side(-1));
+    match (give.is_empty(), get.is_empty()) {
+        (true, true) => None,
+        (false, true) => Some(format!("You give {give}")),
+        (true, false) => Some(format!("They give {get}")),
+        (false, false) => Some(format!("{give} \u{21c4} {get}")),
+    }
+}
+
+/// A queued deal in the present tense: "Offering Trade: you give 40 Gold; they give 2 Iron for 30 turns".
+fn deal_words(kind: TreatyKind, order: &Order) -> String {
+    let Order::ProposeTreaty {
+        gold,
+        gold_per_turn,
+        resources,
+        ..
+    } = order
+    else {
+        return String::new();
+    };
+    let turns = legatum_core::data::GPT_DEAL_TURNS;
+    let side = |sign: i32| -> Vec<String> {
+        let mut out = Vec::new();
+        if gold * sign > 0 {
+            out.push(format!("{} Gold", gold_text(gold * sign)));
+        }
+        if gold_per_turn * sign > 0 {
+            out.push(format!(
+                "{} Gold a turn for {turns} turns",
+                gold_per_turn * sign
+            ));
+        }
+        for t in resources.iter().filter(|t| t.amount * sign > 0) {
+            out.push(format!(
+                "{} {} for {turns} turns",
+                t.amount * sign,
+                legatum_client::deals::resource_name(t.resource)
+            ));
+        }
+        out
+    };
+    let (give, get) = (side(1), side(-1));
+    let mut parts = Vec::new();
+    if !give.is_empty() {
+        parts.push(format!("you give {}", give.join(" and ")));
+    }
+    if !get.is_empty() {
+        parts.push(format!("they give {}", get.join(" and ")));
+    }
+    if parts.is_empty() {
+        format!("Offering {}", treaty_name(kind))
+    } else {
+        format!("Offering {}: {}", treaty_name(kind), parts.join("; "))
+    }
 }
