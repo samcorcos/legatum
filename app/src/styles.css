@@ -3246,6 +3246,9 @@ dialog.settings-modal {
   .forecast:has(.forecast-assault-shares) .fside.right .fside-delta { display: none; }
   /* Keeping those facts costs the "N attacks" heading's line: the strength totals give way, as on a hold card (they show above the bars). */
   .forecast:has(.forecast-assault-shares) .forecast-bd .bd-total { display: none; }
+  /* A pooled headline that names the city's Walls takes two lines (#2539): the city-fire warning is set as small as the lock warning. */
+  .forecast:has(.forecast-assault-shares) .forecast-city-fire { font-size: 12px; line-height: 1.2; }
+  .forecast:has(.forecast-assault-shares) .forecast-outcome { line-height: 1.2; }
   /* The aftermath and fortification lines are headline-level, so they stay; they buy their room with width and tighter margins. */
   .forecast { width: 368px; }
   .forecast-aftermath.severe, .forecast-fortify { margin-top: 4px; }

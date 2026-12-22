@@ -82,9 +82,10 @@ export function forecastHeadline(p: {
   const wallsName = p.wallsName ?? 'Walls';
   const wallsHit = (hit: number, health: number) => `${p.cityName ?? target}'s ${wallsName} ${wallsName === 'Walls' ? 'lose' : 'loses'} ${hit} health${health > 0 ? ` and the city loses ${health} health` : ''}`;
   const theirs = walls > 0 ? wallsHit(walls, p.theyLose) : null;
-  // "Your attacks take 32 health from Berea's Walls and 9 from the city" (#2539: "take 32 Alpine Redoubt" read as taking a building).
+  // "Your attacks take 32 health from the Walls and 9 from the city" (#2539: "take 32 Alpine Redoubt" read as taking a building).
+  // The card already names the city, and its name here cost the tallest card a line.
   const pooledTake = walls > 0
-    ? `${walls} health from ${p.cityName ?? target}'s ${wallsName}${p.theyLose > 0 ? ` and ${p.theyLose} from the city` : ''}`
+    ? `${walls} health from the ${wallsName}${p.theyLose > 0 ? ` and ${p.theyLose} from the city` : ''}`
     : p.theyLose > 0 ? `${p.theyLose} health from ${target}` : '';
   const detail = p.pooled && pooledTake
     // Your unit's own loss is in its column and the city-fire line: the headline says what the whole assault does (#2114 review).
@@ -106,8 +107,8 @@ export function forecastHeadline(p: {
     const t = p.through;
     const lands = !t || t.walls + t.health <= 0 ? '' : ` If not, ${t.walls > 0 ? wallsHit(t.walls, t.health) : `${target} loses ${t.health} health`}.`;
     return p.loss >= 100
-      ? { kind: 'loss', tone: 'bad', tradeTone: 'bad', detail: `Air Defence may stop the strike. If it does, ${target} takes no damage.${lands}`, title: `Your ${p.unitLabel} may be destroyed` }
-      : { kind: 'survive', tone: 'bad', tradeTone: 'bad', detail: `If Air Defence stops it, your ${p.unitLabel} loses ${p.youLose} health and ${target} takes no damage.${lands}`, title: 'Air Defence may stop the strike' };
+      ? { kind: 'loss', tone: 'bad', tradeTone: 'bad', detail: `If Air Defence stops the strike, ${target} takes no damage.${lands}`, title: `Your ${p.unitLabel} may be destroyed` }
+      : { kind: 'survive', tone: 'bad', tradeTone: 'bad', detail: lands ? `If Air Defence stops it, you lose ${p.youLose} health.${lands}` : `If Air Defence stops it, your ${p.unitLabel} loses ${p.youLose} health and ${target} takes no damage.`, title: 'Air Defence may stop the strike' };
   }
   if (p.intercepted) {
     return p.loss >= 100

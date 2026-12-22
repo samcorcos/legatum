@@ -324,6 +324,8 @@ export function wallsLine(f: BattleForecast, cityName: string, _unitLabel: strin
   if (w.covered > 0) return { text: w.percent >= 100
     ? `${walls} ${level}: ${siege} does full damage to ${cityName}'s ${walls}.${bar}`
     : `${walls} ${level}: ${siege} does full damage only up to level ${wallLevelLabel(w.covered)}, so ${damage} to ${cityName}'s ${walls}.${bar}${next}`, tone: w.percent >= 100 ? 'good' : 'plain' };
+  // Aircraft carry no Siege, yet Walls never halve a strike (core `combat::wall_damage_percent`).
+  if (w.percent >= 100) return { text: `Air strikes do full damage to ${cityName}'s ${walls}.${bar}`, tone: 'plain' };
   const withSiege = w.percent > 0 && w.percent < 100 && dealt > 0 ? Math.round((dealt * 100) / w.percent) : 0;
   return {
     text: `Level ${level} ${walls} ${plural ? 'halve' : 'halves'} this hit${siegeTier > 0 && withSiege > 0 ? `: ${dealt} damage, or ${withSiege} with Siege` : ''}.${bar}`,
