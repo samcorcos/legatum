@@ -309,11 +309,12 @@ final class NativeGame: ObservableObject {
 
     func backToTitle() {
         guard !busy else { return }
+        Feel.select()
         if isOnline {
-            leaveOnlineGame()
+            // The end plate's and a fallen empire's Leave game: a host's leaving stops the game for everyone, so it asks.
+            if snapshot?.online?.host == true { askEndOnlineGame() } else { leaveOnlineGame() }
             return
         }
-        Feel.select()
         // The title waits for the save of the game just left, so Continue names it from its first frame.
         refreshing = true
         continueFailed = false
@@ -388,6 +389,8 @@ final class NativeGame: ObservableObject {
         problem = nil
         onlineSeatsOpen = false
         onlineAsk = nil
+        sidePage = nil
+        sideProblem = nil
         feedback.closed()
         let engine = self.engine
         let side = online.side
@@ -405,7 +408,7 @@ final class NativeGame: ObservableObject {
 
     /// Ask before ending the game for every player.
     func askEndOnlineGame() {
-        onlineAsk = .endGame
+        onlineAsk = .endGame(over: snapshot?.finished == true)
     }
 
     /// Ask before taking a player out of the game or the room.
@@ -443,6 +446,10 @@ final class NativeGame: ObservableObject {
                     self.watchFights(0)
                     self.snapshot = nil
                     self.summary = []
+                    self.onlineSeatsOpen = false
+                    self.onlineAsk = nil
+                    self.sidePage = nil
+                    self.sideProblem = nil
                     self.screen = .online
                 }
                 return

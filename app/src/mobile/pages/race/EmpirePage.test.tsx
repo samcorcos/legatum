@@ -50,6 +50,14 @@ it('Give Gold opens in place, forecasts what you keep, queues the gift with its 
   expect(orders()).toEqual([]);
 });
 
+it('a declined Alliance says why under the answer, without the score', async () => {
+  const view = await start();
+  const proposal: PeaceProposal = { id: 7, kind: 'Alliance', from: 0, to: 1, proposer: 0, created_turn: view.turn, respond_by: view.turn + 2, relation_version: 0,
+    explanation: { score: -45, reasons: ['Base score: -10', 'Wars we give up: -35', 'Final score -45; accept at zero or higher'] } };
+  act(() => useGame.setState({ reportHistory: [{ turn: view.turn, hash: '', lines: [[]], events: [[{ type: 'ProposalRejected', proposal, effective_turn: view.turn }]] }] }));
+  expect($('offer-outcome')!.innerHTML).toBe(`Declined your Alliance offer · turn ${view.turn}<br>They want to stay free to attack you.`);
+});
+
 it('a much larger army reads red with how many times yours it is, rounded down', async () => {
   const view = await start();
   const armies = (mine: number, theirs: number) => {
