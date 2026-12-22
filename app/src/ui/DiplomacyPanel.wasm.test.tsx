@@ -81,7 +81,8 @@ describe.skipIf(!available)('diplomacy controls on the Rust engine', () => {
     client.endTurn({ 0: sent }); refresh(client, 1);
     expect(container.textContent).toContain('India offers Peace');
     expect(container.textContent).toContain('Respond by turn 5');
-    expect(container.textContent).toContain('starts Peace in turn 4, guaranteed through turn 13');
+    expect(container.textContent).toContain('Peace guaranteed through turn 13');
+    expect(container.textContent).toContain('Peace starts in turn 4.');
     click('Accept Peace');
     const accepted = useGame.getState().orders[1];
     expect(client.validate(1, accepted)).toEqual([]);

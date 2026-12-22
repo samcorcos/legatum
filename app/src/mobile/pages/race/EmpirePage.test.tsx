@@ -68,14 +68,19 @@ it('names the empire beside the back control once its title has scrolled away', 
   await start();
   const title = document.querySelector<HTMLElement>('.m-ep-title h1')!, bar = $('empire-bar')!;
   expect(bar.textContent).toBe(title.textContent);
-  const scrollTitleTo = (y: number) => act(() => {
+  const body = document.querySelector('.m-ep-body')!;
+  const scrollTitleTo = (y: number, scrolled = 50) => act(() => {
+    body.scrollTop = scrolled;
     title.getBoundingClientRect = () => ({ top: y }) as DOMRect;
     bar.getBoundingClientRect = () => ({ bottom: 60 }) as DOMRect;
-    document.querySelector('.m-ep-body')!.dispatchEvent(new Event('scroll'));
+    body.dispatchEvent(new Event('scroll'));
   });
   scrollTitleTo(40);
   expect(bar.classList.contains('on')).toBe(true);
   scrollTitleTo(120);
+  expect(bar.classList.contains('on')).toBe(false);
+  // At the top the painting always shows, even where a notch or a two-line name starts the title that high.
+  scrollTitleTo(40, 0);
   expect(bar.classList.contains('on')).toBe(false);
 });
 

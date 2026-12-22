@@ -100,11 +100,11 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
   return <section className="m-rpage m-empire" role="dialog" aria-label={name} data-testid="empire-page" data-team={team} data-game-overlay="" data-dismissible="diplomacy"
     style={ink ? { ['--empire' as string]: ink } : undefined}>
     {/* Outside the scrolling body, so it stays in view however far the page scrolls. */}
-    <div ref={bar} className={`m-ep-bar${titleGone ? ' on' : ''}`} aria-hidden="true" data-testid="empire-bar">{name}</div>
+    <div ref={bar} className={`m-ep-bar${titleGone ? ' on' : ''}`} aria-hidden="true" data-testid="empire-bar"><span>{name}</span></div>
     <button type="button" className="m-ep-back" aria-label="Back to the Victory race" data-testid="empire-back" onClick={() => { onBack(); feel.select(); }}>
       <Icon name="ui-chevron-down" size={20} className="m-chev-l" />
     </button>
-    <div className="m-vr-body m-ep-body" onScroll={() => setTitleGone(title.current!.getBoundingClientRect().top < bar.current!.getBoundingClientRect().bottom)}>
+    <div className="m-vr-body m-ep-body" onScroll={(e) => setTitleGone(e.currentTarget.scrollTop > 0 && title.current!.getBoundingClientRect().top < bar.current!.getBoundingClientRect().bottom)}>
       <header className="m-ep-hero">
         {art ? <img className="m-ep-art" src={art} alt="" draggable={false} /> : <span className="m-ep-art blank"><Portrait faction={lead?.faction} size={96} /></span>}
         <div className="m-ep-title">

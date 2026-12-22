@@ -437,7 +437,6 @@ it('renders standalone Trade offers without Peace or truce fallbacks in pending 
   expect(card.textContent).not.toContain('Peace guaranteed');
   const rules = card.querySelector<HTMLDetailsElement>('details.rules-details')!;
   expect(rules.querySelector('summary')!.textContent).toBe('How this offer works');
-  expect(rules.textContent).toContain('Diplomatic relations do not change.');
   expect(card.querySelectorAll('details')).toHaveLength(1);
   expect(rules.textContent).not.toContain('Borders close');
 });

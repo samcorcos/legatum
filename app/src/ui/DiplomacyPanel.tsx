@@ -16,7 +16,7 @@ import { useCoarsePointer } from './useCoarsePointer';
 import { empireMembers, empireOfPlayer, empireTitle, isTeamAlive } from '../empires';
 import { playerColor, playerInk } from '../theme';
 import { EmpireMark, EmpireWhere } from './EmpireIdentity';
-import { ALLIANCE_SHARES, allianceTerms, TREATY_TERMS, treatyDefinition } from '../treaties';
+import { ALLIANCE_SHARES, allianceTerms, treatyDefinition } from '../treaties';
 import { FACTION_INFO, isNoGoldPlayer } from '../data';
 import { YIELD_COLORS } from '../theme';
 import { PortraitFrame, PortraitRoundel, StarDivider } from './premium';
@@ -329,7 +329,8 @@ function OfferCard({ p, view, forecastView, orders, current, ending }: {
     {benefits.length > 0 && <div className="offer-for-you offer-benefits"><Terms items={benefits} /></div>}
     {leader && members.length === 1 && <p className="offer-quote">“{FACTION_INFO[leader.faction].motto}”</p>}
     <details className="rules-details"><summary>How this offer works</summary>
-      <p className="offer-meaning">{offerMeaning(p)}</p>
+      {/* A Trade's and Open Borders' own lines above already say all of it. */}
+      {(kind === 'Peace' || kind === 'Alliance') && <p className="offer-meaning">{offerMeaning(p)}</p>}
       {kind === 'Trade'
         ? <>
           <p>If you accept, the trade terms take effect in turn {start}. If either side cannot cover the terms then, the offer ends and nothing is signed.</p>
@@ -346,7 +347,7 @@ function OfferCard({ p, view, forecastView, orders, current, ending }: {
             : <>Leaving within {terms.protectedTurns} turns of signing costs <Amount n={terms.breachCost} unit="Gold" /> and is a betrayal; so is declaring war on an ally at any time. A betrayed team won’t ally with its betrayer for {terms.betrayalTurns} turns.</>}</p>
         </>
         : <>
-          <p>Acceptance now starts Peace in turn {start}, guaranteed through turn {view.turn + TREATY_TERMS.guaranteeTurns}. This turn’s attacks still resolve.{p.gold ? ' The Gold moves when Peace is made. If the payer cannot pay then, the offer ends.' : isNoGoldPlayer(view) ? '' : ' Peace costs no Gold.'}</p>
+          <p>If you accept now, Peace starts in turn {start}. This turn’s attacks still resolve.{p.gold ? ' The Gold moves when Peace is made. If the payer cannot pay then, the offer ends.' : isNoGoldPlayer(view) ? '' : ' Peace costs no Gold.'}</p>
           <p>Borders close. Units left inside may stay, but cannot attack, heal or fortify there; every move must approach an exit.</p>
         </>}
       <p>{RESOLUTION_RULE}</p>

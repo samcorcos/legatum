@@ -93,8 +93,9 @@ div.m-vr-row { cursor: default; }
 .m-ep-art { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 18%; -webkit-mask-image: linear-gradient(#000 30%, transparent 78%); mask-image: linear-gradient(#000 30%, transparent 78%); }
 .m-ep-art.blank { display: grid; place-items: center; -webkit-mask-image: none; mask-image: none; }
 .m-ep-back { position: absolute; z-index: 1; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 8px; width: 44px; height: 44px; padding: 0; border: 1px solid var(--ink); border-radius: 50%; background: var(--tip-bg); color: var(--ink); display: grid; place-items: center; box-shadow: var(--m-float); cursor: pointer; }
-.m-ep-bar { position: absolute; z-index: 1; inset: 0 0 auto; display: flex; align-items: center; height: calc(env(safe-area-inset-top, 0px) + 60px); padding: env(safe-area-inset-top, 0px) 14px 0 62px; border-bottom: 1px solid var(--rule); background: var(--panel); font: 600 22px/1.1 var(--display); visibility: hidden; pointer-events: none; }
+.m-ep-bar { position: absolute; z-index: 1; inset: 0 0 auto; display: flex; align-items: center; height: calc(env(safe-area-inset-top, 0px) + 60px); padding: env(safe-area-inset-top, 0px) 14px 0 62px; border-bottom: 1px solid var(--rule); background: var(--panel); font: 600 22px/1.1 var(--display); visibility: hidden; }
 .m-ep-bar.on { visibility: visible; }
+.m-ep-bar span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .m-ep-title { position: absolute; left: 14px; right: 14px; bottom: 4px; }
 .m-ep-title h1 { margin: 0; font: 600 34px/1 var(--display); overflow-wrap: anywhere; }
 .m-ep-rank { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; font-size: 13px; font-weight: 600; }

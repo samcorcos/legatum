@@ -73,7 +73,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
     - A two-button dock is checked at 320 px with its longest labels and stacks rather than ellipsizing (PR 2093).
     - "Would agree to" lists only willing agreements; refusals fold into one "Would refuse: …" line (PR 2093).
     - "What would it take?" is never the primary when their price is above your free Gold (the dock says "X wants 160 Gold from you; you have 120." in red); it shows only when they want more, on the web phone too (#2421).
-    - A page whose hero scrolls keeps its back control in view, with the page's name in a bar beside it once the title has scrolled away; shared text that names a desktop place ("under Empires") gets a phone variant; a Gold figure shown only as a coin still says "Gold" in its accessible text (PR 2093).
+    - A page whose hero scrolls keeps its back control in view, with the page's name in a bar beside it once the title has scrolled away (never at scroll 0; the bar takes the taps on it, never what it hides); shared text that names a desktop place ("under Empires") gets a phone variant; a Gold figure shown only as a coin still says "Gold" in its accessible text (PR 2093).
     - A new phone control the advisor names carries `data-advisor-target` or `data-advisor-actions` (`ui/Advisor.tsx::targetElement`).
     - A Guide or advisor line that branches on the shell takes Tap or Click from the pointer (`tap`, `click(touch)`), never from the width, and never says "On a phone": a narrow window with a mouse gets the shell too. A shell-only Guide row never sits inside a `!touch` block (plain-language review of PR 2181, 2026-12-17).
     - Anything that floats over the map is a `hudObstacles` box for the map's glide.
