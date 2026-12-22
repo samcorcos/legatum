@@ -59,6 +59,11 @@ impl Headless {
             .set_overlay(&self.device, &self.queue, mesh, quads);
     }
 
+    /// Show a moment of the fighting over the pieces (see [`MapRenderer::set_effects`]).
+    pub fn set_effects(&mut self, frame: crate::effects::FxFrame) {
+        self.renderer.set_effects(&self.device, &self.queue, frame);
+    }
+
     /// The renderer, for what the wrappers above do not reach.
     pub fn renderer(&mut self) -> &mut MapRenderer {
         &mut self.renderer
