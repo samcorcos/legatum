@@ -1719,7 +1719,8 @@ fn the_advice_to_remove_a_synced_game_leaves_a_row_with_sync() {
         let says = if keeps { ADVICE } else { PLAIN };
         assert_eq!(detail(&mut two, &campaign), says, "{case}");
         // Where it is said, the second tap names what the account loses.
-        let costs = keeps.then_some("Tap × again. Turn 1 is removed from your account.");
+        let costs =
+            keeps.then_some("Tap × again. The synced game at turn 1 is removed from your account.");
         let page = two.page();
         let mut rows = page["games"].as_array().unwrap().iter();
         let row = rows.find(|g| g["campaign"] == campaign).unwrap();
@@ -1765,7 +1766,7 @@ fn continue_never_drops_orders_without_a_word() {
     assert_eq!(page["offer"], Value::Null);
     assert_eq!(
         page["games"][0]["forecast"],
-        "Orders you gave on this phone in turn 1 are lost."
+        "Opening turn 2 loses the orders you gave here in turn 1."
     );
     assert_eq!(page["status"], "Synced");
 

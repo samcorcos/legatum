@@ -1196,14 +1196,14 @@ impl Cloud {
                         s.turn
                     )),
                     Ordering::Less => self.orders_here(&s.campaign).then(|| {
-                        format!("Orders you gave on this phone in turn {h} are lost.")
+                        format!("Opening turn {} loses the orders you gave here in turn {h}.", s.turn)
                     }),
                 }),
                 newest_here: newest.as_ref() == Some(&s.campaign),
                 blocked: s.has_other_players().then_some(OTHER_PLAYERS),
                 removal: advised.then(|| {
                     format!(
-                        "Tap × again. Turn {} is removed from your account.",
+                        "Tap × again. The synced game at turn {} is removed from your account.",
                         s.turn
                     )
                 }),

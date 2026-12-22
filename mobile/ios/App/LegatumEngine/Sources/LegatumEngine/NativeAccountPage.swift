@@ -102,7 +102,11 @@ private struct SignInPage: View {
                         .disableAutocorrection(true)
                         .focused($focus, equals: .email)
                         .submitLabel(.send)
-                        .onSubmit(submit)
+                        .onSubmit {
+                            submit()
+                            // The Send key takes the keyboard away, on a press during a wait too.
+                            DispatchQueue.main.async(execute: focusField)
+                        }
                         .accessibilityLabel("Email address")
                 }
             case .code:
@@ -149,16 +153,17 @@ private struct SignInPage: View {
         } dock: {
             VStack(alignment: .trailing, spacing: 8) {
                 if let problem = account.problem { DockLine(text: problem, colour: Atlas.bad) }
+                // On a row of its own: a late tap on it must not land on Change email.
+                CancelButton(account: account)
                 HStack(spacing: 8) {
-                    if waiting {
-                        CancelButton(account: account)
-                    } else if account.step == .code {
+                    if account.step == .code {
                         Button("Change email") {
                             Feel.select()
                             account.changeEmail()
                             focus = .email
                         }
                         .buttonStyle(AtlasButtonStyle())
+                        .disabled(waiting)
                     }
                     Button(action: submit) {
                         Text(label).frame(minWidth: 100)
@@ -203,8 +208,6 @@ private struct SignInPage: View {
         case .email: account.sendCode()
         case .code: account.signIn()
         }
-        // The keyboard's own Send key takes it away.
-        DispatchQueue.main.async(execute: focusField)
     }
 
     private func hint(_ text: String) -> some View {
@@ -460,7 +463,8 @@ private struct SyncedGamesPage: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .accessibilityLabel(arming ? row.removal ?? "Tap again to remove \(row.name)" : "Remove \(row.name), turn \(row.turn)")
+            .accessibilityLabel(arming ? "Tap again to remove \(row.name), turn \(row.turn), from your account"
+                                : "Remove \(row.name), turn \(row.turn)")
         }
         .disabled(waiting)
     }
