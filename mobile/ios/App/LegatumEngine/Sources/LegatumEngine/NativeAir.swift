@@ -375,7 +375,7 @@ struct AirWingPageView: View {
                         .foregroundColor(Atlas.ink)
                     PerkCards(choices: promotion.choices, picked: Binding(
                         get: { perkPicked },
-                        set: { choice = $0.map { .perk($0) } }
+                        set: { choice = $0.map(AirChoice.perk) }
                     )) { perk in
                         game.promoteAircraft(page.plane, perk)
                     }
