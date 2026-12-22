@@ -194,14 +194,27 @@ test("the advisor's ring finds a tile on it in a new game", async ({ page }) => 
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  // Without the people's introduction, which waits for Begin (`e2e/fixtures.ts` `skipPeopleIntro`).
+  await page.addInitScript(() => { if (location.protocol.startsWith('http')) localStorage.setItem('legatum.intro.v1', 'off'); });
   await page.goto('/?client=wasm&rustmap=webgl2');
   await page.getByRole('button', { name: /^Single Player/ }).click();
   await setMapSeed(page, '424242');
   await page.getByRole('button', { name: /^Start game/ }).click();
   await settled(page);
-  // The first lessons point at your units on the map.
-  await expect(page.getByTestId('advisor')).toBeVisible({ timeout: 60_000 });
-  await expect(page.locator('[data-testid="advisor-ring"].map-target')).toBeVisible({ timeout: 30_000 });
+  // Step through the advisor's opening lessons until one rings a tile on the map.
+  const card = page.getByTestId('advisor'), ring = page.locator('[data-testid="advisor-ring"].map-target');
+  await expect(card).toBeVisible({ timeout: 60_000 });
+  const steps: string[] = [];
+  for (let step = 0; step < 12 && !(await ring.count()); step++) {
+    steps.push(await card.innerText());
+    const button = card.getByRole('button').first();
+    if (await button.count()) await button.click();
+    await page.waitForTimeout(800);
+  }
+  await expect(ring, `a lesson rings a tile; saw: ${steps.join(' | ')}`).toBeVisible({ timeout: 10_000 });
+  const box = (await ring.boundingBox())!, map = (await page.locator('[data-rust-map]').boundingBox())!;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  expect(x > map.x && y > map.y && x < map.x + map.width && y < map.y + map.height).toBe(true);
   expect(errors).toEqual([]);
 });
 
