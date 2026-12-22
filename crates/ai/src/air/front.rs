@@ -129,7 +129,7 @@ pub(crate) fn front(view: &PlayerView, by_era: u8) -> Option<Front> {
         .filter(|c| {
             struck
                 .iter()
-                .any(|t| t.distance(c.pos) <= data::FIGHTER_RANGE)
+                .any(|t| t.distance(c.pos) <= data::fighter_guard_radius(UnitKind::Fighter))
         })
         .filter(|c| !about_to_fall(view, c))
         .filter_map(|c| Some((near(c.pos)?.0, c.id)))

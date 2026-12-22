@@ -43,4 +43,8 @@ mkdir -p app/dist/terrain/units app/dist/terrain/heraldry
 cp app/src/assets/units/*-256.png app/src/assets/units/*-roundel.svg app/dist/terrain/units/
 cp app/src/assets/icons/*.svg app/dist/terrain/icons/
 cp app/src/assets/heraldry/glyph-*.svg app/dist/terrain/heraldry/
+# ...and the era paintings the native game moments stand on (crates/native/src/moments.rs; the web's
+# app/src/celebrate/eraArt.ts imports the same files under hashed names).
+mkdir -p app/dist/terrain/eras
+cp app/src/assets/eras/*-1280.jpg app/dist/terrain/eras/
 echo "App build ready: $(du -sh app/dist | cut -f1) in app/dist"

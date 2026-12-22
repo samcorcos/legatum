@@ -38,7 +38,7 @@ for (const size of SIZES) {
 
         const fighter = panel.locator('.production-choice[data-item="u:Fighter"]');
         if (era === 'modern') {
-          await expect(fighter.locator('.prod-effect')).toContainText('Guards 4 tiles against air strikes');
+          await expect(fighter.locator('.prod-effect')).toContainText('Guards 5 tiles against air strikes');
           for (const item of ['Fighter', 'Bomber']) {
             const summary = panel.locator(`.production-choice[data-item="u:${item}"] .production-more > summary`);
             expect(await summary.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `${item} summary fits at ${size.width}x${size.height}`).toBe(true);
