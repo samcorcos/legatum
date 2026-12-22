@@ -4568,6 +4568,8 @@ mod tests {
             "nothing selected yet"
         );
 
+        // The advisor's plan comes from its own thread, and its tile is a mark: not between the calls below.
+        s.wait_for_advice();
         let snap = s.call(r#"{"m":"next_unit"}"#).unwrap();
         let Some(Selected::Unit { id, pos, .. }) = snap.selected else {
             panic!("a unit is selected");
