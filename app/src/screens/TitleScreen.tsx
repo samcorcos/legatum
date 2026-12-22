@@ -217,7 +217,9 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
       if (result.downloadFailed) setFailedDownloads((n) => n + 1);
       else if (!result.signedOut) unopenableCloudSaves.add(cloudEntryKey(summary));
       const message = result.downloadFailed && localTakesOver(failedDownloads + 1)
-        ? 'Could not download your synced game, but it is still in your account. Continue opens the game saved on this device instead.' : result.error;
+        ? 'Could not download your synced game. It is still in your account. Continue opens this device\'s save.'
+        // A phone's title has no Sign in button: it is in Settings.
+        : result.signedOut && phone ? 'You were signed out. Sign in again in Settings to open your synced games.' : result.error;
       setKeepsContinue(result.downloadFailed || result.signedOut ? message : null);
       set({ error: message });
       refresh((n) => n + 1);
@@ -303,7 +305,7 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
     else await loadSave(save, true);
   };
   // While a message shows, starting a new game is the way forward, so it takes the primary slot.
-  // After a failed download or an expired sign-in the way forward is still Continue, as the message says.
+  // After a failed download or an expired sign-in, Continue stays primary: the message is no reason to start a new game.
   const hasContinue = !!auto || !!newestCloud;
   const newGameNext = !!error && error !== keepsContinue;
   const newGamePrimary = !views && records !== null && (!hasContinue || newGameNext || (!newestCloud && (olderAuto || unreadableAuto || autoBlocked)));

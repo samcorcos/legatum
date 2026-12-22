@@ -250,7 +250,7 @@ it('offers the same synced game after a failed download, then the local save aft
     await press(again);
 
     // Failed twice: the local autosave is untouched and Continue opens it, never a different synced game.
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain('saved on this device instead');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Continue opens this device\'s save');
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('still in your account');
     expect(host.querySelector('[data-testid="continue-cloud"]')).toBeNull();
     const fallbackBtn = [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Continue'))!;
