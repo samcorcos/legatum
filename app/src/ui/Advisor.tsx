@@ -326,12 +326,17 @@ function reachableInstruction(
   return step.instruction;
 }
 
+/** The tile's place is inside the map's box, though a panel may stand over it. */
+function tileInWindow(hex: Hex): boolean {
+  const at = tileOnScreen(hex), map = document.querySelector<HTMLElement>('[data-game-map]')?.getBoundingClientRect();
+  return !!at && !!map && at.x >= map.left && at.x <= map.right && at.y >= map.top && at.y <= map.bottom;
+}
+
 function targetRect(target: AdvisorTarget): { x: number; y: number; width: number; height: number; tile: boolean; inset?: boolean; onFill?: boolean } | null {
   if (!target) return null;
   if (target.kind === 'tile') {
     const at = tileOnScreen(target.hex);
-    const map = document.querySelector<HTMLElement>('[data-game-map]')?.getBoundingClientRect();
-    if (!at || !map || at.x < map.left || at.x > map.right || at.y < map.top || at.y > map.bottom) return null;
+    if (!at || !tileInWindow(target.hex)) return null;
     if (!document.elementFromPoint(at.x, at.y)?.closest('[data-game-map]')) return null;
     const r = at.radius * 1.1;
     return { x: at.x - r, y: at.y - r, width: 2 * r, height: 2 * r, tile: true };
@@ -434,6 +439,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
     // Null, not '': a new target whose first measure finds nothing (a tile under a panel) must still clear the old ring.
     let frame = 0, last: string | null = null, lastKind: TargetAnchorKind | null = null, marked: HTMLElement | null = null, jumps = 0, jumpedAt = -Infinity;
     let bring: (() => void) | null = null, brings = 0, broughtAt = performance.now();
+    const askedAt = performance.now();
     const measure = () => {
       // A control that only shows on hover (a technology's +) stays shown while the advisor points at it.
       // On the phone's Research page the card's filled Research steps back while the ring is on its buttons (research.css).
@@ -452,6 +458,12 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
         // The phone shell's first try keeps the selected unit in view too; a tile still covered after it gets the map alone.
         const s = useGame.getState(), unit = s.selection?.kind === 'unit' ? s.views?.[s.seat]?.units.find((u) => u.id === s.selection!.id) : null;
         s.jumpTo(jumps === 1 ? tileJump(target.hex, unit?.pos, mapViewport()?.zoom ?? 1, innerWidth, innerHeight) : target.hex, true);
+      }
+      // On the desktop a side panel can stand over the tile: bring it out once, as the step arrives, never against a later pan.
+      const waited = performance.now() - askedAt;
+      if (target.kind === 'tile' && !next && !inShell() && jumps < 1 && waited > 600 && waited < 1500 && tileInWindow(target.hex)) {
+        jumps++;
+        useGame.getState().jumpTo(target.hex, true);
       }
       // A control still without a ring (its sheet slid in after the first tries, or its row scrolls sideways) is brought into view again, a few times at most.
       if (target.kind === 'control' && !next && bring && brings < 6 && performance.now() - broughtAt > 500) { brings++; broughtAt = performance.now(); bring(); }
@@ -788,6 +800,17 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
                 nextLeft = candidate;
                 next = edgeTop === home ? null : edgeTop;
                 break search;
+              }
+            }
+          }
+          // A narrow window has no place clear of the side panels too: the control the step rings still wins.
+          if (nextLeft === null && target && !slotFits([target])) {
+            for (const edgeTop of edgeTops) {
+              const candidate = cardEdgePosition([target], box.width, box.height, innerWidth, edgeTop);
+              if (candidate !== null) {
+                nextLeft = candidate;
+                next = edgeTop === home ? null : edgeTop;
+                break;
               }
             }
           }

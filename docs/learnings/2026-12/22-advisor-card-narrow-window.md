@@ -5,9 +5,13 @@ down to a line. Both rules, and the city panel's low start (168 px, against 72 p
 race strip across the top that the Victory race sidebar has since replaced. Deleting them was the fix.
 
 - **The free column between the panels is about 312 px at 960.** The card is 280 px there and 320 px at 1000
-  (`Advisor.css`). Below about 940 px no column is wide enough for the card, so it still overlaps a panel.
-- **`scrollIntoView` ignores a sticky header** unless the scroller has `scroll-padding-top`. The city panel's head is
-  sticky, so the build the advisor named could be scrolled underneath it and lose its ring, at 1000x600 too. The panel
-  now uses the head's measured height (`--cp-head-h`).
+  (`Advisor.css`). Below about 950 px no column is wide enough for the card, so it still overlaps a panel.
+- **`scrollIntoView` ignores a sticky header** unless told about it. The city panel's head is
+  sticky, so the build the advisor named could be scrolled underneath it and lose its ring, at 1000x600 too. The build
+  cards now carry a `scroll-margin-top` of the head's measured height (`--cp-head-h`). `scroll-padding-top` on the panel
+  also worked, but focusing a control inside the head then scrolled the list.
 - **Removing a `max-width: 960px` rule also changes phones.** The phone's card took `transform: none` from it. That now
   sits with the phone card's own rule in `mobile/shell/shared.css`.
+- **A taller side panel hides more map.** With the panel starting higher, a unit or tile the advisor named could sit under
+  it with no ring, from 760 to 860 px. The map now moves once, as the step arrives, to bring such a tile out. And when no
+  place clears every panel, the card keeps clear of the control it rings and covers a panel instead.

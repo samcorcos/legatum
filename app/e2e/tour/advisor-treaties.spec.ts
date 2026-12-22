@@ -293,3 +293,17 @@ for (const size of WINDOWS) test.describe(`advisor treaties ${size.name}`, () =>
     await expect.poll(async () => JSON.stringify((await queued(page)).filter((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city))).toContain(building);
   });
 });
+
+test.describe('advisor card 800x600', () => {
+  test.use({ viewport: { width: 800, height: 600 } });
+  test('a promotion step: the card never covers the picker it rings, though no place clears every panel', async ({ page }) => {
+    await open(page, false, 'p892-race-panel-t203', 5, 203, 'none');
+    // The Celts' Arquebusier has a promotion waiting.
+    const veteran = 132;
+    await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), veteran);
+    const card = page.locator(`[data-testid="advisor"][data-advisor-id="unit:${veteran}"]`);
+    await expect(card).toContainText('in the promotion picker');
+    await expect(page.getByTestId('advisor-ring')).toBeVisible();
+    await expectClearOf(card, page.getByTestId('advisor-ring'), 'the card leaves the promotion picker in view');
+  });
+});
