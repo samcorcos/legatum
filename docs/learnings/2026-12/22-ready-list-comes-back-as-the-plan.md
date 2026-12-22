@@ -16,6 +16,10 @@ out of the held list, then runs Ready's own generation on what is left. Only whe
 are they dropped; otherwise the list is the plan as it was. The check matters: a list sent before Ready can hold a
 member's order the player gave, and that one must stay.
 
+**Known limit.** The check can also fail when the campaign look-ahead stops at its 2,000 ms cap
+(`campaign_search_config`) and plans differently the second time. The list then stays as the plan, and the members
+leave as before. Not reproduced; the test keeps its members too far from the city for the search to run.
+
 **Also.** A queue of questions for the host needs a rate of its own. The relay closes a guest after 300 messages at
 once (5 a second after), and one screen can ask for hundreds of forecasts. The queue now holds only what the last
 snapshot asked for, so a closed page stops asking.
