@@ -53,7 +53,7 @@ function Summary({ pg }: { pg: PostGame }) {
       {pg.empires.map((e) => <li key={e.id} className={`${e.mine ? 'mine' : ''}${e.alive ? '' : ' fallen'}`}>
         <Portrait faction={e.faction} size={36} />
         <p><b>{e.label}</b><small>{e.winner ? 'Won the game' : e.fell !== undefined ? `Fell on turn ${e.fell}` : e.alive ? 'Still standing' : 'Fallen'}</small></p>
-        <span className="m-gr-vp"><Icon name="vp" size={16} /><b>{fmt(final.get(e.id) ?? 0)}</b></span>
+        <span className="m-gr-vp">{pg.scored ? <small>Score</small> : <Icon name="vp" size={16} />}<b>{fmt(final.get(e.id) ?? 0)}</b></span>
       </li>)}
     </ol>
     {story.length > 0 && <>
@@ -94,7 +94,7 @@ function OverTime({ pg, view }: { pg: PostGame; view: PlayerView }) {
         {lines.filter((l) => !l.e.mine).map((l) => <path key={l.e.id} d={path(l.values)} stroke={l.e.ink} className={focus !== null && focus !== l.e.id ? 'dim' : undefined} />)}
         {lines.filter((l) => l.e.mine).map((l) => <path key={l.e.id} d={path(l.values)} stroke={l.e.ink} className={`mine${focus !== null && focus !== l.e.id ? ' dim' : ''}`} />)}
       </svg>
-      <figcaption><span>Turn {pg.firstTurn}</span><span>{METRICS[metric].note}</span><span>Turn {pg.lastTurn}</span></figcaption>
+      <figcaption><span>Turn {pg.firstTurn}</span><span>{METRICS[metric].note}{target ? ` · target ${target}` : ''}</span><span>Turn {pg.lastTurn}</span></figcaption>
     </figure>
     <ol className="m-gr-rows compact" aria-label="At the end">
       {[...lines].sort((a, b) => final(b.values) - final(a.values)).map((l) => <li key={l.e.id} className={l.e.mine ? 'mine' : undefined}>

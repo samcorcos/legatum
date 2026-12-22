@@ -117,7 +117,7 @@ export interface PostGame {
   lastTurn: number;
   /** A score game (Blitz): empires rank by final score. */
   scored: boolean;
-  /** The score decided it: false when a score game ended early on a VP hold or the last capital. */
+  /** The score decided it: false when a score game ended early (a VP hold, the last capital or the last team standing). */
   decidedOnScore: boolean;
   /** Ordered: winners first, then by final score in a score game, then by final VP, then (in a score game) by population, then seat. */
   empires: ReportEmpire[];

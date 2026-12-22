@@ -52,9 +52,8 @@ function Legend({ empires, values, focus, onFocus, unit }: { empires: ReportEmpi
           aria-pressed={focus === e.id} onClick={() => onFocus(focus === e.id ? null : e.id)} title={`${e.name}: ${fmtInt(values(e.id))} ${unit} at the end`}>
           <i style={{ background: e.ink }} />
           <PortraitRoundel faction={e.faction} size={20} color={playerColor(e.id)} fallen={!e.alive} />
-          <span className="pg-key-name">{keepNameTogether(e.label)}</span>
+          <span className="pg-key-name">{keepNameTogether(e.label)}{e.winner && <Star size={8} className="pg-key-star" />}</span>
           <b>{fmtInt(values(e.id))}</b>
-          {e.winner && <Star size={8} className="pg-key-star" />}
         </button>
       ))}
     </div>
@@ -154,8 +153,8 @@ function TimelineTab({ pg, view }: { pg: PostGame; view: PlayerView }) {
   );
 }
 
-const COLS: { key: keyof Omit<StatRow, 'empire'>; label: string; icon: string; title: string }[] = [
-  { key: 'score', label: 'Score', icon: 'emblem-milestone', title: 'Score at the end' },
+const COLS: { key: keyof Omit<StatRow, 'empire'>; label: string; icon?: string; title: string }[] = [
+  { key: 'score', label: 'Score', title: 'Score at the end' },
   { key: 'vp', label: 'VP', icon: 'vp', title: 'VP at the end' },
   { key: 'peakVp', label: 'Peak VP', icon: 'vp', title: 'Most VP held at any point' },
   { key: 'cities', label: 'Cities', icon: 'city', title: 'Cities at the end (most at any point below)' },
@@ -183,7 +182,7 @@ function StatsTab({ pg, playTime }: { pg: PostGame; playTime: ReturnType<typeof 
           <thead>
             <tr>
               <th scope="col" className="pg-th-name">Empire</th>
-              {cols.map((c) => <th key={c.key} scope="col" title={c.title}><Glyph name={c.icon} size={14} /><span>{c.label}</span></th>)}
+              {cols.map((c) => <th key={c.key} scope="col" title={c.title}>{c.icon && <Glyph name={c.icon} size={14} />}<span>{c.label}</span></th>)}
             </tr>
           </thead>
           <tbody>
