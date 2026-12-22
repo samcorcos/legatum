@@ -319,11 +319,12 @@
 /* The engagement queue's playback strip (#2097): one line, what is hitting you, "n of m", Skip. */
 .fight-strip { pointer-events: auto; display: flex; align-items: center; gap: 10px; max-width: min(560px, 100%); min-height: 36px; box-sizing: border-box; padding: 2px 4px 2px 12px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--ink); box-shadow: 0 3px 12px #0003; font: 600 13px var(--sans); color: var(--ink); }
 .fight-strip.loss { border-left-color: var(--bad); }
-/* Up to two lines, what you lost first (`fightLabel`), so the loss is always read (UI re-review of #2119). */
-.fight-strip-what { flex: 1; min-width: 0; overflow: hidden; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; line-height: 1.3; padding: 2px 0; }
+/* What you lost first (`fightLabel`), on as many lines as it needs: at 1000 px the lane is narrow and two lines cut it. */
+.fight-strip-what { flex: 1; min-width: 0; line-height: 1.3; padding: 2px 0; }
 .fight-strip-count { flex: none; font-weight: 400; font-variant-numeric: tabular-nums; color: var(--muted); }
 .fight-strip-skip { flex: none; min-height: 32px; }
 /* Phone: at least 40 px, growing to two lines for a long label. */
 .fight-strip.phone { width: 100%; max-width: 440px; min-height: 40px; align-items: stretch; gap: 6px; padding: 0 0 0 8px; }
 .fight-strip.phone .fight-strip-what, .fight-strip.phone .fight-strip-count { align-self: center; }
+.fight-strip.phone .fight-strip-what { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .fight-strip.phone .fight-strip-skip { min-height: 40px; border: 0; border-left: 1px solid var(--line); border-radius: 0; }

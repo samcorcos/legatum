@@ -29,7 +29,7 @@ import { MeetingTakeover, showMeetingPlace } from './MeetingTakeover';
 import { RaidFilm, raidFilmWanted } from './RaidFilm';
 import { settleResearch } from './researchSettled';
 import { LossesCard } from './LossesCard';
-import { FightStrip, useStoryWaits } from './FightStrip';
+import { FightStrip, useReplayPlaying, useStoryWaits } from './FightStrip';
 import { laneDrop } from './laneDrop';
 import { effectiveResearchQueue } from '../orders';
 import './celebrate.css';
@@ -116,7 +116,10 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   // Research picked while a held card waited (behind the research screen) settles the card's "Choose research".
   const researchChosen = useGame((s) => { const v = s.views?.[s.seat]; return !!v && effectiveResearchQueue(s.orders[s.seat] ?? [], v.research).length > 0; });
   const planned = current ? batch.shown[play.index] ?? null : null;
-  const active = useMemo(() => settleResearch(planned, researchChosen), [planned, researchChosen]);
+  const settled = useMemo(() => settleResearch(planned, researchChosen), [planned, researchChosen]);
+  // A fight replayed from the Losses card plays where a timed card stands: the card steps aside, then comes back.
+  const aside = useReplayPlaying() && !!settled && !heldMoment(settled);
+  const active = aside ? null : settled;
   const release = useCallback(() => setPlay((p) => p && !p.released ? { ...p, released: true } : p), []);
   const unlockUp = useRef(false);
   const dismiss = useCallback(() => {

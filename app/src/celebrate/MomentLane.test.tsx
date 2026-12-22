@@ -470,9 +470,22 @@ describe('the Losses card (#2097)', () => {
     act(() => vi.advanceTimersByTime(plan.total - q.end + 100));
     expect(card()?.textContent).toContain('The buried hoard');
     expect(host.querySelector('.losses-strip')).not.toBeNull();
-    // A replay from the strip leaves the story where it is.
+    // A replay from the strip: the story card steps aside for the fight, then the same card comes back for its full time.
+    act(() => vi.advanceTimersByTime(3000));
     click('.losses-strip .btn');
-    expect(useGame.getState().anim!.plan!.queue!.replay).toBe(true);
+    const replay = useGame.getState().anim!.plan!;
+    expect(replay.queue!.replay).toBe(true);
+    expect(card()).toBeNull();
+    act(() => vi.advanceTimersByTime(replay.queue!.end - 50));
+    expect(card()).toBeNull();
+    act(() => vi.advanceTimersByTime(replay.total - replay.queue!.end + 100));
+    expect(card()?.textContent).toContain('The buried hoard');
+    act(() => vi.advanceTimersByTime(4000));
+    expect(card()?.textContent).toContain('The buried hoard');
+    // Skipping the replay brings it back at once.
+    click('.losses-strip .btn');
+    expect(card()).toBeNull();
+    click('.fight-strip-skip');
     expect(card()?.textContent).toContain('The buried hoard');
   });
 

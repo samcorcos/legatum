@@ -143,6 +143,17 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     const after = await page.evaluate(() => ({ story: !!document.querySelector('.moment-card:not(.losses-card)'), strip: !!document.querySelector('.losses-strip') }));
     if (after.story) expect(after.strip, 'under a story card the losses are one strip').toBe(true);
     await page.screenshot({ path: `${art}/${width}x${height}-11-story-after.png` });
+    // A fight shown again plays with no story card over it, and the strip's words are never cut.
+    await page.getByRole('button', { name: 'Show losses on map' }).click();
+    await replaySlowly(page);
+    await expect(strip).toBeVisible();
+    await expect(story).toHaveCount(0);
+    const cut = await strip.locator('.fight-strip-what').evaluate((el) => {
+      el.textContent = 'Lost 2 Composite Archers and a Spearman in your attack on Constantinople';
+      return el.scrollHeight - el.clientHeight;
+    });
+    expect(cut, 'the strip shows all its words').toBeLessThanOrEqual(1);
+    await page.screenshot({ path: `${art}/${width}x${height}-12-replay.png` });
   });
 }
 

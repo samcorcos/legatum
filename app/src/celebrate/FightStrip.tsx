@@ -36,7 +36,7 @@ export function useFightsPlaying(): boolean {
 
 /**
  * Whether the turn's story and alarms wait for your fights: the queue is live, or held for its sprite sheets before it starts. A
- * replay from the Losses card or the report never holds the story (it is asked for while the story may be up).
+ * replay from the Losses card or the report never restarts the story: the card that is up steps aside (`useReplayPlaying`).
  */
 export function useStoryWaits(): boolean {
   const heldQueue = useGame((s) => !!s.anim?.hold && !!s.anim.plan?.queue && !s.anim.plan.queue.replay);
@@ -44,6 +44,12 @@ export function useStoryWaits(): boolean {
   const playing = useFightsPlaying();
   const still = motionStill(useReducedMotion(), useCombatFx().enabled);
   return !still && (heldQueue || (playing && !replay));
+}
+
+/** Whether a fight you asked to see again (the Losses card, the turn report) is playing: a timed story card steps aside for it. */
+export function useReplayPlaying(): boolean {
+  const replay = useGame((s) => !!s.anim?.plan?.queue?.replay);
+  return useFightsPlaying() && replay;
 }
 
 /**
