@@ -1404,6 +1404,39 @@ describe('platform/accounts', () => {
       expect(net.puts).toEqual(['a:game-y:1', 'a:game-x:6']);
     });
 
+    it('keeps the highest turn, not the latest time, when the clock goes back', async () => {
+      await signIn();
+      setCampaignOwner('game-x', 'acc-A');
+      setCampaignOwner('game-y', 'acc-A');
+      await play('game-x', 10, 30);
+      await signOut();
+      await play('game-x', 11, 29);
+      await play('game-y', 1, 20);
+      expect(await keptOfX()).toEqual([11]);
+      expect((await listAutosaves()).map((r) => r.id)).toEqual(['game-y:1']);
+
+      resetAccountStateForTest();
+      net.puts.length = 0;
+      await signIn();
+      await vi.waitFor(() => expect(net.puts.sort()).toEqual(['a:game-x:11', 'a:game-y:1']));
+      expect(net.bodies).toContain(turnOf('game-x', 11, 29).text);
+      await refreshCloudSaves();
+      expect(await keptOfX()).toEqual([]);
+    });
+
+    it('sends a waiting turn after a reload when the clock went back', async () => {
+      await playXOffline();
+      await play('game-x', 9, 4);
+      await play('game-y', 1, 3);
+      expect(await keptOfX()).toEqual([9]);
+      resetAccountStateForTest();
+      net.online = true;
+      await refreshCloudSaves();
+      expect(net.puts.sort()).toEqual(['a:game-x:9', 'a:game-y:1']);
+      expect((await listAutosaves()).map((r) => r.id)).toEqual(['game-y:1']);
+      expect(await keptOfX()).toEqual([]);
+    });
+
     it('lets go of them once another device has taken the game further', async () => {
       await playXOffline();
       await play('game-y', 1, 20);

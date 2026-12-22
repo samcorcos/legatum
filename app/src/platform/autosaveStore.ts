@@ -131,10 +131,10 @@ const readAllTurns = () => transact('readonly', (saves) => {
     });
 });
 
-/** The newest record of each game, newest game first. */
+/** The record of each game's highest turn: the device's clock can go back, and going back a turn drops the later ones. */
 function newestPerGame<T extends AutosaveTurn>(records: T[]): T[] {
   const newest = new Map<string, T>();
-  for (const r of [...records].sort(newestFirst)) if (!newest.has(r.campaign)) newest.set(r.campaign, r);
+  for (const r of records) if (r.turn > (newest.get(r.campaign)?.turn ?? -1)) newest.set(r.campaign, r);
   return [...newest.values()];
 }
 
@@ -241,11 +241,11 @@ export async function listCampaignTurns(campaign: string): Promise<AutosaveTurn[
   }
 }
 
-/** The newest kept turn of every game on this device, a game kept only until it is sent included. Never throws. */
-export async function listNewestTurns(): Promise<AutosaveTurn[]> {
+/** The newest turn of every game on this device; `plain` is false for a game kept only until it is sent. Never throws. */
+export async function listNewestTurns(): Promise<(AutosaveTurn & { plain: boolean })[]> {
   try {
     const skipped = readSkipped();
-    return newestPerGame((await readAllTurns()).filter((r) => !skipped.includes(r.id))).map(({ plain: _plain, ...turn }) => turn);
+    return newestPerGame((await readAllTurns()).filter((r) => !skipped.includes(r.id)));
   } catch {
     return [];
   }

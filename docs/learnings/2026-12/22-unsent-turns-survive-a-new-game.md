@@ -21,3 +21,5 @@ the newest turn where it is while its account has not had it.
 - A game deleted on another device while its turn waited here is uploaded again (issue 2441).
 - Left open: if another device went back to an earlier turn and synced it, the kept turn is refused on every refresh
   while that copy is behind it, and the status stays "Offline". Opening or deleting that game's synced copy clears it.
+- A game's newest turn is its highest one, never the latest `savedAt`: the device's clock can go back, and then the
+  synced turn before it looked newer and the unsent one was dropped. The open game is the one with a plain record.

@@ -375,8 +375,8 @@ export function unsentTurn(newest: AutosaveTurn): boolean {
 /** A kept turn with its save text, ready to upload; null when the text is gone. */
 async function keptDraft(turn: AutosaveTurn): Promise<AutosaveDraft | null> {
   const text = await readAutosaveText(turn.id);
-  const { id: _id, ...meta } = turn;
-  return text === null ? null : { ...meta, text };
+  const { campaign, turn: number, savedAt, label, faction } = turn;
+  return text === null ? null : { campaign, turn: number, savedAt, label, faction, text };
 }
 
 /** Claim ownership of a newly created campaign when signed in. */
@@ -932,14 +932,14 @@ async function restorePendingSyncFromLocal(current: AccountSession, gen: number)
   if (ownedEntries.length === 0) return;
   try {
     const local = await listAutosaves();
-    const kept = await listNewestTurns();
+    const newest = await listNewestTurns();
     if (!isCurrentSession(gen, current.account.id)) return;
     for (const [campaignId, entry] of ownedEntries) {
       // Restore any persisted uncertain predecessor turn from local IndexedDB if still retained.
       if (entry.uncertainTurn !== undefined && entry.uncertainSavedAt && !uncertainWrites.has(campaignId)) {
         const uText = await readAutosaveText(`${campaignId}:${entry.uncertainTurn}`).catch(() => null);
         if (!isCurrentSession(gen, current.account.id)) return;
-        const localMeta = kept.find((r) => r.campaign === campaignId);
+        const localMeta = newest.find((r) => r.campaign === campaignId);
         if (uText) {
           uncertainWrites.set(campaignId, {
             draft: {
@@ -957,7 +957,7 @@ async function restorePendingSyncFromLocal(current: AccountSession, gen: number)
         }
       }
       if (pendingUploads.has(campaignId)) continue;
-      const match = local.find((r) => r.campaign === campaignId) ?? kept.find((r) => r.campaign === campaignId);
+      const match = newest.find((r) => r.campaign === campaignId) ?? local.find((r) => r.campaign === campaignId);
       const draft = match ? await keptDraft(match) : null;
       if (!isCurrentSession(gen, current.account.id)) return;
       // Deleted from the account, or sent, while the text was read.
@@ -981,11 +981,11 @@ async function restorePendingSyncFromLocal(current: AccountSession, gen: number)
 
 /**
  * Games kept here only because their newest turn was unsent: drop those the account no longer needs, and send the ones
- * nothing has tried to send yet (played while signed out). The newest game on the device is not one of them. A turn the
+ * nothing has tried to send yet (played while signed out). The game being played has its newest turn as text. A turn the
  * server has reached from another device is dropped too: nothing here can open it, so it would wait for ever.
  */
 async function settleKeptGames(current: AccountSession, gen: number): Promise<void> {
-  const [, ...kept] = await listNewestTurns();
+  const kept = (await listNewestTurns()).filter((t) => !t.plain);
   for (const turn of kept) {
     if (!isCurrentSession(gen, current.account.id)) return;
     if (getCampaignOwner(turn.campaign) !== current.account.id) continue;
