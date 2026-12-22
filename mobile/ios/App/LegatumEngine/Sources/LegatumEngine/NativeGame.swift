@@ -517,7 +517,8 @@ final class NativeGame: ObservableObject {
         guard let pos = snapshot?.selected?.pos else { return }
         Feel.select()
         let engine = self.engine
-        EngineThread.shared.async { engine.focus(pos) }
+        let animate = !UIAccessibility.isReduceMotionEnabled
+        EngineThread.shared.async { engine.focus(pos, animate: animate) }
     }
 
     /// Choose a picker row: build it first in the picker's city, or research it next.
@@ -590,7 +591,9 @@ final class NativeGame: ObservableObject {
     /// Glide the map to a tile.
     func focus(_ pos: HexPos) {
         let engine = self.engine
-        EngineThread.shared.async { engine.focus(pos) }
+        // Reduce Motion: the map jumps there instead of gliding.
+        let animate = !UIAccessibility.isReduceMotionEnabled
+        EngineThread.shared.async { engine.focus(pos, animate: animate) }
     }
 
     /// One request to the session; the answer is drawn. (Also used by the race and diplomacy pages, NativeRivals.swift.)
@@ -666,7 +669,8 @@ final class EngineSide: NSObject {
         return ownClient
     }
     var hasGame: Bool { client != nil }
-    private var map: OpaquePointer?
+    /// Read by the map tools (NativeMapTools.swift).
+    private(set) var map: OpaquePointer?
     private var link: CADisplayLink?
     private var paused = false
     private var mapFailed = false
@@ -910,9 +914,9 @@ final class EngineSide: NSObject {
         focus(unit.pos)
     }
 
-    func focus(_ hex: HexPos) {
+    func focus(_ hex: HexPos, animate: Bool = true) {
         if let map {
-            legatum_map_focus(map, hex.q, hex.r, 1)
+            legatum_map_focus(map, hex.q, hex.r, animate ? 1 : 0)
         } else {
             pendingFocus = hex
         }

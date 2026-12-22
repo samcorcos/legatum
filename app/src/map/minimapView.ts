@@ -239,20 +239,6 @@ export function drawMinimapOverlay(
     ctx.rect(p.x - size, p.y - size, size * 2, size * 2);
     ctx.fill();
     ctx.stroke();
-    const alarm = alarms?.get(c.id);
-    if (alarm) {
-      const ring = size + 4.5;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, ring, 0, Math.PI * 2);
-      ctx.lineWidth = 4.5;
-      ctx.strokeStyle = ink.light;
-      ctx.stroke();
-      ctx.lineWidth = 2.4;
-      ctx.strokeStyle = alarm === 'attack' ? '#c1271b' : '#b8651d';
-      ctx.setLineDash(alarm === 'attack' ? [] : [3, 2]);
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
     if (c.capital) {
       // The frame wears the founder's colour over a dark rule; dashed once the viewer's team has scored it.
       const f = size + 2.2;
@@ -291,6 +277,28 @@ export function drawMinimapOverlay(
     ctx.lineWidth = 0.8;
     ctx.strokeStyle = ink.dark;
     ctx.stroke();
+  }
+  // The alarm rings last, so no goal ring or scout hides one; a dark keyline round a light halo, so a ring reads
+  // by its shape as well as its red or amber.
+  for (const c of minimapCities(view)) {
+    const alarm = alarms?.get(c.id);
+    if (!alarm) continue;
+    const p = at(c.hex);
+    const ring = (c.capital ? 4.6 : 3.6) + 4.5;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, ring, 0, Math.PI * 2);
+    ctx.setLineDash([]);
+    ctx.lineWidth = 6.6;
+    ctx.strokeStyle = ink.dark;
+    ctx.stroke();
+    ctx.lineWidth = 4.5;
+    ctx.strokeStyle = ink.light;
+    ctx.stroke();
+    ctx.lineWidth = 2.4;
+    ctx.strokeStyle = alarm === 'attack' ? '#c1271b' : '#b8651d';
+    ctx.setLineDash(alarm === 'attack' ? [] : [3, 2]);
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
   if (viewport) {
     const v = viewportRect(l, viewport);

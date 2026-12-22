@@ -47,6 +47,10 @@ struct Snapshot: Decodable {
     let campaign: CampaignCard?
     let campaignOffer: CampaignOffer?
     let campaigns: [CampaignRow]?
+    /// The map's lens and what the Lens sheet says (NativeMapTools.swift).
+    let lens: LensSnapshot?
+    /// The world map's alarms and your capital (NativeMapTools.swift).
+    let world: WorldSnapshot?
     /// An online game's seats and Ready (OnlineGame.swift); nil in a game on this phone alone.
     let online: OnlineTurnStatus?
     /// The game moment on screen, over everything (NativeMoments.swift), and how many wait behind it.

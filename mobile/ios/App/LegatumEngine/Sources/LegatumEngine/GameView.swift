@@ -6,6 +6,8 @@ import SwiftUI
 struct GameView: View {
     @ObservedObject var game: NativeGame
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    /// The Lens or world map sheet open over the map (NativeMapTools.swift).
+    @State var mapTool: MapTool? = nil
 
     /// A page covers the map: everything under it leaves VoiceOver's reach.
     private var pageOpen: Bool {
@@ -40,12 +42,18 @@ struct GameView: View {
                         .transition(.opacity)
                     }
                     Spacer(minLength: 0)
-                    Foot(snapshot: snapshot, game: game)
+                    MapToolsFoot(snapshot: snapshot, game: game, tool: $mapTool) {
+                        Foot(snapshot: snapshot, game: game)
+                    }
                 }
                 .padding(.horizontal, 8)
                 .padding(.bottom, 4)
                 .animation(.easeOut(duration: 0.18), value: game.summary)
                 .accessibilityHidden(pageOpen)
+            }
+            if mapTool == .world, !pageOpen {
+                WorldMapLayer(game: game, tool: $mapTool)
+                    .transition(.opacity)
             }
             // A page covers the map: your city's, the turn report, the race or a rival's.
             Group {
@@ -102,6 +110,9 @@ struct GameView: View {
         }
         .animation(.easeOut(duration: 0.22), value: pageOpen)
         .animation(.easeOut(duration: 0.22), value: game.snapshot?.moment?.id)
+        // The world map sheet comes and goes with a fade; a page over the map (a moment counts) puts the map tools away.
+        .animation(.easeOut(duration: 0.18), value: mapTool)
+        .onChange(of: pageOpen) { if $0 { mapTool = nil } }
         .onAppear { NativeSound.shared.playMusic(game.snapshot?.music) }
         .onChange(of: game.snapshot?.music) { NativeSound.shared.playMusic($0) }
         .modifier(FeedbackConsent(feedback: game.feedback))
@@ -294,7 +305,7 @@ struct Foot: View {
 
     /// Whether the foot shows a bottom surface: the picker, a previewed move or attack, an aim, a campaign offer or
     /// a selected unit's tray (`surface`'s chain). The goal strip is left out on purpose: the map tools stay above
-    /// it. Anything that shows or hides by "nothing at the foot" asks this.
+    /// it. Anything that shows or hides by "nothing at the foot" (NativeMapTools.swift) asks this.
     static func hasSurface(_ s: Snapshot) -> Bool {
         if s.picker != nil || s.preview != nil || s.airAim != nil || s.campaignOffer != nil { return true }
         if let selected = s.selected, selected.isUnit { return true }
@@ -555,6 +566,10 @@ struct UnitTray: View {
                 }
                 .buttonStyle(AtlasButtonStyle())
                 .accessibilityHint("Joins the campaign against \(campaign.cityName)")
+            }
+            // A founder in hand brings the Settle lens: its key (NativeMapTools.swift).
+            if let lens = game.snapshot?.lens, lens.settle {
+                SettleTrayKey(lens: lens)
             }
             if unit.addingStops == true {
                 Text("Tap where the route goes next. Tap its end to finish.")

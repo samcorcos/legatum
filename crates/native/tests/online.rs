@@ -1144,3 +1144,60 @@ fn a_guests_strike_promises_nothing_before_the_host_answers() {
     assert_eq!(page["forecasts_pending"], false, "{page}");
     assert_eq!(order(&page), vec![at(11, 6), at(7, 6), at(8, 7)], "{page}");
 }
+
+#[test]
+fn a_guest_turns_on_the_settle_lens_and_sees_the_world_map_from_its_own_view() {
+    // An online seat holds no game: the lens and the world map work from the view the host sent.
+    let mut w = started(false);
+    let s = w.play(1, json!({ "m": "set_lens", "lens": "settle" }));
+    assert!(s["notice"].is_null(), "{s}");
+    assert_eq!(s["lens"]["lens"], "settle", "{}", s["lens"]);
+    assert!(s["lens"]["best"].is_array());
+    assert!(
+        s["world"]["alarms"].as_array().unwrap().is_empty(),
+        "{}",
+        s["world"]
+    );
+    let s = w.play(1, json!({ "m": "set_lens", "lens": "default" }));
+    assert_eq!(s["lens"]["lens"], "default");
+    // The host's own seat too.
+    let s = w.play(0, json!({ "m": "set_lens", "lens": "settle" }));
+    assert_eq!(s["lens"]["lens"], "settle");
+}
+
+#[test]
+fn a_finished_online_game_opens_on_its_end_with_no_lens_on() {
+    let mut w = staged_online(false, |state| {
+        spawn_unit(
+            state,
+            PlayerId(0),
+            UnitKind::Spearman,
+            Hex::from_offset(4, 4),
+        );
+        spawn_unit(state, GUEST, UnitKind::Spearman, Hex::from_offset(6, 6));
+        spawn_unit(state, FOE, UnitKind::Spearman, Hex::from_offset(12, 6));
+        state.setup.turn_limit = Some(state.turn + 1);
+    });
+    let snap = w.play(1, json!({ "m": "set_lens", "lens": "settle" }));
+    assert_eq!(snap["lens"]["lens"], "settle", "{}", snap["lens"]);
+    w.play(1, json!({ "m": "end_turn" }));
+    w.play(0, json!({ "m": "end_turn" }));
+    // The map tools go with the end of the game, so the lens left on goes too.
+    let snap = w.snapshot(1);
+    assert_eq!(snap["finished"], true, "{snap}");
+    assert_eq!(snap["lens"]["lens"], "default", "{}", snap["lens"]);
+
+    // The seat opened afresh on another phone: the standings, no unit in hand and no lens.
+    let kept = w.view(1)["kept"].clone();
+    w.phones.push(Phone::with_kept("Bo", kept));
+    w.call(2, json!({ "m": "list", "on": true }));
+    w.call(2, json!({ "m": "join", "room": ROOM, "playing": true }));
+    assert_eq!(w.view(2)["screen"], "game", "{}", w.view(2));
+    let snap = w.snapshot(2);
+    assert_eq!(snap["finished"], true, "{snap}");
+    let kind = snap["moment"]["kind"].as_str().expect("the end is shown");
+    assert!(["victory", "defeat", "draw"].contains(&kind), "{kind}");
+    assert!(snap["selected"].is_null(), "{}", snap["selected"]);
+    assert_eq!(snap["lens"]["lens"], "default", "{}", snap["lens"]);
+    assert!(snap["lens"]["best"].as_array().unwrap().is_empty());
+}

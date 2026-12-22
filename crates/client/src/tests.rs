@@ -1060,3 +1060,32 @@ fn fixture_envelopes_round_trip_unchanged() {
         assert_eq!(again, original, "{name}");
     }
 }
+
+// ---- city alarms (the world map's rings) ----
+
+#[test]
+fn a_city_in_reach_is_under_attack_and_an_army_closing_in_raises_the_warning() {
+    use crate::alarms::{AlarmKind, city_alarms};
+    let mut s = game(&[0, 1]);
+    let struck = hex(2, 2);
+    let watched = hex(8, 6);
+    let quiet = hex(2, 8);
+    let a = city(&mut s, 0, struck);
+    let b = city(&mut s, 0, watched);
+    city(&mut s, 0, quiet);
+    let ring = |at: Hex, d: i32| -> Vec<Hex> {
+        (0..12)
+            .flat_map(|c| (0..10).map(move |r| hex(c, r)))
+            .filter(|h| h.distance(at) == d)
+            .collect()
+    };
+    unit(&mut s, 1, UnitKind::Spearman, ring(struck, 1)[0]);
+    let near = ring(watched, 3);
+    unit(&mut s, 1, UnitKind::Spearman, near[0]);
+    unit(&mut s, 1, UnitKind::Spearman, near[near.len() - 1]);
+    // A lone scout is no army.
+    unit(&mut s, 1, UnitKind::Scout, ring(quiet, 2)[0]);
+    let alarms = city_alarms(&view_of(s, 0));
+    let got: Vec<(CityId, AlarmKind)> = alarms.iter().map(|a| (a.city, a.kind)).collect();
+    assert_eq!(got, vec![(a, AlarmKind::Attack), (b, AlarmKind::Approach)]);
+}
