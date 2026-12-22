@@ -26,7 +26,7 @@ Signing in and cloud saves for the iPhone app's own screens (`crates/native/src/
   game it does not have, whatever base revision it names. So the phone reads the list before every upload, and a game
   the server had that is missing from a list of fewer than 10 is no longer sent (10 is the server's limit: from a full
   list it may only have been pushed out). A delete that lands between that list and the upload can still be undone; only
-  the server can close that (#2441).
+  the server can close that (#2441). Update 2026-12-22 (#2441): the accounts Worker now refuses, for 90 days, an upload that names a base revision for a game the player deleted (`22-cloud-save-delete-marker.md`). The live server does this only once the maintainer deploys it.
 - **An upload that names no revision can replace another device's copy**, because the server then goes by the time of
   the save. So a game that is in the list, with turns here but no revision known here, is held as a conflict instead of
   sent, unless the list shows this phone's own first upload (same turn, same time), whose answer was lost.

@@ -18,7 +18,7 @@ the newest turn where it is while its account has not had it.
   acknowledged, whoever is signed in: judging by the session lost it when the first sync after sign-in failed.
 - An older build of the site still deletes it, and a browser without `CompressionStream` keeps none.
 - A kept turn can upload late, and the server lists games by upload time, so Continue picks by when a turn was played.
-- A game deleted on another device while its turn waited here is uploaded again (issue 2441).
+- A game deleted on another device while its turn waited here was uploaded again (issue 2441). Once deployed, the Worker refuses it for 90 days if the turn names a base revision, and the status stays "Offline" (`22-cloud-save-delete-marker.md`).
 - Left open: if another device went back to an earlier turn and synced it, the kept turn is refused on every refresh
   while that copy is behind it, and the status stays "Offline". Opening or deleting that game's synced copy clears it.
 - For keeping and sending, a game's newest turn is its highest one, never the latest `savedAt`: the device's clock can go back, and then the
