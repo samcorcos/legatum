@@ -22,6 +22,7 @@ pub mod lens;
 pub mod lists;
 pub mod map;
 pub mod moments;
+pub mod observer;
 pub mod online;
 mod playback;
 pub mod report;

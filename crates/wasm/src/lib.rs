@@ -499,6 +499,15 @@ impl Game {
         Ok(player_view(&self.session.state, self.check_player(player)?))
     }
 
+    /// The whole map, every unit and city, anchored on `player` (`observer_view_for`), as a struct: what the native
+    /// observer screens draw in their God view.
+    pub fn observer_player_view(&self, player: u8) -> Result<legatum_core::view::PlayerView, String> {
+        Ok(legatum_core::view::observer_view_for(
+            &self.session.state,
+            self.check_player(player)?,
+        ))
+    }
+
     /// The first human seat, if any: whose view a native screen shows.
     pub fn first_human(&self) -> Option<u8> {
         self.session
