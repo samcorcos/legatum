@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { comingTurnMoves, findPath, chariotTerrainNote, ignoresRoughTerrain, isChariotArcher, isWarakaq, pathTurns, planTurns, previewPath, previewRoute, roadBonusNote, roadBonusText, type CostFn } from './path';
+import { comingTurnMoves, findPath, moveBonusSource, chariotTerrainNote, ignoresRoughTerrain, isChariotArcher, isWarakaq, pathTurns, planTurns, previewPath, previewRoute, roadBonusNote, roadBonusText, type CostFn } from './path';
+import { movesTip } from './moveWords';
 import { chariotStepCost } from './data';
 import { fromOffset, distance, tileIndex } from './hex';
 import type { Order, PlayerView, Terrain, TileView, UnitView } from './types';
@@ -206,6 +207,26 @@ describe('the road bonus is said where the route is previewed (Railways, hidden 
     expect(comingTurnMoves(corridor([]), marched)).toBe(3);
     expect(comingTurnMoves(corridor(['Railways']), marched)).toBe(4);
     expect(comingTurnMoves(corridor([]), { ...marched, pos: fromOffset(3, 0) })).toBe(2);
+  });
+  it('counts a rival\'s road bonus by what its empire is known to know, never by the viewer\'s Railways (#2415)', () => {
+    const rival = { id: 1, owner: 1, pos: from, moves_left: 0, max_moves: 2 } as UnitView;
+    // Two rivals live; `known_by` is how many of them know Railways.
+    const view = (knownBy: number) => ({ ...corridor(['Railways']), players: [0, 1, 2].map((id) => ({ id, team: id, alive: true })),
+      research: { known: ['Railways'], catalog: [{ tech: 'Railways', known_by: knownBy }] } }) as unknown as PlayerView;
+    const says = (v: PlayerView, u = rival) => movesTip(comingTurnMoves(v, u), u.max_moves, moveBonusSource(v, u));
+    expect(says(view(0))).toBe('Moves this turn: 3, including 1 from starting on a road.');
+    expect(says(view(1))).toBe('Moves this turn: 3, or 4 if its empire knows Railways.');
+    expect(says(view(2))).toBe('Moves this turn: 4, including 2 from starting on a railway.');
+    // Barbarians have no technologies; the viewer's own units use its own.
+    expect(says(view(2), { ...rival, owner: 9 })).toBe('Moves this turn: 3, including 1 from starting on a road.');
+    expect(says(view(0), { ...rival, owner: 0 })).toBe('Moves this turn: 4, including 2 from starting on a railway.');
+  });
+  it('counts the extra move of a rival on the coast', () => {
+    const v = { ...corridor([]), players: [{ id: 0, team: 0 }, { id: 1, team: 1 }] } as unknown as PlayerView;
+    v.tiles[3] = { ...v.tiles[3], terrain: 'Coast', road: 0 };
+    const rival = { id: 1, owner: 1, pos: fromOffset(3, 0), moves_left: 0, max_moves: 2 } as UnitView;
+    expect(comingTurnMoves(v, rival)).toBe(3);
+    expect(moveBonusSource(v, rival)).toBe('coast');
   });
 });
 
