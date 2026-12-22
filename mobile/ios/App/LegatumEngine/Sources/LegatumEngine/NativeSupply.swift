@@ -50,7 +50,8 @@ struct SupplyPageInfo: Decodable {
     let goes: String?
     let rows: [SupplyRowInfo]
     let nothing: String?
-    let totals: [String]?
+    /// When short: what needs it and what supplies it.
+    let totals: [Int]?
     let spare: Int
     let spareText: String?
     let supplied: String
@@ -123,26 +124,32 @@ struct SupplyRail: View {
     @ObservedObject var game: NativeGame
 
     var body: some View {
-        HStack(spacing: 6) {
+        // Budgeted at 304 pt with all five coins alerted: the alert is a badge on the painting, never added width.
+        HStack(spacing: 4) {
             ForEach(coins, id: \.resource) { coin in
                 Button { game.openSupply(coin.resource) } label: {
-                    HStack(spacing: 3) {
+                    HStack(spacing: 2) {
                         ResourceMark(resource: coin.resource, size: 24)
+                            .overlay(alignment: .bottomTrailing) {
+                                if coin.alert {
+                                    Image(systemName: "exclamationmark.triangle.fill")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundColor(Atlas.bad)
+                                        .background(Circle().fill(Atlas.paper).padding(-1))
+                                        .offset(x: 4, y: 4)
+                                }
+                            }
                         Text("\(coin.spare)")
                             .font(Atlas.number(14))
                             .foregroundColor(coin.alert ? Atlas.bad : Atlas.ink)
-                        if coin.alert {
-                            Image(systemName: "exclamationmark.triangle.fill")
-                                .font(.system(size: 12, weight: .semibold))
-                                .foregroundColor(Atlas.bad)
-                        }
+                            .fixedSize()
                     }
-                    .padding(.horizontal, 8)
+                    .padding(.horizontal, 6)
                     .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(RowStyle())
-                .plaque(corner: 22)
+                .plaque(corner: 22, edge: coin.alert ? Atlas.bad : Atlas.ink.opacity(0.85))
                 .coversMap()
                 .accessibilityLabel(coin.spoken)
                 .accessibilityHint("What uses it")
@@ -184,22 +191,27 @@ struct SupplyPageView: View {
                     }
                 }
             }
-            sums
-            if let text = page.spareText { note(text) }
-            VStack(alignment: .leading, spacing: 8) {
-                SectionHeading(title: page.supplied)
-                if let none = page.noDeposit {
-                    note(none)
-                } else {
-                    VStack(spacing: 0) {
-                        ForEach(Array(page.deposits.enumerated()), id: \.offset) { index, row in
-                            if index > 0 { RowSeparator() }
-                            line(row.label, row.value)
+            // A supply you lack has nothing to sum: the title and the note above say it all.
+            if page.missing == nil {
+                sums
+                if let text = page.spareText { note(text) }
+                VStack(alignment: .leading, spacing: 8) {
+                    SectionHeading(title: page.supplied)
+                    if let none = page.noDeposit {
+                        note(none)
+                    } else {
+                        VStack(spacing: 0) {
+                            ForEach(Array(page.deposits.enumerated()), id: \.offset) { index, row in
+                                if index > 0 { RowSeparator() }
+                                line(row.label, row.value)
+                            }
+                            if page.deposits.count >= 2 {
+                                RowSeparator()
+                                line("Total", "\(page.suppliedTotal)", bold: true)
+                            }
                         }
-                        RowSeparator()
-                        line("Total", "\(page.suppliedTotal)", bold: true)
+                        .rowGroup()
                     }
-                    .rowGroup()
                 }
             }
             note(page.rule)
@@ -249,7 +261,9 @@ struct SupplyPageView: View {
     private var sums: some View {
         VStack(spacing: 0) {
             if let totals = page.totals, totals.count == 2 {
-                line(totals[0], totals[1], colour: Atlas.bad)
+                line("Needs", "\(totals[0])", colour: Atlas.bad)
+                RowSeparator()
+                line("Supplies", "\(totals[1])")
                 RowSeparator()
             }
             line("Spare", "\(page.spare)", bold: true)
@@ -267,7 +281,8 @@ struct SupplyPageView: View {
             Spacer(minLength: 8)
             Text("\(row.count)").font(Atlas.number(15)).foregroundColor(Atlas.ink)
             if !row.targets.isEmpty {
-                Image(systemName: "chevron.right")
+                // It leaves the page for the map.
+                Image(systemName: "mappin")
                     .font(Atlas.body(12))
                     .foregroundColor(Atlas.muted)
             }

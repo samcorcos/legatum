@@ -5,9 +5,7 @@
 //! the session, like `economy.rs`. Nothing here is an order: online it reads the seat's own view the same way.
 
 use super::ClientSession;
-use legatum_client::supply::{
-    SupplyTarget, UsedEntry, chip_supplies, idle_count_text, supply_chip, supply_tip,
-};
+use legatum_client::supply::{SupplyTarget, UsedEntry, chip_supplies, supply_chip, supply_tip};
 use legatum_core::Hex;
 use legatum_core::resources::{self, Resource, UNSUPPLIED_STRENGTH_PERCENT};
 use serde::{Deserialize, Serialize};
@@ -75,17 +73,17 @@ pub struct SupplyPage {
     pub missing: Option<String>,
     /// The nearest deposit you could take, for the dock's Show on map.
     pub nearest: Option<Hex>,
-    /// When short: what idle means.
+    /// When short: what idle means (the title already says how many are idle).
     pub short_note: Option<String>,
     /// "Where your Iron goes" (not when missing).
     pub goes: Option<String>,
     pub rows: Vec<SupplyRow>,
     /// "Nothing uses your Iron yet."
     pub nothing: Option<String>,
-    /// "Needs 7, supplies 6" and "Short by 1".
-    pub totals: Option<(String, String)>,
+    /// When short: what needs it and what supplies it (7 and 6).
+    pub totals: Option<(i32, i32)>,
     pub spare: i32,
-    /// What the spare can still pay for, or the fix (not when short or missing).
+    /// What the spare can still pay for, or the fix (not when missing or idle).
     pub spare_text: Option<String>,
     /// "Iron supplied" and its rows, or why there are none.
     pub supplied: String,
@@ -202,20 +200,14 @@ impl ClientSession {
                     nearest: tip.missing.as_ref().and_then(|m| m.target),
                     short_note: (idle > 0).then(|| {
                         format!(
-                            "Short of {name}: {}. An idle building yields nothing and an idle unit fights {UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns. The newest go idle first.",
-                            idle_count_text(idle)
+                            "An idle building yields nothing, and an idle unit fights {UNSUPPLIED_STRENGTH_PERCENT}% weaker. The newest go idle first."
                         )
                     }),
                     goes: (!missing).then(|| format!("Where your {name} goes")),
                     nothing: (!missing && rows.is_empty())
                         .then(|| format!("Nothing uses your {name} yet.")),
                     rows: if missing { Vec::new() } else { rows },
-                    totals: (idle > 0).then(|| {
-                        (
-                            format!("Needs {}, supplies {}", s.used.total, s.supplied.total),
-                            format!("Short by {idle}"),
-                        )
-                    }),
+                    totals: (idle > 0).then_some((s.used.total, s.supplied.total)),
                     spare: tip.spare,
                     spare_text: (!missing && idle == 0).then(|| tip.spare_text.clone()),
                     supplied: format!("{name} supplied"),
