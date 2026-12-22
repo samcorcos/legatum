@@ -31,7 +31,6 @@ use legatum_client::{
     reach_tiles, units_needing_orders,
 };
 use legatum_core::diplomacy::{Agreement, ProposalId, TreatyKind};
-use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::forecast::{BattleForecast, city_fire_outcome};
 use legatum_core::view::{PlayerView, UnitView};
 use legatum_core::{

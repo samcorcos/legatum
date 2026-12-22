@@ -6,7 +6,7 @@ let reportPages: [TourPage] = [
     TourPage("report-sections", save: "p892-sea-rect-t141.current.legatum", open: { await $0.playTurns(1); $0.openReport() }, shown: { $0.snapshot?.report != nil }),
     TourPage("report-war", save: "p893-unseen-attacker-2119.current.legatum", open: { await $0.playTurns(2); $0.openReport() }, shown: { $0.snapshot?.report != nil }),
     TourPage("report-war-end", save: "p893-unseen-attacker-2119.current.legatum", open: { await $0.playTurns(2); $0.openReport(); await $0.scrollToEnd() }, shown: { $0.snapshot?.report != nil }),
-    TourPage("report-city-lost", save: "p892-blue-rects-t117.current.legatum", open: { await $0.playTurns(6); $0.openReport() }, shown: { $0.snapshot?.report != nil }),
+    TourPage("report-city-lost", save: "p893-unseen-attacker-2119.current.legatum", open: { await $0.playTurns(3); $0.openReport() }, shown: { $0.snapshot?.report != nil }),
     TourPage("turn-summary", save: "p893-unseen-attacker-2119.current.legatum", open: { await $0.holdSummary() }, shown: { _ in heldSummary }),
     TourPage("turn-summary-long", save: "p892-blue-rects-t117.current.legatum", open: { await $0.holdSummary() }, shown: { _ in heldSummary }),
 ]
