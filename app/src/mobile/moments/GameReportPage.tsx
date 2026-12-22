@@ -94,7 +94,7 @@ function OverTime({ pg, view }: { pg: PostGame; view: PlayerView }) {
         {lines.filter((l) => !l.e.mine).map((l) => <path key={l.e.id} d={path(l.values)} stroke={l.e.ink} className={focus !== null && focus !== l.e.id ? 'dim' : undefined} />)}
         {lines.filter((l) => l.e.mine).map((l) => <path key={l.e.id} d={path(l.values)} stroke={l.e.ink} className={`mine${focus !== null && focus !== l.e.id ? ' dim' : ''}`} />)}
       </svg>
-      <figcaption><span>Turn {pg.firstTurn}</span><span>{METRICS[metric].note}{target ? ` · target ${target}` : ''}</span><span>Turn {pg.lastTurn}</span></figcaption>
+      <figcaption><span>Turn {pg.firstTurn}</span><span>{target ? `VP each turn · target ${target}` : METRICS[metric].note}</span><span>Turn {pg.lastTurn}</span></figcaption>
     </figure>
     <ol className="m-gr-rows compact" aria-label="At the end">
       {[...lines].sort((a, b) => final(b.values) - final(a.values)).map((l) => <li key={l.e.id} className={l.e.mine ? 'mine' : undefined}>
