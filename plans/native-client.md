@@ -622,7 +622,8 @@ As built:
   the route drawn is the route ordered. The page carries the answer out with the ordinary map's commands (their
   refusals, the War question). Its wrapper carries `data-game-map`, so the advisor's ring finds tiles on it, barbarian camps
   wear their dashed hex, and a city's banner fades over a unit behind it
-  (`bannerUnitOverlapAlpha`, now in `crates/render`).
+  (`bannerUnitOverlapAlpha`, now in `crates/render`). On the iPhone, as on any touch screen, it fades only over the
+  selected unit: the session publishes what is in hand beside its marks (`session::focus`).
 - Checked by hand with `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers, on WebGL2; the current code
   is not proven on WebGPU. `tools/perf/rustmap-frames.cjs` times it against the TypeScript map on a Mac; there are no
   valid frame times yet.
