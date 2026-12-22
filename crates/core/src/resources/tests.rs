@@ -765,7 +765,7 @@ fn each_era_uses_its_own_resource() {
     assert_eq!(upgrade_need(Phalangite), None);
     assert_eq!(upgrade_need(Pikeman), Some(Resource::Niter));
     // Copper is a visible bonus tile with no supply users.
-    assert!(known_to(Resource::Copper, &BTreeSet::new()));
+    assert!(known_to(Resource::Copper, &KindSet::new()));
     assert!(!is_strategic(Resource::Copper));
 }
 

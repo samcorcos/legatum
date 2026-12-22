@@ -3,7 +3,7 @@
 // the damage as a number and a mark (✕ destroyed, ▼ your unit is lost). An aircraft aiming a strike tags what it can
 // hit. The words and numbers come from the shared forecast model (forecastModel.ts), so a tag never disagrees with the
 // forecast strip a tap opens. Tags are worked out once per selection and order change, never per frame.
-import { aircraftAsUnit, airDefenceSpent, spotsIn, strikeRange, hasUnlimitedAirRange } from '../airWing';
+import { aircraftAsUnit, airDefenceSpent, spotsIn, strikeRange, hasUnlimitedAirRange, teammateMayMeetDefence } from '../airWing';
 import { attacksInMelee } from '../data';
 import { atWar, queuedWarTeams, withQueuedWars } from '../diplomacy';
 import type { GameClient } from '../client';
@@ -38,9 +38,10 @@ export function warForecast(client: Pick<GameClient, 'forecast'> & Partial<Pick<
     forecast: (unit, at, mode, pending) => {
       const f = wars.length > 0 ? client.forecast(view.me, unit, at, mode, pending, wars) : client.forecast(view.me, unit, at, mode, pending);
       if (!f?.air_defence) return f;
-      if (airDefenceSpent(view, accepted, unit, at)) return { ...f, air_defence: undefined, air_defence_spent: true };
+      const teammate = teammateMayMeetDefence(view, unit, at) || undefined;
+      if (airDefenceSpent(view, accepted, unit, at)) return { ...f, air_defence: undefined, air_defence_spent: true, air_defence_teammate: teammate };
       // The core still says what a strike that lands would do to a fallen city's people: a stopped one does nothing.
-      return { ...f, bombard: undefined, spill: undefined };
+      return { ...f, bombard: undefined, spill: undefined, air_defence_teammate: teammate };
     },
     assault,
   };

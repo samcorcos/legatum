@@ -51,6 +51,12 @@ const strike = (page: Page, plane: number, city: number) => page.evaluate(({ pla
   const target = s.views![s.seat].cities.find((c) => c.id === city)!.pos;
   s.editOrders((o) => [...o, { type: 'AirStrike', plane, target }]);
 }, { plane, city });
+/** Hand Bomber 900 to someone else, as a teammate's older aircraft in reach: their orders never show (#2539). */
+const giveAway = (page: Page) => page.evaluate(() => {
+  const s = (window as unknown as GameWindow).legatum.getState();
+  const views = s.views!.map((v, i) => i !== s.seat ? v : { ...v, aircraft: v.aircraft!.map((a) => a.id === 900 ? { ...a, owner: v.me + 1 } : a) });
+  s.set({ views });
+});
 async function snap(page: Page, name: string) {
   await mkdir(out, { recursive: true });
   await page.waitForTimeout(600);
@@ -104,6 +110,15 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     await hover(901);
     await expect(page.getByTestId('forecast-air-defence')).toHaveText(`${SPENT}, not this one.`);
     await snap(page, '3-lands');
+
+    await giveAway(page);
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().editOrders(() => []));
+    await hover(901);
+    await expect(row).toContainText(/Air Defence may stop it. If it does, your Bomber (is destroyed|loses \d+ health)/);
+    await expect(page.locator('.forecast')).toContainText('Air Defence may stop the strike');
+    await expect(page.locator('.forecast details')).toHaveCount(0);
+    expect(await row.locator('.air-forecast').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await snap(page, '4-may');
   });
 });
 
@@ -142,5 +157,16 @@ for (const size of [{ width: 320, height: 568 }, { width: 390, height: 664 }]) t
     await snap(page, `${kind}-4-lands`);
     await strip.getByRole('button', { name: /^Why/ }).tap();
     await expect(page.getByTestId('why-note-air-defence')).toHaveText(`${SPENT}, not this one.`);
+    await page.getByTestId('forecast-why-close').tap();
+
+    await giveAway(page);
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().editOrders(() => []));
+    await aim(page, 901, city);
+    await expect(strip).toContainText('Air Defence may stop the strike');
+    expect(await strip.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await snap(page, `${kind}-5-may`);
+    await strip.getByRole('button', { name: /^Why/ }).tap();
+    await expect(page.getByTestId('why-note-air-defence')).toHaveText("A teammate's strike may meet the Air Defence first.");
+    await snap(page, `${kind}-6-may-why`);
   });
 });

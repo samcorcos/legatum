@@ -199,7 +199,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
     const call = view.diplomacy?.calls?.find((c) => c.id === next.id);
     cta = call
       ? { label: 'Answer call to arms', sub: `${teamName(view, call.ally)} · war on ${teamName(view, call.target)} · by T${call.respond_by}`, onClick: goToPending, kind: 'todo' }
-      : { label: 'Respond to offer', sub: offer ? `Reply by T${offer.respond_by}` : next.label, onClick: goToPending, kind: 'todo' };
+      : { label: 'Answer offer', sub: offer ? `Answer by T${offer.respond_by}` : next.label, onClick: goToPending, kind: 'todo' };
   } else if (next?.kind === 'siege') {
     // A city an enemy can strike next turn outranks every routine decision (user, 2026-10-08).
     const alarm = alarms.find((a) => a.cityId === next.id);

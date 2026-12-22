@@ -87,12 +87,12 @@ it('counts only incoming offers, prioritizes responding, and makes Accept primar
   act(() => root.render(<><VpTrack /><SeatBar /><DiplomacyPanel /></>));
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="leader-ribbon-toggle"]')?.click());
   expect(button('Diplomacy').textContent).toBe('Diplomacy (1)');
-  expect(button('Respond to offer')).toBeTruthy();
+  expect(button('Answer offer')).toBeTruthy();
   expect(button('Accept Alliance').classList.contains('primary')).toBe(true);
   expect(button('Decline').classList.contains('primary')).toBe(false);
   act(() => button('Accept Alliance').click());
   expect(useGame.getState().orders[0]).toContainEqual({ type: 'RespondToProposal', proposal: 1, accept: true });
-  expect(button('Respond to offer')).toBeUndefined();
+  expect(button('Answer offer')).toBeUndefined();
   // The badge counts offers still awaiting a response, like the primary action.
   expect(button('Diplomacy').textContent).toBe('Diplomacy');
   // G17: answering the last offer closes the inbox; a notice confirms it, with Undo.
@@ -118,11 +118,11 @@ it('Decline closes the inbox with a notice; Undo from the notice restores the of
   act(() => button('Decline').click());
   expect(useGame.getState().diplomacyOpen).toBe(false);
   expect(useGame.getState().notice?.text).toMatch(/^Alliance from .+ declined$/);
-  expect(button('Respond to offer')).toBeUndefined();
+  expect(button('Answer offer')).toBeUndefined();
   act(() => undoNotice());
   expect(useGame.getState().orders[0]).toEqual([]);
   expect(useGame.getState()).toMatchObject({ notice: null, diplomacyOpen: true, diplomacyTeam: 1 });
-  expect(button('Respond to offer')).toBeTruthy();
+  expect(button('Answer offer')).toBeTruthy();
   // Any other order edit ends the chance to undo from the notice (the card and dock still can).
   act(() => button('Decline').click());
   act(() => useGame.getState().editOrders((o) => [...o, { type: 'SkipUnit', unit: 999 }]));
@@ -176,7 +176,7 @@ it('opens the inbox from a received-offer report line', () => {
   const event: Event = { type: 'ProposalCreated', proposal: view.diplomacy.proposals[0] };
   useGame.setState({ diplomacyOpen: false, reportOpen: true, report: { turn: 1, hash: '1', events: [[event]], lines: [formatEvents([event], contextFromViews(null, view))] } });
   act(() => root.render(<TurnReport />));
-  expect(container.textContent).toContain('arrived');
+  expect(container.textContent).toContain(' · answer by turn ');
   act(() => button('Open Diplomacy').click());
   expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTeam: 1, reportOpen: false });
 });
@@ -319,7 +319,7 @@ it('turns an incoming offer into one decision card: who, what it means, what it 
   expect(lines.at(-1)!.classList.contains('gain')).toBe(true);
   expect([...card.querySelectorAll('.offer-actions button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Accept Alliance', 'Decline']);
   expect(card.querySelectorAll('.offer-actions .cost-chip')).toHaveLength(0);
-  expect(card.querySelector('.offer-deadline')!.textContent).toBe('Respond by turn 3');
+  expect(card.querySelector('.offer-deadline')!.textContent).toBe('Answer by turn 3');
   // Every rule stays reachable, collapsed.
   const rules = card.querySelector<HTMLDetailsElement>('details.rules-details')!;
   expect(rules.open).toBe(false);

@@ -10,16 +10,33 @@ pub struct Camera {
     pub zoom: f32,
 }
 
-pub const MIN_ZOOM: f32 = 0.15;
-pub const MAX_ZOOM: f32 = 3.0;
+/// The web's zoom limits (`gestures.ts`), in points per world pixel, so every screen density zooms equally far.
+const FAR_ZOOM: f64 = 0.28;
+const NEAR_ZOOM: f64 = 2.4;
+
+/// How far a player may zoom, in screen pixels per world pixel.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ZoomLimits {
+    pub min: f32,
+    pub max: f32,
+}
+
+impl ZoomLimits {
+    /// For a `map_w` x `map_h` map on a `vw` x `vh` pixel viewport with `dpr` pixels per point. On a screen too
+    /// small to show the whole map at the web's far limit, the player may zoom out until it fits.
+    pub fn of(map_w: i32, map_h: i32, vw: f32, vh: f32, dpr: f64) -> ZoomLimits {
+        ZoomLimits {
+            min: ((FAR_ZOOM * dpr) as f32).min(Camera::fit(map_w, map_h, vw, vh).zoom),
+            max: (NEAR_ZOOM * dpr) as f32,
+        }
+    }
+}
 
 impl Camera {
     /// The whole map, centred, fitted inside a `vw` x `vh` viewport.
     pub fn fit(map_w: i32, map_h: i32, vw: f32, vh: f32) -> Camera {
         let [x0, y0, x1, y1] = geom::map_bounds(map_w, map_h);
-        let zoom = (vw / (x1 - x0))
-            .min(vh / (y1 - y0))
-            .clamp(MIN_ZOOM, MAX_ZOOM);
+        let zoom = (vw / (x1 - x0)).min(vh / (y1 - y0));
         Camera {
             center: [(x0 + x1) / 2.0, (y0 + y1) / 2.0],
             zoom,
@@ -30,7 +47,7 @@ impl Camera {
     pub fn on_tile(col: i32, row: i32, zoom: f32) -> Camera {
         Camera {
             center: geom::center(col, row),
-            zoom: zoom.clamp(MIN_ZOOM, MAX_ZOOM),
+            zoom,
         }
     }
 
@@ -75,10 +92,16 @@ impl Camera {
         self.center[1] -= dy_screen / self.zoom;
     }
 
-    /// Zoom by `factor` keeping the world point under screen point (`sx`, `sy`) fixed (a pinch).
-    pub fn zoom_at(&mut self, factor: f32, sx: f32, sy: f32, vw: f32, vh: f32) {
+    /// Zoom by `factor` within `limits`, keeping the world point under screen point (`sx`, `sy`) fixed (a pinch).
+    pub fn zoom_at(
+        &mut self,
+        factor: f32,
+        [sx, sy]: [f32; 2],
+        [vw, vh]: [f32; 2],
+        limits: ZoomLimits,
+    ) {
         let before = self.screen_to_world(sx, sy, vw, vh);
-        self.zoom = (self.zoom * factor).clamp(MIN_ZOOM, MAX_ZOOM);
+        self.zoom = (self.zoom * factor).max(limits.min).min(limits.max);
         let after = self.screen_to_world(sx, sy, vw, vh);
         self.center[0] += before[0] - after[0];
         self.center[1] += before[1] - after[1];
@@ -96,9 +119,34 @@ mod tests {
             zoom: 1.0,
         };
         let before = cam.screen_to_world(100.0, 80.0, 800.0, 600.0);
-        cam.zoom_at(1.7, 100.0, 80.0, 800.0, 600.0);
+        let limits = ZoomLimits::of(80, 50, 800.0, 600.0, 1.0);
+        cam.zoom_at(1.7, [100.0, 80.0], [800.0, 600.0], limits);
+        assert_eq!(cam.zoom, 1.7);
         let after = cam.screen_to_world(100.0, 80.0, 800.0, 600.0);
         assert!((before[0] - after[0]).abs() < 1e-3 && (before[1] - after[1]).abs() < 1e-3);
+    }
+
+    /// The same phone zooms equally far in points at every density, and out until the whole map fits.
+    #[test]
+    fn zoom_limits_are_the_same_in_points_at_every_density() {
+        for dpr in [1.0, 2.0, 3.0] {
+            let screen = [390.0 * dpr as f32, 844.0 * dpr as f32];
+            let limits = ZoomLimits::of(80, 50, screen[0], screen[1], dpr);
+            let mut cam = Camera::on_tile(40, 25, (0.9 * dpr) as f32);
+            let mut pinch = |factor| {
+                for _ in 0..20 {
+                    cam.zoom_at(factor, [screen[0] / 2.0, 200.0], screen, limits);
+                }
+                cam.zoom as f64 / dpr
+            };
+            assert!((pinch(1.3) - 2.4).abs() < 1e-5, "closest at {dpr}x");
+            let far = Camera::fit(80, 50, 390.0, 844.0).zoom as f64;
+            assert!(far < 0.28, "a Standard map is wider than a phone");
+            assert!((pinch(0.7) - far).abs() < 1e-5, "farthest at {dpr}x");
+            // A big screen stops at the web's far limit, though the whole map would fit closer in.
+            let wide = ZoomLimits::of(20, 12, 1440.0 * dpr as f32, 900.0 * dpr as f32, dpr);
+            assert!((wide.min as f64 / dpr - 0.28).abs() < 1e-5);
+        }
     }
 
     /// A tap anywhere well inside a tile picks that tile, at every zoom and pan.
@@ -107,7 +155,7 @@ mod tests {
         use legatum_core::hex::Hex;
         let (vw, vh) = (1170.0, 2532.0);
         let mut checked = 0;
-        for &zoom in &[MIN_ZOOM, 0.4, 0.9, 1.0, 1.7, 2.6, MAX_ZOOM] {
+        for &zoom in &[0.15, 0.4, 0.9, 1.0, 1.7, 2.6, 7.2] {
             for &(pan_c, pan_r) in &[(0, 0), (37, 21), (79, 49)] {
                 let cam = Camera::on_tile(pan_c, pan_r, zoom);
                 for r in (pan_r - 12).max(0)..pan_r + 12 {

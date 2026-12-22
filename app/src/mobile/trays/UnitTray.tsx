@@ -7,6 +7,7 @@ import { moveCount, movesSentence } from '../../moveWords';
 import { useGame } from '../../store';
 import type { PlayerView, UnitKind, UnitView } from '../../types';
 import { unitCardUrl } from '../../unitArt';
+import { rivalUnitLine } from '../../unitNotes';
 import { Amounts } from '../../ui/Amounts';
 import { Icon, Tip } from '../../ui/index';
 import { occupationLead } from '../../ui/forecastWarnings';
@@ -69,7 +70,7 @@ export function UnitTray({ unit, view, onMore }: { unit: UnitView; view: PlayerV
       <button type="button" className="m-btn" onClick={m.mode === 'ranged' ? toggleRangedMode : toggleMoveSelected}>Cancel</button>
     </div>,
   );
-  if (!m.mine) return shell(<>{head}{stats}<p className="m-line">{m.teammate ? `Commanded by ${m.owner?.name}` : m.stats.blurb}</p></>);
+  if (!m.mine) return shell(<>{head}{stats}<p className="m-line">{m.teammate ? `Commanded by ${m.owner?.name}` : rivalUnitLine(unit.kind as UnitKind, m.stats.blurb)}</p></>);
 
   const pending = m.pending;
   const { shown } = splitOrbs(unitOrbs(m, unit, view));

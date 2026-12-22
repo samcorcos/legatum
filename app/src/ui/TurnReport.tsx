@@ -134,14 +134,15 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   useEffect(() => {
     if (!requested) set({ reportTurn: null, reportArrow: null });
   }, [requested, set]);
-  // Choosing something closes the report where it hides the panel. Picking the same thing again counts: callers pass
-  // `select` a new object.
+  // Choosing something closes the report where it hides the panel, also while a celebration still holds the report back:
+  // the choice ends the celebration, and the report would open over the panel just chosen. Picking the same thing again
+  // counts: callers pass a new object to `select`.
   useEffect(() => {
-    if (!open || embedded) return;
+    if (!requested || embedded) return;
     return useGame.subscribe((s, prev) => {
       if (s.reportOpen && s.selection && s.selection !== prev.selection && reportTakesColumn()) set({ reportOpen: false });
     });
-  }, [open, embedded, set]);
+  }, [requested, embedded, set]);
   useEffect(() => { setExpanded(null); }, [report]);
   // An opened line's detail is brought into view (#2174: near the bottom at 1000x600 it opened below the fold).
   // 'nearest' leaves the list where it is when the detail is already fully visible.

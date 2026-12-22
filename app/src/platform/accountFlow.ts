@@ -47,9 +47,12 @@ export function savedDay(iso: string, now: Date = new Date()): string {
   return at.toLocaleDateString('en-GB', at.getFullYear() === now.getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-/** How syncing is going, in one word. */
-export function syncStatusLabel(sync: SyncState): string {
-  return sync === 'syncing' ? 'Syncing…' : sync === 'offline' ? 'Offline' : 'Synced';
+/** How syncing is going. `waiting`: a game on this device is in no account yet, so "Synced" would be false. */
+export function syncStatusLabel(sync: SyncState, waiting = false): string {
+  if (sync === 'offline') return 'Offline';
+  // Idle is the moment before the first answer: nothing is known to be synced yet.
+  if (sync !== 'synced') return 'Syncing…';
+  return waiting ? '1 game not synced' : 'Synced';
 }
 
 /** Why no synced game is listed, or null when a game is: "none yet" only once the list has loaded. */

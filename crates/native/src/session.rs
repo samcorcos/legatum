@@ -553,6 +553,8 @@ pub struct ClientSession {
     /// The game's autosaves share this id (`crate::saves`): a new one for a new or loaded game, the save's own
     /// on Continue.
     campaign: String,
+    /// How this game came to be, until its first `cloud_note` tells the synced games (`crate::cloud`).
+    cloud_note: crate::cloud::Note,
     /// The game moments still to show (`crate::moments`), the one on screen first.
     moments: std::collections::VecDeque<crate::moments::Moment>,
     /// The films already queued this session: each plays once (`momentFilms.ts`, `eraCinematic.ts`).
@@ -640,7 +642,8 @@ pub struct EarlierTurn {
 /// The "Load an earlier turn" page: the turn being left and the kept turns before it, newest first.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct EarlierTurns {
-    pub current: u32,
+    /// The turn being left and where choosing one leads (TS `leavingTurn`).
+    pub leaving: String,
     pub turns: Vec<EarlierTurn>,
     /// What the page says when the list is empty.
     pub empty: String,
@@ -651,6 +654,17 @@ pub struct EarlierTurns {
 struct Extras {
     notes: Vec<Value>,
     feedback_on: bool,
+}
+
+/// The turn being left, and where choosing an earlier one leads (TS `leavingTurn`). A finished game names the turn it
+/// ended on, as its end plate does.
+fn leaving_turn(view: &PlayerView) -> String {
+    let turn = crate::moments::end_turn(view);
+    if view.finished && !view.continued_after_victory {
+        format!("This game ended on turn {turn}. It opens at the start of the turn you choose.")
+    } else {
+        format!("You are on turn {turn}. The game opens at the start of the turn you choose.")
+    }
 }
 
 /// The player's empire is still in the game.
@@ -737,6 +751,24 @@ impl ClientSession {
             .map_err(|e| savefile::load_error_message(&e, envelope.playtest.as_deref()))
     }
 
+    /// Open a synced game (`crate::cloud`): checked as a chosen file is, under the campaign it is synced as.
+    pub fn open_synced(text: &str, campaign: &str) -> Result<ClientSession, String> {
+        if !legatum_client::account::is_id(campaign) {
+            return Err(crate::cloud::open_error(""));
+        }
+        let mut session = Self::open_file(text).map_err(|e| crate::cloud::open_error(&e))?;
+        session.campaign = campaign.into();
+        session.cloud_note = crate::cloud::Note::Same;
+        Ok(session)
+    }
+
+    /// The `mark` request (`crate::cloud`) for this game, once it is kept in the autosaves. How the game came to be
+    /// is said once: one started signed out is not claimed by signing in later.
+    pub fn cloud_note(&mut self) -> String {
+        let note = std::mem::take(&mut self.cloud_note);
+        json!({ "m": "mark", "campaign": self.campaign, "note": note }).to_string()
+    }
+
     /// The kept turns of this game before the one being played (`crate::saves`), newest first, in the
     /// page's words (`saved_ago` at `now_ms`, in the phone's time zone `utc_offset_s` east of UTC).
     pub fn earlier_turns(
@@ -765,7 +797,7 @@ impl ClientSession {
             })
             .collect();
         EarlierTurns {
-            current,
+            leaving: leaving_turn(&self.view),
             turns,
             empty: NO_EARLIER_TURN.into(),
         }
@@ -788,6 +820,7 @@ impl ClientSession {
         let text = crate::saves::read(dir, &meta).map_err(|_| problem())?;
         let mut session = Self::load(&text).map_err(|_| problem())?;
         session.campaign = self.campaign.clone();
+        session.cloud_note = crate::cloud::Note::Rewound;
         let mut rewinds = self.carried.rewinds.clone();
         rewinds.push(json!({
             "at": legatum_client::envelope::iso_timestamp(now_ms),
@@ -827,6 +860,7 @@ impl ClientSession {
             planner: Planner::Idle,
             turn_save: None,
             campaign: new_campaign(),
+            cloud_note: crate::cloud::Note::New,
             moments: std::collections::VecDeque::new(),
             films: std::collections::HashSet::new(),
             next_moment: 1,
@@ -886,6 +920,8 @@ impl ClientSession {
             planner: Planner::Off,
             turn_save: None,
             campaign: new_campaign(),
+            // The host's game is never this account's to sync.
+            cloud_note: crate::cloud::Note::Same,
             // Deal prices come from the host's game, which this phone does not hold: none are asked here.
             quotes: RefCell::new(BTreeMap::new()),
             deal: RefCell::default(),
@@ -1364,6 +1400,7 @@ impl ClientSession {
             match crate::saves::read(dir, &meta).and_then(|text| Self::load(&text)) {
                 Ok(mut session) => {
                     session.campaign = meta.campaign;
+                    session.cloud_note = crate::cloud::Note::Same;
                     return Ok(session);
                 }
                 Err(e) => why = e,
@@ -2451,6 +2488,7 @@ impl ClientSession {
             pending,
             air,
             campaigns,
+            camps: legatum_render::overlay::camp_marks(view),
             settle: self.lens.marks(view, unit.map(|u| u.id), &self.plan.orders),
         }
     }
@@ -2949,7 +2987,7 @@ fn parse_events<T: serde::de::DeserializeOwned>(events: &Value) -> Vec<T> {
 // thread. ----
 
 /// Run `f`, turning a panic into an error.
-fn guarded<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+pub(crate) fn guarded<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|payload| {
         Err(format!(
             "internal error: {}",
@@ -2958,7 +2996,7 @@ fn guarded<T>(f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     })
 }
 
-fn c_text(text: String) -> *mut c_char {
+pub(crate) fn c_text(text: String) -> *mut c_char {
     // JSON escapes control characters, so the text holds no NUL byte.
     CString::new(text).unwrap_or_default().into_raw()
 }
@@ -3085,7 +3123,7 @@ pub unsafe extern "C" fn legatum_client_save(
 ///
 /// # Safety
 /// `dir` null or a valid NUL-terminated string.
-unsafe fn c_dir(dir: *const c_char) -> Result<std::path::PathBuf, String> {
+pub(crate) unsafe fn c_dir(dir: *const c_char) -> Result<std::path::PathBuf, String> {
     if dir.is_null() {
         return Err("no folder".into());
     }
@@ -3204,6 +3242,52 @@ pub unsafe extern "C" fn legatum_client_open_file(
     });
     // SAFETY: as the caller promised.
     unsafe { c_session(made, error) }
+}
+
+/// Open a synced game's `len` bytes under its campaign id: checked as `legatum_client_open_file` checks a file, or
+/// null with the player's line in `*error`.
+///
+/// # Safety
+/// `text` must point to `len` readable bytes; `campaign` a valid NUL-terminated string; `error` null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_open_synced(
+    text: *const u8,
+    len: usize,
+    campaign: *const c_char,
+    error: *mut *mut c_char,
+) -> *mut ClientSession {
+    let made = guarded(|| {
+        if text.is_null() || campaign.is_null() {
+            return Err(crate::cloud::open_error(""));
+        }
+        // SAFETY: the caller passes `len` readable bytes and a valid string.
+        let (bytes, campaign) = unsafe {
+            (
+                std::slice::from_raw_parts(text, len),
+                CStr::from_ptr(campaign),
+            )
+        };
+        ClientSession::open_synced(
+            std::str::from_utf8(bytes).unwrap_or(""),
+            campaign.to_str().unwrap_or(""),
+        )
+    });
+    // SAFETY: as the caller promised.
+    unsafe { c_session(made, error) }
+}
+
+/// The request that tells `legatum_cloud_call` this game was just kept (`ClientSession::cloud_note`). Free it with
+/// `legatum_engine_free`.
+///
+/// # Safety
+/// `client` must be a live session.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_client_cloud_note(client: *mut ClientSession) -> *mut c_char {
+    if client.is_null() {
+        return std::ptr::null_mut();
+    }
+    // SAFETY: the caller passes a live session.
+    c_text(unsafe { &mut *client }.cloud_note())
 }
 
 /// The "Load an earlier turn" page for this game (`EarlierTurns` as JSON): the kept turns before this
@@ -3487,6 +3571,29 @@ pub(crate) fn head_turns(city: &legatum_core::view::CityView, head: ProductionIt
 mod tests {
     use super::*;
 
+    /// A camp's dashed hex reaches the map: seen ones and remembered ones.
+    #[test]
+    fn the_camps_a_player_knows_are_marked() {
+        let save =
+            include_str!("../../wasm/tests/fixtures/saves/p892-alliance-loop-t20.current.legatum");
+        let mut s = ClientSession::load(save).unwrap();
+        assert!(!s.marks().camps.is_empty(), "the save knows a camp");
+        s.view.barbarian_camps.clear();
+        assert!(s.marks().camps.is_empty());
+        for (q, visible) in [(4, true), (6, false)] {
+            let pos = Hex { q, r: 4 };
+            let camp = legatum_core::view::BarbarianCampView { pos, visible };
+            s.view.barbarian_camps.push(camp);
+        }
+        let marked: Vec<_> = s
+            .marks()
+            .camps
+            .iter()
+            .map(|c| (c.hex.q, c.visible))
+            .collect();
+        assert_eq!(marked, [(4, true), (6, false)]);
+    }
+
     /// What the map plays of a turn comes from the player's own report of it, never from the whole turn: fights in a
     /// late game's fog are not in it, and every one that plays was in sight before or after the turn.
     #[test]
@@ -3665,7 +3772,7 @@ mod tests {
         let start = s.game_save().unwrap();
         s.autosave(&dir, 1_000).unwrap();
         let page = s.earlier_turns(&dir, 1_000, 0);
-        assert_eq!((page.current, page.turns.len()), (1, 0));
+        assert_eq!(page.turns.len(), 0);
         assert!(page.empty.starts_with("No earlier turn is saved yet."));
         for (turn, ms) in [(2, 2_000), (3, 3_000)] {
             s.call(r#"{"m":"end_turn"}"#).unwrap();
@@ -3674,7 +3781,20 @@ mod tests {
         }
         let page = s.earlier_turns(&dir, 3_000 + 12 * 60_000, 0);
         let turns: Vec<u32> = page.turns.iter().map(|t| t.turn).collect();
-        assert_eq!((page.current, turns), (3, vec![2, 1]));
+        assert_eq!(turns, vec![2, 1]);
+        assert_eq!(
+            page.leaving,
+            "You are on turn 3. The game opens at the start of the turn you choose."
+        );
+        // The view of a finished game has moved on to the turn after the last.
+        let mut over = s.view.clone();
+        (over.finished, over.turn_limit) = (true, Some(2));
+        assert_eq!(
+            leaving_turn(&over),
+            "This game ended on turn 2. It opens at the start of the turn you choose."
+        );
+        over.continued_after_victory = true;
+        assert_eq!(leaving_turn(&over), page.leaving);
         assert_eq!(
             page.turns[1].forecast,
             "Turns 1 to 2 are played again. What you did in them is lost."

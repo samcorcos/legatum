@@ -143,6 +143,22 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     const after = await page.evaluate(() => ({ story: !!document.querySelector('.moment-card:not(.losses-card)'), strip: !!document.querySelector('.losses-strip') }));
     if (after.story) expect(after.strip, 'under a story card the losses are one strip').toBe(true);
     await page.screenshot({ path: `${art}/${width}x${height}-11-story-after.png` });
+    // The turn once more at full speed. A fight shown again while the story card is up plays with that card out of the
+    // way, and the strip's words are never cut.
+    await inject(page, true);
+    await page.locator('.losses-strip').getByRole('button', { name: 'Show losses on map' }).click();
+    await replaySlowly(page);
+    await expect(strip).toBeVisible();
+    await expect(story).toHaveCount(0);
+    const cut = await strip.locator('.fight-strip-what').evaluate((el) => {
+      el.textContent = 'Lost 2 Composite Archers and a Spearman in your attack on Constantinople';
+      return el.scrollHeight - el.clientHeight;
+    });
+    expect(cut, 'the strip shows all its words').toBeLessThanOrEqual(1);
+    await page.screenshot({ path: `${art}/${width}x${height}-12-replay.png` });
+    await strip.getByRole('button', { name: /Skip/ }).click();
+    await expect(story, 'the story card comes back after the replay').toContainText('The buried hoard');
+    await page.screenshot({ path: `${art}/${width}x${height}-13-story-back.png` });
   });
 }
 
@@ -178,11 +194,15 @@ for (const [width, height] of [[720, 600], [800, 600], [960, 700]] as const) {
     // Its close button is the thing under the pointer there, and the city panel starts right below the card.
     await card.getByRole('button', { name: 'Dismiss losses' }).click({ trial: true });
     await expect.poll(async () => Math.round((await city.boundingBox())!.y - box.y - box.height)).toBe(8);
+    // The card leaves its height to the panel: each loss opens its own tile, so the button for all of them goes (#2535).
+    await expect(card.getByRole('button', { name: 'Show losses on map' })).toBeHidden();
+    await expect(card.locator('.losses-list button').first()).toBeVisible();
     await page.screenshot({ path: `${art}/${width}x${height}-20-narrow-card.png` });
     await page.keyboard.press('l');
     await expect(report).toBeVisible();
     await clear(report, 'the turn report');
     await expect(city, 'no part of the city panel shows round the report').toBeHidden();
+    await expect(page.locator('.game .minimap'), 'nor of the minimap').toBeHidden();
     await page.screenshot({ path: `${art}/${width}x${height}-21-narrow-report.png` });
     await page.keyboard.press('l');
     await expect(city).toBeVisible();
@@ -200,6 +220,8 @@ for (const [width, height] of [[720, 600], [800, 600], [960, 700]] as const) {
     });
     const notice = page.getByTestId('era-notice');
     await expect(notice).toBeVisible();
+    // With the city open the notice shows at the foot of the map, clear of the panel (#2535).
+    expect((await notice.boundingBox())!.y, 'the notice is under the city panel').toBeGreaterThanOrEqual((await city.boundingBox())!.y + (await city.boundingBox())!.height);
     await page.keyboard.press('l');
     await report.getByRole('button', { name: 'Close report' }).click({ trial: true, timeout: 3_000 });
     await expect(notice).toBeHidden();

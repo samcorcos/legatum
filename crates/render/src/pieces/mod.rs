@@ -1,11 +1,12 @@
 //! The map's dynamic pieces, drawn as the web map draws them over its land: units (the painted miniatures zoomed
 //! in, the class roundels zoomed out) and city banners (the lettered banners zoomed in, the seals and names zoomed
-//! out). A port of the unit and banner parts of `app/src/map/render.ts` `draw` and of `app/src/map/sprites.ts`.
+//! out), and the bonus on a natural wonder ([`wonders`]). A port of the unit and banner parts of `app/src/map/render.ts` `draw` and of `app/src/map/sprites.ts`.
 //!
 //! Each piece is painted on the CPU once (tiny-skia, at the device pixel ratio, as the web paints its cached sprite
 //! canvases) and shown by the GPU as a textured square ([`crate::gpu::MapRenderer::set_sprites`]). Pieces keep the
 //! web's screen sizes, so they are laid out again for every camera ([`layout`]), cheaply; a piece at a new size is
-//! painted on rayon's threads, and until it is back the same piece at its last size stands in, scaled.
+//! painted ahead of the land ([`crate::work::spawn_first`]), and until it is back the same piece at its last size
+//! stands in, scaled. The pieces around a turn's fights are asked for before the camera goes there ([`Pieces::warm`]).
 //!
 //! Selection, reach, routes and pending orders are `crate::overlay`'s. Not drawn yet: every lens and attack preview;
 //! plain moves and idle animation; siege rings and bars; veteran name ribbons; the strength cue; occupation
@@ -19,10 +20,12 @@ pub mod fx;
 pub mod ink;
 pub mod layout;
 pub mod units;
+pub mod wonders;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, mpsc};
 
+use legatum_client::combat_fx::CombatPlan;
 use legatum_core::types::{Faction, PlayerId};
 use legatum_core::view::PlayerView;
 use tiny_skia::Pixmap;
@@ -132,6 +135,7 @@ pub fn paint(art: &TerrainArt, piece: &Piece, dpr: f64) -> Painted {
         Piece::Seal(s) => banners::paint_seal(pa, s, dpr),
         Piece::Name(n) => banners::paint_name(pa, n, dpr),
         Piece::Wing(w) => banners::paint_wing(pa, w, dpr),
+        Piece::Wonder(w) => wonders::paint(pa, w, dpr),
     };
     let (pixels, origin) = pen.finish();
     Painted { pixels, origin }
@@ -167,7 +171,7 @@ fn family(piece: &Piece) -> (Piece, f64) {
             s.r2 as f64,
         ),
         Piece::Pip(p) => (Piece::Pip(units::PipLook { hp: 0, ..p.clone() }), 1.0),
-        Piece::Name(_) | Piece::Wing(_) => (piece.clone(), 1.0),
+        Piece::Name(_) | Piece::Wing(_) | Piece::Wonder(_) => (piece.clone(), 1.0),
     }
 }
 
@@ -200,10 +204,12 @@ pub struct Pieces {
     tx: mpsc::Sender<(Piece, Painted)>,
     rx: mpsc::Receiver<(Piece, Painted)>,
     frame: u64,
+    /// A frame has shown every piece it placed.
+    arrived: bool,
 }
 
 impl Pieces {
-    /// Pieces painted at `dpr`, on rayon's threads (the app) or on the caller's before returning (tests, tools).
+    /// Pieces painted at `dpr`, off the drawing thread (the app) or on the caller's before returning (tests, tools).
     pub fn new(art: Arc<TerrainArt>, dpr: f64, background: bool) -> Pieces {
         let (tx, rx) = mpsc::channel();
         Pieces {
@@ -219,6 +225,7 @@ impl Pieces {
             tx,
             rx,
             frame: 0,
+            arrived: false,
         }
     }
 
@@ -248,6 +255,11 @@ impl Pieces {
         self.pending.is_empty()
     }
 
+    /// Whether the first pieces are in: a frame has shown every piece it placed. It stays true from then on.
+    pub fn arrived(&self) -> bool {
+        self.arrived
+    }
+
     fn collect(&mut self) {
         while let Ok((piece, painted)) = self.rx.try_recv() {
             self.pending.remove(&piece);
@@ -269,18 +281,20 @@ impl Pieces {
         layout::layout(view, seats, &self.art.pieces, towns, cam, fx)
     }
 
-    /// The pieces to draw for `camera` on a `w` x `h` device-px target, bottom first. Asks for the ones not painted.
-    pub fn visible(&mut self, camera: &Camera, w: f32, h: f32) -> Vec<SpriteQuad> {
-        self.frame += 1;
-        self.collect();
-        let d = self.dpr;
+    /// What is placed on screen, the fallen among it with how far each has toppled (radians, and its foot).
+    fn placed_with_fallen(
+        &self,
+        camera: &Camera,
+        w: f32,
+        h: f32,
+    ) -> Vec<(Placed, Option<(f64, f64)>)> {
         let mut placed: Vec<(Placed, Option<(f64, f64)>)> = self
             .placed(camera, w, h)
             .into_iter()
             .map(|p| (p, None))
             .collect();
         if let (Some(fx), Some(view), Some(seats)) = (&self.fx, &self.view, &self.seats) {
-            let cam = CssCamera::of(camera, d, w, h);
+            let cam = CssCamera::of(camera, self.dpr, w, h);
             // Over the living units, under every name and banner.
             let units = |p: &(Placed, _)| matches!(p.0.piece, Piece::Unit(_) | Piece::Pip(_));
             let at = placed.iter().rposition(units).map_or(0, |i| i + 1);
@@ -289,14 +303,48 @@ impl Pieces {
                 .map(|g| (g.placed, Some((g.turn, g.foot))));
             placed.splice(at..at, fallen);
         }
-        for (p, _) in &placed {
+        placed
+    }
+
+    /// Ask for every piece not painted that `plan` will show at each of `stops`: a moment (ms on the turn's clock) and
+    /// where the camera's centre is by then. Call as the playback starts, so its units are there before their shots.
+    pub fn warm(
+        &mut self,
+        plan: &CombatPlan,
+        camera: &Camera,
+        stops: impl IntoIterator<Item = (f64, [f32; 2])>,
+        w: f32,
+        h: f32,
+    ) {
+        let shown = self.fx.take();
+        for (t, center) in stops {
+            self.fx = Some(PieceFx::at(plan, t));
+            let camera = Camera { center, ..*camera };
+            let placed = self.placed_with_fallen(&camera, w, h);
+            self.request_missing(&placed);
+        }
+        self.fx = shown;
+    }
+
+    fn request_missing(&mut self, placed: &[(Placed, Option<(f64, f64)>)]) {
+        for (p, _) in placed {
             if !self.ready.contains_key(&p.piece) && !self.pending.contains(&p.piece) {
                 self.request(p.piece.clone());
             }
         }
+    }
+
+    /// The pieces to draw for `camera` on a `w` x `h` device-px target, bottom first. Asks for the ones not painted.
+    pub fn visible(&mut self, camera: &Camera, w: f32, h: f32) -> Vec<SpriteQuad> {
+        self.frame += 1;
+        self.collect();
+        let d = self.dpr;
+        let placed = self.placed_with_fallen(camera, w, h);
+        self.request_missing(&placed);
         // Painted on this thread: they are back already.
         self.collect();
-        let mut out = Vec::with_capacity(placed.len());
+        let all = placed.len();
+        let mut out = Vec::with_capacity(all);
         for (p, topple) in placed {
             let shown = match self.ready.get_mut(&p.piece) {
                 Some((painted, seen)) => {
@@ -330,6 +378,7 @@ impl Pieces {
                 }),
             });
         }
+        self.arrived |= self.view.is_some() && out.len() == all;
         self.evict();
         out
     }
@@ -338,7 +387,7 @@ impl Pieces {
         self.pending.insert(piece.clone());
         let (art, dpr, tx) = (self.art.clone(), self.dpr, self.tx.clone());
         if self.background {
-            crate::work::spawn(move || {
+            crate::work::spawn_first(move || {
                 let painted = paint(&art, &piece, dpr);
                 let _ = tx.send((piece, painted));
             });

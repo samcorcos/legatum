@@ -43,7 +43,7 @@ function compare({ before, after, turns }: Turn, label: string, seen?: Set<Type>
       return {
         line: { category: l.category, text: l.text, at: l.at ?? null, players: l.players, weight: l.weight, tone: l.tone } satisfies Line,
         // The phone's one-sentence row, and what opens under it.
-        short: [row.text, row === l ? null : row.details[0]],
+        short: [row.text, row.details.length > l.details.length ? row.details[0] : null],
       };
     });
     expect(rust[i], `${label}, events ${JSON.stringify(events)}`).toEqual(ts);

@@ -162,6 +162,8 @@ describe('postGame', () => {
     const pg = postGame(view(history))!;
     expect(pg.markers.map((m) => [m.lane, m.turn])).toEqual([['war', 3], ['capture', 4], ['war', 5]]);
     expect(pg.markers[0]).toMatchObject({ who: 1, mine: false });
+    // The timeline's own words, after the turn.
+    expect(pg.markers.map((m) => m.text)).toEqual(['Turn 3: Mongols declared war on Sparta', 'Turn 4: Mongols captured Sparta from Sparta', 'Turn 5: Mongols declared war on you']);
   });
 
   it('offers Production and Territory only when the record kept them', () => {

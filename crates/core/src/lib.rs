@@ -19,12 +19,14 @@ pub mod eras;
 pub mod event_visibility;
 pub mod events;
 pub mod experiments;
+pub mod flat_map;
 pub mod forecast;
 pub mod game;
 pub mod goals;
 pub mod hex;
 pub mod history;
 pub mod improvements;
+pub mod kind_set;
 pub mod landmarks;
 pub mod los;
 pub mod mapgen;
@@ -161,7 +163,8 @@ pub mod rules;
 /// 163: Mapgen faction start-location biases (#2212): generalized `assign_india_starts` into `assign_faction_starts` (`mapgen.rs`), swapping already-picked starts in fixed priority order (India, Rome, Mongols; deterministic seat tie-break; all other factions neutral) while preserving `START_MIN_QUALITY`, `START_MAX_QUALITY_SPREAD`, and `layout_ok`. Save shape is unchanged.
 /// 164: Air balance (maintainer, 2026-12-20): a Fighter or Biplane on guard intercepts strikes as far from its city as it strikes (`data::fighter_guard_radius`: Biplane 3, Fighter 5, Jet Fighter 6, Stealth Fighter 7; were 2, 4, 4, 5; `FIGHTER_RANGE` and `BIPLANE_GUARD_RANGE` are removed). Bomber strike design strength 64 becomes 61 (Bomber), 57 (Jet Bomber) and 62 (Stealth Bomber), the highest at which a level-3 one does not destroy a full-health level-1 same-era melee-line unit in the open and a level-4 one does (`bomber_veteran_tests`); `data::siege_city_bonus` design 20 becomes 23, 27 and 22, so strikes on city health are unchanged. Save shape is unchanged.
 /// 165: Sparta balance (#2303, maintainer 2026-12-22): removed Sparta's unit-kill heal (`rules/battle.rs::heal_sparta_killers` and `Event::SpartaKillHeal`); kept Sparta's city-capture heal (`Event::SpartaConquest`, `FactionRule::SpartaCaptureHeal`) for melee units within 2 tiles. Save shape is unchanged.
-pub const RULES_VERSION: u32 = 165;
+/// 166: Units and cities are stored in flat sorted arrays (`flat_map::FlatMap`) and technology and building sets as bits (`kind_set::KindSet`), for faster simulations (#2553). No rule changes, and the saved JSON is the same.
+pub const RULES_VERSION: u32 = 166;
 pub mod scenario;
 pub mod scoring;
 pub mod settlement;
@@ -187,7 +190,7 @@ pub use hex::Hex;
 pub use orders::{Order, OrderError};
 pub use resources::{Resource, ResourceClass, SupplyUser};
 pub use rules::{resolve_turn, validate_orders};
-pub use state::{AiDifficulty, GameSetup, GameState, PlayerSetup};
+pub use state::{AiDifficulty, GameSetup, GameState, PlayerSetup, dice_reads};
 
 #[cfg(test)]
 mod bicycle_tests;

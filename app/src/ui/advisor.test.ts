@@ -479,7 +479,7 @@ describe('one decision at a time', () => {
       created_turn: view.turn, respond_by: view.turn + 2, relation_version: 0, gold: -20 }];
     const s = advisorSuggestion(ctx(), ['welcome'], []);
     expect(s).toMatchObject({ title: 'Answer this first', steps: [{ target: { kind: 'control', name: 'turn' } }] });
-    expect(s!.why).toMatch(new RegExp(`^Open Borders with .+: your units may enter each other’s land · asks 20 Gold · respond by turn ${view.turn + 2}$`));
+    expect(s!.why).toMatch(new RegExp(`^Open Borders with .+: your units may enter each other’s land · asks 20 Gold · answer by turn ${view.turn + 2}$`));
     expect(s!.why).not.toContain('Peace');
   });
 

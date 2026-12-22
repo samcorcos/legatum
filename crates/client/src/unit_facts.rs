@@ -13,11 +13,11 @@ use legatum_core::combat::{
 };
 use legatum_core::data;
 use legatum_core::experiments::FactionRule;
+use legatum_core::kind_set::KindSet;
 use legatum_core::rules::promotion::{SPARTA_MAX_LEVEL, strength_bonus};
 use legatum_core::view::{PlayerView, UnitView};
 use legatum_core::{BuildingKind, Faction, Terrain, UnitClass, UnitKind};
 use serde::Serialize;
-use std::collections::BTreeSet;
 
 /// One stat: the figure, one word, its one-line rule, and what adds up to it when more than one thing does.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -238,7 +238,7 @@ fn class_words(kind: UnitKind, military: bool) -> String {
 fn class_rule(kind: UnitKind) -> Option<ClassRule> {
     let class = data::unit_class(kind)?;
     let rule = if data::unit_era_tier(kind) >= TRIANGLE_END_ERA_TIER {
-        "No class bonuses, for it or against it.".into()
+        "No class bonuses for or against it.".into()
     } else {
         match class {
             UnitClass::Melee => format!(
@@ -314,7 +314,7 @@ pub fn siege_note(view: &PlayerView, unit: &UnitView) -> String {
         );
     }
     let tier = if unit.owner == view.me {
-        data::siege_tier(&view.research.known.iter().copied().collect::<BTreeSet<_>>())
+        data::siege_tier(&view.research.known.iter().copied().collect::<KindSet<_>>())
     } else {
         0
     };
