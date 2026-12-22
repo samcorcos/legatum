@@ -78,7 +78,7 @@ LegatumClient *legatum_client_open_file(const uint8_t *text, size_t len, char **
 int32_t legatum_client_autosave(LegatumClient *client, const char *dir, int64_t saved_at_ms);
 // Continue the newest saved game (its newest turn that loads). NULL on failure, with the reason in *error.
 LegatumClient *legatum_client_continue(const char *dir, char **error);
-// The "Load an earlier turn" page as JSON ({"current","turns":[{"turn","detail","forecast"}],"empty"}): this
+// The "Load an earlier turn" page as JSON ({"leaving","turns":[{"turn","detail","forecast"}],"empty"}): this
 // game's kept turns before this one, newest first, timed against now_ms in a zone utc_offset_s east of UTC.
 char *legatum_client_earlier_turns(LegatumClient *client, const char *dir, int64_t now_ms, int32_t utc_offset_s);
 // Go back to the start of this game's kept turn `turn`: a new session (free the old one), or NULL with the

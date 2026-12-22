@@ -632,7 +632,8 @@ pub struct EarlierTurn {
 /// The "Load an earlier turn" page: the turn being left and the kept turns before it, newest first.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct EarlierTurns {
-    pub current: u32,
+    /// The turn being left and where choosing one leads (TS `leavingTurn`).
+    pub leaving: String,
     pub turns: Vec<EarlierTurn>,
     /// What the page says when the list is empty.
     pub empty: String,
@@ -643,6 +644,17 @@ pub struct EarlierTurns {
 struct Extras {
     notes: Vec<Value>,
     feedback_on: bool,
+}
+
+/// The turn being left, and where choosing an earlier one leads (TS `leavingTurn`). A finished game names the turn it
+/// ended on, as its end plate does.
+fn leaving_turn(view: &PlayerView) -> String {
+    let turn = crate::moments::end_turn(view);
+    if view.finished && !view.continued_after_victory {
+        format!("This game ended on turn {turn}. It opens at the start of the turn you choose.")
+    } else {
+        format!("You are on turn {turn}. The game opens at the start of the turn you choose.")
+    }
 }
 
 /// The player's empire is still in the game.
@@ -757,7 +769,7 @@ impl ClientSession {
             })
             .collect();
         EarlierTurns {
-            current,
+            leaving: leaving_turn(&self.view),
             turns,
             empty: NO_EARLIER_TURN.into(),
         }
@@ -3588,7 +3600,7 @@ mod tests {
         let start = s.game_save().unwrap();
         s.autosave(&dir, 1_000).unwrap();
         let page = s.earlier_turns(&dir, 1_000, 0);
-        assert_eq!((page.current, page.turns.len()), (1, 0));
+        assert_eq!(page.turns.len(), 0);
         assert!(page.empty.starts_with("No earlier turn is saved yet."));
         for (turn, ms) in [(2, 2_000), (3, 3_000)] {
             s.call(r#"{"m":"end_turn"}"#).unwrap();
@@ -3597,7 +3609,20 @@ mod tests {
         }
         let page = s.earlier_turns(&dir, 3_000 + 12 * 60_000, 0);
         let turns: Vec<u32> = page.turns.iter().map(|t| t.turn).collect();
-        assert_eq!((page.current, turns), (3, vec![2, 1]));
+        assert_eq!(turns, vec![2, 1]);
+        assert_eq!(
+            page.leaving,
+            "You are on turn 3. The game opens at the start of the turn you choose."
+        );
+        // The view of a finished game has moved on to the turn after the last.
+        let mut over = s.view.clone();
+        (over.finished, over.turn_limit) = (true, Some(2));
+        assert_eq!(
+            leaving_turn(&over),
+            "This game ended on turn 2. It opens at the start of the turn you choose."
+        );
+        over.continued_after_victory = true;
+        assert_eq!(leaving_turn(&over), page.leaving);
         assert_eq!(
             page.turns[1].forecast,
             "Turns 1 to 2 are played again. What you did in them is lost."
