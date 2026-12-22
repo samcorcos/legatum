@@ -17,6 +17,13 @@ describe('statTiles', () => {
     expect(statTiles({ ...base, military: false, strength: 0 }, { moves: 2, fullStrength: 0, idleLoss: 0, level: 0, mine: false }).map((t) => t.key)).toEqual(['moves', 'health']);
   });
 
+  it('counts the extra moves of a unit starting on a road, and names them', () => {
+    const moves = (n: number, moveBonus: 'road' | null) => statTiles(base, { moves: n, moveBonus, fullStrength: 30, idleLoss: 0, level: 0, mine: true }).find((t) => t.key === 'moves')!;
+    expect(moves(3, 'road')).toMatchObject({ value: '3', tip: 'Moves this turn: 3, including 1 from starting on a road.' });
+    expect(moves(2, null)).toMatchObject({ value: '2', tip: '2 of 2 moves this turn.' });
+    expect(moves(1, null)).toMatchObject({ value: '1/2', tip: '1 of 2 moves this turn.' });
+  });
+
   it('shows strength short of supply in red, and a badly hurt unit in red', () => {
     const [strength] = statTiles({ ...base, unsupplied: 'Iron' as never }, { moves: 2, fullStrength: 30, idleLoss: 15, level: 0, mine: true });
     expect(strength).toMatchObject({ value: '15', bad: true });

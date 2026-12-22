@@ -156,7 +156,7 @@ Not on the native screens yet, each for its reason:
 
 - **Strategy tips** (`advisorTips.ts`: army, war, support, second defender, heal under threat, Gold, resource): each needs a page native lacks (the race's army figures, the Gold forecast) or a trigger not yet ported. Heal and Upgrade are taught when the Hard plan orders them; port the rest with their pages.
 - **Discovery lessons** (`advisorDiscovery.ts`): they teach optional orders the plan rarely gives (Pillage, Siege, Auto-fire, Add a stop, Disband). Pillage, Disband and Auto-fire plan orders get the plain "Give your unit an order" step on purpose (`pillage_disband_and_auto_fire_get_the_plain_step`).
-- **The new-era card**: native has no era moment yet (the moments lane).
+- **The new-era card**: since #2355 native shows its own era moment; the advisor adds no era card of its own, and its tip waits while any moment is on screen.
 - **Promotions**: the chooser explains itself, and the tip waits while it is open.
 - **Economy orders (#2359), deliberately not taught yet**: each is optional and the Hard plan's choice would read as an order, so each waits for its own trigger. Buy beside the build: an established city with spare Gold and a long build. City Automate: a city idle for 3 turns. Faction goal actions: the goal's row over the turn button already asks. The research goal: once the queue has run dry twice. The Science conversion: once every technology is known (its picker asks). Buy a city (Byzantium): a buyable rival city in sight with the Gold to pay.
 - **Queues**: native production and research pick one item, with the research goal for later; no queue is taught.

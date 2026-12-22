@@ -53,8 +53,8 @@ export async function resumeCloudSave(
     faction: summary.faction,
     text,
   };
-  // Adopt downloaded revision and ownership ONLY after continueAutosave succeeds without error;
-  // pass summary.revision explicitly so cross-build handoff carries the downloaded revision, never an older tab revision.
+  // openSave adopts summary.revision once the save has loaded, before its first autosave uploads; a cross-build handoff
+  // carries it too, never an older tab revision. Ownership is set only after continueAutosave succeeds.
   await useGame.getState().continueAutosave(record, save, summary.revision);
   const failure = useGame.getState().error;
   if (failure) {

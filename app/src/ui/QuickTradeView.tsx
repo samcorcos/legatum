@@ -10,6 +10,7 @@ import {
   buyableResources,
   sellableResources,
   TRADE_TREATIES,
+  upkeepNote,
   type PaymentMode,
   type ResourceTradeRow,
   type TradeRow,
@@ -90,14 +91,18 @@ export function TradeCell({ row, kind, empire, onOpenDeal }: {
   }
   // A refusal or a lapse is said in place: a button would only open a deal they turn down.
   const open = (row.canOpenDeal || row.canQuickOffer) && row.status !== 'refused' && row.status !== 'no_answer';
-  const detail = price.detail ? <span className="trade-cell-detail"><Amounts text={price.detail} /></span> : null;
+  const upkeep = upkeepNote(row);
+  const detail = <>
+    {price.detail && <span className="trade-cell-detail"><Amounts text={price.detail} /></span>}
+    {upkeep && <span className="trade-cell-detail upkeep"><Amounts text={upkeep} /></span>}
+  </>;
   if (!open) {
     return <span className={`trade-cell ${price.tone}`} data-testid="trade-cell" data-status={row.status}>
       <span className="trade-cell-value"><Amounts text={price.headline} /></span>{detail}
     </span>;
   }
   return <button type="button" className={`trade-cell trade-cell-btn ${price.tone}`} data-testid="trade-cell" data-status={row.status}
-    aria-label={`${treatyLabel(kind)}: ${price.headline}${price.detail ? `, ${price.detail.replace(/\.$/, '')}` : ''}. Open the deal`}
+    aria-label={`${treatyLabel(kind)}: ${price.headline}${price.detail ? `, ${price.detail.replace(/\.$/, '')}` : ''}${upkeep ? `. ${upkeep}` : ''}. Open the deal`}
     onClick={() => onOpenDeal(row.team, kind, row.status === 'willing' ? row.gold : null)}>
     <span className="trade-cell-value"><Amounts text={price.headline} /></span>{detail}
   </button>;
