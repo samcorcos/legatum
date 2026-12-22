@@ -269,7 +269,7 @@ struct TurnSummary: View {
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(ToneMark.said(line.tone) + line.text)
+                    .accessibilityLabel(ToneMark.said(line.tone, line.text))
                 }
             }
             Spacer(minLength: 0)

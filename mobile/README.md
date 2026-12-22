@@ -74,7 +74,9 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     picker; Byzantium's offer for a rival city, from a tap on it;
   - the turn report (`NativeReport.swift`, `crates/native/src/report.rs`), from the game menu or the end-of-turn
     lines: last turn's events in up to four sections (Victory race, War, Your empire, The world), most important
-    first; a line with a place shows it on the map, and a long line shows one sentence and opens the rest under it. The
+    first; a line with a place shows it on the map. A long row is cut to its first sentence as on the web's phone, and
+    opens the rest under it, with Show on map if it has a place; a line that shows a health change or opens with a
+    unit's own name stays whole. The
     lines are the web's; it lists the ones that concern you or
     everyone and a few public ones about a rival. Moves are left out;
   - game moments (`NativeMoments.swift`, found in Rust by `crates/native/src/moments.rs`): your new era, a new Age's

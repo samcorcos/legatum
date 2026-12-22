@@ -13,5 +13,6 @@ Issue #2368: `crates/client/src/report/` is the Rust port of `formatEvents` in `
   it as `Event` fails, and the native session used to drop such events without a word.
 - **Rust's match has no `_` arm**, so a new core event cannot be forgotten on the phone either.
 - **The web's sentences are long for a summary over the map.** Over 72 turns of the fixture saves a line ran to 210
-  characters, and four lines to about 16 text rows at 320 pt, over half the screen. `summary` keeps whole lines up to
-  8 rows and leaves the rest to the report, since a cut line loses its result.
+  characters, and four lines to about 16 text rows at 320 pt, over half the screen. `summary` takes each row's
+  sentence (`ReportLine::short`), major news first, at most four lines and about 5 rows, and leaves the rest to the
+  report. A city of yours at 0 health comes before all of it and is never left out for space.

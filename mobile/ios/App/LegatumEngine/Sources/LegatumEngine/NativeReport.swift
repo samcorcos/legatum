@@ -1,7 +1,7 @@
 import SwiftUI
 
-// The turn report (plans/native-client.md, Phase 2b): what the last turn did, in three sections, most important
-// first. Opened from the game menu and from the end-of-turn summary; the session sends it as the snapshot's
+// The turn report (plans/native-client.md, Phase 2b): what the last turn did, in up to four sections, most
+// important first. Opened from the game menu and from the end-of-turn summary; the session sends it as the snapshot's
 // `report` while it is open (crates/native/src/report.rs).
 
 struct TurnReport: Decodable {
@@ -16,7 +16,7 @@ struct ReportSection: Decodable {
 }
 
 struct ReportRow: Decodable {
-    /// One sentence.
+    /// A long line's first sentence. A line that shows a health change or opens with a unit's own name stays whole.
     let text: String
     /// The rest of a long line: it opens under the row.
     let more: String?
@@ -26,7 +26,7 @@ struct ReportRow: Decodable {
     let at: HexPos?
 }
 
-/// A line of the end-of-turn summary: a row's sentence and its tone.
+/// A line of the end-of-turn summary: a row's text and its tone.
 struct SummaryLine: Decodable, Equatable {
     let text: String
     let tone: String
@@ -44,8 +44,10 @@ struct ToneMark: View {
             .accessibilityHidden(true)
     }
 
-    static func said(_ tone: String) -> String {
-        tone == "good" ? "Good: " : tone == "bad" ? "Bad: " : ""
+    /// A line for VoiceOver: its tone in words, and "200 to 120 health" for "200 → 120 health".
+    static func said(_ tone: String, _ text: String) -> String {
+        let mark = tone == "good" ? "Good: " : tone == "bad" ? "Bad: " : ""
+        return mark + text.replacingOccurrences(of: " → ", with: " to ")
     }
 }
 
@@ -117,6 +119,7 @@ struct ReportPage: View {
                             .foregroundColor(Atlas.muted)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.bottom, 10)
+                            .accessibilityLabel(ToneMark.said("neutral", more))
                         if let at = row.at {
                             Button { game.showOnMap(at) } label: {
                                 Label("Show on map", systemImage: "map")
@@ -161,6 +164,6 @@ struct ReportPage: View {
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(ToneMark.said(row.tone) + row.text)
+        .accessibilityLabel(ToneMark.said(row.tone, row.text))
     }
 }

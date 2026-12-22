@@ -2,7 +2,7 @@
 //! events the player saw. The lines are the web's, word for word (`legatum_client::report`, the port of
 //! `app/src/format.ts`); this puts them in the phone report's three sections, after a Victory race section of
 //! its own, most important first (`app/src/mobile/sheets/turnRows.ts::reportSections`). The end-of-turn summary is
-//! its first few lines.
+//! a city of the player's about to fall, then the major news, then the routine news.
 //!
 //! It lists the lines that concern the player, the ones that concern everyone, and a few public ones about a rival
 //! (`public`). Moves are left out, as on the web's phone screens.
@@ -30,7 +30,7 @@ pub struct Section {
 
 #[derive(Clone, Debug, Serialize)]
 pub struct Row {
-    /// One sentence.
+    /// The line's first sentence, when it is long; whole when it shows a health change or opens with a unit's own name.
     pub text: String,
     /// The rest of a long line, which opens under the row.
     pub more: Option<String>,
@@ -40,9 +40,12 @@ pub struct Row {
     pub at: Option<Hex>,
     #[serde(skip)]
     weight: u8,
+    /// A city of the player's under attack and at 0 health: it falls to the next unit that enters it.
+    #[serde(skip)]
+    falling: bool,
 }
 
-/// A line of the end-of-turn summary: a row's sentence and its mark.
+/// A line of the end-of-turn summary: a row's text and its mark.
 #[derive(Clone, Debug, Serialize)]
 pub struct SummaryLine {
     pub text: String,
@@ -57,8 +60,8 @@ enum Part {
     World,
 }
 
-/// A victory hold, the game's end and the player's own VP come before everything else, so a long turn never buries
-/// them.
+/// Victory race holds a victory hold, the game's end and every victory line that names the player, goal and Age
+/// actions included. It comes before everything else, so a long turn never buries them.
 const PARTS: [(Part, &str); 4] = [
     (Part::Victory, "Victory race"),
     (Part::War, "War"),
@@ -110,8 +113,18 @@ pub fn report(
             let event = event(l);
             let part = part(view, l, event)?;
             let (text, more) = l.short();
+            let falling = siege(l)
+                && view
+                    .cities
+                    .iter()
+                    .any(|c| Some(c.pos) == l.at && c.owner == view.me && c.hp <= 0);
+            let routine = event.is_some_and(|e| routine(view, e, events));
             let row = Row {
-                weight: weight(view, l, event),
+                weight: match routine {
+                    true => l.weight.min(1),
+                    false => l.weight + u8::from(falling || event.is_some_and(|e| leads(view, e))),
+                },
+                falling,
                 text: text.into(),
                 more: more.map(Into::into),
                 tone: l.tone,
@@ -141,19 +154,18 @@ pub fn report(
 const SUMMARY_ROWS: usize = 5;
 const ROW_CHARS: usize = 34;
 
-/// The lines the end-of-turn summary shows: the report's major news in its sections' order, then its routine news.
-/// Each is its row's one sentence, never cut, so the ones that would cover too much of the map are left to the
-/// report; the first always shows.
+/// The lines the end-of-turn summary shows: the player's cities about to fall, then the report's other major news
+/// in its sections' order, then its routine news. Each is its row's text, never cut, so the ones that would cover
+/// too much of the map are left to the report; the first, and every city about to fall, always shows.
 pub fn summary(report: &Report, most: usize) -> Vec<SummaryLine> {
     let mut news: Vec<&Row> = report.sections.iter().flat_map(|s| &s.rows).collect();
-    news.sort_by_key(|r| r.weight < 2);
+    news.sort_by_key(|r| (!r.falling, r.weight < 2));
     let mut rows = 0;
     news.into_iter()
-        .take(most)
         .enumerate()
         .take_while(|(i, r)| {
             rows += r.text.chars().count().div_ceil(ROW_CHARS);
-            *i == 0 || rows <= SUMMARY_ROWS
+            *i == 0 || r.falling || (*i < most && rows <= SUMMARY_ROWS)
         })
         .map(|(_, r)| SummaryLine {
             text: r.text.clone(),
@@ -167,21 +179,35 @@ fn siege(l: &ReportLine) -> bool {
     l.event.is_none() && l.category == Category::Attack
 }
 
-/// How far up its section a line goes: the port's weight, one more for what leads, and routine for the shots the
-/// player's cities fire by themselves.
-fn weight(view: &PlayerView, l: &ReportLine, event: Option<&Event>) -> u8 {
-    if let Some(Event::Battle {
-        attacker: Attacker::City { .. },
-        attacker_owner,
-        ..
-    }) = event
-        && *attacker_owner == view.me
-    {
-        return l.weight.min(1);
+/// News that is never major here, whatever the port's weight: the shots the player's cities fire by themselves, and
+/// a goal's step that wins or loses the player no VP ("You began ...").
+fn routine(view: &PlayerView, e: &Event, events: &[VisibleEvent]) -> bool {
+    let me = view.me;
+    match e {
+        Event::Battle {
+            attacker: Attacker::City { .. },
+            attacker_owner,
+            ..
+        } => *attacker_owner == me,
+        Event::MegaprojectStarted { owner, .. } | Event::RoadsLaid { owner, .. } => *owner == me,
+        Event::TombStarted { player, .. }
+        | Event::TombPaused { player, .. }
+        | Event::TombRaised { player, .. }
+        | Event::SakokuClosed { player }
+        | Event::WildCalled { player, .. } => *player == me,
+        // Its line also tells the VP it lost, when it held any.
+        Event::SakokuReopened { player, .. } => {
+            *player == me
+                && !events.iter().any(|x| {
+                    matches!(x, VisibleEvent::Complete(Event::FactionGoalLost { player: p, .. }) if p == player)
+                })
+        }
+        // The sender scores; the player only learns.
+        Event::SignalBroadcast {
+            from, receivers, ..
+        } => *from != me && receivers.contains(&me),
+        _ => false,
     }
-    // A city at 0 health falls to the next unit that enters it.
-    let falling = siege(l) && view.cities.iter().any(|c| Some(c.pos) == l.at && c.hp <= 0);
-    l.weight + u8::from(falling || event.is_some_and(|e| leads(view, e)))
 }
 
 /// A rival's news the report still lists: a city founded, the first into an era, a natural wonder found, an
@@ -330,6 +356,7 @@ mod tests {
                 tone: Tone::Neutral,
                 at: None,
                 weight: 0,
+                falling: false,
             });
             let report = Report {
                 turn: 1,
@@ -432,6 +459,80 @@ mod tests {
         assert!(war[1].contains("captured Biel from you"), "{war:?}");
         assert!(war[2].starts_with("Bern was attacked: "), "{war:?}");
         assert!(war[3].contains("Basel lost 1 population"), "{war:?}");
+        // VP won the same turn leads the report, but not the summary.
+        let mut events = events;
+        events.push(
+            serde_json::from_value(
+                json!({ "type": "FactionGoalCompleted", "player": 0, "faction": "Switzerland", "vp": 2 }),
+            )
+            .unwrap(),
+        );
+        let r = report(Some(&before), &view, 9, &events);
+        assert_eq!(r.sections[0].title, "Victory race");
+        let shown = summary(&r, 4);
+        assert!(
+            shown[0].text.starts_with("Basel was attacked: "),
+            "{shown:?}"
+        );
+        assert!(shown[1].text.contains("+2 VP"), "{shown:?}");
+    }
+
+    /// A city about to fall is the summary's first line, before the Victory race's, and is never dropped for space.
+    #[test]
+    fn a_city_about_to_fall_is_never_left_out_of_the_summary() {
+        let row = |text: &str, falling: bool| Row {
+            text: text.repeat(110),
+            more: None,
+            tone: Tone::Bad,
+            at: None,
+            weight: if falling { 3 } else { 2 },
+            falling,
+        };
+        let section = |title, rows| Section { title, rows };
+        let r = Report {
+            turn: 1,
+            sections: vec![
+                section("Victory race", vec![row("v", false)]),
+                section("War", vec![row("a", true), row("b", true), row("c", false)]),
+            ],
+        };
+        let shown = summary(&r, 4);
+        let first: Vec<&str> = shown.iter().map(|l| &l.text[..1]).collect();
+        assert_eq!(first, ["a", "b"]);
+    }
+
+    /// A goal's step that wins no VP is in the Victory race section, but below a unit lost in the summary.
+    #[test]
+    fn a_goals_step_never_comes_before_a_loss() {
+        let steps = [
+            json!({ "type": "TombStarted", "player": 0, "turns": 0 }),
+            json!({ "type": "TombPaused", "player": 0, "turns": 2 }),
+            json!({ "type": "SakokuClosed", "player": 0 }),
+            json!({ "type": "SakokuReopened", "player": 0, "turns": 2 }),
+            json!({ "type": "WildCalled", "player": 0, "camps": 2 }),
+            json!({ "type": "SignalBroadcast", "from": 1, "receivers": [0], "techs_each": 1 }),
+            json!({ "type": "RoadsLaid", "owner": 0, "city": 900, "at": { "q": 1, "r": 1 }, "linked": 2 }),
+            json!({ "type": "MegaprojectStarted", "city": 900, "owner": 0, "building": "YamRelayStation" }),
+            json!({ "type": "TreatiseBegun", "player": 0, "era": 2, "price": 90, "paid": 30 }),
+            json!({ "type": "TributeBegun", "player": 0, "era": 2, "price": 90 }),
+            json!({ "type": "LevyEnded", "player": 0 }),
+        ];
+        let lost = json!({ "type": "UnitDestroyed", "unit": 990, "owner": 0, "unit_kind": "Archer",
+            "at": { "q": 1, "r": 1 }, "unit_name": null });
+        for step in steps {
+            let r = told(|_| {}, json!([step, lost]));
+            let got = titles(&r);
+            assert_eq!((got[0].0, got[1].0), ("Victory race", "War"), "{got:?}");
+            let shown = summary(&r, 4);
+            assert_eq!(shown[0].text, got[1].1[0], "{step}");
+        }
+        let scored = json!([
+            { "type": "SakokuReopened", "player": 0, "turns": 20 },
+            { "type": "FactionGoalLost", "player": 0, "faction": "Japan", "vp": 2 },
+            lost,
+        ]);
+        let r = told(|_| {}, scored);
+        assert!(summary(&r, 4)[0].text.contains("reopened"));
     }
 
     /// The player's own VP changes are the race's news; a rival's stay in The world.
