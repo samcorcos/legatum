@@ -3,7 +3,7 @@ import type { Faction } from '../types';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { currentCampaign, needsOnlineHost, parseAutosave, useGame, type SaveFile } from '../store';
 import { listAutosaves, type AutosaveRecord } from '../platform/autosaveStore';
-import { accountsEnabled, getKnownCloudRevision, refreshCloudSaves, setRecordBaseRevision, useAccount, type CloudSaveSummary } from '../platform/accounts';
+import { accountsEnabled, getKnownCloudRevision, playedAt, refreshCloudSaves, setRecordBaseRevision, useAccount, type CloudSaveSummary } from '../platform/accounts';
 import { resumeCloudSave } from '../platform/cloudResume';
 import { AccountDialog } from '../ui/AccountDialog';
 import { ReplaceGameDialog } from '../ui/ReplaceGameDialog';
@@ -31,8 +31,8 @@ import { slowEngineNotice, useEngineRunsSlow } from '../platform/slowEngine';
 /** Autosaves (by save time) that failed to open as an older version's save, so Continue can't repeat the failure. */
 const olderAutosaves = new Set<string>();
 const unreadableAutosaves = new Set<string>();
-/** Cloud save entries that failed to download or open in this session, so Continue falls back to local saves. */
-const failedCloudSaves = new Set<string>();
+/** Cloud save entries that would not open in this session, so Continue offers another game. */
+const unopenableCloudSaves = new Set<string>();
 const cloudEntryKey = (s: CloudSaveSummary) => `${s.campaignId}:${s.turn}:${s.savedAt}`;
 /** Why a game with more than one human player cannot carry on in a build with no online play. */
 const OTHER_PLAYERS_OFFLINE = 'This game has other players. Online play is unavailable in this version.';
@@ -155,6 +155,8 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
   const { session, cloudSaves } = useAccount();
   const [records, setRecords] = useState<AutosaveRecord[] | null>(null);
   const [loadingCloud, setLoadingCloud] = useState(false);
+  // A failed download keeps the same game in Continue, to try again. After a second one, this device's save takes over.
+  const [failedDownloads, setFailedDownloads] = useState(0);
   useEffect(() => {
     let live = true;
     void listAutosaves().then((list) => { if (live) setRecords(list); });
@@ -170,12 +172,11 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
   const firstSlot = slots[0];
   const firstUsable = usable[0];
   // If signed in and a cloud save is newer than the newest local autosave (or no local save exists), offer it in Continue.
-  // Entries that failed to download or open are skipped so Continue falls back to the local autosave.
+  // Entries that would not open are skipped.
   const newestCloud: CloudSaveSummary | null = (() => {
     if (!accountsEnabled() || !session || cloudSaves.length === 0) return null;
-    // By when it was played: the server lists by upload time, and an old game's turn can arrive late.
-    const playedAt = (s: CloudSaveSummary) => Date.parse(s.savedAt) || s.updatedAt;
-    const top = cloudSaves.filter((s) => !failedCloudSaves.has(cloudEntryKey(s))).sort((a, b) => playedAt(b) - playedAt(a))[0];
+    if (failedDownloads >= 2 && firstUsable) return null;
+    const top = cloudSaves.find((s) => !unopenableCloudSaves.has(cloudEntryKey(s)));
     if (!top) return null;
     if (!firstUsable) return top;
     const cloudMs = playedAt(top);
@@ -196,8 +197,10 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
     });
     setLoadingCloud(false);
     if (!result.ok) {
-      failedCloudSaves.add(cloudEntryKey(summary));
-      set({ error: result.error });
+      if (result.downloadFailed) setFailedDownloads((n) => n + 1);
+      else unopenableCloudSaves.add(cloudEntryKey(summary));
+      set({ error: result.downloadFailed && failedDownloads >= 1 && firstUsable
+        ? 'Could not download your synced game. Continue opens the game saved on this device instead.' : result.error });
       refresh((n) => n + 1);
     }
   };
