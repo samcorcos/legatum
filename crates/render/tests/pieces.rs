@@ -6,7 +6,10 @@
 //! web's, so the bound is on the mean and the worst block of each crop. Needs a GPU adapter (lavapipe will do):
 //! without one it says so and passes, unless LEGATUM_REQUIRE_GPU is set. The banners are lettered with the faces in
 //! `app/public/terrain/fonts`.
-//! `PIECES_DUMP=<file.rgba>` writes the native frame.
+//! Lines named `air_*` are crops of `p892-sea-rect-t141-air` (the same save with aircraft in Thun and Bern, Thun
+//! marked an original capital so its badge sits beside the capital seal), held to the web's wing badge on the banner
+//! edge.
+//! `PIECES_DUMP=<file.rgba>` writes the native frame (`<file>.air.rgba` the air save's).
 
 mod common;
 
@@ -22,7 +25,6 @@ fn units_and_banners_match_the_web_map() {
         eprintln!("NOTE: no GPU adapter; the pieces golden did not run");
         return;
     };
-    let view = common::view("p892-sea-rect-t141");
     let art = common::art();
     assert!(
         art.pieces.faces.is_some(),
@@ -30,17 +32,23 @@ fn units_and_banners_match_the_web_map() {
     );
     let (w, h) = (1200u32, 800u32);
     let cam = Camera::on_tile(20, 23, 1.2);
-    let mut chunks = Chunks::new(&view, art.clone(), 1.0, false);
-    let mut pieces = Pieces::new(art, 1.0, false);
-    pieces.update(&view);
-    gpu.set_chunks(&chunks.visible(&cam, w as f32, h as f32));
-    let quads = pieces.visible(&cam, w as f32, h as f32);
-    assert!(quads.len() >= 15, "only {} pieces drawn", quads.len());
-    gpu.set_sprites(&quads);
-    let rgba = gpu.render(&build_with(&view, true), &cam, w, h);
-    if let Ok(path) = std::env::var("PIECES_DUMP") {
-        std::fs::write(path, &rgba).unwrap();
-    }
+    let mut frame = |save: &str, dump: &str| {
+        let view = common::view(save);
+        let mut chunks = Chunks::new(&view, art.clone(), 1.0, false);
+        let mut pieces = Pieces::new(art.clone(), 1.0, false);
+        pieces.update(&view);
+        gpu.set_chunks(&chunks.visible(&cam, w as f32, h as f32));
+        let quads = pieces.visible(&cam, w as f32, h as f32);
+        assert!(quads.len() >= 15, "only {} pieces drawn", quads.len());
+        gpu.set_sprites(&quads);
+        let rgba = gpu.render(&build_with(&view, true), &cam, w, h);
+        if let Ok(path) = std::env::var("PIECES_DUMP") {
+            std::fs::write(format!("{path}{dump}"), &rgba).unwrap();
+        }
+        rgba
+    };
+    let plain = frame("p892-sea-rect-t141", "");
+    let air = frame("p892-sea-rect-t141-air", ".air.rgba");
     // Banners: the land under them and the text's antialiasing. Units: the figures are resampled from the 256 px
     // paintings differently and the web draws them at fractional positions, so their edges differ by a pixel.
     let bounds = |unit: bool| if unit { (6.5, 18.0) } else { (3.0, 12.0) };
@@ -52,6 +60,11 @@ fn units_and_banners_match_the_web_map() {
         let p: Vec<&str> = line.split(' ').collect();
         let n = |i: usize| p[i].parse::<usize>().unwrap();
         let (name, x0, y0, x1, y1) = (p[0], n(1), n(2), n(3), n(4));
+        let rgba = if name.starts_with("air_") {
+            &air
+        } else {
+            &plain
+        };
         let web: Vec<u8> = (0..p[5].len())
             .step_by(2)
             .map(|i| u8::from_str_radix(&p[5][i..i + 2], 16).unwrap())

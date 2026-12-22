@@ -3,12 +3,13 @@
 // ×, and `+` chips to add terms, with what a term means under it. The dock matches the iPhone app's (`NativeDeals.swift`):
 // their answer, at most two terms that can't go, when it starts, then `Offer deal`, the one filled button. Only when they
 // want more does `What would it take?` show, filled, with a quiet `Offer deal` beside it. A doomed offer (they refuse, or
-// want more Gold than you have) leaves `Offer deal` quiet under the red answer. The draft, the answer and the forecasts are
+// want more Gold than you have) leaves `Offer deal` quiet under the red answer. When they would take less than you put on the
+// table, or pay you, a quiet `Use their price` sits beside it. The draft, the answer and the forecasts are
 // `dealDraft.ts`, shared with the desktop plate.
 import { useEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { resourceArtUrl } from '../../../icons';
-import { DEAL_GOLD_STEP, DEAL_GPT_STEP, GPT_DEAL_TURNS, MAX_DEAL_GOLD, MAX_DEAL_GPT, RESOURCE_DEAL_TURNS, type DealForecast } from '../../../deals';
+import { clampDealGold, DEAL_GOLD_STEP, DEAL_GPT_STEP, MAX_DEAL_GOLD, MAX_DEAL_GPT, RESOURCE_DEAL_TURNS, type DealForecast } from '../../../deals';
 import { dealName, dealSubject, useDealDraft, type AddableResource, type SideResource } from '../../../dealDraft';
 import { relationWith, treatyLabel } from '../../../diplomacy';
 import { agreeLines } from '../../../diplomacyTerms';
@@ -20,7 +21,7 @@ import type { Faction, PlayerView, Resource, ResourceTerm, TeamId, TreatyKind } 
 import { Icon } from '../../../ui/index';
 import { PageNav, Portrait, TreatyMark } from './parts';
 
-/** What would it take? puts Offer deal under the finger that tapped it: Offer deal ignores taps for this long after. */
+/** What would it take? and Use their price put Offer deal under the finger that tapped them: it ignores taps for this long after. */
 const SWAP_GUARD_MS = 400;
 
 /** The first `n` sentences of a definition: the phone shows the rule, the Guide the rest. */
@@ -41,7 +42,7 @@ export function DealPage({ view, team, kind, gold, gpt, resources, onClose }: {
   };
   const takeIt = () => {
     takenAt.current = performance.now();
-    // What would it take? goes away: focus passes to Offer deal, or to the page while another term still blocks it.
+    // The tapped button goes away: focus passes to Offer deal, or to the page while another term still blocks it.
     flushSync(() => d.takeIt());
     (offerButton.current?.disabled ? page : offerButton).current?.focus({ preventScroll: true });
     feel.select();
@@ -56,6 +57,8 @@ export function DealPage({ view, team, kind, gold, gpt, resources, onClose }: {
   // Their price is more Gold than you have: What would it take? can't meet it, so it isn't shown.
   const short = d.overBudget && d.price !== null;
   const more = d.answer === 'more' && !short;
+  // They would take less than you put on the table, or pay you: the quiet button beside Offer deal sets their price.
+  const usePrice = d.deals && d.goldBoth && !d.engineBlocked && !short && d.answer === 'yes' && d.price !== null && clampDealGold(d.price) < d.gold;
   // Their yes reads green only while the offer can go: a forecast error (more Gold than you have) speaks instead.
   const verdict = d.verdict?.tone === 'yes' && d.blocked ? null : d.verdict;
   const shortText = short ? `${they} want ${d.price!.toLocaleString('en-US')} Gold from you; you have ${d.freeGold.toLocaleString('en-US')}.` : null;
@@ -64,7 +67,7 @@ export function DealPage({ view, team, kind, gold, gpt, resources, onClose }: {
   const sent = d.action && !d.blocked;
   // What a screen reader hears on Offer deal: why it is quiet or greyed, then when it is sent and answered.
   const hint = [d.blocked ?? (doomed ? shortText ?? [d.verdict?.strong, d.verdict?.text].filter(Boolean).join(' ') : null),
-    sent && `Sent when you end the turn; ${name} answer within 3 turns. If they accept, it starts on turn ${d.action!.effective_turn}.`].filter(Boolean).join(' ');
+    sent && `Sent when you end the turn; ${name} answer within 3 turns. If they accept, it can start on turn ${d.action!.effective_turn}.`].filter(Boolean).join(' ');
   const definition = d.kind ? treatyDefinition(d.kind) : null;
   // A Peace says only what it ends, and that your other wars go on (the Guide names them).
   const peaceNote = d.action ? new Set(agreeLines(d.action, view).map((t) => t.text)) : new Set<string>();
@@ -109,8 +112,9 @@ export function DealPage({ view, team, kind, gold, gpt, resources, onClose }: {
           {verdict.retry && <> <button type="button" className="m-link" onClick={d.retry}>Ask again</button></>}
         </p>}
       {errors.map((e) => <p key={e} className="m-dl-line error" role="alert" data-testid="deal-error">{e}</p>)}
-      {sent && !doomed && <p className="m-dl-when">Starts turn {d.action!.effective_turn} if accepted.</p>}
+      {sent && !doomed && <p className="m-dl-when">If accepted, can start on turn {d.action!.effective_turn}.</p>}
       <div className="m-vr-dock-row">
+        {usePrice && <button type="button" className="m-btn grow" data-testid="deal-use-price" onClick={takeIt}>Use their price</button>}
         <button type="button" className={`m-btn grow${more || doomed || d.blocked ? '' : ' pri'}`} data-testid="deal-propose" disabled={!!d.blocked} aria-describedby="deal-hint" ref={offerButton}
           onKeyDown={(e) => { if (e.repeat) e.preventDefault(); }} onClick={offer}>Offer deal</button>
         {d.deals && more && <button type="button" className="m-btn grow pri" data-testid="deal-suggest" onClick={takeIt}>What would it take?</button>}
@@ -132,7 +136,7 @@ function Side({ title, faction, testId, gold, gpt, resources, addable, goldForec
     <h2 className="m-vr-sec m-dl-head"><Portrait faction={faction} size={28} />{title}</h2>
     <ul className="m-rows">
       {gold > 0 && onGold && <Term label={`${title}: Gold`} unit="Gold" value={gold} max={MAX_DEAL_GOLD} step={DEAL_GOLD_STEP} forecast={goldForecast} onChange={onGold} />}
-      {gpt > 0 && onGpt && <Term label={`${title}: Gold a turn`} unit={`Gold a turn, ${GPT_DEAL_TURNS} turns`} value={gpt} max={MAX_DEAL_GPT} step={DEAL_GPT_STEP} forecast={gptForecast} onChange={onGpt} />}
+      {gpt > 0 && onGpt && <Term label={`${title}: Gold a turn`} unit="Gold a turn" value={gpt} max={MAX_DEAL_GPT} step={DEAL_GPT_STEP} forecast={gptForecast} onChange={onGpt} />}
       {resources.map((r) => <Term key={r.resource} label={`${title}: ${r.resource}`} unit={`${r.resource}, ${RESOURCE_DEAL_TURNS} turns`} value={r.amount} max={r.max} step={1}
         resource={r.resource} forecast={r.forecast} onChange={(n) => onResource(r.resource, n)} />)}
       {empty && <li className="m-dl-nothing">Nothing yet.</li>}

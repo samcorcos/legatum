@@ -49,6 +49,8 @@ mkdir -p app/dist/terrain/units app/dist/terrain/heraldry
 cp app/src/assets/units/*-256.png app/src/assets/units/*-roundel.svg app/dist/terrain/units/
 cp app/src/assets/icons/*.svg app/dist/terrain/icons/
 cp app/src/assets/heraldry/glyph-*.svg app/dist/terrain/heraldry/
+# ...and the peoples' paintings the native pages show beside a name (NativePortraits.swift).
+tools/release/native-portraits.sh app/dist
 # ...and the era paintings the native game moments stand on (crates/native/src/moments.rs; the web's
 # app/src/celebrate/eraArt.ts imports the same files under hashed names).
 mkdir -p app/dist/terrain/eras

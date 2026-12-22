@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { campaignsOf } from './campaigns';
-import { armyWords, cityDefence, nextTarget, offerGroups, stageLine, whereIs } from './campaignView';
+import { armyWords, cityDefence, nextTarget, offerGroups, stageLine, wallsWords, whereIs } from './campaignView';
 import { addCity, addUnit, arenaView } from './test/arenaView';
 
 describe('campaigns in words, shared by the desktop cards and the phone plates (issue 2142)', () => {
@@ -34,5 +34,13 @@ describe('campaigns in words, shared by the desktop cards and the phone plates (
     expect(war.length).toBeGreaterThan(0);
     const next = nextTarget(v, [u]);
     if (next) expect([target.id, far.id]).toContain(next.id);
+  });
+
+  it('a breached city says its Walls are broken: a breach destroys them, so walls is false and walls_breached true', async () => {
+    const v = await arenaView('Mongols');
+    const city = addCity(v, 2, 'Geneva', { q: 12, r: 5 });
+    expect(wallsWords({ ...city, walls: false, walls_breached: true })).toBe('Walls broken');
+    expect(wallsWords({ ...city, walls: false, walls_breached: false })).toBe('No Walls');
+    expect(wallsWords({ ...city, walls: true, walls_breached: false, walls_level: 2 })).toBe('Walls level 2');
   });
 });

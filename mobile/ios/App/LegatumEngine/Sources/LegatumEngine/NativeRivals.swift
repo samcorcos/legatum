@@ -38,6 +38,8 @@ struct RivalRow: Decodable {
     let kind: String
     let team: Int?
     let name: String?
+    /// Whose painting the row shows (none for an empire not met yet).
+    let faction: String?
     let you: Bool?
     let unmet: Bool?
     let vp: Int?
@@ -59,6 +61,7 @@ struct RivalRow: Decodable {
 struct EmpirePage: Decodable {
     let team: Int
     let name: String
+    let faction: String?
     let vp: Int
     let target: Int
     let rank: String?
@@ -397,11 +400,8 @@ struct RivalsPageView: View {
     @ViewBuilder
     private func rowView(_ row: RivalRow) -> some View {
         if row.isFold {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("?")
-                    .font(Atlas.title(17))
-                    .foregroundColor(Atlas.muted)
-                    .frame(width: 34, alignment: .leading)
+            HStack(alignment: .center, spacing: 10) {
+                PeoplePortrait(faction: nil)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(row.count ?? 0) empires")
                         .font(Atlas.body(17))
@@ -430,7 +430,8 @@ struct RivalsPageView: View {
                 // What you queued toward them stays in view with × after their page closes.
                 if let queued = row.queued {
                     QueuedTrace(text: queued) { game.cancelDiplomacy(team: team) }
-                        .padding(.leading, 56)
+                        // Under the name, past the portrait.
+                        .padding(.leading, 62)
                         .padding(.trailing, 4)
                 }
             }
@@ -439,24 +440,28 @@ struct RivalsPageView: View {
         }
     }
 
+    /// Under the name: the place in the race and where you stand ("2nd · War"), whichever there are.
+    @ViewBuilder
+    private func standingLine(_ row: RivalRow) -> some View {
+        let rank = Text(row.rank ?? "").font(Atlas.number(13)).foregroundColor(Atlas.muted)
+        if let relation = row.relation {
+            let word = Text(relation).font(Atlas.title(13)).foregroundColor(relationColour(relation))
+            row.rank == nil ? word : rank + Text(" · ").font(Atlas.body(13)).foregroundColor(Atlas.muted) + word
+        } else if row.rank != nil {
+            rank
+        }
+    }
+
     private func teamLine(_ row: RivalRow, chevron: Bool) -> some View {
         HStack(alignment: .center, spacing: 10) {
-            Text(row.rank ?? "")
-                .font(Atlas.number(14))
-                .foregroundColor(Atlas.muted)
-                .frame(width: 34, alignment: .leading)
+            PeoplePortrait(faction: row.faction)
             VStack(alignment: .leading, spacing: 2) {
-                // A single empire not met yet is named only "Not met yet", with no second line.
                 Text(row.unmet == true ? "Not met yet" : (row.name ?? "Not met yet"))
                     .font(row.you == true ? Atlas.title(17) : Atlas.body(17))
                     .foregroundColor(row.unmet == true ? Atlas.muted : Atlas.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                if row.unmet != true, let relation = row.relation {
-                    Text(relation)
-                        .font(Atlas.title(13))
-                        .foregroundColor(relationColour(relation))
-                }
+                standingLine(row)
                 ForEach([row.hold, row.opens == true ? nil : row.queued].compactMap { $0 }, id: \.self) { line in
                     Text(line)
                         .font(Atlas.body(13))
@@ -485,7 +490,7 @@ struct RivalsPageView: View {
     }
 }
 
-/// A met rival's page: where you stand, offers to answer, what you can offer, Give Gold, endings, and Declare War
+/// A met rival's page: offers to answer, where you stand, what you can offer, Give Gold, endings, and Declare War
 /// last. Its one leave control goes back to the race; the dock holds Decline and a filled Accept when an offer
 /// waits, else a filled "Back to the map".
 struct EmpirePageView: View {
@@ -498,9 +503,14 @@ struct EmpirePageView: View {
 
     var body: some View {
         PageFrame(title: page.name, kicker: kicker, dismiss: .back, onBack: { game.openRivals() }) {
+            PeopleBanner(faction: page.faction, fades: true)
+                .padding([.horizontal, .top], -16)
+                // With nothing to answer, the next line sits in the painting's fade, so that the first screen at
+                // 320 pt ends inside a card.
+                .padding(.bottom, page.answers.isEmpty ? -24 : -10)
+            if !page.answers.isEmpty { answers }
             standingView
             figures
-            if !page.answers.isEmpty { answers }
             ForEach(page.sent, id: \.self) { line in
                 Text(line).font(Atlas.body(14)).foregroundColor(Atlas.muted)
             }
@@ -564,7 +574,7 @@ struct EmpirePageView: View {
             figure("\(page.stats.cities)", page.stats.cities == 1 ? "City" : "Cities", colour: Atlas.ink)
             figure("+\(thousands(page.stats.science))", "Science", colour: Atlas.science)
         }
-        .padding(.vertical, 8)
+        .padding(.vertical, 6)
         .overlay(Rectangle().fill(Atlas.rule.opacity(0.6)).frame(height: 1), alignment: .top)
         .overlay(Rectangle().fill(Atlas.rule.opacity(0.6)).frame(height: 1), alignment: .bottom)
     }
