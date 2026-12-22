@@ -139,9 +139,10 @@ On an Apple-silicon Mac with Xcode and Rust, `mobile/ios/screens/run.sh race cit
   `LEGATUM_ENGINE_LIB=$PWD/target/aarch64-apple-ios-sim/release/liblegatum_native.a mobile/ios/screens/run.sh race`.
 - The two simulators, `legatum-screens-320` and `legatum-screens-390`, are made on the first run (slow), then kept shut
   down and shared by every checkout on the Mac; runs wait for each other through a lock. `--clean` deletes them.
-- The tool is an app of its own: the `LegatumEngine` package's Swift files compiled together with the two in
-  `mobile/ios/screens/`, so it opens pages directly and the shipped app needs no test hook. Art comes from the end
-  of `tools/release/app-dist.sh` (`--art-only`); sound is left out, so it is silent.
+- The tool is an app of its own: the `LegatumEngine` package's Swift files compiled together with those in
+  `mobile/ios/screens/`, so it opens pages directly and the shipped app needs no test hook. Art is laid
+  out by `mobile/ios/screens/art.sh`: `app/public` without the sound, so it is silent, plus what
+  `tools/release/app-dist.sh --art-only` copies.
 - No iPhone on a current iOS is 320 points wide, so those pictures are the screens laid out at 320x568 in the corner of
   an iPhone SE (3rd generation), cut to size (less one pixel on each side). Layout, 2x pixels and the status bar's height are right; the status bar
   loses its battery, and a system sheet or alert would be placed for the bigger screen.

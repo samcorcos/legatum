@@ -3,8 +3,8 @@
 # get it, so the two never drift: the website build (scripts/build-web.sh), less the files only a web host needs,
 # plus every cinematic packed in (tools/release/bundle-films.mjs), so a whole game plays with no connection.
 # Usage: tools/release/app-dist.sh [--skip-wasm]      (arguments go to scripts/build-web.sh)
-#        tools/release/app-dist.sh --art-only         (no web build: only the art the native screens and map read, for
-#                                                      their screenshots, mobile/ios/screens/run.sh)
+#        tools/release/app-dist.sh --art-only         (no web build: only the art this script adds to app/public's, for
+#                                                      the native screens' screenshots, mobile/ios/screens/art.sh)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 if [ "${1:-}" != --art-only ]; then
