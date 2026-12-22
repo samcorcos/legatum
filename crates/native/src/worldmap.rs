@@ -5,8 +5,10 @@
 use std::sync::Arc;
 
 use legatum_client::alarms::{AlarmKind, city_alarms};
+use legatum_core::Hex;
 use legatum_core::view::PlayerView;
 use legatum_render::minimap::{Layout, MiniMarks, Minimap, Pixmap};
+use serde::Serialize;
 
 use crate::map::{NativeMap, with_map};
 
@@ -53,6 +55,57 @@ impl WorldMap {
     pub fn world_point(&self, max_w: f32, max_h: f32, x: f32, y: f32) -> Option<[f32; 2]> {
         let view = self.view.as_ref()?;
         Some(Layout::fit(view.width, view.height, max_w, max_h).to_world(x, y))
+    }
+}
+
+/// What the World map button and sheet say without the image: the cities ringed (the button's badge and its
+/// VoiceOver actions), and your capital.
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct WorldSnapshot {
+    /// Your team's cities under attack or with an army closing, in the view's city order.
+    pub alarms: Vec<WorldAlarm>,
+    pub capital: Option<WorldPlace>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct WorldAlarm {
+    pub name: String,
+    pub pos: Hex,
+    /// Under attack (else an army closing).
+    pub attack: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct WorldPlace {
+    pub name: String,
+    pub pos: Hex,
+}
+
+pub fn world_snapshot(view: &PlayerView) -> WorldSnapshot {
+    let name = |id| {
+        view.cities
+            .iter()
+            .find(|c| c.id == id)
+            .map(|c| c.name.clone())
+            .unwrap_or_default()
+    };
+    WorldSnapshot {
+        alarms: city_alarms(view)
+            .into_iter()
+            .map(|a| WorldAlarm {
+                name: name(a.city),
+                pos: a.at,
+                attack: a.kind == AlarmKind::Attack,
+            })
+            .collect(),
+        capital: view
+            .cities
+            .iter()
+            .find(|c| c.owner == view.me && c.is_capital)
+            .map(|c| WorldPlace {
+                name: c.name.clone(),
+                pos: c.pos,
+            }),
     }
 }
 

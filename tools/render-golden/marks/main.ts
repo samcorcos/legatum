@@ -1,6 +1,6 @@
 // The turn's marks as the web map draws them (render.ts `draw`): the Settle lens's tint (drawLens.ts), the selected
-// unit's reach, the other units' pending lines, the route with its turn roundels and the selection mark, in that order,
-// onto a transparent canvas. The golden
+// unit's reach, the other units' pending lines, the route with its turn roundels, the selection mark and the Settle
+// lens's badges (its labels pass), in that order, onto a transparent canvas. The golden
 // source of the native overlay (crates/render/src/overlay.rs). The marks themselves (reach tiles, route steps) come
 // from the fixture, so this checks the drawing only; crates/client's parity tests check how they are worked out.
 import '../../../app/src/brand/fonts';
@@ -31,10 +31,8 @@ function paint(ctx: CanvasRenderingContext2D, m: Marks, cam: Cam, w: number, h: 
   const screenT = () => ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const S2 = (hx: Hex) => { const p = hexToPixel(hx, HEX_SIZE); return render.worldToScreen(cam, w, h, p.x, p.y); };
   // The Settle lens's tint pass (render.ts draws it with the land, under the turn's marks).
-  if (m.settle?.length) {
-    const tiles = m.settle.map((s) => ({ index: tileIndex(s.hex, W, H), band: s.band, rank: s.rank, colonia: s.colonia, faded: !!s.faded }));
-    drawLens(ctx, tiles, cam as unknown as Parameters<typeof drawLens>[2], w, h, W, dpr, 'atlas');
-  }
+  const lensTiles = (m.settle ?? []).map((s) => ({ index: tileIndex(s.hex, W, H), band: s.band, rank: s.rank, colonia: s.colonia, faded: !!s.faded }));
+  if (lensTiles.length) drawLens(ctx, lensTiles, cam as unknown as Parameters<typeof drawLens>[2], w, h, W, dpr, 'atlas');
   worldT();
   // Movement reach: a wash plus an edge.
   if (m.reach.length) {
@@ -84,10 +82,12 @@ function paint(ctx: CanvasRenderingContext2D, m: Marks, cam: Cam, w: number, h: 
     const p = S2(m.selected);
     (render as unknown as { drawSelection: (...a: unknown[]) => void }).drawSelection(ctx, p.x, p.y, hexPx, 0.5, null, null);
   }
+  // The Settle badges on the top three (render.ts draws its labels pass over the tokens; no tokens here).
+  if (lensTiles.length) drawLens(ctx, lensTiles, cam as unknown as Parameters<typeof drawLens>[2], w, h, W, dpr, 'atlas', 'labels');
 }
 
 async function ready() {
-  for (const f of ['700 13px "Cormorant"', '600 13px "Libre Franklin"']) await document.fonts.load(f);
+  for (const f of ['700 13px "Cormorant"', '600 13px "Libre Franklin"', '700 12px "Libre Franklin"']) await document.fonts.load(f);
   await document.fonts.ready;
 }
 

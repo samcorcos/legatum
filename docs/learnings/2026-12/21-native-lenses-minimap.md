@@ -22,3 +22,17 @@ The native phone screens' map tools (`plans/native-client.md`, Phase 2b, "map le
 - **Golden for a CPU image.** `crates/render/tests/minimap.rs` compares the image block by block with the web's
   drawing of the same view (`tools/render-golden/web-minimap.cjs`, the page built from `minimap/main.ts`); the Rust
   test writes the view as JSON for the page, so the fixture holds only the case and its blocks. No GPU is needed.
+
+## Round 2 (2026-12-22)
+
+- **Text with a middle baseline sits lower natively than in Chromium.** For Libre Franklin 700, `Baseline::Middle`
+  worked out from the face's ascent and descent (ab_glyph's hhea numbers) lands a sixteenth of an em below Chromium's
+  `textBaseline = 'middle'`. That is 1.5 device px at 12 px and dpr 2, which pushed the badge cases' worst block to 40.
+  The Settle badges shift their text up by `px / 16`. Measure the offset against the web before adding text elsewhere
+  in a golden-tested mark.
+- **Screen-space marks in the world-space overlay.** The Settle badges are sprite quads built with the overlay, which
+  rebuilds only when the marks or the zoom change. So they keep the web's placement relative to their hexes and to each
+  other, but not its clamping to the screen's edges, the HUD or the tokens, which change with every pan.
+- **Draw alarm rings last on the minimap.** The goal cities' gilt ring was drawn after the cities and hid an attacked
+  Colonia's red ring. Alarm rings now come after the goal rings and scouts, on both the web and native maps, with a dark
+  keyline so they read without their hue.

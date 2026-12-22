@@ -320,7 +320,35 @@ const caches = new Map<string, TerrainCache>();
 let lastView: PlayerView | null = null;
 let labelCache: { view: PlayerView; labels: MapLabel[] } | null = null;
 
-function terrainFor(view: PlayerView, style: MapStyle, dpr: number): TerrainCache {
+let surfaceMarks: { view: PlayerView; cache: TerrainCache; dpr: number; variant: ReturnType<typeof getBorderVariant> } | null = null;
+
+// A fully revealed observer view can have the same player id as a fogged
+// seat. Even one stale stand-in chunk would show the previous perspective.
+export function clearPerspectiveTerrain() {
+  for (const cache of caches.values()) cache.dispose();
+  caches.clear();
+  lastView = null;
+  lastTerrain = null;
+  surfaceMarks = null;
+}
+
+export function releaseSurfaceMarks() {
+  surfaceMarks = null;
+}
+
+function terrainFor(view: PlayerView, style: MapStyle, dpr: number, underlay: boolean): TerrainCache {
+  if (underlay) {
+    const variant = getBorderVariant();
+    if (!surfaceMarks || surfaceMarks.cache.style.id !== style.id || surfaceMarks.dpr !== dpr || surfaceMarks.variant !== variant ||
+        surfaceMarks.view.me !== view.me || surfaceMarks.view.width !== view.width || surfaceMarks.view.height !== view.height) {
+      surfaceMarks = { view, cache: new TerrainCache(view, style, dpr, variant, true), dpr, variant };
+    } else if (surfaceMarks.view !== view) {
+      surfaceMarks.cache.update(view);
+      surfaceMarks.view = view;
+    }
+    return surfaceMarks.cache;
+  }
+  surfaceMarks = null;
   const key = `${style.id}|${view.me}|${view.width}x${view.height}|${dpr}|${getBorderVariant()}|${getTerrainVariant()}`;
   let c = caches.get(key);
   if (!c) {
@@ -415,13 +443,13 @@ export const perf = { frames: 0, partialFrames: 0, drawMs: 0, maxMs: 0, workMs: 
 
 // ---- movement reach for the selected unit ----
 
-let reachCache: { key: string; tiles: Set<number> } | null = null;
+let reachCache: { view: PlayerView; key: string; tiles: Set<number> } | null = null;
 function reachOf(view: PlayerView, u: UnitView, from?: { pos: Hex; moves: number } | null): Set<number> {
   const at = from ? { ...u, pos: from.pos } : u;
   const key = `${u.id}|${at.pos.q},${at.pos.r}|${from?.moves ?? 'full'}|${view.turn}|${view.me}`;
-  if (reachCache && reachCache.key === key && lastView === view) return reachCache.tiles;
+  if (reachCache && reachCache.key === key && reachCache.view === view) return reachCache.tiles;
   const tiles = reachTiles(view, at, from?.moves);
-  reachCache = { key, tiles };
+  reachCache = { view, key, tiles };
   return tiles;
 }
 
@@ -546,7 +574,7 @@ function viewCacheOf(view: PlayerView): ViewRenderCache {
 // ---- main draw ----
 
 /** Draw a frame, returning visible label bounds and whether terrain needs another frame. */
-export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending: boolean; labelRects: Rect[]; bannerRects: Rect[]; bannerHits: { city: CityView; rect: Rect; cover: Rect; parts: Rect[]; far: boolean }[]; liftedHits: { hex: Hex; rect: Rect }[]; idle: boolean; spriteIdle: boolean; ring: SelectionRing | null; ambient: Rect[]; ribbonIds: number[] } {
+export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay = false): { pending: boolean; labelRects: Rect[]; bannerRects: Rect[]; bannerHits: { city: CityView; rect: Rect; cover: Rect; parts: Rect[]; far: boolean }[]; liftedHits: { hex: Hex; rect: Rect }[]; idle: boolean; spriteIdle: boolean; ring: SelectionRing | null; ambient: Rect[]; ribbonIds: number[] } {
   const t0 = performance.now();
   const { view, cam, width: w, height: h, dpr } = inp;
   const look: LookId = 'atlas';
@@ -556,13 +584,14 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const hexPx = HEX_SIZE * z;
   const factionOf = vc.factionOf;
 
-  const terrain = terrainFor(view, S, dpr);
+  const terrain = terrainFor(view, S, dpr, underlay);
   const overlays = inp.overlays ?? DEFAULT_OVERLAYS;
   terrain.setArtFade(artFadeFor(inp.lens, overlays));
   const moments = inp.moments ?? null;
   terrain.setHold(moments?.hold ?? null);
-  lastTerrain = terrain;
-  const pending = terrain.draw(ctx, cam, w, h, TERRAIN_BUDGET_MS);
+  lastTerrain = underlay ? null : terrain;
+  if (underlay) terrain.drawMarks(ctx, cam, w, h);
+  const pending = !underlay && terrain.draw(ctx, cam, w, h, TERRAIN_BUDGET_MS);
   // During combat playback the HP bars drop as each blow lands (combatFx.ts), not all at once.
   const fxNow = inp.fx;
   const cityWalls = (c: CityView) => {
@@ -672,11 +701,43 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // New improvements and roads draw themselves in (momentFx.ts): the land from before outside what they have reached.
   const reveal = moments && momentView ? revealAt(moments.plan, moments.t, view, momentView) : null;
   let displacedImpCovers: Rect[] = [];
-  if (reveal?.improves) drawRevealed(ctx, dpr, w, h, reveal.improves, view, (v) => { displacedImpCovers = drawImprovements(ctx, v, cam, w, h, dpr, look, mapCovers); });
-  else displacedImpCovers = drawImprovements(ctx, view, cam, w, h, dpr, look, mapCovers);
+  if (reveal?.improves) drawRevealed(ctx, dpr, w, h, reveal.improves, view, (v) => { displacedImpCovers = drawImprovements(ctx, v, cam, w, h, dpr, look, mapCovers, underlay); });
+  else displacedImpCovers = drawImprovements(ctx, view, cam, w, h, dpr, look, mapCovers, underlay);
   // Detailed towns overhang neighbouring tiles. Restore visible roofs above improvements painted in screen space.
   if (!isFar(hexPx) && vc.besideImprovement.size) {
     terrain.stampTowns(ctx, cam, w, h, dpr, (tile) => vc.besideImprovement.has(tile) && view.tiles[tile]?.visible === true);
+  }
+  const hxCenter = (hx: Hex) => hexToPixel(hx, HEX_SIZE);
+  const S2 = (hx: Hex) => {
+    const p = hxCenter(hx);
+    return worldToScreen(cam, w, h, p.x, p.y);
+  };
+  // The lens tints the land under the roads, so a road stays whole across tinted tiles.
+  if (inp.lensTiles?.length) drawLens(ctx, inp.lensTiles, cam, w, h, view.width, dpr, look);
+  // Roads: above terrain, natural wonders and improvements, below towns, built wonders and their sites, yield icons,
+  // resource medallions, banners and units.
+  const paintRoads = (ctx: CanvasRenderingContext2D) => {
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (reveal?.roads) drawRevealed(ctx, dpr, w, h, reveal.roads, view, (v) => drawRoads(ctx, v, S2, hexPx, w, h));
+    else drawRoads(ctx, view, S2, hexPx, w, h);
+    ctx.restore();
+  };
+  if (!isFar(hexPx) && view.cities.length && view.tiles.some((t) => t.road)) {
+    const roadTowns = new Set<number>();
+    for (const c of view.cities) {
+      const ct = tileIndex(c.pos, view.width, view.height);
+      if (ct >= 0 && (view.tiles[ct]?.road || neighbors(c.pos).some((n) => view.tiles[tileIndex(n, view.width, view.height)]?.road))) {
+        roadTowns.add(ct);
+      }
+    }
+    if (roadTowns.size) {
+      drawBehindTowns(ctx, w, h, dpr, (g, near) => terrain.stampTowns(g, cam, w, h, dpr, near), (tile) => roadTowns.has(tile), paintRoads);
+    } else {
+      paintRoads(ctx);
+    }
+  } else {
+    paintRoads(ctx);
   }
   // Constructed wonders stand on their chosen tile (landmarks.ts); one being built this turn waits for its construction.
   const building = moments && CONSTRUCTION_ANIMATION ? moments.plan.builds.filter((b) => b.wonder && moments.t < b.t + buildPhases(b).done) : [];
@@ -696,7 +757,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   drawTombs(ctx, view, toScreen, hexPx, w, h, dpr, fixedLandmarkBoxes);
   // A town being founded or growing, walls going up, land changing hands: drawn into the land, under everything else.
   if (moments && momentView) drawMomentGround(ctx, moments.plan, moments.t, momentView);
-  if (inp.lensTiles?.length) drawLens(ctx, inp.lensTiles, cam, w, h, view.width, dpr, look);
   // Yield icons draw over the Settle tint, so the lens does not hide them.
   // Tile yields sit under every unit and banner: quiet enough to leave on.
   // A unit resting on a wonder's tile covers its middle: the bonus keeps clear of its counter.
@@ -727,11 +787,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   const screenT = () => ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const W = view.width;
   const H = view.height;
-  const hxCenter = (hx: Hex) => hexToPixel(hx, HEX_SIZE);
-  const S2 = (hx: Hex) => {
-    const p = hxCenter(hx);
-    return worldToScreen(cam, w, h, p.x, p.y);
-  };
   const px = 1 / z;
 
   worldT();
@@ -1003,30 +1058,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
   // ---- screen space ----
   screenT();
 
-  // Roads, then the Yam Relay Station's rhumb lines and compass-rose plaque: above terrain, below towns/walls, banners and units.
-  const paintRoads = (ctx: CanvasRenderingContext2D) => {
-    ctx.save();
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (reveal?.roads) drawRevealed(ctx, dpr, w, h, reveal.roads, view, (v) => drawRoads(ctx, v, S2, hexPx, w, h));
-    else drawRoads(ctx, view, S2, hexPx, w, h);
-    ctx.restore();
-  };
-  if (!isFar(hexPx) && view.cities.length && view.tiles.some((t) => t.road)) {
-    const roadTowns = new Set<number>();
-    for (const c of view.cities) {
-      const ct = tileIndex(c.pos, view.width, view.height);
-      if (ct >= 0 && (view.tiles[ct]?.road || neighbors(c.pos).some((n) => view.tiles[tileIndex(n, view.width, view.height)]?.road))) {
-        roadTowns.add(ct);
-      }
-    }
-    if (roadTowns.size) {
-      drawBehindTowns(ctx, w, h, dpr, (g, near) => terrain.stampTowns(g, cam, w, h, dpr, near), (tile) => roadTowns.has(tile), paintRoads);
-    } else {
-      paintRoads(ctx);
-    }
-  } else {
-    paintRoads(ctx);
-  }
+  // The Yam Relay Station's rhumb lines and compass-rose plaque: above the roads, below banners and units.
   drawStationLand(ctx, view, S2, hexPx, w, h);
   // A closed country (Sakoku): its palisade border.
   drawClosedLand(ctx, view, S2, hexPx, w, h);
@@ -1057,12 +1089,13 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     const avoid = isFar(hexPx) ? bannerCovers : [];
     for (const l of sortedLabels) {
       const p = worldToScreen(cam, w, h, l.x, l.y);
-      const color = l.kind === 'sea' ? S.ink.sea : S.ink.land;
-      const rect = drawLabel(ctx, look, l.kind, l.text, color, p.x, p.y, l.angle, lscale, dpr, false);
+      const outline = underlay && l.kind === 'sea';
+      const color = outline ? '#143842' : l.kind === 'sea' ? S.ink.sea : S.ink.land;
+      const rect = drawLabel(ctx, look, l.kind, l.text, color, p.x, p.y, l.angle, lscale, dpr, false, outline);
       if (!clear(rect, kept) || !clear(rect, avoid)) continue;
       kept.push(rect);
       if (p.x < -300 || p.x > w + 300 || p.y < -60 || p.y > h + 60) continue;
-      labelRects.push(drawLabel(ctx, look, l.kind, l.text, color, p.x, p.y, l.angle, lscale, dpr));
+      labelRects.push(drawLabel(ctx, look, l.kind, l.text, color, p.x, p.y, l.angle, lscale, dpr, true, outline));
     }
   }
 

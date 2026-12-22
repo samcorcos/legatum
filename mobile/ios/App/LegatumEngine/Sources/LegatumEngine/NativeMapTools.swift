@@ -1,12 +1,13 @@
 import LegatumEngineC
 import SwiftUI
+import UIKit
 
 // The map tools (docs/design/phone-native/02-spec.md §5 "Map tools", the web's `app/src/mobile/shell/MapTools.tsx`):
 // two medallions on the right edge above the turn button, the Lens on top and the world map at the foot. The Lens
 // opens a short sheet in the foot's place (Default or Settle; the web's `LensSwitcher` on a phone), and the Settle
 // lens keeps its key on a slip above the medallions. The world map is a sheet the width of the screen over the
-// dimmed map; a tap moves the map there and puts the sheet away. The tools hide while a tray, picker or forecast
-// strip is at the foot. The lens and its sites are the session's (crates/native/src/lens.rs); the world map is drawn
+// dimmed map; a tap moves the map there and puts the sheet away. The tools hide while a surface is at the foot
+// (`Foot.hasSurface`); a unit's tray then carries the Settle key itself (`SettleTrayKey`). The lens and its sites are the session's (crates/native/src/lens.rs); the world map is drawn
 // by the renderer (crates/render/src/minimap.rs, crates/native/src/worldmap.rs).
 
 /// The map tool sheet open over the map.
@@ -37,6 +38,34 @@ struct SettleBest: Decodable, Equatable {
     let colonia: Bool
 }
 
+/// The world map's alarms and your capital (`WorldSnapshot` in crates/native/src/worldmap.rs).
+struct WorldSnapshot: Decodable, Equatable {
+    let alarms: [WorldAlarm]
+    let capital: WorldPlace?
+
+    /// The World map button's VoiceOver value: "1 city under attack", "Army closing on 2 cities".
+    var alarmValue: String? {
+        let attack = alarms.filter(\.attack).count
+        let closing = alarms.count - attack
+        let cities = { (n: Int) in n == 1 ? "1 city" : "\(n) cities" }
+        var parts: [String] = []
+        if attack > 0 { parts.append("\(cities(attack)) under attack") }
+        if closing > 0 { parts.append("Army closing on \(cities(closing))") }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
+    }
+}
+
+struct WorldAlarm: Decodable, Equatable {
+    let name: String
+    let pos: HexPos
+    let attack: Bool
+}
+
+struct WorldPlace: Decodable, Equatable {
+    let name: String
+    let pos: HexPos
+}
+
 /// A site band's swatch (`SITE_BANDS`, the `--settle-*` tokens over the panel).
 struct SettleBand {
     let name: String
@@ -62,10 +91,8 @@ struct MapToolsFoot<FootView: View>: View {
     @ViewBuilder let foot: () -> FootView
     @Environment(\.accessibilityReduceMotion) var reduceMotion
 
-    /// Nothing else is at the foot: no tray, picker or forecast strip.
-    private var free: Bool {
-        snapshot.picker == nil && snapshot.preview == nil && snapshot.selected?.isUnit != true && !snapshot.finished
-    }
+    /// Nothing else is at the foot (the goal strip stays under the tools), and the game goes on.
+    private var free: Bool { !Foot.hasSurface(snapshot) && !snapshot.finished }
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 8) {
@@ -74,7 +101,7 @@ struct MapToolsFoot<FootView: View>: View {
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             } else {
                 if free, tool == nil {
-                    MapToolsColumn(lens: snapshot.lens, tool: $tool)
+                    MapToolsColumn(lens: snapshot.lens, world: snapshot.world, tool: $tool)
                         .transition(.opacity)
                 }
                 foot()
@@ -93,10 +120,11 @@ struct MapToolsFoot<FootView: View>: View {
 /// above them while Settle is on.
 struct MapToolsColumn: View {
     let lens: LensSnapshot?
+    let world: WorldSnapshot?
     @Binding var tool: MapTool?
 
     private func medallion(_ symbol: String, label: String, value: String? = nil, marked: Bool = false,
-                           open: MapTool) -> some View {
+                           alarm: Bool = false, open: MapTool) -> some View {
         Button {
             Feel.select()
             tool = open
@@ -107,8 +135,14 @@ struct MapToolsColumn: View {
                 .frame(width: 44, height: 44)
                 .background(Circle().fill(Atlas.paper))
                 .overlay(Circle().stroke(Atlas.ink.opacity(0.85), lineWidth: 1))
+                // The engraved double ring.
+                .overlay(Circle().inset(by: 2).stroke(Atlas.rule, lineWidth: 1))
                 .overlay(alignment: .topTrailing) {
-                    if marked {
+                    if alarm {
+                        // A city of yours under attack or with an army closing: the world map rings it.
+                        Circle().fill(Atlas.bad).frame(width: 12, height: 12)
+                            .overlay(Circle().stroke(Atlas.paper, lineWidth: 1.5))
+                    } else if marked {
                         Circle().fill(Atlas.accent).frame(width: 10, height: 10)
                             .overlay(Circle().stroke(Atlas.paper, lineWidth: 1.5))
                     }
@@ -128,7 +162,8 @@ struct MapToolsColumn: View {
             }
             medallion("square.3.layers.3d", label: "Lens", value: lens.map { $0.settle ? "Settle" : "Default" },
                       marked: lens?.settle == true, open: .lens)
-            medallion("map", label: "World map", open: .world)
+            medallion("map", label: "World map", value: world?.alarmValue, alarm: world?.alarmValue != nil,
+                      open: .world)
         }
         .padding(.trailing, 2)
     }
@@ -137,17 +172,28 @@ struct MapToolsColumn: View {
 /// The Settle lens's key (the web phone's persistent legend): the bands from poor to exceptional sites.
 struct SettleKey: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Better places to found a city are darker green.")
-                .font(Atlas.body(12))
-                .foregroundColor(Atlas.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            SettleScale()
+        SettleScale()
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .plaque(corner: 12)
+    }
+}
+
+/// The Settle key in a unit's tray, while the lens is on (a founder in hand brings it on, and the tray hides the
+/// tools and their key).
+struct SettleTrayKey: View {
+    let lens: LensSnapshot
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Darker green: better sites. Ringed: the top three.")
+            if let key = lens.coloniaKey {
+                Text(key)
+            }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .plaque(corner: 12)
-        .accessibilityElement(children: .combine)
+        .font(Atlas.body(13))
+        .foregroundColor(Atlas.muted)
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -186,7 +232,8 @@ struct LensSheet: View {
         return Button {
             Feel.select()
             if !chosen { game.setLens(id) }
-            close()
+            // Settle grows the sheet to its key and top three; Default is done.
+            if id == "default" { close() }
         } label: {
             HStack {
                 Text(name)
@@ -210,14 +257,12 @@ struct LensSheet: View {
     /// `LensSwitcher`'s words for the top three.
     private var topKey: String {
         if lens.fromCapital { return "Top three from your capital, marked on the map:" }
-        if lens.best.first?.colonia == true, lens.best.allSatisfy(\.colonia) {
-            return "Top three Colonia sites for this veteran, marked on the map:"
-        }
         return "Top three for this \(lens.founder ?? "Settler"), marked on the map:"
     }
 
-    private func label(_ site: SettleBest, colonia: Bool) -> String {
-        if site.rank == 1 { return colonia ? "Best Colonia site" : "Best spot" }
+    /// The map badge's words (`drawLens`).
+    private func label(_ site: SettleBest) -> String {
+        if site.rank == 1 { return site.colonia ? "Best Colonia site" : "Best spot" }
         return "#\(site.rank)"
     }
 
@@ -246,27 +291,41 @@ struct LensSheet: View {
                 if lens.best.isEmpty {
                     note("No safe reachable recommendations. Explore more land or clear nearby threats.")
                 } else {
-                    let colonia = lens.best.allSatisfy(\.colonia)
                     note(topKey)
-                    HStack(spacing: 6) {
-                        ForEach(lens.best, id: \.rank) { site in
+                    VStack(spacing: 0) {
+                        ForEach(Array(lens.best.enumerated()), id: \.element.rank) { i, site in
+                            if i > 0 { RowSeparator() }
                             Button {
                                 Feel.select()
                                 close()
                                 game.focus(site.pos)
                             } label: {
-                                Text(label(site, colonia: colonia)).frame(maxWidth: .infinity)
+                                HStack {
+                                    Text(label(site))
+                                        .font(Atlas.body(16))
+                                        .foregroundColor(Atlas.ink)
+                                    Spacer(minLength: 8)
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundColor(Atlas.muted)
+                                        .accessibilityHidden(true)
+                                }
+                                .padding(.horizontal, 12)
+                                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                .contentShape(Rectangle())
                             }
-                            .buttonStyle(AtlasButtonStyle())
-                            .accessibilityLabel(site.rank == 1 ? label(site, colonia: colonia) : "Recommended site \(site.rank)")
+                            .buttonStyle(RowStyle())
+                            .accessibilityLabel(site.rank == 1 ? label(site) : "Recommended site \(site.rank)")
                             .accessibilityHint("Moves the map there")
                         }
                     }
+                    .rowGroup()
                     .padding(.trailing, 10)
                 }
                 if lens.fromCapital {
                     note("Travel is counted from your capital. Select or train a Settler to compare from its position.")
                 }
+                // A Roman veteran ready to found, though none is in hand: the gilt ring's key.
                 if let key = lens.coloniaKey {
                     note(key)
                 }
@@ -291,7 +350,7 @@ struct LensSheet: View {
 /// The world map over the dimmed map: the renderer's drawing of what you know, edge to edge, and its key. A tap moves
 /// the map there and puts the sheet away; a drag pans the map under the finger and puts it away a moment after.
 struct WorldMapLayer: View {
-    let game: NativeGame
+    @ObservedObject var game: NativeGame
     @Binding var tool: MapTool?
     @State var image: CGImage? = nil
     /// The box the image was drawn into, in points.
@@ -308,7 +367,35 @@ struct WorldMapLayer: View {
     private func load(_ box: CGSize) {
         guard box != drawn, box.width > 0, box.height > 0 else { return }
         drawn = box
-        game.worldMap(box: box, scale: displayScale) { image = $0 }
+        redraw()
+    }
+
+    /// Draw the world map again into the box it has (a new turn, or the map's view moved under it).
+    private func redraw() {
+        guard drawn.width > 0, drawn.height > 0 else { return }
+        game.worldMap(box: drawn, scale: displayScale) { image = $0 }
+    }
+
+    /// Move the map to a place and put the sheet away (the VoiceOver actions).
+    private func go(_ pos: HexPos) {
+        game.focus(pos)
+        close()
+    }
+
+    /// The VoiceOver actions: your cities under attack or with an army closing, then your capital.
+    private var places: [(String, HexPos)] {
+        guard let world = game.snapshot?.world else { return [] }
+        var out = world.alarms.map { a in
+            ("Go to \(a.name), \(a.attack ? "under attack" : "army closing")", a.pos)
+        }
+        if let capital = world.capital { out.append(("Go to \(capital.name)", capital.pos)) }
+        return out
+    }
+
+    private func withActions<V: View>(_ view: V) -> AnyView {
+        places.reduce(AnyView(view)) { v, place in
+            AnyView(v.accessibilityAction(named: Text(place.0)) { go(place.1) })
+        }
     }
 
     var body: some View {
@@ -349,13 +436,14 @@ struct WorldMapLayer: View {
             }
             .onAppear { load(box) }
             .onChange(of: box) { load($0) }
+            .onChange(of: game.snapshot?.turn) { _ in redraw() }
         }
     }
 
     @ViewBuilder private func worldImage(_ box: CGSize) -> some View {
         if let image {
             let size = CGSize(width: CGFloat(image.width) / displayScale, height: CGFloat(image.height) / displayScale)
-            Image(decorative: image, scale: displayScale)
+            withActions(Image(decorative: image, scale: displayScale)
                 .resizable()
                 .frame(width: size.width, height: size.height)
                 .contentShape(Rectangle())
@@ -372,13 +460,15 @@ struct WorldMapLayer: View {
                             guard !leaving else { return }
                             leaving = true
                             game.worldMapGo(box: drawn, at: drag.location, animate: !dragged)
+                            // The view frame follows the drag before the sheet goes.
+                            if dragged { redraw() }
                             Feel.select()
                             DispatchQueue.main.asyncAfter(deadline: .now() + (dragged ? 0.4 : 0)) { close() }
                         }
                 )
                 .accessibilityElement()
                 .accessibilityLabel("Map of the known world. Tap to move the map there.")
-                .accessibilityAddTraits(.isImage)
+                .accessibilityAddTraits(.isImage))
         } else {
             ProgressView()
                 .frame(width: box.width, height: min(box.height, 160))
@@ -403,30 +493,35 @@ struct WorldMapKey: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
-            item("City") {
-                Rectangle().fill(Atlas.muted).frame(width: 8, height: 8).overlay(Rectangle().stroke(dark, lineWidth: 1.4))
+        // Two rows: in one row the key is wider than a 320 pt screen.
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                item("City") {
+                    Rectangle().fill(Atlas.muted).frame(width: 8, height: 8).overlay(Rectangle().stroke(dark, lineWidth: 1.4))
+                }
+                item("Capital") {
+                    Rectangle().fill(Atlas.muted).frame(width: 9, height: 9)
+                        .overlay(Rectangle().stroke(dark, lineWidth: 1.4))
+                        .padding(2)
+                        .overlay(Rectangle().stroke(dark, lineWidth: 1.6))
+                }
+                item("Unit") {
+                    Circle().fill(Atlas.muted).frame(width: 6, height: 6).overlay(Circle().stroke(dark, lineWidth: 1))
+                }
             }
-            item("Capital") {
-                Rectangle().fill(Atlas.muted).frame(width: 9, height: 9)
-                    .overlay(Rectangle().stroke(dark, lineWidth: 1.4))
-                    .padding(2)
-                    .overlay(Rectangle().stroke(dark, lineWidth: 1.6))
-            }
-            item("Your scout") {
-                Rectangle().fill(light).frame(width: 7, height: 7)
-                    .overlay(Rectangle().stroke(dark, lineWidth: 1))
-                    .rotationEffect(.degrees(45))
-            }
-            item("Unit") {
-                Circle().fill(Atlas.muted).frame(width: 6, height: 6).overlay(Circle().stroke(dark, lineWidth: 1))
-            }
-            item("Your view") {
-                Rectangle().stroke(dark, lineWidth: 1.5).frame(width: 12, height: 9)
+            HStack(spacing: 10) {
+                item("Your scout") {
+                    Rectangle().fill(light).frame(width: 7, height: 7)
+                        .overlay(Rectangle().stroke(dark, lineWidth: 1))
+                        .rotationEffect(.degrees(45))
+                }
+                item("Your view") {
+                    Rectangle().stroke(dark, lineWidth: 1.5).frame(width: 12, height: 9)
+                }
             }
         }
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("World map key: city, capital, your scout, unit, your view")
+        .accessibilityLabel("World map key: city, capital, unit, your scout, your view")
     }
 }
 
@@ -450,7 +545,9 @@ extension NativeGame {
     /// Centre the map on the point under `at` of the world map drawn into `box`.
     func worldMapGo(box: CGSize, at: CGPoint, animate: Bool) {
         let engine = self.engine
-        EngineThread.shared.async { engine.worldMapGo(box: box, at: at, animate: animate) }
+        // Reduce Motion: the map jumps there instead of gliding.
+        let glide = animate && !UIAccessibility.isReduceMotionEnabled
+        EngineThread.shared.async { engine.worldMapGo(box: box, at: at, animate: glide) }
     }
 }
 

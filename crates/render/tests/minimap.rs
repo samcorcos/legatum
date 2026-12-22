@@ -2,9 +2,9 @@
 //! `drawMinimapBase` and `drawMinimapOverlay`), on the p892 save.
 //!
 //! `fixtures/minimap-web.txt` holds cases in pairs of lines: a JSON case (the box in CSS px, the device pixel ratio,
-//! the cities ringed as under attack or approached, the main map's view), then `blocks w h <hex>`: the web image's
-//! size in device px and the mean colour of every 8x8 block of it (`tools/render-golden/web-minimap.cjs`). Painted on
-//! the CPU, so no GPU is needed.
+//! the cities ringed as under attack or approached, the main map's view, any cities made Colonias), then
+//! `blocks w h <hex>`: the web image's size in device px and the mean colour of every 8x8 block of it
+//! (`tools/render-golden/web-minimap.cjs`). Painted on the CPU, so no GPU is needed.
 //!
 //! `MINIMAP_VIEW=<dir> cargo test -p legatum-render --test minimap -- --ignored write_view` writes the save's view
 //! (`<dir>/view.json`) for the web side. `MINIMAP_DUMP=<dir>` writes the native images (`native_<n>.rgba`).
@@ -14,6 +14,7 @@ mod common;
 use std::sync::Arc;
 
 use legatum_core::CityId;
+use legatum_core::view::GoalCityView;
 use legatum_render::minimap::{Layout, MiniMarks, Minimap};
 use serde_json::Value;
 
@@ -49,7 +50,20 @@ fn the_world_map_matches_the_web() {
         let case: Value = serde_json::from_str(pair[0]).unwrap();
         let name = case["name"].as_str().unwrap();
         let f = |k: &str| case[k].as_f64().unwrap() as f32;
-        let map = Minimap::new(view.clone(), f("maxW"), f("maxH"), f("dpr")).expect("a map");
+        // A case may make some of the cities Colonias (a gilt goal ring), which the save has none of.
+        let mut shown = (*view).clone();
+        for id in case["colonias"].as_array().into_iter().flatten() {
+            let id = CityId(id.as_u64().unwrap() as u32);
+            let city = shown.cities.iter().find(|c| c.id == id).expect("the city");
+            shown.colonias.push(GoalCityView {
+                of: shown.me,
+                holder: city.owner,
+                city: id,
+                at: city.pos,
+                name: city.name.clone(),
+            });
+        }
+        let map = Minimap::new(Arc::new(shown), f("maxW"), f("maxH"), f("dpr")).expect("a map");
         let image = map.draw(&marks(&case));
         let (w, h) = (image.width() as usize, image.height() as usize);
         if let Ok(dir) = std::env::var("MINIMAP_DUMP") {

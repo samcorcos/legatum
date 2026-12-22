@@ -36,6 +36,9 @@ fn the_settle_lens_ranks_the_best_sites_and_marks_them_on_the_map() {
     let s = call(&mut session, json!({ "m": "snapshot" }));
     assert_eq!(s["lens"]["lens"], "default");
     assert!(s["lens"]["best"].as_array().unwrap().is_empty());
+    // The World map button's VoiceOver actions go to the capital and any city under attack.
+    assert!(s["world"]["capital"]["name"].is_string(), "{}", s["world"]);
+    assert!(s["world"]["alarms"].is_array());
     assert!(
         session.marks().settle.is_empty(),
         "no tint under the Default lens"

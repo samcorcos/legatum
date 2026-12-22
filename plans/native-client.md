@@ -26,8 +26,8 @@ Each phase ships on its own and is tested before the next starts.
   improvement pieces, towns and walls, fog, borders and the unexplored veil, in the web's 512 px chunks and levels.
   The GPU shows the chunks (`crates/render/src/chunks.rs`), painted on background threads. Done in #2306.
 - The static layers the web draws over its chunks, painted into the same chunks after the land, in the web's order
-  (`crates/render/src/terrain/overlay/`): natural wonders, improvement paintings, built wonders and their
-  construction stages, roads, sea, range and region names, ruins and barbarian camps. Tested the same way against
+  (`crates/render/src/terrain/overlay/`): natural wonders, improvement paintings, roads, built wonders
+  and their construction stages, sea, range and region names, ruins and barbarian camps. Tested the same way against
   the web's own drawing of those layers (`crates/render/tests/overlays.rs`).
 - Units and city banners (`crates/render/src/pieces/`): the painted miniatures with their owner ring, class
   roundel, era plaque, health, rank, fortify mark, order badges and stack count; class roundels zoomed out; the
@@ -35,14 +35,14 @@ Each phase ships on its own and is tested before the next starts.
   bar; the seals and names zoomed out. Each is painted once on the CPU and drawn as a GPU sprite. Tested against the
   web map's canvas for the same save and camera (`crates/render/tests/pieces.rs`, `tools/render-golden/web-map.cjs`).
 - Resource medallions (the painted 32, 64 and 256 px art with the strategic rule, pillage stroke and dormant ring;
-  the far-zoom marks), drawn into the chunks between the wonder sites and the roads as `draw` orders them.
-  Improvements and medallions keep clear of the city banners as they stand at each level's zoom, built wonders choose
-  their spot against `referenceBannerCovers`, and zoomed out the names keep clear of the seals and their names. The
-  overlay golden test covers all of it, and `app-dist.sh` ships the medallions (an ignored test in
-  `crates/render/tests/overlays.rs` proves an app's art folder paints the same bytes as the checkout).
-  One deliberate difference: when a medallion file is missing or will not decode, native draws the far-zoom mark in
-  its place, where the web skips it while it loads; the app-folder test keeps that case out of shipped apps. The
-  golden fixture has no level 0 or 1 chunk yet, so the far-zoom marks are checked by eye only (issue to follow).
+  the far-zoom marks), drawn into the chunks after the roads and before the names, as `draw` orders them: a road never
+  crosses a medallion. Improvements and medallions keep clear of the city banners as they stand at each level's zoom,
+  built wonders choose their spot against `referenceBannerCovers`, and zoomed out the names keep clear of the seals
+  and their names. The overlay golden test covers all of it, and `app-dist.sh` ships the medallions (an ignored test
+  in `crates/render/tests/overlays.rs` proves an app's art folder paints the same bytes as the checkout). One
+  deliberate difference: when a medallion file is missing or will not decode, native draws the far-zoom mark in its
+  place, where the web skips it while it loads; the app-folder test keeps that case out of shipped apps. The fixture's
+  level 0 and 1 chunks (`0 0 0`, `1 1 0`) check the far-zoom marks.
 - Live refresh: a new view is taken into a copy of the painter on its own thread and swapped in as an `Arc`; paints
   in flight finish from the painter they started with, and chunks it changed stay on screen until repainted. The
   caller never waits (under 0.1 ms with every worker busy on a first paint; `crates/render/tests/chunks.rs`). A turn
@@ -171,6 +171,32 @@ uploaded record (`legatum_client_add_note`, `LiveFeedback.swift`, Apple's Speech
 name games `web-<ms>-<hex>-<hex>` like the browser, which the upload server requires; before this, games the
 iPhone app played (on either screens) were named `native-...` and never uploaded.
 
+As built (2026-12-21): the unit orders beyond moving (`crates/native/src/unit_orders.rs`,
+`crates/client/src/unit_orders.rs`, `UnitOrders.swift`). The unit tray is one row of orbs (spec §4): at most four
+orders and More. Found city (for a founder) or Ranged Attack (with a target in reach) is the first orb, filled; then
+Upgrade and Siege with their Gold, Heal with its turns, Pillage with what it pays, Explore, Auto-fire in a city, Add a
+stop on a route, Fortify or Sleep, Skip turn, and Cancel order. Disband (asked first; once ordered it stays pressed
+in the tray) and orders that cannot be given now, with the reason, are in More. A waiting promotion takes the tray's
+place (two perk cards, Choose bottom right; × "Decide later" puts it off for the turn, Promote brings it back). A
+unit that fights only at range fires on a tap at a target in range, or from its Ranged Attack orb (the strip's
+Ranged Attack confirms). Attacking an empire at Peace opens a Declare War page: the attack, its fight when War starts
+now, what else the declaration brings (`rivals::action_lines`) and what it replaces, then Keep the Peace or Declare
+War. It queues through the diplomacy path (`war_declaration`, `queue_diplomacy`), so the race shows "Declaring War";
+the attack goes with it only when War starts this turn. A captured city's page has a Raze row, asked first (above
+Defence when taken this turn; none for an original capital). Every refusal is the core's (`validate`), and exploring
+units take their `explore_step` at End turn. Follow-ups: the web's painted orb icons (`app/src/assets/icons/*.svg`)
+in place of the SF Symbols ink glyphs (iOS 15 cannot draw SVG; they need converting to PDF or PNG assets), and the
+web's target tags with damage on the map for a ranged unit.
+
+Not yet (unit orders, UI review of #2360):
+- Queued non-move orders (Upgrade, Siege, Disband, Pillage, Heal, Explore, Auto-fire) leave no trace on the map once
+  the unit is put down. They get rows in the economy lane's "At turn end" queued strip (#2359,
+  `crates/native/src/economy.rs`, now on master) after this branch merges, each with its own ×. A mark on the unit's
+  counter needs the pieces layer: the overlay (`crates/render/src/overlay.rs`) draws under the units, so a mark there
+  would be hidden.
+- Spec §4 parity: an occupation-locked unit's tray (the web's lock line and its one order), Promote as a filled orb
+  when a promotion waits, the doomed unit's Upgrade as its filled orb, and Disband offered first while bankrupt.
+
 As built (2026-12-21): the economy and empire orders (`crates/native/src/economy.rs`, `crates/client/src/goals.rs`
 and `purchase.rs`, `NativeEconomy.swift`). The city page has Buy beside the build (its price, or why not: the
 city's one purchase, the Gold after the turn's other spending, the core's own reason) and an Automate switch;
@@ -201,17 +227,23 @@ switch and Turn times stay until native is the default.
 
 As built (2026-12-21): map lenses, the world map and city alarms (`NativeMapTools.swift`; `crates/client/src/lens.rs`,
 `alarms.rs`; `crates/native/src/lens.rs`, `worldmap.rs`; `crates/render/src/minimap.rs`). Two medallions on the right
-edge above the turn button, hidden while a tray, picker or forecast strip is at the foot: the Lens (marked while Settle
-is on) and the world map. The Lens opens a short sheet in the foot's place with Default and Settle as radio rows; a
+edge above the turn button, hidden while a surface is at the foot (`Foot.hasSurface`: the picker, the forecast strip
+or a unit's tray; the goal strip is not one, so the tools stay above it): the Lens (marked while Settle is on) and the
+world map (a red dot while a city of yours is under attack or has an army closing, counted in its VoiceOver value). The Lens opens a short sheet in the foot's place with Default and Settle as radio rows; a
 selected Settler (or a Roman veteran that can found) brings Settle by itself, unless the player chose another lens for
 it, as `resolveLens`. Under Settle the map shows each scored site's wash in its band's green with a rim, the top three
-ringed in ink and Rome's Colonia sites in gilt (`overlay.rs` `SettleMark`, the web's `drawLens` tint pass, golden in
-`crates/render/tests/marks.rs`), and the key (the five bands) stays on a slip above the medallions; the sheet adds the
-top three as buttons that move the map there, scored for the selected founder or, with none, for a stand-in Settler at
+ringed in ink and named by badges ("Best spot", "#2", "#3"; gilt "Best Colonia site"), Rome's Colonia sites in gilt
+(`overlay.rs` `SettleMark`, the web's `drawLens` tint and labels passes, golden in `crates/render/tests/marks.rs`), and
+the key (the five bands) stays on a slip above the medallions, or in the unit tray when a founder in hand brought the
+lens on. Choosing Settle keeps the sheet open; it grows to the top three as rows that move the map there, scored for the selected founder or, with none, for a stand-in Settler at
 the capital, in the web's words. The world map is the web's minimap (`minimapView.ts`) painted by the renderer on the
 CPU: terrain, fog, borders, units, cities and capitals, goal cities, your scouts, the map's view framed, and your
-cities under attack (red ring) or with an army closing (amber, dashed), as `citiesUnderAttack` sorts them; a tap moves
-the map there and closes the sheet, a drag pans under the finger (golden in `crates/render/tests/minimap.rs`).
+cities under attack (red ring) or with an army closing (amber, dashed), as `citiesUnderAttack` sorts them, drawn last
+with a dark keyline so a ring reads by shape as well as hue (the web's `minimapView.ts` changed with it); a tap moves the
+map there and closes the sheet, a drag pans under the finger (golden in `crates/render/tests/minimap.rs`). VoiceOver
+offers each alarmed city and the capital as actions on the image. The badges sit where the web's would on an unbounded
+screen with no units (divergence: the web also keeps them clear of tokens, the HUD and the screen's edges, and draws
+them over the units; the native badges are in the overlay, under the units).
 
 Not yet (map tools):
 - The Yields overlay (the Lens's third choice on the web: yield icons per tile, from the web's yield icon art, and
@@ -219,13 +251,15 @@ Not yet (map tools):
 - The terrain art fading under Settle (`terrain.ts` `setArtFade`): the native land keeps its full art under the
   lens's washes, so the washes read a little weaker on woods and hills than on the web. It needs a repaint of the
   chunks with the art faded.
-- The rank badges on the map ("Best spot", "#2", "#3", the gilt "Best Colonia site"; `drawLens` labels pass): the top
-  three are ringed, and named only in the Lens sheet.
+- The badges' placement round tokens, the HUD and the screen's edges, and drawing them over the units (`drawLens`'s
+  `unitBottoms`, `avoid` and clamps).
 - Tapping a tile under Settle for why it scores as it does (the web's site card).
 - Ping and a teammate's pings (only with a human teammate; the native screens play no shared games yet), and the
   battle cues ("−24", "Destroyed") drawn over the map after a turn.
-- The city alarm's plate and capture forecast (`app/src/mobile/pages/race/AlarmPlate.tsx`): the native screens ring
-  the city on the world map only.
+- The city alarm's plate and capture forecast (`app/src/mobile/pages/race/AlarmPlate.tsx`), the HUD's alarm chip and
+  This turn's alarm row: the native screens ring the city on the world map and badge its button only.
+- The amber approach ring beside the gilt goal ring and orange empires: check its hue in the next minimap pass.
+- An in-context check of the overlay (Settle washes, badges) over painted terrain, once composite screenshots exist.
 
 ## Phase 3. Web and desktop use the Rust map
 

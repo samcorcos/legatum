@@ -2,7 +2,7 @@
 //! draws it (`app/src/map/minimapView.ts`: `minimapLayout`, `drawMinimapBase`, `drawMinimapOverlay`). Unexplored
 //! tiles stay blank, remembered ones are dimmed, foreign units show only where the viewer sees now. Painted on the
 //! CPU into one image; the base (terrain, fog and borders) is kept until the view changes, and the marks (units,
-//! cities, alarms, goal cities, scouts and the map's view) are drawn over a copy of it.
+//! cities, goal cities, scouts, then the alarm rings and the map's view) are drawn over a copy of it.
 
 use std::sync::Arc;
 
@@ -341,17 +341,6 @@ fn paint_marks(
             );
             pm.stroke_path(&p, &paint(DARK, 1.0), &stroke(1.4, None), t, None);
         }
-        if let Some(&(_, attack)) = marks.alarms.iter().find(|(id, _)| *id == c.id)
-            && let Some(p) = circle(x, y, size + 4.5)
-        {
-            pm.stroke_path(&p, &paint(LIGHT, 1.0), &stroke(4.5, None), t, None);
-            let (ink, dash) = if attack {
-                (ATTACK, None)
-            } else {
-                (APPROACH, Some(vec![3.0, 2.0]))
-            };
-            pm.stroke_path(&p, &paint(ink, 1.0), &stroke(2.4, dash), t, None);
-        }
         if capital {
             // The frame wears the founder's colour over a dark rule; dashed once you have scored it.
             let founder = c.original_capital_of.unwrap_or(c.owner);
@@ -415,6 +404,25 @@ fn paint_marks(
                 None,
             );
             pm.stroke_path(&p, &paint(DARK, 1.0), &stroke(0.8, None), t, None);
+        }
+    }
+    // The alarm rings last, so no goal ring or scout hides one; a dark keyline round a light halo, so a ring reads
+    // by its shape as well as its red or amber.
+    for c in &known {
+        let Some(&(_, attack)) = marks.alarms.iter().find(|(id, _)| *id == c.id) else {
+            continue;
+        };
+        let (x, y) = at(c.pos);
+        let size = if c.original_capital { 4.6 } else { 3.6 };
+        if let Some(p) = circle(x, y, size + 4.5) {
+            pm.stroke_path(&p, &paint(DARK, 1.0), &stroke(6.6, None), t, None);
+            pm.stroke_path(&p, &paint(LIGHT, 1.0), &stroke(4.5, None), t, None);
+            let (ink, dash) = if attack {
+                (ATTACK, None)
+            } else {
+                (APPROACH, Some(vec![3.0, 2.0]))
+            };
+            pm.stroke_path(&p, &paint(ink, 1.0), &stroke(2.4, dash), t, None);
         }
     }
     if let Some([cx, cy, vw, vh]) = marks.viewport {

@@ -19,6 +19,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use legatum_core::hex::Hex;
+use legatum_core::settlement::SiteBand;
 use legatum_core::view::PlayerView;
 use legatum_render::chunks::Painted;
 use legatum_render::overlay::{Marks, Overlay, PendingLine, Route, RouteStep, SettleMark};
@@ -263,11 +264,32 @@ fn cases() -> Vec<Value> {
     third["zoom"] = 0.6.into();
     let mut fourth = mid(ranked.hex, ranked.hex);
     fourth["zoom"] = 1.1.into();
+    // Every variant the lens draws, forced where the save has none: Rome's Colonia sites (gilt rings and badges) on
+    // the top three, one of them out of sight (the fainter gilt), and the deepest bands round them.
+    let mut forced = settle.clone();
+    for (i, site) in forced.settle.iter_mut().enumerate() {
+        if site.rank.is_some() {
+            site.colonia = true;
+            site.faded = site.rank == Some(2);
+        } else if site.hex.distance(ranked.hex) <= 3 {
+            site.band = if i % 2 == 0 {
+                SiteBand::Great
+            } else {
+                SiteBand::Exceptional
+            };
+        }
+    }
+    let mut fifth = mid(ranked.hex, ranked.hex);
+    fifth["zoom"] = 0.9.into();
+    let mut sixth = mid(capital.pos, ranked.hex);
+    sixth["zoom"] = 0.45.into();
     vec![
         json!({ "name": "preview-z1.2-dpr1", "cam": first, "w": 1000, "h": 700, "dpr": 1, "marks": with_map(&marks) }),
         json!({ "name": "ordered-z0.8-dpr2", "cam": second, "w": 600, "h": 420, "dpr": 2, "marks": with_map(&ordered) }),
         json!({ "name": "settle-z0.6-dpr1", "cam": third, "w": 1000, "h": 700, "dpr": 1, "marks": with_map(&settle) }),
         json!({ "name": "settle-z1.1-dpr2", "cam": fourth, "w": 500, "h": 360, "dpr": 2, "marks": with_map(&settle) }),
+        json!({ "name": "colonia-z0.9-dpr2", "cam": fifth, "w": 700, "h": 500, "dpr": 2, "marks": with_map(&forced) }),
+        json!({ "name": "settle-compact-z0.45-dpr1", "cam": sixth, "w": 900, "h": 600, "dpr": 1, "marks": with_map(&settle) }),
     ]
 }
 

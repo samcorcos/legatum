@@ -809,10 +809,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "legatum-map-web"
+version = "0.1.0"
+dependencies = [
+ "js-sys",
+ "legatum-core",
+ "legatum-render",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "wgpu",
+]
+
+[[package]]
 name = "legatum-native"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "legatum-ai",
  "legatum-client",
  "legatum-core",
  "legatum-render",
