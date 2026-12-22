@@ -50,6 +50,20 @@ describe('an air strike on a walled city', () => {
     expect(container.querySelector('[data-testid="forecast-walls"]')).toBeNull();
   });
 
+  it('a stopped strike leaves out how to capture the city; a strike that may get through keeps it (#2539)', async () => {
+    const v = await arenaView('Mongols');
+    const bomber = addUnit(v, 0, 'Bomber', at(6, 5));
+    const city = addCity(v, 2, 'Nicaea', at(8, 5));
+    const capture = "Ranged units can't capture cities";
+    const met = { ...strike, air_defence: { interceptor_strength: 50, striker_strength: 40, expected_damage_to_attacker: 18, loss_chance: 0 } };
+    render(<ForecastCard forecast={strike} ranged view={v} unit={bomber} target={city.pos} />);
+    expect(container.textContent).toContain(capture);
+    render(<ForecastCard forecast={met} ranged view={v} unit={bomber} target={city.pos} />);
+    expect(container.textContent).not.toContain(capture);
+    render(<ForecastCard forecast={{ ...met, air_defence_teammate: true }} ranged view={v} unit={bomber} target={city.pos} />);
+    expect(container.textContent).toContain(capture);
+  });
+
   it('a stopped strike shows the strengths of its duel with the Air Defence, on the card, the strip and Why? (#2519)', async () => {
     const v = await arenaView('Mongols');
     const bomber = addUnit(v, 0, 'Bomber', at(6, 5));
