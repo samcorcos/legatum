@@ -18,7 +18,7 @@ import { empireOfPlayer, empireTitle, headNameIfMet, isTeamAlive, unmetTeam } fr
 import { isBarbarian, ownerName } from '../barbarians';
 import { atWar, isThreat, relationWith, unqueuedTeams } from '../diplomacy';
 import { captureForecast, citiesUnderAttack, forceText } from '../siege';
-import type { CityView, Event, Hex, Order, PlayerView, ProductionItem, Resource, TeamId, TeamStanding, TreatyKind, UnitView } from '../types';
+import type { CityView, Event, Hex, Order, PlayerView, ProductionItem, Resource, TeamId, TeamStanding, TreatyKind, UnitKind, UnitView } from '../types';
 import type { AdvisorStep, Suggestion } from './advisorModel';
 import { queuedBuy, withoutBuy } from '../buyCity';
 import { freeGold } from '../deals';
@@ -199,7 +199,6 @@ const landMilitary = (u: UnitView) => u.military && u.kind !== 'Scout' && unitCl
 const hasSiege = (u: UnitView) => !!u.siege || builtInSiege(u.kind);
 
 const FIGHTER_KINDS = new Set(['Biplane', 'Fighter', 'JetFighter', 'StealthFighter']);
-const isFighterItem = (item: ProductionItem | null | undefined) => item?.kind === 'Unit' && FIGHTER_KINDS.has(item.unit);
 const isAirDefenceItem = (item: ProductionItem | null | undefined) => item?.kind === 'Building' && item.building === 'AirDefence';
 
 /**
@@ -215,13 +214,20 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
   const recentContact = (v.air_contacts ?? []).find((c) => rivalTeam(v, c.owner) && atWar(v, c.owner) && v.turn - c.turn <= 2);
   const attackerId = strikeEvent?.type === 'Battle' ? strikeEvent.attacker_owner : recentContact?.owner;
   if (attackerId == null) return null;
+  // Only a Stealth Fighter stops a Stealth Bomber, and it stops every other aircraft too. A battle report hides the
+  // striker's kind, so a hangar the team has seen is what tells.
+  const stealth = (v.air_contacts ?? []).some((c) => c.owner === attackerId && c.kind === 'StealthBomber');
+  const guards = (kind: UnitKind) => (stealth ? kind === 'StealthFighter' : FIGHTER_KINDS.has(kind));
+  const isGuardItem = (item: ProductionItem | null | undefined) => item?.kind === 'Unit' && guards(item.unit);
+  const isDefence = (item: ProductionItem | null | undefined) => isGuardItem(item) || (!stealth && isAirDefenceItem(item));
   // Already owns a guarding Fighter, an Air Defence building, or is building/buying one.
-  const hasFighter = (v.aircraft ?? []).some((a) => a.owner === v.me && FIGHTER_KINDS.has(a.kind));
-  const hasAirDef = cities.some((c) => c.has_air_defence);
+  const hasFighter = (v.aircraft ?? []).some((a) => a.owner === v.me && guards(a.kind));
+  const hasAirDef = !stealth && cities.some((c) => c.has_air_defence);
   const queuedOrBuilding = cities.some((c) => {
     const queue = productionQueue([...orders], c.id, c.detail?.producing ?? null, c.detail?.production_queue ?? []);
-    return queue.some((item) => isFighterItem(item) || isAirDefenceItem(item));
-  }) || orders.some((o) => o.type === 'BuyItem' && (isFighterItem(o.item) || isAirDefenceItem(o.item)));
+    return queue.some(isDefence);
+  }) || orders.some((o) => (o.type === 'BuyItem' && isDefence(o.item))
+    || (o.type === 'UpgradeAircraft' && stealth && (v.aircraft ?? []).some((a) => a.id === o.plane && a.owner === v.me && a.kind === 'JetFighter')));
   if (hasFighter || hasAirDef || queuedOrBuilding) return null;
   const people = empireOfPlayer(v, attackerId);
   const threat = strikeEvent ? `${people} struck from the air.` : `${people} have aircraft.`;
@@ -232,13 +238,14 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
   const ordered = hitAt ? [...cities].sort((a, b) => distance(a.pos, hitAt) - distance(b.pos, hitAt) || a.id - b.id) : cities;
   for (const city of ordered) {
     const opts = city.detail?.options ?? [];
-    const fighter = opts.find((o) => isFighterItem(o.item) && !o.resource_blocker);
-    const ad = opts.find((o) => isAirDefenceItem(o.item) && !o.resource_blocker);
+    const fighter = opts.find((o) => isGuardItem(o.item) && !o.resource_blocker);
+    const ad = stealth ? undefined : opts.find((o) => isAirDefenceItem(o.item) && !o.resource_blocker);
     const pick = fighter?.item ?? ad?.item;
     if (pick) {
       const label = itemName(pick, faction);
       const why = pick.kind === 'Building'
         ? `${threat} Air Defence guards its city from air strikes.`
+        : stealth ? `${people} have Stealth Bombers. Only ${label}s intercept them, within ${guardRange('StealthFighter')} tiles.`
         : `${threat} ${label}s intercept air strikes within ${guardRange((pick as Extract<ProductionItem, { kind: 'Unit' }>).unit)} tiles.`;
       return {
         key, kind: 'airDefense', title: 'Defend against air strikes',
@@ -251,6 +258,7 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
       };
     }
   }
+  if (stealth) return null;
   const tech = !v.research.known.includes('AirPower') ? 'AirPower'
     : !v.research.known.includes('GuidedMissiles') ? 'GuidedMissiles' : null;
   if (!tech || v.research.current === tech || v.research.queue?.includes(tech)) return null;

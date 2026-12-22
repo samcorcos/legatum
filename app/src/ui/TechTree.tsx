@@ -1,6 +1,6 @@
 // Inspect a technology, trace its core-exported prerequisites, then commit its research path.
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { TECH_NAME, effectiveTurnLimit } from '../data';
+import { TECH_NAME, effectiveTurnLimit, itemKey } from '../data';
 import type { Faction, PlayerView, TechId } from '../types';
 import { eraName, eraNumeral, queueRemovalHint, queueThrough, queueSchedule, researchCatalog, arrivalText, unpaidTreatise, techTurns, researchProgress, treatiseNotice, turnsText, type QueueSlot } from './eraResearch';
 import { techCardLine, techCardUnlocks } from './techCardUnlocks';
@@ -14,7 +14,7 @@ import { Amount, Amounts } from './Amounts';
 import type { AmountUnit } from './amountParts';
 import { YIELD_LABEL } from './yieldKeys';
 import { BreakdownTable } from './bits';
-import { UnlockDetail } from './TechDetail';
+import { IndiaForecastNote, UnlockDetail } from './TechDetail';
 import { techTreeLayout, treeMetrics, TREE_CARD_WIDTH as W, TREE_COLUMN_STEP } from './techTreeLayout';
 import type { TechCardUnlock } from './techCardUnlocks';
 
@@ -142,7 +142,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
     }
   });
   const option = r.catalog.find((t) => t.tech === choice);
-  const unlock = r.unlocks.find((u) => u.tech === choice);
+  const unlocks = r.unlocks.filter((u) => u.tech === choice);
   const entries = choice ? techCardUnlocks(r, choice, faction) : [];
   const index = choice ? queue.indexOf(choice) : -1;
   const known = !!choice && r.known.includes(choice);
@@ -278,7 +278,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
           {!!directMissing.length && <section className="tree-requirements"><h4>Needs these technologies</h4><p>{directMissing.map(t => TECH_NAME[t]).join(', ')}</p></section>}
           {!!foundationsMissing.length && <details className="tree-requirements"><summary>Complete {foundationsMissing.length} older technologies</summary><p>{foundationsMissing.map(t => TECH_NAME[t]).join(', ')}</p></details>}
           {!known && <details><summary>Research cost</summary><BreakdownTable b={option.cost} title="Research cost" unit="Science" /><p>Forecasts use today’s Science and discounts. Stored Science carries over; at most one technology finishes per turn.</p></details>}
-          {unlock && <details className="research-detail"><summary>Build and upgrade forecasts</summary><UnlockDetail view={view} unlock={unlock} turns={known ? null : slot ? slot.turns : option.researchable ? solo(choice) : pathSchedule.at(-1)?.turns ?? null} /></details>}
+          {!!unlocks.length && <details className="research-detail"><summary>Build and upgrade forecasts</summary>{faction === 'India' && <IndiaForecastNote unlocks={unlocks} />}{unlocks.map((unlock) => <UnlockDetail key={itemKey(unlock.item)} view={view} unlock={unlock} turns={known ? null : slot ? slot.turns : option.researchable ? solo(choice) : pathSchedule.at(-1)?.turns ?? null} />)}</details>}
           {!!queue.length && <details className="tree-plan"><summary>Your research order · {queue.length}</summary><ol>{queue.map((t, i) => <li key={t}><button onClick={() => { select(t); focusEra(pos.get(t)?.era ?? r.era); }}>{TECH_NAME[t]}</button><small>{schedule[i]?.arrivalTurn ? arrivalText(schedule[i].arrivalTurn, lastTurn, { capital: true }) : 'Needs Science'}</small></li>)}</ol>{onClearQueue && <button className="btn quiet" disabled={locked} aria-label="Clear research queue" onClick={onClearQueue}>Clear queue</button>}</details>}
           {goal && forecast && <div data-testid="tree-goal">Goal: {TECH_NAME[goal]}. {forecast.arrival === null ? 'Needs Science.' : forecast.arrival > lastTurn ? 'The game ends before you get there at your current Science.' : `About turn ${forecast.arrival}`}<button disabled={locked} className="btn quiet" onClick={() => onGoal(null)}>Clear goal</button></div>}
         </div>

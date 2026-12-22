@@ -3,7 +3,7 @@
 // effects with a real icon (an upgrade shows both miniatures). Numbers come from the rules data and the view's
 // unlock forecast, never from prose here; the flavour lines live in unlockLore.ts.
 import {
-  BUILDING_STATS, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, RULES, WALLS_FIRE_RULE, CLASS_NAME, KESHIG_SHOT_LIMIT, MOUNTED_MOVES, UNIT_NAME, UNIT_STATS, attacksInMelee, buildingBlurb, buildingCardStats,
+  BUILDING_STATS, CLASS_BONUS_PERCENT, MOUNTED_CITY_PENALTY_PERCENT, RULES, WALLS_FIRE_RULE, CLASS_NAME, KESHIG_SHOT_LIMIT, MOUNTED_MOVES, hasUnlimitedAirRange, UNIT_NAME, UNIT_STATS, attacksInMelee, buildingBlurb, buildingCardStats,
   effectiveUnitCost, familyNames, itemName, pluralUnit, unitClass, unitEraTier, unitStatsFor,
 } from '../data';
 import { pieceComparison, type PieceComparison } from '../pieceCompare';
@@ -17,7 +17,8 @@ import type { TechCardUnlock } from './techCardUnlocks';
 export interface HoverStat {
   id: 'strength' | 'ranged' | 'moves' | 'range';
   label: string;
-  value: number;
+  /** "Map": an aircraft that strikes anywhere has no range in tiles. */
+  value: number | 'Map';
   /** The same stat on the unit this one replaces; absent when there is nothing to compare. */
   from?: number;
   /** "+30%" for a stronger unit; null when unchanged or not comparable. */
@@ -136,7 +137,7 @@ function unitHover(entry: TechCardUnlock, unit: UnitKind, faction: Faction): Uni
     const from = sameBasis ? (ranged ? prev!.ranged : prev!.strength) : undefined;
     stats.push({ id: ranged ? 'ranged' : 'strength', label: ranged ? 'Ranged strength' : 'Strength', value, from, delta: from === undefined ? null : deltaPercent(value, from) });
   }
-  if (ranged && now.range) stats.push({ id: 'range', label: 'Range', value: now.range, from: prev?.range ? prev.range : undefined, delta: null });
+  if (ranged && now.range) stats.push({ id: 'range', label: 'Range', value: hasUnlimitedAirRange(unit) ? 'Map' : now.range, from: prev?.range ? prev.range : undefined, delta: null });
   // An aircraft flies from its hangar and never moves on the map: its reach is its range.
   if (cls !== 'Air' && (now.military || now.moves)) {
     const from = prev?.moves;

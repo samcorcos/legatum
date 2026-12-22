@@ -40,6 +40,9 @@ struct Snapshot: Decodable {
     /// The open city page (NativeCity.swift) or turn report (NativeReport.swift).
     let cityPage: CityPage?
     let report: TurnReport?
+    /// The open list of your cities, or of your units (NativeLists.swift).
+    let citiesPage: CitiesPage?
+    let armyPage: ArmyPage?
     /// Aircraft and campaigns (NativeAir.swift, NativeCampaign.swift); optional so an older session still decodes.
     let airPage: AirWingPage?
     let airAim: AirAimState?
@@ -58,6 +61,8 @@ struct Snapshot: Decodable {
     let momentsWaiting: Int?
     /// Declare War on an empire at Peace, asked when a unit attacks it (UnitOrders.swift).
     let warPrompt: UnitOrderWarPrompt?
+    /// The selected unit's page, when open (NativeUnitPage.swift).
+    let unitPage: UnitPageSnapshot?
     /// The open city page's raze toggle, for a city you captured (UnitOrders.swift).
     let raze: UnitOrderRaze?
     /// Buying, automation, the faction goal, research extras and Buy a city (NativeEconomy.swift).
@@ -196,9 +201,8 @@ struct Selected: Decodable {
     let maxMoves: Int?
     let order: OrderTag?
     let found: FoundState?
-    /// Its order buttons, the More pop-up's lines, its promotion and what it was told (UnitOrders.swift).
+    /// Its order buttons, its promotion and what it was told (UnitOrders.swift).
     let actions: [UnitOrderAction]?
-    let more: [UnitOrderAction]?
     let promotion: UnitOrderPromotion?
     let status: String?
     let addingStops: Bool?

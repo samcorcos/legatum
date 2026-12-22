@@ -13,6 +13,7 @@ pub mod coalition;
 pub mod deals;
 pub mod diplomacy;
 pub mod doomed;
+pub mod empire_lists;
 pub mod envelope;
 pub mod founding;
 pub mod goals;
@@ -29,6 +30,7 @@ pub mod reach;
 pub mod rel;
 pub mod route;
 pub mod savefile;
+pub mod unit_facts;
 pub mod unit_orders;
 
 pub use founding::{FoundBlocker, found_city_blocker};

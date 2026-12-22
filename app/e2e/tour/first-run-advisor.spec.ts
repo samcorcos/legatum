@@ -257,3 +257,33 @@ test.describe('locked garrison lesson 1000x600', () => {
     await shot(page, SIZES.find((size) => size.name === '1000x600')!, '09-locked-garrison-ring');
   });
 });
+
+// Under 960 px wide the side panels stand over much of the map (#2481).
+for (const size of [{ width: 760, height: 600 }, { width: 860, height: 600 }]) test.describe(`first run in a narrow window ${size.width}x${size.height}`, () => {
+  test.use({ viewport: size });
+  test('a tile the advisor names is never left under a side panel', async ({ page }) => {
+    await page.goto('/?client=wasm');
+    await page.getByRole('button', { name: /^Single Player/ }).click();
+    await setMapSeed(page, '424242');
+    await page.getByRole('button', { name: /^Seat 1 faction:/ }).click();
+    await page.locator('dialog[data-testid="faction-stage"][open]').getByRole('option', { name: /Athens/ }).click();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: /^Start game/ }).click();
+    await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
+    const card = page.getByTestId('advisor'), tileRing = page.locator('[data-testid="advisor-ring"].map-target');
+    await card.getByRole('button', { name: /^Continue/ }).click();
+    await expect(card).toHaveAttribute('data-advisor-id', /^city:/);
+    const city = Number((await card.getAttribute('data-advisor-id'))!.split(':')[1]);
+    await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }, true), city);
+    await expect(page.locator('.city-panel')).toBeVisible();
+    // Passing on the build names a unit on the map, with the city panel still open.
+    await card.getByRole('button', { name: 'Not now' }).click();
+    await expect(card).toHaveAttribute('data-advisor-id', /^unit:/);
+    await expect(card).toContainText('Step 1 of 2');
+    await expect(tileRing, 'the unit to click is marked').toBeVisible();
+    const unit = Number((await card.getAttribute('data-advisor-id'))!.split(':')[1]);
+    await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), unit);
+    await expect(card).toContainText('Step 2 of 2');
+    await expect(tileRing, 'the tile to move to is marked').toBeVisible();
+  });
+});

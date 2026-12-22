@@ -8,9 +8,10 @@ import { cityTileDefender, outriderBlocks } from './combat';
 import { itemName } from './data';
 import { queuedWarTeams, relationWith, warDeclaration, withQueuedWars } from './diplomacy';
 import { warLines } from './diplomacyTerms';
-import { empireTitle, headNameIfMet } from './empires';
+import { empireMembers, empireTitle, headNameIfMet } from './empires';
 import { forecastModel, forecastStrip } from './forecastModel';
 import { distance, hexEq } from './hex';
+import { pluralPeople } from './plural';
 import { allianceCost, allyWarLabel, pactLaunchLine, pactLaunchTeams, pledgesWithWar } from './rivalWin';
 import type { useGame } from './store';
 import { allianceTerms } from './treaties';
@@ -22,10 +23,12 @@ export function warFacts(view: PlayerView, team: TeamId): string[] {
   const owns = (id: number, t: number) => view.players.find((p) => p.id === id)?.team === t;
   const held = view.cities.filter((c) => c.visible && c.founder !== undefined && owns(c.owner, view.team) && owns(c.founder, team));
   const lost = view.cities.filter((c) => c.visible && c.founder !== undefined && owns(c.owner, team) && owns(c.founder, view.team));
+  const them = empireTitle(view, team);
+  const plural = empireMembers(view, team).length > 1 || pluralPeople(them);
   return [
     ...(relation?.state === 'War' ? [`At War since turn ${relation.effective_turn}`] : []),
     ...held.map((c) => `You hold ${c.name}, once theirs`),
-    ...lost.map((c) => `${empireTitle(view, team)} holds ${c.name}, once yours`),
+    ...lost.map((c) => `${them} ${plural ? 'hold' : 'holds'} ${c.name}, once yours`),
   ];
 }
 

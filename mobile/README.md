@@ -44,7 +44,9 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     and the game before it is kept too. Not yet the other way: the classic screens do not see a game played here;
   - the game (`GameView.swift`): the native map full bleed (drag, pinch, tap to select, preview and confirm on a
     second tap), turn, Gold and Science on top (the research line opens research), the unit tray (one row of orbs, four buttons and More: Found city or Ranged Attack first, Upgrade and Siege, Heal, Pillage, Explore, Auto-fire, Add a stop on a route, Fortify
-    or Sleep, Skip, Cancel order; Disband and orders that cannot be given now, with the reason, are in More; a waiting
+    or Sleep, Skip, Cancel order; Disband and orders that cannot be given now, with the reason, are on the unit page
+    that More opens, with its strength and what makes it up, health, moves, promotions and upgrade
+    (`NativeUnitPage.swift`, `crates/native/src/unit_page.rs`); a waiting
     promotion takes the tray's place; a ranged unit fires on a tap at a target; attacking an empire at Peace opens a
     Declare War page; a captured city's page has Raze; `UnitOrders.swift`, `crates/native/src/unit_orders.rs`), the research picker, the forecast strip for a previewed move or attack, and one
     turn button that names the first decision left ("Choose production", "Choose research", "2 units need orders")
@@ -70,6 +72,10 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     the faction goal's action as a row over the turn button, opening a plate that orders it; a broadcast's free
     technologies; the research goal and, after the last technology, the Science conversion on the research
     picker; Byzantium's offer for a rival city, from a tap on it;
+  - your cities and your army (`NativeLists.swift`, `crates/native/src/lists.rs`), from Cities and Army in the game
+    menu: what needs you first, a city with what it makes and its Production, a unit with its status, place and
+    health; a city's row opens its page, a unit's selects it on the map, and the button goes to the first one that
+    waits for a decision (aircraft are not listed: the page says they are on their city's page);
   - the turn report (`NativeReport.swift`, `crates/native/src/report.rs`), from the game menu or the end-of-turn
     lines: last turn's events in three sections (War, Your empire, The world), most important first; a line with a
     place shows it on the map. It tells the events that concern you and the notable public ones; deals, campaigns

@@ -1,6 +1,6 @@
 import type { PlayerView, TechUnlock } from '../types';
 import { factionItemName, INDIA_CAPITAL_RADIUS, INDIA_NETWORK_RADIUS, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_YIELD_PERCENT_PER_HEX, greatWorkRules, itemDescription, isGreatWork, isNoGoldPlayer, itemName } from '../data';
-import { isAircraft } from '../airText';
+import { hasUnlimitedAirRange, isAircraft } from '../airText';
 import { firstBuildForecast } from '../research';
 import { BreakdownTable, Tip, YieldSourceTable } from './index';
 import { YIELD_KEYS, YIELD_LABEL } from './bits';
@@ -8,12 +8,18 @@ import { Amount, Amounts } from './Amounts';
 import type { AmountUnit } from './amountParts';
 import { WhereToBuild } from './WhereToBuild';
 
+/** India's city rules, said once above every unlock that adds yields. */
+export function IndiaForecastNote({ unlocks }: { unlocks: TechUnlock[] }) {
+  if (!unlocks.some((unlock) => YIELD_KEYS.some((k) => unlock.yields[k]))) return null;
+  return <p className="research-faction-note">India: each other Indian city within {INDIA_NETWORK_RADIUS} tiles adds {INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production. Corruption cuts city yields by {INDIA_YIELD_PERCENT_PER_HEX}% per tile beyond {INDIA_CAPITAL_RADIUS} from the capital, up to 100%. The city forecasts below include both.</p>;
+}
+
 export function UnlockDetail({ view, unlock, turns }: { view: PlayerView; unlock: TechUnlock; turns: number | null }) {
   const build = firstBuildForecast(view, unlock, turns);
   const benefits = YIELD_KEYS.filter((k) => unlock.yields[k]).map((k) => `${unlock.yields[k] > 0 ? "+" : ""}${unlock.yields[k]} ${YIELD_LABEL[k]}`);
   if (unlock.city_strength) benefits.push(`+${unlock.city_strength} city strength`);
   if (unlock.unit_strength) benefits.push(`${unlock.unit_strength} strength`);
-  if (unlock.unit_ranged) benefits.push(`${unlock.unit_ranged} ranged, range ${unlock.unit_range}${unlock.item.kind === 'Unit' && isAircraft(unlock.item.unit) ? '' : `, ${unlock.unit_moves} moves`}`);
+  if (unlock.unit_ranged) benefits.push(`${unlock.unit_ranged} ranged, ${unlock.item.kind === 'Unit' && hasUnlimitedAirRange(unlock.item.unit) ? 'strikes anywhere on the map' : `range ${unlock.unit_range}`}${unlock.item.kind === 'Unit' && isAircraft(unlock.item.unit) ? '' : `, ${unlock.unit_moves} moves`}`);
   if (unlock.siege_bonus) benefits.push(`+${unlock.siege_bonus} ranged against city health`);
   if (unlock.item.kind === 'Building' && isGreatWork(unlock.item.building)) benefits.push('+1 VP to its builder while held');
   const faction = view.players.find((p) => p.id === view.me)?.faction;
@@ -27,10 +33,9 @@ export function UnlockDetail({ view, unlock, turns }: { view: PlayerView; unlock
   return <div className="research-unlock">
     <p><strong>{unlock.name}</strong>{benefits.length > 0 && <> · <Amounts text={benefits.join(', ')} /></>}</p>
     {unlock.locked_note ? <p className="research-locked" data-testid="research-locked">{unlock.locked_note}</p> : <p>{unlock.cost_breakdown ? <Tip content={<BreakdownTable b={unlock.cost_breakdown} title="Production cost" />}><span><Amount n={unlock.cost} unit="Production" /></span></Tip> : <Amount n={unlock.cost} unit="Production" />} · {unlock.buy_cost === null ? 'Cannot be bought' : <><Amount n={unlock.buy_cost} unit="Gold" /> to buy from zero progress</>}
-      {unlock.upgrade_cost !== null && <> · {unlock.upgrade_from ?? 'Unit'} upgrade: {noGold ? 'free in an own city' : <><Amount n={unlock.upgrade_cost} unit="Gold" /> in your territory</>}</>}</p>}
+      {unlock.upgrade_cost !== null && <> · {unlock.upgrade_from ? itemName({ kind: 'Unit', unit: unlock.upgrade_from }, faction) : 'Unit'} upgrade: {noGold ? 'free in your own cities' : <><Amount n={unlock.upgrade_cost} unit="Gold" /> in your territory</>}</>}</p>}
     {!unlock.locked_note && <WhereToBuild item={unlock.item} preview />}
     {factionNote && <p className="research-faction-note"><Amounts text={factionNote} /></p>}
-    {faction === 'India' && YIELD_KEYS.some((k) => unlock.yields[k]) && <p className="research-faction-note">India: each other Indian city within {INDIA_NETWORK_RADIUS} tiles adds {INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production. Corruption cuts city yields by {INDIA_YIELD_PERCENT_PER_HEX}% per tile beyond {INDIA_CAPITAL_RADIUS} from the capital, up to 100%. The city forecasts below include both.</p>}
     {unlock.predecessor && <p>Requires {itemName({ kind: 'Building', building: unlock.predecessor }, faction)}; it keeps that building's faction bonuses.</p>}
     {unlock.item.kind === 'Building' && isGreatWork(unlock.item.building) && <p><Amounts text={greatWorkRules(faction)} /></p>}
     {!!unlock.min_population && <p>Requires population {unlock.min_population} when starting or buying. Completed upgrades survive population loss.</p>}

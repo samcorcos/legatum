@@ -3,7 +3,7 @@
 // stand; an offer awaiting your answer; what it would agree to now, each with its price from your side, and what it
 // would refuse folded into one line; Give Gold in place; a treaty's ending; and Declare War last, below a rule. The
 // dock holds Make a deal, the one filled action unless an offer waits for your answer or the Give Gold panel is open.
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { largePortraitUrl } from '../../../brand/ornaments';
 import { isNoGoldPlayer } from '../../../data';
 import { activeGptDealsWith, activeResourceDealsWith, bordersOpen, canGiftTo, dealsOn, freeGold, GIFT_ARRIVES, giftForecast, giftRecipient } from '../../../deals';
@@ -35,6 +35,9 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
   const seat = useGame((s) => s.seat);
   const [giving, setGiving] = useState(false);
   const [refusalsOpen, setRefusalsOpen] = useState(false);
+  // The painting's title has scrolled up to the back control: the bar behind that control takes over the name.
+  const [titleGone, setTitleGone] = useState(false);
+  const title = useRef<HTMLHeadingElement>(null), bar = useRef<HTMLDivElement>(null);
   useEffect(() => { setGiving(false); setRefusalsOpen(false); }, [team, view.turn]);
   const model = useMemo(() => buildVpModel(view), [view]);
   const rows = useTradeRows(view, orders);
@@ -97,14 +100,15 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
   return <section className="m-rpage m-empire" role="dialog" aria-label={name} data-testid="empire-page" data-team={team} data-game-overlay="" data-dismissible="diplomacy"
     style={ink ? { ['--empire' as string]: ink } : undefined}>
     {/* Outside the scrolling body, so it stays in view however far the page scrolls. */}
+    <div ref={bar} className={`m-ep-bar${titleGone ? ' on' : ''}`} aria-hidden="true" data-testid="empire-bar"><span>{name}</span></div>
     <button type="button" className="m-ep-back" aria-label="Back to the Victory race" data-testid="empire-back" onClick={() => { onBack(); feel.select(); }}>
       <Icon name="ui-chevron-down" size={20} className="m-chev-l" />
     </button>
-    <div className="m-vr-body m-ep-body">
+    <div className="m-vr-body m-ep-body" onScroll={(e) => setTitleGone(e.currentTarget.scrollTop > 0 && title.current!.getBoundingClientRect().top < bar.current!.getBoundingClientRect().bottom)}>
       <header className="m-ep-hero">
         {art ? <img className="m-ep-art" src={art} alt="" draggable={false} /> : <span className="m-ep-art blank"><Portrait faction={lead?.faction} size={96} /></span>}
         <div className="m-ep-title">
-          <h1>{name}</h1>
+          <h1 ref={title}>{name}</h1>
           {row && <p className="m-ep-rank">{rank && <span>{rank}</span>}<VpTrack vp={row.vp} target={row.target} ink={ink} /><b>{row.vp}</b><span className="m-ep-of">VP</span></p>}
           <p className="m-ep-tags">
             {relation && <RelationTag kind={relation.state.toLowerCase() as 'war' | 'peace' | 'alliance'} text={relation.state !== 'War' && relation.guarantee_until > view.turn ? `${relation.state} · truce to turn ${relation.guarantee_until - 1}` : relation.state} />}
@@ -136,7 +140,7 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
           {o.score && <details className="m-ep-score" data-testid="offer-score">
             <summary aria-label={`How they decided: ${name}, turn ${o.turn}`} onClick={() => feel.select()}>How they decided<Icon name="ui-chevron-down" size={14} className="m-chev-v" /></summary>
             <BreakdownTable b={o.score.table} signedLabels={o.score.table.parts.map(([label]) => label)} />
-            <p>{o.score.decided ? 'They accept at 0 or more.' : 'Something else settled their answer.'}</p>
+            {o.score.note && <p>{o.score.note}</p>}
           </details>}
         </Fragment>)}
         {unmet && <p className="m-vr-why">{notMetText(unmet.blocked_reason!, name)}</p>}

@@ -55,7 +55,7 @@ const PLURAL_NAMES = new Set(['Walls']);
 const withArticle = (name: string) => PLURAL_NAMES.has(name) ? name : `${vowelSound(name) ? 'an' : 'a'} ${name}`;
 const firstSentence = (text: string) => (text.split(/\.\s/)[0] ?? '').replace(/\.$/, '');
 /** A faction replacement's prose restates its name, price and tech; the sentence keeps only what it does. */
-const stripReplacement = (text: string) => text.replace(/^[^:]+ replaces [^:]+:\s*/, '').replace(/^\d+ Production,\s*/, '').replace(/;\s*requires [^;.]+\.?$/, '').replace(/\b1 moves\b/, '1 move');
+const stripReplacement = (text: string) => text.replace(/^[^:]+ replaces [^:]+:\s*/, '').replace(/^\d+ Production,\s*/, '').replace(/;\s*requires [^;.]+\.?$/, '');
 
 /** Whether `line` already states `rule`: it holds the rule's opening words ("Upgrading a melee unit ..."), ignoring case. */
 const statesRule = (line: string, rule: string) => line.toLowerCase().includes(rule.toLowerCase().split(/\s+/).slice(0, 4).join(' '));

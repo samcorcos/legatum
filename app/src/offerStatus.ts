@@ -40,10 +40,10 @@ export function pendingOfferReason(view: PlayerView, team: TeamId, phone = false
   const them = empireTitle(view, team);
   const kind = treatyLabel(p.kind);
   return p.from === view.team
-    ? `Waiting for ${possessiveName(them)} answer to your ${kind} offer, due turn ${p.respond_by}.`
+    ? `Waiting for ${possessiveName(them)} answer to your ${kind} offer, due turn\u00a0${p.respond_by}.`
     // The phone has no Empires list: the offer waits on the empire's own page.
     : phone ? `Answer ${possessiveName(them)} ${kind} offer first.`
-      : `${possessiveName(them)} ${kind} offer waits for your answer under Empires, due turn ${p.respond_by}.`;
+      : `${possessiveName(them)} ${kind} offer waits for your answer under Empires, due turn\u00a0${p.respond_by}.`;
 }
 
 /** Core's reason for an offer blocked by another open offer between the pair. */

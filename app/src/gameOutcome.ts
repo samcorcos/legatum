@@ -80,7 +80,7 @@ export function outcomeFor(view: PlayerView, tracks: TeamTrack[], { myId, defeat
     : observer ? (winner ? 'Game complete' : 'No victor')
     : winner ? (won ? heroTitle : `Victor: ${heroTitle}`) : 'No victor';
   const title = defeated ? 'Defeat'
-    : observer ? (draw ? 'Draw' : winner ? `${heroTitle} wins` : 'Game over')
+    : observer ? (draw ? 'Draw' : winner ? `${heroTitle} ${winner.members.length > 1 || pluralPeople(heroTitle) ? 'win' : 'wins'}` : 'Game over')
     : won ? 'Victory' : draw ? 'Draw' : 'Defeat';
   const reason = defeated ? null : winner ? winReason(winner, tracks, holdTurns, gameWon, observer, view.turn_limit, isScoreGame(view)) : 'No team prevailed.';
   const tone: OutcomeTone = defeated ? 'fallen' : observer ? (draw ? 'draw' : 'victory') : won ? 'victory' : draw ? 'draw' : 'lost';
