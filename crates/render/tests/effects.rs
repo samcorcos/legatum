@@ -259,8 +259,14 @@ fn a_damage_figure_goes_with_what_lost_the_health() {
     s.storm(foe, "Pikeman", at(21, 24), city, at(20, 24), false);
     s.events[1]["damage_to_defender"] = minus(8);
     s.events[1]["damage_to_attacker"] = minus(10);
+    // One of theirs fell behind the banner.
+    s.events.push(json!({
+        "type": "UnitDestroyed", "unit": 99, "owner": foe, "unit_kind": "Spearman", "at": at(20, 23),
+    }));
     let case = s.case("figures", at(20, 22), 1.2, 1.0, |p| p.clashes[0].t);
     let clash = case["t"].as_f64().unwrap();
+    let fallen = figures_at(&case, clash);
+    let fallen = fallen.iter().find(|c| c.0 == "Destroyed").unwrap();
     let of = |t: f64, n: i32| {
         let all = figures_at(&case, t);
         let one = all.iter().find(|c| c.0 == format!("\u{2212}{n}")).unwrap();
@@ -279,6 +285,16 @@ fn a_damage_figure_goes_with_what_lost_the_health() {
         .find(|p| matches!(p.piece, Piece::Banner(_)))
         .unwrap();
     assert!(of(clash, 8).1 < banner.y - 10.0);
+    assert!(fallen.2 < banner.y - 10.0, "over where it fell: {fallen:?}");
+    // And no figure covers another.
+    let all = figures_at(&case, clash);
+    let half = |f: &(String, f64, f64)| f.0.chars().count() as f64 * 18.0 * 0.3;
+    for (i, a) in all.iter().enumerate() {
+        for b in &all[i + 1..] {
+            let apart = (a.2 - b.2).abs() >= 18.0 || (a.1 - b.1).abs() >= half(a) + half(b);
+            assert!(apart, "{a:?} {b:?}");
+        }
+    }
     let lowest = units().map(|p| p.y).fold(f64::MIN, f64::max);
     assert!(of(clash, 10).1 > lowest + 30.0, "{:?}", of(clash, 10));
 }

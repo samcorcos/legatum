@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { battleCues, cueSpot, cuesAt, CUE_FADE_MS, CUE_HOLD_MS } from './cues';
+import { battleCues, cueSpot, cuesAt, spreadCues, CUE_FADE_MS, CUE_HOLD_MS } from './cues';
 import type { Event, PlayerView } from '../types';
 
 const view = {
@@ -59,8 +59,8 @@ it('each figure belongs to the living unit that lost the health, wherever it now
 it('a figure keeps clear of every banner, and of the unit it is about', () => {
   const size = 18, hexPx = 43, tile = { x: 100, y: 100 }, unit = { x: 120, y: 90 }, reach = 44;
   const spot = (u: typeof unit | undefined, own?: { x: number; y: number; w: number; h: number }, all = own ? [own] : [], far = false) => cueSpot('−35', size, hexPx, tile, u, reach, own, all, far);
-  expect(spot(unit)).toEqual({ x: 120, y: 90 - hexPx * 0.95 });
-  expect(spot(undefined)).toEqual({ x: 100, y: 100 - hexPx * 0.95 });
+  expect(spot(unit)).toEqual({ x: 120, y: 90 - hexPx * 0.95, down: false });
+  expect(spot(undefined)).toEqual({ x: 100, y: 100 - hexPx * 0.95, down: false });
   // A city's own loss: above its whole banner block.
   const banner = { x: 40, y: 20, w: 120, h: 50 };
   expect(spot(undefined, banner).y + size / 2).toBeLessThan(banner.y);
@@ -72,4 +72,16 @@ it('a figure keeps clear of every banner, and of the unit it is about', () => {
   expect(spot(undefined, undefined, [banner]).y - size / 2 - 10).toBeGreaterThanOrEqual(tile.y + reach);
   // Beside the banner there is room above.
   expect(spot({ ...unit, x: 200 }, undefined, [banner]).y).toBe(90 - hexPx * 0.95);
+});
+
+it('figures that would cover one another step apart, and the first keeps its place', () => {
+  const at = (x: number, y: number, down = false) => ({ x, y, down });
+  const [city, beside, over, clear, below] = spreadCues([
+    { text: '−35', spot: at(100, 50) }, { text: '−8', spot: at(112, 48) }, { text: 'Destroyed', spot: at(120, 45) },
+    { text: '−10', spot: at(300, 50) }, { text: '−12', spot: at(300, 55, true) },
+  ], 14);
+  expect(city).toEqual(at(100, 50));
+  expect([beside.y, over.y]).toEqual([36, 22]);
+  expect(clear).toEqual(at(300, 50));
+  expect(below.y).toBe(64);
 });

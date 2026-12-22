@@ -579,11 +579,35 @@ pub struct Spots {
 }
 
 impl Spots {
-    /// `cueSpot`: the middle of a damage figure `size` px tall, before its drift. Over the unit that lost the health,
+    /// Place `cues` (`cueSpot`, then `spreadCues`): figures `size` px tall that would cover one another step apart, a
+    /// line at a time, away from what they are about. A city's own keeps its place.
+    pub fn place(&self, cues: &mut [Cue], size: f64, cam: &CssCamera) {
+        let city = |c: &Cue| c.unit.is_none() && self.covers.iter().any(|(hex, _)| *hex == c.hex);
+        let (first, rest): (Vec<_>, Vec<_>) = cues.iter_mut().partition(|c| city(c));
+        let mut placed: Vec<(f64, Pt)> = Vec::new();
+        for c in first.into_iter().chain(rest) {
+            let half = c.text.chars().count() as f64 * size * 0.3;
+            let (mut at, down) = self.of_cue(c, size, cam);
+            for _ in 0..6 {
+                let meets = |o: &&(f64, Pt)| {
+                    (o.1.x - at.x).abs() < o.0 + half && (o.1.y - at.y).abs() < size
+                };
+                let Some(hit) = placed.iter().find(meets) else {
+                    break;
+                };
+                at.y = hit.1.y + if down { size } else { -size };
+            }
+            placed.push((half, at));
+            c.spot = Some(at);
+        }
+    }
+
+    /// `cueSpot`: the middle of a damage figure `size` px tall, before its drift, and whether it hangs below what it is
+    /// about. Over the unit that lost the health,
     /// or above a city's whole banner, or over the tile where a unit fell. A figure over a unit or a tile that would
     /// meet a banner goes below instead, under the token there (the victor may hold the fallen's tile by now). Zoomed
     /// out, a city's goes below its seal: above it is the row of its attackers' own figures.
-    pub fn of_cue(&self, c: &Cue, size: f64, cam: &CssCamera) -> Pt {
+    fn of_cue(&self, c: &Cue, size: f64, cam: &CssCamera) -> (Pt, bool) {
         let hex_px = HEX_SIZE * cam.zoom;
         let far = hex_px < FAR_HEX_PX;
         let reach = if far {
@@ -600,9 +624,14 @@ impl Spots {
             } else {
                 own.1 - size / 2.0 - 5.0
             };
-            return Pt::new(tile.x, y);
+            return (Pt::new(tile.x, y), far);
         }
-        let p = *unit.unwrap_or(&tile);
+        // Where a unit fell behind a banner, its token was drawn raised: the word goes over that.
+        let p = unit.copied().unwrap_or_else(|| {
+            let covers: Vec<Rect> = self.covers.iter().map(|c| c.1).collect();
+            let up = banner_lift(tile.x, tile.y, token_half(hex_px), hex_px, &covers);
+            Pt::new(tile.x, if far { tile.y } else { tile.y - up })
+        });
         let y = p.y - hex_px * CUE_LIFT;
         let half = c.text.chars().count() as f64 * size * 0.3;
         let meets = self.covers.iter().any(|&(_, (bx, by, bw, bh))| {
@@ -612,7 +641,7 @@ impl Spots {
                 && y - size / 2.0 - CUE_DRIFT < by + bh
         });
         let below = p.y + reach + size / 2.0 + CUE_DRIFT;
-        Pt::new(p.x, if meets { below } else { y })
+        (Pt::new(p.x, if meets { below } else { y }), meets)
     }
 }
 

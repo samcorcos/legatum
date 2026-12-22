@@ -75,19 +75,35 @@ export function battleCues(events: Event[], view: PlayerView): MapCue[] {
 }
 
 type Box = { x: number; y: number; w: number; h: number };
+/** A figure's middle on screen; `down`: it hangs below what it is about. */
+export interface CueSpot { x: number; y: number; down: boolean }
 /**
  * Where a cue's middle is drawn (screen px, before its drift): over the unit that lost the health (`unit`: where its
  * token stands), or by a city's whole banner block (`own`: the banner on the cue's tile), or over the tile where a unit
- * fell (`tile`: its centre). A figure over a unit or a tile that would meet a city's banner (`banners`) goes below
+ * fell (`tile`: its centre, raised behind a banner as a token is). A figure over a unit or a tile that would meet a city's banner (`banners`) goes below
  * instead, under the token there (`reach`: how far down one goes; the victor may hold the fallen's tile by now).
  * Zoomed out (`far`) a city's figure goes below its seal: above it is the row of its attackers' own figures.
  */
-export function cueSpot(text: string, size: number, hexPx: number, tile: { x: number; y: number }, unit: { x: number; y: number } | undefined, reach: number, own: Box | undefined, banners: readonly Box[], far: boolean): { x: number; y: number } {
-  if (!unit && own) return { x: tile.x, y: far ? own.y + own.h + size / 2 + CUE_DRIFT : own.y - size / 2 - 5 };
+export function cueSpot(text: string, size: number, hexPx: number, tile: { x: number; y: number }, unit: { x: number; y: number } | undefined, reach: number, own: Box | undefined, banners: readonly Box[], far: boolean): CueSpot {
+  if (!unit && own) return { x: tile.x, y: far ? own.y + own.h + size / 2 + CUE_DRIFT : own.y - size / 2 - 5, down: far };
   const at = unit ?? tile;
   const y = at.y - hexPx * CUE_LIFT, half = text.length * size * 0.3;
   const meets = banners.some((b) => at.x + half > b.x && at.x - half < b.x + b.w && y + size / 2 > b.y && y - size / 2 - CUE_DRIFT < b.y + b.h);
-  return { x: at.x, y: meets ? at.y + reach + size / 2 + CUE_DRIFT : y };
+  return { x: at.x, y: meets ? at.y + reach + size / 2 + CUE_DRIFT : y, down: meets };
+}
+/** Figures that would cover one another step apart, a line at a time, away from what they are about. The first ones keep their place. */
+export function spreadCues(figures: readonly { text: string; spot: CueSpot }[], size: number): CueSpot[] {
+  const out: { half: number; spot: CueSpot }[] = [];
+  for (const { text, spot } of figures) {
+    const half = text.length * size * 0.3, at = { ...spot };
+    for (let i = 0; i < 6; i++) {
+      const hit = out.find((o) => Math.abs(o.spot.x - at.x) < o.half + half && Math.abs(o.spot.y - at.y) < size);
+      if (!hit) break;
+      at.y = hit.spot.y + (at.down ? size : -size);
+    }
+    out.push({ half, spot: at });
+  }
+  return out.map((o) => o.spot);
 }
 const CUE_LIFT = 0.95;
 /** How far a cue drifts up (px). */

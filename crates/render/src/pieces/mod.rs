@@ -292,9 +292,7 @@ impl Pieces {
     pub fn place_cues(&self, cues: &mut [Cue], camera: &Camera, w: f32, h: f32) {
         let cam = CssCamera::of(camera, self.dpr, w, h);
         let size = figure_size(HEX_SIZE * cam.zoom);
-        for c in cues {
-            c.spot = Some(self.spots.of_cue(c, size, &cam));
-        }
+        self.spots.place(cues, size, &cam);
     }
 
     fn lay_out(&self, camera: &Camera, w: f32, h: f32) -> (Vec<Placed>, layout::Spots) {

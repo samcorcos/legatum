@@ -27,7 +27,7 @@ import { getTerrainVariant } from './terrainVariant';
 import { BANNER_BOTTOM, CITY_UNIT_DROP, HEX_SIZE, K, PIP_HALF, sealRadius, boundary, centerX, centerY, hexPath, isFar, neighborIndex, tokenHalf, tracePolylines } from './grid';
 import { computeLabels, type MapLabel } from './labels';
 import { reachTiles } from './reach';
-import { cueSpot, type MapCue, type ReportArrow } from './cues';
+import { cueSpot, spreadCues, type MapCue, type ReportArrow } from './cues';
 import { drawPopulationNotches, drawSiegeBadge, drawSiegeBar, drawSiegeRing, drawSiegeSealRing, SIEGE_BAR_GAP, SIEGE_BAR_H, siegeRingBox, siegeSealRingBox, WALLS_STONE, WALLS_TRACK } from './siegeMark';
 import { cityExposed } from '../bombard';
 import type { SiegeLevel } from '../siege';
@@ -1667,15 +1667,22 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
   });
 
   // Battle results from the last turn: damage and losses by the units and cities that took them, fading out.
-  // The tiles' and cities' figures come last, over the living units'.
-  const cues = [...(inp.cues ?? [])].sort((a, b) => Number(a.unit == null) - Number(b.unit == null));
-  for (const c of cues) {
-    if (c.alpha <= 0) continue;
-    const size = Math.round(Math.max(12, Math.min(18, hexPx * 0.5)));
-    const p = cueSpot(c.text, size, hexPx, S2(c.hex), c.unit != null ? unitStands.get(c.unit) : undefined, far ? tw : tw * 1.85 + 11, banners.find((b) => hexEq(b.c.pos, c.hex))?.cover, bannerCovers, far);
+  const cueSize = Math.round(Math.max(12, Math.min(18, hexPx * 0.5)));
+  const figures = (inp.cues ?? []).filter((c) => c.alpha > 0).map((c) => {
+    const own = c.unit == null ? banners.find((b) => hexEq(b.c.pos, c.hex))?.cover : undefined;
+    // Where a unit fell behind a banner, its token was drawn raised: the word goes over that.
+    const tile = S2(c.hex);
+    if (!own && !far) tile.y -= bannerLift(tile.x, tile.y, tw, hexPx, liftCovers);
+    const spot = cueSpot(c.text, cueSize, hexPx, tile, c.unit != null ? unitStands.get(c.unit) : undefined, far ? tw : tw * 1.85 + 11, own, bannerCovers, far);
+    return { cue: c, text: c.text, own: !!own, spot };
+  }).sort((a, b) => Number(b.own) - Number(a.own));
+  // A city's figure keeps its place; the others step clear of it.
+  const spots = spreadCues(figures, cueSize);
+  for (const [i, { cue: c }] of figures.entries()) {
+    const p = spots[i];
     ctx.save();
     ctx.globalAlpha = c.alpha;
-    ctx.font = `700 ${size}px ${FONTS[look].sans}`;
+    ctx.font = `700 ${cueSize}px ${FONTS[look].sans}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineJoin = 'round';
