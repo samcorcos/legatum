@@ -1,11 +1,19 @@
 import { expect, it } from 'vitest';
-import { earlierTurnForecast, NO_EARLIER_TURN, savedAgo } from './earlierTurns';
+import { earlierTurnForecast, leavingTurn, NO_EARLIER_TURN, savedAgo } from './earlierTurns';
 import { cloudPeoplesLabel, cloudSaveFaction, savedDay, signInCode, syncStatusLabel } from './platform/accountFlow';
+import type { PlayerView } from './types';
 
 it('says which turns are played again and that what was done in them is lost', () => {
   expect(earlierTurnForecast(11, 12)).toBe('Turn 11 is played again. What you did in it is lost.');
   expect(earlierTurnForecast(8, 12)).toBe('Turns 8 to 11 are played again. What you did in them is lost.');
   expect(NO_EARLIER_TURN).toMatch(/^No earlier turn is saved yet\. The game keeps the last \d+ turns\.$/);
+});
+
+it('names the turn a finished game ended on, not the one after it', () => {
+  const over = { turn: 203, finished: true, history: { chronicle: [{ kind: 'Won', turn: 202, team: 0, reason: '' }] } } as unknown as PlayerView;
+  expect(leavingTurn(over, 203)).toBe('The game ended on turn 202.');
+  expect(leavingTurn({ ...over, continued_after_victory: true }, 210)).toBe('You are on turn 210.');
+  expect(leavingTurn(undefined, 12)).toBe('You are on turn 12.');
 });
 
 it('reads a sign-in code, a sync state and a synced game the same way on both layouts', () => {

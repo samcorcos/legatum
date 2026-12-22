@@ -2,7 +2,9 @@
 // page (mobile/pages/EarlierTurnPage.tsx) follow. The turns this browser kept for one game, newest first, below the turn
 // being left; choosing one opens it at its start, and the turns after it are discarded (store.ts rewindTo).
 import { AUTOSAVE_SLOTS, listCampaignTurns, readAutosaveText, type AutosaveTurn } from './platform/autosaveStore';
+import { endTurn } from './gameOutcome';
 import { parseAutosave, useGame } from './store';
+import type { PlayerView } from './types';
 
 export { AUTOSAVE_SLOTS, type AutosaveTurn };
 
@@ -10,6 +12,10 @@ export { AUTOSAVE_SLOTS, type AutosaveTurn };
 export async function earlierTurns(campaign: string, current: number): Promise<AutosaveTurn[]> {
   return (await listCampaignTurns(campaign)).filter((t) => t.turn < current);
 }
+
+/** The turn being left: a finished game names the turn it ended on, as its end plate does (the view has moved to the next). */
+export const leavingTurn = (view: PlayerView | undefined, current: number): string =>
+  view?.finished && !view.continued_after_victory ? `The game ended on turn ${endTurn(view)}.` : `You are on turn ${current}.`;
 
 /** Which turns are played again, and that what was done in them is lost. */
 export function earlierTurnForecast(pick: number, current: number): string {

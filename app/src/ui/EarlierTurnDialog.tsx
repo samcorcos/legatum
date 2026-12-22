@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { calendarLabel } from '../data';
-import { earlierTurnForecast, earlierTurns, NO_EARLIER_TURN, openEarlierTurn, type AutosaveTurn } from '../earlierTurns';
+import { earlierTurnForecast, earlierTurns, leavingTurn, NO_EARLIER_TURN, openEarlierTurn, type AutosaveTurn } from '../earlierTurns';
+import { useGame } from '../store';
 import './EndTurnConfirmation.css';
 import './ReplaceGameDialog.css';
 import './EarlierTurnDialog.css';
@@ -10,6 +11,7 @@ import './EarlierTurnDialog.css';
  * being left. Choosing one opens it at its start; the turns after it are discarded (store.ts rewindTo).
  */
 export function EarlierTurnDialog({ campaign, current, onClose }: { campaign: string; /** The turn being left: shown turns are earlier. */ current: number; onClose: () => void }) {
+  const leaving = useGame((s) => leavingTurn(s.views?.[s.seat], current));
   const dialog = useRef<HTMLDialogElement>(null);
   const back = useRef<HTMLButtonElement>(null);
   const title = useId();
@@ -49,7 +51,7 @@ export function EarlierTurnDialog({ campaign, current, onClose }: { campaign: st
     {turns === null ? <p>Looking for saved turns…</p>
       : !turns.length ? <p>{NO_EARLIER_TURN}</p>
       : <>
-        <p>You are on turn {current}. The game opens at the start of the turn you choose.</p>
+        <p>{leaving} The game opens at the start of the turn you choose.</p>
         <div className="earlier-turn-list" role="radiogroup" aria-label="Saved turns">
           {turns.map((t) => (
             <label key={t.id} className={`earlier-turn-row ${t.id === chosen ? 'chosen' : ''}`}>

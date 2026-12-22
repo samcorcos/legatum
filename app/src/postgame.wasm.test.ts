@@ -170,6 +170,28 @@ describe.skipIf(!available)('the Rust game report agrees with the web', () => {
     expect(rust.story.map((t) => t.turn)).toEqual([110, 111, 112, 113, 114, 115, 239, 248]);
   });
 
+  it('says a hold ended because its holder was eliminated, not that its VP fell', () => {
+    const view = JSON.parse(Game.load(postGameSave('swiss-win').game).view(0)) as PlayerView;
+    const [mate, foe] = view.players.filter((p) => p.id !== view.me);
+    const ended = (team: number, ...fallen: number[]) => {
+      view.history!.chronicle = [...fallen.map((player) => ({ kind: 'Eliminated' as const, turn: 90, player })), { kind: 'HoldBroken', turn: 90, team }];
+      const rust = JSON.parse(Game.client_call(JSON.stringify(view), '{"m":"game_report"}')) as Report;
+      expect(rust).toMatchObject(web(view));
+      return rust.story.at(-1)!.text;
+    };
+    const name = postGame(view)!.empires.find((e) => e.id === foe.id)!.label;
+    expect(ended(foe.team)).toBe(`${name} fell below the VP target, so the hold ended`);
+    expect(ended(foe.team, foe.id)).toMatch(new RegExp(`^${name} (was|were) eliminated, so the hold ended$`));
+    expect(ended(view.team, view.me)).toBe('Your empire fell, so the hold ended');
+    // With a teammate still standing, the team lost the hold on VP.
+    mate.team = view.team;
+    expect(ended(view.team, mate.id)).toBe('Your team fell below the VP target, so the hold ended');
+    expect(ended(view.team, mate.id, view.me)).toBe('Your team was eliminated, so the hold ended');
+    // Two empires on a rival team are plural.
+    mate.team = foe.team;
+    expect(ended(foe.team, mate.id, foe.id)).toMatch(/ & .+ were eliminated, so the hold ended$/);
+  });
+
   it('counts a city you took and then razed as taken, not lost', () => {
     const view = JSON.parse(Game.load(postGameSave('swiss-win').game).view(0)) as PlayerView;
     const foe = view.players.find((p) => p.id !== view.me)!;
