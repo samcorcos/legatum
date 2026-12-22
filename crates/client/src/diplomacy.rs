@@ -130,13 +130,6 @@ pub struct RaceTeam {
     pub face: Option<Faction>,
 }
 
-/// A people that reads as plural ("The Mongols win"): `app/src/plural.ts`.
-pub fn plural_people(name: &str) -> bool {
-    ["Mongols", "Celts", "Aztecs", "Inca"]
-        .iter()
-        .any(|p| name.starts_with(p))
-}
-
 /// A score game: the view carries every empire's score parts (TS `isScoreGame`).
 pub fn is_score_game(view: &PlayerView) -> bool {
     view.players.iter().any(|p| !p.score.is_empty())
