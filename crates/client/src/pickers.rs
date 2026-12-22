@@ -87,7 +87,7 @@ impl PickerRow<ProductionItem> {
         self.item == item || self.sites.iter().any(|s| s.item == item)
     }
 
-    /// Put `item`'s tile first, so the row shows the tile the city already builds on.
+    /// Put `item`'s tile first, so the row shows the tile the city already builds on, or the advisor's plan chose.
     pub fn show(&mut self, item: ProductionItem) {
         if let Some(at) = self.sites.iter().position(|s| s.item == item) {
             self.sites[..=at].rotate_right(1);
