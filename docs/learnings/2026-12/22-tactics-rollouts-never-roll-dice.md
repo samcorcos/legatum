@@ -15,6 +15,6 @@ Issue: #2553. PR: #2557.
 | `small 6` | 7.82 | 6.40 | 1.22x |
 
 - **Invariant:** every random draw in turn resolution must read its seed through `GameState::dice_seed()`. A draw that reads the `dice_seed` field directly would be invisible to the counter.
-- **For AI work:** with no dice, the search's samples are really two cases, the Hard foe reply and the sortie. The paired t-test in stage 3 therefore sees 2 distinct values, not 12 independent ones. Changing that would change play, so it was left alone.
+- **For AI work:** with no dice, the search's samples are really two cases, the Hard foe reply and the sortie, unless a rollout draws a tied tile contest. Without a tie the paired t-test in stage 3 sees 2 distinct values, not 12 independent ones. Changing that would change play, so it was left alone.
 - **Measuring:** `core_ceiling` prints "1 thread" for its Hard baseline, but `Session` plans seats in parallel unless `RAYON_NUM_THREADS=1` is set. Without it the baseline reads about 2x too fast.
 - **Measuring:** profile with mimalloc, as the simulator uses. Memory work was about 13% of the time there. A looser count under the macOS allocator said 43%.

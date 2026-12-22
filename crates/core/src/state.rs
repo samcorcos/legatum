@@ -1169,7 +1169,8 @@ pub struct Player {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameState {
     /// Optional continuation-only RNG seed for dice. Absent in recorded games, so their
-    /// serialized states and hashes retain the original game-seed stream.
+    /// serialized states and hashes retain the original game-seed stream. Read it only through
+    /// `dice_seed()`, which counts the reads.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dice_seed: Option<u64>,
     /// Wonders that have paid their first-sighting reward, independent of current ownership.
