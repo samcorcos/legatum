@@ -57,6 +57,15 @@ it('uses the clear edge when a tile left of centre leaves no vertical slot at 10
   expect(cardEdgePosition([rightTile], cardWidth, cardHeight, 1000, home)).toBe(256);
 });
 
+it('stands beside an open panel when both map edges are taken', () => {
+  const city = new DOMRect(16, 72, 352, 812), ages = new DOMRect(1128, 252, 296, 341), ribbon = new DOMRect(908, 72, 516, 68);
+  const panels = [city, ages, ribbon];
+  expect(cardEdgePosition(panels, 340, 204, 1440, 76)).toBeNull();
+  expect(cardEdgePosition(panels, 340, 204, 1440, 76, panels)).toBe(368 + 12 + 170);
+  // A tile there leaves no free place.
+  expect(cardEdgePosition([...panels, new DOMRect(400, 76, 700, 200)], 340, 204, 1440, 76, panels)).toBeNull();
+});
+
 it('protects a held city while the garrison card points at Diplomacy', () => {
   const city = view.cities.find((c) => c.owner === view.me)!;
   const unit = view.units.find((u) => u.owner === view.me)!;
