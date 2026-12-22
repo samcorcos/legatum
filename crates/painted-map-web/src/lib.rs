@@ -15,7 +15,9 @@ use legatum_core::view::PlayerView;
 use legatum_core::{Hex, Order};
 use legatum_render::pieces::Focus;
 use legatum_render::terrain::TerrainArt;
-use legatum_render::{Camera, Chunks, MapRenderer, Marks, Overlay, Pieces, build_with, files, work};
+use legatum_render::{
+    Camera, Chunks, MapRenderer, Marks, Overlay, Pieces, build_with, files, work,
+};
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
@@ -251,8 +253,12 @@ impl RustMap {
             hover: t.hover.filter(|_| !t.touch),
             mode: t.mode,
         };
-        self.overlay
-            .set(Marks::of_turn(turn_marks(view, &t.orders, &pointer, |_| None)));
+        self.overlay.set(Marks::of_turn(turn_marks(
+            view,
+            &t.orders,
+            &pointer,
+            |_| None,
+        )));
         if let Some((_, pieces)) = &mut self.land {
             pieces.set_focus(Focus {
                 selected_unit: match t.selected {

@@ -11,6 +11,15 @@ enum Feel {
     static func commitAttack() { impact(.rigid, "commitAttack") }
     static func ready() { impact(.heavy, "ready") }
     static func turnResolved() { impact(.soft, "turnResolved") }
+    /// The new turn, then how its battles went, 0.12 s apart as the web's are (docs/design/haptics.md).
+    static func turnResolved(battles: [String]) {
+        turnResolved()
+        for (i, call) in battles.enumerated() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12 * Double(i + 1)) {
+                Feel.impact(call == "battleLost" ? .heavy : .medium, call)
+            }
+        }
+    }
     static func invalid() {
         NativeSound.shared.play("invalid")
         notify(.warning)

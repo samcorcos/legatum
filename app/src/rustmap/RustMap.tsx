@@ -192,8 +192,9 @@ export default function RustMap({ webgl, onFail }: { webgl: boolean; onFail: () 
     };
     const tapped = (point: Point, kind: string) => {
       const hex = hexAt(point);
-      // A mouse selects with its left button, and orders with it only in move or ranged mode.
-      if (kind === 'mouse' && useGame.getState().mode === 'normal') selectAt(hex);
+      const { mode, pingMode } = useGame.getState();
+      // A mouse selects with its left button, and orders with it only in move or ranged mode. Ping marks the tile.
+      if (pingMode || (kind === 'mouse' && mode === 'normal')) selectAt(hex);
       else void order(hex, kind === 'mouse');
     };
     const step = (event: GestureEvent) => {

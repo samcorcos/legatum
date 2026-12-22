@@ -22,6 +22,7 @@ pub mod lists;
 pub mod map;
 pub mod moments;
 pub mod online;
+mod playback;
 pub mod report;
 pub mod rivals;
 pub mod saves;

@@ -265,6 +265,8 @@ struct LastTurn: Decodable {
     let finished: Bool?
     /// A few lines about what happened to the player.
     let lines: [SummaryLine]?
+    /// The turn's battle haptics (docs/design/haptics.md): "battleWon", "battleLost".
+    let feel: [String]?
     /// Where the engine's End turn time went (milliseconds).
     let ms: TurnMs?
 }

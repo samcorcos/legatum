@@ -10,6 +10,7 @@ pub mod alarms;
 pub mod campaigns;
 pub mod city;
 pub mod coalition;
+pub mod combat_fx;
 pub mod deals;
 pub mod diplomacy;
 pub mod doomed;

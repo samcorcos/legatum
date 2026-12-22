@@ -24,9 +24,22 @@ void legatum_map_resize(LegatumMap *map, uint32_t width, uint32_t height);
 // Show the game web view `owner` is playing, as its human player sees it. 1 if there is one, else 0.
 int32_t legatum_map_show(LegatumMap *map, uint32_t owner);
 void legatum_map_pan(LegatumMap *map, float dx, float dy);
+// The player tapped the map (call before the tap is worked out): fights still waiting to be shown play at once, and the
+// camera then moves only to bring the new turn's first unit into sight. A pan does the same by itself, but leaves the
+// camera alone.
+void legatum_map_touch(LegatumMap *map);
+// Reduce Motion (nonzero: on): a turn's fights show their outcome at once, with no motion.
+void legatum_map_set_still(LegatumMap *map, int32_t still);
+// The screens' panels cover the top `top` and the bottom `foot` pixels of the map: the camera brings a fight into the
+// part between them. Call when that changes.
+void legatum_map_cover(LegatumMap *map, float top, float foot);
+// Right after a turn ends: for how many more seconds its fights will play one after another (0: none do). The turn's
+// summary and moments wait that long, or until the player touches the map.
+double legatum_map_fights(LegatumMap *map);
 // The tile under pixel (x, y), in axial coordinates. 1 if it is on the shown map (*q, *r set), else 0.
 int32_t legatum_map_pick(LegatumMap *map, float x, float y, int32_t *q, int32_t *r);
-// Centre the map on the tile at axial (q, r): eased over a moment if animate, else at once.
+// Centre the map on the tile at axial (q, r): eased over a moment if animate, else at once. Asked
+// before the new turn is on screen, it waits until their team's fights have been shown.
 void legatum_map_focus(LegatumMap *map, int32_t q, int32_t r, int32_t animate);
 void legatum_map_zoom(LegatumMap *map, float factor, float x, float y);
 // Draw one frame; returns the CPU time it took in microseconds (at least 1), or 0 if no frame was submitted.
