@@ -124,7 +124,7 @@ it('one grid: every met empire’s price for each agreement, read from their sid
   expect(suggestDealGold.mock.calls.some(([, , kind]) => kind === 'Alliance')).toBe(true);
   expect(cellOf(1, 'OpenBorders').textContent).toContain('+25 Gold');
   expect(cellOf(1, 'OpenBorders').textContent).toContain('They pay you');
-  expect(cellOf(1, 'Alliance').textContent).toContain('−120 Gold');
+  expect(cellOf(1, 'Alliance').textContent).toContain('−120 GoldYou pay when they accept');
   // At Peace already: Peace is not on offer, and the reason stands in place.
   expect(cellOf(1, 'Peace').tagName).toBe('SPAN');
   expect(cellOf(1, 'Peace').textContent).toContain('Already at Peace.');
