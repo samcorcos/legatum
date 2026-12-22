@@ -297,7 +297,7 @@ Not yet (map tools):
 - The badges' placement round tokens, the HUD and the screen's edges, and drawing them over the units (`drawLens`'s
   `unitBottoms`, `avoid` and clamps).
 - Tapping a tile under Settle for why it scores as it does (the web's site card).
-- Ping and a teammate's pings (only with a human teammate; the native screens play no shared games yet), and the
+- Ping and a teammate's pings (only with a human teammate, in online games), and the
   battle cues ("−24", "Destroyed") drawn over the map after a turn.
 - The city alarm's plate and capture forecast (`app/src/mobile/pages/race/AlarmPlate.tsx`), the HUD's alarm chip and
   This turn's alarm row: the native screens ring the city on the world map and badge its button only.
