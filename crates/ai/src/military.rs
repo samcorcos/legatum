@@ -3101,7 +3101,7 @@ impl Planner<'_> {
             return;
         }
         let mut cities: Vec<&CityView> = self.ctx.own_cities.clone();
-        cities.sort_by_key(|c| {
+        cities.sort_by_cached_key(|c| {
             (
                 std::cmp::Reverse(
                     self.hall_guard_city(c)

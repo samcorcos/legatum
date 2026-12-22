@@ -59,6 +59,8 @@ describe('deal Gold', () => {
     const p = { from: 1, kind: 'Peace' as const };
     expect(incomingOfferHeadline('Sparta', { ...p, gold: 40 })).toBe('Sparta offers Peace and 40 Gold');
     expect(incomingOfferHeadline('Sparta', { ...p, gold: -40 })).toBe('Sparta asks 40 Gold for Peace');
+    expect(incomingOfferHeadline('Mongols', { ...p, gold: 40 })).toBe('Mongols offer Peace and 40 Gold');
+    expect(incomingOfferHeadline('Rome & Sparta', { ...p, gold: -40 })).toBe('Rome & Sparta ask 40 Gold for Peace');
     expect(incomingOfferHeadline('Sparta', { kind: 'Alliance' })).toBe('Sparta offers an Alliance');
     expect(incomingOfferHeadline('Sparta', { kind: 'OpenBorders', gold: -5 })).toBe('Sparta asks 5 Gold for Open Borders');
     expect(goldForViewer(view(0), { ...p, gold: 40 })).toBe(40);

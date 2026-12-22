@@ -4,6 +4,7 @@
 // gives every surface its mark, its name and its words: the banner end-cap, the tile and banner
 // hovers, the attack forecast, the race row, the ledger, the city panel and the report.
 // Rules live in the core (`goals.rs`); nothing here decides who scores.
+import { isUnseated } from './capitalMark';
 import { RULES, factionGoalVp } from './data';
 import { empireOfPlayer } from './empires';
 import type { CityId, Faction, Hex, Order, PlayerId, PlayerPublic, PlayerView, UnitId } from './types';
@@ -98,6 +99,7 @@ export function goalCityLine(view: HoldView, g: GoalCity): string {
   if (g.holder === view.me) return `${what}: you score ${vp} VP while you hold it.`;
   if (teamOf(view, g.holder) === view.team) return `${what}: your teammate scores ${vp} VP while holding it.`;
   const holder = empireOfPlayer(view, g.holder);
+  if (isUnseated(view)) return `${what}: ${holder} scores ${vp} VP while holding it.`;
   return g.of === view.me
     ? `${what}: ${holder} scores its ${vp} VP while holding it. Retake the city to score them.`
     : `${what}: ${holder} scores ${vp} VP while holding it. Take the city to take the points.`;

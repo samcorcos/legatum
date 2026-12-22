@@ -116,10 +116,11 @@ impl<'a> ConflictCtx<'a> {
     fn ensure_open(&mut self, view: &legatum_core::view::PlayerView, owner: PlayerId) {
         self.open_by_owner.entry(owner).or_insert_with(|| {
             let declared = &self.declared;
+            let entry = view.entry_table(owner, legatum_core::UnitKind::Scout);
             view.tiles
                 .iter()
                 .map(|t| {
-                    view.passage_allowed(owner, legatum_core::UnitKind::Scout, t.owner)
+                    entry.can_enter(view, t.owner)
                         || t.owner.is_some_and(|o| declared.contains(&view.team_of(o)))
                 })
                 .collect()

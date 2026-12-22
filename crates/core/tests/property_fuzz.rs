@@ -59,6 +59,35 @@ fn context<'a>(name: &'a str, state: &'a GameState, orders: &'a Orders) -> Case<
     }
 }
 
+/// `play_tactical_turn` ends in the same state as `resolve_tactical_turn`, apart from what
+/// players remember and the battle records of units and aircraft.
+fn playout_matches(state: &GameState, orders: &Orders) -> Result<(), String> {
+    let (mut full, _) = rules::resolve_tactical_turn(state, orders);
+    let mut played = state.clone();
+    rules::play_tactical_turn(&mut played, orders);
+    for s in [&mut full, &mut played] {
+        for u in s.units.values_mut() {
+            u.record = Default::default();
+        }
+        for a in &mut s.aircraft {
+            a.record = Default::default();
+        }
+        for p in &mut s.players {
+            p.explored = bitset::BitSet::new(0);
+            p.tile_memory.clear();
+            p.observed_threats.clear();
+        }
+        s.air_contacts.clear();
+        s.barbarians = None;
+        if let Some(d) = &mut s.diplomacy {
+            d.contacts = None;
+        }
+    }
+    (full == played)
+        .then_some(())
+        .ok_or_else(|| "a playout turn matches the tactical turn".into())
+}
+
 fn sequence(seed: u64, turns: usize, coverage: &mut Coverage) -> Result<(), String> {
     let mut state = attempt(|| fresh(seed)).map_err(|why| {
         format!("seed={seed} turn=0 input orders={{}} invariant=new_game never panics: {why}")
@@ -127,6 +156,7 @@ fn sequence(seed: u64, turns: usize, coverage: &mut Coverage) -> Result<(), Stri
         // Even a validator panic must not prevent the resolver seeing the original input.
         let resolved = resolution(&case);
         let errors = validated?;
+        playout_matches(&state, &raw).map_err(|why| case.failure(why))?;
         coverage.rejected_orders += errors.values().map(Vec::len).sum::<usize>();
         let (next, events) = resolved?;
         coverage.observe(&state, &events);

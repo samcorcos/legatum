@@ -95,7 +95,7 @@
   .research-chip b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .research-chip { flex-wrap: wrap; align-content: center; }
   .left-dock { width: min(320px, calc(100vw - 32px)); display: flex; flex-direction: column; align-items: stretch; }
-  .selection-close { flex: none; align-self: flex-start; margin-bottom: 8px; background: var(--panel); }
+  .left-dock > .selection-close { flex: none; align-self: flex-start; margin-bottom: 8px; background: var(--panel); border-color: var(--rule); }
   .left-dock > .panel { min-height: 0; overflow: auto; }
   .left-dock .unit-panel { position: static; display: block; width: 100%; padding-top: 12px; }
   .left-dock .unit-panel .up-stats { display: flex; height: auto; margin-top: 12px; border: 0; }
@@ -107,12 +107,12 @@
   .act { white-space: normal; }
   .seatbar { max-height: calc(55% - 16px); overflow: auto; bottom: max(16px, env(safe-area-inset-bottom)); }
   .vp:not(.open) { max-height: calc(45% - 88px); }
-  :root .touch-turn-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px; position: sticky; bottom: 0; background: var(--panel); z-index: 1; }
+  :root .touch-turn-controls { display: grid; grid-template-columns: auto auto; gap: 8px; padding: 12px 8px; position: sticky; bottom: 0; background: var(--panel); z-index: 1; }
   .touch-turn-controls .btn { padding: 12px 8px; min-height: 52px; }
   :root .seatbar > .ready-anyway { display: none; }
   .seatbar > .cta.ready, .seatbar > .cta.waiting { display: none; }
   .city-list-items { max-height: 200px; }
-  .cp-meta { flex-wrap: wrap; }
+  .city-panel .cp-meta { flex-wrap: wrap; }
   .cp-yields { flex-wrap: wrap; }
   .cp-yield { flex: 1 0 44px; }
   .menu-pop { max-height: calc(100dvh - 64px); overflow: auto; }

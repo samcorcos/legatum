@@ -185,7 +185,7 @@ it('an incoming Peace ends one war and names the offerers allied war that contin
   expect(proposalCounterparty(v, v.diplomacy.proposals[0], 0)).toBe(2);
   show(v);
   const card = container.querySelector('.offer-card')!.textContent!;
-  expect(card).toContain('offers Peace');
+  expect(card).toContain('offer Peace');
   expect(card).toMatch(/Ends your war with .+\./);
   expect(card).toMatch(/Your war with .+ continues/);
   expect(card).toContain('Both teams must agree.');

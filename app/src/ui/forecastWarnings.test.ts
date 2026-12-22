@@ -281,7 +281,7 @@ describe('walled city fire folded into the forecast (playtest-6 H1)', () => {
     expect(out.walls).toBe(exactOdds(20, 26, 100, 200, false, 50).expToDef);
     expect(out.dealt).toBe(0);
     expect(wallsLine(walled, 'Athens', 'Archer', 1, out.walls)?.text)
-      .toBe(`Walls I take this hit at half damage: ${out.walls} damage, or ${out.walls * 2} with Siege.`);
+      .toBe(`Level I Walls halve this hit: ${out.walls} damage, or ${out.walls * 2} with Siege.`);
     const attacker = view.units.find((u) => u.owner === view.me && u.military)!;
     const target = neighbors(attacker.pos)[0];
     view.units = [attacker];
@@ -465,7 +465,7 @@ it('the Walls pool with the other attacks queued on the city, as its health does
   const both = forecastModel(f, false, view, attacker, target, [], pooled);
   expect(both.wallsLoss).toBe(32);
   // The headline is the whole assault, not this attack alone (#2114 review).
-  expect(both.headline.detail).toBe('Your attacks take 32 Alpine Redoubt.');
+  expect(both.headline.detail).toBe('Your attacks take 32 health from the Alpine Redoubt.');
   expect(alone.headline.detail).toMatch(/'s Alpine Redoubt loses 16 health/);
 });
 
@@ -593,8 +593,10 @@ describe('reinforcement note', () => {
 describe('wallsLine', () => {
   const f = (walls: { tier: number; covered: number; percent: number }) => ({ walls }) as unknown as BattleForecast;
   it('shows both numbers when Siege would help, and names the missing tech when it only half helps', () => {
-    expect(wallsLine(f({ tier: 1, covered: 0, percent: 50 }), 'Athens', 'Spearman', 1, 18)).toEqual({ text: 'Walls I take this hit at half damage: 18 damage, or 36 with Siege.', tone: 'plain' });
-    expect(wallsLine(f({ tier: 1, covered: 0, percent: 50 }), 'Athens', 'Spearman', 0, 18)!.text).toBe('Walls I take this hit at half damage.');
+    expect(wallsLine(f({ tier: 1, covered: 0, percent: 50 }), 'Athens', 'Spearman', 1, 18)).toEqual({ text: 'Level I Walls halve this hit: 18 damage, or 36 with Siege.', tone: 'plain' });
+    expect(wallsLine(f({ tier: 1, covered: 0, percent: 50 }), 'Athens', 'Spearman', 0, 18)!.text).toBe('Level I Walls halve this hit.');
+    // An air strike has no Siege, and Walls don't halve it (#2539).
+    expect(wallsLine(f({ tier: 1, covered: 0, percent: 100 }), 'Athens', 'Bomber', 1, 18)).toEqual({ text: "Athens's Walls don't halve air strikes.", tone: 'plain' });
     expect(wallsLine(f({ tier: 2, covered: 1, percent: 75 }), 'Athens', 'Spearman', 1, 27)).toEqual({ text: "Walls II: Siege does full damage only up to level I, so 75% damage to Athens's Walls. Machinery reaches level II.", tone: 'plain' });
     expect(wallsLine(f({ tier: 1, covered: 1, percent: 100 }), 'Athens', 'Spearman', 1, 36)!.tone).toBe('good');
     // Covered, the line says what is ignored; the red City fire row says the city still fires. Never "no Walls penalty" beside a red "Walls: ... fires first".

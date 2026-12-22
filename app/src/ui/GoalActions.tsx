@@ -25,6 +25,7 @@ import { RingMedallion } from './ringMedallion';
 import { closeTips, Tip } from './Tip';
 import { VpSeal } from './vpParts';
 import { useCoarsePointer } from './useCoarsePointer';
+import { verbFor } from '../plural';
 import './EndTurnConfirmation.css';
 import './goalActions.css';
 
@@ -84,7 +85,7 @@ export function GoalActionRow() {
 function TombStandingRow({ view, tomb }: { view: PlayerView; tomb: import('../types').GoalCityView }) {
   const goal = FACTION_GOAL.Egypt, vp = factionGoalVp('Egypt');
   const held = tomb.holder === view.me;
-  const line = held ? `It stands in ${tomb.name}` : `${empireOfPlayer(view, tomb.holder)} holds it in ${tomb.name}. Retake the city.`;
+  const line = held ? `It stands in ${tomb.name}` : `${empireOfPlayer(view, tomb.holder)} ${verbFor(empireOfPlayer(view, tomb.holder), 'hold')} it in ${tomb.name}. Retake the city.`;
   return <section className={`goal-action${held ? ' ordered' : ''}`} aria-label={`${goal.name}: your faction goal`} data-goal-action="Tomb" data-tomb-state={held ? 'held' : 'lost'}>
     <Tip as="div" className="goal-action-head" content={<><p>{factionGoalRule('Egypt')}.</p><p className="muted">{factionGoalTerms('Egypt')}.</p></>}>
       <RingMedallion icon={goal.icon} tone={held ? 'gilt' : 'hollow'} size={28} />
