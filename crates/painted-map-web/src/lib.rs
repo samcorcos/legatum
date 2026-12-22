@@ -13,6 +13,7 @@ use legatum_client::map_tap::map_tap;
 use legatum_client::marks::{Picked, Pointer, own_unit, turn_marks};
 use legatum_core::view::PlayerView;
 use legatum_core::{Hex, Order};
+use legatum_render::overlay::HoverMark;
 use legatum_render::pieces::Focus;
 use legatum_render::terrain::TerrainArt;
 use legatum_render::{
@@ -62,6 +63,12 @@ struct Turn {
     mode: TapMode,
     /// A touch screen.
     touch: bool,
+    /// Where a route dragged from the unit ends.
+    drag: Option<Hex>,
+    /// Shift is held: the route goes on from the end of the queued route of stops.
+    stops: bool,
+    /// Ping is armed.
+    ping: bool,
 }
 
 /// A tap ([`RustMap::tap`]): what is in hand, the seat, the tile, and whether to order at once (a right-click).
@@ -252,10 +259,15 @@ impl RustMap {
             tap: t.tap,
             hover: t.hover.filter(|_| !t.touch),
             mode: t.mode,
+            drag: t.drag,
+            stops: t.stops,
+            ping: t.ping,
         };
+        let turn = turn_marks(view, &t.orders, &pointer, |_| None);
         self.overlay.set(Marks {
             camps: legatum_render::overlay::camp_marks(view),
-            ..Marks::of_turn(turn_marks(view, &t.orders, &pointer, |_| None))
+            hover: HoverMark::of(view, &turn),
+            ..Marks::of_turn(turn)
         });
         if let Some((_, pieces)) = &mut self.land {
             pieces.set_focus(Focus {

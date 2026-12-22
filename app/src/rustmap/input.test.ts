@@ -23,15 +23,16 @@ beforeEach(() => {
 
 it('hands the worker the seat’s orders and a unit or city in hand, never an aircraft, and no hover on a touch screen', () => {
   useGame.setState({ selection: { kind: 'unit', id: 1 } });
-  expect(turnOf(useGame.getState(), tap, at, false)).toEqual({
+  expect(turnOf(useGame.getState(), { tap, hover: at, touch: false, drag: at, stops: true })).toEqual({
     orders: [{ type: 'SkipUnit', unit: 2 }], selected: { kind: 'unit', id: 1 }, tap, hover: at, mode: 'normal', touch: false,
+    drag: at, stops: true, ping: false,
   });
-  expect(turnOf(useGame.getState(), tap, at, true).hover).toBeNull();
+  expect(turnOf(useGame.getState(), { tap, hover: at, touch: true }).hover).toBeNull();
   useGame.setState({ selection: { kind: 'air', id: 3 } });
-  expect(turnOf(useGame.getState(), null, null, false).selected).toBeNull();
+  expect(turnOf(useGame.getState(), { tap: null, hover: null, touch: false }).selected).toBeNull();
   // Watching the game: nothing to order.
   useGame.setState({ observer: { ...useGame.getState().observer, active: true } });
-  expect(turnOf(useGame.getState(), tap, null, false)).toMatchObject({ orders: [], tap: null });
+  expect(turnOf(useGame.getState(), { tap, hover: null, touch: false, drag: at })).toMatchObject({ orders: [], tap: null, drag: null });
 });
 
 it('cycles a tile as the ordinary map does: your military first, then your other units, the city, then the rest', () => {

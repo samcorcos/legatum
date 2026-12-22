@@ -2468,6 +2468,7 @@ impl ClientSession {
             tap: self.tap,
             hover: None,
             mode: TapMode::Normal,
+            ..Default::default()
         };
         // An aircraft's order is drawn from its base (`air.rs`).
         let turn = legatum_client::marks::turn_marks(

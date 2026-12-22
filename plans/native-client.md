@@ -594,16 +594,26 @@ As built:
   refusals, the War question). Its wrapper carries `data-game-map`, so the advisor's ring finds tiles on it, barbarian camps
   wear their dashed hex, and a city's banner fades over a unit behind it
   (`bannerUnitOverlapAlpha`, now in `crates/render`).
+- It takes the ordinary map's other inputs (issue 2613): the tile under the mouse is outlined (ringed in the player's
+  colour where a click selects) with MapCanvas's cursors, and hovering shows the tile card or, with a unit in hand, the
+  forecast card; a long press opens the tile's card, a double tap zooms, a route dragged from the unit is drawn and
+  ordered on release, Shift+right-click adds a stop and holding Shift plans from the end of the route (the marks come
+  from `legatum_client::marks`, `Pointer::drag` and `Pointer::stops`), and the arrow keys and WASD pan. A first tap
+  opens the touch card. The cards are MapCanvas's own (`app/src/map/MapCards.tsx`, shared by both maps), and the
+  waiting tap and open card live in one store (`app/src/map/mapTouch.ts`). The wrapper takes keyboard focus
+  (`tabIndex={0}`, `role="application"`), so the game's keys work on it.
 - Checked by hand with `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers, on WebGL2; the current code
   is not proven on WebGPU. `tools/perf/rustmap-frames.cjs` times it against the TypeScript map on a Mac; there are no
   valid frame times yet.
 
 Not yet:
 
-- Map inputs still the ordinary map's only: hovering for the tile card and the forecast card, a long press's tile card,
-  a double tap's zoom, dragging a route from the unit, Shift's stops on a route, tile pickers (a wonder's site, a tile
-  to buy, an improvement), an aircraft's base and targets, a campaign's ring, keyboard shortcuts on the map.
-  Selecting an aircraft or a campaign draws nothing yet.
+- Map inputs still the ordinary map's only: tile pickers (a wonder's site, a tile to buy, an improvement), an aircraft's
+  base and targets, a campaign's ring, the Settle lens's site card, the armed Ping's ghost ring, and a Safari trackpad
+  pinch (`gesturestart`). Selecting an aircraft or a campaign draws nothing yet.
+- The cards' words come from the TypeScript planner (`path.ts`): where it and `legatum_client::route` differ (enemy
+  reach, below), the card's turn count can disagree with the route drawn. Hover cards do not yet step around city
+  banners, which the worker draws.
 - The route planner is the iPhone's (`legatum_client::route`): it does not yet steer clear of known enemy reach or
   plan through friends sure to clear their tile, as the ordinary map's does, and a War declared this turn does not
   yet open the way for the preview.
@@ -612,10 +622,9 @@ Not yet:
 - A faded banner fades as one picture: the ordinary map keeps a besieged city's health bar at least 78% opaque.
 - What the native map also lacks: the marks listed as still to port under Phase 1c (a city under attack shows no
   alarm).
-- What the ordinary map draws for a selected unit that this one does not yet: the touch confirm card on the first tap
-  (the waiting tap lives only in `RustMap.tsx`; the fix is to keep it in the store that `MapCanvas`'s touch card
-  reads), the ▲/▼ strength marks and the −N pills on enemies, a queued shot's outline on its target tile and the order
-  badge on the shooter, and the target mark when hovering an enemy in range.
+- What the ordinary map draws for a selected unit that this one does not yet: the ▲/▼ strength marks and the −N pills
+  on enemies, a queued shot's outline on its target tile and the order badge on the shooter, and ranged mode's wash on
+  the tiles it can shoot.
 - Order lines: no line yet to another unit's standing destination (`goto`), and an order that will fail still draws
   one; the ordinary map does the reverse on both.
 - Names and resource medallions are painted into the chunks, so between two chunk levels they shrink a little (at zoom

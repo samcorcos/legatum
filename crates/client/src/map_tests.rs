@@ -277,3 +277,92 @@ fn an_archer_shoots_what_it_can_hit() {
     };
     assert_eq!(turn_marks(&v, &[], &aiming, |_| None).route, None);
 }
+
+#[test]
+fn the_hover_is_marked_and_rings_what_a_click_would_select() {
+    let b = board();
+    let v = &b.view;
+    let settler = unit_view(v, b.settler).pos;
+    // Nothing in hand: your own Settler selects; an empty tile is only outlined.
+    let over = |selected, hover, ping| {
+        turn_marks(
+            v,
+            &[],
+            &Pointer {
+                hover: Some(hover),
+                ping,
+                ..pointer(selected)
+            },
+            |_| None,
+        )
+    };
+    let own = over(None, settler, false);
+    assert_eq!((own.hover, own.hover_select), (Some(settler), true));
+    let empty = over(None, hex(5, 8), false);
+    assert_eq!((empty.hover, empty.hover_select), (Some(hex(5, 8)), false));
+    // With the Spearman in hand the enemy is an attack, not a select; armed Ping rings nothing and draws no route.
+    let foe = over(Some(Picked::Unit(b.soldier)), b.foe, false);
+    assert!(!foe.hover_select && foe.route.is_some());
+    let ping = over(Some(Picked::Unit(b.soldier)), b.foe, true);
+    assert!(!ping.hover_select && ping.route.is_none());
+    // Off the map: no hover.
+    assert_eq!(over(None, hex(5, -3), false).hover, None);
+}
+
+#[test]
+fn a_route_dragged_from_the_unit_is_drawn_without_the_tap_again_mark() {
+    let b = board();
+    let v = &b.view;
+    let to = hex(5, 8);
+    let dragging = Pointer {
+        drag: Some(to),
+        hover: Some(b.foe),
+        ..pointer(Some(Picked::Unit(b.soldier)))
+    };
+    let route = turn_marks(v, &[], &dragging, |_| None).route.unwrap();
+    assert_eq!(route.steps.last().unwrap().hex, to);
+    assert!(!route.confirm);
+}
+
+#[test]
+fn shift_plans_the_next_stop_from_the_end_of_the_queued_route() {
+    let b = board();
+    let v = &b.view;
+    let u = unit_view(v, b.soldier);
+    let path = vec![u.pos.neighbor(2), u.pos.neighbor(2).neighbor(2)];
+    let end = *path.last().unwrap();
+    let orders = vec![Order::MoveUnitPath {
+        unit: b.soldier,
+        to: end,
+        path: path.clone(),
+        stop_on_block: true,
+    }];
+    let next = end.neighbor(2);
+    let held = Pointer {
+        hover: Some(next),
+        stops: true,
+        ..pointer(Some(Picked::Unit(b.soldier)))
+    };
+    let marks = turn_marks(v, &orders, &held, |_| None);
+    let route = marks.route.unwrap();
+    let tiles: Vec<Hex> = route.steps.iter().map(|s| s.hex).collect();
+    assert_eq!(tiles, [path.clone(), vec![next]].concat());
+    // The reach starts at the route's end, with the moves it leaves (none for a Spearman two tiles on).
+    assert_eq!(marks.reach_from, Some(end));
+    assert_eq!(
+        crate::marks::route_moves_left(v, u, &path),
+        (u.max_moves - 2).max(0)
+    );
+    // Without Shift the route is planned from the unit as usual.
+    let loose = turn_marks(
+        v,
+        &orders,
+        &Pointer {
+            stops: false,
+            ..held
+        },
+        |_| None,
+    );
+    assert_eq!(loose.reach_from, Some(u.pos));
+    assert_eq!(loose.route.unwrap().steps.last().map(|s| s.hex), Some(next));
+}
