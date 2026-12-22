@@ -185,9 +185,9 @@ pub enum Request {
         #[serde(default)]
         act: bool,
     },
-    /// Show the end of a finished game again (Final standings in the game menu).
+    /// Show the end of a finished game again (the dock's Final standings button).
     ShowEnd,
-    /// Take back this turn's payment of an Age card (`age_payment` in the snapshot).
+    /// Take back this turn's payment of an Age card (its row in the queued strip, `economy::queued_traces`).
     CancelAgePayment,
     /// The unit orders beyond moving (`unit_orders.rs`): `{"m": "unit_order", "do": "upgrade"}`.
     UnitOrder(unit_orders::UnitRequest),
@@ -275,17 +275,6 @@ pub struct Snapshot {
     pub moment: Option<crate::moments::Moment>,
     /// Moments waiting behind it, shown one at a time.
     pub moments_waiting: usize,
-    /// An Age card this turn's orders pay, and what that does, until it is cancelled or the turn ends.
-    pub age_payment: Option<AgePayment>,
-}
-
-#[derive(Debug, Serialize)]
-pub struct AgePayment {
-    pub era: u8,
-    /// One foot line, its consequence first (`moments::FOOT_LINE_CHARS` at most).
-    pub text: String,
-    /// The whole sentence, for VoiceOver.
-    pub label: String,
 }
 
 #[derive(Debug, Serialize)]
@@ -1266,7 +1255,7 @@ impl ClientSession {
     }
 
     /// The Age an order pays the card of, if it is a payment.
-    fn age_payment_era(order: &Order) -> Option<u8> {
+    pub(super) fn age_payment_era(order: &Order) -> Option<u8> {
         match order {
             Order::Action {
                 action: legatum_core::orders::Action::PayAgeCard { era, .. },
@@ -1993,10 +1982,6 @@ impl ClientSession {
                 Some(Page::Report) => self.report.clone(),
                 _ => None,
             },
-            age_payment: orders.iter().find_map(Self::age_payment_era).map(|era| {
-                let (text, label) = crate::moments::pay_trace(view, era);
-                AgePayment { era, text, label }
-            }),
             moment: self.moments.front().cloned(),
             moments_waiting: self.moments.len().saturating_sub(1),
             unit_orders: self.unit_order_snapshot(),

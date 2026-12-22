@@ -61,17 +61,18 @@ fn play_until(
                     };
                     assert_ne!(m.primary, "Pay the price", "the button names the price");
                     if next.orders.contains(&pay) {
-                        // A trace that says what it does, and takes it back.
-                        let trace = next.age_payment.as_ref().expect("the payment is shown");
+                        // Its row in the queued strip (or the fold) says what it does, and its × takes it back.
+                        let paying =
+                            format!("Paying {} at turn end", m.card.as_ref().unwrap().name);
                         assert!(
-                            trace.label.contains(&m.card.as_ref().unwrap().name)
-                                && trace.text.chars().count() <= 28,
-                            "{trace:?}"
+                            next.economy.strip.iter().any(|r| r.title == paying
+                                || r.title.ends_with("more orders at turn end")),
+                            "{:?}",
+                            next.economy.strip
                         );
                         let cancelled = call(s, json!({ "m": "cancel_age_payment" }));
-                        assert!(
-                            !cancelled.orders.contains(&pay) && cancelled.age_payment.is_none()
-                        );
+                        assert!(!cancelled.orders.contains(&pay));
+                        assert!(cancelled.economy.strip.iter().all(|r| r.title != paying));
                     } else {
                         assert!(next.notice.is_some(), "told why not: {next:?}");
                     }

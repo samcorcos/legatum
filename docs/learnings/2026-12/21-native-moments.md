@@ -24,12 +24,13 @@
 - **Pay the price only queues the order.** The score check's filled button adds `Action::PayAgeCard { era }` to the
   turn's orders (validated like any order; a refusal is the session's notice). A Triumph (which chooses its
   veterans) and the capture cards are left to Continue: the native screens have no veteran chooser yet. The
-  button shows the price ("Pay 60 Gold"), and the queued payment is in the snapshot (`age_payment`) as a line in the
-  foot with Cancel (`cancel_age_payment`), since paying happens only when the turn ends. Its words follow the
-  engine (rules 136 and `objectives::pay`): Gold is taken when the turn resolves, a Treatise takes all Science until
-  paid (no research meanwhile), and the Inca's Food Tribute takes each city's surplus Food (no growth meanwhile).
-  At 320 pt the foot's text column holds about 28 characters, so the line leads with the consequence ("Age card:
-  research paused", `moments::FOOT_LINE_CHARS`, tested) and VoiceOver reads the whole sentence.
+  button shows the price ("Pay 60 Gold"), and the queued payment is a row in the one queued strip over the turn
+  button (`economy::queued_traces`: "Paying Tribute at turn end", "−600 Gold", its × sends `cancel_age_payment`),
+  since paying happens only when the turn ends. Its words follow the engine (rules 136 and `objectives::pay`): Gold
+  is taken when the turn resolves, a Treatise takes all Science until paid (research paused), and the Inca's Food
+  Tribute takes each city's surplus Food (cities don't grow). A first version drew its own plaque at the foot; after
+  #2359 that doubled the foot with any other queued order and escaped the strip's fold count, so a merge with master
+  must check every queued Order variant has an arm in `queued_traces`.
 - **The winner is not always first by VP.** A capital or last-standing win can go to a team with fewer VP, so the end
   re-ranks with the winner 1st and the rest shifted down behind it, in the podium and in "You finished Nth".
 - **A haptic in a moment's `onAppear` alone fires twice or never.** SwiftUI keeps the view when the next moment

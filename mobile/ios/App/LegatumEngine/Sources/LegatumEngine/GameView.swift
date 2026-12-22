@@ -286,26 +286,6 @@ struct Foot: View {
             if snapshot.picker == nil, let line = snapshot.notice ?? game.problem {
                 NoticeLine(text: line)
             }
-            if !snapshot.finished, snapshot.picker == nil, snapshot.preview == nil, snapshot.selected == nil,
-               let payment = snapshot.agePayment {
-                // The Age card paid from its plate: one line on what it costs, and its × takes it back. It steps back
-                // while a tray or picker is up.
-                HStack(spacing: 8) {
-                    Text(payment.text)
-                        .font(Atlas.body(14))
-                        .foregroundColor(Atlas.ink)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .accessibilityLabel(payment.label)
-                    Spacer(minLength: 4)
-                    // A trace's cancel is a × on its line (legatum-ui, native orders and traces).
-                    CloseButton(label: "Cancel the payment") { game.send(["m": "cancel_age_payment"]) }
-                        .accessibilityHint("Takes back the payment")
-                }
-                .padding(.leading, 14)
-                .padding(.vertical, 0)
-                .plaque(corner: 14)
-            }
             if let picker = snapshot.picker {
                 PickerSheet(picker: picker, snapshot: snapshot, game: game)
             } else if let preview = snapshot.preview {

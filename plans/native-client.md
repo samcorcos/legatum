@@ -174,8 +174,8 @@ iPhone app played (on either screens) were named `native-...` and never uploaded
 As built: game moments (`crates/native/src/moments.rs`, `NativeMoments.swift`). The session finds them in each
 resolved turn's events and queues them, one on screen at a time over everything: your new era (what it brings, the
 era's film, Choose research when nothing is queued), a new Age's score check (your VP as the target's boxes, where
-you stand, the Age card, its price on the filled button when it can be paid now, then a line in the foot with
-a × to cancel until the turn ends), a world wonder you built (its film), a wonder race
+you stand, the Age card, its price on the filled button when it can be paid now, then a row in the queued strip
+with a × until the turn ends), a world wonder you built (its film), a wonder race
 lost (the refund, Choose production when the city is left idle), a wonder or city taken or razed, your empire's
 fall, and the end (Victory, the winner, or Draw, the reason, the first three, the victory or defeat film). Each is a
 plate on the era painting (greyed for a loss) with at most three lines, closed by its filled button bottom right or

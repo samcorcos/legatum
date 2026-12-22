@@ -36,7 +36,7 @@ struct MomentInfo: Decodable, Equatable {
     let later: String?
     /// "title" when the quiet button leaves for the title screen; nil when it only puts the moment away.
     let laterAction: String?
-    /// Shown again from Final standings: no arrival haptic and no film.
+    /// Shown again from the dock's Final standings button: no arrival haptic and no film.
     let replay: Bool?
 
     var isLoss: Bool { tone == "bad" }
@@ -69,15 +69,6 @@ struct MomentStandingInfo: Decodable, Equatable {
     let score: Int?
     let mine: Bool
     let alive: Bool
-}
-
-/// This turn's queued Age card payment, shown in the foot with Cancel (`AgePayment` in crates/native/src/session.rs).
-struct MomentPaymentInfo: Decodable, Equatable {
-    let era: Int
-    /// One line, its consequence first ("Age card: research paused").
-    let text: String
-    /// The whole sentence, for VoiceOver.
-    let label: String
 }
 
 extension NativeGame {
@@ -122,7 +113,7 @@ extension NativeGame {
         }
     }
 
-    /// Final standings again, once the game is over.
+    /// The end again, from the dock's Final standings button once the game is over.
     func momentShowEnd() {
         Feel.select()
         send(["m": "show_end"])

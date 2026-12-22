@@ -40,8 +40,6 @@ struct Snapshot: Decodable {
     /// The game moment on screen, over everything (NativeMoments.swift), and how many wait behind it.
     let moment: MomentInfo?
     let momentsWaiting: Int?
-    /// This turn's queued Age card payment, shown in the foot with Cancel.
-    let agePayment: MomentPaymentInfo?
     /// Declare War on an empire at Peace, asked when a unit attacks it (UnitOrders.swift).
     let warPrompt: UnitOrderWarPrompt?
     /// The open city page's raze toggle, for a city you captured (UnitOrders.swift).
