@@ -122,7 +122,7 @@ export interface PostGame {
   decidedOnScore: boolean;
   /** Ordered: winners first, then by final score in a score game, then by final VP, then (in a score game) by population, then seat. */
   empires: ReportEmpire[];
-  /** The VP target, when every team shares one (the chart draws it); null when the score decided the game. */
+  /** The VP target the chart draws: null when the score decided the game, or when a team is more than one empire (its target means nothing over single empires' lines). */
   target: number | null;
   eras: EraBand[];
   markers: Marker[];
@@ -186,7 +186,7 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
   const markers = chronicle.flatMap((c) => marker(c, view, nameOf, teamName, neutral));
   return {
     firstTurn: h.first_turn, lastTurn, scored, decidedOnScore, empires,
-    target: !decidedOnScore && targets.size === 1 ? [...targets][0] : null,
+    target: !decidedOnScore && targets.size === 1 && view.standings.every((s) => s.members.length === 1) ? [...targets][0] : null,
     eras, markers, timeline,
     stats: empires.map((e) => statRow(e, h, chronicle, scores.get(e.id)!)),
     partial: h.first_turn > 1,

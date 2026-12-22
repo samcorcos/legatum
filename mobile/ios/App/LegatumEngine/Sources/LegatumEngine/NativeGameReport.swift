@@ -5,6 +5,8 @@ import SwiftUI
 // (crates/client/src/postgame.rs); this file only draws them.
 
 struct GameReportInfo: Decodable {
+    /// "Your team: 20 VP": the winning team's total, when it is more than one empire.
+    let teamTotal: String?
     let standings: [GameReportStanding]
     let story: [GameReportEntry]
     let measures: [GameReportMeasure]
@@ -14,8 +16,8 @@ struct GameReportInfo: Decodable {
 
 struct GameReportStanding: Decodable {
     let name: String
-    /// "Won the game", "Fell on turn 140" or "Still standing".
-    let fate: String
+    /// "Won the game" or "Fell on turn 140".
+    let fate: String?
     /// "10 VP" or "Score 1,240".
     let value: String
     let mine: Bool
@@ -27,6 +29,8 @@ struct GameReportEntry: Decodable {
     let text: String
     /// "mine", "against" or "neutral".
     let tone: String
+    /// "good" (▲), "bad" (▼) or "".
+    let mark: String
 }
 
 struct GameReportTally: Decodable {
@@ -82,6 +86,8 @@ enum GameReportPart: String, CaseIterable {
 
     /// The part the page opens on (the screenshot tour sets it).
     static var opening = GameReportPart.summary
+    /// The empire whose line is picked out at first, by its `style` (the screenshot tour's too).
+    static var picked: Int?
 }
 
 struct GameReportPage: View {
@@ -142,6 +148,12 @@ struct GameReportPage: View {
     @ViewBuilder private var summary: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeading(title: "Final standings")
+            if let total = report.teamTotal {
+                Text(total)
+                    .font(Atlas.body(16).weight(.semibold))
+                    .foregroundColor(Atlas.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             VStack(spacing: 0) {
                 ForEach(Array(report.standings.enumerated()), id: \.offset) { index, row in
                     if index > 0 { RowSeparator() }
@@ -187,27 +199,36 @@ struct GameReportPage: View {
         }
     }
 
-    private func named(_ name: String, under: String, mine: Bool, muted: Bool) -> some View {
+    private func named(_ name: String, under: String?, mine: Bool, muted: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(name)
                 .font(Atlas.body(16).weight(mine ? .semibold : .regular))
                 .foregroundColor(muted ? Atlas.muted : Atlas.ink)
-            Text(under)
-                .font(Atlas.body(13))
-                .foregroundColor(Atlas.muted)
+            if let under {
+                Text(under)
+                    .font(Atlas.body(13))
+                    .foregroundColor(Atlas.muted)
+            }
         }
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Dated lines: yours in semibold, one that went against you in red.
+    /// Dated lines, marked as the turn report marks its own: ▲ a gain, ▼ a loss. Yours are in semibold.
     private func entries(_ rows: [GameReportEntry]) -> some View {
         LazyVStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 if index > 0 { RowSeparator() }
+                let mark = ReportPage.mark(row.mark)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: mark.symbol)
+                        .font(.system(size: mark.size))
+                        .foregroundColor(mark.colour)
+                        .frame(width: 12)
+                        .accessibilityHidden(true)
                     Text(row.text)
                         .font(Atlas.body(15).weight(row.tone == "neutral" ? .regular : .semibold))
-                        .foregroundColor(row.tone == "against" ? Atlas.bad : Atlas.ink)
+                        .foregroundColor(Atlas.ink)
+                        .accessibilityLabel(mark.said + row.text)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     Text("Turn \(row.turn)")
@@ -240,10 +261,11 @@ private struct GameReportOverTime: View {
     let measures: [GameReportMeasure]
     @State private var chosen = 0
     /// The picked empire, by its line's `style` (one per empire).
-    @State private var focus: Int?
+    @State private var focus = GameReportPart.picked
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        // Tight, so the first empires of the list, the chart's key, show on the first screen of a small phone.
+        VStack(alignment: .leading, spacing: 12) {
             if measures.indices.contains(chosen) {
                 let measure = measures[chosen]
                 Menu {
@@ -266,14 +288,17 @@ private struct GameReportOverTime: View {
                 .onChange(of: chosen) { _ in Feel.select() }
                 VStack(spacing: 6) {
                     HStack(spacing: 6) {
-                        VStack(alignment: .trailing) {
-                            Text(measure.highLabel)
+                        // Each number is centred on its line: half its 16 pt inside the chart's inset.
+                        VStack(alignment: .trailing, spacing: 0) {
+                            Text(measure.highLabel).frame(height: 16)
                             Spacer(minLength: 0)
-                            Text(measure.lowLabel)
+                            Text(measure.lowLabel).frame(height: 16)
                         }
+                        .padding(.top, GameReportChart.top(measure) - 8)
                         GameReportChart(measure: measure, focus: focus)
                     }
-                    .frame(height: 200)
+                    // 160 pt high across a 320 pt phone, 199 across a 390 pt one.
+                    .aspectRatio(1.8, contentMode: .fit)
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("Turn \(measure.firstTurn)").fixedSize()
                         Text(measure.note)
@@ -288,16 +313,20 @@ private struct GameReportOverTime: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(measure.spoken)
                 .accessibilityAddTraits(.isImage)
-                VStack(alignment: .leading, spacing: 8) {
-                    SectionHeading(title: "At the end")
-                    VStack(spacing: 0) {
-                        ForEach(Array(measure.lines.enumerated()), id: \.offset) { index, line in
-                            if index > 0 { RowSeparator() }
-                            row(line)
-                        }
+                VStack(spacing: 0) {
+                    ForEach(Array(measure.lines.enumerated()), id: \.offset) { index, line in
+                        if index > 0 { RowSeparator() }
+                        row(line)
                     }
-                    .rowGroup()
                 }
+                .rowGroup()
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("At the end")
+                // Each row's hint says it to VoiceOver.
+                Text("Tap an empire to pick out its line.")
+                    .font(Atlas.body(13))
+                    .foregroundColor(Atlas.muted)
+                    .accessibilityHidden(true)
             }
         }
     }
@@ -337,18 +366,21 @@ private struct GameReportOverTime: View {
     }
 }
 
-/// The lines, the baseline and the VP target.
+/// The lines, the baseline and the VP target, which is solid (the empires' lines are dashed) and named above its right end.
 private struct GameReportChart: View {
     let measure: GameReportMeasure
     let focus: Int?
 
+    /// Where the highest value is drawn: half its number below the top, or lower when the target's name goes above it.
+    static func top(_ measure: GameReportMeasure) -> CGFloat { measure.target == nil ? 8 : 20 }
+
     var body: some View {
         GeometryReader { geo in
-            // Half the heaviest line stays inside the frame at the top and the foot.
-            let height = geo.size.height - 4
+            let top = Self.top(measure)
+            let height = geo.size.height - top - 8
             let turns = CGFloat(max(1, measure.lastTurn - measure.firstTurn))
             let span = CGFloat(max(1, measure.high - measure.low))
-            let y = { (value: Int) -> CGFloat in 2 + height * (1 - CGFloat(value - measure.low) / span) }
+            let y = { (value: Int) -> CGFloat in top + height * (1 - CGFloat(value - measure.low) / span) }
             let level = { (value: Int) -> Path in
                 Path { path in
                     path.move(to: CGPoint(x: 0, y: y(value)))
@@ -357,7 +389,11 @@ private struct GameReportChart: View {
             }
             level(0).stroke(Atlas.rule, lineWidth: 1)
             if let target = measure.target {
-                level(target).stroke(Atlas.vp, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                level(target).stroke(Atlas.vp, lineWidth: 1)
+                Text("Target \(target)")
+                    .foregroundColor(Atlas.vp)
+                    .frame(width: geo.size.width, height: 16, alignment: .trailing)
+                    .offset(y: y(target) - 17)
             }
             // Yours last, over the others.
             ForEach(measure.lines.filter { !$0.mine } + measure.lines.filter { $0.mine }, id: \.style) { line in

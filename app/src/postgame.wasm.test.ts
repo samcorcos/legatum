@@ -17,8 +17,10 @@ interface Engine {
   load(save: string): { view(player: number): string };
 }
 interface Entry { turn: number; text: string; tone: string }
+type Marked = Entry & { mark: string };
 interface Report {
-  standings: { name: string; fate: string; value: string; mine: boolean; alive: boolean }[];
+  team_total: string | null;
+  standings: { name: string; fate: string | null; value: string; mine: boolean; alive: boolean }[];
   story: Entry[];
   measures: { label: string; note: string; first_turn: number; last_turn: number; target: number | null; high: number; spoken: string; lines: { name: string; mine: boolean; values: number[]; last: string }[] }[];
   tallies: { name: string; text: string; mine: boolean }[];
@@ -29,14 +31,15 @@ const fmt = (n: number) => Math.abs(n) >= 10_000 ? `${Math.round(n / 1000)}k` : 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** What the web's phone report shows, in the Rust report's shape. */
-function web(view: PlayerView): Omit<Report, 'measures'> & { measures: Omit<Report['measures'][number], 'note' | 'high' | 'spoken'>[] } {
+function web(view: PlayerView): Omit<Report, 'measures' | 'team_total'> & { measures: Omit<Report['measures'][number], 'note' | 'high' | 'spoken'>[] } {
   const pg = postGame(view)!;
   const h = view.history!;
   const entry = ({ turn, text, tone }: Entry) => ({ turn, text, tone });
   const stat = new Map(pg.stats.map((s) => [s.empire.id, s]));
   return {
     standings: pg.empires.map((e) => ({
-      name: e.label, fate: e.winner ? 'Won the game' : e.fell !== undefined ? `Fell on turn ${e.fell}` : 'Still standing',
+      // The web's page also says "Still standing".
+      name: e.label, fate: e.winner ? 'Won the game' : e.fell !== undefined ? `Fell on turn ${e.fell}` : null,
       value: pg.scored ? `Score ${fmt(stat.get(e.id)!.score)}` : `${fmt(stat.get(e.id)!.vp)} VP`, mine: e.mine, alive: e.alive,
     })),
     story: pg.timeline.filter((t) => t.yours || t.major).slice(-8).map(entry),
@@ -103,6 +106,39 @@ describe.skipIf(!available)('the Rust game report agrees with the web', () => {
       expect.soft(report.battles.slice(-4).map((t) => t.text), side).toEqual(lost);
     }
     expect(rust).toMatchObject(expected);
+  });
+
+  it('sums the winning team over its members, and draws no target, with two empires a team', () => {
+    const view = JSON.parse(Game.load(postGameSave('swiss-win').game).view(0)) as PlayerView;
+    view.players.forEach((p) => { p.team = Math.floor(p.id / 2); });
+    view.standings = [0, 1, 2, 3].map((team) => ({ ...view.standings[0]!, team, members: [2 * team, 2 * team + 1], target: 20 }));
+    const report = (over: Partial<PlayerView>) => {
+      const v = { ...view, ...over };
+      const rust = JSON.parse(Game.client_call(JSON.stringify(v), '{"m":"game_report"}')) as Report;
+      expect(rust).toMatchObject(web(v));
+      return rust;
+    };
+    const vp = view.history!.empires.map((e) => e.vp.at(-1)!);
+    const won = report({ winner: 0 });
+    expect(won.team_total).toBe(`Your team: ${vp[0]! + vp[1]!} VP`);
+    expect(won.measures[0]!.target).toBeNull();
+    expect(won.measures[0]!.spoken).not.toContain('target');
+    expect(report({ winner: 1 }).team_total).toMatch(new RegExp(`^.+ & .+: ${vp[2]! + vp[3]!} VP$`));
+    expect(report({ winner: null }).team_total).toBe(won.team_total);
+    view.players.forEach((p) => { p.score = [['Cities', 1, 600 + p.id]]; });
+    expect(report({ winner: 0 }).team_total).toBe('Your team: Score 1,201');
+  });
+
+  it('marks gains and losses, but not a war you declared', () => {
+    const view = JSON.parse(Game.load(postGameSave('swiss-win').game).view(0)) as PlayerView;
+    const rust = JSON.parse(Game.client_call(JSON.stringify(view), '{"m":"game_report"}')) as Report;
+    expect(rust.team_total).toBeNull();
+    for (const line of [...rust.story, ...rust.battles] as Marked[]) {
+      const declared = /^You declared war/.test(line.text);
+      expect(line.mark, line.text).toBe(line.tone === 'against' ? 'bad' : line.tone === 'mine' && !declared ? 'good' : '');
+    }
+    expect((rust.battles as Marked[]).some((b) => /^You declared war/.test(b.text))).toBe(true);
+    expect((rust.battles as Marked[]).some((b) => b.mark === 'bad')).toBe(true);
   });
 
   it('says aloud that the score decided a Blitz game', () => {

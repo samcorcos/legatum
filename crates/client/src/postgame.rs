@@ -17,6 +17,8 @@ const STORY: usize = 8;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct GameReport {
+    /// The winning team's total ("Your team: 20 VP"; yours after a draw), when that team is more than one empire.
+    pub team_total: Option<String>,
     /// Best first: the winner, then by score in a score game, then by VP.
     pub standings: Vec<Standing>,
     pub story: Vec<Entry>,
@@ -30,8 +32,8 @@ pub struct GameReport {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Standing {
     pub name: String,
-    /// "Won the game", "Fell on turn 140" or "Still standing".
-    pub fate: String,
+    /// "Won the game" or "Fell on turn 140".
+    pub fate: Option<String>,
     /// "10 VP", or "Score 1,240" in a score game.
     pub value: String,
     /// On your team.
@@ -46,6 +48,8 @@ pub struct Entry {
     pub text: String,
     /// "mine", "against" or "neutral".
     pub tone: &'static str,
+    /// A gain of yours is "good" and a loss "bad"; the rest, a war you declared too, is "".
+    pub mark: &'static str,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -64,7 +68,8 @@ pub struct Measure {
     pub note: String,
     pub first_turn: u32,
     pub last_turn: u32,
-    /// The VP target, when every team shares one and the score did not decide the game.
+    /// The VP target, when the score did not decide the game. Only when every team is one empire: a team's target means
+    /// nothing over the lines of single empires.
     pub target: Option<u32>,
     /// The chart's lowest (0 unless a treasury fell below it) and highest values, and how they are written.
     pub low: i64,
@@ -118,21 +123,30 @@ pub fn game_report(view: &PlayerView, ink: impl Fn(PlayerId) -> String) -> Optio
         .map(|t| t.entry.clone())
         .collect();
     story.drain(..story.len().saturating_sub(STORY));
+    let value = |e: &Empire| match score_game {
+        true => i64::from(e.score),
+        false => last(series(h, e.id, |s| ints(&s.vp))),
+    };
+    let figure = |n: i64| match score_game {
+        true => format!("Score {}", short(n)),
+        false => format!("{} VP", short(n)),
+    };
+    let first = view.winner.unwrap_or(view.team);
+    let side: Vec<&Empire> = empires.iter().filter(|e| e.team == first).collect();
     Some(GameReport {
+        team_total: (side.len() > 1).then(|| {
+            let total = side.iter().map(|e| value(e)).sum();
+            format!("{}: {}", team_of(view, first), figure(total))
+        }),
         standings: empires
             .iter()
             .map(|e| Standing {
                 name: e.label.clone(),
                 fate: match e.fell {
-                    _ if e.winner => "Won the game".into(),
-                    Some(turn) => format!("Fell on turn {turn}"),
-                    None => "Still standing".into(),
+                    _ if e.winner => Some("Won the game".into()),
+                    fell => fell.map(|turn| format!("Fell on turn {turn}")),
                 },
-                value: if score_game {
-                    format!("Score {}", short(i64::from(e.score)))
-                } else {
-                    format!("{} VP", short(last(series(h, e.id, |s| ints(&s.vp)))))
-                },
+                value: figure(value(e)),
                 mine: e.mine,
                 alive: e.alive,
             })
@@ -231,11 +245,12 @@ fn measures(
     ink: impl Fn(PlayerId) -> String,
 ) -> Vec<Measure> {
     let on_score = decided_on_score(view, h);
+    let solo = view.standings.iter().all(|s| s.members.len() == 1);
     let target = view
         .standings
         .first()
         .map(|s| s.target)
-        .filter(|t| !on_score && view.standings.iter().all(|s| s.target == *t));
+        .filter(|t| solo && !on_score && view.standings.iter().all(|s| s.target == *t));
     // Your line is unbroken; the others keep their pattern on every measure.
     let mut others: Vec<PlayerId> = view.players.iter().map(|p| p.id).collect();
     others.retain(|id| *id != view.me);
@@ -290,10 +305,10 @@ fn measures(
             }
             Some(Measure {
                 label,
-                note: match target {
-                    Some(target) => format!("VP each turn · target {target}"),
-                    None if vp && on_score => format!("Decided on score. {note}"),
-                    None => (*note).into(),
+                note: if vp && on_score {
+                    format!("Decided on score. {note}")
+                } else {
+                    (*note).into()
                 },
                 first_turn: h.first_turn,
                 last_turn,
@@ -586,7 +601,16 @@ fn tell(c: &Chronicle, view: &PlayerView) -> Told {
         Chronicle::Drawn { turn } => (*turn, "The game ended in a draw".into(), true, "neutral"),
     };
     Told {
-        entry: Entry { turn, text, tone },
+        entry: Entry {
+            turn,
+            text,
+            tone,
+            mark: match tone {
+                "against" => "bad",
+                "mine" if !matches!(c, Chronicle::War { .. }) => "good",
+                _ => "",
+            },
+        },
         yours,
         major: matches!(
             c,

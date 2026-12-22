@@ -43,10 +43,14 @@ fn the_report_holds_the_standings_the_lines_and_the_battles() {
     let (_, report) = open();
     let first = &report.standings[0];
     assert_eq!(
-        (first.name.as_str(), first.fate.as_str(), first.mine),
-        ("You", "Won the game", true)
+        (first.name.as_str(), first.fate.as_deref(), first.mine),
+        ("You", Some("Won the game"), true)
     );
-    assert!(first.value.ends_with(" VP"), "{first:?}");
+    // The end plate, the standings and the chart agree on the target it held.
+    assert_eq!(first.value, "10 VP");
+    assert!(report.team_total.is_none());
+    // An empire still in the game says nothing more.
+    assert!(report.standings.iter().any(|s| s.alive && s.fate.is_none()));
     assert_eq!(report.standings.len(), 8);
     assert_eq!(report.story.len(), 8);
     assert!(!report.tallies.is_empty() && !report.battles.is_empty());
@@ -83,13 +87,11 @@ fn the_report_holds_the_standings_the_lines_and_the_battles() {
         assert!(m.spoken.contains(" You ended with "), "{}", m.spoken);
     }
     let vp = &report.measures[0];
-    assert_eq!(
-        vp.note,
-        format!("VP each turn · target {}", vp.target.unwrap())
-    );
+    assert_eq!(vp.note, "VP at the end of each turn");
+    assert_eq!(vp.target, Some(10));
     assert_eq!(
         vp.spoken,
-        "Victory points, turns 1 to 202. You ended with 7. You had the most: 7, on turn 131. The target was 10 VP."
+        "Victory points, turns 1 to 202. You ended with 10. You had the most: 10, on turn 193. The target was 10 VP."
     );
     // Whole numbers aloud, however long.
     assert_eq!(

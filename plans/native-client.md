@@ -218,12 +218,17 @@ Read more and One more turn.
 As built (2026-12-22, #2369): the game report (`crates/client/src/postgame.rs`, `NativeGameReport.swift`), the web
 phone's Game report as a native page. The end plate's filled button is Game report, with View the map beside it; Back
 returns to the plate, and the dock holds View the map and Back to title (the web's plate also keeps a Back to title link; this one does
-not). Summary is the final standings and your story;
+not). Summary is the final standings (the winning team's total above them when it is more than one empire) and your story;
 Over time is one measure at a time, picked from a menu, with a line per empire told apart by ink and dash pattern;
 Battles is each empire's wars and cities taken and lost, then the list. A finished game without a record keeps the old
-plate. Parity: `app/src/postgame.wasm.test.ts`, from every seat of two finished games. Not yet: the people's portraits
-and the measures' icons, a score-by-turn chart for Blitz (the history has no score series; the report gives the final
-scores and says the score decided it), and the desktop report's extras (map replay, eras, the statistics table).
+plate. Parity: `app/src/postgame.wasm.test.ts`, from every seat of two finished games, plus staged team, score and
+Age card cases. The target line is drawn only when every team is one empire (the web's charts too). What the web phone's
+page does otherwise: it says "Still standing" and names the target in the chart's caption, does not give a team's total,
+has no ▲ and ▼, and tells battles in its chart markers' words. Not yet: tabs that stay put while the page scrolls, a
+heading for the turn-by-turn list, the people's portraits, the VP seal and the measures' icons, a score-by-turn chart
+for Blitz (the history has no score series; the report gives the final scores and says the score decided it), and the
+desktop report's extras (map replay, eras, the statistics table). The plate says turn 203 where the chart ends at 202
+(#2466).
 After an online game the report opens the same way, from the finished view the host sends; its dock says Leave game, and
 a host is asked before that closes the game, because the other players lose the result and the report.
 

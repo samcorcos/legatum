@@ -8,6 +8,6 @@ Small saves taken from playtest games and regenerated (`*.current.legatum`) at t
 - `p893-unseen-attacker-2119.current.legatum` (border-visibility regression; `unseen_attacker.rs`)
 - `p893-zoom-scout-t34.current.legatum` (a Mongol Scout on a coast, turn 34; the wheel-zoom spec)
 - `p894-rects-t36.current.legatum` (Mongols, turn 37; water drawn on land, a Mac WebKit canvas race; `current_browser_fixtures.rs` and `tools/ui/webkit-mac`)
-- `postgame-swiss-win-t203.current.legatum` (a finished game, won by Switzerland on turn 203; the end-of-game specs through `app/src/test/postGameFixture.ts`, `crates/native/tests/game_report.rs` and the iPhone screenshot tour)
+- `postgame-swiss-win-t203.current.legatum` (a finished game, won by Switzerland on turn 203; its cards of Ages 7 and 8 are marked paid by hand, so today's rules give the winner the 10 VP it won with; the end-of-game specs through `app/src/test/postGameFixture.ts`, `crates/native/tests/game_report.rs` and the iPhone screenshot tour)
 
 The fixtures keep their serialized game and archive data, so each regression exercises the same game JSON the app passes to WASM.

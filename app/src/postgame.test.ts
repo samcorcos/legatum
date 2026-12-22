@@ -134,6 +134,11 @@ describe('postGame', () => {
     expect(pg.timeline[0]).toMatchObject({ text, tone: 'against' });
   });
 
+  it('draws no target over single empires when a team is more than one', () => {
+    const v = view(history);
+    v.standings = [{ team: 0, members: [0, 1], vp: 14, target: 20 }, { team: 2, members: [2], vp: 0, target: 20 }] as PlayerView['standings'];
+    expect(postGame(v)!.target).toBeNull();
+  });
   it('says what an Age card was worth, and calls a city yours only when it was', () => {
     const v = view({ ...history, chronicle: [
       { kind: 'Objective', turn: 5, player: 1, era: 8, objective: 'Tribute: pay 1900 Gold' },

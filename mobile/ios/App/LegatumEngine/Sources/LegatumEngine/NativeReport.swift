@@ -39,7 +39,7 @@ struct ReportPage: View {
     let game: NativeGame
 
     /// A good line is marked ▲, a bad one ▼ (and said so to VoiceOver); the rest a small dot.
-    private func mark(_ tone: String) -> (symbol: String, colour: Color, size: CGFloat, said: String) {
+    static func mark(_ tone: String) -> (symbol: String, colour: Color, size: CGFloat, said: String) {
         switch tone {
         case "good": return ("arrowtriangle.up.fill", Atlas.good, 11, "Good: ")
         case "bad": return ("arrowtriangle.down.fill", Atlas.bad, 11, "Bad: ")
@@ -77,7 +77,7 @@ struct ReportPage: View {
     }
 
     private func line(_ row: ReportRow) -> some View {
-        let mark = self.mark(row.tone)
+        let mark = Self.mark(row.tone)
         let label = HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: mark.symbol)
                 .font(.system(size: mark.size))
