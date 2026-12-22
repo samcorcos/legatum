@@ -312,6 +312,10 @@ dialog.co-sheet::backdrop {
   .co-table tbody th {
     padding-inline: 5px;
   }
+  /* A damaged city's health wraps under its Walls line instead of widening the column. */
+  .co-def .co-sub {
+    white-space: normal;
+  }
 }
 
 /* ---------- Cell Typography & Badges ---------- */

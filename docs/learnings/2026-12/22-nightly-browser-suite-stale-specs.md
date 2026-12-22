@@ -1,6 +1,6 @@
 # 2026-12-22: why the nightly browser suite stayed red
 
-Issue 2462. The nightly suite failed from 2026-12-11 with 61 tests in 27 files. Pull requests run four smoke specs, so
+Issue 2462. The nightly suite has failed since 2026-12-11 (61 tests in 27 files on 2026-12-21). Pull requests run four smoke specs, so
 each change that made another spec stale went unseen. Most of the desktop failures were tests, with these causes:
 
 - **The advisor follows the Hard planner.** A spec that needs the advisor to suggest one build breaks when the planner
