@@ -7,7 +7,11 @@ online seat holds none), and a new turn from the host left an aircraft's aim ope
 - **One submit path.** `ClientSession::orders_to_submit` builds what goes in at the end of a turn (automation picks,
   exploring steps, campaign orders) for both End turn and online Ready. Add the next kind of automatic order there.
 - **No answer yet is not "no strike".** The host's forecast arrives a moment after the page. `forecast_pending` tells
-  the two apart, so the row says "Waiting for the host…" instead of "No strike possible".
+  the two apart, so the row says "Waiting for the host…" instead of "No strike possible". Everything derived from a
+  missing forecast needs the same care: the aim bar read a missing interception as "It can't hit back", and rows
+  sorted by an unknown damage moved the pre-chosen Strike to another target as answers landed.
+- **A redraw is a request too.** The app sends `snapshot` when the host answers, and every request cleared the notice,
+  so a refusal vanished before it was drawn. Test through `call`, not `snapshot()`.
 - **What to grep after such a merge:** new `with_game` calls, and every line `end_turn` clears that `remote_view` does
   not.
 

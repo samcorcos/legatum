@@ -897,6 +897,7 @@ impl ClientSession {
         }
         let before = std::mem::replace(&mut self.view, view);
         if new_turn {
+            self.notice = None;
             self.quotes.borrow_mut().clear();
             self.deal.borrow_mut().new_turn();
             self.tap = None;
@@ -1289,7 +1290,10 @@ impl ClientSession {
     }
 
     pub fn handle_request(&mut self, request: Request) -> Result<(), String> {
-        self.notice = None;
+        // A redraw is not the player's act: what the host just refused stays said until they do something.
+        if !matches!(request, Request::Snapshot) {
+            self.notice = None;
+        }
         match request {
             Request::Snapshot => {}
             // A tap on the map while a picker covers the tray only puts the picker away: no order is

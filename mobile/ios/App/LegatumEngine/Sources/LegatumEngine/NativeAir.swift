@@ -20,6 +20,8 @@ struct AirWingPage: Decodable {
     let held: Bool
     let hangar: [AirHangarRow]
     let targets: [AirTargetRow]
+    /// Online, the host still owes a forecast for a hostile target.
+    let forecastsPending: Bool
     let noTarget: String?
     let reconBlocker: String?
     let scoutLine: String
@@ -83,6 +85,8 @@ struct AirAimedStrike: Decodable {
     let defenderHp: Int
     let defenderHpAfter: Int
     let intercept: String?
+    /// The forecast is in and nothing hits back; false while it is not known.
+    let safe: Bool
 }
 
 /// One of your aircraft in a line (`aircraft`).
@@ -170,11 +174,12 @@ struct AirWingPageView: View {
         .onChange(of: page.ordered) { _ in choice = nil }
     }
 
-    /// The row the dock answers: the one tapped, else the best target in reach (until it is held).
+    /// The row the dock answers: the one tapped, else the best target in reach (until it is held). Nothing is
+    /// pre-chosen while the host still owes a forecast, so the button never changes target by itself.
     private var chosen: AirChoice? {
         if let choice { return choice }
         // A Fighter's answer is to stay on guard: nothing is pre-chosen for it (lead's decision on #2362).
-        guard !page.fighter, !page.ordered, !page.held,
+        guard !page.fighter, !page.ordered, !page.held, !page.forecastsPending,
               let best = page.targets.first(where: { !$0.peace }) else { return nil }
         return .target(best.at)
     }
@@ -497,7 +502,7 @@ struct AirAimBar: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Health \(t.defenderHp) to \(t.defenderHpAfter)")
                 }
-                Text(t.intercept ?? "It can't hit back · tap the target again")
+                Text(t.intercept ?? (t.safe ? "It can't hit back · tap the target again" : "Tap the target again to strike"))
                     .font(Atlas.body(13))
                     .foregroundColor(t.intercept == nil ? Atlas.muted : Atlas.bad)
                     .fixedSize(horizontal: false, vertical: true)

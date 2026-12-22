@@ -25,6 +25,9 @@ use legatum_render::overlay::{AirMarks, AirRingMark};
 /// A strike's result line while an online game's host has not answered its forecast yet.
 const HOST_PENDING: &str = "Waiting for the host…";
 
+/// `strike_outcome`'s words for an Air Defence, said before the forecast is in when the view shows one.
+const AIR_DEFENCE_STOPS: &str = "Air Defence stops it";
+
 /// What the player is aiming an aircraft at on the map.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -68,8 +71,11 @@ pub struct AirPage {
     pub held: bool,
     /// The aircraft in the same hangar, this one included.
     pub hangar: Vec<HangarRow>,
-    /// Everything in reach, hostile first (best result first), then those at Peace.
+    /// Everything in reach, hostile first (best result first once every forecast is in), then those at Peace.
     pub targets: Vec<TargetRow>,
+    /// Online, the host still owes a forecast for a hostile target: the rows keep the map's order and none is
+    /// pre-chosen.
+    pub forecasts_pending: bool,
     /// Why there is nothing to strike, when the list is empty or only at Peace.
     pub no_target: Option<String>,
     /// Why it cannot scout now; None: it can.
@@ -128,8 +134,10 @@ pub struct AimedStrike {
     pub result: String,
     pub defender_hp: i32,
     pub defender_hp_after: i32,
-    /// An Air Defence meets it: what the duel does to the aircraft.
+    /// An Air Defence meets it: what the duel does to the aircraft, once its forecast is in.
     pub intercept: Option<String>,
+    /// The forecast is in and nothing hits back. False while it is not known.
+    pub safe: bool,
 }
 
 /// A campaign for the selected unit (`campaign` in the snapshot): its card when it is a member, else the offer to
@@ -441,9 +449,9 @@ impl ClientSession {
         Ok(())
     }
 
-    /// The orders End turn submits: the player's, members given an order of their own leaving their campaign, and
-    /// each campaign's orders for its members, planned from this seat's view (`app/src/campaigns.ts`
-    /// `addCampaignOrders`).
+    /// The orders End turn and an online Ready submit: the player's, members given an order of their own leaving
+    /// their campaign, and each campaign's orders for its members, planned from this seat's view
+    /// (`app/src/campaigns.ts` `addCampaignOrders`).
     pub(super) fn orders_with_campaigns(&self) -> Vec<Order> {
         let view = &self.view;
         let mut out = self.plan.orders.clone();
@@ -504,6 +512,7 @@ impl ClientSession {
                 let f = self.strike_forecast(plane.id, s.at);
                 let result = match &f {
                     Some(f) => strike_outcome(f, s.city, walls(s.owner)),
+                    None if self.known_air_defence(plane.kind, s.at) => AIR_DEFENCE_STOPS.into(),
                     None if self.strike_pending(plane.id, s.at) => HOST_PENDING.into(),
                     None if s.surprise => "When the War starts".into(),
                     None => "No strike possible".into(),
@@ -521,7 +530,10 @@ impl ClientSession {
                 )
             })
             .collect();
-        targets.sort_by_key(|t| std::cmp::Reverse(t.0));
+        let forecasts_pending = hostile.iter().any(|s| self.strike_pending(plane.id, s.at));
+        if !forecasts_pending {
+            targets.sort_by_key(|t| std::cmp::Reverse(t.0));
+        }
         let mut targets: Vec<TargetRow> = targets.into_iter().map(|(_, t)| t).collect();
         targets.extend(
             peaceful
@@ -602,6 +614,7 @@ impl ClientSession {
             held: held.contains(&plane.id),
             hangar,
             targets,
+            forecasts_pending,
             no_target,
             recon_blocker: recon_blocker(view, city, plane, orders),
             scout_line: format!(
@@ -644,6 +657,17 @@ impl ClientSession {
             peace,
             kill,
         }
+    }
+
+    /// The view shows an Air Defence in the city at `at`, which meets this aircraft whatever the forecast still has to
+    /// say (core `air_defence_forecast`: any strike but a Stealth Bomber's). `at` is a hostile target.
+    fn known_air_defence(&self, kind: UnitKind, at: Hex) -> bool {
+        kind != UnitKind::StealthBomber
+            && self
+                .view
+                .cities
+                .iter()
+                .any(|c| c.pos == at && c.has_air_defence)
     }
 
     fn strike_ask(plane: UnitId, at: Hex) -> crate::online::ForecastAsk {
@@ -734,7 +758,9 @@ impl ClientSession {
                 name: spot_name,
                 result: f.as_ref().map_or_else(
                     || {
-                        if self.strike_pending(plane.id, at) {
+                        if self.known_air_defence(plane.kind, at) {
+                            AIR_DEFENCE_STOPS.to_string()
+                        } else if self.strike_pending(plane.id, at) {
                             HOST_PENDING.to_string()
                         } else {
                             "Strikes when the War starts".to_string()
@@ -746,16 +772,24 @@ impl ClientSession {
                 defender_hp_after: f.as_ref().map_or(0, |f| {
                     (f.defender_hp - f.expected_damage_to_defender).max(0)
                 }),
-                intercept: f.as_ref().and_then(|f| f.air_defence.as_ref()).map(|d| {
-                    if d.loss_chance >= 100 {
-                        "An Air Defence meets it and shoots it down".to_string()
-                    } else {
-                        format!(
-                            "An Air Defence meets it: −{} health, the strike does not land",
-                            d.expected_damage_to_attacker
-                        )
-                    }
-                }),
+                safe: f.as_ref().is_some_and(|f| f.air_defence.is_none()),
+                intercept: f
+                    .as_ref()
+                    .and_then(|f| f.air_defence.as_ref())
+                    .map(|d| {
+                        if d.loss_chance >= 100 {
+                            "An Air Defence meets it and shoots it down".to_string()
+                        } else {
+                            format!(
+                                "An Air Defence meets it: −{} health, the strike does not land",
+                                d.expected_damage_to_attacker
+                            )
+                        }
+                    })
+                    .or_else(|| {
+                        (f.is_none() && self.known_air_defence(plane.kind, at))
+                            .then(|| "An Air Defence meets it".to_string())
+                    }),
             }
         });
         Some(AirAimSnapshot {

@@ -93,7 +93,7 @@ private struct CampaignTrack: View {
 struct CampaignCardView: View {
     let card: CampaignCard
     let unit: Selected
-    let game: NativeGame
+    @ObservedObject var game: NativeGame
     /// Call off is armed by a first tap ("Tap again") and disarmed after 4 s.
     @State private var armed = false
 
@@ -175,6 +175,9 @@ struct CampaignCardView: View {
         .padding(.bottom, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .plaque()
+        // The question is about this unit's campaign this turn: an online turn can end under it.
+        .onChange(of: unit.id) { _ in armed = false }
+        .onChange(of: game.snapshot?.turn) { _ in armed = false }
     }
 }
 

@@ -810,7 +810,9 @@ fn an_order_the_host_refuses_leaves_the_guests_plan() {
         "{}",
         snap["notice"]
     );
-    let snap = w.snapshot(1);
+    // The app redraws with this request, as often as the host has news: the reason stays.
+    w.play(1, json!({ "m": "snapshot" }));
+    let snap = w.play(1, json!({ "m": "snapshot" }));
     assert!(
         !snap["orders"].to_string().contains("UpgradeUnit"),
         "{}",
@@ -1043,4 +1045,78 @@ fn a_guests_aircraft_gets_the_hosts_forecast_and_a_new_turn_ends_its_aim() {
     w.play(0, json!({ "m": "end_turn" }));
     assert_eq!(w.turn(1), 2);
     assert!(w.snapshot(1)["air_aim"].is_null());
+}
+
+#[test]
+fn a_guests_strike_promises_nothing_before_the_host_answers() {
+    let (mut first, mut second) = (UnitId(0), UnitId(0));
+    let mut w = staged_online(true, |state| {
+        let found = |state: &mut GameState, owner, col| {
+            let settler = spawn_unit(state, owner, UnitKind::Settler, Hex::from_offset(col, 6));
+            legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap()
+        };
+        let home = found(state, GUEST, 4);
+        let target = found(state, FOE, 11);
+        state
+            .cities
+            .get_mut(&target)
+            .unwrap()
+            .buildings
+            .insert(legatum_core::BuildingKind::AirDefence);
+        for id in [&mut first, &mut second] {
+            *id = state.alloc_unit_id();
+            state.aircraft.push(Aircraft {
+                id: *id,
+                kind: UnitKind::Bomber,
+                city: home,
+                hp: 100,
+                xp: 0,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+        }
+        spawn_unit(state, FOE, UnitKind::Tank, Hex::from_offset(8, 7));
+        spawn_unit(state, FOE, UnitKind::Archer, Hex::from_offset(7, 6));
+        spawn_unit(state, GUEST, UnitKind::Scout, Hex::from_offset(9, 6));
+    });
+    let aim = |w: &mut World, plane: UnitId, col: i32| {
+        w.play(
+            1,
+            json!({ "m": "aim_air", "plane": plane.0, "aim": "strike" }),
+        );
+        let snap = w.play(1, json!({ "m": "tap", "hex": at(col, 6) }));
+        snap["air_aim"]["target"].clone()
+    };
+    // An Air Defence the guest can see is said at once, before the host answers; the forecast adds its numbers.
+    let t = aim(&mut w, first, 11);
+    assert_eq!(t["result"], "Air Defence stops it", "{t}");
+    assert_eq!(t["intercept"], "An Air Defence meets it", "{t}");
+    assert_eq!(t["safe"], false, "{t}");
+    let t = w.snapshot(1)["air_aim"]["target"].clone();
+    let line = t["intercept"].as_str().unwrap();
+    assert!(line.len() > "An Air Defence meets it".len(), "{t}");
+    assert_eq!(t["result"], "Air Defence stops it", "{t}");
+    assert_eq!(t["safe"], false, "{t}");
+
+    // A target with none known: nothing says it is safe until the host does.
+    let t = aim(&mut w, second, 7);
+    assert_eq!(t["result"], "Waiting for the host…", "{t}");
+    assert!(t["intercept"].is_null(), "{t}");
+    assert_eq!(t["safe"], false, "{t}");
+    let t = w.snapshot(1)["air_aim"]["target"].clone();
+    assert_eq!(t["safe"], true, "{t}");
+
+    // One of the second aircraft's targets is answered, the others are not: the rows keep the map's order.
+    let order = |page: &Value| -> Vec<Value> {
+        let rows = page["targets"].as_array().unwrap();
+        rows.iter().map(|r| r["at"].clone()).collect()
+    };
+    let page = w.play(1, json!({ "m": "open_air", "plane": second.0 }))["air_page"].clone();
+    assert_eq!(page["forecasts_pending"], true, "{page}");
+    assert_eq!(order(&page), vec![at(11, 6), at(8, 7), at(7, 6)], "{page}");
+    // With every answer in, they go by the damage a strike does.
+    let page = w.snapshot(1)["air_page"].clone();
+    assert_eq!(page["forecasts_pending"], false, "{page}");
+    assert_eq!(order(&page), vec![at(11, 6), at(7, 6), at(8, 7)], "{page}");
 }
