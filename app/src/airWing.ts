@@ -16,7 +16,8 @@ import { goldOnHand, pendingSpend } from './ui/productionPurchases';
 export { isFighter, strikeRange, hasUnlimitedAirRange, guardRange, readyNotice };
 
 /** Effective strike reach for target filtering (`Infinity` for unlimited-range aircraft). */
-const effectiveRange = (kind: UnitKind): number => hasUnlimitedAirRange(kind) ? Infinity : strikeRange(kind);
+/** How far its strikes reach, for choosing targets: everywhere for a Stealth Bomber. */
+export const effectiveRange = (kind: UnitKind): number => hasUnlimitedAirRange(kind) ? Infinity : strikeRange(kind);
 
 /** `surprise`: you are at Peace but a War declared this turn opens before the strike resolves, so the strike is legal now. */
 export interface Spot { at: Hex; name: string; owner: number; team: number; city: boolean; surprise: boolean; camp?: boolean }

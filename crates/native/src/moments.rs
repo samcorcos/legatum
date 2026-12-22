@@ -1011,10 +1011,13 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
                 }
             )
         } else {
-            let many = view.players.iter().filter(|p| p.team == hold.team).count() > 1;
+            let name = team_label(view, hold.team);
+            let many = !unmet(view, hold.team)
+                && (view.players.iter().filter(|p| p.team == hold.team).count() > 1
+                    || plural_people(&name));
             format!(
                 "{} {} {} VP and {} in {turns} unless someone stops them.",
-                cap(&team_label(view, hold.team)),
+                cap(&name),
                 if many { "hold" } else { "holds" },
                 hold.vp,
                 if many { "win" } else { "wins" }
@@ -1434,6 +1437,49 @@ mod tests {
             let p = view.players.iter_mut().find(|p| p.id == rival).unwrap();
             p.faction = faction;
             assert_eq!(end_moment(&view, None).title, title);
+        }
+    }
+
+    /// The score check's verb agrees with the holder's name, and an unmet holder's never tells what it is.
+    #[test]
+    fn the_score_check_says_a_plural_people_hold_and_win() {
+        let (mut view, _, rival) = views();
+        let team = view.players.iter().find(|p| p.id == rival).unwrap().team;
+        let s = view.standings.iter_mut().find(|s| s.team == team).unwrap();
+        s.vp = s.target;
+        s.victory_hold = Some(legatum_core::view::VictoryHold {
+            turns_held: 6,
+            turns_needed: 10,
+        });
+        let line = |view: &PlayerView| {
+            let m = age_moment(view, 3);
+            m.lines
+                .iter()
+                .find(|l| l.contains("unless someone stops them"))
+                .unwrap_or_else(|| panic!("no hold line: {m:?}"))
+                .clone()
+        };
+        let says = |view: &PlayerView, verbs: [&str; 2]| {
+            let l = line(view);
+            assert!(l.contains(verbs[0]) && l.contains(verbs[1]), "{l}");
+        };
+        const MANY: [&str; 2] = [" hold ", " and win in 4 turns"];
+        const ONE: [&str; 2] = [" holds ", " and wins in 4 turns"];
+        // Two peoples, met and then not: unmet, nothing says there are two.
+        assert!(view.players.iter().filter(|p| p.team == team).count() > 1);
+        says(&view, MANY);
+        let mut hidden = view.clone();
+        hidden.diplomacy.met.retain(|t| *t != team);
+        says(&hidden, ONE);
+        for p in &mut view.players {
+            if p.team == team && p.id != rival {
+                p.team = legatum_core::TeamId(99);
+            }
+        }
+        for (faction, verbs) in [(Faction::Inca, MANY), (Faction::Rome, ONE)] {
+            let p = view.players.iter_mut().find(|p| p.id == rival).unwrap();
+            p.faction = faction;
+            says(&view, verbs);
         }
     }
 

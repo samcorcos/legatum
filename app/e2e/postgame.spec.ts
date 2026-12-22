@@ -110,7 +110,7 @@ for (const size of SIZES) {
           await openRivals(page);
           const rivals = page.getByTestId('leader-ribbon-popover');
           await expect(rivals.locator('.rv-row').first()).toBeVisible();
-          await expect(page.getByRole('region', { name: 'Victory race', exact: true })).not.toContainText(/wins this turn|Next: .* era/i);
+          await expect(page.getByRole('region', { name: 'Victory race', exact: true })).not.toContainText(/wins? this turn|Next: .* era/i);
           await rivals.getByRole('button', { name: 'Close Rivals table' }).click();
           await expect(rivals).toBeHidden();
         }
