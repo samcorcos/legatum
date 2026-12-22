@@ -489,6 +489,22 @@ describe('the Losses card (#2097)', () => {
     expect(card()?.textContent).toContain('The buried hoard');
   });
 
+  it.each(['report', 'map'] as const)('a story stepped aside for a replay does not come back once you open the %s', async (what) => {
+    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
+    await lossesCelebrationFixture({ story: true });
+    render();
+    act(() => vi.advanceTimersByTime(useGame.getState().anim!.plan!.total + 100));
+    expect(card()?.textContent).toContain('The buried hoard');
+    click('.losses-strip .btn');
+    const replay = useGame.getState().anim!.plan!;
+    expect(card()).toBeNull();
+    act(() => { what === 'report' ? window.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true, cancelable: true }))
+      : document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); });
+    expect(useGame.getState().reportOpen).toBe(what === 'report');
+    act(() => vi.advanceTimersByTime(replay.total + 100));
+    expect(host.querySelector('.moment-card:not(.losses-card)')).toBeNull();
+  });
+
   it('a skipped queue lets the story start at once', async () => {
     const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
     await lossesCelebrationFixture({ story: true });
