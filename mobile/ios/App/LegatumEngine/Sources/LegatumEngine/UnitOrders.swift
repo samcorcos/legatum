@@ -1,10 +1,10 @@
 import SwiftUI
 
-// The unit orders beyond moving (crates/native/src/unit_orders.rs): the unit tray's row of orbs and its More pop-up, the
-// promotion chooser that takes the tray's place, the Declare War page when a unit attacks an empire at Peace, and a
-// captured city's raze toggle on its page. The session decides what is offered and why not; these views only draw it.
+// The unit orders beyond moving (crates/native/src/unit_orders.rs): the unit tray's row of orbs (More opens the unit's
+// page, NativeUnitPage.swift), the promotion chooser that takes the tray's place, the Declare War page when a unit
+// attacks an empire at Peace, and a captured city's raze toggle on its page. The session decides what is offered and why not; these views only draw it.
 
-/// One button of the unit tray, or a line of its More pop-up (`UnitAction`).
+/// One button of the unit tray, or a row of its page (`UnitAction`).
 struct UnitOrderAction: Decodable, Equatable {
     /// What it sends: `{"m": "unit_order", "do": key}`, except `cancel`, `skip`, `sleep` and `found` (their own
     /// requests).
@@ -14,7 +14,7 @@ struct UnitOrderAction: Decodable, Equatable {
     let sub: String?
     /// Why it cannot be given now, in a few words (greyed).
     let why: String?
-    /// The full reason, for VoiceOver and the More pop-up.
+    /// The full reason, for VoiceOver and the unit page.
     let whyFull: String?
     /// This turn's order (or the unit's standing order) is this one.
     let on: Bool
@@ -77,7 +77,7 @@ extension NativeGame {
         send(request)
     }
 
-    /// A tray button or a More line was tapped. A pressed Found city, Fortify or Skip takes its order back (there is
+    /// A tray button or an order on the unit page was tapped. A pressed Found city, Fortify or Skip takes its order back (there is
     /// no Cancel beside it).
     func runUnitOrder(_ action: UnitOrderAction) {
         if action.on, ["found", "sleep", "skip"].contains(action.key) {
@@ -95,13 +95,11 @@ extension NativeGame {
     }
 }
 
-/// The tray's orders as one row of orbs (docs/design/phone-native/02-spec.md §4): up to four, then More when anything
-/// is left for it. The order the unit is most likely wanted for (Found city, Ranged Attack) is the one filled orb.
+/// The tray's orders as one row of orbs (docs/design/phone-native/02-spec.md §4): up to four, then More, which
+/// opens the unit's page for its details and the orders that did not fit. The order the unit is most likely wanted for (Found city, Ranged Attack) is the one filled orb.
 struct UnitOrderButtons: View {
     let unit: Selected
     let game: NativeGame
-    /// The order waiting for "Are you sure?" (Disband).
-    @State private var asking: UnitOrderAction?
     /// The tray's inner width, measured: the five columns (four orders and More) share it.
     @State private var width: CGFloat = 320
 
@@ -115,64 +113,30 @@ struct UnitOrderButtons: View {
             ForEach(actions, id: \.key) { action in
                 button(action)
             }
-            if !more.isEmpty {
-                Menu {
-                    ForEach(more, id: \.key) { action in
-                        Button {
-                            tapped(action)
-                        } label: {
-                            Text(menuLabel(action))
-                        }
-                        .disabled(action.why != nil)
-                    }
-                } label: {
-                    UnitOrderOrb(key: "more", label: "More", sub: nil, why: nil, on: false, primary: false, column: column)
-                }
-                .buttonStyle(UnitOrderOrbStyle())
-                // The advisor's step is under More ("Tap More, then Explore."): More carries its ring.
-                .advisorRing(more.contains { $0.key == game.ringed }, corner: 16)
-                .accessibilityLabel("More orders")
+            Button {
+                Feel.select()
+                game.unitOrder("page")
+            } label: {
+                UnitOrderOrb(key: "more", label: "More", sub: nil, why: nil, on: false, primary: false, column: column)
             }
+            .buttonStyle(UnitOrderOrbStyle())
+            // The advisor's step is under More ("Tap More, then Explore."): More carries its ring.
+            .advisorRing(more.contains { $0.key == game.ringed }, corner: 16)
+            .disabled(game.busy)
+            .accessibilityLabel("More: \(unit.name) details and orders")
             Spacer(minLength: 0)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
         .background(GeometryReader { proxy in
             Color.clear
                 .onAppear { width = proxy.size.width }
                 .onChange(of: proxy.size.width) { width = $0 }
         })
-        // The question is about this unit this turn: an online turn can end under it.
-        .onChange(of: unit.id) { _ in asking = nil }
-        .onChange(of: game.snapshot?.turn) { _ in asking = nil }
-        .confirmationDialog(asking?.confirm ?? "", isPresented: Binding(
-            get: { asking != nil },
-            set: { if !$0 { asking = nil } }
-        ), titleVisibility: .visible) {
-            if let action = asking {
-                Button(action.label, role: .destructive) { game.runUnitOrder(action) }
-                Button("Cancel", role: .cancel) {}
-            }
-        }
-    }
-
-    /// A More line: its label, and what it costs or the full reason it cannot be given.
-    private func menuLabel(_ action: UnitOrderAction) -> String {
-        if let why = action.whyFull ?? action.why { return "\(action.label): \(why)" }
-        if let sub = action.sub { return "\(action.label) (\(sub))" }
-        return action.label
-    }
-
-    private func tapped(_ action: UnitOrderAction) {
-        if action.confirm != nil {
-            asking = action
-        } else {
-            game.runUnitOrder(action)
-        }
     }
 
     private func button(_ action: UnitOrderAction) -> some View {
         Button {
-            tapped(action)
+            game.runUnitOrder(action)
         } label: {
             UnitOrderOrb(key: action.key, label: action.label, sub: action.sub, why: action.why, on: action.on,
                          primary: action.primary, column: column)
@@ -272,6 +236,8 @@ struct UnitOrderOrb: View {
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                    // "promotion" is as wide as a 57 pt column: the line may reach into the gaps beside it.
+                    .padding(.horizontal, -4)
             }
         }
         .frame(width: column, alignment: .top)

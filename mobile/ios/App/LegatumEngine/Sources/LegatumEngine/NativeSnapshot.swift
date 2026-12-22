@@ -65,6 +65,8 @@ struct Snapshot: Decodable {
     let momentsWaiting: Int?
     /// Declare War on an empire at Peace, asked when a unit attacks it (UnitOrders.swift).
     let warPrompt: UnitOrderWarPrompt?
+    /// The selected unit's page, when open (NativeUnitPage.swift).
+    let unitPage: UnitPageSnapshot?
     /// The open city page's raze toggle, for a city you captured (UnitOrders.swift).
     let raze: UnitOrderRaze?
     /// Buying, automation, the faction goal, research extras and Buy a city (NativeEconomy.swift).
@@ -203,8 +205,9 @@ struct Selected: Decodable {
     let maxMoves: Int?
     let order: OrderTag?
     let found: FoundState?
-    /// Its order buttons, the More pop-up's lines, its promotion and what it was told (UnitOrders.swift).
+    /// Its order buttons, its promotion and what it was told (UnitOrders.swift).
     let actions: [UnitOrderAction]?
+    /// The orders under More, now on the unit page: only for the advisor's ring on More.
     let more: [UnitOrderAction]?
     let promotion: UnitOrderPromotion?
     let status: String?

@@ -3,8 +3,9 @@
 //! (on a tap, or aimed by the Ranged Attack orb), routes with stops, a captured city's raze toggle, and the Declare
 //! War prompt when a unit attacks an empire you are at Peace with. The prompt queues War through the diplomacy
 //! module's single path (`legatum_client::diplomacy::war_declaration`, `queue_diplomacy`), so the race and empire
-//! pages show it as "Declaring War" with its cancel. Swift sends `{"m": "unit_order", "do": "upgrade"}`; the tray's buttons and their
-//! refusals come back on the selected unit (`UnitOrders`), and the prompt on the snapshot (`war_prompt`).
+//! pages show it as "Declaring War" with its cancel. Swift sends `{"m": "unit_order", "do": "upgrade"}`; the tray's
+//! buttons and their refusals come back on the selected unit (`UnitOrders`), and its page (`unit_page.rs`, opened by
+//! More) and the prompt (`war_prompt`) on the snapshot.
 //!
 //! The legality is the core's: every button that may be refused asks `validate` with the order in the plan, and
 //! says the core's reason, cut to a few words (`short_blocker`). The choices are the core's view fields
@@ -14,11 +15,15 @@
 //! A child of `session`, so it works on the session's own state without widening it.
 
 use super::*;
+/// The unit page (`unit_page.rs`).
+#[path = "unit_page.rs"]
+pub mod unit_page;
 use legatum_client::doomed::{city_fire_is_lethal, upgrade_saves};
 use legatum_client::unit_orders::{
     RazeOffer, RazeStep, exploring_units, heal_blocker, heal_forecast, is_exploring, join_route,
-    may_shoot, pending_promotion, pillage_gain, promotion_note, raze_offered, raze_step, route_leg,
-    set_promotion, set_raze, shoots_on_tap, short_blocker, turns_to_heal, waypoint_route,
+    may_shoot, pending_promotion, pillage_gain, plain_reason, promotion_note, raze_offered,
+    raze_step, route_leg, sentence, set_promotion, set_raze, shoots_on_tap, short_blocker,
+    turns_to_heal, waypoint_route,
 };
 use legatum_core::rules::promotion::{perk_name, perk_summary};
 use legatum_core::{Automation, StandingOrder, TeamId, VeteranPerk};
@@ -30,6 +35,8 @@ const TRAY_BUTTONS: usize = 4;
 #[derive(Debug, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case")]
 pub enum UnitRequest {
+    /// Open the selected unit's page (the tray's More).
+    Page,
     /// Choose one of the selected unit's two veteran perks (free: the unit still acts).
     Promote { perk: VeteranPerk },
     /// Put the promotion off for this turn: the tray shows the unit's orders, with Promote among them.
@@ -92,7 +99,7 @@ struct WarAsk {
     ranged: bool,
 }
 
-/// One button of the unit tray (or a line of its More pop-up).
+/// One button of the unit tray (or a row of its page).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct UnitAction {
     /// What the button sends: `{"m": "unit_order", "do": key}`, except `cancel`, `skip`, `sleep` and `found` (their
@@ -103,7 +110,7 @@ pub struct UnitAction {
     pub sub: Option<String>,
     /// Why it cannot be given now, in a few words (the button is greyed).
     pub why: Option<String>,
-    /// The core's full reason, for VoiceOver and the More pop-up.
+    /// The core's full reason, for VoiceOver and the unit page.
     pub why_full: Option<String>,
     /// This turn's order (or the unit's standing order) is this one.
     pub on: bool,
@@ -138,8 +145,12 @@ impl UnitAction {
     }
 
     fn refused(mut self, why: Option<String>) -> Self {
-        self.why = why.as_deref().map(short_blocker);
-        self.why_full = why;
+        self.why_full = why.as_deref().map(plain_reason);
+        self.why = why.as_deref().map(|w| match short_blocker(w).as_str() {
+            // The core names the unit first ("Upgrading to Pikeman needs Mathematics"): try without it.
+            "Not now" => short_blocker(&plain_reason(w)),
+            short => short.into(),
+        });
         self
     }
 }
@@ -168,7 +179,7 @@ pub struct PromotionOffer {
 pub struct UnitOrders {
     /// The tray's buttons, in order.
     pub actions: Vec<UnitAction>,
-    /// The More pop-up's lines (rare orders, and orders that cannot be given now with the reason).
+    /// The orders More opens the unit page for (rare orders, and orders that cannot be given now with the reason).
     pub more: Vec<UnitAction>,
     pub promotion: Option<PromotionOffer>,
     /// What the unit was told this turn (or stands doing), in words; None when it waits for orders.
@@ -218,6 +229,8 @@ pub struct RazeControl {
 #[derive(Debug, Default, Serialize)]
 pub struct UnitOrderSnapshot {
     pub war_prompt: Option<WarPrompt>,
+    /// The open unit page.
+    pub unit_page: Option<unit_page::UnitPage>,
     /// The open city page's raze toggle, when the city is one you captured.
     pub raze: Option<RazeControl>,
 }
@@ -297,6 +310,12 @@ impl ClientSession {
         let pending = self.plan.pending_unit_order(unit.id).cloned();
         let id = unit.id;
         match request {
+            UnitRequest::Page => {
+                self.page = Some(Page::Unit(id));
+                self.picker = None;
+                self.tap = None;
+                return Ok(());
+            }
             UnitRequest::Promote { perk } => {
                 if !unit.promotion_choices.is_some_and(|c| c.contains(&perk)) {
                     self.notice = Some("That promotion is not on offer.".into());
@@ -381,6 +400,11 @@ impl ClientSession {
             }
             UnitRequest::Aim => self.aim(&unit, &pending)?,
             UnitRequest::DeclareWar | UnitRequest::KeepPeace | UnitRequest::Raze { .. } => {}
+        }
+        // Given from the unit page: put it away, back to the tray (its pressed order or the promotion chooser; Heal,
+        // Explore and Auto-fire have already selected the next unit waiting). A refusal stays on the page.
+        if self.notice.is_none() && matches!(self.page, Some(Page::Unit(_))) {
+            self.page = None;
         }
         Ok(())
     }
@@ -1027,7 +1051,11 @@ impl ClientSession {
                 }),
             _ => None,
         };
-        UnitOrderSnapshot { war_prompt, raze }
+        UnitOrderSnapshot {
+            war_prompt,
+            unit_page: self.unit_page(),
+            raze,
+        }
     }
 
     /// You took `city` in the turn just resolved (its `CityCaptured` event is in this turn's report).
@@ -1187,19 +1215,6 @@ fn one_sentence(text: &str) -> String {
         .unwrap_or(text)
         .trim_end_matches('.');
     sentence(first)
-}
-
-/// A core refusal as a sentence: capital first, a full stop last.
-fn sentence(text: &str) -> String {
-    let mut chars = text.chars();
-    let mut out: String = match chars.next() {
-        Some(c) => c.to_uppercase().chain(chars).collect(),
-        None => return String::new(),
-    };
-    if !out.ends_with(['.', '!', '?']) {
-        out.push('.');
-    }
-    out
 }
 
 /// What the unit was told this turn, or stands doing, in words (None: it waits for orders).

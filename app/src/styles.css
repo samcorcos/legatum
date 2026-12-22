@@ -1745,6 +1745,8 @@ dialog.settings-modal {
   overflow-anchor: none;
   scrollbar-width: none;
 }
+/* A build brought into view stops below the sticky head, never under it. */
+.city-panel :is(.production-choice, .production-choice *) { scroll-margin-top: var(--cp-head-h, 0px); }
 .city-panel::-webkit-scrollbar {
   display: none;
 }

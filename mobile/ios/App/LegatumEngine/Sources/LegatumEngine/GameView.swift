@@ -16,7 +16,7 @@ struct GameView: View {
             || game.snapshot?.deal != nil || game.snapshot?.ledger != nil
             || game.sidePage != nil || game.snapshot?.economy?.pageOpen == true
             || (game.onlineSeatsOpen && game.snapshot?.online != nil)
-            || game.snapshot?.warPrompt != nil || momentOpen
+            || game.snapshot?.warPrompt != nil || game.snapshot?.unitPage != nil || momentOpen
     }
 
     /// A game moment covers everything, pages included (NativeMoments.swift).
@@ -107,6 +107,9 @@ struct GameView: View {
                     // Only the city page (with its picker) carries the tip: its steps name that page's controls.
                     CityPageView(page: page, snapshot: snapshot, game: game)
                         .environment(\.advisorPageTip, advice.map { AnyView(AdvisorTipLine(card: $0, game: game)) })
+                } else if let snapshot = game.snapshot, let page = snapshot.unitPage {
+                    // What the unit tray's More opens (NativeUnitPage.swift).
+                    UnitPageView(page: page, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, let report = snapshot.report {
                     ReportPage(report: report, snapshot: snapshot, game: game)
                 } else if game.onlineSeatsOpen, let online = game.snapshot?.online {
