@@ -559,15 +559,11 @@ pub fn holders_text(view: &PlayerView, r: Resource) -> String {
     let place = survey.nearest_unclaimed.and_then(|h| place_name(view, h));
     let mut parts = Vec::new();
     if survey.unclaimed > 0 {
-        let at = match &place {
-            Some(p) if survey.unclaimed == 1 => format!(" {p}"),
-            Some(p) => format!("; the nearest is {p}"),
-            None => String::new(),
-        };
-        parts.push(if survey.unclaimed == 1 {
-            format!("One unclaimed {name} deposit lies{at}.")
-        } else {
-            format!("{} unclaimed {name} deposits lie{at}.", survey.unclaimed)
+        parts.push(match (&place, survey.unclaimed) {
+            (Some(p), 1) => format!("One {name} deposit is unclaimed, {p}."),
+            (None, 1) => format!("One {name} deposit is unclaimed."),
+            (Some(p), n) => format!("{n} {name} deposits are unclaimed, the nearest {p}."),
+            (None, n) => format!("{n} {name} deposits are unclaimed."),
         });
     }
     if survey.held > 0 {

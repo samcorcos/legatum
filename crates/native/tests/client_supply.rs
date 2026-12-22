@@ -53,7 +53,7 @@ fn a_supply_you_lack_says_who_holds_it_and_shows_the_nearest_deposit() {
         "{missing}"
     );
     assert!(
-        missing.contains("unclaimed Iron deposits lie; the nearest is "),
+        missing.contains(" Iron deposits are unclaimed, the nearest "),
         "{missing}"
     );
     // Nothing to list while you have none: the dock shows the nearest deposit you could take.
