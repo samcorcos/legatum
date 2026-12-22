@@ -18,9 +18,12 @@ let openTip: OpenTip | null = null;
 let lastHoverClose = -Infinity;
 /** Focus shows a tooltip only when it came from the keyboard, never from a click or a tap. */
 let keyboardModality = true;
+/** The pointer has not moved since the last key: a panel that key opened may land under it, which is not a hover. */
+let pointerResting = false;
 if (typeof document !== 'undefined') {
-  document.addEventListener('keydown', () => { keyboardModality = true; }, true);
-  document.addEventListener('pointerdown', () => { keyboardModality = false; }, true);
+  document.addEventListener('keydown', () => { keyboardModality = true; pointerResting = true; }, true);
+  document.addEventListener('pointerdown', () => { keyboardModality = false; pointerResting = false; }, true);
+  document.addEventListener('pointermove', () => { pointerResting = false; }, { capture: true, passive: true });
 }
 
 /** A tooltip or breakdown is shown: its Escape closes it before anything else. */
@@ -138,6 +141,7 @@ export function Tip({
   const coarse = useCoarsePointer();
   const ref = useRef<HTMLElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const awaitsMove = useRef(false);
   const [rect, setRect] = useState<DOMRect | null>(null);
   const [mode, setMode] = useState<Mode>(null);
   const modeRef = useRef<Mode>(null);
@@ -282,8 +286,9 @@ export function Tip({
       tabIndex={ownTrigger ? 0 : undefined}
       role={ownTrigger ? 'group' : undefined}
       aria-describedby={ownTrigger || hoverOnly ? id : undefined}
-      onPointerEnter={(e) => { if (e.pointerType === 'mouse') hoverIn(); }}
-      onPointerLeave={(e) => { if (e.pointerType === 'mouse') hoverOut(); }}
+      onPointerEnter={(e) => { if (e.pointerType !== 'mouse') return; awaitsMove.current = pointerResting; if (!pointerResting) hoverIn(); }}
+      onPointerMove={() => { if (awaitsMove.current) { awaitsMove.current = false; hoverIn(); } }}
+      onPointerLeave={(e) => { if (e.pointerType !== 'mouse') return; awaitsMove.current = false; hoverOut(); }}
       // Pressing a control is not a request to read about it: the hover tooltip steps aside.
       onPointerDown={() => { cancelShow(); if (controlTip && modeRef.current === 'hover') close(); }}
       onClick={(e) => {
