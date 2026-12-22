@@ -437,7 +437,7 @@ pub fn pending_offer_reason(view: &PlayerView, team: TeamId) -> Option<String> {
     let kind = treaty_name(p.kind);
     Some(if p.from == view.team {
         format!(
-            "Waiting for {} answer to your {kind} offer, due turn {}.",
+            "Waiting for {} answer to your {kind} offer, due turn\u{a0}{}.",
             possessive(&them),
             p.respond_by
         )

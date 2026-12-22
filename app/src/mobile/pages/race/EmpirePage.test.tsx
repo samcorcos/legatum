@@ -64,6 +64,21 @@ it('a declined Alliance says why under the answer, with the score folded behind 
   expect(score.querySelector('p')!.textContent).toBe('They accept at 0 or more.');
 });
 
+it('names the empire beside the back control once its title has scrolled away', async () => {
+  await start();
+  const title = document.querySelector<HTMLElement>('.m-ep-title h1')!, bar = $('empire-bar')!;
+  expect(bar.textContent).toBe(title.textContent);
+  const scrollTitleTo = (y: number) => act(() => {
+    title.getBoundingClientRect = () => ({ top: y }) as DOMRect;
+    bar.getBoundingClientRect = () => ({ bottom: 60 }) as DOMRect;
+    document.querySelector('.m-ep-body')!.dispatchEvent(new Event('scroll'));
+  });
+  scrollTitleTo(40);
+  expect(bar.classList.contains('on')).toBe(true);
+  scrollTitleTo(120);
+  expect(bar.classList.contains('on')).toBe(false);
+});
+
 it('a much larger army reads red with how many times yours it is, rounded down', async () => {
   const view = await start();
   const armies = (mine: number, theirs: number) => {
