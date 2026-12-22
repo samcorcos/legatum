@@ -803,7 +803,8 @@ impl ClientSession {
         let Some(remote) = self.online.as_mut() else {
             return;
         };
-        let new_turn = remote.game_id != game_id || self.view.turn != view.turn;
+        let same_game = remote.game_id == game_id;
+        let new_turn = !same_game || self.view.turn != view.turn;
         remote.game_id = game_id.to_string();
         if new_turn {
             remote.new_turn();
@@ -823,7 +824,7 @@ impl ClientSession {
             None if new_turn => self.plan = Plan::default(),
             None => {}
         }
-        self.view = view;
+        let before = std::mem::replace(&mut self.view, view);
         if new_turn {
             self.quotes.borrow_mut().clear();
             self.deal.borrow_mut().new_turn();
@@ -839,7 +840,9 @@ impl ClientSession {
         }
         if let Some(result) = turn {
             let events = result["events"].clone();
-            let report = turn_report(&self.view, &result, &events);
+            // The seat's own view as it planned the turn that ended; none if this phone missed that turn.
+            let before = Some(&before).filter(|b| same_game && result["turn"] == b.turn);
+            let report = turn_report(before, &self.view, &result, &events);
             let lines = crate::report::summary(&report, TURN_LINES);
             self.report = Some(report);
             self.last_turn = Some(json!({
@@ -2002,7 +2005,7 @@ impl ClientSession {
         self.start_planner()?;
         let plan_start_ms = ms(step);
         let events = result["events_by_player"][self.me.to_string()].take();
-        let report = turn_report(&before, &self.view, &result, &events);
+        let report = turn_report(Some(&before), &self.view, &result, &events);
         let moments = crate::moments::moments(&before, &self.view, &parse_events(&events));
         self.queue_moments(moments);
         let lines = crate::report::summary(&report, TURN_LINES);
@@ -2539,7 +2542,7 @@ const TURN_LINES: usize = 4;
 
 /// The report of the turn `result` resolved, from the events the player saw.
 fn turn_report(
-    before: &PlayerView,
+    before: Option<&PlayerView>,
     view: &PlayerView,
     result: &Value,
     events: &Value,
@@ -2548,7 +2551,7 @@ fn turn_report(
     let turn = result["turn"]
         .as_u64()
         .map_or(view.turn.saturating_sub(1), |t| t as u32);
-    crate::report::report(Some(before), view, turn, &events)
+    crate::report::report(before, view, turn, &events)
 }
 
 /// The events the player saw, as the engine sent them (one that does not parse as a `T` is left out).

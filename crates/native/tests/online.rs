@@ -12,6 +12,7 @@ use legatum_native::online::wire::{
     self, KIND_BYE, KIND_CLOSE, KIND_DATA, KIND_OPEN, KIND_STATUS, KIND_SUMMARY,
 };
 use legatum_native::online::{Config, HttpWant, Online, OnlineView};
+use legatum_native::session::ClientSession;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -661,10 +662,9 @@ fn an_automated_city_chooses_its_build_at_ready() {
     );
 }
 
-/// A 24 x 16 grassland game of two humans on one team (the host, Switzerland, in seat 0; the guest, Byzantium, in
-/// seat 1) and AI empires, staged by `build` and hosted from its save, with the guest in its seat: the shipped
-/// "host a save" path (TS `fromSave`).
-fn staged_online(war: bool, build: impl FnOnce(&mut GameState)) -> World {
+/// The save of a 24 x 16 grassland game of two humans on one team (the host, Switzerland, in seat 0; the guest,
+/// Byzantium, in seat 1) and AI empires, staged by `build`.
+fn staged_save(war: bool, build: impl FnOnce(&mut GameState)) -> Value {
     let mut setup = GameSetup::standard(1, [Faction::Switzerland, Faction::Byzantium]);
     setup.players[1].is_human = true;
     (setup.width, setup.height) = (24, 16);
@@ -678,7 +678,15 @@ fn staged_online(war: bool, build: impl FnOnce(&mut GameState)) -> World {
     legatum_core::visibility::update_explored(&mut state);
     let mut save = serde_json::to_value(&state).unwrap();
     save["save_version"] = json!(legatum_core::RULES_VERSION);
+    save
+}
 
+/// That game hosted from its save, with the guest in its seat: the shipped "host a save" path (TS `fromSave`).
+fn staged_online(war: bool, build: impl FnOnce(&mut GameState)) -> World {
+    host_save(&staged_save(war, build))
+}
+
+fn host_save(save: &Value) -> World {
     let mut w = World::new(&["Ada", "Bo"]);
     let v = w.call(0, json!({ "m": "host", "save": save.to_string() }));
     assert!(v.notice.is_none(), "{:?}", v.notice);
@@ -755,6 +763,40 @@ fn a_guest_declares_war_and_attacks_through_the_host() {
     let events = w.snapshot(1)["last_turn"]["events"].to_string();
     assert!(events.contains("\"WarDeclared\""), "{events}");
     assert!(events.contains("\"Battle\""), "{events}");
+}
+
+/// A guest's report is the one its seat gets in a local game: the same lines from its own view before the turn and
+/// the events it saw. The local game is the same save with the host's seat, which holds nothing, played by the AI.
+#[test]
+fn a_guests_report_matches_the_same_seat_in_a_local_game() {
+    let mut save = staged_save(true, |state| {
+        let settler = spawn_unit(state, GUEST, UnitKind::Settler, Hex::from_offset(8, 6));
+        legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
+        spawn_unit(state, GUEST, UnitKind::Spearman, Hex::from_offset(8, 6));
+        for c in [10, 11] {
+            spawn_unit(state, FOE, UnitKind::Archer, Hex::from_offset(c, 6));
+        }
+        // Out of the guest's sight.
+        spawn_unit(state, FOE, UnitKind::Scout, Hex::from_offset(20, 12));
+    });
+    let mut w = host_save(&save);
+    save["players"][0]["is_human"] = json!(false);
+    let mut local = ClientSession::load(&save.to_string()).unwrap();
+
+    let mut told = String::new();
+    for turn in 2..6 {
+        w.play(1, json!({ "m": "end_turn" }));
+        w.play(0, json!({ "m": "end_turn" }));
+        assert_eq!(w.turn(1), turn);
+        local.call(r#"{"m":"end_turn"}"#).unwrap();
+        let online = w.play(1, json!({ "m": "open_report" }));
+        let alone = serde_json::to_value(local.call(r#"{"m":"open_report"}"#).unwrap()).unwrap();
+        assert_eq!(online["report"], alone["report"], "turn {turn}");
+        assert_eq!(online["last_turn"]["lines"], alone["last_turn"]["lines"]);
+        told += &online["report"].to_string();
+    }
+    // The line of a siege reads the city's health before the turn.
+    assert!(told.contains("was attacked: "), "{told}");
 }
 
 #[test]
