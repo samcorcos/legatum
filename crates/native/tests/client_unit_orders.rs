@@ -685,48 +685,54 @@ fn queued_unit_orders_leave_a_trace_with_its_own_cancel() {
         state.units.get_mut(&units[1]).unwrap().hp = 60;
         state.units.get_mut(&units[4]).unwrap().hp = 40;
     });
-    for (unit, what, kind, title, line) in [
+    for (unit, what, kind, title, line, cancel) in [
         (
             units[0],
             "upgrade",
             "UpgradeUnit",
-            "Upgrading Spearman",
-            "To Phalangite at turn end",
+            "Spearman",
+            "Upgrades to Phalangite at turn end",
+            "Cancel upgrading Spearman",
         ),
         (
             units[0],
             "disband",
             "DisbandUnit",
-            "Disbanding Spearman",
-            "At turn end",
+            "Spearman",
+            "Disbands at turn end",
+            "Cancel disbanding Spearman",
         ),
         (
             units[1],
             "pillage",
             "Pillage",
-            "Pillaging with Spearman",
-            "At turn end",
+            "Spearman",
+            "Pillages at turn end",
+            "Cancel pillaging with Spearman",
         ),
         (
             units[2],
             "auto_fire",
             "SetAutoFire",
-            "Auto-fire for Archer",
+            "Archer",
             "Fires from its city each turn",
+            "Cancel auto-fire for Archer",
         ),
         (
             units[3],
             "explore",
             "SetAutomation",
-            "Exploring with Scout",
-            "Moves on its own each turn",
+            "Scout",
+            "Explores on its own",
+            "Cancel exploring with Scout",
         ),
         (
             units[4],
             "heal",
             "SleepUnit",
-            "Healing Spearman",
+            "Spearman",
             "Rests until healed",
+            "Cancel healing Spearman",
         ),
     ] {
         select(&mut s, unit);
@@ -738,7 +744,7 @@ fn queued_unit_orders_leave_a_trace_with_its_own_cancel() {
         let row = strip[0].clone();
         assert_eq!(row["title"], title);
         assert_eq!(row["line"], line);
-        assert_eq!(row["cancel_label"], format!("Cancel: {title}"));
+        assert_eq!(row["cancel_label"], cancel);
         let snap = call(&mut s, row["open"].clone());
         assert_eq!(snap["selected"]["id"], unit.0, "a tap selects the unit");
         call(&mut s, json!({"m": "deselect"}));

@@ -582,50 +582,68 @@ impl ClientSession {
         rows
     }
 
-    /// The trace of a unit's order that the map does not draw (moves and shots have marks there). The title stays short
-    /// enough for 320 pt; the line says the rest.
+    /// The trace of a unit's order that the map does not draw (moves and shots have marks there): the unit is the
+    /// title and the order its line, which can wrap at 320 pt.
     fn unit_trace(&self, order: &Order) -> Option<StripRow> {
         let id = legatum_client::plan::unit_action(order)?;
         let unit = self.own_unit(id)?;
-        let name = unit_name(&self.view, unit.owner, unit.kind);
-        let at_end = || "At turn end".to_string();
-        let (title, line) = match order {
+        let kind = |k| unit_name(&self.view, unit.owner, k);
+        let name = unit
+            .name
+            .clone()
+            .unwrap_or_else(|| kind(unit.kind).to_string());
+        let (line, cancel) = match order {
             Order::UpgradeUnit { .. } => (
-                format!("Upgrading {name}"),
-                unit.upgrade_to.map_or_else(at_end, |to| {
-                    format!("To {} at turn end", unit_name(&self.view, unit.owner, to))
-                }),
+                match unit.upgrade_to {
+                    Some(to) => format!("Upgrades to {} at turn end", kind(to)),
+                    None => "Upgrades at turn end".into(),
+                },
+                format!("upgrading {name}"),
             ),
-            Order::UpgradeSiege { .. } => (format!("Adding Siege to {name}"), at_end()),
-            Order::DisbandUnit { .. } => (format!("Disbanding {name}"), at_end()),
-            Order::Pillage { .. } => (format!("Pillaging with {name}"), at_end()),
+            Order::UpgradeSiege { .. } => (
+                "Gets Siege at turn end".into(),
+                format!("adding Siege to {name}"),
+            ),
+            Order::DisbandUnit { .. } => {
+                ("Disbands at turn end".into(), format!("disbanding {name}"))
+            }
+            Order::Pillage { .. } => (
+                "Pillages at turn end".into(),
+                format!("pillaging with {name}"),
+            ),
             Order::SleepUnit {
                 until_healed: true, ..
-            } => (format!("Healing {name}"), "Rests until healed".into()),
-            Order::SetAutomation { automation, .. } => match automation {
-                Some(Automation::Explore) => (
-                    format!("Exploring with {name}"),
-                    "Moves on its own each turn".into(),
-                ),
-                None => (format!("{name} stops exploring"), at_end()),
-            },
-            Order::SetAutoFire { enabled: true, .. } => (
-                format!("Auto-fire for {name}"),
-                "Fires from its city each turn".into(),
+            } => ("Rests until healed".into(), format!("healing {name}")),
+            Order::SetAutomation {
+                automation: Some(Automation::Explore),
+                ..
+            } => (
+                "Explores on its own".into(),
+                format!("exploring with {name}"),
             ),
-            Order::SetAutoFire { enabled: false, .. } => {
-                (format!("{name} stops auto-fire"), at_end())
-            }
+            Order::SetAutomation {
+                automation: None, ..
+            } => (
+                "Stops exploring at turn end".into(),
+                format!("the stop to {name}'s exploring"),
+            ),
+            Order::SetAutoFire { enabled: true, .. } => (
+                "Fires from its city each turn".into(),
+                format!("auto-fire for {name}"),
+            ),
+            Order::SetAutoFire { enabled: false, .. } => (
+                "Stops auto-fire at turn end".into(),
+                format!("the stop to {name}'s auto-fire"),
+            ),
             _ => return None,
         };
-        let cancel_label = format!("Cancel: {title}");
         Some(StripRow {
             line: Some(line),
             ..queued_row(
-                title,
+                name,
                 Some(json!({ "m": "select_unit", "unit": id })),
                 json!({ "m": "cancel_order", "unit": id }),
-                cancel_label,
+                format!("Cancel {cancel}"),
             )
         })
     }

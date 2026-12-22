@@ -112,7 +112,7 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
     {bounty !== null && <Tip className="m-look-bounty" content="Taking a Swiss city pays you part of the Swiss treasury." summary={`Take it: about ${bounty} Gold`}>
       <span data-testid="look-bounty"><YieldIcon k="gold" size={14} />+{bounty.toLocaleString('en-US')} if taken</span></Tip>}
     {choice.canAttack && <button type="button" className="m-btn pri grow" data-primary-action="" data-testid="look-attack" onClick={attack}>{choice.bow ? 'Charge' : 'Attack'}{asks ? '…' : ''}</button>}
-    {choice.canShoot && <button type="button" className="m-btn grow" data-testid="look-shoot" onClick={shoot}>Fire{asks ? '…' : ''}</button>}
+    {choice.canShoot && <button type="button" className="m-btn grow" data-testid="look-shoot" onClick={shoot}>Ranged Attack{asks ? '…' : ''}</button>}
     {buy && !buy.never && <button type="button" className={`m-btn grow${buyFilled ? ' pri' : ''}`} data-primary-action={buyFilled || undefined} data-testid="buy-city-offer"
       aria-pressed={buy.queued} disabled={!!buy.reason && !buy.queued} aria-label={buy.queued ? `Cancel buying ${city.name}` : `Buy ${city.name} for ${buy.price} Gold`}
       onClick={() => { editOrders((os) => (buy.queued ? withoutBuy(os) : withBuy(os, city.id))); feel.commit(); }}>
