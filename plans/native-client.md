@@ -232,6 +232,8 @@ track that ends is followed by another after 4 s of silence, never the same one 
 left for another goes on from where it was. While two tracks cross, a new choice waits and only the last one asked for is
 taken, so quick turns of War and Peace never pile up tracks (the web starts a new crossfade each time). Not yet: another
 people's music while you meet them, and the music giving way to a film; both come with the moments that show them.
+The native playback (fades, resuming, silences, interruptions, volume) has never been run in a simulator or on a phone,
+and nobody has listened to it; the above is what the code is written to do (the choice of track is tested).
 
 ## Phase 3. Web and desktop use the Rust map
 
