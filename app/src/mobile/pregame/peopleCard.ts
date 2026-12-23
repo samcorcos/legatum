@@ -1,7 +1,7 @@
 // What a people's roster tile and card say: one place for the words, read by the phone's roster and card
 // (PeopleRoster.tsx, FactionPager.tsx) and written out for the native iPhone app (peopleCardExport.test.ts).
 // Every rule line comes from factionSheets.ts and data.ts.
-import { FACTIONS, FACTION_GOAL, FACTION_INFO, factionGoalTerms, factionGoalVp } from '../../data';
+import { FACTIONS, FACTION_GOAL, FACTION_INFO, factionGoalAsk, factionGoalVp } from '../../data';
 import { FACTION_SHEETS } from '../../factionSheets';
 import type { FactionChoice } from '../../lobby';
 
@@ -49,7 +49,7 @@ export function peopleCard(f: FactionChoice): PeopleCard {
     id: f, name, identity: sheet.identity, motto: `“${motto}”`, beta: sheet.beta === true, note: null,
     strengths: pairs.flatMap((p) => p.strength ? [p.strength] : []).slice(0, 2),
     price: pairs.find((p) => p.price)?.price ?? null,
-    goal: factionGoalVp(f) > 0 ? { name: FACTION_GOAL[f].name, terms: factionGoalTerms(f) } : null,
+    goal: factionGoalVp(f) > 0 ? { name: FACTION_GOAL[f].name, terms: factionGoalAsk(f) } : null,
     play: `Play as ${name}`, choose: `Choose ${name}`,
   };
 }

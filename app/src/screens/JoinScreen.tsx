@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useGame } from '../store';
 import { keptSeat, rememberSeat, rememberedSeatFor, serverBase } from '../remote';
-import { FACTION_GOAL, FACTION_INFO, factionGoalTerms, factionGoalVp } from '../data';
+import { FACTION_GOAL, FACTION_INFO, factionGoalAsk, factionGoalVp } from '../data';
 import { FACTION_SHEETS } from '../factionSheets';
 import { colorFactions, factionColor } from '../theme';
 import { FactionMark } from '../ui/bits';
@@ -60,8 +60,8 @@ export function JoinScreen() {
           {listed.map((s) => {
             const info = FACTION_INFO[s.faction];
             const { pairs } = FACTION_SHEETS[s.faction];
-            // The goal in the people picker's short form: its name and what it pays. The full rule is in the game.
-            const goal = factionGoalVp(s.faction) > 0 && `${FACTION_GOAL[s.faction].name} · ${factionGoalTerms(s.faction)}`;
+            // The goal in the people picker's short form: its name, what to do and what it scores. The fine print is in the game.
+            const goal = factionGoalVp(s.faction) > 0 && `${FACTION_GOAL[s.faction].name} · ${factionGoalAsk(s.faction)}`;
             const wasMine = s === own;
             const needsCode = !!net.locked && !codeText && !(wasMine && held);
             const reserved = !!s.reserved && !wasMine && !net.status.is_local;

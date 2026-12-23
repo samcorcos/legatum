@@ -699,7 +699,7 @@ export const FACTION_GOAL: Record<Faction, FactionGoal> = {
   Russia: {
     name: 'Scorched Earth', live: goalLive('Russia'), held: goalHeld('Russia'), icon: 'goal-new-fire', action: 'Enact Scorched Earth',
     rule: () => `Destroy all your tile improvements (requires at least ${RULES.russiaScorchedEarthMinImprovements}) for ${goalVp('Russia')} permanent VP`,
-    ask: () => `Enact Scorched Earth with at least ${RULES.russiaScorchedEarthMinImprovements} tile improvements`,
+    ask: () => `Destroy all your tile improvements (at least ${RULES.russiaScorchedEarthMinImprovements})`,
     detail: () => `Destroy every tile improvement your empire owns (requires at least ${RULES.russiaScorchedEarthMinImprovements} standing improvements) to score ${goalVp('Russia')} permanent VP`,
   },
   Inca: {
@@ -718,6 +718,11 @@ export const factionGoalTerms = (faction: Faction): string => {
   const g = FACTION_GOAL[faction];
   if (faction === 'Byzantium') return `+${goalVp(faction)} VP while the Walls stand`;
   return `+${goalVp(faction)} VP ${g.held ? `while you hold ${g.heldItem ?? 'it'}` : g.live ? 'while held' : 'once, kept for good'}`;
+};
+/** What to do and what it scores, for a card with no other goal text: "Keep 5,000 Gold in your treasury. +2 VP while held". */
+export const factionGoalAsk = (faction: Faction): string => {
+  const g = FACTION_GOAL[faction];
+  return `${(g.ask ?? g.rule)()}. ${factionGoalTerms(faction)}`;
 };
 /** The goal as one line (the picker, the Guide). */
 const goalLine = (faction: Faction): string => {
