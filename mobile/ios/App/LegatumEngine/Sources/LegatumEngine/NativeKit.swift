@@ -16,6 +16,8 @@ enum PageDismiss {
 struct PageFrame<Content: View, Dock: View>: View {
     let title: String
     let kicker: String?
+    /// The painting of the one thing the page is about, beside its name (`GamePicture`'s path).
+    let art: String?
     let dismiss: PageDismiss
     let showsDock: Bool
     /// Controls under the title that stay put while the body scrolls.
@@ -33,11 +35,12 @@ struct PageFrame<Content: View, Dock: View>: View {
     /// Which appearance the pending end of `fresh` belongs to.
     @State private var appearance = 0
 
-    init(title: String, kicker: String? = nil, dismiss: PageDismiss = .back, showsDock: Bool = true,
+    init(title: String, kicker: String? = nil, art: String? = nil, dismiss: PageDismiss = .back, showsDock: Bool = true,
          pinned: AnyView? = nil, part: String = "", onBack: @escaping () -> Void,
          @ViewBuilder content: @escaping () -> Content, @ViewBuilder dock: @escaping () -> Dock) {
         self.title = title
         self.kicker = kicker
+        self.art = art
         self.dismiss = dismiss
         self.showsDock = showsDock
         self.pinned = pinned
@@ -62,6 +65,10 @@ struct PageFrame<Content: View, Dock: View>: View {
                 .foregroundColor(Atlas.ink)
                 .allowsHitTesting(!fresh)
                 .accessibilityLabel(dismiss == .back ? "Back" : "Close")
+                if let art {
+                    GamePicture(art: art, size: 60, frame: .plain)
+                        .padding(.trailing, 6)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(Atlas.title(26))
@@ -204,5 +211,19 @@ struct AdvisedRowReveal<Content: View>: View {
         guard let row = game.advisedRow else { return }
         let glide: Animation? = UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.2)
         DispatchQueue.main.async { withAnimation(glide) { proxy.scrollTo(row, anchor: .center) } }
+    }
+}
+
+/// The house star (the web's `Star`, app/src/brand/ornaments.tsx), four points in the colour around it: a capital, a
+/// treaty. Never Apple's five-pointed star.
+struct HouseStar: Shape {
+    func path(in rect: CGRect) -> Path {
+        let unit = min(rect.width, rect.height) / 10
+        let points: [(CGFloat, CGFloat)] = [(0, -5), (0.95, -0.95), (5, 0), (0.95, 0.95), (0, 5), (-0.95, 0.95),
+                                            (-5, 0), (-0.95, -0.95)]
+        return Path { path in
+            path.addLines(points.map { CGPoint(x: rect.midX + $0.0 * unit, y: rect.midY + $0.1 * unit) })
+            path.closeSubpath()
+        }
     }
 }

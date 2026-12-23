@@ -27,7 +27,7 @@ use legatum_client::unit_orders::{
     turns_to_heal, waypoint_route,
 };
 use legatum_core::rules::promotion::{perk_name, perk_summary};
-use legatum_core::{Automation, StandingOrder, TeamId, VeteranPerk};
+use legatum_core::{Automation, StandingOrder, TeamId, UnitKind, VeteranPerk};
 
 /// The tray is one row of orbs (`docs/design/phone-native/02-spec.md` §4): at most this many orders, then More.
 const TRAY_BUTTONS: usize = 4;
@@ -122,6 +122,8 @@ pub struct UnitAction {
     /// What the button sends: `{"m": "unit_order", "unit": id, "do": key, "on": !on}`, except `cancel`, `skip`, `sleep` and `found` (their
     /// own requests).
     pub key: &'static str,
+    /// The web's icon for it ("mark-heal"; `trays/unitOrbs.ts`).
+    pub icon: &'static str,
     pub label: String,
     /// What it costs or pays, quietly under the label ("40 Gold", "+30 Gold").
     pub sub: Option<String>,
@@ -141,6 +143,7 @@ impl UnitAction {
     fn new(key: &'static str, label: impl Into<String>) -> Self {
         Self {
             key,
+            icon: order_icon(key),
             label: label.into(),
             sub: None,
             why: None,
@@ -149,6 +152,11 @@ impl UnitAction {
             confirm: None,
             primary: false,
         }
+    }
+
+    fn icon(mut self, icon: &'static str) -> Self {
+        self.icon = icon;
+        self
     }
 
     fn sub(mut self, sub: Option<String>) -> Self {
@@ -170,6 +178,33 @@ impl UnitAction {
         });
         self
     }
+}
+
+/// The icon of the order `key`, as the web's tray draws it (`trays/unitOrbs.ts`). Two orders are the phone's alone or
+/// change their icon with their label: Add a stop is a move, and Fortify is Sleep for a unit that can't fortify.
+fn order_icon(key: &str) -> &'static str {
+    match key {
+        "found" => "mark-found",
+        "aim" => "unit-archer",
+        "upgrade" => "ui-trend-up",
+        "siege" => "ui-siege",
+        "heal" => "mark-heal",
+        "pillage" => "ui-trend-down",
+        "explore" => "unit-scout",
+        "auto_fire" => "mark-autofire",
+        "stops" => "mark-move",
+        "sleep" => "mark-sleep",
+        "skip" => "mark-skip",
+        "show_promotion" | "promote" => "effect-insight",
+        // Cancel order and Disband.
+        _ => "ui-cross",
+    }
+}
+
+/// The painting of a unit, under the app's `terrain/` folder (`GamePicture`): its people's own figure for a special
+/// unit, never read from its name, which a veteran earns.
+pub fn unit_art(view: &PlayerView, owner: PlayerId, kind: UnitKind) -> Option<String> {
+    crate::art::unit_picture(kind, view.faction_of(owner)).art
 }
 
 /// A veteran perk the unit can choose.
@@ -982,7 +1017,9 @@ impl ClientSession {
             if routed && unit.max_moves > 0 && !locked {
                 let adding = self.unit_orders.stops == Some(id);
                 all.push(
-                    UnitAction::new("stops", if adding { "Done" } else { "Add a stop" }).on(adding),
+                    UnitAction::new("stops", if adding { "Done" } else { "Add a stop" })
+                        .icon(if adding { "ui-check" } else { "mark-move" })
+                        .on(adding),
                 );
             }
             // A Settler founds and never rests; a Roman melee unit can found a city and is still a soldier.
@@ -994,18 +1031,13 @@ impl ClientSession {
                         ..
                     })
                 );
-                all.push(
-                    UnitAction::new(
-                        "sleep",
-                        // The web's `canUnitFortify`: a Scout or a unit at sea sleeps.
-                        if legatum_client::advisor::can_fortify(view, unit) {
-                            "Fortify"
-                        } else {
-                            "Sleep"
-                        },
-                    )
-                    .on(resting),
-                );
+                // The web's `canUnitFortify`: a Scout or a unit at sea sleeps.
+                let rest = if legatum_client::advisor::can_fortify(view, unit) {
+                    UnitAction::new("sleep", "Fortify").icon("fortify")
+                } else {
+                    UnitAction::new("sleep", "Sleep")
+                };
+                all.push(rest.on(resting));
             }
             all.push(
                 UnitAction::new("skip", "Skip turn")
@@ -1441,6 +1473,51 @@ mod tests {
 
     fn action(key: &'static str) -> UnitAction {
         UnitAction::new(key, key)
+    }
+
+    /// The pictures the pages name are files the app carries: each order's icon, and every people's figure of every
+    /// unit.
+    #[test]
+    fn every_order_and_unit_has_its_picture() {
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/src/assets");
+        for key in [
+            "found",
+            "aim",
+            "upgrade",
+            "siege",
+            "heal",
+            "pillage",
+            "explore",
+            "auto_fire",
+            "stops",
+            "sleep",
+            "skip",
+            "show_promotion",
+            "promote",
+            "cancel",
+            "disband",
+        ] {
+            let file = assets.join(format!("icons/{}.svg", action(key).icon));
+            assert!(file.is_file(), "{key}: {}", file.display());
+        }
+        let setup = crate::session::solo_setup(7, Faction::Rome);
+        let session = ClientSession::new(&serde_json::to_string(&setup).unwrap()).unwrap();
+        let mut view = session.view.clone();
+        for faction in Faction::ALL {
+            let me = view.me;
+            view.players
+                .iter_mut()
+                .find(|p| p.id == me)
+                .unwrap()
+                .faction = faction;
+            for kind in UnitKind::ALL {
+                if kind == UnitKind::HeirToTheThrone {
+                    continue;
+                }
+                let art = unit_art(&view, me, kind).unwrap_or_else(|| panic!("{kind:?}"));
+                assert!(assets.join(&art).is_file(), "{faction:?} {kind:?}: {art}");
+            }
+        }
     }
 
     #[test]

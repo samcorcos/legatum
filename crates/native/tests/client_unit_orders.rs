@@ -214,6 +214,9 @@ fn more_opens_the_unit_page_and_its_upgrade_goes_back_to_the_tray() {
     assert_eq!(page["kicker"], "Melee line · Ancient era");
     let tiles: Vec<_> = page["tiles"].as_array().unwrap().iter().collect();
     assert_eq!(tiles[0]["key"], "strength");
+    assert_eq!(tiles[0]["icon"], "fortify");
+    assert_eq!(page["art"], "units/spearman-256.png");
+    assert_eq!(snap["selected"]["art"], page["art"]);
     let upgrade = &page["upgrade"];
     assert!(upgrade["why"].is_null(), "{upgrade}");
     // The price is the sum of its steps.

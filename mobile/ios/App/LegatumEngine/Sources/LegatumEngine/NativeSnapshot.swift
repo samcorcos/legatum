@@ -229,6 +229,8 @@ struct Selected: Decodable {
     let name: String
     let pos: HexPos
     // A unit.
+    /// Its painting, for `GamePicture`.
+    let art: String?
     let hp: Int?
     let movesLeft: Int?
     let maxMoves: Int?
