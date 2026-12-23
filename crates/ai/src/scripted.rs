@@ -2412,8 +2412,12 @@ impl<'a> Planner<'a> {
         if self.no_gold() {
             return 0;
         }
-        let defender = if self.hard_defense() && self.decisions.neighbour_fall > 0 {
-            self.ctx.own_cities.iter().filter(|c| self.neighbour_fall_power(c) > 0)
+        let mongol_unwalled = self.mongol_horde()
+            && self.rule_on(legatum_core::experiments::FactionRule::MongolsNoWalls);
+        let defender = if (self.hard_defense() && self.decisions.neighbour_fall > 0)
+            || mongol_unwalled
+        {
+            self.ctx.own_cities.iter().filter(|c| mongol_unwalled || self.neighbour_fall_power(c) > 0)
                 .filter_map(|c| c.detail.as_ref())
                 .flat_map(|d| d.options.iter())
                 .filter(|o| matches!(o.item, legatum_core::ProductionItem::Unit { unit }

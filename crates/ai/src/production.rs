@@ -2282,8 +2282,10 @@ impl Planner<'_> {
                     3
                 } else if cities >= 3 {
                     2
-                } else {
+                } else if cities >= 2 {
                     1
+                } else {
+                    0
                 }
             } else {
                 0
@@ -3515,7 +3517,9 @@ impl Planner<'_> {
             }
             if self.faction == Faction::Mongols
                 && shooter_here
-                && (!self.mongol_horde() || self.ctx.threat[ci] > 0 || self.threat_exposure(c) >= 2)
+                && (!self.mongol_horde()
+                    || ((self.ctx.threat[ci] > 0 || self.threat_exposure(c) >= 2)
+                        && tally.army < self.desired_army()))
                 && self
                     .ctx
                     .own_units
@@ -3563,6 +3567,7 @@ impl Planner<'_> {
             // Gene `neighbour_alarm`: prioritize a defender when a conqueror's alarm exceeds local defence.
             if self.decisions.neighbour_alarm > 0
                 && alarm > self.local_defense(c)
+                && (!self.mongol_horde() || tally.army < self.desired_army())
                 && let Some(item) = c
                     .detail
                     .as_ref()
@@ -4543,7 +4548,7 @@ impl Planner<'_> {
                         && !c.walls
                         && self.rule_on(legatum_core::experiments::FactionRule::MongolsNoWalls);
                     let army_floor = if mongol_unwalled {
-                        (cities + t.settler_pipeline).clamp(1, 3)
+                        (cities + t.settler_pipeline + 1).clamp(2, 4)
                     } else if hard && self.decisions.colony_compound > 0 {
                         1
                     } else {
@@ -5109,7 +5114,6 @@ impl Planner<'_> {
                     };
                     let early_defender = if self.mongol_horde() {
                         matches!(unit, UnitKind::Horseman | UnitKind::Archer)
-                            || (unit == UnitKind::Spearman && self.opening_exposed(c))
                     } else {
                         unit == UnitKind::Spearman
                     };
