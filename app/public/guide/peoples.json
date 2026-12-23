@@ -80,12 +80,23 @@
     "name": "The Reserve",
     "terms": [
      {
+      "t": "Keep "
+     },
+     {
+      "t": "5,000 Gold",
+      "n": "5,000",
+      "icon": "yield-gold"
+     },
+     {
+      "t": " in your treasury. "
+     },
+     {
       "t": "+2 VP",
       "n": "+2",
       "icon": "vp"
      },
      {
-      "t": " while held"
+      "t": " while held."
      }
     ]
    },
@@ -128,12 +139,15 @@
     "name": "The Imperial Diwan",
     "terms": [
      {
+      "t": "Build a Revenue Office in each of your cities, then the Imperial Diwan. "
+     },
+     {
       "t": "+2 VP",
       "n": "+2",
       "icon": "vp"
      },
      {
-      "t": " while you hold the Imperial Diwan"
+      "t": " while you hold the Imperial Diwan."
      }
     ]
    },
@@ -176,12 +190,15 @@
     "name": "Ruhr Foundries",
     "terms": [
      {
+      "t": "Have a Ruhr Foundry in every city you own (at least 4 cities). "
+     },
+     {
       "t": "+2 VP",
       "n": "+2",
       "icon": "vp"
      },
      {
-      "t": " while held"
+      "t": " while held."
      }
     ]
    },
@@ -216,12 +233,15 @@
     "name": "Honour the Veterans",
     "terms": [
      {
+      "t": "Retire 3 veterans in a city with an Agoge. "
+     },
+     {
       "t": "+2 VP",
       "n": "+2",
       "icon": "vp"
      },
      {
-      "t": " once, kept for good"
+      "t": " once, kept for good."
      }
     ]
    },
@@ -267,12 +287,15 @@
     "name": "Share the Learning",
     "terms": [
      {
+      "t": "Share your learning once: every rival gains 3 free technologies of its choice. "
+     },
+     {
       "t": "+2 VP",
       "n": "+2",
       "icon": "vp"
      },
      {
-      "t": " once, kept for good"
+      "t": " once, kept for good."
      }
     ]
    },
@@ -302,12 +325,15 @@
     "name": "The New Fire",
     "terms": [
      {
+      "t": "Offer 30 population in one rite (every city keeps 1). "
+     },
+     {
       "t": "+2 VP",
       "n": "+2",
       "icon": "vp"
      },
      {
-      "t": " once, kept for good"
+      "t": " once, kept for good."
      }
     ]
    },
@@ -337,12 +363,15 @@
     "name": "The Walls of Constantinople",
     "terms": [
      {
+      "t": "Build the Walls of Constantinople in your first capital. "
+     },
+     {
       "t": "+2 VP",
       "n": "+2",
       "icon": "vp"
      },
      {
-      "t": " while the Walls stand"
+      "t": " while the Walls stand."
      }
     ]
    },
@@ -385,12 +414,15 @@
     "name": "Raise the Warbands",
     "terms": [
      {
+      "t": "Keep a warband camp in the territory of each of your cities. "
+     },
+     {
       "t": "+2 VP",
       "n": "+2",
       "icon": "vp"
      },
      {
-      "t": " while held"
+      "t": " while held."
      }
     ]
    },
@@ -425,12 +457,15 @@
     "name": "The Yam Network",
     "terms": [
      {
+      "t": "Build the Yam Relay Station on a tile you choose. "
+     },
+     {
       "t": "+2 VP",
       "n": "+2",
       "icon": "vp"
      },
      {
-      "t": " while you hold the Yam Relay Station"
+      "t": " while you hold the Yam Relay Station."
      }
     ]
    },
@@ -460,12 +495,15 @@
     "name": "The Royal Tomb",
     "terms": [
      {
+      "t": "Build the Royal Tomb: 15 turns in which no city builds or grows. "
+     },
+     {
       "t": "+2 VP",
       "n": "+2",
       "icon": "vp"
      },
      {
-      "t": " while you hold its city"
+      "t": " while you hold its city."
      }
     ]
    },
@@ -500,12 +538,15 @@
     "name": "Colonia Victrix",
     "terms": [
      {
+      "t": "Found a city with a level 3 melee veteran within 2 tiles of a rival's land. "
+     },
+     {
       "t": "+2 VP",
       "n": "+2",
       "icon": "vp"
      },
      {
-      "t": " while you hold its city"
+      "t": " while you hold its city."
      }
     ]
    },
@@ -540,12 +581,15 @@
     "name": "Scorched Earth",
     "terms": [
      {
+      "t": "Destroy all your tile improvements (at least 20). "
+     },
+     {
       "t": "+2 VP",
       "n": "+2",
       "icon": "vp"
      },
      {
-      "t": " once, kept for good"
+      "t": " once, kept for good."
      }
     ]
    },
@@ -596,12 +640,15 @@
     "name": "The Imperial Granaries",
     "terms": [
      {
+      "t": "Make at least 100 surplus Food a turn across your cities. "
+     },
+     {
       "t": "+2 VP",
       "n": "+2",
       "icon": "vp"
      },
      {
-      "t": " while held"
+      "t": " while held."
      }
     ]
    },
