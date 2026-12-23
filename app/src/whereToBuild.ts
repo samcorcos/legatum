@@ -43,6 +43,10 @@ export interface BuildSite {
   position: number | null;
   /** The Royal Tomb stops the city: it could build this, but nothing goes into a build until the work ends. */
   waits?: boolean;
+  /** Short of the resource it uses ("Needs Oil"): it can't start here now, only wait in the queue behind another build. */
+  short?: boolean;
+  /** The city has a build for this one to queue behind (read with `short`). */
+  busy?: boolean;
 }
 
 export interface WhereToBuild {
@@ -117,6 +121,10 @@ function siteFor(view: PlayerView, city: CityView, item: ProductionItem, orders:
     const blocker = quote?.blocker ? plainReason(quote.blocker) : null;
     return { ...base, state: blocker ? 'blocked' : 'later', turns: blocker ? null : quote?.build_turns ?? null, stored: 0, cost, reason: blocker, replaces: null, position: null };
   }
+  if (option?.resource_blocker) {
+    // The core gives no resource blocker for the item a city is making, so this one can only wait.
+    return { ...base, state: position >= 0 ? 'queued' : 'blocked', turns: null, stored: option.production_stored, cost, reason: option.supply_need ? `Needs ${option.supply_need}` : 'Waits for supply', replaces: null, pending: false, short: true, busy: queue.length > 0 };
+  }
   if (option) {
     const active = position === 0 && current !== null && (pending ? true : sameBuild(d.producing, item));
     const turns = active && !pending ? d.turns_to_complete ?? (option.turns > 0 ? option.turns : null) : option.turns > 0 ? option.turns : null;
@@ -148,7 +156,7 @@ export function whereToBuild(view: PlayerView, item: ProductionItem, orders: Ord
   const tomb = tombOnAfterOrders(view, orders);
   const sites = sortSites(cities.map((c) => siteFor(view, c, item, orders, cities))
     // What the city was making is waiting too, so choosing this one pauses nothing.
-    .map((s) => (tomb && CAN.includes(s.state) && s.turns === null ? { ...s, waits: true, replaces: null } : s)));
+    .map((s) => (tomb && CAN.includes(s.state) && s.turns === null && !s.short ? { ...s, waits: true, replaces: null } : s)));
   const unlock = view.research.unlocks.find((u) => sameItem(u.item, item));
   return {
     item,
@@ -205,6 +213,13 @@ export function whereSummary(w: WhereToBuild, here?: number): WhereSummary {
     : '';
   const later = w.researched ? '' : ' once researched';
   return { kind: 'fastest', text: `Best city for this${later}: ${best.cityId === here ? 'here' : best.name}${when}.${hereNote}` };
+}
+
+/** What a row offers: Build here only where it can start now, Queue here where it can start or wait behind another build. */
+export function siteOffers(w: WhereToBuild, s: BuildSite): { build: boolean; queue: boolean } {
+  if (!w.researched) return { build: false, queue: false };
+  if (s.short) return { build: false, queue: s.state === 'blocked' && !!s.busy };
+  return { build: !s.waits && (s.state === 'ready' || s.state === 'queued'), queue: s.state === 'ready' };
 }
 
 /**

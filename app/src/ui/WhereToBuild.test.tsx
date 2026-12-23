@@ -100,6 +100,22 @@ it('shows a blocked city with a readable reason', async () => {
   expect(row.textContent).toContain('Needs a Library first');
 });
 
+it('a city short of the resource names it, and offers Queue only behind another build', async () => {
+  const { view, item, cityIds } = await fixture();
+  for (const city of view.cities) for (const o of city.detail?.options ?? []) if (sameItemForTest(o.item, item)) Object.assign(o, { supply_need: 'Oil', resource_blocker: 'Needs 1 Oil: you have none yet.' });
+  const [idle, busy, waiting] = cityIds.map((id) => view.cities.find((c) => c.id === id)!.detail!);
+  const market: ProductionItem = { kind: 'Building', building: 'Market' };
+  Object.assign(idle, { producing: null, production_queue: [] });
+  Object.assign(busy, { producing: market, production_queue: [market] });
+  Object.assign(waiting, { producing: market, production_queue: [market, item] });
+  const list = render(view, item);
+  expect(list.querySelector('[data-testid="where-line"]')!.textContent).toBe('No city can build it now: needs Oil');
+  const row = (id: number) => list.querySelector<HTMLElement>(`[data-testid="wtb-row"][data-city="${id}"]`)!;
+  const acts = (id: number) => [...row(id).querySelectorAll('.wtb-act')].map((b) => b.textContent);
+  expect(cityIds.map(acts)).toEqual([[], ['Queue here'], []]);
+  expect(cityIds.map((id) => [...row(id).querySelectorAll('.wtb-what > *')].map((x) => x.textContent))).toEqual([['Needs Oil'], ['Needs Oil'], ['Needs Oil', 'queued #2']]);
+});
+
 it('marks a once-per-empire building that is already being built elsewhere', async () => {
   const { view, cityIds } = await fixture();
   const item: ProductionItem = { kind: 'Building', building: 'YamRelayStation' };
