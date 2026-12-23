@@ -6,7 +6,7 @@
 use super::{ClientSession, Page, Selection};
 use crate::art::{Picture, tech_art, unit_picture};
 use legatum_client::deals::thousands;
-use legatum_client::diplomacy::{is_score_game, race};
+use legatum_client::diplomacy::{is_score_game, race, verb_for};
 use legatum_client::pickers::unit_name;
 use legatum_client::plan::{Decision, next_unit_needing_orders};
 use legatum_client::purchase::spent_elsewhere;
@@ -53,11 +53,20 @@ pub struct RaceMark {
     pub of: String,
     /// The rival to watch: whoever is winning, else the leader when it isn't you.
     pub rival: Option<RivalMark>,
-    /// Someone holds the target: "wins in 4 turns", "You win in 4 turns". It takes the figures' place.
-    pub hold: Option<String>,
+    /// Someone holds the target: it takes the figures' place.
+    pub hold: Option<HoldMark>,
     /// An Age card can be paid now.
     pub card: bool,
     pub spoken: String,
+}
+
+/// The countdown, on two lines so it is never cut on a narrow phone.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct HoldMark {
+    /// "wins" beside the holder's seal, which stands for its name; "You win".
+    pub who: &'static str,
+    /// "in 4 turns", "this turn".
+    pub when: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -216,18 +225,17 @@ fn disband_label(view: &PlayerView) -> Option<String> {
     })
 }
 
-/// TS `bankruptcyWarning`.
+/// TS `bankruptcyWarning`, in the page's own words.
 fn bankruptcy_warning(view: &PlayerView) -> Option<String> {
     let total = view.economy.bankruptcy.as_ref()?.gold.total;
     (total < 0).then(|| {
-        format!(
-            "Next turn {} Gold: {}",
-            signed(total),
-            match disband_label(view) {
-                Some(unit) => format!("{unit} will be disbanded"),
-                None => "treasury will reset to 0 (no military unit to disband)".into(),
-            }
-        )
+        let gold = signed(total);
+        match disband_label(view) {
+            Some(unit) => format!("Next turn {gold} Gold: {unit} disbands"),
+            None => format!(
+                "Next turn {gold} Gold. Your Gold goes back to 0. You have no military unit to lose."
+            ),
+        }
     })
 }
 
@@ -332,14 +340,9 @@ fn race_mark(view: &PlayerView, orders: &[legatum_core::Order]) -> RaceMark {
         Some(r) => (r.vp.to_string(), format!("/{}", r.target)),
         None => (String::new(), String::new()),
     };
-    let hold = holder.map(|r| {
-        let when = hold_when(held(r).unwrap_or(0));
-        if r.you {
-            format!("You win {when}")
-        } else {
-            // The seal stands for the name, so it always says "wins".
-            format!("wins {when}")
-        }
+    let hold = holder.map(|r| HoldMark {
+        who: if r.you { "You win" } else { "wins" },
+        when: hold_when(held(r).unwrap_or(0)),
     });
     let mut spoken = match mine {
         Some(r) if scoring => format!(
@@ -351,11 +354,16 @@ fn race_mark(view: &PlayerView, orders: &[legatum_core::Order]) -> RaceMark {
         None => "Victory race".into(),
     };
     if let (Some(h), Some(r)) = (&hold, holder) {
-        spoken.push_str(&if r.you {
-            format!("; {h}")
+        let who = if !r.you {
+            let name = name(r);
+            let wins = verb_for(&name, "win");
+            format!("{name} {wins}")
+        } else if view.players.iter().filter(|p| p.team == view.team).count() > 1 {
+            "Your team wins".into()
         } else {
-            format!("; {} {h}", name(r))
-        });
+            "You win".into()
+        };
+        spoken.push_str(&format!("; {who} {}", h.when));
     } else if let Some(r) = rival {
         spoken.push_str(&format!(
             "; the leader, {}, has {}",
@@ -602,7 +610,7 @@ impl ClientSession {
         notes.push(if warning.is_some() {
             "Based on current builds and positions. Orders and battles can change it.".into()
         } else {
-            "If your treasury cannot pay your upkeep, a unit deserts.".into()
+            "If your treasury cannot pay your upkeep, a unit disbands.".into()
         });
         GoldPage {
             title: format!("{} Gold", amount(gold)),
@@ -791,21 +799,65 @@ mod tests {
         let page = t.gold_page.unwrap();
         assert_eq!(
             page.warning.unwrap(),
-            format!(
-                "Next turn −12 Gold: {pikeman} in {} will be disbanded",
-                home.name
-            )
+            format!("Next turn −12 Gold: {pikeman} in {} disbands", home.name)
         );
         assert_eq!(page.sums[0].total.value, "−12");
         assert!(page.sums[0].total.bad);
         s.view.economy.bankruptcy.as_mut().unwrap().disband = None;
-        assert!(
-            bankruptcy_warning(&s.view)
-                .unwrap()
-                .ends_with("treasury will reset to 0 (no military unit to disband)")
+        assert_eq!(
+            bankruptcy_warning(&s.view).unwrap(),
+            "Next turn −12 Gold. Your Gold goes back to 0. You have no military unit to lose."
         );
         s.view.economy.bankruptcy.as_mut().unwrap().gold.total = 0;
         assert_eq!(bankruptcy_warning(&s.view), None);
+    }
+
+    /// The countdown names its holder by the rules of grammar: "Mongols win", "Sparta wins", "Your team wins".
+    #[test]
+    fn a_countdown_says_who_wins() {
+        use legatum_core::view::{PlayerPublic, VictoryHold};
+        let mut s = load("lists-long");
+        let mine = s.view.team;
+        let rival = race(&s.view)
+            .iter()
+            .find(|r| !r.you && !r.unmet)
+            .unwrap()
+            .team;
+        let say = |s: &mut ClientSession, team: TeamId, edit: &dyn Fn(&mut PlayerPublic)| {
+            for t in &mut s.view.standings {
+                t.victory_hold = (t.team == team).then_some(VictoryHold {
+                    turns_held: 2,
+                    turns_needed: 6,
+                });
+            }
+            s.view.players.iter_mut().for_each(edit);
+            let race = top(s).race;
+            (race.hold.unwrap(), race.spoken)
+        };
+        for (faction, words) in [
+            (Faction::Mongols, "; Mongols win in 4 turns"),
+            (Faction::Sparta, "; Sparta wins in 4 turns"),
+        ] {
+            let (hold, spoken) = say(&mut s, rival, &|p| {
+                p.faction = if p.team == rival {
+                    faction
+                } else {
+                    Faction::Rome
+                };
+            });
+            assert_eq!((hold.who, hold.when.as_str()), ("wins", "in 4 turns"));
+            assert!(spoken.contains(words), "{spoken}");
+        }
+        let (hold, spoken) = say(&mut s, mine, &|_| {});
+        assert_eq!(hold.who, "You win");
+        assert!(spoken.contains("; You win in 4 turns"), "{spoken}");
+        let ally = s.view.players.iter().find(|p| p.team == rival).unwrap().id;
+        let (_, spoken) = say(&mut s, mine, &|p| {
+            if p.id == ally {
+                p.team = mine;
+            }
+        });
+        assert!(spoken.contains("; Your team wins in 4 turns"), "{spoken}");
     }
 
     #[test]

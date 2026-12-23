@@ -475,9 +475,12 @@ fn two_humans_play_turns_through_the_relay() {
         "{s}"
     );
 
-    // Ready can be taken back before everyone is Ready.
-    w.play(0, json!({ "m": "end_turn" }));
-    w.play(0, json!({ "m": "end_turn" }));
+    // Ready asked for twice is Ready once; it can be taken back before everyone is Ready.
+    w.play(0, json!({ "m": "end_turn", "ready": true }));
+    let s = w.play(0, json!({ "m": "end_turn", "ready": true }));
+    assert_eq!(s["online"]["ready"], true);
+    let s = w.play(0, json!({ "m": "end_turn", "ready": false }));
+    assert_eq!(s["online"]["ready"], false);
     w.play(1, json!({ "m": "end_turn" }));
     assert_eq!(w.turn(1), 2);
     w.play(0, json!({ "m": "end_turn" }));
@@ -1216,7 +1219,7 @@ fn a_guests_campaign_acts_at_ready_and_keeps_an_explicit_order() {
     assert_eq!(acts(&sent, member).len(), 1, "{sent:?}");
 
     // Keep planning takes the campaign's orders back; Ready adds them again, once.
-    let snap = w.play(1, json!({ "m": "end_turn" }));
+    let snap = w.play(1, json!({ "m": "end_turn", "ready": false }));
     assert_eq!(snap["online"]["ready"], false, "{}", snap["online"]);
     assert_eq!(
         serde_json::to_value(w.orders_sent[&1].clone()).unwrap(),

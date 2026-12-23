@@ -267,9 +267,9 @@ impl RemoteTurn {
     }
 
     /// Ready, or back to planning (the turn button).
-    pub fn toggle_ready(&mut self) {
-        self.ready = !self.ready;
-        self.want_ready = Some(self.ready);
+    pub fn set_ready(&mut self, ready: bool) {
+        self.ready = ready;
+        self.want_ready = Some(ready);
     }
 
     /// The seats and Ready as the game screen shows them.

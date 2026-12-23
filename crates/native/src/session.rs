@@ -95,6 +95,10 @@ pub fn focus(handle: u32) -> Option<Focus> {
     MARKS.with(|m| m.borrow().get(&handle).map(|(.., f)| f.clone()))
 }
 
+fn yes() -> bool {
+    true
+}
+
 /// One request from the native screens (`{"m": "tap", "hex": {"q": 3, "r": 4}}`).
 #[derive(Debug, Deserialize)]
 #[serde(tag = "m", rename_all = "snake_case")]
@@ -152,8 +156,12 @@ pub enum Request {
     SetResearchQueue {
         techs: Vec<TechId>,
     },
-    /// Resolve the turn with the pending orders.
-    EndTurn,
+    /// Resolve the turn with the pending orders. Online: be Ready, or with `ready` false go back to planning (the
+    /// state wanted, so a second tap changes nothing).
+    EndTurn {
+        #[serde(default = "yes")]
+        ready: bool,
+    },
     /// Watching an online game this seat is out of: see it as the whole map (`who` null) or as one empire.
     WatchPerspective {
         who: Option<u8>,
@@ -1343,9 +1351,12 @@ impl ClientSession {
     }
 
     /// End turn in an online game: Ready, or back to planning.
-    fn online_ready(&mut self) {
+    fn online_ready(&mut self, ready: bool) {
         if self.view.finished {
             self.notice = Some("The game is over.".into());
+            return;
+        }
+        if self.online.as_ref().is_some_and(|r| r.ready == ready) {
             return;
         }
         if self.watching() {
@@ -1353,7 +1364,7 @@ impl ClientSession {
             self.plan = Plan::default();
             if let Some(remote) = self.online.as_mut() {
                 if remote.conn == crate::online::seat::Conn::Open {
-                    remote.toggle_ready();
+                    remote.set_ready(ready);
                     remote.submit = None;
                 } else {
                     self.notice = Some(READY_WHEN_CONNECTED.into());
@@ -1367,8 +1378,8 @@ impl ClientSession {
             return;
         };
         if remote.conn == crate::online::seat::Conn::Open {
-            remote.toggle_ready();
-            remote.submit = remote.ready.then_some((base, picks));
+            remote.set_ready(ready);
+            remote.submit = ready.then_some((base, picks));
         } else {
             self.notice = Some(READY_WHEN_CONNECTED.into());
         }
@@ -1825,14 +1836,14 @@ impl ClientSession {
             Request::SetResearchQueue { techs } => {
                 self.edit_plan(|plan, view| plan.set_research_queue(techs, &view.research))?;
             }
-            Request::EndTurn if self.online.is_some() => self.online_ready(),
+            Request::EndTurn { ready } if self.online.is_some() => self.online_ready(ready),
             Request::WatchPerspective { who } => self.watch_perspective(who)?,
             Request::WatchPlay { on } => {
                 if let Some(r) = self.online.as_mut() {
                     r.playing = on;
                 }
             }
-            Request::EndTurn => self.end_turn()?,
+            Request::EndTurn { .. } => self.end_turn()?,
             Request::OpenRivals => {
                 self.close_page();
                 self.page = Some(Page::Rivals);
