@@ -2,11 +2,11 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { ageView } from '../../celebrate/ageCardFixture';
 import { useGame } from '../../store';
+import type { PlayerView } from '../../types';
 import { PromotionTray } from './PromotionTray';
 
-const view = ageView();
+const view = { me: 0, turn: 3, finished: false, players: [{ id: 0, team: 0, faction: 'Rome' }] } as unknown as PlayerView;
 const unit = { id: 4, owner: 0, kind: 'Spearman', promotions: [], promotion_choices: ['Bulwark', 'Shock'] as ['Bulwark', 'Shock'] };
 let root: Root;
 
