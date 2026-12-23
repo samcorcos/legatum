@@ -20,12 +20,12 @@ struct Vertex {
     normal: [f32; 3],
     color: [f32; 3],
     water: f32,
-    visibility: f32,
+    owner: [u16; 2],
 }
 
 // Keep only the seat-visible inputs read by mesh::build. Compare exactly so
 // an unchanged revision costs one scan, with no allocation or GPU uploads.
-type KnownTile = (Option<Terrain>, bool, u8);
+type KnownTile = (Option<Terrain>, u8);
 
 struct TerrainRevision {
     seat: PlayerId,
@@ -35,7 +35,7 @@ struct TerrainRevision {
 
 impl TerrainRevision {
     fn tile(t: &TileView) -> Option<KnownTile> {
-        t.explored.then_some((t.terrain, t.visible, t.river))
+        t.explored.then_some((t.terrain, t.river))
     }
 
     fn new(view: &PlayerView) -> Self {
@@ -57,7 +57,73 @@ impl TerrainRevision {
     }
 }
 
+struct Visibility {
+    bytes: Vec<u8>,
+    texture: wgpu::Texture,
+    binding: wgpu::BindGroup,
+}
+
+impl Visibility {
+    fn new(device: &Device, terrain: &wgpu::RenderPipeline, view: &PlayerView) -> Self {
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("landscape visibility"),
+            size: wgpu::Extent3d {
+                width: view.width as u32,
+                height: view.height as u32,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: TextureFormat::R8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let binding = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("landscape visibility"),
+            layout: &terrain.get_bind_group_layout(1),
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: BindingResource::TextureView(&texture.create_view(&Default::default())),
+            }],
+        });
+        Self {
+            bytes: Vec::with_capacity(view.tiles.len()),
+            texture,
+            binding,
+        }
+    }
+
+    fn update(&mut self, queue: &wgpu::Queue, view: &PlayerView) {
+        let values = view.tiles.iter().map(|tile| {
+            if tile.explored && tile.visible {
+                255
+            } else {
+                0
+            }
+        });
+        if self.bytes.iter().copied().eq(values.clone()) {
+            return;
+        }
+        self.bytes.clear();
+        self.bytes.extend(values);
+        // Queue writes accept tightly packed rows even for odd map widths.
+        queue.write_texture(
+            self.texture.as_image_copy(),
+            &self.bytes,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(self.texture.width()),
+                rows_per_image: None,
+            },
+            self.texture.size(),
+        );
+    }
+}
+
 struct Geometry {
+    visibility: Visibility,
     vertices: wgpu::Buffer,
     indices: wgpu::Buffer,
     count: u32,
@@ -121,7 +187,7 @@ fn pipeline(
     let sun = format.is_none();
     let targets = [format.map(wgpu::ColorTargetState::from)];
     const ATTRIBUTES: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_array![
-        0 => Float32x3, 1 => Float32x3, 2 => Float32x3, 3 => Float32, 4 => Float32
+        0 => Float32x3, 1 => Float32x3, 2 => Float32x3, 3 => Float32, 4 => Uint16x2
     ];
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(if sun {
@@ -231,8 +297,24 @@ impl Landscape {
     }
 
     /// Replace the previous seat's buffers even on a completely unexplored map.
-    pub fn set_view(&mut self, device: &Device, view: &PlayerView) {
+    pub fn set_view(&mut self, device: &Device, queue: &wgpu::Queue, view: &PlayerView) {
+        let limit = device
+            .limits()
+            .max_texture_dimension_2d
+            .min(u16::MAX.into());
+        if view.width <= 0
+            || view.height <= 0
+            || view.width as u32 > limit
+            || view.height as u32 > limit
+            || view.width.checked_mul(view.height).map(|n| n as usize) != Some(view.tiles.len())
+        {
+            self.clear();
+            return;
+        }
         if self.revision.as_ref().is_some_and(|r| r.matches(view)) {
+            if let Some(g) = &mut self.geometry {
+                g.visibility.update(queue, view);
+            }
             return;
         }
         let [x0, y0, x1, y1] = geom::map_bounds(view.width, view.height);
@@ -245,6 +327,11 @@ impl Landscape {
         ];
         let (vertices, indices) = mesh::build(view);
         self.geometry = (!indices.is_empty()).then(|| Geometry {
+            visibility: {
+                let mut mask = Visibility::new(device, &self.terrain, view);
+                mask.update(queue, view);
+                mask
+            },
             vertices: device.create_buffer_init(&BufferInitDescriptor {
                 label: Some("landscape vertices"),
                 contents: bytemuck::cast_slice(&vertices),
@@ -258,6 +345,13 @@ impl Landscape {
             count: indices.len() as u32,
         });
         self.revision = Some(TerrainRevision::new(view));
+        self.redraw_shadows = true;
+    }
+
+    /// Drop all seat-dependent data after a rejected update.
+    pub fn clear(&mut self) {
+        self.geometry = None;
+        self.revision = None;
         self.redraw_shadows = true;
     }
 
@@ -343,6 +437,9 @@ impl Landscape {
                     },
                     &[],
                 );
+                if !sun {
+                    pass.set_bind_group(1, &g.visibility.binding, &[]);
+                }
                 pass.set_vertex_buffer(0, g.vertices.slice(..));
                 pass.set_index_buffer(g.indices.slice(..), wgpu::IndexFormat::Uint32);
                 pass.draw_indexed(0..g.count, 0, 0..1);

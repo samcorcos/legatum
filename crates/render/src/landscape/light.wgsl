@@ -10,12 +10,14 @@ struct Globals {
 @group(0) @binding(1) var shadows: texture_depth_2d;
 @group(0) @binding(2) var pcf: sampler_comparison;
 
+@group(1) @binding(0) var fog: texture_2d<f32>;
+
 struct Vertex {
     @location(0) p: vec3f,
     @location(1) normal: vec3f,
     @location(2) color: vec3f,
     @location(3) water: f32,
-    @location(4) visibility: f32,
+    @location(4) owner: vec2u,
 }
 struct Surface {
     @builtin(position) clip: vec4f,
@@ -39,7 +41,9 @@ fn light_uv(p: vec3f) -> vec2f {
 @vertex fn project(v: Vertex) -> Surface {
     let ground = v.p.xy - vec2(0., .65 * v.p.z);
     let clip = g.camera * vec4(ground, .5 - v.p.z / 128., 1.);
-    return Surface(clip, v.p, v.normal, v.color, v.water, v.visibility);
+    // Keep the owning hex even when a canopy overhangs its neighbour.
+    let visibility = .5 + .5 * textureLoad(fog, v.owner, 0).r;
+    return Surface(clip, v.p, v.normal, v.color, v.water, visibility);
 }
 
 fn sunlight_at(p: vec3f) -> f32 {

@@ -66,8 +66,11 @@ pub async fn open_map(
 impl WebMap {
     /// One filtered revision, never an engine or a whole save.
     pub fn update(&mut self, json: &str) -> Result<(), JsValue> {
-        let view: PlayerView = serde_json::from_str(json).map_err(|e| e.to_string())?;
-        self.landscape.set_view(&self.device, &view);
+        let view: PlayerView = serde_json::from_str(json).map_err(|e| {
+            self.landscape.clear();
+            e.to_string()
+        })?;
+        self.landscape.set_view(&self.device, &self.queue, &view);
         Ok(())
     }
 

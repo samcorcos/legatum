@@ -82,7 +82,7 @@ impl Bank {
     }
 }
 
-fn surface(x: f32, y: f32, nearby: &[Sample], visibility: f32, banks: &[Bank; 6]) -> Vertex {
+fn surface(x: f32, y: f32, nearby: &[Sample], owner: [u16; 2], banks: &[Bank; 6]) -> Vertex {
     let broad = noise_at(x, y, 23.0);
     let grain = noise_at(x, y, 7.5);
     let mut crags = None;
@@ -176,7 +176,7 @@ fn surface(x: f32, y: f32, nearby: &[Sample], visibility: f32, banks: &[Bank; 6]
         normal: [0.0; 3],
         color: color.map(|v| v * (0.76 + 0.29 * broad + 0.19 * grain)),
         water,
-        visibility,
+        owner,
     }
 }
 
@@ -200,7 +200,8 @@ impl Mesh {
         self.indices.extend([a, b, c]);
     }
 
-    fn tile(&mut self, col: i32, row: i32, visibility: f32, nearby: &[Sample], banks: &[Bank; 6]) {
+    fn tile(&mut self, col: i32, row: i32, nearby: &[Sample], banks: &[Bank; 6]) {
+        let owner = [col as u16, row as u16];
         // Adjacent columns are staggered by half a step. The lattice
         // coordinates stay integral until conversion to world pixels.
         let first = self.vertices.len();
@@ -211,7 +212,7 @@ impl Mesh {
             for j in (-half..=half).step_by(2) {
                 let x = ((col * 2 + (row & 1)) * N + i) as f32 * STEP_X;
                 let y = (row * 3 * N + j) as f32 * STEP_Y;
-                self.vertices.push(surface(x, y, nearby, visibility, banks));
+                self.vertices.push(surface(x, y, nearby, owner, banks));
             }
             if i > -N {
                 let (long, short) = if i <= 0 {
@@ -262,13 +263,13 @@ impl Mesh {
                         base[1] + (seed(17) - 0.5) * 3.6,
                         base[2],
                     ];
-                    self.tree(root, visibility, seed(22), seed(13));
+                    self.tree(root, owner, seed(22), seed(13));
                 }
             }
         }
     }
 
-    fn tree(&mut self, [x, y, z]: [f32; 3], visibility: f32, size: f32, tone: f32) {
+    fn tree(&mut self, [x, y, z]: [f32; 3], owner: [u16; 2], size: f32, tone: f32) {
         let h = 6.0 + size * 8.0;
         let conifer = tone < 0.34;
         let radius = if conifer {
@@ -308,7 +309,7 @@ impl Mesh {
                         color.map(|v| v * light * (0.8 + 0.42 * twig))
                     },
                     water: -1.0,
-                    visibility,
+                    owner,
                 });
             }
             if slice != 0 {
@@ -376,13 +377,7 @@ fn land(tiles: &[TileView], width: i32, height: i32) -> Mesh {
                 .filter_map(|e| noise::neighbor_index(i, e, width, height))
                 .filter_map(|j| samples[j]),
         );
-        mesh.tile(
-            i as i32 % width,
-            i as i32 / width,
-            if tiles[i].visible { 1.0 } else { 0.5 },
-            &nearby,
-            &banks,
-        );
+        mesh.tile(i as i32 % width, i as i32 / width, &nearby, &banks);
     }
     mesh
 }
@@ -426,7 +421,7 @@ mod tests {
             bytemuck::cast_slice::<Vertex, u8>(&b.vertices)
         );
         assert_eq!(a.vertices.len(), (3 * N * (N + 1) + 1) as usize);
-        assert!(a.vertices.iter().all(|v| v.visibility == 0.5));
+        assert!(a.vertices.iter().all(|v| v.owner == [0, 0]));
     }
 
     #[test]
@@ -448,7 +443,7 @@ mod tests {
             assert_eq!(a.position, b.position);
             assert_eq!(a.water, b.water);
             assert!(a.water > 0.0 && a.water < 1.0);
-            assert_ne!(a.visibility, b.visibility);
+            assert_ne!(a.owner, b.owner);
         }
     }
 
