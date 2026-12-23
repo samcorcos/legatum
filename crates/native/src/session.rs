@@ -328,7 +328,13 @@ pub enum Request {
     },
     /// Put the moment on screen away (`moment` in the snapshot). With `act`, also do what its filled button says:
     /// open the research picker, or the production picker of its city. With `later`, what its quiet button says.
+    /// `id` names the plate that was read: once it is gone, a second tap does nothing to the next one. With `rest`,
+    /// the ones behind it go too, except those that must be read (`Moment::must_be_read`).
     DismissMoment {
+        #[serde(default)]
+        id: Option<u32>,
+        #[serde(default)]
+        rest: bool,
         #[serde(default)]
         act: bool,
         #[serde(default)]
@@ -665,6 +671,8 @@ pub struct ClientSession {
     moments: std::collections::VecDeque<crate::moments::Moment>,
     /// The films already queued this session: each plays once (`momentFilms.ts`, `eraCinematic.ts`).
     films: std::collections::HashSet<String>,
+    /// Online: the last turn whose moments were queued.
+    told_turn: Option<u64>,
     /// The id the next queued moment gets.
     next_moment: u32,
     /// What the save this game came from carried that the session does not use (rewinds, unit intros,
@@ -993,6 +1001,7 @@ impl ClientSession {
             cloud_note: crate::cloud::Note::New,
             moments: std::collections::VecDeque::new(),
             films: std::collections::HashSet::new(),
+            told_turn: None,
             next_moment: 1,
             carried: Carried::default(),
             quotes: RefCell::new(BTreeMap::new()),
@@ -1069,6 +1078,7 @@ impl ClientSession {
             unit_orders: Default::default(),
             moments: std::collections::VecDeque::new(),
             films: std::collections::HashSet::new(),
+            told_turn: None,
             next_moment: 1,
             // The advisor is off in online games for now (`advice_now`).
             advisor: AdvisorMemory::default(),
@@ -1248,14 +1258,20 @@ impl ClientSession {
             } else {
                 crate::moments::moments(known, &self.view, &parse_events(&events))
             };
+            // The host can send a turn's result again after a reconnect: its plates and strips have been told.
+            let told = result["turn"].as_u64();
+            let again = same_game && told.is_some() && self.told_turn == told;
+            self.told_turn = told;
             // Whoever watches has no city of their own to hear from.
-            let strips = match was_out {
+            let strips = match was_out || again {
                 true => Default::default(),
                 false => {
                     crate::moments::strips(known, &self.view, &parse_events(&events), &moments)
                 }
             };
-            self.queue_moments(moments);
+            if !again {
+                self.queue_moments(moments);
+            }
             let lines = crate::report::summary_beside(&report, TURN_LINES, &strips.told());
             self.report = Some(report);
             self.last_turn = Some(json!({
@@ -1273,6 +1289,10 @@ impl ClientSession {
             // The game ended while this phone was away: its last turn's events are gone, but not its end.
             let end = crate::moments::end_moment(&as_seat(&self.view, seat), None);
             self.queue_moments(vec![end]);
+        } else if same_game && !was_out && self.view.turn > before.turn {
+            // The turn resolved while this phone was away: a War on you still raises its alarm.
+            let missed = crate::moments::moments(&before, &self.view, &[]);
+            self.queue_moments(missed);
         }
         // Eliminated on a turn this phone was away for: that turn's events never come, so the view tells it.
         if in_play(&before, seat)
@@ -2054,7 +2074,19 @@ impl ClientSession {
             Request::CancelCoalition { part, team } => {
                 crate::deal::cancel_part(&mut self.plan.orders, &part, team);
             }
-            Request::DismissMoment { act, later } => self.dismiss_moment(act, later)?,
+            Request::DismissMoment {
+                id,
+                rest,
+                act,
+                later,
+            } => {
+                if id.is_none() || id == self.moments.front().map(|m| m.id) {
+                    self.dismiss_moment(act, later)?;
+                    if rest {
+                        self.moments.retain(|m| m.must_be_read());
+                    }
+                }
+            }
             Request::ShowEnd => {
                 if self.page == Some(Page::GameReport) {
                     self.page = None;
@@ -2276,8 +2308,11 @@ impl ClientSession {
         }
     }
 
-    /// Queue moments behind any still waiting; a film already queued this session is left out.
+    /// Queue moments behind any still waiting, a new alarm ahead of all but the one on screen; a film already queued
+    /// this session is left out.
     fn queue_moments(&mut self, moments: Vec<crate::moments::Moment>) {
+        let waiting = self.moments.len() > 1;
+        let mut next = 1;
         for mut m in moments {
             if let Some(film) = m.film.take()
                 && self.films.insert(film.clone())
@@ -2294,14 +2329,22 @@ impl ClientSession {
             }
             m.id = self.next_moment;
             self.next_moment += 1;
-            self.moments.push_back(m);
+            if waiting && m.alarm() {
+                self.moments.insert(next, m);
+                next += 1;
+            } else {
+                self.moments.push_back(m);
+            }
         }
     }
 
     fn dismiss_moment(&mut self, act: bool, later: bool) -> Result<(), String> {
-        let Some(m) = self.moments.pop_front() else {
+        let Some(mut m) = self.moments.pop_front() else {
             return Ok(());
         };
+        if !self.moments.is_empty() {
+            m = m.with_more_behind();
+        }
         if let (true, Some("diplomacy"), Some(team)) = (later, m.later_action, m.team) {
             self.close_page();
             self.page = Some(Page::Empire(team));
@@ -3114,6 +3157,9 @@ impl ClientSession {
                 status
             }),
             moment: self.moments.front().cloned().map(|mut m| {
+                if self.moments.len() > 1 {
+                    m = m.with_more_behind();
+                }
                 // A score check whose Pay would replace this turn's other payment says so on its card.
                 if let (Some("pay"), Some(era), Some(card)) = (m.action, m.era, m.card.as_mut()) {
                     card.replaces = team::replaces_line(view, orders, era);
@@ -4927,6 +4973,33 @@ mod tests {
         );
     }
 
+    /// A new alarm goes ahead of what still waits from an earlier turn, behind the plate on screen; putting the rest
+    /// away at once keeps the alarms and the end.
+    #[test]
+    fn an_alarm_is_never_skipped() {
+        use crate::moments::Moment;
+        let mut s = session();
+        let plate = |kind| Moment::new(kind, "K".into(), kind.into(), "neutral");
+        s.queue_moments(vec![plate("tech"), plate("wonder")]);
+        s.queue_moments(vec![
+            plate("war"),
+            plate("hold"),
+            plate("era"),
+            plate("defeat"),
+        ]);
+        let kinds = |s: &ClientSession| s.moments.iter().map(|m| m.kind).collect::<Vec<_>>();
+        assert_eq!(
+            kinds(&s),
+            ["tech", "war", "hold", "wonder", "era", "defeat"]
+        );
+        s.call(r#"{"m":"dismiss_moment","id":1,"rest":true}"#)
+            .unwrap();
+        assert_eq!(kinds(&s), ["war", "hold", "defeat"]);
+        s.call(r#"{"m":"dismiss_moment","id":1,"rest":true}"#)
+            .unwrap();
+        assert_eq!(kinds(&s).len(), 3, "that plate is gone already");
+    }
+
     /// Moments show one at a time, the first queued first, over everything: a map tap under one does nothing, its
     /// quiet button puts it away, and Choose research opens the research picker. A film plays once a session.
     #[test]
@@ -4993,15 +5066,25 @@ mod tests {
             );
         }
 
-        let snap = s.call(r#"{"m":"dismiss_moment","act":true}"#).unwrap();
-        assert!(matches!(snap.picker, Some(PickerSnapshot::Research { .. })));
+        // With more behind it, Choose research reads Continue and opens nothing under the next plate.
+        assert_eq!(
+            (first.primary.as_str(), first.action, first.later),
+            ("Continue", None, None)
+        );
+        let read = json!({ "m": "dismiss_moment", "id": first.id, "act": true }).to_string();
+        s.call(&read).unwrap();
+        // A double tap names the plate it was meant for: the next one stays.
+        let snap = s.call(&read).unwrap();
+        assert!(snap.picker.is_none());
         let next = snap.moment.expect("the next moment");
         assert_eq!((next.kind, snap.moments_waiting), ("city_lost", 1));
         let snap = s.call(r#"{"m":"dismiss_moment"}"#).unwrap();
         let last = snap.moment.expect("the last moment");
         assert_eq!(last.kind, "era");
         assert!(last.film.is_none(), "its film already played this session");
-        let snap = s.call(r#"{"m":"dismiss_moment"}"#).unwrap();
+        assert_eq!(last.primary, "Choose research");
+        let snap = s.call(r#"{"m":"dismiss_moment","act":true}"#).unwrap();
+        assert!(matches!(snap.picker, Some(PickerSnapshot::Research { .. })));
         assert!(snap.moment.is_none() && snap.moments_waiting == 0);
         // See the race opens the race page.
         let mut hold = Moment::new("hold", "A rival nears victory".into(), "Rome".into(), "bad");

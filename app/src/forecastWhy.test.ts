@@ -28,14 +28,16 @@ describe("Why? on the phone's forecast strip: every number with its breakdown (i
     expect(w.rules.some((r) => r.text.includes('pursues'))).toBe(false);
   });
 
-  it('a city: its Walls before its health, its walls line, and the capture rule', async () => {
+  it('a city: its Walls take the hit, so its own health has no row; its walls line, and the capture rule', async () => {
     const v = await arenaView('Mongols');
     const archer = addUnit(v, 0, 'Archer', { q: 6, r: 5 });
     const city = addCity(v, 2, 'Geneva', { q: 8, r: 5 });
     const f = fight({ defender_hp: 200, expected_damage_to_defender: 28, defender_strength: { total: 30, parts: [['City', 20], ['Walls', 10]] },
       walls: { tier: 1, covered: 0, percent: 100, hp: 200, max_hp: 200, expected_damage: 28, break_chance: 0 } });
     const w = forecastWhy(f, forecastModel(f, true, v, archer, city.pos, []), v, archer, city.pos, { ranged: true });
-    expect(w.health.map((h) => h.label)).toEqual(['Your Archer', 'Geneva Alpine Redoubt', 'Geneva']); // Player 2 is Swiss here: its Walls go by their own name (#2183).
+    expect(w.health.map((h) => h.label)).toEqual(['Your Archer', 'Geneva Alpine Redoubt']); // Player 2 is Swiss here: its Walls go by their own name (#2183).
+    // Marked as Walls, so the sheet draws the Walls icon whatever the people call them (#2696).
+    expect(w.health.map((h) => !!h.walls)).toEqual([false, true]);
     expect(w.health[1]).toMatchObject({ hp: 200, after: 172 });
     expect(w.strength?.them.terms.map((t) => t.icon)).toEqual(['city', 'ui-siege']);
     expect(w.notes.some((n) => n.key === 'walls')).toBe(true);
@@ -112,6 +114,29 @@ describe("Why? on the phone's forecast strip: every number with its breakdown (i
     }
     expect(why(9, 0).notes.some((n) => n.key === 'walls')).toBe(false);
     expect(why(9, 40).notes.find((n) => n.key === 'walls')?.text).toMatch(/halves? this hit/);
+  });
+
+  it('rows that do not change are left out, and city fire does not repeat the strength tables (#2696)', async () => {
+    const v = await arenaView('Mongols');
+    const spear = addUnit(v, 0, 'Spearman', { q: 6, r: 4 });
+    const city = addCity(v, 2, 'Geneva', { q: 7, r: 4 });
+    city.walls = true;
+    const strike = (attack: number) => ({ city: city.id, damage: 27, city_strength: { total: 30, parts: [] }, attacker_defense: { total: attack, parts: [] } }) as BattleForecast['city_strike'];
+    const f = fight({ ranged: false, defender_hp: 200, expected_damage_to_attacker: 29, expected_damage_to_defender: 13,
+      walls: { tier: 1, covered: 0, percent: 50, hp: 100, max_hp: 100, expected_damage: 13, break_chance: 0 }, city_strike: strike(48) });
+    const a = { attacks: 1, city_hp: 200, city_hp_after: 200, walls_hp: 100, walls_hp_after: 87, can_capture: true, capture_chance: 0, reply: 29,
+      garrison: { unit: 77, owner: 2, kind: 'Archer' as const, hp: 10, hp_after: 10, destroyed_chance: 0 } } as CityAssaultForecast;
+    const why = (x: BattleForecast, attacks = 1) => { const m = forecastModel(x, false, v, spear, city.pos, [], { ...a, attacks }); return forecastWhy(x, m, v, spear, city.pos, { ranged: false }); };
+    const w = why(f);
+    expect(w.health.map((h) => h.label)).toEqual(['Your Spearman', 'Geneva Alpine Redoubt']);
+    expect(why(f, 2).blocks[0].rows.filter((r) => { const [x, y] = r.value.split(' → '); return x === y && !r.note; })).toEqual([]);
+    // Walls that lose nothing have no row either; the city's own health then stays.
+    const none = fight({ defender_hp: 200, expected_damage_to_defender: 0, walls: { ...f.walls!, expected_damage: 0 } });
+    expect(forecastWhy(none, forecastModel(none, true, v, spear, city.pos, []), v, spear, city.pos, { ranged: true }).health.map((h) => h.label)).toEqual(['Your Spearman', 'Geneva']);
+    const how = (x: BattleForecast) => why(x).rules.find((r) => r.key === 'city-fire-how')!.text;
+    expect(how(f)).toBe('A city fires at the unit with the least health in range, before anyone moves. Your attack then fights at the reduced health.');
+    // Fought at another strength (this unit defends at 25, not 48): the figures are nowhere else, so they stay.
+    expect(how({ ...f, city_strike: strike(25) })).toContain('vs your defence 25');
   });
 
   it('a later attack and a bombardment carry no fight numbers', async () => {

@@ -54,8 +54,11 @@ export function growthProgress(city: CityView, preview?: { turnsToGrow: number |
   };
 }
 
+const foodTakenOn = (y: CityYields, label: string): number => -(y.sources.find((s) => s.label.startsWith(label))?.yields.food ?? 0);
 /** The surplus Food an Egyptian city's build takes this turn (core `economy::nile`), 0 when none. */
-export const nileBuildFood = (y: CityYields): number => -(y.sources.find((s) => s.label.startsWith('The Nile: surplus Food builds'))?.yields.food ?? 0);
+export const nileBuildFood = (y: CityYields): number => foodTakenOn(y, 'The Nile: surplus Food builds');
+/** The surplus Food the Royal Tomb takes from a city with nothing in production, or on Grow; a build's is on the Nile's line. */
+export const tombFood = (y: CityYields): number => foodTakenOn(y, 'The Royal Tomb:');
 
 export interface ClaimSummary {
   tile: Hex;

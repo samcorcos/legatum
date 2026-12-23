@@ -24,6 +24,9 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   gap between them and the renderer's time per frame, and hides the map if the game is closed.
   The land is painted with the web build's art (`public/terrain/`, which `tools/release/app-dist.sh` fills: city, improvement, landmark, ruin and resource art, the unit
   miniatures and roundels, every icon and the faction glyphs; the fonts the names and banners are lettered in are checked in at `public/terrain/fonts`) through `legatum_map_set_art`; without it the map falls back to flat colours.
+- `NativeArt.swift`: the paintings and yield icons beside a build's, building's or technology's name on the native pages, from
+  `public/terrain/`; `crates/native/src/art.rs` names each file. `PickerList.swift`: the rows of the production and
+  research pickers.
 - `NativePortraits.swift`: the peoples' paintings beside their names on the native pages, from `public/people/`, which
   `tools/release/native-portraits.sh` fills from the web's art; a people without one shows its name alone.
 - **New game screens (test)**: a switch in iOS Settings → Legatum (`App/Settings.bundle`, UserDefaults
@@ -46,7 +49,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     posts each one to the app), so Continue opens whichever game was played last (signed in, a newer synced game takes its
     place). The newest game keeps 3 turns and the game before it is kept too; an
     older synced game with turns still to send keeps its newest one. Not yet the other way: the classic screens do not see a game played here;
-  - the game (`GameView.swift`): the native map full bleed (drag, pinch, tap to select (a repeat tap on a tile goes round its units, then its city), preview and confirm on a
+  - the game (`GameView.swift`; its top bar, foot, unit tray, forecast strip and pickers are in `TopBar.swift`, `TurnFoot.swift`, `UnitTray.swift`, `ForecastStrip.swift` and `PickerSheet.swift`): the native map full bleed (drag, pinch, tap to select (a repeat tap on a tile goes round its units, then its city), preview and confirm on a
     second tap), turn, Gold and Science on top (the research line opens research), the unit tray (one row of orbs, four buttons and More: Found city or Ranged Attack first, Upgrade and Siege, Heal, Pillage, Explore, Auto-fire, Add a stop on a route, Fortify
     or Sleep, Skip, Cancel order; Disband and orders that cannot be given now, with the reason, are on the unit page
     that More opens, with its strength and what makes it up, health, moves, promotions and upgrade
@@ -89,10 +92,12 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     unit's own name stays whole. The
     lines are the web's; it lists the ones that concern you or
     everyone and a few public ones about a rival. Moves are left out;
-  - game moments (`NativeMoments.swift`, found in Rust by `crates/native/src/moments.rs`): your new era, a new Age's
-    score check with Pay the price, a world wonder built, a wonder race lost, a wonder or city taken or razed, a
-    team reaching its victory target, your empire's fall and the end of the game, one plate at a time over the game, with the era's film where the web
-    plays one. Smaller moments (first contact, a technology, a city founded) stay in the turn report;
+  - game moments (`NativeMoments.swift`, found in Rust by `crates/native/src/moments.rs`): a War declared on you or on
+    your ally, a broken treaty, an Alliance that ended, a team reaching its victory target, a city taken or razed, your
+    new era, a new Age's score check with Pay the price, first contact with an empire, the turn's technologies, a world
+    wonder built, a wonder race lost, a wonder taken or razed, your empire's fall and the end of the game. One plate at
+    a time over the game, with the film where the web plays one. Smaller news (a city founded, a treaty signed, a
+    camp cleared) is a short strip under the top bar (`NativeStrips.swift`);
   - the game report (`NativeGameReport.swift`, `crates/client/src/postgame.rs`), from the end plate's Game report:
     Summary (final standings and your story), Over time (one measure at a time, a line per empire) and Battles; its
     dock holds View the map and Back to title (Leave game online);

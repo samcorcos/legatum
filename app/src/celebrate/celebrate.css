@@ -240,6 +240,13 @@
   .moment-card .moment-vignette { width: 76px; height: 76px; }
   .moment-card .moment-heading:has(.moment-vignette) .moment-crest { margin-left: -26px; }
   .moment-card:not(.legendary) .moment-heading:has(.moment-vignette) h2 { font-size: 24px; }
+  /* A treaty's crests go above its title: beside it, the name broke mid-word and the last line was cut off. */
+  .moment-card .moment-heading:has(.moment-treaty) { flex-direction: column; gap: 6px; }
+  .moment-card .moment-heading:has(.moment-treaty) h2 { font-size: 22px; }
+  /* Its Gold and its upkeep share one frame, close under the effect: in two, the second was cut off. */
+  .moment-card .moment-heading:has(.moment-treaty) ~ .moment-effect { min-height: 0; margin-top: 4px; padding: 0 4px; }
+  .moment-treaty-terms { margin-top: 4px; padding: 3px 8px; border: 1px solid var(--rule-2); background: var(--panel-2); }
+  .moment-treaty-terms .moment-treaty-gold { margin: 0; padding: 0; border: 0; background: none; font-size: 15px; }
   .moment-card .moment-kicker { margin-bottom: 8px; }
   .legendary .moment-crest > .medallion.moment-emblem { width: 56px !important; height: 56px !important; }
   /* A legendary card is taller than the lane's cap on a 600px window: tighten it so the quote and both buttons show. */

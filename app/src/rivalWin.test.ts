@@ -1,7 +1,9 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { contextFromViews, victoryNearLine, type HoldCard } from './format';
 import { FixtureClient } from './test/fixtureEngine';
-import type { PlayerView } from './types';
-import { atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBreakdown, pactLaunchLine, pactLine, pactRule, pactTwoNote, rivalLine, rivalWin } from './rivalWin';
+import { headNameIfMet } from './empires';
+import type { DiplomaticAction, PlayerView } from './types';
+import { allianceCost, atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBreakdown, pactLaunchLine, pactLine, pactRule, pactTwoNote, rivalLine, rivalWin } from './rivalWin';
 import { meetEveryone } from './test/meetEveryone';
 
 let view: PlayerView;
@@ -31,6 +33,16 @@ describe('rivalWin', () => {
     expect(rivalLine(at(1, 12), rivalWin(at(1, 12), 1)!)).toMatch(/ have 12 VP and are holding it\.$/);
   });
 
+  it('says which empire when another team plays the same people', () => {
+    const v = at(1, 10);
+    const rival = v.players.find((p) => p.team === 1)!, other = v.players.find((p) => p.team === 2)!;
+    const twins = { ...v, players: v.players.map((p) => (p === other ? { ...p, faction: rival.faction } : p)) };
+    expect(joinButtonLabel(v, 1, [], [])).not.toContain('·');
+    expect(joinButtonLabel(twins, 1, [], [])).toBe(`${joinButtonLabel(v, 1, [], [])} · ${rival.name}`);
+    expect(rivalLine(twins, rivalWin(twins, 1)!)).toContain(` · ${rival.name} have 10 VP and are holding it.`);
+    expect(victoryNearLine({ team: 1, vp: 8, target: 10 } as HoldCard, contextFromViews(null, twins)).text).toContain(` · ${rival.name} are 2 VP from victory`);
+  });
+
   it('names who is at war with them, you first, and omits the line when nobody is', () => {
     const v = structuredClone(at(1, 8));
     v.diplomacy.relations = v.diplomacy.relations.filter((r) => r.a !== 1 && r.b !== 1);
@@ -47,6 +59,15 @@ describe('rivalWin', () => {
     const warring = structuredClone(v);
     warring.diplomacy.relations = warring.diplomacy.relations.map((x) => ((x.a === 0 && x.b === 1) || (x.a === 1 && x.b === 0) ? { ...x, state: 'War' as const } : x));
     expect(rivalWin(warring, 1)!.declare).toBeNull();
+  });
+
+  it('prices an Alliance against them, and says when its upkeep is waived', () => {
+    const offer: DiplomaticAction = { order: { type: 'ProposeTreaty', to: 2, kind: 'Alliance' }, effective_turn: 3, cost: 60, upkeep: 3, blocked_reason: null };
+    expect(allianceCost(offer, view)).toBe('60 Gold now and 3 Gold a turn');
+    const waived = (partner: number): PlayerView => ({ ...view, diplomacy: { ...view.diplomacy, upkeep_waivers: [[partner, 1]] } });
+    expect(allianceCost(offer, waived(2))).toBe(`60 Gold now and 3 Gold a turn (none for now: one of you is at War with ${headNameIfMet(view, 1)})`);
+    // Another partner's waiver says nothing about this one.
+    expect(allianceCost(offer, waived(3))).toBe('60 Gold now and 3 Gold a turn');
   });
 
   it('picks the leading rival within two VP of its target', () => {

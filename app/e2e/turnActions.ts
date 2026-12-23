@@ -9,6 +9,18 @@ export async function skipEndFilm(page: Page) {
   await expect(dialog).not.toHaveAttribute('data-stage', 'film');
 }
 
+/**
+ * A new game opens with its film, then the people's introduction; ends on the introduction. A film that can't load gives
+ * way by itself, perhaps between seeing it and pressing Skip, so the press never waits for a film that has gone.
+ */
+export async function skipOpeningFilm(page: Page) {
+  const film = page.getByTestId('opening-cinematic'), intro = page.getByTestId('people-intro');
+  await expect(async () => {
+    if (await film.isVisible()) await film.getByRole('button', { name: /^Skip/ }).click({ timeout: 2_000 });
+    await expect(intro).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 60_000 });
+}
+
 /** An era with a film (e2e/era-takeover.spec.ts) opens with it; Skip ends it and leaves the takeover's card. */
 export async function skipEraFilm(page: Page) {
   // The film renders with the takeover, so wait for the takeover before asking whether there is one.

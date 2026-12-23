@@ -162,8 +162,14 @@ fn meeting(view: &PlayerView, team: TeamId) -> Option<Moment> {
         }
         for (rule, tone) in [(&w.strength, "good"), (&w.price, "bad")] {
             if !rule.text.is_empty() {
-                m.facts
-                    .push(MomentFact::new(&rule.icon, tone, rule.text.clone()));
+                m.facts.push(MomentFact {
+                    label: Some(if tone == "good" {
+                        "Strength"
+                    } else {
+                        "Weakness"
+                    }),
+                    ..MomentFact::new(&rule.icon, tone, rule.text.clone())
+                });
             }
         }
     }

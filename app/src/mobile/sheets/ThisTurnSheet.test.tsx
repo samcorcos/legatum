@@ -4,6 +4,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { empireOfPlayer } from '../../empires';
 import { useGame } from '../../store';
 import { diplomacyState } from '../../test/diplomacyFixture';
 import { FixtureClient } from '../../test/fixtureEngine';
@@ -77,6 +78,21 @@ it('someone watching AI empires reads the whole view they picked, with no team t
   act(() => root.render(<ThisTurnSheet onClose={onClose} />));
   expect(host.textContent).toContain('Rival city grew');
   expect(host.textContent).not.toMatch(/your team|other empires|your empire/i);
+});
+
+it("a quiet turn names the empire a watcher follows; God view heads its news with every empire's", () => {
+  const view = useGame.getState().views![0]!;
+  const quiet = { turn: 2, hash: '', events: [[]], lines: [[]], moments: [[]] };
+  useGame.setState((s) => ({ observer: { ...s.observer, active: true, perspective: 0 }, report: quiet }));
+  act(() => root.render(<ThisTurnSheet onClose={onClose} />));
+  expect(host.querySelector('.m-empty')!.textContent).toBe(`No news for ${empireOfPlayer(view, 0)} on turn 2.`);
+  const line = { category: 'cities' as const, text: 'Rival city grew', details: [], at: null, players: [0], weight: 1 as const, tone: 'neutral' as const };
+  act(() => useGame.setState({ report: { ...quiet, lines: [[line]] } }));
+  expect(host.querySelector('.m-rsec h3')!.textContent).toBe('Empire');
+  act(() => useGame.setState((s) => ({ observer: { ...s.observer, perspective: 'god' } })));
+  expect(host.querySelector('.m-rsec h3')!.textContent).toBe('Empires');
+  act(() => useGame.setState({ report: quiet }));
+  expect(host.querySelector('.m-empty')!.textContent).toBe('Nothing happened on turn 2.');
 });
 
 it('someone watching AI empires gets the Turn report alone: nothing asks for orders, before the first report or after it', () => {

@@ -114,7 +114,7 @@
     },
     {
      "k": "p",
-     "t": "Ranged attacks happen first, then movement and melee, founding, city output, research and scoring. Check the turn report for battles, losses and discoveries, then plan again. A new era, a new Age, a wonder won or lost, a city lost and the end of the game each open a page over the map; the turn report also lists your battles and losses."
+     "t": "Ranged attacks happen first, then movement and melee, founding, city output, research and scoring. Check the turn report for battles, losses and discoveries, then plan again. A War declared on you or your ally, a broken treaty, an Alliance ending, a new era, a new Age, meeting an empire, a new technology, a wonder won or lost, a city lost, a team reaching its victory target and the end of the game open pages over the map. The turn report also lists your battles and losses."
     },
     {
      "k": "p",
@@ -130,7 +130,7 @@
     },
     {
      "k": "li",
-     "t": "**Alliance**. Allies defend each other at once, and each ally chooses whether to join the other’s wars. They share sight and can cross each other’s borders. Each ally pays Gold a turn for its cities, but nothing while at War with an empire close to winning."
+     "t": "**Alliance**. Allies defend each other at once, and each ally chooses whether to join the other’s wars. They share sight and can cross each other’s borders. Each ally pays Gold a turn for its cities, but neither pays while either is at War with an empire close to winning."
     },
     {
      "k": "li",
@@ -178,7 +178,7 @@
     },
     {
      "k": "p",
-     "t": "No Alliance upkeep while at War with an empire close to winning. An empire is close to winning when it is within 2 VP of its victory target or holding its target. The Alliance pays nothing on any turn either ally is at War with such an empire."
+     "t": "No Alliance upkeep while either ally is at War with an empire close to winning. An empire is close to winning when it is within 2 VP of its victory target or holding its target."
     },
     {
      "k": "p",
@@ -1054,7 +1054,7 @@
     },
     {
      "k": "p",
-     "t": "A city’s strength is 10, plus 2 per population, plus 10 while its Walls stand (15 for Switzerland’s Alpine Redoubt), less damage. All three numbers grow with its owner’s era. The city absorbs damage first. Hits land one at a time. The hit that empties the city’s health carries over to the garrison with the part of its damage the city did not absorb. Later hits strike the garrison in full. If that kills the garrison and a melee unit attacked the city that round, the strongest such unit captures it at once. Ranged overflow can kill a garrison but never captures. A garrison that steps out of its city that round is not reached. An air strike stopped by Air Defence deals nothing."
+     "t": "A city’s strength is 10, plus 2 per population, plus 10 while its Walls stand (15 for Switzerland’s Alpine Redoubt), less damage. All three numbers grow with its owner’s era. The city absorbs damage first. Hits land one at a time. The hit that empties the city’s health carries over to the garrison with the part of its damage the city did not absorb. Later hits strike the garrison in full. If that kills the garrison and a melee unit attacked the city that round, the strongest such unit captures it at once. Damage carried over from a ranged attack can kill a garrison, but never captures the city. A garrison that steps out of its city that round is not reached. An air strike stopped by Air Defence deals nothing."
     },
     {
      "k": "p",

@@ -127,7 +127,7 @@ fn a_war_leads_and_shows_the_map_only_when_it_is_last() {
         (one[0].primary.as_str(), one[0].action, one[0].at),
         ("Show on map", Some("show"), Some(pos))
     );
-    let force = texts(&one[0]).last().unwrap().to_string();
+    let force = texts(&one[0])[1].to_string();
     assert!(
         force.contains("Nearest: ") && force.ends_with(&format!("3 tiles E of {city}")),
         "{force}"
@@ -137,7 +137,61 @@ fn a_war_leads_and_shows_the_map_only_when_it_is_last() {
         two.iter().map(|m| m.kind).collect::<Vec<_>>(),
         ["war", "tech"]
     );
-    assert_eq!((two[0].primary.as_str(), two[0].action), ("Continue", None));
+    // With another plate behind it the button reads Continue, and still leaves the map on the danger.
+    let war = two[0].clone().with_more_behind();
+    assert_eq!(
+        (war.primary.as_str(), war.action),
+        ("Continue", Some("show"))
+    );
+    assert_eq!((war.at, war.later), (Some(pos), None));
+}
+
+/// A war declared on a turn this phone missed is in no event, only in the new view: it alarms all the same, once.
+#[test]
+fn a_missed_war_still_alarms() {
+    let (mut view, _, rome) = setup();
+    let mut before = turn_before(&view, true);
+    before.turn = 9;
+    let me = view.team;
+    let war = relation(me, rome, RelationState::War, rome, 10);
+    view.diplomacy.relations.push(war.clone());
+    let out = moments(&before, &view, &[]);
+    assert_eq!((out.len(), out[0].kind), (1, "war"));
+    assert_eq!(out[0].title, "Rome declares war on you");
+    assert_eq!(texts(&out[0])[0], "War is in effect now.");
+    let told = Event::WarDeclared { relation: war };
+    assert_eq!(moments(&before, &view, &[told]).len(), 1);
+    before.diplomacy.relations = view.diplomacy.relations.clone();
+    assert!(moments(&before, &view, &[]).is_empty(), "an old war");
+    // A war you declared yourself on that turn is no alarm.
+    view.diplomacy.relations = vec![relation(me, rome, RelationState::War, me, 10)];
+    before.diplomacy.relations.clear();
+    assert!(moments(&before, &view, &[]).is_empty());
+}
+
+/// An ally that joins the declarer the same turn shares its plate.
+#[test]
+fn an_ally_that_joins_shares_the_war_plate() {
+    let (mut view, rival, rome) = setup();
+    let mut inca = view.players.iter().find(|p| p.id == rival).unwrap().clone();
+    let third = TeamId(98);
+    (inca.id, inca.team, inca.faction) = (PlayerId(7), third, Faction::Inca);
+    view.players.push(inca);
+    view.diplomacy.met.push(third);
+    let before = turn_before(&view, true);
+    let me = view.team;
+    let joined = Event::WarJoined {
+        relation: relation(me, third, RelationState::War, third, 11),
+        team: third,
+        ally: rome,
+    };
+    let war = Event::WarDeclared {
+        relation: relation(me, rome, RelationState::War, rome, 11),
+    };
+    let out = moments(&before, &view, &[war, joined]);
+    assert_eq!(out.len(), 1, "{out:?}");
+    assert_eq!(out[0].title, "Rome declares war on you, with Inca");
+    assert_eq!(out[0].army.len(), 3);
 }
 
 /// An ally that breaks its Alliance is told once, on the Alliance's plate, with what it paid; a betrayal with no
@@ -311,7 +365,11 @@ fn a_technology_shows_what_it_unlocks() {
 /// Every technology of every people has something to show, and no row is longer than a phone can read.
 #[test]
 fn every_technology_has_its_unlocks() {
+    // What stands on the web's plate (`app/src/nativeMomentFigures.test.ts` writes it).
+    let web: serde_json::Value = serde_json::from_str(include_str!("figures.json")).unwrap();
+    let assets = std::path::Path::new("../../app/src/assets");
     let mut empty = Vec::new();
+    let mut wrong = Vec::new();
     for faction in Faction::ALL {
         let mut setup = legatum_core::GameSetup::standard(11, [faction, Faction::Rome]);
         setup.players[1].team = TeamId(1);
@@ -324,9 +382,19 @@ fn every_technology_has_its_unlocks() {
                 continue;
             }
             let m = super::unlocks::tech_moment(&view, tech);
-            if let Some(f) = &m.figure {
-                let file = std::path::Path::new("../../app/src/assets").join(&f.art);
-                assert!(file.exists(), "{}", f.art);
+            let figure = m.figure.as_ref().map(|f| f.art.as_str());
+            let same = web[format!("{faction:?}")][format!("{tech:?}")].as_str();
+            if figure.map(|f| f.trim_end_matches("-256.png")) != same {
+                wrong.push(format!(
+                    "{faction:?} {tech:?}: {figure:?}, the web's {same:?}"
+                ));
+            }
+            // Every painting the plate names, its rows' and the one that stands on it, is one the app carries.
+            let rows = m.unlocks.iter().filter_map(|u| u.picture.art.as_deref());
+            for art in rows.chain(figure) {
+                if !assets.join(art).is_file() {
+                    wrong.push(format!("{faction:?} {tech:?}: no file {art}"));
+                }
             }
             if m.unlocks.is_empty() {
                 empty.push((faction, tech));
@@ -334,9 +402,10 @@ fn every_technology_has_its_unlocks() {
         }
     }
     assert!(empty.is_empty(), "{empty:?}");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
-/// One turn's story is three plates at most, two beside a new Age: a technology gives way to a wonder won and lost.
+/// The turn's technologies share one plate, a row each, and give way when wonders fill the turn.
 #[test]
 fn a_full_turn_leaves_the_technology_to_the_report() {
     let (view, rival, _) = setup();
@@ -345,19 +414,28 @@ fn a_full_turn_leaves_the_technology_to_the_report() {
         player: view.me,
         tech,
     };
-    let techs = [
-        TechId::BronzeWorking,
-        TechId::Masonry,
-        TechId::Writing,
-        TechId::Irrigation,
-    ];
+    // Egypt starts with Irrigation, and never discovers a technology its rules skip.
+    let mut can = TechId::ALL
+        .into_iter()
+        .filter(|t| *t != TechId::Irrigation && !view.research.skipped.contains(t));
+    let techs: [TechId; 4] = std::array::from_fn(|_| can.next().unwrap());
     let kinds = |events: &[Event]| -> Vec<&'static str> {
         moments(&before, &view, events)
             .iter()
             .map(|m| m.kind)
             .collect()
     };
-    assert_eq!(kinds(&techs.map(found)), ["tech"; 3]);
+    let all = moments(&before, &view, &techs.map(found));
+    assert_eq!(
+        (all.len(), all[0].kind, all[0].unlocks.len()),
+        (1, "tech", 3)
+    );
+    assert_eq!(all[0].kicker, "Technologies discovered");
+    assert_eq!(
+        all[0].lines.last().unwrap(),
+        "1 more technology in the turn report."
+    );
+    assert_eq!(all[0].action, Some("research"));
     let lost = |building| Event::WonderRaceLost {
         city: view.cities[0].id,
         owner: view.me,

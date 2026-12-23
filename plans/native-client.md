@@ -340,15 +340,27 @@ end again, without its film or haptic. While connected, an online game's turn ti
 fell while its phone was away is told when it comes back, without the turn or its place. Films play once a session,
 letterboxed, with Skip; a film that fails ends at once, and live feedback stops listening while one plays.
 
-As built (#2710): the alarms (`moments/alarms.rs`: War declared on you, one plate for a joined or team War, with both
-armies' points, where their nearest units are, Show on map and Diplomacy; a War on your ally; a broken treaty; an
-Alliance that ended), first contact (`moments/meetings.rs`: the people's portrait on the era's painting, film, greeting, strength and price; their
-words come from the web's own files through `app/src/nativeMeetings.test.ts`) and a technology discovered
-(`moments/unlocks.rs`: the first one standing on the era's painting, up to three rows with their paintings and where each is built soonest, Show it there or Choose
-research). One turn shows the alarms first, then the Age, the empires met, the wonders and the technologies; of wonders and
-technologies at most three, two beside a new Age, and the turn report has the rest. Not ported yet: a first unit, a
-veteran's name, natural wonders, a VP scored, the raid film, a wonder's history and Read more, One more turn, the web's
-alarms for a War you declared, a call to arms answered, and Peace refused or running out.
+As built (#2710): the alarms (`moments/alarms.rs`: War declared on you, with both armies' points and where their nearest
+units are; a War on your ally; a broken treaty; an Alliance that ended; each with that people's own painting across the
+top and a button to Diplomacy), first contact (`moments/meetings.rs`: the people's portrait on the era's painting, film,
+greeting, strength and price; their words come from the web's own files through `app/src/nativeMeetings.test.ts`) and the
+technologies discovered (`moments/unlocks.rs`: one alone has its first unlock standing on the era's painting and up to
+three rows with their paintings and where each is built soonest, then Show it there or Choose research; several share one
+plate, a row each).
+Several empires share one war plate when a coalition launches on you together, or when an ally joins the declarer's War
+the same turn; two separate Wars are two plates. Show on map is there when their units are in sight, or a city of theirs is
+known. Online, a War declared on a turn this phone missed still raises its alarm, from the new view
+alone.
+One turn shows the alarms first (a War on you, then a team at its victory target), then the Age, the empires met, the
+wonders and the technologies. A new alarm goes ahead of plates left from an earlier turn, behind the one on screen. Every
+wonder won or lost shows; the technologies' plate gives way when they fill the turn, and the turn report has them. While
+more wait, the filled button counts them and opens nothing under the next one (it reads Continue; a War still leaves the
+map on the danger), and a × puts the rest away except alarms and the end. A dismissal names its plate, and a plate takes
+no taps for 0.4 s after it appears, so a double tap never puts away one nobody has read. Plates are not saved: one still
+waiting when iOS closes the app is only in the turn report.
+Not ported yet: a first unit, a veteran's name, natural wonders, a VP scored, the raid film, a wonder's history and Read
+more, One more turn, the technology plate's Research link, the web's alarms for a team close to victory, a War you
+declared, a call to arms answered, and Peace refused or running out.
 
 As built (#2710): the short strips (`moments/strips.rs`, `NativeStrips.swift`), the turn's small news with a picture under the top
 bar: a city founded, taken, bought, sold or grown into something new, a camp cleared, a ruin explored, a treaty signed, a
@@ -389,7 +401,7 @@ War. It queues through the diplomacy path (`war_declaration`, `queue_diplomacy`)
 the attack goes with it only when War starts this turn. A captured city's page has a Raze row, asked first (above
 Defence when taken this turn; none for an original capital). Every refusal is the core's (`validate`), and exploring
 units take their `explore_step` at End turn. Follow-ups: the web's painted orb icons (`app/src/assets/icons/*.svg`)
-in place of the SF Symbols ink glyphs (iOS 15 cannot draw SVG; they need converting to PDF or PNG assets).
+in place of the SF Symbols ink glyphs (`GameIcon`, `NativeIcons.swift`, draws them by their web names).
 - A queued Upgrade, Siege, Disband, Pillage, Heal, Explore or Auto-fire has a row over the turn button
   (`economy.rs::unit_trace`): a tap selects the unit, its × cancels the order; so do a promotion and a name
   (`veteran_trace`). The unit's counter also wears the web's order badge (#2618,
@@ -449,16 +461,17 @@ conversion. Byzantium taps a rival city to see its price and buy it. Not yet: bu
 build (the web's catalogue Buy).
 
 As built (2026-12-23, #2705): the web phone's paintings on the city page and the pickers (`crates/native/src/art.rs`,
-`NativeArt.swift`, `PickerList.swift`). A production row shows its unit, building, improvement, wonder or project and its
-cost with the yield's icon; a research row its technology's painting, cost and headline ("Unlocks Granary"), as does the
-painting on the research goal's and the free technologies' lists. The city page pictures the build in hand, the builds
-after it and the buildings standing, and writes its yields, its tiles' yields and its Gold prices as figures with icons.
-Rust names every file; `crates/native/tests/fixtures/native-art.json` holds the answers for every people and is checked
-from both sides (`art.rs`, `app/src/nativeArt.test.ts`). The effect, improvement and project paintings are copied at 128
-px only (0.8 MB). `GamePicture` is the view for any painting by its path. Not yet (city page and pickers, against the web
-phone): a build's detail (its big painting, what it does, its strength and upkeep) before choosing it; a technology's card opened in
-place with every benefit pictured; the research page's eras, progress and queue; builds grouped by kind; the natural
-wonders a city holds; Yields icons in the top bar.
+`NativeArt.swift`, `PickerList.swift`). A production row shows its unit, building, improvement, wonder or project and
+its cost with the yield's icon; a research row its technology's painting, cost and headline ("Unlocks Granary"), as do
+(less the cost) the painting on the research goal's and the free technologies' lists. The city page pictures the build
+in hand, the builds after it and the buildings standing, and writes its yields, its tiles' yields and its Gold prices
+as figures with icons. Rust names every file; `crates/native/tests/fixtures/native-art.json` holds the answers for
+every people and is checked from both sides (`art.rs`, `app/src/nativeArt.test.ts`). The effect, improvement and
+project paintings are copied at 128 px only, those something draws (0.7 MB). `GamePicture` is the view for any
+painting by its path. Not yet (city page and pickers, against the web phone): a build's detail (its big painting, what
+it does, its strength and upkeep) before choosing it; a technology's card opened in place with every benefit pictured;
+the research page's eras, progress and queue; builds grouped by kind; the natural wonders a city holds; Yields icons
+in the top bar.
 
 As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `campaigns.rs`; `crates/native/src/air.rs`;
 `NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: what it is
@@ -738,16 +751,38 @@ As built:
   units (`air::aircraft_as_unit`, `Pieces::set_air`). The hover and forecast cards keep clear of the city banners as
   the worker last drew them (its `banners` message), and a lit picker tile or air target, where a click picks, gets no
   select ring (`Marks::picks`).
+- What stands around the map (#2684): the ordinary map's minimap, lens bar and compass rose, and the Settle lens's
+  site card (placed beside the hex as on MapCanvas, `map/settleInspector.ts`) and blocked-site note on hover. Both maps
+  take the lens bar and the card's words from one place (`map/MapLensBar.tsx`), and place the compass with
+  `map/compass.ts`. The minimap reads and moves the Rust map's camera through
+  `map/camera.ts`, as MapCanvas's. The page scores the Settle lens's sites as before (`useMapLens`, for the bar's top
+  three and the card) and hands them to the worker as `SettleMark`s, which `crates/render` washes and badges as it does
+  on the iPhone. The Yields overlay's icons are `crates/render/src/yields.rs` (`yieldIcons.ts`), over the tiles of
+  `legatum_client::lens::yield_tiles` (`buildOverlayTiles`), which the iPhone can take up. The advisor's tile ring
+  counts only the map's own surface as the map (`Advisor.tsx` `onMapSurface`), so it no longer lands on a card standing
+  in the Rust map's wrapper; its "Lens, then Yields" finds the bar.
 - Checked by hand with `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers, on WebGL2 (it covers the
   hover and forecast cards, the touch card on a first tap, long press, double tap, a dragged route, a Shift stop and
-  keyboard focus; `LEGATUM_SHOTS=<folder>` also saves the cards on both maps at 1000x600 and 1440x900); the current code
+  keyboard focus, the lens bar with Settle and Yields, the Settle site card and blocked-site note, and the minimap's
+  click and drag; `LEGATUM_SHOTS=<folder>` also saves the cards, and the minimap, lens bar and lenses, on both maps at
+  1000x600 and 1440x900, the lenses also in the phone shell at 390x844); the current code
   is not proven on WebGPU. `tools/perf/rustmap-frames.cjs` times it against the TypeScript map on a Mac; there are no
   valid frame times yet.
 
 Not yet:
 
-- Map inputs still the ordinary map's only: the Settle lens's site card, the armed Ping's ghost ring, and a Safari
-  trackpad pinch (`gesturestart`).
+- Map inputs still the ordinary map's only: the armed Ping's ghost ring, and a Safari trackpad pinch (`gesturestart`).
+- The lenses, not yet as the ordinary map: neither Settle nor Yields fades the terrain art (`artFadeFor`), and Settle's
+  badges do not
+  keep clear of the panels (`lensAvoid`), the yield icons or the units. A yield cluster does not step aside for a
+  neighbouring town or banner (`clusterOffset`), draws over the resource medallions and the route lines rather than under
+  them, and a natural wonder's "+25%" never folds into it (its pill always shows). The compass keeps clear of the panels
+  but not of the map's names, which the worker draws. The iPhone draws no yields yet.
+- More from the UI and advisor reviews of #2685: the Rust map's opening camera at 1000x600 sits about 68 px west of
+  the ordinary map's; the
+  forecast card does not step clear of `.minimap`; the inspected Settle hex has no outline on either map; and the
+  advisor's "Click Lens, then turn on Yields." names a Lens button that is not there when the bar is docked on the
+  minimap (both maps).
 - The cards' words come from the TypeScript planner (`path.ts`): where it and `legatum_client::route` differ (enemy
   reach, below), the card's turn count can disagree with the route drawn.
 - A Shift stop's preview weighs terrain only, while Shift+right-click orders the leg the TypeScript planner picks, which
@@ -759,16 +794,11 @@ Not yet:
 - A hovered rebase city off the screen gets no plate at its edge; buying a tile does not dim beyond the map's edge.
   Rebase targets and the web Rust map's strike and recon reticles do not yet leave out orders the engine refused.
 - From the UI and advisor reviews of #2614, before the default flips:
-  - The selected-unit panel is shorter on the Rust map, so Auto-explore and Sleep are pushed below its scroll.
-  - The advisor's ring can land on a touch or hover card (`Advisor.tsx` finds the map by `closest('[data-game-map]')`,
-    and the cards stand inside the wrapper): put `data-game-map` on the canvas, or leave the cards out.
-  - The advisor's "Click Lens" has no Lens button to click.
   - The card's turn count comes from `path.ts` and can disagree with the route drawn (above).
 - The route planner is the iPhone's (`legatum_client::route`): it does not yet steer clear of known enemy reach or
   plan through friends sure to clear their tile, as the ordinary map's does, and a War declared this turn does not
   yet open the way for the preview.
-- Animation (the iPhone's combat and capture effects, #2381, are not played here yet); the minimap, the lens buttons
-  and the compass rose.
+- Animation (the iPhone's combat and capture effects, #2381, are not played here yet).
 - What the native map also lacks: the marks still to port under Phase 1c.
 - What the ordinary map draws for a selected unit that this one does not yet: ranged mode's wash on the tiles it can
   shoot, the pips at a route's Shift stops, the mark on a tile no route reaches, the route's risk mark, and the faded
