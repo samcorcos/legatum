@@ -3,8 +3,7 @@
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { TECH_NAME, decadenceRules } from '../data';
 import { feel } from '../feel';
-import { hostedRoomId } from '../net/hosting';
-import { listedRoomName } from '../net/roomName';
+import { connectionTip, connectionWord } from '../connectionWords';
 import { effectiveResearchQueue } from '../orders';
 import { rowIsPlural } from '../raceView';
 import { counted } from '../plural';
@@ -171,10 +170,7 @@ function useStripFit() {
 function Online() {
   const net = useGame((s) => (s.client?.kind === 'remote' ? s.net : null));
   if (!net) return null;
-  const room = hostedRoomId();
-  const tip = net.conn === 'taken' ? 'This seat is now being played in another window.' : net.status.is_local ? `You host this game in this tab, so keep it open.${room ? ` In the game list it is “${listedRoomName(room)}”.` : ''}`
-    : net.conn === 'open' ? 'Connected to the host' : 'Connection lost: reconnecting automatically';
-  return <Tip hoverOnly content={tip} className={`d-net${net.conn === 'open' ? '' : ' warn'}`}>{net.conn === 'open' ? 'Online' : net.conn === 'taken' ? 'Seat taken' : 'Reconnecting'}</Tip>;
+  return <Tip hoverOnly content={connectionTip(net)} className={`d-net${net.conn === 'open' ? '' : ' warn'}`}>{connectionWord(net.conn)}</Tip>;
 }
 
 /** `menu` (with today's Cities button) and `extras` (a faction's own readout) are still the game's own parts until they

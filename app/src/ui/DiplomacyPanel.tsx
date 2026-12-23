@@ -14,7 +14,7 @@ import { topDismissible } from '../gameplayKeys';
 import { closeTips, Tip } from './Tip';
 import { BreakdownTable, Icon, Kbd } from './bits';
 import { useCoarsePointer } from './useCoarsePointer';
-import { empireMembers, empireOfPlayer, empireTitle, isTeamAlive } from '../empires';
+import { empireMembers, empireOfPlayer, empireTitle, isTeamAlive, upkeepWaiver } from '../empires';
 import { playerColor, playerInk } from '../theme';
 import { EmpireMark, EmpireWhere } from './EmpireIdentity';
 import { ALLIANCE_SHARES, allianceTerms, treatyDefinition } from '../treaties';
@@ -279,6 +279,7 @@ function OfferCard({ p, view, forecastView, orders, current, ending }: {
   const color = playerInk(leader?.id);
   const terms = allianceTerms(view.cities.filter((c) => c.owner === view.me).length);
   const start = accept?.effective_turn ?? view.turn + 1;
+  const waiver = upkeepWaiver(view, proposalCounterparty(view, p, view.team));
   const firstTerms = kind === 'Alliance' ? [...goldTerm(p, view), ...(accept ? warLines(accept, view) : []), ...allianceCosts(accept, view).filter((line) => line.tone !== 'note')] : offerForecast(p, view, accept);
   const moreTerms = kind === 'Alliance' ? offerForecast(p, view, accept).filter((line) => line.tone === 'gain' && !firstTerms.some((first) => first.text === line.text)) : [];
   const benefits = moreTerms.filter((line) => line.tone === 'gain');
@@ -343,7 +344,7 @@ function OfferCard({ p, view, forecastView, orders, current, ending }: {
         </>
         : kind === 'Alliance'
         ? <>
-          <p>The Alliance starts in turn {start}.{isNoGoldPlayer(view) ? '' : ' You pay 1 Gold a turn for each of your own cities.'} Declining is free.</p>
+          <p>The Alliance starts in turn {start}.{isNoGoldPlayer(view) ? '' : ` You pay 1 Gold a turn for each of your own cities${waiver ? ` (${waiver})` : ''}.`} Declining is free.</p>
           <p>{isNoGoldPlayer(view)
             ? <>Protected for {terms.protectedTurns} turns after signing (leaving is unavailable until then); declaring war on an ally is always a betrayal. A betrayed team won’t ally with its betrayer for {terms.betrayalTurns} turns.</>
             : <>Leaving within {terms.protectedTurns} turns of signing costs <Amount n={terms.breachCost} unit="Gold" /> and is a betrayal; so is declaring war on an ally at any time. A betrayed team won’t ally with its betrayer for {terms.betrayalTurns} turns.</>}</p>
@@ -434,22 +435,21 @@ function CallCard({ call, view, forecastView, orders, current }: { call: WarCall
 
 /** An offer we made, or a Peace we have agreed to, waiting on the others. */
 function SentOffer({ p, view, forecastView, orders }: { p: PeaceProposal; view: PlayerView; forecastView: PlayerView; orders: Order[] }) {
-  const noGold = isNoGoldPlayer(view);
-  const terms = p.kind === 'Alliance' ? view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === p.to && a.order.kind === 'Alliance') : undefined;
   const ours = p.from === view.team;
   const other = proposalCounterparty(view, p, view.team);
+  const terms = p.kind === 'Alliance' ? view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === other && a.order.kind === 'Alliance') : undefined;
   const lead = empireMembers(view, ours ? p.to : other)[0];
   const waiting = (p.needs ?? []).filter((t) => t !== view.team);
   const scope = isPeace(p) ? peaceScope(view, p) : null;
   const gold = ours ? sentOfferGold(p) : null;
-  const sentTerms = p.kind === 'Alliance' ? [...(terms ? warLines(terms, view) : []), ...allianceCosts(terms, view)] : [];
+  const sentTerms = p.kind === 'Alliance' ? [...(terms ? warLines(terms, view) : []), ...allianceCosts(terms, view, other)] : [];
   return <article className="diplomacy-item sent-offer">
     <div className="sent-top">
       {lead && <PortraitRoundel faction={lead.faction} size={44} />}
       <div className="sent-top-text">
         <strong className="empire-line"><EmpireMark view={view} team={ours ? p.to : other} size={22} />{scope ? `${ours ? 'Offered' : 'Agreed to'} ${scope.title}` : ours ? `${offerLabel(p)} offered to ${empireTitle(view, p.to)}` : `You agreed to ${offerLabel(p)} with ${empireTitle(view, other)}`}</strong>
         {scope && <p className="offer-scope">{[scope.reason, 'Both teams must agree.'].filter(Boolean).join(' ')}</p>}
-        <p>{ours ? `Awaiting their answer by turn ${p.respond_by}.` : `Waiting for the others by turn ${p.respond_by}.`}{waiting.length > 1 || (!ours && waiting.length) ? ` Still to agree: ${names(view, waiting)}.` : ''}{p.kind === 'Alliance' && !noGold && ' If they accept, you pay upkeep for your cities (one per city, minimum one).'}{gold && ` ${gold}`}</p>
+        <p>{ours ? `Awaiting their answer by turn ${p.respond_by}.` : `Waiting for the others by turn ${p.respond_by}.`}{waiting.length > 1 || (!ours && waiting.length) ? ` Still to agree: ${names(view, waiting)}.` : ''}{gold && ` ${gold}`}</p>
       </div>
       <TreatyEmblem kind={p.kind ?? 'Peace'} size={36} />
     </div>

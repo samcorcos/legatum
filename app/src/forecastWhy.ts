@@ -22,8 +22,8 @@ type Model = ReturnType<typeof forecastModel>;
 
 /** One strength term: its icon, the core's own label and its value (the first term is the unit's base strength). */
 export interface WhyTerm { icon: string; label: string; value: number; base: boolean }
-/** One side's health: before, after (null: lost), and what took it (city fire first, then the fight). */
-export interface WhyHealth { label: string; hp: number; after: number | null; max: number; split: { label: string; value: number }[] }
+/** One side's health: before, after (null: lost), and what took it (city fire first, then the fight). `walls`: a city's Walls, whatever its people call them. */
+export interface WhyHealth { label: string; walls?: true; hp: number; after: number | null; max: number; split: { label: string; value: number }[] }
 /** A line that changes the decision. `vp`: a point a capture scores; `bad`: a cost or a risk; `good`: it helps you. */
 export interface WhyNote { key: string; text: string; tone: 'vp' | 'bad' | 'good' | 'plain'; icon: string }
 /** A rule the forecast rests on. `lead` names it where the rule stands alone (the phone: "City fire: …"). */
@@ -181,20 +181,18 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
   const health: WhyHealth[] = [{ label: `Your ${m.unitLabel}`, hp: f.attacker_hp, after: lost ? null : m.hpAfter, max: 100, split: youSplit }];
   const cityHeld = !!city && !(m.defUnit && m.defUnit.military);
   const wallsHit = cityHeld && !!f.walls && (f.walls.max_hp ?? 0) > 0 && m.wallsLoss > 0;
-  if (wallsHit && f.walls) health.push({ label: `${city!.name} ${itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city!.owner)?.faction)}`, hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0, split: [] });
+  if (wallsHit && f.walls) health.push({ walls: true, label: `${city!.name} ${itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city!.owner)?.faction)}`, hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0, split: [] });
   // Walls that take the whole hit leave the city's own health as it was: that row says nothing (#2696).
-  const wallsTakeAll = wallsHit && m.defAfter === f.defender_hp;
-  if (!m.interceptedWithCombined && !wallsTakeAll) health.push({ label: city && !cityHeld ? `${m.defName} garrison` : m.defName, hp: f.defender_hp, after: !cityHeld && m.win >= 100 ? null : m.defAfter, max: m.defMax, split: [] });
+  if (!m.interceptedWithCombined && !m.wallsTakeAll) health.push({ label: city && !cityHeld ? `${m.defName} garrison` : m.defName, hp: f.defender_hp, after: !cityHeld && m.win >= 100 ? null : m.defAfter, max: m.defMax, split: [] });
 
   const blocks: WhyBlock[] = [];
   let result: ForecastWhy['result'] = null;
-  const changed = (r: { hp: number; after: number }) => r.hp !== r.after;
   const a = city && m.assault ? assaultText(m, view, homecoming(city, unit, o.ranged)) : null;
-  // Only this attack on the city: Health already has the city, so its garrison joins Health and the result sits under
-  // it. Other attacks share the target: the whole fight is its own block.
-  if (a && m.assault!.attacks > 1) blocks.push({ key: 'assault', title: a.title, rows: a.rows.filter((r) => changed(r) || r.note).map((r) => ({ key: r.key, label: r.label, value: `${r.hp} → ${r.after}`, note: r.note })), result: a.capture, tone: a.captureTone });
+  // Only this attack on the city: Health already has the city, so a garrison whose health changes joins Health and
+  // the result sits under it. Other attacks share the target: the whole fight is its own block.
+  if (a && m.assault!.attacks > 1) blocks.push({ key: 'assault', title: a.title, rows: a.rows.map((r) => ({ key: r.key, label: r.label, value: `${r.hp} → ${r.after}`, note: r.note })), result: a.capture, tone: a.captureTone });
   else if (a) {
-    for (const r of a.rows) if (r.key !== 'city' && changed(r)) health.push({ label: r.label, hp: r.hp, after: r.after <= 0 ? null : r.after, max: 100, split: [] });
+    for (const r of a.rows) if (r.key !== 'city') health.push({ label: r.label, hp: r.hp, after: r.after <= 0 ? null : r.after, max: 100, split: [] });
     result = { text: a.capture, tone: a.captureTone };
   }
   if (!city && o.combined) {

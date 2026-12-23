@@ -19,7 +19,7 @@ import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR
 import { ageName, BUILDING_NAME, unitIconName, FACTION_GOAL, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalTarget, UNIT_NAME, itemName, pluralUnit, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer } from './data';
 import { newlyPayable, priceForVp } from './eraObjectives';
 import { unseated } from './capitalMark';
-import { bearing, empireNameOf, empireOfPlayer, empireTitle, PEOPLE_NAME, placeName, UNKNOWN_EMPIRE, unmetPlayer, unmetTeam } from './empires';
+import { bearing, empireNameOf, empireOfPlayer, empireTitle, headNameIfMet, placeName, UNKNOWN_EMPIRE, unmetPlayer, unmetTeam } from './empires';
 import { CAMP_CLEAR_GOLD, isBarbarian } from './barbarians';
 import { STRENGTH_PERCENT, perkName, perkSummary } from './promotion';
 import { distance, hexEq } from './hex';
@@ -46,6 +46,8 @@ export const FRIEND_BLOCK_PREFIX = 'blocked by ';
 export const ENEMIES_IN_THE_WAY = 'enemies block the way to its target';
 /** Core `PEACE_BLOCK_PREFIX`: a move onto a unit of a team at Peace; the rest names that unit. */
 export const PEACE_BLOCK_PREFIX = 'at Peace: ';
+/** Core's reason for a move onto a city of a team at Peace. */
+export const PEACE_CITY_REASON = `${PEACE_BLOCK_PREFIX}foreign city occupied`;
 /** Core `OUTMATCHED_PREFIX`: a stronger unit of a team not at War took the tile this unit also stepped onto; the rest names it and both strengths. */
 export const OUTMATCHED_PREFIX = 'outmatched: ';
 
@@ -138,6 +140,8 @@ export interface ReportContext {
   teamPlayers?(team: number): PlayerId[];
   /** The empire's name as everywhere else in the UI (`empireTitle`). */
   empireName?(team: number): string;
+  /** The empire's people, plural, as the alarms name it: "the Swiss", or "the Swiss · AI 2" beside another Swiss team. */
+  empirePeople?(team: number): string;
   /** One player's empire as everywhere else in the UI (`empireOfPlayer`); falls back to `playerName`. */
   empireOf?(id: PlayerId): string;
   /** Rewrites raw player names inside core's text ("AI 3's Scout") the same way. */
@@ -226,6 +230,7 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     teamPlayers: (team) => after.players.filter((p) => p.team === team).map((p) => p.id),
     // An empire this seat has not met is "an unknown empire" in every line, as in Civ (`unmetTeam`).
     empireName: (team) => (unmetTeam(after, team) ? UNKNOWN_EMPIRE : empireTitle(after, team)),
+    empirePeople: (team) => headNameIfMet(after, team),
     treatyKind: (id) => treaties.get(id) ?? null,
     ownCityAt: (hex) => after.cities.find((c) => c.owner === after.me && hexEq(c.pos, hex))?.name ?? null,
     allied: (t) => [before, after].some((v) => v?.diplomacy?.relations.some((r) =>
@@ -1040,8 +1045,7 @@ function empireLabel(ctx: ReportContext, team: number): string {
 /** A team two VP short of its target: the turn report's line for the near-victory alarm (UI only; no event stands behind it). Red for rivals, green for your own team, neutral for allies. */
 export function victoryNearLine(near: HoldCard, ctx: ReportContext): ReportLine {
   const own = near.team === ctx.teamId, ally = !own && !!ctx.allied?.(near.team);
-  const peoples = (ctx.teamPlayers?.(near.team) ?? []).map((id) => ctx.playerFaction?.(id)).filter((f): f is Faction => !!f).map((f) => `the ${PEOPLE_NAME[f]}`);
-  const named = peoples.length ? peoples.join(' and ') : empireLabel(ctx, near.team);
+  const named = ctx.empirePeople?.(near.team) ?? empireLabel(ctx, near.team);
   const unknown = named === UNKNOWN_EMPIRE;
   const subject = own ? ((ctx.teamPlayers?.(near.team).length ?? 1) > 1 ? 'Your team is' : 'You are') : `${named.charAt(0).toUpperCase()}${named.slice(1)} ${unknown ? 'is' : 'are'}`;
   return line('victory', `${subject} ${near.target - near.vp} VP from victory: ${near.vp} of ${near.target}`, {
@@ -1184,7 +1188,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const until = r.security?.protected_until;
       const upkeep = terms ? `${terms.upkeep} Gold a turn for every city it owns, and never less than ${terms.upkeep} Gold` : 'Gold for each owned city every turn';
       return diplomacyLine(`Alliance ${between(r.a, r.b)} signed · begins turn ${r.effective_turn}`, { weight: 2,
-        details: [ALLIANCE_SHARES, `Each empire pays ${upkeep}.`,
+        details: [ALLIANCE_SHARES, `Each empire pays ${upkeep}.`, 'Neither pays while either ally is at War with an empire close to winning.',
           ...(until ? [`Protected until turn ${until}: leaving before then costs ${terms ? `${terms.breachCost} Gold` : 'Gold'} and is a betrayal.`] : [])] });
     }
     // Deals: Open Borders let each side's units enter the other's land at Peace.
@@ -1401,7 +1405,9 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       }
       // Core's stop after repeated blocked turns: the unit needs orders, so it is news, not movement.
       if (e.reason.startsWith(MOVE_STOPPED_PREFIX)) {
-        return line('orders', `${unitLabel(ctx, e.unit, e.owner)} stopped and needs orders: ${rename(e.reason.slice(MOVE_STOPPED_PREFIX.length))}`, {
+        // Core gives the blocked tile as map coordinates: name it by the nearest city, or not at all when none is known.
+        const why = rename(e.reason.slice(MOVE_STOPPED_PREFIX.length)).replace(/ at \d+,\d+$/, () => (e.toward && ctx.place?.(e.toward) ? ` ${at(ctx, e.toward)}` : ''));
+        return line('orders', `${unitLabel(ctx, e.unit, e.owner)} stopped and needs orders: ${why}`, {
           at: e.at,
           players: [e.owner],
           weight: mine(e.owner) ? 2 : 0,
@@ -1410,10 +1416,12 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       }
       // A move onto a unit of a team at Peace never attacks it: say so plainly, never as hidden movement.
       if (e.reason.startsWith(PEACE_BLOCK_PREFIX) && mine(e.owner)) {
-        const blocker = rename(e.reason.slice(PEACE_BLOCK_PREFIX.length));
-        return line('orders', `${unitLabel(ctx, e.unit, e.owner)} couldn't enter ${e.toward ? location(ctx, e.toward) : 'the tile'}: ${blocker} is there and ${e.owner === ctx.me ? "you're" : "they're"} at Peace`, {
+        const isCity = e.reason === PEACE_CITY_REASON;
+        const atPeace = `${e.owner === ctx.me ? "you're" : "they're"} at Peace`;
+        const why = isCity ? `${atPeace} with its owner` : `${rename(e.reason.slice(PEACE_BLOCK_PREFIX.length))} is there and ${atPeace}`;
+        return line('orders', `${unitLabel(ctx, e.unit, e.owner)} couldn't enter ${e.toward ? location(ctx, e.toward) : 'the tile'}: ${why}`, {
           at: e.at, players: [e.owner], weight: 2, tone: 'neutral',
-          details: ['A move never attacks a unit of a team at Peace. To attack it, target it and confirm Declare War; or give this unit a new order.'],
+          details: [`A move never attacks a ${isCity ? 'city' : 'unit'} of a team at Peace. To attack it, target it and confirm Declare War; or give this unit a new order.`],
         });
       }
       // Units of teams not at War stepped onto one tile: the stronger moved in, nobody fought.
@@ -1510,11 +1518,10 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const subject = e.unit_name
         ? `${e.unit_name} (${baseLabel.replace(/^Your /, 'your ')})`
         : baseLabel;
-      const verb = e.unit_name ? 'fell' : 'was destroyed';
       // When a battle line precedes this loss, name the battle tile so both lines give the same place (#2153).
       const placeAt = fight ? fight.at : e.at;
       // Your own units lost lead the report under Losses (#2097): never only a line among the fighting.
-      return line(mine(e.owner) ? 'losses' : 'combat', `${subject} ${verb} ${at(ctx, placeAt)}${by}`, {
+      return line(mine(e.owner) ? 'losses' : 'combat', `${subject} was destroyed ${at(ctx, placeAt)}${by}`, {
         at: placeAt,
         from: killer ? (killer.attacker_at ?? null) : null,
         players: [e.owner],
@@ -1560,7 +1567,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     case 'UnitDisbanded':
       // The reason is the news: never hide it behind the expander (F10).
-      return line('orders', `${unitLabel(ctx, e.unit, e.owner)} was disbanded: ${e.reason}`, {
+      return line('orders', `${unitLabel(ctx, e.unit, e.owner)} was disbanded${e.reason === 'Disbanded by order' ? '' : `: ${e.reason}`}`, {
         players: [e.owner],
         tone: toneFor(e.owner, false),
       });
@@ -2020,7 +2027,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     }
     case 'UnitSpecialized': {
-      return line('combat', `${unitLabel(ctx, e.unit, e.owner, e.unit_kind)} specialized in ${perkName(e.perk)} (${perkSummary(e.perk)})`, {
+      // The player's choice, not a fight: filed under Orders (the phone's Empire section), never War.
+      return line('orders', `${unitLabel(ctx, e.unit, e.owner, e.unit_kind)} specialized in ${perkName(e.perk)} (${perkSummary(e.perk)})`, {
         at: e.at,
         players: [e.owner],
         weight: 1,
@@ -2449,7 +2457,7 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
       const text = d.kind === 'City'
         ? `${d.owner === ctx.me ? 'Your city ' : ''}${ctx.cityName(d.city)} ${hpAfter <= 0 ? 'fell to 0 health under' : `held${cityLeft} against`} a combined assault by ${force}; ${split}`
         : fallenName
-          ? `${fallenName} (${unitLabel(ctx, d.unit, d.owner, d.unit_kind).replace(/^Your /, 'your ')}) fell ${at(ctx, e.at)} in a combined assault by ${force}; ${split}`
+          ? `${fallenName} (${unitLabel(ctx, d.unit, d.owner, d.unit_kind).replace(/^Your /, 'your ')}) was destroyed ${at(ctx, e.at)} in a combined assault by ${force}; ${split}`
           : `${cap(unitLabel(ctx, d.unit, d.owner, d.unit_kind))} ${hpAfter <= 0 ? 'was destroyed' : 'held'} ${at(ctx, e.at)} ${hpAfter <= 0 ? 'in' : `(${hpAfter} health left) against`} a combined assault by ${force}; ${split}`;
       const assaultLoss = d.kind === 'Unit' && hpAfter <= 0 && mine(d.owner) && group.some((b) => !mine(b.attacker_owner));
       out.push(line(assaultLoss ? 'losses' : 'combat', text, {

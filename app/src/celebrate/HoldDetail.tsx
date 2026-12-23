@@ -1,7 +1,7 @@
 // The body of the victory-hold alarm: what the countdown means from the viewer's side, and the
 // countdown itself as a row of pips (one per turn to hold). The rule is stated, never a route:
 // the user rejected suggested ways to score or to stop a rival (legatum-ui, "no suggestions").
-import { empireMembers, titleIfMet, unmetTeam } from '../empires';
+import { empireMembers, titleIfMet } from '../empires';
 import { playerColor } from '../theme';
 import type { PlayerView } from '../types';
 import { Amounts } from '../ui/Amounts';
@@ -70,11 +70,10 @@ export function HoldDetail({ alarm: a, view, named }: { alarm: Alarm; view: Play
 /** The plain facts and actions against a rival close to winning; its Declare war is the card's primary, up in the actions row. */
 function RivalAlarmActions({ alarm: a, view }: { alarm: Alarm; view: PlayerView }) {
   const rival = rivalWin(view, a.team);
-  // An unknown empire's card already says it in the headline; its line would only repeat it.
   // The card's primary (Declare War and join) already offers these Alliances, so they are not repeated here; an Alliance
   // already queued stays listed (shown as offered).
   const joining = useCoalitionAllies(view, rival);
-  return rival ? <RivalWin view={view} rival={{ ...rival, offers: rival.offers.filter((o) => !joining.includes(o.team)) }} declare={false} showSummary={!unmetTeam(view, a.team)} /> : null;
+  return rival ? <RivalWin view={view} rival={{ ...rival, offers: rival.offers.filter((o) => !joining.includes(o.team)) }} /> : null;
 }
 
 export function NearDetail({ alarm: a, view }: { alarm: Alarm; view: PlayerView }) {

@@ -722,6 +722,12 @@ describe('online game status', () => {
       expect(client.state).toBe('closed');
       vi.advanceTimersByTime(60_000);
       expect(sockets).toHaveLength(1);
+      // Rejoin, as the banner offers: a new socket takes the same seat back.
+      client.rejoin();
+      sockets[1].open();
+      sockets[1].push({ type: 'welcome', seat: 1, game_id: 'g1', orders: [] });
+      sockets[1].push({ type: 'view', view: view(1) });
+      expect(client.state).toBe('open');
     });
 
     it('keeps reconnecting on 1013 for a host that is away', () => {

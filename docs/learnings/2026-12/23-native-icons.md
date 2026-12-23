@@ -4,4 +4,5 @@
   PNG would ship each icon twice. `legatum_icon` (`crates/native/src/icons.rs`) draws the file the app already carries
   for the map, and `GameIcon(name:size:)` (`NativeIcons.swift`) shows it in the foreground colour, by its web name.
 - Every icon in the set is one colour (`currentColor`), so its alpha is the whole picture.
-- `crates/native/tests/icons.rs` fails when a Swift page names an icon that has no file.
+- `crates/native/tests/icons.rs` fails when a name written as a literal in Swift has no file. A name put
+  together at run time is not checked: a debug build logs one that draws nothing.

@@ -324,11 +324,13 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     // two play after it (the first a one-line camp cleared) and two wait behind its "2 more".
     const rival = v.players.find((p) => p.team !== v.team && p.alive)!;
     await stage(page, { moments: [
-      blank(v, { tier: 'notable', title: `Alliance with ${rival.faction} · ${rival.name}`, effect: 'You defend each other, share sight and cross each other’s borders.', at: city.pos }),
+      blank(v, { tier: 'notable', title: `Alliance with ${rival.faction} · ${rival.name}`, effect: 'You defend each other, share sight and cross each other’s borders.', at: city.pos,
+        treaty: { kind: 'Alliance', ours: { id: v.me, faction: v.players.find((p) => p.id === v.me)!.faction }, theirs: { id: rival.id, faction: rival.faction }, upkeep: 12 } }),
       blank(v, { tier: 'notable', title: 'A camp cleared', effect: '+25 Gold', at: city.pos, eventIndex: 1 }),
       ...[2, 3, 4].map((n) => blank(v, { tier: 'notable', title: `${city.name} grows`, effect: `Population ${11 + n}`, emblem: 'growth', at: city.pos, eventIndex: n })),
     ] });
     const strip = page.getByTestId('moment-strip');
+    await expect(strip.locator('small')).toContainText('Upkeep −12 Gold a turn');
     await check(page, strip, size, 'strip', { primary: false });
     // One of the shell's notices (shell/Notices.tsx, the one column MobileShell places above the bottom surface), not a
     // second placement; its words wrap rather than cut; a tap takes it to the place.

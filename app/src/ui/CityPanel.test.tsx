@@ -1087,6 +1087,12 @@ it('says a city working on the Royal Tomb still grows on Food it stored, and sti
   show(c.detail!.growth_threshold - 1);
   expect(text('city-growth')).toContain('Paused');
   expect(text('city-tomb-work')).toBe('Working on the Royal Tomb: this city does not build or grow.');
+  // With nothing queued the breakdown still names the tomb and the Food it takes.
+  client.debugState().cities.find((x) => x.id === c.id)!.producing = null;
+  show(0);
+  const trigger = container.querySelector<HTMLElement>('[data-testid="city-growth"]')!.closest<HTMLElement>('.tip-trigger') ?? container.querySelector<HTMLElement>('[data-testid="city-growth"] .tip-trigger')!;
+  act(() => trigger.click());
+  expect(document.body.textContent).toContain('Goes into the Royal Tomb');
   const starving = show(0);
   Object.assign(starving.detail!, { turns_to_starve: 1 });
   act(() => root.render(<CityPanel city={{ ...starving }} view={useGame.getState().client!.view(0)} />));
