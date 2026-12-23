@@ -417,7 +417,7 @@ mod tests {
             ),
             (
                 json!({ "type": "GameWon", "team": 1, "reason": "another way" }),
-                "wins",
+                "Aztecs win",
             ),
             (
                 json!({ "type": "GameDrawn", "reason": "the top teams are tied" }),

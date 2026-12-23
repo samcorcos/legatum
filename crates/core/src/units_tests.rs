@@ -297,7 +297,7 @@ fn a_rider_storms_a_city_a_little_below_the_melee_lines_strength() {
     );
     assert!(
         combat::MOUNTED_CITY_LABEL
-            .ends_with(&format!("(-{}%)", combat::MOUNTED_CITY_PENALTY_PERCENT))
+            .ends_with(&format!("(−{}%)", combat::MOUNTED_CITY_PENALTY_PERCENT))
     );
     // The forecast shows the same line.
     let f = forecast_attack(&player_view(&s, PlayerId(0)), horse, hex(5, 4)).unwrap();

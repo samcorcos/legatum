@@ -12,3 +12,6 @@ Two key rules for a card that is out of sight for a replay (`MomentLane.tsx`):
 - The key that ends the replay arrives again a moment later (a double Esc, or a held key). The card that came back
   ignores Esc for 0.6 s (the arming time other replacing surfaces use) and ignores a repeating key, or the skip also
   closes the story.
+
+The card's "+40" chips are CSS animations that start when they mount, so they played again with the card that came back.
+`returned` in the celebration context now leaves them out (issue 2462).

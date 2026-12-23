@@ -160,7 +160,9 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   const fire = city.visible ? cityFireStatus(view, city) : null;
   const heal = city.visible ? cityHealStatus(city) : null;
   // Rules 141: at 0 health with nobody inside, every hit kills population.
-  const exposed = cityExposedLine(view, city);
+  const observerActive = useGame(isReadOnlyObserver);
+  const reader = observerActive ? unseated(view) : view;
+  const exposed = cityExposedLine(reader, city);
   const noGold = isNoGoldPlayer(view);
   // Your own city's bounty is what a captor would take: noise until it is worth defending over.
   const bounty = captureBounty(view, city);
@@ -236,8 +238,6 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   });
   // The star marks the original capital for the whole game (the scoring rule), not the current capital. In the common case, your own
   // founding city, the line is a tooltip so it costs the build list no room; any other original capital prints it under the head.
-  const observerActive = useGame(isReadOnlyObserver);
-  const reader = observerActive ? unseated(view) : view;
   const capMark = capitalMark(reader, city);
   const capKicker = (placement: 'right' | 'bottom') => capMark
     ? <Tip content={capitalLine(reader, capMark)} placement={placement}><CapitalStarGlyph mark={capMark} size={11} /></Tip> : <KickerDot />;
@@ -297,7 +297,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
 
   // Egypt's Royal Tomb work: none of its cities builds or grows (core `economy`), and every panel says so.
   const tombStopped = city.owner === view.me && tombWorking(view);
-  const fallLine = capitalFallLine(view, city);
+  const fallLine = capitalFallLine(reader, city);
   const queuedRaze = city.owner === view.me ? queuedRazeOrder(orders, city.id) : undefined;
   const effectiveRazing = queuedRaze ? queuedRaze.razing !== false : Boolean(city.razing);
   const showingRazing = city.owner === view.me ? effectiveRazing : Boolean(city.visible && city.razing);
@@ -309,10 +309,10 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
       {showingRazing && <div className="cp-status cp-exposed" data-testid="city-razing-status">
         <span>Razing — loses 1 population/turn ({razeTurns} {razeTurns === 1 ? 'turn' : 'turns'} left){city.owner === view.me && !noGold ? ' · +10 Gold/turn' : ''}</span>
       </div>}
-      {capMark && !(capMark.founder === view.me && city.owner === view.me) && <div className="cp-capital"><CapitalNote view={reader} mark={capMark} testId="city-capital" /></div>}
+      {capMark && !(capMark.founder === reader.me && city.owner === reader.me) && <div className="cp-capital"><CapitalNote view={reader} mark={capMark} testId="city-capital" /></div>}
       {/* Rome's Colonia and Egypt's tomb: public goal cities, named with whose goal it is and who scores now. */}
       {goalCitiesAt(view, city.id).map((g) => <div key={g.kind} className="cp-capital cp-goal-city" data-testid={`city-goal-${g.kind}`}>
-        <Icon name={GOAL_CITY_ICON[g.kind]} size={16} /><span>{goalCityLine(view, g)}</span>
+        <Icon name={GOAL_CITY_ICON[g.kind]} size={16} /><span>{goalCityLine(reader, g)}</span>
       </div>)}
       {tombStopped && <div className="cp-capital cp-goal-city cp-tomb-work" data-testid="city-tomb-work"><Icon name="goal-royal-tomb" size={16} /><span>{TOMB_CITY_NOTE}</span></div>}
       {/* The fall of Constantinople: a Byzantine capital says what taking it does, to everyone. */}
@@ -341,7 +341,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   );
 
   if (!d) {
-    const teammate = owner?.team === view.team;
+    const teammate = owner?.team === reader.team;
     return (
       <div className="panel city-panel" style={{ ['--pc' as string]: col }}>
         {head}

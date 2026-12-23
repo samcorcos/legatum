@@ -34,4 +34,5 @@ Date: 2026-12-20 (`crates/render/src/pieces/`, test `crates/render/tests/pieces.
   faces. In a checkout, `PieceArt::locate` reads `app/src/assets` directly.
 - **The web fades a banner with a unit behind it to 42% only with a mouse** (`bannerUnitOverlapAlpha`); on a touch
   screen it stays whole unless that unit is selected. The headless reference uses a mouse, so Biel shows faded there
-  and whole natively; the native map follows the touch rule until it has selection.
+  and whole natively. The iPhone map follows the touch rule, with the selection from its session
+  (`22-iphone-banners-faded-by-the-mouse-default.md`).

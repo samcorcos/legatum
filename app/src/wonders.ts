@@ -50,9 +50,10 @@ export function wonderRewardText(wonder: Wonder, noGold = false): string {
 }
 
 /** The discovery line: the reward while it is still open, a plain note once it has been paid. */
-export function wonderDiscoveryLine(wonder: Wonder, found: boolean, noGold = false): string {
+export function wonderDiscoveryLine(wonder: Wonder, found: boolean, noGold = false, watching = false): string {
   return found
     ? 'Discovery reward already paid.'
+    : watching ? `The first empire to see it earns ${wonderRewardText(wonder)}.`
     : `Earn ${wonderRewardText(wonder, noGold)} if your unit or city sees it first.`;
 }
 

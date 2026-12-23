@@ -752,6 +752,19 @@ pub fn health_alpha(base: f32, overlap: f32) -> f32 {
     }
 }
 
+impl Focus {
+    /// Nothing in hand, on a touch screen.
+    pub const TOUCH: Focus = Focus {
+        selected_unit: None,
+        selected_city: None,
+        hover: None,
+        touch: true,
+        badges: Vec::new(),
+        strength: Vec::new(),
+        tags: Vec::new(),
+    };
+}
+
 /// `BANNER_OVERLAP_ALPHA`: a zoomed-in banner with a unit of another tile behind it.
 pub const BANNER_OVERLAP_ALPHA: f32 = 0.42;
 /// `BANNER_FOCUS_ALPHA`: the unit behind it is selected or hovered.

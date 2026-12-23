@@ -1123,16 +1123,21 @@ dialog.settings-modal {
 .supply-stat.supply-short b, .supply-stat.supply-short .supply-name, .supply-stat .supply-idle { color: var(--bad); }
 .supply-stat .supply-alert, .supply-stat .supply-alert .icon { color: var(--bad); }
 .supply-stat .supply-idle { font: 700 12px/1 var(--sans); white-space: nowrap; }
-.supply-tip .supply-short-note { color: var(--bad); font-weight: 600; }
+.supply-tip .supply-short-note { color: var(--bad); font-weight: 600; text-wrap: pretty; }
 .supply-tip .supply-idle-list ul { list-style: none; margin: 2px 0 0; padding: 0; }
 .supply-tip .supply-idle-list li { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 1px 0; }
 .supply-tip .supply-show-map { flex: none; font-size: 12px; }
 .supply-tip .supply-totals { color: var(--bad); }
+/* The sum under the users is set off, so it never reads as another user (a phone shows it above them). */
+.supply-tip .supply-used + .supply-totals { margin-top: 4px; border-top: 1px solid var(--frame); }
+.m-phone .supply-tip .supply-used + .supply-totals { margin-top: 0; border-top: 0; }
+.supply-tip .supply-missing-note { margin-bottom: 6px; }
 .supply-tip .supply-used { min-width: 0; }
 .supply-tip .supply-row-idle { font-weight: 600; white-space: nowrap; }
 .supply-tip .supply-user > .supply-count { min-width: 24px; text-align: right; font-weight: 600; font-variant-numeric: lining-nums tabular-nums; }
 .supply-tip .supply-user > .supply-show-cell { flex: none; width: 112px; text-align: right; }
-.supply-tip .supply-user .supply-show-map { font-size: 13px; }
+/* The underline hangs below the row's line, so a row with a link is as tall as one without. */
+.supply-tip .supply-user .supply-show-map { font-size: 13px; margin-bottom: -3px; }
 /* A long name that wraps keeps its lines close, so it reads as one entry: a user, a held build or a deposit. */
 .supply-tip .bd-row:not(.bd-total) { padding-block: 3px; line-height: 18px; }
 /* A phone slip is too narrow for a name beside its link: the link goes under the name. */
@@ -1140,7 +1145,6 @@ dialog.settings-modal {
 .m-phone .supply-tip .supply-user > .supply-show-cell { width: 100%; text-align: left; }
 .m-phone .supply-tip .supply-user > .supply-show-cell:empty { display: none; }
 /* The tap area is taller than the words: underline the words, not the area. */
-.m-phone .supply-tip .supply-missing-note { margin-bottom: 6px; }
 /* The negative margins keep that area from opening a gap around the words. */
 .m-phone .supply-tip .supply-missing-note .supply-show-map { position: relative; margin-block: -13px; border-bottom: 0; text-decoration: underline; text-underline-offset: 3px; }
 /* Positioned, so the next row doesn't take the taps on the part it overlaps. */
@@ -1153,7 +1157,7 @@ dialog.settings-modal {
 .m-phone .supply-tip .bd-total > span:last-child { line-height: 22px; }
 /* A small phone's slip shows about four users, so the spare comes before them: it never waits behind a scroll. */
 .m-phone .supply-tip { display: flex; flex-direction: column; }
-.m-phone .supply-tip > :is(.bd-title, .supply-short-note) { order: -3; }
+.m-phone .supply-tip > :is(.bd-title, .supply-short-note, .supply-missing-note) { order: -3; }
 .m-phone .supply-tip > :is(.supply-totals, .bd-total) { order: -2; }
 .m-phone .supply-tip > .bd-total { border-top: 0; }
 .m-phone .supply-tip > .supply-spare-note { order: -1; }
@@ -2850,6 +2854,7 @@ dialog.settings-modal {
   letter-spacing: 0;
   text-transform: none;
   text-align: center;
+  text-wrap: balance; /* two even lines, so the Return key never sits alone on the second */
   overflow-wrap: anywhere;
   color: var(--primary-ink);
 }
@@ -3213,6 +3218,11 @@ dialog.settings-modal {
   font-size: 12px;
   line-height: 1.25;
 }
+/* A wrapped label ("Siege against city health") is one label, not several rows: its lines sit 16 px apart, and a one-line
+   row is as tall as before (#2539). Short windows set their own heights below. */
+@media (min-height: 761px) {
+  .forecast-bd .bd-row:not(.bd-total) { padding: 4px 0; line-height: 16px; }
+}
 /* Short windows: the full card fits beside its hex inside the map (never under the window edge). */
 @media (max-height: 760px) {
   .forecast-head { gap: 2px; padding: 6px 16px 4px; }
@@ -3238,8 +3248,8 @@ dialog.settings-modal {
      they would push the card past the window, so the numbers and risks keep the room. */
   .forecast .forecast-note { display: none; }
   .forecast-shield { margin-bottom: 4px; line-height: 1.2; }
-  /* The whole-fight block keeps its rows and its capture sentence; its heading shows only when it pools more than one attack, and the
-     line of expected damage (the rows say it) gives way. */
+  /* The whole-fight block keeps its rows; its heading shows only when it pools more than one attack, and the line of expected damage
+     (the rows say it) gives way. Its capture sentence goes only when it repeats the headline under a list of attacks (below). */
   .forecast-assault { margin-bottom: 4px; padding: 3px 8px; }
   .forecast-assault[data-attacks='1'] .forecast-assault-title { display: none; }
   .forecast-assault-title { margin-bottom: 2px; }
@@ -3249,6 +3259,9 @@ dialog.settings-modal {
      under the rows at the card's 12 px, its heading implied by the "Unit: damage" items. */
   .forecast-assault-shares { margin-top: 2px; font-size: 12px; line-height: 1.2; }
   .forecast-assault-shares > .forecast-assault-name { display: none; }
+  /* With long names the seven-attack card was 12 px over at 1000x600: under a list of attacks, the capture line gives way
+     when the headline says the same thing (#2539). */
+  .forecast-assault:has(.forecast-assault-shares) .forecast-assault-capture.repeats-head { display: none; }
   /* Facts about this decision stay (the "N attacks this turn" heading, the "Not needed" item: units wasting their moves); generic
      rules text gives way first (UI review of #2114). The defender's "−N health" gives way too: its "12 → 0" says it. */
   .forecast:has(.forecast-assault-shares) .fside.right .fside-delta { display: none; }
@@ -3297,6 +3310,9 @@ dialog.settings-modal {
   max-height: calc(100% - 72px);
   overflow: hidden;
 }
+/* A Walls bar puts "Alpine Redoubt 100 → 0" in the defender's column, wider than that column's share of the 320 px card: it pushed that whole
+   side against the card's edge (#2539). The card takes the wider measure, as it does for a hold. */
+.forecast:has(.fside-walls-bar) { width: 368px; }
 /* A hold adds a second VP line. Make room for it and keep the strength modifiers visible. */
 .forecast:has([data-testid="forecast-hold"]) { width: 368px; }
 @media (max-height: 760px) {

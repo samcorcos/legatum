@@ -7,6 +7,7 @@ import { useEffect, useRef } from 'react';
 import { incomingCalls, proposalCounterparty, queueDiplomacy, sameDiplomaticAction, withLocalDiplomacy } from '../../../diplomacy';
 import { offerForecast, offerHeadline, treatyName, type ForYou } from '../../../diplomacyTerms';
 import { empireMembers, empireTitle } from '../../../empires';
+import { verbFor } from '../../../plural';
 import { feel } from '../../../feel';
 import { peaceScope } from '../../../peaceScope';
 import { isReadOnlyObserver, useGame } from '../../../store';
@@ -40,7 +41,7 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
   const mine = view.players.find((x) => x.id === view.me)?.faction;
   const kind = call ? 'War' : p!.kind ?? 'Peace';
   const scope = p && kind === 'Peace' ? peaceScope(view, p) : null;
-  const headline = call ? `${empireTitle(view, call.ally)} calls you to war with ${empireTitle(view, call.target)}.` : offerHeadline(p!, view);
+  const headline = call ? `${empireTitle(view, call.ally)} ${verbFor(empireTitle(view, call.ally), 'call')} you to war with ${empireTitle(view, call.target)}.` : offerHeadline(p!, view);
   const definition = kind === 'Alliance' ? ALLIANCE_SHARES : treatyDefinition(kind);
   const meaning = call ? `${empireTitle(view, call.ally)} declared this war. Your Alliance stands whether you join or not.`
     : definition ? firstSentences(definition) : null;

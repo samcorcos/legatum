@@ -49,6 +49,8 @@ function AssaultBlock({ m, view, unit, home }: { m: ReturnType<typeof forecastMo
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   // Always shown: nothing in a hover card can be clicked (pointer-events: none), so the list is kept short instead (#2114 review).
   const shares = assaultShareLines(m.assault!, m.city!.name, (x) => shareLabel(view, x, unit.id, m.city!.pos), (k) => itemName({ kind: 'Unit', unit: k }, faction), unit.id, itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === m.city!.owner)?.faction), (x) => teammateMayMeetDefence(view, x.unit, m.city!.pos));
+  // The headline already says it ("You will capture Berea"): short windows drop the repeat under a list of attacks (#2539).
+  const repeatsHead = m.headline.title === `You will capture ${m.city!.name}` && t.capture === `${m.city!.name} is captured this turn.`;
   return (
     <div className="forecast-assault" data-testid="forecast-assault" data-capture={m.assault!.capture_chance} data-attacks={m.assault!.attacks}>
       <div className="forecast-assault-title">{t.title}</div>
@@ -62,7 +64,7 @@ function AssaultBlock({ m, view, unit, home }: { m: ReturnType<typeof forecastMo
         <b className="forecast-assault-name">Each attack</b>
         <ul>{shares.map((line, i) => <li key={i} className={line.startsWith('Not needed') ? 'idle' : undefined}>{line}</li>)}</ul>
       </div>}
-      <div className={`forecast-assault-capture ${t.captureTone}`} data-testid="forecast-assault-capture">{t.capture}</div>
+      <div className={`forecast-assault-capture ${t.captureTone}${repeatsHead ? ' repeats-head' : ''}`} data-testid="forecast-assault-capture">{t.capture}</div>
     </div>
   );
 }

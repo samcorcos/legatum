@@ -10,7 +10,7 @@ use crate::session::{self, CLIENT_OWNER};
 use legatum_client::combat_fx::{Pt, world};
 use legatum_render::camera::ZoomLimits;
 use legatum_render::effects::FxFrame;
-use legatum_render::pieces::PieceFx;
+use legatum_render::pieces::{Focus, PieceFx};
 use legatum_render::terrain::TerrainArt;
 use legatum_render::{Camera, Chunks, Effects, MapRenderer, Overlay, Pieces, build_with};
 use std::ffi::{CString, c_char};
@@ -194,6 +194,7 @@ impl NativeMap {
                     self.land = Land::Building(std::thread::spawn(move || {
                         let art = Arc::new(TerrainArt::load(&dir).ok()?);
                         let mut pieces = Pieces::new(art.clone(), dpr, true);
+                        pieces.set_focus(Focus::TOUCH);
                         pieces.update_shared(view.clone());
                         let effects = Effects::new(art.clone(), dpr);
                         let chunks = Chunks::new(&view, art.clone(), dpr, true);
@@ -392,7 +393,7 @@ impl NativeMap {
         }
     }
 
-    /// Follow the marks of the session that plays the shown game (nothing for a web view's game). A frame with no
+    /// Follow the marks and the selection of the session that plays the shown game (nothing for a web view's game). A frame with no
     /// new marks costs one lookup.
     fn sync_marks(&mut self, now: f64) {
         let handle = self.session();
@@ -409,14 +410,11 @@ impl NativeMap {
         if moving {
             marks.reach.clear();
         }
-        // The orders' badges, the strength cue and the target tags are drawn on the units.
-        if let Land::Ready(land) = &mut self.land {
-            land.1.set_focus(legatum_render::pieces::layout::Focus {
-                touch: true,
-                ..legatum_render::pieces::layout::Focus::of_marks(&marks)
-            });
-        }
         self.overlay.set(marks);
+        if let Land::Ready(land) = &mut self.land {
+            land.1
+                .set_focus(handle.and_then(session::focus).unwrap_or(Focus::TOUCH));
+        }
     }
 
     fn touch(&mut self) {

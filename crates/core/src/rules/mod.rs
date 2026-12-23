@@ -277,7 +277,7 @@ pub(crate) fn project_unit_orders_before_cities(
         }
         if let Some(need) = crate::resources::siege_need() {
             let earlier = taken.entry(need).or_default();
-            if let Some(reason) = siege::iron_blocker(state, player, *earlier) {
+            if let Some(reason) = siege::iron_blocker(state, player, *earlier, None) {
                 errors.push(OrderError {
                     index,
                     message: format!("Siege: {}", units::lowercase_first(&reason)),
@@ -578,6 +578,7 @@ pub fn resolve_turn(
         Some(&turn_start),
         held,
         &standby,
+        true,
         &mut events,
     );
     barbarians::clear_camps(&mut s, &mut events);
@@ -724,35 +725,57 @@ pub fn resolve_tactical_turn(
     state: &GameState,
     orders: &BTreeMap<crate::PlayerId, Vec<Order>>,
 ) -> (GameState, Vec<Event>) {
-    if state.turn >= u32::MAX - crate::validation::COUNTER_HEADROOM {
-        return (state.clone(), Vec::new());
-    }
     let mut s = state.clone();
     let mut events = Vec::new();
-    let turn_start: BTreeMap<UnitId, Hex> = state.units.values().map(|u| (u.id, u.pos)).collect();
-    let orders = live_orders(&s, orders);
-    let plan = unit_phases_before_cities(&mut s, &orders, &mut events);
-    let mut sleeping_threats = units::sleeping_threats(&s);
-    let held = air::resolve_ranged_phase(&mut s, &orders, plan.ranged.clone(), &mut events);
-    movement::resolve_movement_with_paths(
-        &mut s,
+    if s.turn < u32::MAX - crate::validation::COUNTER_HEADROOM {
+        tactical_phases(&mut s, orders, true, &mut events);
+        battle_record::record(&mut s, &events);
+        remember_air_contacts(state, &mut s, &events);
+        s.turn += 1;
+    }
+    (s, events)
+}
+
+/// [`resolve_tactical_turn`] in place, for a playout read only for its units, cities and map,
+/// which end the same. Nothing `visibility::update_explored` records (explored tiles, tile memory,
+/// threats, air and first contacts, barbarians' memory) is updated, nor battle records. Over
+/// several turns this is safe only where no rule needs them, as in the joint-tactics arena (every
+/// tile explored, no barbarians, all at war).
+pub fn play_tactical_turn(state: &mut GameState, orders: &BTreeMap<crate::PlayerId, Vec<Order>>) {
+    if state.turn < u32::MAX - crate::validation::COUNTER_HEADROOM {
+        tactical_phases(state, orders, false, &mut Vec::new());
+        state.turn += 1;
+    }
+}
+
+fn tactical_phases(
+    s: &mut GameState,
+    orders: &BTreeMap<crate::PlayerId, Vec<Order>>,
+    remember: bool,
+    events: &mut Vec<Event>,
+) {
+    let turn_start: BTreeMap<UnitId, Hex> = s.units.values().map(|u| (u.id, u.pos)).collect();
+    let orders = live_orders(s, orders);
+    let plan = unit_phases_before_cities(s, &orders, events);
+    let mut sleeping_threats = units::sleeping_threats(s);
+    let held = air::resolve_ranged_phase(s, &orders, plan.ranged.clone(), events);
+    movement::resolve_movement_with_standby(
+        s,
         &plan.automation_paths,
         &plan.awaiting_war,
         &mut sleeping_threats,
         Some(&turn_start),
         held,
-        &mut events,
+        &BTreeMap::new(),
+        remember,
+        events,
     );
-    units::resolve_pillage(&mut s, &plan.pillage, &mut events);
-    let _ = units::found_city_candidates(&s, &plan.found, &mut events);
-    units::heal_and_fortify(&mut s);
-    units::wake_healed(&mut s, &mut events);
-    units::finish_automation(&mut s, &plan);
-    crate::campaigns::end_of_turn(&mut s, &mut events);
-    battle_record::record(&mut s, &events);
-    remember_air_contacts(state, &mut s, &events);
-    s.turn = s.turn.checked_add(1).expect("turn has headroom");
-    (s, events)
+    units::resolve_pillage(s, &plan.pillage, events);
+    let _ = units::found_city_candidates(s, &plan.found, events);
+    units::heal_and_fortify(s);
+    units::wake_healed(s, events);
+    units::finish_automation(s, &plan);
+    crate::campaigns::end_of_turn(s, events);
 }
 
 /// Keep only aircraft facts in a battle report visible to a participating or sighted team.

@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountDialog } from './AccountDialog';
-import { getAccountSession, resetAccountStateForTest, setAccountsUrlForTest, setCampaignOwner, uploadCloudSave } from '../platform/accounts';
+import { getAccountSession, resetAccountStateForTest, setAccountsUrlForTest, setCampaignOwner, unsentTurn, uploadCloudSave } from '../platform/accounts';
 import { resetAutosaveStoreForTests, writeAutosave } from '../platform/autosaveStore';
 
 let root: Root;
@@ -308,6 +308,65 @@ describe('AccountDialog', () => {
     await act(async () => { await uploadCloudSave(turn); });
     await flush();
     expect(host.querySelector('[data-testid="import-local-save"]')!.textContent).toContain('Turn 9 on this device');
+  });
+
+  // An older game removed from the account on another device, with a turn here never sent.
+  const keepRemovedGame = async () => {
+    signIn();
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    resetAutosaveStoreForTests();
+    localStorage.setItem('legatum.removedElsewhere.v1', JSON.stringify({ 'camp-old': getAccountSession()!.account.id }));
+    await writeAutosave({ campaign: 'camp-old', turn: 9, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Rome', text: '{}' });
+    setCampaignOwner('camp-new', getAccountSession()!.account.id);
+    await writeAutosave({ campaign: 'camp-new', turn: 2, savedAt: '2026-12-14T12:00:00.000Z', label: 'Player', faction: 'Egypt', text: '{}' }, unsentTurn);
+  };
+  const synced = (turn: number) => ({ campaignId: 'camp-old', turn, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Rome', rulesVersion: 148, sizeBytes: 1024, updatedAt: 1 });
+
+  it('takes the "not synced yet" row away once a refresh finds the account has that turn', async () => {
+    await keepRemovedGame();
+    let saves: unknown[] = [];
+    globalThis.fetch = vi.fn(async () => Response.json({ saves })) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await flush();
+    expect(host.querySelector('[data-testid="import-local-save"]')!.textContent).toContain('Turn 9 on this device');
+    saves = [synced(9)];
+    await act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent === 'Refresh')!.click());
+    await flush();
+    expect(host.querySelector('[data-testid="cloud-saves-list"]')!.textContent).toContain('Turn 9');
+    expect(host.querySelector('[data-testid="import-local-save"]')).toBeNull();
+    expect(host.querySelector('.account-status')!.textContent).toBe('Synced');
+  });
+
+  it('takes the "not synced yet" row away when that game is removed with ×', async () => {
+    await keepRemovedGame();
+    globalThis.fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => Response.json(init?.method === 'DELETE' ? { ok: true } : { saves: [synced(4)] })) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await flush();
+    expect(host.querySelector('[data-testid="import-local-save"]')!.textContent).toContain('Turn 9 on this device');
+    await act(async () => host.querySelector<HTMLButtonElement>('.account-save-remove')!.click());
+    await act(async () => { await new Promise((r) => setTimeout(r, 380)); });
+    await act(async () => host.querySelector<HTMLButtonElement>('.account-save-remove')!.click());
+    await flush();
+    expect(host.querySelector('[data-testid="cloud-saves-list"]')).toBeNull();
+    expect(host.querySelector('[data-testid="import-local-save"]')).toBeNull();
+  });
+
+  it("offers to sync this device's newest game again once its synced copy is removed with ×", async () => {
+    signIn();
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    resetAutosaveStoreForTests();
+    setCampaignOwner('camp-old', getAccountSession()!.account.id);
+    await writeAutosave({ campaign: 'camp-old', turn: 4, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Rome', text: '{}' });
+    globalThis.fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => Response.json(init?.method === 'DELETE' ? { ok: true } : { saves: [synced(4)] })) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await flush();
+    expect(host.querySelector('[data-testid="import-local-save"]')).toBeNull();
+    await act(async () => host.querySelector<HTMLButtonElement>('.account-save-remove')!.click());
+    await act(async () => { await new Promise((r) => setTimeout(r, 380)); });
+    await act(async () => host.querySelector<HTMLButtonElement>('.account-save-remove')!.click());
+    await flush();
+    expect(host.querySelector('[data-testid="import-local-save"]')!.textContent).toContain('Turn 4 on this device');
+    expect(host.querySelector('.account-status')!.textContent).toBe('1 game not synced');
   });
 
   it('keeps the Sync button when syncing a game here fails', async () => {

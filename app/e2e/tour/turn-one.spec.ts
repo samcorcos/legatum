@@ -476,7 +476,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const tip = page.locator('.supply-tip');
     await expect(tip).toBeVisible();
     await expect(tip.locator('.bd-title').first()).toHaveText('2 of 2 Iron at work, 2 idle');
-    await expect(tip).toContainText('Short of Iron: 2 buildings or units are idle');
+    await expect(tip).toContainText('Idle buildings yield nothing, and idle units fight 25% weaker until supply returns.');
     await expect(tip).toContainText('Needs 4, supplies 2');
     await expect(tip).toContainText('Short by 2');
     await expect(tip).not.toContainText(/in use|users?\b/);

@@ -159,6 +159,11 @@ describe('victory reports', () => {
     expect(formatEvent({ type: 'GameWon', team: 2, reason }, viewer)).toMatchObject({ text, tone: 'bad' });
   });
 
+  it.each([['Mongols', 'Mongols win'], ['Rome & Sparta', 'Rome & Sparta win'], ['Rome', 'Rome wins']])('the verb agrees with %s', (name, wins) => {
+    expect(formatEvent({ type: 'GameWon', team: 2, reason: 'AI 2 is the last team standing' }, { ...viewer, empireName: () => name }).text)
+      .toBe(`${wins} as the last team standing`);
+  });
+
   it('addresses the viewer and their team without repeating seat names', () => {
     expect(formatEvent({ type: 'GameWon', team: 0, reason: 'Player 1 held 10 of 10 VP for 10 turns' }, viewer).text)
       .toBe('You win by holding 10 of 10 VP for 10 turns');
@@ -552,6 +557,8 @@ describe('event formatting', () => {
     ];
     const victim = { ...ctx, teamId: 0, empireName: (t: number) => ({ 1: 'Athens', 2: 'Mongols' }[t] ?? `Team ${t}`), events };
     expect(formatEvent(events[1], victim).text).toBe('The Mongols allied with Athens and joined its war against you');
+    const twin = { ...victim, empireName: () => 'Mongols · AI 7' };
+    expect(formatEvent(events[1], twin).text).toMatch(/^Mongols · AI 7 allied with /);
   });
 
   it('marks ranged and meeting engagements', () => {

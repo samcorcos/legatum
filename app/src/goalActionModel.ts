@@ -7,6 +7,7 @@ import { empireOfPlayer } from './empires';
 import { pendingAction, pendingRetire, retireEntry, setAction } from './goalActions';
 import { tombBlockerPhrase } from './goalCities';
 import { clearUnitOrder } from './orders';
+import { verbFor } from './plural';
 import type { Faction, GoalCityView, Hex, Order, PlayerView, UnitId } from './types';
 
 export type GoalKind = 'Swarm' | 'Sakoku' | 'Broadcast' | 'CallTheWild' | 'Tomb' | 'ScorchedEarth';
@@ -143,7 +144,7 @@ export function goalRow(view: PlayerView, orders: readonly Order[]): GoalRow | n
   if (standing) {
     const held = standing.holder === view.me;
     return { type: 'standing', icon: goal.icon, goalName: goal.name, vp, held, at: standing.at,
-      line: held ? `It stands in ${standing.name}` : `${empireOfPlayer(view, standing.holder)} holds it in ${standing.name}. Retake the city.` };
+      line: held ? `It stands in ${standing.name}` : `${empireOfPlayer(view, standing.holder)} ${verbFor(empireOfPlayer(view, standing.holder), 'hold')} it in ${standing.name}. Retake the city.` };
   }
   const why = st.blocker && !st.ordered ? (st.kind === 'Tomb' ? tombBlockerPhrase(st.blocker) : st.blocker) : null;
   const label = st.kind === 'Sakoku' ? (sakoku?.closed ? 'Reopen the country' : 'Close the country')

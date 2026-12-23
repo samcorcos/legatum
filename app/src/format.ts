@@ -33,7 +33,7 @@ import { HOLD_TURNS, holdRule, turnsWord } from './victoryHold';
 import { isAircraft, isFighter, readyNotice } from './airText';
 import { wonderLostLine } from './wonderRace';
 import { renameSeats } from './buyCity';
-import { pluralPeople } from './plural';
+import { pluralName, pluralPeople, verbFor } from './plural';
 
 /** Core `MOVE_STOPPED_PREFIX`: the MoveBlocked reason that stops a move after repeated blocked turns. */
 export const MOVE_STOPPED_PREFIX = 'move stopped after 2 blocked turns: ';
@@ -1032,7 +1032,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     const g = p.gold ?? 0;
     if (!g) return '';
     const from = ctx.teamId === p.from ? 'you' : ctx.teamId === p.to ? 'they' : empire(p.from);
-    const s = from === 'you' || from === 'they' || pluralPeople(from) || from.includes(' & ') ? '' : 's';
+    const s = from === 'you' || from === 'they' || pluralName(from) ? '' : 's';
     return ` · ${from} ${g > 0 ? 'offer' : 'ask'}${s} ${Math.abs(g)} Gold`;
   };
   const answerWords = (p: { from: number; to: number }) =>
@@ -1249,7 +1249,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           || (event.relation.b === e.team && event.relation.a === e.ally)));
       if (alliedNow && enemy === you) {
         const joining = name(e.team);
-        const subject = /^(Mongols|Aztecs|Celts)$/.test(joining) ? `The ${joining}` : joining;
+        const subject = pluralPeople(joining) && !/ [&·] /.test(joining) ? `The ${joining}` : joining;
         return diplomacyLine(`${subject} allied with ${name(e.ally)} and joined its war against you`, {
           weight: 2, tone: 'bad', details: ['Allies defend each other at once.'],
         });
@@ -1271,7 +1271,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     }
     case 'CallToArms': {
       const { ally, target, team } = e.call;
-      const text = team === ctx.teamId ? `${empire(ally)} calls you to arms against ${empire(target)}`
+      const text = team === ctx.teamId ? `${empire(ally)} ${verbFor(empire(ally), 'call')} you to arms against ${empire(target)}`
         : ally === ctx.teamId ? `You called ${empire(team)} to arms against ${empire(target)}`
         : `${empire(ally)} called ${empire(team)} to arms against ${empire(target)}`;
       return diplomacyLine(`${text} · answer by turn ${e.call.respond_by}`, {
@@ -2087,7 +2087,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     }
     case 'GameWon':
-      return line('victory', `${e.team === ctx.teamId ? ((ctx.teamPlayers?.(e.team).length ?? 1) > 1 ? 'Your team wins' : 'You win') : `${empire(e.team)} wins`}${victorySuffix(e.reason)}`, {
+      return line('victory', `${e.team === ctx.teamId ? ((ctx.teamPlayers?.(e.team).length ?? 1) > 1 ? 'Your team wins' : 'You win') : `${empire(e.team)} ${verbFor(empire(e.team), 'win')}`}${victorySuffix(e.reason)}`, {
         weight: 2, tone: ctx.teamId === undefined ? 'neutral' : e.team === ctx.teamId ? 'good' : 'bad',
       });
     case 'GameDrawn':

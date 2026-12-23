@@ -1141,17 +1141,6 @@ pub(crate) fn upgrade_has_supply(
     avail - earlier >= 1
 }
 
-/// `shortage` for an order list: `earlier` supply users ahead of this one in the same list are
-/// counted too.
-pub fn shortage_after_orders(
-    state: &GameState,
-    p: PlayerId,
-    resource: Resource,
-    earlier: i32,
-) -> Option<String> {
-    shortage_after(state, p, resource, None, earlier)
-}
-
 /// Additional supply for the final form of a multi-step upgrade.
 pub fn unit_upgrade_need_to(unit: &Unit, to: UnitKind) -> Option<Resource> {
     unit_need(to).filter(|need| unit_need(unit.kind) != Some(*need))
@@ -1177,7 +1166,7 @@ fn shortage_after<R: crate::economy::Reason>(
     shortage_after_with_supply(state, p, resource, except, earlier, None)
 }
 
-fn shortage_after_with_supply<R: crate::economy::Reason>(
+pub(crate) fn shortage_after_with_supply<R: crate::economy::Reason>(
     state: &GameState,
     p: PlayerId,
     resource: Resource,

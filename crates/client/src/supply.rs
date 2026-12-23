@@ -848,10 +848,7 @@ pub fn supply_tip(view: &PlayerView, s: &SupplyView) -> SupplyTip {
                 fix_clause(s.resource, false, faction)
             )
         }),
-        rule: format!(
-            "{} Each building or unit that needs {name} uses 1 while it exists. Supply is counted at the end of every turn.",
-            supply_rule_text(s.resource, faction)
-        ),
+        rule: supply_rule_text(s.resource, faction),
     }
 }
 

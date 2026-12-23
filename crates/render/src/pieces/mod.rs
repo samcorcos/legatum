@@ -10,9 +10,9 @@
 //!
 //! Selection, reach, routes, pending orders and a queued shot's outline are `crate::overlay`'s. Not drawn yet: the
 //! attack preview and the target mark under the pointer; plain moves and idle animation; the siege ring's
-//! breathing; veteran name ribbons; Rome's Colonia and Egypt's tomb seals; the Yam station badge. A banner with a unit
-//! behind it stays whole, as the web draws it on a touch screen (`bannerUnitOverlapAlpha`); with a mouse the web fades
-//! it to 42%.
+//! breathing; veteran name ribbons; Rome's Colonia and Egypt's tomb seals; the Yam station badge. A zoomed-in banner
+//! fades over a unit behind it by what is in hand ([`Focus`], `bannerUnitOverlapAlpha`): on a touch screen only over the
+//! selected unit; with a mouse to 42%, further over the selected or hovered one.
 
 pub mod art;
 pub mod banners;
