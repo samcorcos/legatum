@@ -48,6 +48,8 @@ struct CityGrowth: Decodable {
 struct CityMaking: Decodable {
     let name: String
     let picture: PictureInfo?
+    /// The yield its people build with: "production", or "food" for Egypt.
+    let unit: String
     /// The tile a wonder or an improvement goes on, "Hills (Iron), 2 tiles NE".
     let place: String?
     let stored: Int
@@ -110,35 +112,14 @@ struct CityPageView: View {
         _game = ObservedObject(wrappedValue: game)
     }
 
-    /// The production picker for this city, open: a page pushed over the city's.
-    private var picker: PickerSnapshot? {
-        guard let picker = snapshot.picker, !picker.isResearch, picker.city == page.id else { return nil }
-        return picker
-    }
-
     private var notice: String? { snapshot.notice ?? game.problem }
-
-    @Environment(\.accessibilityReduceMotion) var reduceMotion
-
-    var body: some View {
-        ZStack {
-            if let picker {
-                choose(picker)
-                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
-            } else {
-                city
-                    .transition(.opacity)
-            }
-        }
-        .animation(.easeOut(duration: 0.22), value: picker != nil)
-    }
 
     /// The raze control, when this page's city is one you captured.
     private var raze: UnitOrderRaze? {
         snapshot.raze.flatMap { $0.city == page.id ? $0 : nil }
     }
 
-    private var city: some View {
+    var body: some View {
         PageFrame(
             title: page.name,
             kicker: "\(page.capital ? "Your capital" : "Your city") · \(page.population) population",
@@ -177,24 +158,6 @@ struct CityPageView: View {
                 .buttonStyle(AtlasButtonStyle(filled: true))
                 .advisorRing(game.ringed == "changeProduction")
                 .disabled(game.busy || snapshot.finished)
-            }
-        }
-    }
-
-    /// The production picker as a page of its own: back returns to the city, a choice builds and returns.
-    private func choose(_ picker: PickerSnapshot) -> some View {
-        AdvisedRowReveal(game: game) {
-            PageFrame(title: "Choose what \(page.name) builds", onBack: { game.closePicker() }) {
-                if let notice {
-                    Text(notice)
-                        .font(Atlas.body(14))
-                        .foregroundColor(Atlas.bad)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                PickerList(picker: picker, game: game)
-                    .rowGroup()
-            } dock: {
-                EmptyView()
             }
         }
     }
@@ -295,8 +258,8 @@ struct CityPageView: View {
         VStack(alignment: .leading, spacing: 6) {
             SectionHeading(title: "Production")
             if let making = page.making {
-                HStack(alignment: .center, spacing: 12) {
-                    GamePicture(making.picture, size: 56)
+                HStack(alignment: .center, spacing: 10) {
+                    GamePicture(making.picture)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(making.name)
                             .font(.system(size: 16, weight: .semibold))
@@ -311,7 +274,7 @@ struct CityPageView: View {
                     }
                 }
                 if let cost = making.cost {
-                    Meter(value: making.stored, max: cost, colour: Atlas.ink)
+                    Meter(value: making.stored, max: cost, colour: Atlas.yield(making.unit))
                     Text(progress(making, cost: cost))
                         .font(Atlas.body(13))
                         .foregroundColor(Atlas.muted)
@@ -343,7 +306,7 @@ struct CityPageView: View {
     }
 
     private func progress(_ making: CityMaking, cost: Int) -> String {
-        let done = "\(making.stored) of \(cost) Production"
+        let done = "\(making.stored) of \(cost) \(making.unit.capitalized)"
         guard let turns = making.turns else { return "\(done) · will not finish at this rate" }
         return "\(done) · \(turns) \(turns == 1 ? "turn" : "turns") left"
     }

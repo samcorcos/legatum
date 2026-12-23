@@ -66,6 +66,10 @@ cp app/src/assets/unlocks/improvement-*-128.png app/src/assets/unlocks/project-*
   app/src/assets/unlocks/effect-*-128.png app/dist/terrain/unlocks/
 cp app/src/assets/unlocks/improvement-*-256.png app/src/assets/unlocks/project-*-256.png \
   app/src/assets/unlocks/effect-*-256.png app/dist/terrain/unlocks/
+# Less those that nothing in the app draws (the_app_carries_no_painting_nothing_draws in art.rs keeps this list).
+rm app/dist/terrain/unlocks/effect-codeoflaws-buy-128.png
+rm app/dist/terrain/unlocks/effect-printingpress-128.png
+rm app/dist/terrain/unlocks/improvement-ranch-128.png
 # ...and the peoples' paintings the native pages show beside a name (NativePortraits.swift).
 tools/release/native-portraits.sh app/dist
 # ...and the era paintings the native game moments stand on (crates/native/src/moments.rs; the web's

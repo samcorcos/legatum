@@ -374,7 +374,7 @@ War. It queues through the diplomacy path (`war_declaration`, `queue_diplomacy`)
 the attack goes with it only when War starts this turn. A captured city's page has a Raze row, asked first (above
 Defence when taken this turn; none for an original capital). Every refusal is the core's (`validate`), and exploring
 units take their `explore_step` at End turn. Follow-ups: the web's painted orb icons (`app/src/assets/icons/*.svg`)
-in place of the SF Symbols ink glyphs (`GameIcon`, `NativeIcons.swift`, draws them by their web names).
+in place of the SF Symbols ink glyphs; `GameIcon` (`NativeIcons.swift`) draws the SVGs by their web names.
 - A queued Upgrade, Siege, Disband, Pillage, Heal, Explore or Auto-fire has a row over the turn button
   (`economy.rs::unit_trace`): a tap selects the unit, its × cancels the order; so do a promotion and a name
   (`veteran_trace`). The unit's counter also wears the web's order badge (#2618,
@@ -434,14 +434,16 @@ conversion. Byzantium taps a rival city to see its price and buy it. Not yet: bu
 build (the web's catalogue Buy).
 
 As built (2026-12-23, #2705): the web phone's paintings on the city page and the pickers (`crates/native/src/art.rs`,
-`NativeArt.swift`, `PickerList.swift`). A production row shows its unit, building, improvement, wonder or project and its
-cost with the yield's icon; so do the research goal's and the free technologies' lists. The city page pictures the build in hand, the builds
-after it and the buildings standing, and writes its yields, its tiles' yields and its Gold prices as figures with icons.
-Rust names every file; `crates/native/tests/fixtures/native-art.json` holds the answers for every people and is checked
-from both sides (`art.rs`, `app/src/nativeArt.test.ts`). The effect, improvement and project paintings are copied at 128
-px only (0.8 MB). `GamePicture` is the view for any painting by its path. Not yet (city page and pickers, against the web
-phone): a build's detail (its big painting, what it does, its strength and upkeep) before choosing it; several builds queued in a city; builds grouped by kind; the natural
-wonders a city holds; Yields icons in the top bar.
+`NativeArt.swift`, `PickerList.swift`). A production row shows its unit, building, improvement, wonder or project and
+its cost with the yield's icon; the research goal's and the free technologies' lists show the painting and headline,
+without the cost. The city page pictures the build in hand, the builds after it and the buildings standing, and writes
+its yields, its tiles' yields and its Gold prices as figures with icons. Rust names every file;
+`crates/native/tests/fixtures/native-art.json` holds the answers for every people and is checked from both sides
+(`art.rs`, `app/src/nativeArt.test.ts`). The effect, improvement and project paintings are copied at 128 px, those
+something draws, and at 256 px for a technology's details. `GamePicture` is the view for any painting by its path. Not yet (city page and
+pickers, against the web phone): a build's detail (its big painting, what it does, its strength and upkeep) before
+choosing it; several builds queued in a city; builds grouped by kind; the natural wonders a city holds; Yields icons in
+the top bar.
 
 As built (2026-12-23): the Research page (`crates/native/src/research_page.rs`, `NativeResearch.swift`), after the web
 phone's. It replaces the research picker wherever that opened. The technology in progress with its bar, the queue in

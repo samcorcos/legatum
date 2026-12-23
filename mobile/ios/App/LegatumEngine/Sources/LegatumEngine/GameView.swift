@@ -12,7 +12,7 @@ struct GameView: View {
     /// A page covers the map: everything under it leaves VoiceOver's reach.
     private var pageOpen: Bool {
         game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.rivals != nil
-            || game.snapshot?.researchPage != nil
+            || game.snapshot?.researchPage != nil || game.snapshot?.productionPage != nil
             || game.snapshot?.empire != nil || game.snapshot?.airPage != nil
             || game.snapshot?.deal != nil || game.snapshot?.ledger != nil
             || game.sidePage != nil || game.snapshot?.economy?.pageOpen == true
@@ -123,7 +123,7 @@ struct GameView: View {
                         EconomyQueuedPageView(page: queued, game: game)
                     }
                 } else if let snapshot = game.snapshot, let page = snapshot.cityPage {
-                    // Only the city page (with its picker) carries the tip: its steps name that page's controls.
+                    // Of these pages only the city page carries the tip: its steps name that page's controls.
                     CityPageView(page: page, snapshot: snapshot, game: game)
                         .environment(\.advisorPageTip, advice.map { AnyView(AdvisorTipLine(card: $0, game: game)) })
                 } else if let snapshot = game.snapshot, let page = snapshot.unitPage {
@@ -162,7 +162,14 @@ struct GameView: View {
                 }
             }
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-            .accessibilityHidden(momentOpen)
+            .accessibilityHidden(momentOpen || game.snapshot?.productionPage != nil)
+            if let snapshot = game.snapshot, let page = snapshot.productionPage {
+                // What a city builds and its queue (NativeProduction.swift), over the city's page when it opened from there.
+                ProductionPageView(page: page, snapshot: snapshot, game: game)
+                    .environment(\.advisorPageTip, advice.map { AnyView(AdvisorTipLine(card: $0, game: game)) })
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    .accessibilityHidden(momentOpen)
+            }
             if let snapshot = game.snapshot, let page = snapshot.researchPage {
                 // Every technology and the queue (NativeResearch.swift).
                 ResearchPageView(page: page, snapshot: snapshot, game: game)
@@ -186,6 +193,7 @@ struct GameView: View {
             }
         }
         .animation(.easeOut(duration: 0.22), value: pageOpen)
+        .animation(.easeOut(duration: 0.22), value: game.snapshot?.productionPage != nil)
         .animation(.easeOut(duration: 0.22), value: game.guideOpen)
         .animation(.easeOut(duration: 0.22), value: momentOpen ? game.snapshot?.moment?.id : nil)
         // The world map sheet comes and goes with a fade; a page over the map (a moment counts) puts the map tools away.

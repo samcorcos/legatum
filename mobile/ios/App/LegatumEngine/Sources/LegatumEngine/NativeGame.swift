@@ -670,16 +670,6 @@ final class NativeGame: ObservableObject {
         focus(pos)
     }
 
-    /// Choose a picker row: build it first in the picker's city.
-    func choose(_ row: PickerRow, in picker: PickerSnapshot) { choose(row.item, in: picker) }
-
-    /// Choose a row's item, or the same build on another of its tiles.
-    func choose(_ item: JSONValue, in picker: PickerSnapshot) {
-        if let city = picker.city {
-            send(["m": "build", "city": Int(city), "item": item.any])
-        }
-    }
-
     /// The turn button: the first decision left (as the web's Next; the session chooses, so that Next reaches every
     /// waiting unit), or End turn. With the only waiting unit already in hand, the map glides back to it.
     func next() {
@@ -914,8 +904,8 @@ final class EngineSide: NSObject {
     private var still = false
     /// The unit the last snapshot had selected, to tell when the session selects another.
     private var selectedUnit: UInt32?
-    /// The city whose production picker was open, to glide to a city when its picker opens.
-    private var pickerCity: UInt32?
+    /// The city whose Production page was open, to glide to a city when its page opens.
+    private var productionCity: UInt32?
     /// A unit to centre the map on once the map exists (a game starts before its screen is laid out).
     private var pendingFocus: HexPos?
     var onMapFailure: ((String) -> Void)?
@@ -1157,7 +1147,7 @@ final class EngineSide: NSObject {
         lent = nil
         afterCall = nil
         selectedUnit = nil
-        pickerCity = nil
+        productionCity = nil
         pendingFocus = nil
     }
 
@@ -1212,12 +1202,12 @@ final class EngineSide: NSObject {
             if let before = onlineWatchMap, before != shown { showGame() }
             onlineWatchMap = shown
         }
-        // A city's production picker opened (from the turn button, say): show the city it is for.
-        let city = snapshot.picker?.city
-        if let id = city, id != pickerCity, let pos = snapshot.cities.first(where: { $0.id == id })?.pos {
+        // A city's Production page opened (from the turn button, say): the map behind it shows that city.
+        let city = snapshot.productionPage?.city
+        if let id = city, id != productionCity, let pos = snapshot.cities.first(where: { $0.id == id })?.pos {
             focus(pos)
         }
-        pickerCity = city
+        productionCity = city
         let selected = snapshot.selected.flatMap { $0.isUnit ? $0 : nil }
         defer { selectedUnit = selected?.id }
         guard let unit = selected, unit.id != selectedUnit, unit.pos != tapped else { return }

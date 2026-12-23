@@ -57,6 +57,9 @@ struct QueuedBuildInfo: Decodable {
     let index: Int
     let name: String
     let note: String
+
+    /// Its row's id: a number would be taken for a build's row when the page scrolls to the advised one.
+    var key: String { "queue \(index)" }
 }
 
 struct BuildFact: Decodable {
@@ -272,7 +275,7 @@ private struct ProductionList: View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeading(title: "Next")
             VStack(spacing: 0) {
-                ForEach(page.queue, id: \.index) { build in
+                ForEach(page.queue, id: \.key) { build in
                     if build.index != page.queue.first?.index { RowSeparator() }
                     HStack(spacing: 0) {
                         VStack(alignment: .leading, spacing: 2) {

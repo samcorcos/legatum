@@ -846,14 +846,11 @@ mod tests {
         snap.production_page.expect(&closed)
     }
 
-    /// The first city's page, after `turns` turns with Bronze Working and Irrigation researched on the way.
-    fn session(faction: Faction, turns: usize) -> (ClientSession, CityId) {
+    /// The first city's page on turn 1.
+    fn session(faction: Faction) -> (ClientSession, CityId) {
         let setup = solo_setup(7, faction);
         let mut s = ClientSession::new(&serde_json::to_string(&setup).unwrap()).unwrap();
         call(&mut s, json!({ "m": "plan_ahead", "on": false }));
-        for _ in 0..turns {
-            call(&mut s, json!({ "m": "end_turn" }));
-        }
         let city = s
             .view
             .cities
@@ -863,6 +860,16 @@ mod tests {
             .id;
         call(&mut s, json!({ "m": "open_production", "city": city }));
         (s, city)
+    }
+
+    fn past_moments(s: &mut ClientSession) -> Snapshot {
+        loop {
+            let snap = call(s, json!({ "m": "snapshot" }));
+            if snap.moment.is_none() {
+                return snap;
+            }
+            call(s, json!({ "m": "dismiss_moment" }));
+        }
     }
 
     fn queue(s: &ClientSession, city: CityId) -> Vec<ProductionItem> {
@@ -880,7 +887,7 @@ mod tests {
     /// starts the next.
     #[test]
     fn a_city_queues_moves_and_removes_builds() {
-        let (mut s, city) = session(Faction::Switzerland, 0);
+        let (mut s, city) = session(Faction::Switzerland);
         let before = queue(&s, city);
         let open = page(&mut s, json!({ "m": "open_build", "item": SPEARMAN }))
             .open
@@ -932,9 +939,20 @@ mod tests {
     /// Every build the page says can start or be queued is one the engine takes, for every people and each few turns.
     #[test]
     fn the_page_offers_only_what_the_engine_takes() {
+        let mut rounds = 0;
         for faction in Faction::ALL {
-            let (mut s, city) = session(faction, 0);
+            let (mut s, city) = session(faction);
             for _ in 0..4 {
+                // A rival can take the city: nothing defends it here.
+                if !s
+                    .view
+                    .cities
+                    .iter()
+                    .any(|c| c.id == city && c.owner == s.view.me)
+                {
+                    break;
+                }
+                rounds += 1;
                 let rows = page(&mut s, json!({ "m": "open_production", "city": city })).rows;
                 let kept = s.plan.clone();
                 for busy in [false, true] {
@@ -969,7 +987,9 @@ mod tests {
                 }
                 s.plan = kept;
                 for _ in 0..12 {
-                    let snap = call(&mut s, json!({ "m": "end_turn" }));
+                    call(&mut s, json!({ "m": "end_turn" }));
+                    // A moment covers the screen, and nothing opens under it.
+                    let snap = past_moments(&mut s);
                     if let Some(t) = snap
                         .research
                         .queue
@@ -983,6 +1003,10 @@ mod tests {
                 }
             }
         }
+        assert!(
+            rounds > 3 * Faction::ALL.len(),
+            "only {rounds} rounds were checked"
+        );
     }
 
     /// Every row is in one group, and every build has a line on what it does and a painting the app carries, large too.
@@ -990,7 +1014,7 @@ mod tests {
     fn every_build_is_grouped_described_and_painted() {
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/src/assets");
         for faction in Faction::ALL {
-            let (mut s, city) = session(faction, 0);
+            let (mut s, city) = session(faction);
             let p = page(&mut s, json!({ "m": "open_production", "city": city }));
             let mut listed: Vec<usize> = p.groups.iter().flat_map(|g| g.rows.clone()).collect();
             listed.sort();
@@ -1012,7 +1036,7 @@ mod tests {
     /// A building whose first stage is missing is queued behind it.
     #[test]
     fn an_upgrade_brings_the_building_it_needs() {
-        let (mut s, city) = session(Faction::Switzerland, 0);
+        let (mut s, city) = session(Faction::Switzerland);
         let mill = ProductionItem::Building {
             building: BuildingKind::Mill,
         };
@@ -1026,9 +1050,7 @@ mod tests {
             }
             call(&mut s, json!({ "m": "research", "tech": mill_tech() }));
             call(&mut s, json!({ "m": "end_turn" }));
-            while call(&mut s, json!({ "m": "snapshot" })).moment.is_some() {
-                call(&mut s, json!({ "m": "dismiss_moment" }));
-            }
+            past_moments(&mut s);
         }
         call(
             &mut s,
@@ -1049,6 +1071,26 @@ mod tests {
             .open
             .unwrap();
         assert!(!open.can_queue);
+    }
+
+    /// Under a moment the page can't open; once its plates are put away, one tap each, it does.
+    #[test]
+    fn the_page_opens_once_the_moments_are_put_away() {
+        let (mut s, city) = session(Faction::Switzerland);
+        let open = json!({ "m": "open_production", "city": city });
+        let mut met = Vec::new();
+        for _ in 0..60 {
+            let snap = call(&mut s, json!({ "m": "end_turn" }));
+            let Some(moment) = snap.moment else { continue };
+            met.push(moment.kind);
+            assert!(call(&mut s, open.clone()).production_page.is_none());
+            for left in (0..=snap.moments_waiting).rev() {
+                let snap = call(&mut s, json!({ "m": "dismiss_moment" }));
+                assert_eq!(snap.moment.is_some(), left > 0);
+            }
+            assert!(call(&mut s, open.clone()).production_page.is_some());
+        }
+        assert!(!met.is_empty());
     }
 
     fn mill_tech() -> legatum_core::TechId {
