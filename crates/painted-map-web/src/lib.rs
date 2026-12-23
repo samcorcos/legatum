@@ -12,7 +12,7 @@ use legatum_client::air::{AirPick, air_order_line, air_overlay};
 use legatum_client::campaigns::campaign_arrows;
 use legatum_client::intent::{TapMode, TapOrder};
 use legatum_client::map_tap::map_tap;
-use legatum_client::marks::{Picked, Pointer, own_unit, turn_marks};
+use legatum_client::marks::{Picked, Pointer, TargetTag, own_unit, turn_marks_with};
 use legatum_core::view::PlayerView;
 use legatum_core::{Hex, Order, UnitId};
 use legatum_render::overlay::{
@@ -83,6 +83,10 @@ struct Turn {
     improve: Option<ImproveMarks>,
     place: Option<PlaceMarks>,
     buys: Vec<PriceMark>,
+    /// The indices of the orders that will fail: no line, and their units' badges say so.
+    errors: Vec<usize>,
+    /// The phone's target tags, which the page works out from the forecasts (`map/targetTags.ts`).
+    tags: Vec<TargetTag>,
     /// Each own city's air-wing answer this turn, as its badge's icon (`wingMarksFor`, which knows the held planes).
     wings: Vec<(legatum_core::CityId, String)>,
 }
@@ -250,7 +254,8 @@ impl RustMap {
 
     /// What the player has in hand (JSON: `Turn` in `app/src/rustmap/input.ts`: `orders`, `selected` as
     /// `{kind: "unit" | "city" | "air", id}`, `tap`, `hover`, `mode`, `touch`, the aircraft picker `air`, and the tile
-    /// pickers `improve`, `place` and `buys`): the marks and the banners' fade follow it.
+    /// pickers `improve`, `place` and `buys`, the failing orders' indices `errors`, and the phone's target
+    /// `tags`): the marks and the banners' fade follow it.
     pub fn turn(&mut self, turn: &str) -> Result<(), JsError> {
         self.turn = serde_json::from_str(turn).map_err(js)?;
         self.mark();
@@ -375,7 +380,10 @@ impl RustMap {
                 place: t.place.clone(),
                 buys: t.buys.clone(),
             });
-        let turn = turn_marks(view, &t.orders, &pointer, |o| air_order_line(view, o));
+        let turn = turn_marks_with(view, &t.orders, &t.errors, &pointer, |o| {
+            air_order_line(view, o)
+        })
+        .with_tags(t.tags.clone());
         let mut marks = Marks {
             camps: legatum_render::overlay::camp_marks(view),
             air,
@@ -392,6 +400,7 @@ impl RustMap {
         {
             h.select = None;
         }
+        let on_units = Focus::of_marks(&marks);
         self.overlay.set(marks);
         if let Some((_, pieces)) = &mut self.land {
             pieces.set_focus(Focus {
@@ -405,6 +414,7 @@ impl RustMap {
                 },
                 hover: pointer.hover,
                 touch: t.touch,
+                ..on_units
             });
             let plane = match t.selected {
                 Some(Picked::Air(id)) => Some(id),
@@ -442,13 +452,15 @@ impl RustMap {
         }
         let land = chunks.visible(&camera, w, h);
         self.renderer.set_chunks(&self.device, &self.queue, &land);
-        let quads = pieces.visible(&camera, w, h);
+        let (quads, tags) = pieces.visible_layers(&camera, w, h);
         self.renderer.set_sprites(&self.device, &self.queue, &quads);
         // The marks over the pieces, and the air rings' labels on screen, clear of the banners just drawn.
         let mut top = self.top.clone();
         let mut avoid = pieces.banner_covers();
         avoid.extend_from_slice(&self.avoid);
         top.extend(self.overlay.ring_labels(&camera, w, h, &avoid));
+        // The phone's target tags go over the picker marks, so a reticle never covers one (render.ts).
+        top.extend(tags);
         self.renderer
             .set_top_sprites(&self.device, &self.queue, &top);
         let settled = chunks.settled() && pieces.settled() && self.renderer.chunks_current(&land);

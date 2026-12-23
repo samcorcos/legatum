@@ -12,6 +12,7 @@ import { isReadOnlyObserver, useGame } from '../store';
 import type { AirPick, Hex, Order } from '../types';
 import { issueMapMove, moveSelected, rangedSelected } from '../commands';
 import { occupationSelectionNotice } from '../ui/forecastWarnings';
+import { unitTags, warForecast } from '../map/targetTags';
 
 type State = ReturnType<typeof useGame.getState>;
 
@@ -23,6 +24,10 @@ export type Turn = {
   hover: Hex | null;
   mode: State['mode'];
   touch: boolean;
+  /** The indices of the orders that will fail: no line, and their units' badges say so. */
+  errors: number[];
+  /** The phone shell's target tags (map/targetTags.ts), worked out here from the forecasts the worker cannot make. */
+  tags: { hex: Hex; text: string; tone: 'kill' | 'hit' | 'loss' | 'stopped' }[];
   /** Where a route dragged from the unit ends. */
   drag: Hex | null;
   /** Shift is held: the route goes on from the end of the queued route of stops. */
@@ -51,8 +56,23 @@ export type MapTap =
   | { action: 'preview'; order: TapOrder }
   | { action: 'order'; order: Order };
 
-/** The worker draws and answers for the seat's own turn only: a read-only observer or a finished game has no hand. */
-export function turnOf(s: State, { tap, hover, touch, drag = null, stops = false }: Pointing): Turn {
+/** The phone shell's tags on what the selected unit can hit (MapCanvas `targetTags`), as the worker reads them. */
+function tagsOf(s: State, orders: Order[]): Turn['tags'] {
+  const view = s.views?.[s.seat];
+  const sel = s.selection;
+  const unit = sel?.kind === 'unit' ? view?.units.find((u) => u.id === sel.id && u.owner === view.me) : undefined;
+  if (!view || !unit || !s.client || s.pingMode || view.finished || s.mode === 'move') return [];
+  try {
+    const w = warForecast(s.client, view, orders, s.errors[s.seat] ?? []);
+    return unitTags(w.view, unit, orders, w.forecast, w.assault).map((t) => ({ hex: t.hex, text: t.text, tone: t.tone }));
+  } catch {
+    return [];
+  }
+}
+
+/** The worker draws and answers for the seat's own turn only: a read-only observer or a finished game has no hand.
+ * `shell`: the phone shell, whose map tags the targets. */
+export function turnOf(s: State, { tap, hover, touch, drag = null, stops = false }: Pointing, shell = false): Turn {
   const view = s.views?.[s.seat] ?? null;
   const playing = !isReadOnlyObserver(s) && !view?.finished;
   const sel = s.selection;
@@ -73,6 +93,8 @@ export function turnOf(s: State, { tap, hover, touch, drag = null, stops = false
     improve: playing ? improveOverlayFor(view, sel, orders, s.improve) : null,
     place: playing ? placeOverlayFor(placeSitesFor(view, sel, s.place, orders, errors), s.place, pointer) : null,
     buys: playing ? queuedBuysFor(view, orders) : [],
+    errors: (errors ?? []).map((e) => e.index),
+    tags: playing && shell ? tagsOf(s, orders) : [],
     wings: playing ? wingsOf(view, orders, errors, view ? s.airHeld[view.me] : undefined) : [],
   };
 }

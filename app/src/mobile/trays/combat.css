@@ -28,9 +28,9 @@
 .m-why-notes > li { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; font: 500 13px/1.35 var(--sans); color: var(--ink); }
 .m-why-notes > li + li { border-top: 1px solid var(--rule); }
 .m-why-notes .m-row-art { width: 28px; height: 28px; }
-.m-why-notes > li.bad > span:last-child { color: var(--bad); }
-.m-why-notes > li.good > span:last-child { color: var(--good); }
-.m-why-notes > li.vp .m-emblem { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); }
+.m-why-notes > li.note-bad > span:last-child { color: var(--bad); }
+.m-why-notes > li.note-good > span:last-child { color: var(--good); }
+.m-why-notes > li.note-vp .m-emblem { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); }
 .m-why-rules { margin: 8px 0 4px; padding-top: 6px; border-top: 1px solid var(--rule); }
 .m-why-rules p { margin: 0 0 6px; font-size: 12px; line-height: 1.35; color: var(--ink-2); }
 

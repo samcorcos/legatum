@@ -37,6 +37,8 @@ export function AftermathLine({ m }: { m: ReturnType<typeof forecastModel> }) {
   );
 }
 
+/** The width a hover forecast takes when its own would cover the selected unit's card: it fits beside a 1000 px map's unit card (#2539). */
+const NARROW = 300;
 
 /**
  * The whole fight at a city in one place (user, 2026-10-19, T187 Lugano): the city, the garrison under it, whether it is
@@ -187,7 +189,7 @@ export function ForecastCard({
   doomed?: boolean;
 }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
-  const placed = usePlacedCard<HTMLDivElement>(anchor);
+  const placed = usePlacedCard<HTMLDivElement>(anchor, NARROW);
   // The hover card can't be clicked (`pointer-events: none`), so it leaves out the lines you open.
   const opens = !anchor;
   if (f.bombard) return <BombardCard f={f} view={view} unit={unit} target={target} placed={placed} />;
