@@ -1243,7 +1243,8 @@ final class EngineSide: NSObject {
         legatum_map_touch(map)
         var q: Int32 = 0
         var r: Int32 = 0
-        guard legatum_map_pick(map, x, y, &q, &r) != 0 else { return nil }
+        let found = request == "tap" ? legatum_map_tap(map, x, y, &q, &r) : legatum_map_pick(map, x, y, &q, &r)
+        guard found != 0 else { return nil }
         let hex = HexPos(q: q, r: r)
         return call(["m": request, "hex": ["q": Int(q), "r": Int(r)], "settling": settling], tapped: hex)
     }

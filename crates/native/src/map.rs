@@ -9,6 +9,7 @@ use crate::playback::{Look, Moment, Stage};
 use crate::session::{self, CLIENT_OWNER};
 use crate::sound::{LandSound, MapSounds};
 use legatum_client::combat_fx::{Pt, world};
+use legatum_client::intent::{PreviewTap, retaps_preview};
 use legatum_render::camera::ZoomLimits;
 use legatum_render::effects::FxFrame;
 use legatum_render::pieces::{Focus, PieceFx};
@@ -52,6 +53,8 @@ pub struct NativeMap {
     glide: Option<Glide>,
     /// The tiles the player is being asked about (`session::subject`), and whether to check that they can be seen.
     subject: (Vec<legatum_core::Hex>, bool),
+    /// The last tap and the tile it fell on, until the player moves the map ([`tapped_tile`]).
+    tapped: Option<(PreviewTap, legatum_core::Hex)>,
     /// Frames presented so far, to tell when the first frame after a change to the game is on its way to the screen.
     presented: u64,
     /// The last readout `legatum_map_frame` handed out, kept alive until the next one.
@@ -152,6 +155,7 @@ impl NativeMap {
             dims: (0, 0),
             glide: None,
             subject: Default::default(),
+            tapped: None,
             presented: 0,
             report: CString::default(),
             land_sound: LandSound::default(),
@@ -481,6 +485,7 @@ impl NativeMap {
     /// The player moves the map: the fights still waiting play now, and the camera stays where the player puts it.
     pub(crate) fn take(&mut self) {
         self.touch();
+        self.tapped = None;
         self.stage.take();
     }
 
@@ -491,6 +496,20 @@ impl NativeMap {
         let hex = self.camera.hex_at(x, y, w, h);
         let (c, r) = hex.to_offset();
         (c >= 0 && r >= 0 && c < self.dims.0 && r < self.dims.1).then_some(hex)
+    }
+
+    /// The tile a tap at pixel (`x`, `y`) means: the one under it, or the previewed one when the map glided away from
+    /// under the finger since the first tap.
+    fn tap(&mut self, x: f32, y: f32) -> Option<legatum_core::Hex> {
+        let under = self.pick(x, y);
+        let waiting = self.session().and_then(session::waiting_tile);
+        let dpr = self.dpr_hint;
+        let [cx, cy] = self.camera.center.map(f64::from);
+        let tap = PreviewTap {
+            point: (f64::from(x) / dpr, f64::from(y) / dpr),
+            cam: (cx, cy, f64::from(self.camera.zoom)),
+        };
+        tapped_tile(&mut self.tapped, waiting, tap, under)
     }
 
     /// Where the centre of `hex` is drawn, in pixels of the layer (it may be off screen).
@@ -504,6 +523,7 @@ impl NativeMap {
     /// Centre the camera on a tile, at once or eased over a moment; for a turn whose fights are about to play, after
     /// them.
     fn focus(&mut self, hex: legatum_core::Hex, animate: bool) {
+        self.tapped = None;
         if !self.stage.go_now(hex) {
             return;
         }
@@ -532,6 +552,25 @@ impl NativeMap {
             self.camera.center = to;
         }
     }
+}
+
+/// The tile `tap` means, `under` being the one it fell on. `last` is the tap before it, with its tile. If that tap
+/// previewed the tile still `waiting` for a second one, and the map has glided since, a tap on the same spot means that
+/// tile (`retaps_preview`, as on the web), and `last` stays, for one more.
+fn tapped_tile(
+    last: &mut Option<(PreviewTap, legatum_core::Hex)>,
+    waiting: Option<legatum_core::Hex>,
+    tap: PreviewTap,
+    under: Option<legatum_core::Hex>,
+) -> Option<legatum_core::Hex> {
+    if let Some((made, tile)) = last
+        && waiting == Some(*tile)
+        && retaps_preview(Some(made), tap.point, tap.cam)
+    {
+        return waiting;
+    }
+    *last = under.map(|tile| (tap, tile));
+    under
 }
 
 /// The web's opening zoom (`cam` in `MapCanvas.tsx`), in device px: close enough that the fights are drawn in full
@@ -888,6 +927,7 @@ pub extern "C" fn legatum_map_zoom(map: *mut NativeMap, factor: f32, x: f32, y: 
         let (w, h) = (m.config.width as f32, m.config.height as f32);
         m.stage.take();
         m.glide = None;
+        m.tapped = None;
         let limits = ZoomLimits::of(m.dims.0, m.dims.1, w, h, m.dpr_hint);
         m.camera.zoom_at(factor, [x, y], [w, h], limits);
     });
@@ -906,21 +946,45 @@ pub unsafe extern "C" fn legatum_map_pick(
     q: *mut i32,
     r: *mut i32,
 ) -> i32 {
-    match with_map(map, |m| m.pick(x, y)) {
-        Some(hex) => {
-            // SAFETY: the caller passes writable pointers or null.
-            unsafe {
-                if !q.is_null() {
-                    *q = hex.q;
-                }
-                if !r.is_null() {
-                    *r = hex.r;
-                }
-            }
-            1
+    // SAFETY: as this function's.
+    unsafe { answer_tile(with_map(map, |m| m.pick(x, y)), q, r) }
+}
+
+/// The tile a tap at pixel (`x`, `y`) means: as `legatum_map_pick`, but when the map has glided since a tap previewed
+/// a tile, a second tap on the same spot still means that tile. Call once for each tap.
+///
+/// # Safety
+/// `q` and `r` must be null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_map_tap(
+    map: *mut NativeMap,
+    x: f32,
+    y: f32,
+    q: *mut i32,
+    r: *mut i32,
+) -> i32 {
+    // SAFETY: as this function's.
+    unsafe { answer_tile(with_map(map, |m| m.tap(x, y)), q, r) }
+}
+
+/// Write `hex` to (`*q`, `*r`) and return 1, or return 0 for none.
+///
+/// # Safety
+/// `q` and `r` must be null or writable.
+unsafe fn answer_tile(hex: Option<legatum_core::Hex>, q: *mut i32, r: *mut i32) -> i32 {
+    let Some(hex) = hex else {
+        return 0;
+    };
+    // SAFETY: the caller passes writable pointers or null.
+    unsafe {
+        if !q.is_null() {
+            *q = hex.q;
         }
-        None => 0,
+        if !r.is_null() {
+            *r = hex.r;
+        }
     }
+    1
 }
 
 /// Where the centre of the tile at axial (`q`, `r`) is drawn, in pixels of the layer (`*x`, `*y`; it may be off
@@ -1107,6 +1171,7 @@ mod tests {
             unsafe { legatum_map_pick(map, 1.0, 1.0, &mut q, &mut r) },
             0
         );
+        assert_eq!(unsafe { legatum_map_tap(map, 1.0, 1.0, &mut q, &mut r) }, 0);
         assert_eq!((q, r), (7, 8));
         legatum_map_focus(map, 1, 2, 1);
         assert_eq!(
@@ -1181,6 +1246,49 @@ mod tests {
         let far = [tile(2, 2), tile(18, 14)];
         cam.center = clear.bring(&cam, &far, w, h).unwrap();
         assert!(clear.holds(&cam, &far[1..], w, h));
+    }
+
+    /// The map glides after a preview, which leaves another tile under the finger: a second tap there still confirms.
+    #[test]
+    fn a_second_tap_on_the_same_spot_means_the_previewed_tile_after_a_glide() {
+        let hex = legatum_core::Hex::new;
+        let tap = |x: f64, cam_y: f64| PreviewTap {
+            point: (x, 300.0),
+            cam: (0.0, cam_y, 1.8),
+        };
+        let (aimed, other) = (hex(4, 4), hex(4, 6));
+        let mut last = None;
+        assert_eq!(
+            tapped_tile(&mut last, None, tap(100.0, 0.0), Some(aimed)),
+            Some(aimed)
+        );
+        let first = last;
+        // The map did not move: the tile under the finger, even close by.
+        assert_eq!(
+            tapped_tile(&mut last, Some(aimed), tap(110.0, 0.0), Some(other)),
+            Some(other)
+        );
+        // It glided: the previewed tile, again and again (a tap too soon gives no order), even off the map's edge.
+        last = first;
+        for under in [Some(other), None, Some(other)] {
+            assert_eq!(
+                tapped_tile(&mut last, Some(aimed), tap(110.0, 90.0), under),
+                Some(aimed)
+            );
+        }
+        // A tap elsewhere means the tile it falls on, and so does one with no preview waiting, or another tile's.
+        for (waiting, x) in [
+            (Some(aimed), 140.0),
+            (None, 100.0),
+            (Some(hex(9, 9)), 100.0),
+        ] {
+            last = first;
+            assert_eq!(
+                tapped_tile(&mut last, waiting, tap(x, 90.0), Some(other)),
+                Some(other)
+            );
+            assert_eq!(last.map(|(_, tile)| tile), Some(other));
+        }
     }
 
     /// 60 refreshes a second for `seconds`, each submitting a frame if `submits(i)`.

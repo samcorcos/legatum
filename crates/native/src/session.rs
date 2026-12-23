@@ -85,8 +85,9 @@ use std::time::Instant;
 /// The `GAMES` owner of games the native screens play (never a web view's number).
 pub const CLIENT_OWNER: u32 = u32::MAX;
 
-/// What the map reads of a session: a version, the marks, the selection, and the tiles to keep in sight.
-type Published = (u64, Marks, Focus, Vec<Hex>);
+/// What the map reads of a session: a version, the marks, the selection, the tiles to keep in sight, and the previewed
+/// tile that waits for its second tap.
+type Published = (u64, Marks, Focus, Vec<Hex>, Option<Hex>);
 
 thread_local! {
     /// What each session's map overlay shows, by game handle, with a version bumped on every change: the map reads it
@@ -107,14 +108,19 @@ pub fn marks(handle: u32) -> Option<(u64, Marks)> {
 
 /// What the player has in hand in game `handle`, with the marks drawn on its units, if a session plays it: its version is the marks'.
 pub fn focus(handle: u32) -> Option<Focus> {
-    MARKS.with(|m| m.borrow().get(&handle).map(|(_, _, f, _)| f.clone()))
+    MARKS.with(|m| m.borrow().get(&handle).map(|(_, _, f, ..)| f.clone()))
 }
 
 /// The tiles game `handle`'s player is being asked about, for the map to keep in sight; their version is the marks'.
 pub fn subject(handle: u32) -> Vec<Hex> {
     MARKS
-        .with(|m| m.borrow().get(&handle).map(|(.., s)| s.clone()))
+        .with(|m| m.borrow().get(&handle).map(|(.., s, _)| s.clone()))
         .unwrap_or_default()
+}
+
+/// The previewed tile that a second tap confirms in game `handle`, if one waits for it.
+pub fn waiting_tile(handle: u32) -> Option<Hex> {
+    MARKS.with(|m| m.borrow().get(&handle).and_then(|(.., w)| *w))
 }
 
 fn yes() -> bool {
@@ -3041,19 +3047,22 @@ impl ClientSession {
             touch: true,
             ..Focus::of_marks(&marks)
         };
+        let waiting = self.tap.map(|t| t.target);
         MARKS.with(|m| {
             let mut all = m.borrow_mut();
             match all.get_mut(&self.handle) {
-                Some((_, old, held, about))
-                    if *old == marks && *held == focus && *about == subject => {}
-                Some((v, old, held, about)) => {
+                Some((_, old, held, about, wait))
+                    if *old == marks && *held == focus && *about == subject && *wait == waiting => {
+                }
+                Some((v, old, held, about, wait)) => {
                     *v += 1;
                     *old = marks;
                     *held = focus;
                     *about = subject;
+                    *wait = waiting;
                 }
                 None => {
-                    all.insert(self.handle, (1, marks, focus, subject));
+                    all.insert(self.handle, (1, marks, focus, subject, waiting));
                 }
             }
         });
@@ -4963,9 +4972,11 @@ mod tests {
         assert_eq!(route.from, pos);
         assert_eq!(route.steps.last().unwrap().hex, far);
         assert!(route.steps.last().unwrap().ends_turn);
+        assert_eq!(waiting_tile(h), Some(far));
 
         // The second tap orders it; the next unit is selected and the order shows as a pending line.
         s.call(&tap).unwrap();
+        assert_eq!(waiting_tile(h), None);
         let m = marks(h).unwrap().1;
         assert!(m.selected != Some(pos) || m.route.is_none());
         let line = m
