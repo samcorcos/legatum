@@ -173,3 +173,21 @@ it('asks for the private code when the host has opened this device\'s own seat',
   expect(own.disabled).toBe(false);
   expect(own.classList.contains('mine')).toBe(true);
 });
+
+it('says when no seat is open, asks for no code, and asks the host only for a seat nobody is playing', () => {
+  const seat = (n: number, connected: boolean, reserved: boolean) => ({ seat: n, player: n, name: `P${n}`, faction: FACTIONS[n], connected, reserved, ready: false, orders: 0 });
+  const show = (seats: ReturnType<typeof seat>[]) => act(() => useGame.setState((s) => ({ net: { ...s.net!, locked: true, status: { ...s.net!.status, seats }, seats }, error: 'The host removed you from this game.' })));
+  const lede = () => host.querySelector('.setup-lede')!;
+  const actions = () => [...host.querySelectorAll('.join-seat')].map((c) => c.querySelector('.join-cta')?.textContent ?? null);
+  show([seat(0, true, true), seat(1, true, true), seat(2, false, true)]);
+  expect(lede().textContent).toMatch(/^No seat is open\. Ask the host to open one\. Turn/);
+  expect(host.querySelector('#join-code-input')).toBeNull();
+  expect(lede().nextElementSibling!.textContent).toBe('The host removed you from this game.');
+  expect(actions()).toEqual([null, null, 'Ask the host to open this seat']);
+
+  // The host opens a seat: the page asks for the code and a seat again.
+  show([seat(0, true, true), seat(1, true, true), seat(2, false, false)]);
+  expect(lede().textContent).toMatch(/^Pick an open seat/);
+  expect(document.activeElement).toBe(host.querySelector('#join-code-input'));
+  expect(actions()).toEqual([null, null, 'Play as P2']);
+});
