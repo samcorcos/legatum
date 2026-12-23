@@ -633,6 +633,17 @@ pub fn projected_raze_lost_aircraft(
     let pre_city = super::project_unit_orders_before_cities(state, player, &prospective);
     let sim_base = pre_city.after_units.as_ref().unwrap_or(state);
     let (_, mut sim, _) = validate_city_orders_with_evacuations(sim_base, player, &prospective);
+    // Phase 1 actions resolve before cities: a queued Royal Tomb Build or Pause flips `tomb_work`,
+    // changing whether cities produce this turn (#2810).
+    for order in &prospective {
+        if let Order::Action {
+            action: crate::orders::Action::Tomb { build },
+        } = order
+            && super::actions::tomb_blocker(&sim, player, *build).is_none()
+        {
+            sim.player_mut(player).tomb_work = *build;
+        }
+    }
     // Phase 2 rebases resolve in deterministic aircraft-id order BEFORE ordinary city production
     // (so a size-2 razing city completing a Settler still accepts an incoming rebase in Phase 2,
     // then drops to pop 1 during production and is destroyed with the rebased plane in razing).
@@ -1053,6 +1064,20 @@ pub fn projected_raze_lost_aircraft_from_view(
     // and Settler cost escalation from live Settlers + cities (plus faction modifiers such as
     // Sparta's +50% non-military premium and the first-Settler discount).
     let me_player = view.players.iter().find(|p| p.id == view.me);
+    let tomb_now = me_player.is_some_and(|p| p.tomb_work);
+    let mut tomb_after = tomb_now;
+    if let Some(tomb_view) = view.actions.tomb.as_ref() {
+        for order in &prospective {
+            if let Order::Action {
+                action: crate::orders::Action::Tomb { build },
+            } = order
+                && *build != tomb_after
+                && (*build == tomb_now || tomb_view.blocker.is_none())
+            {
+                tomb_after = *build;
+            }
+        }
+    }
     let live_settlers_start = view
         .units
         .iter()
@@ -1100,14 +1125,32 @@ pub fn projected_raze_lost_aircraft_from_view(
                 == ProductionItem::Unit {
                     unit: UnitKind::Settler,
                 };
-            let completes = if is_settler && extra_settlers > 0 {
-                let escalated_cost = settler_cost_for(extra_settlers);
-                opt.production_stored
-                    .saturating_add(opt.yields.total.production)
-                    >= escalated_cost
-                    && opt.turns > 0
+            let opt_production = if tomb_after == tomb_now {
+                opt.yields.total.production
+            } else if tomb_after {
+                0
             } else {
+                // Reversing the Royal Tomb's negative production source restores this turn's
+                // production (`economy::city_yields`).
+                let taken = opt
+                    .yields
+                    .sources
+                    .iter()
+                    .find(|s| s.label == "The Royal Tomb: this city works on it")
+                    .map_or(0, |s| s.yields.production);
+                opt.yields.total.production.saturating_sub(taken)
+            };
+            let completes = if tomb_after == tomb_now && !(is_settler && extra_settlers > 0) {
                 opt.turns == 1
+            } else if opt.resource_blocker.is_some() {
+                false
+            } else {
+                let cost = if is_settler && extra_settlers > 0 {
+                    settler_cost_for(extra_settlers)
+                } else {
+                    opt.cost
+                };
+                opt.production_stored.saturating_add(opt_production) >= cost
             };
             if completes
                 && let Some(p) = city_pop.get_mut(&cid)

@@ -9,6 +9,7 @@ import { effectiveProduction } from './orders';
 import { counted } from './plural';
 import { GOAL_CITY_FACTION, GOAL_CITY_TITLE, goalCitiesAt } from './goalCities';
 import { liveEngineFor } from './settlement';
+import { cityAfterTombOrder } from './tombForecast';
 import type { BuildingKind, CityView, Faction, Order, PlayerView, ProductionOption } from './types';
 
 export interface RazeLosses {
@@ -56,11 +57,12 @@ export function projectedPopulationForRaze(
     const consumesPop = opt ? !!opt.consumes_population : (o.item.kind === 'Unit' && o.item.unit === 'Settler');
     if (consumesPop && pop >= 2) pop -= 1;
   }
+  const effectiveCity = view && 'owner' in city ? cityAfterTombOrder(view, city as CityView, orders) : city;
   const production = (o: ProductionOption) => tombStopped ? 0 : o.yields.total.production;
   const nextTurn = (o: ProductionOption) => tombStopped ? o.production_stored >= o.cost : o.turns === 1;
-  const d = city.detail;
-  if (d && d.resistance === 0 && city.occupation_lock == null && pop >= 2) {
-    const producing = effectiveProduction([...orders], city.id, d.producing);
+  const d = effectiveCity.detail;
+  if (d && d.resistance === 0 && effectiveCity.occupation_lock == null && pop >= 2) {
+    const producing = effectiveProduction([...orders], effectiveCity.id, d.producing);
     if (producing) {
       const opt = d.options.find((x) => sameItem(x.item, producing));
       if (opt?.consumes_population) {
@@ -79,11 +81,12 @@ export function projectedPopulationForRaze(
             return scale === 0 ? Math.floor((discounted * RULES.firstSettlerPercent) / 100) : discounted;
           };
           for (const other of ownCities) {
-            if (other.id >= city.id) break;
-            if (!other.detail || other.detail.resistance > 0 || other.occupation_lock != null || other.population < 2) continue;
-            const otherProd = effectiveProduction([...orders], other.id, other.detail.producing);
+            if (other.id >= effectiveCity.id) break;
+            const otherEff = cityAfterTombOrder(view, other, orders);
+            if (!otherEff.detail || otherEff.detail.resistance > 0 || otherEff.occupation_lock != null || otherEff.population < 2) continue;
+            const otherProd = effectiveProduction([...orders], otherEff.id, otherEff.detail.producing);
             if (otherProd?.kind !== 'Unit' || otherProd.unit !== 'Settler') continue;
-            const otherOpt = other.detail.options.find((x) => sameItem(x.item, otherProd));
+            const otherOpt = otherEff.detail.options.find((x) => sameItem(x.item, otherProd));
             if (!otherOpt) continue;
             const otherCompletes = extraSettlers > 0
               ? otherOpt.production_stored + production(otherOpt) >= settlerCost(extraSettlers) && otherOpt.turns > 0

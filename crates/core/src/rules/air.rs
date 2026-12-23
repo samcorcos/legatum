@@ -2796,6 +2796,66 @@ mod tests {
         }
     }
 
+    /// A queued Royal Tomb Build or Pause resolves before cities, so both live and view raze
+    /// forecasts must match the resolved turn (#2810).
+    #[test]
+    fn projected_raze_lost_aircraft_matches_queued_tomb_build_and_pause() {
+        for (start_working, order_build) in [(false, true), (true, false)] {
+            let (mut s, _home, _enemy) = arena();
+            s.player_mut(P0).faction = crate::Faction::Egypt;
+            s.player_mut(P0).tomb_work = start_working;
+            let source = city(&mut s, 0, hex(6, 2), 2);
+            base_new(&mut s, source, UnitKind::Bomber);
+            let bomber = s.aircraft.last().unwrap().id;
+            let settler = crate::ProductionItem::Unit {
+                unit: UnitKind::Settler,
+            };
+            let cost = crate::economy::city_production_cost(&s, &s.cities[&source], settler);
+            {
+                let c = s.cities.get_mut(&source).unwrap();
+                c.founder = P1;
+                c.original_capital = false;
+                c.resistance = 0;
+                c.producing = Some(settler);
+                // 1 short of cost: finishes when tomb is paused, waits when tomb is built.
+                c.production_stored = cost - 1;
+            }
+            let view = crate::view::player_view(&s, P0);
+            let turn_orders = vec![
+                Order::Action {
+                    action: crate::orders::Action::Tomb { build: order_build },
+                },
+                Order::Raze {
+                    city: source,
+                    razing: true,
+                },
+            ];
+            let (next, _) = crate::resolve_turn(&s, &orders(0, turn_orders.clone()));
+            let lost: Vec<UnitId> = find(&next, bomber)
+                .is_none()
+                .then_some(bomber)
+                .into_iter()
+                .collect();
+            // Build stops production -> Settler waits -> pop stays 2 -> bomber survives.
+            // Pause restores production -> Settler completes -> pop drops to 1 -> raze destroys bomber.
+            assert_eq!(lost.is_empty(), order_build);
+            assert_eq!(
+                crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &turn_orders),
+                lost,
+                "live, start_working={start_working}, order_build={order_build}"
+            );
+            assert_eq!(
+                crate::rules::cities::projected_raze_lost_aircraft_from_view(
+                    &view,
+                    source,
+                    &turn_orders,
+                ),
+                lost,
+                "view, start_working={start_working}, order_build={order_build}"
+            );
+        }
+    }
+
     #[test]
     fn projected_raze_lost_aircraft_live_and_view_match_queued_aircraft_purchase() {
         let (mut s, home, _enemy) = arena();

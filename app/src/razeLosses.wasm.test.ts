@@ -91,6 +91,40 @@ describe.skipIf(!available)('razeLosses aircraft evacuation projection (WASM)', 
     for (const v of [undefined, view]) expect(projectedPopulationForRaze(captured, [], true, v)).toBe(1);
   });
 
+  it('counts queued Royal Tomb Build and Pause orders in projectedPopulationForRaze (#2810)', async () => {
+    const view = await makeBaseView();
+    const [, captured] = view.cities;
+    captured.population = 2;
+    captured.occupation_lock = null;
+    const d = captured.detail!;
+    const settler = structuredClone(d.options.find((o) => o.item.kind === 'Unit')!);
+    settler.item = { kind: 'Unit', unit: 'Settler' };
+    d.options = [settler];
+    d.resistance = 0;
+    d.producing = settler.item;
+    settler.consumes_population = true;
+    settler.production_stored = settler.cost - 1;
+    // Standing tomb OFF -> queued Build stops Settler (pop stays 2).
+    view.actions = { tomb: { working: false, turns: 0, target: 15, site: captured.id, tomb: null, blocker: null } };
+    settler.turns = 1;
+    settler.yields.total.production = 5;
+    const buildTomb: Order[] = [{ type: 'Action', action: { action: 'Tomb', build: true } }];
+    expect(projectedPopulationForRaze(captured, buildTomb, true, view)).toBe(2);
+    // Standing tomb ON -> queued Pause restores production and completes Settler (pop drops to 1).
+    view.actions = { tomb: { working: true, turns: 1, target: 15, site: captured.id, tomb: null, blocker: null } };
+    settler.turns = -1;
+    settler.yields = {
+      ...settler.yields,
+      total: { food: 4, production: 0, gold: 0, science: 0 },
+      sources: [
+        { label: 'Tiles', yields: { food: 4, production: 5, gold: 0, science: 0 } },
+        { label: 'The Royal Tomb: this city works on it', yields: { food: 0, production: -5, gold: 0, science: 0 } },
+      ],
+    };
+    const pauseTomb: Order[] = [{ type: 'Action', action: { action: 'Tomb', build: false } }];
+    expect(projectedPopulationForRaze(captured, pauseTomb, false, view)).toBe(1);
+  });
+
   it('deducts 0 VP when razing a captured foreign wonder and 1 VP for the builder', async () => {
     const view = await makeBaseView();
     const [, captured] = view.cities;
