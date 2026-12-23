@@ -1,5 +1,6 @@
-// The Settle lens's site card on a computer: beside the inspected hex, clear of the panels above and below it, or in
-// the tallest clear band when neither side fits. Both maps place it with this (MapCanvas, rustmap/RustMap.tsx).
+// The Settle lens's site card on a computer or tablet: beside the inspected hex, clear of the panels above and below
+// it. When neither side fits, in a centred slot, or in the tallest clear band when that slot is short or covers the hex.
+// Both maps place it with this (MapCanvas, rustmap/RustMap.tsx).
 import { useLayoutEffect, useRef, type MutableRefObject, type RefObject } from 'react';
 import type { Hex } from '../types';
 import { clearBand, MIN_CARD_BAND } from './clearBand';
