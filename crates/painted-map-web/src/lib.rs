@@ -51,6 +51,8 @@ pub struct RustMap {
     /// What the player has in hand, as the page last said.
     turn: Turn,
     overlay: Overlay,
+    /// The page's panels over the map (CSS px, `x, y, w, h`), which the air rings' labels keep clear of.
+    avoid: Vec<(f64, f64, f64, f64)>,
     /// The overlay's painted marks over the pieces, from its last build.
     top: Vec<legatum_render::pieces::SpriteQuad>,
 }
@@ -200,6 +202,7 @@ impl RustMap {
             renderer,
             overlay: Overlay::new(Some(art.clone()), dpr),
             top: Vec::new(),
+            avoid: Vec::new(),
             art,
             dpr,
             land: None,
@@ -245,6 +248,20 @@ impl RustMap {
     pub fn turn(&mut self, turn: &str) -> Result<(), JsError> {
         self.turn = serde_json::from_str(turn).map_err(js)?;
         self.mark();
+        Ok(())
+    }
+
+    /// The page's panels over the map (JSON `{x, y, w, h}[]`, CSS px from the canvas's top left).
+    pub fn avoid(&mut self, rects: &str) -> Result<(), JsError> {
+        #[derive(Deserialize)]
+        struct Rect {
+            x: f64,
+            y: f64,
+            w: f64,
+            h: f64,
+        }
+        let rects: Vec<Rect> = serde_json::from_str(rects).map_err(js)?;
+        self.avoid = rects.into_iter().map(|r| (r.x, r.y, r.w, r.h)).collect();
         Ok(())
     }
 
@@ -397,10 +414,9 @@ impl RustMap {
         self.renderer.set_sprites(&self.device, &self.queue, &quads);
         // The marks over the pieces, and the air rings' labels on screen, clear of the banners just drawn.
         let mut top = self.top.clone();
-        top.extend(
-            self.overlay
-                .ring_labels(&camera, w, h, &pieces.banner_covers()),
-        );
+        let mut avoid = pieces.banner_covers();
+        avoid.extend_from_slice(&self.avoid);
+        top.extend(self.overlay.ring_labels(&camera, w, h, &avoid));
         self.renderer
             .set_top_sprites(&self.device, &self.queue, &top);
         let settled = chunks.settled() && pieces.settled() && self.renderer.chunks_current(&land);

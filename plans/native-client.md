@@ -636,6 +636,17 @@ As built:
   each running campaign's target wears the iPhone's ring. The iPhone shares the order lines and campaign targets (`legatum_client::air::air_order_line`,
   `campaigns::campaign_targets`); the web's rings and picker tiles come from `air::{air_overlay, picker_tiles}`, and the
   iPhone keeps its own `air_marks`.
+- Marks over the pieces (#2671). The renderer has a second overlay layer drawn after the units and banners and before
+  the fights (`Overlay::top`, `MapRenderer::set_top_mesh` and `set_top_sprites`): the hovered improvement or placement
+  tile, the confirm mark, the Gold prices, queued purchases, the strike and recon reticles and, on the web, the open air
+  picker's targets (`AirMarks::raised`; the iPhone draws its own under). The rings' labels are placed on screen each
+  frame (`Overlay::ring_labels`, after `airLabelLayout`): the first bearing on screen clear of the base and the banners
+  just drawn (`Pieces::banner_covers`) and the page's panels (the worker's `avoid` message, sampled as `MapCanvas`
+  samples them), else the nearest clear spot. A campaign is the ordinary map's hatched arrow from
+  its army to its city, named, with its stage on a tag (`campaigns::campaign_arrows`, `drawCampaignArrow`); the iPhone
+  keeps its ring. The hangar's badge wears the wing's answer this turn, as the ordinary map's does (`wingMarksFor`
+  works it out on the page, the worker paints its icon); the selected aircraft stands on its base among the tile's
+  units (`air::aircraft_as_unit`, `Pieces::set_air`).
 - Checked by hand with `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers, on WebGL2; the current code
   is not proven on WebGPU. `tools/perf/rustmap-frames.cjs` times it against the TypeScript map on a Mac; there are no
   valid frame times yet.
@@ -645,22 +656,11 @@ Not yet:
 - Map inputs still the ordinary map's only: hovering for the tile card and the forecast card (a hovered strike
   target's forecast, a placement's words), a long press's tile card, a double tap's zoom, dragging a route from the
   unit, Shift's stops on a route, keyboard shortcuts on the map.
-- The pickers' marks are one layer under the units and banners: the ordinary map draws the hovered or clicked tile,
-  the prices, the confirm mark, the air picker's targets and the strike and recon reticles over the unit standing there. A ring's label sits at its
-  first bearing (the widest ring's up and right, the next one's up and left) and does not yet move clear of the base, the banners, the panels or the screen's edge;
-  a hovered rebase city off the screen gets no plate at its edge; buying a tile does not dim beyond the map's edge.
-  A campaign is a ring on its target, as on the iPhone, not the ordinary map's hatched arrow with its name and stage,
-  and its members still draw their own order lines. Rebase targets and air order lines do not yet leave out orders the
-  engine refused.
-- From the UI review of #2617, before the default flips:
-  - The picker marks (the hover wash, price chips, confirm mark, air targets and reticles) must draw above the units and
-    banners: today a price can be hidden entirely.
-  - The pickers' hover tile card and forecast: the wonder's card says "Hover a highlighted tile…".
-  - Ring labels must stay on screen and clear of the banners.
-  - The campaign mark needs the ordinary map's arrow, name and stage.
-  - No queued-order pip on the hangar's badge yet.
-  - The selected aircraft is not painted on its base.
-  - The phone shell's buy and wonder aim trays are not yet shot on this map.
+- A hovered rebase city off the screen gets no plate at its edge; buying a tile does not dim beyond the map's edge. A
+  campaign's members still draw their own order lines. Rebase targets and air order lines do not yet leave out orders
+  the engine refused.
+- From the UI review of #2617, before the default flips: the pickers' hover tile card and forecast (the wonder's card
+  says "Hover a highlighted tile…"), which come with the map's hover cards (#2614).
 - The route planner is the iPhone's (`legatum_client::route`): it does not yet steer clear of known enemy reach or
   plan through friends sure to clear their tile, as the ordinary map's does, and a War declared this turn does not
   yet open the way for the preview.

@@ -8,6 +8,7 @@ import type { Hex } from '../types';
 import { HEX_SIZE } from '../map/grid';
 import { clampCamera, emptyGesture, gestureStep, zoomCamera, type GestureEvent, type Point } from '../map/gestures';
 import { worldBounds } from '../map/render';
+import { observeHudLayout } from '../map/hudObserver';
 import { MAP_ARIA_LABEL } from '../map/mapLabel';
 import { setMapProjector } from '../map/screenPos';
 import type { TapOrder } from '../map/tapOrders';
@@ -167,6 +168,20 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
     tell.current = () => send.current({ type: 'turn', json: JSON.stringify(turnOf(useGame.getState(), tap.current, hover.current, touch.current)) });
     tell.current();
   }, [view, orders, selection, mode, improve, place, air, errors, airHeld, client, seat, eyes, webgl, onFail]);
+
+  // The page's panels over the map, for the air rings' labels to keep clear of (MapCanvas's `panels`).
+  useEffect(() => {
+    const box = wrap.current!;
+    const selector = '.game .panel, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome, .m-top, .m-shell .m-fl';
+    return observeHudLayout(box, selector, () => {
+      const o = box.getBoundingClientRect();
+      const rects = [...document.querySelectorAll(selector)].map((e) => {
+        const r = e.getBoundingClientRect();
+        return { x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height };
+      }).filter((r) => r.w > 0 && r.h > 0);
+      send.current({ type: 'avoid', json: JSON.stringify(rects) });
+    });
+  }, [client, seat, eyes, view?.me, webgl, onFail]);
 
   useEffect(() => {
     if (!focus) return;
