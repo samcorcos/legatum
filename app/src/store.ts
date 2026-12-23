@@ -1235,13 +1235,16 @@ export const useGame = create<State>((set, get) => {
   let trainedThisTurn: TrainingProgress | null = null;
 
   /** Start this turn's battle search while the human plans (games with a Training AI only). */
-  const startTraining = () => {
+  const startTraining = (resolvedView?: PlayerView) => {
     trainingDriver?.cancel();
     trainingDriver = null;
     trainedThisTurn = null;
     const client = get().client;
     const engine = client as unknown as Partial<TrainingEngine> | null;
-    if (!client || client.kind !== 'wasm' || typeof engine?.trainingBegin !== 'function') {
+    // Asking the engine reloads the whole save after a worker turn, so a view that names no searching seat settles it first.
+    const players = resolvedView?.players;
+    const noSearch = players?.length && !players.some((p) => p.search);
+    if (noSearch || !client || client.kind !== 'wasm' || typeof engine?.trainingBegin !== 'function') {
       if (get().training) set({ training: null });
       return;
     }
@@ -1882,7 +1885,7 @@ export const useGame = create<State>((set, get) => {
         const syncCommitMs = tCommit0 !== null && tCommitSync !== null ? tCommitSync - tCommit0 : 0;
         scheduleEndTurnPerf(resolvedTurn, wasmMs, 0, tCommit0, syncCommitMs);
         queueAutosave(client);
-        startTraining();
+        startTraining(asyncRes.views[0]);
         startPlanningAhead();
       } catch (e) {
         if (isWorkerCancelledError(e) || seq !== turnSeq || get().client !== client) return;
