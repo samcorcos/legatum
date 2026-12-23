@@ -1386,7 +1386,7 @@ mod tests {
     fn a_banner_stays_while_any_of_it_is_on_screen() {
         let (w, h) = (390.0, 844.0);
         for zoom in [0.62, 1.0, 2.4] {
-            for scale in [1.0, 1.4] {
+            for scale in [0.5, 1.0] {
                 let hex_px = HEX_SIZE * zoom;
                 let rise = banner_rise(scale) * hex_px / HEX_SIZE;
                 // The banner's lower edge is just inside the screen's.
@@ -1396,7 +1396,7 @@ mod tests {
             }
         }
         // Where the fixed 120 px dropped it.
-        assert!(banner_rise(1.4) * 2.4 > 120.0);
+        assert!(banner_rise(1.0) * 2.4 > 120.0);
     }
 
     #[test]
