@@ -4,7 +4,9 @@
 //! `tests/fixtures/native-art.json` holds every answer: this file's tests keep it equal to these tables, and
 //! `app/src/nativeArt.test.ts` keeps it equal to the web's.
 
-use legatum_core::data::{building_name_for, is_great_work, tech_card_effects_for, unit_name};
+use legatum_core::data::{
+    building_name_for, is_great_work, tech_card_effects_for, unit_name, unit_name_for,
+};
 use legatum_core::experiments::EGYPT_NILE_BUILD_PERCENT;
 use legatum_core::research::TechUnlock;
 use legatum_core::resources::{self, Resource};
@@ -166,19 +168,21 @@ pub fn production_art(item: &ProductionItem, cost: i32, faction: Faction) -> Row
     }
 }
 
-/// The unit a rule line names, one or many of them ("Musketmen", "Main Battle Tank").
-fn unit_by_word(word: &str) -> Option<UnitKind> {
+/// The unit a rule line names, one or many of them ("Musketmen", "Main Battle Tank"), by its common name or its
+/// people's own ("Keshigs", the Mongols' Cataphracts).
+fn unit_by_word(word: &str, faction: Faction) -> Option<UnitKind> {
     UnitKind::ALL.into_iter().find(|k| {
-        let name = unit_name(*k);
-        word == name || word == legatum_client::report::plural_unit(name)
+        [unit_name(*k), unit_name_for(faction, *k)]
+            .into_iter()
+            .any(|name| word == name || word == legatum_client::report::plural_unit(name))
     })
 }
 
 /// The unit an upgrade line leads to ("Howitzers can upgrade to Artillery").
-fn upgrade_target(label: &str) -> Option<UnitKind> {
+fn upgrade_target(label: &str, faction: Faction) -> Option<UnitKind> {
     let (_, to) = label.split_once(" can upgrade to ")?;
     let to = to.strip_suffix(" and lose the bow").unwrap_or(to);
-    unit_by_word(to.split_once(": ").map_or(to, |(unit, _)| unit))
+    unit_by_word(to.split_once(": ").map_or(to, |(unit, _)| unit), faction)
 }
 
 /// `effectArtUrl`: the painting of one rule on a technology's card; None while it is unpainted.
@@ -186,7 +190,7 @@ fn effect_painting(tech: TechId, label: &str, faction: Faction) -> Option<String
     use BuildingKind as B;
     use ImprovementKind as I;
     use TechId as T;
-    if let Some(unit) = upgrade_target(label) {
+    if let Some(unit) = upgrade_target(label, faction) {
         return unit_picture(unit, faction).art;
     }
     let improvement = |i, upgraded| unlock(improvement_slug(i, upgraded));
@@ -373,7 +377,7 @@ fn benefits(unlocks: &[TechUnlock], tech: TechId, faction: Faction) -> Vec<Benef
         .collect();
     for label in tech_card_effects_for(faction, tech) {
         let label = &card_words(label, faction);
-        let upgrade = upgrade_target(label).map(|unit| ProductionItem::Unit { unit });
+        let upgrade = upgrade_target(label, faction).map(|unit| ProductionItem::Unit { unit });
         if upgrade.is_some() && items.iter().any(|u| Some(u.item) == upgrade) {
             continue;
         }
@@ -520,10 +524,14 @@ mod tests {
                     .filter(|u| u.tech == tech)
                     .map(|u| json!({ "item": u.item, "name": u.name }))
                     .collect();
+                let rows: Vec<Value> = benefits(&view.research.unlocks, tech, faction)
+                    .into_iter()
+                    .map(|b| json!([b.line, b.art]))
+                    .collect();
                 add(
                     &mut tech_rows,
                     faction,
-                    json!({ "tech": tech, "unlocks": unlocks, "art": picture.art, "icon": picture.icon, "line": line }),
+                    json!({ "tech": tech, "unlocks": unlocks, "art": picture.art, "icon": picture.icon, "line": line, "rows": rows }),
                 );
             }
         }
@@ -590,6 +598,18 @@ mod tests {
             }
         }
         assert!(seen > 100);
+        // So is every line of every technology's card, less the three rules still owed a painting.
+        for row in answers["techs"].as_array().unwrap() {
+            for line in row["is"]["rows"].as_array().unwrap() {
+                if let Some(art) = line[1].as_str() {
+                    let file = repo().join("app/src/assets").join(art);
+                    assert!(file.is_file(), "{art} is not painted: {row}");
+                } else {
+                    let owed = ["ReplaceableParts", "Flight", "MassMobilisation"];
+                    assert!(owed.contains(&row["is"]["tech"].as_str().unwrap()), "{row}");
+                }
+            }
+        }
     }
 
     /// `app-dist.sh` leaves out the improvement, project and effect paintings that no item and no line of any
