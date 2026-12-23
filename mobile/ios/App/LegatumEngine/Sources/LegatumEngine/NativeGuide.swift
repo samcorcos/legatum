@@ -59,6 +59,9 @@ private func guidePlain(_ markdown: String) -> String {
 /// How to Play: the contents, or the chapter being read. `close` puts it away.
 struct GuideView: View {
     let close: () -> Void
+    /// Opened by a link: the chapter it is for, and the heading in it to start at. Back returns to the link.
+    var opensAt: String?
+    var heading: String?
     @State private var book = GuideBook.bundled()
     /// The chapter open, by index; nil shows the contents.
     @State private var reading: Int?
@@ -70,6 +73,8 @@ struct GuideView: View {
                 GuideChapterPage(book: book, at: at, back: { reading = nil }, open: { reading = $0 }, close: close)
                     .id(at)
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing))
+            } else if let book, let at = book.chapters.firstIndex(where: { $0.id == opensAt }) {
+                GuideChapterPage(book: book, at: at, heading: heading, back: close, open: { reading = $0 }, close: close)
             } else {
                 contents
                     .transition(.opacity)
@@ -132,6 +137,8 @@ struct GuideView: View {
 struct GuideChapterPage: View {
     let book: GuideBook
     let at: Int
+    /// The heading to start at; nil starts at the top.
+    var heading: String?
     let back: () -> Void
     let open: (Int) -> Void
     let close: () -> Void
@@ -140,6 +147,17 @@ struct GuideChapterPage: View {
     private var next: GuideChapter? { book.chapters.indices.contains(at + 1) ? book.chapters[at + 1] : nil }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            page.onAppear {
+                guard let heading,
+                      let start = chapter.blocks.firstIndex(where: { $0.k == "h" && guidePlain($0.t) == heading }) else { return }
+                // Once the page is laid out: before that there is nothing to scroll.
+                DispatchQueue.main.async { proxy.scrollTo(start, anchor: .top) }
+            }
+        }
+    }
+
+    private var page: some View {
         PageFrame(
             title: chapter.label,
             kicker: "Chapter \(at + 1) of \(book.chapters.count)",

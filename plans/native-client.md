@@ -511,7 +511,7 @@ the web's timings and in its order (moves and other teams' fights first, then yo
   borders, victory points), the capture celebration (`celebrate/mapEffect.ts`) and the Map animations setting.
 
 As built: the peoples' paintings (`NativePortraits.swift`). `PeoplePortrait` is the web phone's round portrait (40 pt in
-a row, 56 pt in the people picker, a dashed "?" for an empire not met or a random people); `PeopleBanner` is the wide
+a row, 64 pt in the people picker, a dashed "?" for an empire not met or a random people); `PeopleBanner` is the wide
 strip over the New game page's "You play" card and a rival's page (the painting's top half, at most 430 pt wide,
 or 260 on a phone on its side, where the web cuts 18% down, so both faces are whole in every painting). The race rows show the portrait where the rank was, and the rank moves
 under the name ("2nd · War"). The pictures are the repository's 512 px paintings as JPEGs, copied by
@@ -519,8 +519,16 @@ under the name ("2nd · War"). The pictures are the repository's 512 px painting
 `crates/native/tests/people_art.rs` fails when a people has no painting or emblem in the app. The web's phone rows show
 paintings, never emblems, so these rows have none. Not yet: portraits on the online seats, on
 the end's podium and on the moments' plates that name a people (they can use `PeoplePortrait`), the web's emblem on the race chip, and the web's portraits on the game menu, the faction
-goal's plate and the free technologies page, and the web's short identity line ("Alpine stewards of coin") under each name in the
-people picker: those lines are only in `app/src/factionSheets.ts` today.
+goal's plate and the free technologies page.
+
+As built: choosing a people (#2713; `NativePeople.swift`). The picker is the web phone's roster grid (portrait, name, identity,
+three across at 390 pt and two at 320; Random first, for your own seat too), and a tile opens the people's card: the large
+painting, motto, two strengths, the price, the goal with its VP and Full rules in How to Play, which opens the peoples'
+chapter at that people and comes back to the card. A swipe looks at the next people; only the filled button (Play as
+Sparta, or Choose Sparta) chooses. The New game page's hero card carries the identity. The words are the web's:
+`app/src/mobile/pregame/peopleCard.ts` serves both web screens, and `peopleCardExport.test.ts` writes it to
+`app/public/guide/peoples.json`, which the app reads (refresh with `PEOPLES_WRITE=1`). Not yet: seen on a phone or
+simulator; the paid lock (paid peoples are switched off everywhere today).
 
 As built (2026-12-23): the web's icons (`crates/native/src/icons.rs`, `NativeIcons.swift`). `GameIcon(name:size:)` shows an
 icon of `app/src/assets/icons`, or a people's glyph, by its web name in the text's colour. iOS 15 can't draw an SVG, so

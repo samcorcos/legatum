@@ -4,6 +4,8 @@ import SwiftUI
 let portraitPages: [TourPage] = [
     TourPage("opponents-teams", save: nil, open: { $0.showOpponents() }, shown: { $0.setup.teamsOn && $0.setup.page != nil }),
     TourPage("people-picker", save: nil, open: { $0.showPeoplePicker() }, shown: { !$0.factions.isEmpty }),
+    TourPage("people-card", save: nil, open: { $0.showPeopleCard("Rome", own: true) }, shown: { !$0.factions.isEmpty }),
+    TourPage("people-card-random", save: nil, open: { $0.showPeopleCard("Random", own: false) }, shown: { !$0.factions.isEmpty }),
     TourPage("rival-offer", open: { await $0.openRival { $0.waiting == true } }, shown: { $0.snapshot?.empire?.waiting != nil }),
     TourPage("rival-answered", open: { await $0.acceptOffer() }, shown: { $0.snapshot?.empire?.answers.first?.answered == true }),
     TourPage("rival-war", save: "p892-blue-rects-t117.current.legatum", open: { await $0.openRival { $0.relation == "War" } }, shown: { $0.snapshot?.empire?.relation == "War" }),
@@ -23,8 +25,15 @@ extension NativeGame {
     /// The people picker for an opponent, so Random people is in it.
     @MainActor
     func showPeoplePicker() {
-        ScreenTourScene.show(PeoplePicker(game: self, title: "Choose an opponent", allowsRandom: true, chosen: "Random",
+        ScreenTourScene.show(PeoplePicker(game: self, title: "Choose an opponent", chosen: "Random",
                                           onPick: { _ in }, onClose: {}))
+    }
+
+    /// A people's card (Rome has the longest lines).
+    @MainActor
+    func showPeopleCard(_ people: String, own: Bool) {
+        ScreenTourScene.show(PeoplePicker(game: self, title: own ? "Your people" : "Choose an opponent", chosen: "Switzerland",
+                                          own: own, viewing: people, onPick: { _ in }, onClose: {}))
     }
 
     /// The page of the first rival whose race row `fits`.

@@ -408,7 +408,7 @@ struct OnlineRoomPage: View {
 
     var body: some View {
         if pickingPeople {
-            PeoplePicker(game: game, title: "Your people", allowsRandom: true, chosen: room.myPeople ?? "Random") { faction in
+            PeoplePicker(game: game, title: "Your people", chosen: room.myPeople ?? "Random", own: true) { faction in
                 online.send(["m": "room_people", "faction": faction])
                 pickingPeople = false
             } onClose: {

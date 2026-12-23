@@ -12,9 +12,17 @@ enum PeopleArt {
         .appendingPathComponent("people")
     private static let cache = NSCache<NSString, UIImage>()
 
+    /// Random's painting, a still life: the web build's own file (`assets/random-choice-360-<hash>.jpg`), so it is in the
+    /// app once.
+    private static let random: URL? = {
+        guard let assets = Bundle.main.url(forResource: "public", withExtension: nil)?.appendingPathComponent("assets"),
+              let names = try? FileManager.default.contentsOfDirectory(atPath: assets.path) else { return nil }
+        return names.first { $0.hasPrefix("random-choice-360") }.map { assets.appendingPathComponent($0) }
+    }()
+
     /// "Switzerland" is `people/switzerland.jpg`.
     private static func file(_ faction: String) -> URL? {
-        folder?.appendingPathComponent(faction.lowercased() + ".jpg")
+        faction == "Random" ? random : folder?.appendingPathComponent(faction.lowercased() + ".jpg")
     }
 
     private static func key(_ faction: String, _ pixels: Int) -> NSString { "\(faction) \(pixels)" as NSString }
@@ -109,17 +117,26 @@ struct PeoplePortrait: View {
 struct PeopleBanner: View {
     let faction: String?
     var fades = false
+    /// Width over height: 2 is the top half; a people's own card shows most of the square painting.
+    var ratio: CGFloat = 2
     @Environment(\.verticalSizeClass) private var vertical
+
+    private static let points: CGFloat = 430
+
+    /// Reads a people's painting ahead of the banner that shows it.
+    static func warm(_ faction: String) async {
+        _ = await PeopleArt.load(faction, pixels: Int(points * UIScreen.main.scale))
+    }
 
     /// The painting stops growing here and sits in the middle of a wider page; smaller on a phone on its side, so the
     /// page's first lines still show.
-    private var widest: CGFloat { vertical == .compact ? 260 : 430 }
+    private var widest: CGFloat { vertical == .compact ? 260 : Self.points }
 
     var body: some View {
         if let faction {
-            PeoplePainting(faction: faction, points: 430) { image in
+            PeoplePainting(faction: faction, points: Self.points) { image in
                 Color.clear
-                    .aspectRatio(2, contentMode: .fit)
+                    .aspectRatio(ratio, contentMode: .fit)
                     .overlay(alignment: .top) { image?.resizable().scaledToFill() }
                     .clipped()
                     .mask(LinearGradient(stops: [.init(color: .black, location: 0.9),
