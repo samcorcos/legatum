@@ -10,6 +10,7 @@ import { hexToPixel, pixelToHex } from '../hex';
 import { centerOnWorld, mapViewport } from '../map/camera';
 import { HEX_SIZE } from '../map/grid';
 import { useForecastAim } from '../map/forecastAim';
+import { useMapTouch } from '../map/mapTouch';
 import { tileOnScreen } from '../map/screenPos';
 import { perkName } from '../promotion';
 import { useGame } from '../store';
@@ -736,6 +737,10 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
           const p = entity && tileOnScreen(entity.pos);
           if (p) selectedTile = new DOMRect(p.x - p.radius, p.y - p.radius, 2 * p.radius, 2 * p.radius);
         }
+        // The tile an open site card describes. Not the card itself: it makes way for this one, and the two would chase each other.
+        const inspected = useMapTouch.getState().touchInfo?.hex;
+        const inspectedAt = inspected && tileOnScreen(inspected);
+        const inspectedTile = inspectedAt ? new DOMRect(inspectedAt.x - inspectedAt.radius, inspectedAt.y - inspectedAt.radius, 2 * inspectedAt.radius, 2 * inspectedAt.radius) : null;
         // The garrison lesson points at Diplomacy, but its held city must remain visible too.
         const heldCity = garrisonCardCity(suggestion.id, view);
         const heldAt = heldCity && tileOnScreen(heldCity.pos);
@@ -757,11 +762,11 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
         // A step in the Victory race keeps the empires it is about in view: the strip of faces, and the open table.
         const inRace = step?.target?.kind === 'control' && (step.target.name === 'coalition' || step.target.name === 'rivalRow');
         const race = inRace ? [...document.querySelectorAll('.game .leader-ribbon, .game .lr-popover')].map((e) => e.getBoundingClientRect()) : [];
-        const every = [target, ...race, selectedTile, selectedControl, heldTile, tools, legend, ...ownCities, ...named].filter((r): r is DOMRect => !!r && r.width > 0);
+        const every = [target, ...race, selectedTile, inspectedTile, selectedControl, heldTile, tools, legend, ...ownCities, ...named].filter((r): r is DOMRect => !!r && r.width > 0);
         const blockers = every.filter((r) => r.right > box.left && r.left < box.right);
         const clearOf = (rects: DOMRect[]) => (top: number) => rects.every((r) => top + box.height + 8 <= r.top || top >= r.bottom + 8);
         // Keep the step target, the selection, and an open Settle legend and its controls visible.
-        const isMust = (r: DOMRect) => r === target || race.includes(r) || r === selectedTile || r === selectedControl || r === heldTile || r === legend || (legend !== null && r === tools);
+        const isMust = (r: DOMRect) => r === target || race.includes(r) || r === selectedTile || r === inspectedTile || r === selectedControl || r === heldTile || r === legend || (legend !== null && r === tools);
         const must = blockers.filter(isMust);
         const home = 76;
         // The desktop frame's console runs along the foot: the card stays above it.

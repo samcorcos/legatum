@@ -51,3 +51,11 @@ test('the site card makes way for an advisor card that appears after it', () => 
   nextFrame();
   expect(overlap(card(), boxes['advisor-card'])).toBe(false);
 });
+
+test("only what the seat bar draws blocks the site card, not its invisible column", () => {
+  // The column's box reaches over the map beside the tile (600, 450); what it draws stays in the corners.
+  boxes = { ...boxes, seatbar: rect(680, 60, 744, 824), race: rect(1180, 60, 244, 90), turn: rect(1224, 800, 200, 84) };
+  render(<><aside className="seatbar"><div className="race" /><div className="turn" /></aside><Map /></>);
+  expect(card().left).toBeGreaterThan(600);
+  expect(card().top).toBe(450 - 240 / 2);
+});
