@@ -9,6 +9,7 @@ import { Icon } from '../ui/bits';
 import { heldMoment, momentsForTurn, type Moment } from './moments';
 import { LOSSES_SHOWN } from './losses';
 import { keepNameTogether } from '../ui/nameWrap';
+import { useReportHeldBack } from '../ui/TurnReport';
 import { useCelebration } from './MomentLane';
 
 /** Whether the Losses card (or its phone notice) is on screen, or waiting for the turn's fights to play: the advisor's card stands down meanwhile (advisor reviews of #2116 and #2119). */
@@ -67,8 +68,10 @@ export function LossesCard({ phone = false }: { phone?: boolean }) {
   const { report, card } = useLosses();
   const { active } = useCelebration();
   const alarmUp = useGame((s) => pendingAlarms(s).length > 0);
-  // The turn report repeats every loss: while it is open the card gives way (UI review of #2116).
-  const reportOpen = useGame((s) => s.reportOpen);
+  // The turn report repeats every loss: while it is on screen the card gives way (UI review of #2116). One that waits for
+  // the story cards to end is not on screen yet (#2535). The phone's report is a sheet, which the notice never joins.
+  const heldBack = useReportHeldBack();
+  const reportOpen = useGame((s) => s.reportOpen) && (phone || !heldBack);
   const motionOff = useReducedMotion();
   const animationsOn = useCombatFx((s) => s.enabled);
   const playing = usePlaybackLeft(motionStill(motionOff, animationsOn));

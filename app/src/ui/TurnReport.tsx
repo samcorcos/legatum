@@ -1,5 +1,6 @@
 import { CALENDAR_NOTE, calendarLabel } from '../data';
 import { useCelebration } from '../celebrate/MomentLane';
+import { heldMoment } from '../celebrate/moments';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { laneDrop } from '../celebrate/laneDrop';
 import { isReadOnlyObserver, stepReport, toggleLastTurnReport, useGame, viewedReport } from '../store';
@@ -41,7 +42,11 @@ export function chipCounts(lines: ReportLine[]): { text: string; tone: Tone }[] 
 export function LastTurnButton({ className = '' }: { className?: string }) {
   const report = useGame((s) => s.report);
   const requested = useGame((s) => s.reportOpen);
-  const open = !useReportHeldBack() && requested;
+  const heldBack = useReportHeldBack();
+  const { active } = useCelebration();
+  const open = requested && !heldBack;
+  // A press ends timed cards, but a card that waits for the player, and the fights, stay up: say when the report comes.
+  const waits = requested && heldBack && (!active || heldMoment(active));
   const seat = useGame((s) => s.seat);
   const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
   const touch = useCoarsePointer();
@@ -55,7 +60,7 @@ export function LastTurnButton({ className = '' }: { className?: string }) {
   return (
     <button className={`btn quiet last-turn ${className}`} disabled={!report} aria-expanded={open}
       onClick={toggleLastTurnReport}
-      title={report ? `${open ? 'Close' : 'Open'} the turn report (L)` : 'No report yet: one appears when this turn ends'}>
+      title={waits ? `The turn report opens after ${active ? 'this card' : 'the fights'}` : report ? `${open ? 'Close' : 'Open'} the turn report (L)` : 'No report yet: one appears when this turn ends'}>
       <span className="last-turn-label">{`Turn report${report ? ` · T${report.turn}` : ''}`}</span>
       {counts && (counts.bad > 0 || counts.good > 0) && <span className="last-turn-counts">
         {counts.bad > 0 && <span className="chip-count bad"><ToneIcon tone="bad" />{counts.bad}<span className="sr-only"> bad</span></span>}
@@ -83,7 +88,7 @@ const SHORT_QUERY = '(max-height: 800px)';
  * Is a requested report waiting for the turn's story cards? The first card always holds it; a tall window then shows it
  * under the later ones, a short one shows it once they end. A card reopened from the report's own line leaves it up.
  */
-function useReportHeldBack(embedded = false): boolean {
+export function useReportHeldBack(embedded = false): boolean {
   const { active, holding } = useCelebration();
   const reopened = useGame((s) => !!s.unlockReopen || !!s.eraReopen);
   const short = useWindowIs(SHORT_QUERY);

@@ -33,6 +33,7 @@ export function activateUnlock(card: UnlockCard): void {
 /**
  * A moment card's one primary (Return): the decision the event leaves (a lost wonder race: choose
  * what the city builds), else the place it happened, else Continue. The turn report is one key away (L).
+ * The place is shown clear of the panels: the report the card held back opens with the same press.
  */
 export function momentPrimary(card: Moment): { label: string; act(): void } {
   const s = useGame.getState();
@@ -40,8 +41,8 @@ export function momentPrimary(card: Moment): { label: string; act(): void } {
     const city = card.choose;
     return { label: 'Choose production', act: () => { s.set({ reportOpen: false }); s.select({ kind: 'city', id: city }, true); } };
   }
-  if (card.wonder) return { label: 'Continue', act: () => { if (card.at) s.jumpTo(card.at); } };
-  if (card.at) { const at = card.at; return { label: 'Show on map', act: () => s.jumpTo(at) }; }
+  if (card.wonder) return { label: 'Continue', act: () => { if (card.at) s.jumpTo(card.at, true); } };
+  if (card.at) { const at = card.at; return { label: 'Show on map', act: () => s.jumpTo(at, true) }; }
   return { label: 'Continue', act: () => {} };
 }
 
