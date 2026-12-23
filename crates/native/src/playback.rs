@@ -12,10 +12,8 @@ use legatum_client::combat_fx::{
     CUE_FADE_MS, CUE_HOLD_MS, CombatPlan, Cue, Pt, battle_cues, build_combat_plan, cues_at,
     fx_live, seen_events, world,
 };
-use legatum_core::events::{Attacker, Defender};
 use legatum_core::hex::Hex;
 use legatum_core::view::PlayerView;
-use legatum_core::{Event, PlayerId};
 
 /// One resolved turn's fights, as the player saw them.
 #[derive(Default)]
@@ -48,39 +46,6 @@ impl Playback {
     pub fn then_go_to(self, next: Option<Hex>) -> Playback {
         Playback { next, ..self }
     }
-}
-
-/// The battle haptics of a turn (`feedbackForTurn` in `app/src/feel/turnFeedback.ts`), in the order they were earned.
-pub fn battle_feel(events: &[Event], me: PlayerId) -> Vec<&'static str> {
-    let mut calls = Vec::new();
-    for e in events {
-        let call = match e {
-            Event::Battle {
-                attacker,
-                attacker_owner,
-                defender,
-                damage_to_attacker,
-                damage_to_defender,
-                attacker_hp_after,
-                defender_hp_after,
-                ..
-            } => {
-                // A city's routine shot only counts when it destroys the unit.
-                let struck = *attacker_owner == me
-                    && *attacker_hp_after > 0
-                    && (*defender_hp_after <= 0
-                        || (*damage_to_attacker == 0 && matches!(attacker, Attacker::Unit(_))));
-                let held = matches!(defender, Defender::Unit { owner, .. } if *owner == me)
-                    && *defender_hp_after > 0
-                    && (*attacker_hp_after <= 0 || *damage_to_defender == 0);
-                (struck || held).then_some("battleWon")
-            }
-            Event::UnitDestroyed { owner, .. } => (*owner == me).then_some("battleLost"),
-            _ => None,
-        };
-        calls.extend(call.filter(|c| !calls.contains(c)));
-    }
-    calls
 }
 
 thread_local! {
@@ -146,6 +111,8 @@ pub struct Stage {
     still: bool,
     /// The map has not shown its first units yet: a turn taken up now is over.
     blank: bool,
+    /// What plays has changed since [`Stage::sounds`] was last asked; true when the same fights only moved on (a skip).
+    changed: Option<bool>,
 }
 
 impl Stage {
@@ -154,6 +121,7 @@ impl Stage {
         self.still = still;
         if let Some(s) = self.on.as_mut().filter(|_| still) {
             s.plan = None;
+            self.changed = Some(false);
         }
     }
 
@@ -177,6 +145,7 @@ impl Stage {
         let same_game = next.map(|n| n.0) == self.seen.map(|s| s.0);
         self.seen = next;
         self.on = None;
+        self.changed = Some(false);
         let Some((handle, _)) = next.filter(|_| same_game) else {
             self.held = None;
             return None;
@@ -228,7 +197,18 @@ impl Stage {
             && let Some(rest) = plan.skipped_at((now - s.start) * 1000.0)
         {
             s.plan = Some(rest);
+            self.changed = Some(true);
         }
+    }
+
+    /// The sounds of the fights from now on, once each time what plays changes: they replace any still to come, and none
+    /// means silence. None: nothing has changed. A sound already past is dropped, never bunched up or played again.
+    pub fn sounds(&mut self, now: f64) -> Option<Vec<crate::sound::Heard>> {
+        let moved_on = self.changed.take()?;
+        let playing = self.on.as_ref().and_then(|s| Some((s.plan.as_ref()?, s)));
+        Some(playing.map_or(Vec::new(), |(plan, s)| {
+            crate::sound::heard(plan, (now - s.start) * 1000.0, moved_on)
+        }))
     }
 
     /// A panel has just covered more of the map: the fight on stage may be behind it now.
@@ -335,7 +315,7 @@ mod tests {
     use legatum_client::combat_fx::fx_units;
     use legatum_core::game::{blank_game, spawn_unit};
     use legatum_core::state::{GameSetup, Map};
-    use legatum_core::{Faction, Terrain, UnitKind};
+    use legatum_core::{Faction, PlayerId, Terrain, UnitKind};
     use serde_json::json;
 
     const HERE: Hex = Hex { q: 5, r: 5 };
@@ -546,63 +526,43 @@ mod tests {
     }
 
     #[test]
-    fn a_turn_s_battle_haptics_are_the_webs() {
-        let (me, foe) = (PlayerId(0), PlayerId(2));
-        let sides = json!({ "total": 10, "parts": [] });
-        let battle = |by: PlayerId,
-                      attacker: serde_json::Value,
-                      dealt: i32,
-                      taken: i32,
-                      left: i32| {
-            json!({
-                "type": "Battle", "attacker": attacker, "attacker_owner": by, "at": HERE,
-                "defender": { "kind": "Unit", "unit": 9, "owner": if by == me { foe } else { me }, "unit_kind": "Spearman" },
-                "damage_to_attacker": taken, "damage_to_defender": dealt, "attacker_hp_after": 100 - taken,
-                "defender_hp_after": left, "attacker_roll": 100, "defender_roll": 100, "ranged": true,
-                "meeting": false, "attacker_strength": sides, "defender_strength": sides,
-            })
-        };
-        let lost = |owner: PlayerId| json!({ "type": "UnitDestroyed", "unit": 9, "owner": owner, "unit_kind": "Spearman", "at": HERE });
-        let feel = |events: &[serde_json::Value]| {
-            let events = events
-                .iter()
-                .map(|e| serde_json::from_value(e.clone()).unwrap());
-            battle_feel(&events.collect::<Vec<_>>(), me)
-        };
-        assert_eq!(
-            feel(&[battle(me, json!(1), 30, 0, 70)]),
-            ["battleWon"],
-            "a free shot"
-        );
-        assert_eq!(
-            feel(&[battle(me, json!(1), 30, 20, 70)]),
-            [""; 0],
-            "a trade"
-        );
-        assert_eq!(
-            feel(&[battle(me, json!({ "city": 1 }), 30, 0, 70)]),
-            [""; 0],
-            "a city's routine shot"
-        );
-        assert_eq!(
-            feel(&[battle(me, json!({ "city": 1 }), 30, 0, 0)]),
-            ["battleWon"],
-            "a city's kill"
-        );
-        assert_eq!(
-            feel(&[battle(foe, json!(1), 0, 0, 100)]),
-            ["battleWon"],
-            "stood unhurt"
-        );
-        assert_eq!(
-            feel(&[
-                lost(me),
-                battle(me, json!(1), 30, 0, 0),
-                lost(foe),
-                lost(me)
-            ]),
-            ["battleLost", "battleWon"]
-        );
+    fn the_sounds_run_on_the_fights_clock_and_follow_a_skip() {
+        let mut s = stage(31, false);
+        // The game the map opened on has nothing to say: whatever still sounds from another game stops.
+        assert_eq!(s.sounds(9.0), Some(vec![]));
+        assert_eq!(s.sounds(9.5), None);
+        s.sync(Some(31), 10.0);
+        let plan = s.on.as_ref().unwrap().plan.clone().unwrap();
+        let bows: Vec<f64> = plan.shots.iter().map(|x| x.launch / 1000.0).collect();
+        let heard = s.sounds(10.02).unwrap();
+        let first = heard.iter().find(|c| c.file.contains("bow")).unwrap();
+        assert!((first.delay - (bows[0] - 0.02).max(0.0)).abs() < 0.002);
+        assert_eq!(s.sounds(10.1), None, "said once");
+        // A tap plays the waiting fight now: what is past is not heard again, and the rest comes sooner.
+        let at = bows[0] + 0.1;
+        s.skip(10.0 + at);
+        let rest = s.sounds(10.0 + at).unwrap();
+        assert!(!rest.is_empty() && rest.iter().all(|c| c.delay > 0.0));
+        let last = |cues: &[crate::sound::Heard]| cues.last().unwrap().delay;
+        assert!(last(&rest) < last(&heard) - at);
+    }
+
+    #[test]
+    fn a_fight_nobody_watches_is_silent() {
+        // Reduce Motion, from the start or turned on halfway.
+        let mut s = stage(32, true);
+        s.sync(Some(32), 10.0);
+        assert_eq!(s.sounds(10.0), Some(vec![]));
+        let mut s = stage(33, false);
+        s.sync(Some(33), 10.0);
+        assert!(!s.sounds(10.0).unwrap().is_empty());
+        s.set_still(true);
+        assert_eq!(s.sounds(10.1), Some(vec![]));
+        // The map had not painted its units: the turn is over before it shows.
+        let mut s = stage(34, false);
+        s.set_blank(true);
+        s.sync(Some(34), 10.0);
+        assert_eq!(s.sounds(10.0), Some(vec![]));
     }
 
     #[test]

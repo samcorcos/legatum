@@ -21,13 +21,14 @@ function useWhereToBuild(item: ProductionItem): Where | null {
 function siteNote(s: BuildSite, cost: number): ReactNode {
   if (s.state === 'blocked' || s.state === 'elsewhere') return <span className="wtb-reason">{s.reason}</span>;
   const parts: ReactNode[] = [];
-  parts.push(s.turns === null ? <span key="t" className="wtb-turns none">No output</span> : <b key="t" className="wtb-turns">{turnsWord(s.turns)}</b>);
+  parts.push(s.waits ? <span key="t" className="wtb-turns none">Waits for the tomb</span> : s.turns === null ? <span key="t" className="wtb-turns none">No output</span> : <b key="t" className="wtb-turns">{turnsWord(s.turns)}</b>);
   if (s.state === 'later') parts.push(<span key="s" className="wtb-sub">once researched</span>);
-  else if (s.state === 'building') parts.push(<span key="s" className="wtb-sub">{s.pending ? 'chosen, starts when the turn ends' : 'building it now'}</span>);
-  else if (s.state === 'queued') parts.push(<span key="s" className="wtb-sub">queued #{s.position}</span>);
+  else if (s.state === 'building' && !s.waits) parts.push(<span key="s" className="wtb-sub">{s.pending ? 'chosen, starts when the turn ends' : 'building it now'}</span>);
+  // A stopped city with nothing else to make holds the choice at the head of its queue.
+  else if (s.state === 'queued' || (s.waits && s.position)) parts.push(<span key="s" className="wtb-sub">queued #{s.position}</span>);
   else if (s.stored > 0) parts.push(<span key="s" className="wtb-sub">{s.stored}/{cost} already made</span>);
   if (s.replaces) parts.push(<span key="r" className="wtb-sub" title={`${s.replaces} stops for now. Its progress stays banked in this city and resumes when you build it again.`}>pauses {s.replaces}, progress kept</span>);
-  else if (s.idle && s.state === 'ready') parts.push(<span key="i" className="wtb-sub">city is idle</span>);
+  else if (s.idle && s.state === 'ready' && !s.waits) parts.push(<span key="i" className="wtb-sub">city is idle</span>);
   return <>{parts.map((p, i) => <span key={i} className="wtb-bit">{p}</span>)}</>;
 }
 
@@ -63,7 +64,7 @@ export function WhereToBuild({ item, here, preview = false, onEdit, open, hideNo
       </summary>
       <ul className="wtb-list" aria-label={`Where to build ${name}`}>
         {w.sites.map((s) => {
-          const canAct = !preview && w.researched && !finished && (s.state === 'ready' || s.state === 'queued');
+          const canAct = !preview && w.researched && !finished && (s.state === 'ready' || (s.state === 'queued' && !s.waits));
           return (
             <li key={s.cityId} className={`wtb-row ${s.state}`} data-testid="wtb-row" data-city={s.cityId} data-state={s.state}>
               <span className="wtb-who">
@@ -75,7 +76,7 @@ export function WhereToBuild({ item, here, preview = false, onEdit, open, hideNo
                 {needsTile ? (
                   <button type="button" className="wtb-act" aria-label={`Choose tile in ${s.name}: ${name}`} onClick={() => goTo(s)}>Choose tile in {s.name}</button>
                 ) : <>
-                  <button type="button" className="wtb-act" aria-label={`Build here in ${s.name}: ${name}`} onClick={(e) => edit(s, 'build', e.currentTarget)}>Build here</button>
+                  {!s.waits && <button type="button" className="wtb-act" aria-label={`Build here in ${s.name}: ${name}`} onClick={(e) => edit(s, 'build', e.currentTarget)}>Build here</button>}
                   {s.state === 'ready' && <button type="button" className="wtb-act" aria-label={`Queue here in ${s.name}: ${name}`} onClick={(e) => edit(s, 'queue', e.currentTarget)}>Queue here</button>}
                 </>}
               </span>}
@@ -98,7 +99,7 @@ export function WhereToBuildLine({ item }: { item: ProductionItem }) {
       <div className="uc-vs">Where to build it</div>
       <p><b>{summary.text}</b></p>
       <ul>
-        {shown.map((s) => <li key={s.cityId}>{s.name}: {s.turns !== null ? turnsWord(s.turns) : s.reason ?? 'No output'}</li>)}
+        {shown.map((s) => <li key={s.cityId}>{s.name}: {s.turns !== null ? turnsWord(s.turns) : s.waits ? 'waits for the tomb' : s.reason ?? 'No output'}</li>)}
         {w.sites.length > shown.length && <li>and {w.sites.length - shown.length} more</li>}
       </ul>
     </div>

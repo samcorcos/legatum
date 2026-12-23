@@ -33,6 +33,9 @@ export function Row({ icon, bad, children, testId }: { icon: string; bad?: boole
   return <li data-testid={testId}><span className={`m-row-art m-emblem${bad ? ' bad' : ''}`}><Icon name={icon} size={18} /></span><span>{children}</span></li>;
 }
 
+/** A headline's "10 VP" and "· AI 2" never break across lines. */
+const keepWhole = (title: string) => title.replace(/(\d+) VP/g, '$1\u00a0VP').replace(/ · AI (\d+)/g, '\u00a0·\u00a0AI\u00a0$1');
+
 /** The war and peace plate's frame, shared with the alarm plate (`AlarmPlate.tsx`, a war declared on you and the turn's
  *  other alarms). */
 export function Plate({ view, team, label, title, testId, children, dock, onLater, armyTeams = [], kicker: kickerText, plain, laterLabel = 'Decide later', className }: {
@@ -67,7 +70,7 @@ export function Plate({ view, team, label, title, testId, children, dock, onLate
         {art ? <img className="m-ep-art" src={art} alt="" draggable={false} /> : <span className="m-ep-art blank"><Portrait faction={lead?.faction} unmet={unmet} size={48} /></span>}
         <div className="m-ep-title">
           {kicker && <p className="m-war-kicker">{kicker}</p>}
-          <h1>{title}</h1>
+          <h1>{keepWhole(title)}</h1>
         </div>
       </header>
       {facts.length > 0 && <p className="m-vr-why">{facts.join(' · ')}</p>}

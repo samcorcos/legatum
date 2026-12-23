@@ -225,6 +225,32 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
     await expect(page.locator('.production-choice[data-item="b:Market"] [data-testid="where-to-build"]')).toHaveCount(0);
   });
 
+  test('while the Royal Tomb is ordered, where to build and the technology detail say what the cities wait for', async ({ page }) => {
+    await load(page, (f) => { f.players[0].faction = 'Egypt'; for (const c of f.cities) if (c.owner === 0 && c.buildings.includes('Library')) { c.buildings.push('Market', 'Bank'); c.population = 8; } });
+    // Bern and Zurich have a Bank and 8 population, so both could build a Stock Exchange.
+    const bern = (await facts(page)).find((c) => c.name === 'Bern')!;
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().editOrders((o) => [...o, { type: 'Action', action: { action: 'Tomb', build: true } }]));
+    await select(page, bern.id);
+    const card = page.locator('.production-choice[data-item="b:StockExchange"]');
+    await card.scrollIntoViewIfNeeded();
+    await expect(card.getByTestId('where-line')).toHaveText('Your cities build nothing while you work on the Royal Tomb');
+    await card.locator('[data-testid="where-to-build"] > summary').click();
+    await expect(card.getByRole('button', { name: /^Build here/ })).toHaveCount(0);
+    await expect(card.getByRole('button', { name: /^Queue here/ }).first()).toBeVisible();
+    await card.scrollIntoViewIfNeeded();
+    await shot(page, size, '10-tomb-where-to-build');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('t');
+    const d = page.locator('dialog.tech-modal');
+    await d.locator('.tree-node[data-tech="Guilds"]').click();
+    await d.getByText('Build and upgrade forecasts', { exact: true }).click();
+    const cities = d.locator('.research-unlock details').filter({ hasText: 'City forecasts' }).first();
+    await cities.locator('summary').click();
+    await cities.scrollIntoViewIfNeeded();
+    await expect(d.locator('.research-detail')).not.toContainText('—');
+    await shot(page, size, '11-tomb-technology-detail');
+  });
+
   test('before the technology is researched, its card and hovercard say where it will be fastest, with no buttons', async ({ page }) => {
     await load(page, (f) => { f.players[0].techs = f.players[0].techs.filter((t) => t !== 'Philosophy'); });
     await page.keyboard.press('t');

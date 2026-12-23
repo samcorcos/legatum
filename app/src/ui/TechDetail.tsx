@@ -5,6 +5,8 @@ import { hasUnlimitedAirRange, isAircraft } from '../airText';
 import { firstBuildForecast } from '../research';
 import { useGame } from '../store';
 import { unlockAfterTombOrder } from '../tombForecast';
+import { tombOnAfterOrders } from '../goalCities';
+import { turnsWord } from '../whereToBuild';
 import { arrivalText } from './eraResearch';
 import { BreakdownTable, Tip, YieldSourceTable } from './index';
 import { YIELD_KEYS, YIELD_LABEL } from './bits';
@@ -18,11 +20,23 @@ export function IndiaForecastNote({ unlocks }: { unlocks: TechUnlock[] }) {
   return <p className="research-faction-note">India: each other Indian city within {INDIA_NETWORK_RADIUS} tiles adds {INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production. Corruption cuts city yields by {INDIA_YIELD_PERCENT_PER_HEX}% per tile beyond {INDIA_CAPITAL_RADIUS} from the capital, up to 100%. The city forecasts below include both.</p>;
 }
 
+/** Why there is no first-build forecast. Null when a city could build it: it is known already, or has no research date. */
+function noBuildYet(unlock: TechUnlock, tomb: boolean, output: string): string | null {
+  const able = unlock.cities?.filter((c) => c.blocker === null) ?? [];
+  if (able.some((c) => c.build_turns !== null)) return null;
+  if (able.length > 0) return tomb ? 'Your cities build nothing while you work on the Royal Tomb' : `No city has ${output} to build it now`;
+  return 'No city can build it yet';
+}
+
 export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerView; unlock: TechUnlock; turns: number | null }) {
   // A Royal Tomb order given this turn changes what every city can put into a build.
   const orders = useGame((s) => s.orders[s.seat]);
   const unlock = useMemo(() => unlockAfterTombOrder(view, orders ?? [], standing), [view, orders, standing]);
+  const tomb = tombOnAfterOrders(view, orders ?? []);
   const build = firstBuildForecast(view, unlock, turns);
+  // Egypt builds from surplus Food, not Production.
+  const output = view.players.find((p) => p.id === view.me)?.faction === 'Egypt' ? 'surplus Food' : 'Production';
+  const noBuild = build ? null : noBuildYet(unlock, tomb, output);
   const ready = build ? view.turn + build.totalTurns - 1 : 0;
   const late = ready > effectiveTurnLimit(view.turn_limit);
   const first = late ? `First ${unlock.name}: ${arrivalText(ready, effectiveTurnLimit(view.turn_limit))}` : `First ${unlock.name} ≈ turn ${ready}`;
@@ -50,16 +64,16 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
     {unlock.item.kind === 'Building' && isGreatWork(unlock.item.building) && <p><Amounts text={greatWorkRules(faction)} /></p>}
     {!!unlock.min_population && <p>Requires population {unlock.min_population} when starting or buying. Completed upgrades survive population loss.</p>}
     {/* The headline forecast; its research + build split and assumptions are the breakdown (pillar 5). */}
-    {!unlock.locked_note && <p className="research-first-build">{build && turns !== null
+    {!unlock.locked_note && (build || noBuild) && <p className="research-first-build">{build && turns !== null
       ? <Tip summary={`Research ${turns} turn${turns === 1 ? '' : 's'}, then ${build.buildTurns} to build`} content={<div className="bd">
           <div className="bd-title">{first}</div>
           <div className="bd-row"><span>Research</span><span>{turns} turn{turns === 1 ? '' : 's'}</span></div>
           <div className="bd-row"><span>Build in {build.city}</span><span>{build.buildTurns} turn{build.buildTurns === 1 ? '' : 's'}</span></div>
           <div className="bd-note">Starts right after research from zero Production, at today's output.</div>
         </div>}><span><strong>{first}</strong>{!late && ` in ${build.city}`}</span></Tip>
-      : <span className="muted">No city can build it yet (needs an eligible city with Production).</span>}</p>}
+      : <span className="muted">{noBuild}</span>}</p>}
     {!unlock.locked_note && unlock.cities && unlock.cities.length > 0 && <details><summary>City forecasts</summary><ul>{unlock.cities.map((c) => <li key={c.city}>
-      {view.cities.find((city) => city.id === c.city)?.name}: {c.blocker ?? `${c.build_turns ?? '—'} turns to build from zero Production`}
+      {view.cities.find((city) => city.id === c.city)?.name}: {c.blocker ?? (c.build_turns !== null ? `${turnsWord(c.build_turns)} to build from zero Production` : tomb ? 'Waits for the tomb' : `No ${output} to build it now`)}
       {!!unlock.min_population && (view.cities.find((city) => city.id === c.city)?.population ?? 0) < unlock.min_population && c.turns_to_eight_at_gate != null && <><br />Once the city reaches population {unlock.min_population} with every Food building and no Food stored, it takes {c.turns_to_eight_at_gate} more turns to reach population 8. The count leaves out the research and buildings still missing, and assumes the city claims no new tiles.</>}
       {!c.blocker && unlock.item.kind === 'Building' && <><br />At today's population, after completion: {YIELD_KEYS.map((k) => <Tip key={k} content={<YieldSourceTable yields={c.yields_after} k={k} />}><span><Amount n={c.yields_after.total[k]} unit={YIELD_LABEL[k] as AmountUnit} /> · </span></Tip>)}<br />Food surplus: {c.food_surplus_after} after feeding the current population.
         {unlock.yields.food > 0 && c.turns_to_eight_after !== undefined && <><br />With this building installed at today's population and stored Food: {(view.cities.find((city) => city.id === c.city)?.population ?? 0) < 6 && c.turns_to_six_after !== undefined && <>{c.turns_to_six_after === null ? 'population 6 needs more Food' : `${c.turns_to_six_after} turns to population 6`}; </>}{c.turns_to_eight_after == null ? 'population 8 needs more Food' : `${c.turns_to_eight_after} turns to population 8`}. Excludes research and construction time; holds territory fixed and uses balanced citizen priorities.</>}</>}

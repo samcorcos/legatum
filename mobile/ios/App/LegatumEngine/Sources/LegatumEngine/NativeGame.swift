@@ -125,6 +125,16 @@ final class NativeGame: ObservableObject {
         // next game reads).
         NativeSettingsStore.onAdvisor = { [weak self] on in self?.settingsChange(["m": "advisor_on", "on": on]) }
         NativeSettingsStore.onAdvisorReset = { [weak self] in self?.settingsChange(["m": "advisor_reset"]) }
+        engine.onSounds = { sounds in
+            let asked = CACurrentMediaTime()
+            DispatchQueue.main.async { NativeSound.shared.hear(sounds, asked: asked) }
+        }
+        engine.onGameEnded = {
+            DispatchQueue.main.async {
+                Feel.stopTurn()
+                NativeSound.shared.stopMap()
+            }
+        }
         engine.onTurnShown = { [weak self] at in
             DispatchQueue.main.async {
                 self?.timing?.mapShown = at
@@ -335,7 +345,7 @@ final class NativeGame: ObservableObject {
         // Listening that stops by itself is said once, with a warning, in the game's notice line.
         feedback.onStopped = { [weak self] why in
             guard let self, self.screen == .game else { return }
-            Feel.invalid()
+            Feel.warning()
             self.problem = LiveFeedback.notice(for: why)
         }
         feedback.onListening = { [weak self] in
@@ -568,7 +578,8 @@ final class NativeGame: ObservableObject {
                     guard let self, self.screen == .game else { return }
                     if case .success(let next) = result, let before = self.snapshot, next.turn != before.turn {
                         self.watchFights(fights)
-                        Feel.turnResolved(battles: next.lastTurn?.feel ?? [])
+                        // After a gap the answer may still carry an older turn, already heard.
+                        if next.lastTurn?.turn != before.lastTurn?.turn { Feel.turn(next.lastTurn?.feel ?? []) }
                     }
                     self.apply(result, haptic: false)
                 }
@@ -714,7 +725,7 @@ final class NativeGame: ObservableObject {
         guard !busy, !isSettling, snapshot != nil, !showWaitingMoment() else { return }
         if isOnline {
             // Online, End turn is Ready (again to keep planning): the turn ends when every player is Ready.
-            if snapshot?.online?.ready == true { Feel.select() } else { Feel.ready() }
+            if snapshot?.online?.ready == true { Feel.unready() } else { Feel.ready() }
             send(["m": "end_turn"])
             return
         }
@@ -734,7 +745,7 @@ final class NativeGame: ObservableObject {
                     self.timing = nil
                     return
                 }
-                Feel.turnResolved(battles: next.lastTurn?.feel ?? [])
+                Feel.turn(next.lastTurn?.feel ?? [])
                 self.timing?.snapshot = next
                 // SwiftUI commits the new turn at the end of this pass; it is drawn with the next display refresh.
                 DispatchQueue.main.async { [weak self] in
@@ -947,6 +958,10 @@ final class EngineSide: NSObject {
     var onMapFailure: ((String) -> Void)?
     /// The display refresh at which the map's first frame drawn after an End turn is shown (`tick`).
     var onTurnShown: ((CFTimeInterval) -> Void)?
+    /// What the map asks to hear: its fights, and the land under it.
+    var onSounds: ((MapSounds) -> Void)?
+    /// The game on the map was let go.
+    var onGameEnded: (() -> Void)?
     /// Frames the map had presented when the last End turn changed the game; nil once its first frame is out.
     private var turnPresented: UInt64?
     /// The tile the advisor rings, if any: `tick` says when it is in the lower third of the screen.
@@ -1185,6 +1200,7 @@ final class EngineSide: NSObject {
         selectedUnit = nil
         pickerCity = nil
         pendingFocus = nil
+        onGameEnded?()
     }
 
     /// One request to the session; the map is centred on a unit the session selected by itself.
@@ -1342,6 +1358,10 @@ final class EngineSide: NSObject {
         guard let map, client != nil || watcher != nil, legatum_map_showing(map) != 0 else { return }
         // The readout (frames per second and frame times) is for the test screen; PR 7 measures turn times.
         _ = legatum_map_frame(map, link.timestamp)
+        if let told = legatum_map_sounds(map),
+           let sounds = try? JSONDecoder().decode(MapSounds.self, from: Data(String(cString: told).utf8)) {
+            onSounds?(sounds)
+        }
         if let before = turnPresented, legatum_map_presented(map) > before {
             turnPresented = nil
             onTurnShown?(link.targetTimestamp)
