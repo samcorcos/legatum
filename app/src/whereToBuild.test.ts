@@ -68,7 +68,22 @@ describe('where to build', () => {
     const w = whereToBuild(view([stuck, basel()], [gl]), GL, []);
     expect(w.sites[0].turns).toBeNull();
     expect(w.fastest).toBeNull();
-    expect(whereSummary(w).text).toBe('No city can build it now: needs a Library first');
+    expect(whereSummary(w).text).toBe('No city can build it now');
+    // A reason is the answer only when every city shares it.
+    const same = whereToBuild(view([basel(), city({ id: 4, name: 'Chur' })], [unlock(GL, 'Philosophy', 600, { 3: { blocker: 'Build in a city with Library' }, 4: { blocker: 'Build in a city with Library' } })]), GL, []);
+    expect(whereSummary(same).text).toBe('No city can build it now: needs a Library first');
+  });
+
+  it('names the Royal Tomb when its work stops every city, and pauses nothing', () => {
+    const working = (cities: CityView[]): PlayerView => ({ ...view(cities, [gl]), actions: { tomb: { working: true } } }) as unknown as PlayerView;
+    const busy = city({ id: 1, name: 'Memphis', options: [option(GL, 600, 0, -1)], producing: MARKET });
+    const w = whereToBuild(working([busy, basel()]), GL, []);
+    expect(w.sites.find((s) => s.name === 'Memphis')).toMatchObject({ state: 'ready', turns: null, waits: true, replaces: null });
+    expect(w.sites.find((s) => s.name === 'Basel')!.waits).toBeUndefined();
+    expect(whereSummary(w).text).toBe('No city builds while the Royal Tomb is being worked on');
+    const started = whereToBuild(working([city({ id: 1, name: 'Memphis', options: [option(GL, 600, 300, -1)], producing: GL }), basel()]), GL, []);
+    expect(whereSummary(started).text).toBe('Waiting in Memphis for the Royal Tomb');
+    expect(whereSummary(started, 1).text).toBe('Waiting here for the Royal Tomb');
   });
 
   it('says where the one allowed Great Work is already being built, and the summary follows it', () => {

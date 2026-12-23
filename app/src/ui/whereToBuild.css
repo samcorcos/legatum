@@ -39,10 +39,10 @@
 .uc-where li { padding: 1px 0; }
 /* The research details' disclosure style (tracked caps) is for section labels, not for this line. */
 .research-detail .wtb > summary { min-height: 28px; font: 600 12px/1.25 var(--sans); letter-spacing: 0; text-transform: none; color: var(--ink); }
-/* The research panel is narrow, so the forecast takes the first line and the link to the list goes under it. */
-.research-detail .wtb > summary { flex-wrap: wrap; row-gap: 4px; }
-.research-detail .wtb-line { flex-basis: calc(100% - 20px); }
-.research-detail .wtb-toggle { margin-left: 13px; }
+/* These panels are narrow, so the forecast takes the first line and the link to the list goes under it. */
+:is(.research-detail, .city-panel) .wtb > summary { flex-wrap: wrap; row-gap: 4px; }
+:is(.research-detail, .city-panel) .wtb-line { flex-basis: calc(100% - 20px); }
+:is(.research-detail, .city-panel) .wtb-toggle { margin-left: 13px; }
 /* The unlock's name is already just above the box. */
 .research-detail .wtb[open] > summary .wtb-item { display: none; }
 

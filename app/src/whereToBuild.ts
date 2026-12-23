@@ -5,6 +5,7 @@
 // the right figure per city, words the reasons plainly and chooses the fastest.
 import { isGreatWork, itemName, sameItem } from './data';
 import { effectiveProduction, isProductionOrder, productionQueue, queueAfterBuild, setProductionQueue } from './orders';
+import { tombOnAfterOrders } from './goalCities';
 import { vowelSound } from './plural';
 import { cityAfterTombOrder, unlockAfterTombOrder } from './tombForecast';
 import type { CityView, Order, PlayerView, ProductionItem } from './types';
@@ -40,6 +41,8 @@ export interface BuildSite {
   pending: boolean;
   /** Position in the queue (1 is first), when queued. */
   position: number | null;
+  /** The Royal Tomb stops the city: it could build this, but nothing goes into a build until the work ends. */
+  waits?: boolean;
 }
 
 export interface WhereToBuild {
@@ -50,6 +53,8 @@ export interface WhereToBuild {
   listedCost: number;
   sites: BuildSite[];
   fastest: BuildSite | null;
+  /** The Royal Tomb is being worked on (counting this turn's order), so none of your cities builds. */
+  tomb: boolean;
 }
 
 /** One per empire: a world wonder, or the Yam Relay Station. Another city already building one is the answer, not a city to compare. */
@@ -140,7 +145,10 @@ export function fastestSite(sites: BuildSite[]): BuildSite | null {
 
 export function whereToBuild(view: PlayerView, item: ProductionItem, orders: Order[]): WhereToBuild {
   const cities = ownCities(view, orders);
-  const sites = sortSites(cities.map((c) => siteFor(view, c, item, orders, cities)));
+  const tomb = tombOnAfterOrders(view, orders);
+  const sites = sortSites(cities.map((c) => siteFor(view, c, item, orders, cities))
+    // What the city was making is waiting too, so choosing this one pauses nothing.
+    .map((s) => (tomb && CAN.includes(s.state) && s.turns === null ? { ...s, waits: true, replaces: null } : s)));
   const unlock = view.research.unlocks.find((u) => sameItem(u.item, item));
   return {
     item,
@@ -149,6 +157,7 @@ export function whereToBuild(view: PlayerView, item: ProductionItem, orders: Ord
     listedCost: unlock?.cost_breakdown?.parts.find(([label]) => label === 'Listed cost')?.[1] ?? (sites[0]?.cost || unlock?.cost || 0),
     sites,
     fastest: fastestSite(sites),
+    tomb,
   };
 }
 
@@ -176,14 +185,17 @@ export function whereSummary(w: WhereToBuild, here?: number): WhereSummary {
   if (once && building) {
     const verb = building.state === 'building' ? 'Building' : 'Queued';
     const where = building.cityId === here ? 'here' : `in ${building.name}`;
+    if (building.waits) return { kind: 'building', text: `Waiting ${where} for the Royal Tomb` };
     return { kind: 'building', text: `${verb} ${where}${building.turns ? `; ${turnsWord(building.turns)} left` : ''}` };
   }
   // A tie goes to the city whose panel it is: it is as fast as any.
   const tied = here === undefined ? undefined : w.sites.find((s) => s.cityId === here && CAN.includes(s.state) && s.turns !== null && s.turns === w.fastest?.turns);
   const best = tied ?? w.fastest;
   if (!best) {
-    const reasons = [...new Set(w.sites.map((s) => s.reason).filter(Boolean))];
-    return { kind: 'none', text: `No city can build it now${reasons.length === 1 ? `: ${reasons[0]!.charAt(0).toLowerCase()}${reasons[0]!.slice(1)}` : ''}` };
+    if (w.sites.some((s) => s.waits)) return { kind: 'none', text: 'No city builds while the Royal Tomb is being worked on' };
+    // One city's reason is the answer only when every city shares it.
+    const reasons = [...new Set(w.sites.map((s) => s.reason))];
+    return { kind: 'none', text: `No city can build it now${reasons.length === 1 && reasons[0] ? `: ${reasons[0].charAt(0).toLowerCase()}${reasons[0].slice(1)}` : ''}` };
   }
   const mine = here === undefined ? undefined : w.sites.find((s) => s.cityId === here);
   const when = best.turns === null ? '' : `, done in ${turnsWord(best.turns)}`;

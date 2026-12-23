@@ -14,6 +14,7 @@ import { LineIcon } from '../kit/lineIcons';
 /** A site's second line, short: its turns and state, or why not. */
 function siteLine(s: BuildSite, cost: number): string {
   if (s.state === 'blocked' || s.state === 'elsewhere') return s.reason ?? 'Not here';
+  if (s.waits) return `Waits for the tomb${s.state === 'queued' ? ` · queued #${s.position}` : s.stored > 0 ? ` · ${s.stored} of ${cost} made` : ''}`;
   const turns = s.turns === null ? 'No output' : turnsWord(s.turns);
   const state = s.state === 'later' ? 'once researched' : s.state === 'building' ? (s.pending ? 'chosen, starts at turn end' : 'building it now')
     : s.state === 'queued' ? `queued #${s.position}` : s.stored > 0 ? `${s.stored} of ${cost} made` : s.replaces ? `pauses ${s.replaces}` : s.idle ? 'city is idle' : '';
@@ -53,7 +54,7 @@ export function WherePage({ item, here, view, onClose }: { item: ProductionItem;
       <div className="m-sheet-body">
         <ul className="m-rows" aria-label={`Where to build ${name}`}>
           {w.sites.map((s) => {
-            const can = w.researched && !view.finished && (s.state === 'ready' || s.state === 'queued');
+            const can = w.researched && !view.finished && (s.state === 'ready' || (s.state === 'queued' && !s.waits));
             return <li key={s.cityId} data-testid="where-row" data-city={s.cityId} data-state={s.state}><div className={`m-row${can ? '' : ' quiet'}`}>
               <button type="button" className="m-where-city" aria-label={`Go to ${s.name}`} onClick={() => goTo(s)}>
                 <span className="m-row-art m-emblem"><Icon name="city" size={18} /></span>
@@ -63,7 +64,7 @@ export function WherePage({ item, here, view, onClose }: { item: ProductionItem;
                 ? <button type="button" className="m-btn" aria-label={`Choose the tile in ${s.name}`} onClick={() => goTo(s)}>Tile</button>
                 : <>
                   {s.state === 'ready' && <button type="button" className="m-btn" aria-label={`Queue ${name} in ${s.name}`} data-testid="where-queue" onClick={() => order(s, 'queue')}>Queue</button>}
-                  <button type="button" className="m-btn" aria-label={`Build ${name} in ${s.name}`} data-testid="where-build" onClick={() => order(s, 'build')}>Build</button>
+                  {!s.waits && <button type="button" className="m-btn" aria-label={`Build ${name} in ${s.name}`} data-testid="where-build" onClick={() => order(s, 'build')}>Build</button>}
                 </>)}
             </div></li>;
           })}

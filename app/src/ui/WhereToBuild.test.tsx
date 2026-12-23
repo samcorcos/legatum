@@ -70,6 +70,19 @@ it('lists the fastest city first for the item', async () => {
   expect(rows(list)[0].textContent).toContain('3 turns');
 });
 
+it('while the Royal Tomb stops every city, a row waits for it and only offers Queue', async () => {
+  const { view, item } = await fixture();
+  view.actions = { ...view.actions, tomb: { working: true } } as unknown as PlayerView['actions'];
+  for (const city of view.cities) for (const o of city.detail?.options ?? []) if (sameItemForTest(o.item, item)) o.turns = -1;
+  const list = render(view, item);
+  expect(list.querySelector('[data-testid="where-line"]')!.textContent).toBe('No city builds while the Royal Tomb is being worked on');
+  for (const row of rows(list)) {
+    expect(turns(row)).toBe('Waits for the tomb');
+    expect(row.textContent).not.toContain('pauses');
+    expect([...row.querySelectorAll('.wtb-act')].map((b) => b.textContent)).toEqual(['Queue here']);
+  }
+});
+
 it('shows a blocked city with a readable reason', async () => {
   const { view, item, cityIds } = await fixture();
   const blocked = view.cities.find((city) => city.id === cityIds[2])!;

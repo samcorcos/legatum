@@ -6,6 +6,7 @@
 import { useMemo } from 'react';
 import { isNoGoldPlayer, sameItem } from '../../data';
 import { feel } from '../../feel';
+import { tombOnAfterOrders } from '../../goalCities';
 import { useGame } from '../../store';
 import type { CityView, PlayerView } from '../../types';
 import { Icon, Tip, YieldIcon } from '../../ui/index';
@@ -49,7 +50,9 @@ export function BuildDetail({ card, city, view, act, onBack, onWhere }: { card: 
   const canQueue = !done && (card.state !== 'notyet' || card.queueable) && !card.duplicate && !act.full && !(card.state === 'blocked' && headOnly)
     && act.queue.length + card.chain.length <= QUEUE_MAX;
   // The city is making something else: queueing behind it is the safe default.
-  const busy = !!act.producing && !active;
+  // While the Royal Tomb stops the city nothing is built now, so queueing is the one offer (legatum-ui).
+  const tomb = city.owner === view.me && tombOnAfterOrders(view, orders);
+  const busy = tomb || (!!act.producing && !active);
   const buildFilled = canBuild && !busy;
   const queueFilled = canQueue && (busy || card.state === 'notyet');
   const notYet = card.state === 'notyet';
@@ -80,7 +83,7 @@ export function BuildDetail({ card, city, view, act, onBack, onWhere }: { card: 
 
   // The one line under the buttons: why it cannot start, else what buying leaves in the treasury.
   const why = card.state === 'notyet' || card.state === 'blocked' ? card.why
-    : active ? `${city.name} is building it`
+    : active ? tomb ? 'Waits for the tomb' : `${city.name} is building it`
     : buyable && buyWhy ? buyWhy.replace(/^Need (\d+) more Gold$/, 'You need $1 more Gold to buy it.')
     : aim ? `${card.tiles} tiles to choose from on the map`
     : null;
@@ -112,7 +115,7 @@ export function BuildDetail({ card, city, view, act, onBack, onWhere }: { card: 
         </div>
       </div>
       <div className="m-build-acts" data-advisor-actions="">
-        {!notYet && <button type="button" className={`m-btn${buildFilled ? ' pri' : ''} grow`} data-primary-action={buildFilled || undefined} data-advisor-action="build" data-testid="build-now"
+        {!notYet && !tomb && <button type="button" className={`m-btn${buildFilled ? ' pri' : ''} grow`} data-primary-action={buildFilled || undefined} data-advisor-action="build" data-testid="build-now"
           aria-label={`${replacing ? 'Build now' : 'Build'} ${card.name}`} disabled={!canBuild} onClick={build}>{active ? 'Building' : replacing && card.state === 'ready' ? 'Build now' : 'Build'}</button>}
         {(!notYet || card.queueable) && <button type="button" className={`m-btn${queueFilled ? ' pri' : ''} grow`} data-primary-action={queueFilled || undefined} data-advisor-action="queueBuild" data-testid="build-queue" aria-label={card.chain.length > 1 && card.after ? `Queue ${card.name} after ${card.after}` : `Queue ${card.name}`} disabled={!canQueue} onClick={queue}>
           {flash ?? (card.duplicate ? 'Queued' : act.full ? 'Queue full' : queueWord)}
