@@ -90,8 +90,8 @@ describe('where to build', () => {
   it('leaves a city short of the resource out of the fastest pick, and offers it Queue only behind another build', () => {
     const short = (o: ProductionOption): ProductionOption => ({ ...o, supply_need: 'Oil', resource_blocker: 'Needs 1 Oil: you have none yet.' });
     const idle = city({ id: 1, name: 'Bern', options: [short(option(FACTORY, 400, 0, 5))] });
-    const busy = city({ id: 2, name: 'Zurich', options: [short(option(FACTORY, 400, 50, 8))], producing: MARKET, queue: [MARKET] });
-    const waiting = city({ id: 3, name: 'Basel', options: [short(option(FACTORY, 400, 0, 9))], producing: MARKET, queue: [MARKET, FACTORY] });
+    const busy = city({ id: 2, name: 'Zurich', options: [short(option(FACTORY, 400, 50, 8))], producing: MARKET });
+    const waiting = city({ id: 3, name: 'Basel', options: [short(option(FACTORY, 400, 0, 9))], producing: MARKET, queue: [FACTORY] });
     const factory = unlock(FACTORY, 'Electricity', 400, { 1: {}, 2: {}, 3: {} });
     const w = whereToBuild(view([idle, busy, waiting], [factory]), FACTORY, []);
     const site = (name: string) => w.sites.find((s) => s.name === name)!;
@@ -102,7 +102,7 @@ describe('where to build', () => {
     expect(site('Basel')).toMatchObject({ state: 'queued', position: 2, reason: 'Needs Oil', turns: null });
     expect(['Bern', 'Zurich', 'Basel'].map((n) => siteOffers(w, site(n)))).toEqual([{ build: false, queue: false }, { build: false, queue: true }, { build: false, queue: false }]);
     // The city already making it holds the supply: it is the answer, and the others say what they lack.
-    const making = city({ id: 4, name: 'Chur', options: [option(FACTORY, 400, 200, 4)], producing: FACTORY, queue: [FACTORY], turnsToComplete: 4 });
+    const making = city({ id: 4, name: 'Chur', options: [option(FACTORY, 400, 200, 4)], producing: FACTORY, turnsToComplete: 4 });
     const m = whereToBuild(view([idle, making], [factory]), FACTORY, []);
     expect(m.fastest?.name).toBe('Chur');
     expect(whereSummary(m, 1).text).toBe('Best city for this: Chur, done in 4 turns. Not here yet: needs Oil.');

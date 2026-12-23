@@ -106,8 +106,8 @@ it('a city short of the resource names it, and offers Queue only behind another 
   const [idle, busy, waiting] = cityIds.map((id) => view.cities.find((c) => c.id === id)!.detail!);
   const market: ProductionItem = { kind: 'Building', building: 'Market' };
   Object.assign(idle, { producing: null, production_queue: [] });
-  Object.assign(busy, { producing: market, production_queue: [market] });
-  Object.assign(waiting, { producing: market, production_queue: [market, item] });
+  Object.assign(busy, { producing: market, production_queue: [] });
+  Object.assign(waiting, { producing: market, production_queue: [item] });
   const list = render(view, item);
   expect(list.querySelector('[data-testid="where-line"]')!.textContent).toBe('No city can build it now: needs Oil');
   const row = (id: number) => list.querySelector<HTMLElement>(`[data-testid="wtb-row"][data-city="${id}"]`)!;
