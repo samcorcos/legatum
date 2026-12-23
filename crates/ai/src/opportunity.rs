@@ -1085,9 +1085,9 @@ mod sparta_wound_tests {
             .city(1, ME, off(4, 5), 3)
             .city(2, crate::fixture::ENEMY, near, 3)
             .city(3, crate::fixture::ENEMY, besieged, 3)
-            .unit(1, ME, UnitKind::Swordsman, off(6, 5))
-            .unit(2, ME, UnitKind::Swordsman, off(6, 6))
-            .unit(3, ME, UnitKind::Swordsman, off(6, 7))
+            .unit(1, ME, UnitKind::Spearman, off(6, 5))
+            .unit(2, ME, UnitKind::Spearman, off(6, 6))
+            .unit(3, ME, UnitKind::Spearman, off(6, 7))
             .unit(
                 11,
                 legatum_core::PlayerId(3),
@@ -1102,6 +1102,27 @@ mod sparta_wound_tests {
             )
             .build();
         v.turn = 60;
+        // At War with their owner, as the third empire is; at Peace with the third empire.
+        let third = legatum_core::PlayerId(3);
+        let (me, enemy, third) = (v.team, v.team_of(crate::fixture::ENEMY), v.team_of(third));
+        v.diplomacy.legacy = false;
+        v.diplomacy.relations = [
+            (me, enemy, RelationState::War),
+            (enemy, third, RelationState::War),
+            (me, third, RelationState::Peace),
+        ]
+        .map(|(a, b, state)| legatum_core::diplomacy::Relation {
+            a,
+            b,
+            state,
+            effective_turn: 0,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: (state == RelationState::War).then_some(1),
+            declarers: Vec::new(),
+        })
+        .to_vec();
         let pick = |v: &PlayerView, gene: i32| {
             let mut p = crate::fixture::planner(v, 7);
             p.difficulty = legatum_core::AiDifficulty::Hard;
