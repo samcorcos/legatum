@@ -8,12 +8,12 @@ import { hoardReadout } from '../../factionReadouts';
 import { feel } from '../../feel';
 import { effectiveResearchQueue } from '../../orders';
 import { freeTechGrant, freeTechTarget, techCount } from '../../goalActions';
-import { rowIsPlural } from '../../raceView';
+import { holdWhen, holdWords } from '../../raceView';
 import { isReadOnlyObserver, useGame } from '../../store';
 import type { PlayerView } from '../../types';
 import { unlockEntryArt } from '../../unlockArt';
 import { isScoreGame, myScoreRow, ordinal, scoreChip, scoreTurnLimit, teamScores, thousands } from '../../score';
-import { buildVpModel } from '../../vpModel';
+import { buildVpModel, UNMET_NAME } from '../../vpModel';
 import { bankruptcyWarning, FORECAST_ASSUMPTIONS } from '../../ui/forecastWarnings';
 import { queueSchedule, researchProgress, treatisePause, unpaidTreatise, withOrderedTreatise } from '../../ui/eraResearch';
 import { Amounts } from '../../ui/Amounts';
@@ -71,7 +71,9 @@ function Treasury({ view }: { view: PlayerView }) {
 }
 
 function Race({ view }: { view: PlayerView }) {
-  const model = useMemo(() => buildVpModel(view), [view]);
+  // Someone watching AI empires has no side: the pill is the leader's alone.
+  const watching = useGame((s) => s.observer.active);
+  const model = useMemo(() => buildVpModel(view, { neutral: watching }), [view, watching]);
   const mine = model.rows.find((row) => row.isMine);
   const leader = model.rows[0];
   const holder = !view.finished && !view.continued_after_victory ? model.holds[0] : undefined;
@@ -85,23 +87,25 @@ function Race({ view }: { view: PlayerView }) {
   const errors = useGame((s) => s.errors[s.seat]) ?? [];
   const readOnly = useGame(isReadOnlyObserver);
   const card = !readOnly && !view.finished && !view.continued_after_victory && pointsAvailable(view, orders, errors).sources.some((s) => s.kind === 'age');
-  const turns = holder?.hold?.left ?? 0;
-  // The chip shows no name, so it always says "wins": "win in 4 turns" would read as your own.
-  const wins = holder && rowIsPlural(holder) ? 'win' : 'wins';
   // Blitz: the chip is the race for the highest score, so it shows my score and rank, not my VP.
   const scoring = isScoreGame(view) && !holder;
-  const rows = useMemo(() => (scoring ? teamScores(view) : []), [scoring, view]);
+  const rows = useMemo(() => (scoring ? teamScores(view, { neutral: watching }) : []), [scoring, view, watching]);
   const me = myScoreRow(rows);
+  const top = watching ? rows[0] : undefined;
+  // A watcher's pill has only the leader's crest, so its spoken label says who that is (an unmet one stays unknown).
+  const rowOf = (team: number) => model.rows.find((r) => r.team === team);
+  const nameOf = (team: number) => { const r = rowOf(team); return !r || r.unmet ? UNMET_NAME : r.label; };
   const living = rows.filter((r) => r.alive);
-  const status = holder ? `${holder.isMine ? 'you win' : `${holder.label} ${wins}`} in ${turns} ${turns === 1 ? 'turn' : 'turns'}`
-    : `leader ${leader?.vp ?? 0} of ${leader?.target ?? 0} VP`;
+  const status = holder ? holdWords(holder)
+    : `leader ${watching && leader ? `${nameOf(leader.team)}, ` : ''}${leader?.vp ?? 0} of ${leader?.target ?? 0} VP`;
+  // The chip shows a rival's seal, not its name, so it always says "wins": "win in 4 turns" would read as your own.
   return (
     <button type="button" className={`m-fl m-plq m-race${holder ? ' hold' : ''}`} data-advisor-target="race" data-overlay-slot="victory-race"
-      aria-label={scoring && me ? `Score: ${thousands(me.score)}, ${ordinal(me.rank)} of ${living.length}. Leader ${thousands(rows[0]!.score)}.${card ? ' An Age card is ready to pay.' : ''}` : `Victory race: ${score}${status}${card ? '; an Age card is ready to pay' : ''}`} aria-haspopup="dialog" onClick={() => { useGame.getState().set({ vpExpanded: true }); feel.select(); }}>
-      {scoring && me ? <><Icon name="vp" size={16} /><b aria-hidden="true" data-testid="score-chip">{scoreChip(me)}</b></> : holder ? <>{seal ?? <Icon name="vp" size={16} />}<span aria-hidden="true">{holder.isMine ? 'You win' : 'wins'} in {turns} {turns === 1 ? 'turn' : 'turns'}</span></> : <>
+      aria-label={top ? `Score: leader ${nameOf(top.team)}, ${thousands(top.score)}` : scoring && me ? `Score: ${thousands(me.score)}, ${ordinal(me.rank)} of ${living.length}. Leader ${thousands(rows[0]!.score)}.${card ? ' An Age card is ready to pay.' : ''}` : `Victory race: ${score}${status}${card ? '; an Age card is ready to pay' : ''}`} aria-haspopup="dialog" onClick={() => { useGame.getState().set({ vpExpanded: true }); feel.select(); }}>
+      {top ? <><span className="m-seal">{rowOf(top.team)?.unmet ? '?' : <Icon name={`faction-${top.members[0]!.faction.toLowerCase()}`} size={15} />}</span><b aria-hidden="true" data-testid="score-chip">{thousands(top.score)}</b></> : scoring && me ? <><Icon name="vp" size={16} /><b aria-hidden="true" data-testid="score-chip">{scoreChip(me)}</b></> : holder ? <>{seal ?? <Icon name="vp" size={16} />}<span aria-hidden="true">{holder.isMine ? 'You win' : 'wins'} {holdWhen(holder.hold!.left)}</span></> : <>
         <Icon name="vp" size={16} />
         {mine && <span aria-hidden="true" data-celebration-counter="vp"><b>{mine.vp}</b><span className="m-of">/{mine.target}</span></span>}
-        {rival && <><span className="m-sep" aria-hidden="true" />{seal}<b aria-hidden="true">{rival.vp}</b></>}
+        {rival && <>{mine && <span className="m-sep" aria-hidden="true" />}{seal}<b aria-hidden="true">{rival.vp}</b></>}
       </>}
       {card && <i className="m-dot" data-testid="race-pill-card" aria-hidden="true" />}
     </button>

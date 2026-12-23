@@ -55,14 +55,45 @@ let momentSamplePages: [TourPage] = [
          "lines": ["+50 stored Science", "The city that owns this tile gets +25% Science. It scores no VP."],
          "standings": [], "facts": [], "unlocks": [], "army": [], "primary": "Continue"}
         """) }, shown: { $0.snapshot != nil }),
+    // A war with a technology waiting behind it: the filled button reads Continue and counts it, and × closes all.
+    TourPage("moment-war-waiting", open: { await $0.showSample("""
+        {"id": 9003, "kind": "war", "kicker": "Declaration of war", "title": "Rome declares war on you", "tone": "bad",
+         "people": "Rome", "at": {"q": 4, "r": 4}, "lines": [], "standings": [], "unlocks": [],
+         "facts": [{"icon": "ui-alert", "tone": "bad", "text": "War is in effect now."},
+                   {"icon": "unit-spearman", "tone": "bad", "text": "5 Pikemen, 1 Scout · Nearest: Pikeman, 3 tiles NE of Bern"}],
+         "army": [{"name": "You", "points": 1240, "mine": true}, {"name": "Rome", "points": 980, "mine": false}],
+         "primary": "Continue", "action": "show"}
+        """, waiting: 1) }, shown: { $0.snapshot != nil }),
+    // Four empires on one plate, the longest a war gets.
+    TourPage("moment-coalition", open: { await $0.showSample("""
+        {"id": 9004, "kind": "war", "kicker": "Declaration of war", "tone": "bad",
+         "title": "The coalition declares War on you: Rome, the Mongols, Switzerland and Byzantium",
+         "people": "Rome", "at": {"q": 4, "r": 4}, "lines": [], "standings": [], "unlocks": [],
+         "facts": [{"icon": "ui-alert", "tone": "bad", "text": "War is in effect now."},
+                   {"icon": "unit-spearman", "tone": "bad", "text": "5 Pikemen, 1 Scout · Nearest: Pikeman, 3 tiles NE of Bern"}],
+         "army": [{"name": "You", "points": 1240, "mine": true}, {"name": "Rome", "points": 980, "mine": false},
+                  {"name": "Mongols", "points": 1420, "mine": false},
+                  {"name": "Switzerland", "points": 1115, "mine": false},
+                  {"name": "Byzantium", "points": 860, "mine": false}],
+         "primary": "Show on map", "action": "show", "later": "Diplomacy", "later_action": "diplomacy"}
+        """) }, shown: { $0.snapshot != nil }),
+    TourPage("moment-alliance-ended", open: { await $0.showSample("""
+        {"id": 9005, "kind": "alliance_ended", "kicker": "Alliance ended", "title": "Alliance ended with Rome",
+         "tone": "neutral", "people": "Rome", "lines": [], "standings": [], "unlocks": [], "army": [],
+         "facts": [{"icon": "fortify", "tone": "neutral",
+                    "text": "Both teams return to Peace from turn 48, unless a separate War began."},
+                   {"icon": "fortify", "tone": "neutral",
+                    "text": "Shared sight and border passage stop unless a separate treaty grants them."}],
+         "primary": "Continue", "later": "Diplomacy", "later_action": "diplomacy"}
+        """) }, shown: { $0.snapshot != nil }),
 ]
 
 @MainActor
 private extension NativeGame {
-    func showSample(_ json: String) async {
+    func showSample(_ json: String, waiting: Int = 0) async {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         guard let moment = try? decoder.decode(MomentInfo.self, from: Data(json.utf8)) else { return }
-        ScreenTourScene.show(MomentPlate(moment: moment, waiting: 0, game: self))
+        ScreenTourScene.show(MomentPlate(moment: moment, waiting: waiting, game: self))
     }
 }

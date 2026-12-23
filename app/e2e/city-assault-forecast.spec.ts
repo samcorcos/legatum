@@ -84,7 +84,9 @@ for (const [kind, c] of [['unwalled', fx.open], ['walled', fx.walled]] as const)
       await hoverAssault(page, c);
       const block = page.getByTestId('forecast-assault');
       // The city's health is on the card once, in its own column (#2539).
-      await expect(page.getByTestId('forecast-defender-hp')).toContainText(`${c.hp} →`);
+      // Walls that take the whole hit leave it one figure, never "200 → 200" (#2696).
+      if (kind === 'walled') await expect(page.getByTestId('forecast-defender-hp')).toHaveText(`Health ${c.hp}`);
+      else await expect(page.getByTestId('forecast-defender-hp')).toContainText(`${c.hp} →`);
       await expect(page.getByTestId('forecast-assault-city')).toHaveCount(0);
       await expect(page.getByTestId('forecast-assault-garrison')).toContainText('garrison');
       await expect(page.getByTestId('forecast-attacker-hp')).toContainText('→');
@@ -176,6 +178,12 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await expect(page.getByTestId('forecast-assault-note')).toContainText('carried over');
     const city = page.locator('.fside.right .fside-name'), garrison = page.locator('[data-testid="forecast-assault-garrison"] .forecast-assault-name');
     await expect(city).toHaveText('Thessalonica');
+    // A title on two lines breaks evenly, so "turn" is never alone on the second (#2696).
+    const title = await page.locator('.forecast-assault-title').evaluate((el) => {
+      const r = document.createRange(); r.selectNodeContents(el);
+      return [...r.getClientRects()].map((b) => b.width);
+    });
+    if (title.length > 1) expect(title.at(-1)! / title[0], 'last line of the title beside its first').toBeGreaterThan(0.5);
     for (const name of [city, garrison]) {
       expect(await name.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; }), 'lines the name takes').toBe(1);
     }
@@ -220,3 +228,29 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     await page.screenshot({ path: path.join(shots, `assault-fallen-pooled-${width}.png`) });
   });
 }
+
+// A touch tablet's preview card scrolls under its Confirm button: no line of text shows around the button (#2696).
+test.describe('touch', () => {
+  test.use({ hasTouch: true });
+  for (const height of [768, 600]) test(`text scrolls behind the foot of the card, never around Confirm, at 1024x${height}`, async ({ page }) => {
+    const c = fx.walled;
+    await page.setViewportSize({ width: 1024, height });
+    await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), c.first);
+    const at = await cityPoint(page, c);
+    await page.touchscreen.tap(at.x, at.y);
+    const card = page.locator('.map-touch-card'), foot = card.locator('.touch-card-foot');
+    await expect(foot.getByRole('button', { name: 'Confirm attack' })).toBeVisible();
+    await expect(card.getByTestId('forecast-summary')).toContainText(`health ${c.hp}`);
+    await expect(card.getByTestId('forecast-summary')).not.toContainText(`${c.hp} →`);
+    await page.screenshot({ path: path.join(shots, `assault-touch-1024x${height}.png`) });
+    if (height > 600) return;
+    // The short card holds Confirm at its foot from the start: opaque, and flush with the card's bottom edge.
+    const stuck = await card.evaluate((el) => {
+      const f = el.querySelector('.touch-card-foot')!, a = el.getBoundingClientRect(), b = f.getBoundingClientRect();
+      return { gap: a.bottom - b.bottom, background: getComputedStyle(f).backgroundColor, onTop: f.contains(document.elementFromPoint(b.left + b.width / 2, b.bottom - 3)) };
+    });
+    expect(Math.abs(stuck.gap)).toBeLessThanOrEqual(2);
+    expect(stuck.background).toMatch(/^rgb\(/);
+    expect(stuck.onTop, 'the foot covers what scrolls under it').toBe(true);
+  });
+});

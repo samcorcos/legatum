@@ -4,12 +4,12 @@ import SwiftUI
 import UIKit
 
 // The game's big moments (plans/native-client.md, Phase 2b): a war declared on you, a treaty broken, your new era, a new
-// Age's score check, a victory point scored, an empire met, your first unit of a kind, a natural wonder found, a
-// technology discovered, a world wonder finished or lost, a city lost, a team reaching its victory target, your empire's
+// Age's score check, a victory point scored, an empire met, your first unit of a kind, a natural wonder found, the
+// turn's technologies, a world wonder finished or lost, a city lost, a team reaching its victory target, your empire's
 // fall, and the end of the game. The first barbarian raid is a film with no plate. The session finds them in the turn's
 // events and queues them (crates/native/src/moments.rs); the snapshot's `moment` is the one on screen. Each is a
 // simple full-screen plate over everything, its film first when it has one, closed only by its own buttons: the
-// filled one bottom right, a quiet one beside it.
+// filled one bottom right, a quiet one beside it, and a × at the top while more wait.
 
 /// One moment (`Moment` in crates/native/src/moments.rs).
 struct MomentInfo: Decodable, Equatable {
@@ -33,7 +33,8 @@ struct MomentInfo: Decodable, Equatable {
     /// A point scored: the next one within reach.
     let next: MomentNextInfo?
     let standings: [MomentStandingInfo]
-    /// The people it is about ("Rome"): their portrait on the era's painting.
+    /// The people it is about ("Rome"): at first contact their portrait on the era's painting, for an alarm their own
+    /// painting across the top.
     let people: String?
     /// What stands on the era's painting instead: a wonder, a technology's first unit or building.
     let figure: MomentFigureInfo?
@@ -61,8 +62,14 @@ struct MomentInfo: Decodable, Equatable {
     var isLoss: Bool { tone == "bad" }
     /// A loss drains its painting; a warning (a war, a rival at its target) keeps its color.
     var losesColor: Bool { ["city_lost", "wonder_lost", "fallen", "defeat"].contains(kind) }
+    /// A quiet button to the place it happened, when the filled one does not go there itself.
+    var quietPlace: HexPos? { later == nil && action != "show" ? at : nil }
     /// Some quiet button shows beside the filled one.
-    var hasQuiet: Bool { later != nil || at != nil }
+    var hasQuiet: Bool { later != nil || quietPlace != nil }
+    /// An alarm about a people shows their painting across the top, as the web's alarm plate does.
+    var rival: String? {
+        ["war", "ally_war", "breach", "alliance_ended", "hold"].contains(kind) ? people : nil
+    }
 }
 
 struct MomentGreetingInfo: Decodable, Equatable {
@@ -78,6 +85,8 @@ struct MomentFactInfo: Decodable, Equatable {
     /// "good", "bad" or "neutral".
     let tone: String
     let text: String
+    /// "Strength" or "Weakness", for a met people's: spoken first, and the line takes the color.
+    let label: String?
 
     var color: Color { tone == "good" ? Atlas.good : tone == "bad" ? Atlas.bad : Atlas.ink }
 }
@@ -155,13 +164,13 @@ extension NativeGame {
             backToTitle()
         case "pay":
             momentToMap()
-            send(["m": "dismiss_moment", "act": true])
+            send(["m": "dismiss_moment", "id": moment.id, "act": true])
         case "show":
-            if let at = moment.at { momentShow(at) }
+            momentShow(moment)
         default:
             momentToMap()
             Feel.select()
-            send(["m": "dismiss_moment", "act": true])
+            send(["m": "dismiss_moment", "id": moment.id, "act": true])
         }
     }
 
@@ -183,22 +192,28 @@ extension NativeGame {
         } else {
             if moment.laterAction != nil { momentToMap() }
             Feel.select()
-            send(["m": "dismiss_moment", "later": true])
+            send(["m": "dismiss_moment", "id": moment.id, "later": true])
         }
     }
 
-    /// Put the moment away and glide the map to where it happened.
-    func momentShow(_ at: HexPos) {
+    /// Put the moment away and glide the map to where it happened (under the next plate, when more wait).
+    func momentShow(_ moment: MomentInfo) {
         momentToMap()
         Feel.select()
-        send(["m": "dismiss_moment"])
-        focus(at)
+        send(["m": "dismiss_moment", "id": moment.id])
+        if let at = moment.at { focus(at) }
+    }
+
+    /// The ×: put this one and the rest away, for the turn report to tell; an alarm not read yet, and the end, stay.
+    func momentCloseAll(_ moment: MomentInfo) {
+        Feel.select()
+        send(["m": "dismiss_moment", "id": moment.id, "rest": true])
     }
 
     /// Escape (VoiceOver's two-finger scrub): only put the moment away, as Later and Continue do.
     func momentEscape(_ moment: MomentInfo) {
         Feel.select()
-        send(["m": "dismiss_moment"])
+        send(["m": "dismiss_moment", "id": moment.id])
     }
 
     /// The end again, from the dock's Final standings button once the game is over.
@@ -271,8 +286,10 @@ struct MomentView: View {
     @Environment(\.accessibilityReduceMotion) var reduceMotion
     /// The moment whose film is done: its plate shows.
     @State private var filmDone: Int?
-    /// The plate ignores taps for a moment after a film, so a tap meant for the film does not press its buttons.
-    @State private var settling = false
+    /// The moment that takes taps: 0.4 s after it or its plate appears, so a second tap meant for End turn, the last
+    /// plate or the film does not press its buttons.
+    @State private var readyFor: Int?
+    @State private var wave = 0
     /// The moment whose haptic has played: each plays once.
     @State private var felt: Int?
 
@@ -282,18 +299,24 @@ struct MomentView: View {
 
     var body: some View {
         ZStack {
+            // Until the plate takes taps, nothing under it does either.
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture {}
+                .accessibilityHidden(true)
             if let film = filmURL {
                 // During a film, escape only ends the film (MomentFilmView).
                 MomentFilmView(url: film, kicker: moment.kicker, title: moment.title, game: game) {
                     filmEnded()
                 }
+                .allowsHitTesting(readyFor == moment.id)
                 .transition(.opacity)
             } else if moment.kind == "raid" {
                 // A film and no plate: the city's own news follows.
-                Color.clear.onAppear { game.send(["m": "dismiss_moment"]) }
+                Color.clear.onAppear { game.send(["m": "dismiss_moment", "id": moment.id]) }
             } else {
                 MomentPlate(moment: moment, waiting: waiting, game: game)
-                    .allowsHitTesting(!settling)
+                    .allowsHitTesting(readyFor == moment.id)
                     .accessibilityAction(.escape) { game.momentEscape(moment) }
                     .transition(.opacity)
             }
@@ -306,6 +329,7 @@ struct MomentView: View {
     private func arrived() {
         // No film to show (Reduce Motion): the raid goes by in its city's news alone.
         if moment.kind == "raid", filmURL == nil { return }
+        settle()
         UIAccessibility.post(notification: .screenChanged, argument: nil)
         guard felt != moment.id else { return }
         felt = moment.id
@@ -315,10 +339,18 @@ struct MomentView: View {
     }
 
     private func filmEnded() {
-        settling = true
+        settle()
         withAnimation(.easeOut(duration: 0.22)) { filmDone = moment.id }
         UIAccessibility.post(notification: .screenChanged, argument: nil)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { settling = false }
+    }
+
+    private func settle() {
+        wave += 1
+        readyFor = nil
+        let (mine, id) = (wave, moment.id)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            if wave == mine { readyFor = id }
+        }
     }
 }
 
@@ -464,15 +496,36 @@ struct MomentTextHeight: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
+/// The width the dock has, and the width its buttons ask for side by side (iOS 15, which has no `ViewThatFits`).
+private struct MomentDockWidth: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+private struct MomentRowWidth: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
 /// The plate: the era painting filling the free height up to the top edge, faded into the paper (greyed for a loss), with
-/// a people's portrait, a wonder or a technology's first unlock on it; at the bottom the kicker, the title, at most three lines, the score check's boxes and card or the end's
-/// first three; then the quiet button and the filled one bottom right.
+/// a met people's portrait, a wonder or a technology's first unlock on it, or an alarm's people across the top; under it
+/// the kicker, the title, the lines and icon rows, the score check's boxes and card or the end's first three; then the
+/// quiet button and the filled one bottom right. On a small phone the painting shrinks before the words scroll.
 struct MomentPlate: View {
     let moment: MomentInfo
     let waiting: Int
     @ObservedObject var game: NativeGame
     @State private var painting: UIImage?
     @State private var textHeight: CGFloat = 0
+    @State private var dockWidth: CGFloat = 0
+    @State private var rowWidth: CGFloat = 0
+
+    /// The least height of the painting: the web's 24% of the plate, an alarm's 168 pt, room for what stands on it.
+    private func leastArt(_ height: CGFloat) -> CGFloat {
+        let alarm = ["war", "ally_war", "breach", "alliance_ended", "hold"].contains(moment.kind)
+        let standing = moment.people != nil || moment.figure != nil
+        return moment.kind == "natural" ? 264 : alarm ? 168 : standing ? max(140, height * 0.24) : height * 0.24
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -480,7 +533,14 @@ struct MomentPlate: View {
                 let top = outer.safeAreaInsets.top
                 ScrollView {
                     VStack(spacing: 0) {
-                        art(width: outer.size.width, height: top + max(220, outer.size.height - textHeight), top: top)
+                        if let rival = moment.rival, PeopleArt.has(rival) {
+                            PeopleBanner(faction: rival, fades: true)
+                                .padding(.top, top)
+                        } else {
+                            art(width: outer.size.width,
+                                height: top + max(leastArt(outer.size.height), outer.size.height - textHeight),
+                                top: top)
+                        }
                         words
                             .background(GeometryReader { inner in
                                 Color.clear.preference(key: MomentTextHeight.self, value: inner.size.height)
@@ -494,23 +554,44 @@ struct MomentPlate: View {
         }
         .background(Atlas.paper.ignoresSafeArea())
         .overlay(MomentClock(game: game), alignment: .topTrailing)
+        .overlay(closeAll, alignment: .topLeading)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .onAppear { painting = MomentPaintingCache.image(moment.art) }
         .onChange(of: moment.art) { painting = MomentPaintingCache.image($0) }
     }
 
+    /// Puts the rest away at once, while more wait.
+    @ViewBuilder private var closeAll: some View {
+        if waiting > 0 {
+            Button { game.momentCloseAll(moment) } label: {
+                Image(systemName: "xmark")
+                    .font(Atlas.body(16))
+                    .foregroundColor(Atlas.ink)
+                    .frame(width: 44, height: 44)
+                    .background(Circle().fill(Atlas.paper))
+                    .overlay(Circle().stroke(Atlas.ink, lineWidth: 1))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, 8)
+            .padding(.leading, 12)
+            .accessibilityLabel("Close all")
+            .accessibilityHint("The turn report keeps the rest. An alarm you have not read still opens.")
+        }
+    }
+
     /// The painting, and on it the people's portrait near the top or the piece standing at its faded foot (the web's
     /// `.m-plate-fig`).
     private func art(width: CGFloat, height: CGFloat, top: CGFloat) -> some View {
         backdrop(width: width, height: height)
-            .overlay(portrait.padding(.top, top + 24), alignment: .top)
+            .overlay(portrait.padding(.top, top + 16), alignment: .top)
             .overlay(piece, alignment: .bottom)
     }
 
     @ViewBuilder private var portrait: some View {
         if let people = moment.people {
-            PeoplePortrait(faction: people, size: 132)
+            PeoplePortrait(faction: people, size: 104)
                 .padding(3)
                 .background(Circle().fill(Atlas.paper))
                 .accessibilityHidden(true)
@@ -524,23 +605,11 @@ struct MomentPlate: View {
                 GamePicture(art: figure.art, size: 240, frame: .plain)
                     .padding(.bottom, 12)
             } else {
-                standing(figure)
+                MomentPiece(art: figure.art, size: 128)
+                    .grayscale(moment.losesColor ? 1 : 0)
+                    .padding(.bottom, 12)
             }
         }
-    }
-
-    private func standing(_ figure: MomentFigureInfo) -> some View {
-        GamePicture(art: figure.art, size: figure.unit ? 144 : 128, frame: .plain)
-            .grayscale(moment.losesColor ? 1 : 0)
-            .background(
-                Ellipse()
-                    .fill(RadialGradient(colors: [Atlas.ink.opacity(0.42), Atlas.ink.opacity(0)], center: .center,
-                                         startRadius: 0, endRadius: 50))
-                    .frame(width: 100, height: 14)
-                    .offset(y: 5),
-                alignment: .bottom
-            )
-            .padding(.bottom, 12)
     }
 
     /// The painting takes the plate's width exactly: a filled image is as wide as its height asks, and a flexible frame
@@ -594,7 +663,7 @@ struct MomentPlate: View {
             }
             ForEach(Array(moment.lines.enumerated()), id: \.offset) { _, line in
                 Text(line)
-                    .font(Atlas.body(16))
+                    .font(Atlas.body(14))
                     .foregroundColor(Atlas.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -622,7 +691,7 @@ struct MomentPlate: View {
     /// The quiet buttons left, the filled one bottom right (legatum-ui: one call to action, bottom right). The filled
     /// one keeps a minimum width only when it stands alone. Side by side they must fit with both labels whole; when
     /// they do not (at 320 pt, "Leave game" and "Watch the rest of the game"), they stack, the filled button at the
-    /// bottom right. iOS 15 has no `ViewThatFits`, so a dock with a quiet button stacks there.
+    /// bottom right. iOS 15 has no `ViewThatFits`, so there the row is measured unseen.
     private var dock: some View {
         Group {
             if !moment.hasQuiet {
@@ -633,7 +702,22 @@ struct MomentPlate: View {
                     stacked
                 }
             } else {
-                stacked
+                Group {
+                    if rowWidth > dockWidth { stacked } else { row }
+                }
+                .frame(maxWidth: .infinity)
+                .background(GeometryReader { Color.clear.preference(key: MomentDockWidth.self, value: $0.size.width) })
+                .background(
+                    row.fixedSize()
+                        .background(GeometryReader {
+                            Color.clear.preference(key: MomentRowWidth.self, value: $0.size.width)
+                        })
+                        .opacity(0)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                )
+                .onPreferenceChange(MomentDockWidth.self) { dockWidth = $0 }
+                .onPreferenceChange(MomentRowWidth.self) { rowWidth = $0 }
             }
         }
         .padding(16)
@@ -660,8 +744,8 @@ struct MomentPlate: View {
     }
 
     @ViewBuilder private var quiet: some View {
-        if let at = moment.at, moment.later == nil {
-            Button("Show on map") { game.momentShow(at) }
+        if moment.quietPlace != nil {
+            Button("Show on map") { game.momentShow(moment) }
                 .buttonStyle(AtlasButtonStyle())
         }
         if let later = moment.later {
@@ -679,7 +763,7 @@ struct MomentPlate: View {
                 Text(moment.primary)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
-                if waiting > 0, moment.action == nil || moment.action == "show" {
+                if waiting > 0 {
                     Text("\(waiting) more")
                         .font(Atlas.body(12))
                 }
@@ -831,6 +915,57 @@ struct MomentPodium: View {
     }
 }
 
+/// A wonder, building or unit standing on the plate, its soft shadow under its lowest painted row: a painting carries
+/// clear margins of its own, so the shadow is measured, never set at the file's edge.
+struct MomentPiece: View {
+    let art: String
+    let size: CGFloat
+    @State private var image: UIImage?
+    /// The clear part of the painting's height under the piece, 0 to 1.
+    @State private var margin: CGFloat = 0
+
+    var body: some View {
+        Color.clear
+            .frame(width: size, height: size)
+            .overlay {
+                if let image {
+                    Image(uiImage: image).resizable().scaledToFit()
+                        .background(shadow, alignment: .bottom)
+                }
+            }
+            .accessibilityHidden(true)
+            .task(id: art) {
+                let loaded = await GameArt.load(art, pixels: Int(size * UIScreen.main.scale))
+                margin = loaded.map(Self.clearFoot) ?? 0
+                image = loaded
+            }
+    }
+
+    private var shadow: some View {
+        EllipticalGradient(colors: [Atlas.ink.opacity(0.42), Atlas.ink.opacity(0)], center: .center,
+                           startRadiusFraction: 0, endRadiusFraction: 0.5)
+            .frame(width: size * 0.76, height: 14)
+            .offset(y: 5 - size * margin)
+    }
+
+    /// How much of the painting's height is clear below its lowest opaque row.
+    private static func clearFoot(_ image: UIImage) -> CGFloat {
+        guard let cg = image.cgImage else { return 0 }
+        let side = 128
+        var alpha = [UInt8](repeating: 0, count: side * side)
+        let drawn: Bool = alpha.withUnsafeMutableBytes { bytes in
+            guard let context = CGContext(data: bytes.baseAddress, width: side, height: side, bitsPerComponent: 8,
+                                          bytesPerRow: side, space: CGColorSpaceCreateDeviceGray(),
+                                          bitmapInfo: CGImageAlphaInfo.alphaOnly.rawValue) else { return false }
+            context.draw(cg, in: CGRect(x: 0, y: 0, width: side, height: side))
+            return true
+        }
+        // The first row in memory is the painting's top.
+        guard drawn, let lowest = alpha.lastIndex(where: { $0 > 127 }) else { return 0 }
+        return CGFloat(side - 1 - lowest / side) / CGFloat(side)
+    }
+}
+
 /// An alarm's facts, or a met people's strength and price: an icon and a line each.
 struct MomentFacts: View {
     let facts: [MomentFactInfo]
@@ -842,11 +977,12 @@ struct MomentFacts: View {
                     GameIcon(name: fact.icon, size: 20)
                         .foregroundColor(fact.color)
                     Text(fact.text)
-                        .font(Atlas.body(16))
-                        .foregroundColor(Atlas.ink)
+                        .font(Atlas.body(14))
+                        .foregroundColor(fact.label == nil ? Atlas.ink : fact.color)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                .accessibilityElement(children: .combine)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(fact.label.map { "\($0): \(fact.text)" } ?? fact.text)
             }
         }
     }
@@ -860,7 +996,7 @@ struct MomentUnlocks: View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(unlocks.enumerated()), id: \.offset) { _, unlock in
                 HStack(spacing: 12) {
-                    GamePicture(unlock.picture, size: 52)
+                    GamePicture(unlock.picture, size: 40, frame: .plain)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(unlock.name)
                             .font(Atlas.title(17))
@@ -895,6 +1031,7 @@ struct MomentArmies: View {
                     Spacer(minLength: 8)
                     Text(side.points.formatted())
                         .font(Atlas.number(16))
+                        .fixedSize()
                 }
                 .foregroundColor(Atlas.ink)
                 .accessibilityElement(children: .combine)

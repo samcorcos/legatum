@@ -172,7 +172,8 @@ fn a_city_lost_and_the_end_fire_when_a_neighbour_takes_everything() {
         .unwrap_or_else(|| panic!("a city lost: {seen:?}"));
     assert_eq!(lost.tone, "bad");
     assert!(lost.lines[0].starts_with("Taken by "), "{lost:?}");
-    assert!(lost.at.is_some(), "Show on map");
+    // The next plate would cover the map, so there is no Show on map: Continue goes on.
+    assert_eq!((lost.primary.as_str(), lost.at), ("Continue", None));
     let end = seen
         .iter()
         .find(|m| matches!(m.kind, "fallen" | "defeat"))

@@ -71,8 +71,8 @@ test('a Spearman aimed at a Spearman: the forecast leaves most of the unit card 
   expect(seen.some((s) => s.width === 300)).toBe(true);
 });
 
-// The Swiss name for Walls is the longest: its figures don't fit the narrow card, which cut them off at the edge.
-for (const [kind, faction] of [['Spearman', undefined], ['Spearman', 'Switzerland'], ['Archer', 'Switzerland']] as const) test(`${kind} aimed at a walled, garrisoned city${faction ? ' of the Swiss' : ''}: the forecast is never cut to fit`, async ({ page }) => {
+// The Swiss name for Walls is the longest: it goes above its figures in the narrow card, which once cut them off at the edge.
+for (const [kind, faction] of [['Spearman', undefined], ['Spearman', 'Switzerland'], ['Archer', 'Switzerland']] as const) test(`${kind} aimed at a walled, garrisoned city${faction ? ' of the Swiss' : ''}: the forecast is narrow and whole`, async ({ page }) => {
   const setup = siegeFixture({ approach: true });
   const f = setup.fixture;
   const foe = f.cities.find((c) => c.id === setup.walled)!;
@@ -88,7 +88,9 @@ for (const [kind, faction] of [['Spearman', undefined], ['Spearman', 'Switzerlan
   const seen = await sweep(page, own.id, foe.pos, `${faction ? 'swiss' : 'walls'}-${kind}`);
   for (const s of seen) {
     if (faction) expect(s.text).toMatch(/Alpine Redoubt/i);
+    expect(s.share, `target at x ${s.x}`).toBeLessThan(0.25);
     expect(s.cut, `target at x ${s.x}, ${s.width} px wide`).toBe(false);
     expect(s.spill).toEqual([]);
   }
+  expect(seen.some((s) => s.width === 300)).toBe(true);
 });

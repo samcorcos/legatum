@@ -7,7 +7,7 @@
 //! once: your first unit of a kind, a natural wonder, the first barbarian raid (`reveals.rs`). The session queues them; the screens show the first,
 //! and its filled button puts it away.
 //!
-//! Each plate is a kicker, a title and at most three lines, in the web plates' words, with the era painting and a
+//! Each plate is a kicker, a title and a few lines or icon rows, in the web plates' words, with the era painting and a
 //! film when the web has one. Smaller events (a city founded) stay in the turn report.
 
 mod alarms;
@@ -62,7 +62,8 @@ pub struct Moment {
     pub next: Option<MomentNext>,
     /// The end of the game: the first three, the winner first.
     pub standings: Vec<MomentStanding>,
-    /// The people it is about ("Rome"): their leader's painting takes the plate, over the era's.
+    /// The people it is about ("Rome"): their leader's portrait, drawn on the era's painting; an alarm shows their
+    /// painting across the top.
     pub people: Option<String>,
     pub figure: Option<MomentFigure>,
     /// The empire the quiet button's "diplomacy" opens.
@@ -164,6 +165,8 @@ pub struct MomentFact {
     /// "good", "bad" or "neutral".
     pub tone: &'static str,
     pub text: String,
+    /// "Strength" or "Weakness", for a met people's: spoken before the line, and the line takes the tone's color.
+    pub label: Option<&'static str>,
 }
 
 impl MomentFact {
@@ -172,6 +175,7 @@ impl MomentFact {
             icon: icon.into(),
             tone,
             text,
+            label: None,
         }
     }
 }
@@ -222,6 +226,47 @@ pub struct MomentArmy {
 }
 
 impl Moment {
+    /// What was done to you, or is about to be: it goes ahead of plates left from an earlier turn, and is never put
+    /// away unread.
+    pub fn alarm(&self) -> bool {
+        matches!(
+            self.kind,
+            "war" | "hold" | "ally_war" | "city_lost" | "breach" | "alliance_ended"
+        )
+    }
+
+    /// Kept when the rest are put away at once: an alarm, or the end.
+    pub fn must_be_read(&self) -> bool {
+        self.alarm() || matches!(self.kind, "fallen" | "victory" | "defeat" | "draw")
+    }
+
+    /// The plate while another waits behind it: a button that would open something under that one reads Continue, and
+    /// goes on. A war's still leaves the map on the danger.
+    pub fn with_more_behind(mut self) -> Moment {
+        let opens = [
+            "research",
+            "production",
+            "race",
+            "show",
+            "choose_veterans",
+            "game_report",
+        ];
+        if self.action.is_some_and(|a| opens.contains(&a)) {
+            self.primary = "Continue".into();
+            self.action = self.action.filter(|a| *a == "show");
+        }
+        // How to Play opens over the plate, not under the next.
+        if self.action != Some("pay") && !matches!(self.later_action, Some("title" | "guide")) {
+            self.later = None;
+            self.later_action = None;
+        }
+        // Nor does a quiet Show on map: the next plate would cover it.
+        if self.action != Some("show") {
+            self.at = None;
+        }
+        self
+    }
+
     pub(crate) fn new(
         kind: &'static str,
         kicker: String,
@@ -570,8 +615,8 @@ fn you(view: &PlayerView) -> &'static str {
     }
 }
 
-/// The plates one turn may stack up beside its alarms, new era, Age and meetings (`planOthers`), one fewer with a new
-/// Age; the turn report has the rest.
+/// How full a turn's story may get (`planOthers`), one fewer with a new Age: every wonder won or lost shows, and the
+/// one plate of the turn's technologies gives way when they fill it; its lines stay in the turn report.
 const STORY: usize = 3;
 
 /// When a moment plays (`alarms.ts` `RANK`, then `planMoments`): what was done to you, every point your team scored, your
@@ -579,18 +624,18 @@ const STORY: usize = 3;
 fn place(kind: &str) -> u8 {
     match kind {
         "war" => 0,
-        "ally_war" => 1,
-        "raid" => 2,
-        "city_lost" => 3,
-        "breach" => 4,
-        "alliance_ended" => 5,
-        "vp" | "wonder" => 6,
-        "era" | "age" => 7,
-        "meeting" | "unit" | "natural" => 8,
-        "wonder_lost" => 9,
-        "tech" => 10,
-        "fallen" => 11,
-        "hold" => 12,
+        "hold" => 1,
+        "ally_war" => 2,
+        "raid" => 3,
+        "city_lost" => 4,
+        "breach" => 5,
+        "alliance_ended" => 6,
+        "vp" | "wonder" => 7,
+        "era" | "age" => 8,
+        "meeting" | "unit" | "natural" => 9,
+        "wonder_lost" => 10,
+        "tech" => 11,
+        "fallen" => 12,
         _ => 13,
     }
 }
@@ -644,6 +689,7 @@ pub fn moments(
     if !after.finished {
         out.extend(reveals::raid(after, events, seen));
     }
+    let mut techs = Vec::new();
     for (i, e) in events.iter().enumerate() {
         match e {
             Event::EraEntered { player, era, first } if *player == me => {
@@ -651,7 +697,7 @@ pub fn moments(
             }
             Event::AgeBegan { era, .. } => out.push(age_moment(after, *era)),
             Event::TechResearched { player, tech } if *player == me && alive && !after.finished => {
-                out.push(unlocks::tech_moment(after, *tech));
+                techs.push(*tech);
             }
             Event::ProductionCompleted {
                 city,
@@ -946,6 +992,7 @@ pub fn moments(
             _ => {}
         }
     }
+    out.extend(unlocks::techs_moment(after, &techs));
     out.sort_by_key(|m| place(m.kind));
     // A technology gives way when the turn's story is full: its line stays in the report.
     let story = |m: &Moment| matches!(m.kind, "wonder_lost" | "tech");
@@ -955,13 +1002,6 @@ pub fn moments(
         told += usize::from(story(m));
         m.kind != "tech" || told <= room
     });
-    // Another moment would cover the map a war's button shows.
-    if let Some((_, waiting)) = out.split_last_mut() {
-        for m in waiting.iter_mut().filter(|m| m.kind == "war") {
-            m.primary = "Continue".into();
-            m.action = None;
-        }
-    }
     if after.finished && !before.finished {
         let won = events.iter().find_map(|e| match e {
             Event::GameWon { reason, .. } => Some(reason.as_str()),
@@ -1825,7 +1865,7 @@ mod tests {
             ("neutral", "The Roman empire, your ally, has 10 VP")
         );
 
-        // Shown after the turn's other moments; never to a player whose empire has fallen.
+        // Shown before the turn's own news; never to a player whose empire has fallen.
         let age = Event::AgeBegan {
             era: 2,
             first: rival,
@@ -1833,7 +1873,7 @@ mod tests {
         let out = moments(&view, &view, &[start(rival_team), age]);
         assert_eq!(
             out.iter().map(|m| m.kind).collect::<Vec<_>>(),
-            ["age", "hold"]
+            ["hold", "age"]
         );
         let mut fallen = view.clone();
         for p in &mut fallen.players {

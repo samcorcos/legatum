@@ -143,6 +143,7 @@ pub(super) fn first_units(
             .stats
             .iter()
             .map(|s| MomentFact {
+                label: None,
                 icon: s.icon.clone(),
                 tone: "neutral",
                 text: s.text.clone(),
