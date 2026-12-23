@@ -12,7 +12,7 @@ import { empireMembers, empireTitle, headNameIfMet } from './empires';
 import { forecastModel, forecastStrip } from './forecastModel';
 import { distance, hexEq } from './hex';
 import { pluralPeople } from './plural';
-import { allianceCost, allyWarLabel, pactLaunchLine, pactLaunchTeams, pledgesWithWar, sharedWaiver } from './rivalWin';
+import { allianceCost, allyWarLabel, pactLaunchLine, pactLaunchTeams, pledgesWithWar, waiverNote } from './rivalWin';
 import type { useGame } from './store';
 import { allianceTerms } from './treaties';
 import type { DiplomaticAction, Order, PlayerView, TeamId } from './types';
@@ -51,14 +51,14 @@ export function armyRows(view: PlayerView, team: TeamId, extras: TeamId[] = []):
 
 /**
  * "You also offer the Indians an Alliance: 60 Gold now and 1 Gold a turn." One line per ally offered with the declaration.
- * When two or more would owe no upkeep for the same War, `waiver` says so once, with the later price, and the lines leave the upkeep out.
+ * When one War waives the upkeep of every offer, `waiver` says so once, with the later price, and the lines leave the upkeep out.
  */
 export function allianceOfferLines(view: PlayerView, allies: TeamId[]): { offers: { text: string; cost: string }[]; waiver: string | null } {
   const found = allies.flatMap((t) => {
     const action = view.diplomacy.actions.find((x) => x.order.type === 'ProposeTreaty' && x.order.kind === 'Alliance' && x.order.to === t && !x.blocked_reason);
     return action ? [{ team: t, action }] : [];
   });
-  const waiver = sharedWaiver(view, found);
+  const waiver = waiverNote(view, found);
   return { waiver, offers: found.map(({ team, action }) => ({ text: `You also offer ${headNameIfMet(view, team)} an Alliance`, cost: allianceCost(action, view, !waiver) })) };
 }
 
