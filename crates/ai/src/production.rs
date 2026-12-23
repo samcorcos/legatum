@@ -2567,12 +2567,9 @@ impl Planner<'_> {
         cities: i32,
     ) -> i32 {
         let gene = self.decisions.colony_compound;
-        let celts_sack = self.faction == Faction::Celts
-            && self.difficulty == legatum_core::AiDifficulty::Hard
-            && self.rule_on(legatum_core::experiments::FactionRule::CeltsSack);
         if gene == 0
             || self.difficulty != legatum_core::AiDifficulty::Hard
-            || (self.conquest_city().is_some() && !celts_sack)
+            || self.conquest_city().is_some()
         {
             return 0;
         }
@@ -4608,14 +4605,7 @@ impl Planner<'_> {
                             && !self.view().same_team(self.view().me, p.id)
                             && self.view().at_war(self.view().me, p.id)
                     });
-                    let celts_sack = self.faction == Faction::Celts
-                        && hard
-                        && self.rule_on(legatum_core::experiments::FactionRule::CeltsSack);
-                    let value = if value > 0
-                        && hard
-                        && (at_peace || celts_sack)
-                        && !self.first_settler_pending(c)
-                    {
+                    let value = if value > 0 && hard && at_peace && !self.first_settler_pending(c) {
                         value + self.decisions.settler_priority
                     } else {
                         value

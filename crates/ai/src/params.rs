@@ -926,7 +926,7 @@ pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(90, 60, 95, 100, 32);
 /// Hard Switzerland base knobs (#1517; Easy/Normal keep stock knobs).
 pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(80, 58, 85, 100, 20);
 /// Hard Celts base knobs (#1963; Easy/Normal keep stock knobs).
-pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(85, 55, 95, 100, 30);
+pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(100, 65, 95, 100, 20);
 /// Hard Russia base knobs (#1885/#2023; Easy/Normal keep stock knobs).
 pub const HARD_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(90, 76, 98, 100, 65);
 
@@ -957,7 +957,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Aztecs, "research_science_percent", 115),
     (Faction::Aztecs, "research_economy_percent", 110),
     (Faction::Celts, "celts_wild_late", 95),
-    (Faction::Celts, "sack_commit", 0),
+    (Faction::Celts, "sack_commit", 1),
     (Faction::Celts, "sack_loss_percent", 120),
     (Faction::Celts, "unit_preservation", 130),
     (Faction::Celts, "veteran_value_percent", 35),
@@ -966,6 +966,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Celts, "second_front_temperament", -50),
     (Faction::Celts, "settler_open_cities", 6),
     (Faction::Celts, "settler_chain_priority", 1200),
+    (Faction::Celts, "settler_min_site_score", 40),
     (Faction::Celts, "production_building_percent", 115),
     (Faction::Celts, "research_science_percent", 115),
     (Faction::Celts, "research_economy_percent", 110),
@@ -980,7 +981,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Celts, "chain_press", 1),
     (Faction::Celts, "open_followup", 1),
     (Faction::Celts, "walled_prize", 1),
-    (Faction::Celts, "surplus_purchase_percent", 115),
+    (Faction::Celts, "surplus_purchase_percent", 260),
     // Hard Russia (#1885): wide 6-city empire + Zemstvo food-prod fuel + 50%-off Mass
     // Conscription swarm & Gold buys + walled avoidance + chain-press conversion.
     (Faction::Russia, "army_hard_extra", 5),
