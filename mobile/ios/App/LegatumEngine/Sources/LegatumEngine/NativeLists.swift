@@ -80,6 +80,8 @@ struct ListMenuItems: View {
 struct ListsLayer: View {
     let snapshot: Snapshot
     @ObservedObject var game: NativeGame
+    /// When the list of cities came up.
+    @State private var citiesSince = Date.distantPast
 
     var body: some View {
         if let page = snapshot.citiesPage {
@@ -95,13 +97,18 @@ struct ListsLayer: View {
         ScrollViewReader { scroll in
             citiesPage(page)
                 .onAppear {
-                    if let at = page.at { scroll.scrollTo(at, anchor: .center) }
+                    citiesSince = Date()
+                    // Once the rows are laid out.
+                    if let at = page.at { DispatchQueue.main.async { scroll.scrollTo(at, anchor: .center) } }
                 }
         }
     }
 
     private func citiesPage(_ page: CitiesPage) -> some View {
-        PageFrame(title: "Your cities", kicker: page.summary, dismiss: .close, onBack: { game.closePage() }) {
+        PageFrame(title: "Your cities", kicker: page.summary, dismiss: .close, onBack: {
+            // The × stands where the city page's Back was: a double tap there must not close the list too.
+            if Date().timeIntervalSince(citiesSince) > 0.4 { game.closePage() }
+        }) {
             if page.rows.isEmpty {
                 note("No cities yet. A Settler founds one.")
             } else {
@@ -146,7 +153,7 @@ struct ListsLayer: View {
                     GameIcon(name: row.bad ? "ui-alert" : "city", size: 18)
                         .foregroundColor(row.bad ? Atlas.bad : Atlas.ink)
                 }
-                .overlay(Circle().strokeBorder(row.bad ? Atlas.bad : Atlas.rule, lineWidth: 1))
+                .overlay(Circle().strokeBorder(Atlas.rule, lineWidth: 1))
                 .accessibilityHidden(true)
         }
     }
@@ -159,7 +166,8 @@ struct ListsLayer: View {
                     Text(row.name)
                         .font(Atlas.body(16))
                         .foregroundColor(Atlas.ink)
-                        .fixedSize(horizontal: false, vertical: true)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
                     if row.capital {
                         HouseStar()
                             .fill(Atlas.gold)

@@ -210,8 +210,11 @@ pub enum Request {
     OpenCities,
     OpenArmy,
     /// Put the open page away (a city page puts its city down, and goes back to the list of cities when it was opened
-    /// from there).
-    ClosePage,
+    /// from there). With `city`, only while that city's page is open: a second tap on Back must not close the list too.
+    ClosePage {
+        #[serde(default)]
+        city: Option<CityId>,
+    },
     /// Buy `tile` for `city` at the end of this turn, or cancel it when it is the one queued.
     BuyTile {
         city: CityId,
@@ -1921,7 +1924,8 @@ impl ClientSession {
             }
             Request::OpenCities => self.open_list(Page::Cities),
             Request::OpenArmy => self.open_list(Page::Army),
-            Request::ClosePage => match (self.page, self.city_from_list) {
+            Request::ClosePage { city: Some(city) } if self.page != Some(Page::City(city)) => {}
+            Request::ClosePage { .. } => match (self.page, self.city_from_list) {
                 (Some(Page::City(city)), Some(waited)) if self.economy.page.is_none() => {
                     self.open_list(Page::Cities);
                     // From a city that was waiting, the list opens at its top, on the next one waiting.

@@ -225,9 +225,12 @@ mod tests {
 
         let snap = call(&mut s, json!({ "m": "open_city", "city": calm.id }));
         assert!(snap.city_page.unwrap().from_list);
-        let snap = call(&mut s, json!({ "m": "close_page" }));
+        let back = json!({ "m": "close_page", "city": calm.id });
+        let snap = call(&mut s, back.clone());
         assert!(snap.city_page.is_none() && snap.selected.is_none());
         assert_eq!(snap.cities_page.unwrap().at, Some(calm.id));
+        let snap = call(&mut s, back);
+        assert!(snap.cities_page.is_some(), "a double tap ends on the list");
 
         let waiting = page.next.unwrap();
         build_first(&mut s, waiting);

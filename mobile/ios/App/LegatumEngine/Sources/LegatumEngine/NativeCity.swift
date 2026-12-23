@@ -147,7 +147,8 @@ struct CityPageView: View {
             title: page.name,
             kicker: "\(page.capital ? "Your capital" : "Your city") · \(page.population) population",
             dismiss: page.fromList ? .back : .close,
-            onBack: { game.closePage() }
+            // Names its city, so a double tap can't close the list behind it too.
+            onBack: { game.send(["m": "close_page", "city": Int(page.id)]) }
         ) {
             yields
             growth
