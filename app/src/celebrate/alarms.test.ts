@@ -220,7 +220,8 @@ describe('victory hold alarm', () => {
     expect(live.hold).toMatchObject({ stance: 'rival', held: 4 });
     const ended = holdAlarm(view, line.reopenHold!, line);
     expect(ended.hold).toMatchObject({ held: 0, vp: view.standings.find((s) => s.team === 1)!.vp });
-    expect(holdFacts(ended).map((f) => f.text)).toEqual(['This hold has ended: their VP fell below 10.']);
+    expect(holdFacts(ended).map((f) => f.text)).toEqual(['Their VP fell below 10.']);
+    expect([live, ended].map(alarmKicker)).toEqual(['A rival reached the VP target', 'Hold ended']);
     // A holder eliminated at the target never fell below it.
     expect(holdFacts({ ...ended, hold: { ...ended.hold!, vp: 10 } }).map((f) => f.text)).toEqual(['This hold has ended.']);
     // The headline and the line under it no longer speak of a hold that is still running.

@@ -109,6 +109,20 @@ for (const size of SIZES) {
       await expect(alarm(page)).toHaveCount(0);
     });
 
+    test('a rival\'s hold that has ended, reopened from the report: what happened, and no count or rules', async ({ page }) => {
+      await load(page);
+      await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ holdReopen: { team: 3, vp: 10, target: 10, turnsNeeded: 10 } }));
+      const screen = page.getByRole('alertdialog', { name: 'The Swiss reached 10 VP' });
+      await expect(screen).toBeVisible();
+      await expect(alarm(page)).toHaveAttribute('data-armed', '');
+      await expect(screen.locator('.alarm-ribbon')).toHaveText('Hold ended');
+      await expect(screen).toContainText('Their VP fell below 10.');
+      await expect(screen).not.toContainText(/hold (it )?for|turn end|goes back to zero/i);
+      await expect(alarm(page)).not.toHaveClass(/hold-rival/);
+      await expectFits(page, /./);
+      await shot(page, 'hold-ended-rival');
+    });
+
     test('an ally reaches its target: the ally variant says an Alliance does not share victory', async ({ page }) => {
       await load(page);
       await stageHoldReport(page, [holdStarted(1)], { holding: { team: 1, held: 1, needed: 10 } });

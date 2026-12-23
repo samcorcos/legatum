@@ -149,7 +149,7 @@ export function AlarmScreen() {
           </span>)}
       </div>
       <div className="alarm-title">
-        <Ribbon tone={variant === 'war' || variant === 'loss' ? 'red' : 'gilt'} className="alarm-ribbon">{alarmKicker(top)}</Ribbon>
+        <Ribbon tone={variant === 'war' || variant === 'loss' ? 'red' : top.hold?.held === 0 ? 'ink' : 'gilt'} className="alarm-ribbon">{alarmKicker(top)}</Ribbon>
         <h1 id={title}>{keepWhole(alarmHeadline(view, lead))}</h1>
         {/* The full empire name only where it adds to the headline (a player's name, a shared faction). */}
         {!hidden && leadTeams.some((t) => empireTitle(view, t) !== empireMembers(view, t).map((p) => factionName(p.faction)).join(' & ')) &&

@@ -81,7 +81,7 @@ function AlarmPlate({ view, alarms, pendingCount, primary }: { view: PlayerView;
     : diplomacy !== null ? { label: 'Diplomacy', act: () => { closeAlarm(pendingCount); useGame.getState().set({ diplomacyOpen: true, diplomacyTeam: diplomacy, reportOpen: false }); } }
     : null;
   const headline = alarmHeadline(view, lead, RACE_LABELS);
-  return <Plate view={view} team={top.team} label={headline} title={headline} testId="alarm-plate" kicker={<span className={war || top.kind === 'cityLost' || top.kind === 'breach' || (race && (top.hold ?? top.near)?.stance === 'rival') ? 'm-neg' : 'm-alarm-kick'}>{alarmKicker(top)}</span>}
+  return <Plate view={view} team={top.team} label={headline} title={headline} testId="alarm-plate" kicker={<span className={war || top.kind === 'cityLost' || top.kind === 'breach' || (race && hold?.held !== 0 && (top.hold ?? top.near)?.stance === 'rival') ? 'm-neg' : 'm-alarm-kick'}>{alarmKicker(top)}</span>}
     className="m-alarm-plate" plain={!fighting} armyTeams={allies} onLater={later} laterLabel={rest.length ? 'Close every alarm' : 'Close'}
     dock={<>
       {second && <button type="button" className="m-btn grow" data-testid="alarm-second" onClick={() => { feel.select(); second.act(); }}>{second.label}</button>}
