@@ -89,10 +89,12 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     unit's own name stays whole. The
     lines are the web's; it lists the ones that concern you or
     everyone and a few public ones about a rival. Moves are left out;
-  - game moments (`NativeMoments.swift`, found in Rust by `crates/native/src/moments.rs`): your new era, a new Age's
-    score check with Pay the price, a world wonder built, a wonder race lost, a wonder or city taken or razed, a
-    team reaching its victory target, your empire's fall and the end of the game, one plate at a time over the game, with the era's film where the web
-    plays one. Smaller moments (first contact, a technology, a city founded) stay in the turn report;
+  - game moments (`NativeMoments.swift`, found in Rust by `crates/native/src/moments.rs`): a War declared on you or on
+    your ally, a broken treaty, an Alliance that ended, a team reaching its victory target, a city taken or razed, your
+    new era, a new Age's score check with Pay the price, first contact with an empire, the turn's technologies, a world
+    wonder built, a wonder race lost, a wonder taken or razed, your empire's fall and the end of the game. One plate at
+    a time over the game, with the film where the web plays one. Smaller moments (a city founded, a treaty signed) stay
+    in the turn report;
   - the game report (`NativeGameReport.swift`, `crates/client/src/postgame.rs`), from the end plate's Game report:
     Summary (final standings and your story), Over time (one measure at a time, a line per empire) and Battles; its
     dock holds View the map and Back to title (Leave game online);

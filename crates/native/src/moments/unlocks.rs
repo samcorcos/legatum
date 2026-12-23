@@ -9,6 +9,75 @@ use legatum_core::research::TechUnlock;
 use legatum_core::view::PlayerView;
 use legatum_core::{CityId, Faction, ProductionItem, TechId};
 
+/// The turn's technologies on one plate: one alone with what it unlocks, more as a row each.
+pub(super) fn techs_moment(view: &PlayerView, techs: &[TechId]) -> Option<Moment> {
+    let (first, rest) = techs.split_first()?;
+    let mut m = tech_moment(view, *first);
+    if rest.is_empty() {
+        return Some(m);
+    }
+    let faction = view.faction_of(view.me);
+    let shown = &techs[..techs.len().min(ROWS)];
+    let names: Vec<String> = shown.iter().map(|t| tech_name(*t).into()).collect();
+    m.kicker = "Technologies discovered".into();
+    m.title = super::and(&names);
+    m.unlocks = shown
+        .iter()
+        .filter_map(|tech| {
+            let gives = unlocks(view, *tech, faction);
+            let names: Vec<String> = gives.iter().map(|u| u.name.clone()).collect();
+            Some(MomentUnlock {
+                picture: gives.into_iter().next()?.picture,
+                name: tech_name(*tech).into(),
+                text: Some(format!("Unlocks {}", super::and(&names))),
+            })
+        })
+        .collect();
+    m.lines = research_line(view).into_iter().collect();
+    let more = techs.len() - shown.len();
+    if more > 0 {
+        m.lines.push(format!(
+            "{more} more {} in the turn report.",
+            if more == 1 {
+                "technology"
+            } else {
+                "technologies"
+            }
+        ));
+    }
+    // No one unlock leads the way for several technologies.
+    if m.action == Some("production") {
+        m.primary = "Continue".into();
+        (m.action, m.city, m.later) = (None, None, None);
+        if idle(view) {
+            m.primary = "Choose research".into();
+            m.action = Some("research");
+            m.later = Some("Later");
+        }
+    }
+    Some(m)
+}
+
+/// Nothing is being researched, and something could be.
+fn idle(view: &PlayerView) -> bool {
+    view.research.current.is_none() && !view.research.available.is_empty()
+}
+
+/// What research carries on with, or that nothing is set.
+fn research_line(view: &PlayerView) -> Option<String> {
+    let r = &view.research;
+    let Some(next) = r.current else {
+        return idle(view).then(|| "No research is set.".into());
+    };
+    let turns = r.schedule.iter().find(|s| s.tech == next);
+    let turns = match turns.and_then(|s| s.turns) {
+        Some(1) => " · 1 turn".into(),
+        Some(n) => format!(" · {n} turns"),
+        None => String::new(),
+    };
+    Some(format!("Research continues: {}{turns}", tech_name(next)))
+}
+
 /// The rows a plate shows; the Research page has the rest.
 const ROWS: usize = 3;
 
@@ -91,20 +160,8 @@ pub(super) fn tech_moment(view: &PlayerView, tech: TechId) -> Moment {
     if more > 0 {
         m.lines.push(format!("And {more} more in Research."));
     }
+    m.lines.extend(research_line(view));
     let r = &view.research;
-    let choose = r.current.is_none() && !r.available.is_empty();
-    if let Some(next) = r.current {
-        let turns = r.schedule.iter().find(|s| s.tech == next);
-        let turns = match turns.and_then(|s| s.turns) {
-            Some(1) => " · 1 turn".into(),
-            Some(n) => format!(" · {n} turns"),
-            None => String::new(),
-        };
-        m.lines
-            .push(format!("Research continues: {}{turns}", tech_name(next)));
-    } else if choose {
-        m.lines.push("No research is set.".into());
-    }
     // The first unlock some city can build now, shown where it is built.
     let first = r
         .unlocks
@@ -116,16 +173,16 @@ pub(super) fn tech_moment(view: &PlayerView, tech: TechId) -> Moment {
         m.action = Some("production");
         m.city = Some(city);
         m.later = Some("Later");
-    } else if choose {
+    } else if idle(view) {
         m.primary = "Choose research".into();
         m.action = Some("research");
         m.later = Some("Later");
     }
     m.art = Some(era_art(world_era(view)));
-    m.figure = r
-        .unlocks
+    // The first row that can be built, as on the web; a rule has nothing to stand there.
+    m.figure = benefits(&r.unlocks, tech, faction)
         .iter()
-        .filter(|u| u.tech == tech)
-        .find_map(|u| MomentFigure::of(&u.item, faction));
+        .find_map(|b| b.unlock)
+        .and_then(|u| MomentFigure::of(&u.item, faction));
     m
 }

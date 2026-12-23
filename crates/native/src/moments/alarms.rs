@@ -3,7 +3,9 @@
 //! end. They come before the turn's other moments, a war first.
 
 use super::meetings::our_places;
-use super::{Moment, MomentArmy, MomentFact, and, cap, empire_army, era_art, unmet, world_era};
+use super::{
+    Moment, MomentArmy, MomentFact, cap, empire_army, era_art, teams_named, unmet, world_era,
+};
 use legatum_client::city::bearing;
 use legatum_client::diplomacy::{empire_name, verb_for};
 use legatum_client::pickers::unit_name;
@@ -13,12 +15,13 @@ use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::view::PlayerView;
 use legatum_core::{Event, Hex, TeamId, UnitKind};
 
-/// A war on you: who, the turn it starts, whether an ally of the declarer's joined it, and its event.
+/// A war on you: who, the turn it starts, the ally whose war they joined if it is not their own, and its event (None
+/// for one declared on a turn this phone missed).
 struct War {
     team: TeamId,
     turn: u32,
-    joined: bool,
-    event: usize,
+    joined: Option<TeamId>,
+    event: Option<usize>,
 }
 
 /// An empire as a headline names it: never one this seat has not met.
@@ -63,8 +66,8 @@ pub(super) fn alarms(before: &PlayerView, after: &PlayerView, events: &[Event]) 
                         wars.push(War {
                             team: *team,
                             turn: r.effective_turn,
-                            joined: false,
-                            event: i,
+                            joined: None,
+                            event: Some(i),
                         });
                     }
                 }
@@ -80,8 +83,8 @@ pub(super) fn alarms(before: &PlayerView, after: &PlayerView, events: &[Event]) 
                         wars.push(War {
                             team: *team,
                             turn: r.effective_turn,
-                            joined: true,
-                            event: i,
+                            joined: Some(*ally),
+                            event: Some(i),
                         });
                     }
                 } else if *team == me && r.declarers.contains(&enemy) {
@@ -117,6 +120,30 @@ pub(super) fn alarms(before: &PlayerView, after: &PlayerView, events: &[Event]) 
             _ => {}
         }
     }
+    // Online, a turn can resolve while this phone is away: its war is in the new view, and in no event.
+    if before.turn < after.turn {
+        for r in &after.diplomacy.relations {
+            let Some(team) = other(r.a, r.b, me).filter(|t| r.declarers.contains(t)) else {
+                continue;
+            };
+            let old = &before.diplomacy.relations;
+            if r.state == RelationState::War
+                && !r.declarers.contains(&me)
+                && !old
+                    .iter()
+                    .any(|r| r.state == RelationState::War && r.between(me, team))
+                && !wars.iter().any(|w| w.team == team)
+                && !defended.iter().any(|(_, enemy, _)| *enemy == team)
+            {
+                wars.push(War {
+                    team,
+                    turn: r.effective_turn,
+                    joined: None,
+                    event: None,
+                });
+            }
+        }
+    }
     wars.retain(|w| stands(w.team));
     defended.retain(|(ally, enemy, _)| stands(*ally) && stands(*enemy));
     breaches.retain(|(team, ..)| stands(*team));
@@ -131,7 +158,7 @@ pub(super) fn alarms(before: &PlayerView, after: &PlayerView, events: &[Event]) 
 
     let mut out = Vec::new();
     for coalition in war_groups(after, events, wars) {
-        out.push(war_alarm(before, after, &coalition, line));
+        out.push(war_alarm(after, &coalition, line));
     }
     for (ally, enemy, i) in defended {
         let mut m = plate(
@@ -212,7 +239,8 @@ pub(super) fn alarms(before: &PlayerView, after: &PlayerView, events: &[Event]) 
     out
 }
 
-/// One plate a war; the wars of a coalition that launched on you this turn share one.
+/// One plate a war; the wars of a coalition that launched on you this turn share one, and an ally that joins a war
+/// shares the plate of the empire it joined.
 fn war_groups(after: &PlayerView, events: &[Event], wars: Vec<War>) -> Vec<Vec<War>> {
     use legatum_core::diplomacy::pact::PactChange;
     let launched = events.iter().any(|e| {
@@ -231,27 +259,46 @@ fn war_groups(after: &PlayerView, events: &[Event], wars: Vec<War>) -> Vec<Vec<W
     if together.len() > 1 {
         out.push(std::mem::take(&mut together));
     }
-    out.extend(together.into_iter().chain(alone).map(|w| vec![w]));
+    let (joined, own): (Vec<War>, Vec<War>) = together
+        .into_iter()
+        .chain(alone)
+        .partition(|w| w.joined.is_some());
+    out.extend(own.into_iter().map(|w| vec![w]));
+    for w in joined {
+        let with = |group: &&mut Vec<War>| group.iter().any(|x| Some(x.team) == w.joined);
+        match out.iter_mut().find(with) {
+            Some(group) => group.push(w),
+            None => out.push(vec![w]),
+        }
+    }
     out
 }
 
 fn war_alarm<'a>(
-    before: &PlayerView,
     after: &PlayerView,
     wars: &[War],
     line: impl Fn(usize) -> Option<&'a ReportLine>,
 ) -> Moment {
     let first = &wars[0];
     let who = cap(&name(after, first.team));
-    let told = line(first.event).map_or("", |l| l.text.as_str());
+    let told = first.event.and_then(&line).map_or("", |l| l.text.as_str());
     // "The Inca allied with Rome and joined its war against you" is a headline of its own.
-    let allied_first = first.joined && told.contains(" allied with ");
-    let title = if wars.len() > 1 {
-        let names: Vec<String> = wars.iter().map(|w| name(after, w.team)).collect();
-        format!("The coalition declares War on you: {}", and(&names))
+    let allied_first = first.joined.is_some() && told.contains(" allied with ");
+    let teams: Vec<TeamId> = wars.iter().map(|w| w.team).collect();
+    let title = if wars.len() > 1 && wars[1..].iter().all(|w| w.joined.is_some()) {
+        let with = teams_named(after, &teams[1..]);
+        format!(
+            "{who} {} war on you, with {with}",
+            verb_for(&who, "declare")
+        )
+    } else if wars.len() > 1 {
+        format!(
+            "The coalition declares War on you: {}",
+            teams_named(after, &teams)
+        )
     } else if allied_first {
         told.split(" · started turn ").next().unwrap_or(told).into()
-    } else if first.joined {
+    } else if first.joined.is_some() {
         format!("{who} {} the war against you", verb_for(&who, "join"))
     } else {
         format!("{who} {} war on you", verb_for(&who, "declare"))
@@ -260,7 +307,7 @@ fn war_alarm<'a>(
     m.facts.push(MomentFact::new(
         "ui-alert",
         "bad",
-        if first.turn == before.turn {
+        if first.turn < after.turn {
             "War is in effect now.".into()
         } else {
             format!(
@@ -269,20 +316,28 @@ fn war_alarm<'a>(
             )
         },
     ));
+    // The army you can see, the nearest force first; with none, the map shows their nearest city.
+    let (at, force) = threat(after, first.team);
+    if let Some(force) = force {
+        m.facts.push(MomentFact::new("unit-spearman", "bad", force));
+    }
     // The report's line when it says more than the headline: who they attacked, and where.
-    if !allied_first && !told.ends_with("declared war on you") && !told.starts_with("War: ") {
+    if !told.is_empty()
+        && !allied_first
+        && !told.ends_with("declared war on you")
+        && !told.starts_with("War: ")
+    {
         m.facts
             .push(MomentFact::new("ui-alert", "bad", told.to_string()));
     }
     for w in wars {
-        let allies: Vec<String> = after
+        let allies: Vec<TeamId> = after
             .diplomacy
             .relations
             .iter()
             .filter(|r| r.state == RelationState::Alliance)
             .filter_map(|r| other(r.a, r.b, w.team))
             .filter(|t| *t != after.team && !wars.iter().any(|w| w.team == *t))
-            .map(|t| name(after, t))
             .collect();
         if !allies.is_empty() {
             m.facts.push(MomentFact::new(
@@ -290,17 +345,12 @@ fn war_alarm<'a>(
                 "neutral",
                 format!(
                     "Allied with {}, who may be called to join their war.",
-                    and(&allies)
+                    teams_named(after, &allies)
                 ),
             ));
         }
     }
-    m.facts.truncate(3);
-    // The army you can see, the nearest force first; with none, the map shows their nearest city.
-    let (at, force) = threat(after, first.team);
-    if let Some(force) = force {
-        m.facts.push(MomentFact::new("unit-spearman", "bad", force));
-    }
+    m.facts.truncate(4);
     if let Some(at) = at {
         m.at = Some(at);
         m.primary = "Show on map".into();
