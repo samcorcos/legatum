@@ -277,3 +277,92 @@ fn an_archer_shoots_what_it_can_hit() {
     };
     assert_eq!(turn_marks(&v, &[], &aiming, |_| None).route, None);
 }
+
+/// Your Bomber in its hangar at (3, 5), another city of yours at (9, 5), an enemy Spearman at War at (5, 5) and one of
+/// a team at Peace at (3, 7).
+fn airbase() -> (PlayerView, UnitId, CityId, CityId) {
+    let mut s = game_with(&[0, 1, 2], &[], RelationState::War);
+    for r in &mut s.diplomacy.as_mut().unwrap().relations {
+        if r.between(TeamId(0), TeamId(2)) {
+            r.state = RelationState::Peace;
+        }
+    }
+    let (home, other) = (city(&mut s, 0, hex(3, 5)), city(&mut s, 0, hex(9, 5)));
+    unit(&mut s, 1, UnitKind::Spearman, hex(5, 5));
+    unit(&mut s, 2, UnitKind::Spearman, hex(3, 7));
+    let plane = s.alloc_unit_id();
+    s.aircraft.push(legatum_core::state::Aircraft {
+        id: plane,
+        kind: UnitKind::Bomber,
+        city: home,
+        hp: 100,
+        xp: 0,
+        promotions: Vec::new(),
+        name: None,
+        record: Default::default(),
+    });
+    (view_of(s, 0), plane, home, other)
+}
+
+#[test]
+fn a_base_shows_its_rings_and_the_open_pickers_tiles() {
+    use crate::air::{AirPick, air_order_line, air_overlay, recon_targets};
+    let (v, plane, home, other) = airbase();
+    let base = hex(3, 5);
+    // Selected with no picker open: the Bomber's ring, nothing to pick.
+    let o = air_overlay(&v, home, None, None, None, &[]).expect("a base with an aircraft");
+    assert_eq!(o.center, base);
+    assert_eq!(o.rings.len(), 1);
+    assert!(!o.rings[0].guard && o.rings[0].label.starts_with("Bomber strikes"));
+    assert!(o.candidates.is_empty() && o.pick.is_none());
+    // A city with no aircraft shows nothing.
+    assert!(air_overlay(&v, other, None, None, None, &[]).is_none());
+    let open = |what| air_overlay(&v, home, Some(plane), Some(what), None, &[]).unwrap();
+    // A strike offers the enemy at War and the team at Peace (a tap asks about War first).
+    let strike = open(AirPick::Strike);
+    assert_eq!(strike.pick, Some(AirPick::Strike));
+    assert!(strike.candidates.contains(&hex(5, 5)) && strike.candidates.contains(&hex(3, 7)));
+    assert!(!strike.candidates.contains(&base));
+    // A rebase offers your other city; a recon every tile in reach.
+    assert_eq!(open(AirPick::Rebase).candidates, vec![hex(9, 5)]);
+    assert_eq!(
+        open(AirPick::Recon).candidates,
+        recon_targets(&v, base, UnitKind::Bomber)
+    );
+    // A strike ordered: a line from the base in attack ink; the aircraft selected marks its base.
+    let order = Order::AirStrike {
+        plane,
+        target: hex(5, 5),
+    };
+    let line = PendingLine {
+        from: base,
+        to: hex(5, 5),
+        attack: true,
+    };
+    assert_eq!(air_order_line(&v, &order), Some(line));
+    let marks = turn_marks(&v, &[order], &pointer(Some(Picked::Air(plane))), |o| {
+        air_order_line(&v, o)
+    });
+    assert_eq!(marks.selected, Some(base));
+    assert_eq!(marks.pending, vec![line]);
+    let rebase = Order::Rebase { plane, to: other };
+    assert_eq!(
+        air_order_line(&v, &rebase).map(|l| (l.to, l.attack)),
+        Some((hex(9, 5), false))
+    );
+}
+
+#[test]
+fn a_running_campaign_rings_its_target() {
+    use crate::campaigns::campaign_targets;
+    let mut s = game_with(&[0, 1], &[], RelationState::War);
+    let target = city(&mut s, 1, hex(9, 5));
+    let soldier = unit(&mut s, 0, UnitKind::Spearman, hex(3, 5));
+    let v = view_of(s, 0);
+    assert!(campaign_targets(&v, &[]).is_empty());
+    let join = [Order::SetCampaign {
+        unit: soldier,
+        city: Some(target),
+    }];
+    assert_eq!(campaign_targets(&v, &join), vec![hex(9, 5)]);
+}

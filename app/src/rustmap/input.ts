@@ -4,9 +4,11 @@
 import { feel } from '../feel';
 import { hexEq } from '../hex';
 import { tileCycle } from '../map/tileCycle';
+import { improveOverlayFor, pickerClick, placeOverlayFor, placeSitesFor, queuedBuysFor, type PlaceOverlay } from '../map/tilePickers';
+import type { ImproveOverlay } from '../map/render';
 import type { TapOrder } from '../map/tapOrders';
 import { isReadOnlyObserver, useGame } from '../store';
-import type { Hex, Order } from '../types';
+import type { AirPick, Hex, Order } from '../types';
 import { issueMapMove, moveSelected, rangedSelected } from '../commands';
 import { occupationSelectionNotice } from '../ui/forecastWarnings';
 
@@ -15,11 +17,17 @@ type State = ReturnType<typeof useGame.getState>;
 /** What the player has in hand, as the worker reads it (`Turn` in `crates/painted-map-web`). */
 export type Turn = {
   orders: Order[];
-  selected: { kind: 'unit' | 'city'; id: number } | null;
+  selected: { kind: 'unit' | 'city' | 'air'; id: number } | null;
   tap: TapOrder | null;
   hover: Hex | null;
   mode: State['mode'];
   touch: boolean;
+  /** The aircraft picker open on the selected base (the store's `air`): the worker draws its rings and targets. */
+  air: { plane: number | null; what: AirPick | null; hover: Hex | null };
+  /** The tile pickers, worked out here as the ordinary map does (`tilePickers.ts`); the worker only draws them. */
+  improve: ImproveOverlay | null;
+  place: PlaceOverlay | null;
+  buys: { tile: Hex; price: number }[];
 };
 
 /** A tap's question to the worker: what is in hand, whose seat, which tile, and whether to order at once. */
@@ -33,21 +41,30 @@ export type MapTap =
 
 /** The worker draws and answers for the seat's own turn only: a read-only observer or a finished game has no hand. */
 export function turnOf(s: State, tap: TapOrder | null, hover: Hex | null, touch: boolean): Turn {
-  const playing = !isReadOnlyObserver(s) && !s.views?.[s.seat]?.finished;
+  const view = s.views?.[s.seat] ?? null;
+  const playing = !isReadOnlyObserver(s) && !view?.finished;
   const sel = s.selection;
+  const orders = playing ? (s.orders[s.seat] ?? []) : [];
+  const errors = playing ? s.errors[s.seat] : undefined;
+  const pointer = touch ? null : hover;
   return {
-    orders: playing ? (s.orders[s.seat] ?? []) : [],
-    // An aircraft or a campaign is the TypeScript map's for now.
-    selected: sel && (sel.kind === 'unit' || sel.kind === 'city') ? { kind: sel.kind, id: sel.id } : null,
+    orders,
+    selected: sel ? { kind: sel.kind, id: sel.id } : null,
     tap: playing ? tap : null,
-    hover: touch ? null : hover,
+    hover: pointer,
     mode: s.mode,
     touch,
+    air: playing ? s.air : { plane: null, what: null, hover: null },
+    improve: playing ? improveOverlayFor(view, sel, orders, s.improve) : null,
+    place: playing ? placeOverlayFor(placeSitesFor(view, sel, s.place, orders, errors), s.place, pointer) : null,
+    buys: playing ? queuedBuysFor(view, orders) : [],
   };
 }
 
-/** A click that selects (MapCanvas `clickHex`): your units on the tile, then its hangar, its city, the others' units, in turn. */
-export function selectAt(h: Hex) {
+/** A click that selects (MapCanvas `clickHex`): a tile picker's pick first (a wonder's site, a tile to buy, an
+ * improvement, an aircraft's target), else your units on the tile, then its hangar, its city, the others' units, in
+ * turn. `shell`: the phone-native shell, which marks a pick before taking it. */
+export function selectAt(h: Hex, shell = false) {
   const s = useGame.getState();
   const v = s.views?.[s.seat];
   if (!v || h.r < 0 || h.r >= v.height) return;
@@ -55,6 +72,7 @@ export function selectAt(h: Hex) {
     s.sendPing(h);
     return;
   }
+  if (pickerClick(h, shell)) return;
   const here = v.units.filter((u) => hexEq(u.pos, h));
   const lockedOwn = here.find((u) => u.owner === v.me && u.occupation_lock != null);
   const cands = tileCycle(v, h);
@@ -72,11 +90,11 @@ export function selectAt(h: Hex) {
 }
 
 /** Carry out the worker's answer for a tap on `hex`. Returns the tap now waiting for its second tap, if any. */
-export function applyTap(answer: MapTap, hex: Hex): TapOrder | null {
+export function applyTap(answer: MapTap, hex: Hex, shell = false): TapOrder | null {
   const s = useGame.getState();
   switch (answer.action) {
     case 'select':
-      selectAt(hex);
+      selectAt(hex, shell);
       return null;
     case 'preview':
       feel.preview();
