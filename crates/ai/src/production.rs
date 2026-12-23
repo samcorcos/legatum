@@ -3495,7 +3495,6 @@ impl Planner<'_> {
             let first = if shooter_here
                 || (!walls_blocked && self.walls_beat_arrival(c))
                 || self.redoubt_garrison()
-                || (self.faction == Faction::India && self.hard_defense() && !walls_blocked)
             {
                 None
             } else {
@@ -5106,7 +5105,8 @@ impl Planner<'_> {
                     {
                         return 0;
                     }
-                    let early_floor = if self.mongol_horde()
+                    let early_floor = if (self.mongol_horde()
+                        || (self.faction == Faction::India && self.hard_defense() && !c.walls))
                         && (self.opening_exposed(c) || self.assessed_border_threat(c.pos))
                     {
                         3
@@ -5122,7 +5122,11 @@ impl Planner<'_> {
                         && t.army < early_floor
                         && early_defender
                         && (self.opening_exposed(c)
-                            || (self.mongol_horde() && self.assessed_border_threat(c.pos))
+                            || ((self.mongol_horde()
+                                || (self.faction == Faction::India
+                                    && self.hard_defense()
+                                    && !c.walls))
+                                && self.assessed_border_threat(c.pos))
                             || !self.first_settler_pending(c))
                     {
                         let base = if self.mongol_horde() && self.opening_exposed(c) {
