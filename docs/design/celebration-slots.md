@@ -54,8 +54,8 @@ only during a sequence and counts only notable-and-above moments.
 
 Cards do not steal focus. Show on map is always a bordered primary link, including on
 phones; it uses the existing interruptible 380 ms camera pan, leaves the place clear of the panels
-(on a computer, including the report when the same press opens it; on a phone the report's sheet still
-covers it, #2535) and closes the card.
+(on a computer, including the report when the same press opens it; on a phone a due report is put away, #2535)
+and closes the card.
 Legendary alone can also pan automatically (380 ms) to keep its celebrated tile clear of the
 measured cards, report and controls; an already-visible tile stays put. Reduced motion snaps
 that adjustment. Reduced motion uses static rays, a fixed ruin mark/reveal boundary, the Scout
