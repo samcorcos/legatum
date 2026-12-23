@@ -127,7 +127,10 @@
 :root:root .m-pay-pick .m-row { min-height: 44px; padding: 4px 0; border-top: 1px solid var(--rule); }
 
 /* The end plate: the podium and a wide button over the quiet ways out. */
-.m-plate.end .m-plate-body { text-align: center; }
+/* A long result (two-line title, both reasons, two score lines) takes more of the painting; its lines are never squeezed. */
+.m-plate.end .m-plate-art { min-height: 14%; }
+.m-plate.end .m-plate-body { text-align: center; max-height: calc(86% + 44px); }
+.m-plate.end .m-plate-lines { flex: none; }
 .m-plate.end h1 { font-size: 46px; }
 .m-plate.end .m-plate-lines.one { color: var(--ink); text-wrap: balance; }
 /* A seat's own line under its empire (the dot stays in the text, for copying and for readers, but is never drawn). */
