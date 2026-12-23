@@ -7,4 +7,5 @@ card that said "Needs Oil".
 
 Any code that recommends or starts a build from `options` must check `resource_blocker` too. The core leaves it empty
 for the item a city is already making, which holds its supply. The shortage belongs to the whole empire, so usually
-every other city has it at once.
+every other city has it at once. The blocker may instead name an idle lower building in that city, which can lack a
+different resource from the option's `supply_need`.

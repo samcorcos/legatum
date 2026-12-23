@@ -44,9 +44,11 @@ export function WhereToBuild({ item, here, preview = false, onEdit, open, hideNo
   const finished = useGame((s) => !!s.views?.[s.seat]?.finished);
   const faction = useGame((s) => { const v = s.views?.[s.seat]; return v?.players.find((p) => p.id === v.me)?.faction; });
   if (!w || !showsWhereToBuild(w)) return null;
-  const summary = whereSummary(w, here);
+  // Short of its resource, the card above is greyed and already says why.
+  const short = w.sites.some((s) => s.cityId === here && s.short);
+  const summary = whereSummary(w, here, !short);
   // A greyed card already says why; "no city can build it" under it adds nothing.
-  if (hideNone && summary.kind === 'none') return null;
+  if ((hideNone || short) && summary.kind === 'none') return null;
   const name = itemName(item, faction);
   const needsTile = (item.kind === 'Building' || item.kind === 'Wonder') && (isGreatWork(item.building) || item.building === 'YamRelayStation');
   const edit = (site: BuildSite, mode: 'build' | 'queue', from: Element) => {

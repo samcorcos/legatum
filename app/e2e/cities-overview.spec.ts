@@ -276,7 +276,7 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
     await load(page, (f) => { bankCities(f); zurichBuilds(f); });
     await select(page, bern.id);
     await card.scrollIntoViewIfNeeded();
-    await expect(card.getByTestId('where-line')).toHaveText(/^Best city for this: Zurich, done in \d+ turns?\. Not here yet: needs Oil\.$/);
+    await expect(card.getByTestId('where-line')).toHaveText(/^Best city for this: Zurich, done in \d+ turns?\.$/);
     await card.locator('[data-testid="where-to-build"] > summary').click();
     const row = card.locator(`[data-testid="wtb-row"][data-city="${bern.id}"]`);
     await expect(row).toContainText('Needs Oil');

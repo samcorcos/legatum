@@ -8,7 +8,7 @@ import { effectiveProduction, isProductionOrder, productionQueue, queueAfterBuil
 import { tombOnAfterOrders } from './goalCities';
 import { vowelSound } from './plural';
 import { cityAfterTombOrder, unlockAfterTombOrder } from './tombForecast';
-import type { CityView, Order, PlayerView, ProductionItem } from './types';
+import type { CityView, Order, PlayerView, ProductionItem, ProductionOption } from './types';
 
 /**
  * Buildings whose listed price is this much or more are worth comparing between
@@ -83,6 +83,13 @@ export function plainReason(reason: string): string {
   return reason;
 }
 
+/** What a listed build lacks: its own resource, or a working lower building in the city, which may lack a different one. */
+function shortReason(blocker: string, need: ProductionOption['supply_need']): string {
+  const idle = /^This city's (.+?) is idle \(no (.+?)\)/.exec(blocker);
+  if (idle) return `Its ${idle[1]} is idle (no ${idle[2]})`;
+  return need ? `Needs ${need}` : 'Waits for supply';
+}
+
 /** Your own cities that have a city panel (own cities carry detail), as a Royal Tomb order given this turn leaves them. */
 const ownCities = (view: PlayerView, orders: Order[]): CityView[] => view.cities.filter((c) => c.owner === view.me && c.detail).map((c) => cityAfterTombOrder(view, c, orders));
 
@@ -123,7 +130,7 @@ function siteFor(view: PlayerView, city: CityView, item: ProductionItem, orders:
   }
   if (option?.resource_blocker) {
     // The core gives no resource blocker for the item a city is making, so this one can only wait.
-    return { ...base, state: position >= 0 ? 'queued' : 'blocked', turns: null, stored: option.production_stored, cost, reason: option.supply_need ? `Needs ${option.supply_need}` : 'Waits for supply', replaces: null, pending: false, short: true, busy: queue.length > 0 };
+    return { ...base, state: position >= 0 ? 'queued' : 'blocked', turns: null, stored: option.production_stored, cost, reason: shortReason(option.resource_blocker, option.supply_need), replaces: null, pending: false, short: true, busy: queue.length > 0 };
   }
   if (option) {
     const active = position === 0 && current !== null && (pending ? true : sameBuild(d.producing, item));
@@ -186,8 +193,11 @@ export interface WhereSummary {
   kind: 'fastest' | 'building' | 'none';
 }
 
-/** The one line above the list. `here` is the city whose panel it sits in (it reads "here"), if any. */
-export function whereSummary(w: WhereToBuild, here?: number): WhereSummary {
+/**
+ * The one line above the list. `here` is the city whose panel it sits in (it reads "here"), if any. `why` false leaves
+ * out why it can't be built here, for a line under a card that already says so.
+ */
+export function whereSummary(w: WhereToBuild, here?: number, why = true): WhereSummary {
   const once = oncePerEmpire(w.item);
   const building = w.sites.find((s) => s.state === 'building' || (once && s.state === 'queued'));
   if (once && building) {
@@ -209,7 +219,7 @@ export function whereSummary(w: WhereToBuild, here?: number): WhereSummary {
   const when = best.turns === null ? '' : `, done in ${turnsWord(best.turns)}`;
   const hereNote = mine && mine.cityId !== best.cityId
     ? CAN.includes(mine.state) && mine.turns !== null ? ` Here: ${turnsWord(mine.turns)}.`
-      : mine.reason ? ` Not here yet: ${mine.reason.charAt(0).toLowerCase()}${mine.reason.slice(1)}.` : ''
+      : why && mine.reason ? ` Not here yet: ${mine.reason.charAt(0).toLowerCase()}${mine.reason.slice(1)}.` : ''
     : '';
   const later = w.researched ? '' : ' once researched';
   return { kind: 'fastest', text: `Best city for this${later}: ${best.cityId === here ? 'here' : best.name}${when}.${hereNote}` };
