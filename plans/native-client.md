@@ -361,9 +361,30 @@ the quiet one beside it; your fall offers View the map, with Back to title (Leav
 the end offers the Game report (below), and Final standings (the filled turn button once the game is over) shows the
 end again, without its film or haptic. While connected, an online game's turn timer stays on screen over a plate or film (`MomentClock`). A finished game selects no unit and takes no order from any page (`edit_plan`: "The game is over."). Nothing opens under a moment (`ClientSession::call`), and a guest whose empire
 fell while its phone was away is told when it comes back, without the turn or its place. Films play once a session,
-letterboxed, with Skip; a film that fails ends at once, and live feedback stops listening while one plays. Not ported yet: first contact, a first
-unit, a veteran's name, a technology's unlocks, natural wonders, a VP scored, the raid film, a wonder's history and
-Read more and One more turn.
+letterboxed, with Skip; a film that fails ends at once, and live feedback stops listening while one plays.
+
+As built (#2710): the alarms (`moments/alarms.rs`: War declared on you, with both armies' points and where their nearest
+units are; a War on your ally; a broken treaty; an Alliance that ended; each with that people's own painting across the
+top and a button to Diplomacy), first contact (`moments/meetings.rs`: the people's portrait on the era's painting, film,
+greeting, strength and price; their words come from the web's own files through `app/src/nativeMeetings.test.ts`) and the
+technologies discovered (`moments/unlocks.rs`: one alone has its first unlock standing on the era's painting and up to
+three rows with their paintings and where each is built soonest, then Show it there or Choose research; several share one
+plate, a row each, with the first one's figure).
+Several empires share one war plate when a coalition launches on you together, or when an ally joins the declarer's War
+the same turn; two separate Wars are two plates. Show on map is there when their units are in sight, or a city of theirs is
+known. Online, a turn this phone missed still raises the alarm of a War on you, and first contacts, from the new view
+alone.
+One turn shows the alarms first (a War on you, then a team at its victory target), then the Age, the empires met, the
+wonders and the technologies. A new alarm goes ahead of plates left from an earlier turn, behind the one on screen. Every
+wonder won or lost shows; the technologies' plate gives way when they fill the turn, and the turn report has them. While
+more wait, the filled button counts them and opens nothing under the next one (it reads Continue, with no Diplomacy
+or Later beside it; a War, a lost city or a captured wonder, which lead with Show on map when alone, still leaves the map on the danger, and a first contact behind it does not move it), and a × puts the rest away except alarms and the end. A dismissal names its plate, and a plate takes
+no taps for 0.4 s after it appears, nor does the game for 0.4 s after the last one goes, so a double tap never puts away one nobody has read. Plates are not saved: one still
+waiting when iOS closes the app is only in the turn report.
+Not ported yet: a first unit, a veteran's name, natural wonders, a VP scored, the raid film, a wonder's history and Read
+more, One more turn, the technology plate's Research link, the web's alarms for a team close to victory, a War you
+declared, a call to arms answered, an Alliance formed, Peace signed, refused or running out, and its short strips (a city
+founded, a treaty signed, a camp cleared, a city's growth).
 
 As built (2026-12-22, #2369): the game report (`crates/client/src/postgame.rs`, `NativeGameReport.swift`), the web
 phone's Game report as a native page. The end plate's filled button is Game report, with View the map beside it; Back

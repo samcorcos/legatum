@@ -483,6 +483,11 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
 - **A road is one unbroken line** (issue 2322): where seen land meets remembered land only its tone changes, with no
   cap, ring or gap. Flat ends and round junction centres, on the web and native maps alike.
 - **The native screens follow the phone spec like the web shell** (UI review, PR 2328): `docs/design/phone-native/02-spec.md` governs the SwiftUI screens too, they use the game's bundled faces (never system fonts), and their forecast and report text comes from Rust in the web's words (`ForecastSummary.risk`, `strike`), so the two never say different things about one fight. A walled city's shot is in every number the card shows.
+- **Native game moments use the web phone's plate** (`app/src/mobile/moments/`): the era's painting, with a people's round portrait near its top, or a wonder or a technology's first unlock standing at its foot, never the painting alone when the web shows a figure; alarms first, then the Age, first contact, wonders and technologies (2026-12-23, #2710). An alarm about a people shows their own painting across the top, as the web's does. From the UI review of #2716:
+  - A plate takes no taps for 0.4 s after it appears, and a dismissal names its plate, so a double tap never puts away one nobody has read. The game beneath takes none for 0.4 s after the last one goes.
+  - A plate's button never opens something under the next plate: while more wait it reads Continue and counts them ("2 more").
+  - A new alarm goes ahead of plates left from an earlier turn; the × that puts the rest away never skips an unread alarm or the end.
+  - The era's painting shrinks before the words scroll: 24% of the height at least (140 pt with something standing on it, 168 pt for an alarm without a people's painting). A people's painting across the top stays half as tall as it is wide.
 - **Live game feedback on the native screens** (plain-language and UI review, PR 2348):
   - A listening or recording state that stops by itself says so once, with a notice and a haptic; its stopped glyph never shares the active colour (red means only "hearing you").
   - A delete-last action shows what it will delete and uses the destructive role.

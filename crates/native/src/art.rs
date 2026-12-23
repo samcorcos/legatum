@@ -269,10 +269,15 @@ fn effect_painting(tech: TechId, label: &str, faction: Faction) -> Option<String
 }
 
 /// One benefit on a technology's card: its rank there, its words and its painting.
-struct Benefit {
+pub(crate) struct Benefit<'a> {
     rank: u8,
-    line: String,
-    art: Option<String>,
+    /// Its short headline: "Unlocks Library", "Reveals Iron".
+    pub(crate) line: String,
+    pub(crate) art: Option<String>,
+    /// Its full wording, where there is room (`moments/unlocks.rs`): "Library", "Reveals Iron on the map".
+    pub(crate) label: String,
+    /// The building or unit behind it; none for a rule.
+    pub(crate) unlock: Option<&'a TechUnlock>,
 }
 
 /// `factionEffectLabel`: a rule of core's in the words the game shows this people.
@@ -358,7 +363,7 @@ fn short_line(label: &str) -> String {
 
 /// `techCardUnlocks`: what `tech` gives `faction`, the most worth wanting first. An upgrade to a unit the same card
 /// unlocks is part of that unit's line.
-fn benefits(unlocks: &[TechUnlock], tech: TechId, faction: Faction) -> Vec<Benefit> {
+pub(crate) fn benefits(unlocks: &[TechUnlock], tech: TechId, faction: Faction) -> Vec<Benefit<'_>> {
     let items: Vec<&TechUnlock> = unlocks.iter().filter(|u| u.tech == tech).collect();
     let mut out: Vec<Benefit> = items
         .iter()
@@ -373,6 +378,8 @@ fn benefits(unlocks: &[TechUnlock], tech: TechId, faction: Faction) -> Vec<Benef
             },
             line: format!("Unlocks {}", u.name),
             art: item_picture(&u.item, faction).art,
+            label: u.name.clone(),
+            unlock: Some(u),
         })
         .collect();
     for label in tech_card_effects_for(faction, tech) {
@@ -395,6 +402,8 @@ fn benefits(unlocks: &[TechUnlock], tech: TechId, faction: Faction) -> Vec<Benef
             },
             line: short_line(label),
             art: effect_painting(tech, label, faction),
+            label: label.clone(),
+            unlock: None,
         });
     }
     for r in Resource::ALL {
@@ -403,6 +412,12 @@ fn benefits(unlocks: &[TechUnlock], tech: TechId, faction: Faction) -> Vec<Benef
                 rank: 3,
                 line: format!("Reveals {}", resources::name(r)),
                 art: Some(format!("resources/{}-256.png", lower(r))),
+                label: if faction == Faction::Germany && r == Resource::Iron {
+                    "Reveals Iron on the map · your deposits supply twice as much".into()
+                } else {
+                    format!("Reveals {} on the map", resources::name(r))
+                },
+                unlock: None,
             });
         }
     }

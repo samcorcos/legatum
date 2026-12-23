@@ -117,6 +117,7 @@ struct GameView: View {
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing))
                     .accessibilityHidden(momentOpen)
             }
+            MomentTapGuard(open: momentOpen)
             if momentOpen, let snapshot = game.snapshot, let moment = snapshot.moment {
                 MomentView(moment: moment, waiting: snapshot.momentsWaiting ?? 0, game: game)
                     .transition(.opacity)

@@ -1,19 +1,26 @@
 //! The native screens' game moments (`plans/native-client.md` Phase 2b): the big events the web game shows as
 //! held plates or films (`app/src/mobile/moments/`, `app/src/celebrate/moments.ts`), found here from a resolved
-//! turn's events so they are testable on Linux. Your own new era, a new Age's score check, a world wonder you
-//! finished or lost (built first elsewhere, or taken with its city), a city you lost, any team reaching its victory
-//! target, your empire's fall, and the end of the game. The session queues them; the screens show the first, and its filled button puts it away.
+//! turn's events so they are testable on Linux. A war declared on you and a broken treaty (`alarms.rs`), a city you
+//! lost, your own new era, a new Age's score check, an empire met (`meetings.rs`), a world wonder you finished or lost
+//! (built first elsewhere, or taken with its city), a technology you finished (`unlocks.rs`), any team reaching its
+//! victory target, your empire's fall, and the end of the game. The session queues them; the screens show the first,
+//! and its filled button puts it away.
 //!
-//! Each plate is a kicker, a title and at most three lines, in the web plates' words, with the era painting and a
-//! film when the web has one. Smaller events (a city founded, a technology) stay in the turn report.
+//! Each plate is a kicker, a title and a few lines or icon rows, in the web plates' words, with the era painting and a
+//! film when the web has one. Smaller events (a city founded) stay in the turn report.
 
-use legatum_client::diplomacy::{plural_name, verb_for};
+mod alarms;
+mod meetings;
+mod unlocks;
+
+use legatum_client::diplomacy::{empire_name, plural_name, verb_for};
 use legatum_client::pickers::item_name;
 use legatum_client::report::cap;
 use legatum_core::history::Chronicle;
 use legatum_core::view::PlayerView;
 use legatum_core::{
-    BuildingKind, CityId, Event, Hex, PlayerId, ProductionItem, TeamId, data::VP_HOLD_TURNS,
+    BuildingKind, CityId, Event, Faction, Hex, PlayerId, ProductionItem, TeamId,
+    data::VP_HOLD_TURNS,
 };
 use serde::Serialize;
 use std::collections::HashMap;
@@ -24,7 +31,8 @@ use std::sync::OnceLock;
 pub struct Moment {
     /// Its place in the session's queue (set when queued): a new id is a new moment.
     pub id: u32,
-    /// "era", "age", "wonder", "wonder_lost", "city_lost", "hold", "fallen", "victory", "defeat" or "draw".
+    /// "war", "ally_war", "breach", "alliance_ended", "era", "age", "meeting", "tech", "wonder", "wonder_lost",
+    /// "city_lost", "hold", "fallen", "victory", "defeat" or "draw".
     pub kind: &'static str,
     pub kicker: String,
     pub title: String,
@@ -44,11 +52,25 @@ pub struct Moment {
     pub card: Option<MomentCard>,
     /// The end of the game: the first three, the winner first.
     pub standings: Vec<MomentStanding>,
+    /// The people it is about ("Rome"): their leader's portrait, drawn on the era's painting; an alarm shows their
+    /// painting across the top.
+    pub people: Option<String>,
+    pub figure: Option<MomentFigure>,
+    /// The empire the quiet button's "diplomacy" opens.
+    pub team: Option<TeamId>,
+    /// First contact: how its people greet you, in their language.
+    pub greeting: Option<MomentGreeting>,
+    /// Icon rows under the lines: an alarm's facts, a people's strength and price.
+    pub facts: Vec<MomentFact>,
+    /// A technology's first unlocks, a row each.
+    pub unlocks: Vec<MomentUnlock>,
+    /// A war's armies, yours first.
+    pub army: Vec<MomentArmy>,
     /// The filled button's words.
     pub primary: String,
     /// What the filled button does after putting the moment away: "research" opens the research picker,
     /// "production" the city's production picker, "race" the victory race, "pay" pays the Age's card this turn,
-    /// "choose_veterans" opens a Triumph's Pay page, "title" leaves the game.
+    /// "choose_veterans" opens a Triumph's Pay page, "show" takes the map to `at`, "title" leaves the game.
     /// None: just put it away.
     pub action: Option<&'static str>,
     /// The city `action` "production" is for.
@@ -57,10 +79,14 @@ pub struct Moment {
     pub era: Option<u8>,
     /// The quiet button beside the filled one ("Later", "Not now", "Back to title").
     pub later: Option<&'static str>,
-    /// What the quiet button does after putting the moment away: "title" leaves the game. None: nothing more.
+    /// What the quiet button does after putting the moment away: "title" leaves the game, "diplomacy" opens `team`'s
+    /// page. None: nothing more.
     pub later_action: Option<&'static str>,
     /// Shown again from the dock's Final standings button: no arrival haptic and no film.
     pub replay: bool,
+    /// A wonder taken with its city: an alarm, as the city's own loss is; a wonder race lost is only news.
+    #[serde(skip)]
+    pub captured: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -98,7 +124,127 @@ pub struct MomentStanding {
     pub alive: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct MomentGreeting {
+    /// "Salvete."
+    pub native: String,
+    /// "Greetings."
+    pub meaning: String,
+}
+
+/// One icon row (`Row` in `WarPeacePlate.tsx`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct MomentFact {
+    /// The icon's web name ("unit-spearman").
+    pub icon: String,
+    /// "good", "bad" or "neutral".
+    pub tone: &'static str,
+    pub text: String,
+    /// "Strength" or "Weakness", for a met people's: spoken before the line, and the line takes the tone's color.
+    pub label: Option<&'static str>,
+}
+
+impl MomentFact {
+    fn new(icon: &str, tone: &'static str, text: String) -> MomentFact {
+        MomentFact {
+            icon: icon.into(),
+            tone,
+            text,
+            label: None,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct MomentUnlock {
+    pub picture: crate::art::Picture,
+    /// "Workshop", "+1 Food in every city".
+    pub name: String,
+    /// "80 Production · 4 turns in Memphis", or why this empire cannot build it. None for a rule: its name says it.
+    pub text: Option<String>,
+}
+
+/// What stands on the era's painting: a wonder, or a technology's first unit or building.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct MomentFigure {
+    /// Its file under the app's `public/terrain`, 256 px.
+    pub art: String,
+    pub unit: bool,
+}
+
+impl MomentFigure {
+    /// Every people builds the same wonder.
+    fn wonder(building: BuildingKind) -> Option<MomentFigure> {
+        MomentFigure::of(&ProductionItem::Building { building }, Faction::Rome)
+    }
+
+    /// None for what stands nowhere: a tile improvement, a project.
+    fn of(item: &ProductionItem, faction: Faction) -> Option<MomentFigure> {
+        let unit = match item {
+            ProductionItem::Unit { .. } => true,
+            ProductionItem::Building { .. } | ProductionItem::Wonder { .. } => false,
+            _ => return None,
+        };
+        let art = crate::art::item_picture(item, faction).art?;
+        Some(MomentFigure {
+            art: art.replace("-128.png", "-256.png"),
+            unit,
+        })
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct MomentArmy {
+    pub name: String,
+    pub points: i32,
+    pub mine: bool,
+}
+
 impl Moment {
+    /// What was done to you, or is about to be: it goes ahead of plates left from an earlier turn, and is never put
+    /// away unread.
+    pub fn alarm(&self) -> bool {
+        self.captured
+            || matches!(
+                self.kind,
+                "war" | "hold" | "ally_war" | "city_lost" | "breach" | "alliance_ended"
+            )
+    }
+
+    /// Kept when the rest are put away at once: an alarm, or the end.
+    pub fn must_be_read(&self) -> bool {
+        self.alarm() || matches!(self.kind, "fallen" | "victory" | "defeat" | "draw")
+    }
+
+    /// The plate while another waits behind it: a button that would open something under that one reads Continue, and
+    /// goes on. A war's, or a lost city's, still leaves the map on the danger.
+    pub fn with_more_behind(mut self) -> Moment {
+        let opens = [
+            "research",
+            "production",
+            "race",
+            "show",
+            "choose_veterans",
+            "game_report",
+        ];
+        if self.alarm() && self.at.is_some() {
+            self.primary = "Continue".into();
+            self.action = Some("show");
+        } else if self.action.is_some_and(|a| opens.contains(&a)) {
+            self.primary = "Continue".into();
+            self.action = self.action.filter(|a| *a == "show");
+        }
+        if self.action != Some("pay") && self.later_action != Some("title") {
+            self.later = None;
+            self.later_action = None;
+        }
+        // Nor does a quiet Show on map: the next plate would cover it.
+        if self.action != Some("show") {
+            self.at = None;
+        }
+        self
+    }
+
     pub(crate) fn new(
         kind: &'static str,
         kicker: String,
@@ -118,6 +264,13 @@ impl Moment {
             vp: None,
             card: None,
             standings: Vec::new(),
+            people: None,
+            figure: None,
+            team: None,
+            greeting: None,
+            facts: Vec::new(),
+            unlocks: Vec::new(),
+            army: Vec::new(),
             primary: "Continue".into(),
             action: None,
             city: None,
@@ -125,6 +278,7 @@ impl Moment {
             later: None,
             later_action: None,
             replay: false,
+            captured: false,
         }
     }
 }
@@ -295,7 +449,7 @@ fn teams_named(view: &PlayerView, teams: &[TeamId]) -> String {
     let mut names: Vec<String> = teams
         .iter()
         .filter(|t| !unmet(view, **t))
-        .map(|t| team_label(view, *t))
+        .map(|t| empire_name(view, *t))
         .collect();
     match teams.iter().filter(|t| unmet(view, **t)).count() {
         0 => {}
@@ -415,11 +569,45 @@ fn ranked_by(
         .collect()
 }
 
+/// A team's public army points.
+fn empire_army(view: &PlayerView, team: TeamId) -> i32 {
+    view.players
+        .iter()
+        .filter(|p| p.team == team && p.alive)
+        .map(|p| p.army)
+        .sum()
+}
+
 fn you(view: &PlayerView) -> &'static str {
     if view.players.iter().filter(|p| p.team == view.team).count() > 1 {
         "Your team"
     } else {
         "You"
+    }
+}
+
+/// How full a turn's story may get (`planOthers`), one fewer with a new Age: every wonder won or lost shows, and the
+/// one plate of the turn's technologies gives way when they fill it; its lines stay in the turn report.
+const STORY: usize = 3;
+
+/// When a moment plays (`alarms.ts` `RANK`, then `planMoments`): a War on you, a team at its victory target, what else
+/// was done to you, your new era and the Age, the empires you met, the rest of the turn's story, then your fall. The
+/// end comes last.
+fn place(kind: &str) -> u8 {
+    match kind {
+        "war" => 0,
+        "hold" => 1,
+        "ally_war" => 2,
+        "city_lost" => 3,
+        "breach" => 4,
+        "alliance_ended" => 5,
+        "era" | "age" => 6,
+        "meeting" => 7,
+        "wonder" => 8,
+        "wonder_lost" => 9,
+        "tech" => 10,
+        "fallen" => 11,
+        _ => 12,
     }
 }
 
@@ -456,15 +644,20 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
     };
     let faction = after.faction_of(me);
     let alive = after.players.iter().any(|p| p.id == me && p.alive);
-    let mut out = Vec::new();
-    // Shown after the rest, so nothing waiting covers the race page that See the race opens.
-    let mut holds = Vec::new();
+    let mut out = alarms::alarms(before, after, events);
+    if alive && !after.finished {
+        out.append(&mut meetings::meetings(before, after));
+    }
+    let mut techs = Vec::new();
     for (i, e) in events.iter().enumerate() {
         match e {
             Event::EraEntered { player, era, first } if *player == me => {
                 out.push(era_moment(after, *era, *first));
             }
             Event::AgeBegan { era, .. } => out.push(age_moment(after, *era)),
+            Event::TechResearched { player, tech } if *player == me && alive && !after.finished => {
+                techs.push(*tech);
+            }
             Event::ProductionCompleted {
                 city,
                 owner,
@@ -497,6 +690,7 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                     "Hold {place} to keep the VP. If it falls, you lose it and the taker gains nothing."
                 )];
                 m.art = Some(era_art(world_era(after)));
+                m.figure = MomentFigure::wonder(*building);
                 m.film = film(&format!("wonders/{building:?}"));
                 m.at = Some(*tile);
                 out.push(m);
@@ -566,6 +760,7 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                     m.later = Some("Later");
                 }
                 m.art = Some(era_art(world_era(after)));
+                m.figure = MomentFigure::wonder(*building);
                 m.at = city_pos(*city);
                 out.push(m);
             }
@@ -629,6 +824,8 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                     );
                     m.lines.push(format!("−{vp} VP · taken by {taker}."));
                     m.lines.push(format!("Retake {place} to win the VP back."));
+                    m.captured = true;
+                    m.figure = lost.first().and_then(|(b, _)| MomentFigure::wonder(*b));
                     m
                 };
                 m.art = Some(era_art(world_era(after)));
@@ -674,6 +871,7 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                     m.lines.push("It can never be built again.".into());
                 }
                 m.art = Some(era_art(world_era(after)));
+                m.figure = MomentFigure::wonder(*building);
                 m.at = razed.and_then(city_pos);
                 out.push(m);
             }
@@ -735,7 +933,7 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                 turns_needed,
                 ..
             } if !after.finished && alive => {
-                holds.push(hold_moment(before, after, *team, *target, *turns_needed));
+                out.push(hold_moment(before, after, *team, *target, *turns_needed));
             }
             Event::PlayerEliminated { player, .. } if *player == me && !after.finished => {
                 let mut m = fallen_moment(after);
@@ -754,7 +952,24 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
             _ => {}
         }
     }
-    out.append(&mut holds);
+    out.extend(unlocks::techs_moment(after, &techs));
+    // What fell leads to the map, as a War does.
+    for m in &mut out {
+        if (m.kind == "city_lost" || m.captured) && m.at.is_some() {
+            m.primary = "Show on map".into();
+            m.action = Some("show");
+            m.later = Some("Continue");
+        }
+    }
+    out.sort_by_key(|m| place(if m.captured { "city_lost" } else { m.kind }));
+    // A technology gives way when the turn's story is full: its line stays in the report.
+    let story = |m: &Moment| matches!(m.kind, "wonder" | "wonder_lost" | "tech");
+    let room = STORY - usize::from(out.iter().any(|m| m.kind == "age"));
+    let mut told = 0;
+    out.retain(|m| {
+        told += usize::from(story(m));
+        m.kind != "tech" || told <= room
+    });
     if after.finished && !before.finished {
         let won = events.iter().find_map(|e| match e {
             Event::GameWon { reason, .. } => Some(reason.as_str()),
@@ -921,7 +1136,7 @@ fn era_moment(view: &PlayerView, era: u8, first: bool) -> Moment {
     });
     m.art = Some(era_art(usize::from(zero)));
     m.film = ERA_SLUGS.get(usize::from(zero)).and_then(|slug| film(slug));
-    if r.queue.is_empty() {
+    if !legatum_client::plan::research_chosen(view, &[]) {
         m.primary = "Choose research".into();
         m.action = Some("research");
         m.later = Some("Later");
@@ -1335,12 +1550,15 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
 }
 
 #[cfg(test)]
+mod plate_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use legatum_core::{Faction, GameSetup, PlayerId};
 
     /// A real view of a new two-empire game, the player first, both met.
-    fn views() -> (PlayerView, PlayerId, PlayerId) {
+    pub(super) fn views() -> (PlayerView, PlayerId, PlayerId) {
         let mut setup = GameSetup::standard(11, [Faction::Egypt, Faction::Rome]);
         setup.players[1].team = legatum_core::TeamId(1);
         setup.players[1].is_human = false;
@@ -1586,7 +1804,7 @@ mod tests {
             ("neutral", "The Roman empire, your ally, has 10 VP")
         );
 
-        // Shown after the turn's other moments; never to a player whose empire has fallen.
+        // Shown before the turn's own news; never to a player whose empire has fallen.
         let age = Event::AgeBegan {
             era: 2,
             first: rival,
@@ -1594,7 +1812,7 @@ mod tests {
         let out = moments(&view, &view, &[start(rival_team), age]);
         assert_eq!(
             out.iter().map(|m| m.kind).collect::<Vec<_>>(),
-            ["age", "hold"]
+            ["hold", "age"]
         );
         let mut fallen = view.clone();
         for p in &mut fallen.players {
@@ -1627,6 +1845,10 @@ mod tests {
         );
         assert_eq!(out[0].lines[0], "Taken by Rome.");
         assert_eq!(out[0].at, Some(pos));
+        assert_eq!(
+            (out[0].primary.as_str(), out[0].action, out[0].later),
+            ("Show on map", Some("show"), Some("Continue"))
+        );
         let razed = Event::CityRazed {
             city,
             from: me,
@@ -1650,6 +1872,57 @@ mod tests {
             walled: false,
         };
         assert!(moments(&view, &view, &[mine]).is_empty());
+    }
+
+    /// A world wonder taken with its city is an alarm, as the city would be; a wonder race lost is only news.
+    #[test]
+    fn a_captured_wonder_is_an_alarm() {
+        let (mut view, me, rival) = views();
+        let (city, pos, _) = capital(&view, me);
+        let building = BuildingKind::GreatLibrary;
+        let tile = &mut view.tiles[0];
+        tile.landmark = Some(legatum_core::landmarks::Landmark {
+            building,
+            city,
+            of: me,
+        });
+        let taken = Event::CityCaptured {
+            city,
+            from: me,
+            to: rival,
+            bounty: None,
+            walled: false,
+        };
+        let gone = Event::GreatWorkLost {
+            player: me,
+            of: me,
+            building,
+            vp: 1,
+        };
+        let out = moments(&view, &view, &[taken, gone]);
+        assert_eq!((out.len(), out[0].kind), (1, "wonder_lost"), "{out:?}");
+        assert!(out[0].alarm() && out[0].must_be_read());
+        assert_eq!(out[0].figure, MomentFigure::wonder(building));
+        let art = &out[0].figure.as_ref().unwrap().art;
+        assert_eq!(art, "unlocks/building-greatlibrary-256.png");
+        assert_eq!(
+            (out[0].primary.as_str(), out[0].action),
+            ("Show on map", Some("show"))
+        );
+        let behind = out[0].clone().with_more_behind();
+        assert_eq!((behind.action, behind.at), (Some("show"), Some(pos)));
+        let race = Event::WonderRaceLost {
+            city,
+            owner: me,
+            winner: rival,
+            building,
+            production: 120,
+            gold: 60,
+            active: false,
+        };
+        let out = moments(&view, &view, &[race]);
+        assert_eq!(out[0].kind, "wonder_lost");
+        assert!(!out[0].alarm());
     }
 
     /// An empire you have not met is never named: "an unknown empire".

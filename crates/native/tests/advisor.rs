@@ -132,6 +132,11 @@ fn a_new_player_follows_the_advisor_for_twelve_turns() {
             if snap["turn"].as_u64() != Some(turn as u64) {
                 break;
             }
+            // Nothing answers a tap under a game moment: it is put away first.
+            if !snap["moment"].is_null() {
+                call(&mut s, json!({"m": "dismiss_moment"}));
+                continue;
+            }
             assert_eq!(snap["advisor_pending"], false);
             let card = snap["advisor"].clone();
             if card.is_null() {

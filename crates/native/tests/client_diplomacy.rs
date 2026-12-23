@@ -186,6 +186,11 @@ fn an_offer_is_the_first_decision_and_opens_its_empires_page() {
     let s = call(&mut session, json!({ "m": "end_turn" }));
     assert!(s["empire"].is_null() && s["rivals"].is_null());
     assert_eq!(s["turn"], 21);
+    // The turn's own moments cover every page until they are put away.
+    let mut top = s;
+    while !top["moment"].is_null() {
+        top = call(&mut session, json!({ "m": "dismiss_moment" }));
+    }
     let s = call(
         &mut session,
         json!({ "m": "open_empire", "team": SWITZERLAND }),

@@ -514,6 +514,12 @@ mod tests {
         for _ in 0..60 {
             s.call(r#"{"m":"research","tech":"Masonry"}"#).unwrap();
             s.call(r#"{"m":"end_turn"}"#).unwrap();
+            while s
+                .call(r#"{"m":"dismiss_moment"}"#)
+                .unwrap()
+                .moment
+                .is_some()
+            {}
             let (rows, _) = picker(&mut s, city);
             let mut open: Vec<_> = rows
                 .iter()
