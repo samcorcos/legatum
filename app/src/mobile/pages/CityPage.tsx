@@ -9,7 +9,8 @@ import { cityAutomationFocus } from '../../automation';
 import { BOMBARD_RULE, cityExposedLine } from '../../bombard';
 import { capitalFallLine, publicCityBuy } from '../../buyCity';
 import { capitalLine, capitalMark } from '../../capitalMark';
-import { claimSummary, growthProgress, territoryCounts } from '../../cityProgress';
+import { plannedGrowth } from '../../citiesOverview';
+import { claimSummary, territoryCounts } from '../../cityProgress';
 import { tileBuyState } from '../../cityTileBuy';
 import { isGrow, isNoGoldPlayer, itemName, RULES } from '../../data';
 import { empireOfPlayer } from '../../empires';
@@ -67,7 +68,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const buying = orders.find((o): o is Extract<Order, { type: 'BuyItem' }> => o.type === 'BuyItem' && o.city === city.id);
   const buyingPrice = buying ? [...purchases.options.values()].find((p) => p.selected)?.cost ?? null : null;
   const tile = tileBuyState(city, view, orders, errors);
-  const growth = growthProgress(city);
+  const { growth, taken: foodTaken } = plannedGrowth(view, city, orders);
   const claim = claimSummary(city, view);
   const counts = territoryCounts(d);
   const mark = capitalMark(view, city);
@@ -241,9 +242,9 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
 
         <h3 className="m-sec">Growth and defence</h3>
         <ul className="m-rows" data-testid="city-page-city">
-          {growth && <li><Tip as="div" className="m-row" content={growth.state === 'growing' ? `Grows at ${d.growth_threshold} Food; ${d.food_stored} stored. Each growth claims one more tile.` : 'A city grows when it has Food left after its people eat.'}>
+          {growth && <li><Tip as="div" className="m-row" content={growth.state === 'growing' ? `Grows at ${d.growth_threshold} Food; ${d.food_stored} stored. Each growth claims one more tile.` : foodTaken ? foodTaken.why : 'A city grows when it has Food left after its people eat.'}>
             <span className="m-row-art m-emblem"><LineIcon name="grow" size={20} /></span>
-            <span className="m-row-text"><span className="m-row-line"><b>{growth.state === 'growing' && growth.turns !== null ? `Grows to ${city.population + 1} in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}` : growth.state === 'starving' ? 'Starving' : growth.state === 'resisting' ? 'Not growing while it resists' : 'Not growing'}</b></span>
+            <span className="m-row-text"><span className="m-row-line"><b>{growth.state === 'growing' && growth.turns !== null ? `Grows to ${city.population + 1} in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}` : growth.state === 'starving' ? 'Starving' : growth.state === 'resisting' ? 'Not growing while it resists' : foodTaken ? foodTaken.word : growth.state === 'shortage' ? 'Short of Food' : 'Not growing'}</b></span>
               <small>{growth.state === 'starving' && growth.turns !== null ? `Loses 1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}` : claim ? `Next tile ${claim.place}` : `${d.food_stored} of ${d.growth_threshold} Food`}</small></span>
             {meter(d.food_stored, d.growth_threshold, growth.state === 'starving' ? 'var(--bad)' : 'var(--y-food)')}
           </Tip></li>}

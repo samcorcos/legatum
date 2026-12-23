@@ -1,6 +1,6 @@
 //! The game's own faces for the app's text (mobile/ios/.../NativeFonts.swift). iOS promises no support for `.woff`, so the
 //! files the map letters with (`app/public/terrain/fonts`) are unpacked here, by the map's own reader, instead of
-//! shipping each face twice.
+//! adding a `.ttf` of each. (The web build's own copies, for the web screens, are `.woff2`.)
 
 use legatum_render::terrain::overlay::sfnt_from_woff;
 
@@ -81,6 +81,36 @@ mod tests {
                 assert!(tags.contains(&&tag[..]), "{face} has its {tag:?} table");
             }
         }
+    }
+
+    /// Each weight is a family of its own in these files, so SwiftUI cannot make a bold or italic of one: the text would
+    /// quietly stay as it was. `Atlas.strong` and `Atlas.quote` are the bold and the italic.
+    #[test]
+    fn no_screen_asks_an_atlas_font_for_a_weight() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../mobile/ios/App/LegatumEngine/Sources/LegatumEngine");
+        let mut wrong = Vec::new();
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            // NativeFonts.swift styles Apple's font, which stands in for a missing file.
+            if !name.ends_with(".swift") || name == "NativeFonts.swift" {
+                continue;
+            }
+            for (i, line) in std::fs::read_to_string(&path).unwrap().lines().enumerate() {
+                let styled = [".bold()", ".italic()", ".fontWeight("]
+                    .iter()
+                    .any(|s| line.contains(s));
+                let weighed = line.contains("Atlas.") && line.contains(").weight(");
+                if styled || weighed {
+                    wrong.push(format!("{name}:{} {}", i + 1, line.trim()));
+                }
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "use Atlas.strong or Atlas.quote: {wrong:#?}"
+        );
     }
 
     #[test]

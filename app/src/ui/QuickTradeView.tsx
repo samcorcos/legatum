@@ -94,7 +94,7 @@ export function TradeCell({ row, kind, empire, onOpenDeal }: {
   const upkeep = upkeepNote(row);
   const detail = <>
     {price.detail && <span className="trade-cell-detail"><Amounts text={price.detail} /></span>}
-    {upkeep && <span className="trade-cell-detail upkeep"><Amounts text={upkeep} /></span>}
+    {upkeep && <span className={`trade-cell-detail ${row.gold ? 'upkeep' : ''}`}><Amounts text={upkeep} /></span>}
   </>;
   if (!open) {
     return <span className={`trade-cell ${price.tone}`} data-testid="trade-cell" data-status={row.status}>

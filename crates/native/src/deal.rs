@@ -357,7 +357,9 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
             && a.upkeep > 0
             && uses_gold(view)
         {
-            explain.push(format!("Upkeep {} Gold a turn.", a.upkeep));
+            let none =
+                coalition::upkeep_waiver(view, team).map_or(String::new(), |w| format!(" ({w})"));
+            explain.push(format!("Upkeep {} Gold a turn{none}.", a.upkeep));
         }
     }
     let replaces = action
@@ -697,6 +699,16 @@ pub fn coalition_headline(view: &PlayerView, r: &coalition::RivalWin) -> String 
             )
         };
     }
+    // "a Swiss win" can't say which Swiss.
+    let twin = view
+        .players
+        .iter()
+        .any(|p| p.team == r.team && legatum_client::diplomacy::twin_seat(view, p).is_some());
+    if twin && !unmet {
+        return coalition::rival_line(view, r)
+            .trim_end_matches('.')
+            .to_string();
+    }
     let win = if unmet {
         "an unknown empire\u{2019}s win".to_string()
     } else {
@@ -876,6 +888,22 @@ mod tests {
         assert_eq!(dock.queued[0].name, "Joining the coalition");
         cancel_part(&mut orders, "pledge", TeamId(1));
         assert!(orders.is_empty());
+    }
+
+    #[test]
+    fn a_rival_sharing_its_people_with_another_team_is_named_by_seat() {
+        let mut v = view();
+        v.diplomacy.pact = None;
+        let mut players = v.players.to_vec();
+        players[2].faction = Faction::Switzerland;
+        players[1].name = "AI 2".into();
+        v.players = players.into();
+        let dock = coalition_dock(&v, &[]).unwrap();
+        assert_eq!(dock.headline, "The Swiss · AI 2 are 2 VP from winning");
+        assert_eq!(
+            dock.spoken.as_deref(),
+            Some("Declare War on the Swiss · AI 2")
+        );
     }
 
     #[test]

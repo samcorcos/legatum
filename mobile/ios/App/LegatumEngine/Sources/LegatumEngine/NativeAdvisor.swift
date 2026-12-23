@@ -141,7 +141,7 @@ struct AdvisorTipLine: View {
             HStack(spacing: 8) {
                 AdvisorSealMark(image: game.advisorSeal)
                 Text(card.line)
-                    .font(Atlas.body(15).weight(.semibold))
+                    .font(Atlas.strong(15))
                     .foregroundColor(Atlas.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
@@ -154,7 +154,7 @@ struct AdvisorTipLine: View {
                 game.dismissAdvice(card)
             } label: {
                 Image(systemName: "xmark")
-                    .font(Atlas.body(13).weight(.semibold))
+                    .font(Atlas.strong(13))
                     .foregroundColor(Atlas.muted)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())

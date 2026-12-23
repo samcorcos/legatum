@@ -68,7 +68,7 @@ enum Atlas {
     static let paper = Color(red: 0xF2 / 255, green: 0xEA / 255, blue: 0xD8 / 255)
     static let vellum = Color(red: 0xF7 / 255, green: 0xF1 / 255, blue: 0xE3 / 255)
     static let ink = Color(red: 0x2B / 255, green: 0x24 / 255, blue: 0x19 / 255)
-    /// Secondary text and a disabled button's words (the web's `--ink-2`).
+    /// Secondary text and a disabled filled button's words (the web's `--ink-2`).
     static let ink2 = Color(red: 0x5B / 255, green: 0x50 / 255, blue: 0x3F / 255)
     static let muted = Color(red: 0x65 / 255, green: 0x58 / 255, blue: 0x44 / 255)
     static let rule = Color(red: 0xBC / 255, green: 0xAC / 255, blue: 0x8E / 255)
@@ -133,7 +133,7 @@ private struct AtlasButtonBody: View {
             .minimumScaleFactor(0.8)
             .padding(.horizontal, 16)
             .frame(minHeight: 44)
-            .foregroundColor(isEnabled ? (filled ? Atlas.paper : Atlas.ink) : Atlas.ink2)
+            .foregroundColor(isEnabled ? (filled ? Atlas.paper : Atlas.ink) : (filled ? Atlas.ink2 : Atlas.muted))
             .background(
                 Capsule().fill(filled ? (isEnabled ? Atlas.ink : Atlas.track) : (isEnabled ? Atlas.vellum : Color.clear))
             )

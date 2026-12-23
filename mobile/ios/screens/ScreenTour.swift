@@ -179,6 +179,9 @@ final class ScreenTourScene: UIResponder, UIWindowSceneDelegate {
         await game.wait { game.summary.isEmpty }
         try? await Task.sleep(nanoseconds: (page.map ? 15 : 2) * 1_000_000_000)
         guard page.shown(game) else { return finish(failed: "The page closed again.") }
+        guard GameFonts.missing.isEmpty else {
+            return finish(failed: "Fonts did not load: \(GameFonts.missing.joined(separator: ", ")).")
+        }
         finish(failed: nil)
     }
 

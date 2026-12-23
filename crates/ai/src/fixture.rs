@@ -243,6 +243,7 @@ impl ViewBuilder {
                     pact: None,
                     exploration: Default::default(),
                     betrayals: Vec::new(),
+                    upkeep_waivers: Vec::new(),
                     queued: vec![],
                     legacy: true,
                     relations: vec![],
