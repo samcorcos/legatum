@@ -923,8 +923,8 @@ pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
 pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
 /// Hard Germany base knobs (#1351/#1160; Easy/Normal keep stock knobs).
 pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(90, 60, 95, 100, 32);
-/// Hard Switzerland base knobs (#1517; Easy/Normal keep stock knobs).
-pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(80, 58, 85, 100, 20);
+/// Hard Switzerland base knobs (#1517/#2901; Easy/Normal keep stock knobs).
+pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(85, 62, 95, 100, 35);
 /// Hard Celts base knobs (#1963; Easy/Normal keep stock knobs).
 pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(85, 55, 95, 100, 30);
 /// Hard Russia base knobs (#1885/#2023; Easy/Normal keep stock knobs).
@@ -1087,10 +1087,15 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
 const BUILTIN_HARD_SWITZERLAND_DECISIONS: &[(&str, i32)] = &[
     ("air_tech", 400),
     ("army_banker", 1),
+    ("campaign_march_patience", 12),
     ("chain_press", 1),
     ("conquest_bank_goal", 1),
     ("conquest_min_cities", 3),
     ("currency_tech_bonus", 20),
+    ("engaged_assault_keep", 1),
+    ("era_entry_percent", 45),
+    ("feudalism_bias", 140),
+    ("industry_tech_bonus", 140),
     ("open_followup", 1),
     ("peace_credibility", 480),
     ("production_building_percent", 120),
@@ -1099,15 +1104,16 @@ const BUILTIN_HARD_SWITZERLAND_DECISIONS: &[(&str, i32)] = &[
     ("second_front_temperament", -50),
     ("settler_open_cities", 6),
     ("storm_forecast", 2),
-    ("surplus_purchase_percent", 100),
+    ("surplus_purchase_percent", 260),
     ("swiss_hoard_any_war", 1),
     ("swiss_market_priority", 400),
     ("swiss_playbook", 3),
     ("toll_market_bonus", 60),
     ("unit_preservation", 135),
+    ("veteran_value_percent", 35),
     ("walled_prize", 1),
     ("walls_near_enemy_bonus", 150),
-    ("war_siege", 180),
+    ("war_siege", 240),
 ];
 
 /// Hard Sparta zero-based replacement table (#1866, #1160): replaces the 30 legacy
