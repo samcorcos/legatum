@@ -144,6 +144,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
     - A "not synced" state names the game on its row and gives the next step.
     - A synced game removed on another device stops syncing here. While it is this device's newest game, or holds a turn that was never sent, it is kept and the Account page offers to sync it on its "not synced" row: one game at a time, an unclaimed newest game first.
     - A "synced" line in a game's menu is about that game: it checks that the open game belongs to the signed-in account, not only that the last sync worked.
+    - A line that says all games are kept or synced shows only when no game on this device is waiting. Otherwise it uses the Account page's own words ("1 game not synced").
     - An error that tells the player to do something has a control for it on that page.
     - A wait on the network can always be left.
     - A confirm that orders something (the faction goal) is a plate: your leader over the era's painting, the question as the title, gains and costs as short icon lines, a row per city it touches, `Not now` quiet and one filled button that names the order.
