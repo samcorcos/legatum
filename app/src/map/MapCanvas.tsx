@@ -661,7 +661,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     celebration,
     siege,
   });
-  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, campaigns, stops, cityFocuses, cityBuilds, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, targetTags, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, campaigns, stops, cityFocuses, cityBuilds, cityGrowth, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, targetTags, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes).
   if (hoverOnlyChange(frame.current, nextFrame)) hoverDirty.current = true;
