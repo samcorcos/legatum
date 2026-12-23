@@ -50,16 +50,26 @@ extension NativeGame {
         ScreenTourScene.show(GameView(game: self, mapTool: tool))
     }
 
+    /// The unit in hand is one that needs orders.
+    private var hasWaitingUnit: Bool {
+        guard let snapshot, let unit = snapshot.selected, unit.isUnit else { return false }
+        return snapshot.decisions.contains { $0.kind == "unit" && $0.id == unit.id }
+    }
+
     /// Skip up to `count` waiting units, one after another.
     func skipUnits(_ count: Int) async {
         for _ in 0..<count {
             guard snapshot?.decisions.first?.kind == "unit" else { return }
-            await wait { !self.isSettling }
-            next()
-            await wait { !self.busy && self.snapshot?.selected?.isUnit == true }
+            // A game opens, and a Skip leaves it, with a waiting unit in hand: that one is skipped. Next would move on
+            // to another, and a Skip that names a unit no longer in hand does nothing.
+            if !hasWaitingUnit {
+                await wait { !self.isSettling }
+                next()
+                await wait { self.hasWaitingUnit }
+            }
             // The tap guard ignores orders for a moment after the selection changes.
             await wait { !self.isSettling }
-            guard let unit = snapshot?.selected?.id else { return }
+            guard hasWaitingUnit, let unit = snapshot?.selected?.id else { return }
             let left = snapshot?.decisions.count ?? 0
             send(["m": "skip", "unit": Int(unit), "on": true])
             await wait { !self.busy && (self.snapshot?.decisions.count ?? 0) < left }
