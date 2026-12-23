@@ -980,7 +980,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Celts, "chain_press", 1),
     (Faction::Celts, "open_followup", 1),
     (Faction::Celts, "walled_prize", 1),
-    (Faction::Celts, "surplus_purchase_percent", 260),
+    (Faction::Celts, "surplus_purchase_percent", 115),
     // Hard Russia (#1885): wide 6-city empire + Zemstvo food-prod fuel + 50%-off Mass
     // Conscription swarm & Gold buys + walled avoidance + chain-press conversion.
     (Faction::Russia, "army_hard_extra", 5),
