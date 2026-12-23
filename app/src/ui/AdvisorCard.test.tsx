@@ -933,7 +933,7 @@ it('rings a tile only where the map itself is on top, not a card standing in the
   document.body.innerHTML = '';
 });
 
-it('keeps the card off the tile an open site card describes', () => {
+it('keeps the card off the tile an open site card describes', async () => {
   const inspected = { q: 40, r: 40 }, at = { x: innerWidth / 2, y: 150, radius: 40 };
   setMapProjector((h) => h.q === inspected.q && h.r === inspected.r ? at : null);
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
@@ -942,7 +942,9 @@ it('keeps the card off the tile an open site card describes', () => {
   try {
     act(() => setTouchInfo({ hex: inspected, context: true, placement: 'top' }));
     render(<Advisor />);
-    const card = screen.getByTestId('advisor').getBoundingClientRect();
-    expect(card.top >= at.y + at.radius || card.bottom <= at.y - at.radius).toBe(true);
+    await vi.waitFor(() => {
+      const card = screen.getByTestId('advisor').getBoundingClientRect();
+      expect(card.top >= at.y + at.radius || card.bottom <= at.y - at.radius).toBe(true);
+    });
   } finally { act(() => setTouchInfo(null)); setMapProjector(null); }
 });
