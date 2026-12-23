@@ -397,6 +397,13 @@ pub fn rank_insignia(pen: &mut Pen, rank: u8, left: f64, top: f64, width: f64) {
     }
 }
 
+/// `farRankRect`: zoomed out, where a rank badge goes beside a roundel of half-width `half` at the origin, as (left,
+/// top, width): off its upper right, over the rim and clear of the people's emblem.
+fn far_rank(half: f64) -> (f64, f64, f64) {
+    let width = 13.0;
+    (half * 0.7, half * 0.25 - width * 34.0 / 24.0, width)
+}
+
 /// `drawBadge`: a small round badge with an icon or a label.
 #[allow(clippy::too_many_arguments)]
 pub fn badge(
@@ -709,20 +716,20 @@ pub fn paint_pip(art: &PieceArt, look: &PipLook, dpr: f64) -> Pen {
             pen.stroke(ink::circle(0.0, 0.0, half + 2.0), A::INK, 4.0);
             pen.stroke(ink::circle(0.0, 0.0, half + 2.0), A::CHEVRON, 2.4);
         }
-        let width = 20.0;
-        rank_insignia(
-            &mut pen,
-            look.rank,
-            half * 0.9 - width / 2.0,
-            -half * 0.8 - width * 34.0 / 48.0,
-            width,
-        );
+        let (left, top, width) = far_rank(half);
+        rank_insignia(&mut pen, look.rank, left, top, width);
     }
     if look.hp < 100 {
         health(&mut pen, look.hp, 0.0, 0.0, half, 0.0);
     }
     if let Some(chip) = look.strength {
-        strength_chip(&mut pen, art, chip, half + 6.0, -half, 0.8, true);
+        // On the left of a unit with a rank badge, as on the web.
+        let side = if look.military && look.rank > 0 {
+            -1.0
+        } else {
+            1.0
+        };
+        strength_chip(&mut pen, art, chip, side * (half + 6.0), -half, 0.8, true);
     }
     pen
 }
@@ -925,4 +932,20 @@ pub fn paint_tag(art: &PieceArt, look: &TagLook, dpr: f64) -> Pen {
         pen.stroke_dashed(pb.finish(), fg, 1.8, None, LineJoin::Round, LineCap::Round);
     }
     pen
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_far_rank_badge_stands_clear_of_the_peoples_emblem() {
+        let (left, top, width) = far_rank(PIP_HALF);
+        // `paint_pip` draws the emblem 0.68 of the half-width to each side of the centre.
+        assert!(left >= PIP_HALF * 0.68);
+        // The web's figures (`farRankRect` in sprites.ts, held to the same numbers by its own test).
+        assert!((left - 5.6).abs() < 1e-9);
+        assert!((top + 16.42).abs() < 0.01);
+        assert_eq!(width, 13.0);
+    }
 }
