@@ -455,7 +455,8 @@ fn an_open_page_silences_tips_for_what_it_covers() {
     assert_eq!((card.id.as_str(), card.current), ("research", 1));
     // Once it is settled, nothing on screen is left to name, neither the unit nor End turn.
     assert_eq!(tip(&[build.clone(), research.clone()], screen), None);
-    assert_eq!(tip(&[build.clone(), research.clone(), skip], screen), None);
+    let settled = [build.clone(), research.clone(), skip];
+    assert_eq!(tip(&settled, screen), None);
     // A city's page has no turn button and no research button: only its own build is taught there, never the
     // research, the unit or End turn.
     let page = Screen {
@@ -465,7 +466,6 @@ fn an_open_page_silences_tips_for_what_it_covers() {
     assert_eq!(tip(&[], page).unwrap().id, format!("city:{}", c.0));
     assert_eq!(tip(std::slice::from_ref(&build), page), None);
     assert_eq!(tip(&[build.clone(), research.clone()], page), None);
-    let settled = [build.clone(), research.clone(), skip.clone()];
     assert_eq!(tip(&settled, page), None);
     assert_eq!(tip(&settled, Screen::default()).unwrap().id, "endTurn");
     // A city's list is the same.
