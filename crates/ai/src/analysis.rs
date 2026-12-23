@@ -129,6 +129,8 @@ pub struct Ctx<'a> {
     pub(crate) move_region: Vec<Option<usize>>,
     /// `move_cost` per tile (the passability behind `move_region`).
     pub(crate) move_costs: Vec<Option<i32>>,
+    /// Known landmarks with their tile owner (typically 0-9 per map), avoiding full-map scans.
+    pub landmarks: Vec<(Option<PlayerId>, legatum_core::landmarks::Landmark)>,
     /// `view.passage_allowed(me, Spearman, owner)` for every owner (the view is fixed for this
     /// context): where our armed units may stand.
     entry: legatum_core::view::EntryTable,
@@ -280,6 +282,14 @@ impl<'a> Ctx<'a> {
         };
         let threat = threat_by(false);
         let barbarian_threat = threat_by(true);
+        let landmarks = match parent {
+            Some(p) => p.landmarks.clone(),
+            None => view
+                .tiles
+                .iter()
+                .filter_map(|t| t.landmark.map(|s| (t.owner, s)))
+                .collect(),
+        };
 
         let mut ctx = Ctx {
             view,
@@ -309,6 +319,7 @@ impl<'a> Ctx<'a> {
             land_region: vec![None; n],
             move_region: vec![None; n],
             move_costs: Vec::new(),
+            landmarks,
             entry: view.entry_table(me, legatum_core::UnitKind::Spearman),
         };
         ctx.compute_land_regions(parent);

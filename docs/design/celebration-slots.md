@@ -45,7 +45,7 @@ it becomes visible after the **first** card expires, on a tap that ends it, or o
 in the lane above the report. Up to 800 px tall no whole report line fits under a card, so there the
 report waits until the cards end (#2535). Tapping a card's text or Show on map ends that card and releases the report (in a window over 800 px tall) without ending
 the sequence. On a phone the report waits for every strip, and tapping a strip shows its place and puts a due report away,
-because its sheet would cover the map (#2535). So does pressing any other control of the phone shell outside the story's own pieces, except the turn medallion, which opens the report. Opening the report explicitly ends a sequence
+because its sheet would cover the map (#2535). So does a press on the map, and pressing any other control of the phone shell outside the story's own pieces, except the turn medallion, which opens the report. Opening the report explicitly ends a sequence
 of timed cards; under a card that waits for the player, or while your fights play, those stay and the report
 opens when the story lets it. First-game hints wait
 until all cards end, even when no report was requested. Outside controls interrupt on click,

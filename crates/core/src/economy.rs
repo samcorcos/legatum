@@ -131,7 +131,7 @@ fn worked_tiles_for(state: &GameState, city: &City) -> Vec<Hex> {
 
 /// `worked_tiles_for` with `denied_near(state, city)` already computed.
 fn worked_tiles_squatted(state: &GameState, city: &City, squatted: &[Hex]) -> Vec<Hex> {
-    let mut worked: Vec<Hex> = city
+    let worked: Vec<Hex> = city
         .pos
         .within_iter(CITY_WORK_RADIUS)
         .filter(|h| *h != city.pos)
@@ -139,8 +139,20 @@ fn worked_tiles_squatted(state: &GameState, city: &City, squatted: &[Hex]) -> Ve
             state.map.get(*h).is_some_and(|t| t.city == Some(city.id)) && !squatted.contains(h)
         })
         .collect();
-    worked.sort();
+    debug_assert!(worked.is_sorted());
     worked
+}
+
+/// Natural wonders on the map (`(tile_index, wonder)`), gathered once so yield loops over
+/// multiple cities avoid scanning every map tile per city.
+pub(crate) fn map_wonders(state: &GameState) -> Vec<(usize, crate::wonders::Wonder)> {
+    state
+        .map
+        .tiles
+        .iter()
+        .enumerate()
+        .filter_map(|(i, t)| t.wonder.map(|w| (i, w)))
+        .collect()
 }
 
 /// Hexes in this city's work radius that yield nothing to it: a barbarian camp, a barbarian
@@ -214,12 +226,28 @@ pub(crate) fn city_yields_squatted(
     research: Option<TechId>,
     squatted: &[Hex],
 ) -> CityYields {
-    yields_in::<true>(state, city, item, research, squatted)
+    yields_in::<true, true>(state, city, item, research, squatted, None)
 }
 
 /// `city_yields(state, city).total`, without building the labelled sources.
 pub fn city_totals(state: &GameState, city: &City) -> Yields {
     city_yield_totals(state, city, city.producing, None)
+}
+
+/// `city_totals` reusing a pre-collected `map_wonders(state)` list.
+pub(crate) fn city_totals_with_wonders(
+    state: &GameState,
+    city: &City,
+    wonders: &[(usize, crate::wonders::Wonder)],
+) -> Yields {
+    city_totals_squatted_with_wonders(
+        state,
+        city,
+        city.producing,
+        None,
+        &denied_near(state, city),
+        Some(wonders),
+    )
 }
 
 /// Only the totals of `city_yields_with_research`: the same arithmetic without building the
@@ -241,7 +269,19 @@ pub(crate) fn city_totals_squatted(
     research: Option<TechId>,
     squatted: &[Hex],
 ) -> Yields {
-    yields_in::<false>(state, city, item, research, squatted).total
+    city_totals_squatted_with_wonders(state, city, item, research, squatted, None)
+}
+
+/// `city_totals_squatted` reusing a pre-collected list of map wonders.
+pub(crate) fn city_totals_squatted_with_wonders(
+    state: &GameState,
+    city: &City,
+    item: Option<ProductionItem>,
+    research: Option<TechId>,
+    squatted: &[Hex],
+    wonders: Option<&[(usize, crate::wonders::Wonder)]>,
+) -> Yields {
+    yields_in::<false, false>(state, city, item, research, squatted, wonders).total
 }
 
 /// How a check reports a block: `String` words it, `Blocked` only says it is blocked, so
@@ -316,51 +356,54 @@ impl<const FULL: bool> YieldsBuilder<FULL> {
     }
 }
 
-fn yields_in<const FULL: bool>(
+fn yields_in<const FULL: bool, const NEED_WORKED: bool>(
     state: &GameState,
     city: &City,
     item: Option<ProductionItem>,
     research: Option<TechId>,
     squatted: &[Hex],
+    wonders: Option<&[(usize, crate::wonders::Wonder)]>,
 ) -> CityYields {
-    let base = yields_base::<FULL>(state, city, research, squatted);
+    let base = yields_base::<FULL, NEED_WORKED>(state, city, research, squatted, wonders);
     yields_for_item::<FULL>(state, city, item, base)
 }
 
 /// `city_yields_squatted`, or with `full` false only what decisions read: totals, worked
 /// tiles and focus, without the labelled sources and the focus reason (`ViewDetail`).
-pub(crate) fn city_yields_mode(
+pub(crate) fn city_yields_mode_with_wonders(
     state: &GameState,
     city: &City,
     item: Option<ProductionItem>,
     research: Option<TechId>,
     squatted: &[Hex],
+    wonders: Option<&[(usize, crate::wonders::Wonder)]>,
     full: bool,
 ) -> CityYields {
     if full {
-        yields_in::<true>(state, city, item, research, squatted)
+        yields_in::<true, true>(state, city, item, research, squatted, wonders)
     } else {
-        yields_in::<false>(state, city, item, research, squatted)
+        yields_in::<false, true>(state, city, item, research, squatted, wonders)
     }
 }
 
 /// Everything in a city's yields that doesn't depend on the build (`yields_base`), with `full`
 /// false only what decisions read.
-pub(crate) fn city_yields_base_mode(
+pub(crate) fn city_yields_base_mode_with_wonders(
     state: &GameState,
     city: &City,
     squatted: &[Hex],
+    wonders: Option<&[(usize, crate::wonders::Wonder)]>,
     full: bool,
 ) -> CityYields {
     if full {
-        yields_base::<true>(state, city, None, squatted)
+        yields_base::<true, true>(state, city, None, squatted, wonders)
     } else {
-        yields_base::<false>(state, city, None, squatted)
+        yields_base::<false, true>(state, city, None, squatted, wonders)
     }
 }
 
 /// `city_yields_squatted(state, city, item, None, squatted)` from
-/// `city_yields_base_mode(state, city, squatted, full)`.
+/// `city_yields_base_mode_with_wonders(state, city, squatted, full, wonders)`.
 pub(crate) fn city_yields_for_item(
     state: &GameState,
     city: &City,
@@ -670,11 +713,12 @@ pub fn decadence_growth(threshold: i32, pct: i32) -> i32 {
 
 /// Everything in a city's yields that doesn't depend on the build (`yields_for_item` adds
 /// the rest). The focus and its reason are placeholders.
-fn yields_base<const FULL: bool>(
+fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
     state: &GameState,
     city: &City,
     research: Option<TechId>,
     squatted: &[Hex],
+    wonders: Option<&[(usize, crate::wonders::Wonder)]>,
 ) -> CityYields {
     let owner = state.player(city.owner);
     let knows = |tech| owner.techs.contains(&tech) || research == Some(tech);
@@ -682,7 +726,11 @@ fn yields_base<const FULL: bool>(
         y: CityYields {
             total: Yields::ZERO,
             sources: Vec::new(),
-            worked: worked_tiles_squatted(state, city, squatted),
+            worked: if NEED_WORKED {
+                worked_tiles_squatted(state, city, squatted)
+            } else {
+                Vec::new()
+            },
             focus: CityFocus::Balanced,
             focus_reason: String::new(),
         },
@@ -693,22 +741,24 @@ fn yields_base<const FULL: bool>(
         return y.y;
     }
 
-    for h in city.pos.within_iter(CITY_WORK_RADIUS) {
-        if state.map.get(h).is_some_and(|t| t.city == Some(city.id)) && squatted.contains(&h) {
-            let barb = denied_by_barbarian(state, h);
-            y.note(|| {
-                if barb {
-                    format!(
-                        "Barbarians hold the tile: it yields nothing at {},{}",
-                        h.q, h.r
-                    )
-                } else {
-                    format!(
-                        "Enemy unit holds the tile: it yields nothing at {},{}",
-                        h.q, h.r
-                    )
-                }
-            });
+    if FULL && !squatted.is_empty() {
+        for h in city.pos.within_iter(CITY_WORK_RADIUS) {
+            if state.map.get(h).is_some_and(|t| t.city == Some(city.id)) && squatted.contains(&h) {
+                let barb = denied_by_barbarian(state, h);
+                y.note(|| {
+                    if barb {
+                        format!(
+                            "Barbarians hold the tile: it yields nothing at {},{}",
+                            h.q, h.r
+                        )
+                    } else {
+                        format!(
+                            "Enemy unit holds the tile: it yields nothing at {},{}",
+                            h.q, h.r
+                        )
+                    }
+                });
+            }
         }
     }
 
@@ -730,14 +780,10 @@ fn yields_base<const FULL: bool>(
     let mut improvements = Yields::ZERO;
     let mut names = Vec::new();
     let mut imp_names = Vec::new();
-    for h in std::iter::once(&city.pos).chain(&y.y.worked) {
-        let Some(tile) = state.map.get(*h) else {
-            continue;
-        };
+    let mut add_tile_bonus = |tile: &crate::state::Tile, is_centre: bool| {
         if tile.landmark.is_some() {
-            continue;
+            return;
         }
-        let is_centre = *h == city.pos;
         let bonus = crate::improvements::tile_improvement_yields(tile, is_centre, knows);
         if bonus != Yields::ZERO {
             // A known resource counts as a resource only when its own works (or the city centre)
@@ -773,11 +819,35 @@ fn yields_base<const FULL: bool>(
                 }
             }
         }
+    };
+    if let Some(tile) = center_tile {
+        add_tile_bonus(tile, true);
     }
-    for h in &y.y.worked {
-        if let Some(t) = state.map.get(*h).filter(|t| t.landmark.is_none()) {
-            tiles += data::terrain_yields(owner.faction, t.terrain);
-            river_food += crate::resources::tile_river_yields(t).food;
+    if NEED_WORKED {
+        for &h in &y.y.worked {
+            if let Some(tile) = state.map.get(h) {
+                add_tile_bonus(tile, false);
+                if tile.landmark.is_none() {
+                    tiles += data::terrain_yields(owner.faction, tile.terrain);
+                    river_food += crate::resources::tile_river_yields(tile).food;
+                }
+            }
+        }
+    } else {
+        for h in city.pos.within_iter(CITY_WORK_RADIUS) {
+            if h == city.pos {
+                continue;
+            }
+            if let Some(tile) = state.map.get(h)
+                && tile.city == Some(city.id)
+                && (squatted.is_empty() || !squatted.contains(&h))
+            {
+                add_tile_bonus(tile, false);
+                if tile.landmark.is_none() {
+                    tiles += data::terrain_yields(owner.faction, tile.terrain);
+                    river_food += crate::resources::tile_river_yields(tile).food;
+                }
+            }
         }
     }
     y.add("Worked tiles", tiles);
@@ -977,13 +1047,22 @@ fn yields_base<const FULL: bool>(
     // Landmarks scale from the city's ordinary output, including faction and building bonuses.
     // Use one pre-wonder base for every landmark so two wonders never compound one another.
     let base = y.y.total;
-    for tile in &state.map.tiles {
-        if tile.city != Some(city.id) {
-            continue;
+    if let Some(ws) = wonders {
+        for &(i, wonder) in ws {
+            if state.map.tiles[i].city == Some(city.id) {
+                let bonus = wonder.bonus(base);
+                y.add(|| format!("{} (+25%)", wonder.name()), bonus);
+            }
         }
-        if let Some(wonder) = tile.wonder {
-            let bonus = wonder.bonus(base);
-            y.add(|| format!("{} (+25%)", wonder.name()), bonus);
+    } else {
+        for tile in &state.map.tiles {
+            if tile.city != Some(city.id) {
+                continue;
+            }
+            if let Some(wonder) = tile.wonder {
+                let bonus = wonder.bonus(base);
+                y.add(|| format!("{} (+25%)", wonder.name()), bonus);
+            }
         }
     }
     // Occupation lock: a frozen city makes no Production (Food, Gold and Science stay).
@@ -1324,12 +1403,31 @@ pub fn swiss_capture_bounty(state: &GameState, city: &City) -> i32 {
     .min(i64::from(state.player(city.owner).gold.max(0))) as i32
 }
 
-pub(crate) fn base_player_income(state: &GameState, p: crate::types::PlayerId) -> PlayerIncome {
+pub(crate) fn base_player_income_with_yields(
+    state: &GameState,
+    p: crate::types::PlayerId,
+    city_yields: &std::collections::BTreeMap<crate::types::CityId, Yields>,
+) -> PlayerIncome {
+    base_player_income_inner(state, p, Some(city_yields), &[])
+}
+
+fn base_player_income_inner(
+    state: &GameState,
+    p: crate::types::PlayerId,
+    city_yields: Option<&std::collections::BTreeMap<crate::types::CityId, Yields>>,
+    wonders: &[(usize, crate::wonders::Wonder)],
+) -> PlayerIncome {
     let mut cities = Yields::ZERO;
     let mut gold = Breakdown::default();
     let mut science = Breakdown::default();
     for c in state.cities_of(p) {
-        let y = city_totals(state, c);
+        let y = match city_yields {
+            Some(map) => map
+                .get(&c.id)
+                .copied()
+                .unwrap_or_else(|| city_totals_with_wonders(state, c, wonders)),
+            None => city_totals_with_wonders(state, c, wonders),
+        };
         cities += y;
         gold.add(c.name.clone(), y.gold);
         science.add(c.name.clone(), y.science);
@@ -1424,7 +1522,8 @@ pub(crate) fn effective_gpt_transfers(
 }
 
 pub fn player_income(state: &GameState, p: crate::types::PlayerId) -> PlayerIncome {
-    let mut income = base_player_income(state, p);
+    let wonders = map_wonders(state);
+    let mut income = base_player_income_inner(state, p, None, &wonders);
     if let Some(d) = state.diplomacy.as_ref()
         && d.gpt_deals.iter().any(|deal| {
             deal.turns_left > 0 && deal.gold_per_turn > 0 && (deal.from == p || deal.to == p)
@@ -1434,7 +1533,9 @@ pub fn player_income(state: &GameState, p: crate::types::PlayerId) -> PlayerInco
             let base = if payer == p {
                 income.gold.total
             } else {
-                base_player_income(state, payer).gold.total
+                base_player_income_inner(state, payer, None, &wonders)
+                    .gold
+                    .total
             };
             i64::from(state.player(payer).gold) + i64::from(base)
         });
@@ -2662,6 +2763,34 @@ pub(crate) fn production_check_at_era<R: Reason>(
         }
         ProductionItem::Unit { .. } | ProductionItem::Project { .. } => None,
     }
+}
+
+/// Building-level eligibility for a landmark wonder, independent of the chosen map tile.
+/// Matches `production_check_at_era` for `ProductionItem::Wonder` minus the tile-specific
+/// `landmarks::check` (which `landmarks::candidates` checks per tile).
+pub(crate) fn wonder_building_allowed_at_era(
+    state: &GameState,
+    city: &City,
+    building: BuildingKind,
+    starting: bool,
+    era: u8,
+) -> bool {
+    let player = state.player(city.owner);
+    let faction = player.faction;
+    let off = state.setup.rule_experiments.faction_rules_off;
+    let probe = ProductionItem::Wonder {
+        building,
+        tile: city.pos,
+    };
+    if !data::available_to_player_rules(off, faction, era, probe) {
+        return false;
+    }
+    if data::item_requires_for_rules(state.setup.rule_experiments, probe)
+        .is_some_and(|t| !player.techs.contains(&t))
+    {
+        return false;
+    }
+    building_check_at_era::<Blocked>(state, city, building, starting, era).is_none()
 }
 
 /// Land units that pay ordinary military upkeep.

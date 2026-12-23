@@ -200,6 +200,15 @@
   color: var(--ink);
 }
 
+.account-danger-box p span {
+  display: block;
+}
+
+/* The safe choice's focus ring is ink: inside the red box, an accent-red ring would make Cancel the reddest thing. */
+.account-danger-box .btn:focus-visible {
+  outline-color: var(--ink);
+}
+
 .account-footer-links {
   display: flex;
   align-items: center;

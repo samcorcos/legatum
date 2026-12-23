@@ -3271,11 +3271,14 @@ fn goal_city_line(
     let (me, mine) = (ctx.me(), ctx.mine(player));
     let who = ctx.who(player);
     let ours = ctx.faction(me) == Some(faction);
-    // "your Colonia Victrix" for Rome itself, "Rome's Colonia Victrix" for everyone else.
-    let whose = match (ours, colonia) {
+    let unmet = !ours && ctx.unmet_faction(faction);
+    let people = if colonia { "Rome" } else { "Egypt" };
+    // "your Colonia Victrix" for Rome itself, "Rome's Colonia Victrix" for everyone else, "the Colonia Victrix"
+    // before you have met Rome.
+    let whose = match (ours, unmet) {
         (true, _) => format!("your {title}"),
-        (false, true) => format!("Rome's {title}"),
-        (false, false) => format!("Egypt's {title}"),
+        (_, true) => format!("the {title}"),
+        _ => format!("{people}'s {title}"),
     };
     let base = |text: String, tone| {
         line(Category::Victory, text)
@@ -3287,11 +3290,11 @@ fn goal_city_line(
         let razed = razed_city(ctx, player);
         let text = match razed {
             Some((city, _)) => {
-                let again = match (ours, colonia) {
-                    (true, true) => "Found another",
-                    (true, false) => "Build another",
-                    (false, true) => "Rome may found another",
-                    (false, false) => "Egypt may build another",
+                let verb = if colonia { "found" } else { "build" };
+                let again = match (ours, unmet) {
+                    (true, _) => format!("{} another", cap(verb)),
+                    (_, true) => format!("Its empire may {verb} another"),
+                    _ => format!("{people} may {verb} another"),
                 };
                 let city = ctx.city(city);
                 format!("{} is gone: {city} was razed. {again}", cap(&whose))
@@ -3375,4 +3378,44 @@ fn goal_city_line(
     base(text, tone)
         .at(ctx.city_pos(city))
         .players([player, from])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::format_events;
+    use crate::tests::game_with;
+    use legatum_core::diplomacy::RelationState;
+    use legatum_core::view::player_view;
+    use legatum_core::{Faction, PlayerId, TeamId};
+
+    /// Before you have met Egypt, the Royal Tomb's lines don't name it; after, they do (TS `goalCityGoalLine`).
+    #[test]
+    fn a_goal_city_names_its_people_only_once_met() {
+        let state = game_with(
+            &[0, 1],
+            &[Faction::Switzerland, Faction::Egypt],
+            RelationState::Peace,
+        );
+        let mut view = player_view(&state, PlayerId(0));
+        let events = serde_json::from_value::<Vec<_>>(serde_json::json!([
+            { "type": "FactionGoalLost", "player": 1, "faction": "Egypt", "vp": 2 },
+            { "type": "CityRazed", "city": 900, "from": 1, "by": 1, "at": { "q": 1, "r": 1 } },
+        ]))
+        .unwrap();
+        let mut told = |met: Vec<TeamId>| {
+            view.diplomacy.met = met;
+            let lines = format_events(None, &view, &events);
+            lines
+                .into_iter()
+                .map(|l| l.text)
+                .find(|t| t.contains("Royal Tomb"))
+                .expect("the goal's line")
+        };
+        let unmet = told(vec![]);
+        assert!(unmet.starts_with("The Royal Tomb is gone: "), "{unmet}");
+        assert!(unmet.ends_with("Its empire may build another"), "{unmet}");
+        let met = told(vec![TeamId(1)]);
+        assert!(met.starts_with("Egypt's Royal Tomb is gone: "), "{met}");
+        assert!(met.ends_with("Egypt may build another"), "{met}");
+    }
 }

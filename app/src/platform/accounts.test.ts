@@ -1,4 +1,4 @@
-import { accountStatusBad, accountStatusLabel, shownSync } from './accountFlow';
+import { accountStatusBad, accountStatusLabel, savesListLine, shownSync } from './accountFlow';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   accountsEnabled,
@@ -309,6 +309,22 @@ describe('platform/accounts', () => {
     expect(shownSync(getAccountSnapshot())).toBe('unsent');
     expect(accountStatusLabel(getAccountSnapshot(), false)).toBe('Could not sync');
     expect(accountStatusBad(getAccountSnapshot())).toBe(true);
+    // The Account page gives the next step, over an empty list or a full one, and keeps it up while Refresh retries.
+    const refused = getAccountSnapshot();
+    expect(savesListLine(refused, false, 'Click')).toBe('Some turns are not synced yet. Click Refresh to try again.');
+    expect(savesListLine({ ...refused, cloudSaves: [{ campaignId: 'camp-B' }] as typeof refused.cloudSaves }, true, 'Tap')).toBe('Some turns are not synced yet. Tap Refresh to try again.');
+    expect(savesListLine({ ...refused, loadingSaves: true, syncState: 'syncing' }, false, 'Click')).toBe('Some turns are not synced yet. Click Refresh to try again.');
+    // Offline is not "could not sync": no such line, and none flashes up while a retry runs.
+    expect(savesListLine({ ...refused, answered: false }, false, 'Click')).toBe('No synced games yet. Your games sync after each turn.');
+    expect(savesListLine({ ...refused, answered: false, loadingSaves: true, syncState: 'syncing' }, true, 'Click')).toBeNull();
+
+    // The list can't be reached, then a later upload is refused: the page says what the menus say, with a next step.
+    const stale = { ...refused, lastList: 'unreached' as const, cloudSaves: [{ campaignId: 'camp-B' }] as typeof refused.cloudSaves };
+    expect(shownSync(stale)).toBe('unsent');
+    expect(accountStatusLabel(stale, false)).toBe('Could not sync');
+    expect(savesListLine(stale, false, 'Click')).toBe('This list may be out of date. Click Refresh to try again.');
+    // With every game sent, an unreachable list is still "Could not refresh".
+    expect(accountStatusLabel({ ...stale, syncState: 'synced' }, false)).toBe('Could not refresh');
   });
 
   it('keeps and uploads turn 6 after an overlapping turn 5 succeeds or fails', async () => {

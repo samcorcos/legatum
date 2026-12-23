@@ -149,3 +149,18 @@ it('the name field never promises a game-list name: the list does not show typed
   expect(label().textContent).toBe('Your name');
   expect(host.querySelectorAll('.mp-name > span').length).toBe(1);
 });
+
+it('opens on the Multiplayer menu when Hosted games asks for it, once', async () => {
+  const reopen = async () => {
+    act(() => root.unmount());
+    root = createRoot(host);
+    act(() => root.render(<TitleScreen />));
+    await flush();
+  };
+  act(() => useGame.getState().openMultiplayer());
+  await reopen();
+  expect(button(/^Host Game/)).toBeTruthy();
+  await reopen();
+  expect(button(/^Host Game/)).toBeFalsy();
+  expect(button(/^Multiplayer/)).toBeTruthy();
+});

@@ -465,6 +465,10 @@ describe('AccountDialog', () => {
     // One red question at a time.
     expect(host.querySelector('.account-save-row.armed')).toBeNull();
     expect(document.activeElement).toBe(button('Cancel'));
+    // The safe choice leads; the one that deletes is an outline, never the filled button.
+    const choices = [...host.querySelectorAll('.account-danger-box button')].map((b) => b.textContent);
+    expect(choices).toEqual(['Cancel', 'Delete permanently']);
+    expect(button('Delete permanently')!.classList.contains('confirm')).toBe(false);
     status = 401;
     await act(async () => button('Refresh').click());
     await settled(() => expect(host.querySelector('#account-email-input')).toBeTruthy());

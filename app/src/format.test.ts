@@ -1458,3 +1458,15 @@ describe('single death and tile per fight (#2153)', () => {
     expect(lines[0].text).toMatch(/ Your .+ was destroyed\.$/);
   });
 });
+
+it("the report's goal city lines name its people only once you have met them (#2805)", () => {
+  const unmet: ReportContext = { ...ctx, empireOf: () => 'an unknown empire', unmetFaction: (f) => f === 'Egypt' };
+  const met: ReportContext = { ...ctx, empireOf: (id) => (id === 2 ? 'Egypt' : 'Rome'), unmetFaction: () => false };
+  const lost: Event = { type: 'FactionGoalLost', player: 2, faction: 'Egypt', vp: 2 };
+  const razed: Event = { type: 'CityRazed', city: 1, owner: 3, from: 2, at: { q: 2, r: 2 }, population: 1, gold: 0 } as unknown as Event;
+  const text = (c: ReportContext, events: Event[] = []) => formatEvent(lost, { ...c, events: [lost, ...events] }).text;
+  expect(text(unmet)).toMatch(/^An unknown empire lost the Royal Tomb: /);
+  expect(text(unmet, [razed])).toBe('The Royal Tomb is gone: Tithe Station was razed. Its empire may build another');
+  expect(text(met)).toMatch(/^Egypt lost Egypt's Royal Tomb: /);
+  expect(text(met, [razed])).toBe("Egypt's Royal Tomb is gone: Tithe Station was razed. Egypt may build another");
+});

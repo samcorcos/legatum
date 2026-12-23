@@ -185,7 +185,7 @@ export async function raidCelebrationFixture(): Promise<void> {
 
 /**
  * A turn of losses (#2097): rival air strikes destroy two of your units. The strikes play on the map as aircraft on a
- * bomb run, and the Losses card names what you lost and to whom (on a phone, a 40 px notice). `story`: the same turn
+ * bomb run, and the Losses card names what you lost and to whom (on a phone, a short notice in the notices column). `story`: the same turn
  * also finds a ruin's hoard (a major story card), which waits for your fights.
  */
 export async function lossesCelebrationFixture({ story = false }: { story?: boolean } = {}): Promise<Event[]> {

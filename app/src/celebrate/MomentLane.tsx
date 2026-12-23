@@ -209,7 +209,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     }
     const pointer = (e: Event) => {
       const target = e.target instanceof Element ? e.target : null;
-      // A lane piece drawn elsewhere by portal (the phone's timed strip, in the shell's notices column) is still the lane.
+      // A lane piece drawn elsewhere by portal (the phone's timed strip and loss notice, in the shell's notices column) is still the lane.
       // Its own buttons end the card, and that releases the held report. Released on pointerdown, the phone's report sheet
       // opened under the finger and the strip's tap never landed (#2535).
       if (target?.closest(IN_LANE)) return;
@@ -217,6 +217,8 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
       // dock on pointerdown would move its button away before pointerup can deliver the click.
       if (e.type === 'pointerdown' && target?.closest('button, a, input, select, summary, [role="button"]')) return;
       if (asksForHeldReport(e)) { e.preventDefault(); e.stopPropagation(); useGame.getState().set({ reportOpen: true }); interrupt(); return; }
+      // On a phone the due report is a sheet over the map: a press on the map puts it away, as a tapped strip does (#2535).
+      if (e.type === 'pointerdown' && target?.closest('.mobile-game [data-game-map]')) useGame.getState().set({ reportOpen: false });
       interrupt();
     };
     // Escape peels one layer: skipping the story must not also cancel the report it was holding.
@@ -269,7 +271,7 @@ export function CounterDelta({ counter }: { counter: Counter }) {
 }
 
 /** The phone shell's plates (mobile/moments/): which held cards it draws, and the plate that draws them. With the phone
- * shell on, the Losses card is a 40 px notice. */
+ * shell on, the Losses card is a short notice in the shell's notices column. */
 export interface PhoneMoments { draws(card: Moment): boolean; Plate: ComponentType<{ card: Moment; dismiss(): void; reduced: boolean; more?: { count: number; open(): void } }> }
 
 export function MomentLane({ phone }: { phone?: PhoneMoments }) {

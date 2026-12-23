@@ -19,7 +19,7 @@ import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR
 import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, FACTION_GOAL, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalTarget, UNIT_NAME, itemName, pluralUnit, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer } from './data';
 import { newlyPayable, priceForVp } from './eraObjectives';
 import { unseated } from './capitalMark';
-import { bearing, empireIfMet, empireNameOf, empireOfPlayer, empireTitle, placeName, UNKNOWN_EMPIRE, unmetPlayer, unmetTeam } from './empires';
+import { bearing, empireIfMet, empireNameOf, empireOfPlayer, empireTitle, placeName, UNKNOWN_EMPIRE, unmetFaction, unmetPlayer, unmetTeam } from './empires';
 import { CAMP_CLEAR_GOLD, isBarbarian } from './barbarians';
 import { STRENGTH_PERCENT, perkName, perkSummary } from './promotion';
 import { distance, hexEq } from './hex';
@@ -140,6 +140,8 @@ export interface ReportContext {
   teamPlayers?(team: number): PlayerId[];
   /** The empire's name as everywhere else in the UI (`empireTitle`). */
   empireName?(team: number): string;
+  /** True while the seat has met no empire of this people, though one plays. */
+  unmetFaction?(faction: Faction): boolean;
   /** One player's empire as everywhere else in the UI (`empireOfPlayer`); falls back to `playerName`. */
   empireOf?(id: PlayerId): string;
   /** Rewrites raw player names inside core's text ("AI 3's Scout") the same way. */
@@ -219,6 +221,7 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     unitKindBefore: (id) => kindsBefore.get(id) ?? null,
     // An unmet empire's faction stays hidden: its units and buildings take their generic names.
     playerFaction: (id) => (unmetPlayer(after, id) ? undefined : players.get(id)?.faction),
+    unmetFaction: (faction) => unmetFaction(after, faction),
     noGold: isNoGoldPlayer(after),
     eraName: (era) => after.eras?.find((x) => x.era === era)?.name,
     ageCard: (era, slot) => after.eras?.find((x) => x.era === era)?.objectives.find((o) => o.slot === slot)?.objective,
@@ -933,14 +936,16 @@ function goalCityGoalLine(e: GoalEvent, ctx: ReportContext): ReportLine {
   const title = GOAL_CITY_TITLE[kind];
   const mine = (p: PlayerId) => p === ctx.me || ctx.team.includes(p);
   const ours = ctx.playerFaction?.(ctx.me) === e.faction;
-  // "your Colonia Victrix" for Rome itself, "Rome's Colonia Victrix" for everyone else.
-  const whose = ours ? `your ${title}` : `${possessiveOf(e.faction)} ${title}`;
+  const unmet = !ours && !!ctx.unmetFaction?.(e.faction);
+  // "your Colonia Victrix" for Rome itself, "Rome's Colonia Victrix" for everyone else, "the Colonia Victrix" before you have met Rome.
+  const whose = ours ? `your ${title}` : unmet ? `the ${title}` : `${possessiveOf(e.faction)} ${title}`;
   const events = ctx.events ?? [];
   const base = { weight: 2, icon: GOAL_CITY_ICON[kind] } as const;
   if (e.type === 'FactionGoalLost') {
     const razed = events.find((x): x is Extract<Event, { type: 'CityRazed' }> => x.type === 'CityRazed' && x.from === e.player);
     const lost = mine(e.player) ? ` (−${e.vp} VP)` : '';
-    const again = ours ? (kind === 'colonia' ? 'Found another' : 'Build another') : kind === 'colonia' ? 'Rome may found another' : 'Egypt may build another';
+    const verb = kind === 'colonia' ? 'found' : 'build';
+    const again = ours ? `${cap(verb)} another` : `${unmet ? 'Its empire' : e.faction} may ${verb} another`;
     const text = razed
       ? `${cap(whose)} is gone: ${ctx.cityName(razed.city)} was razed. ${again}`
       : `${who(ctx, e.player)} lost ${whose}: nobody scores until its city is retaken`;

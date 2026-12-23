@@ -268,10 +268,10 @@ pub fn forecast_city_strike(
     unit: &crate::view::UnitView,
     pos: Hex,
 ) -> Option<CityStrikeForecast> {
-    if !city_fires(city)
-        || !unit.military
-        || !view.is_threat(city.owner, unit.owner)
+    if !unit.military
         || !(1..=2).contains(&city.pos.distance(pos))
+        || !city_fires(city)
+        || !view.is_threat(city.owner, unit.owner)
     {
         return None;
     }

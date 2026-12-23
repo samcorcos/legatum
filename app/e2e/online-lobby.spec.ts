@@ -96,6 +96,9 @@ test.describe('online lobby', () => {
     await expect(page.getByText('No games are being hosted right now.')).toBeVisible();
     await expectNoClipping(page);
     await snap(page, 'empty');
+    await page.getByRole('button', { name: 'Host a game' }).click();
+    await expect(page.getByRole('button', { name: /^Host Game/ })).toBeVisible();
+    await snap(page, 'empty-host');
   });
 
   test('shows a plain error, then recovers on its own', async ({ page }) => {

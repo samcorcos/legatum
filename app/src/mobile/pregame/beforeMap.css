@@ -95,6 +95,7 @@
 :root.m-phone .join-seats { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 :root.m-phone .join-seat { padding: 14px 16px; }
 :root.m-phone .join-cta { font-size: 12px; }
+:root.m-phone .join-seat:disabled:not(.mine) .join-cta { line-height: 16px; }
 :root.m-phone .online-room { padding: 12px 14px; }
 :root.m-phone .online-room-name { font-size: 22px; }
 :root.m-phone .online-join { min-height: 44px; }

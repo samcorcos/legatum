@@ -228,15 +228,18 @@ export function AccountDialog({
           {/* Keyed, or React turns Done into Cancel in place and `autoFocus` never runs. */}
           {confirmDelete ? (
             <div key="confirm" className="account-danger-box">
+              {/* One sentence a line: no word is left alone on the second, and no phrase is split. */}
               <p>
-                Delete your account and all your synced games? Games on this device stay.
+                <span>Delete your account and all your synced games?</span>{' '}
+                <span>Games on this device stay.</span>
               </p>
               <div className="end-turn-actions">
-                <button type="button" className="btn danger confirm" disabled={busy} onClick={() => void flow.removeAccount()}>
-                  {busy ? 'Deleting…' : 'Delete permanently'}
-                </button>
+                {/* The safe choice leads and holds the focus; the one that deletes is a red outline, never filled. */}
                 <button type="button" className="btn" autoFocus disabled={busy} onClick={() => { flushSync(() => setConfirmDelete(false)); deleteButton.current?.focus(); }}>
                   Cancel
+                </button>
+                <button type="button" className="btn danger" disabled={busy} onClick={() => void flow.removeAccount()}>
+                  {busy ? 'Deleting…' : 'Delete permanently'}
                 </button>
               </div>
             </div>

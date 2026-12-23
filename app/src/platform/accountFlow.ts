@@ -75,7 +75,8 @@ export function settingsSyncLine(sync: ShownSync, waiting: boolean): string {
 export function accountStatusLabel(account: Pick<AccountSnapshot, 'answered' | 'lastList' | 'loadingSaves' | 'syncState'>, waiting: boolean): string {
   if (account.loadingSaves) return 'Syncing…';
   const sync = shownSync(account);
-  return syncStatusLabel(refreshFailed(account) && sync !== 'offline' ? 'refused' : sync, waiting);
+  // A game the server did not take is the worse news, and what the menus say: it wins over a list that is only old.
+  return syncStatusLabel(refreshFailed(account) && sync !== 'offline' && sync !== 'unsent' ? 'refused' : sync, waiting);
 }
 
 /** Whether that label is bad news, and so red: the words and the colour follow the same state. */
@@ -88,8 +89,16 @@ function refreshFailed({ lastList }: Pick<AccountSnapshot, 'lastList'>): boolean
 }
 
 /** What to say over the synced games: why none is listed ("none yet" only when the last try to load the list worked),
- *  or that the ones listed are from before a refresh that failed. That line stays up during a retry, so no row moves. */
-export function savesListLine(account: Pick<AccountSnapshot, 'cloudSaves' | 'lastList' | 'loadingSaves'>, waiting: boolean, press: 'Tap' | 'Click'): string | null {
+ *  that the ones listed are from before a refresh that failed, or the next step when the list is current but the
+ *  server did not take a game ("Could not sync"). Those lines stay up during a retry, so no row moves. */
+export function savesListLine(
+  account: Pick<AccountSnapshot, 'answered' | 'cloudSaves' | 'lastList' | 'loadingSaves' | 'pendingCount' | 'syncState'>,
+  waiting: boolean,
+  press: 'Tap' | 'Click',
+): string | null {
+  // Refresh sends the waiting turns again before it asks for the list, so it is the next step here too.
+  const unsent = shownSync(account) === 'unsent' || (account.loadingSaves && account.answered && account.pendingCount > 0);
+  if (account.lastList === 'loaded' && unsent) return `Some turns are not synced yet. ${press} Refresh to try again.`;
   if (account.cloudSaves.length > 0) return refreshFailed(account) ? `This list may be out of date. ${press} Refresh to try again.` : null;
   // A game on this device waiting to sync says enough: no "none yet" over it.
   if (account.lastList === 'loaded') return waiting ? null : 'No synced games yet. Your games sync after each turn.';

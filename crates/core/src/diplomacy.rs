@@ -227,9 +227,25 @@ pub fn pair(a: TeamId, b: TeamId) -> (TeamId, TeamId) {
 
 /// The relation between two teams. New games list every pair of teams 0..n in order, so the
 /// pair's place is known; any other list is searched.
+#[inline]
 pub fn relation_between(relations: &[Relation], a: TeamId, b: TeamId) -> Option<&Relation> {
     let (a, b) = pair(a, b);
-    let teams = (1 + 8 * relations.len()).isqrt().div_ceil(2);
+    let teams = match relations.len() {
+        0 => return None,
+        1 => return relations.first().filter(|r| r.between(a, b)),
+        3 => 3,
+        6 => 4,
+        10 => 5,
+        15 => 6,
+        21 => 7,
+        28 => 8,
+        36 => 9,
+        45 => 10,
+        55 => 11,
+        66 => 12,
+        78 => 13,
+        len => (1 + 8 * len).isqrt().div_ceil(2),
+    };
     let (i, j) = (usize::from(a.0), usize::from(b.0));
     let place = (i < j && j < teams).then(|| i * (2 * teams - i - 1) / 2 + j - i - 1);
     place

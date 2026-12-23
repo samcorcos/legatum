@@ -479,13 +479,52 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().reportOpen)).toBe(true);
     await page.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
+    // A tap on the map ends the strips and keeps the map: the report stays away.
+    await stage(page, { moments, reportOpen: true });
+    await expect(strip).toContainText('Story 0');
+    // An empty tile: a unit or a city would be selected, which puts the report away by itself.
+    const spot = await page.evaluate(() => {
+      const w = window as unknown as GameWindow, s = w.legatum.getState(), v = s.views![s.seat]!;
+      const map = document.querySelector('[data-game-map]')!, b = map.getBoundingClientRect();
+      const held = [...v.units, ...v.cities].map((x) => w.legatumMap.toScreen(x.pos));
+      for (let y = 150; y < innerHeight - 180; y += 12) for (let x = 70; x < innerWidth - 70; x += 12) {
+        const top = document.elementFromPoint(x, y);
+        if ((top === map || map.contains(top)) && held.every((h) => Math.hypot(h.x + b.left - x, h.y + b.top - y) > 70)) return { x, y };
+      }
+      return null;
+    });
+    expect(spot, 'an empty tile on screen').not.toBeNull();
+    await page.touchscreen.tap(spot!.x, spot!.y);
+    await expect(strip).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().reportOpen)).toBe(false);
+    await expect(sheet).toHaveCount(0);
     // Asked for from the loss notice, the report opens at once: the strips still to play end.
     const lost = blank(v, { tier: 'major', title: 'Lost a Scout', losses: [{ text: 'Scout', at: far.pos }], eventIndex: 9 });
     await stage(page, { moments: [...moments, lost] });
     await expect(strip).toContainText('Story 0');
-    // Its right end: this save's city alarm covers the words.
-    const notice = page.locator('.losses-toast-open'), at = (await notice.boundingBox())!;
-    await notice.tap({ position: { x: at.width - 12, y: at.height / 2 }, timeout: 3_000 });
+    // This save has a city under attack: the chip that says so and the supplies stay clear of the notice.
+    const notice = page.getByTestId('losses-toast');
+    await expect(page.getByTestId('mobile-alarm')).toBeVisible();
+    const covered = await notice.evaluate((el) => {
+      const b = el.getBoundingClientRect();
+      return [...document.querySelectorAll('.m-alarm, .m-rail > *, .m-tools > *, .m-next, .m-turn, [data-testid="moment-strip"]')].filter((o) => {
+        const r = o.getBoundingClientRect();
+        return r.width && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
+      }).map((o) => o.className);
+    });
+    expect(covered, 'nothing overlaps the loss notice').toEqual([]);
+    await expect(notice, 'one of the shell\'s floating parts, which the map keeps clear of').toHaveClass(/\bm-fl\b/);
+    await page.screenshot({ path: path.join(out, `loss-notice-${size.width}.png`) });
+    // It stays until closed, so a full page hides it, and the map brings it back.
+    for (const [open, shut, full] of [[{ vpExpanded: true }, { vpExpanded: false }, '.m-rpage'], [{ techOpen: true }, { techOpen: false }, '.m-rp']] as const) {
+      await page.evaluate((s) => (window as unknown as GameWindow).legatum.getState().set(s), open);
+      await expect(page.locator(full).first()).toBeVisible();
+      await expect(notice, `hidden over ${full}`).toBeHidden();
+      await page.evaluate((s) => (window as unknown as GameWindow).legatum.getState().set(s), shut);
+      await expect(page.locator(full)).toHaveCount(0);
+      await expect(notice).toBeVisible();
+    }
+    await tapClear(page, notice.locator('.losses-toast-title'));
     await expect(sheet).toBeVisible({ timeout: 2_000 });
     await expect(strip).toHaveCount(0);
   });

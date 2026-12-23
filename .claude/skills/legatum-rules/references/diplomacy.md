@@ -158,7 +158,7 @@ or a forecast bankruptcy. War on an ally is reserved for a coalition leader at โ
 `Planner::call_value` (ยง5, "Defenders join at once"): `join_war_value(target)` plus 10 per team of the target's side it already fights. `join_war_value` also charges the front the war
 would open at home (`inherited_front_cost`: up to 40 for the share of the army near our cities that would be theirs, and 20 or more more when a campaign against someone else is under way). **Alliance war-join bookkeeping (2026-11-30, #592):** `crates/ai/src/threat.rs` counts distinct initiated `war_id`s rather than pairwise War relations so alliance joins do not inflate `wars_declared` or `offensive`. In `crates/ai/src/diplomacy.rs::rival_redeclare_permille`, a war relation is classified as an inherited alliance join (excluding the +250 direct-declaration term) only when an ally on the viewer's side has a War relation with the same enemy and `war_id` on a strictly earlier `effective_turn` (`r.effective_turn < war.effective_turn`). Because `start_war_effects` assigns identical `war_id`, `declarers`, and `effective_turn` to both the direct target and its pre-existing defending allies and `PlayerView` exposes no separate direct-target field, same-turn ties conservatively retain +250 so the direct victim never loses justified redeclaration-risk evidence. The shared settlement scorer discounts a colony's
 site value by 40% per travel turn after the first city, up from 10%, so both UI advice and AI
-value reaching a city before rival borders close (`core::settlement::analyze_sites`,
+value reaching a city before rival borders close (`core::settlement::analyze_sites_with_travel`,
 `ai::civilians::choose_site`).
 
 ## Deals (rules 61, behind GameSetup::deals)
@@ -315,7 +315,7 @@ says whether it is on.
     proposers filter out living moneyless players when picking a recipient.
   - **Strategic resource leases & standalone Trade AI** (`crates/ai/src/deals.rs`, #1037 / PR #1040, gated behind
     `DiplomacyView::deals`, so `deals: false` simulations and pins are unchanged): values 30-turn resource leases from
-    `supply_value::own_gain` / `own_loss` with a strict `bid < ask` spread (marginal bid `40` Gold/PPT capped at
+    `supply_value::own_gain_cached` / `own_loss_cached` with a strict `bid < ask` spread (marginal bid `40` Gold/PPT capped at
     `240`/unit, `0` for unwanted surplus or after pending/same-turn accepted buys in `resource_bought_committed`; ask
     `max(50, 50 * own_loss)` per unit, `85%` for peaceful allies, `0` for warring-ally aid; refused to threats,
     runaway leaders, betrayers, and enemies of our living allies), reading exportability from core

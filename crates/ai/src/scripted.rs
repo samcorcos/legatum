@@ -1725,6 +1725,9 @@ pub(crate) type AttackMemo =
 pub(crate) type StrikeMemo = RefCell<BTreeMap<StrikeKey, Rc<Vec<(UnitId, Hex, i32)>>>>;
 /// (city, approach window, at war with its owner).
 pub(crate) type StrikeKey = (legatum_core::CityId, i32, bool);
+/// (target team, at war with it, from tile index, to tile index, unit max moves).
+pub(crate) type WalkTurnKey = (legatum_core::TeamId, bool, usize, usize, i32);
+pub(crate) type WalkTurnMemo = RefCell<BTreeMap<WalkTurnKey, Option<i32>>>;
 
 pub(crate) struct Planner<'a> {
     pub conquest_city: std::cell::OnceCell<Option<legatum_core::CityId>>,
@@ -1820,6 +1823,19 @@ pub(crate) struct Planner<'a> {
     pub(crate) exposure_memo: std::cell::RefCell<Vec<Option<(i32, i32)>>>,
     /// `safe_campaign_tile` per tile index (it reads the same fixed facts as `exposure_key`).
     pub(crate) safe_memo: std::cell::RefCell<Vec<Option<bool>>>,
+    /// Memoized strategic supply demand per resource (5 slots) on this fixed `PlayerView`.
+    pub(crate) supply_demand: crate::supply_value::SupplyDemandCache,
+    /// Greedy non-overlapping good settling sites on this fixed `PlayerView`, computed once.
+    pub(crate) good_sites: std::cell::OnceCell<Vec<legatum_core::Hex>>,
+    /// Per-city `(army_delta, rangers_delta)` discount for `item_value` modernization tally.
+    pub(crate) modernization_tally_deltas: RefCell<BTreeMap<legatum_core::Hex, (i32, i32)>>,
+    /// Enemy combat unit indices into `view.units` paired with whether each lies within 6 hexes of an own city.
+    pub(crate) combat_foes: std::cell::OnceCell<Vec<(usize, bool)>>,
+    /// Tiles blocked by any unit or city in `self.view()` for `assault_tiles`, computed once.
+    pub(crate) assault_blocked: std::cell::OnceCell<Vec<bool>>,
+    /// Memoized `walk_turns` for own-unit routes in `assault_tiles`, keyed by
+    /// `(target_team, at_war, from_idx, to_idx, max_moves)`.
+    pub(crate) assault_walk_turns: WalkTurnMemo,
     /// Gene `buy_hold`: this pass's held Gold (`gold_hold.rs`), computed once.
     pub(crate) held_gold: std::cell::Cell<Option<i32>>,
     /// Prospective war views cloned at most once per rival team during this planning pass.
@@ -2025,6 +2041,12 @@ impl<'a> Planner<'a> {
             age_card_savings: 0,
             exposure_memo: Default::default(),
             safe_memo: Default::default(),
+            supply_demand: Default::default(),
+            good_sites: Default::default(),
+            modernization_tally_deltas: Default::default(),
+            combat_foes: Default::default(),
+            assault_blocked: Default::default(),
+            assault_walk_turns: Default::default(),
         }
     }
 

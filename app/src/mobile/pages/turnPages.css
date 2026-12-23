@@ -8,7 +8,8 @@
 .m-pick.on .m-pick-mark { background: var(--ink); border-color: var(--ink); }
 .m-earlier .m-hint { margin: 2px 0 6px; }
 
-.m-account .m-account-empty { margin-bottom: 8px; }
+/* Balanced: at 320 pt the hint's last word is never alone on the second line. */
+.m-account .m-account-empty { margin-bottom: 8px; text-wrap: balance; }
 /* Account: a field's label over it, a small paper button inside a row, the danger row armed by a second tap. */
 .m-label { display: block; margin: 12px 2px 4px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
 :root .m-input.m-code { letter-spacing: .2em; font-variant-numeric: lining-nums tabular-nums; }
