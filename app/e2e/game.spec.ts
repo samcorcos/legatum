@@ -109,7 +109,7 @@ test('Autosave: reload and Continue restore the same turn and exact game state',
   const gpuRequests: string[] = [];
   page.on('request', request => {
     const path = new URL(request.url()).pathname;
-    if (/\/map-gpu\/|\/mapSurface[.-]/.test(path)) gpuRequests.push(path);
+    if (/\/(mapSurface|legatum_map)/.test(path)) gpuRequests.push(path);
   });
   await startSolo(page, '131313');
   await chooseCapitalProduction(page);

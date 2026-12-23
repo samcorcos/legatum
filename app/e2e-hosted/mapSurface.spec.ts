@@ -1,6 +1,6 @@
-// Run against dist under the hosted headers. Set LEGATUM_MAP_GPU=1 to require the optional build.
-// Pass VITE_LEGATUM_MAP_PREVIEW=1 to both the build and this test runner for the Settings preview.
-import { existsSync } from 'node:fs';
+// Run against dist under the hosted headers. Set LEGATUM_WEB_MAP=1 for the build and for this run to test 3D; an
+// ordinary build must hold none of it.
+import { existsSync, readdirSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
 import { skipPeopleIntro } from '../e2e/fixtures';
 import { openLateRace } from '../e2e/lateRaceSave';
@@ -26,9 +26,11 @@ test.use({
       : launchOptions);
   },
 });
-const modulePath = '/map-gpu/legatum_map.js';
-const built = existsSync(new URL('../dist' + modulePath, import.meta.url));
-const preview = process.env.VITE_LEGATUM_MAP_PREVIEW === '1';
+const assets = new URL('../dist/assets/', import.meta.url);
+const parts = (existsSync(assets) ? readdirSync(assets) : []).filter(f => /^(mapSurface|legatum_map)/.test(f));
+const built = process.env.LEGATUM_WEB_MAP === '1';
+const part = (name: RegExp) => '/assets/' + parts.find(f => name.test(f));
+const modulePath = part(/^legatum_map-.*\.js$/), binaryPath = part(/^legatum_map_bg-.*\.wasm$/);
 const map = (page: Page) => page.locator('canvas.map-canvas');
 const surface = (page: Page) => page.locator('canvas[data-map-surface="3d"]');
 const requestMode = (page: Page, mode: '2d' | '3d') =>
@@ -48,7 +50,7 @@ async function watch(page: Page, baseURL: string) {
   });
   page.on('request', (req) => {
     const path = new URL(req.url()).pathname;
-    if (path.startsWith('/map-gpu/')) requests.push(path);
+    if (/\/(mapSurface|legatum_map)/.test(path)) requests.push(path);
   });
   // No uploads, telemetry or remote movie downloads from test matches.
   await page.route('**/*', route => new URL(route.request().url()).origin === new URL(baseURL).origin
@@ -56,7 +58,7 @@ async function watch(page: Page, baseURL: string) {
   await page.addInitScript(() => {
     localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
     document.addEventListener('securitypolicyviolation', e => {
-      if (e.blockedURI.includes('/map-gpu/') || e.blockedURI.startsWith('blob')) throw Error(e.blockedURI);
+      if (e.blockedURI.includes('/legatum_map') || e.blockedURI.startsWith('blob')) throw Error(e.blockedURI);
     });
   });
   return { requests, errors };
@@ -100,14 +102,19 @@ const snapshot = (page: Page) => page.evaluate(() => {
   };
 });
 
+test('the site holds the 3D map only when it was built with it', () => {
+  expect(parts).toHaveLength(built ? 3 : 0);
+});
+
 for (const scenario of ['generated', 'continued']) {
   test('2D ' + scenario + ' match loads no GPU map resources', async ({ page, baseURL }) => {
     const { requests, errors } = await watch(page, baseURL!);
-    if (scenario === 'generated') await generated(page, false);
+    // Without 3D in the build, asking for it in the address does nothing.
+    if (scenario === 'generated') await generated(page, !built);
     else { await openLateRace(page); await clearOverlays(page); }
     await expect(map(page)).toBeVisible();
     await zoom(page);
-    if (!preview && scenario === 'generated') await expect(await mapSettings(page)).toHaveCount(0);
+    if (!built && scenario === 'generated') await expect(await mapSettings(page)).toHaveCount(0);
     await expect(surface(page)).toHaveCount(0);
     expect(requests).toEqual([]);
     expect(errors).toEqual([]);
@@ -116,12 +123,10 @@ for (const scenario of ['generated', 'continued']) {
 
 test.describe('optional Rust map surface', () => {
   test.beforeEach(({ browserName }) => {
-    if (process.env.LEGATUM_MAP_GPU === '1') expect(built, 'Missing dist' + modulePath).toBe(true);
-    test.skip(!built || browserName !== 'chromium', 'Requires the optional GPU build and Chromium');
+    test.skip(!built || browserName !== 'chromium', 'Requires a build with 3D and Chromium');
   });
 
   test('Settings switches the live map to 3D, remembers it and returns to 2D', async ({ page, baseURL }) => {
-    test.skip(!preview, 'Requires the Settings preview build');
     const { requests, errors } = await watch(page, baseURL!);
     for (const target of ['3d', '2d'] as const) {
       // Continue the same save in a fresh document to exercise the saved choice on the second pass.
@@ -141,9 +146,33 @@ test.describe('optional Rust map surface', () => {
       expect(await snapshot(page)).toEqual(before);
     }
     expect(requests).toContain(modulePath);
+    expect(requests).toContain(binaryPath);
     await expect(surface(page)).toHaveCount(0);
     await zoom(page);
     expect(errors).toEqual([]);
+  });
+
+  test.describe('on a phone', () => {
+    test.use({ viewport: { width: 390, height: 664 }, hasTouch: true, isMobile: true });
+
+    test('neither Settings, the address nor a saved choice offers 3D', async ({ page, baseURL }) => {
+      const { requests, errors } = await watch(page, baseURL!);
+      await page.addInitScript(skipPeopleIntro);
+      await page.addInitScript(() => localStorage.setItem('legatum.map-view.v1', '3d'));
+      await page.goto('/?map3d=1');
+      await page.getByRole('button', { name: /^(Single Player|New game)/ }).tap();
+      await setMapSeed(page, '424242');
+      await page.getByRole('button', { name: /^Start game/ }).tap();
+      await expect(page.locator('.m-shell')).toBeAttached({ timeout: 60_000 });
+      await page.evaluate(() => (window as unknown as Host).legatum.getState().select(null));
+      await page.getByTestId('menu-medallion').tap();
+      await page.getByTestId('menu-settings').tap();
+      await expect(page.getByText('Music', { exact: true }).first()).toBeVisible();
+      await expect(page.getByText('Map view')).toHaveCount(0);
+      await mode(page, '2d');
+      expect(requests).toEqual([]);
+      expect(errors).toEqual([]);
+    });
   });
 
   test('the query flag starts the generated map and device loss preserves play', async ({ page, baseURL }) => {
@@ -230,7 +259,7 @@ test.describe('optional Rust map surface', () => {
       await expect(map(page)).toHaveAttribute('data-map-status', 'failed');
       await mode(page, '2d');
       if (failure === 'import') expect(requests).toContain(modulePath);
-      else expect(requests).toEqual([]);
+      else expect(requests.filter(p => p.includes('legatum_map'))).toEqual([]);
       expect(await snapshot(page)).toEqual(before);
       await zoom(page);
       expect(errors).toEqual([]);
@@ -277,7 +306,12 @@ test.describe('optional Rust map surface', () => {
     await page.route('**' + modulePath, async route => {
       const response = await route.fetch();
       await pending;
+      // The built file may rename the class inside; its export keeps the name.
+      const original = JSON.stringify(modulePath + '?original');
       const monitor = `
+        export * from ${original};
+        export { default } from ${original};
+        import { WebMap } from ${original};
         window.uploads = [];
         const update = WebMap.prototype.update;
         WebMap.prototype.update = function (json) {
@@ -286,7 +320,7 @@ test.describe('optional Rust map surface', () => {
             me: JSON.parse(json).me, matches: json === JSON.stringify(s.views[s.seat]) });
           return update.call(this, json);
         };`;
-      await route.fulfill({ response, body: await response.text() + '\n' + monitor });
+      await route.fulfill({ response, body: monitor });
     });
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Single Player/ }).click();

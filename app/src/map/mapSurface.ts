@@ -6,8 +6,6 @@ export interface MapSurface {
   dispose(): void;
 }
 
-// The internal test package is built separately by scripts/build-map-web.sh.
-// Keep it out of the normal module graph and never fetch it on 2D startup.
 interface WebMap {
   update(filteredView: string): void;
   draw(width: number, height: number, x: number, y: number, zoom: number, seconds: number): boolean;
@@ -19,26 +17,30 @@ interface RendererModule {
   open_map(canvas: HTMLCanvasElement, lost: () => void): Promise<WebMap>;
 }
 
+// scripts/build-map-web.sh --stage puts the renderer here in a build with 3D. Vite names both files by content, so an
+// open tab keeps loading the pair it was built with. Nothing is fetched until the player asks for 3D.
+const load = Object.values(import.meta.glob<RendererModule>('../map-gpu-pkg/legatum_map.js')).at(0);
+const wasm = Object.values(import.meta.glob<string>('../map-gpu-pkg/legatum_map_bg.wasm', { eager: true, query: '?url', import: 'default' })).at(0);
+
 // wasm-bindgen shares an in-flight initialization. Let a retired request settle
 // before retrying with a new owner's signal. Device acquisition stays independent.
 let wasmQueue = Promise.resolve();
 
 export async function createMapSurface(
   canvas: HTMLCanvasElement, lost: () => void, owner: AbortSignal,
-  load: (url: URL) => Promise<RendererModule> = url => import(/* @vite-ignore */ url.href),
+  runtime = { load, wasm },
 ): Promise<MapSurface> {
   owner.throwIfAborted();
   if (!('gpu' in navigator)) throw new Error('WebGPU unavailable');
-  const url = new URL('./map-gpu/legatum_map.js', document.baseURI);
-  const renderer = await load(url);
+  if (!runtime.load || !runtime.wasm) throw new Error('This build has no 3D map');
+  const url = new URL(runtime.wasm, document.baseURI);
+  const renderer = await runtime.load();
   owner.throwIfAborted();
   const init = wasmQueue.then(async () => {
     owner.throwIfAborted();
     // Pass a Request so the loader can still skip fetching an initialized module.
-    const wasm = new Request(new URL('legatum_map_bg.wasm', url), {
-      mode: 'same-origin', redirect: 'error', signal: owner,
-    });
-    await renderer.default({ module_or_path: wasm });
+    const binary = new Request(url, { mode: 'same-origin', redirect: 'error', signal: owner });
+    await renderer.default({ module_or_path: binary });
   });
   wasmQueue = init.catch(() => {});
   await init;

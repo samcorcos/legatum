@@ -9,6 +9,7 @@ import { clearPerspectiveTerrain, draw, HEX_SIZE, type Camera } from './render';
 import { hexEq, hexToPixel, neighbors, tileIndex } from '../hex';
 import { useGame } from '../store';
 import { useMapDisplay } from '../platform/mapDisplay';
+import { DisplaySettings } from '../ui/DisplaySettings';
 import * as cityFire from '../cityFire';
 import { FixtureClient, spawnUnit } from '../test/fixtureEngine';
 import { CelebrationProvider, MomentLane } from '../celebrate/MomentLane';
@@ -19,6 +20,8 @@ import { hexAt } from '../hex';
 import { setOverlay } from './overlays';
 import { Game } from '../wasm-pkg/legatum.js';
 
+// The 3D map is only in a build that asks for it (LEGATUM_WEB_MAP=1).
+vi.hoisted(() => vi.stubEnv('VITE_LEGATUM_MAP_PREVIEW', '1'));
 vi.mock('./mapSurface', () => ({ createMapSurface: vi.fn() }));
 vi.mock('./render', async (original) => ({ ...await original<typeof import('./render')>(), clearPerspectiveTerrain: vi.fn(), draw: vi.fn(() => ({ pending: false, labelRects: [], bannerRects: [], ambient: [] })) }));
 
@@ -113,6 +116,15 @@ it('presents only ready frames and returns to the same game on device loss', asy
   frame(performance.now());
   expect(map.dataset.mapMode).toBe('3d');
   expect(open.mock.calls[1][0]).not.toBe(open.mock.calls[0][0]);
+});
+
+it.each([[false, 1], [true, 0]])('on a phone (%s) Settings offers 3D %i times, and only a desktop opens it from the address', async (shell, times) => {
+  const open = vi.mocked(createMapSurface).mockResolvedValue({ draw: vi.fn().mockReturnValue(true), dispose: vi.fn() });
+  useMapDisplay.setState({ enabled: true });
+  act(() => root.render(createElement('div', null, createElement(MapCanvas, { key: 'fresh', shell }), createElement(DisplaySettings))));
+  await act(() => vi.dynamicImportSettled());
+  expect(document.querySelectorAll('[aria-labelledby="map-view-label"]')).toHaveLength(times);
+  expect(open).toHaveBeenCalledTimes(times);
 });
 
 it('keeps both visible layers together until the GPU can draw the latest camera', async () => {

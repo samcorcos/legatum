@@ -16,11 +16,17 @@ function activation() {
   const open = vi.fn(async (_canvas: HTMLCanvasElement, _lost: () => void) => map);
   const init = vi.fn(async (_options: {module_or_path: Request}) => {});
   const load = vi.fn(async () => ({ default: init, open_map: open }));
-  const start = () => createMapSurface({} as HTMLCanvasElement, lost, owner.signal, load);
+  const start = () => createMapSurface({} as HTMLCanvasElement, lost, owner.signal, { load, wasm: './assets/legatum_map_bg-1.wasm' });
   return { start, owner, lost, map, open, init, load };
 }
 
 afterEach(() => { vi.unstubAllGlobals(); });
+
+it('fails, for the 2D map to take over, in a build without the renderer', async () => {
+  activation();
+  await expect(createMapSurface({} as HTMLCanvasElement, vi.fn(), new AbortController().signal,
+    { load: undefined, wasm: undefined })).rejects.toThrow('This build has no 3D map');
+});
 
 it('skips retired imports and never starts WASM after a late import', async () => {
   const boot = activation();
@@ -43,7 +49,7 @@ it('aborts the WASM request, skips canceled waiters and retries with a fresh own
   const old = first.start();
   await downloading.wait;
   const request = first.init.mock.calls[0][0].module_or_path;
-  expect(request.url).toBe('https://game.test/play/map-gpu/legatum_map_bg.wasm');
+  expect(request.url).toBe('https://game.test/play/assets/legatum_map_bg-1.wasm');
   expect(request.signal.aborted).toBe(false);
   first.owner.abort();
   expect(request.signal.aborted).toBe(true);

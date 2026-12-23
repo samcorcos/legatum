@@ -19,15 +19,18 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-it('ignores the private preference in ordinary builds and retains the test flag', async () => {
+it('has no way into 3D in a build without it: not the saved choice, the address or the test event', async () => {
   getItem.mockReturnValue('3d');
-  const ordinary = await start(false);
-  expect(ordinary.useMapDisplay.getState().enabled).toBe(false);
+  const { chooseMap, useMapDisplay } = await start(false, true, '?map3d=1');
+  expect(useMapDisplay.getState().enabled).toBe(false);
+  chooseMap('3d');
+  expect(useMapDisplay.getState()).toMatchObject({ enabled: false, failed: false });
   expect(getItem).not.toHaveBeenCalled();
-  const test = await start(false, true, '?map3d=1');
-  expect(test.useMapDisplay.getState().enabled).toBe(true);
-  test.chooseMap('failed');
   expect(setItem).not.toHaveBeenCalled();
+});
+
+it('opens in 3D from the address in a build with it', async () => {
+  expect((await start(true, true, '?map3d=1')).useMapDisplay.getState().enabled).toBe(true);
 });
 
 it('starts in 2D and remembers a deliberate choice, including recovery after loss', async () => {

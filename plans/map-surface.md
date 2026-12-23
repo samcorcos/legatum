@@ -12,13 +12,18 @@ Refs #2353. This test keeps 2D as the only public setting. The opt-in build test
 
 ## Reproduce locally
 
-Build the engine and install the web dependencies as usual. With the wasm32 target and wasm-pack installed, run `scripts/build-map-web.sh` at the repository root, then start the web app. Open `/?map3d=1` in a WebGPU browser and start or continue a game. Inspect `canvas.map-canvas` for `data-map-status="active"`. The optional build uses the playtest profile. Its generated files stay under the ignored `app/public/map-gpu/` directory and are included in local web builds until removed.
+Install the wasm32 target, wasm-pack and the web dependencies as usual, then run `LEGATUM_WEB_MAP=1 scripts/build-web.sh`. Open a desktop match in a browser with WebGPU and choose **Menu → Settings → Map view → 3D**, or start at `/?map3d=1`. Inspect `canvas.map-canvas` for `data-map-status="active"`. The browser saves the choice. Returning to 2D cancels startup. A failed start or lost GPU returns the game to 2D and clears the 3D preference.
 
-For the hosted test, run `scripts/build-web.sh --skip-wasm` after both WASM packages exist, then `cd app && LEGATUM_MAP_GPU=1 npm run e2e:hosted -- mapSurface`. This requires a working Chromium GPU adapter. Without the optional package the two 2D network tests still run. The ordinary autosave smoke test also checks requests through a reload.
+For the hosted test, run `cd app && LEGATUM_WEB_MAP=1 npm run e2e:hosted -- mapSurface` on that build. It needs a working Chromium GPU adapter. Without the variable, the same file checks that an ordinary build holds no part of 3D and requests none.
 
-## Private desktop Settings
+For the dev server, run `scripts/build-wasm.sh`, `scripts/build-map-web.sh`, `scripts/build-map-web.sh --stage`, then `cd app && VITE_LEGATUM_MAP_PREVIEW=1 npm run dev`.
 
-Run `VITE_LEGATUM_MAP_PREVIEW=1 scripts/build-web.sh --skip-wasm` with both packages present. Open a desktop match and choose **Menu → Settings → Map view → 3D**. The browser saves this choice locally. Returning to 2D cancels startup. A failed start or lost GPU returns the game to 2D and clears the 3D preference. Run `cd app && VITE_LEGATUM_MAP_PREVIEW=1 LEGATUM_MAP_GPU=1 npm run e2e:hosted -- mapSurface` to exercise the control. An ordinary build omits the control and ignores the stored choice.
+## Keeping 3D out of what players get
+
+- The renderer's 3D code sits behind the `landscape` feature of `crates/render`. Only `crates/map-web` turns it on. Test it with `cargo test -p legatum-render --features landscape`; the ordinary lint and test commands skip it.
+- `scripts/build-web.sh` leaves 3D out unless `LEGATUM_WEB_MAP=1`, and stops if a site built without it holds any 3D file. In such a build the setting, the saved choice and `?map3d=1` do nothing.
+- `tools/release/app-dist.sh` always builds the installed apps without it. Phones never offer it.
+- `scripts/build-map-web.sh` records digests of the engine and the 3D map together, and the web build refuses a missing or mixed pair. Vite names both renderer files by content, so an open tab keeps the pair it was built with.
 
 The first pass replaces terrain only. Cities, pieces, marks and inputs stay on the existing map canvas. A filtered PlayerView is serialized on first draw and when its tile array, viewer or map dimensions change. Profile that transfer and mesh rebuild on dense turns before extending this test.
 

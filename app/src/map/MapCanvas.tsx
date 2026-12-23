@@ -1,4 +1,5 @@
 import { chooseMap, useMapDisplay } from '../platform/mapDisplay';
+import { setRendererMode } from '../perfTelemetry';
 import { setMapProjector } from './screenPos';
 import { retirePreview, swarmPreview, wildPreview } from '../goalActions';
 import { useCelebration } from '../celebrate/MomentLane';
@@ -298,7 +299,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const canvas = canvasRef.current!;
     canvas.dataset.mapMode = '2d';
     canvas.dataset.mapStatus = failed ? 'failed' : 'off';
-    if (!requested3d || viewer == null) return;
+    // The uploaded frame times name the map the player is on. A start that never presents stays 2D.
+    if (!requested3d) setRendererMode('2d');
+    // Spelled out here so the bundler drops the import below from a build without 3D.
+    if (import.meta.env.VITE_LEGATUM_MAP_PREVIEW !== '1' || !requested3d || viewer == null) return;
 
     // A fresh canvas per request prevents a late device callback from painting
     // another seat. Only a synchronous draw of the current frame can reveal it.
@@ -362,6 +366,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
           recordingGround.current = composite;
           canvas.dataset.mapMode = '3d';
           canvas.dataset.mapStatus = 'active';
+          setRendererMode('3d');
         }
         return true;
       };
