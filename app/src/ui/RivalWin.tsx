@@ -51,7 +51,7 @@ export function RivalWin({ view, rival, declare = true, showSummary = true }: { 
           {cost && !queued && <small className="rival-cost">Costs {cost}</small>}
         </span>;
       })}
-      {waiver && <small className="rival-waiver">{waiver}</small>}
+      {waiver && rival.offers.some(({ team }) => !orders.some((o) => o.type === 'ProposeTreaty' && o.to === team && o.kind === 'Alliance')) && <small className="rival-waiver">{waiver}</small>}
       <button className="link" onClick={() => set({ vpExpanded: true })}>Score ledger</button>
     </div>
   </div>;
@@ -132,10 +132,10 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
           <button className="btn" onClick={() => editOrders((o) => queueDiplomacy(o, action.order, view))} disabled={offered(team)}>
             {offered(team) ? `Alliance offered to ${empireTitle(view, team)}` : `Offer Alliance to ${empireTitle(view, team)}`}
           </button>
-          {cost && <small className="rival-cost">Costs {cost}</small>}
+          {cost && !offered(team) && <small className="rival-cost">Costs {cost}</small>}
         </span>;
       })}
-      {!canDeclare && waiver && <small className="rival-waiver">{waiver}</small>}
+      {!canDeclare && waiver && rival.offers.some(({ team }) => !offered(team)) && <small className="rival-waiver">{waiver}</small>}
     </div>}
   </div>;
 }

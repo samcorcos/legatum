@@ -140,10 +140,34 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
   }, { leader, allies: [custom, fresh] });
   const waiver = page.getByTestId('war-alliance-waiver');
   await expect(page.getByTestId('war-alliance-offer')).toHaveCount(2);
-  await expect(waiver).toHaveText(/^No upkeep for these Alliances for now: you or they are at War with .+\.$/);
+  await expect(waiver).toHaveText(/^No upkeep for these Alliances for now: you or those empires are at War with .+\.$/);
   await expect(page.getByTestId('war-alliance-offer').first()).not.toContainText('none for now');
   await page.waitForTimeout(800); // let the plate's entrance finish before the shot
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${width}-war-plate-waiver.png` });
+});
+
+test('already at War, the strip says a shared waiver once, until every Alliance is offered', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 600 });
+  await open(page);
+  const { leader, custom, fresh } = await stageNear(page);
+  await page.evaluate(({ leader, allies }) => {
+    const store = (window as unknown as GameWindow).legatum, s = store.getState();
+    const v: PlayerView = structuredClone(s.views![s.seat]!);
+    v.diplomacy.relations = v.diplomacy.relations.map((r) => ((r.a === leader && r.b === v.team) || (r.a === v.team && r.b === leader) ? { ...r, state: 'War' as const } : r));
+    v.diplomacy.upkeep_waivers = allies.map((t) => [t, leader]);
+    s.set({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
+  }, { leader, allies: [custom, fresh] });
+  await openRivals(page);
+  const strip = page.getByTestId('coalition-strip');
+  await expect(strip.locator('.rival-waiver')).toHaveCount(1);
+  await expect(strip.locator('.rival-cost')).toHaveCount(2);
+  await strip.locator('.rival-waiver').scrollIntoViewIfNeeded();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/1000-strip-waiver.png` });
+  await strip.locator('.rival-offer button').first().click();
+  await expect(strip.locator('.rival-cost')).toHaveCount(1);
+  await expect(strip.locator('.rival-waiver')).toHaveCount(1);
+  await strip.locator('.rival-offer button').nth(1).click();
+  await expect(strip.locator('.rival-cost, .rival-waiver')).toHaveCount(0);
 });
 
 test('joining from the near-victory alarm keeps an Alliance offer you already set', async ({ page }) => {

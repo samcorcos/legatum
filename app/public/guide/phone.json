@@ -130,7 +130,7 @@
     },
     {
      "k": "li",
-     "t": "**Alliance**. Allies defend each other at once, and each ally chooses whether to join the other’s wars. They share sight and can cross each other’s borders. Each ally pays Gold a turn for its cities, but nothing while at War with an empire close to winning."
+     "t": "**Alliance**. Allies defend each other at once, and each ally chooses whether to join the other’s wars. They share sight and can cross each other’s borders. Each ally pays Gold a turn for its cities, but neither pays while either is at War with an empire close to winning."
     },
     {
      "k": "li",
@@ -178,7 +178,7 @@
     },
     {
      "k": "p",
-     "t": "No Alliance upkeep while either ally is at War with an empire close to winning. An empire is close to winning when it is within 2 VP of its victory target or holding its target. The Alliance pays nothing on any turn either ally is at War with such an empire."
+     "t": "No Alliance upkeep while either ally is at War with an empire close to winning. An empire is close to winning when it is within 2 VP of its victory target or holding its target."
     },
     {
      "k": "p",

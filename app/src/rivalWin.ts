@@ -76,7 +76,7 @@ export function sharedWaiver(view: PlayerView, offers: readonly { team: TeamId; 
   const enemies = offers.map(({ team, action }) => ((action.upkeep ?? 0) > 0 ? view.diplomacy.upkeep_waivers?.find(([partner]) => partner === team)?.[1] : undefined));
   const enemy = enemies[0];
   if (enemy === undefined || enemies.length < 2 || enemies.some((e) => e !== enemy)) return null;
-  return `No upkeep for these Alliances for now: you or they are at War with ${headNameIfMet(view, enemy)}.`;
+  return `No upkeep for these Alliances for now: you or those empires are at War with ${headNameIfMet(view, enemy)}.`;
 }
 
 /** The rival the race panel asks you to stand against, with its lead over the next team (0 when none leads by a whole VP). */
