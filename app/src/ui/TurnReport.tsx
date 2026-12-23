@@ -123,7 +123,9 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const closeButton = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
-  // A wide leader ribbon (8 empires at 1000 px) reaches over the report: move the report below it (#2167).
+  const storyCard = useCelebration().active;
+  // A wide leader ribbon (8 empires at 1000 px) reaches over the report: move the report below it (#2167). Measured again
+  // as a story card above it leaves, before the camera reads where the report stands (#2535).
   useLayoutEffect(() => {
     if (!open || !report || embedded) return;
     const el = panelRef.current, game = el?.closest<HTMLElement>('.game');
@@ -145,7 +147,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
       window.removeEventListener('resize', measure);
       game.style.removeProperty('--report-drop');
     };
-  }, [open, report, embedded]);
+  }, [open, report, embedded, storyCard]);
   useEffect(() => {
     if (!open || !reportFocus) return;
     setFilter('team');
