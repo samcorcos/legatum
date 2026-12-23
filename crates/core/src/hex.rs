@@ -26,16 +26,19 @@ impl Hex {
         -self.q - self.r
     }
 
+    #[inline]
     pub fn neighbor(self, dir: usize) -> Hex {
         let d = DIRECTIONS[dir % 6];
         Hex::new(self.q + d.q, self.r + d.r)
     }
 
+    #[inline]
     pub fn neighbors(self) -> [Hex; 6] {
         std::array::from_fn(|i| self.neighbor(i))
     }
 
     /// Direction index `0..6` (`DIRECTIONS`) if `other` is adjacent to `self`, else `None`.
+    #[inline]
     pub fn direction_to(self, other: Hex) -> Option<usize> {
         let dq = other.q - self.q;
         let dr = other.r - self.r;
@@ -43,6 +46,7 @@ impl Hex {
     }
 
     /// Hex distance. Computed in i64 and saturated, so hostile coordinates can't overflow.
+    #[inline]
     pub fn distance(self, other: Hex) -> i32 {
         let (q1, r1, q2, r2) = (self.q as i64, self.r as i64, other.q as i64, other.r as i64);
         let dq = q1 - q2;
@@ -68,6 +72,7 @@ impl Hex {
     }
 
     /// `within(radius)` as an iterator, in the same order, without allocating.
+    #[inline]
     pub fn within_iter(self, radius: i32) -> impl Iterator<Item = Hex> {
         (-radius..=radius).flat_map(move |dq| {
             let lo = (-radius).max(-dq - radius);
@@ -89,12 +94,14 @@ impl Hex {
 
     /// Odd-r offset coordinates `(col, row)`. Saturates instead of overflowing for extreme
     /// coordinates (which are always off-map).
+    #[inline]
     pub fn to_offset(self) -> (i32, i32) {
         let (q, r) = (self.q as i64, self.r as i64);
         let col = q + (r - (r & 1)) / 2;
         (col.clamp(i32::MIN as i64, i32::MAX as i64) as i32, self.r)
     }
 
+    #[inline]
     pub fn from_offset(col: i32, row: i32) -> Hex {
         let q = col - (row - (row & 1)) / 2;
         Hex::new(q, row)

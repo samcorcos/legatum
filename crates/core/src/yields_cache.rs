@@ -296,7 +296,20 @@ impl CityCache {
             let mut variant = city.clone();
             variant.population = population;
             variant.resistance = resistance;
-            economy::city_totals_squatted(state, &variant, item, None, &self.key.squatted)
+            let ws: Vec<_> = self
+                .key
+                .wonders
+                .iter()
+                .filter_map(|&(h, w)| state.map.index(h).map(|i| (i, w)))
+                .collect();
+            economy::city_totals_squatted_with_wonders(
+                state,
+                &variant,
+                item,
+                None,
+                &self.key.squatted,
+                Some(&ws),
+            )
         };
         if let Some((_, totals)) = self.totals.iter().find(|(k, _)| *k == slot) {
             debug_assert_eq!(*totals, fresh(), "cached city totals for {:?}", city.id);
@@ -322,7 +335,21 @@ impl CityCache {
             if let Some(building) = installed {
                 economy::install_building(&mut variant, building);
             }
-            economy::city_yields_mode(state, &variant, None, None, &self.key.squatted, full)
+            let ws: Vec<_> = self
+                .key
+                .wonders
+                .iter()
+                .filter_map(|&(h, w)| state.map.index(h).map(|i| (i, w)))
+                .collect();
+            economy::city_yields_mode_with_wonders(
+                state,
+                &variant,
+                None,
+                None,
+                &self.key.squatted,
+                Some(&ws),
+                full,
+            )
         };
         if let Some((_, yields)) = self.yields.iter().find(|(k, _)| *k == slot) {
             debug_assert_eq!(*yields, fresh(), "cached city yields for {:?}", city.id);
@@ -341,7 +368,21 @@ impl CityCache {
         city: &City,
         full: bool,
     ) -> economy::CityYields {
-        let fresh = || economy::city_yields_base_mode(state, city, &self.key.squatted, full);
+        let fresh = || {
+            let ws: Vec<_> = self
+                .key
+                .wonders
+                .iter()
+                .filter_map(|&(h, w)| state.map.index(h).map(|i| (i, w)))
+                .collect();
+            economy::city_yields_base_mode_with_wonders(
+                state,
+                city,
+                &self.key.squatted,
+                Some(&ws),
+                full,
+            )
+        };
         if let Some((_, yields)) = self.base.iter().find(|(k, _)| *k == full) {
             debug_assert_eq!(
                 *yields,

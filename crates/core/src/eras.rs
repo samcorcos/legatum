@@ -218,18 +218,11 @@ pub fn era_techs(era: u8) -> impl Iterator<Item = TechId> {
 
 /// The era an empire knowing exactly `techs` is in: the first with a technology still unknown;
 /// the last era once everything is known.
-#[inline(never)]
+#[inline]
 pub fn current_era(techs: &KindSet<TechId>) -> u8 {
     // TechId order matches TECHS, and the eras are contiguous in that order. The first gap
-    // in the known prefix is therefore the first era with an unknown technology. Walking the
-    // set once avoids scanning TECHS for every era and looking up each technology again.
-    let mut next = 0;
-    for tech in techs {
-        if *tech as usize != next {
-            break;
-        }
-        next += 1;
-    }
+    // in the known prefix is therefore the first era with an unknown technology.
+    let next = techs.trailing_ones();
     TECHS.get(next).map_or(LAST_ERA, |def| def.era)
 }
 

@@ -1542,6 +1542,7 @@ impl PlayerView {
             .map_or(0, |q| q.economy)
     }
 
+    #[inline]
     pub fn team_of(&self, player: PlayerId) -> TeamId {
         if player.is_barbarian() {
             return TeamId::BARBARIAN;
@@ -1551,6 +1552,7 @@ impl PlayerView {
 
     /// The public record of `player` (ids are unique). Players are listed by id, so the record
     /// is usually at index `player`; hand-built views may differ, so fall back to a search.
+    #[inline]
     fn player_public(&self, player: PlayerId) -> Option<&PlayerPublic> {
         match self.players.get(player.0 as usize) {
             Some(p) if p.id == player => Some(p),
@@ -1558,10 +1560,12 @@ impl PlayerView {
         }
     }
 
+    #[inline]
     pub fn same_team(&self, a: PlayerId, b: PlayerId) -> bool {
         self.team_of(a) == self.team_of(b)
     }
 
+    #[inline]
     pub fn at_war(&self, a: PlayerId, b: PlayerId) -> bool {
         self.teams_at_war(self.team_of(a), self.team_of(b))
     }
@@ -1587,6 +1591,7 @@ impl PlayerView {
             })
     }
 
+    #[inline]
     pub fn teams_at_war(&self, a: TeamId, b: TeamId) -> bool {
         if a == TeamId::BARBARIAN || b == TeamId::BARBARIAN {
             return a != b;
@@ -1794,22 +1799,37 @@ impl PlayerView {
     }
 
     /// True if `a` and `b` are adjacent hexes separated by a known river edge.
+    #[inline]
     pub fn has_river_between(&self, a: Hex, b: Hex) -> bool {
+        let ta = self.tile(a);
+        let tb = self.tile(b);
+        if ta.map_or(0, |t| t.river) == 0 && tb.map_or(0, |t| t.river) == 0 {
+            return false;
+        }
         let Some(dir) = a.direction_to(b) else {
             return false;
         };
         let opp = (dir + 3) % 6;
-        self.tile(a).is_some_and(|t| t.has_river_edge(dir))
-            || self.tile(b).is_some_and(|t| t.has_river_edge(opp))
+        ta.is_some_and(|t| t.has_river_edge(dir)) || tb.is_some_and(|t| t.has_river_edge(opp))
     }
 
     /// True if `a` and `b` are separated by a known river edge without roads bridging both sides.
+    #[inline]
     pub fn has_unbridged_river(&self, a: Hex, b: Hex) -> bool {
-        if !self.has_river_between(a, b) {
+        let ta = self.tile(a);
+        let tb = self.tile(b);
+        if ta.map_or(0, |t| t.river) == 0 && tb.map_or(0, |t| t.river) == 0 {
             return false;
         }
-        let bridged =
-            self.tile(a).is_some_and(|t| t.road != 0) && self.tile(b).is_some_and(|t| t.road != 0);
+        let Some(dir) = a.direction_to(b) else {
+            return false;
+        };
+        let opp = (dir + 3) % 6;
+        if !(ta.is_some_and(|t| t.has_river_edge(dir)) || tb.is_some_and(|t| t.has_river_edge(opp)))
+        {
+            return false;
+        }
+        let bridged = ta.is_some_and(|t| t.road != 0) && tb.is_some_and(|t| t.road != 0);
         !bridged
     }
 
@@ -1818,44 +1838,52 @@ impl PlayerView {
     /// have roads), or `None` when impassable or unexplored. Shore transitions (Coast embarkation
     /// and disembarkation) cost 1 move.
     pub fn unit_step_cost_from(&self, u: &UnitView, from: Hex, to: Hex) -> Option<i32> {
-        let base = self.tile_move_cost_for(u.owner, to)?;
-        if self
-            .tile(from)
-            .is_some_and(|t| t.terrain == Some(Terrain::Coast))
-            || self
-                .tile(to)
-                .is_some_and(|t| t.terrain == Some(Terrain::Coast))
+        let t_to = self.tile(to)?;
+        let base = if t_to.terrain == Some(Terrain::Coast) && self.can_embark_coast(u.owner) {
+            1
+        } else {
+            t_to.move_cost()?
+        };
+        let t_from = self.tile(from);
+        if t_to.terrain == Some(Terrain::Coast)
+            || t_from.is_some_and(|t| t.terrain == Some(Terrain::Coast))
         {
             return Some(1);
         }
-        let river = i32::from(self.has_unbridged_river(from, to));
-        let is_chariot = !u.owner.is_barbarian()
-            && crate::data::is_chariot_archer_rules(
-                self.rule_experiments.faction_rules_off,
-                self.made_by(u),
-                u.kind,
-            );
-        let ignores_rough = !u.owner.is_barbarian()
-            && crate::data::ignores_rough_terrain_rules(
-                self.rule_experiments.faction_rules_off,
-                self.faction_of(u.owner),
-                u.kind,
-            );
-        Some(if is_chariot {
-            crate::data::chariot_step_cost(base, u.max_moves) + river
-        } else if ignores_rough
-            && self
-                .tile(to)
-                .and_then(|t| t.terrain)
+        let river = if (t_to.river | t_from.map_or(0, |t| t.river)) != 0 {
+            match from.direction_to(to) {
+                Some(dir)
+                    if (t_from.is_some_and(|t| t.has_river_edge(dir))
+                        || t_to.has_river_edge((dir + 3) % 6))
+                        && !(t_from.is_some_and(|t| t.road != 0) && t_to.road != 0) =>
+                {
+                    1
+                }
+                _ => 0,
+            }
+        } else {
+            0
+        };
+        if u.owner.is_barbarian() {
+            return Some(base + river);
+        }
+        let faction = self.faction_of(u.owner);
+        let off = self.rule_experiments.faction_rules_off;
+        if crate::data::is_chariot_archer_rules(off, faction, u.kind) {
+            Some(crate::data::chariot_step_cost(base, u.max_moves) + river)
+        } else if crate::data::ignores_rough_terrain_rules(off, faction, u.kind)
+            && t_to
+                .terrain
                 .is_some_and(|t| matches!(t, Terrain::Hills | Terrain::Forest))
         {
-            1 + river
+            Some(1 + river)
         } else {
-            base + river
-        })
+            Some(base + river)
+        }
     }
 
     /// Factions are public information, including the owners of remembered cities.
+    #[inline]
     pub fn faction_of(&self, owner: PlayerId) -> Faction {
         if owner.is_barbarian() {
             return Faction::India;
@@ -1864,12 +1892,14 @@ impl PlayerView {
     }
 
     /// The faction whose version of `u` it is: its owner's (`GameState::made_by`).
+    #[inline]
     pub fn made_by(&self, u: &UnitView) -> Faction {
         self.faction_of(u.owner)
     }
 
     /// Barbarians never attack the Celts (`rules::barbarians::spares`): true when the viewer is
     /// the Celts, whose units, cities and civilians barbarians leave alone. Public rule.
+    #[inline]
     pub fn barbarians_spare_me(&self) -> bool {
         self.faction_of(self.me) == Faction::Celts
             && !self
@@ -1880,6 +1910,7 @@ impl PlayerView {
     /// Whether `other` is a threat to `observer` (`rules::is_threat`): at War, except barbarians
     /// toward the Celts, who are spared. Automatic fire, wake-ups, alarms and warnings ask this;
     /// attack orders ask `at_war`. Public rules only.
+    #[inline]
     pub fn is_threat(&self, observer: PlayerId, other: PlayerId) -> bool {
         self.at_war(observer, other)
             && !(other.is_barbarian()
@@ -1890,6 +1921,7 @@ impl PlayerView {
     }
 
     /// An empire's era, 0-based (0 Ancient). Public. Barbarians are in the first era.
+    #[inline]
     pub fn era_of(&self, owner: PlayerId) -> u8 {
         if owner.is_barbarian() {
             return crate::eras::FIRST_ERA;
@@ -1898,6 +1930,7 @@ impl PlayerView {
             .map_or(crate::eras::FIRST_ERA, |p| p.era.saturating_sub(1))
     }
 
+    #[inline]
     pub fn index(&self, h: Hex) -> Option<usize> {
         let (c, r) = h.to_offset();
         if c < 0 || r < 0 || c >= self.width || r >= self.height {
@@ -1907,6 +1940,7 @@ impl PlayerView {
         }
     }
 
+    #[inline]
     pub fn tile(&self, h: Hex) -> Option<&TileView> {
         self.index(h).map(|i| &self.tiles[i])
     }
