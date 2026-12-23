@@ -300,7 +300,7 @@ function OfferCard({ p, view, forecastView, orders, current, ending }: {
         <EmpireWhere view={view} team={p.from} />
       </div>
     </div>
-    {scope && <p className="offer-scope">{[`Ends your war with ${empireTitle(view, proposalCounterparty(view, p, view.team))}.`, scope.reason].filter(Boolean).join(' ')}</p>}
+    {scope && <p className="offer-scope">{[`Ends your war with ${withThe(empireTitle(view, proposalCounterparty(view, p, view.team)))}.`, scope.reason].filter(Boolean).join(' ')}</p>}
     {scope && !ending && !queuedAccept && !queuedDecline && <button className="link" onClick={() => useGame.getState().set({ diplomacyTakeover: { mode: 'offer', id: p.id } })}>Open peace talks</button>}
     {kind === 'Alliance' && termBlock}
     {/* The immediate costs lead, then Accept and Decline stay visible at 1000x600.

@@ -23,7 +23,8 @@ import { useTradeRows } from '../../../ui/dealQuotes';
 import { BreakdownTable, Icon } from '../../../ui/index';
 import { openDeal } from './RacePage';
 import { DealNotes, DealPrice, GoldDelta, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
-import { verbFor } from '../../../plural';
+import { upperFirst, verbFor } from '../../../plural';
+import { withThe } from '../../../resources';
 import { rankWord } from './raceRows';
 
 const shortNumber = (n: number) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n.toLocaleString('en-US'));
@@ -152,7 +153,7 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
           return a ? <AnsweredLine key={`call-${c.id}`} action={a} what="the call to arms" yes="Join" />
             : <div key={`call-${c.id}`} className="m-ep-offer" data-testid="empire-offer">
               <TreatyMark kind="War" size={30} />
-              <span className="m-row-text"><b>{name} {verbFor(name, 'call')} you to war with {empireTitle(view, c.target)}</b><small>Answer by turn {c.respond_by}</small></span>
+              <span className="m-row-text"><b>{upperFirst(withThe(name))} {verbFor(name, 'call')} you to war with {withThe(empireTitle(view, c.target))}</b><small>Answer by turn {c.respond_by}</small></span>
               <button type="button" className="m-btn pri" data-testid="empire-answer" onClick={() => { onAnswer(c.id); feel.select(); }}>Answer</button>
             </div>; })}
         {offers.map((p) => { const a = answerOf(p.id);

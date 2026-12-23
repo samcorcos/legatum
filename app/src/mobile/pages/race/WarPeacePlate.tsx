@@ -138,7 +138,7 @@ export function PeaceTalksPlate({ view, proposal, onClose }: { view: PlayerView;
       {accept && <button type="button" className="m-btn pri grow" data-testid="peace-accept" disabled={!!accept.blocked_reason} onClick={() => answer(accept)}>Accept Peace</button>}
     </>}>
     <ul className="m-war-rows" aria-label="What Peace means for you">
-      <Row icon="fortify">Ends only your war with {name}.{others ? ' Your other wars continue.' : ''}</Row>
+      <Row icon="fortify">Ends only your war with {withThe(name)}.{others ? ' Your other wars continue.' : ''}</Row>
       {offerForecast(proposal, view, accept).map((l) => <Row key={l.text} icon={l.icon ?? TONE_ICON[l.tone]} bad={l.tone === 'cost'}>{l.text}{/[.!?]$/.test(l.text) ? '' : '.'}</Row>)}
     </ul>
     {accept?.blocked_reason && <p className="m-vr-why" data-testid="peace-blocked">Can’t accept now: {accept.blocked_reason}</p>}

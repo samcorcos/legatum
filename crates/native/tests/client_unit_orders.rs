@@ -779,6 +779,7 @@ enum Ties {
 fn at_peace(ties: Ties, attacker: UnitKind, from: Hex) -> (ClientSession, UnitId, Hex) {
     let mut unit = UnitId(0);
     let s = staged(false, |state| {
+        state.player_mut(FOE).faction = Faction::Inca;
         city(state, ME, at(4, 4));
         unit = spawn_unit(state, ME, attacker, from);
         spawn_unit(state, FOE, UnitKind::Spearman, at(11, 6));
@@ -880,7 +881,7 @@ fn war_next_turn_queues_no_melee_attack_and_says_to_attack_then() {
     let snap = call(&mut s, json!({"m": "tap", "hex": hex(target)}));
     assert_eq!(
         snap["notice"],
-        "War with the Mongols starts next turn. You can attack then."
+        "War with the Inca starts next turn. You can attack then."
     );
 }
 

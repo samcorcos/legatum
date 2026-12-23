@@ -115,11 +115,13 @@ pub fn with_the(name: &str) -> String {
             .iter()
             .any(|f| n.split(" · ").next() == Some(legatum_core::data::faction_name(*f)))
     };
-    if let Some((one, two)) = name.split_once(" & ")
-        && empire(one)
-        && empire(two)
+    let team: Vec<&str> = name.split(" & ").collect();
+    if let [first @ .., last] = &team[..]
+        && !first.is_empty()
+        && team.iter().all(|n| empire(n))
     {
-        return format!("{} and {}", with_the(one), with_the(two));
+        let first: Vec<String> = first.iter().map(|n| with_the(n)).collect();
+        return format!("{} and {}", first.join(", "), with_the(last));
     }
     match name.split(" · ").next() {
         // `PEOPLE_NAME`'s values that are also empire names.
@@ -373,6 +375,10 @@ mod tests {
         assert_eq!(with_the("Celts · AI 2"), "the Celts · AI 2");
         assert_eq!(with_the("Rome"), "Rome");
         assert_eq!(with_the("Mongols & Aztecs"), "the Mongols and the Aztecs");
+        assert_eq!(
+            with_the("Mongols & Rome & Celts"),
+            "the Mongols, Rome and the Celts"
+        );
         assert_eq!(with_the("Rome · Ann & Bo"), "Rome · Ann & Bo");
     }
 }
