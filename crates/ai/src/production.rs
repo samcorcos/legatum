@@ -3495,6 +3495,7 @@ impl Planner<'_> {
             let first = if shooter_here
                 || (!walls_blocked && self.walls_beat_arrival(c))
                 || self.redoubt_garrison()
+                || (self.faction == Faction::India && self.hard_defense() && !walls_blocked)
             {
                 None
             } else {
