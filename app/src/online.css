@@ -93,8 +93,13 @@
   font: var(--display-weight) 28px/1 var(--display);
 }
 .join-rule {
+  display: grid;
+  gap: 4px;
   font-size: 14px;
   color: var(--ink-2);
+}
+.join-rule b {
+  color: var(--ink);
 }
 .join-status {
   font-size: 13px;
