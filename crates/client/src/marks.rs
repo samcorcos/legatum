@@ -270,7 +270,7 @@ fn unit_route(
         let leg = if end == to {
             Some(Vec::new())
         } else {
-            route_leg(view, orders, u, end, to)
+            route_leg(view, orders, u, base, to)
         };
         if let Some(leg) = leg {
             let path = join_route(u.pos, base, &leg);
@@ -280,6 +280,17 @@ fn unit_route(
                     ..RouteOptions::player()
                 };
                 let preview = preview_route_with(view, orders, u.id, last, &exact);
+                if preview.path.is_none() {
+                    // A route of stops the planner refuses to preview (it ends on an ally or a closed city) is still
+                    // drawn, as MapCards.tsx draws it, with no friends crossed.
+                    let steps = crate::unit_orders::route_steps(view, u, &path_of(&exact));
+                    return (!steps.is_empty()).then(|| Route {
+                        from: u.pos,
+                        steps: steps.iter().map(step).collect(),
+                        attack: crate::intent::enemy_at(view, to),
+                        confirm: tapped == Some(to),
+                    });
+                }
                 return drawn(u, &preview, tapped == Some(to));
             }
         }
@@ -294,6 +305,10 @@ fn unit_route(
     };
     let preview = crate::route::player_route(view, &planned, u.id, to);
     drawn(u, &preview, tapped == Some(to))
+}
+
+fn path_of(options: &RouteOptions) -> Vec<Hex> {
+    options.exact.clone().unwrap_or_default()
 }
 
 /// The route mark for a preview, or None with no route.

@@ -29,7 +29,7 @@ import { distance, hexAt, tileIndex } from './hex';
 import { armyList, cityList, sortArmy } from './mobile/pages/empireLists';
 import { recordLine } from './battleRecord';
 import { ARTILLERY_HEADLINE, builtInSiege, firesIndirect, HARRYING_HEADLINE, ignoresWounds, isHorseMounted, isNoGoldPlayer } from './data';
-import { canEnter } from './diplomacy';
+import { atWar, canEnter } from './diplomacy';
 import { classWords, rankLine, statTiles } from './mobile/pages/unitFacts';
 import { strengthBonus } from './promotion';
 import { upgradeGain, upgradeStepBreakdown } from './ui/UnitImprovements';
@@ -221,6 +221,8 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
 
   const list = available ? saves() : [];
   it('has fixture saves to compare', () => { expect(list.length).toBeGreaterThanOrEqual(6); });
+  /** Planner options the saves exercised: a route left exposed to known enemies, and a friend sure to clear its tile. */
+  const planner = { danger: 0, cleared: 0 };
 
   for (const save of list) {
     it(`${save.name}: reach, routes, intents and decisions match`, () => {
@@ -279,12 +281,14 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
         // The player's planner, with every option the web uses (commands.ts, MapCards.tsx): round known enemy reach and
         // through friends sure to clear their tile (from this client's forecasts), each planned route again as an exact
         // route, and a Shift stop's leg from the end of a route (`from`). The danger and crossed friends must agree too.
-        const clears = suresToClear(view, (unit, at) => client.forecast(view.me, unit, at, 'Melee'));
+        const sure = suresToClear(view, (unit, at) => client.forecast(view.me, unit, at, 'Melee'));
+        const clears = (friend: UnitView, target: Hex) => { const yes = sure(friend, target); if (yes) planner.cleared++; return yes; };
         const sameRoute = (r: RustRoute, ts: RoutePreview, label: string) => {
           expect(r.path, label).toEqual(ts.path);
           expect(r.risk?.unit ?? null, label).toEqual(ts.risk?.unit.id ?? null);
           expect(r.risk?.hex ?? null, label).toEqual(ts.risk?.hex ?? null);
           expect(r.danger ?? null, label).toEqual(ts.danger ?? null);
+          if (r.danger) planner.danger++;
           expect(r.crossed, label).toEqual(ts.crossed ?? []);
         };
         const player = { avoid_enemy_reach: true, clears: true };
@@ -295,17 +299,39 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
           const guarded = call<RustRoute[]>(view, { m: 'routes', orders: others, moves: tos.map((to) => [u.id, to]), options: tos.map(() => player) });
           tos.forEach((to, i) => {
             const label = `player route of ${u.kind} #${u.id} (player ${view.me}) to ${key(to)}`;
-            sameRoute(guarded[i], previewRoute(view, u.pos, to, others, u.id, { avoidEnemyReach: true, clears }), label);
+            const ts = previewRoute(view, u.pos, to, others, u.id, { avoidEnemyReach: true, clears });
+            sameRoute(guarded[i], ts, label);
+            if (ts.path) {
+              const crossed = new Set((ts.crossed ?? []).map(key));
+              const steps = planTurns(view, ts.path, u.pos, u.max_moves, (h) => crossed.has(key(h)), u);
+              expect(guarded[i].steps.map((s) => ({ hex: s.hex, turn: s.turn, endsTurn: s.ends_turn })), label).toEqual(steps);
+            }
             routes++;
           });
         }
         const exactMoves = planned.filter((_, i) => withPlan[i].path?.length);
-        const exact = call<RustRoute[]>(view, { m: 'routes', orders, moves: exactMoves,
-          options: exactMoves.map(([id, to]) => ({ ...player, exact: withPlan[planned.findIndex(([pid, pto]) => pid === id && key(pto) === key(to))].path })) });
+        // Friends attacking an adjacent enemy unit: a sure kill (by this client's forecast) clears the way, so the
+        // other units plan routes past each attacker with its attack queued.
+        for (const attacker of own.filter((u) => u.military)) {
+          const target = view.units.find((v) => v.military && distance(v.pos, attacker.pos) === 1 && atWar(view, v.owner));
+          if (!target) continue;
+          const attack: Order[] = [{ type: 'MoveUnit', unit: attacker.id, to: target.pos }];
+          for (const u of own.filter((x) => x.id !== attacker.id && x.military && distance(x.pos, attacker.pos) <= 3)) {
+            const tos = around(view, attacker.pos, 2);
+            const rust = call<RustRoute[]>(view, { m: 'routes', orders: attack, moves: tos.map((to) => [u.id, to]), options: tos.map(() => player) });
+            tos.forEach((to, i) => {
+              const label = `route of ${u.kind} #${u.id} (player ${view.me}) past an attacking #${attacker.id} to ${key(to)}`;
+              sameRoute(rust[i], previewRoute(view, u.pos, to, attack, u.id, { avoidEnemyReach: true, clears }), label);
+              routes++;
+            });
+          }
+        }
+        const exactPaths = exactMoves.map(([id, to]) => withPlan[planned.findIndex(([pid, pto]) => pid === id && key(pto) === key(to))].path!);
+        const exact = call<RustRoute[]>(view, { m: 'routes', orders, moves: exactMoves, options: exactPaths.map((p) => ({ ...player, exact: p })) });
         exactMoves.forEach(([id, to], i) => {
           const u = own.find((x) => x.id === id)!;
           const label = `exact route of ${u.kind} #${u.id} (player ${view.me}) to ${key(to)}`;
-          sameRoute(exact[i], previewRoute(view, u.pos, to, orders, u.id, { avoidEnemyReach: true, clears, exact: exact[i].path ?? undefined }), label);
+          sameRoute(exact[i], previewRoute(view, u.pos, to, orders, u.id, { avoidEnemyReach: true, clears, exact: exactPaths[i] }), label);
           routes++;
         });
         for (const u of own.slice(0, 8)) {
@@ -434,6 +460,11 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
       coalitionMoves += seen.moves;
     }, 300_000);
   }
+
+  it('the saves exercise the planner\'s options', () => {
+    expect(planner.danger, 'routes known enemies can catch').toBeGreaterThan(0);
+    expect(planner.cleared, 'friends sure to clear their tile').toBeGreaterThan(0);
+  });
 
   // Supply chips and their tips (`crates/client/src/supply.rs`): the chip, what uses the supply and where, the spare
   // and the deposits.

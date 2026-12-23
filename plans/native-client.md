@@ -684,10 +684,11 @@ Not yet:
   trackpad pinch (`gesturestart`).
 - The cards' words still come from the TypeScript planner (`path.ts`), which now plans exactly as
   `legatum_client::route` does (#2687: enemy reach, friends sure to clear, exact routes and Shift legs; proven on the
-  fixture saves by `app/src/client.wasm.test.ts`). Two inputs still differ, so the card's turn count can disagree with
-  the route drawn in those cases only: a War declared this turn (the card plans on the view with it in force, the
-  worker and the order on the plain view, as `commands.ts::moveSelected` does), and a queued promotion's extra move
-  (the card splits turns with `turnMaxMoves`).
+  fixture saves by `app/src/client.wasm.test.ts`). Three inputs still differ, so the card can disagree with the route
+  drawn: a War declared this turn (the card plans on the view with it in force, the worker and the order on the plain
+  view, as `commands.ts::moveSelected` does), a queued promotion's extra move (the card splits turns with
+  `turnMaxMoves`), and a tap or drag on a queued route's own destination (the card shows the queued tiles; the map
+  draws what confirming would order).
 - A ring's label with no clear bearing on screen is clamped toward the screen's corner, which can be far from its
   ring; it should take the nearest clear spot along the ring.
 - Hover cards do not yet keep clear of lit picker tiles.
@@ -700,8 +701,7 @@ Not yet:
   - The advisor's ring can land on a touch or hover card (`Advisor.tsx` finds the map by `closest('[data-game-map]')`,
     and the cards stand inside the wrapper): put `data-game-map` on the canvas, or leave the cards out.
   - The advisor's "Click Lens" has no Lens button to click.
-  - The card's turn count comes from `path.ts` and can disagree with the route drawn after a War declared this turn
-    or with a promotion queued (above).
+  - The card's turn count comes from `path.ts` and can disagree with the route drawn in the cases above.
 - The route planner is one (#2687): the Rust map and the iPhone plan with `legatum_client::route` and the web's
   options (`RouteOptions::player()`, `RouteOptions::leg`), and `path.ts` is kept as its TypeScript twin under the parity
   test until the ordinary map is deleted. A War declared this turn does not yet open the way for the Rust preview.

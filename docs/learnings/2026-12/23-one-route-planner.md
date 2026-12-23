@@ -6,9 +6,17 @@ Issue 2687. `legatum_client::route` now takes every option of `path.ts::previewR
 - The web keeps `path.ts` rather than calling the Rust planner through the wasm. Its callers (`MapCards.tsx`'s hover
   card, `commands.ts`) run on the page, where the only Rust entry is `client_call`, which parses the whole view JSON
   for each question: too slow for a card that is replanned on every hover. So `app/src/client.wasm.test.ts` compares
-  the two planners with the player's options, exact routes and Shift legs on every fixture save, per unit, with the
-  unit's own order left out as `commands.ts` does (one `orders` list for every move would let the unit's own order
-  change its routes).
+  the two planners on every fixture save: each unit's moves with the player's options (steps included), routes past a
+  friend attacking an adjacent enemy (so `clears` is reached), and, for the first eight units, Shift legs, all with
+  the unit's own order left out as `commands.ts` does (one `orders` list for every move would let the unit's own order
+  change its routes); and exact routes with every order, as `MapCards.tsx` previews them. A last check fails if no
+  save produced a danger or a cleared friend.
+- A leg from another tile must not take the unit's confirmed order or standing route to the same destination: those
+  start beside the unit, and the joined route does not connect (core `check_known_path` refuses it). Both planners now
+  take those shortcuts only from the unit's own tile.
+- The first Shift stop (no route so far) is planned as a move is, round known enemy reach
+  (`addWaypointSelected` falls to `moveSelected(to, true)`); only later legs leave enemy reach out. `route_leg` takes
+  the route so far and decides.
 - `clears` in Rust runs the core's `forecast_attack_mode` on the view. The web's forecast runs on the engine's
   forecast view, where the viewer's units are out of their campaigns (`prepared = false`), so
   `route::forecast_view` clears that flag too, once per preview and only when a friend is attacking.
@@ -17,7 +25,7 @@ Issue 2687. `legatum_client::route` now takes every option of `path.ts::previewR
   `route_tests.rs::seen` adds every unit as its owner sees it, as the TS `arenaView` makes every tile visible.
 - The Rust map's marks plan with every order when nothing is tapped or dragged (so a queued route is drawn as
   queued, as `MapCards.tsx` shows it), and with the unit's own order left out while a tap or drag is in hand (what
-  confirming orders, `map_tap::confirmed_order`). Before, they always left it out and could redraw a queued route
-  differently from the order.
+  confirming orders, `map_tap::confirmed_order`). Before, they left it out for everything but a route of stops and
+  could redraw a queued route differently from the order.
 - The iPhone has no danger line of its own yet: the session appends `routeDangerText` to the preview's `risk_text`,
   so the Swift card shows it without a change.

@@ -567,8 +567,11 @@ export function previewRoute(view: PlayerView, from: Hex, to: Hex, orders: Order
     return { ...(safe.path === routed.path ? routed : risk(safe.path)), ...(safe.danger ? { danger: safe.danger } : {}) };
   };
   if (options.exact) return guard(risk(options.exact), false);
-  if (ownOrder?.type === 'MoveUnitPath' && hexEq(ownOrder.to, to)) return guard(risk(ownOrder.path), false);
-  if (!ownOrder && hexEq(mover.goto, to) && mover.path?.length) return guard(risk(mover.path), false);
+  // A confirmed or standing route is shown as it is, but only from the unit's tile: a leg from another tile (a Shift
+  // stop's) must start there, or the joined route would not connect.
+  const atUnit = hexEq(from, mover.pos);
+  if (atUnit && ownOrder?.type === 'MoveUnitPath' && hexEq(ownOrder.to, to)) return guard(risk(ownOrder.path), false);
+  if (atUnit && !ownOrder && hexEq(mover.goto, to) && mover.path?.length) return guard(risk(mover.path), false);
   return guard(risk(plan() ?? find(from, to, (h, prev) => !hexEq(h, to) && hostiles.has(index(h)) ? null : terrain(h, prev))), true);
 }
 

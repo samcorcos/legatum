@@ -243,7 +243,9 @@ fn a_stop_leg_is_planned_from_the_end_of_the_route_round_units() {
     let view = seen(s, 0);
     let u = unit_view(&view, me);
     let to = hex(8, 5);
-    let leg = route_leg(&view, &[], u, end, to).expect("a way round");
+    let base = preview_route(&view, &[], me, end).path.unwrap();
+    assert_eq!(base.last(), Some(&end));
+    let leg = route_leg(&view, &[], u, &base, to).expect("a way round");
     assert!(!leg.contains(&foe), "{leg:?}");
     assert_eq!(leg.last(), Some(&to));
     assert_eq!(
@@ -253,10 +255,57 @@ fn a_stop_leg_is_planned_from_the_end_of_the_route_round_units() {
             .unwrap()
     );
     // The joined route starts at the unit and runs through the stop.
-    let base = preview_route(&view, &[], me, end).path.unwrap();
     let joined = join_route(at, &base, &leg);
     assert_eq!(joined.first(), base.first());
     assert!(joined.contains(&end));
+}
+
+/// The first stop (no route so far) is planned as a move is, round known enemy reach (TS `addWaypointSelected` falls
+/// to `moveSelected(to, true)`), so the iPhone orders the route the Rust map shows.
+#[test]
+fn the_first_stop_is_planned_as_a_move_round_enemy_reach() {
+    let (view, me) = scene(Some(hex(7, 5)));
+    let u = unit_view(&view, me);
+    let plain = preview_route(&view, &[], me, TO()).path.unwrap();
+    let first = route_leg(&view, &[], u, &[], TO()).unwrap();
+    assert_eq!(Some(first.clone()), player_route(&view, &[], me, TO()).path);
+    assert_ne!(
+        first[0], plain[0],
+        "the enemy reaches the plain route's first step"
+    );
+}
+
+/// A leg from another tile never takes the unit's standing route or confirmed order to the same tile: those start
+/// beside the unit, so the joined route would not connect (core `check_known_path`).
+#[test]
+fn a_leg_to_the_units_own_destination_starts_at_the_leg() {
+    let mut s = game_with(&[0], &[], RelationState::War);
+    let at = hex(2, 5);
+    let me = unit(&mut s, 0, UnitKind::Spearman, at);
+    let mut view = seen(s, 0);
+    let to = hex(6, 5);
+    let standing = preview_route(&view, &[], me, to).path.unwrap();
+    {
+        let u = view.units.iter_mut().find(|u| u.id == me).unwrap();
+        u.goto = Some(to);
+        u.path = standing.clone();
+    }
+    let end = hex(3, 7);
+    let confirmed = [Order::MoveUnitPath {
+        unit: me,
+        to,
+        path: standing.clone(),
+        stop_on_block: true,
+    }];
+    for orders in [&[][..], &confirmed[..]] {
+        let leg = preview_route_with(&view, orders, me, to, &RouteOptions::leg(end))
+            .path
+            .unwrap();
+        assert_eq!(leg[0].distance(end), 1, "{leg:?}");
+        assert_eq!(leg.last(), Some(&to));
+    }
+    // From the unit's own tile the standing route is still shown as it is.
+    assert_eq!(preview_route(&view, &[], me, to).path, Some(standing));
 }
 
 /// An exact route is checked, never replaced; the player's options still warn about it.

@@ -27,7 +27,8 @@ use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 /// How to plan (TS `RouteOptions`, plus the start TS passes as `from`). The default is the plain
-/// planner the AI and the parity checks use; `RouteOptions::player()` is what the web orders.
+/// planner (the wasm `routes` request without options, as the parity checks call it);
+/// `RouteOptions::player()` is what the web orders.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
 #[serde(default)]
 pub struct RouteOptions {
@@ -571,12 +572,16 @@ pub fn preview_route_with(
     if let Some(exact) = &options.exact {
         return guard(risk(exact.clone()), false);
     }
+    // A confirmed route, or the unit's standing one, is shown as it is, but only from the unit's tile: a leg from
+    // another tile (a Shift stop's) must start there.
+    let at_unit = from == mover.pos;
     if let Some(Order::MoveUnitPath { to: t, path, .. }) = own_order
         && *t == to
+        && at_unit
     {
         return guard(risk(path.clone()), false);
     }
-    if own_order.is_none() && mover.goto == Some(to) && !mover.path.is_empty() {
+    if at_unit && own_order.is_none() && mover.goto == Some(to) && !mover.path.is_empty() {
         return guard(risk(mover.path.clone()), false);
     }
     match plan(&BTreeSet::new()).or_else(|| find(from, to, &no_hostiles)) {
