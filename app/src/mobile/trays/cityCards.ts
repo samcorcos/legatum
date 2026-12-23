@@ -5,6 +5,7 @@
 import { bearing } from '../../empires';
 import { CLASS_NAME, isNoGoldPlayer, costInFactionYield, costYield, buildingFamily, hasUnlimitedAirRange, isGreatWork, isGrow, itemKey, itemName, itemSummary, MAX_WALL_UPGRADES, sameItem, siegeBonusOf, unitClass, unitStatsFor, WALL_UPGRADE_BONUS_PERCENT, wallsRepairing, wallsUpgradeName } from '../../data';
 import { plannedGrowth } from '../../citiesOverview';
+import { cityAfterTombOrder } from '../../tombForecast';
 import { projectRate } from '../../cityProgress';
 import { tombOnAfterOrders } from '../../goalCities';
 import { tileIndex } from '../../hex';
@@ -283,7 +284,7 @@ export interface CityNow {
 
 /** What is being made, how far along, and the queue after it (the old panel's Now producing and Next in queue). */
 export function cityNow(ctx: CityCtx, automated = false): CityNow {
-  const { view, city, orders } = ctx;
+  const { view, orders } = ctx, city = cityAfterTombOrder(view, ctx.city, orders);
   const d = city.detail!;
   const faction = factionOf(view, city.owner);
   const list = [...orders];

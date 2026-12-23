@@ -84,6 +84,20 @@ for (const size of SIZES) test.describe(`egypt-grow tomb order ${size.name}`, ()
     await expect(page.getByTestId('cities-overview')).toContainText('Paused');
     await shot(page, size, 'e05-ordered-overview');
   });
+  test('e06-egypt-pause-ordered', async ({ page }) => {
+    test.setTimeout(120_000);
+    const g = city('Egypt', { kind: 'Building', building: 'Granary' } as ProductionItem);
+    Object.assign(g.s.players[0], { tombWork: true, tombTurns: 6 });
+    await loadFixture(page, coreFixture(g.s), 12);
+    await selectThing(page, 'city', g.city.id);
+    await expect(page.getByTestId('city-tomb-work')).toBeVisible();
+    await park(page);
+    await shot(page, size, 'e06-working');
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().editOrders((o) => [...o, { type: 'Action', action: { action: 'Tomb', build: false } }]));
+    await expect(page.getByTestId('city-tomb-work')).toHaveCount(0);
+    await expect(page.locator('.cp-now-turns').first()).toContainText('from Food/turn');
+    await shot(page, size, 'e06-pause-ordered');
+  });
 });
 
 // The Nile on the map (2026-11-22): Egypt sees double Food and no Production on the Yields overlay and the tile card,

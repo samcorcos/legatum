@@ -1,15 +1,16 @@
 // The Cities overview (user, 2026-10-17: "which cities have the highest population... which has the highest
 // production"): one row per city of yours, every number read from the view, the same fields the city's own panel
-// shows. Nothing here forecasts: it picks, words and sorts.
-import { growthProgress, nileBuildFood, projectRate, withoutTomb, type GrowthProgress } from './cityProgress';
+// shows. `plannedGrowth` forecasts growth once this turn's orders apply; the rest picks, words and sorts.
+import { growthProgress, nileBuildFood, projectRate, type GrowthProgress } from './cityProgress';
 import { itemName, sameItem } from './data';
 import { improvementShortTitle } from './improvements';
 import { tileIndex } from './hex';
 import { cityStrengthRule } from './format';
 import { effectiveProduction, isProductionOrder, productionQueue } from './orders';
 import { cityAutomationFocus } from './automation';
-import { foodTakenBy, tombOnAfterOrders, tombWorking } from './goalCities';
+import { foodTakenBy, tombOnAfterOrders } from './goalCities';
 import { razeStep } from './razeOrders';
+import { cityAfterTombOrder } from './tombForecast';
 import type { CityBuildFocus, CityView, Faction, Order, PlayerView, ProductionItem, Yields } from './types';
 
 export type CitySortKey = 'name' | 'population' | 'food' | 'production' | 'gold' | 'science' | 'defence' | 'build';
@@ -88,46 +89,38 @@ function fortName(city: CityView, faction: Faction | undefined): string | null {
 /** A city's growth once this turn's orders apply (its build, a Raze, the Royal Tomb's Build or Pause), and what takes
  *  its surplus Food while it isn't growing. A build chosen this turn changes the worked tiles, so its preview yields
  *  stand in. */
-export function plannedGrowth(view: PlayerView, city: CityView, orders: readonly Order[]) {
+export function plannedGrowth(view: PlayerView, standing: CityView, orders: readonly Order[]) {
+  const city = cityAfterTombOrder(view, standing, orders);
   const d = city.detail!;
   const list = [...orders];
   const producing = effectiveProduction(list, city.id, d.producing);
   const pending = list.some((o) => isProductionOrder(o, city.id));
   const changed = pending && !(sameItem(producing, d.producing) || (!producing && !d.producing));
   const option = producing ? d.options.find((o) => sameItem(o.item, producing)) : undefined;
-  const raze = razeStep(city, orders), razing = raze === 'starting' || raze === 'on';
-  const tombNow = tombWorking(view), tomb = tombOnAfterOrders(view, orders), resumed = tombNow && !tomb;
-  const forecast = changed ? (producing ? option?.yields ?? d.yields : d.idle_yields ?? d.yields) : d.yields;
-  // The view's forecasts know the tomb work as it stands: a Pause ordered now gives back what it took, a Build takes the surplus.
-  const planned = resumed ? withoutTomb(forecast) : forecast;
+  const planned = changed ? (producing ? option?.yields ?? d.yields : d.idle_yields ?? d.yields) : d.yields;
   const surplus = planned.total.food - 2 * city.population;
-  const left = tomb ? Math.min(surplus, 0) : surplus;
+  const raze = razeStep(city, orders), razing = raze === 'starting' || raze === 'on';
   const tribute = !!view.players.find((p) => p.id === city.owner)?.food_tribute;
-  /** This turn's orders change the growth forecast, so the core's own no longer stands. */
-  const reforecast = changed || razing !== !!city.razing || tomb !== tombNow;
-  const growth = growthProgress(city, reforecast ? {
-    turnsToGrow: d.resistance > 0 || tribute ? null : d.food_stored + left >= d.growth_threshold ? 1 : left > 0 ? Math.max(1, Math.ceil((d.growth_threshold - d.food_stored) / left)) : null,
-    surplus: left, razing,
+  const growth = growthProgress(city, changed || razing !== !!city.razing ? {
+    turnsToGrow: d.resistance > 0 || tribute ? null : d.food_stored + surplus >= d.growth_threshold ? 1 : surplus > 0 ? Math.max(1, Math.ceil((d.growth_threshold - d.food_stored) / surplus)) : null,
+    surplus, razing,
   } : undefined);
-  const cost = changed ? option?.cost : d.production_cost, stored = changed ? option?.production_stored ?? 0 : d.production_stored;
   /** Turns to finish what it builds; null with no output, or stalled. */
-  const turns = !changed && d.production_stall ? null
-    : resumed ? (cost && planned.total.production > 0 ? Math.max(1, Math.ceil((cost - stored) / planned.total.production)) : null)
-    : changed ? (option && option.turns > 0 ? option.turns : null) : d.turns_to_complete;
+  const turns = changed ? (option && option.turns > 0 ? option.turns : null) : d.production_stall ? null : d.turns_to_complete;
   const taken = growth?.state === 'stagnant' && !razing
-    ? foodTakenBy(city.name, { tomb, tribute, build: !!producing && nileBuildFood(planned) > 0 }) : null;
-  return { producing, changed, option, planned, surplus, growth, taken, razing, reforecast, tomb, turns };
+    ? foodTakenBy(city.name, { tomb: tombOnAfterOrders(view, orders), tribute, build: !!producing && nileBuildFood(planned) > 0 }) : null;
+  return { producing, changed, option, planned, surplus, growth, taken, razing, turns, city };
 }
 
 /** One row per city of yours, with the pending orders applied the way the city panel applies them. */
 export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
   const tribute = !!view.players.find((p) => p.id === view.me)?.food_tribute;
-  return view.cities.filter((c) => c.owner === view.me && c.detail).map((city) => {
+  return view.cities.filter((c) => c.owner === view.me && c.detail).map((standing) => {
+    const { producing, changed, option, planned, surplus, growth, taken, razing, turns, city } = plannedGrowth(view, standing, orders);
     const d = city.detail!;
     const focus = cityAutomationFocus(city.id, view, orders);
     const faction = view.players.find((p) => p.id === city.owner)?.faction;
     const queue = productionQueue(orders, city.id, d.producing, d.production_queue);
-    const { producing, changed, option, planned, surplus, growth, taken, razing, turns } = plannedGrowth(view, city, orders);
     const yields: Yields = planned.total;
     const name = (item: ProductionItem) => item.kind === 'Improvement'
       ? improvementShortTitle(item, city.pos, view.tiles[tileIndex(item.tile, view.width, view.height)]?.resource)

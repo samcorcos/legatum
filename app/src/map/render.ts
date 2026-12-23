@@ -6,6 +6,7 @@ import { celebrationFrame, type MapCelebration } from '../celebrate/mapEffect';
 // crisp at any zoom.
 import { noteMapDraw } from '../frameTelemetry';
 import { noteGameMapDrawn } from '../perfTelemetry';
+import type { CityPlan } from './orderMarks';
 import type { BuildingKind, CityBuildFocus, CityView, Faction, Hex, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
 import { growthProgress, productionProgress, type GrowthProgress } from '../cityProgress';
 import type { GoalPreview } from '../goalActions';
@@ -190,7 +191,9 @@ export interface RenderInput {
   /** What each own city was told to build this turn (an order not yet resolved), so its banner shows the choice at once. */
   cityBuilds?: ReadonlyMap<number, ProductionItem>;
   /** Own cities whose growth forecast this turn's orders change. */
-  cityGrowth?: ReadonlyMap<number, GrowthProgress>;
+  cityPlans?: ReadonlyMap<number, CityPlan>;
+  /** The Royal Tomb order given this turn: true builds, false pauses, null none. */
+  tombOrder?: boolean | null;
   cam: Camera;
   width: number;
   height: number;
@@ -482,7 +485,7 @@ interface ViewRenderCache {
   banners: {
     camX: number; camY: number; zoom: number; w: number; h: number; dpr: number; look: LookId;
     selectedCity: number | null; siege: ReadonlyMap<number, SiegeLevel>;
-    cityFocuses: RenderInput['cityFocuses']; cityBuilds: RenderInput['cityBuilds']; cityGrowth: RenderInput['cityGrowth']; epoch: string;
+    cityFocuses: RenderInput['cityFocuses']; cityBuilds: RenderInput['cityBuilds']; cityPlans: RenderInput['cityPlans']; tombOrder: RenderInput['tombOrder']; epoch: string;
     items: ReturnType<typeof cityBanners>; covers: Rect[]; liftCovers: Rect[];
   } | null;
   landmarkBoxes: {
@@ -638,17 +641,17 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
     if (canCacheBanners && bc
       && bc.camX === cam.x && bc.camY === cam.y && bc.zoom === z && bc.w === w && bc.h === h && bc.dpr === dpr
       && bc.look === look && bc.selectedCity === inp.selectedCity && bc.siege === siege
-      && bc.cityFocuses === inp.cityFocuses && bc.cityBuilds === inp.cityBuilds && bc.cityGrowth === inp.cityGrowth && bc.epoch === spriteEpoch) {
+      && bc.cityFocuses === inp.cityFocuses && bc.cityBuilds === inp.cityBuilds && bc.cityPlans === inp.cityPlans && bc.tombOrder === inp.tombOrder && bc.epoch === spriteEpoch) {
       return { banners: bc.items, bannerCovers: bc.covers, liftCovers: bc.liftCovers };
     }
-    const banners = cityBanners(bannerView, cam, w, h, dpr, look, inp.selectedCity, siege, focusOf, moments?.hold.unscored, inp.cityBuilds, inp.cityGrowth);
+    const banners = cityBanners(bannerView, cam, w, h, dpr, look, inp.selectedCity, siege, focusOf, moments?.hold.unscored, inp.cityBuilds, inp.cityPlans, inp.tombOrder);
     // What labels, badges and medallions keep clear of: the banners as drawn this frame (screen px).
     const bannerCovers = banners.map((b) => b.cover);
     const liftCovers = banners.filter((b) => !b.far).map((b) => b.cover);
     if (canCacheBanners) {
       vc.banners = {
         camX: cam.x, camY: cam.y, zoom: z, w, h, dpr, look,
-        selectedCity: inp.selectedCity, siege, cityFocuses: inp.cityFocuses, cityBuilds: inp.cityBuilds, cityGrowth: inp.cityGrowth,
+        selectedCity: inp.selectedCity, siege, cityFocuses: inp.cityFocuses, cityBuilds: inp.cityBuilds, cityPlans: inp.cityPlans, tombOrder: inp.tombOrder,
         epoch: spriteEpoch, items: banners, covers: bannerCovers, liftCovers,
       };
     }
@@ -1842,12 +1845,13 @@ export function bannerOffScreen(p: { x: number; y: number }, w: number, h: numbe
 }
 
 /** Every on-screen city banner: its spec, anchor and the screen rect it covers (health bar included). Zoomed out, the banner is a seal and a name instead. */
-export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number, dpr: number, look: LookId, selectedCity: number | null, siege: ReadonlyMap<number, SiegeLevel>, focusOf: (c: CityView) => CityBuildFocus | null, unscored?: ReadonlySet<number>, builds?: ReadonlyMap<number, ProductionItem>, growths?: ReadonlyMap<number, GrowthProgress>) {
+export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number, dpr: number, look: LookId, selectedCity: number | null, siege: ReadonlyMap<number, SiegeLevel>, focusOf: (c: CityView) => CityBuildFocus | null, unscored?: ReadonlySet<number>, builds?: ReadonlyMap<number, ProductionItem>, plans?: ReadonlyMap<number, CityPlan>, tombOrder: boolean | null = null) {
   const hexPx = HEX_SIZE * cam.zoom;
   const far = isFar(hexPx);
   const fs = Math.round(Math.max(11, Math.min(16, hexPx * 0.42)) * 2) / 2;
   // The viewer's own Royal Tomb work, public on its player row: while it is on, every own banner shows its count.
-  const myTomb = tombStatus(view.players.find((pl) => pl.id === view.me) ?? {});
+  const own = view.players.find((pl) => pl.id === view.me);
+  const myTomb = tombStatus({ tomb_turns: own?.tomb_turns, tomb_work: tombOrder ?? own?.tomb_work });
   const items = view.cities.flatMap((c) => {
     const p = worldToScreen(cam, w, h, hexToPixel(c.pos, HEX_SIZE).x, hexToPixel(c.pos, HEX_SIZE).y);
     const townScale = cityDrawScale(cityStem(Math.max(0, (view.players.find((pl) => pl.id === c.owner)?.era ?? 1) - 1), cityTier(c.population)));
@@ -1871,7 +1875,7 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
     // shows its razing countdown so everyone with sight sees it (Pillar 5).
     const meters = c.visible && hexPx >= 20
       ? (mine
-        ? bannerMeters(c, faction, focusOf(c), builds?.get(c.id) ?? null, myTomb, growths?.get(c.id))
+        ? bannerMeters(plans?.get(c.id)?.city ?? c, faction, focusOf(c), builds?.get(c.id) ?? null, myTomb, plans?.get(c.id)?.growth)
         : c.razing
           ? [{ kind: 'production' as const, fraction: 1, text: `Raze ${c.population}t`, bad: true, icon: 'goal-new-fire' }]
           : [])

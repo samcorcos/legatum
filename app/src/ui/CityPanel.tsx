@@ -37,6 +37,7 @@ import { lockedWonders, otherWonderSite, yamRelayHint } from '../wonderLocks';
 import { captureBounty } from '../foreignCity';
 import { foodTakenBy, GOAL_CITY_ICON, goalCitiesAt, goalCityLine, tombCityNote, tombOnAfterOrders } from '../goalCities';
 import { plannedGrowth } from '../citiesOverview';
+import { cityAfterTombOrder } from '../tombForecast';
 import { ClassLabel, classSentence, classWord } from './ClassLabel';
 import './CityPanel.css';
 import { isPermanentlyUnavailable, missingForQueue, nestBuildingUpgrades, progressText, unavailableText, unitLines, withUnavailable, type BuildingLineNode } from './productionChoices';
@@ -80,7 +81,11 @@ const unlockReason = (item: ProductionItem, name: string, population: number): s
       : `${name} needs a city of population ${population} or more to build.`;
 
 
-export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) {
+const NO_ORDERS: Order[] = [];
+
+export function CityPanel({ city: standing, view }: { city: CityView; view: PlayerView }) {
+  const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS;
+  const city = useMemo(() => cityAfterTombOrder(view, standing, orders), [view, standing, orders]);
   const [razeConfirm, setRazeConfirm] = useState(false);
   useEffect(() => {
     if (!razeConfirm) return;
@@ -138,7 +143,6 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   useEffect(() => () => { const s = useGame.getState(); if (s.improve.hover || s.improve.pick) s.set({ improve: { hover: null, pick: null } }); }, []);
   /** Why the card just clicked can't be built. A queue confirmation never inserts a line: it shows on the Queue button itself. */
   const [notice, setNotice] = useState<{ city: number; key: string; text: string; tone: 'good' | 'bad' } | null>(null);
-  const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const buildFocus = cityAutomationFocus(city.id, view, orders);
   const automationPlan = buildFocus ? cityAutomationPreview(view, orders) : null;
   const plannedPick = automationPlan?.orders.findLast((o) => o.type === 'SetCityAutomation' && o.city === city.id);
@@ -434,9 +438,8 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   /** A project's per-turn result: Germany's Gold or Science, or how soon Grow grows the city. */
   const projectRate = (item: ProductionItem & { kind: 'Project' }, y: typeof yields): string => projectRateText(item.project, y, owner?.faction, city.population, d);
   const growOption = owner?.faction === 'Egypt' ? d.options.find((o) => isGrow(o.item)) ?? null : null;
-  // The Royal Tomb also takes it with nothing queued, or on Grow. Its work already on is in the yields; work ordered now is not.
-  const alreadyTaken = (egyptBuilding ? nileBuildFood(yields) : 0) + tombFood(yields);
-  const nileSurplus = alreadyTaken + (tombStopped ? Math.max(0, surplus) : 0);
+  // The Royal Tomb also takes it with nothing queued, or on Grow.
+  const nileSurplus = (egyptBuilding ? nileBuildFood(yields) : 0) + (tombStopped ? tombFood(yields) : 0);
   // The Inca's Food Tribute: no city grows while it runs (core `rules::cities::process_cities`).
   const payingTribute = city.owner === view.me && !!view.players.find((p) => p.id === view.me)?.food_tribute;
   const storedProduction = pendingItem ? option?.production_stored ?? 0 : d.production_stored;
@@ -501,11 +504,11 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   const growthTip = (
     <div className="bd">
       <div className="bd-title">Growth</div>
-      <div className="bd-row"><span>Food per turn</span><span>{yields.total.food + alreadyTaken}</span></div>
+      <div className="bd-row"><span>Food per turn</span><span>{yields.total.food + nileSurplus}</span></div>
       <div className="bd-row"><span>Eaten (2 per population)</span><span className="neg">−{2 * city.population}</span></div>
-      <div className="bd-row bd-total"><span>Surplus</span><span>{surplus + alreadyTaken}</span></div>
+      <div className="bd-row bd-total"><span>Surplus</span><span>{surplus + nileSurplus}</span></div>
       {nileSurplus > 0 && <div className="bd-row"><span>Goes into the {tombStopped ? 'Royal Tomb' : itemName(producing!, owner?.faction)}</span><span>−{nileSurplus} Food{tombStopped ? '' : `, +${egyptProgress} progress`}</span></div>}
-      {nileSurplus > 0 && <div className="bd-row bd-total"><span>Left to grow</span><span>{surplus + alreadyTaken - nileSurplus}</span></div>}
+      {nileSurplus > 0 && <div className="bd-row bd-total"><span>Left to grow</span><span>{surplus}</span></div>}
       {tributeTaking && <div className="bd-row"><span>Goes to the Tribute</span><span className="neg">−{surplus} Food</span></div>}
       {tributeTaking && <div className="bd-row bd-total"><span>Left to grow</span><span>0</span></div>}
       <div className="bd-row"><span>Stored</span><span><Amount n={`${d.food_stored}/${d.growth_threshold}`} unit="Food" /></span></div>
