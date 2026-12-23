@@ -5,7 +5,7 @@ import { Icon } from './bits';
 import '../lobby.css'; // The field's own look: a phone never loads the lobby screen that used to bring it.
 
 /** A guest's box for the host's private code on a locked game. Typed once; the seat buttons wait for it.
- *  `optional`: this device has a seat of its own here, which needs no code. */
+ *  `optional`: this device still holds a seat here, which needs no code. */
 export function JoinCodeField({ optional = false }: { optional?: boolean }) {
   const text = useGame((s) => s.joinCodeText);
   const rejected = useGame((s) => s.joinCodeRejected);

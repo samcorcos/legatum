@@ -37,6 +37,8 @@ export function JoinScreen() {
   const colored = colorFactions(seats.map((s) => s.faction));
   // This device's own seat, first in the list: on a phone it could be two screens down.
   const own = seats.find((s) => mine?.seat === s.seat && !!mine.token && !mine.roomId);
+  // Taking it back needs no private code, unless the host has opened it to anyone since.
+  const held = !!own && own.reserved !== false;
   const listed = own ? [own, ...seats.filter((s) => s !== own)] : seats;
   return (
     <div className="setup-screen">
@@ -50,9 +52,9 @@ export function JoinScreen() {
           <div />
         </div>
         <p className="setup-lede">
-          {own ? own.connected ? 'Your seat is in use right now. Take it over to play here.' : 'Rejoin your seat to keep playing.' : 'Pick an open seat to command that empire.'} Turn {net.status.turn} is being planned.
+          {own ? own.connected ? 'Take over your seat to play here.' : 'Rejoin your seat to keep playing.' : 'Pick an open seat to command that empire.'} Turn {net.status.turn} is being planned.
         </p>
-        {net.locked && <JoinCodeField optional={!!own} />}
+        {net.locked && <JoinCodeField optional={held} />}
         {error && <div className="toast bad inline" role="alert">{error}</div>}
         <div className="join-seats">
           {listed.map((s) => {
@@ -61,6 +63,7 @@ export function JoinScreen() {
             // The goal in the people picker's short form: its name and what it pays. The full rule is in the game.
             const goal = factionGoalVp(s.faction) > 0 && `${FACTION_GOAL[s.faction].name} · ${factionGoalTerms(s.faction)}`;
             const wasMine = s === own;
+            const needsCode = !!net.locked && !codeText && !(wasMine && held);
             const reserved = !!s.reserved && !wasMine && !net.status.is_local;
             // Seat 0 is the host's own: a guest never takes it.
             const host = s.seat === 0 && !net.status.is_local && (s.connected || !!s.reserved);
@@ -68,9 +71,9 @@ export function JoinScreen() {
             return (
               <button
                 key={s.seat}
-                className={`join-seat ${s.connected ? 'taken' : ''} ${wasMine ? 'mine' : ''}`}
+                className={`join-seat ${s.connected ? 'taken' : ''} ${wasMine && !needsCode ? 'mine' : ''}`}
                 style={{ ['--pc' as string]: slotColor ? factionColor(slotColor) : '#3a3f47' }}
-                disabled={!!busy || host || reserved || (!!net.locked && !codeText && !wasMine)}
+                disabled={!!busy || host || reserved || needsCode}
                 onClick={() => join(s.seat, s.name)}
               >
                 <div className="join-top">
