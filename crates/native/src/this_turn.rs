@@ -12,7 +12,7 @@ use legatum_client::plan::{Decision, next_unit_needing_orders};
 use legatum_client::purchase::spent_elsewhere;
 use legatum_core::types::Breakdown;
 use legatum_core::view::PlayerView;
-use legatum_core::{Faction, UnitId, UnitKind};
+use legatum_core::{Faction, TeamId, UnitId, UnitKind};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Deserialize)]
@@ -378,14 +378,30 @@ fn race_mark(view: &PlayerView, orders: &[legatum_core::Order]) -> RaceMark {
         rival: rival
             .filter(|_| !scoring || holder.is_some())
             .map(|r| RivalMark {
-                seal: r
-                    .face
-                    .map(|f| format!("faction-{}", format!("{f:?}").to_lowercase())),
+                seal: r.face.map(seal_name),
                 vp: r.vp,
             }),
         hold,
         card,
         spoken,
+    }
+}
+
+/// The icon of a people's seal, "faction-rome".
+fn seal_name(faction: Faction) -> String {
+    format!("faction-{}", format!("{faction:?}").to_lowercase())
+}
+
+/// The seal of an empire that asks you something: it says who, and there is no icon for an offer.
+pub(super) fn seal(view: &PlayerView, team: TeamId) -> Picture {
+    let faction = view
+        .players
+        .iter()
+        .find(|p| p.team == team)
+        .map_or(view.faction_of(view.me), |p| p.faction);
+    Picture {
+        art: None,
+        icon: seal_name(faction),
     }
 }
 
@@ -515,9 +531,13 @@ impl ClientSession {
             picture: unit_picture(kind, faction),
         };
         Some(match decisions.first()? {
-            Decision::Diplomacy { empire, what, .. } => {
-                card(what, format!("Answer {empire}"), "treaty-offer")
-            }
+            Decision::Diplomacy {
+                team, empire, what, ..
+            } => NextCard {
+                kicker: what.clone(),
+                what: format!("Answer {empire}"),
+                picture: seal(view, *team),
+            },
             Decision::Unit { id, .. } => {
                 let id = self.next_waiting(*id, decisions);
                 unit(view.units.iter().find(|u| u.id == id)?.kind)
@@ -690,6 +710,55 @@ mod tests {
         assert_eq!(card.what, name);
         s.view.finished = true;
         assert!(top(&s).next.is_none());
+    }
+
+    /// The app draws nothing for a name with no file.
+    fn drawn(name: &str) -> bool {
+        let assets = std::path::Path::new("../../app/src/assets");
+        assets.join(format!("icons/{name}.svg")).exists()
+            || name
+                .strip_prefix("faction-")
+                .is_some_and(|f| assets.join(format!("heraldry/glyph-{f}.svg")).exists())
+    }
+
+    #[test]
+    fn every_picture_of_the_turn_button_and_bar_can_be_drawn() {
+        for faction in Faction::ALL {
+            assert!(drawn(&seal_name(faction)), "{faction:?}");
+        }
+        let s = load("lists-long");
+        let rival = s
+            .view
+            .players
+            .iter()
+            .find(|p| p.team != s.view.team)
+            .unwrap();
+        let city = s.view.cities.iter().find(|c| c.owner == s.view.me).unwrap();
+        let label = String::new();
+        for d in [
+            Decision::Diplomacy {
+                id: legatum_core::diplomacy::ProposalId(1),
+                team: rival.team,
+                call: false,
+                empire: "Sparta".into(),
+                what: "Peace offered".into(),
+                label: label.clone(),
+            },
+            Decision::City {
+                id: city.id,
+                label: label.clone(),
+            },
+            Decision::Research {
+                label: label.clone(),
+            },
+            Decision::FreeTechs { label },
+        ] {
+            let card = s.next_card(std::slice::from_ref(&d)).unwrap();
+            assert!(drawn(&card.picture.icon), "{d:?}: {}", card.picture.icon);
+        }
+        for icon in ["ui-alert", "vp", "yield-gold", "yield-science"] {
+            assert!(drawn(icon), "{icon}");
+        }
     }
 
     #[test]
