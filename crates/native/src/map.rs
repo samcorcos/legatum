@@ -53,7 +53,8 @@ pub struct NativeMap {
     glide: Option<Glide>,
     /// The tiles the player is being asked about (`session::subject`), and whether to check that they can be seen.
     subject: (Vec<legatum_core::Hex>, bool),
-    /// The last tap and the tile it fell on, until the player moves the map ([`tapped_tile`]).
+    /// The last tap and the tile it fell on, until the map is moved by hand or sent to a tile
+    /// ([`tapped_tile`]).
     tapped: Option<(PreviewTap, legatum_core::Hex)>,
     /// Frames presented so far, to tell when the first frame after a change to the game is on its way to the screen.
     presented: u64,
