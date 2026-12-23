@@ -3,7 +3,7 @@ import { unmetSeats } from '../empires';
 import { fromOffset } from '../hex';
 import { playerColor, playerInk, setSeatFactions } from '../theme';
 import type { PlayerView } from '../types';
-import { cityBanners } from './render';
+import { factionsOnMap } from './render';
 import { mapBorderColor, mapPlayerColor, MAP_STYLES } from './style';
 import { TerrainCache } from './terrain';
 
@@ -43,22 +43,36 @@ describe('an empire not met yet on the map', () => {
     expect([...unmetSeats(view([]))]).toEqual([1]);
   });
 
-  it('has no emblem on its city banner until met', () => {
-    // Far out, so the banner is a seal and nothing needs measuring.
-    const glyph = (v: PlayerView) => {
-      show(v);
-      const [banner] = cityBanners(v, { x: 0, y: 0, zoom: 1 }, 1000, 600, 1, 'atlas', null, new Map(), () => null);
-      return banner.spec.glyph;
-    };
-    expect(glyph(view([]))).toBeNull();
-    expect(glyph(view([1]))).toBe('glyph-switzerland');
+  it('has no people for its emblem and figures until met', () => {
+    expect(factionsOnMap(view([])).get(1)).toBeUndefined();
+    expect(factionsOnMap(view([])).get(0)).toBe('India');
+    expect(factionsOnMap(view([1])).get(1)).toBe('Switzerland');
   });
 
-  it('repaints its land and shows its Alpine Redoubt only once met', () => {
+  it('shows its Alpine Redoubt only once met', () => {
     const marks = new TerrainCache(view([]), MAP_STYLES.atlas, 1, undefined, true) as unknown as { wallAt: Map<number, { bastion: boolean }>; update(v: PlayerView): void };
     const bastion = () => [...marks.wallAt.values()].map((w) => w.bastion);
     expect(bastion()).toEqual([false]);
     marks.update(view([1]));
     expect(bastion()).toEqual([true]);
+  });
+
+  it('repaints its land when met, though no tile changed', () => {
+    const marks = new TerrainCache(view([]), MAP_STYLES.atlas, 1, undefined, true) as unknown as {
+      marksOnly: boolean; sig: Int32Array; regions: null; organic: boolean; impGround: Uint8Array; staleNear: (rects: number[][]) => void; update(v: PlayerView): void;
+    };
+    // Diff the tiles without painting any: only the rects marked stale matter here.
+    const stale: number[][][] = [];
+    marks.staleNear = (rects) => { stale.push(rects); };
+    marks.marksOnly = false;
+    marks.organic = false;
+    const rebuild = marks as unknown as { rebuildRelief(): void; rebuildFields(): void; cancelJob(): void };
+    rebuild.rebuildRelief = rebuild.rebuildFields = rebuild.cancelJob = () => {};
+    marks.update(view([]));
+    stale.length = 0;
+    marks.update(view([]));
+    expect(stale).toEqual([]);
+    marks.update(view([1]));
+    expect(stale).toHaveLength(1);
   });
 });

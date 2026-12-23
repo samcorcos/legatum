@@ -502,7 +502,7 @@ interface ViewRenderCache {
 const viewRenderCache = new WeakMap<PlayerView, ViewRenderCache>();
 
 /** Each player's people as the map shows them. An empire not met yet has none: generic figures, no emblem. */
-function factionsOnMap(view: PlayerView): Map<number, Faction> {
+export function factionsOnMap(view: PlayerView): Map<number, Faction> {
   const unmet = unmetSeats(view);
   return new Map(view.players.filter((pl) => !unmet.has(pl.id)).map((pl) => [pl.id, pl.faction]));
 }
