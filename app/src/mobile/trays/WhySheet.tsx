@@ -27,7 +27,7 @@ function Health({ h }: { h: WhyHealth }) {
   const loss = h.hp - after;
   return <li data-testid="why-health">
     <span className="m-why-hp-name"><Icon name={h.walls ? 'ui-siege' : 'mark-heal'} size={16} /><span className="m-why-label">{h.label}</span>
-      <span className="m-num">{h.hp} → {h.after === null ? <b>lost</b> : <b>{after}</b>}</span>{h.after !== null && loss > 0 && <b className="m-num m-neg">−{loss}</b>}</span>
+      <span className="m-num">{h.after === h.hp ? <b>{h.hp}</b> : <>{h.hp} → {h.after === null ? <b>lost</b> : <b>{after}</b>}</>}</span>{h.after !== null && loss > 0 && <b className="m-num m-neg">−{loss}</b>}</span>
     {h.split.length > 0 && <small className="m-why-split">{h.split.map((s) => `${s.label} −${s.value}`).join(' · ')}</small>}
   </li>;
 }
@@ -74,7 +74,7 @@ export function WhySheet({ why, onClose }: { why: ForecastWhy; onClose: () => vo
         {why.blocks.map((b) => <section key={b.key} className="m-why-sec" data-testid={`why-${b.key}`} aria-label={b.title}>
           <h3 className="m-sec">{b.title}</h3>
           {b.rows.length > 0 && <ul className="m-why-terms">{b.rows.map((r) => <li key={r.key}><span className="m-why-label">{r.label}</span><b className="m-num">{r.value}</b>{r.note && <small className="m-mut">{r.note}</small>}</li>)}</ul>}
-          <p className={`m-line m-why-result ${b.tone}`}>{b.result}</p>
+          {b.result && <p className={`m-line m-why-result ${b.tone}`}>{b.result}</p>}
         </section>)}
         <Notes label="What changes the decision" notes={why.notes.filter((n) => n.tone !== 'vp')} />
         {why.rules.length > 0 && <div className="m-why-rules">{why.rules.map((r) => <p key={r.key}>{r.lead ? `${r.lead}: ` : ''}{r.text}</p>)}</div>}

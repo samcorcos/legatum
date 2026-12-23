@@ -9,7 +9,7 @@ import { distance, hexEq, tileIndex } from '../hex';
 import { cityFireIsLethal, routeCityFireText } from '../cityFire';
 import { chariotTerrainNote, joinRoute, planTurns, previewPath, previewRoute, routeMovesLeft, roadBonusNote, routeTurnsText, routeRiskText, routeDangerText, isCalmRouteNote, type PathStep, type RouteRisk } from '../path';
 import { shootsOnTap } from '../rangedTargets';
-import { cancelSelected, enemyAt, peacefulAt, peacefulRangedAt, rangedEnemyAt, warQueuedNow, foundCitySelected, sleepSelected, skipSelected, routeClears, toggleRangedMode, finishWaypoints, waypointRoute } from '../commands';
+import { cancelSelected, enemyAt, peacefulAt, peacefulRangedAt, rangedEnemyAt, warQueuedNow, foundCitySelected, sleepSelected, skipSelected, routeClears, toggleRangedMode, finishWaypoints, queuedAttack, waypointRoute } from '../commands';
 import { pointerIntent, previewDestination } from './intent';
 import { foundCityBlocker, foundCityUnitBlocker, isFounderCandidate, isReadyFounder } from '../settlement';
 import { settleTileNote } from './settleAdvice';
@@ -23,7 +23,7 @@ import { Amounts } from '../ui/Amounts';
 import { PeaceHint, peaceHintText } from '../ui/PeaceHint';
 import { defenderAt } from '../combat';
 import { possessiveName } from '../plural';
-import { empireTitle, placeName } from '../empires';
+import { empireTitle, nameIfMet, placeName } from '../empires';
 import { TileCard } from '../ui/TileCard';
 import { turnMaxMoves, useBattlePreview } from './battlePreview';
 import { gameplayKeyAllowed } from '../gameplayKeys';
@@ -103,12 +103,12 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
     window.addEventListener('blur', clear);
     return () => { window.removeEventListener('keydown', key); window.removeEventListener('keyup', key); window.removeEventListener('blur', clear); };
   }, []);
-  // A route that ends in an attack (a War declared this turn counts) takes no stop (`addWaypointSelected` refuses it).
-  const shiftBase = shiftHeld && ownSel && orders ? waypointRoute(orders, ownSel.id, ownSel.pos) : null;
-  const waypointBase = shiftBase?.length && warView && !enemyAt(warView, shiftBase[shiftBase.length - 1]) ? shiftBase : null;
-  // A modifier held never draws a route the click would refuse: over a route that ends in an attack, Shift keeps the
-  // queued order drawn.
-  const previewTarget = shiftBase?.length && !waypointBase ? pendingMove : hoverTarget;
+  // A modifier held never draws a route the click would refuse: over a queued attack (a route, or a move further off),
+  // Shift keeps the queued order drawn.
+  const stopRefused = !!(shiftHeld && ownSel && view && orders && queuedAttack(view, orders, ownSel.id));
+  const shiftBase = shiftHeld && ownSel && orders && !stopRefused ? waypointRoute(orders, ownSel.id, ownSel.pos) : null;
+  const waypointBase = shiftBase?.length ? shiftBase : null;
+  const previewTarget = stopRefused ? pendingMove : hoverTarget;
   const reachFrom = useMemo(() => (view && ownSel && waypointBase?.length
     ? { pos: waypointBase[waypointBase.length - 1], moves: routeMovesLeft(view, ownSel, waypointBase) }
     : null), [view, ownSel, waypointBase]);
@@ -321,7 +321,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
           setTapPreview({ unit: ownSel.id, seat, turn: view.turn, mode, target: touchInfo.hex });
         }}>Preview move to this site</button></div>}
         {activePreview && previewPeace && <>
-          <p className="peace-hint-text">{peaceHintText(empireTitle(view, previewPeace.team), relationWith(view, previewPeace.team)?.state === 'Alliance', warQueuedLater(view, orders ?? [], previewPeace.team))}</p>
+          <p className="peace-hint-text">{peaceHintText(nameIfMet(view, previewPeace.team), relationWith(view, previewPeace.team)?.state === 'Alliance', warQueuedLater(view, orders ?? [], previewPeace.team))}</p>
           {!warQueuedLater(view, orders ?? [], previewPeace.team) && <div className="touch-card-foot"><button className="btn primary confirm-order" onClick={() => confirmOrder(activePreview)}>Declare War…</button></div>}
         </>}
         {activePreview && !previewPeace && <>
@@ -363,7 +363,7 @@ export function MapCards({ preview, view, orders, ownSel, seat, mode, hover, anc
         </div>
       </section>
     )}
-    {!touchInfo && peaceHere && <PeaceHint anchor={anchor!} team={empireTitle(view!, peaceHere.team)} mouse={mouse} allied={relationWith(view!, peaceHere.team)?.state === 'Alliance'} later={warQueuedLater(view!, orders ?? [], peaceHere.team)} />}
+    {!touchInfo && peaceHere && <PeaceHint anchor={anchor!} team={nameIfMet(view!, peaceHere.team)} mouse={mouse} allied={relationWith(view!, peaceHere.team)?.state === 'Alliance'} later={warQueuedLater(view!, orders ?? [], peaceHere.team)} />}
     {!touchInfo && forecast && hover && ownSel && view && (
       <ForecastCard forecast={forecast} anchor={anchor!} ranged={forecast.ranged} view={attackView ?? view} unit={ownSel} target={hover.hex} routeWarning={forecast.ranged ? undefined : routeWarningAt(hover.hex)} bowNote={shotWhy ?? undefined} shot={shotForecast ?? undefined} assault={assault} combined={combined} partners={partners} reachTurns={reachTurnsAt(hover.hex)} doomed={previewDoomed} />
     )}

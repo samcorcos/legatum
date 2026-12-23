@@ -7,7 +7,7 @@ import { buildTime } from '../../buildTime';
 import { CAMPAIGN_OFFER_AT, useCampaignOffers } from '../../campaigns';
 import { playSound, useCombatFx, useHaptics, useSound, type SoundPrefs } from '../../feel';
 import { hapticsAvailable } from '../../feel/haptics';
-import { settingsSyncLine, useUnsyncedGame } from '../../platform/accountFlow';
+import { settingsSyncLine, shownSync, useUnsyncedGame } from '../../platform/accountFlow';
 import { accountsEnabled, useAccount } from '../../platform/accounts';
 import { fullscreenSupported, installApp, runningInstalled, setFullscreen, useDisplay } from '../../platform/display';
 import { useAdvisor } from '../../ui/advisorModel';
@@ -34,7 +34,9 @@ export function SettingsPage({ onClose, onAccount, modal = false }: { onClose: (
   const fullscreen = useDisplay((s) => s.fullscreen);
   const canInstall = useDisplay((s) => s.installPrompt !== null) && !runningInstalled() && !inApp();
   const canFullscreen = fullscreenSupported() && !inApp();
-  const { session, syncState } = useAccount();
+  const accountNow = useAccount();
+  const { session } = accountNow;
+  const syncState = shownSync(accountNow);
   const signedIn = !!session;
   const [unsynced] = useUnsyncedGame();
   // An older "off" switch reads as a slider at zero; moving it up turns that part back on.

@@ -34,6 +34,11 @@ pub fn unmet_team(view: &PlayerView, team: TeamId) -> bool {
     })
 }
 
+/// Whether the map hides this player's people and colour (TS `unmetSeats`): not met yet, while the game goes on.
+pub fn people_hidden(view: &PlayerView, p: &PlayerPublic) -> bool {
+    !view.finished && unmet_team(view, p.team)
+}
+
 /// The empire's name everywhere (TS `empireNameOf`): its peoples joined with " & ", a player's own name added
 /// when another team plays the same people.
 pub fn empire_name(view: &PlayerView, team: TeamId) -> String {

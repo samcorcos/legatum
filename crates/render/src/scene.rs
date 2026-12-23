@@ -4,6 +4,7 @@
 
 use crate::geom::{self, HEX_SIZE};
 use crate::palette::{self, Rgba};
+use legatum_client::diplomacy::people_hidden;
 use legatum_core::hex::Hex;
 use legatum_core::types::{Faction, PlayerId};
 use legatum_core::view::PlayerView;
@@ -146,6 +147,9 @@ impl Owners {
         let mut by_id = vec![palette::UNKNOWN_OWNER; 256];
         for (&(id, _), c) in players.iter().zip(colors) {
             by_id[id as usize] = c;
+        }
+        for p in view.players.iter().filter(|p| people_hidden(view, p)) {
+            by_id[p.id.0 as usize] = palette::UNKNOWN_OWNER;
         }
         by_id[PlayerId::BARBARIAN.0 as usize] = palette::BARBARIAN;
         Owners(by_id)

@@ -24,6 +24,9 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   gap between them and the renderer's time per frame, and hides the map if the game is closed.
   The land is painted with the web build's art (`public/terrain/`, which `tools/release/app-dist.sh` fills: city, improvement, landmark, ruin and resource art, the unit
   miniatures and roundels, every icon and the faction glyphs; the fonts the names and banners are lettered in are checked in at `public/terrain/fonts`) through `legatum_map_set_art`; without it the map falls back to flat colours.
+- `NativeArt.swift`: the paintings and yield icons beside a build's, building's or technology's name on the native pages, from
+  `public/terrain/`; `crates/native/src/art.rs` names each file. `PickerList.swift`: the rows of the production and
+  research pickers.
 - `NativePortraits.swift`: the peoples' paintings beside their names on the native pages, from `public/people/`, which
   `tools/release/native-portraits.sh` fills from the web's art; a people without one shows its name alone.
 - **New game screens (test)**: a switch in iOS Settings → Legatum (`App/Settings.bundle`, UserDefaults
@@ -126,8 +129,8 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     hosts a save with its other human seats open for friends: a picked file, the title's newest save with other
     players (Host online), or a synced game's Host on Account; the host's menu has Save to file to host it again later, the watch screen's menu too;
   - Settings (`NativeSettings.swift`, from the title and the game menu): Sound, Effects and Music volumes, Vibration,
-    Show the advisor and Show every step again, and the version line (the web build's Playtest label from `buildLabel` in `public/app-config.json` when the app carries one, else the app version); Settings has the filled Back button in its dock; the native screens play the web's sounds and
-    music from the bundled `public/audio` (`NativeSound.swift`; the music follows War and Peace, your people and your era (`crates/client/src/music.rs` names the track), yields to the player's own audio and resumes after interruptions; this playback has not yet been run or heard);
+    Show the advisor and Show every step again, and the version line (the web build's Playtest label from `buildLabel` in `public/app-config.json` when the app carries one, else the app version); Settings has the filled Back button in its dock; the native screens play the web's effects, battle and land sounds and
+    music from the bundled `public/audio` (`NativeSound.swift`; `crates/native/src/sound.rs` chooses the sounds; the music follows War and Peace, your people and your era (`crates/client/src/music.rs` names the track), yields to the player's own audio and resumes after interruptions; this playback has not yet been run or heard);
   - signing in and synced games (`NativeAccount.swift`, `NativeAccountPage.swift`, `crates/native/src/cloud.rs`):
     Settings' Account row, as on the web's phone page, against the same accounts server (`infra/accounts`; its address
     is `accountsUrl` in `public/app-config.json`, from `LEGATUM_ACCOUNTS_URL`; empty means no accounts). The session
@@ -159,8 +162,12 @@ the game changed, or by hand from `master`. Setup and steps are in `docs/ops/rel
 ## Screenshots of the native screens
 
 `mobile/ios/screens/run.sh` opens the native pages listed in `Pages.swift` and the page files beside it from a saved game in the iOS Simulator and saves one PNG per page at
-320x568 and 390x844 points (`mobile/ios/screens/out/`, not in Git). On a pull request that changes this folder or the
-native Rust, the job "Screenshots of the native screens" does the same and keeps the PNGs for a week:
+320x568 and 390x844 points (`mobile/ios/screens/out/`, not in Git). On a pull request labelled
+`screens` that changes a file in the workflow's `pull_request` paths (`mobile/` and the native Rust among them), the
+job "Screenshots of the native screens" does the same and keeps the PNGs for a week. It holds a Mac runner for most of an
+hour, so add the label just before the push a reviewer will look at, and take it off afterwards. A label added after the push
+counts from the next one; to photograph a pushed branch, run the workflow by hand with that branch as both `--ref` and
+`screens_of` (below):
 
 ```sh
 gh run list --workflow ios-testflight.yml --branch <branch> --limit 1   # the run's id

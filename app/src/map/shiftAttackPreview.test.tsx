@@ -35,15 +35,17 @@ async function scene() {
 }
 
 it.each([
-  ['a one-tile attack', false],
-  ['a longer route that ends in an attack', true],
-])('Shift over %s keeps the queued route drawn', async (_, longer) => {
+  ['a one-tile attack', 'adjacent'],
+  ['a longer route that ends in an attack', 'route'],
+  // Declare War queues an attack further off as a plain move, which `waypointRoute` does not see (#2779).
+  ['an attack queued as a move further off', 'move'],
+] as const)('Shift over %s keeps the queued route drawn', async (_, kind) => {
   const { client, mine, mid, enemy, adjacent, away } = await scene();
   const view = client.view(0);
-  const target: Hex = longer ? enemy : adjacent;
-  const queued: Order[] = [longer
+  const target: Hex = kind === 'adjacent' ? adjacent : enemy;
+  const queued: Order[] = [kind === 'route'
     ? { type: 'MoveUnitPath', unit: mine, to: enemy, path: [mid, enemy] }
-    : { type: 'MoveUnit', unit: mine, to: adjacent }];
+    : { type: 'MoveUnit', unit: mine, to: target }];
   useGame.setState({ client, humans: [0], views: [view, client.view(1)], orders: [queued, []], seat: 0, selection: { kind: 'unit', id: mine } });
   const ownSel = view.units.find((u) => u.id === mine)!;
   const input = { view, ownSel, seat: 0, mode: 'normal' as const, orders: queued, orderErrors: undefined, client: client as never, forecastTick: 0,

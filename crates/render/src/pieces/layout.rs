@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 
 use legatum_client::combat_fx::{CUE_DRIFT, Cue, Pt, world};
+use legatum_client::diplomacy::people_hidden;
 use legatum_core::data::unit_era_tier;
 use legatum_core::hex::Hex;
 use legatum_core::types::{
@@ -357,7 +358,10 @@ fn spec(view: &PlayerView, seats: &Seats, c: &CityView) -> Spec {
         color: seats.color(c.owner).rgb,
         tint: seats.tint(c.owner, 0.3).rgb,
         capital: star,
-        glyph: faction.map(|f| format!("glyph-{}", faction_slug(f))),
+        // The "?" every screen shows for an empire not met yet.
+        glyph: Some(faction.map_or("mark-invalid".into(), |f| {
+            format!("glyph-{}", faction_slug(f))
+        })),
         wall_tier,
         wall_upgrades: if wall_tier > 0 {
             c.walls_upgrades.min(MAX_WALL_UPGRADES)
@@ -423,7 +427,7 @@ fn walls_name(view: &PlayerView, c: &CityView) -> String {
     let faction = view
         .players
         .iter()
-        .find(|p| p.id == c.owner)
+        .find(|p| p.id == c.owner && !people_hidden(view, p))
         .map_or(Faction::India, |p| p.faction);
     legatum_core::data::building_name_for(faction, BuildingKind::Walls).to_string()
 }
@@ -653,34 +657,51 @@ impl Spots {
     }
 
     /// Place `cues` (`cueSpot`, then `spreadCues`): figures `size` px tall that would cover one another step apart, a
-    /// line at a time, away from what they are about. A city's own keeps its place.
+    /// line at a time, away from what they are about. A city's own keeps its place. One that would step up into a
+    /// banner goes below instead. Pass every cue of the turn, shown or not: then none jumps when its neighbour appears
+    /// or fades.
     pub fn place(&self, cues: &mut [Cue], size: f64, cam: &CssCamera) {
         let city = |c: &Cue| c.unit.is_none() && self.covers.iter().any(|(hex, _)| *hex == c.hex);
         let (first, rest): (Vec<_>, Vec<_>) = cues.iter_mut().partition(|c| city(c));
         let mut placed: Vec<(f64, Pt)> = Vec::new();
         for c in first.into_iter().chain(rest) {
             let half = c.text.chars().count() as f64 * size * 0.3;
-            let (mut at, down) = self.of_cue(c, size, cam);
-            for _ in 0..6 {
+            let (mut at, mut down, under) = self.of_cue(c, size, cam);
+            for _ in 0..8 {
                 let meets = |o: &&(f64, Pt)| {
                     (o.1.x - at.x).abs() < o.0 + half && (o.1.y - at.y).abs() < size
                 };
-                let Some(hit) = placed.iter().find(meets) else {
+                if let Some(hit) = placed.iter().find(meets) {
+                    at.y = hit.1.y + if down { size } else { -size };
+                } else if let (false, Some(y)) = (down, under)
+                    && self.meets_banner(at, half, size)
+                {
+                    (at.y, down) = (y, true);
+                } else {
                     break;
-                };
-                at.y = hit.1.y + if down { size } else { -size };
+                }
             }
             placed.push((half, at));
             c.spot = Some(at);
         }
     }
 
-    /// `cueSpot`: the middle of a damage figure `size` px tall, before its drift, and whether it hangs below what it is
-    /// about. Over the unit that lost the health,
+    /// `meetsBanner`: whether a figure `half` as wide as its words, its middle at `p`, would meet a banner, drift and all.
+    fn meets_banner(&self, p: Pt, half: f64, size: f64) -> bool {
+        self.covers.iter().any(|&(_, (bx, by, bw, bh))| {
+            p.x + half > bx
+                && p.x - half < bx + bw
+                && p.y + size / 2.0 > by
+                && p.y - size / 2.0 - CUE_DRIFT < by + bh
+        })
+    }
+
+    /// `cueSpot`: the middle of a damage figure `size` px tall, before its drift, whether it hangs below what it is
+    /// about, and how far down that is (None: a city's own, which never changes sides). Over the unit that lost the health,
     /// or above a city's whole banner, or over the tile where a unit fell. A figure over a unit or a tile that would
     /// meet a banner goes below instead, under the token there (the victor may hold the fallen's tile by now). Zoomed
     /// out, a city's goes below its seal: above it is the row of its attackers' own figures.
-    fn of_cue(&self, c: &Cue, size: f64, cam: &CssCamera) -> (Pt, bool) {
+    fn of_cue(&self, c: &Cue, size: f64, cam: &CssCamera) -> (Pt, bool, Option<f64>) {
         let hex_px = HEX_SIZE * cam.zoom;
         let far = hex_px < FAR_HEX_PX;
         let reach = if far {
@@ -697,7 +718,7 @@ impl Spots {
             } else {
                 own.1 - size / 2.0 - 5.0
             };
-            return (Pt::new(tile.x, y), far);
+            return (Pt::new(tile.x, y), far, None);
         }
         // Where a unit fell behind a banner, its token was drawn raised: the word goes over that.
         let p = unit.copied().unwrap_or_else(|| {
@@ -707,14 +728,13 @@ impl Spots {
         });
         let y = p.y - hex_px * CUE_LIFT;
         let half = c.text.chars().count() as f64 * size * 0.3;
-        let meets = self.covers.iter().any(|&(_, (bx, by, bw, bh))| {
-            p.x + half > bx
-                && p.x - half < bx + bw
-                && y + size / 2.0 > by
-                && y - size / 2.0 - CUE_DRIFT < by + bh
-        });
-        let below = p.y + reach + size / 2.0 + CUE_DRIFT;
-        (Pt::new(p.x, if meets { below } else { y }), meets)
+        let down = self.meets_banner(Pt::new(p.x, y), half, size);
+        let under = p.y + reach + size / 2.0 + CUE_DRIFT;
+        (
+            Pt::new(p.x, if down { under } else { y }),
+            down,
+            Some(under),
+        )
     }
 }
 
@@ -1379,6 +1399,48 @@ mod tests {
         assert_eq!(seal_radius(40.0), 11.0);
         assert_eq!(banner_rise(0.1), 18.0);
         assert_eq!(banner_rise(1.0), 53.0);
+    }
+
+    /// A figure steps up from a neighbour's, unless a banner is there: then it goes below its unit. A neighbour that
+    /// is not showing holds its place all the same.
+    #[test]
+    fn a_figure_that_would_step_up_into_a_banner_goes_below_its_unit() {
+        let cam = CssCamera {
+            center: [0.0, 0.0],
+            zoom: 1.2,
+            w: 800.0,
+            h: 600.0,
+        };
+        let cue = |unit: u32, text: &str, alpha: f64| Cue {
+            hex: Hex::new(0, 0),
+            unit: Some(legatum_core::UnitId(unit)),
+            text: text.into(),
+            tone: legatum_client::combat_fx::Tone::Bad,
+            alpha,
+            rise: 0.0,
+            air: false,
+            spot: None,
+        };
+        let place = |covers: Vec<Rect>, alpha: f64| {
+            let units = [(1, 300.0), (2, 320.0)];
+            let spots = Spots {
+                units: units
+                    .map(|(id, x)| (legatum_core::UnitId(id), Pt::new(x, 300.0)))
+                    .into(),
+                covers: covers.into_iter().map(|r| (Hex::new(9, 9), r)).collect(),
+            };
+            let mut cues = [cue(1, "\u{2212}35", alpha), cue(2, "Destroyed", 1.0)];
+            spots.place(&mut cues, 18.0, &cam);
+            cues.map(|c| c.spot.unwrap().y)
+        };
+        let [first, second] = place(vec![], 1.0);
+        assert_eq!(second, first - 18.0);
+        assert_eq!(place(vec![], 0.0), [first, second], "nothing jumps");
+        // Clear of the first figure, in the way of the second's step.
+        let banner = (260.0, first - 70.0, 120.0, 50.0);
+        let [kept, moved] = place(vec![banner], 1.0);
+        assert_eq!(kept, first);
+        assert!(moved > 300.0 + token_half(HEX_SIZE * 1.2), "{moved}");
     }
 
     /// Zoomed right in, a big town's banner stands so high that it is on screen while its city is far below.

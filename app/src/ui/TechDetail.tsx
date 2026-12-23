@@ -1,12 +1,12 @@
-import { useMemo } from 'react';
+import { Fragment, useMemo } from 'react';
 import type { PlayerView, TechUnlock } from '../types';
-import { effectiveTurnLimit, factionItemName, INDIA_CAPITAL_RADIUS, INDIA_NETWORK_RADIUS, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_YIELD_PERCENT_PER_HEX, greatWorkRules, itemDescription, isGreatWork, isNoGoldPlayer, itemName } from '../data';
+import { costInFactionYield, costYield, effectiveTurnLimit, factionItemName, INDIA_CAPITAL_RADIUS, INDIA_NETWORK_RADIUS, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_YIELD_PERCENT_PER_HEX, greatWorkRules, itemDescription, isGreatWork, isNoGoldPlayer, isProductionBuilding, itemName } from '../data';
 import { hasUnlimitedAirRange, isAircraft } from '../airText';
 import { firstBuildForecast } from '../research';
 import { useGame } from '../store';
 import { unlockAfterTombOrder } from '../tombForecast';
 import { tombOnAfterOrders } from '../goalCities';
-import { turnsWord } from '../whereToBuild';
+import { turnsWord, whereToBuild } from '../whereToBuild';
 import { arrivalText } from './eraResearch';
 import { BreakdownTable, Tip, YieldSourceTable } from './index';
 import { YIELD_KEYS, YIELD_LABEL } from './bits';
@@ -34,8 +34,16 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
   const unlock = useMemo(() => unlockAfterTombOrder(view, orders ?? [], standing), [view, orders, standing]);
   const tomb = tombOnAfterOrders(view, orders ?? []);
   const build = firstBuildForecast(view, unlock, turns);
-  // Egypt builds from surplus Food, not Production.
-  const output = view.players.find((p) => p.id === view.me)?.faction === 'Egypt' ? 'surplus Food' : 'Production';
+  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  // Egypt builds from surplus Food, not Production: the cost, the forecasts and each city's yields say Food.
+  const pay = faction ? costYield(faction) : 'Production';
+  const output = pay === 'Food' ? 'surplus Food' : 'Production';
+  const cost = faction ? costInFactionYield(faction, unlock.cost) : unlock.cost;
+  const yieldKeys = YIELD_KEYS.filter((k) => !(pay === 'Food' && k === 'production'));
+  // A city short of the resource this uses ("Needs Oil") can't start it, whatever its output: the list above says the same.
+  const short = useMemo(() => new Map(whereToBuild(view, unlock.item, orders ?? []).sites.filter((s) => s.short).map((s) => [s.cityId, s.reason])), [view, orders, unlock]);
+  // What is left after feeding the city matters for a building that changes its Food. Germany's production buildings each cost some, which `yields` leaves out.
+  const changesFood = unlock.item.kind === 'Building' && (!!unlock.yields.food || (faction === 'Germany' && isProductionBuilding(unlock.item.building)));
   const noBuild = build ? null : noBuildYet(unlock, tomb, output);
   const ready = build ? view.turn + build.totalTurns - 1 : 0;
   const late = ready > effectiveTurnLimit(view.turn_limit);
@@ -46,7 +54,6 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
   if (unlock.unit_ranged) benefits.push(`${unlock.unit_ranged} ranged, ${unlock.item.kind === 'Unit' && hasUnlimitedAirRange(unlock.item.unit) ? 'strikes anywhere on the map' : `range ${unlock.unit_range}`}${unlock.item.kind === 'Unit' && isAircraft(unlock.item.unit) ? '' : `, ${unlock.unit_moves} moves`}`);
   if (unlock.siege_bonus) benefits.push(`+${unlock.siege_bonus} ranged against city health`);
   if (unlock.item.kind === 'Building' && isGreatWork(unlock.item.building)) benefits.push('+1 VP to its builder while held');
-  const faction = view.players.find((p) => p.id === view.me)?.faction;
   const noGold = isNoGoldPlayer(view);
   if (unlock.item.kind === 'Building' && unlock.item.building === 'Agoge') benefits.push(itemDescription(unlock.item, faction));
   if (unlock.item.kind === 'Building' && unlock.item.building === 'Roadworks') benefits.push('roads to every city within 8 tiles');
@@ -56,7 +63,7 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
     && itemDescription(unlock.item, faction) !== itemDescription(unlock.item, undefined) ? itemDescription(unlock.item, faction) : null;
   return <div className="research-unlock">
     <p><strong>{unlock.name}</strong>{benefits.length > 0 && <> · <Amounts text={benefits.join(', ')} /></>}</p>
-    {unlock.locked_note ? <p className="research-locked" data-testid="research-locked">{unlock.locked_note}</p> : <p>{unlock.cost_breakdown ? <Tip content={<BreakdownTable b={unlock.cost_breakdown} title="Production cost" />}><span><Amount n={unlock.cost} unit="Production" /></span></Tip> : <Amount n={unlock.cost} unit="Production" />} · {unlock.buy_cost === null ? 'Cannot be bought' : <><Amount n={unlock.buy_cost} unit="Gold" /> to buy</>}
+    {unlock.locked_note ? <p className="research-locked" data-testid="research-locked">{unlock.locked_note}</p> : <p>{unlock.cost_breakdown ? <Tip content={<BreakdownTable b={unlock.cost_breakdown} title={`${pay} cost`} />}><span><Amount n={cost} unit={pay} /></span></Tip> : <Amount n={cost} unit={pay} />} · {unlock.buy_cost === null ? 'Cannot be bought' : <><Amount n={unlock.buy_cost} unit="Gold" /> to buy</>}
       {unlock.upgrade_cost !== null && <> · {unlock.upgrade_from ? itemName({ kind: 'Unit', unit: unlock.upgrade_from }, faction) : 'Unit'} upgrade: {noGold ? 'free in your own cities' : <><Amount n={unlock.upgrade_cost} unit="Gold" /> in your territory</>}</>}</p>}
     {!unlock.locked_note && <WhereToBuild item={unlock.item} preview />}
     {factionNote && <p className="research-faction-note"><Amounts text={factionNote} /></p>}
@@ -69,14 +76,16 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
           <div className="bd-title">{first}</div>
           <div className="bd-row"><span>Research</span><span>{turns} turn{turns === 1 ? '' : 's'}</span></div>
           <div className="bd-row"><span>Build in {build.city}</span><span>{build.buildTurns} turn{build.buildTurns === 1 ? '' : 's'}</span></div>
-          <div className="bd-note">Starts right after research from zero Production, at today's output.</div>
+          <div className="bd-note">Starts right after research from zero {pay}, at today's output.</div>
         </div>}><span><strong>{first}</strong>{!late && ` in ${build.city}`}</span></Tip>
       : <span className="muted">{noBuild}</span>}</p>}
-    {!unlock.locked_note && unlock.cities && unlock.cities.length > 0 && <details><summary>City forecasts</summary><ul>{unlock.cities.map((c) => <li key={c.city}>
-      {view.cities.find((city) => city.id === c.city)?.name}: {c.blocker ?? (c.build_turns !== null ? `${turnsWord(c.build_turns)} to build from zero Production` : tomb ? 'Waits for the tomb' : `No ${output} to build it now`)}
+    {!unlock.locked_note && unlock.cities && unlock.cities.length > 0 && <details><summary>City forecasts</summary>
+      {changesFood && unlock.cities.some((c) => !c.blocker && !short.has(c.city)) && <p className="muted">Food surplus is what is left after feeding the current population.{unlock.yields.food > 0 && unlock.cities.some((c) => !c.blocker && !short.has(c.city) && c.turns_to_eight_after !== undefined) && ' Turns to grow leave out research and building time, and count no new tiles.'}</p>}
+      <ul>{unlock.cities.map((c) => <li key={c.city}>
+      {view.cities.find((city) => city.id === c.city)?.name}: {c.blocker ?? short.get(c.city) ?? (c.build_turns !== null ? `${turnsWord(c.build_turns)} to build from zero ${pay}` : tomb ? 'Waits for the tomb' : `No ${output} to build it now`)}
       {!!unlock.min_population && (view.cities.find((city) => city.id === c.city)?.population ?? 0) < unlock.min_population && c.turns_to_eight_at_gate != null && <><br />Once the city reaches population {unlock.min_population} with every Food building and no Food stored, it takes {c.turns_to_eight_at_gate} more turns to reach population 8. The count leaves out the research and buildings still missing, and assumes the city claims no new tiles.</>}
-      {!c.blocker && unlock.item.kind === 'Building' && <><br />At today's population, after completion: {YIELD_KEYS.map((k) => <Tip key={k} content={<YieldSourceTable yields={c.yields_after} k={k} />}><span><Amount n={c.yields_after.total[k]} unit={YIELD_LABEL[k] as AmountUnit} /> · </span></Tip>)}<br />Food surplus: {c.food_surplus_after} after feeding the current population.
-        {unlock.yields.food > 0 && c.turns_to_eight_after !== undefined && <><br />With this building installed at today's population and stored Food: {(view.cities.find((city) => city.id === c.city)?.population ?? 0) < 6 && c.turns_to_six_after !== undefined && <>{c.turns_to_six_after === null ? 'population 6 needs more Food' : `${c.turns_to_six_after} turns to population 6`}; </>}{c.turns_to_eight_after == null ? 'population 8 needs more Food' : `${c.turns_to_eight_after} turns to population 8`}. Excludes research and construction time; holds territory fixed and uses balanced citizen priorities.</>}</>}
+      {!c.blocker && !short.has(c.city) && unlock.item.kind === 'Building' && <><br />At today's population, after completion: {yieldKeys.map((k, i) => <Fragment key={k}>{i > 0 && ' · '}<Tip content={<YieldSourceTable yields={c.yields_after} k={k} />}><span><Amount n={c.yields_after.total[k]} unit={YIELD_LABEL[k] as AmountUnit} /></span></Tip></Fragment>)}{changesFood && <><br />Food surplus: {c.food_surplus_after}.</>}
+        {unlock.yields.food > 0 && c.turns_to_eight_after !== undefined && <><br />With this building installed at today's population and stored Food: {(view.cities.find((city) => city.id === c.city)?.population ?? 0) < 6 && c.turns_to_six_after !== undefined && <>{c.turns_to_six_after === null ? 'population 6 needs more Food' : `${c.turns_to_six_after} turns to population 6`}; </>}{c.turns_to_eight_after == null ? 'population 8 needs more Food' : `${c.turns_to_eight_after} turns to population 8`}.</>}</>}
     </li>)}</ul></details>}
   </div>;
 }

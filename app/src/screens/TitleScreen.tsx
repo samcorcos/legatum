@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { currentCampaign, needsOnlineHost, parseAutosave, useGame, type SaveFile } from '../store';
 import { listAutosaves, type AutosaveRecord } from '../platform/autosaveStore';
 import { accountsEnabled, getKnownCloudRevision, playedAt, refreshCloudSaves, setRecordBaseRevision, useAccount, type CloudSaveSummary } from '../platform/accounts';
+import { shownSync, syncStatusLabel } from '../platform/accountFlow';
 import { resumeCloudSave } from '../platform/cloudResume';
 import { AccountDialog } from '../ui/AccountDialog';
 import { ReplaceGameDialog } from '../ui/ReplaceGameDialog';
@@ -594,7 +595,11 @@ function Settings({ gear = false, onHostSave }: { gear?: boolean; onHostSave?: (
 
 /** Account trigger in the top corner of the title screen: sign in or manage synced games without crowding the menu. */
 function AccountButton({ onHostSave }: { onHostSave: (save: SaveFile) => void }) {
-  const { session, syncState } = useAccount();
+  const accountNow = useAccount();
+  const { session } = accountNow;
+  const sync = shownSync(accountNow);
+  // Only bad news is said here. A long email takes the ellipsis; the status is never cut.
+  const status = session && (sync === 'offline' || sync === 'refused') ? syncStatusLabel(sync) : null;
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const close = () => {
@@ -610,8 +615,10 @@ function AccountButton({ onHostSave }: { onHostSave: (save: SaveFile) => void })
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         aria-expanded={open}
+        title={session && status ? `${session.account.email} · ${status}` : undefined}
       >
-        <span>{session ? (syncState === 'offline' ? `${session.account.email} · Offline` : session.account.email) : 'Sign in'}</span>
+        <span>{session ? session.account.email : 'Sign in'}</span>
+        {status && <span className="title-account-status">· {status}</span>}
       </button>
       {open && <AccountDialog onClose={close} onHostSave={onHostSave} />}
     </>

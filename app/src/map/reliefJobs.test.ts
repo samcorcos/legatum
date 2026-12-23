@@ -34,6 +34,27 @@ describe('relief jobs', () => {
     off();
   });
 
+  it('builds at the scale asked for, over the same ground', async () => {
+    vi.stubGlobal('Worker', undefined);
+    const jobs = await import('./reliefJobs');
+    const codes = new Uint8Array(16).fill(3);
+    codes[5] = 9;
+    const full = jobs.requestRelief(4, 4, codes, [5], 'full')!;
+    const coarse = jobs.requestRelief(4, 4, codes, [5], 'coarse', 0.5)!;
+    expect(coarse.scale).toBe(0.5);
+    expect(coarse.w * coarse.h).toBeLessThan((full.w * full.h) / 10);
+    // The same ground, give or take the rounding to two-unit pixels.
+    for (const [a, b] of [[coarse.x0, full.x0], [coarse.y0, full.y0], [coarse.w / 0.5, full.w / full.scale], [coarse.h / 0.5, full.h / full.scale]]) expect(Math.abs(a - b)).toBeLessThanOrEqual(4);
+    expect(coarse.rock.some((v, i) => i % 4 === 3 && v > 200)).toBe(true);
+  });
+
+  it('asks the worker for the same scale', async () => {
+    vi.stubGlobal('Worker', FakeWorker);
+    const jobs = await import('./reliefJobs');
+    jobs.requestRelief(4, 4, new Uint8Array(16), [5], 'sig-c', 0.5);
+    expect(FakeWorker.last!.posted[0]).toMatchObject({ scale: 0.5 });
+  });
+
   it('builds at once where there is no worker', async () => {
     vi.stubGlobal('Worker', undefined);
     const jobs = await import('./reliefJobs');

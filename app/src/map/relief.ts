@@ -171,15 +171,14 @@ export function reliefSig(inp: ReliefInput, tiles: number[]): string {
   return s;
 }
 
-/** One highland's patch; `sig` is its reliefSig. */
-export function buildReliefPatch(inp: ReliefInput, tiles: number[], sig: string): ReliefPatch {
+/** One highland's patch at `k` pixels per world unit; `sig` is its reliefSig. */
+export function buildReliefPatch(inp: ReliefInput, tiles: number[], sig: string, k = RELIEF_SCALE): ReliefPatch {
   const { w: W, h: H } = inp;
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const i of tiles) {
     const x = centerX(i, W), y = centerY(i, W);
     minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
   }
-  const k = RELIEF_SCALE;
   const x0 = Math.floor(minX - REACH), y0 = Math.floor(minY - REACH);
   const pw = Math.ceil((maxX + REACH - x0) * k), ph = Math.ceil((maxY + REACH - y0) * k);
   const n = pw * ph;

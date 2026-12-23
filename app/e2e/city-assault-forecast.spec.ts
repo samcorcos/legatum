@@ -88,8 +88,8 @@ for (const [kind, c] of [['unwalled', fx.open], ['walled', fx.walled]] as const)
       if (kind === 'walled') await expect(page.getByTestId('forecast-defender-hp')).toHaveText(`Health ${c.hp}`);
       else await expect(page.getByTestId('forecast-defender-hp')).toContainText(`${c.hp} →`);
       await expect(page.getByTestId('forecast-assault-city')).toHaveCount(0);
-      await expect(page.getByTestId('forecast-assault-capture')).toContainText('garrison survives with');
-      // The garrison has a row only when its health changes; the capture line always says what it keeps (#2696).
+      await expect(page.getByTestId('forecast-assault-capture')).toContainText(kind === 'walled' ? 'garrison takes no damage' : 'garrison survives with');
+      // The garrison has a row only when its health changes; the capture line says what it keeps, or that nothing hit it (#2696).
       const garrison = page.getByTestId('forecast-assault-garrison');
       const keeps = async () => (await page.getByTestId('forecast-assault-capture').innerText()).match(/survives with (\d+) health/)?.[1] ?? '0';
       await expect(garrison).toHaveCount(kind === 'walled' ? 0 : 1);

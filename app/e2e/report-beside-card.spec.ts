@@ -1,0 +1,65 @@
+import { test, expect } from './fixtures';
+import { coreFixture } from '../src/test/coreFixture';
+import { createState, makeStandardSetup } from '../src/test/fixtureEngine';
+import { loadFixture, stageHallReport, type GameWindow } from './tour/helpers';
+
+// The first story card of a turn holds the turn report back; a later one shares a tall window with it. Up to 800 px tall
+// that left the report a heading and no whole line to read (#2535), so there the report opens once the cards end.
+for (const [width, height] of [[1000, 600], [1280, 800], [1440, 900]]) test.describe(`Turn report beside a later card at ${width}×${height}`, () => {
+  test.use({ viewport: { width, height } });
+  test('the report shows its lines or waits for the card', async ({ page }, info) => {
+    const setup = makeStandardSetup('1768', 'Sparta', 'Mongols', 'Ada', 'Rival');
+    setup.rule_experiments = { start_met: true };
+    setup.players = setup.players.slice(0, 6).map((p, team) => ({ ...p, team, is_human: team === 0 }));
+    const state = createState(setup);
+    state.turn = 32;
+    const [first, second] = state.cities;
+    for (const [city, name] of [[first, 'Sarai'], [second, 'Karakorum']] as const) Object.assign(city, { name, founder: 1, owner: 0 });
+    await loadFixture(page, coreFixture(state), state.turn);
+    await page.evaluate(() => {
+      const game = (window as unknown as GameWindow).legatum.getState();
+      game.select(null);
+      game.set({ techOpen: false });
+    });
+    const taken = [first, second].map((city) => ({ type: 'CityCaptured' as const, city: city.id, from: 1, to: 0 }));
+    const story = async () => {
+      await stageHallReport(page, taken);
+      await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ reportOpen: true, focus: null }));
+    };
+    await story();
+    const card = page.locator('.moment-card'), report = page.locator('.report');
+    await expect(card).toContainText('Sarai');
+    await expect(report).toHaveCount(0);
+    // Closing the first card brings the second, and frees the report.
+    await card.getByRole('button', { name: 'Dismiss celebration' }).click();
+    await expect(card).toContainText('Karakorum');
+    await page.screenshot({ path: info.outputPath('second-card.png'), animations: 'disabled' });
+    const line = report.locator('.rline', { hasText: 'You captured Karakorum' });
+    if (height <= 800) await expect(report).toHaveCount(0);
+    else await expect(line).toBeInViewport({ ratio: 1 });
+    await card.getByRole('button', { name: 'Dismiss celebration' }).click();
+    await expect(card).toHaveCount(0);
+    await expect(line).toBeInViewport({ ratio: 1 });
+    // Pressing Turn report while a card holds the report back opens it, rather than cancelling it with the card.
+    await story();
+    await expect(card).toContainText('Sarai');
+    await expect(report).toHaveCount(0);
+    await page.locator('.last-turn').click();
+    await expect(card).toHaveCount(0);
+    await expect(line).toBeInViewport({ ratio: 1 });
+    // Show on map on the last card opens the report with the same press: the place stays clear of it.
+    await stageHallReport(page, taken.slice(0, 1));
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ reportOpen: true, focus: null }));
+    await expect(report).toHaveCount(0);
+    await card.getByRole('button', { name: /Show on map/ }).click();
+    await expect(report).toBeVisible();
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: info.outputPath('show-on-map.png'), animations: 'disabled' });
+    const at = await page.evaluate((hex) => {
+      const p = (window as unknown as GameWindow).legatumMap.toScreen(hex), b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+      return { x: p.x + b.left, y: p.y + b.top };
+    }, first.pos);
+    const box = (await report.boundingBox())!;
+    expect(at.x < box.x || at.x > box.x + box.width || at.y < box.y || at.y > box.y + box.height, 'the city is clear of the report').toBe(true);
+  });
+});

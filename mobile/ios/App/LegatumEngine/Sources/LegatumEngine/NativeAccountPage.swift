@@ -303,7 +303,7 @@ private struct SyncedGamesPage: View {
                     .buttonStyle(AtlasButtonStyle())
                     .disabled(account.refreshing || waiting)
                 }
-                if let line = emptyLine {
+                if let line = listLine {
                     Text(line)
                         .font(Atlas.body(15))
                         .foregroundColor(Atlas.muted)
@@ -389,9 +389,13 @@ private struct SyncedGamesPage: View {
         }
     }
 
-    /// Why no synced game is listed: "none yet" only once the list has loaded.
-    private var emptyLine: String? {
-        guard games.isEmpty else { return nil }
+    /// Why no synced game is listed ("none yet" only when the last try to load the list worked), or that the ones
+    /// listed are from before a refresh that failed.
+    private var listLine: String? {
+        guard games.isEmpty else {
+            return account.state?.listed == true ? nil
+                : "This list may be out of date. Tap Refresh to try again."
+        }
         if account.state?.listed != true {
             return account.refreshing ? "Looking for synced games…"
                 : "Could not load your synced games. Tap Refresh to try again."
