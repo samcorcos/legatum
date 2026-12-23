@@ -516,7 +516,14 @@ describe('the Losses card (#2097)', () => {
     act(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true, cancelable: true })));
     expect(useGame.getState().reportOpen).toBe(true);
     expect(host.querySelector('.report')).toBeNull();
-    act(() => useGame.setState({ reportOpen: false }));
+    // Nor when an alarm waits behind the fights as well.
+    const told = useGame.getState().report!;
+    act(() => useGame.setState({ report: { ...told, alarms: [[{ events: [] } as never]] } }));
+    click('.last-turn');
+    act(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true, cancelable: true })));
+    expect(useGame.getState().reportOpen).toBe(true);
+    expect(host.querySelector('.report')).toBeNull();
+    act(() => useGame.setState({ report: told, reportOpen: false }));
     act(() => vi.advanceTimersByTime(plan.total - q.end + 100));
     expect(card()?.textContent).toContain('The buried hoard');
     expect(host.querySelector('.losses-strip')).not.toBeNull();

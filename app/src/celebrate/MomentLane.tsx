@@ -170,8 +170,8 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     // A card stepped aside for a replay still ends as it would on screen: the map taken or the report opened, not Skip.
     const active = settled;
     if (!active) {
-      // Your fights play first, and hold the report for the story behind them.
-      if (!holding || alarmUp) return;
+      // Your fights, or an alarm, come first and hold the report too.
+      if (!holding) return;
       window.addEventListener('keydown', ask, true);
       window.addEventListener('click', ask, true);
       return () => { window.removeEventListener('keydown', ask, true); window.removeEventListener('click', ask, true); };
@@ -250,7 +250,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     window.addEventListener('click', pointer, true);
     window.addEventListener('keydown', key, true);
     return () => { window.removeEventListener('pointerdown', pointer, true); window.removeEventListener('click', pointer, true); window.removeEventListener('keydown', key, true); };
-  }, [settled, aside, holding, alarmUp, dismiss, interrupt, release]);
+  }, [settled, aside, holding, dismiss, interrupt, release]);
   const more = () => {
     interrupt();
     const firstCollapsed = batch.collapsed[0];
