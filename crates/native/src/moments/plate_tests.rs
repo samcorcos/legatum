@@ -328,6 +328,12 @@ fn a_technology_shows_what_it_unlocks() {
         ("Choose research", Some("research"))
     );
     assert_eq!(m.lines.last().unwrap(), "No research is set.");
+    // A goal fills the empty queue by itself: nothing to choose.
+    view.research.goal = Some(TechId::Gunpowder);
+    let headed = moments(&before, &view, &[found(view.me)]).remove(0);
+    assert_ne!(headed.action, Some("research"));
+    assert_eq!(headed.lines.last().unwrap(), "Heading for Gunpowder.");
+    view.research.goal = None;
     // A rival's technology is not your moment.
     let rival = view.players.iter().find(|p| p.id != view.me).unwrap().id;
     assert!(moments(&before, &view, &[found(rival)]).is_empty());
@@ -403,6 +409,33 @@ fn every_technology_has_its_unlocks() {
     }
     assert!(empty.is_empty(), "{empty:?}");
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// A wonder this people can no longer build stands on no plate of several technologies: the next thing its first
+/// technology gives does.
+#[test]
+fn a_locked_wonder_does_not_stand_on_the_plate() {
+    let (mut view, _, _) = setup();
+    let before = turn_before(&view, true);
+    let events = [TechId::Masonry, TechId::Writing].map(|tech| Event::TechResearched {
+        player: view.me,
+        tech,
+    });
+    let figure = |view: &PlayerView| {
+        let m = moments(&before, view, &events).remove(0);
+        (m.figure.map(|f| f.art), m.unlocks[0].text.clone().unwrap())
+    };
+    let (open, row) = figure(&view);
+    assert_eq!(open.as_deref(), Some("unlocks/building-maribdam-256.png"));
+    assert!(row.starts_with("Unlocks Marib Dam"), "{row}");
+    for u in &mut view.research.unlocks {
+        if u.name == "Marib Dam" {
+            u.locked_note = Some("Built by Rome.".into());
+        }
+    }
+    let (locked, row) = figure(&view);
+    assert!(locked.is_some_and(|f| !f.contains("maribdam")));
+    assert!(!row.contains("Marib Dam"), "{row}");
 }
 
 /// The screenshot tour's sample plates (`mobile/ios/screens/MomentPages.swift`) say what the game says.

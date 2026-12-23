@@ -5,7 +5,7 @@
 
 use crate::intent::{PointerIntent, TapAction, TapMode, TapOrder, pointer_intent, tap_order};
 use crate::marks::others;
-use crate::route::preview_route;
+use crate::route::player_route;
 use crate::unit_orders::{may_shoot, shoots_on_tap};
 use legatum_core::view::{PlayerView, UnitView};
 use legatum_core::{Hex, Order};
@@ -96,7 +96,8 @@ pub fn map_tap(
 }
 
 /// The order a confirmed tap queues: a shot, or a move along the previewed route (TS `commands.ts::moveSelected`:
-/// a route of more than one step is followed as previewed). None when no route leads there.
+/// planned round known enemy reach and through friends sure to clear their tile, and a route of more than one step
+/// is followed as previewed). None when no route leads there.
 pub fn confirmed_order(view: &PlayerView, orders: &[Order], tap: &TapOrder) -> Option<Order> {
     if tap.mode == TapMode::Ranged {
         return Some(Order::RangedAttack {
@@ -104,7 +105,7 @@ pub fn confirmed_order(view: &PlayerView, orders: &[Order], tap: &TapOrder) -> O
             target: tap.target,
         });
     }
-    let path = preview_route(view, &others(orders, tap.unit), tap.unit, tap.target).path?;
+    let path = player_route(view, &others(orders, tap.unit), tap.unit, tap.target).path?;
     Some(if path.len() > 1 {
         Order::MoveUnitPath {
             unit: tap.unit,

@@ -31,7 +31,7 @@ import { settleResearch } from './researchSettled';
 import { LossesCard } from './LossesCard';
 import { FightStrip, useReplayPlaying, useStoryWaits } from './FightStrip';
 import { laneDrop } from './laneDrop';
-import { effectiveResearchQueue } from '../orders';
+import { researchChosen as isResearchChosen } from '../orders';
 import './celebrate.css';
 
 /** Past the last card: the story is over. */
@@ -116,7 +116,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   shownCount.current = batch.shown.length;
   const current = !alarmUp && !fightsFirst && play?.report === report && play?.seat === seat && play?.client === client;
   // Research picked while a held card waited (behind the research screen) settles the card's "Choose research".
-  const researchChosen = useGame((s) => { const v = s.views?.[s.seat]; return !!v && effectiveResearchQueue(s.orders[s.seat] ?? [], v.research).length > 0; });
+  const researchChosen = useGame((s) => { const v = s.views?.[s.seat]; return !!v && isResearchChosen(s.orders[s.seat] ?? [], v.research); });
   const planned = current ? batch.shown[play.index] ?? null : null;
   const settled = useMemo(() => settleResearch(planned, researchChosen), [planned, researchChosen]);
   // A fight replayed from the Losses card plays where a timed card stands: the card steps aside, then comes back.

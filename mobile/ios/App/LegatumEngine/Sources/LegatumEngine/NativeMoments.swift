@@ -180,9 +180,11 @@ extension NativeGame {
     }
 
     /// The ×: put this one and the rest away, for the turn report to tell; an alarm not read yet, and the end, stay.
+    /// An alarm still leaves the map on the danger.
     func momentCloseAll(_ moment: MomentInfo) {
         Feel.select()
         send(["m": "dismiss_moment", "id": moment.id, "rest": true])
+        if moment.kind != "meeting", moment.action == "show", let at = moment.at { focus(at) }
     }
 
     /// Escape (VoiceOver's two-finger scrub): only put the moment away, as Later and Continue do.
@@ -198,36 +200,36 @@ extension NativeGame {
     }
 
     /// The moment's haptic as it comes on screen (docs/design/haptics.md: greatWork, cityLost, vpLost, eliminated,
-    /// victory, defeat); a good moment that is not the end is a firm tap.
+    /// victory, defeat); a good moment that is not the end is a firm tap. Its sound came with the turn (`Feel.turn`).
     static func momentFeel(_ moment: MomentInfo) {
         switch moment.kind {
         case "victory":
             Feel.notify(.success)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.ready() }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { Feel.commitAttack() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.thump(.heavy) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { Feel.thump(.rigid) }
         case "wonder":
             Feel.notify(.success)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.ready() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.thump(.heavy) }
         case "defeat":
-            Feel.ready()
+            Feel.thump(.heavy)
         case "fallen":
             Feel.notify(.error)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.ready() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.thump(.heavy) }
         case "city_lost":
             Feel.notify(.error)
         case "wonder_lost", "breach":
             Feel.notify(.warning)
         case "alliance_ended":
-            if moment.isLoss { Feel.notify(.warning) } else { Feel.commit() }
+            if moment.isLoss { Feel.notify(.warning) } else { Feel.thump(.medium) }
         case "war", "ally_war":
             Feel.notify(.error)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.ready() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.thump(.heavy) }
         case "hold":
             // Your own target reached is a triumph (greatWork); anyone else's is the alarm of a war on you (warDeclared).
             Feel.notify(moment.tone == "good" ? .success : .error)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.ready() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.thump(.heavy) }
         default:
-            Feel.commit()
+            Feel.thump(.medium)
         }
     }
 }
@@ -274,11 +276,6 @@ struct MomentView: View {
 
     var body: some View {
         ZStack {
-            // Until the plate takes taps, nothing under it does either.
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture {}
-                .accessibilityHidden(true)
             if let film = filmURL {
                 // During a film, escape only ends the film (MomentFilmView).
                 MomentFilmView(url: film, kicker: moment.kicker, title: moment.title, game: game) {
@@ -324,6 +321,34 @@ struct MomentView: View {
     }
 }
 
+/// The clear layer under the plates. It stays 0.4 s after the last one goes, so the second tap of a double tap never
+/// reaches End turn. It stops taps only: VoiceOver moves on to the map at once.
+struct MomentTapGuard: View {
+    let open: Bool
+    @State private var held = false
+    @State private var wave = 0
+
+    var body: some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .onTapGesture {}
+            .allowsHitTesting(open || held)
+            .accessibilityHidden(true)
+            .onAppear { held = open }
+            .onChange(of: open) { now in
+                wave += 1
+                let mine = wave
+                if now {
+                    held = true
+                } else {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                        if wave == mine { held = false }
+                    }
+                }
+            }
+    }
+}
+
 /// A film, the whole landscape frame letterboxed on a dark backdrop (legatum-ui, Cinematics), its kicker and title
 /// above, and Skip in the quiet style below. A tap anywhere also ends it, and so does a film that cannot play. Live
 /// feedback stops listening while it plays.
@@ -342,6 +367,7 @@ struct MomentFilmView: View {
         ended = true
         player?.pause()
         watch = nil
+        NativeSound.shared.filmPlaying(false)
         game.feedback.setPaused(false)
         done()
     }
@@ -385,6 +411,7 @@ struct MomentFilmView: View {
         .onTapGesture { finish() }
         .onAppear {
             game.feedback.setPaused(true)
+            NativeSound.shared.filmPlaying(true)
             let made = AVPlayer(url: url)
             player = made
             watch = made.currentItem?.publisher(for: \.status)
@@ -394,6 +421,7 @@ struct MomentFilmView: View {
         }
         .onDisappear {
             player?.pause()
+            NativeSound.shared.filmPlaying(false)
             game.feedback.setPaused(false)
         }
         .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { note in
@@ -545,7 +573,7 @@ struct MomentPlate: View {
             .padding(.top, 8)
             .padding(.leading, 12)
             .accessibilityLabel("Close all")
-            .accessibilityHint("Unread alarms and the end of the game still open.")
+            .accessibilityHint("Unread warnings, your empire’s fall and the end of the game still open.")
         }
     }
 

@@ -605,6 +605,48 @@ fn switzerland_cannot_buy_a_great_work() {
 }
 
 #[test]
+fn a_finished_wonder_names_its_builder_only_once_met() {
+    let (mut s, a, _) = setup(BuildingKind::MaribDam);
+    s.diplomacy = Some(crate::diplomacy::DiplomacyState::new(
+        s.players.iter().map(|p| p.team),
+    ));
+    s.player_mut(PlayerId(1)).faction = Faction::Sparta;
+    s.player_mut(PlayerId(1)).great_work_completed = Some(BuildingKind::MaribDam);
+    let says = |s: &GameState, builder: &str| {
+        let why = format!("Marib Dam was completed by {builder}; only one can stand in the world");
+        // The city's production list.
+        assert_eq!(
+            economy::building_blocker(s, &s.cities[&a], BuildingKind::MaribDam, true).as_deref(),
+            Some(why.as_str())
+        );
+        // The technology card.
+        let note = research::tech_unlocks(s, P)
+            .into_iter()
+            .find(|u| u.item == item(BuildingKind::MaribDam))
+            .unwrap()
+            .locked_note;
+        assert_eq!(note, Some(format!("{why}.")));
+    };
+    let contacts = |s: &mut GameState, met: &[(u8, u8)]| {
+        s.diplomacy.as_mut().unwrap().contacts = Some(
+            met.iter()
+                .map(|&(a, b)| crate::diplomacy::pair(TeamId(a), TeamId(b)))
+                .collect(),
+        );
+    };
+    contacts(&mut s, &[]);
+    says(&s, "an unknown empire");
+    contacts(&mut s, &[(0, 1)]);
+    says(&s, "Sparta");
+    // A teammate's wonder is always named.
+    contacts(&mut s, &[]);
+    s.player_mut(PlayerId(1)).great_work_completed = None;
+    s.player_mut(PlayerId(2)).faction = Faction::Athens;
+    s.player_mut(PlayerId(2)).great_work_completed = Some(BuildingKind::MaribDam);
+    says(&s, "Athens");
+}
+
+#[test]
 fn a_wonder_that_can_never_be_built_is_locked_on_its_tech_card() {
     let (mut s, _, _) = setup(BuildingKind::MaribDam);
     let note = |s: &GameState, building| {

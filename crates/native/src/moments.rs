@@ -956,6 +956,14 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
         }
     }
     out.extend(unlocks::techs_moment(after, &techs));
+    // What fell leads to the map, as a War does.
+    for m in &mut out {
+        if (m.kind == "city_lost" || m.captured) && m.at.is_some() {
+            m.primary = "Show on map".into();
+            m.action = Some("show");
+            m.later = Some("Continue");
+        }
+    }
     out.sort_by_key(|m| place(if m.captured { "city_lost" } else { m.kind }));
     // A technology gives way when the turn's story is full: its line stays in the report.
     let story = |m: &Moment| matches!(m.kind, "wonder" | "wonder_lost" | "tech");
@@ -1022,7 +1030,7 @@ fn hold_moment(
     let (kicker, title, tone, lines) = if team == after.team {
         let you = you(after);
         (
-            "You near victory",
+            "You reached the VP target",
             format!(
                 "{you} {} {target} VP",
                 if you == "You" { "have" } else { "has" }
@@ -1035,7 +1043,7 @@ fn hold_moment(
         )
     } else if allied(before) || allied(after) {
         (
-            "An ally nears victory",
+            "An ally reached the VP target",
             format!(
                 "{}, your {}, {have} {target} VP",
                 cap(&name),
@@ -1051,7 +1059,7 @@ fn hold_moment(
         )
     } else {
         (
-            "A rival nears victory",
+            "A rival reached the VP target",
             format!("{} {have} {target} VP", cap(&name)),
             "bad",
             [
@@ -1131,7 +1139,7 @@ fn era_moment(view: &PlayerView, era: u8, first: bool) -> Moment {
     });
     m.art = Some(era_art(usize::from(zero)));
     m.film = ERA_SLUGS.get(usize::from(zero)).and_then(|slug| film(slug));
-    if r.queue.is_empty() {
+    if !legatum_client::plan::research_chosen(view, &[]) {
         m.primary = "Choose research".into();
         m.action = Some("research");
         m.later = Some("Later");
@@ -1769,7 +1777,7 @@ mod tests {
         }
         let m = one(&view, rival_team);
         assert_eq!((m.kind, m.tone, m.action), ("hold", "bad", Some("race")));
-        assert_eq!(m.kicker, "A rival nears victory");
+        assert_eq!(m.kicker, "A rival reached the VP target");
         assert_eq!(m.title, "The Roman empire has 10 VP");
         assert_eq!(
             m.lines,
@@ -1842,6 +1850,10 @@ mod tests {
         );
         assert_eq!(out[0].lines[0], "Taken by Rome.");
         assert_eq!(out[0].at, Some(pos));
+        assert_eq!(
+            (out[0].primary.as_str(), out[0].action, out[0].later),
+            ("Show on map", Some("show"), Some("Continue"))
+        );
         let razed = Event::CityRazed {
             city,
             from: me,
@@ -1895,6 +1907,13 @@ mod tests {
         let out = moments(&view, &view, &[taken, gone]);
         assert_eq!((out.len(), out[0].kind), (1, "wonder_lost"), "{out:?}");
         assert!(out[0].alarm() && out[0].must_be_read());
+        assert_eq!(out[0].figure, MomentFigure::wonder(building));
+        let art = &out[0].figure.as_ref().unwrap().art;
+        assert_eq!(art, "unlocks/building-greatlibrary-256.png");
+        assert_eq!(
+            (out[0].primary.as_str(), out[0].action),
+            ("Show on map", Some("show"))
+        );
         let behind = out[0].clone().with_more_behind();
         assert_eq!((behind.action, behind.at), (Some("show"), Some(pos)));
         let race = Event::WonderRaceLost {

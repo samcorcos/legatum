@@ -374,8 +374,8 @@ describe('event formatting', () => {
   });
   it('reports bankruptcy disbands with the treasury shortfall', () => {
     const line = formatEvent({ type: 'UnitDisbanded', unit: 7, owner: 0,
-      reason: 'Treasury ran dry (-3 Gold): could not pay unit upkeep' }, ctx);
-    expect(line.text).toBe('Your Spearman was disbanded: Treasury ran dry (-3 Gold): could not pay unit upkeep');
+      reason: 'Treasury ran dry, 3 Gold short of upkeep' }, ctx);
+    expect(line.text).toBe('Your Spearman was disbanded: Treasury ran dry, 3 Gold short of upkeep');
     expect(line.tone).toBe('bad');
     expect(filterLines([line], 'mine', ctx)).toEqual([line]);
     expect(formatEvent({ type: 'UnitDisbanded', unit: 7, owner: 0, reason: 'Disbanded by order' }, ctx).text).toBe('Your Spearman was disbanded');
@@ -433,7 +433,28 @@ describe('event formatting', () => {
     const l = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason: PEACE_CITY_REASON },
       { ...ctx, place: () => 'Lyon' });
     expect(l).toMatchObject({ category: 'orders', weight: 2, text: "Your Spearman couldn't enter Lyon: you're at Peace with its owner" });
-    expect(l.details[0]).toContain('never attacks a city of a team at Peace');
+    expect(l.details).toEqual(['A move never attacks at Peace. Declare War to attack, or give this unit a new order.']);
+  });
+
+  it("a teammate's unit kept out by Peace carries no advice, since you can't order it", () => {
+    const l = formatEvent({ type: 'MoveBlocked', unit: 8, owner: 1, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason: PEACE_CITY_REASON },
+      { ...ctx, place: () => 'Lyon' });
+    expect(l.text).toContain("couldn't enter Lyon: they're at Peace with its owner");
+    expect(l.details).toEqual([]);
+  });
+
+  it('a civilian kept out by Peace is not told to attack', () => {
+    const l = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason: PEACE_CITY_REASON },
+      { ...ctx, unitKind: () => 'Settler' });
+    expect(l.details).toEqual(['Give this unit a new order.']);
+  });
+
+  it('a tile no unit could enter is named as a tile beside the nearest city, not as a distance', () => {
+    const near = { ...ctx, place: () => '2 tiles W of Bern' };
+    const l = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason: `${PEACE_BLOCK_PREFIX}Saint Veyra's Scout` }, near);
+    expect(l.text).toMatch(/^Your Spearman couldn't enter the tile 2 tiles W of Bern: /);
+    expect(formatEvent({ type: 'Bounce', units: [7, 9], tile: { q: 2, r: 1 } }, near).text)
+      .toBe('2 units tried to enter the tile 2 tiles W of Bern at once, so all stayed where they were');
   });
 
   it('a unit outmatched for a tile by a stronger unit at Peace says who moved in and both strengths', () => {

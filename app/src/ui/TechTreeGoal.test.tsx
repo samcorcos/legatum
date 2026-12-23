@@ -34,6 +34,7 @@ it('a goal past the last turn at today’s Science says so instead of naming a t
   view.turn_limit = 1_000_000;
   tree(far);
   expect(screen.getByTestId('tree-goal').textContent).toMatch(/About turn \d+/);
+  expect(screen.getByTestId('tree-status').textContent).toMatch(/^Heading for .+\. Click a technology to research it first\.$/);
 });
 
 it('a queued technology that lands after the last turn says the game ends first, on the card, the detail line and the order list (#2133)', () => {

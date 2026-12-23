@@ -91,7 +91,8 @@ export function GameReveal({
   }, [tone, still]);
   const top = Math.max(0, ...(scores ?? []).map((r) => r.score));
   // The winner's parts and yours, so the loss reads as a story (the winner alone when you are the winner or only watching).
-  const breakdown = (scores ?? []).filter((r) => r.team === winner?.team || r.isMine);
+  // The table above has every total, so these lines give only the parts (none for a score of 0).
+  const breakdown = (scores ?? []).filter((r) => (r.team === winner?.team || r.isMine) && r.score > 0);
   const size = hero.length > 2 ? 'trio' : hero.length > 1 ? 'pair' : 'solo';
   const art = eraArt(era);
   const fallen = tone === 'fallen';
@@ -182,7 +183,7 @@ export function GameReveal({
             ))}
           </div>
           {scores && breakdown.length > 0 && <ul className="gr-breakdown" aria-label="Score by part" data-testid="score-breakdown">
-            {breakdown.map((r) => <li key={r.team}><ScoreParts lead={<><b>{r.isMine ? (r.members.length > 1 ? 'Your team' : 'You') : keepNameTogether(r.label)}</b> {thousands(r.score)}</>} lines={r.lines} /></li>)}
+            {breakdown.map((r) => <li key={r.team}><ScoreParts lead={<b>{r.isMine ? (r.members.length > 1 ? 'Your team' : 'You') : keepNameTogether(r.label)}</b>} lines={r.lines} /></li>)}
           </ul>}
           <div className="go-actions gr-actions">
             {/* The default (focused) button is the primary, and it is the safe one: Return never leaves the game. */}

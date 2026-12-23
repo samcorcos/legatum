@@ -443,7 +443,8 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     await expect(row.getByTestId('list-upgrade-to')).not.toHaveText('');
     await expect(row.locator('.m-row-text small')).toContainText(/ · To \S/);
     expect(await fits(page, '[data-testid="empire-list"]')).toEqual([]);
-    expect(await small(page, '[data-testid="empire-list"]')).toEqual([]);
+    // A tapped tab is drawn a little smaller until its press animation ends.
+    await expect.poll(() => small(page, '[data-testid="empire-list"]')).toEqual([]);
     await shot(page, info, size, 'army-upgrade');
     const before = (await orders(page)).filter((o) => o.type === 'UpgradeUnit' || o.type === 'UpgradeAircraft').length;
     await up.first().scrollIntoViewIfNeeded();

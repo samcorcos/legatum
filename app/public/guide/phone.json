@@ -114,7 +114,7 @@
     },
     {
      "k": "p",
-     "t": "Ranged attacks happen first, then movement and melee, founding, city output, research and scoring. Check the turn report for battles, losses and discoveries, then plan again. Big news opens a page over the map. Warnings are a War on you or your ally, a broken treaty, an Alliance ending, a lost city or a team reaching its victory target. Your own news is a new era, a new Age, a new technology, a wonder won or lost and meeting an empire. Your empire’s fall and the end of the game open one too. The turn report also lists your battles and losses."
+     "t": "Ranged attacks happen first, then movement and melee, founding, city output, research and scoring. Check the turn report for battles, losses and discoveries, then plan again. Big news opens a page over the map. Warnings are a War on you or your ally, a broken treaty, an Alliance ending, a lost city or captured wonder, or a team reaching its victory target. Your own news is a new era, a new Age, a new technology, a wonder won or lost and meeting an empire. Your empire’s fall and the end of the game open one too. The turn report also lists your battles and losses."
     },
     {
      "k": "p",
@@ -1532,7 +1532,7 @@
     },
     {
      "k": "p",
-     "t": "**The Royal Tomb (Egypt):** goes to whoever holds its city. Build the Royal Tomb from its row over the turn button. While the work is on, none of your cities builds. A city grows only if it already has enough Food stored. Each city loses its Production and its Food beyond what its people eat; its breakdown shows it. Gold and Science still come in, and you can still buy with Gold. A city short of Food still starves."
+     "t": "**The Royal Tomb (Egypt):** goes to whoever holds its city. Build the Royal Tomb from its row over the turn button. While the work is on, your cities make no progress on builds. A build that already has all the progress it needs still finishes. A city grows only if it already has enough Food stored. Each city loses its Production and its Food beyond what its people eat; its breakdown shows it. Gold and Science still come in, and you can still buy with Gold. A city short of Food still starves."
     },
     {
      "k": "p",

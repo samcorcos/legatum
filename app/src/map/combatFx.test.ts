@@ -278,7 +278,7 @@ it('a lunge reaches out at contact and returns to rest', () => {
 it('cues wait for their blow and pop in', () => {
   const cues = battleCues([battle({ ranged: false })], before);
   const delay = () => 800;
-  expect(cuesAt(cues, 500, false, delay)).toEqual([]);
+  expect(cuesAt(cues, 500, false, delay).map((c) => c.alpha)).toEqual([0]);
   expect(cuesAt(cues, 900, false, delay)[0].alpha).toBe(1);
   expect(cuesAt(cues, 500, false)[0].alpha).toBe(1);
 });

@@ -3,7 +3,7 @@
 // tombForecast.test.ts holds each number to the engine's own, with the work switched on and off.
 import { sameItem } from './data';
 import { tombOnAfterOrders, tombWorking } from './goalCities';
-import type { CityView, CityYields, Order, PlayerView } from './types';
+import type { CityView, CityYields, Order, PlayerView, TechUnlock } from './types';
 
 const LABEL = 'The Royal Tomb: this city works on it';
 const turnsFor = (amount: number, perTurn: number): number | null => (amount <= 0 ? 1 : perTurn <= 0 ? null : Math.ceil(amount / perTurn));
@@ -52,4 +52,26 @@ export function cityAfterTombOrder(view: PlayerView, city: CityView, orders: rea
       turns_to_grow: d.resistance > 0 || city.razing ? null : d.food_stored + surplus >= d.growth_threshold ? 1 : turnsFor(d.growth_threshold - d.food_stored, surplus),
     },
   };
+}
+
+/**
+ * A technology's build forecasts (`TechUnlock.cities`: "Where to build" before the research is done, and the technology
+ * detail's city forecasts) with this turn's tomb order applied. The growth counts walk the city turn by turn in the
+ * core, so they are left out until the order plays.
+ */
+export function unlockAfterTombOrder(view: PlayerView, orders: readonly Order[], unlock: TechUnlock): TechUnlock {
+  const on = tombOnAfterOrders(view, orders);
+  if (!unlock.cities || on === tombWorking(view)) return unlock;
+  const cities = unlock.cities.map(({ turns_to_six_after: _six, turns_to_eight_after: _eight, turns_to_eight_at_gate: _gate, ...c }) => {
+    const standing = view.cities.find((x) => x.id === c.city);
+    const d = standing && cityAfterTombOrder(view, standing, orders).detail;
+    if (!standing || !d) return c;
+    const eaten = 2 * standing.population;
+    const yields_after = withWork(c.yields_after, eaten, on);
+    // What the city would put into it a turn: a building's rate, or what it gives a unit it can make now.
+    const rate = unlock.item.kind === 'Building' ? d.building_rate ?? 0
+      : (d.options.find((o) => o.item.kind === unlock.item.kind) ?? d.options[0])?.yields.total.production ?? d.yields.total.production;
+    return { ...c, yields_after, food_surplus_after: yields_after.total.food - eaten, build_turns: c.blocker !== null || rate <= 0 ? null : Math.ceil(unlock.cost / rate) };
+  });
+  return { ...unlock, cities };
 }

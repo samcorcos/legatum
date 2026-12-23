@@ -355,8 +355,8 @@ One turn shows the alarms first (a War on you, then a team at its victory target
 wonders and the technologies. A new alarm goes ahead of plates left from an earlier turn, behind the one on screen. Every
 wonder won or lost shows; the technologies' plate gives way when they fill the turn, and the turn report has them. While
 more wait, the filled button counts them and opens nothing under the next one (it reads Continue, with no Diplomacy
-or Later beside it; a War or a lost city still leaves the map on the danger, and a first contact behind it does not move it), and a × puts the rest away except alarms and the end. A dismissal names its plate, and a plate takes
-no taps for 0.4 s after it appears, so a double tap never puts away one nobody has read. Plates are not saved: one still
+or Later beside it; a War, a lost city or a captured wonder, which lead with Show on map when alone, still leaves the map on the danger, and a first contact behind it does not move it), and a × puts the rest away except alarms and the end. A dismissal names its plate, and a plate takes
+no taps for 0.4 s after it appears, nor does the game for 0.4 s after the last one goes, so a double tap never puts away one nobody has read. Plates are not saved: one still
 waiting when iOS closes the app is only in the turn report.
 Not ported yet: a first unit, a veteran's name, natural wonders, a VP scored, the raid film, a wonder's history and Read
 more, One more turn, the technology plate's Research link, the web's alarms for a team close to victory, a War you
@@ -503,7 +503,7 @@ campaigns and map animations: Sound, Effects and Music volumes, Vibration, Show 
 again, in the one `NativeSettingsStore` (UserDefaults; the advisor rows act on the advisor's own memory,
 `legatum.native.advisor.v1`, and tell an open game through `onAdvisor` / `onAdvisorReset`); the version line at the
 foot. The native screens now play the web's sounds and music from the bundled `public/audio` and its manifest
-(effects through `Feel`; the music is described below). Load an earlier turn lists this game's kept turns (radio rows, the forecast and "Go back to turn N" in the
+(effects through `Feel`, battle and land sounds from `sound.rs`; the music is described below). Load an earlier turn lists this game's kept turns (radio rows, the forecast and "Go back to turn N" in the
 dock); going back opens that turn on the same campaign, so its autosave drops the turns after it, and records the
 rewind in the save as the web does. Save to file writes the web's envelope as `legatum-turn-N.legatum.json` to the
 share sheet; Open a saved file (the title only: it replaces a game) takes a `.json` or `.legatum` file from the document picker,
@@ -549,12 +549,14 @@ the web's timings and in its order (moves and other teams' fights first, then yo
   per world pixel, so on a 3x phone the closest zoom stretches them by half, as the web does there.
 - The map can't be dragged off the screen: each frame keeps the camera on it, by the web's rule
   (`Camera::keep_on_map`), whatever moved it. An edge tile can still be brought to the middle of the clear part.
-- The battle haptics (`battleWon`, `battleLost`) and their sounds come 0.12 s apart after the new turn's.
+- The turn's haptics and sounds (at most four, 0.12 s apart), its battle sounds on the fights' own clock, each order's
+  sound and the land or sea under the map come from `crates/native/src/sound.rs`; `docs/design/haptics.md` has the
+  events and what differs from the web. None of it has been heard on an iPhone yet.
 - Different from the web on purpose: Cormorant 700 for the "Intercepted" slip (the web's 600 and 500) and "Razed",
   Libre Franklin 700 for looted Gold (the web uses the browser's serif for both); a draining health bar moves in steps
   of 4, since each is a painted sprite.
 - Not yet: moves on a turn with no fight in it (units stand where they ended, as before), the strip that names your
-  losses with "n of m" and Skip (`FightStrip.tsx`), replaying a fight from the turn report, battle sounds, the painted
+  losses with "n of m" and Skip (`FightStrip.tsx`), replaying a fight from the turn report, the painted
   attack and march sprite sheets, march dust, a siege's idle smoke, the moments between fights (founding, growth,
   borders, victory points), the capture celebration (`celebrate/mapEffect.ts`) and the Map animations setting.
 
@@ -778,6 +780,8 @@ As built:
 
 Not yet:
 
+- The pips at a route's Shift stops, first: the Rust map draws none, and a stop kept on a one-tile move (#2687) is
+  hard to see without them.
 - Map inputs still the ordinary map's only: the armed Ping's ghost ring, and a Safari trackpad pinch (`gesturestart`).
 - The lenses, not yet as the ordinary map: neither Settle nor Yields fades the terrain art (`artFadeFor`), and Settle's
   badges do not
@@ -790,21 +794,25 @@ Not yet:
   forecast card does not step clear of `.minimap`; the inspected Settle hex has no outline on either map; and the
   advisor's "Click Lens, then turn on Yields." names a Lens button that is not there when the bar is docked on the
   minimap (both maps).
-- The cards' words come from the TypeScript planner (`path.ts`): where it and `legatum_client::route` differ (enemy
-  reach, below), the card's turn count can disagree with the route drawn.
-- A Shift stop's preview weighs terrain only, while Shift+right-click orders the leg the TypeScript planner picks, which
-  goes round units, so the two can differ.
+- The cards' words still come from the TypeScript planner (`path.ts`), which now plans exactly as
+  `legatum_client::route` does (#2687: enemy reach, friends sure to clear, exact routes and Shift legs; proven on the
+  fixture saves by `app/src/client.wasm.test.ts`; a stop added to a one-tile move keeps that tile everywhere). Three
+  inputs still differ, so the card can disagree with the route drawn: a War declared this turn (the card plans on the
+  view with it in force, the worker and the order on the plain view, as `commands.ts::moveSelected` does), a queued
+  promotion's extra move (the card splits turns with `turnMaxMoves`), and a tap or drag on a queued route's own
+  destination (the card shows the queued tiles; the map draws what confirming would order).
 - A hovered rebase city off the screen gets no plate at its edge; buying a tile does not dim beyond the map's edge.
   Rebase targets and the web Rust map's strike and recon reticles do not yet leave out orders the engine refused.
 - From the UI and advisor reviews of #2614, before the default flips:
-  - The card's turn count comes from `path.ts` and can disagree with the route drawn (above).
-- The route planner is the iPhone's (`legatum_client::route`): it does not yet steer clear of known enemy reach or
-  plan through friends sure to clear their tile, as the ordinary map's does, and a War declared this turn does not
-  yet open the way for the preview.
+  - The card's turn count comes from `path.ts` and can disagree with the route drawn in the cases above.
+- The route planner is one (#2687): the Rust map and the iPhone plan with `legatum_client::route` and the web's
+  options (`RouteOptions::player()`, `RouteOptions::leg`), and `path.ts` is kept as its TypeScript twin under the parity
+  test until the ordinary map is deleted. A War declared this turn does not yet open the way for the Rust preview, so
+  the Rust map draws nothing for an attack on that War (#2779).
 - Animation (the iPhone's combat and capture effects, #2381, are not played here yet).
 - What the native map also lacks: the marks still to port under Phase 1c.
 - What the ordinary map draws for a selected unit that this one does not yet: ranged mode's wash on the tiles it can
-  shoot, the pips at a route's Shift stops, the mark on a tile no route reaches, the route's risk mark, and the faded
+  shoot, the mark on a tile no route reaches, the route's risk mark, and the faded
   route and red cue of a unit city fire will destroy. The target tags keep clear of city banners but not yet of the
   phone shell's floating chrome (`tagKeepOut`).
 - The selection ring is not lifted with a unit drawn raised behind a banner: the token rises, its ring stays on the
