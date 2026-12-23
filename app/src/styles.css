@@ -1266,7 +1266,7 @@ dialog.settings-modal {
   transition: width 0.3s ease;
 }
 .research-chip b {
-  font: var(--display-weight) 18px/1 var(--display);
+  font: var(--display-weight) 18px/1.25 var(--display);
   white-space: nowrap;
 }
 .research-chip .muted {
