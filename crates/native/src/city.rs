@@ -3,6 +3,7 @@
 //! `mobile/trays/cityCards.ts::cityStats`, `cityProgress.ts::growthProgress`, `cityTileBuy.ts`). The session sends
 //! it in the snapshot while the page is open; Swift draws it (`NativeCity.swift`).
 
+use crate::art::{Picture, item_picture};
 use legatum_client::Plan;
 use legatum_client::city::{
     YieldLine, growth_forecast, planned_yields, tile_where, unworked_tile_yields, yield_lines,
@@ -26,6 +27,8 @@ pub struct CityPage {
     pub making: Option<Making>,
     /// The rest of its plan, by name.
     pub then: Vec<String>,
+    /// Each of those builds' paintings.
+    pub then_art: Vec<Picture>,
     pub defence: Defence,
     pub buildings: Vec<Built>,
     /// Tiles it can buy this turn; None for an empire that has no Gold.
@@ -46,6 +49,7 @@ pub struct Growth {
 #[derive(Debug, Serialize)]
 pub struct Making {
     pub name: String,
+    pub picture: Picture,
     /// The tile it goes on, for a wonder or an improvement: "Hills (Iron), 2 tiles NE".
     pub place: Option<String>,
     /// Progress and cost; no cost for a project, which runs until changed.
@@ -68,6 +72,7 @@ pub struct Defence {
 #[derive(Debug, Serialize)]
 pub struct Built {
     pub name: String,
+    pub picture: Picture,
     /// Why it yields nothing now ("Idle, no Iron").
     pub idle: Option<String>,
 }
@@ -148,6 +153,11 @@ pub fn city_page(view: &PlayerView, plan: &Plan, id: CityId) -> Option<CityPage>
             .skip(1)
             .map(|item| item_name(item, Some(faction)))
             .collect(),
+        then_art: queue
+            .iter()
+            .skip(1)
+            .map(|item| item_picture(item, faction))
+            .collect(),
         defence: Defence {
             hp: city.hp,
             max_hp: city.max_hp,
@@ -161,6 +171,7 @@ pub fn city_page(view: &PlayerView, plan: &Plan, id: CityId) -> Option<CityPage>
             .iter()
             .map(|b| Built {
                 name: item_name(&ProductionItem::Building { building: *b }, Some(faction)),
+                picture: item_picture(&ProductionItem::Building { building: *b }, faction),
                 idle: d
                     .idle_buildings
                     .iter()
@@ -194,6 +205,7 @@ fn making(
     };
     Making {
         name,
+        picture: item_picture(&item, faction),
         place: site_of(&item).map(|tile| tile_where(view, city.pos, tile)),
         stored,
         cost: cost.filter(|_| !project),

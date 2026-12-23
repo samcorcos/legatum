@@ -135,6 +135,8 @@ struct PickerSnapshot: Decodable {
     let rows: [PickerRow]
     /// The row chosen now (the city's build or the research), if listed.
     let current: Int?
+    /// Each row's painting and cost, in the rows' order (PickerList.swift).
+    let art: [PickerRowArt]?
 
     var isResearch: Bool { kind == "research" }
 }

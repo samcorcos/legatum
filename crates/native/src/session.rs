@@ -13,6 +13,7 @@
 //! played without it (`crates/native/tests/client_turn_loop.rs` checks the saves match byte for byte).
 
 use crate::GAMES;
+use crate::art::{RowArt, production_art, research_art};
 use crate::playback::{self, Playback};
 use legatum_client::advisor::{
     AdvisorInput, AdvisorMemory, AdvisorTarget, Control, Screen, Suggestion, advisor_suggestion,
@@ -616,11 +617,15 @@ pub enum PickerSnapshot {
         rows: Vec<PickerRow<ProductionItem>>,
         /// The row the city builds now (the plan's head), if it is listed.
         current: Option<usize>,
+        /// Each row's painting and cost, in the rows' order.
+        art: Vec<RowArt>,
     },
     Research {
         rows: Vec<PickerRow<TechId>>,
         /// The row researched now (the plan's head), if it is listed.
         current: Option<usize>,
+        /// Each row's painting, headline and cost, in the rows' order.
+        art: Vec<RowArt>,
     },
 }
 
@@ -2922,17 +2927,26 @@ impl ClientSession {
                     rows[at].show(item);
                 }
                 rows.iter_mut().for_each(PickerRow::merge_alike);
+                let art = rows
+                    .iter()
+                    .map(|r| production_art(&r.item, r.cost, faction))
+                    .collect();
                 PickerSnapshot::Production {
                     city,
                     rows,
                     current,
+                    art,
                 }
             }
             Picker::Research => {
                 let rows = research_rows(view);
                 let head = self.plan.research_queue(&view.research).first().copied();
                 let current = rows.iter().position(|r| Some(r.item) == head);
-                PickerSnapshot::Research { rows, current }
+                let art = rows
+                    .iter()
+                    .map(|r| research_art(view, r.item, r.cost))
+                    .collect();
+                PickerSnapshot::Research { rows, current, art }
             }
         });
         let picker_rows: Vec<Value> = match &picker {
@@ -4632,7 +4646,7 @@ mod tests {
         assert_eq!(snap.research.queue[0].item, pick.item);
         assert_eq!(snap.research.turns_left, pick.turns);
         let snap = s.call(r#"{"m":"open_research"}"#).unwrap();
-        let Some(PickerSnapshot::Research { rows, current }) = snap.picker else {
+        let Some(PickerSnapshot::Research { rows, current, .. }) = snap.picker else {
             panic!("the research picker is open");
         };
         assert_eq!(current.map(|i| rows[i].item), Some(pick.item));
