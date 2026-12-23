@@ -3513,7 +3513,9 @@ impl Planner<'_> {
             if self.faction == Faction::Mongols
                 && shooter_here
                 && (!self.mongol_horde()
-                    || ((self.ctx.threat[ci] > 0 || self.threat_exposure(c) >= 1)
+                    || ((self.ctx.threat[ci] > 0
+                        || self.threat_exposure(c) >= 1
+                        || self.rush_walls_threat(c.pos))
                         && tally.army < self.desired_army()))
                 && self
                     .ctx
