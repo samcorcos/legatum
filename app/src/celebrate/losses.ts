@@ -5,7 +5,7 @@
 import type { Event, Hex, PlayerId, PlayerView, UnitKind } from '../types';
 import { attackerUnit } from '../types';
 import { FACTION_ADJECTIVE, itemName, pluralUnit } from '../data';
-import { empireOfPlayer, placeName, unmetTeam, UNKNOWN_EMPIRE } from '../empires';
+import { empireOfPlayer, placeName, twinHeadName, unmetTeam, UNKNOWN_EMPIRE } from '../empires';
 import { isBarbarian } from '../barbarians';
 import type { Tier } from './moments';
 
@@ -32,7 +32,7 @@ export interface LossesCard {
 }
 
 type Battle = Extract<Event, { type: 'Battle' }>;
-/** Who did it, from the viewer's side: one name ("a Celtic Tank") and many ("Celtic Tanks"). */
+/** Who did it, from the viewer's side: one name ("a Celtic Tank") and many ("Celtic Tanks"), or "a Tank from the Celts · AI 2" when two empires play the Celts. */
 interface Killer { key: string; owner: PlayerId; one: string; many: string }
 
 const article = (s: string) => (/^[aeiou]/i.test(s) ? `an ${s}` : `a ${s}`);
@@ -56,17 +56,19 @@ function namer(viewer: PlayerId, before: PlayerView | null, after: PlayerView) {
       ? { owner: b.defender.owner, kind: b.defender.kind === 'Unit' ? b.defender.unit_kind : null, city: b.defender.kind === 'City', air: false }
       : { owner: b.attacker_owner, kind: unitKind(attackerUnit(b.attacker)), city: typeof b.attacker === 'object', air: !!b.air_strike };
     const adj = adjective(theirs.owner);
+    const twin = met(theirs.owner) ? twinHeadName(after, theirs.owner) : null;
+    const of = (what: string) => (twin ? `${what} from ${twin}` : adj ? `${adj} ${what}` : what);
     if (theirs.air) {
       // An aircraft is never on the map: say whose strike it was, and nothing about an empire you have not met.
-      return adj ? { key: `air:${theirs.owner}`, owner: theirs.owner, one: article(`${adj} air strike`), many: `${adj} air strikes` }
+      return adj ? { key: `air:${theirs.owner}`, owner: theirs.owner, one: article(of('air strike')), many: of('air strikes') }
         : { key: 'air:?', owner: theirs.owner, one: 'an air strike', many: 'air strikes' };
     }
     // A city's own shot is "city fire": Walls is the building, not what fired (plain-language review, 2026-12-16).
-    if (theirs.city) return { key: `city:${theirs.owner}`, owner: theirs.owner, one: adj ? `${adj} city fire` : 'city fire', many: adj ? `${adj} city fire` : 'city fire' };
+    if (theirs.city) return { key: `city:${theirs.owner}`, owner: theirs.owner, one: of('city fire'), many: of('city fire') };
     if (!met(theirs.owner) && !isBarbarian(theirs.owner)) return { key: 'unknown', owner: theirs.owner, one: UNKNOWN_EMPIRE, many: UNKNOWN_EMPIRE };
     if (!theirs.kind) return { key: `empire:${theirs.owner}`, owner: theirs.owner, one: empire(theirs.owner), many: empire(theirs.owner) };
     const name = unitName(theirs.kind, theirs.owner);
-    return { key: `unit:${theirs.owner}:${theirs.kind}`, owner: theirs.owner, one: article(adj ? `${adj} ${name}` : name), many: adj ? `${adj} ${pluralUnit(name)}` : pluralUnit(name) };
+    return { key: `unit:${theirs.owner}:${theirs.kind}`, owner: theirs.owner, one: article(of(name)), many: of(pluralUnit(name)) };
   };
   return { team, empire, cities, unitName, killerOf, own: (k: UnitKind) => unitName(k, viewer) };
 }

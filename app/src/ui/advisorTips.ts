@@ -74,7 +74,7 @@ function armyTip(v: PlayerView): Tip | null {
   const name = empireOfPlayer(v, rival.id);
   // One key for every rival: the warning is about your army, not about who is ahead this time.
   return { key: 'army', kind: 'army', title: 'Build up your army',
-    why: `Army points: ${name} ${teamArmy(v, rival.team)}, you ${teamArmy(v, v.team)}. They are close to you, and a weak army invites an attack.`,
+    why: `Army points: ${teamArmy(v, rival.team)} for ${name}, ${teamArmy(v, v.team)} for you. They are close to you, and a weak army invites an attack.`,
     steps: [{ instruction: 'Build military units, or Walls in your border cities.', target: null }] };
 }
 
@@ -798,7 +798,7 @@ function peaceTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan:
   const gold = goldAsked(dealPrice(offer.to, 'Peace'));
   const costs = gold ? `costs ${gold} Gold and ` : '';
   const why = theirs > mine
-    ? `Army points: ${name} ${theirs}, you ${mine}. ${gold ? `For ${gold} Gold, they stop attacking and you can rebuild.` : "They can't attack you at Peace, so you can rebuild."}`
+    ? `Army points: ${theirs} for ${name}, ${mine} for you. ${gold ? `For ${gold} Gold, they stop attacking and you can rebuild.` : "They can't attack you at Peace, so you can rebuild."}`
     : leader && leader.team !== offer.to && relationWith(v, leader.team)?.state !== 'Alliance'
       ? `${leads(v, leader)} Peace with ${name} ${costs}frees your army to stop ${empireTitle(v, leader.team)}.`
       : `Peace with ${name} ${costs}frees your army for other work.`;
