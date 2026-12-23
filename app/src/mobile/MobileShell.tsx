@@ -63,8 +63,9 @@ export default function MobileShell() {
     useGame.getState().select(null); useGame.getState().set(focus ? { citiesOpen: false, reportOpen: false } : { citiesOpen: false });
     setMenuOpen(false); setTurnFocus(focus); setTurnOpen(true);
   }, []);
-  // Someone watching AI empires gets the latest report, whichever turn they last stepped back to.
-  const openReport = useCallback(() => { useGame.getState().set({ reportOpen: true, reportTurn: null, reportFocus: undefined }); openTurn(); }, [openTurn]);
+  // Someone watching AI empires gets the latest report, whichever turn they last stepped back to. Playback pauses, so it
+  // holds still while they read (the sheet covers Pause).
+  const openReport = useCallback(() => { useGame.getState().observerPause(); useGame.getState().set({ reportOpen: true, reportTurn: null, reportFocus: undefined }); openTurn(); }, [openTurn]);
   const openPlayers = useCallback(() => openTurn('players'), [openTurn]);
   // The menu takes the bottom surface: whatever was selected, This turn and the report are put away first.
   const openMenu = useCallback(() => {

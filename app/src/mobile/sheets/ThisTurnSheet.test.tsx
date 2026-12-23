@@ -88,7 +88,7 @@ it('someone watching AI empires gets the Turn report alone: nothing asks for ord
     expect(host.textContent).not.toMatch(/need|Ready|End turn|Next:|orders? given/);
   };
   onlyReport();
-  expect(host.textContent).toContain('Nothing has happened yet.');
+  expect(host.textContent).toContain('No report yet.');
   const report = { turn: 1, hash: '', events: [[]], lines: [[]], moments: [[]] };
   act(() => useGame.setState({ report, reportHistory: [report] }));
   onlyReport();

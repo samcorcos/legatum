@@ -295,7 +295,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
         {remote && <SeatRows view={view} />}
       </div>}
 
-      {watching && !report && <div className="m-sheet-body"><p className="m-empty">Nothing has happened yet.</p></div>}
+      {watching && !report && <div className="m-sheet-body"><p className="m-empty">No report yet.</p></div>}
       {reportTab && report && <div className="m-sheet-body" data-report-turn={report.turn} aria-label="Turn report">
         {/* A watcher has no Last turn tab to say which turn this is, so the line shows even with one report. */}
         {(history.length > 1 || watching) && <div className="m-stepper" role="group" aria-label="Turn">

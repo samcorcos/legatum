@@ -93,6 +93,15 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
     await sheet.getByRole('button', { name: 'Close Turn report' }).tap();
     await page.locator('.m-turn').tap();
     await expect(sheet.locator('[data-report-turn="2"]')).toBeVisible();
+    // The arrow with nowhere to go is greyed.
+    const ink = (name: RegExp) => sheet.getByRole('button', { name }).locator('.icon').evaluate((e) => getComputedStyle(e).color);
+    expect(await ink(/^This is the latest report/)).not.toBe(await ink(/^Previous turn/));
+    await sheet.getByRole('button', { name: 'Close Turn report' }).tap();
+    // Opening it while the game plays pauses, so the report holds still.
+    await page.getByTestId('playback-play').tap();
+    await page.locator('.m-turn').tap();
+    await expect(sheet).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().observer.playing)).toBe(false);
   });
 
   test('Load an earlier turn is a page: the turns played again are named and the chosen turn is marked in ink', async ({ page }) => {
