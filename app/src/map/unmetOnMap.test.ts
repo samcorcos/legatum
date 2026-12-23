@@ -3,6 +3,7 @@ import { unmetSeats } from '../empires';
 import { fromOffset } from '../hex';
 import { playerColor, playerInk, setSeatFactions } from '../theme';
 import type { PlayerView } from '../types';
+import { cityRing } from './cityArt';
 import { factionsOnMap, ownerGlyph } from './render';
 import { mapBorderColor, mapPlayerColor, MAP_STYLES } from './style';
 import { TerrainCache } from './terrain';
@@ -57,6 +58,15 @@ describe('an empire not met yet on the map', () => {
     expect(bastion()).toEqual([false]);
     marks.update(view([1]));
     expect(bastion()).toEqual([true]);
+  });
+
+  it('grows inside an ordinary ring of Walls until met', () => {
+    const ring = (met: number[]) => {
+      const v = view(met);
+      return cityRing(v, { ...v.cities[0], visible: true });
+    };
+    expect(ring([])).toMatch(/^ancient-walls/);
+    expect(ring([1])).toMatch(/^renaissance-walls/);
   });
 
   it('repaints its land when met, though no tile changed', () => {
