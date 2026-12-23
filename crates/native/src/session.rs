@@ -281,9 +281,10 @@ pub enum Request {
         #[serde(default)]
         to: Option<legatum_core::UnitKind>,
     },
-    /// Keep the aircraft as it is this turn (Stay on guard, Wait), or undo that.
+    /// Keep the aircraft as it is this turn (Stay on guard, Wait), or undo that (`on` false).
     HoldAir {
         plane: UnitId,
+        on: bool,
     },
     CancelAirOrder {
         plane: UnitId,
@@ -293,9 +294,10 @@ pub enum Request {
         plane: UnitId,
         perk: legatum_core::VeteranPerk,
     },
-    /// Disband an aircraft at the end of the turn (its one order), or take that back.
+    /// Disband an aircraft at the end of the turn (its one order), or take that back (`on` false).
     DisbandAircraft {
         plane: UnitId,
+        on: bool,
     },
     /// Join units to the campaign against `city`, or take them out (None).
     SetCampaign {

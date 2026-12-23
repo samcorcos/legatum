@@ -446,18 +446,16 @@ impl ClientSession {
             Request::UpgradeAircraft { plane, to } => {
                 self.give_air(plane, Order::UpgradeAircraft { plane, to })?
             }
-            Request::HoldAir { plane } => {
+            Request::HoldAir { plane, on } => {
                 if self.own_aircraft(plane).is_some() {
                     let turn = self.view.turn;
                     if self.air.held.0 != turn {
                         self.air.held = (turn, Vec::new());
                     }
                     let held = &mut self.air.held.1;
-                    match held.iter().position(|p| *p == plane) {
-                        Some(i) => {
-                            held.remove(i);
-                        }
-                        None => held.push(plane),
+                    held.retain(|p| *p != plane);
+                    if on {
+                        held.push(plane);
                     }
                 }
             }
@@ -474,11 +472,13 @@ impl ClientSession {
                     legatum_client::unit_orders::set_promotion(&mut plan.orders, plane, perk)
                 })?,
             },
-            Request::DisbandAircraft { plane } => {
+            Request::DisbandAircraft { plane, on } => {
                 let pending =
                     legatum_client::air::pending_air_order(&self.view, &self.plan.orders, plane);
                 let disbanding = pending.is_some_and(|o| matches!(o, Order::DisbandUnit { .. }));
-                if pending.is_some() && !disbanding {
+                if on == disbanding {
+                    // Sent again: it is so already.
+                } else if pending.is_some() && !disbanding {
                     // Its one order this turn is given: Disband would replace it without a word.
                     self.notice = Some("Cancel its order first.".into());
                 } else if disbanding {
@@ -1753,7 +1753,7 @@ mod tests {
         // Stay on guard answers the Biplane for this turn only.
         let snap = call(
             &mut w.session,
-            json!({"m": "hold_air", "plane": w.biplane.0}),
+            json!({"m": "hold_air", "plane": w.biplane.0, "on": true}),
         );
         assert!(snap.air_page.unwrap().held);
         assert!(

@@ -1569,7 +1569,10 @@ fn a_guest_names_a_veteran_promotes_an_aircraft_and_disbands_another() {
         json!({ "m": "promote_aircraft", "plane": fighter.0, "perk": perk }),
     );
     assert!(snap["notice"].is_null(), "{}", snap["notice"]);
-    let snap = w.play(1, json!({ "m": "disband_aircraft", "plane": bomber.0 }));
+    let snap = w.play(
+        1,
+        json!({ "m": "disband_aircraft", "plane": bomber.0, "on": true }),
+    );
     assert!(snap["notice"].is_null(), "{}", snap["notice"]);
     assert_eq!(
         snap["air_page"]["disband"]["on"], true,
