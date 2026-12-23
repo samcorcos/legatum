@@ -62,24 +62,23 @@ export function settingsSyncLine(sync: SyncState, waiting: boolean): string {
 }
 
 /** The same on the Account page itself, which also says when the list there could not be refreshed. */
-export function accountStatusLabel(account: Pick<AccountSnapshot, 'listed' | 'loadingSaves' | 'syncState'>, waiting: boolean): string {
+export function accountStatusLabel(account: Pick<AccountSnapshot, 'lastList' | 'loadingSaves' | 'syncState'>, waiting: boolean): string {
   if (account.loadingSaves) return 'Syncing…';
-  return refreshFailed(account) ? 'Could not refresh' : syncStatusLabel(account.syncState, waiting);
+  const offline = account.lastList === 'unreached' && account.syncState === 'offline';
+  return refreshFailed(account) && !offline ? 'Could not refresh' : syncStatusLabel(account.syncState, waiting);
 }
 
-/** The last try to load the list failed. An upload can put a game in the list before the first try. */
-function refreshFailed(account: Pick<AccountSnapshot, 'listed' | 'loadingSaves' | 'syncState'>): boolean {
-  return !account.listed && !account.loadingSaves && account.syncState === 'offline';
+function refreshFailed({ lastList }: Pick<AccountSnapshot, 'lastList'>): boolean {
+  return lastList === 'refused' || lastList === 'unreached';
 }
 
 /** What to say over the synced games: why none is listed ("none yet" only when the last try to load the list worked),
- *  or that the ones listed are from before a refresh that failed. */
-export function savesListLine(account: Pick<AccountSnapshot, 'cloudSaves' | 'listed' | 'loadingSaves' | 'syncState'>, waiting: boolean, press: 'Tap' | 'Click'): string | null {
+ *  or that the ones listed are from before a refresh that failed. That line stays up during a retry, so no row moves. */
+export function savesListLine(account: Pick<AccountSnapshot, 'cloudSaves' | 'lastList' | 'loadingSaves'>, waiting: boolean, press: 'Tap' | 'Click'): string | null {
   if (account.cloudSaves.length > 0) return refreshFailed(account) ? `This list may be out of date. ${press} Refresh to try again.` : null;
   // A game on this device waiting to sync says enough: no "none yet" over it.
-  if (account.listed) return waiting ? null : 'No synced games yet. Your games sync after each turn.';
-  // Idle is the moment before the first request goes out.
-  return account.loadingSaves || account.syncState === 'idle' ? 'Looking for synced games…' : `Could not load your synced games. ${press} Refresh to try again.`;
+  if (account.lastList === 'loaded') return waiting ? null : 'No synced games yet. Your games sync after each turn.';
+  return account.loadingSaves || account.lastList === null ? 'Looking for synced games…' : `Could not load your synced games. ${press} Refresh to try again.`;
 }
 
 /** The six digits of a sign-in code as typed (spaces dropped), or null when it is not six digits. */

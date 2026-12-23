@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountDialog } from './AccountDialog';
-import { getAccountSession, resetAccountStateForTest, setAccountsUrlForTest, setCampaignOwner, unsentTurn, uploadCloudSave } from '../platform/accounts';
+import { getAccountSession, getAccountSnapshot, resetAccountStateForTest, setAccountsUrlForTest, setCampaignOwner, unsentTurn, uploadCloudSave } from '../platform/accounts';
 import { resetAutosaveStoreForTests, writeAutosave } from '../platform/autosaveStore';
 import { settled } from '../test/settled';
 
@@ -209,6 +209,21 @@ describe('AccountDialog', () => {
     await settled(() => expect(said()).toBe('Could not refresh'));
     expect(host.textContent).toContain('This list may be out of date. Click Refresh to try again.');
     expect(host.querySelector('[data-testid="cloud-saves-list"]')?.textContent).toContain('Turn 7');
+    // An upload that works did not reload the list: the line stays.
+    globalThis.fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) =>
+      Response.json(init?.method === 'PUT' ? { save: { ...save, campaignId: 'c-2', turn: 3 } } : { saves: [save] }, { status: init?.method === 'PUT' ? 200 : status })) as unknown as typeof fetch;
+    setCampaignOwner('c-2', getAccountSession()!.account.id);
+    await act(async () => { await uploadCloudSave({ campaign: 'c-2', turn: 3, savedAt: '2026-12-14T12:00:00.000Z', label: 'Player', faction: 'Rome', text: '{}' }); });
+    expect(getAccountSnapshot().syncState).toBe('synced');
+    expect(said()).toBe('Could not refresh');
+    expect(host.textContent).toContain('out of date');
+    // No answer at all is "Offline".
+    const answering = globalThis.fetch;
+    globalThis.fetch = vi.fn(async () => { throw new TypeError('Failed to fetch'); }) as unknown as typeof fetch;
+    await act(async () => button('Refresh').click());
+    await settled(() => expect(said()).toBe('Offline'));
+    expect(host.textContent).toContain('out of date');
+    globalThis.fetch = answering;
     status = 200;
     await act(async () => button('Refresh').click());
     await settled(() => expect(said()).toBe('Synced'));

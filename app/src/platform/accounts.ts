@@ -60,8 +60,9 @@ export interface AccountSnapshot {
   session: AccountSession | null;
   syncState: SyncState;
   cloudSaves: CloudSaveSummary[];
-  /** The last try to read the list worked: otherwise an empty `cloudSaves` does not mean there are none. */
-  listed: boolean;
+  /** How the last try to read the list went: null before the first. Unless `loaded`, an empty `cloudSaves` does not
+   *  mean there are none. Only the next try changes it: an upload that works says nothing about the list. */
+  lastList: null | 'loaded' | 'refused' | 'unreached';
   loadingSaves: boolean;
   pendingCount: number;
 }
@@ -421,7 +422,7 @@ let snapshot: AccountSnapshot = {
   session: readStoredSession(),
   syncState: 'idle',
   cloudSaves: [],
-  listed: false,
+  lastList: null,
   loadingSaves: false,
   pendingCount: 0,
 };
@@ -464,7 +465,7 @@ function setSession(next: AccountSession | null): void {
     session: next,
     pendingCount: 0,
     cloudSaves: [],
-    listed: false,
+    lastList: null,
     syncState: 'idle',
     loadingSaves: false,
   });
@@ -489,7 +490,7 @@ export function resetAccountStateForTest(): void {
     session: readStoredSession(),
     syncState: 'idle',
     cloudSaves: [],
-    listed: false,
+    lastList: null,
     loadingSaves: false,
     pendingCount: 0,
   });
@@ -1103,6 +1104,7 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
   }
 
   const doubt = deleteInDoubt;
+  let answered = false;
   try {
     const resp = await fetch(`${base}/v1/saves`, {
       headers: { Authorization: `Bearer ${current.token}` },
@@ -1112,8 +1114,9 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
       setSession(null);
       return null;
     }
+    answered = true;
     if (!resp.ok) {
-      updateSnapshot({ loadingSaves: false, listed: false, syncState: 'offline' });
+      updateSnapshot({ loadingSaves: false, lastList: 'refused', syncState: 'offline' });
       return null;
     }
     const data = (await resp.json()) as { saves?: CloudSaveSummary[] };
@@ -1122,7 +1125,7 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
     // Asked after that deletion got no answer, and answered: the account was still there then. A list asked for
     // earlier proves nothing.
     if (deleteInDoubt === doubt) deleteInDoubt = null;
-    updateSnapshot({ cloudSaves: Array.isArray(data.saves) ? data.saves : [], listed: Array.isArray(data.saves) });
+    updateSnapshot({ cloudSaves: Array.isArray(data.saves) ? data.saves : [], lastList: Array.isArray(data.saves) ? 'loaded' : 'refused' });
     await settleKeptGames(current, gen);
     if (!isCurrentSession(gen, current.account.id)) return null;
     const saves = snapshot.cloudSaves;
@@ -1149,7 +1152,7 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
     return saves;
   } catch {
     if (isCurrentSession(gen, current.account.id)) {
-      updateSnapshot({ loadingSaves: false, listed: false, syncState: 'offline' });
+      updateSnapshot({ loadingSaves: false, lastList: answered ? 'refused' : 'unreached', syncState: 'offline' });
     }
     return null;
   }
