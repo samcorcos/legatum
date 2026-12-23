@@ -1142,7 +1142,11 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
     if screen.report_open || screen.rivals_open || screen.war_prompt {
         return None;
     }
-    if view.turn > 1 && !memory.seen("report") && !screen.picker_open() {
+    if view.turn > 1
+        && !memory.seen("report")
+        && !screen.picker_open()
+        && screen.city_page.is_none()
+    {
         return Some(Suggestion {
             id: "report".into(),
             title: "Read the Turn report".into(),

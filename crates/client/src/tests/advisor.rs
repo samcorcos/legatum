@@ -468,6 +468,13 @@ fn lessons_come_first_and_end_turn_last() {
         ..Default::default()
     };
     assert_eq!(ask(&view, &[], None, war, &memory), None);
+    // A city's page has no turn number to tap.
+    let in_city = Screen {
+        city_page: Some(c),
+        ..Default::default()
+    };
+    let card = ask(&view, &[], None, in_city, &memory);
+    assert!(card.is_none_or(|card| card.id != "report"));
 
     memory.mark_seen("report");
     let card = ask(&view, &[], None, Screen::default(), &memory).unwrap();
