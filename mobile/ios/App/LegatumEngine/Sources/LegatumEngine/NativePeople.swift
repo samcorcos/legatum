@@ -96,11 +96,11 @@ struct PieceLine: View {
     private var words: String { (lead ?? "") + pieces.map(\.t).joined() }
 
     private var line: Text {
-        var out = Text(verbatim: lead ?? "").bold()
+        var out = Text(verbatim: lead ?? "").font(Atlas.number(15))
         for piece in pieces {
             if let n = piece.n, let name = piece.icon, let icon = icons[name] {
                 let mark = Text(Image(uiImage: icon)).foregroundColor(Self.colour(name)).baselineOffset(-2)
-                out = out + Text(verbatim: n + "\u{202F}").bold() + mark
+                out = out + Text(verbatim: n + "\u{202F}").font(Atlas.number(15)) + mark
             } else {
                 out = out + Text(verbatim: piece.t)
             }
@@ -201,7 +201,7 @@ struct PeoplePicker: View {
                     }
                     .padding(.bottom, 4)
                 Text(name)
-                    .font(Atlas.title(15))
+                    .font(Atlas.title(14))
                     .foregroundColor(Atlas.ink)
                 if let identity {
                     Text(identity)
@@ -210,7 +210,7 @@ struct PeoplePicker: View {
                 }
                 if beta {
                     Text("Beta")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(Atlas.body(12))
                         .foregroundColor(Atlas.muted)
                 }
             }
@@ -306,7 +306,7 @@ struct PeopleCardPage: View {
                     .fixedSize(horizontal: false, vertical: true)
                 if people.beta {
                     Text("Beta")
-                        .font(.system(size: 12, weight: .semibold))
+                        .font(Atlas.body(12))
                         .foregroundColor(Atlas.muted)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 3)
@@ -318,7 +318,7 @@ struct PeopleCardPage: View {
             .accessibilityAction(named: "Next people") { go(1) }
             .accessibilityAction(named: "Previous people") { go(-1) }
             Text(people.motto)
-                .font(Atlas.title(17).italic())
+                .font(Atlas.title(20))
                 .foregroundColor(Atlas.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
