@@ -594,7 +594,14 @@ export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error
       method: 'DELETE',
       headers: { Authorization: `Bearer ${current.token}` },
     });
-    if (!isCurrentSession(gen, current.account.id)) return { ok: false, error: 'Your session changed.' };
+    const still = isCurrentSession(gen, current.account.id);
+    // Deleted, even if a refresh or an upload was refused first and signed out here meanwhile.
+    if (resp.ok) {
+      if (still) setSession(null);
+      forgetAccountGames(current.account.id);
+      return { ok: true };
+    }
+    if (!still) return { ok: false, error: 'Your session changed.' };
     if (resp.status === 401) {
       const error = deleteInDoubt ? MAYBE_DELETED : 'Your session expired. Sign in again to delete your account.';
       setSession(null);
@@ -605,12 +612,7 @@ export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error
       deleteInDoubt = {};
       return { ok: false, error: DELETE_UNCONFIRMED };
     }
-    if (!resp.ok) {
-      return { ok: false, error: await readErrorMessage(resp, 'Could not delete your account. Try again.') };
-    }
-    setSession(null);
-    forgetAccountGames(current.account.id);
-    return { ok: true };
+    return { ok: false, error: await readErrorMessage(resp, 'Could not delete your account. Try again.') };
   } catch {
     // Signed out or in as someone else meanwhile: the doubt is not about the account here now.
     if (isCurrentSession(gen, current.account.id)) deleteInDoubt = {};

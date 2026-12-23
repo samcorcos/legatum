@@ -4627,6 +4627,8 @@ mod tests {
             BANNER_FOCUS_ALPHA, UnitBox, banner_unit_overlap_alpha,
         };
         let mut s = session();
+        // The advisor's ring depends on whether its background plan was ready, which would make the marks below vary.
+        s.advisor.enabled = false;
         let h = s.handle();
         let unit = s.view.units.iter().find(|u| u.owner == s.view.me);
         let (id, pos) = unit.map(|u| (u.id, u.pos)).expect("a unit of ours");

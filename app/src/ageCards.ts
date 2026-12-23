@@ -1,7 +1,7 @@
 // World Age cards as the player reads them: one public card per Age, and each card is a price. Everything here echoes
 // the core (`objectives::Objective`, `objectives::Price`, the viewer's `objective_progress`); the app adds no rule.
 import { RULES, ageName, eraName, itemName } from './data';
-import { counted } from './plural';
+import { counted, possessiveName } from './plural';
 import { placeName } from './empires';
 import type { AgeCardKind, AgePrice, GameAction, Order, OrderError, PlayerId, PlayerPublic, PlayerView, Resource, UnitId } from './types';
 
@@ -276,7 +276,7 @@ export interface AgeEffect { kind: 'levy' | 'treatise' | 'tribute'; label: strin
 /** The Levy and Treatise an empire is under (public). `own` words them for the viewer's own empire. */
 export function ageEffects(p: Pick<PlayerPublic, 'levy' | 'treatise' | 'food_tribute'>, name: string, own = false): AgeEffect[] {
   const out: AgeEffect[] = [];
-  const whose = own ? 'Your' : `${name}’s`;
+  const whose = own ? 'Your' : possessiveName(name);
   if (p.levy) {
     const what = p.levy.resources.length === 1 ? p.levy.resources[0] : 'strategic resources';
     out.push({ kind: 'levy', label: 'Levy', title: `Levy: no ${what} until turn ${p.levy.until + 1}. ${whose} units that use ${p.levy.resources.length === 1 ? 'it' : 'them'} fight ${UNSUPPLIED_PERCENT}% weaker.` });

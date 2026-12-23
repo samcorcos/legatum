@@ -2,6 +2,7 @@
 // all read this, so none of them presses a payment the others warn against (issue 2107).
 import { distance } from './hex';
 import { headNameIfMet, isTeamAlive } from './empires';
+import { counted, pluralName } from './plural';
 import { ownerName } from './barbarians';
 import { isThreat } from './diplomacy';
 import type { PlayerView } from './types';
@@ -32,6 +33,9 @@ export function payDanger(v: PlayerView): string | null {
   const cities = v.cities.filter((c) => c.owner === v.me);
   const enemies = v.units.filter((u) => u.military && u.hp > 0 && rivalTeam(v, u.owner) && isThreat(v, u.owner));
   const near = cities.map((city) => ({ city, units: enemies.filter((u) => distance(u.pos, city.pos) <= 6) })).filter((x) => x.units.length).sort((a, b) => b.units.length - a.units.length)[0];
-  if (near?.units[0]) return `${ownerName(v, near.units[0].owner)} has ${near.units.length} military ${near.units.length === 1 ? 'unit' : 'units'} near ${near.city.name}.`;
+  if (near?.units[0]) {
+    const owner = ownerName(v, near.units[0].owner);
+    return `${owner} ${pluralName(owner) ? 'have' : 'has'} ${counted(near.units.length, 'military unit')} near ${near.city.name}.`;
+  }
   return strongerRivalClose(v) ? 'A rival close to you has a much larger army.' : null;
 }

@@ -421,7 +421,7 @@ pub fn gift_refusal(view: &PlayerView, team: TeamId) -> String {
     } else if relation_with(view, team).is_some_and(|r| r.state == RelationState::War) {
         format!("You can't give Gold to {name} while at War.")
     } else if gift_recipient(view, team).is_none() {
-        format!("{name} takes no Gold.")
+        format!("{name} {} no Gold.", verb_for(&name, "take"))
     } else {
         format!("You can't give Gold to {name} now.")
     }
