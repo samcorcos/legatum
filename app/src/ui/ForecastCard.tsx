@@ -41,7 +41,7 @@ export function AftermathLine({ m }: { m: ReturnType<typeof forecastModel> }) {
 /**
  * The whole fight at a city in one place (user, 2026-10-19, T187 Lugano): the city, the garrison under it, whether it is
  * captured this turn and what your unit is left with. Every number is core's (`CityAssaultForecast`), pooled with the
- * attacks you have queued on the same city.
+ * attacks you have queued on the same city. The city's own health is in the right-hand column, so it gets a row here only when that column can't show it (#2539).
  */
 function AssaultBlock({ m, view, unit, home }: { m: ReturnType<typeof forecastModel>; view: PlayerView; unit: UnitView; home: boolean }) {
   const t = assaultText(m, view, home);
@@ -57,7 +57,7 @@ function AssaultBlock({ m, view, unit, home }: { m: ReturnType<typeof forecastMo
       {t.rows.map((r) => (
         <div key={r.key} className={`forecast-assault-row ${r.key}`} data-testid={`forecast-assault-${r.key}`}>
           <span className="forecast-assault-name">{r.label}</span>
-          <span className="forecast-assault-hp"><span className="fside-hp-word">Health</span> {r.hp} → <b>{r.after}</b>{r.note ? <em className={r.key === 'city' ? 'carry' : undefined} data-testid={r.key === 'city' ? 'forecast-assault-carried' : undefined}> {r.note}</em> : null}</span>
+          <span className="forecast-assault-hp"><span className="fside-hp-word">Health</span> {r.hp} → <b>{r.after}</b>{r.note ? <em className={r.after > 0 ? 'carry' : undefined} data-testid="forecast-assault-note"> {r.note}</em> : null}</span>
         </div>
       ))}
       {shares.length > 0 && <div className="forecast-assault-shares" data-testid="forecast-assault-shares">

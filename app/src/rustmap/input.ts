@@ -5,7 +5,8 @@ import { feel } from '../feel';
 import { hexEq } from '../hex';
 import { tileCycle } from '../map/tileCycle';
 import { improveOverlayFor, pickerClick, placeOverlayFor, placeSitesFor, queuedBuysFor, type PlaceOverlay } from '../map/tilePickers';
-import type { ImproveOverlay } from '../map/render';
+import { MARK_ICON, type ImproveOverlay } from '../map/render';
+import { wingMarksFor } from '../map/orderMarks';
 import type { TapOrder } from '../map/tapOrders';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { AirPick, Hex, Order } from '../types';
@@ -34,6 +35,8 @@ export type Turn = {
   improve: ImproveOverlay | null;
   place: PlaceOverlay | null;
   buys: { tile: Hex; price: number }[];
+  /** Each own city's air-wing answer this turn, as its badge's icon (`wingMarksFor`, which knows the held planes). */
+  wings: [number, string][];
 };
 
 /** What the pointer adds to the store's state: the waiting tap, the hovered and dragged-to tiles, a finger, Shift. */
@@ -70,7 +73,13 @@ export function turnOf(s: State, { tap, hover, touch, drag = null, stops = false
     improve: playing ? improveOverlayFor(view, sel, orders, s.improve) : null,
     place: playing ? placeOverlayFor(placeSitesFor(view, sel, s.place, orders, errors), s.place, pointer) : null,
     buys: playing ? queuedBuysFor(view, orders) : [],
+    wings: playing ? wingsOf(view, orders, errors, view ? s.airHeld[view.me] : undefined) : [],
   };
+}
+
+/** The wing badges' answers (`render.ts`: a guard wears the fortify icon). */
+function wingsOf(...args: Parameters<typeof wingMarksFor>): [number, string][] {
+  return [...wingMarksFor(...args)].map(([city, mark]) => [city, mark === 'guard' ? 'fortify' : MARK_ICON[mark]]);
 }
 
 /** A click that selects (MapCanvas `clickHex`): a tile picker's pick first (a wonder's site, a tile to buy, an

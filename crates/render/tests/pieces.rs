@@ -175,3 +175,52 @@ fn pieces_are_painted_ahead_of_the_land() {
     pieces.visible(&Camera::on_tile(5, 5, 1.2), w, h);
     assert!(pieces.arrived(), "it stays so");
 }
+
+/// The selected aircraft stands among its base's units (`aircraftAsUnit`), and a wing's answer this turn rides on its
+/// badge.
+#[test]
+fn a_selected_aircraft_stands_on_its_base_and_a_wing_wears_its_answer() {
+    let (w, h) = (1200.0, 800.0);
+    let cam = Camera::on_tile(20, 23, 1.2);
+    let view = common::view("p892-sea-rect-t141-air");
+    let plane = view
+        .aircraft
+        .iter()
+        .find(|a| a.owner == view.me)
+        .expect("an aircraft");
+    let base = view.cities.iter().find(|c| c.id == plane.city).unwrap().id;
+    let mut pieces = Pieces::new(common::art(), 1.0, false);
+    pieces.update(&view);
+    let units = |pieces: &Pieces| {
+        pieces
+            .placed(&cam, w, h)
+            .iter()
+            .filter(|p| matches!(p.piece, Piece::Unit(_) | Piece::Pip(_)))
+            .count()
+    };
+    let wing = |pieces: &Pieces| {
+        pieces
+            .placed(&cam, w, h)
+            .into_iter()
+            .find_map(|p| match p.piece {
+                Piece::Wing(look) => Some(look),
+                _ => None,
+            })
+            .expect("a wing badge")
+    };
+    let before = units(&pieces);
+    assert_eq!(wing(&pieces).answer, None);
+    assert!(pieces.set_air(Some(plane.id), vec![(base, "mark-move".into())]));
+    assert_eq!(units(&pieces), before + 1);
+    let answered = pieces
+        .placed(&cam, w, h)
+        .into_iter()
+        .any(|p| matches!(&p.piece, Piece::Wing(l) if l.answer.as_deref() == Some("mark-move")));
+    assert!(answered);
+    assert!(
+        !pieces.set_air(Some(plane.id), vec![(base, "mark-move".into())]),
+        "nothing changed"
+    );
+    pieces.set_air(None, Vec::new());
+    assert_eq!(units(&pieces), before);
+}

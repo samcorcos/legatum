@@ -26,7 +26,7 @@ it('hands the worker the seat’s orders, what is in hand (an aircraft too) and 
   expect(turnOf(useGame.getState(), { tap, hover: at, touch: false, drag: at, stops: true })).toEqual({
     orders: [{ type: 'SkipUnit', unit: 2 }], selected: { kind: 'unit', id: 1 }, tap, hover: at, mode: 'normal', touch: false,
     drag: at, stops: true, ping: false,
-    air: { plane: null, what: null, hover: null }, improve: null, place: null, buys: [],
+    air: { plane: null, what: null, hover: null }, improve: null, place: null, buys: [], wings: [],
   });
   expect(turnOf(useGame.getState(), { tap, hover: at, touch: true }).hover).toBeNull();
   useGame.setState({ selection: { kind: 'air', id: 3 }, air: { plane: 3, what: 'strike', hover: null } });

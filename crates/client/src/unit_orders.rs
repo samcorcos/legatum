@@ -205,12 +205,8 @@ pub fn plain_reason(why: &str) -> String {
         let fix = rest[at..].split(" for +").next().unwrap_or_default();
         return format!("{none}. {}", sentence(fix));
     }
-    // With none at all, a deposit is the only step: the Mine on it comes after.
     match text.split_once(": you have none yet. ") {
-        Some((needs, fix)) => {
-            let fix = fix.split(", or build ").next().unwrap_or(fix);
-            format!("{needs}, and you have none. {}", sentence(fix))
-        }
+        Some((needs, fix)) => format!("{needs}, and you have none. {}", sentence(fix)),
         None => text,
     }
 }
@@ -543,7 +539,7 @@ mod tests {
                 "Siege can be added only in your territory.",
             ),
             (
-                "Upgrading to Phalangite: needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders, or build a Mine on one for +1 Iron.",
+                "Upgrading to Phalangite: needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders.",
                 "Needs 1 Iron, and you have none. Bring an Iron deposit inside your borders.",
             ),
             (

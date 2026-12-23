@@ -299,3 +299,11 @@ it('tells the worker the hovered tile, a tile at a time', () => {
   act(() => { canvas.dispatchEvent(pointer('pointerleave', { x: 0, y: 0 }, { pointerType: 'mouse' })); });
   expect(lastTurn(worker).hover).toBeNull();
 });
+
+it('tells the worker the panels over the map, and takes the banners it drew', () => {
+  show();
+  expect(FakeWorker.last.sent.some((m) => m.type === 'avoid')).toBe(true);
+  FakeWorker.last.say({ type: 'banners', json: JSON.stringify([{ x: 10, y: 20, w: 80, h: 30 }]) });
+  vi.advanceTimersByTime(1_000);
+  expect(onFail).not.toHaveBeenCalled();
+});

@@ -166,7 +166,7 @@ fn a_pikeman_starts_only_with_spare_iron_and_says_why_not() {
     s.map.get_mut(at(6, 5)).unwrap().resource = None;
     assert_eq!(
         start_blocker(&s, &s.cities[&id], PIKEMAN).unwrap(),
-        "Needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders, or build a Mine on one for +1 Iron."
+        "Needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders."
     );
     // Not yet revealed.
     s.player_mut(P0).techs.remove(&TechId::IronWorking);

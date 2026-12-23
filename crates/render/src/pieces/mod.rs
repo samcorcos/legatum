@@ -10,7 +10,7 @@
 //!
 //! Selection, reach, routes and pending orders are `crate::overlay`'s. Not drawn yet: every attack preview;
 //! plain moves and idle animation; siege rings and bars; veteran name ribbons; the strength cue; occupation
-//! padlocks; air wings over banners; Rome's Colonia and Egypt's tomb seals; the Yam station badge. A zoomed-in banner
+//! padlocks; Rome's Colonia and Egypt's tomb seals; the Yam station badge. A zoomed-in banner
 //! fades over a unit behind it by what is in hand ([`Focus`], `bannerUnitOverlapAlpha`): on a touch screen only over the
 //! selected unit; with a mouse to 42%, further over the selected or hovered one.
 
@@ -217,6 +217,11 @@ pub struct Pieces {
     rx: mpsc::Receiver<(Piece, Painted)>,
     frame: u64,
     focus: layout::Focus,
+    /// The selected aircraft, painted on its base (`aircraftAsUnit`), and each wing's answer this turn.
+    air: Option<legatum_core::UnitId>,
+    wings: Vec<(legatum_core::types::CityId, String)>,
+    /// The view with the selected aircraft among its units, while one is selected.
+    shown: Option<Arc<PlayerView>>,
     /// A frame has shown every piece it placed.
     arrived: bool,
 }
@@ -240,6 +245,9 @@ impl Pieces {
             rx,
             frame: 0,
             focus: layout::Focus::default(),
+            air: None,
+            wings: Vec::new(),
+            shown: None,
             arrived: false,
         }
     }
@@ -247,6 +255,40 @@ impl Pieces {
     /// What the player has in hand, for the banners' fade. True if it changed.
     pub fn set_focus(&mut self, focus: layout::Focus) -> bool {
         std::mem::replace(&mut self.focus, focus) != focus
+    }
+
+    /// The selected aircraft, painted on its base as the web paints it, and each own city's wing badge answer this
+    /// turn (its icon). True if either changed.
+    pub fn set_air(
+        &mut self,
+        selected: Option<legatum_core::UnitId>,
+        wings: Vec<(legatum_core::types::CityId, String)>,
+    ) -> bool {
+        let changed = self.air != selected || self.wings != wings;
+        self.air = selected;
+        self.wings = wings;
+        if changed {
+            self.show_air();
+        }
+        changed
+    }
+
+    fn show_air(&mut self) {
+        self.shown = None;
+        let (Some(id), Some(view)) = (self.air, &self.view) else {
+            return;
+        };
+        let Some(unit) = view
+            .aircraft
+            .iter()
+            .find(|a| a.id == id)
+            .and_then(|a| legatum_client::air::aircraft_as_unit(view, a))
+        else {
+            return;
+        };
+        let mut shown = PlayerView::clone(view);
+        shown.units.push(unit);
+        self.shown = Some(Arc::new(shown));
     }
 
     /// Show this view from now on.
@@ -258,6 +300,7 @@ impl Pieces {
     pub fn update_shared(&mut self, view: Arc<PlayerView>) {
         self.seats = Some(Seats::of(&view));
         self.view = Some(view);
+        self.show_air();
     }
 
     /// Show the pieces as they stand at this moment of a playback (None: at rest, as the view has them).
@@ -295,6 +338,11 @@ impl Pieces {
         self.lay_out(camera, w, h).0
     }
 
+    /// The city banners' covers on screen as the last frame ([`Pieces::visible`]) drew them, in CSS px (`x, y, w, h`).
+    pub fn banner_covers(&self) -> Vec<(f64, f64, f64, f64)> {
+        self.spots.covers()
+    }
+
     /// Put each damage figure by what took the damage, as the last frame ([`Pieces::visible`]) drew it for `camera`.
     pub fn place_cues(&self, cues: &mut [Cue], camera: &Camera, w: f32, h: f32) {
         let cam = CssCamera::of(camera, self.dpr, w, h);
@@ -303,13 +351,24 @@ impl Pieces {
     }
 
     fn lay_out(&self, camera: &Camera, w: f32, h: f32) -> (Vec<Placed>, layout::Spots) {
-        let (Some(view), Some(seats)) = (&self.view, &self.seats) else {
+        let (Some(view), Some(seats)) = (self.shown.as_ref().or(self.view.as_ref()), &self.seats)
+        else {
             return Default::default();
         };
         let cam = CssCamera::of(camera, self.dpr, w, h);
         let towns = self.art.cities.as_ref();
         let fx = self.fx.as_ref();
-        layout::layout(view, seats, &self.art.pieces, towns, cam, fx, &self.focus)
+        let wings = &self.wings;
+        layout::layout(
+            view,
+            seats,
+            &self.art.pieces,
+            towns,
+            cam,
+            fx,
+            &self.focus,
+            wings,
+        )
     }
 
     /// What is placed on screen, the fallen among it with how far each has toppled (radians, and its foot).
