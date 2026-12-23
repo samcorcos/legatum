@@ -979,8 +979,12 @@ mod tests {
     fn a_goal_says_what_comes_first() {
         let mut s = session(Faction::Switzerland);
         let goal = TechId::MilitaryEngineering;
+        // The advisor asks for a technology until the goal answers: two next steps would contradict each other.
+        let asked = call(&mut s, json!({ "m": "open_research" })).advisor;
+        assert_eq!(asked.unwrap().suggestion.id, "research");
         let snap = call(&mut s, json!({ "m": "research_goal", "tech": goal }));
         assert_eq!(snap.notice, None);
+        assert!(snap.advisor.is_none());
         let p = snap.research_page.unwrap();
         assert!(p.now.is_none() && p.in_order.is_none());
         assert_eq!(p.summary, "Nothing queued");

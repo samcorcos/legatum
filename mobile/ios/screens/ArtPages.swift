@@ -27,7 +27,7 @@ private extension NativeGame {
         await wait { self.screen == .game && !self.busy }
         await wait { self.snapshot?.cities.isEmpty == false }
         openProduction(firstCity)
-        await wait { self.snapshot?.productionPage != nil }
+        await wait { self.snapshot?.productionPage != nil && !self.isSettling }
         guard let page = snapshot?.productionPage,
               let at = page.cards.firstIndex(where: { $0.state == .ready && $0.price != nil }) else { return }
         build(page.rows[at].item, in: page.city)

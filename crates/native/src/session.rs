@@ -3217,8 +3217,8 @@ impl ClientSession {
                     })
                     .collect::<Vec<_>>(),
                 (self.moments.front().map(|m| m.id), self.picker),
-                // A technology's or a build's details, over its page.
-                (self.tech_open.last(), self.build_open),
+                // A technology's or a build's details, over its page. Choosing another tile there moves no button.
+                (self.tech_open.last(), self.build_open.is_some()),
                 (self.tap, self.unit_orders.war_place(), self.air_place()),
                 (self.selected, tray.map(|t| t.place())),
                 self.look.place(&look),
