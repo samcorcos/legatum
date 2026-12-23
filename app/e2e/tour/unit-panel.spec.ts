@@ -205,13 +205,24 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
       await shot(page, size, `promotion-${kind.toLowerCase()}-${tier}`);
       const fit = await panel.evaluate((el) => {
         const body = el.querySelector('.unit-panel-body')!, head = el.querySelector('.up-head')!;
-        const row = [...el.querySelectorAll('.unit-movement-actions .act')].map((b) => ({ box: b.getBoundingClientRect(), cut: b.scrollWidth > b.clientWidth + 1 }));
         return { body: body.scrollHeight - body.clientHeight, head: head.scrollHeight - head.clientHeight, width: el.scrollWidth - el.clientWidth,
-          // Move, Auto-explore and Ranged Attack share a row: none is cut, runs past the body's 12 px padding or under its neighbour.
-          crowded: row.filter((b, i) => b.cut || b.box.right > body.getBoundingClientRect().right - 11 || (i > 0 && b.box.left < row[i - 1].box.right - 0.5 && b.box.top < row[i - 1].box.bottom - 0.5)).length,
           parts: [...el.querySelectorAll('.up-head, .up-stats, .actions > *, .up-hints')].map((e) => `${e.className} ${Math.round(e.getBoundingClientRect().height)}`) };
       });
-      expect.soft(fit.crowded, `${kind} tier ${tier}: the Move row's buttons are whole and apart`).toBe(0);
+      // Move, Auto-explore and Ranged Attack share a row while their labels fit. With a longer label none is cut, runs past
+      // the body or under its neighbour: the last button takes a row of its own.
+      const crowded = () => panel.evaluate((el) => {
+        const body = el.querySelector('.unit-panel-body')!;
+        const row = [...el.querySelectorAll('.unit-movement-actions .act')].map((b) => ({ text: b.textContent, box: b.getBoundingClientRect(), cut: b.scrollWidth > b.clientWidth + 1 }));
+        const bad = row.filter((b, i) => b.cut || b.box.right > body.getBoundingClientRect().right - 11 || (i > 0 && b.box.left < row[i - 1].box.right - 0.5 && b.box.top < row[i - 1].box.bottom - 0.5)).map((b) => b.text);
+        return body.scrollWidth > body.clientWidth + 1 ? [...bad, 'the body scrolls sideways'] : bad;
+      });
+      expect.soft(await crowded(), `${kind} tier ${tier}: the Move row at rest`).toEqual([]);
+      if (kind === 'Archer' && tier === 1) for (const label of ['Move', 'Ranged Attack', 'Auto-explore']) {
+        await panel.locator('.unit-movement-actions .act', { hasText: label }).click();
+        await page.mouse.move(20, 25);
+        expect.soft(await crowded(), `the Move row after ${label}`).toEqual([]);
+        if (label !== 'Auto-explore') await page.keyboard.press('Escape');
+      }
       for (const over of ['body', 'head', 'width'] as const) if (over !== 'body' || !stillScrolls(size, kind, tier)) expect.soft(fit[over], `${kind} tier ${tier} ${over} fits (${JSON.stringify(fit)})`).toBeLessThanOrEqual(1);
     }
   });
