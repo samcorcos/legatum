@@ -303,6 +303,13 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
         const tsDecisions = pendingDecisions(view, []).filter((d) => d.kind === 'unit' || d.kind === 'city' || d.kind === 'research');
         expect(rustDecisions.filter((d) => d.kind === 'unit').map((d) => d.id)).toEqual(tsDecisions.filter((d) => d.kind === 'unit' && !d.released).map((d) => 'id' in d && d.id));
         expect(rustDecisions.some((d) => d.kind === 'research')).toBe(tsDecisions.some((d) => d.kind === 'research'));
+        // An emptied queue asks, unless a goal will fill it.
+        const goalTech = view.research.catalog.find((t) => !view.research.known.includes(t.tech))?.tech ?? null;
+        for (const tech of [null, goalTech]) {
+          const plan: Order[] = [{ type: 'SetResearchQueue', techs: [] }, { type: 'SetResearchGoal', tech }];
+          expect(call<{ kind: string }[]>(view, { m: 'pending_decisions', orders: plan }).some((d) => d.kind === 'research'), `research goal ${tech}`)
+            .toBe(pendingDecisions(view, plan).some((d) => d.kind === 'research'));
+        }
         // Air targets around each own city (the air wing's target list), and the campaigns.
         type RustSpot = { at: Hex; name: string; owner: number; city: boolean; camp: boolean; surprise: boolean };
         const ranges = [3, 8];

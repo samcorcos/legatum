@@ -10,7 +10,7 @@ import { isThreat, peacefulAt } from '../diplomacy';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
 import { cityExposed } from '../bombard';
-import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue } from '../orders';
+import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue, researchChosen } from '../orders';
 import { revealedByTech } from '../resources';
 import { pendingDecisions } from '../turnFlow';
 import { tileCycle } from '../map/tileCycle';
@@ -474,7 +474,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   const nextTech = v.research.available.find((option) => !queue.includes(option.tech))?.tech;
   if (!seen.includes('researchQueue') && !skipped.includes('researchQueue') &&
       nextTech &&
-      ((ctx.techOpen && queue.length === 1) || (ctx.researchQueueDrained && queue.length === 0))) {
+      ((ctx.techOpen && queue.length === 1) || (ctx.researchQueueDrained && !researchChosen(orders, v.research)))) {
     return { id: 'researchQueue', title: 'Queue your research', acknowledge: true, current: ctx.techOpen ? 1 : 0,
       why: queue.length ? (ctx.shell ? 'Queued technologies keep research moving. Research sets your path; + Queue adds a technology after it.' : ctx.touch ? 'Queued technologies keep research moving. Tapping a later technology sets your path there; + adds it to your queue.' : 'Queued technologies keep research moving. Clicking a later technology sets your path there; Shift+click or + adds to your queue.') : 'Choose a technology to resume research.',
       steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Research at the top.`, target: control('research') },
@@ -574,7 +574,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       return withTouchPanHint(citySuggestion(ctx, city, choice));
     }
     if (d.kind === 'research') {
-      if (skipped.includes('research') || effectiveResearchQueue(orders, v.research).length) continue;
+      if (skipped.includes('research') || researchChosen(orders, v.research)) continue;
       return withTouchPanHint(researchSuggestion(ctx, choice));
     }
     if (d.kind === 'promotion') {
