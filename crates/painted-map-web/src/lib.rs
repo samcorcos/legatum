@@ -272,6 +272,13 @@ impl RustMap {
         serde_json::Value::Array(rects).to_string()
     }
 
+    /// The tiles where a click picks (JSON `{q, r}[]`: lit improvement, placement or purchase tiles and the open air
+    /// picker's targets, `Marks::pick_tiles`), for the page's hover cards to keep clear of.
+    pub fn picks(&self) -> String {
+        let tiles: Vec<&Hex> = self.overlay.marks().pick_tiles().collect();
+        serde_json::to_string(&tiles).unwrap_or_else(|_| "[]".into())
+    }
+
     /// The page's panels over the map (JSON `{x, y, w, h}[]`, CSS px from the canvas's top left).
     pub fn avoid(&mut self, rects: &str) -> Result<(), JsError> {
         #[derive(Deserialize)]

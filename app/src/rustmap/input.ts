@@ -12,6 +12,8 @@ import { isReadOnlyObserver, useGame } from '../store';
 import type { AirPick, Hex, Order } from '../types';
 import { issueMapMove, moveSelected, rangedSelected } from '../commands';
 import { occupationSelectionNotice } from '../ui/forecastWarnings';
+import type { CardAnchor } from '../ui/usePlacedCard';
+import type { Box } from '../map/placeCard';
 
 type State = ReturnType<typeof useGame.getState>;
 
@@ -140,4 +142,37 @@ export function applyTap(answer: MapTap, hex: Hex, shell = false): TapOrder | nu
       return null;
     }
   }
+}
+
+/** What a hover card keeps clear of, besides the docked panels (CSS px from the map's top left). */
+export type CardClear = {
+  /** The docked panels. */
+  panels: Box[];
+  /** The city banners as the worker last drew them. */
+  banners: { x: number; y: number; w: number; h: number }[];
+  /** The tiles where a click picks, as the worker last marked them: lit picker tiles and air targets. */
+  picks: Hex[];
+  /** The selected own unit's tile. */
+  unit: Hex | null;
+  /** The route previewed to the hovered tile, its last step that tile. */
+  steps: Hex[] | null;
+};
+
+/** Where a hover card sits (MapCanvas `cardAnchor`): beside the hovered tile, clear of the selected unit, the docked
+ * panels, the city banners and the lit picker tiles the worker last drew (so a card never hides the tiles being chosen
+ * between), and over as little as it can of the route it forecasts. `r`: the hex's radius on screen. */
+export function cardAnchorOf(hover: Hex, toScreen: (h: Hex) => { x: number; y: number }, r: number, clear: CardClear): CardAnchor {
+  const tile = (h: Hex) => { const q = toScreen(h); return { left: q.x - r, top: q.y - r, right: q.x + r, bottom: q.y + r }; };
+  const p = toScreen(hover);
+  const route = clear.unit && clear.steps?.length ? { from: toScreen(clear.unit), tiles: clear.steps.slice(0, -1).map(tile) } : undefined;
+  return {
+    x: p.x,
+    y: p.y,
+    r,
+    avoid: clear.panels,
+    banners: clear.banners.map((b) => ({ left: b.x, top: b.y, right: b.x + b.w, bottom: b.y + b.h })),
+    picks: clear.picks.filter((h) => !hexEq(h, hover)).map(tile),
+    unit: clear.unit ? tile(clear.unit) : undefined,
+    route,
+  };
 }

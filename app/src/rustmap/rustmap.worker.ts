@@ -21,7 +21,9 @@ export type FromMap =
   /** `legatum_client::map_tap::MapTap` as JSON, or null before the map is made. */
   | { type: 'tapped'; id: number; answer: string | null }
   /** The city banners as the last frame drew them (JSON `{x, y, w, h}[]`, CSS px), sent when they move. */
-  | { type: 'banners'; json: string };
+  | { type: 'banners'; json: string }
+  /** The tiles where a click picks (JSON `{q, r}[]`: lit picker tiles and air targets), sent when they change. */
+  | { type: 'picks'; json: string };
 
 interface RustMap {
   show(view: string): void;
@@ -32,6 +34,7 @@ interface RustMap {
   turn(json: string): void;
   avoid(json: string): void;
   banners(): string;
+  picks(): string;
   tap(json: string): string;
 }
 interface Package {
@@ -69,6 +72,7 @@ function readArt(root: string, path: string): Uint8Array | undefined {
 let camera: { x: number; y: number; zoom: number } | null = null;
 let waiting = false;
 let banners = '';
+let picks = '[]';
 
 function wake() {
   if (waiting || !map || !camera) return;
@@ -113,7 +117,11 @@ async function handle(m: ToMap) {
     page.postMessage({ type: 'ready', backend: map.backend() });
   } else if (m.type === 'view') map?.show(m.json);
   else if (m.type === 'size') map?.resize(m.width, m.height);
-  else if (m.type === 'turn') map?.turn(m.json);
+  else if (m.type === 'turn') {
+    map?.turn(m.json);
+    const now = map?.picks() ?? '[]';
+    if (now !== picks) page.postMessage({ type: 'picks', json: (picks = now) });
+  }
   else if (m.type === 'avoid') map?.avoid(m.json);
   else if (m.type === 'tap') {
     page.postMessage({ type: 'tapped', id: m.id, answer: map ? map.tap(m.json) : null });

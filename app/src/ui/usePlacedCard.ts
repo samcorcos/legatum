@@ -9,6 +9,8 @@ export interface CardAnchor {
   avoid: Box[];
   /** City name banners: covered before a panel. */
   banners?: Box[];
+  /** A tile picker's lit tiles, other than the hovered one: covered after banners. */
+  picks?: Box[];
   /** The selected unit's tile: never covered while any other place fits. */
   unit?: Box;
   /** The route being previewed: the card prefers the side away from the unit and covers as little of it as it can. */
@@ -40,7 +42,7 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
       });
     const soft = boxes('.leader-ribbon, .lr-popover, .turn-action-dock');
     const area = { left: 0, top: 56, right: parent.clientWidth, bottom: parent.clientHeight };
-    const next = placeCard(anchor, { width: el.offsetWidth, height: el.offsetHeight }, area, anchor.avoid, { unit: anchor.unit, route: anchor.route, soft, banners: anchor.banners, controls: boxes('.unit-panel') });
+    const next = placeCard(anchor, { width: el.offsetWidth, height: el.offsetHeight }, area, anchor.avoid, { unit: anchor.unit, route: anchor.route, soft, banners: anchor.banners, picks: anchor.picks, controls: boxes('.unit-panel') });
     setPos((p) => (p && p.left === next.left && p.top === next.top ? p : next));
   });
   // No anchor: the card is laid out inline (inside the touch action card).

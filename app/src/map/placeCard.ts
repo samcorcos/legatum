@@ -1,6 +1,6 @@
 // Where a map card (tile info, battle forecast) goes: beside the hovered hex, never over it, and inside
 // the map. Among the places that fit, it takes the one that covers least, by weight: the selected unit,
-// then its card (the orders in use), then other panels, then city name banners, then soft edges (the Victory race sidebar), then tiles of the route being previewed. With
+// then its card (the orders in use), then other panels, then city name banners, then soft edges (the Victory race sidebar), then a tile picker's lit tiles, then tiles of the route being previewed. With
 // a route shown the sides facing away from the unit are tried first, so the card never hides the line it
 // is forecasting; otherwise right, left, below, above, in that order. Only when every side covers the unit
 // or a panel does it leave the hex: to the top or bottom strip of the map above or below it, a lane clear
@@ -19,9 +19,12 @@ export interface CardObstacles {
   /** The selected unit's or aircraft's card, also in `avoid`: it holds the order being aimed, so several edge panels
    * are covered before it (#2532). The share of it covered counts too: a quarter more weighs as much as a panel (#2539). */
   controls?: Box[];
+  /** A tile picker's lit tiles (a tile to buy, a wonder's site, an aircraft's targets): the card keeps off the tiles
+   * being chosen between, each weighing less than a banner, so several are covered before a panel. */
+  picks?: Box[];
 }
 
-const UNIT = 2000, CONTROLS = 400, PANEL = 100, BANNER = 50, SOFT = 30, ROUTE = 10;
+const UNIT = 2000, CONTROLS = 400, PANEL = 100, BANNER = 50, SOFT = 30, PICK = 20, ROUTE = 10;
 
 export function placeCard(
   hex: { x: number; y: number; r: number },
@@ -73,7 +76,7 @@ export function placeCard(
   const cost = (c: { left: number; top: number }) => {
     const b = box(c);
     const n = (list: Box[] | undefined) => (list ?? []).filter((x) => hits(b, x)).length;
-    return (more.unit && hits(b, more.unit) ? UNIT : 0) + CONTROLS * (more.controls ?? []).reduce((sum, x) => sum + (hits(b, x) ? 1 + covered(b, x) : 0), 0) + PANEL * n(avoid) + BANNER * n(more.banners) + SOFT * n(more.soft) + ROUTE * n(route?.tiles);
+    return (more.unit && hits(b, more.unit) ? UNIT : 0) + CONTROLS * (more.controls ?? []).reduce((sum, x) => sum + (hits(b, x) ? 1 + covered(b, x) : 0), 0) + PANEL * n(avoid) + BANNER * n(more.banners) + SOFT * n(more.soft) + PICK * n(more.picks) + ROUTE * n(route?.tiles);
   };
   const pick = (list: { left: number; top: number }[]) => {
     let best: { left: number; top: number } | undefined;
