@@ -3,7 +3,7 @@
 //! upgrade with the price of each step, its rules text, and the orders that did not fit the tray. `{"m": "unit_order",
 //! "do": "page"}` opens it. An order given from it puts it away and does what the tray's button does: Upgrade, Siege,
 //! Pillage and Disband show pressed in the tray; Heal, Explore and Auto-fire select the next unit waiting. Each keeps its
-//! row over the turn button (`economy.rs::unit_trace`), drawn once no unit is selected. The words are `legatum_client::unit_facts`; the orders and their
+//! row in This turn (`economy.rs::unit_trace`). The words are `legatum_client::unit_facts`; the orders and their
 //! refusals are the tray's own (`unit_orders_of`).
 //!
 //! A child of `unit_orders`, so it reads the session's state without widening it.

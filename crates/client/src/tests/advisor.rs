@@ -353,7 +353,7 @@ fn lessons_come_first_and_end_turn_last() {
     let card = ask(&view, &[], None, Screen::default(), &memory).unwrap();
     assert_eq!(card.id, "report");
     assert!(card.acknowledge);
-    assert_eq!(control_of(&card, 0), Some(Control::Menu));
+    assert_eq!(control_of(&card, 0), Some(Control::ThisTurn));
     // The report open: it teaches itself.
     let reading = Screen {
         report_open: true,

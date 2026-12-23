@@ -16,6 +16,7 @@ struct GameView: View {
             || game.snapshot?.deal != nil || game.snapshot?.ledger != nil
             || game.sidePage != nil || game.snapshot?.economy?.pageOpen == true
             || game.snapshot?.supply?.page != nil || game.snapshot?.top?.goldPage != nil
+            || game.snapshot?.turnList?.page != nil
             || game.snapshot?.citiesPage != nil || game.snapshot?.armyPage != nil
             || (game.onlineSeatsOpen && game.snapshot?.online != nil)
             || game.snapshot?.warPrompt != nil || game.snapshot?.unitPage != nil
@@ -70,6 +71,10 @@ struct GameView: View {
                         .coversMap()
                         .transition(.opacity)
                     }
+                    if let undo = snapshot.turnList?.undo, game.summary.isEmpty, snapshot.online?.ready != true {
+                        // What the last order did, with Undo (NativeTurnList.swift).
+                        UndoNoticeLine(notice: undo, covered: pageOpen || game.guideOpen, game: game)
+                    }
                     // The advisor's tip (spec §6): above the foot, or under the top bar when what it points at is in
                     // the lower third of the screen.
                     if let card = advice, !pageOpen, game.adviceUp(card) {
@@ -118,8 +123,6 @@ struct GameView: View {
                         EmptyView()
                     } else if let offer = economy.cityBuy {
                         EconomyCityBuyPage(offer: offer, snapshot: snapshot, game: game)
-                    } else if let queued = economy.queued {
-                        EconomyQueuedPageView(page: queued, game: game)
                     }
                 } else if let snapshot = game.snapshot, let page = snapshot.cityPage {
                     // Only the city page (with its picker) carries the tip: its steps name that page's controls.
@@ -146,6 +149,9 @@ struct GameView: View {
                     UnitOrderWarPage(prompt: prompt, snapshot: snapshot, game: game)
                 } else if let page = game.snapshot?.supply?.page {
                     SupplyPageView(page: page, game: game)
+                } else if let snapshot = game.snapshot, let page = snapshot.turnList?.page {
+                    // What needs you and the orders given (NativeTurnList.swift).
+                    TurnListPageView(page: page, snapshot: snapshot, game: game)
                 } else if let page = game.snapshot?.top?.goldPage {
                     // Where the Gold comes from (NativeGold.swift).
                     GoldPageView(page: page, game: game)

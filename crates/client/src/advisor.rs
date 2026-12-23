@@ -99,8 +99,8 @@ pub enum Control {
     Turn,
     /// The research button on the top bar.
     Research,
-    /// The game menu, top right.
-    Menu,
+    /// The turn's number, bottom left: it opens This turn.
+    ThisTurn,
     /// A research picker row (`value`: the technology).
     Tech,
     /// A production picker row (`value`: the item).
@@ -1111,8 +1111,8 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
             why: "The Turn report lists battles, discoveries and failed orders.".into(),
             detail: None,
             steps: vec![step(
-                "Tap the menu, then Turn report.",
-                control(Control::Menu),
+                "Tap the turn number, then Turn report.",
+                control(Control::ThisTurn),
             )],
             current: 0,
             acknowledge: true,

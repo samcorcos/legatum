@@ -4,8 +4,7 @@ import SwiftUI
 // its rule and what makes it up on a tap (pillar 5), its level and promotions, its upgrade with its price, its rules, and
 // the orders that did not fit the tray. The session sends it as the snapshot's `unit_page` while it is open
 // (crates/native/src/unit_page.rs). An order given here puts it away: Upgrade, Siege, Pillage and Disband show pressed in
-// the tray; Heal, Explore and Auto-fire move on to the next unit waiting; each keeps its row over the turn button
-// once no unit is selected.
+// the tray; Heal, Explore and Auto-fire move on to the next unit waiting; each keeps its row in This turn.
 
 struct UnitPageSnapshot: Decodable {
     /// The unit its orders name.

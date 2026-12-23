@@ -14,6 +14,7 @@ enum TapGuard {
         "air_strike", "air_recon", "rebase", "upgrade_aircraft", "hold_air", "cancel_air_order", "promote_aircraft",
         "disband_aircraft", "confirm_goal", "confirm_free_techs", "declare_war", "end_treaty", "offer", "answer",
         "offer_deal", "pledge_coalition", "join_coalition", "give_gold", "give_gold_to", "pay_age_card",
+        "open_decision", "cancel_given", "put_back", "undo",
     ]
 
     /// Whether the request gives an order: opening the unit's page and putting its promotion off do not.

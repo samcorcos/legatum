@@ -1033,6 +1033,31 @@ fn deal_terms_short(order: &Order) -> Option<String> {
     }
 }
 
+/// What an offer gives and asks, after its name in This turn: " · you pay 40 Gold if accepted", " · asks 40 Gold" (TS
+/// `describeOrder`); a deal with more than Gold in it says both sides.
+pub(crate) fn deal_terms(order: &Order) -> String {
+    let Order::ProposeTreaty {
+        kind,
+        gold,
+        gold_per_turn,
+        resources,
+        ..
+    } = order
+    else {
+        return String::new();
+    };
+    if *gold_per_turn != 0 || !resources.is_empty() {
+        let words = deal_words(*kind, order);
+        let terms = words.split_once(": ");
+        return terms.map_or(String::new(), |(_, terms)| format!(" · {terms}"));
+    }
+    match *gold {
+        0 => String::new(),
+        n if n > 0 => format!(" · you pay {} Gold if accepted", gold_text(n)),
+        n => format!(" · asks {} Gold", gold_text(-n)),
+    }
+}
+
 /// A queued deal in the present tense: "Offering Trade: you give 40 Gold; they give 2 Iron for 30 turns".
 fn deal_words(kind: TreatyKind, order: &Order) -> String {
     let Order::ProposeTreaty {

@@ -66,6 +66,8 @@ final class NativeGame: ObservableObject {
     private var settingsQueue: [[String: Any]] = []
     /// Settings' advisor changes the session has not answered yet: snapshots until then carry an older memory.
     private(set) var settingsOpen = 0
+    /// The orders given are unfolded in This turn (NativeTurnList.swift).
+    @Published var turnOrdersOpen = false
     /// Settings or Load an earlier turn, over the title or the map (`NativeSaveFiles.swift`).
     @Published var sidePage: NativeSidePage?
     /// Why the side page's action failed, said on that page.
@@ -714,6 +716,8 @@ final class NativeGame: ObservableObject {
         }
         let units = snapshot.decisions.filter { $0.kind == "unit" }
         if first.kind == "unit", units.count == 1, snapshot.selected?.isUnit == true, snapshot.selected?.id == first.id {
+            // From This turn, the list goes first: the unit is on the map under it.
+            if snapshot.turnList?.page != nil { send(["m": "next_decision"]) }
             recentre()
         } else {
             send(["m": "next_decision"])

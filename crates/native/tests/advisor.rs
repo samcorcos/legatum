@@ -97,8 +97,10 @@ fn follow(s: &mut ClientSession, snap: &Value) {
             let snap = call(s, json!({"m": "snapshot"}));
             call(s, press(&snap, "confirm"));
         }
-        (Some("control"), Some("menu")) => {
-            // Tap the menu, then Turn report; then put the report away.
+        (Some("control"), Some("thisTurn")) => {
+            // Tap the turn number, then Turn report; then put the report away.
+            let list = call(s, json!({"m": "open_this_turn"}));
+            assert!(list["turn_list"]["page"].is_object(), "{list}");
             call(s, json!({"m": "open_report"}));
             call(s, json!({"m": "close_page"}));
         }

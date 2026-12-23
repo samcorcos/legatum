@@ -61,18 +61,23 @@ fn play_until(
                     };
                     assert_ne!(m.primary, "Pay the price", "the button names the price");
                     if next.orders.contains(&pay) {
-                        // Its row in the queued strip (or the fold) says what it does, and its × takes it back.
+                        // Its row in This turn says what it does, and its × takes it back.
                         let paying =
                             format!("Paying {} at turn end", m.card.as_ref().unwrap().name);
-                        assert!(
-                            next.economy.strip.iter().any(|r| r.title == paying
-                                || r.title.ends_with("more orders at turn end")),
-                            "{:?}",
-                            next.economy.strip
-                        );
-                        let cancelled = call(s, json!({ "m": "cancel_age_payment" }));
-                        assert!(!cancelled.orders.contains(&pay));
-                        assert!(cancelled.economy.strip.iter().all(|r| r.title != paying));
+                        let list = call(s, json!({ "m": "open_this_turn" }));
+                        let page = list.turn_list.page;
+                        if let Some(page) = page {
+                            let row = page.orders.iter().find(|r| r.title == paying);
+                            let row = row.unwrap_or_else(|| panic!("{:?}", page.orders)).clone();
+                            let cancelled = call(s, row.cancel.unwrap());
+                            assert!(!cancelled.orders.contains(&pay));
+                            call(s, json!({ "m": "close_page" }));
+                        } else {
+                            // The next moment is up: nothing opens under it.
+                            assert!(list.moment.is_some());
+                            let cancelled = call(s, json!({ "m": "cancel_age_payment" }));
+                            assert!(!cancelled.orders.contains(&pay));
+                        }
                     } else {
                         assert!(next.notice.is_some(), "told why not: {next:?}");
                     }

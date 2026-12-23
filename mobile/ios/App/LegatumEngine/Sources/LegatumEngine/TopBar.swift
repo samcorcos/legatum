@@ -164,11 +164,6 @@ struct TopBar: View {
                 Section {
                     ListMenuItems(game: game)
                 }
-                if snapshot.lastTurn != nil {
-                    Section {
-                        Button("Turn report") { game.openReport() }
-                    }
-                }
                 if snapshot.online == nil {
                     Section {
                         // How far back the game can go is said on the page; with nothing kept the entry waits.
@@ -214,7 +209,6 @@ struct TopBar: View {
                     .foregroundColor(Atlas.ink)
                     .modifier(Medallion())
             }
-            .advisorRing(game.ringed == "menu")
             .accessibilityLabel("Menu")
         }
         .frame(height: 44)

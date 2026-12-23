@@ -461,7 +461,6 @@ impl ClientSession {
             }
             Request::CancelAirOrder { plane } => {
                 self.edit_plan(|plan, view| set_air_order(view, &mut plan.orders, plane, None))?;
-                self.close_empty_queue();
             }
             Request::PromoteAircraft { plane, perk } => match self.own_aircraft(plane) {
                 None => self.notice = Some("That aircraft is not yours.".into()),
@@ -1734,13 +1733,12 @@ mod tests {
                 to: Some(UnitKind::Bomber)
             }]
         );
-        // The upgrade has no mark on the map: it is a row in the queued strip, with its cancel.
-        let row = snap
-            .economy
-            .strip
+        // The upgrade has no mark on the map: it is a row in This turn, with its cancel.
+        let rows = w.session.queued_traces();
+        let row = rows
             .iter()
             .find(|r| r.title.starts_with("Biplane in "))
-            .expect("the upgrade's row in the queued strip");
+            .expect("the upgrade's row in This turn");
         assert_eq!(row.line.as_deref(), Some("Upgrades to Bomber at turn end"));
         assert_eq!(
             row.cancel_label.as_deref(),

@@ -41,6 +41,9 @@ pub mod team;
 /// The top bar's figures and the turn button's picture (`crates/native/src/this_turn.rs`).
 #[path = "this_turn.rs"]
 pub mod this_turn;
+/// This turn's list and Undo (`crates/native/src/turn_list.rs`).
+#[path = "turn_list.rs"]
+pub mod turn_list;
 use legatum_client::envelope::{EnvelopeInfo, SaveEnvelope, build_envelope, parse_envelope};
 use legatum_client::founding::{found_blocker_text, is_founder_candidate};
 use legatum_client::intent::{TapAction, TapMode, TapOrder, tap_order};
@@ -383,7 +386,7 @@ pub enum Request {
     },
     /// Show the end of a finished game again (the dock's Final standings button).
     ShowEnd,
-    /// Take back this turn's payment of an Age card (its row in the queued strip, `economy::queued_traces`).
+    /// Take back this turn's payment of an Age card (its row in This turn, `economy::queued_traces`).
     CancelAgePayment,
     /// The unit orders beyond moving (`unit_orders.rs`): `{"m": "unit_order", "unit": 7, "do": "upgrade", "on": true}`.
     UnitOrder(unit_orders::UnitCall),
@@ -392,11 +395,11 @@ pub enum Request {
         unit: UnitId,
         name: String,
     },
-    /// Take back this turn's name for the unit or aircraft (its row in the queued strip).
+    /// Take back this turn's name for the unit or aircraft (its row in This turn).
     CancelRename {
         unit: UnitId,
     },
-    /// Take back this turn's promotion of the unit or aircraft (its row in the queued strip).
+    /// Take back this turn's promotion of the unit or aircraft (its row in This turn).
     CancelPromotion {
         unit: UnitId,
     },
@@ -436,6 +439,8 @@ enum Page {
     Ledger,
     /// Where the Gold comes from (`this_turn.rs`).
     Gold,
+    /// What needs you and the orders given (`turn_list.rs`).
+    ThisTurn,
     /// The finished game's report, from the end's filled button.
     GameReport,
     /// A teammate's page, and an Age card's Pay page (`team.rs`).
@@ -557,6 +562,8 @@ pub struct Snapshot {
     pub place: String,
     /// The top bar's figures and what the turn button is about (`this_turn.rs`).
     pub top: this_turn::TopSnapshot,
+    /// This turn's list, when open, and the last order while it can be undone (`turn_list.rs`).
+    pub turn_list: turn_list::TurnListSnapshot,
 }
 
 /// The advisor's suggestion, with the picker row its current step rings when that picker is open.
@@ -670,6 +677,8 @@ pub enum PickerSnapshot {
 pub struct ClientSession {
     /// The supply whose page is open (`supply.rs`).
     supply: supply::SupplyUi,
+    /// The last order, while it can be undone (`turn_list.rs`).
+    turn_list: turn_list::TurnListUi,
     /// The game's handle in `GAMES` (owner `CLIENT_OWNER`).
     handle: u32,
     me: u8,
@@ -1014,6 +1023,7 @@ impl ClientSession {
             .expect("a handle");
         let mut session = ClientSession {
             supply: Default::default(),
+            turn_list: Default::default(),
             handle,
             me,
             view,
@@ -1085,6 +1095,7 @@ impl ClientSession {
         let view_me = view.me;
         let mut session = ClientSession {
             supply: Default::default(),
+            turn_list: Default::default(),
             handle: crate::next_handle(),
             me: view.me.0,
             view,
@@ -1745,28 +1756,36 @@ impl ClientSession {
         if !self.moments.is_empty() && opens_a_page(request) {
             return self.snapshot();
         }
+        let (turn, orders) = (self.view.turn, self.plan.orders.clone());
+        let done = self.dispatch(request);
+        self.note_orders(turn, orders, request);
+        self.keep_list();
+        done?;
+        self.snapshot()
+    }
+
+    /// Hand a request to the part of the session it is for.
+    fn dispatch(&mut self, request: &str) -> Result<(), String> {
         if self.supply_call(request) || self.this_turn_call(request) {
-            return self.snapshot();
+            return Ok(());
         }
-        let handled = self.economy_call(request);
+        let mut handled = self.turn_list_call(request);
+        if handled == Ok(false) {
+            handled = self.economy_call(request);
+        }
+        if handled == Ok(false) {
+            handled = self.team_call(request);
+        }
         if handled != Ok(false) {
             self.publish_marks();
-            handled?;
-            return self.snapshot();
-        }
-        let handled = self.team_call(request);
-        if handled != Ok(false) {
-            self.publish_marks();
-            handled?;
-            return self.snapshot();
+            return handled.map(|_| ());
         }
         let request: Request =
             serde_json::from_str(request).map_err(|e| format!("bad request: {e}"))?;
         let done = self.handle_request(request);
         self.collect_advice();
         self.publish_marks();
-        done?;
-        self.snapshot()
+        done
     }
 
     pub fn handle_request(&mut self, request: Request) -> Result<(), String> {
@@ -1853,7 +1872,6 @@ impl ClientSession {
                 };
                 if let Some(u) = unit.or(selected) {
                     self.plan.clear_unit_order(u);
-                    self.close_empty_queue();
                 }
             }
             Request::OpenProduction { city } => {
@@ -2168,11 +2186,9 @@ impl ClientSession {
             Request::Rename { unit, name } => self.rename(unit, &name)?,
             Request::CancelRename { unit } => {
                 legatum_client::unit_orders::clear_rename(&mut self.plan.orders, unit);
-                self.close_empty_queue();
             }
             Request::CancelPromotion { unit } => {
                 legatum_client::unit_orders::clear_promotion(&mut self.plan.orders, unit);
-                self.close_empty_queue();
             }
             Request::PlanAhead { on } => {
                 if !on {
@@ -2354,7 +2370,7 @@ impl ClientSession {
             }
             _ if matches!(
                 self.page,
-                Some(Page::City(_) | Page::Unit(_) | Page::Cities | Page::Army)
+                Some(Page::City(_) | Page::Unit(_) | Page::Cities | Page::Army | Page::ThisTurn)
             ) =>
             {
                 self.page = None;
@@ -2645,11 +2661,30 @@ impl ClientSession {
     /// sweep goes on from it (so Next reaches every waiting unit, not two in turn). With the only
     /// waiting unit in hand nothing changes; the screens re-centre on it.
     fn next_decision(&mut self) {
+        // From This turn, the list goes first: what Next opens would stay under it.
+        if self.page == Some(Page::ThisTurn) {
+            self.page = None;
+        }
         let decisions = self.decisions();
         let Some(first) = decisions.first() else {
             return;
         };
-        match first {
+        if matches!(first, Decision::Unit { .. })
+            && self.selected_unit().is_some_and(|u| {
+                decisions
+                    .iter()
+                    .any(|d| matches!(d, Decision::Unit { id, .. } if *id == u.id))
+            })
+        {
+            self.next_unit();
+        } else {
+            self.open_decision(first);
+        }
+    }
+
+    /// Go to one decision: its page or picker, or the unit in hand.
+    fn open_decision(&mut self, decision: &Decision) {
+        match decision {
             // An offer or a call to answer opens the page of the empire it is from.
             Decision::Diplomacy { team, .. } => {
                 self.close_page();
@@ -2675,17 +2710,7 @@ impl ClientSession {
                 self.tap = None;
                 self.economy.page = Some(economy::EconomyPage::FreeTechs { chosen });
             }
-            Decision::Unit { id, .. } => {
-                let waiting = |u: UnitId| {
-                    decisions
-                        .iter()
-                        .any(|d| matches!(d, Decision::Unit { id, .. } if *id == u))
-                };
-                match self.selected_unit().map(|u| u.id).filter(|u| waiting(*u)) {
-                    Some(_) => self.next_unit(),
-                    None => self.select(Some(Selection::Unit(*id))),
-                }
-            }
+            Decision::Unit { id, .. } => self.select(Some(Selection::Unit(*id))),
         }
     }
 
@@ -3182,6 +3207,7 @@ impl ClientSession {
                 .collect(),
             can_end_turn: decisions.is_empty() && !view.finished,
             top: self.top_snapshot(&decisions),
+            turn_list: self.turn_list_snapshot(&decisions),
             decisions,
             picker,
             orders: orders.clone(),
@@ -4958,7 +4984,7 @@ mod tests {
             json!({ "m": "open_research" }),
             json!({ "m": "open_rivals" }),
             json!({ "m": "open_city", "city": city }),
-            json!({ "m": "open_queued" }),
+            json!({ "m": "open_this_turn" }),
             json!({ "m": "next_decision" }),
         ] {
             let snap = s.call(&request.to_string()).unwrap();
