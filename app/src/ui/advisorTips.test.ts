@@ -608,9 +608,9 @@ describe('upgrade and buy tips follow the Hard plan', () => {
       v.supply = [iron({ spare })];
       return strategyTip(v, {}, false, null, orders, null, {}, [], plan);
     };
-    expect(tip(200, 2, [])?.why).toMatch(/for 60 Gold\. 1 more unit can upgrade too\.$/);
-    // One is ordered: the other can still upgrade, and nothing more is waiting.
-    expect(tip(120, 2, [plan[0]!])).toMatchObject({ id: 'tip:upgrade', why: expect.stringMatching(/for 60 Gold\.$/) });
+    expect(tip(200, 2, [])?.why).toMatch(/for 60 Gold\.$/);
+    // One is ordered: the tip moves on to the other while there is Gold and Iron for it.
+    expect(tip(120, 2, [plan[0]!])).toMatchObject({ id: 'tip:upgrade', steps: [{ target: { kind: 'tile', hex: second.pos } }, {}] });
     expect(tip(119, 2, [plan[0]!])?.id).not.toBe('tip:upgrade');
     expect(tip(120, 1, [plan[0]!])?.id).not.toBe('tip:upgrade');
   });
