@@ -3,7 +3,7 @@ import { contextFromViews, victoryNearLine, type HoldCard } from './format';
 import { FixtureClient } from './test/fixtureEngine';
 import { headNameIfMet } from './empires';
 import type { DiplomaticAction, PlayerView } from './types';
-import { allianceCost, atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBreakdown, pactLaunchLine, pactLine, pactRule, pactTwoNote, rivalLine, rivalWin, sharedWaiver } from './rivalWin';
+import { allianceCost, andList, atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBreakdown, pactLaunchLine, pactLine, pactRule, pactTwoNote, rivalLine, rivalWin, waiverNote } from './rivalWin';
 import { meetEveryone } from './test/meetEveryone';
 
 let view: PlayerView;
@@ -73,8 +73,22 @@ describe('rivalWin', () => {
       diplomacy: { ...view.diplomacy, upkeep_waivers: [[2, 1], [3, 1]] } };
     const free = { ...offer, cost: 0 };
     expect(allianceCost(free, inca)).toBe('');
-    expect(sharedWaiver(inca, [{ team: 2, action: free }, { team: 3, action: free }])).toBeNull();
-    expect(sharedWaiver({ ...inca, players: view.players }, [{ team: 2, action: free }, { team: 3, action: free }])).toMatch(/Later, each Alliance costs 3 Gold a turn\.$/);
+    expect(waiverNote(inca, [{ team: 2, action: free }, { team: 3, action: free }])).toBeNull();
+    expect(waiverNote({ ...inca, players: view.players }, [{ team: 2, action: free }, { team: 3, action: free }])).toMatch(/Later, each Alliance costs 3 Gold a turn\.$/);
+    // One waived offer gets the note too, so its line never reads "Costs 3 Gold a turn (none for now: ...)".
+    expect(waiverNote(waived(2), [{ team: 2, action: free }])).toBe(`No upkeep for now: one of you is at War with ${headNameIfMet(view, 1)}. Later, the Alliance costs 3 Gold a turn.`);
+    expect(allianceCost(free, waived(2), false)).toBe('');
+    // No waiver, or only some offers waived: no note, and each offer keeps its own price.
+    expect(waiverNote(view, [{ team: 2, action: free }])).toBeNull();
+    expect(waiverNote(waived(2), [{ team: 2, action: free }, { team: 3, action: free }])).toBeNull();
+  });
+
+  it('lists empires with a comma before "and" when one of them is a team of two', () => {
+    expect(andList(['the Celts'])).toBe('the Celts');
+    expect(andList(['the Celts', 'the Mongols'])).toBe('the Celts and the Mongols');
+    expect(andList(['the Celts', 'the Mongols', 'the Swiss'])).toBe('the Celts, the Mongols and the Swiss');
+    expect(andList(['the Swiss and the Indians', 'the Celts'])).toBe('the Swiss and the Indians, and the Celts');
+    expect(andList(['the Celts', 'the Swiss and the Indians', 'the Mongols'])).toBe('the Celts, the Swiss and the Indians, and the Mongols');
   });
 
   it('picks the leading rival within two VP of its target', () => {

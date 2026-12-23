@@ -740,6 +740,44 @@ fn decisions_list_units_then_idle_cities_then_research() {
     );
 }
 
+#[test]
+fn a_research_goal_answers_the_empty_queue() {
+    let mut s = game(&[0, 1]);
+    // Both empires hold a city, so neither is eliminated before research resolves.
+    city(&mut s, 0, hex(3, 3));
+    city(&mut s, 1, hex(9, 8));
+    let me = PlayerId(0);
+    let asks = |s: &GameState, orders: &[Order]| {
+        pending_decisions(&view_of(s.clone(), 0), orders)
+            .iter()
+            .any(|d| matches!(d, Decision::Research { .. }))
+    };
+    // What the core researches once the turn ends, beside what the player was asked.
+    let researches = |s: &GameState, orders: &[Order]| {
+        let (after, _) = resolve_turn(s, &[(me, orders.to_vec())].into());
+        after.player(me).researching.is_some()
+    };
+    let goal = |tech| Order::SetResearchGoal { tech };
+    let clear = Order::SetResearchQueue { techs: vec![] };
+    let mut standing = s.clone();
+    standing.player_mut(me).research_goal = Some(TechId::Gunpowder);
+    for (state, orders, asked) in [
+        (&s, vec![], true),
+        (&s, vec![goal(Some(TechId::Gunpowder))], false),
+        (&standing, vec![], false),
+        (&standing, vec![clear.clone()], false),
+        (&standing, vec![goal(None)], true),
+        (&standing, vec![clear, goal(None)], true),
+    ] {
+        assert_eq!(asks(state, &orders), asked, "{orders:?}");
+        assert_eq!(researches(state, &orders), !asked, "{orders:?}");
+    }
+    // A goal already known leads nowhere.
+    standing.player_mut(me).techs.insert(TechId::Gunpowder);
+    assert!(asks(&standing, &[]));
+    assert!(!researches(&standing, &[]));
+}
+
 // ---- founding ----
 
 #[test]

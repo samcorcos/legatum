@@ -125,7 +125,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
   // Or an upgrade: it lands before the shot, and the new kind's defense can survive it (core `unit_phases_before_cities`).
   // Independent of the shot: a ranged unit can have both, and then chooses (one order a turn).
   const upgradeSavesIt = doomed && upgradeSaves(view, unit);
-  const pendingText = pending ? describeOrder(pending, view).replace(`${fromLabel}: `, '') : '';
+  const pendingText = pending ? describeOrder(pending, view, orders).replace(`${fromLabel}: `, '') : '';
   const status = mode === 'move' && mine && !over ? (coarsePointer() ? 'Choose a tile' : 'Choose a tile · Esc to cancel') : retiring ? 'Retiring with honour this turn'
     : pending
     ? pendingText.charAt(0).toUpperCase() + pendingText.slice(1)

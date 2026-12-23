@@ -159,6 +159,7 @@ Not on the native screens yet, each for its reason:
 - **The new-era card**: since #2355 native shows its own era moment; the advisor adds no era card of its own, and its tip waits while any moment is on screen.
 - **Promotions**: the chooser explains itself, and the tip waits while it is open.
 - **Economy orders (#2359), deliberately not taught yet**: each is optional and the Hard plan's choice would read as an order, so each waits for its own trigger. Buy beside the build: an established city with spare Gold and a long build. City Automate: a city idle for 3 turns. Faction goal actions: the goal's row over the turn button already asks. The research goal: once the queue has run dry twice. The Science conversion: once every technology is known (its picker asks). Buy a city (Byzantium): a buyable rival city in sight with the Gold to pay.
+- **Research goal on the web (deliberate skip)**: the web app shows and clears a goal but cannot set one, so there is nothing to teach; the advisor recommends a queue.
 - **Queues**: native production and research pick one item, with the research goal for later; no queue is taught.
 - **Buy a tile**: the city page lists tiles to buy, but the Hard plan's tile purchases are not taught.
 - **End turn anyway**: the advisor never teaches ending with decisions left; the turn button's End turn anyway explains itself.
