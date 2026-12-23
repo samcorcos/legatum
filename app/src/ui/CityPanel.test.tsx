@@ -1034,16 +1034,23 @@ it('says an Egyptian city grows on Food it stored earlier, even while it builds,
   }
 });
 
-it('says when a starving Egyptian city loses population, though it is building', async () => {
+it('says when a building Egyptian city starves, or has no surplus Food', async () => {
   const { city, view } = await renderCity('Egypt', undefined, 2);
   city.detail!.producing = { kind: 'Building', building: 'Granary' };
   Object.assign(city.detail!, { turns_to_grow: null, turns_to_starve: 3 });
   city.detail!.yields = { ...city.detail!.yields, sources: city.detail!.yields.sources.filter((x) => !x.label.startsWith('The Nile: surplus')) };
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.querySelector('[data-testid="egypt-construction"]')!.textContent).toContain('has no surplus Food to build with this turn.');
+  expect(container.querySelector('[data-testid="egypt-grow-instead"]')).toBeNull();
   const bar = container.querySelector('[data-testid="city-growth"]')!.textContent!;
   expect(bar).toContain('−1 population in 3');
   expect(bar).not.toContain('Food builds instead');
+  // Food exactly at what its people eat: nothing goes into the build, so nothing says it does.
+  Object.assign(city.detail!, { turns_to_starve: null });
+  city.detail!.yields = { ...city.detail!.yields, total: { ...city.detail!.yields.total, food: 2 * city.population } };
+  act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
+  expect(container.querySelector('[data-testid="city-growth"]')!.textContent).toContain('Not growing');
+  expect(container.textContent).not.toContain('surplus Food goes into');
 });
 
 it('lists the Improvements group by tile and lights the hovered tile on the map', async () => {
