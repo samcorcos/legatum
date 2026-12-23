@@ -312,7 +312,7 @@
     },
     {
      "k": "p",
-     "t": "Egypt has no Food project: Grow does that job. Grow keeps growing until you pick something else. Egypt has no Production, so its Gold and Science projects use the city’s Food-made build progress. Surplus Food builds ordinary buildings; unassigned progress goes to units, Settlers, improvements and wonders, never to an ordinary building."
+     "t": "Egypt has no Food project: Grow does that job. Grow keeps growing until you pick something else. Egypt has no Production, so its Gold and Science projects use the city’s Food-made build progress. Surplus Food goes into whatever the city is building. A city that is building stores no new Food, but it can still grow on Food it stored earlier."
     },
     {
      "k": "p",
