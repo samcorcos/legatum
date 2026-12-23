@@ -6,7 +6,6 @@ use crate::founding::empire_of_player;
 use crate::pickers::item_name;
 use legatum_core::data::{MAX_WALL_UPGRADES, WALL_UPGRADE_BONUS_PERCENT};
 pub use legatum_core::diplomacy::possessive_of;
-use legatum_core::resources::{self, Resource};
 use legatum_core::{
     BuildingKind, CityId, Faction, Hex, PlayerId, ProductionItem, TeamId, UnitId, UnitKind,
 };
@@ -142,31 +141,6 @@ pub fn unit_item(kind: UnitKind, faction: Option<Faction>) -> String {
 
 pub fn building_item(building: BuildingKind, faction: Option<Faction>) -> String {
     item_name(&ProductionItem::Building { building }, faction)
-}
-
-/// TS `fixClause`: how to get more of a resource.
-pub fn fix_clause(r: Resource, any: bool, faction: Option<Faction>) -> String {
-    let name = resources::name(r);
-    let works = legatum_core::improvements::name(legatum_core::improvements::kind_for(r), false);
-    let works = if works.ends_with('s') {
-        works.to_string()
-    } else {
-        with_article(works)
-    };
-    let supply = resources::SUPPLY_PER_MINE
-        * if faction == Some(Faction::Germany) {
-            2
-        } else {
-            1
-        };
-    let deposit = if any {
-        format!("another {name}")
-    } else {
-        with_article(name)
-    };
-    format!(
-        "Bring {deposit} deposit inside your borders, or build {works} on one for +{supply} {name}."
-    )
 }
 
 impl Ctx<'_> {

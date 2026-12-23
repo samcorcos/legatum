@@ -61,7 +61,7 @@ export function StripView({ s, warn, blocked, canOrder, onOrder, onClose, onWhy,
       {(blocked ?? warn) && <p className="m-line warn" role="alert" data-testid="strip-warning">{blocked ?? warn}</p>}
       <div className="m-aim">
         <button type="button" className="m-link m-grow m-why" data-testid="strip-why" onClick={onWhy}>
-          Why?{s.strength && <> Strength <span className="m-num">{s.strength[0]}</span> vs <span className="m-num">{s.strength[1]}</span></>}
+          Why?{s.strength && <> <span className="m-nobr">Strength <span className="m-num">{s.strength[0]}</span> vs <span className="m-num">{s.strength[1]}</span></span></>}
         </button>
         {canOrder && <button type="button" className="m-btn pri" data-primary-action data-testid="strip-order" disabled={!!blocked} onClick={onOrder}>{s.verb}</button>}
       </div>

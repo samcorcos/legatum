@@ -143,7 +143,7 @@ describe.skipIf(!available)('WASM resource behavior', () => {
 
     put(s, fromOffset(5, 4), null);
     ({ fixtureClient, core } = start(s));
-    expect(option(fixtureClient.view(0), a.id).resource_blocker).toBe('Needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders, or build a Mine on one for +1 Iron.');
+    expect(option(fixtureClient.view(0), a.id).resource_blocker).toBe('Needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders.');
     s.players[0].techs = s.players[0].techs.filter((t) => t !== 'IronWorking');
     ({ fixtureClient, core } = start(s));
     expect(option(fixtureClient.view(0), a.id).resource_blocker).toBe('Needs Iron: Iron Working reveals Iron on the map');

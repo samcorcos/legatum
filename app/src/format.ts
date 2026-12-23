@@ -2031,7 +2031,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const name = RESOURCE_INFO[e.resource].name;
       const tech = RESOURCE_INFO[e.resource].revealedBy;
       return e.city === null
-        ? line('discoveries', `${tech ? TECH_NAME[tech] : 'Research'} reveals ${name}: you have no ${name} deposit inside your borders yet. ${fixClause(e.resource, false, ctx.playerFaction?.(e.player))}`, {
+        ? line('discoveries', `${tech ? TECH_NAME[tech] : 'Research'} reveals ${name}: you have no ${name} deposit inside your borders yet. Bring one inside to get ${name}.`, {
           players: [e.player],
           weight: mine(e.player) ? 1 : 0,
           tone: toneFor(e.player),

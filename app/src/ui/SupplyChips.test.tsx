@@ -393,5 +393,5 @@ it('a Levy with nothing to take keeps the ordinary no-source advice', () => {
   const { s: base, view } = levied('Coal', 169);
   const s: SupplyView = { ...base, deposits: undefined, supplied: { total: 0, parts: [] } };
   expect(levyUntil(view!, s)).toBeNull();
-  expect(spareText({ ...s, idle: [] }, 6, 'Switzerland', levyUntil(view!, s))).toBe('Bring a Coal deposit inside your borders, or build a Mine on one for +1 Coal.');
+  expect(spareText({ ...s, idle: [] }, 6, 'Switzerland', levyUntil(view!, s))).toBe('Bring a Coal deposit inside your borders.');
 });

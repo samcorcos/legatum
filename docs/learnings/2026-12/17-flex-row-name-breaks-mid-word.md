@@ -6,4 +6,4 @@ The whole-fight block of the attack forecast drew each row as a flex line: a nam
 
 `overflow-wrap: anywhere` lowers the name's smallest width to one character, which is what lets the flex line squeeze it that far. The fix is `flex-wrap: wrap` on the row with `margin-left: auto` on the value: a flex line wraps before it shrinks, so the value drops to the next line, right-aligned, and the name stays whole. `overflow-wrap: anywhere` stays as the last resort for a single word wider than the card.
 
-Check with `getClientRects().length === 1` on the name (`app/e2e/city-assault-forecast.spec.ts`).
+Check the text's line boxes, not the element's (a flex item always has one box): select its contents with a `Range` and count the distinct `getClientRects()` tops (`app/e2e/city-assault-forecast.spec.ts`).

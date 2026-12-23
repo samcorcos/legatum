@@ -59,6 +59,13 @@ impl Headless {
             .set_overlay(&self.device, &self.queue, mesh, quads);
     }
 
+    /// Show marks over the pieces (see [`MapRenderer::set_top_mesh`] and [`MapRenderer::set_top_sprites`]).
+    pub fn set_top(&mut self, mesh: &Mesh, quads: &[crate::pieces::SpriteQuad]) {
+        self.renderer.set_top_mesh(&self.device, mesh);
+        self.renderer
+            .set_top_sprites(&self.device, &self.queue, quads);
+    }
+
     /// Show a moment of the fighting over the pieces (see [`MapRenderer::set_effects`]).
     pub fn set_effects(&mut self, frame: crate::effects::FxFrame) {
         self.renderer.set_effects(&self.device, &self.queue, frame);
