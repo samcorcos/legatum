@@ -528,6 +528,11 @@ the end's podium and on the moments' plates that name a people (they can use `Pe
 goal's plate and the free technologies page, and the web's short identity line ("Alpine stewards of coin") under each name in the
 people picker: those lines are only in `app/src/factionSheets.ts` today.
 
+As built (2026-12-23): the web's icons (`crates/native/src/icons.rs`, `NativeIcons.swift`). `GameIcon(name:size:)` shows an
+icon of `app/src/assets/icons`, or a people's glyph, by its web name in the text's colour. iOS 15 can't draw an SVG, so
+the map's rasteriser draws the file the app already carries for the map; nothing ships twice. New native pages use it,
+never an SF Symbol, for anything the web has an icon for.
+
 As built (2026-12-21): map lenses, the world map and city alarms (`NativeMapTools.swift`; `crates/client/src/lens.rs`,
 `alarms.rs`; `crates/native/src/lens.rs`, `worldmap.rs`; `crates/render/src/minimap.rs`). Two medallions on the right
 edge above the turn button, hidden while a surface is at the foot (`Foot.hasSurface`: the picker, the forecast strip
