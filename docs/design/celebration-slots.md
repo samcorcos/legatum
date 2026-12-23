@@ -9,7 +9,7 @@ All celebration tiers use the same reserved story lane.
 | `top-bar` | Gold, Science, Research, Turn, Menu | Phones include the race pill, with strategic supplies on a separate row when available |
 | `victory-race` | 320 px right column | Below 700 px, tap the top-bar score or hold countdown for the full race and coalition controls |
 | `story` | Left of the VP column; beyond the left selection dock on wide desktop | Compact banner below the top bar and supplies on phones, at most 184 px / 25% of viewport height; major adds a gold band and crest glow, legendary a gold caption strip and rays. From 700 px it starts just under the top bar and stops short of the Victory race sidebar |
-| `story-report` | Same horizontal reservation as story; below any remaining card and overflow chip in a window over 800 px tall; up to 800 px it waits until the cards end | Below the card/chip while they remain, otherwise below the top bar and supplies on phones; from 700 px it takes the selection dock's place and hides the open panel, and the minimap in a window 700 px tall or less |
+| `story-report` | Same horizontal reservation as story; below any remaining card and overflow chip in a window over 800 px tall; up to 800 px it waits until the cards end | Below the card/chip while they remain, otherwise below the top bar and supplies on phones; from 700 px wide, in a window up to 800 px tall, it waits until the cards end; from 700 px it takes the selection dock's place and hides the open panel, and the minimap in a window 700 px tall or less |
 | `story-hint` | Existing centered hint slot; waits for celebrations | From 700 px, the same centered slot (a 280 px card, never the window's width; `app/src/ui/Advisor.css`), shifted left where it would reach the turn button, or a free side of the map when that slot covers a side panel; on a phone, one line above the bottom surface (`app/src/mobile/shell/shared.css`) |
 | `counter-flight` | Pointer-transparent layer above the cards and HUD, clipped out of the VP race | Same clipping; hidden counters are never flight destinations |
 | `selection-dock` | Left column / bottom unit bar | Below the card/chip while they remain, otherwise below the top bar and supplies on phones; choosing a unit interrupts celebrations |
@@ -43,9 +43,10 @@ sting is the organic japan (`fanfare.legendary`) through `soundHooksForMoments`.
 The report's requested-open state is retained while the provider holds the story slot;
 it becomes visible after the **first** card expires or on any tap/Escape. Later cards continue
 in the lane above the report. Up to 800 px tall no whole report line fits under a card, so there the
-report waits until the cards end (#2535). Tapping details or Show on map releases the report without ending
+report waits until the cards end (#2535). Tapping details or Show on map releases the report (in a window over 800 px tall) without ending
 the sequence. Opening the report explicitly ends a sequence
-of timed cards; under a card that waits for the player, it opens once the cards end. First-game hints wait
+of timed cards; under a card that waits for the player, or while your fights play, those stay and the report
+opens when the story lets it. First-game hints wait
 until all cards end, even when no report was requested. Outside controls interrupt on click,
 so moving the phone dock cannot steal an in-progress tap; map gestures interrupt on pointer-down. The overflow chip exists
 only during a sequence and counts only notable-and-above moments.

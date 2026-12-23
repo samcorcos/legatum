@@ -511,6 +511,12 @@ describe('the Losses card (#2097)', () => {
       act(() => vi.advanceTimersByTime(t - (t === 10 ? 0 : 10)));
       expect(card()).toBeNull();
     }
+    // Asking for the report while they play keeps it waiting; a second press never cancels it (#2535).
+    click('.last-turn');
+    act(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true, cancelable: true })));
+    expect(useGame.getState().reportOpen).toBe(true);
+    expect(host.querySelector('.report')).toBeNull();
+    act(() => useGame.setState({ reportOpen: false }));
     act(() => vi.advanceTimersByTime(plan.total - q.end + 100));
     expect(card()?.textContent).toContain('The buried hoard');
     expect(host.querySelector('.losses-strip')).not.toBeNull();
