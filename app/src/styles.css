@@ -1116,6 +1116,8 @@ dialog.settings-modal {
   .topbar[data-compact~='words']:has(.gold-warning) .gold-stat > .neg { display: none; }
   .topbar[data-compact~='words'] :is(.gw-name, .turn-label) { font-size: 0; letter-spacing: 0; }
   .topbar[data-compact~='words'] .turn-number::before { content: 'T'; content: 'T' / ''; }
+  /* With "of 40" gone, a score game's last turns redden the number itself. */
+  .topbar[data-compact~='words'] .turn-number:has(+ .turn-of.last) { color: var(--bad); }
   .topbar[data-compact~='words'] .turn { gap: 6px; }
   .topbar[data-compact~='words'] .turn-meta { gap: 0; }
   .topbar[data-compact~='words'] .research-chip.needs::after { flex: none; }
