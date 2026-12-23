@@ -83,6 +83,13 @@ it('the footer names This Turn only for a player: an observer has no such panel'
   expect($('.report-foot')?.textContent).toBe('Reopen any time: Turn report or L');
 });
 
+it('someone watching AI empires sees every line in the view they picked, with no Mine or Team to choose', () => {
+  useGame.setState((s) => ({ reportOpen: true, observer: { ...s.observer, active: true, perspective: 1 } }));
+  render();
+  expect($('.report .seg')).toBeNull();
+  expect($('.report .chip-count')).not.toBeNull();
+});
+
 it('shows the shared insignia on a promotion report line', () => {
   const mine = view.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
   const promoted = report(3, [{ type: 'UnitPromoted', unit: mine.id, owner: 0, unit_kind: 'Spearman', level: 4, healed: 0, at: mine.pos }]);

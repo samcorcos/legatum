@@ -655,7 +655,8 @@ fn a_downloaded_save_is_checked_like_a_chosen_file() {
     fresh.list(&server);
     let page = fresh.page();
     assert_eq!(page["offer"], Value::Null);
-    assert!(page["games"][0]["blocked"].is_string());
+    // It is hosted online instead (Account's Host): the downloaded file is chosen on Multiplayer.
+    assert_eq!(page["games"][0]["host"], json!(true));
     // Only a listed game is ever asked for.
     assert!(
         fresh
