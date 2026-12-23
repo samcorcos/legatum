@@ -360,7 +360,7 @@ struct TeammatePageView: View {
 
 /// An Age card's Pay page (the web phone's Pay plate): what you pay with your own numbers, what you get, a Triumph's
 /// veterans to choose (a checkmark on each one chosen), the exposure in one line, and Pay with the price on it.
-/// Paid when the turn ends: its row in the queued strip has the ×.
+/// Paid when the turn ends: its row in This turn has the ×.
 struct AgePayPageView: View {
     let page: AgePayInfo
     let snapshot: Snapshot

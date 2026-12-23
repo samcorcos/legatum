@@ -517,12 +517,13 @@ fn a_guest_gives_gold_to_its_teammate_through_the_host() {
         "{}",
         snap["orders"]
     );
-    let strip = snap["economy"]["strip"].as_array().unwrap();
+    let list = w.play(1, json!({ "m": "open_this_turn" }));
+    let rows = list["turn_list"]["page"]["orders"].as_array().unwrap();
     assert!(
-        strip
-            .iter()
-            .any(|r| r["cancel"] == json!({ "m": "cancel_gift_to", "to": host })),
-        "{strip:?}"
+        rows.iter().any(|r| r["cancel_label"]
+            .as_str()
+            .is_some_and(|l| l.starts_with("Cancel the gift to "))),
+        "{rows:?}"
     );
     // The host's answer holds no refusal of it.
     let snap = w.snapshot(1);
@@ -1566,9 +1567,9 @@ fn a_guest_names_a_veteran_promotes_an_aircraft_and_disbands_another() {
     for kind in ["RenameUnit", "PromoteUnit", "DisbandUnit"] {
         assert!(orders.contains(kind), "{kind} in {orders}");
     }
-    // Each has its row in the list of queued orders, with its ×.
+    // Each has its row in This turn, with its ×.
     w.play(1, json!({ "m": "deselect" }));
-    let rows = w.play(1, json!({ "m": "open_queued" }))["economy"]["queued"]["rows"].clone();
+    let rows = w.play(1, json!({ "m": "open_this_turn" }))["turn_list"]["page"]["orders"].clone();
     let lines: Vec<&str> = rows
         .as_array()
         .unwrap()

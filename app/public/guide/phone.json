@@ -102,7 +102,7 @@
     },
     {
      "k": "p",
-     "t": "The button at the bottom right takes you to each decision that needs orders. When none are left, it reads End turn. To end the turn earlier, tap the turn number at the bottom left. It lists what still needs you and every order you gave. Tap End turn anyway, then tap again to confirm. In an online game, these buttons read Ready and Ready anyway."
+     "t": "The button at the bottom right takes you to each decision that needs orders. When none are left, it reads End turn. To end the turn earlier, tap the turn number at the bottom left to open This turn. It lists what still needs you and every order you gave. Tap End turn anyway, then tap it again. In an online game, these buttons read Ready and Ready anyway."
     },
     {
      "k": "p",
@@ -2208,7 +2208,7 @@
     },
     {
      "k": "dd",
-     "t": "The button at the bottom right names the next decision left this turn and takes you to it. Once none are left it reads End turn. To end early, tap the turn number at the bottom left, then End turn anyway twice. That list also shows every order you gave: tap × to cancel one."
+     "t": "The button at the bottom right names the next decision left this turn and takes you to it. Once none are left it reads End turn. To end early, tap the turn number at the bottom left to open This turn. Tap End turn anyway, then tap it again. This turn also lists every order you gave; tap × to cancel one."
     },
     {
      "k": "dt",

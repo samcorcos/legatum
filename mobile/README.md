@@ -56,7 +56,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     turn button that names the first decision left with its picture (the unit, "Choose production" with the city,
     "Choose research") and goes to it, then End turn; the turn number at the bottom left counts what still needs you
     and opens This turn (`NativeTurnList.swift`, `crates/native/src/turn_list.rs`): those decisions, cities in danger, hurt units
-    beside enemies, every order given with its ×, End turn anyway and the turn report; an order the map draws no mark for can be undone for 6 seconds; a few lines about the turn that ended, which open
+    beside enemies, every order given (folded under their count, each with its × and Put back), End turn anyway and the turn report; an order the map draws no mark for can be undone for 6 seconds; a few lines about the turn that ended, which open
     the turn report;
   - the city page (`NativeCity.swift`, `crates/native/src/city.rs`): tapping your city opens it: population and
     growth, Food (left over after eating), Production, Gold and Science per turn with every source on a tap, what

@@ -73,7 +73,7 @@ struct GameView: View {
                     }
                     if let undo = snapshot.turnList?.undo, game.summary.isEmpty, snapshot.online?.ready != true {
                         // What the last order did, with Undo (NativeTurnList.swift).
-                        UndoNoticeLine(notice: undo, game: game)
+                        UndoNoticeLine(notice: undo, covered: pageOpen || game.guideOpen, game: game)
                     }
                     // The advisor's tip (spec §6): above the foot, or under the top bar when what it points at is in
                     // the lower third of the screen.
@@ -123,8 +123,6 @@ struct GameView: View {
                         EmptyView()
                     } else if let offer = economy.cityBuy {
                         EconomyCityBuyPage(offer: offer, snapshot: snapshot, game: game)
-                    } else if let queued = economy.queued {
-                        EconomyQueuedPageView(page: queued, game: game)
                     }
                 } else if let snapshot = game.snapshot, let page = snapshot.cityPage {
                     // Only the city page (with its picker) carries the tip: its steps name that page's controls.

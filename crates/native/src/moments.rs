@@ -328,7 +328,7 @@ pub fn pay_label(price: &legatum_core::objectives::Price) -> String {
     }
 }
 
-/// An Age card queued for payment, as its row in the queued strip (`economy::queued_traces`): "Paying Tribute at
+/// An Age card queued for payment, as its row in This turn (`economy::queued_traces`): "Paying Tribute at
 /// turn end" and what it does meanwhile ("−600 Gold", "Research paused until it's paid").
 pub fn pay_trace(view: &PlayerView, era: u8) -> (String, Option<String>) {
     let card = view

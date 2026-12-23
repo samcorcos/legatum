@@ -1110,10 +1110,10 @@ mod tests {
         );
     }
 
-    /// An Age card paid from its plate is a row in the one queued strip: it counts in the fold, and its × takes
-    /// the payment back.
+    /// An Age card paid from its plate is an order given, whose × takes the payment back; over the turn button only the
+    /// faction goal's action shows.
     #[test]
-    fn a_queued_age_card_payment_is_a_strip_row() {
+    fn a_queued_age_card_payment_is_an_order_given() {
         let mut s = session(Faction::Rome);
         let pay = Order::Action {
             action: Action::PayAgeCard {
@@ -1123,46 +1123,24 @@ mod tests {
         };
         s.plan.orders.push(pay.clone());
         let snap = call(&mut s, json!({ "m": "snapshot" }));
-        let row = &snap.economy.strip[0];
-        assert_eq!(snap.economy.strip.len(), 1, "{:?}", snap.economy.strip);
+        assert_eq!(snap.economy.strip, None);
+        let rows = s.queued_traces();
+        assert_eq!(rows.len(), 1, "{rows:?}");
+        let row = &rows[0];
         assert!(
             row.queued && row.title.starts_with("Paying ") && row.title.ends_with(" at turn end"),
             "{row:?}"
         );
-        assert_eq!(row.cancel, Some(json!({ "m": "cancel_age_payment" })));
         assert_eq!(row.cancel_label.as_deref(), Some("Cancel the payment"));
-        // With two more queued orders the strip folds, the payment counted among them.
-        let city = s.view.cities.iter().find(|c| c.owner == me()).unwrap();
-        let (id, at) = (city.id, city.pos);
-        for tile in at.neighbors().into_iter().take(2) {
-            s.plan.orders.push(Order::BuyTile { city: id, tile });
-        }
-        let snap = call(&mut s, json!({ "m": "snapshot" }));
-        let titles: Vec<&str> = snap
-            .economy
-            .strip
-            .iter()
-            .map(|r| r.title.as_str())
-            .collect();
-        assert_eq!(titles.len(), 2, "{titles:?}");
-        assert_eq!(titles[1], "2 more orders at turn end");
-        // Its × takes it back.
         let snap = call(&mut s, row.cancel.clone().unwrap());
         assert!(!snap.orders.contains(&pay));
-        assert!(
-            snap.economy
-                .strip
-                .iter()
-                .all(|r| !r.title.starts_with("Paying ")),
-            "{:?}",
-            snap.economy.strip
-        );
+        assert!(s.queued_traces().is_empty());
     }
 
-    /// The strip over the turn button holds at most two rows: more fold into one that opens their list, and
-    /// several retiring veterans fold into one row that opens theirs, each with its own cancel.
+    /// The goal's next action stays over the turn button while orders are given; each retiring veteran and the free
+    /// technology is an order given, with its own cancel.
     #[test]
-    fn the_strip_folds_past_two_rows() {
+    fn each_retiring_veteran_has_its_own_cancel() {
         let mut s = session(Faction::Sparta);
         let mut s = edited(&mut s, |st| {
             let capital = st.cities.values_mut().find(|c| c.owner == me()).unwrap();
@@ -1201,60 +1179,22 @@ mod tests {
         let tech = snap.economy.free_techs.unwrap().rows[0].tech;
         call(&mut s, json!({ "m": "pick_free_tech", "tech": tech }));
         let snap = call(&mut s, json!({ "m": "confirm_free_techs" }));
-        // Another veteran to retire, one retiring, the free technology: three rows fold to two.
-        let titles: Vec<&str> = snap
-            .economy
-            .strip
-            .iter()
-            .map(|r| r.title.as_str())
-            .collect();
-        assert_eq!(
-            titles,
-            ["Retire another veteran", "2 more orders at turn end"],
-            "{:?}",
-            snap.economy.strip
-        );
-        let snap = call(&mut s, snap.economy.strip[1].open.clone().unwrap());
-        let queued = snap.economy.queued.expect("the queued list");
-        assert_eq!(queued.rows.len(), 2);
-        assert!(
-            queued.rows[0].title.starts_with("Retiring ") && queued.rows[0].title.contains(" in ")
-        );
-        call(&mut s, json!({ "m": "close_economy" }));
-
-        // Two veterans retiring: they fold into one row of two orders, and their own list has a × each.
-        let snap = call(&mut s, json!({ "m": "snapshot" }));
+        assert_eq!(snap.economy.strip.unwrap().title, "Retire another veteran");
         let Some(GoalRow::Retire {
             unit: Some(second), ..
         }) = snap.economy.goal
         else {
             panic!("{:?}", snap.economy.goal);
         };
-        let snap = order_goal_kept(&mut s, second.0);
-        let titles: Vec<&str> = snap
-            .economy
-            .strip
-            .iter()
-            .map(|r| r.title.as_str())
-            .collect();
-        // The fold counts orders, not rows: the two veterans and the free technology.
-        assert_eq!(
-            titles,
-            ["Retire another veteran", "3 more orders at turn end"],
-            "{titles:?}"
-        );
-        let snap = call(&mut s, snap.economy.strip[1].open.clone().unwrap());
-        assert_eq!(snap.economy.queued.expect("the queued list").rows.len(), 3);
-        call(&mut s, json!({ "m": "close_economy" }));
-        let snap = call(&mut s, json!({ "m": "open_queued", "retiring": true }));
-        let list = snap.economy.queued.expect("the veterans' list");
-        assert_eq!(list.title, "Retiring veterans");
-        assert_eq!(list.rows.len(), 2);
-        // Cancelling both from the list closes it.
-        let snap = call(&mut s, list.rows[0].cancel.clone().unwrap());
-        let row = snap.economy.queued.expect("one left").rows[0].clone();
-        let snap = call(&mut s, row.cancel.unwrap());
-        assert!(snap.economy.queued.is_none());
+        order_goal_kept(&mut s, second.0);
+        let rows = s.queued_traces();
+        assert_eq!(rows.len(), 3, "{rows:?}");
+        assert!(rows[0].title.starts_with("Retiring ") && rows[0].title.contains(" in "));
+        assert!(rows[1].title.starts_with("Retiring ") && rows[2].title.starts_with("Taking "));
+        for row in &rows[..2] {
+            call(&mut s, row.cancel.clone().unwrap());
+        }
+        let snap = call(&mut s, json!({ "m": "snapshot" }));
         assert_eq!(actions(&snap).len(), 1, "only the free technology is left");
     }
 
@@ -1280,9 +1220,8 @@ mod tests {
         );
         let snap = call(&mut s, json!({ "m": "close_page" }));
         assert!(snap.city_page.is_none());
-        let trace = snap
-            .economy
-            .strip
+        let trace = s
+            .queued_traces()
             .iter()
             .find(|r| r.title.starts_with("Buying "))
             .expect("the purchase's trace")
@@ -1303,8 +1242,7 @@ mod tests {
                 .any(|o| matches!(o, Order::BuyItem { .. }))
         );
         assert!(
-            snap.economy
-                .strip
+            s.queued_traces()
                 .iter()
                 .all(|r| !r.title.starts_with("Buying "))
         );
@@ -1324,9 +1262,8 @@ mod tests {
             json!({ "m": "buy_tile", "city": city, "tile": tile }),
         );
         assert_eq!(snap.notice, None);
-        let trace = snap
-            .economy
-            .strip
+        let trace = s
+            .queued_traces()
             .iter()
             .find(|r| r.title.starts_with("Buying "))
             .expect("the tile's trace")
@@ -1342,6 +1279,27 @@ mod tests {
                 .iter()
                 .any(|o| matches!(o, Order::BuyTile { .. }))
         );
+    }
+
+    /// Next from This turn puts the list away before it opens the free technologies: it would stay over them.
+    #[test]
+    fn next_from_the_list_opens_the_free_technologies() {
+        let mut s = session(Faction::Rome);
+        let mut s = edited(&mut s, |st| {
+            st.players[0].free_techs_pending = 1;
+            st.players[0].free_techs_from = Some(PlayerId(1));
+        });
+        let snap = call(&mut s, json!({ "m": "open_this_turn" }));
+        assert!(snap.turn_list.page.is_some());
+        let first = &snap.decisions[0];
+        assert!(
+            matches!(first, legatum_client::plan::Decision::FreeTechs { .. }),
+            "{first:?}"
+        );
+        let snap = call(&mut s, json!({ "m": "next_decision" }));
+        assert!(snap.turn_list.page.is_none() && snap.economy.free_techs.is_some());
+        let snap = call(&mut s, json!({ "m": "close_economy" }));
+        assert!(snap.turn_list.page.is_none(), "the map, not the list");
     }
 
     /// Order the open retire plate's veteran when other goal orders are already queued.
@@ -1445,16 +1403,15 @@ mod tests {
                 techs: open[..2].to_vec()
             }]
         );
-        // The order leaves a trace over the turn button: its names, a tap reopens the choice pre-filled, its ×
+        // The order is listed in This turn: its names, a tap reopens the choice pre-filled, its ×
         // cancels it.
         let names: Vec<String> = open[..2]
             .iter()
             .map(|t| legatum_core::data::tech_name(*t).to_string())
             .collect();
         assert_eq!(snap.economy.free_techs_ordered.as_deref(), Some(&names[..]));
-        let trace = snap
-            .economy
-            .strip
+        let trace = s
+            .queued_traces()
             .iter()
             .find(|r| r.title.starts_with("Taking "))
             .expect("the free technologies' trace")
@@ -1702,12 +1659,11 @@ mod tests {
         let snap = call(&mut s, json!({ "m": "buy_city", "city": town.id }));
         assert_eq!(snap.notice, None);
         assert!(snap.economy.city_buy.unwrap().queued);
-        // Off the page, the purchase stays on the map: a row over the turn button with its ×.
+        // Off the page, the purchase is a row in This turn with its ×.
         let snap = call(&mut s, json!({ "m": "close_economy" }));
         assert_eq!(snap.economy.city_buying.len(), 1);
-        let trace = snap
-            .economy
-            .strip
+        let trace = s
+            .queued_traces()
             .last()
             .expect("the purchase's trace")
             .clone();

@@ -82,23 +82,27 @@ fn plane(state: &mut GameState, kind: UnitKind, city: CityId, xp: u32) -> UnitId
     id
 }
 
-/// The queued strip's row whose line is `line`, once no unit is selected.
+/// The orders given, as This turn lists them once no unit is selected.
+fn given(s: &mut ClientSession) -> Vec<Value> {
+    call(s, json!({"m": "deselect"}));
+    let snap = call(s, json!({"m": "open_this_turn"}));
+    let rows = snap["turn_list"]["page"]["orders"].as_array().unwrap();
+    let rows = rows.clone();
+    call(s, json!({"m": "close_page"}));
+    rows
+}
+
+/// The row of an order given whose line is `line`.
 fn strip_row(s: &mut ClientSession, line: &str) -> Value {
-    let snap = call(s, json!({"m": "deselect"}));
-    let strip = snap["economy"]["strip"].as_array().unwrap().clone();
-    strip
-        .into_iter()
-        .find(|r| r["line"] == line)
-        .unwrap_or_else(|| panic!("no {line:?} in {}", snap["economy"]["strip"]))
+    let rows = given(s);
+    let row = rows.iter().find(|r| r["line"] == line);
+    row.unwrap_or_else(|| panic!("no {line:?} in {rows:?}"))
+        .clone()
 }
 
 fn no_strip_row(s: &mut ClientSession, line: &str) {
-    let snap = call(s, json!({"m": "deselect"}));
-    assert!(
-        !snap["economy"]["strip"].to_string().contains(line),
-        "{}",
-        snap["economy"]["strip"]
-    );
+    let rows = given(s);
+    assert!(rows.iter().all(|r| r["line"] != line), "{rows:?}");
 }
 
 #[test]
@@ -138,10 +142,6 @@ fn a_perk_is_chosen_on_the_unit_page_and_keeps_its_row_until_cancelled() {
     let row = strip_row(&mut s, &line);
     assert_eq!(row["title"], "Spearman");
     assert_eq!(row["open"], json!({"m": "select_unit", "unit": unit.0}));
-    assert_eq!(
-        row["cancel"],
-        json!({"m": "cancel_promotion", "unit": unit.0})
-    );
     let snap = call(&mut s, row["cancel"].clone());
     assert!(orders_of(&snap).is_empty(), "{}", snap["orders"]);
     no_strip_row(&mut s, &line);
@@ -219,7 +219,6 @@ fn a_veteran_at_level_3_is_named_from_its_page() {
 
     let row = strip_row(&mut s, "Named “The Iron Wall” at turn end");
     assert_eq!(row["title"], "Spearman");
-    assert_eq!(row["cancel"], json!({"m": "cancel_rename", "unit": vet.0}));
     let snap = call(&mut s, row["cancel"].clone());
     assert!(orders_of(&snap).is_empty(), "{}", snap["orders"]);
 
@@ -351,10 +350,6 @@ fn an_aircraft_is_disbanded_from_its_page_and_kept_again() {
         "{row}"
     );
     assert_eq!(row["open"], json!({"m": "open_air", "plane": bomber.0}));
-    assert_eq!(
-        row["cancel"],
-        json!({"m": "cancel_air_order", "plane": bomber.0})
-    );
     let snap = call(&mut s, row["cancel"].clone());
     assert!(orders_of(&snap).is_empty(), "{}", snap["orders"]);
 

@@ -175,15 +175,16 @@ As built:
   the bankruptcy warning. Not yet: a queued Treatise payment in the
   research forecast.
 - This turn (#2731; `crates/native/src/turn_list.rs`, `NativeTurnList.swift`; headless in `crates/native/tests/client_turn_list.rs`):
-  the decisions with pictures, cities in danger, hurt units beside enemies, an Age card to pay, every order with its ×, and
-  Undo for 6 seconds after an order the map draws no mark for. Not yet: last turn's report as a tab beside it (a row opens it),
+  the decisions with pictures, cities in danger, hurt units beside enemies, an Age card to pay, every order with its ×
+  (a cancelled one keeps its row, with Put back, until the list closes), and Undo for 6 seconds after an order the map draws
+  no mark for. Not yet: last turn's report as a tab beside it (a row opens it),
   campaign and seat rows, refused builds and promotions as decisions, and Undo for moves and shots (their × is in the list).
 - Your team and Age cards paid later (#2556; `crates/native/src/team.rs`, `NativeTeam.swift`; the rules in
   `crates/client/src/age_cards.rs` and `diplomacy::{gift_teammates, gift_forecast}`, parity in
   `app/src/client.wasm.test.ts`, headless in `crates/native/tests/client_team.rs` and `online.rs`): the Rivals page
   lists Your team (living teammates who use Gold), each row opening the teammate's page with Give Gold (a stepper,
   what you keep and what they will have, and the filled "Give 50 Gold"); a gift, to a teammate or a rival, is a row in
-  the queued strip with ×. Under your own row the race offers the Age card that can be paid now ("Age card: 450 Gold
+  This turn with ×. Under your own row the race offers the Age card that can be paid now ("Age card: 450 Gold
   for +1 VP"), as the web phone does, and it opens the card's Pay page (the web phone's Pay plate): what you pay with
   your own numbers, what you get, a Triumph's veterans with a checkmark on each one chosen (the most promoted chosen
   first), the exposure, and Pay with the price. A Triumph's score check says Choose veterans and opens the same page.
@@ -338,7 +339,7 @@ As built: game moments (`crates/native/src/moments.rs`, `NativeMoments.swift`). 
 resolved turn's events and queues them, one on screen at a time over everything: your new era (what it brings, the
 era's film, Choose research when nothing is queued), a new Age's score check (your VP as the target's boxes, where
 you stand, the Age card, its price on the filled button when it can be paid now (a Triumph says Choose veterans
-and opens its Pay page), then a row in the queued strip
+and opens its Pay page), then a row in This turn
 with a × until the turn ends), a world wonder you built (its film), a wonder race
 lost (the refund, Choose production when the city is left idle), a wonder or city taken or razed, any team reaching
 its victory target (the web alarm's words, See the race), your empire's fall, and the end (Victory, the winner, or Draw, the reason, the first three, the victory or defeat film). Each is a
@@ -384,7 +385,7 @@ the attack goes with it only when War starts this turn. A captured city's page h
 Defence when taken this turn; none for an original capital). Every refusal is the core's (`validate`), and exploring
 units take their `explore_step` at End turn. Follow-ups: the web's painted orb icons (`app/src/assets/icons/*.svg`)
 in place of the SF Symbols ink glyphs (iOS 15 cannot draw SVG; they need converting to PDF or PNG assets).
-- A queued Upgrade, Siege, Disband, Pillage, Heal, Explore or Auto-fire has a row over the turn button
+- A queued Upgrade, Siege, Disband, Pillage, Heal, Explore or Auto-fire has a row in This turn
   (`economy.rs::unit_trace`): a tap selects the unit, its × cancels the order; so do a promotion and a name
   (`veteran_trace`). The unit's counter also wears the web's order badge (#2618,
   `legatum_client::marks::order_marks`; none for a promotion or a name, as on the web).
@@ -402,7 +403,7 @@ class rule and what holds where the unit stands; its city; and the orders that d
 dock does not answer and a Found city it cannot give yet. The dock's button is Choose for a waiting promotion (picked
 on the page's two perk cards, as in the tray), else Upgrade with its price, else Back to the map. An order given from the page is the tray's own
 (`unit_order`) and puts the page away: Upgrade, Siege, Pillage and Disband show pressed in the tray; Heal, Explore and
-Auto-fire move on to the next unit waiting; each keeps its row over the turn button once no unit is selected. The
+Auto-fire move on to the next unit waiting; each keeps its row in This turn. The
 figures' rules, the class, the level, the record and the notes are the web's words, checked against its TypeScript for
 every unit in sight but barbarians on the fixture saves (`app/src/client.wasm.test.ts`). The upgrade says the health a
 Roman unit's Castrum restores (`unit_facts::upgrade_after`). Why an upgrade or Siege is refused is the core's reason
@@ -419,7 +420,7 @@ the air perks held, offers a waiting promotion on the same perk cards (Choose ta
 page stays; the held perks and the name row sit below the orders) and Disband (red, asked
 first, "Keep it" the safe choice; hidden while another order is given, and refused then (a strike or rebase is chosen on purpose); once ordered Cancel order
 takes it back); an aircraft with a promotion waiting is a
-decision. A queued promotion, name or aircraft Disband has its row over the turn button with its ×
+decision. A queued promotion, name or aircraft Disband has its row in This turn with its ×
 (`economy::veteran_trace`). The Keshig's tray has Ranged Attack while a target is in reach (`unit_orders::shot_at`; never
 the filled orb, since a tap on an enemy charges); once it aims, a tap on another target in reach moves the aim and a
 second tap fires.
@@ -436,7 +437,7 @@ city's one purchase, the Gold after the turn's other spending, the core's own re
 automated cities choose their builds at End turn through the web's chooser (`city_automation_orders`). The faction
 goal's action is a row over the turn button (the Aztecs' New Fire, Egypt's Royal Tomb and its pause, Athens'
 Share the Learning, Sparta's retiring veterans, the Celts' warbands, Russia's Scorched Earth, Sakoku), opening a
-plate with what it gains and costs and the one filled button; ordered, the row says so with a ×. A broadcast's free
+plate with what it gains and costs and the one filled button; ordered, it is a row in This turn with a ×. A broadcast's free
 technologies are a decision ("Choose free technologies") with their own page. The research picker carries the
 research goal (a later era's technology, its own list) and, once every technology is known, the Science
 conversion. Byzantium taps a rival city to see its price and buy it. Not yet: buying items other than the current

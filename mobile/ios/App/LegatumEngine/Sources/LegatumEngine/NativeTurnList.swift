@@ -15,12 +15,15 @@ struct TurnListPage: Decodable {
     let kicker: String
     let needs: [TurnListRow]
     let look: [TurnListRow]
+    /// What came to need you while the list was open.
+    let also: [TurnListRow]
     /// "12 orders given".
     let given: String?
     let orders: [EconomyStripRow]
 }
 
 struct TurnListRow: Decodable {
+    let id: String
     let picture: PictureInfo
     let alarm: Bool
     let subject: String
@@ -34,6 +37,13 @@ struct TurnListRow: Decodable {
 struct UndoNotice: Decodable, Equatable {
     let id: Int
     let text: String
+}
+
+extension NativeGame {
+    func openThisTurn() {
+        turnOrdersOpen = false
+        send(["m": "open_this_turn"])
+    }
 }
 
 /// Ending an online turn while every player it waits for is away asks first (the web's End turn confirmation).
@@ -89,6 +99,11 @@ struct TurnListPageView: View {
         game.endTurn()
     }
 
+    /// What the list says now: a change disarms End turn anyway.
+    private var signature: [String] {
+        page.needs.map(\.id) + page.also.map(\.id) + page.orders.map { ($0.putBack == nil ? "" : "cancelled ") + $0.id }
+    }
+
     /// The first tap arms it for 4 seconds; a second one ends the turn, past the reach of a double tap.
     private func endAnyway() {
         if let at = armed {
@@ -114,19 +129,12 @@ struct TurnListPageView: View {
                     rows(page.look)
                 }
             }
-            if let given = page.given {
+            if let given = page.given { orders(given) }
+            if !page.also.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
-                    SectionHeading(title: given)
-                    VStack(spacing: 0) {
-                        ForEach(Array(page.orders.enumerated()), id: \.offset) { index, row in
-                            if index > 0 { RowSeparator() }
-                            EconomyStripRowView(row: row, game: game)
-                        }
-                    }
-                    .rowGroup()
+                    SectionHeading(title: "Also needs you")
+                    rows(page.also)
                 }
-                // Ready: the turn is with the host, so nothing here changes until Keep planning.
-                .disabled(ready)
             }
             if snapshot.lastTurn != nil {
                 Button { game.openReport() } label: {
@@ -149,38 +157,96 @@ struct TurnListPageView: View {
                 .modifier(AwayConfirmation(asking: $confirmingAway, online: snapshot.online, end: finish))
         }
         .onChange(of: snapshot.turn) { _ in armed = nil }
+        .onChange(of: signature) { _ in armed = nil }
     }
 
-    @ViewBuilder private var dock: some View {
+    /// The orders given, folded under their count until it is tapped.
+    private func orders(_ given: String) -> some View {
+        VStack(spacing: 0) {
+            Button {
+                Feel.select()
+                game.turnOrdersOpen.toggle()
+            } label: {
+                HStack {
+                    Text(given)
+                        .font(Atlas.number(15))
+                        .foregroundColor(Atlas.ink)
+                    Spacer(minLength: 0)
+                    Image(systemName: game.turnOrdersOpen ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundColor(Atlas.muted)
+                        .accessibilityHidden(true)
+                }
+                .padding(.horizontal, 14)
+                .frame(minHeight: 52)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(RowStyle())
+            .accessibilityHint(game.turnOrdersOpen ? "Hides them" : "Lists them")
+            if game.turnOrdersOpen {
+                ForEach(page.orders, id: \.id) { row in
+                    RowSeparator()
+                    EconomyStripRowView(row: row, game: game)
+                }
+                // Ready: the turn is with the host, so nothing here changes until Keep planning.
+                .disabled(ready)
+            }
+        }
+        .rowGroup()
+    }
+
+    /// Two buttons stand one over the other: at 320 points the second names what Next goes to.
+    private var dock: some View {
+        VStack(alignment: .trailing, spacing: 8) {
+            if let line = snapshot.notice ?? game.problem {
+                // Under the rows, which it must not move.
+                Text(line)
+                    .font(Atlas.body(14))
+                    .foregroundColor(Atlas.bad)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            buttons
+        }
+    }
+
+    @ViewBuilder private var buttons: some View {
         if snapshot.finished || ready {
             filled("Back to the map") {
                 Feel.select()
                 game.closePage()
             }
-        } else if page.needs.isEmpty {
+        } else if snapshot.decisions.isEmpty {
             filled(solo ? "End turn" : "Ready", action: end)
                 .disabled(game.busy || offline)
         } else {
             Button(action: endAnyway) {
-                Text(armed != nil ? "Tap again" : solo ? "End turn anyway" : "Ready anyway")
+                Text(early)
                     .foregroundColor(armed != nil ? Atlas.accent : Atlas.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
             }
             .buttonStyle(AtlasButtonStyle())
-            .accessibilityLabel(armed != nil ? "Tap again to end the turn" : solo ? "End turn anyway" : "Ready anyway")
             .disabled(game.busy || offline)
-            filled("Next") { game.next() }
+            filled("Next: \(snapshot.top?.next?.what ?? "")") { game.next() }
                 .disabled(game.busy)
         }
     }
 
+    private var early: String {
+        if armed != nil { return solo ? "Tap again to end turn" : "Tap again to be Ready" }
+        return solo ? "End turn anyway" : "Ready anyway"
+    }
+
     private func filled(_ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(label).lineLimit(1).frame(minWidth: 96)
+            // A long name is bold text, as on the turn button.
+            Text(label)
+                .font(label.count > 22 ? Atlas.number(16) : Atlas.title(20))
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(minWidth: 96)
         }
         .buttonStyle(AtlasButtonStyle(filled: true))
-        .layoutPriority(1)
     }
 
     private var chevron: some View {
@@ -192,8 +258,8 @@ struct TurnListPageView: View {
 
     private func rows(_ rows: [TurnListRow]) -> some View {
         VStack(spacing: 0) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                if index > 0 { RowSeparator() }
+            ForEach(rows, id: \.id) { row in
+                if row.id != rows.first?.id { RowSeparator() }
                 Button {
                     game.economyRequest(row.go)
                     if let pos = row.pos { game.focus(pos) }
@@ -243,9 +309,16 @@ struct TurnListPageView: View {
 /// bar, and the order stays listed in This turn.
 struct UndoNoticeLine: View {
     let notice: UndoNotice
+    /// A page covers it: its time has not begun.
+    let covered: Bool
     @ObservedObject var game: NativeGame
     /// The notice whose time is up.
     @State private var gone: Int?
+
+    private struct Showing: Equatable {
+        let id: Int
+        let covered: Bool
+    }
 
     var body: some View {
         Group {
@@ -267,14 +340,16 @@ struct UndoNoticeLine: View {
                     .buttonStyle(FloatingStyle())
                     .fixedSize()
                     .disabled(game.busy)
+                    .accessibilityLabel("Undo: \(notice.text)")
                 }
                 .padding(.leading, 14)
-                .modifier(FloatingCapsule())
+                .plaque(corner: 14)
                 .accessibilityElement(children: .contain)
             }
         }
-        // A new notice starts its own 6 seconds.
-        .task(id: notice.id) {
+        // A new notice starts its own 6 seconds, once the player can see it.
+        .task(id: Showing(id: notice.id, covered: covered)) {
+            guard !covered else { return }
             try? await Task.sleep(nanoseconds: 6_000_000_000)
             if !Task.isCancelled { gone = notice.id }
         }

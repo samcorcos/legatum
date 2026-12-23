@@ -52,6 +52,15 @@ fn call(s: &mut ClientSession, request: Value) -> Value {
     .unwrap()
 }
 
+/// The orders given, as This turn lists them.
+fn given(s: &mut ClientSession) -> Vec<Value> {
+    let snap = call(s, json!({"m": "open_this_turn"}));
+    let rows = snap["turn_list"]["page"]["orders"].as_array().unwrap();
+    let rows = rows.clone();
+    call(s, json!({"m": "close_page"}));
+    rows
+}
+
 fn order(s: &mut ClientSession, what: &str) -> Value {
     call(s, json!({"m": "unit_order", "do": what}))
 }
@@ -238,8 +247,8 @@ fn more_opens_the_unit_page_and_its_upgrade_goes_back_to_the_tray() {
     let page = order(&mut s, "page")["unit_page"].clone();
     assert_eq!(page["upgrade"]["queued"], true);
     assert!(page["call"].is_null());
-    // Put down, the unit's order keeps its row over the turn button, with its cancel.
-    let strip = call(&mut s, json!({"m": "deselect"}))["economy"]["strip"].to_string();
+    // Put down, the unit's order has its row in This turn, with its cancel.
+    let strip = Value::from(given(&mut s)).to_string();
     assert!(strip.contains("Upgrades to "), "{strip}");
     select(&mut s, home);
     order(&mut s, "page");
@@ -378,12 +387,13 @@ fn explore_from_the_unit_page_moves_on_and_keeps_its_row() {
     assert!(has_order(&snap, "SetAutomation"), "{}", snap["notice"]);
     assert!(snap["unit_page"].is_null());
     assert_eq!(snap["selected"]["id"], next.0);
-    let strip = snap["economy"]["strip"].as_array().unwrap();
+    let strip = given(&mut s);
     let row = strip
         .iter()
         .find(|r| r["line"] == "Explores on its own")
         .unwrap_or_else(|| panic!("no row in {strip:?}"));
-    assert_eq!(row["cancel"], json!({"m": "cancel_order", "unit": first.0}));
+    let snap = call(&mut s, row["cancel"].clone());
+    assert!(!has_order(&snap, "SetAutomation"));
 }
 
 #[test]
@@ -1102,8 +1112,8 @@ fn queued_unit_orders_leave_a_trace_with_its_own_cancel() {
         select(&mut s, unit);
         let snap = order(&mut s, what);
         assert!(has_order(&snap, kind), "{what}: {}", snap["notice"]);
-        let snap = call(&mut s, json!({"m": "deselect"}));
-        let strip = snap["economy"]["strip"].as_array().unwrap();
+        call(&mut s, json!({"m": "deselect"}));
+        let strip = given(&mut s);
         assert_eq!(strip.len(), 1, "{what}: {strip:?}");
         let row = strip[0].clone();
         assert_eq!(row["title"], title);
@@ -1114,10 +1124,10 @@ fn queued_unit_orders_leave_a_trace_with_its_own_cancel() {
         call(&mut s, json!({"m": "deselect"}));
         let snap = call(&mut s, row["cancel"].clone());
         assert!(!has_order(&snap, kind), "{what}: the × takes it back");
-        assert!(snap["economy"]["strip"].as_array().unwrap().is_empty());
+        assert!(given(&mut s).is_empty());
     }
 
-    // Several fold into one row that counts orders, whose list holds every one.
+    // Together, each has its own row and its own ×, and a × tapped twice takes back nothing else.
     for (unit, what) in [
         (units[0], "disband"),
         (units[1], "pillage"),
@@ -1126,25 +1136,13 @@ fn queued_unit_orders_leave_a_trace_with_its_own_cancel() {
         select(&mut s, unit);
         order(&mut s, what);
     }
-    let snap = call(&mut s, json!({"m": "deselect"}));
-    let strip = snap["economy"]["strip"].as_array().unwrap();
-    assert_eq!(strip.len(), 2);
-    assert_eq!(strip[1]["title"], "2 more orders at turn end");
-    let snap = call(&mut s, strip[1]["open"].clone());
-    let rows = snap["economy"]["queued"]["rows"].as_array().unwrap();
+    let rows = given(&mut s);
     assert_eq!(rows.len(), 3);
-    // The × on the last row closes the list, and the next order does not bring it back.
-    for row in rows {
-        call(&mut s, row["cancel"].clone());
+    for left in (0..3).rev() {
+        call(&mut s, rows[left]["cancel"].clone());
+        let snap = call(&mut s, rows[left]["cancel"].clone());
+        assert_eq!(snap["orders"].as_array().unwrap().len(), left);
     }
-    select(&mut s, units[4]);
-    let snap = order(&mut s, "heal");
-    assert!(snap["economy"]["queued"].is_null());
-    // A tap in the list goes to the unit on the map.
-    let snap = call(&mut s, json!({"m": "open_queued"}));
-    let rows = snap["economy"]["queued"]["rows"].as_array().unwrap();
-    let snap = call(&mut s, rows[0]["open"].clone());
-    assert!(snap["economy"]["queued"].is_null(), "the list closes");
 }
 
 /// The tray names the order by the web's `canUnitFortify`: a Scout or a unit at sea sleeps.

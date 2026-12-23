@@ -76,9 +76,9 @@ struct Foot: View {
             // One bottom surface: an offer that asks a question takes the tray's place, never stacks above it.
             if Foot.hasSurface(snapshot) {
                 surface
-            } else if let rows = snapshot.economy?.strip, !snapshot.finished, GoalStrip.shows(rows) {
-                // The faction goal's action and the queued orders, over the turn button (NativeEconomy.swift).
-                GoalStrip(rows: rows, game: game)
+            } else if let row = snapshot.economy?.strip, !snapshot.finished {
+                // The faction goal's action, over the turn button (NativeEconomy.swift).
+                GoalStrip(row: row, game: game)
             }
             // The open picker is the decision: no turn row under it (its × puts it away).
             if snapshot.picker == nil {
@@ -223,9 +223,10 @@ private struct TurnMedallion: View {
     var body: some View {
         Button {
             Feel.select()
-            game.send(["m": "open_this_turn"])
+            game.openThisTurn()
         } label: { face }
             .buttonStyle(FloatingStyle())
+            .advisorRing(game.ringed == "thisTurn")
             .disabled(game.busy)
             .accessibilityLabel(spoken)
             .accessibilityHint("Lists what needs you and your orders")

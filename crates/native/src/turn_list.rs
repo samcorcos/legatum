@@ -948,3 +948,185 @@ impl ClientSession {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use legatum_core::diplomacy::{DiplomaticAction, PeaceProposal, ProposalId, WarCall};
+    use legatum_core::{Faction, UnitKind};
+
+    fn load(name: &str) -> ClientSession {
+        let path = format!("../wasm/tests/fixtures/saves/{name}.current.legatum");
+        ClientSession::load(&std::fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    fn line(s: &ClientSession, order: Order) -> String {
+        s.tell(&order).unwrap().line
+    }
+
+    fn order(value: Value) -> Order {
+        serde_json::from_value(value).unwrap()
+    }
+
+    /// Two empires met, renamed so their names' grammar is known, at `state` with you.
+    fn rivals(s: &mut ClientSession, state: RelationState) -> (TeamId, TeamId) {
+        let me = s.view.team;
+        let mut teams = s.view.players.iter().map(|p| p.team).filter(|t| *t != me);
+        let one = teams.next().unwrap();
+        let two = teams.find(|t| *t != one).unwrap();
+        for p in &mut s.view.players {
+            p.faction = match p.team {
+                t if t == one => Faction::Sparta,
+                t if t == two => Faction::Mongols,
+                t if t == me => p.faction,
+                _ => Faction::Rome,
+            };
+        }
+        for r in &mut s.view.diplomacy.relations {
+            if [r.a, r.b].contains(&me) {
+                r.state = state;
+            }
+        }
+        (one, two)
+    }
+
+    #[test]
+    fn diplomacy_is_said_as_on_the_web() {
+        let mut s = load("lists-long");
+        let (one, two) = rivals(&mut s, RelationState::Peace);
+        let next = s.view.turn + 1;
+        let war = order(json!({ "type": "DeclareWar", "against": one }));
+        assert_eq!(line(&s, war.clone()), "Declare War · begins this turn");
+        s.view.diplomacy.actions = vec![DiplomaticAction {
+            order: war.clone(),
+            effective_turn: next,
+            cost: 40,
+            upkeep: 0,
+            betrayal: true,
+            new_wars: Vec::new(),
+            calls: Vec::new(),
+            also_agree: Vec::new(),
+            blocked_reason: None,
+        }];
+        rivals(&mut s, RelationState::Alliance);
+        assert_eq!(
+            line(&s, war),
+            format!("Declare War on your ally · 40 Gold · betrayal · begins turn {next}")
+        );
+        let offer = |kind: &str, gold: i32| {
+            order(json!({ "type": "ProposeTreaty", "to": one, "kind": kind, "gold": gold }))
+        };
+        for (kind, gold, words) in [
+            ("Peace", 0, "Offer Peace"),
+            ("Alliance", 0, "Offer an Alliance"),
+            (
+                "OpenBorders",
+                25,
+                "Offer Open Borders · you pay 25 Gold if accepted",
+            ),
+            ("Peace", -30, "Offer Peace · asks 30 Gold"),
+        ] {
+            let said = line(&s, offer(kind, gold));
+            assert_eq!(said, format!("{words} · arrives turn {next}"));
+        }
+        for (agreement, words) in [
+            ("Security", "Leave the Alliance"),
+            ("OpenBorders", "Close borders"),
+        ] {
+            let o = json!({ "type": "BreakTreaty", "with": one, "agreement": agreement });
+            assert_eq!(line(&s, order(o)), format!("{words} · ends turn {next}"));
+        }
+        let proposal: PeaceProposal = serde_json::from_value(json!({
+            "id": 900, "kind": "Alliance", "from": one, "to": s.view.team, "proposer": 1,
+            "created_turn": 1, "respond_by": 9, "relation_version": 0,
+        }))
+        .unwrap();
+        s.view.diplomacy.proposals = vec![proposal];
+        s.view.diplomacy.calls = vec![WarCall {
+            id: ProposalId(901),
+            team: s.view.team,
+            ally: one,
+            target: two,
+            created_turn: 1,
+            respond_by: 9,
+            alliance_version: 0,
+            war_version: 0,
+        }];
+        let answer = |id: u32, accept: bool| {
+            order(json!({ "type": "RespondToProposal", "proposal": id, "accept": accept }))
+        };
+        assert_eq!(line(&s, answer(900, true)), "Accept Alliance offer");
+        assert_eq!(line(&s, answer(900, false)), "Decline Alliance offer");
+        assert_eq!(
+            line(&s, answer(901, true)),
+            format!("Join their war on the Mongols · at War from turn {next}")
+        );
+        assert_eq!(
+            line(&s, answer(901, false)),
+            "Decline their call to arms against the Mongols"
+        );
+        let withdraw = json!({ "type": "WithdrawProposal", "proposal": 900 });
+        assert_eq!(line(&s, order(withdraw)), "Withdraw Alliance offer");
+        let row = s.need_row(&Decision::Diplomacy {
+            id: ProposalId(901),
+            team: one,
+            call: true,
+            empire: "Sparta".into(),
+            what: "Calls you to war".into(),
+            label: String::new(),
+        });
+        let sub = row.sub.as_deref();
+        assert_eq!(sub, Some("Against the Mongols · answer by turn 9"));
+    }
+
+    /// A soldier's move onto an empire you fight attacks; at Peace, or a civilian's, it goes to the place.
+    #[test]
+    fn a_move_attacks_only_an_enemy_in_sight() {
+        let mut s = load("lists-long");
+        let me = s.view.me;
+        let soldier = s.view.units.iter().find(|u| u.owner == me && u.military);
+        let soldier = soldier.unwrap().id;
+        let foe = s.view.players.iter().find(|p| p.team != s.view.team);
+        let foe = foe.unwrap().id;
+        let at = s.view.cities.iter().find(|c| c.owner == me).unwrap().pos;
+        let at = at.neighbors()[0];
+        s.view.units.retain(|u| u.pos != at);
+        s.view.cities.retain(|c| c.pos != at);
+        let mut enemy = s.view.units[0].clone();
+        (enemy.id, enemy.owner, enemy.pos) = (UnitId(99_999), foe, at);
+        s.view.units.push(enemy);
+        let go = |id| Order::MoveUnit { unit: id, to: at };
+        rivals(&mut s, RelationState::War);
+        assert!(line(&s, go(soldier)).starts_with("Attacks "));
+        rivals(&mut s, RelationState::Peace);
+        let peace = line(&s, go(soldier));
+        let place = place_name(&s.view, at).unwrap();
+        assert_eq!(peace, format!("Moves to {place}"));
+        rivals(&mut s, RelationState::War);
+        let mover = s.view.units.iter_mut().find(|u| u.id == soldier).unwrap();
+        mover.military = false;
+        assert_eq!(line(&s, go(soldier)), format!("Moves to {place}"));
+    }
+
+    #[test]
+    fn a_scout_sleeps_and_a_soldier_fortifies() {
+        let mut s = load("lists-long");
+        let me = s.view.me;
+        let home = s.view.cities.iter().find(|c| c.owner == me).unwrap().pos;
+        let u = s
+            .view
+            .units
+            .iter_mut()
+            .find(|u| u.owner == me && u.military);
+        let u = u.unwrap();
+        (u.kind, u.pos) = (UnitKind::Pikeman, home);
+        let id = u.id;
+        let sleep = Order::SleepUnit {
+            unit: id,
+            until_healed: false,
+        };
+        assert_eq!(line(&s, sleep.clone()), "Fortified until you wake it");
+        s.view.units.iter_mut().find(|u| u.id == id).unwrap().kind = UnitKind::Scout;
+        assert_eq!(line(&s, sleep), "Sleeping until you wake it");
+    }
+}

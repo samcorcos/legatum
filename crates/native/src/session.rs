@@ -348,7 +348,7 @@ pub enum Request {
     },
     /// Show the end of a finished game again (the dock's Final standings button).
     ShowEnd,
-    /// Take back this turn's payment of an Age card (its row in the queued strip, `economy::queued_traces`).
+    /// Take back this turn's payment of an Age card (its row in This turn, `economy::queued_traces`).
     CancelAgePayment,
     /// The unit orders beyond moving (`unit_orders.rs`): `{"m": "unit_order", "do": "upgrade"}`.
     UnitOrder(unit_orders::UnitRequest),
@@ -357,11 +357,11 @@ pub enum Request {
         unit: UnitId,
         name: String,
     },
-    /// Take back this turn's name for the unit or aircraft (its row in the queued strip).
+    /// Take back this turn's name for the unit or aircraft (its row in This turn).
     CancelRename {
         unit: UnitId,
     },
-    /// Take back this turn's promotion of the unit or aircraft (its row in the queued strip).
+    /// Take back this turn's promotion of the unit or aircraft (its row in This turn).
     CancelPromotion {
         unit: UnitId,
     },
