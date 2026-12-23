@@ -765,7 +765,8 @@ Not yet:
   - The card's turn count comes from `path.ts` and can disagree with the route drawn in the cases above.
 - The route planner is one (#2687): the Rust map and the iPhone plan with `legatum_client::route` and the web's
   options (`RouteOptions::player()`, `RouteOptions::leg`), and `path.ts` is kept as its TypeScript twin under the parity
-  test until the ordinary map is deleted. A War declared this turn does not yet open the way for the Rust preview.
+  test until the ordinary map is deleted. A War declared this turn does not yet open the way for the Rust preview, so
+  the Rust map draws nothing for an attack on that War (#2779).
 - Animation (the iPhone's combat and capture effects, #2381, are not played here yet).
 - What the native map also lacks: the marks still to port under Phase 1c.
 - What the ordinary map draws for a selected unit that this one does not yet: ranged mode's wash on the tiles it can
