@@ -6,9 +6,12 @@ PR 2702 (issue 2701), the Rust map behind `?rustmap=1`.
   a tile picker's lit tiles in as `banners` (weight 50 each) would make a card covering three tiles cost more than one
   covering a panel (100), so it would sooner hide the panel. They go in as `picks` (20 each): kept clear of when
   anything else fits, but several are covered before a panel.
-- The lit tiles of the air picker are worked out in Rust (`air::picker_tiles`), so the page cannot list them itself:
-  the worker sends every tile where a click picks (`Marks::pick_tiles`) after each `turn`, as it sends the banners
-  after each frame.
+- The hover cards keep off the lit tiles the Rust map itself marked: the worker sends every tile where a click picks (`Marks::pick_tiles`; the air picker's come from `air::picker_tiles`) after each `turn`, as it sends the banners after each frame, so the page does not work the list out a second time.
 - A ring label's old fallback (`clearSpot` in `airOverlay.ts`) clamps the first bearing's point onto the screen. With
   the base off a corner, that point lands in the corner, 150 px off the ring, though the ring crosses the screen
   elsewhere. Scoring candidates by their distance from the ring, not from the first bearing, keeps the label by its ring.
+- Counts alone threw the card across the map: with five lit tiles round a hex (5 x 20 = a panel), a far spot covering
+  nothing beat one beside the hex. With lit tiles, distance from the hex costs 0.4 per px (`NEAR`); without, nothing
+  changes. The other half of the cause: `.game .panel` matches the whole `.seatbar` box, a tall column down the right
+  that is mostly open map. The Rust map samples the seat bar's children instead (MapCanvas's Settle inspector already
+  does), which also gave the Fighter ring's label back its room at 1000x600 (UI review of #2702).

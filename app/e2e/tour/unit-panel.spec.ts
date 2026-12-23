@@ -6,9 +6,17 @@ import { improvementCity } from '../../src/test/improvementsFixture';
 import { spawnUnit, refreshVision } from '../../src/test/fixtureEngine';
 import { ring, tileIndex } from '../../src/hex';
 import { callToArmsCoreSave } from '../../src/test/allianceFixture';
+import type { VeteranPerk } from '../../src/types';
 import { SIZES, loadFixture, selectThing, shot, expectReasonsFit, type GameWindow } from './helpers';
 
 const cases = ['fresh', 'upgrade-available', 'resource-blocked', 'siege-available', 'aircraft', 'aircraft-upgrade'] as const;
+/** The perks each kind has taken by its second and third promotion (core `promotion::tier_choices`). */
+const LADDERS: Record<string, VeteranPerk[]> = {
+  Spearman: ['Bulwark', 'HoldTheLine'], Archer: ['Volley', 'Overwatch'], Horseman: ['Charge', 'HeavyArmour'], Fighter: ['Dogfighter', 'PrecisionBombing'],
+};
+const TIER_XP = [16, 46, 90];
+/** Taller than a 600 px window still (#2675): the Archer's extra Ranged Attack row, and Sparta's Retire at tier 3. */
+const stillScrolls = (size: { height: number }, kind: string, tier: number) => size.height === 600 && (kind === 'Archer' || (tier === 3 && kind !== 'Fighter'));
 const baseline = process.env.UNIT_PANEL_BASELINE === '1';
 for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
@@ -168,6 +176,39 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
       await page.locator('[data-game-map]').focus();
       await page.keyboard.press('Space');
       await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().orders[0].some((o) => o.type === 'SkipUnit'))).toBe(true);
+    }
+  });
+  // A promotion waiting is the panel's tallest state: the picker stands above the orders, and all Iron is in use.
+  for (const [kind, ladder] of Object.entries(LADDERS)) test(`promotion waiting: ${kind}`, async ({ page }) => {
+    for (const tier of [1, 2, 3]) {
+      const s = improvementCity({ techs: ['Mathematics', 'IronWorking'] });
+      s.players[0].faction = 'Sparta';
+      s.units = s.units.filter((u) => u.owner !== 0);
+      const at = ring(s.cities[0].pos, 1);
+      const promoted = { xp: TIER_XP[tier - 1], promotions: ladder.slice(0, tier - 1) };
+      const unit = kind === 'Fighter' ? null : Object.assign(spawnUnit(s, 0, kind as 'Spearman', at[1], false), promoted);
+      for (const pos of [at[2], at[4]]) spawnUnit(s, 0, 'Phalangite', pos, false);
+      refreshVision(s);
+      let save = coreFixture(s);
+      if (!unit) save = save.replace(/"next_unit_id":\d+/, '"next_unit_id":901')
+        .replace(/^\{/, `{"aircraft":[${JSON.stringify({ id: 900, kind, city: s.cities[0].id, hp: 100, ...promoted })}],`);
+      await loadFixture(page, save, s.turn);
+      if (unit) await selectThing(page, 'unit', unit.id);
+      else await page.evaluate(() => {
+        const st = (window as unknown as GameWindow).legatum.getState();
+        st.set({ techOpen: false }); st.select({ kind: 'air', id: 900 }, true);
+      });
+      const panel = page.locator('.unit-panel');
+      await expect(panel.getByTestId('veteran-promotion-picker')).toContainText(`Tier ${tier}`);
+      await expectReasonsFit(page);
+      await page.mouse.move(20, 25);
+      await shot(page, size, `promotion-${kind.toLowerCase()}-${tier}`);
+      const fit = await panel.evaluate((el) => {
+        const body = el.querySelector('.unit-panel-body')!, head = el.querySelector('.up-head')!;
+        return { body: body.scrollHeight - body.clientHeight, head: head.scrollHeight - head.clientHeight, width: el.scrollWidth - el.clientWidth,
+          parts: [...el.querySelectorAll('.up-head, .up-stats, .actions > *, .up-hints')].map((e) => `${e.className} ${Math.round(e.getBoundingClientRect().height)}`) };
+      });
+      for (const over of ['body', 'head', 'width'] as const) if (over !== 'body' || !stillScrolls(size, kind, tier)) expect.soft(fit[over], `${kind} tier ${tier} ${over} fits (${JSON.stringify(fit)})`).toBeLessThanOrEqual(1);
     }
   });
   test('queued Siege and aircraft upgrades reduce the next land upgrade treasury', async ({ page }) => {

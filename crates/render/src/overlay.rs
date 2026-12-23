@@ -3,7 +3,8 @@
 //! orders, the selected unit's route with its turn roundels (in attack ink for an attack, the last roundel inverted
 //! while a tap waits for its second tap), and the selection mark (`drawSelection`, held still).
 //!
-//! It also draws the dashed hex on each barbarian camp the player knows. The marks come from the player's session
+//! It also draws the dashed hex on each barbarian camp the player knows, and the target of the selected unit's
+//! queued shot. The badges, strength cue and target tags it carries are drawn by the pieces, on the units. The marks come from the player's session
 //! ([`Marks`], plain data); only [`camp_marks`] reads the player's view. Lines and washes are a [`Mesh`] in world
 //! pixels, rebuilt only when the marks or the zoom change (their widths are screen pixels, as on the web); the
 //! roundels and the selection mark are painted on the CPU like the pieces ([`crate::pieces::ink`]) and shown as
@@ -58,6 +59,17 @@ pub struct Marks {
     /// The Settle lens: one per scored site, in tile order (row by row), as `buildLensTiles` lists them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub settle: Vec<SettleMark>,
+    /// The target of the selected unit's queued shot: outlined in attack ink.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shot: Option<Hex>,
+    /// What the pieces draw on the units ([`crate::pieces::layout::Focus::of_marks`]): the orders' badges, the
+    /// strength cue and the target tags.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub badges: Vec<UnitMark>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub strength: Vec<StrengthMark>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<TargetTag>,
     /// The tile under the mouse (the web's Rust map; a touch screen has none).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hover: Option<HoverMark>,
@@ -236,7 +248,7 @@ pub struct SettleMark {
 }
 
 pub use legatum_client::campaigns::CampaignArrow;
-pub use legatum_client::marks::{PendingLine, Route, RouteStep};
+pub use legatum_client::marks::{PendingLine, Route, RouteStep, StrengthMark, TargetTag, UnitMark};
 
 impl Marks {
     /// A click on `hex` picks (a lit improvement, placement or purchase tile, or an open air picker's target): it does
@@ -267,6 +279,10 @@ impl Marks {
             reach_from: turn.reach_from,
             route: turn.route,
             pending: turn.pending,
+            shot: turn.shot,
+            badges: turn.badges,
+            strength: turn.strength,
+            tags: turn.tags,
             ..Marks::default()
         }
     }
@@ -559,6 +575,23 @@ impl Overlay {
                 stroke(&mut m, &ring, 5.0 * k, rgba(inks::RING_UNDER), None, true);
                 stroke(&mut m, &ring, 2.6 * k, rgba(inks::ATTACK), None, true);
             }
+        }
+
+        // The selected unit's queued shot: its target outlined in attack ink, washed (the ranged mode's target mark).
+        if let Some(at) = marks.shot {
+            let c = geom::hex_center(at);
+            let hex = hex_corners(c, HEX_SIZE * 0.96);
+            m.polygon(&hex, rgba(inks::ATTACK.alpha(0.16)));
+            let mut ring = hex.to_vec();
+            ring.push(ring[0]);
+            stroke(
+                &mut m,
+                &ring,
+                1.5 * k,
+                rgba(inks::ATTACK.alpha(0.6)),
+                None,
+                false,
+            );
         }
 
         // The web's campaign arrows, under the order lines (`drawCampaignArrow`).
@@ -2285,6 +2318,38 @@ mod tests {
             .iter()
             .any(|&(cx, cy): &(f64, f64)| (x - cx).abs() < 150.0 && (y - cy).abs() < 150.0);
         assert!(!corner, "({x}, {y}) is in a corner");
+    }
+
+    /// At 1000x600 with the page's real panels (the top bar, the purchase panel, and the seat bar's drawn children: the
+    /// ribbon and This Turn, not its whole column), a base in the open map gets both its rings' labels beside their
+    /// rings, below the top strip (UI review of #2702).
+    #[test]
+    fn ring_labels_find_room_beside_the_real_1000x600_panels() {
+        // At zoom 0.75, the base at (470, 400) on screen.
+        let screen = |x: f32, y: f32| (x as f64 * 0.75, y as f64 * 0.75);
+        let bounds = (1000.0, 600.0);
+        let tile = 3f64.sqrt() * HEX_SIZE as f64 * 0.75;
+        let centre = [470.0f32 / 0.75, 400.0 / 0.75];
+        // Measured on the hosted build (`app/e2e-hosted/rustmap.spec.ts`), CSS px from the map's top left.
+        let mut occupied: Vec<CssRect> = vec![
+            (0.0, 0.0, 1000.0, 52.0),
+            (486.0, 62.0, 498.0, 243.0),
+            (704.0, 313.0, 280.0, 277.0),
+            (16.0, 72.0, 320.0, 185.0),
+            (434.0, 364.0, 72.0, 72.0),
+        ];
+        for (i, (radius, w)) in [(8, 150.0), (5, 220.0)].into_iter().enumerate() {
+            let (x, y) = label_spot(i, radius, centre, w, bounds, &occupied, &screen)
+                .unwrap_or_else(|| panic!("ring {radius} gets a label"));
+            let ring = (radius as f64 + 0.5) * tile;
+            let off = ((x - 470.0).hypot(y - 400.0) - ring).abs();
+            assert!(
+                off <= tile,
+                "ring {radius}: ({x}, {y}) is {off} px off its ring"
+            );
+            assert!(y > 80.0, "ring {radius}: ({x}, {y}) is in the top strip");
+            occupied.push((x - w / 2.0 - 3.0, y - 12.0, w + 6.0, 24.0));
+        }
     }
 
     /// Wherever the base and whatever covers the screen, the label is no farther from its ring than a tile beyond the

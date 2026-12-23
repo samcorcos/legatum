@@ -1,13 +1,14 @@
 // The Cities overview (user, 2026-10-17: "which cities have the highest population... which has the highest
 // production"): one row per city of yours, every number read from the view, the same fields the city's own panel
 // shows. Nothing here forecasts: it picks, words and sorts.
-import { growthProgress, projectRate, type GrowthProgress } from './cityProgress';
+import { growthProgress, nileBuildFood, projectRate, type GrowthProgress } from './cityProgress';
 import { itemName, sameItem } from './data';
 import { improvementShortTitle } from './improvements';
 import { tileIndex } from './hex';
 import { cityStrengthRule } from './format';
 import { effectiveProduction, isProductionOrder, productionQueue } from './orders';
 import { cityAutomationFocus } from './automation';
+import { tombOnAfterOrders } from './goalCities';
 import type { CityBuildFocus, CityView, Faction, Order, PlayerView, ProductionItem, Yields } from './types';
 
 export type CitySortKey = 'name' | 'population' | 'food' | 'production' | 'gold' | 'science' | 'defence' | 'build';
@@ -66,7 +67,7 @@ export interface CityRow {
 
 const plural = (n: number) => `${n} turn${n === 1 ? '' : 's'}`;
 
-function growthText(g: GrowthProgress | null, tribute = false): string {
+function growthText(g: GrowthProgress | null, tribute: boolean, foodBuilds: boolean): string {
   if (!g) return '—';
   if (tribute && g.state !== 'starving' && g.state !== 'resisting' && g.state !== 'shortage') return 'Tribute';
   switch (g.state) {
@@ -74,7 +75,7 @@ function growthText(g: GrowthProgress | null, tribute = false): string {
     case 'starving': return g.turns === null ? 'Starving' : `Starving: −1 in ${plural(g.turns)}`;
     case 'resisting': return 'Paused';
     case 'shortage': return 'Short of Food';
-    default: return 'Not growing';
+    default: return foodBuilds ? 'Food builds instead' : 'Not growing';
   }
 }
 
@@ -87,6 +88,7 @@ function fortName(city: CityView, faction: Faction | undefined): string | null {
 /** One row per city of yours, with the pending orders applied the way the city panel applies them. */
 export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
   const tribute = !!view.players.find((p) => p.id === view.me)?.food_tribute;
+  const tomb = tombOnAfterOrders(view, orders);
   return view.cities.filter((c) => c.owner === view.me && c.detail).map((city) => {
     const d = city.detail!;
     const focus = cityAutomationFocus(city.id, view, orders);
@@ -97,7 +99,8 @@ export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
     // The panel's rule: a build chosen this turn changes the worked tiles, so its preview yields stand in.
     const changed = pending && !(sameItem(producing, d.producing) || (!producing && !d.producing));
     const option = producing ? d.options.find((o) => sameItem(o.item, producing)) : undefined;
-    const yields: Yields = (changed ? (producing ? option?.yields ?? d.yields : d.idle_yields ?? d.yields) : d.yields).total;
+    const planned = changed ? (producing ? option?.yields ?? d.yields : d.idle_yields ?? d.yields) : d.yields;
+    const yields: Yields = planned.total;
     const surplus = yields.food - 2 * city.population;
     const growth = growthProgress(city, changed ? {
       turnsToGrow: d.resistance > 0 || tribute ? null : d.food_stored + surplus >= d.growth_threshold ? 1 : surplus > 0 ? Math.max(1, Math.ceil((d.growth_threshold - d.food_stored) / surplus)) : null,
@@ -126,7 +129,7 @@ export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
     }
     return {
       id: city.id, name: city.name, isCapital: city.is_capital, population: city.population,
-      growth, growthText: growthText(growth, tribute && d.resistance === 0), growthBad: growth?.state === 'starving' || growth?.state === 'shortage', foodNet: surplus,
+      growth, growthText: growthText(growth, tribute && d.resistance === 0, !tomb && nileBuildFood(planned) > 0), growthBad: growth?.state === 'starving' || growth?.state === 'shortage', foodNet: surplus,
       food: yields.food, production: yields.production, gold: yields.gold, science: yields.science,
       strength: city.strength, hp: city.hp, maxHp: city.max_hp, fort: fortName(city, faction), strengthRule: cityStrengthRule(city, faction, (view.players.find((p) => p.id === city.owner)?.era ?? 1) - 1),
       build, focus, idle: !producing && !focus,

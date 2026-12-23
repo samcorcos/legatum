@@ -181,3 +181,27 @@ it('at 1000x600 covers as little as it can of the selected unit’s card when no
   // The unit is between its card and the target: flush against the unit, never over it.
   expect(at(640, 588).left).toBe(588 - 30 - 10 - card.width);
 });
+
+it('with lit picker tiles all round the hex, covers a few beside it rather than sliding far off to cover none', () => {
+  // Three rows of three lit tiles, 60 px apart, the hovered one in the middle: every spot beside it covers some, a
+  // spot slid to the map's top covers none but stands 166 px off. Distance counts, so the card stays beside the hex.
+  const hex = { x: 640, y: 420, r: 30 };
+  const tile = (x: number, y: number) => ({ left: x - 30, top: y - 30, right: x + 30, bottom: y + 30 });
+  const picks = [];
+  for (const y of [360, 420, 480]) for (const x of [580, 640, 700]) if (x !== 640 || y !== 420) picks.push(tile(x, y));
+  const p = placeCard(hex, size, area, [], { picks });
+  const gap = Math.hypot(Math.max(0, p.left - (hex.x + hex.r), hex.x - hex.r - (p.left + size.width)), Math.max(0, p.top - (hex.y + hex.r), hex.y - hex.r - (p.top + size.height)));
+  expect(gap).toBeLessThanOrEqual(20);
+  expect(picks.filter((b) => hits(p, b)).length).toBeLessThanOrEqual(3);
+  // Fewer lit tiles to its right: it goes there, off all of them.
+  const left = picks.filter((b) => b.left < hex.x - 30);
+  const q = placeCard(hex, size, area, [], { picks: left });
+  expect(left.some((b) => hits(q, b))).toBe(false);
+  expect(q.left).toBeGreaterThan(hex.x);
+});
+
+it('without lit picker tiles, places the card as before: distance costs nothing', () => {
+  const hex = { x: 640, y: 420, r: 30 };
+  const banners = [{ left: 680, top: 300, right: 1000, bottom: 560 }, { left: 300, top: 300, right: 600, bottom: 560 }];
+  expect(placeCard(hex, size, area, [], { banners })).toEqual(placeCard(hex, size, area, [], { banners, picks: [] }));
+});

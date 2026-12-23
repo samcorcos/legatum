@@ -42,8 +42,9 @@ const DOWNLOAD_MS = 120_000;
 /** How long after a map tap, and how near it, a click counts as that tap's own click landing on a newly opened panel. */
 const GHOST_CLICK_MS = 600;
 const GHOST_CLICK_PX = 24;
-/** The panels a hover card keeps clear of (MapCanvas samples the same). */
-const PANELS = '.game .panel, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome, .m-top, .m-shell .m-fl';
+/** The panels a hover card and the rings' labels keep clear of (MapCanvas samples the same, but the seat bar by its
+ * drawn children: its own box is a tall column down the right, open map and all). */
+const PANELS = '.game .panel:not(.seatbar), .game .seatbar > *, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome, .m-top, .m-shell .m-fl';
 
 /** The panels that can cover a tile, relative to the map (MapCanvas `hudObstacles`). */
 function hudObstacles(box: HTMLElement, game: Element, phone: boolean): Box[] {
@@ -247,12 +248,13 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
   const air = useGame((s) => s.air);
   const airHeld = useGame((s) => s.airHeld);
   useEffect(() => {
+    // The phone shell tags what the selected unit can hit.
     tell.current = () => send.current({ type: 'turn', json: JSON.stringify(turnOf(useGame.getState(), {
       tap: workerTap(useMapTouch.getState().tapPreview), hover: hovered.current, touch: touch.current, drag: dragTarget, stops: shiftHeld,
-    })) });
+    }, shell)) });
     tell.current();
     sendPanels();
-  }, [view, orders, selection, mode, pingMode, tapPreview, hover, dragTarget, shiftHeld, improve, place, air, orderErrors, airHeld, client, seat, eyes, webgl, onFail]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view, orders, selection, mode, pingMode, tapPreview, hover, dragTarget, shiftHeld, improve, place, air, orderErrors, airHeld, client, seat, eyes, webgl, onFail, shell]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!focus) return;
@@ -636,7 +638,7 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
     };
   }, [shell]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Cards sit beside the hovered hex, clear of the selected unit, the docked panels, and the city banners and lit picker tiles the worker last drew (MapCanvas `cardAnchor`).
+  // Cards sit beside the hovered hex, clear of the selected unit, the docked panels and the city banners the worker last drew (as MapCanvas's `cardAnchor`, plus the lit picker tiles).
   const cardAnchor: CardAnchor | null = hover ? cardAnchorOf(hover.hex, toScreen, HEX_SIZE * camera.current.zoom, {
     panels: panels.current,
     banners: bannerRects.current,

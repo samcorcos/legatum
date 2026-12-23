@@ -14,6 +14,7 @@ import { issueMapMove, moveSelected, rangedSelected } from '../commands';
 import { occupationSelectionNotice } from '../ui/forecastWarnings';
 import type { CardAnchor } from '../ui/usePlacedCard';
 import type { Box } from '../map/placeCard';
+import { unitTags, warForecast } from '../map/targetTags';
 
 type State = ReturnType<typeof useGame.getState>;
 
@@ -25,6 +26,10 @@ export type Turn = {
   hover: Hex | null;
   mode: State['mode'];
   touch: boolean;
+  /** The indices of the orders that will fail: no line, and their units' badges say so. */
+  errors: number[];
+  /** The phone shell's target tags (map/targetTags.ts), worked out here from the forecasts the worker cannot make. */
+  tags: { hex: Hex; text: string; tone: 'kill' | 'hit' | 'loss' | 'stopped' }[];
   /** Where a route dragged from the unit ends. */
   drag: Hex | null;
   /** Shift is held: the route goes on from the end of the queued route of stops. */
@@ -53,8 +58,23 @@ export type MapTap =
   | { action: 'preview'; order: TapOrder }
   | { action: 'order'; order: Order };
 
-/** The worker draws and answers for the seat's own turn only: a read-only observer or a finished game has no hand. */
-export function turnOf(s: State, { tap, hover, touch, drag = null, stops = false }: Pointing): Turn {
+/** The phone shell's tags on what the selected unit can hit (MapCanvas `targetTags`), as the worker reads them. */
+function tagsOf(s: State, orders: Order[]): Turn['tags'] {
+  const view = s.views?.[s.seat];
+  const sel = s.selection;
+  const unit = sel?.kind === 'unit' ? view?.units.find((u) => u.id === sel.id && u.owner === view.me) : undefined;
+  if (!view || !unit || !s.client || s.pingMode || view.finished || s.mode === 'move') return [];
+  try {
+    const w = warForecast(s.client, view, orders, s.errors[s.seat] ?? []);
+    return unitTags(w.view, unit, orders, w.forecast, w.assault).map((t) => ({ hex: t.hex, text: t.text, tone: t.tone }));
+  } catch {
+    return [];
+  }
+}
+
+/** The worker draws and answers for the seat's own turn only: a read-only observer or a finished game has no hand.
+ * `shell`: the phone shell, whose map tags the targets. */
+export function turnOf(s: State, { tap, hover, touch, drag = null, stops = false }: Pointing, shell = false): Turn {
   const view = s.views?.[s.seat] ?? null;
   const playing = !isReadOnlyObserver(s) && !view?.finished;
   const sel = s.selection;
@@ -75,6 +95,8 @@ export function turnOf(s: State, { tap, hover, touch, drag = null, stops = false
     improve: playing ? improveOverlayFor(view, sel, orders, s.improve) : null,
     place: playing ? placeOverlayFor(placeSitesFor(view, sel, s.place, orders, errors), s.place, pointer) : null,
     buys: playing ? queuedBuysFor(view, orders) : [],
+    errors: (errors ?? []).map((e) => e.index),
+    tags: playing && shell ? tagsOf(s, orders) : [],
     wings: playing ? wingsOf(view, orders, errors, view ? s.airHeld[view.me] : undefined) : [],
   };
 }
@@ -158,9 +180,9 @@ export type CardClear = {
   steps: Hex[] | null;
 };
 
-/** Where a hover card sits (MapCanvas `cardAnchor`): beside the hovered tile, clear of the selected unit, the docked
- * panels, the city banners and the lit picker tiles the worker last drew (so a card never hides the tiles being chosen
- * between), and over as little as it can of the route it forecasts. `r`: the hex's radius on screen. */
+/** Where a hover card sits: beside the hovered tile, clear of the selected unit, the docked panels and the city
+ * banners the worker last drew, and over as little as it can of the route it forecasts (as MapCanvas's `cardAnchor`,
+ * plus the lit picker tiles, so a card does not hide the tiles being chosen between). `r`: the hex's radius on screen. */
 export function cardAnchorOf(hover: Hex, toScreen: (h: Hex) => { x: number; y: number }, r: number, clear: CardClear): CardAnchor {
   const tile = (h: Hex) => { const q = toScreen(h); return { left: q.x - r, top: q.y - r, right: q.x + r, bottom: q.y + r }; };
   const p = toScreen(hover);

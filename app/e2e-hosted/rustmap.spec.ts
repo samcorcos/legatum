@@ -488,34 +488,61 @@ async function aPurchase(page: Page) {
   return pick!;
 }
 
-/** How many of `tiles` have their middle under the hover card. */
-async function litUnderCard(page: Page, tiles: Hex[], hovered: Hex) {
+/** The hover card over `hovered`: how far it stands from its tile (edge to edge, CSS px), and how many of the other
+ * `tiles` have their middle under it. */
+async function cardOver(page: Page, tiles: Hex[], hovered: Hex) {
   const card = (await page.locator('.map-wrap .tilecard').boundingBox())!;
+  const own = await onPage(page, hovered);
+  const zoom = await page.evaluate(() => (window as unknown as MapWindow).legatumRustMap!.camera.zoom);
+  const r = 36 * zoom;
+  const gap = Math.hypot(Math.max(0, card.x - (own.x + r), own.x - r - (card.x + card.width)), Math.max(0, card.y - (own.y + r), own.y - r - (card.y + card.height)));
   let under = 0;
   for (const t of tiles) {
     if (t.q === hovered.q && t.r === hovered.r) continue;
     const p = await onPage(page, t);
     if (p.x > card.x && p.x < card.x + card.width && p.y > card.y && p.y < card.y + card.height) under++;
   }
-  return under;
+  return { gap: Math.round(gap), under };
 }
 
-test('buying a tile: the hover card keeps off the other lit tiles', async ({ page }) => {
-  test.skip(!built, 'scripts/build-rustmap.sh has not made the package');
-  const errors = await playable(page, '&rustmap=webgl2');
-  const { tiles } = await aPurchase(page);
-  await settled(page);
-  // Each lit tile in turn: its card covers none of the others.
-  for (const hovered of tiles.slice(0, 4)) {
-    const p = await onPage(page, hovered);
-    await page.mouse.move(p.x + 2, p.y + 2);
-    await page.mouse.move(p.x, p.y);
-    await expect(page.locator('.map-wrap .tilecard')).toBeVisible();
-    await page.waitForTimeout(200);
-    expect(await litUnderCard(page, tiles, hovered), `hovering ${JSON.stringify(hovered)}`).toBe(0);
-  }
-  expect(errors).toEqual([]);
-});
+for (const [w, h] of [[1000, 600], [1440, 900]]) {
+  test.describe(`buying a tile at ${w}x${h}`, () => {
+    test.use({ viewport: { width: w, height: h } });
+    test(`the hover card stands by its tile and keeps off the other lit tiles at ${w}x${h}`, async ({ page }) => {
+      test.skip(!built, 'scripts/build-rustmap.sh has not made the package');
+      const errors = await playable(page, '&rustmap=webgl2');
+      const { tiles } = await aPurchase(page);
+      await settled(page);
+      // Every lit tile on the free map in turn (one under a panel shows no card).
+      const seen: { tile: Hex; gap: number; under: number }[] = [];
+      for (const hovered of tiles) {
+        const p = await onPage(page, hovered);
+        const free = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-rust-map]') != null, p);
+        if (!free) continue;
+        await page.mouse.move(p.x + 2, p.y + 2);
+        await page.mouse.move(p.x, p.y);
+        await expect(page.locator('.map-wrap .tilecard')).toBeVisible();
+        await page.waitForTimeout(150);
+        seen.push({ tile: hovered, ...(await cardOver(page, tiles, hovered)) });
+        await page.mouse.move(w - 2, h / 2);
+        await expect(page.locator('.map-wrap .tilecard')).toHaveCount(0);
+      }
+      console.log(`${w}x${h} lit tiles: ${JSON.stringify(seen)}`);
+      expect(seen.length).toBeGreaterThan(3);
+      // Beside its tile: within about 100 px. At 1000x600 a tile hard under the ribbon or a panel may need more for a
+      // couple, never the width of the map.
+      const far = seen.filter((s) => s.gap > 100);
+      expect(far.length, JSON.stringify(far)).toBeLessThanOrEqual(w < 1200 ? 2 : 0);
+      expect(Math.max(...seen.map((s) => s.gap))).toBeLessThanOrEqual(w < 1200 ? 320 : 100);
+      // Off the other lit tiles where there is room; at 1000x600, where they ring the city closely, a card beside its
+      // tile may cover two or three.
+      const covering = seen.filter((s) => s.under > 0);
+      expect(covering.length, JSON.stringify(covering)).toBeLessThanOrEqual(w < 1200 ? Math.ceil(seen.length / 2) : 1);
+      expect(Math.max(...seen.map((s) => s.under))).toBeLessThanOrEqual(3);
+      expect(errors).toEqual([]);
+    });
+  });
+}
 
 // Shots for the polish lane (touch known up front, ring labels by their ring, hover cards off lit tiles), on both maps:
 // LEGATUM_SHOTS=<folder>.
@@ -546,7 +573,8 @@ for (const [w, h] of [[1000, 600], [1440, 900], [390, 844]]) {
           await page.waitForTimeout(1_200);
         }
         await page.screenshot({ path: `${shots}/${name}-${w}x${h}-buy-hover.png` });
-        if (!phone) await page.mouse.move(w - 2, h / 2);
+        // Off the map, onto the city panel: no hover card over the rings.
+        if (!phone) await page.mouse.move(100, h / 2);
         // An airbase near the top of the screen, a Bomber and a Fighter in it: their rings' labels.
         await page.evaluate(() => {
           const game = (window as unknown as MapWindow).legatum;

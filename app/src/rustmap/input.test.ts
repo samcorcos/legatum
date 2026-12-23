@@ -27,8 +27,13 @@ it('hands the worker the seat’s orders, what is in hand (an aircraft too) and 
   expect(turnOf(useGame.getState(), { tap, hover: at, touch: false, drag: at, stops: true })).toEqual({
     orders: [{ type: 'SkipUnit', unit: 2 }], selected: { kind: 'unit', id: 1 }, tap, hover: at, mode: 'normal', touch: false,
     drag: at, stops: true, ping: false,
-    air: { plane: null, what: null, hover: null }, improve: null, place: null, buys: [], wings: [],
+    air: { plane: null, what: null, hover: null }, improve: null, place: null, buys: [], wings: [], errors: [], tags: [],
   });
+  // An order that will fail is named by its index, so the worker draws no line for it and marks its unit.
+  useGame.setState({ errors: [[{ index: 0, message: 'No.' }]] });
+  expect(turnOf(useGame.getState(), { tap, hover: at, touch: false }).errors).toEqual([0]);
+  // Outside the phone shell, or with no game client to forecast, no target tags.
+  expect(turnOf(useGame.getState(), { tap, hover: at, touch: true }, true).tags).toEqual([]);
   expect(turnOf(useGame.getState(), { tap, hover: at, touch: true }).hover).toBeNull();
   useGame.setState({ selection: { kind: 'air', id: 3 }, air: { plane: 3, what: 'strike', hover: null } });
   expect(turnOf(useGame.getState(), { tap: null, hover: null, touch: false })).toMatchObject({ selected: { kind: 'air', id: 3 }, air: { plane: 3, what: 'strike' } });
