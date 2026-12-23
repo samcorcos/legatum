@@ -3,7 +3,8 @@
 Date: 2026-12-23
 Issue: #2675.
 
-- **Cause:** each later promotion adds a row of chosen perks, and the third adds "Name unit". With both improvements blocked, the panel overflowed by up to about 170 px at 1000x600 and 70 px at 1440x900. The tour only pictured units with no promotion waiting.
+- **Cause:** from the second promotion the chosen perks take room of their own, and the third adds "Name unit". With both improvements blocked, the panel overflowed by up to about 170 px at 1000x600 and 70 px at 1440x900. The tour's Sparta units start at level 1, so it only pictured the first promotion waiting, never the second or third.
 - **Fix:** short facts share a line (the owner with "Name unit", the level with the perks), Move and Auto-explore share a row, and in short windows the Improve heading gives way.
-- **Still scrolls at 1000x600:** the Archer, and Sparta's units at tier 3 (Retire). `stillScrolls` in `e2e/tour/unit-panel.spec.ts` lists them.
-- **Running the tour in a cloud container:** the app pins its own Playwright, which looks for a browser that is not installed. Use a config that sets `launchOptions.executablePath` to `/opt/pw-browsers/chromium`.
+- **Still scrolls at 1000x600:** the Archer (at every tier), and Sparta's land units at tier 3 (Retire). `stillScrolls` in `e2e/tour/unit-panel.spec.ts` lists them.
+- **Running the tour in a cloud container:** see `16-phone-tour-browser-path.md`.
+- **Advisor text:** two advisor steps named the Improve heading, which now hides while a promotion waits. Search the advisor for a heading's name before hiding it.

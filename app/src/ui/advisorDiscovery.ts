@@ -387,7 +387,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const iron = (v.supply?.find((s) => s.resource === 'Iron')?.spare ?? 0) - (balance.supply.get('Iron') ?? 0);
     if ((unit.siege_offer.price.total <= 0 || balance.gold >= unit.siege_offer.price.total) && (!SIEGE_USES_IRON || iron > 0)) return lesson('siege', 'Equip Siege',
       siegeExplained(Math.max(1, siegeTier(v.research.known))),
-      [{ instruction: `${click} Siege under Improve.`, target: control('siege') }], 0);
+      [{ instruction: `${click} Siege.`, target: control('siege') }], 0);
   }
   if (selected && available('harrying') && isHorseMounted(unit.kind) && unit.occupation_lock == null) {
     const reach = reachTiles(v, unit);

@@ -234,6 +234,6 @@
   /* As small as a promotion's effect: "Full damage to Walls up to level III" stays on one line. */
   .game .refined-unit-panel .improve-copy small { font-size: 10.5px; }
   /* A unit with a bow has a fourth figure: all four share the row instead of starting another. */
-  .game .left-dock .refined-unit-panel .up-stats:has(> :nth-child(5)):not(:has(> .up-stat-wide, > :nth-child(6))) { grid-template-columns: repeat(4, auto); justify-content: stretch; column-gap: 7px; }
+  .game .left-dock .refined-unit-panel .up-stats:has(> .up-stat ~ .up-stat ~ .up-stat ~ .up-stat ~ .up-stat):not(:has(> .up-stat-wide)) { grid-template-columns: repeat(4, auto); justify-content: stretch; column-gap: 7px; }
   .game .left-dock .refined-unit-panel .up-stat b { white-space: nowrap; }
 }
