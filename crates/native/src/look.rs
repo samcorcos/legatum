@@ -8,7 +8,7 @@
 //! would, so the card can carry its forecast. A long press never gives an order and never asks about War.
 
 use super::*;
-use crate::art::{Picture, unit_picture};
+use crate::art::{Picture, production_art, unit_picture};
 use legatum_client::look::{
     self as client, CityLook, Occupant, TileLook, TilePicture, UnitLook, city_choice,
 };
@@ -383,10 +383,8 @@ impl ClientSession {
                         .city
                         .and_then(|id| view.cities.iter().find(|c| c.id == id));
                     RowPicture {
-                        picture: unit.map(|u| {
-                            let people = client::met_faction(view, u.owner);
-                            unit_picture(u.kind, people.unwrap_or(Faction::Switzerland))
-                        }),
+                        picture: unit
+                            .map(|u| unit_picture(u.kind, client::met_faction(view, u.owner))),
                         faction: city.and_then(|c| client::met_faction(view, c.owner)),
                     }
                 })
@@ -412,10 +410,7 @@ impl ClientSession {
             }
             Some(LookAt::Unit(id)) => {
                 out.unit = client::unit_look(view, id).map(|look| UnitCard {
-                    picture: unit_picture(
-                        look.kind,
-                        look.owner.faction.unwrap_or(Faction::Switzerland),
-                    ),
+                    picture: unit_picture(look.kind, look.owner.faction),
                     look,
                 });
             }

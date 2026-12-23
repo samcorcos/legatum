@@ -4,7 +4,7 @@
 //! session's state without widening it.
 
 use super::ClientSession;
-use crate::art::Picture;
+use crate::art::{Picture, unit_picture};
 use crate::online::ForecastAsk;
 use legatum_client::diplomacy::{queued_war_teams, with_queued_wars};
 use legatum_client::fight::{FightCard, alongside, fight_card, later_card};
@@ -13,8 +13,7 @@ use legatum_core::forecast::{
     BattleForecast, CityAssaultForecast, PendingPromotion, project_wars_on_view,
 };
 use legatum_core::view::PlayerView;
-use legatum_core::{Faction, Hex, Order, TeamId, UnitId, UnitKind};
-use legatum_render::pieces::art::{unit_art_slug, unit_icon};
+use legatum_core::{Hex, Order, TeamId, UnitId};
 use serde::Serialize;
 use std::borrow::Cow;
 
@@ -27,19 +26,11 @@ pub struct ForecastSummary {
     pub them_picture: Option<Picture>,
 }
 
-/// A unit's painting and glyph; barbarians (no faction) have the plain unit's.
-fn picture(kind: UnitKind, faction: Option<Faction>) -> Picture {
-    Picture {
-        art: unit_art_slug(kind, faction).map(|slug| format!("units/{slug}-256.png")),
-        icon: unit_icon(kind, faction),
-    }
-}
-
 impl From<FightCard> for ForecastSummary {
     fn from(card: FightCard) -> Self {
         let side = |side: &Option<legatum_client::fight::Side>| {
             side.as_ref().map(|s| match s.unit {
-                Some((kind, faction)) => picture(kind, faction),
+                Some((kind, faction)) => unit_picture(kind, faction),
                 None => Picture {
                     art: None,
                     icon: "city".into(),

@@ -22,7 +22,9 @@ use legatum_client::purchase::{
     set_city_automation, set_research_goal, set_science_conversion,
 };
 use legatum_core::orders::Action;
-use legatum_core::{Automation, CityId, Order, ProductionItem, ScienceConversion, TechId, UnitId};
+use legatum_core::{
+    Automation, CityId, Hex, Order, ProductionItem, ScienceConversion, TechId, UnitId,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;

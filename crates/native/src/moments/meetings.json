@@ -111,7 +111,7 @@
     },
     "price": {
       "icon": "unit-horseman",
-      "text": "The Aztecs cannot train horse-mounted units; Early Tanks, Tanks and later armour are allowed."
+      "text": "They can't train horse-mounted units."
     }
   },
   "Egypt": {

@@ -48,11 +48,13 @@ fn unlock(slug: impl std::fmt::Display) -> Option<String> {
     Some(format!("unlocks/{slug}-128.png"))
 }
 
-/// A unit's painted miniature as `faction` fields it, and the glyph behind it.
-pub fn unit_picture(kind: UnitKind, faction: Faction) -> Picture {
+/// A unit's painted miniature as `faction` fields it, and the glyph behind it. With no faction (barbarians, an empire
+/// not met) it is the plain unit's, never a people's own.
+pub fn unit_picture(kind: UnitKind, faction: impl Into<Option<Faction>>) -> Picture {
+    let faction = faction.into();
     Picture {
-        art: unit_art_slug(kind, Some(faction)).map(|slug| format!("units/{slug}-256.png")),
-        icon: unit_icon(kind, Some(faction)),
+        art: unit_art_slug(kind, faction).map(|slug| format!("units/{slug}-256.png")),
+        icon: unit_icon(kind, faction),
     }
 }
 

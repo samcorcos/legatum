@@ -215,6 +215,22 @@ fn unexplored_land_tells_nothing() {
 }
 
 #[test]
+fn a_barbarian_wears_no_peoples_painting() {
+    let mut raider = UnitId(0);
+    let mut s = staged(false, |state| {
+        city(state, ME, at(3, 3));
+        raider = spawn_unit(state, PlayerId::BARBARIAN, UnitKind::Pikeman, at(4, 4));
+    });
+    let snap = call(&mut s, json!({"m": "look_unit", "unit": raider.0}));
+    let look = &snap["look"]["unit"];
+    assert_eq!(look["owner"]["text"], "Barbarians", "{look}");
+    assert_eq!(look["picture"]["art"], "units/pikeman-256.png");
+    let snap = hold(&mut s, at(4, 4));
+    let row = &snap["look"]["tile"]["rows"][0];
+    assert_eq!(row["picture"]["art"], "units/pikeman-256.png", "{row}");
+}
+
+#[test]
 fn a_long_press_says_what_a_tile_is_and_a_tap_puts_the_card_away() {
     let mut s = staged(true, |state| {
         city(state, ME, at(4, 4));

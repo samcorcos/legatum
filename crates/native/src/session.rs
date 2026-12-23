@@ -5235,12 +5235,12 @@ mod tests {
         .unwrap();
         let ally = s.view.diplomacy.proposals[0].from;
         let target = s.view.players.iter().map(|p| p.team);
-        let target = target.filter(|t| *t != ally && *t != s.view.team);
+        let mut target = target.filter(|t| *t != ally && *t != s.view.team);
         let call_to_arms = legatum_core::diplomacy::WarCall {
             id: ProposalId(901),
             team: s.view.team,
             ally,
-            target: target.last().unwrap(),
+            target: target.next_back().unwrap(),
             created_turn: 1,
             respond_by: 99,
             alliance_version: 0,
