@@ -20,20 +20,11 @@ let artPages: [TourPage] = [
 
 @MainActor
 private extension NativeGame {
-    /// No save here has an Egyptian player: start a game as Egypt, found a city and build in it for a turn.
+    /// No save here has an Egyptian player: start a game as Egypt, which has its capital from the first turn, and build in it for a turn.
     func playAsEgypt() async {
         setup.reset(faction: "Egypt")
         newGame()
         await wait { self.screen == .game && !self.busy }
-        for id in UInt32(0)...8 {
-            selectUnit(id)
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            guard let unit = snapshot?.selected, unit.isUnit, unit.id == id,
-                  unit.actions?.contains(where: { $0.key == "found" && $0.why == nil }) == true else { continue }
-            found()
-            break
-        }
-        await playTurn()
         await wait { self.snapshot?.cities.isEmpty == false }
         openProduction(firstCity)
         await wait { self.snapshot?.picker != nil }
