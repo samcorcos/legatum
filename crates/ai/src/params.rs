@@ -924,7 +924,7 @@ pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
 /// Hard Germany base knobs (#1351/#1160; Easy/Normal keep stock knobs).
 pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(90, 60, 95, 100, 32);
 /// Hard Switzerland base knobs (#1517/#2901; Easy/Normal keep stock knobs).
-pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(85, 62, 95, 100, 35);
+pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(85, 62, 95, 100, 15);
 /// Hard Celts base knobs (#1963; Easy/Normal keep stock knobs).
 pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(85, 55, 95, 100, 30);
 /// Hard Russia base knobs (#1885/#2023; Easy/Normal keep stock knobs).
@@ -1101,10 +1101,12 @@ const BUILTIN_HARD_SWITZERLAND_DECISIONS: &[(&str, i32)] = &[
     ("production_building_percent", 120),
     ("research_economy_percent", 115),
     ("research_science_percent", 115),
+    ("scribe_bias", 120),
     ("second_front_temperament", -50),
+    ("settler_chain_priority", 1200),
     ("settler_open_cities", 6),
     ("storm_forecast", 2),
-    ("surplus_purchase_percent", 260),
+    ("surplus_purchase_percent", 100),
     ("swiss_hoard_any_war", 1),
     ("swiss_market_priority", 400),
     ("swiss_playbook", 3),
@@ -1113,7 +1115,7 @@ const BUILTIN_HARD_SWITZERLAND_DECISIONS: &[(&str, i32)] = &[
     ("veteran_value_percent", 35),
     ("walled_prize", 1),
     ("walls_near_enemy_bonus", 150),
-    ("war_siege", 240),
+    ("war_siege", 220),
 ];
 
 /// Hard Sparta zero-based replacement table (#1866, #1160): replaces the 30 legacy
