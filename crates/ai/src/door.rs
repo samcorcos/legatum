@@ -104,7 +104,7 @@ impl Planner<'_> {
     }
 
     /// An enemy field unit (not a garrison, a Scout, a civilian or a barbarian).
-    fn door_attacker(&self, e: &UnitView) -> bool {
+    pub(crate) fn door_attacker(&self, e: &UnitView) -> bool {
         e.military
             && composition::is_combat(e.kind)
             && !e.owner.is_barbarian()
@@ -680,7 +680,7 @@ impl Planner<'_> {
         }
     }
 
-    fn door_strike(&mut self, army: &[&UnitView], e: &UnitView) {
+    pub(crate) fn door_strike(&mut self, army: &[&UnitView], e: &UnitView) {
         let committed = self.committed_fire();
         let remaining = e.hp - committed.get(&e.pos).copied().unwrap_or(0);
         if remaining <= 0 {
