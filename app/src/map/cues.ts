@@ -75,8 +75,11 @@ export function battleCues(events: Event[], view: PlayerView): MapCue[] {
 }
 
 type Box = { x: number; y: number; w: number; h: number };
-/** A figure's middle on screen; `down`: it hangs below what it is about. */
-export interface CueSpot { x: number; y: number; down: boolean }
+/** A figure's middle on screen; `down`: it hangs below what it is about; `under`: how far down that is (null: a city's own, which never changes sides). */
+export interface CueSpot { x: number; y: number; down: boolean; under: number | null }
+/** Whether a figure `half` as wide as its words, its middle at `x`, `y`, would meet a banner, drift and all. */
+const meetsBanner = (banners: readonly Box[], x: number, y: number, half: number, size: number) =>
+  banners.some((b) => x + half > b.x && x - half < b.x + b.w && y + size / 2 > b.y && y - size / 2 - CUE_DRIFT < b.y + b.h);
 /**
  * Where a cue's middle is drawn (screen px, before its drift): over the unit that lost the health (`unit`: where its
  * token stands), or by a city's whole banner block (`own`: the banner on the cue's tile), or over the tile where a unit
@@ -85,21 +88,26 @@ export interface CueSpot { x: number; y: number; down: boolean }
  * Zoomed out (`far`) a city's figure goes below its seal: above it is the row of its attackers' own figures.
  */
 export function cueSpot(text: string, size: number, hexPx: number, tile: { x: number; y: number }, unit: { x: number; y: number } | undefined, reach: number, own: Box | undefined, banners: readonly Box[], far: boolean): CueSpot {
-  if (!unit && own) return { x: tile.x, y: far ? own.y + own.h + size / 2 + CUE_DRIFT : own.y - size / 2 - 5, down: far };
+  if (!unit && own) return { x: tile.x, y: far ? own.y + own.h + size / 2 + CUE_DRIFT : own.y - size / 2 - 5, down: far, under: null };
   const at = unit ?? tile;
-  const y = at.y - hexPx * CUE_LIFT, half = text.length * size * 0.3;
-  const meets = banners.some((b) => at.x + half > b.x && at.x - half < b.x + b.w && y + size / 2 > b.y && y - size / 2 - CUE_DRIFT < b.y + b.h);
-  return { x: at.x, y: meets ? at.y + reach + size / 2 + CUE_DRIFT : y, down: meets };
+  const y = at.y - hexPx * CUE_LIFT, under = at.y + reach + size / 2 + CUE_DRIFT;
+  const down = meetsBanner(banners, at.x, y, text.length * size * 0.3, size);
+  return { x: at.x, y: down ? under : y, down, under };
 }
-/** Figures that would cover one another step apart, a line at a time, away from what they are about. The first ones keep their place. */
-export function spreadCues(figures: readonly { text: string; spot: CueSpot }[], size: number): CueSpot[] {
+/**
+ * Figures that would cover one another step apart, a line at a time, away from what they are about. The first ones keep
+ * their place. One that would step up into a city's banner goes below instead. Pass every figure of the turn, shown or
+ * not: then none jumps when its neighbour appears or fades.
+ */
+export function spreadCues(figures: readonly { text: string; spot: CueSpot }[], size: number, banners: readonly Box[]): CueSpot[] {
   const out: { half: number; spot: CueSpot }[] = [];
   for (const { text, spot } of figures) {
     const half = text.length * size * 0.3, at = { ...spot };
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 8; i++) {
       const hit = out.find((o) => Math.abs(o.spot.x - at.x) < o.half + half && Math.abs(o.spot.y - at.y) < size);
-      if (!hit) break;
-      at.y = hit.spot.y + (at.down ? size : -size);
+      if (hit) at.y = hit.spot.y + (at.down ? size : -size);
+      else if (!at.down && at.under != null && meetsBanner(banners, at.x, at.y, half, size)) { at.y = at.under; at.down = true; }
+      else break;
     }
     out.push({ half, spot: at });
   }
@@ -127,17 +135,16 @@ export function arrowAt(arrow: { from: Hex | null; to: Hex }, elapsed: number): 
 
 /**
  * The cues as drawn `elapsed` ms after the turn resolved (reduced motion: no drift). With combat animations on, each
- * cue waits for its blow to land: `delay` gives the ms from the turn's start (0 when the hex has none).
+ * cue waits for its blow to land: `delay` gives the ms from the turn's start (0 when the hex has none). A cue that is
+ * not showing yet, or any more, is there at alpha 0: it keeps its place among the others (`spreadCues`).
  */
 export function cuesAt(cues: MapCue[], elapsed: number, reducedMotion: boolean, delay?: (hex: Hex) => number): MapCue[] {
-  const out: MapCue[] = [];
-  for (const c of cues) {
+  return cues.map((c) => {
     const e = elapsed - (delay?.(c.hex) ?? 0);
-    if (e < 0 || e > CUE_HOLD_MS + CUE_FADE_MS) continue;
+    if (e < 0 || e > CUE_HOLD_MS + CUE_FADE_MS) return { ...c, alpha: 0, rise: 0 };
     const alpha = e <= CUE_HOLD_MS ? 1 : 1 - (e - CUE_HOLD_MS) / CUE_FADE_MS;
     // A delayed cue pops in: a quick lift as its blow lands, then the usual slow drift.
     const pop = delay && e < 160 ? (1 - e / 160) * -6 : 0;
-    out.push({ ...c, alpha, rise: reducedMotion ? 0 : Math.min(CUE_DRIFT, e / 60) + pop });
-  }
-  return out;
+    return { ...c, alpha, rise: reducedMotion ? 0 : Math.min(CUE_DRIFT, e / 60) + pop };
+  });
 }

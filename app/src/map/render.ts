@@ -1668,7 +1668,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
 
   // Battle results from the last turn: damage and losses by the units and cities that took them, fading out.
   const cueSize = Math.round(Math.max(12, Math.min(18, hexPx * 0.5)));
-  const figures = (inp.cues ?? []).filter((c) => c.alpha > 0).map((c) => {
+  const figures = (inp.cues ?? []).map((c) => {
     const own = c.unit == null ? banners.find((b) => hexEq(b.c.pos, c.hex))?.cover : undefined;
     // Where a unit fell behind a banner, its token was drawn raised: the word goes over that.
     const tile = S2(c.hex);
@@ -1677,8 +1677,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
     return { cue: c, text: c.text, own: !!own, spot };
   }).sort((a, b) => Number(b.own) - Number(a.own));
   // A city's figure keeps its place; the others step clear of it.
-  const spots = spreadCues(figures, cueSize);
+  const spots = spreadCues(figures, cueSize, bannerCovers);
   for (const [i, { cue: c }] of figures.entries()) {
+    if (c.alpha <= 0) continue;
     const p = spots[i];
     ctx.save();
     ctx.globalAlpha = c.alpha;
