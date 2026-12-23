@@ -188,6 +188,7 @@ function webFacts(view: PlayerView, u: UnitView) {
   const mine = u.owner === view.me;
   const tile = view.tiles[tileIndex(u.pos, view.width, view.height)];
   const notes: string[] = [];
+  // The web page says this in the unit's blurb, which the native page doesn't show.
   if (isHorseMounted(kind)) notes.push(HARRYING_HEADLINE);
   if (u.siege || builtInSiege(kind)) notes.push(siegeNote(view, u));
   if (firesIndirect(kind)) notes.push(ARTILLERY_HEADLINE);

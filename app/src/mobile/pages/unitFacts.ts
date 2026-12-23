@@ -51,3 +51,20 @@ export function rankLine(unit: Pick<UnitView, 'level' | 'xp' | 'xp_next'>, facti
   const next = !own ? null : nextAt !== null ? `${Math.max(0, nextAt - unit.xp!)} more experience to level ${level + 1}` : level ? 'Highest level' : null;
   return { rank, next };
 }
+
+/** A reason joined on after a colon: its first letter small, its full stop dropped. */
+export const lowerFirst = (why: string): string => `${why.charAt(0).toLowerCase()}${why.slice(1).replace(/\.$/, '')}`;
+
+/** Why the unit can't upgrade to `to`, and why it can't take Siege, each as `improvementReason` words it. The same
+ * shortage blocks both: one sentence for both, as on the desktop panel. */
+export function blockedImprovements(to: string, upgradeWhy: string | null, siegeWhy: string | null): string[] {
+  const upgradeNeeds = upgradeWhy?.startsWith('Upgrade needs ') ? upgradeWhy.slice('Upgrade needs '.length) : null;
+  if (upgradeNeeds && siegeWhy === `Siege needs ${upgradeNeeds}`) return [`Siege and the upgrade to ${to} each need ${upgradeNeeds}`];
+  const lines: string[] = [];
+  if (upgradeWhy) lines.push(upgradeNeeds ? `The upgrade to ${to} needs ${upgradeNeeds}` : `Upgrades to ${to}: ${lowerFirst(upgradeWhy)}.`);
+  if (siegeWhy) {
+    const why = siegeWhy.replace(/^Siege: /, '');
+    lines.push(why.startsWith('Siege ') ? `${why.replace(/\.$/, '')}.` : `Siege: ${lowerFirst(why)}.`);
+  }
+  return lines;
+}
