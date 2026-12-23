@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { HoldStrips } from './VpHoldings';
+import { keepNameTogether } from './nameWrap';
 import { ObjectiveSheet } from './ObjectiveSheet';
 import { captureHoldLine, holdSources } from '../holdSources';
 import { useGame } from '../store';
@@ -44,11 +45,23 @@ it('keeps the dialog shell and close control', () => {
   expect(useGame.getState().vpExpanded).toBe(false);
 });
 
+it('a twin people has one name in the ledger: its column says what its goal does', () => {
+  const st = useGame.getState(), view = structuredClone(st.views![0]!);
+  for (const p of view.players) p.faction = 'Switzerland';
+  useGame.setState({ views: [view] });
+  act(() => root.render(<ObjectiveSheet />));
+  const twin = buildVpModel(view).empires.find((e) => !e.isMe)!;
+  expect(twin.name).toMatch(/^Switzerland · /);
+  const plain = (s: string) => s.replace(/\u00a0/g, ' ');
+  expect([...sheet().querySelectorAll('.sl-col-name')].map((c) => plain(c.textContent!))).toContain(twin.name);
+  expect(sheet().querySelector(`[title^="${twin.name}"][title*=" goal: "]`)).not.toBeNull();
+});
+
 it('shows all score sources in rank ordered columns, with the viewer gilt', () => {
   act(() => root.render(<ObjectiveSheet />));
   const view = useGame.getState().views![0], model = buildVpModel(view);
   expect([...sheet().querySelectorAll('.sl-cols .sl-col')].map((c) => c.getAttribute('title'))).toHaveLength(model.empires.length);
-  expect([...sheet().querySelectorAll('.sl-cols .sl-col .sl-col-name')].map((c) => c.textContent)).toEqual(model.rows.flatMap((r) => r.members.map((e) => e.isMe ? 'You' : e.name.replace(/^Switzerland · AI /, 'Swiss · AI '))));
+  expect([...sheet().querySelectorAll('.sl-cols .sl-col .sl-col-name')].map((c) => c.textContent)).toEqual(model.rows.flatMap((r) => r.members.map((e) => e.isMe ? 'You' : keepNameTogether(e.name))));
   expect([...sheet().querySelectorAll('.sl-ai-level')].map((e) => e.textContent)).toEqual(model.empires.filter((e) => e.aiLevel).map(() => 'AI · Normal'));
   expect(sheet().querySelectorAll('.sl-cols .sl-col.mine')).toHaveLength(1);
   expect(sheet().querySelectorAll('.sl-row.k-work')).toHaveLength(1);
