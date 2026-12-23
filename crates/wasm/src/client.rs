@@ -15,11 +15,15 @@ use serde_json::{Value, json};
 enum Request {
     /// Every own unit's reach: `{unit id: [tile index, ...]}`.
     ReachAll,
-    /// Route previews for `[unit, to]` pairs, in order.
+    /// Route previews for `[unit, to]` pairs, in order. `options[i]`, when given, plans move `i`
+    /// with those options (`legatum_client::RouteOptions`: `from`, `avoid_enemy_reach`, `clears`,
+    /// `exact`); without it, the plain planner.
     Routes {
         #[serde(default)]
         orders: Vec<Order>,
         moves: Vec<(UnitId, Hex)>,
+        #[serde(default)]
+        options: Vec<legatum_client::RouteOptions>,
     },
     /// The pointer intent of every tile in `tiles` with `selected` (or nothing) selected.
     Intents {
@@ -151,12 +155,26 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
                 .map(|(id, tiles)| (id.0.to_string(), json!(tiles)))
                 .collect(),
         ),
-        Request::Routes { orders, moves } => json!(
-            moves
-                .into_iter()
-                .map(|(unit, to)| legatum_client::preview_route(&view, &orders, unit, to))
-                .collect::<Vec<_>>()
-        ),
+        Request::Routes {
+            orders,
+            moves,
+            options,
+        } => {
+            let plain = legatum_client::RouteOptions::default();
+            json!(
+                moves
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, (unit, to))| legatum_client::preview_route_with(
+                        &view,
+                        &orders,
+                        unit,
+                        to,
+                        options.get(i).unwrap_or(&plain)
+                    ))
+                    .collect::<Vec<_>>()
+            )
+        }
         Request::Intents {
             selected,
             mode,

@@ -229,13 +229,14 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
     }
   });
   // A damaged unit adds Heal: in a short window its three idle orders share one row.
-  for (const kind of ['Spearman', 'Archer'] as const) test(`promotion waiting: damaged ${kind}`, async ({ page }) => {
+  for (const [kind, short] of [['Spearman', 'Iron'], ['Archer', 'Iron'], ['Spearman', 'Gold']] as const) test(`promotion waiting: damaged ${kind}, short of ${short}`, async ({ page }) => {
     const s = improvementCity({ techs: ['Mathematics', 'IronWorking'] });
     s.players[0].faction = 'Sparta';
     s.units = s.units.filter((u) => u.owner !== 0);
     const at = ring(s.cities[0].pos, 1);
     const unit = Object.assign(spawnUnit(s, 0, kind, at[1], false), { hp: 60, xp: TIER_XP[0] });
-    for (const pos of [at[2], at[4]]) spawnUnit(s, 0, 'Phalangite', pos, false);
+    if (short === 'Gold') s.players[0].gold = 0;
+    else for (const pos of [at[2], at[4]]) spawnUnit(s, 0, 'Phalangite', pos, false);
     refreshVision(s);
     await loadFixture(page, coreFixture(s), s.turn);
     await selectThing(page, 'unit', unit.id);
@@ -244,7 +245,7 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
     await expect(panel.getByRole('button', { name: 'Heal' })).toBeVisible();
     await expectReasonsFit(page);
     await page.mouse.move(20, 25);
-    await shot(page, size, `promotion-damaged-${kind.toLowerCase()}`);
+    await shot(page, size, `promotion-damaged-${kind.toLowerCase()}${short === 'Gold' ? '-gold' : ''}`);
     const fit = await panel.evaluate((el) => {
       const body = el.querySelector('.unit-panel-body')!;
       const orders = [...el.querySelectorAll<HTMLElement>('.unit-orders .act-pair .act')];

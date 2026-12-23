@@ -24,6 +24,11 @@ impl WorldMap {
         self.view = Some(view);
     }
 
+    /// The view the map shows.
+    pub fn view(&self) -> Option<&PlayerView> {
+        self.view.as_deref()
+    }
+
     /// The world map fitted into `max_w` x `max_h` points at `dpr` pixels a point, with the map's view `viewport`
     /// (world px) framed. None with no game shown.
     pub fn draw(

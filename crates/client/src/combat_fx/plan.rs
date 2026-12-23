@@ -476,6 +476,16 @@ pub(super) fn plan_for(
             lunge: !stepped_in,
             mounted: a.is_some_and(|u| unit_class(u.kind) == Some(UnitClass::Mounted)),
             guns: a.is_some_and(|u| unit_era_tier(u.kind) >= 3),
+            rifles: a.is_some_and(|u| unit_era_tier(u.kind) >= 4),
+            armour: a.is_some_and(|u| {
+                matches!(
+                    u.kind,
+                    UnitKind::EarlyTank
+                        | UnitKind::Tank
+                        | UnitKind::MainBattleTank
+                        | UnitKind::AutonomousArmour
+                )
+            }),
             at_city: matches!(defender, Defender::City { .. }),
             hit: *damage_to_defender > 0 || *damage_to_attacker > 0,
             seed: 7 + i as i64 * 13,

@@ -89,7 +89,9 @@ export default function EndGamePlate() {
   const order = podium.length === 3 ? [podium[1]!, podium[0]!, podium[2]!] : podium;
   // A score game ranks by score: the winner first, then the rest as the score table has them; the number is the score.
   const scoreOf = (t: { team: number }): ScoreRow | undefined => scores?.find((r) => r.team === t.team);
-  const breakdown = (scores ?? []).filter((r) => r.team === o.winner?.team || r.isMine);
+  // The podium shows its totals, so a line under it repeats none: only a score it cuts (you, 4th or lower) keeps its own.
+  const onPodium = (r: ScoreRow) => order.length > 1 && podium.some((t) => t.team === r.team);
+  const breakdown = (scores ?? []).filter((r) => (r.team === o.winner?.team || r.isMine) && !(onPodium(r) && r.score === 0));
   const kicker = o.kicker.startsWith('Turn ') ? `${o.kicker} · ${calendarLabel(endTurn(view))}` : o.kicker;
   const toTitle = () => s.exitToTitle();
   const go = (act: () => void) => () => { feel.select(); act(); };
@@ -125,7 +127,7 @@ export default function EndGamePlate() {
         })}
       </ol>}
       {!defeated && scores && breakdown.length > 0 && <ul className="m-end-parts" aria-label="Score by part" data-testid="score-breakdown">
-        {breakdown.map((r) => <li key={r.team}><ScoreParts lead={<><b>{r.isMine ? (r.members.length > 1 ? 'Your team' : 'You') : r.label}</b> {thousands(r.score)}</>} lines={r.lines} /></li>)}
+        {breakdown.map((r) => <li key={r.team}><ScoreParts lead={<><b>{r.isMine ? (r.members.length > 1 ? 'Your team' : 'You') : r.label}</b>{!onPodium(r) && <> {thousands(r.score)}</>}</>} lines={r.lines} /></li>)}
       </ul>}
     </Plate>
   </PlateFilm>;

@@ -3,13 +3,13 @@
 // with nobody to come back, or with orders already queued, gets no new orders), so the game says who is
 // away and asks before a Ready that would end the turn without them.
 import type { State } from './store';
-import { empireOfPlayer } from './empires';
+import { empireOfPlayer, unmetPlayer } from './empires';
 import { factionName } from './data';
 
 export interface AwayPlayer {
   /** The seat name, e.g. "Alice". */
   name: string;
-  /** The empire, named by its faction, e.g. "India". */
+  /** The empire, named by its faction, e.g. "India"; "Alice's empire" before this seat has met it. */
   empire: string;
   /** A Hard AI plays this empire's turn until the player rejoins. */
   standIn: boolean;
@@ -21,11 +21,15 @@ export function awayPlayers(s: Pick<State, 'client' | 'net' | 'views' | 'seat'>)
   return s.net.seats
     .filter((st) => st.seat !== s.net!.mySeat && !st.connected)
     .filter((st) => view?.players.find((p) => p.id === st.player)?.alive !== false)
-    .map((st) => ({
-      name: st.name || 'A player',
-      empire: view?.players.some((p) => p.id === st.player) ? empireOfPlayer(view, st.player) : factionName(st.faction),
-      standIn: !!st.stand_in,
-    }));
+    .map((st) => {
+      const name = st.name || 'A player';
+      return {
+        name,
+        empire: !view?.players.some((p) => p.id === st.player) ? factionName(st.faction)
+          : unmetPlayer(view, st.player) ? `${name}'s empire` : empireOfPlayer(view, st.player),
+        standIn: !!st.stand_in,
+      };
+    });
 }
 
 /** "Alice", "Alice and Bo", "Alice, Bo and Cy". */

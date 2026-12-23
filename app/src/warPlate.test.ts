@@ -63,8 +63,8 @@ describe('the Alliances offered with a War', () => {
     const { v, target, allies } = await offered([[0, -1], [1, -1]]);
     expect(allies).toHaveLength(2);
     const t = warPlateTerms(v, target, { allies });
-    expect(t.offers.map((o) => o.cost)).toEqual(['3 Gold a turn', '3 Gold a turn']);
-    expect(t.offersWaiver).toBe(`No upkeep for these Alliances for now: you or those empires are at War with ${headNameIfMet(v, target)}.`);
+    expect(t.offers.map((o) => o.cost)).toEqual(['', '']);
+    expect(t.offersWaiver).toBe(`No upkeep for now: you or those empires are at War with ${headNameIfMet(v, target)}. Later, each Alliance costs 3 Gold a turn.`);
     // One offer keeps its reason on its own line.
     const one = warPlateTerms(v, target, { allies: allies.slice(0, 1) });
     expect(one.offers[0]!.cost).toMatch(/^3 Gold a turn \(none for now: /);

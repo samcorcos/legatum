@@ -243,10 +243,6 @@
   /* A treaty's crests go above its title: beside it, the name broke mid-word and the last line was cut off. */
   .moment-card .moment-heading:has(.moment-treaty) { flex-direction: column; gap: 6px; }
   .moment-card .moment-heading:has(.moment-treaty) h2 { font-size: 22px; }
-  /* Its Gold and its upkeep share one frame, close under the effect: in two, the second was cut off. */
-  .moment-card .moment-heading:has(.moment-treaty) ~ .moment-effect { min-height: 0; margin-top: 4px; padding: 0 4px; }
-  .moment-treaty-terms { margin-top: 4px; padding: 3px 8px; border: 1px solid var(--rule-2); background: var(--panel-2); }
-  .moment-treaty-terms .moment-treaty-gold { margin: 0; padding: 0; border: 0; background: none; font-size: 15px; }
   .moment-card .moment-kicker { margin-bottom: 8px; }
   .legendary .moment-crest > .medallion.moment-emblem { width: 56px !important; height: 56px !important; }
   /* A legendary card is taller than the lane's cap on a 600px window: tighten it so the quote and both buttons show. */
@@ -295,10 +291,17 @@
 .moment-treaty-gold.gain b { color: var(--good); }
 .moment-treaty-gold.cost b { color: var(--bad); }
 @keyframes treaty-seal { from { opacity: 0; transform: scale(1.25); } 60% { opacity: 1; } to { opacity: 1; transform: none; } }
-@media (max-height: 700px) {
+/* Short or narrow windows. */
+@media (max-height: 700px), (max-width: 960px) {
   .moment-treaty .medallion { width: 30px !important; height: 30px !important; }
   .moment-treaty-gold { font-size: 15px; padding: 4px 8px; }
+  /* Its Gold and its upkeep share one frame, close under the effect: in two, the second was cut off. */
+  .moment-card .moment-heading:has(.moment-treaty) ~ .moment-effect { min-height: 0; margin-top: 4px; padding: 0 4px; }
+  .moment-treaty-terms { margin-top: 4px; padding: 3px 8px; border: 1px solid var(--rule-2); background: var(--panel-2); }
+  .moment-treaty-terms .moment-treaty-gold { margin: 0; padding: 0; border: 0; background: none; font-size: 15px; }
 }
+/* What an Alliance costs stays in view: its card may stand taller than the narrow lane's others. */
+@media (max-width: 960px) { .moment-card:has(.moment-treaty-terms) { max-height: min(260px, 45dvh); } }
 :where(.mobile-game) .moment-treaty .medallion { width: 30px !important; height: 30px !important; }
 :where(.mobile-game) .moment-treaty-gold { font-size: 15px; padding: 4px 8px; }
 

@@ -12,6 +12,7 @@ import { EndTurnConfirmation } from './EndTurnConfirmation';
 import { decisionRowLabel } from '../decisionLabel';
 import { confirmEndTurn, readyAndPass, requestReady } from '../turnReady';
 import { seatRows } from '../onlineSeats';
+import './vpParts.css';
 import { feel, useCombatFx } from '../feel';
 import { connectionWord } from '../connectionWords';
 import { canResolveToEnd, isSeatEliminated, observerController, pendingAlarms, useGame } from '../store';
@@ -386,7 +387,7 @@ export function OnlineSeats() {
         const st = net.seats.find((x) => x.seat === seat)!;
         return (
           <div key={seat} data-testid={`online-seat-${seat}`} className={`seat ${me ? 'on' : ''} ${row.ready ? 'ready' : ''}`} style={{ ['--pc' as string]: playerInk(st.player ?? seat) }}>
-            {row.faction && <CrestMedallion faction={row.faction} color={playerColor(st.player ?? seat)} size={36} />}
+            {row.faction ? <CrestMedallion faction={row.faction} color={playerColor(st.player ?? seat)} size={36} /> : <span className="vh-unknown" style={{ ['--us' as string]: '36px' }} aria-hidden="true">?</span>}
             <span className="seat-name">{row.name}</span>
             <span className="seat-meta">
               <span className={`conn-dot ${connected ? 'on' : ''}`} />
