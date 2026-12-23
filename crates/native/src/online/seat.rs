@@ -70,6 +70,8 @@ pub enum GameEvent {
         game_id: String,
         turn: Option<Value>,
         resync: Option<Vec<Order>>,
+        /// How the host shows this seat the game once its whole team is out (`observer`, `perspective`).
+        watch: Watch,
     },
     Seats {
         seats: Vec<SeatStatus>,
@@ -80,6 +82,15 @@ pub enum GameEvent {
         req_id: u64,
         forecast: Value,
     },
+}
+
+/// The host's word on a view for a seat whose whole team is out: the whole map, or one empire's view (`perspective`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Watch {
+    /// The host unlocked watching for this seat: its whole team, AI teammates included, is out.
+    pub observer: bool,
+    /// Whose view the host sent: none for the whole map (the seat's own anchor).
+    pub perspective: Option<u8>,
 }
 
 /// What to do once the connection opens.
@@ -122,6 +133,8 @@ pub struct SeatLink {
     awaiting_view: bool,
     welcome_orders: Option<Vec<Order>>,
     pending_turn: Option<Value>,
+    /// The host said it lets a seat whose team is out choose whose view it sees (`observer_perspectives`).
+    pub perspectives: bool,
     /// The game has at least one view.
     pub has_view: bool,
     /// What the game screen has not taken yet.
@@ -173,6 +186,7 @@ impl SeatLink {
             awaiting_view: true,
             welcome_orders: None,
             pending_turn: None,
+            perspectives: false,
             has_view: false,
             events: VecDeque::new(),
             outbox: Vec::new(),
@@ -402,6 +416,7 @@ impl SeatLink {
                 self.opening = Opening::Join;
                 self.welcome_orders =
                     Some(serde_json::from_value(msg["orders"].clone()).unwrap_or_default());
+                self.perspectives = msg["observer_perspectives"] == true;
                 self.pending_turn = None;
                 self.notice = None;
             }
@@ -422,11 +437,16 @@ impl SeatLink {
                 }
                 self.awaiting_view = false;
                 self.has_view = true;
+                let watch = Watch {
+                    observer: msg["observer"] == true,
+                    perspective: msg["perspective"].as_u64().map(|p| p as u8),
+                };
                 self.events.push_back(GameEvent::View {
                     view: Box::new(view),
                     game_id: self.game_id.clone().unwrap_or_default(),
                     turn: self.pending_turn.take(),
                     resync,
+                    watch,
                 });
             }
             "turn" => {
@@ -592,6 +612,16 @@ impl SeatLink {
         }
         self.send(msg);
         Some(req_id)
+    }
+
+    /// Watching: see the game as the whole map (`None`) or as one empire, if the host lets this seat choose. The host
+    /// answers with a view.
+    pub fn set_perspective(&mut self, who: Option<u8>) -> bool {
+        if !(self.in_game && self.perspectives && self.conn == Conn::Open && !self.awaiting_view) {
+            return false;
+        }
+        self.send(json!({ "type": "observer_perspective", "perspective": who }));
+        true
     }
 
     /// Host only: open a disconnected seat (`game_release`) or remove a player (`game_remove`).

@@ -161,3 +161,17 @@ describe('the Inca Food Tribute with a pending build', () => {
     expect(paying.growth?.state).not.toBe('growing');
   });
 });
+
+it('says what a building Egyptian city does with its surplus Food, as its panel does', async () => {
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('42', 'Egypt', 'India', 'Ada', 'Bo'));
+  client.endTurn({});
+  const city = client.debugState().cities.find((c) => c.owner === 0)!;
+  city.producing = { kind: 'Building', building: 'Granary' };
+  city.food = 0;
+  const text = () => cityRows(client.view(0), []).find((r) => r.id === city.id)!.growthText;
+  expect(text()).toBe('Food builds instead');
+  // The Royal Tomb takes the Food, not the build.
+  client.debugState().players[0].tombWork = true;
+  expect(text()).toBe('Not growing');
+});

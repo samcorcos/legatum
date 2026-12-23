@@ -16,13 +16,15 @@ use legatum_core::view::{CityView, PlayerView};
 use super::Seats;
 use super::art::{PieceArt, faction_slug, unit_icon};
 use super::banners::{
-    self, BannerLook, Bar, MAX_WALL_UPGRADES, Meter, Mood, SealLook, Spec, Star, WingLook,
+    self, AlarmLook, BannerLook, Bar, BarKind, BarLook, MAX_WALL_UPGRADES, Meter, Mood, SealLook,
+    Spec, Star, WingLook,
 };
 use super::fx::PieceFx;
-use super::units::{self, Badge, PIP_HALF, PipLook, UnitLook};
+use super::units::{self, Badge, Chip, PIP_HALF, PipLook, TAG_H, TagLook, UnitLook};
 use super::wonders::{self, WonderLook};
 use crate::noise::js_round;
 use crate::terrain::towns::{CityArt, city_tier};
+use legatum_client::marks::{StrengthMark, TargetTag, UnitMark};
 
 /// The world size of a hex's radius (`HEX_SIZE`).
 pub const HEX_SIZE: f64 = 36.0;
@@ -57,6 +59,14 @@ pub enum Piece {
     Name(String),
     Wing(WingLook),
     Wonder(WonderLook),
+    /// A city's bar: a hurt city's, or the siege bar of one under attack.
+    Bar(BarLook),
+    /// The ring and badge of a city under attack.
+    Alarm(AlarmLook),
+    /// The padlock on a unit a rule holds in place, by its token half-width in half CSS px.
+    Lock(u32),
+    /// A target tag (the phone's −N pill).
+    Tag(TagLook),
 }
 
 /// A piece placed on screen: its anchor in CSS px from the viewport's top-left, and its opacity.
@@ -350,27 +360,70 @@ fn spec(view: &PlayerView, seats: &Seats, c: &CityView) -> Spec {
     }
 }
 
-/// `bannerBarOf` when the bar is short of full, as it stands in a playback (`fx`) or at rest.
-fn hurt_bar(c: &CityView, fx: Option<&PieceFx>) -> Option<Bar> {
-    if !c.visible {
-        return None;
-    }
+/// `bannerBarOf` (`cityBar`): a city's Walls while they stand, else its health, as it stands in a playback (`fx`)
+/// or at rest.
+fn city_bar(c: &CityView, fx: Option<&PieceFx>) -> Bar {
     let (hp, walls_hp, walls_max) = fx.map_or((c.hp, c.walls_hp, c.walls_max_hp), |fx| fx.city(c));
     let (value, max, walls) = if walls_max > 0 && walls_hp > 0 {
         (walls_hp, walls_max, true)
     } else {
         (hp, c.max_hp, false)
     };
-    (value < max).then_some(Bar {
+    Bar {
         value,
         max,
         walls,
         constantinople: c.constantinople_walls,
-    })
+    }
+}
+
+/// `bannerBarOf` when the bar is short of full.
+fn hurt_bar(c: &CityView, fx: Option<&PieceFx>) -> Option<Bar> {
+    if !c.visible {
+        return None;
+    }
+    let bar = city_bar(c, fx);
+    (bar.value < bar.max).then_some(bar)
+}
+
+/// `cityExposed` (rules 141): a city seen at 0 health with no military unit of its owner's team inside. Its bar
+/// shows the population the next hits kill.
+fn exposed(view: &PlayerView, c: &CityView) -> u8 {
+    let team = |p: PlayerId| view.players.iter().find(|q| q.id == p).map(|q| q.team);
+    let held = view
+        .units
+        .iter()
+        .any(|u| u.military && u.pos == c.pos && team(u.owner) == team(c.owner));
+    if !c.visible || c.hp > 0 || held {
+        0
+    } else {
+        c.population.clamp(0, 255) as u8
+    }
+}
+
+/// The viewer's team's cities under attack (`alarmedCities`: the alarms of kind attack), drawn alarmed.
+pub fn besieged(view: &PlayerView) -> Vec<legatum_core::types::CityId> {
+    legatum_client::alarms::city_alarms(view)
+        .into_iter()
+        .filter(|a| a.kind == legatum_client::alarms::AlarmKind::Attack)
+        .map(|a| a.city)
+        .collect()
+}
+
+/// The owner's name for a city's Walls bar (`itemName` of Walls for its faction).
+fn walls_name(view: &PlayerView, c: &CityView) -> String {
+    let faction = view
+        .players
+        .iter()
+        .find(|p| p.id == c.owner)
+        .map_or(Faction::India, |p| p.faction);
+    legatum_core::data::building_name_for(faction, BuildingKind::Walls).to_string()
 }
 
 struct BannerItem<'a> {
     city: &'a CityView,
+    /// Under attack (`alarmedCities`).
+    alarmed: bool,
     x: f64,
     y: f64,
     alpha: f32,
@@ -393,7 +446,7 @@ fn banner_block(
     let fs = look.fs2 as f64 / 2.0;
     let (_, mh) = banners::meters_size(art, &look.meters);
     let meters_h = if mh > 0.0 { mh + 1.0 } else { 0.0 };
-    let damage_h = if look.bar.is_some() { 6.0 } else { 0.0 };
+    let damage_h = banners::damage_height(look);
     let y = py - banner_rise(scale) * hex_px / HEX_SIZE - meters_h - damage_h;
     // The web rounds the plate's corner (`bannerRect`: round(x - ax)), not the anchor: pick the whole-px anchor
     // that puts the plate where the web does.
@@ -427,6 +480,7 @@ fn banner_items<'a>(
     let fs = js_round((hex_px * 0.42).clamp(11.0, 16.0) * 2.0) / 2.0;
     let (w, h) = (cam.w, cam.h);
     let mut banners: Vec<BannerItem> = Vec::new();
+    let siege = besieged(view);
     for c in view.cities.iter() {
         let (px, py) = cam.screen(crate::geom::hex_center(c.pos));
         if cull && (px < -200.0 || px > w + 200.0 || py < -80.0 || py > h + 120.0) {
@@ -442,12 +496,14 @@ fn banner_items<'a>(
             };
             let half = banners::seal_half(&seal);
             let (sx, sy) = (px, py - hex_px * 0.1);
+            let alarm = if siege.contains(&c.id) { 10.0 } else { 0.0 };
             banners.push(BannerItem {
                 city: c,
+                alarmed: alarm > 0.0,
                 x: px,
                 y: py,
                 alpha,
-                cover: (sx - half, sy - half, 2.0 * half, 2.0 * half),
+                cover: (sx - half, sy - half, 2.0 * half, 2.0 * half + alarm),
                 far: Some((seal, sx, sy, half)),
                 name: None,
                 look: None,
@@ -472,6 +528,7 @@ fn banner_items<'a>(
             spec,
             meters,
             bar: hurt_bar(c, fx),
+            siege: siege.contains(&c.id),
         };
         let scale = towns.map_or(1.0, |t| {
             t.banner_scale(era_of(view, c), city_tier(c.population))
@@ -479,6 +536,7 @@ fn banner_items<'a>(
         let (ax, ay, cover) = banner_block(art, &look, px, py, hex_px, scale);
         banners.push(BannerItem {
             city: c,
+            alarmed: look.siege,
             x: ax,
             y: ay,
             alpha,
@@ -537,13 +595,14 @@ pub fn banner_covers(
 }
 
 /// `referenceBannerCovers` without the town: city `c`'s banner block as it stands at `ref_zoom` (dpr 1, an own city
-/// with its meters, nothing selected) with its town placed at `town_scale`, in world units. What a wonder's
+/// with its meters, nothing selected, alarmed when `siege`) with its town placed at `town_scale`, in world units. What a wonder's
 /// footprint is chosen against, so the choice depends on neither the camera nor what is on screen.
 pub fn reference_banner_cover(
     view: &PlayerView,
     seats: &Seats,
     art: &PieceArt,
     c: &CityView,
+    siege: bool,
     town_scale: f64,
     ref_zoom: f64,
 ) -> [f64; 4] {
@@ -560,6 +619,7 @@ pub fn reference_banner_cover(
         spec: spec(view, seats, c),
         meters,
         bar: hurt_bar(c, None),
+        siege,
     };
     let (px, py) = (wx as f64 * ref_zoom, wy as f64 * ref_zoom);
     let (_, _, cv) = banner_block(art, &look, px, py, hex_px, town_scale);
@@ -653,8 +713,10 @@ impl Spots {
 /// How far over a tile's or a unit's centre its damage figure is (hexes).
 pub(crate) const CUE_LIFT: f64 = 0.95;
 
-/// What the player has in hand: a banner over the selected or hovered unit fades further (`bannerUnitOverlapAlpha`).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// What the player has in hand: a banner over the selected or hovered unit fades further (`bannerUnitOverlapAlpha`);
+/// own units wear their orders' badges, enemies the selected unit could attack their strength cue, and on the phone
+/// its targets their tags.
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Focus {
     pub selected_unit: Option<legatum_core::UnitId>,
     pub selected_city: Option<legatum_core::types::CityId>,
@@ -662,6 +724,37 @@ pub struct Focus {
     pub hover: Option<Hex>,
     /// A touch screen: no hover, and a unit merely behind a banner leaves it whole.
     pub touch: bool,
+    /// This turn's order badges (`legatum_client::marks::order_marks`).
+    pub badges: Vec<UnitMark>,
+    /// The strength cue (`legatum_client::marks::strength_marks`).
+    pub strength: Vec<StrengthMark>,
+    /// The target tags.
+    pub tags: Vec<TargetTag>,
+}
+
+impl Focus {
+    /// The marks the pieces draw from a set of map marks (with nothing selected, hovered or touched).
+    pub fn of_marks(marks: &crate::overlay::Marks) -> Focus {
+        Focus {
+            badges: marks.badges.clone(),
+            strength: marks.strength.clone(),
+            tags: marks.tags.clone(),
+            ..Focus::default()
+        }
+    }
+}
+
+/// `BANNER_HEALTH_MIN_ALPHA`: a faded banner's bar (and a city's alarm) stays at least this opaque.
+pub const BANNER_HEALTH_MIN_ALPHA: f32 = 0.78;
+
+/// How opaque a banner's bar and alarm are (`healthAlpha` in `render.ts`): as the banner at rest (`base`), but a
+/// banner faded over a unit behind it (`overlap` under 1) keeps them at least [`BANNER_HEALTH_MIN_ALPHA`].
+pub fn health_alpha(base: f32, overlap: f32) -> f32 {
+    base * if overlap < 1.0 {
+        overlap.max(BANNER_HEALTH_MIN_ALPHA)
+    } else {
+        1.0
+    }
 }
 
 impl Focus {
@@ -671,6 +764,9 @@ impl Focus {
         selected_city: None,
         hover: None,
         touch: true,
+        badges: Vec::new(),
+        strength: Vec::new(),
+        tags: Vec::new(),
     };
 }
 
@@ -749,10 +845,12 @@ pub fn banner_unit_overlap_alpha(
 
 /// Everything drawn for units, city banners and natural wonders' badges, in the web's order, for this camera, at a
 /// moment of a playback (`fx`) or at rest, with what the player has in hand (`focus`); and where the units and
-/// banners are.
+/// banners are. `standing` is the view the units are drawn from: `view`, or with the selected aircraft among them, who
+/// is painted on its base but never garrisons it.
 #[allow(clippy::too_many_arguments)]
 pub fn layout(
     view: &PlayerView,
+    standing: &PlayerView,
     seats: &Seats,
     art: &PieceArt,
     towns: Option<&CityArt>,
@@ -770,7 +868,7 @@ pub fn layout(
     // The wonders' badges go under everything here, except those a unit would hide.
     let (mut out, badges_over) = wonders::place(view, art, towns, cam, &covers, fx);
     for b in &banners {
-        if let Some((seal, sx, sy, _)) = &b.far {
+        if let Some((seal, sx, sy, half)) = &b.far {
             out.push(Placed {
                 piece: Piece::Seal(seal.clone()),
                 x: *sx,
@@ -778,6 +876,22 @@ pub fn layout(
                 alpha: b.alpha,
                 snap_css: false,
             });
+            // Under attack: the narrow siege bar under the seal.
+            if b.alarmed {
+                out.push(Placed {
+                    piece: Piece::Bar(BarLook {
+                        bar: city_bar(b.city, fx),
+                        kind: BarKind::SealSiege,
+                        w2: js_round(30f64.max(2.0 * half) * 2.0) as u32,
+                        exposed: exposed(view, b.city),
+                        walls_name: String::new(),
+                    }),
+                    x: *sx,
+                    y: sy + half + 2.0,
+                    alpha: 1.0,
+                    snap_css: false,
+                });
+            }
         }
     }
     let lift_covers: Vec<Rect> = banners
@@ -786,7 +900,17 @@ pub fn layout(
         .map(|b| b.cover)
         .collect();
     let units = &mut spots.units;
-    let drawn = units_into(&mut out, units, view, seats, art, cam, &lift_covers, fx);
+    let (drawn, locks) = units_into(
+        &mut out,
+        units,
+        standing,
+        seats,
+        art,
+        cam,
+        &lift_covers,
+        fx,
+        focus,
+    );
     out.extend(badges_over);
     for b in &banners {
         if let Some((nx, ny)) = b.name {
@@ -799,21 +923,140 @@ pub fn layout(
             });
         }
     }
+    let hex_px = HEX_SIZE * cam.zoom;
     for b in &banners {
-        if let Some(look) = &b.look {
-            let selected = focus.selected_city == Some(b.city.id);
+        if let Some((_, sx, sy, _)) = &b.far {
+            if b.alarmed {
+                out.push(Placed {
+                    piece: Piece::Alarm(AlarmLook::Seal {
+                        r2: js_round(seal_radius(hex_px) * 2.0) as u32,
+                    }),
+                    x: *sx,
+                    y: *sy,
+                    alpha: 1.0,
+                    snap_css: false,
+                });
+            }
+            continue;
+        }
+        let Some(look) = &b.look else { continue };
+        let selected = focus.selected_city == Some(b.city.id);
+        let overlap = banner_unit_overlap_alpha(b.cover, b.city.pos, selected, &drawn, focus);
+        out.push(Placed {
+            piece: Piece::Banner(look.clone()),
+            x: b.x,
+            y: b.y,
+            alpha: b.alpha * overlap,
+            snap_css: true,
+        });
+        let health = health_alpha(b.alpha, overlap);
+        if let Some((kind, top, width)) = banners::bar_spot(art, look) {
             out.push(Placed {
-                piece: Piece::Banner(look.clone()),
+                piece: Piece::Bar(BarLook {
+                    bar: city_bar(b.city, fx),
+                    kind,
+                    w2: js_round(width * 2.0) as u32,
+                    exposed: exposed(view, b.city),
+                    walls_name: if kind == BarKind::Siege {
+                        walls_name(view, b.city)
+                    } else {
+                        String::new()
+                    },
+                }),
                 x: b.x,
-                y: b.y,
-                alpha: b.alpha
-                    * banner_unit_overlap_alpha(b.cover, b.city.pos, selected, &drawn, focus),
+                y: b.y + top,
+                alpha: health,
+                snap_css: true,
+            });
+        }
+        if look.siege {
+            let (cx, cy, cw, ch) = b.cover;
+            out.push(Placed {
+                piece: Piece::Alarm(AlarmLook::Banner {
+                    w2: js_round(cw * 2.0) as u32,
+                    h2: js_round(ch * 2.0) as u32,
+                }),
+                x: cx,
+                y: cy,
+                alpha: health,
                 snap_css: true,
             });
         }
     }
+    // The padlocks of units a rule holds in place, over the banners.
+    out.extend(locks);
     wings_into(&mut out, view, seats, &banners, wings);
+    // The phone's target tags, over everything: above each target, or above its city's banner.
+    tags_into(&mut out, art, cam, &banners, &focus.tags);
     (out, spots)
+}
+
+/// `placeTags`: where each tag goes: above its hex, or above a city's banner so the city's name stays readable;
+/// when that spot is on another banner or a tag already placed, below the hex, then beside it, then just above or
+/// below any banner one of those spots hit. (The phone shell's floating chrome, which the web also keeps clear of,
+/// is not known here.)
+fn tags_into(
+    out: &mut Vec<Placed>,
+    art: &PieceArt,
+    cam: CssCamera,
+    banners: &[BannerItem],
+    tags: &[TargetTag],
+) {
+    let hex_px = HEX_SIZE * cam.zoom;
+    let hgt = TAG_H;
+    let boxes: Vec<(Hex, Rect)> = banners.iter().map(|b| (b.city.pos, b.cover)).collect();
+    let rect = |x: f64, y: f64, w: f64| (x - w / 2.0, y - hgt / 2.0, w, hgt);
+    let meet =
+        |a: Rect, b: Rect| a.0 < b.0 + b.2 && b.0 < a.0 + a.2 && a.1 < b.1 + b.3 && b.1 < a.1 + a.3;
+    let mut placed: Vec<Rect> = Vec::new();
+    for t in tags {
+        let look = TagLook {
+            text: t.text.clone(),
+            tone: t.tone,
+        };
+        let w = units::tag_width(art, &look);
+        let (px, py) = cam.screen(crate::geom::hex_center(t.hex));
+        let above = match boxes.iter().find(|(h, _)| *h == t.hex) {
+            Some((_, b)) => (px, b.1 - hgt / 2.0 - 2.0),
+            None => (px, py - 14f64.max(hex_px * 0.92)),
+        };
+        let mut spots = vec![
+            above,
+            (px, py + 14f64.max(hex_px * 0.62)),
+            (px + hex_px * 0.95 + w / 2.0, py),
+            (px - hex_px * 0.95 - w / 2.0, py),
+        ];
+        for s in spots.clone() {
+            for (_, k) in &boxes {
+                if meet(rect(s.0, s.1, w), *k) {
+                    spots.push((s.0, k.1 - hgt / 2.0 - 2.0));
+                    spots.push((s.0, k.1 + k.3 + hgt / 2.0 + 2.0));
+                }
+            }
+        }
+        let on_banner = |r: Rect| boxes.iter().any(|(_, k)| meet(r, *k));
+        let spot = spots
+            .iter()
+            .find(|s| {
+                let r = rect(s.0, s.1, w);
+                !on_banner(r) && !placed.iter().any(|k| meet(r, *k))
+            })
+            .or_else(|| spots.iter().find(|s| !on_banner(rect(s.0, s.1, w))))
+            .or(spots.first())
+            .copied();
+        let Some((x, y)) = spot else { continue };
+        placed.push(rect(x, y, w));
+        if x < -w || x > cam.w + w || y < -hgt || y > cam.h + hgt {
+            continue;
+        }
+        out.push(Placed {
+            piece: Piece::Tag(look),
+            x,
+            y,
+            alpha: 1.0,
+            snap_css: true,
+        });
+    }
 }
 
 /// Air-wing furniture on the banner edge, after the banners (`render.ts`, `ownAirByCity`): each own city with
@@ -931,8 +1174,10 @@ fn units_into(
     cam: CssCamera,
     lift_covers: &[Rect],
     fx: Option<&PieceFx>,
-) -> Vec<UnitBox> {
+    focus: &Focus,
+) -> (Vec<UnitBox>, Vec<Placed>) {
     let mut drawn = Vec::new();
+    let mut locks = Vec::new();
     let hex_px = HEX_SIZE * cam.zoom;
     let far = hex_px < FAR_HEX_PX;
     let tw = if far { PIP_HALF } else { token_half(hex_px) };
@@ -986,6 +1231,24 @@ fn units_into(
         }
         let hp = fx.and_then(|fx| fx.unit_hp(u.id)).unwrap_or(u.hp);
         let faction = seats.player_faction(u.owner);
+        let strength = focus
+            .strength
+            .iter()
+            .find(|m| m.unit == u.id)
+            .map(|m| Chip {
+                theirs: m.theirs,
+                yours: m.yours,
+                neutral: m.neutral,
+            });
+        if u.occupation_lock.is_some() {
+            locks.push(Placed {
+                piece: Piece::Lock(js_round(tw * 2.0) as u32),
+                x,
+                y,
+                alpha: 1.0,
+                snap_css: false,
+            });
+        }
         let barbarian = u.owner == PlayerId::BARBARIAN;
         let slug = units::figure_slug(art, u.kind, faction, barbarian);
         if !far {
@@ -1015,10 +1278,14 @@ fn units_into(
                     0
                 },
                 hp,
+                strength,
             })
         } else {
             let mine = u.owner == view.me;
-            let badge = if !mine {
+            let order = focus.badges.iter().find(|m| m.unit == u.id);
+            let badge = if let Some(m) = order {
+                Badge::Order(m.mark)
+            } else if !mine {
                 Badge::None
             } else if u.unsupplied.is_some() {
                 Badge::Unsupplied
@@ -1061,6 +1328,7 @@ fn units_into(
                 },
                 fortified: u.fortify > 0,
                 badge,
+                strength,
                 stack: if stack.len() > 2 && badge_of[&u.pos] == i {
                     stack.len().min(255) as u8
                 } else {
@@ -1077,12 +1345,21 @@ fn units_into(
             snap_css: false,
         });
     }
-    drawn
+    (drawn, locks)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_faded_banner_keeps_its_bar_at_least_78_percent_opaque() {
+        assert_eq!(health_alpha(1.0, 1.0), 1.0);
+        assert_eq!(health_alpha(1.0, BANNER_OVERLAP_ALPHA), 0.78);
+        assert_eq!(health_alpha(1.0, BANNER_FOCUS_ALPHA), 0.78);
+        // A city out of sight is drawn at 0.85: its bar fades with it.
+        assert!((health_alpha(0.85, BANNER_FOCUS_ALPHA) - 0.85 * 0.78).abs() < 1e-6);
+    }
 
     #[test]
     fn sizes_follow_the_web_grid() {
@@ -1120,7 +1397,7 @@ mod tests {
         let mouse = Focus::default();
         let touch = Focus {
             touch: true,
-            ..mouse
+            ..mouse.clone()
         };
         let alpha = |units: &[UnitBox], selected: bool, focus: &Focus| {
             banner_unit_overlap_alpha(cover, city, selected, units, focus)
@@ -1133,17 +1410,17 @@ mod tests {
         // The unit hovered (never on a touch screen) or selected fades it further.
         let hovered = Focus {
             hover: Some(behind.pos),
-            ..mouse
+            ..mouse.clone()
         };
         assert_eq!(alpha(&[behind], false, &hovered), BANNER_FOCUS_ALPHA);
         let hovered_touch = Focus {
             touch: true,
-            ..hovered
+            ..hovered.clone()
         };
         assert_eq!(alpha(&[behind], false, &hovered_touch), 1.0);
         let selected = Focus {
             selected_unit: Some(behind.id),
-            ..touch
+            ..touch.clone()
         };
         assert_eq!(alpha(&[behind], false, &selected), BANNER_FOCUS_ALPHA);
         // A unit on the city's own tile, or clear of the cover, never fades it.

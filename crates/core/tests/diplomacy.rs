@@ -1800,6 +1800,26 @@ fn answering_a_call_does_not_delay_a_direct_declaration() {
 }
 
 #[test]
+fn a_call_whose_war_is_over_says_whose_war_ended() {
+    let mut s = rich(game(&[0, 1, 2]));
+    s.players[0].faction = Faction::Mongols;
+    s.players[2].faction = Faction::Celts;
+    let s = alliance(&s, 0, 1);
+    let mut s = step(&s, &[(0, vec![war(2)])]).0;
+    let call = calls_for(&s, 1).remove(0);
+    s.diplomacy
+        .as_mut()
+        .unwrap()
+        .relations
+        .iter_mut()
+        .find(|r| r.between(TeamId(0), TeamId(2)))
+        .unwrap()
+        .state = RelationState::Peace;
+    let errors = validate_orders(&s, PlayerId(1), &[join(&call)]);
+    assert_eq!(errors[0].message, "Mongols' War on Celts ended");
+}
+
+#[test]
 fn declining_a_call_keeps_the_alliance_and_the_peace_with_no_penalty() {
     let s = alliance(&rich(game(&[0, 1, 2])), 0, 1);
     let (s, _) = step(&s, &[(0, vec![war(2)])]);
@@ -2426,7 +2446,7 @@ fn diplomacy_reasons_name_empires_by_faction_not_player_name() {
     assert!(at_war(&s, 0, 1));
     let d = s.diplomacy.as_ref().unwrap();
     let reason = d
-        .alliance_conflict(&s, TeamId(0), TeamId(1))
+        .alliance_conflict(&s, TeamId(0), TeamId(1), None)
         .expect("an Alliance between two teams at War is refused");
     assert!(
         reason.starts_with("Rome is at War with Mongols"),
@@ -2438,11 +2458,56 @@ fn diplomacy_reasons_name_empires_by_faction_not_player_name() {
     let mut twin = s.clone();
     twin.players[1].faction = Faction::Rome;
     let d = twin.diplomacy.as_ref().unwrap();
-    let reason = d.alliance_conflict(&twin, TeamId(0), TeamId(1)).unwrap();
+    let reason = d
+        .alliance_conflict(&twin, TeamId(0), TeamId(1), None)
+        .unwrap();
     let (n0, n1) = (&twin.players[0].name, &twin.players[1].name);
     assert!(
         reason.starts_with(&format!("Rome · {n0} is at War with Rome · {n1}")),
         "{reason}"
+    );
+}
+
+#[test]
+fn alliance_refusal_calls_its_reader_you() {
+    let mut s = rich(game(&[0, 1, 2]));
+    for (p, f) in [Faction::Rome, Faction::Mongols, Faction::Athens]
+        .into_iter()
+        .enumerate()
+    {
+        s.players[p].faction = f;
+    }
+    // 1 and 2 are allies, and only 2 is at War with 0.
+    let mut s = alliance(&s, 1, 2);
+    s.diplomacy
+        .as_mut()
+        .unwrap()
+        .relations
+        .iter_mut()
+        .find(|r| r.between(TeamId(0), TeamId(2)))
+        .unwrap()
+        .state = RelationState::War;
+    assert_eq!(
+        blocked(&s, 0, &ally_offer(1)).unwrap(),
+        "You are at War with Athens: end that War before this Alliance"
+    );
+    assert_eq!(
+        blocked(&s, 1, &ally_offer(0)).unwrap(),
+        "Athens is at War with Rome: end that War before this Alliance"
+    );
+    // The recipient of 1's offer, then the report line that both sides read.
+    let d = s.diplomacy.as_ref().unwrap();
+    let says = |reader| {
+        d.alliance_conflict(&s, TeamId(1), TeamId(0), reader)
+            .unwrap()
+    };
+    assert_eq!(
+        says(Some(TeamId(0))),
+        "Athens is at War with you: end that War before this Alliance"
+    );
+    assert_eq!(
+        says(None),
+        "Athens is at War with Rome: end that War before this Alliance"
     );
 }
 
@@ -2484,7 +2549,7 @@ fn alliance_refusal_never_names_an_empire_the_reader_has_not_met() {
         "An unknown empire is at War with Celts: end that War before this Alliance"
     );
     let d = s.diplomacy.as_ref().unwrap();
-    let recipient = d.alliance_conflict(&s, TeamId(3), TeamId(0)).unwrap();
+    let recipient = d.alliance_conflict(&s, TeamId(3), TeamId(0), None).unwrap();
     assert_eq!(
         recipient,
         "Celts are at War with an unknown empire: end that War before this Alliance"
@@ -2496,7 +2561,7 @@ fn alliance_refusal_never_names_an_empire_the_reader_has_not_met() {
         s.players[0].faction = Faction::Egypt;
         s.players[3].faction = faction;
         let d = s.diplomacy.as_ref().unwrap();
-        let reason = d.alliance_conflict(&s, TeamId(3), TeamId(0)).unwrap();
+        let reason = d.alliance_conflict(&s, TeamId(3), TeamId(0), None).unwrap();
         assert!(
             reason.starts_with(&format!("{says} at War with")),
             "{reason}"

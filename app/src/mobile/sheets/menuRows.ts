@@ -58,8 +58,8 @@ export function keptLine(kind: MenuContext['kind'], hostHere: boolean, signedIn:
   return sync === 'synced' ? 'Saved and synced each turn' : 'Saved each turn';
 }
 
-/** The account row: Sign in, or Account with how syncing is going. */
-export function accountRow(signedIn: boolean, sync: SyncState): { label: string; sub: string | null } {
+/** The account row: Sign in, or Account with how syncing is going. Not "Synced" while the open game is in no account (`owned`, as in `keptLine`). */
+export function accountRow(signedIn: boolean, owned: boolean, sync: SyncState): { label: string; sub: string | null } {
   if (!signedIn) return { label: 'Sign in', sub: null };
-  return { label: 'Account', sub: sync === 'syncing' ? 'Syncing…' : sync === 'offline' ? 'Offline' : sync === 'synced' ? 'Synced' : null };
+  return { label: 'Account', sub: sync === 'syncing' ? 'Syncing…' : sync === 'offline' ? 'Offline' : owned && sync === 'synced' ? 'Synced' : null };
 }
