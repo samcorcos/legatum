@@ -7,8 +7,9 @@
 Some wonders were painted on white, and the key kept white wherever leaves or guy wires enclosed it. This treats each
 pale pixel near the silhouette as a mix of that white and the paint beside it, and turns the white share into
 transparency. Nothing is repainted. It reads the archived master and rewrites `landmarks/<slug>-256.png` and
-`unlocks/<slug>-{256,128,64}.png`; running it twice changes nothing more on the map copy, but the card is corrected
-from the committed files, so restore those from git before running it again.
+`unlocks/<slug>-{256,128,64}.png`. The map copy comes from the master alone, so a rerun leaves it unchanged. The card is
+corrected from the existing `unlocks/<slug>-256.png`, which must be the uncorrected one. The committed cards are already
+corrected, so before a rerun restore the old card: `git checkout 587ab3558 -- app/src/assets/unlocks/<slug>-256.png`.
 """
 import sys
 from pathlib import Path
@@ -21,7 +22,7 @@ ASSETS = ROOT / "app/src/assets"
 WHITE = np.array([218.0, 217.0, 213.0])  # the white background after the map grade
 STEEL = (110, 104, 96)
 # Outlines on the 1254 px master where white may be enclosed: tree crowns, and masts with their guy wires. Outside
-# them only the rim is cleaned, so pale stone, roofs and windows stay as painted.
+# them only the rim, and pure white just past an outline, is cleaned, so pale stone, roofs and windows stay as painted.
 CROWNS = {
     "building-bletchleypark": [
         [(675, 145), (920, 145), (920, 310), (868, 350), (805, 328), (778, 325), (768, 262), (735, 262), (733, 310),
