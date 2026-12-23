@@ -3,10 +3,11 @@
 // sits here, with Move (never a tray orb: there the tiles are the control), and Disband, armed by a second tap,
 // which is never an orb beside the others. A campaign member's page carries its campaign: army, city and Call off.
 import { useEffect, useRef, useState } from 'react';
+import { possessiveName } from '../../plural';
 import { ownerName } from '../../barbarians';
 import { unseated } from '../../capitalMark';
 import { cancelSelected, disbandSelected, renameUnit } from '../../commands';
-import { ARTILLERY_HEADLINE, builtInSiege, factionGoalVp, firesIndirect, HARRYING_HEADLINE, ignoresWounds, isHorseMounted, itemName } from '../../data';
+import { ARTILLERY_HEADLINE, builtInSiege, factionGoalVp, firesIndirect, ignoresWounds, itemName, SIEGE_USES_IRON } from '../../data';
 import { feel } from '../../feel';
 import { COLONIA_REACH, isColoniaFounder } from '../../goalCities';
 import { perkName, perkSummary } from '../../promotion';
@@ -24,7 +25,8 @@ import { useUnitCard } from '../../ui/unitCardModel';
 import { CampaignSection } from '../campaigns/Campaigns';
 import { OrbButton } from '../trays/UnitTray';
 import { moveOrb, splitOrbs, unitOrbs } from '../trays/unitOrbs';
-import { classWords, rankLine, statTiles } from './unitFacts';
+import { improvementReason } from '../shared';
+import { blockedImprovements, classWords, lowerFirst, rankLine, statTiles } from './unitFacts';
 
 export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: PlayerView; onClose: () => void }) {
   const m = useUnitCard(unit, view, true);
@@ -64,7 +66,6 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
   const notes: string[] = [];
   if (!m.mine && m.teammate) notes.push(`Commanded by ${m.owner?.name}.`);
   notes.push(m.stats.blurb);
-  if (isHorseMounted(unit.kind as UnitKind)) notes.push(HARRYING_HEADLINE);
   if (unit.siege || builtInSiege(unit.kind as UnitKind)) notes.push(siegeNote(view, unit));
   if (firesIndirect(unit.kind)) notes.push(ARTILLERY_HEADLINE);
   if (m.mine) {
@@ -72,18 +73,19 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
     if (m.onWater) notes.push('Embarked on Coast: no terrain defence or fortification bonus.');
     if (m.closed) notes.push('Closed foreign territory: no attacks, healing or fortification. Every move must bring it closer to an exit.');
     if (unit.unsupplied) notes.push(`Short of ${unit.unsupplied}: it fights ${UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns.`);
-    if (m.onRoad) notes.push(`The open road: ${ownerName(view, m.roadOwner!)}’s Yam Relay Station lets every empire cross their land at Peace.`);
+    if (m.onRoad) notes.push(`The open road: ${possessiveName(ownerName(view, m.roadOwner!))} Yam Relay Station lets every empire cross their land at Peace.`);
     if (isColoniaFounder(view, unit.id)) notes.push(`Can found your Colonia Victrix (+${factionGoalVp('Rome')} VP)${coloniaSiteKnown(view) === false ? `: a site within ${COLONIA_REACH} tiles of a rival's land` : ': the Settle lens rings the sites'}.`);
     if (unit.military && unit.fortify > 0) notes.push(`Resting defence +${unit.fortify}.`);
     if (!m.exploring && !m.closed && !m.doomed && unit.resting_heal && unit.hp < 100) notes.push(`Resting here heals up to ${Math.min(unit.resting_heal.total, 100 - unit.hp)} health a turn.`);
     if (m.healOffered && m.healBlocked && m.standing !== 'Heal') notes.push(m.healBlocked);
     // A blocked order has no orb here: its sentence says what it would do and why not now.
-    const lower = (why: string) => `${why.charAt(0).toLowerCase()}${why.slice(1).replace(/\.$/, '')}`;
-    if (m.upgrade?.blocker && !m.doomed) notes.push(`Upgrades to ${itemName({ kind: 'Unit', unit: m.upgrade.to }, m.madeBy)}: ${lower(m.upgrade.blocker)}.`);
-    if (unit.siege_offer && m.siegeBlocked) notes.push(`Siege: ${lower(m.siegeBlocked)}.`);
+    const upgrade = m.doomed ? null : m.upgrade;
+    notes.push(...blockedImprovements(upgrade ? itemName({ kind: 'Unit', unit: upgrade.to }, m.madeBy) : '',
+      improvementReason(upgrade?.blocker ?? null, upgrade?.need, view),
+      improvementReason(unit.siege_offer ? m.siegeBlocked : null, SIEGE_USES_IRON ? 'Iron' : null, view)));
     // Sparta's Retire: the core's own sentence names the Agoge ("Lucerne has no Agoge: build one to retire veterans here").
     if (m.veteran?.blocker && !m.retiring) notes.push(`${m.veteran.blocker.replace(/\.$/, '')}.`);
-    if (m.canFound && m.foundBlocked) notes.push(`${m.foundLabel}: ${lower(m.foundBlocked)}.`);
+    if (m.canFound && m.foundBlocked) notes.push(`${m.foundLabel}: ${lowerFirst(m.foundBlocked)}.`);
   }
 
   // It covers the map but asks no decision (data-dismissible): the advisor keeps teaching, and rings what is on it.

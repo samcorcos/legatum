@@ -178,8 +178,12 @@ impl OverlayArt {
         }
         let made = self.icons.get(name).and_then(|path| {
             let data = crate::files::read(path).ok()?;
-            let tree =
-                resvg::usvg::Tree::from_data(&data, &resvg::usvg::Options::default()).ok()?;
+            let tree = resvg::usvg::Tree::from_data(
+                &data,
+                &resvg::usvg::Options::default(),
+                &resvg::usvg::Resolvers::default(),
+            )
+            .ok()?;
             let mut pm = Pixmap::new(size, size)?;
             let t = tree.size();
             let k = Transform::from_scale(size as f32 / t.width(), size as f32 / t.height());

@@ -106,6 +106,14 @@ export function spareText(s: SupplyView, era: number | undefined, faction?: stri
   return levy !== null ? levyClause(s.resource, levy) : fixClause(s.resource, s.supplied.total > 0, faction);
 }
 
+/** With no deposit supplying it: the one step that helps (a Mine adds supply only on a deposit you hold). Null when
+ * missing: the title says you have none, and who holds the deposits is the step. */
+export function noDepositText(s: SupplyView, missing: boolean): string | null {
+  if (s.supplied.parts.length > 0 || missing) return null;
+  const name = RESOURCE_INFO[s.resource].name;
+  return `No ${name} deposit inside your borders yet. Bring one inside to get ${name}.`;
+}
+
 /** One user line with a Show button that steps through its units (or goes to its city) on the map. */
 function UsedRow({ e, className }: { e: UsedEntry; className?: string }) {
   const next = useRef(0);
@@ -135,6 +143,9 @@ export function SupplyTip({ s, idleEntries: entries, used, view, missing, era }:
   const held = used?.held ?? (s.held ?? []).map((label) => ({ label, count: 1, targets: [] }));
   const idleRule = `Idle buildings yield nothing, and idle units fight ${UNSUPPLIED_STRENGTH_PERCENT}% weaker until supply returns.`;
   const noDeposit = s.supplied.parts.length === 0;
+  const noDepositLine = noDepositText(s, !!missing);
+  // Nothing supplies it and nothing uses it: the title and the no-deposit line say it all.
+  const none = noDeposit && !missing && users.length === 0 && held.length === 0 && idle.length === 0;
   return <div className="bd supply-tip">
     {missing
       ? <>
@@ -144,12 +155,13 @@ export function SupplyTip({ s, idleEntries: entries, used, view, missing, era }:
           {missing.target && <> <button type="button" className="link supply-show-map" onClick={() => useGame.getState().jumpTo(missing.target!, true)}>Show on map</button></>}
         </div>
       </>
+      : none ? <div className="bd-title">No {name} yet</div>
       : <div className="bd-title"><Amounts text={`${supplyAtWork(s)} of ${s.supplied.total} ${name}`} /> at work{idle.length > 0 && `, ${idle.length} idle`}</div>}
     {idle.length > 0 && !missing && <div className="bd-note supply-short-note">
       <Icon name="ui-alert" size={12} className="ui-mark" /> {idleRule}
     </div>}
-    {!missing && <div className="bd supply-used">
-      <div className="bd-title">Where your {name} goes</div>
+    {!none && !(missing && users.length === 0 && held.length === 0) && <div className="bd supply-used">
+      <div className="bd-title">{missing ? `What needs ${name}` : `Where your ${name} goes`}</div>
       {users.map((e, i) => <UsedRow key={`${e.label}-${i}`} e={e} />)}
       {held.map((e, i) => <UsedRow key={`held-${e.label}-${i}`} e={{ ...e, label: `Saved for the ${e.label}` }} className="supply-held" />)}
       {users.length === 0 && held.length === 0 && <div className="bd-row muted">Nothing uses your {name} yet.</div>}
@@ -163,13 +175,13 @@ export function SupplyTip({ s, idleEntries: entries, used, view, missing, era }:
     </div>}
     {idle.length > 0
       ? <div className="bd-row neg supply-totals"><span>Needs {s.used.total}, supplies {s.supplied.total}</span><b>Short by {idle.length}</b></div>
-      : <div className="bd-row bd-total"><span>Spare</span><span>{Math.max(0, s.spare)}</span></div>}
+      : !none && !missing && <div className="bd-row bd-total"><span>Spare</span><span>{Math.max(0, s.spare)}</span></div>}
     {missing && idle.length > 0 && <div className="bd-note">{idleRule}</div>}
-    {/* With no deposit and nothing using it, the no-deposit line below already says the fix. */}
+    {/* With no deposit, the line below already says the fix. */}
     {!missing && idle.length === 0 && !noDeposit && <div className="bd-note supply-users supply-spare-note"><Amounts text={spareText(s, era, faction, levy)} /></div>}
     {!noDeposit
       ? <BreakdownTable b={depositRows(s, view, faction)} title={`${name} supplied`} unit="supplied" plain signedLabels={signedRows(s)} />
-      : <div className="bd-note">No {name} deposit inside your borders yet. <Amounts text={fixClause(s.resource, false, faction)} /></div>}
+      : noDepositLine && <div className="bd-note">{noDepositLine}</div>}
     <div className="bd-note"><Amounts text={supplyRuleText(s.resource, faction)} /></div>
   </div>;
 }

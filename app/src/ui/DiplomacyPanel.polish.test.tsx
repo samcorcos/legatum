@@ -10,7 +10,8 @@ import { useGame, type TurnReport } from '../store';
 import { DiplomacyPanel } from './DiplomacyPanel';
 import { PeaceTalks } from '../celebrate/PeaceTalks';
 import { empireTitle } from '../empires';
-import { hiddenEmpire, pendingOfferReason, possessiveName, recentOfferOutcomes, replacesText } from '../offerStatus';
+import { hiddenEmpire, pendingOfferReason, recentOfferOutcomes, replacesText } from '../offerStatus';
+import { possessiveName } from '../plural';
 import type { Event, PeaceProposal, PlayerView } from '../types';
 
 let container: HTMLDivElement, root: Root;

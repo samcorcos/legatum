@@ -79,7 +79,8 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const based = (view.aircraft ?? []).filter((a) => a.city === city.id);
   const idle = d.idle_buildings ?? [];
   const egyptBuilding = faction === 'Egypt' && !!act.producing && !isGrow(act.producing);
-  const growOption = egyptBuilding ? d.options.find((o) => isGrow(o.item)) : undefined;
+  // Offered only while there is surplus Food to grow on instead.
+  const growOption = egyptBuilding ? d.options.find((o) => isGrow(o.item) && (!o.yields || o.yields.total.food > 2 * city.population)) : undefined;
   // The catalogue by kind, each folded to its best few (units by upgrade line; an older unit only in the open list,
   // after its line's lead). A kind with a single build joins the others under "Other builds".
   // The world wonders this city can't start and the one you built close the World wonders group, which then stands

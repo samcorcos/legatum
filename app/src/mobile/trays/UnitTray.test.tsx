@@ -3,7 +3,7 @@ import { act } from 'react';
 import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../../test/fixtureEngine';
-import { NO_CLASS_BONUS, UNIT_STATS } from '../../data';
+import { HORSE_MOUNTED, NO_CLASS_BONUS, UNIT_STATS } from '../../data';
 import { tileIndex } from '../../hex';
 import { useGame } from '../../store';
 import type { PlayerView, UnitKind, UnitView } from '../../types';
@@ -46,6 +46,53 @@ it("a busy unit's tray keeps Fortify and Skip turn; a blocked order is no orb on
   // Move first, then what did not fit; the Siege it cannot take yet is not offered, and the rules text says why.
   expect(orbs(document.querySelector('[data-testid="unit-more-orders"]')!)).toEqual(['move', 'explore']);
   expect(document.querySelector('[data-testid="unit-rules"]')?.textContent).toMatch(/Siege: \w/);
+});
+
+it("the page names Siege once in the reason it can't be added", () => {
+  const { unit, v } = busy();
+  const none = { resource: 'Iron', revealed: true, revealed_by: null, supplied: { total: 0, parts: [] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 0 };
+  const used = { ...none, supplied: { total: 2, parts: [['Iron near Bern', 2]] }, used: { total: 2, parts: [['Pikeman ×2', 2]] } };
+  const lines = [
+    ['Siege: needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders, or build a Mine on one for +1 Iron.', 'Siege needs 1 Iron. You have no Iron: bring an Iron deposit inside your borders.', none],
+    ['Siege: no Iron to spare: all 2 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.', 'Siege needs 1 Iron. Your 2 Iron are all in use: bring another Iron deposit inside your borders', used],
+    ['Siege is equipped only in your own territory', 'Siege is equipped only in your own territory.', none],
+  ] as const;
+  for (const [blocker, line, supply] of lines) {
+    render(<UnitPage unit={{ ...unit, siege_offer: { ...unit.siege_offer!, blocker } }} view={{ ...v, supply: [supply] } as unknown as PlayerView} onClose={() => {}} />);
+    const rules = document.querySelector('[data-testid="unit-rules"]')!.textContent!;
+    expect(rules).toContain(line);
+    expect(rules).not.toMatch(/Siege: siege/i);
+    cleanup();
+  }
+});
+
+it('one shortage that blocks the upgrade and Siege is said once, with no Mine to build when you have no deposit', () => {
+  const { unit, v } = busy();
+  const none = { resource: 'Iron', revealed: true, revealed_by: null, supplied: { total: 0, parts: [] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 0 };
+  const why = 'Needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders, or build a Mine on one for +1 Iron.';
+  const spearman: UnitView = { ...unit, kind: 'Spearman', upgrade_to: 'Phalangite', upgrade_cost: 0, upgrade_need: 'Iron', upgrade_supply_blocker: why };
+  const tiles = v.tiles.map((t, i) => (i === tileIndex(unit.pos, v.width, v.height) ? { ...t, owner: v.me } : t));
+  const known = [...v.research.known, UNIT_STATS.Phalangite.requires!];
+  const at = { ...v, tiles, research: { ...v.research, known }, supply: [none] } as unknown as PlayerView;
+  const rules = (siege: string | null) => {
+    cleanup();
+    render(<UnitPage unit={{ ...spearman, siege_offer: siege ? { ...unit.siege_offer!, blocker: siege } : null }} view={at} onClose={() => {}} />);
+    return document.querySelector('[data-testid="unit-rules"]')!.textContent!;
+  };
+  const both = rules(`Siege: ${why[0]!.toLowerCase()}${why.slice(1)}`);
+  expect(both).toContain('Siege and the upgrade to Phalangite each need 1 Iron. You have no Iron: bring an Iron deposit inside your borders.');
+  expect(both.match(/Iron deposit/g)).toHaveLength(1);
+  expect(both).not.toContain('Mine');
+  expect(rules(null)).toContain('The upgrade to Phalangite needs 1 Iron. You have no Iron: bring an Iron deposit inside your borders.');
+});
+
+it("a rider's page explains Harrying once", () => {
+  const { unit, v } = busy();
+  for (const kind of HORSE_MOUNTED) {
+    cleanup();
+    render(<UnitPage unit={{ ...unit, kind }} view={v} onClose={() => {}} />);
+    expect(document.querySelector('[data-testid="unit-rules"]')!.textContent!.match(/Harrying/g), kind).toHaveLength(1);
+  }
 });
 
 it('draws a bonus move in gilt, apart from the ink moves of the allowance', () => {

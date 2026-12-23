@@ -173,6 +173,8 @@
 @media (max-height: 700px) {
   .game .refined-unit-panel .unit-promote { padding: 3px 6px 4px; gap: 2px; }
   .game .refined-unit-panel .promote-choice { padding: 3px 6px; gap: 0; }
+  /* The longer effect takes the room the shorter one leaves, so "+15% attack against units" stays on one line. */
+  .game .refined-unit-panel .promote-choices { grid-template-columns: repeat(2, minmax(0, auto)); }
 }
 
 /* Level-3+ veteran unit name and minimal inline rename affordance. */

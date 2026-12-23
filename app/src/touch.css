@@ -93,7 +93,8 @@
   .topbar .research-chip { flex: 1; gap: 8px; }
   .research-chip .muted { display: none; }
   .research-chip b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-  .research-chip { flex-wrap: wrap; align-content: center; }
+  /* The turn cell is 44px tall here: centre its row of words, still lined up by baseline. */
+  .topbar .turn { display: inline-grid; grid-auto-flow: column; align-content: center; }
   .left-dock { width: min(320px, calc(100vw - 32px)); display: flex; flex-direction: column; align-items: stretch; }
   .left-dock > .selection-close { flex: none; align-self: flex-start; margin-bottom: 8px; background: var(--panel); border-color: var(--rule); }
   .left-dock > .panel { min-height: 0; overflow: auto; }
@@ -105,6 +106,11 @@
   .actions { gap: 8px; padding: 12px; }
   .act-wrap { max-width: 100%; }
   .act { white-space: normal; }
+  /* Each order has its ⓘ beside it: the unit panel drops its key hints, and a pair keeps its labels whole and wraps when it must. */
+  .game .refined-unit-panel .act .kbd { display: none; }
+  .game .refined-unit-panel .act-pair { flex-wrap: wrap; }
+  .game .refined-unit-panel .act-pair .act-wrap { min-width: max-content; }
+  .game .refined-unit-panel .act-pair .act-wrap .act { flex: 1 1 auto; width: auto; }
   .seatbar { max-height: calc(55% - 16px); overflow: auto; bottom: max(16px, env(safe-area-inset-bottom)); }
   .vp:not(.open) { max-height: calc(45% - 88px); }
   :root .touch-turn-controls { display: grid; grid-template-columns: auto auto; gap: 8px; padding: 12px 8px; position: sticky; bottom: 0; background: var(--panel); z-index: 1; }

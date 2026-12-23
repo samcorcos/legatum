@@ -274,12 +274,16 @@ struct TopBar: View {
                     }
                 }
                 if snapshot.online == nil {
-                    // The host keeps an online game's turns (plans/native-client.md: not yet).
                     Section {
                         // How far back the game can go is said on the page; with nothing kept the entry waits.
                         Button("Load an earlier turn") { game.openEarlierTurns() }
                             .disabled(game.earliestKeptTurn == 0)
                         Button("Save to file") { game.saveToFile() }
+                    }
+                } else if snapshot.online?.host == true {
+                    // The host keeps an online game: its file is hosted again later (Multiplayer's Host a saved game).
+                    Section {
+                        Button("Save to file") { game.saveHostedGameToFile() }
                     }
                 }
                 if let goal = snapshot.economy?.goalMenu {

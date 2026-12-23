@@ -16,7 +16,7 @@ use legatum_client::marks::{Picked, Pointer, own_unit, turn_marks};
 use legatum_core::view::PlayerView;
 use legatum_core::{Hex, Order, UnitId};
 use legatum_render::overlay::{
-    AirMarks, AirRingMark, AirTarget, ImproveMarks, Pickers, PlaceMarks, PriceMark,
+    AirMarks, AirRingMark, AirTarget, HoverMark, ImproveMarks, Pickers, PlaceMarks, PriceMark,
 };
 use legatum_render::pieces::{Focus, Seats};
 use legatum_render::terrain::TerrainArt;
@@ -67,6 +67,12 @@ struct Turn {
     mode: TapMode,
     /// A touch screen.
     touch: bool,
+    /// Where a route dragged from the unit ends.
+    drag: Option<Hex>,
+    /// Shift is held: the route goes on from the end of the queued route of stops.
+    stops: bool,
+    /// Ping is armed.
+    ping: bool,
     /// The aircraft picker open on the selected base.
     air: AirAim,
     /// The tile pickers, as the page works them out (`app/src/map/tilePickers.ts`).
@@ -278,6 +284,9 @@ impl RustMap {
             tap: t.tap,
             hover: t.hover.filter(|_| !t.touch),
             mode: t.mode,
+            drag: t.drag,
+            stops: t.stops,
+            ping: t.ping,
         };
         let own = rgba(Seats::of(view).color(view.me));
         // A city or an aircraft selected: its hangar's rings, and the targets of the picker open on it.
@@ -328,15 +337,15 @@ impl RustMap {
                 place: t.place.clone(),
                 buys: t.buys.clone(),
             });
+        let turn = turn_marks(view, &t.orders, &pointer, |o| air_order_line(view, o));
         self.overlay.set(Marks {
             camps: legatum_render::overlay::camp_marks(view),
             air,
             air_targets,
             pickers,
             campaigns: campaign_targets(view, &t.orders),
-            ..Marks::of_turn(turn_marks(view, &t.orders, &pointer, |o| {
-                air_order_line(view, o)
-            }))
+            hover: HoverMark::of(view, &turn),
+            ..Marks::of_turn(turn)
         });
         if let Some((_, pieces)) = &mut self.land {
             pieces.set_focus(Focus {

@@ -23,6 +23,8 @@ struct OnlineView: Decodable {
     /// A muted status line for the dock (never a refusal).
     let note: String?
     let hostLeads: Bool
+    /// The saved game chosen to host ("Switzerland & Byzantium · Turn 40"): the dock says Host this save.
+    let hostSave: String?
     let room: OnlineRoom?
     let connection: String?
     let notice: String?
@@ -217,6 +219,28 @@ final class OnlineSide: NSObject, URLSessionWebSocketDelegate {
         guard let online, let text = EngineSide.json(request) else { return }
         let answer = text.withCString { legatum_online_call(online, $0, Self.now) }
         after(answer)
+    }
+
+    /// Choose a save file's bytes to host (Multiplayer's Host a saved game); one that cannot be hosted is the notice.
+    func chooseSave(_ data: Data) {
+        guard let online else { return }
+        let answer = data.withUnsafeBytes { raw in
+            legatum_online_choose_save(online, raw.bindMemory(to: UInt8.self).baseAddress, raw.count, Self.now)
+        }
+        after(answer)
+    }
+
+    /// The hosted game as a save file's text (the host's Save to file), or why there is none.
+    func hostedSave() -> Result<String, EngineError> {
+        guard let online else { return .failure(EngineError("There is no game to save yet.")) }
+        var error: UnsafeMutablePointer<CChar>?
+        guard let text = legatum_online_save(online, NativeSaves.nowMs, &error) else {
+            let reason = error.map { String(cString: $0) } ?? "There is no game to save yet."
+            if let error { legatum_engine_free(error) }
+            return .failure(EngineError(reason))
+        }
+        defer { legatum_engine_free(text) }
+        return .success(String(cString: text))
     }
 
     /// Send what the game screen queued (its orders, Ready, forecasts) after a session call.
@@ -442,6 +466,9 @@ enum OnlineSettings {
 /// The online screens' state on the main thread: the latest view from Rust, and the requests the screens send.
 final class OnlineModel: ObservableObject {
     @Published private(set) var view: OnlineView?
+    /// A save chosen to host is being read: until its view arrives the dock holds a disabled "Opening…", so no tap
+    /// hosts or joins another game in the gap.
+    @Published private(set) var choosing = false
     let side = OnlineSide()
     private var timer: Timer?
 
@@ -469,6 +496,7 @@ final class OnlineModel: ObservableObject {
         timer?.invalidate()
         timer = nil
         view = nil
+        choosing = false
     }
 
     func send(_ request: [String: Any]) {
@@ -483,6 +511,30 @@ final class OnlineModel: ObservableObject {
 
     func setCode(_ code: String) {
         send(["m": "code", "code": code])
+    }
+
+    /// Choose a save file to host: a picked file or a downloaded synced game.
+    func chooseSave(_ data: Data) {
+        choose { $0.chooseSave(data) }
+    }
+
+    /// Choose one of the phone's autosaves to host (the title's game with other players).
+    func chooseAutosave(_ save: SaveRecord) {
+        let request: [String: Any] = [
+            "m": "choose_autosave", "dir": NativeSaves.folder.path, "campaign": save.campaign, "turn": save.turn,
+        ]
+        choose { $0.call(request) }
+    }
+
+    /// Run the choice on the engine thread. Views reach the main queue in order, so `choosing` ends just after the view
+    /// that answers the choice (its save line, or the refusal) is shown.
+    private func choose(_ act: @escaping (OnlineSide) -> Void) {
+        choosing = true
+        let side = self.side
+        EngineThread.shared.async {
+            act(side)
+            DispatchQueue.main.async { [weak self] in self?.choosing = false }
+        }
     }
 
     private func show(_ next: OnlineView) {

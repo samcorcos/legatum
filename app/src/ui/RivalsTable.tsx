@@ -1,4 +1,5 @@
 import { Fragment, type ReactNode } from 'react';
+import { possessiveName } from '../plural';
 import type { PlayerView } from '../types';
 import { unmetFolds, type VpModel, type VpRow } from '../vpModel';
 import { empireOfPlayer, empireTitle } from '../empires';
@@ -118,7 +119,7 @@ export function RivalsTable({ view, model, relationOf, onOpen, observerPerspecti
           </>;
         // A rival's name says its AI level and that the row opens Diplomacy (or switches perspective in Observer Mode).
         const nameTip = observing
-          ? (inspected ? 'Click to return to God view.' : `Click to inspect ${empireTitle(view, row.team)}'s view.`)
+          ? (inspected ? 'Click to return to God view.' : `Click to inspect ${possessiveName(empireTitle(view, row.team))} view.`)
           : row.isMine || unmet ? null : `${row.members.filter((m) => m.aiLevel).map((m) => `${row.members.length > 1 ? `${empireOfPlayer(view, m.id)}: ` : ''}AI · ${m.aiLevel}. `).join('')}Click to open Diplomacy.`;
         const who = <span className="rv-who" role="cell">
           {sc && <span className="rv-rank" aria-hidden="true">{sc.alive ? sc.rank : '–'}</span>}

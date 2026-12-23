@@ -144,6 +144,14 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await expect(chip).not.toHaveClass(/supply-short/);
       await expect(page.getByTestId(`supply-${resource}`)).toHaveText('0/0');
     }
+    // Having none is said once: no "0 of 0", no list of users, no Spare row, and a fix without a Mine (#2630).
+    await page.locator('.supply-niter').click();
+    const tip = page.locator('.supply-tip');
+    await expect(tip.locator('.bd-title')).toHaveText(['No Niter yet']);
+    await expect(tip).toContainText('No Niter deposit inside your borders yet. Bring one inside to get Niter.');
+    await expect(tip).not.toContainText(/0 of 0|Nothing uses|Spare|build a/);
+    await page.mouse.move(5, size.height / 2);
+    await shot(page, size, 'e25-no-niter-yet-tip');
   });
 
   test('missing Niter: era chip, alert tooltip, tile cards, blocked upgrade and build', async ({ page }) => {
