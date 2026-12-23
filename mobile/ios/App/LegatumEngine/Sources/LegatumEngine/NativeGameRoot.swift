@@ -103,9 +103,16 @@ struct TitleView: View {
     /// Continue's second line while the old screens' saves are brought across: only Continue waits for them.
     static let importingLine = "Bringing your saves across…"
 
-    /// Continue leads while there is a game to carry on, unless Continue failed or the map could not start.
-    private var continueLeads: Bool {
-        account.state?.offer != nil || (game.saved != nil && !game.continueFailed && !game.mapBroken)
+    /// The one filled button on the title. Nothing is filled while the map is broken (every game would open it).
+    private enum Lead { case synced, host, carryOn, newGame, none }
+
+    private var lead: Lead {
+        if game.mapBroken { return .none }
+        if account.state?.offer != nil { return .synced }
+        // `otherPlayersSave` is only set when it is newer than the game Continue opens: the newer game leads.
+        if game.otherPlayersSave != nil { return .host }
+        if game.saved != nil && !game.continueFailed { return .carryOn }
+        return .newGame
     }
 
     /// The title's buttons wait while a game opens or the title reads its saves.
@@ -183,45 +190,59 @@ struct TitleView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 4)
                     }
-                    .buttonStyle(AtlasButtonStyle(filled: !game.mapBroken))
+                    .buttonStyle(AtlasButtonStyle(filled: lead == .synced))
                     .disabled(waiting)
-                } else if let save = game.saved {
-                    Button {
-                        game.continueGame()
-                    } label: {
-                        VStack(spacing: 1) {
-                            Text(game.continuing ? "Opening…" : "Continue")
-                            Text(game.importing ? Self.importingLine : describe(save))
-                                .font(.system(size: 12))
-                                .minimumScaleFactor(1)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .opacity(0.8)
-                        }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
-                    }
-                    .buttonStyle(AtlasButtonStyle(filled: continueLeads))
-                    .disabled(waiting || game.importing)
-                } else if game.importing {
-                    // No save yet: the old screens' saves may bring one.
-                    Text(Self.importingLine)
-                        .font(Atlas.body(13))
-                        .foregroundColor(Atlas.ink.opacity(0.75))
                 }
-                // A newer game with other players: these screens cannot host it yet (the website can).
-                if let other = game.otherPlayersSave {
-                    Text("\(describe(other)) · Other players: host it on the website")
-                        .font(Atlas.body(13))
-                        .foregroundColor(Atlas.ink.opacity(0.75))
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
+                if account.state?.offer == nil {
+                    // A newer game with other players carries on online: hosting it opens Multiplayer with it chosen.
+                    if let other = game.otherPlayersSave {
+                        Button {
+                            game.hostAutosave(other)
+                        } label: {
+                            VStack(spacing: 1) {
+                                Text("Host online")
+                                Text(describe(other))
+                                    .font(.system(size: 12))
+                                    .minimumScaleFactor(1)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .opacity(0.8)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4)
+                        }
+                        .buttonStyle(AtlasButtonStyle(filled: lead == .host))
+                        .disabled(waiting)
+                    }
+                    if let save = game.saved {
+                        Button {
+                            game.continueGame()
+                        } label: {
+                            VStack(spacing: 1) {
+                                Text(game.continuing ? "Opening…" : "Continue")
+                                Text(game.importing ? Self.importingLine : describe(save))
+                                    .font(.system(size: 12))
+                                    .minimumScaleFactor(1)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .opacity(0.8)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4)
+                        }
+                        .buttonStyle(AtlasButtonStyle(filled: lead == .carryOn))
+                        .disabled(waiting || game.importing)
+                    } else if game.importing {
+                        // No save yet: the old screens' saves may bring one.
+                        Text(Self.importingLine)
+                            .font(Atlas.body(13))
+                            .foregroundColor(Atlas.ink.opacity(0.75))
+                    }
                 }
                 Button {
                     game.openSetup()
                 } label: {
                     Text("New game").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(AtlasButtonStyle(filled: !continueLeads && !game.mapBroken))
+                .buttonStyle(AtlasButtonStyle(filled: lead == .newGame))
                 .disabled(waiting)
 
                 Button {

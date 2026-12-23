@@ -31,6 +31,10 @@
      "t": "Multiplayer on the title lists the games being hosted, the website’s included. Host a game runs the game on your phone, so play online only with people you know. Keep the app open while you play: if it closes, the game stops for everyone. Friends join from the list, type its private code if it has one, and take a seat. In the game the turn button reads Ready, and the turn ends when every human seat is Ready. Watching an online game as an observer is not in the app yet."
     },
     {
+     "k": "p",
+     "t": "To carry on a saved game, choose Host a saved game, then Host this save. You get the first seat, and friends take their old seats from the list."
+    },
+    {
      "k": "h",
      "t": "Make the lobby yours"
     },
@@ -312,7 +316,7 @@
     },
     {
      "k": "p",
-     "t": "Egypt has no Food project: Grow does that job. Grow keeps growing until you pick something else. Egypt has no Production, so its Gold and Science projects use the city’s Food-made build progress. Surplus Food builds ordinary buildings; unassigned progress goes to units, Settlers, improvements and wonders, never to an ordinary building."
+     "t": "Egypt has no Food project: Grow does that job. Grow keeps growing until you pick something else. Egypt has no Production, so its Gold and Science projects use the city’s Food-made build progress. Surplus Food goes into whatever the city is building. A city that is building stores no new Food, but it can still grow on Food it stored earlier."
     },
     {
      "k": "p",
@@ -2220,11 +2224,15 @@
     },
     {
      "k": "p",
-     "t": "Games autosave after every turn. Continue on the title carries on your last game, with the orders you gave this turn. If you are signed in and played a synced game on another device since you last played here, Continue offers that game. Menu → Save to file keeps a copy as a file; Open a saved file on the title opens one, and replaces your last game."
+     "t": "Games autosave after every turn. Continue on the title carries on your last game, with the orders you gave this turn. If you are signed in and played a synced game on another device since you last played here, Continue offers that game. Menu → Save to file keeps a copy as a file; Open a saved file on the title opens one, and replaces your last game. A saved game with other players is hosted online, not opened. Tap Host online on the title, Open a saved file, or Host turn N on Account. Multiplayer opens with that game ready; then tap Host this save."
     },
     {
      "k": "p",
      "t": "To undo a mistake, choose Menu → Load an earlier turn and pick a turn. The game opens at the start of that turn, and you lose the turns after it. Online games cannot go back."
+    },
+    {
+     "k": "p",
+     "t": "In an online game, the host’s phone keeps the game, and it stops if the app closes. To carry on later, the host chooses Save to file in the menu, then Host a saved game on Multiplayer. Players join the newly hosted game from the game list and take their former seats."
     },
     {
      "k": "h",

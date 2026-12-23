@@ -232,7 +232,9 @@ it('rings the Grow instead control on an Egyptian building CityPanel (and falls 
   const d = city.detail!;
   d.producing = { kind: 'Building', building: 'Granary' };
   d.turns_to_grow = null;
-  d.yields = { ...d.yields, total: { ...d.yields.total, food: 4 } };
+  // As the engine words it: 3 surplus Food goes into the build.
+  d.yields = { ...d.yields, total: { ...d.yields.total, food: 4, production: 3 },
+    sources: [...d.yields.sources, { label: 'The Nile: surplus Food builds instead of growing', yields: { food: -3, production: 3, gold: 0, science: 0 } }] };
   d.options.push({ ...d.options[0], item: { kind: 'Project', project: 'Grow' }, turns: 0, resource_blocker: null });
 
   const mounted = render(<CityPanel city={city} view={view} />);

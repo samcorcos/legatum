@@ -59,7 +59,7 @@ replaces the order toward that team, except that declining an offer from a team 
 tribute to is a no-op (`endsOffers`), and `turnFlow.pendingDecisions` counts an offer as settled by a reply or by such an order
 toward its sender (`offerSettledBy`), so it is no longer "Answer offer" and its Needs your decision card reads "Ended by your War on X".
 
-**A closed country (Japan's Sakoku vow, §8):** a closed empire cannot declare war, and no Alliance can be proposed or signed by a team with a closed member or with such a team (`diplomacy::closed_refusal` in `check_order`; the reason reads "X has closed the country (Sakoku): ..."), Peace is unaffected, and `passage_allowed` lets nobody but the closed empire's own team into its land at Peace (no Alliance passage or open road).
+**A closed country (Japan's Sakoku vow, §8):** a closed empire cannot declare war, and no Alliance can be proposed or signed by a team with a closed member or with such a team (`diplomacy::closed_refusal` in `check_order`; the reason names the one empire that closed, not its whole team, and reads "X has closed the country (Sakoku): ...", or "You have closed ..." to that empire itself), Peace is unaffected, and `passage_allowed` lets nobody but the closed empire's own team into its land at Peace (no Alliance passage or open road).
 
 **Leaving** (`BreakTreaty`) takes effect next turn. Inside the protected window it costs the breach
 Gold and is a **betrayal**; after it, leaving is free. **War on an ally** needs `DeclareWar{breach:
@@ -110,7 +110,7 @@ still takes effect next turn and is never projected as a surprise war.
 The player's battle preview projects them the same way (#2099): `diplomacy.ts::queuedWarTeams` lists
 the teams a queued surprise declaration puts at War at once (the target and the allies in its
 `DiplomaticAction.new_wars`), the map reads hover intent, Peace hints and attack routes from
-`withQueuedWars` (and so does the shot-or-charge choice: `commands.ts::moveSelected`, `ui/unitCardModel.ts::canShoot`, `MapCanvas` `aim`; the phone's tags, air tray and forecast strip use `map/targetTags.ts::warForecast`), and every forecast call passes them (`pendingWars`; wasm `pending_wars_json`,
+`withQueuedWars` (and so does the shot-or-charge choice: `commands.ts::moveSelected`, `ui/unitCardModel.ts::canShoot`, `map/MapCards.tsx::useMapPreview` `aim`; the phone's tags, air tray and forecast strip use `map/targetTags.ts::warForecast`), and every forecast call passes them (`pendingWars`; wasm `pending_wars_json`,
 online `pending_wars`) to core `forecast::project_wars_on_view`, which sets the relation to War
 only where `diplomacy::surprise_war` allows. So the forecast card appears on the turn War is
 declared. A declaration that starts next turn (a War on an ally) is not projected: hovering its

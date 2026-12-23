@@ -44,7 +44,7 @@ final class NativeGame: ObservableObject {
     @Published var problem: String?
     /// The newest saved game these screens can play, for Continue on the title (`NativeSaves.title`).
     @Published private(set) var saved: SaveRecord?
-    /// A newer saved game with other human players: the title names it, and says to host it on the website.
+    /// A newer saved game with other human players: the title offers Host online for it.
     @Published private(set) var otherPlayersSave: SaveRecord?
     /// The old screens' saves are being brought across (`ClassicSavesImport`): Continue waits for them.
     @Published var importing = false
@@ -414,6 +414,27 @@ final class NativeGame: ObservableObject {
             return
         }
         screen = .online
+    }
+
+    /// Host a saved game with other players, as the web's Multiplayer → Host a saved game: Multiplayer opens with the
+    /// save chosen, and its dock hosts it. A save that cannot be hosted is refused there.
+    func hostSavedFile(_ data: Data) {
+        openOnline(choosing: { $0.chooseSave(data) })
+    }
+
+    /// Host the title's saved game with other players (one of the phone's autosaves).
+    func hostAutosave(_ save: SaveRecord) {
+        openOnline(choosing: { $0.chooseAutosave(save) })
+    }
+
+    private func openOnline(choosing choose: (OnlineModel) -> Void) {
+        // A game on screen (Account from its menu) is kept with this turn's orders first, as Back to title keeps it.
+        if screen == .game, !isOnline { backToTitle() }
+        if screen != .online {
+            openOnline()
+            guard screen == .online else { return }
+        }
+        choose(online)
     }
 
     /// Back from the online games to the title: any game room is left.

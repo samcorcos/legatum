@@ -788,6 +788,11 @@ fn new_campaign() -> String {
 }
 
 impl ClientSession {
+    /// The player's view now (an online game's, as the host last sent it).
+    pub(crate) fn player_view(&self) -> &PlayerView {
+        &self.view
+    }
+
     /// Start a game from GameSetup JSON (`Game::new`'s, e.g. from the engine's `standard_setup` with the
     /// second seat made AI). The player is the first human seat.
     pub fn new(setup_json: &str) -> Result<ClientSession, String> {
@@ -2506,7 +2511,8 @@ impl ClientSession {
     }
 
     /// The overlay's marks for this moment: the selection, the selected unit's reach and its previewed (or ordered)
-    /// route, or standing destination, and lines to where the other units' pending orders go (`MapCanvas.tsx` `pathInfo`, `pendingLines`).
+    /// route, or standing destination, and lines to where the other units' pending orders go (`map/MapCards.tsx`
+    /// `pathInfo`, `MapCanvas.tsx` `pendingLines`).
     pub fn marks(&self) -> Marks {
         let pointer = legatum_client::marks::Pointer {
             selected: self.selected.map(|s| match s {
@@ -2516,6 +2522,7 @@ impl ClientSession {
             tap: self.tap,
             hover: None,
             mode: TapMode::Normal,
+            ..Default::default()
         };
         // An aircraft's order is drawn from its base (`air.rs`).
         let turn =
@@ -3532,6 +3539,31 @@ pub unsafe extern "C" fn legatum_client_open_file(
     });
     // SAFETY: as the caller promised.
     unsafe { c_session(made, error) }
+}
+
+/// The human seats in a save file's `len` bytes (0 when it is not a save): a file with more than one is hosted
+/// online (Multiplayer's Host a saved game), not opened. Touches no game: any thread.
+///
+/// # Safety
+/// `text` must point to `len` readable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_save_humans(text: *const u8, len: usize) -> u32 {
+    if text.is_null() {
+        return 0;
+    }
+    // SAFETY: the caller passes `len` readable bytes.
+    let bytes = unsafe { std::slice::from_raw_parts(text, len) };
+    guarded(|| Ok(save_humans(std::str::from_utf8(bytes).unwrap_or(""))))
+        .ok()
+        .and_then(|n| u32::try_from(n).ok())
+        .unwrap_or(0)
+}
+
+/// The human seats in a save file's text, 0 when it is not a save.
+pub fn save_humans(text: &str) -> usize {
+    legatum_client::savefile::parse_save_file(text)
+        .map(|envelope| legatum_client::savefile::human_seats(&envelope.game))
+        .unwrap_or(0)
 }
 
 /// Open a synced game's `len` bytes under its campaign id: checked as `legatum_client_open_file` checks a file, or

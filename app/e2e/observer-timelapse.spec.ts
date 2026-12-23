@@ -118,7 +118,7 @@ for (const [width, height] of [[390, 664], [320, 568]]) test(`phone ${width}: a 
   await context.close();
 });
 
-test('touch tablet: the city numbers and the turn buttons keep their labels inside', async ({ browser, baseURL, watchErrors }) => {
+test('touch tablet: the city numbers, turn buttons, research and unit orders keep their labels inside', async ({ browser, baseURL, watchErrors }) => {
   const context = await browser.newContext({ baseURL, viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true });
   watchErrors(context);
   await context.addInitScript(skipPeopleIntro);
@@ -137,6 +137,29 @@ test('touch tablet: the city numbers and the turn buttons keep their labels insi
     await expect(page.locator('.cp-meta')).toBeVisible();
     await expect.poll(() => page.locator('.cp-meta, .cp-meta .tip-trigger, .touch-turn-controls .btn').evaluateAll((all) =>
       all.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent)), { message: `${width}x${height}` }).toEqual([]);
+  }
+  // The research cell stays on one row inside the bar, and a unit's paired orders stay inside their buttons and panel (#2535).
+  await page.evaluate(() => {
+    const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat]!;
+    s.editOrders((orders) => [...orders, { type: 'SetResearchQueue', techs: v.research.available.slice(0, 3).map((t) => t.tech) }]);
+    s.select({ kind: 'unit', id: v.units.find((u) => u.owner === v.me)!.id });
+  });
+  for (const [width, height] of [[1024, 768], [768, 1024]]) {
+    await page.setViewportSize({ width: width!, height: height! });
+    await expect(page.locator('.act-pair')).toBeVisible();
+    await expect(page.locator('.research-chip-plan > span')).toHaveCount(2);
+    // The year stands in the middle of its cell.
+    await expect.poll(() => page.evaluate(() => {
+      const mid = (s: string) => { const r = document.querySelector(s)!.getBoundingClientRect(); return r.top + r.height / 2; };
+      return Math.abs(mid('.topbar .turn-year') - mid('.topbar'));
+    })).toBeLessThan(2);
+    await expect.poll(() => page.evaluate(() => {
+      const spills = (inner: string, outer: string, scrolls = false) => [...document.querySelectorAll(inner)].filter((e) => {
+        const a = e.getBoundingClientRect(), b = e.closest(outer)!.getBoundingClientRect();
+        return a.width > 0 && (a.left < b.left || a.right > b.right || (!scrolls && (a.top < b.top || a.bottom > b.bottom)));
+      }).map((e) => `${e.className} "${e.textContent}"`);
+      return [...spills('.research-chip > *', '.topbar'), ...spills('.act-pair .act > *', '.act'), ...spills('.act-pair button', '.unit-panel-body', true)];
+    }), { message: `${width}x${height}` }).toEqual([]);
   }
   await context.close();
 });

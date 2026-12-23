@@ -88,6 +88,9 @@ void legatum_client_free(LegatumClient *client);
 // Open a save file the player chose (len bytes, the web's Save to file format): a new game, or NULL with the
 // player's line saying why not in *error (not a save, damaged, older rules, other players).
 LegatumClient *legatum_client_open_file(const uint8_t *text, size_t len, char **error);
+// The human seats in a save file's len bytes, 0 when it is not a save. Any thread. A file with more than one is
+// hosted online (legatum_online_choose_save), not opened.
+uint32_t legatum_save_humans(const uint8_t *text, size_t len);
 
 // The app's autosaves (crates/native/src/saves.rs): files in folder `dir`, the newest game's newest turns and
 // the game before it. legatum_client_autosave keeps this moment (this turn's orders included), 1 if kept.
@@ -159,6 +162,13 @@ void legatum_online_free_bytes(uint8_t *bytes, size_t len);
 // The game screen's session once the game started, else NULL. The online object owns it: use it with
 // legatum_client_call and the other session calls, never legatum_client_free.
 LegatumClient *legatum_online_client(LegatumOnline *online);
+// Multiplayer's Host a saved game: choose a save file's len bytes (a picked file or a downloaded synced game) to host,
+// answered as legatum_online_call; one that cannot be hosted is the view's "notice". An autosave is chosen with the
+// request {"m":"choose_autosave","dir","campaign","turn"}, and {"m":"host"} then hosts the chosen save.
+char *legatum_online_choose_save(LegatumOnline *online, const uint8_t *text, size_t len, double now_ms);
+// The host's Save to file: the hosted game as a save file's text, stamped saved_at_ms, or NULL with the reason in
+// *error (free both with legatum_engine_free).
+char *legatum_online_save(LegatumOnline *online, int64_t saved_at_ms, char **error);
 void legatum_online_free(LegatumOnline *online);
 
 // Watching a game in which every empire is AI (crates/native/src/observer.rs): a session with no seat and no orders.
