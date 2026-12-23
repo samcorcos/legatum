@@ -567,14 +567,14 @@ export interface ForecastStrip {
   you: StripSide | null;
   them: StripSide | null;
   strength: [number, number] | null;
-  verb: 'Attack' | 'Ranged Attack' | 'Bombard' | 'Strike' | 'Confirm';
+  verb: 'Attack' | 'Ranged Attack' | 'Bombard' | 'Strike' | 'Move';
 }
 
 export function forecastStrip(f: BattleForecast, m: ReturnType<typeof forecastModel>, o: { ranged: boolean; air?: boolean; reachTurns?: number; canShoot?: boolean; doomed?: boolean; bombard?: { title: string; detail: string } | null }): ForecastStrip {
   const verb: ForecastStrip['verb'] = o.air ? 'Strike' : f.bombard ? 'Bombard' : o.ranged ? 'Ranged Attack' : 'Attack';
   if (f.bombard && o.bombard) return { mark: 'bombard', title: o.bombard.title, tone: 'good', line: o.bombard.detail, you: null, them: null, strength: null, verb };
   if (!o.ranged && o.reachTurns && o.reachTurns > 1) {
-    return { mark: 'later', title: laterAttackTitle(!!o.canShoot), tone: 'even', line: o.doomed ? null : laterAttackText(m.unitLabel, m.city ? m.city.name : `the enemy ${m.defName}`, o.reachTurns), you: null, them: null, strength: null, verb: 'Confirm' };
+    return { mark: 'later', title: laterAttackTitle(!!o.canShoot), tone: 'even', line: o.doomed ? null : laterAttackText(m.unitLabel, m.city ? m.city.name : `the enemy ${m.defName}`, o.reachTurns), you: null, them: null, strength: null, verb: 'Move' };
   }
   const lost = m.loss >= 100;
   // A Celtic capture sacks the city (rules 160: the core sends no sack for an original capital, which cannot burn).

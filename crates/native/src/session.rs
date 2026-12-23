@@ -33,9 +33,12 @@ pub use air::Aim;
 /// child module, so it reads the session's state without widening it.
 #[path = "economy.rs"]
 pub mod economy;
+#[path = "fight.rs"]
+mod fight;
 /// The tile card, a rival's city and another player's unit (`crates/native/src/look.rs`).
 #[path = "look.rs"]
 pub mod look;
+pub use fight::ForecastSummary;
 #[path = "team.rs"]
 pub mod team;
 use legatum_client::envelope::{EnvelopeInfo, SaveEnvelope, build_envelope, parse_envelope};
@@ -51,7 +54,7 @@ use legatum_client::{
     reach_tiles, units_needing_orders,
 };
 use legatum_core::diplomacy::{Agreement, ProposalId, TreatyKind};
-use legatum_core::forecast::{BattleForecast, city_fire_outcome};
+use legatum_core::forecast::BattleForecast;
 use legatum_core::view::{PlayerView, UnitView};
 use legatum_core::{
     AiDifficulty, CityId, Faction, GameSetup, Hex, Order, OrderError, PlayerId, PlayerSetup,
@@ -71,11 +74,14 @@ use std::time::Instant;
 /// The `GAMES` owner of games the native screens play (never a web view's number).
 pub const CLIENT_OWNER: u32 = u32::MAX;
 
+/// What the map reads of a session: a version, the marks, the selection, and the tiles to keep in sight.
+type Published = (u64, Marks, Focus, Vec<Hex>);
+
 thread_local! {
     /// What each session's map overlay shows, by game handle, with a version bumped on every change: the map reads it
     /// each frame for the game it shows (`map.rs`), so a tap needs no call of its own to redraw the marks.
-    /// The selection goes with them, for the city banners' fade.
-    static MARKS: RefCell<HashMap<u32, (u64, Marks, Focus)>> = RefCell::new(HashMap::new());
+    /// The selection goes with them, for the city banners' fade, and the tiles the map keeps in sight (`subject`).
+    static MARKS: RefCell<HashMap<u32, Published>> = RefCell::new(HashMap::new());
 }
 
 /// The version of the marks for game `handle`, if a session plays it.
@@ -85,12 +91,19 @@ pub fn marks_version(handle: u32) -> Option<u64> {
 
 /// The marks for game `handle` and their version, if a session plays it.
 pub fn marks(handle: u32) -> Option<(u64, Marks)> {
-    MARKS.with(|m| m.borrow().get(&handle).map(|(v, m, _)| (*v, m.clone())))
+    MARKS.with(|m| m.borrow().get(&handle).map(|(v, m, ..)| (*v, m.clone())))
 }
 
 /// What the player has in hand in game `handle`, with the marks drawn on its units, if a session plays it: its version is the marks'.
 pub fn focus(handle: u32) -> Option<Focus> {
-    MARKS.with(|m| m.borrow().get(&handle).map(|(.., f)| f.clone()))
+    MARKS.with(|m| m.borrow().get(&handle).map(|(_, _, f, _)| f.clone()))
+}
+
+/// The tiles game `handle`'s player is being asked about, for the map to keep in sight; their version is the marks'.
+pub fn subject(handle: u32) -> Vec<Hex> {
+    MARKS
+        .with(|m| m.borrow().get(&handle).map(|(.., s)| s.clone()))
+        .unwrap_or_default()
 }
 
 /// One request from the native screens (`{"m": "tap", "hex": {"q": 3, "r": 4}}`).
@@ -615,30 +628,8 @@ pub struct Preview {
     pub risk_calm: bool,
     /// A ranged shot: the unit stays and fires.
     pub ranged: bool,
-}
-
-/// The fight as the web's forecast card counts it (`forecastModel.ts`, a lone attack): a walled
-/// city's shot is folded in when it falls on this unit (`city_fire_outcome`).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub struct ForecastSummary {
-    pub win_chance: u32,
-    pub loss_chance: u32,
-    /// Health the attacker loses this turn, the city's shot included.
-    pub expected_damage_to_attacker: i32,
-    /// Damage to the target's health (a city's, after its Walls bar took its share).
-    pub expected_damage_to_defender: i32,
-    pub attacker_hp: i32,
-    pub attacker_hp_after: i32,
-    pub defender_hp: i32,
-    pub defender_hp_after: i32,
-    /// Health the city's shot takes from this unit (0 when it does not fire at it).
-    pub city_fire: i32,
-    /// The web's warning lines, in its words (`attackerRisk`, `cityStrikeWarning`).
-    pub risk: Option<String>,
-    pub strike: Option<String>,
-    /// The Walls' share of the damage dealt (for the map's target tag).
-    #[serde(skip)]
-    pub walls: i32,
+    /// Online, the host is still working out the fight: the attack waits for its forecast.
+    pub working: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -2488,10 +2479,10 @@ impl ClientSession {
             self.select_at(hex);
             return Ok(());
         };
-        let id = unit.id;
-        let intent = pointer_intent(&self.view, Some(unit), hex, TapMode::Normal);
+        let view = self.planning_view();
+        let intent = pointer_intent(&view, Some(unit), hex, TapMode::Normal);
         let tap = map_tap(
-            &self.view,
+            &view,
             &self.plan.orders,
             Some(unit),
             self.tap.as_ref(),
@@ -2512,7 +2503,8 @@ impl ClientSession {
                 self.look = Default::default();
                 self.tap = Some(order);
             }
-            MapTap::Order { order } => self.give(id, order)?,
+            // The second tap on the previewed tile.
+            MapTap::Order { .. } => self.confirm()?,
             MapTap::Unreachable => {
                 self.tap = None;
                 self.notice = Some("It can't get there.".into());
@@ -2537,7 +2529,31 @@ impl ClientSession {
             .filter(|o| unit_action(o) != Some(unit))
             .cloned()
             .collect();
-        player_route(&self.view, &others, unit, to)
+        player_route(&self.planning_view(), &others, unit, to)
+    }
+
+    /// Whether the previewed tap is an attack: a shot, or a move onto an enemy, one of a War declared this turn too.
+    fn is_attack(&self, tap: &TapOrder) -> bool {
+        tap.mode == TapMode::Ranged
+            || legatum_client::unit_orders::route_ends_in_attack(
+                &self.view,
+                &self.plan.orders,
+                tap.target,
+            )
+    }
+
+    /// The tiles the player is being asked about, which the map keeps in sight (`map.rs` `show_subject`): a previewed
+    /// move's destination, or an attack's unit and then its target; else the place whose card is open. The last one
+    /// matters most.
+    fn subject(&self) -> Vec<Hex> {
+        let Some(tap) = self.tap else {
+            return self.looked_at().into_iter().collect();
+        };
+        let unit = self.own_unit(tap.unit).filter(|_| self.is_attack(&tap));
+        unit.map(|u| u.pos)
+            .into_iter()
+            .chain([tap.target])
+            .collect()
     }
 
     fn confirm(&mut self) -> Result<(), String> {
@@ -2545,7 +2561,16 @@ impl ClientSession {
             self.notice = Some("Tap where it should go first.".into());
             return Ok(());
         };
-        let Some(order) = confirmed_order(&self.view, &self.plan.orders, &tap) else {
+        let ranged = tap.mode == TapMode::Ranged;
+        // The strip says "Working out the fight…": no attack goes in before its forecast has been seen.
+        if self.is_attack(&tap)
+            && self.working_out(tap.unit, tap.target, ranged, None)
+            && (ranged || self.route(tap.unit, tap.target).turns <= 1)
+        {
+            return Ok(());
+        }
+        let order = confirmed_order(&self.planning_view(), &self.plan.orders, &tap);
+        let Some(order) = order else {
             self.tap = None;
             self.notice = Some("It can't get there.".into());
             return Ok(());
@@ -2763,7 +2788,7 @@ impl ClientSession {
             .map(|e| e.index)
             .collect();
         let turn = legatum_client::marks::turn_marks_with(
-            &self.view,
+            &self.planning_view(),
             &self.plan.orders,
             &errors,
             &pointer,
@@ -2800,24 +2825,34 @@ impl ClientSession {
         let Some(u) = self.selected_unit().filter(|_| self.online.is_none()) else {
             return Vec::new();
         };
-        legatum_client::marks::land_targets(&self.view, u)
+        let view = self.planning_view();
+        let wars = legatum_client::diplomacy::queued_war_teams(&self.view, &self.plan.orders);
+        let Ok(wars) = serde_json::to_string(&wars) else {
+            return Vec::new();
+        };
+        legatum_client::marks::land_targets(&view, u)
             .into_iter()
             .filter_map(|(to, ranged)| {
                 let mode = if ranged { "Ranged" } else { "Melee" };
                 let answer = self
-                    .with_game(|g| g.forecast_json(self.me, u.id.0, to.q, to.r, mode))
+                    .with_game(|g| {
+                        g.forecast_json_with_promotions(
+                            self.me,
+                            u.id.0,
+                            to.q,
+                            to.r,
+                            mode,
+                            None,
+                            Some(&wars),
+                        )
+                    })
                     .ok()?;
                 let f = serde_json::from_str::<Option<BattleForecast>>(&answer)
                     .ok()
                     .flatten()?;
-                let s = forecast_summary(&self.view, u, to, &f);
+                let n = legatum_client::fight::fight_card(&view, u, to, &f, None, 0).numbers;
                 Some(legatum_client::marks::target_tag(
-                    to,
-                    &f,
-                    s.win_chance,
-                    s.loss_chance,
-                    s.expected_damage_to_defender + s.walls,
-                    s.walls,
+                    to, &f, n.win, n.loss, n.dealt, n.walls,
                 ))
             })
             .collect()
@@ -2826,6 +2861,7 @@ impl ClientSession {
     /// Publish the marks for the map, bumping their version if they changed.
     fn publish_marks(&self) {
         let marks = self.marks();
+        let subject = self.subject();
         let focus = Focus {
             selected_unit: match self.selected {
                 Some(Selection::Unit(id)) => Some(id),
@@ -2842,38 +2878,19 @@ impl ClientSession {
         MARKS.with(|m| {
             let mut all = m.borrow_mut();
             match all.get_mut(&self.handle) {
-                Some((_, old, held)) if *old == marks && *held == focus => {}
-                Some((v, old, held)) => {
+                Some((_, old, held, about))
+                    if *old == marks && *held == focus && *about == subject => {}
+                Some((v, old, held, about)) => {
                     *v += 1;
                     *old = marks;
                     *held = focus;
+                    *about = subject;
                 }
                 None => {
-                    all.insert(self.handle, (1, marks, focus));
+                    all.insert(self.handle, (1, marks, focus, subject));
                 }
             }
         });
-    }
-
-    fn forecast(&self, unit: UnitId, to: Hex) -> Option<ForecastSummary> {
-        if let Some(remote) = &self.online {
-            let f = remote.forecast(crate::online::ForecastAsk {
-                unit,
-                target: to,
-                ranged: false,
-                wars: Vec::new(),
-            })?;
-            let u = self.own_unit(unit)?;
-            return Some(forecast_summary(&self.view, u, to, &f));
-        }
-        let answer = self
-            .with_game(|g| g.forecast_json(self.me, unit.0, to.q, to.r, "Melee"))
-            .ok()?;
-        let f = serde_json::from_str::<Option<BattleForecast>>(&answer)
-            .ok()
-            .flatten()?;
-        let u = self.own_unit(unit)?;
-        Some(forecast_summary(&self.view, u, to, &f))
     }
 
     /// What the screens draw now.
@@ -2958,16 +2975,17 @@ impl ClientSession {
                         crossed: Vec::new(),
                         danger: None,
                     },
-                    forecast: self.shot_forecast(tap.unit, tap.target),
+                    forecast: self.fight(tap.unit, tap.target, true, None),
                     risk_text: None,
                     risk_calm: false,
                     ranged: true,
+                    working: self.working_out(tap.unit, tap.target, true, None),
                 };
             }
             let route = self.route(tap.unit, tap.target);
             let forecast = route
                 .attack
-                .then(|| self.forecast(tap.unit, tap.target))
+                .then(|| self.charge(tap.unit, tap.target, route.turns))
                 .flatten();
             let risk = route.risk.as_ref().map(|r| risk_text(view, r));
             // Known enemy reach on this turn's route, in the web's words (`path.ts::routeDangerText`), after the risk.
@@ -2983,6 +3001,9 @@ impl ClientSession {
             Preview {
                 unit: tap.unit,
                 to: tap.target,
+                working: route.attack
+                    && route.turns <= 1
+                    && self.working_out(tap.unit, tap.target, false, None),
                 route,
                 forecast,
                 risk_calm: risk.as_ref().is_some_and(|(_, calm)| *calm),
@@ -4062,110 +4083,6 @@ pub unsafe extern "C" fn legatum_client_free(client: *mut ClientSession) {
     }
 }
 
-/// The shot of the city under attack lands on your team's military unit with the least health
-/// within two tiles, ties to the lowest id, and only while its owner is at war with you
-/// (`forecastWarnings.ts::cityShotTarget`).
-fn city_shot_target(view: &PlayerView, city: &legatum_core::view::CityView) -> Option<UnitId> {
-    if !legatum_client::rel::at_war(view, city.owner) {
-        return None;
-    }
-    let team: Vec<PlayerId> = view
-        .players
-        .iter()
-        .filter(|p| p.team == view.team)
-        .map(|p| p.id)
-        .collect();
-    view.units
-        .iter()
-        .filter(|o| {
-            o.military
-                && o.hp > 0
-                && team.contains(&o.owner)
-                && (1..=2).contains(&o.pos.distance(city.pos))
-        })
-        .min_by_key(|o| (o.hp, o.id))
-        .map(|o| o.id)
-}
-
-/// A lone attack's card numbers, as `forecastModel.ts` folds them (no partners, no pooled assault).
-fn forecast_summary(
-    view: &PlayerView,
-    u: &UnitView,
-    to: Hex,
-    f: &BattleForecast,
-) -> ForecastSummary {
-    let faction = view.faction_of(u.owner);
-    let label = unit_name(view, u.owner, u.kind);
-    let city = view.cities.iter().find(|c| c.pos == to);
-    let fire = city
-        .filter(|c| f.city_strike.is_some() && city_shot_target(view, c) == Some(u.id))
-        .and_then(|_| city_fire_outcome(f, faction, u.kind));
-    let military_defender = view
-        .units
-        .iter()
-        .any(|o| o.pos == to && o.owner != u.owner && o.military);
-    let own_walls = match (city, &fire) {
-        (Some(_), Some(fire)) if !military_defender => fire.walls,
-        (Some(_), None) if !military_defender => f.walls.as_ref().map_or(0, |w| w.expected_damage),
-        _ => 0,
-    };
-    let (win, loss, taken, dealt, hp_after) = match &fire {
-        Some(fire) => (
-            fire.win.max(0) as u32,
-            fire.loss.max(0) as u32,
-            fire.fire + fire.attack,
-            fire.dealt + fire.walls,
-            fire.hp_after,
-        ),
-        None => (
-            f.win_chance,
-            f.loss_chance,
-            f.expected_damage_to_attacker,
-            f.expected_damage_to_defender,
-            (f.attacker_hp - f.expected_damage_to_attacker).max(0),
-        ),
-    };
-    let hp_dealt = (dealt - own_walls).max(0);
-    let risk = match &fire {
-        Some(fire) => fire
-            .can_die
-            .then(|| format!("Your {label} will be destroyed (city fire included).")),
-        None => {
-            (!f.ranged && f.loss_chance > 0).then(|| format!("Your {label} will be destroyed."))
-        }
-    };
-    let strike = match (city, &fire, &f.city_strike) {
-        (Some(c), Some(fire), Some(cs)) => {
-            let deadly = legatum_core::combat::damage(
-                cs.city_strength.total,
-                cs.attacker_defense.total,
-                legatum_core::combat::ROLL_MAX,
-            ) >= f.attacker_hp;
-            Some(format!(
-                "{} will fire back: −{} health to your {label}{}. It fires at the unit with the least health in range.",
-                c.name,
-                fire.fire,
-                if deadly { ", which destroys it" } else { "" }
-            ))
-        }
-        _ => None,
-    };
-    ForecastSummary {
-        win_chance: win,
-        loss_chance: loss,
-        expected_damage_to_attacker: taken,
-        expected_damage_to_defender: hp_dealt,
-        attacker_hp: f.attacker_hp,
-        attacker_hp_after: hp_after,
-        defender_hp: f.defender_hp,
-        defender_hp_after: (f.defender_hp - hp_dealt).max(0),
-        city_fire: fire.map_or(0, |fire| fire.fire),
-        risk,
-        strike,
-        walls: own_walls,
-    }
-}
-
 /// Turns to finish `head` in `city`: the city's own count while it is what the city was already
 /// making (stored progress counts), else the picker's figure for it; None when neither knows.
 pub(crate) fn head_turns(city: &legatum_core::view::CityView, head: ProductionItem) -> Option<i32> {
@@ -4372,73 +4289,6 @@ mod tests {
     fn sorted(mut hexes: Vec<Hex>) -> Vec<Hex> {
         hexes.sort_by_key(|h| (h.q, h.r));
         hexes
-    }
-
-    /// A walled enemy city two columns from a Spearman: the card must count the city's shot
-    /// when it falls on that Spearman, and leave it out when a weaker unit of yours draws it.
-    #[test]
-    fn the_attack_card_counts_the_walled_citys_shot() {
-        use legatum_core::forecast::{AttackMode, forecast_attack_mode};
-        use legatum_core::game::{blank_game, spawn_unit};
-        use legatum_core::state::Map;
-        use legatum_core::{BuildingKind, Terrain, UnitKind};
-        let mut setup = GameSetup::standard(1, [Faction::Switzerland, Faction::Byzantium]);
-        (setup.width, setup.height) = (24, 16);
-        let mut state = blank_game(&setup, Map::new(24, 16, Terrain::Grassland));
-        for r in &mut state.diplomacy.as_mut().unwrap().relations {
-            r.state = legatum_core::diplomacy::RelationState::War;
-        }
-        let (me, foe) = (PlayerId(0), PlayerId(2));
-        let at = |c, r| Hex::from_offset(c, r);
-        let settler = spawn_unit(&mut state, foe, UnitKind::Settler, at(7, 5));
-        let city = legatum_core::rules::cities::found_city(&mut state, settler, &mut Vec::new())
-            .expect("the city is founded");
-        state
-            .cities
-            .get_mut(&city)
-            .unwrap()
-            .buildings
-            .insert(BuildingKind::Walls);
-        let spear = spawn_unit(&mut state, me, UnitKind::Spearman, at(6, 5));
-        let card = |state: &mut legatum_core::GameState| {
-            legatum_core::visibility::update_explored(state);
-            let view = legatum_core::view::player_view(state, me);
-            let f = forecast_attack_mode(&view, spear, at(7, 5), AttackMode::Melee)
-                .expect("the Spearman can attack the city");
-            let u = view.units.iter().find(|u| u.id == spear).unwrap();
-            (forecast_summary(&view, u, at(7, 5), &f), f)
-        };
-
-        let (card_alone, f) = card(&mut state);
-        let faction = state.player(me).faction;
-        let fire = city_fire_outcome(&f, faction, UnitKind::Spearman).expect("the city fires");
-        assert!(fire.fire > 0);
-        assert_eq!(card_alone.city_fire, fire.fire);
-        assert_eq!(
-            card_alone.expected_damage_to_attacker,
-            fire.fire + fire.attack
-        );
-        assert_eq!(card_alone.attacker_hp_after, fire.hp_after);
-        assert_eq!(card_alone.win_chance, fire.win as u32);
-        assert!(
-            card_alone
-                .strike
-                .as_deref()
-                .unwrap()
-                .contains("will fire back")
-        );
-
-        // A wounded Spearman of yours in range draws the shot instead.
-        let warrior = spawn_unit(&mut state, me, UnitKind::Spearman, at(8, 5));
-        state.units.get_mut(&warrior).unwrap().hp = 40;
-        let (card_shielded, f) = card(&mut state);
-        assert_eq!(card_shielded.city_fire, 0);
-        assert!(card_shielded.strike.is_none());
-        assert_eq!(
-            card_shielded.expected_damage_to_attacker,
-            f.expected_damage_to_attacker
-        );
-        assert_eq!(card_shielded.win_chance, f.win_chance);
     }
 
     fn session() -> ClientSession {

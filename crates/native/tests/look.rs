@@ -316,15 +316,17 @@ fn a_city_at_peace_offers_the_attack_and_asks_before_war() {
     nothing_ordered(&snap);
     call(&mut s, json!({"m": "unit_order", "do": "keep_peace"}));
     // With nothing in hand, Declare War asks too, and declares only War.
-    call(&mut s, json!({"m": "deselect"}));
+    let bare = call(&mut s, json!({"m": "deselect"}));
     let snap = tap(&mut s, at(10, 6));
+    // Its buttons come up under the finger, so a quick second tap waits.
+    assert_ne!(snap["place"], bare["place"]);
     assert!(snap["look"]["city"]["attack"].is_null());
     assert_eq!(snap["look"]["city"]["declare_war"], true);
     let snap = call(&mut s, json!({"m": "look_war"}));
     assert_eq!(snap["war_prompt"]["confirm"], "Declare War");
     assert!(snap["war_prompt"]["attack"].is_null());
     nothing_ordered(&snap);
-    let snap = call(&mut s, json!({"m": "unit_order", "do": "declare_war"}));
+    let snap = call(&mut s, press(&snap, "declare_war"));
     let orders = snap["orders"].as_array().unwrap();
     assert_eq!(orders.len(), 1, "{orders:?}");
     assert_eq!(orders[0]["type"], "DeclareWar");
@@ -673,7 +675,10 @@ fn byzantiums_three_buttons() {
     let why = dear["buy"]["reason"].as_str().unwrap_or_default();
     assert!(why.starts_with("Needs "), "{dear}");
     assert_ne!(dear["line"]["text"], why, "said once, under the button");
-    call(&mut s, json!({"m": "buy_city", "city": game.town.0, "on": true}));
+    call(
+        &mut s,
+        json!({"m": "buy_city", "city": game.town.0, "on": true}),
+    );
     let town = look(&mut s, game.town);
     assert_eq!(town["buy"]["queued"], true);
     assert!(

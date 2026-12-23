@@ -144,6 +144,23 @@ enum Request {
         orders: Vec<Order>,
         amount: i32,
     },
+    /// The forecast card of one attack and its "Why?" (`legatum_client::fight::fight_card`), from the core's forecasts.
+    Fight {
+        unit: UnitId,
+        target: Hex,
+        forecast: Box<legatum_core::forecast::BattleForecast>,
+        assault: Option<Box<legatum_core::forecast::CityAssaultForecast>>,
+        /// Your other attacks on the target that neither forecast counts.
+        #[serde(default)]
+        others: usize,
+    },
+    /// Your other attacks ordered on `target` that land this turn (`legatum_client::fight::alongside`).
+    Alongside {
+        #[serde(default)]
+        orders: Vec<Order>,
+        unit: UnitId,
+        target: Hex,
+    },
     /// Every Age card with its pay rows, risk line, payment words and first picks, and the recommended card's era
     /// (`legatum_client::age_cards`).
     AgeCards {
@@ -383,6 +400,34 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
                 }))
                 .collect::<Vec<_>>()
         ),
+        Request::Fight {
+            unit,
+            target,
+            forecast,
+            assault,
+            others,
+        } => {
+            let u = view
+                .units
+                .iter()
+                .find(|u| u.id == unit)
+                .ok_or("no such unit")?;
+            json!(legatum_client::fight::fight_card(
+                &view,
+                u,
+                target,
+                &forecast,
+                assault.as_deref(),
+                others
+            ))
+        }
+        Request::Alongside {
+            orders,
+            unit,
+            target,
+        } => json!(legatum_client::fight::alongside(
+            &view, &orders, unit, target
+        )),
         Request::AgeCards { orders } => {
             use legatum_client::age_cards as ac;
             let cards = ac::age_cards(&view, &orders);

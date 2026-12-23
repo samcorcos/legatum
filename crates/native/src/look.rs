@@ -221,7 +221,7 @@ impl ClientSession {
             .filter(|_| !self.adding_stops())
             .and_then(|u| {
                 match map_tap(
-                    &self.view,
+                    &self.planning_view(),
                     &self.plan.orders,
                     Some(u),
                     None,
@@ -318,7 +318,7 @@ impl ClientSession {
         if shoot
             && let Some(unit) = self.own_unit(id)
             && let Some(at) = self.view.cities.iter().find(|c| c.pos == city)
-            && let Some(why) = client::shot_refusal(&self.view, unit, at, choice.asks())
+            && let Some(why) = client::shot_refusal(&self.planning_view(), unit, at, choice.asks())
         {
             self.notice = Some(why);
             return Ok(());
@@ -342,17 +342,24 @@ impl ClientSession {
         Ok(())
     }
 
+    /// The tile the open card is about.
+    pub(super) fn looked_at(&self) -> Option<Hex> {
+        match self.look.at? {
+            LookAt::Tile(hex) => Some(hex),
+            LookAt::Unit(id) => self.view.units.iter().find(|u| u.id == id).map(|u| u.pos),
+            LookAt::City(id) => self.view.cities.iter().find(|c| c.id == id).map(|c| c.pos),
+        }
+    }
+
     /// The tile the open look rings on the map (a city wears the selection's ring; a unit in hand keeps its own).
     pub(super) fn look_ring(&self) -> Option<Hex> {
         let in_hand = self.selected.is_some();
-        match self.look.at? {
-            LookAt::Tile(hex) => (!in_hand).then_some(hex),
-            LookAt::Unit(id) => self.view.units.iter().find(|u| u.id == id).map(|u| u.pos),
-            LookAt::City(id) => {
-                let city = self.view.cities.iter().find(|c| c.id == id);
-                city.filter(|_| in_hand).map(|c| c.pos)
-            }
-        }
+        let shown = match self.look.at? {
+            LookAt::Tile(_) => !in_hand,
+            LookAt::Unit(_) => true,
+            LookAt::City(_) => in_hand,
+        };
+        self.looked_at().filter(|_| shown)
     }
 
     pub(super) fn look_snapshot(&self) -> LookSnapshot {

@@ -26,8 +26,8 @@ export interface WhyTerm { icon: string; label: string; value: number; base: boo
 export interface WhyHealth { label: string; walls?: true; hp: number; after: number | null; max: number; split: { label: string; value: number }[] }
 /** A line that changes the decision. `vp`: a point a capture scores; `bad`: a cost or a risk; `good`: it helps you. */
 export interface WhyNote { key: string; text: string; tone: 'vp' | 'bad' | 'good' | 'plain'; icon: string }
-/** A rule the forecast rests on. `lead` names it where the rule stands alone (the phone: "City fire: …"). */
-export interface WhyRule { key: 'city-fire-how' | 'capture' | 'pursuit' | 'visible'; text: string; lead?: string }
+/** A rule the forecast rests on. */
+export interface WhyRule { key: 'city-fire-how' | 'capture' | 'pursuit' | 'visible'; text: string }
 /** A whole-fight block (several attacks on one target): a title, a row per wave or defender, and the result. */
 export interface WhyBlock { key: string; title: string; rows: { key: string; label: string; value: string; note?: string }[]; result: string; tone: 'good' | 'bad' | 'plain' }
 
@@ -89,7 +89,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   if (city && melee) note('hold', captureHoldLine(view, city), 'vp', 'vp');
   if (city) note('homecoming', homecomingLine(city, unit, o.ranged, capturedNow(m)), 'good', 'city');
   if (city && melee && city.owner !== unit.owner && !sacks) note('upkeep', captureUpkeepForecast(view), 'bad', 'yield-gold');
-  if (city && f.sack_gold !== undefined) note('sack', `Sack: +${f.sack_gold} Gold (${RULES.celtsSackGoldPerPopulation} per population)`, 'good', 'yield-gold');
+  if (city && f.sack_gold !== undefined) note('sack', `It burns: +${f.sack_gold} Gold (${RULES.celtsSackGoldPerPopulation} for each population).`, 'good', 'yield-gold');
   const outrider = !o.ranged && !!m.defUnit && outriderBlocks(unit.kind as UnitKind, m.defUnit.kind as UnitKind, distance(unit.pos, target));
   if (outrider) note('outrider', `If the ${m.defName} moves this turn, it gets away.`, 'bad', 'mark-move');
   if (m.defUnit?.military && outclasses(m.defUnit.kind as UnitKind, defFaction, unit.kind as UnitKind, faction, f.defender_strength.total, f.attacker_strength.total))
@@ -120,15 +120,15 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   note('fortify', fortifyText(m), 'plain', 'fortify');
 
   const rules: WhyRule[] = [];
-  if (m.fire && m.strike) rules.push({ key: 'city-fire-how', text: `A city fires at the unit with the least health in range. ${m.strike.details}${o.ranged ? '' : ' Your attack then fights at the reduced health.'}` });
-  else if (m.strike) rules.push({ key: 'city-fire-how', lead: 'City fire', text: m.strike.details });
+  if (m.fire && m.strike) rules.push({ key: 'city-fire-how', text: `A city fires at the unit with the least health in range. ${m.strike.details}${o.ranged ? '' : ' Your unit then attacks with the health it has left.'}` });
+  else if (m.strike && !m.elsewhereText) rules.push({ key: 'city-fire-how', text: m.strike.details });
   // With the whole-fight block the capture rule is still there to open, even when the spill destroys the unit.
   // A strike Air Defence stops reaches nothing, so how to take the city is beside the point (#2539). A "may" strike keeps it.
   if (city && (m.assault || !f.spill?.destroys) && !(f.air_defence && !f.air_defence_teammate)) rules.push({ key: 'capture', text: cityEntryWarning(unit, o.ranged) });
   if (!o.ranged) {
     rules.push({ key: 'pursuit', text: outrider ? `If it rides away, your ${m.unitLabel} stops where it is and needs orders. If it stays, your ${m.unitLabel} attacks once.`
-      : `One attack this turn, then your ${m.unitLabel} needs orders.${!city && m.defUnit ? ` It targets the ${m.defName}, not its tile. If the ${m.defName} moves, your ${m.unitLabel} follows it and attacks where it stops, if it can reach it.` : ''}` });
-    rules.push({ key: 'visible', text: 'Based on visible positions. Incoming units can change the defender, and fight without terrain or Fortified bonuses.' });
+      : `Your ${m.unitLabel} attacks once, then needs orders.${!city && m.defUnit ? ` If the ${m.defName} moves, your ${m.unitLabel} follows if it can.` : ''}` });
+    rules.push({ key: 'visible', text: 'A unit that moves in may defend instead. It gets no terrain or Fortify bonus.' });
   }
   return { notes, rules };
 }
@@ -204,7 +204,7 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
   const shot = f.city_strike;
   const sameTerms = !!m.fire && !!shot && shot.city_strength.total === m.strengths.them.total && shot.attacker_defense.total === m.strengths.you.total;
   const shown = !sameTerms ? rules : rules.map((r) => (r.key !== 'city-fire-how' ? r
-    : { ...r, text: `A city fires at the unit with the least health in range, before anyone moves.${o.ranged ? '' : ' Your attack then fights at the reduced health.'}` }));
+    : { ...r, text: `A city fires at the unit with the least health in range, before anyone moves.${o.ranged ? '' : ' Your unit then attacks with the health it has left.'}` }));
 
   return {
     title: m.headline.title, tone: m.tone, detail: `${tradeMark(m.headline.tradeTone)}${m.headline.detail}`, detailTone: m.headline.tradeTone,

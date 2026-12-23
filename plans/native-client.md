@@ -421,6 +421,20 @@ open-road (Yam Relay Station) and Colonia Victrix lines, the resting-heal foreca
 supply fights weaker (the strength figure's tip and parts say what it loses), the Iron that a bought Siege frees on an
 upgrade to a unit with Siege built in, and the page for another empire's unit.
 
+As built (2026-12-23, #2728): the forecast (`crates/client/src/fight.rs`, `crates/native/src/fight.rs`,
+`ForecastStrip.swift`, `NativeForecastWhy.swift`). An aimed attack shows what happens in the web's words, and both sides
+with their picture, name and health bar with the expected loss, a city's Walls first under its owner's name for them.
+"Why?" opens every number: each side's health and what took it, both strengths line by line, the whole fight when your
+other attacks share a city, the lines that change the decision, and the rules. The Declare War page shows the same
+card, the walled city's shot included. All of it is the core's forecast in one Rust module, which Rust tests add up
+line by line and `app/src/fight.wasm.test.ts` compares with the web phone's on the fixture saves. A charge that arrives
+on a later turn claims no fight. Not yet: your other attacks on a unit in the field counted together (a line says the
+numbers are for this attack alone; online, at a city too), what waits on the tile after a win, what a capture does to a
+rival's victory hold, and a mounted archer's shot beside its charge. Air strikes keep their own page. A War declared this
+turn counts at once for taps, routes, shots and target tags (`ClientSession::planning_view`). Online, "Working out the
+fight…" holds the attack until the host answers. When an aimed attack's unit or target is hidden, the map glides to them
+(`ClientSession::subject`, `NativeMap::show_subject`). A target at Peace that the unit can't reach offers War alone.
+
 As built (2026-12-21): the economy and empire orders (`crates/native/src/economy.rs`, `crates/client/src/goals.rs`
 and `purchase.rs`, `NativeEconomy.swift`). The city page has Buy beside the build (its price, or why not: the
 city's one purchase, the Gold after the turn's other spending, the core's own reason) and an Automate switch;
@@ -439,8 +453,8 @@ what else stands there; a long press on any explored tile opens its card, with t
 would make, and never gives an order. A rival's city shows what is seen of it and its Attack, Ranged Attack, Declare War,
 Diplomacy or Byzantium's price; out of sight, only its owner and its Walls. An empire not met is "an unknown empire". The words are checked against the web's
 helpers in `app/src/client.wasm.test.ts`. Not yet: a Royal Tomb still being built, what Byzantium is buying in public,
-a unit's one-line description, aircraft in the taps on a tile, these trays for a seat that only watches, a mark for the
-relation, and moving the map so that a tile low on the screen stays in view above its card.
+a unit's one-line description, aircraft in the taps on a tile, these trays for a seat that only watches, and a
+mark for the relation.
 
 As built (2026-12-23, #2705): the web phone's paintings on the city page and the pickers (`crates/native/src/art.rs`,
 `NativeArt.swift`, `PickerList.swift`). A production row shows its unit, building, improvement, wonder or project and

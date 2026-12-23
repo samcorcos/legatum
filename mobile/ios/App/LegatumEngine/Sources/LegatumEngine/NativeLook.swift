@@ -276,7 +276,14 @@ private struct LookPreview: View {
     let preview: Preview
     @ObservedObject var game: NativeGame
 
-    private var when: String {
+    private var verb: String {
+        preview.forecast?.verb ?? (preview.ranged == true ? "Ranged Attack" : preview.attack ? "Attack" : "Move")
+    }
+
+    /// Nil when the forecast says it itself.
+    private var when: String? {
+        if preview.working == true { return "Working out the fight…" }
+        if preview.forecast?.line != nil { return nil }
         if preview.ranged == true { return "Fires this turn" }
         if preview.turns <= 1 { return preview.attack ? "Attacks this turn" : "Arrives this turn" }
         return "\(preview.attack ? "Reaches it in" : "Takes") \(preview.turns) turns"
@@ -292,17 +299,18 @@ private struct LookPreview: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 10) {
-                Text(when)
-                    .font(Atlas.body(14))
-                    .foregroundColor(Atlas.muted)
-                    .fixedSize(horizontal: false, vertical: true)
+                if let when {
+                    Text(when)
+                        .font(Atlas.body(14))
+                        .foregroundColor(Atlas.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Spacer(minLength: 0)
                 Button { game.confirm(preview) } label: {
-                    Text(preview.ranged == true ? "Ranged Attack" : preview.attack ? "Attack" : "Move")
-                        .frame(minWidth: 100)
+                    Text(verb).frame(minWidth: 100)
                 }
                 .buttonStyle(AtlasButtonStyle(filled: true))
-                .disabled(game.busy)
+                .disabled(game.busy || preview.working == true)
             }
         }
         .padding(.trailing, 10)

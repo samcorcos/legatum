@@ -251,21 +251,6 @@ struct Selected: Decodable {
     var isUnit: Bool { kind == "unit" }
 }
 
-/// The fight as the web's card counts it, a walled city's shot included (`ForecastSummary`).
-struct Forecast: Decodable, Equatable {
-    let winChance: Int
-    let lossChance: Int
-    let expectedDamageToAttacker: Int
-    let expectedDamageToDefender: Int
-    let attackerHp: Int
-    let attackerHpAfter: Int
-    let defenderHp: Int
-    let defenderHpAfter: Int
-    let cityFire: Int
-    let risk: String?
-    let strike: String?
-}
-
 /// The move or attack waiting for a second tap (`Preview`, with the route flattened in).
 struct Preview: Decodable {
     let unit: UInt32
@@ -278,6 +263,8 @@ struct Preview: Decodable {
     let riskCalm: Bool?
     /// A ranged shot: the unit stays and fires.
     let ranged: Bool?
+    /// Online, the host is still working out the fight: the attack waits for its forecast.
+    let working: Bool?
 }
 
 struct LastTurn: Decodable {

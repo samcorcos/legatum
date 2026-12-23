@@ -134,7 +134,7 @@ export function cityStrikeWarning(f: BattleForecast, cityName: string, unitName:
   const deadly = damage(cs.city_strength.total, cs.attacker_defense.total, 100) >= f.attacker_hp;
   return {
     text: `${cityName} will fire back: −${fire ?? Math.min(cs.damage, f.attacker_hp)} health to your ${unitName}${deadly ? ', which destroys it' : ''}. It fires at the unit with the least health in range.`,
-    details: `City ${formatBreakdown(cs.city_strength)} vs your defence ${formatBreakdown(cs.attacker_defense)}; before movement, separate from the attack above.`,
+    details: `The city fires with ${formatBreakdown(cs.city_strength)} against your ${formatBreakdown(cs.attacker_defense)}. It fires before anyone moves.`,
     deadly,
   };
 }
@@ -231,10 +231,10 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
     // A number beside "before → after" reads as the whole loss, so a part of it says it is one.
     const lost = g.hp - g.hp_after;
     const notes = [
-      g.carried && g.carried > 0 ? g.carried < lost ? `−${lost}, ${g.carried} of it carried over` : `−${g.carried} carried over` : null,
+      g.carried && g.carried > 0 ? g.carried < lost ? `−${lost} health, ${g.carried} of it from the hit that emptied the city` : `−${g.carried} health, from the hit that emptied the city` : null,
       g.destroyed_chance >= 100 ? 'destroyed' : g.destroyed_chance > 0 ? `${g.destroyed_chance}% destroyed` : null,
     ].filter((n) => n !== null);
-    rows.push({ key: 'garrison', label: garrison ?? 'Garrison', hp: g.hp, after: g.hp_after, ...(notes.length ? { note: notes.join(', ') } : {}) });
+    rows.push({ key: 'garrison', label: garrison ?? 'Garrison', hp: g.hp, after: g.hp_after, ...(notes.length ? { note: notes.join('; ') } : {}) });
   }
   // A Celtic capture burns the city: the block says "sacked", as the headline above it does (#2180).
   const taken = sacked ? 'sacked' : 'captured';

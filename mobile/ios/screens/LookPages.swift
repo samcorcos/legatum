@@ -26,7 +26,11 @@ let lookPages: [TourPage] = [
     TourPage("look-buy", save: cards, map: true, open: { $0.send(["m": "look_city", "city": town]) },
              shown: { $0.snapshot?.look?.city?.buyLeads == true }),
     TourPage("look-buying", save: cards, map: true,
-             open: { $0.buyCity(UInt32(town), on: true); $0.send(["m": "look_city", "city": town]) },
+             open: { game in
+                 await game.wait { !game.isSettling }
+                 game.buyCity(UInt32(town), on: true)
+                 game.send(["m": "look_city", "city": town])
+             },
              shown: { $0.snapshot?.look?.city?.buy?.queued == true }),
     TourPage("look-buy-dear", save: cards, map: true, open: { $0.send(["m": "look_city", "city": dear]) },
              shown: { $0.snapshot?.look?.city?.buy?.reason != nil }),
