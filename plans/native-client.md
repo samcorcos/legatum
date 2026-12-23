@@ -434,23 +434,30 @@ conversion. Byzantium taps a rival city to see its price and buy it. Not yet: bu
 build (the web's catalogue Buy).
 
 As built (2026-12-23, #2705): the web phone's paintings on the city page and the pickers (`crates/native/src/art.rs`,
-`NativeArt.swift`, `PickerList.swift`). A production row shows its unit, building, improvement, wonder or project and
+`NativeArt.swift`). A production row shows its unit, building, improvement, wonder or project and
 its cost with the yield's icon; the research goal's and the free technologies' lists show the painting and headline,
 without the cost. The city page pictures the build in hand, the builds after it and the buildings standing, and writes
 its yields, its tiles' yields and its Gold prices as figures with icons. Rust names every file;
 `crates/native/tests/fixtures/native-art.json` holds the answers for every people and is checked from both sides
 (`art.rs`, `app/src/nativeArt.test.ts`). The effect, improvement and project paintings are copied at 128 px, those
-something draws, and at 256 px for a technology's details. `GamePicture` is the view for any painting by its path. Not yet (city page and
-pickers, against the web phone): a build's detail (its big painting, what it does, its strength and upkeep) before
-choosing it; several builds queued in a city; builds grouped by kind; the natural wonders a city holds; Yields icons in
-the top bar.
+something draws, and at 256 px for a technology's details. `GamePicture` is the view for any painting by its path. Not yet (city page,
+against the web phone): the natural wonders a city holds; Yields icons in the top bar.
+
+As built (2026-12-23): the Production page (`crates/native/src/production_page.rs`, `NativeProduction.swift`), after the
+web phone's city tray and build detail; it replaces the picker everywhere. What the city makes with its bar, the queue
+after it (an arrow moves a build up, × removes it), then every build by kind with its cost and turns, or why it can't
+start. A tap opens a build over the list: its painting, cost, turns, strength, upkeep, what it does and its tiles, with
+Build filled while the city is idle, or + Queue filled beside a quiet Build now. What a build does comes from the web's
+words (`build_lines.json`, checked by `app/src/nativeBuilds.test.ts`). Not yet, against the web phone: Queue all (every
+free tile of an improvement, every Walls upgrade), and older units folded under their line.
 
 As built (2026-12-23): the Research page (`crates/native/src/research_page.rs`, `NativeResearch.swift`), after the web
-phone's. It replaces the research picker wherever that opened. The technology in progress with its bar, the queue in
-order, then every era as a list of technologies, each known, open or locked. A tap opens a technology over the list:
+phone's. It replaces the research picker wherever that opened. The technology in progress with its bar (or, with nothing
+queued, the research goal and what comes first), the queue in order, then the eras still to finish as lists of
+technologies, the goal's row, and the finished eras folded under Known technologies. A tap opens a technology over the list:
 its price, its date, what it needs and everything it gives, with Research filled (first, the queue kept behind it) and
 + Queue; a queued one has Research first and Remove. The advisor rings the technology, then Research. Not yet, against
-the web phone: a unit's class and an improvement's own rule under its line, an upgrade named on the unit's line, and a
+the web phone: Science by source; a unit's class and an improvement's own rule under its line, an upgrade named on the unit's line, and a
 free technology chosen on this page.
 
 As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `campaigns.rs`; `crates/native/src/air.rs`;
@@ -557,7 +564,7 @@ never an SF Symbol, for anything the web has an icon for.
 
 As built (2026-12-21): map lenses, the world map and city alarms (`NativeMapTools.swift`; `crates/client/src/lens.rs`,
 `alarms.rs`; `crates/native/src/lens.rs`, `worldmap.rs`; `crates/render/src/minimap.rs`). Two medallions on the right
-edge above the turn button, hidden while a surface is at the foot (`Foot.hasSurface`: the picker, the forecast strip
+edge above the turn button, hidden while a surface is at the foot (`Foot.hasSurface`: the forecast strip
 or a unit's tray; the goal strip is not one, so the tools stay above it): the Lens (marked while Settle is on) and the
 world map (a dot while a city of yours is under attack, red, or only has an army closing, amber, counted in its VoiceOver
 value). Once the game is over the tools go and the lens is Default, so a Settle lens left on goes too. The Lens opens a short sheet in the foot's place with Default and Settle as radio rows; a

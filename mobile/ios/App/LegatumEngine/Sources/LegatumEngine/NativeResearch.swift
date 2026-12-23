@@ -11,13 +11,21 @@ struct ResearchPageInfo: Decodable {
     let known: Int
     let total: Int
     let now: ResearchNow?
+    /// A Treatise takes all Science: the first in the queue waits.
+    let paused: Bool
+    /// The research goal, while nothing is queued: the core fills the queue with the way to it when the turn ends.
+    let headingFor: ResearchHeading?
     /// Why research waits: a Treatise being paid, no Science.
     let notes: [String]
     /// Every queued technology in order, the one researched now first.
     let queue: [TechCardInfo]
     /// "3 queued · done turn 24".
     let summary: String
+    /// "Masonry, then Mathematics, +2 more".
+    let inOrder: String?
+    /// The eras still to finish, then the finished ones.
     let eras: [ResearchEra]
+    let knownEras: [ResearchEra]
     /// The technology the advisor points at.
     let advised: String?
     /// The technology whose details are open.
@@ -34,6 +42,17 @@ struct ResearchNow: Decodable {
     let line: String
     let stored: Int
     let cost: Int
+}
+
+struct ResearchHeading: Decodable {
+    let goal: ResearchGoalName
+    let picture: PictureInfo
+    let line: String
+}
+
+struct ResearchGoalName: Decodable {
+    let item: String
+    let name: String
 }
 
 enum TechState: String, Decodable {
@@ -72,6 +91,8 @@ struct TechGift: Decodable {
 struct TechNeed: Decodable {
     let item: String
     let name: String
+    let state: TechState
+    let order: Int?
 }
 
 struct TechDetailInfo: Decodable {
@@ -83,7 +104,9 @@ struct TechDetailInfo: Decodable {
     let cost: Int
     let when: String
     let needs: [TechNeed]
+    /// "3 older technologies", and which.
     let older: String?
+    let olderNeeds: [TechNeed]
     let gives: [TechGift]
     let canResearch: Bool
     let canQueue: Bool
@@ -97,7 +120,9 @@ extension NativeGame {
         Feel.select()
         send(["m": "open_tech", "tech": tech])
     }
+    /// Back to the technology whose list led here, or to the page.
     func closeTech() { send(["m": "close_tech"]) }
+    func closeEveryTech() { send(["m": "close_tech", "all": true]) }
     /// Research it now, after what it needs; the queue waits behind it.
     func researchTech(_ tech: String) { send(["m": "research", "tech": tech]) }
     func queueTech(_ tech: String) { send(["m": "queue_tech", "tech": tech]) }
@@ -112,12 +137,15 @@ struct ResearchPageView: View {
     let snapshot: Snapshot
     @ObservedObject var game: NativeGame
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// When the details last closed.
+    @State private var closed = Date.distantPast
 
     private var notice: String? { snapshot.notice ?? game.problem }
 
     var body: some View {
         ZStack {
-            ResearchList(page: page, economy: snapshot.economy, notice: page.open == nil ? notice : nil, game: game)
+            ResearchList(page: page, economy: snapshot.economy, notice: page.open == nil ? notice : nil, closed: closed,
+                         game: game)
                 .accessibilityHidden(page.open != nil)
             if let tech = page.open {
                 TechDetailView(tech: tech, notice: notice, game: game)
@@ -126,6 +154,13 @@ struct ResearchPageView: View {
             }
         }
         .animation(.easeOut(duration: 0.22), value: page.open != nil)
+        .onChange(of: page.open != nil) { open in
+            if !open { closed = Date() }
+        }
+        // After Research, + Queue and Remove, once VoiceOver has moved to the list.
+        .onChange(of: [page.summary] + page.queue.map(\.tech)) { said in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { OnlineWords.announce(said[0]) }
+        }
     }
 }
 
@@ -163,6 +198,50 @@ private struct QueueNumber: View {
             .frame(minWidth: 26, minHeight: 26)
             .background(Capsule().fill(Atlas.science))
             .fixedSize()
+            .accessibilityLabel("Number \(order)")
+    }
+}
+
+/// Where a technology stands: its place in the queue, a check once known, a lock while it needs others, + when it can
+/// be researched. Hidden from VoiceOver, which hears `TechState.words`.
+private struct TechMark: View {
+    let state: TechState
+    let order: Int?
+
+    var body: some View {
+        mark.accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var mark: some View {
+        if let order {
+            QueueNumber(order: order)
+        } else if state == .known {
+            GameIcon(name: "ui-check", size: 16)
+                .foregroundColor(Atlas.good)
+                .frame(width: 26)
+        } else if state == .locked {
+            GameIcon(name: "mark-lock", size: 16)
+                .foregroundColor(Atlas.muted)
+                .frame(width: 26)
+        } else {
+            Image(systemName: "plus")
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(Atlas.ink)
+                .frame(width: 26, height: 26)
+                .overlay(Circle().strokeBorder(Atlas.ink, lineWidth: 1))
+        }
+    }
+}
+
+private extension TechState {
+    func words(order: Int?, paused: Bool = false) -> String {
+        switch self {
+        case .known: return "Known"
+        case .researching: return paused ? "First in the queue" : "Researching now"
+        case .queued: return "Number \(order ?? 0) in the queue"
+        case .open: return "You can research it now"
+        case .locked: return "Needs others first"
+        }
     }
 }
 
@@ -172,9 +251,14 @@ private struct ResearchList: View {
     let page: ResearchPageInfo
     let economy: EconomySnapshot?
     let notice: String?
+    /// When a technology's details last closed: its Research button lay where this page's Done is.
+    let closed: Date
     @ObservedObject var game: NativeGame
     /// The eras the player folded or unfolded, over how the session sent them.
     @State private var unfolded: [Int: Bool] = [:]
+    @State private var knownOpen = false
+    /// The advisor's pick the list last scrolled to.
+    @State private var revealed: String?
 
     private func isOpen(_ era: ResearchEra) -> Bool { unfolded[era.era] ?? era.open }
 
@@ -195,6 +279,7 @@ private struct ResearchList: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if page.queue.count > 1 { queue }
+                // What can be chosen, then the goal, then what is finished.
                 ForEach(page.eras, id: \.era) { era in
                     section(era)
                 }
@@ -202,9 +287,18 @@ private struct ResearchList: View {
                     VStack(spacing: 0) { EconomyResearchGoalRow(goal: economy.researchGoal, art: economy.researchGoalArt, game: game) }
                         .rowGroup()
                 }
+                if !page.knownEras.isEmpty { finished }
             } dock: {
                 VStack(spacing: 8) {
                     if let notice { ResearchNotice(text: notice) }
+                    // Across the page, where two long names fit at 320 points.
+                    if let order = page.inOrder {
+                        Text(order)
+                            .font(Atlas.body(13))
+                            .foregroundColor(Atlas.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     HStack(spacing: 12) {
                         Text(page.summary)
                             .font(Atlas.body(14))
@@ -212,23 +306,28 @@ private struct ResearchList: View {
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Button {
+                            // The second tap of a double tap on Research is not Done.
+                            guard Date().timeIntervalSince(closed) > 0.35 else { return }
                             Feel.select()
                             game.closePicker()
                         } label: {
-                            Text("Done").frame(minWidth: 100)
+                            Text(page.queue.isEmpty ? "Back to the map" : "Done").frame(minWidth: 132)
                         }
                         .buttonStyle(AtlasButtonStyle(filled: true))
                     }
                 }
             }
-            .onAppear { reveal(proxy) }
-            .onChange(of: page.advised) { _ in reveal(proxy) }
+            .onAppear { reveal(proxy, page.advised) }
+            .onChange(of: page.advised) { advised in reveal(proxy, advised) }
         }
     }
 
-    /// Bring the technology the advisor names into view.
-    private func reveal(_ proxy: ScrollViewProxy) {
-        guard let tech = page.advised else { return }
+    /// Bring the technology the advisor names into view, once for each pick: the advice stops while its details are
+    /// open and comes back with the list, which stays where the player left it.
+    private func reveal(_ proxy: ScrollViewProxy, _ advised: String?) {
+        guard let tech = advised, tech != revealed else { return }
+        revealed = tech
+        if let era = page.eras.first(where: { $0.techs.contains { $0.tech == tech } }) { unfolded[era.era] = true }
         let glide: Animation? = UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.2)
         DispatchQueue.main.async { withAnimation(glide) { proxy.scrollTo(tech, anchor: .center) } }
     }
@@ -265,6 +364,29 @@ private struct ResearchList: View {
             .buttonStyle(CardStyle())
             .accessibilityElement(children: .combine)
             .accessibilityHint("Shows its details")
+        } else if let heading = page.headingFor {
+            Button { game.openTech(heading.goal.item) } label: {
+                HStack(spacing: 12) {
+                    GamePicture(heading.picture, size: 56, frame: .plain)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Heading for \(heading.goal.name)")
+                            .font(Atlas.title(19))
+                            .foregroundColor(Atlas.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(heading.line)
+                            .font(Atlas.body(13))
+                            .foregroundColor(Atlas.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(12)
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Atlas.rule, lineWidth: 1))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(CardStyle())
+            .accessibilityElement(children: .combine)
+            .accessibilityHint("Shows its details")
         } else {
             HStack(spacing: 12) {
                 GameIcon(name: "yield-science", size: 26)
@@ -282,7 +404,7 @@ private struct ResearchList: View {
                 Spacer(minLength: 0)
             }
             .padding(12)
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Atlas.rule, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Atlas.rule, lineWidth: 1))
             .accessibilityElement(children: .combine)
         }
     }
@@ -297,15 +419,20 @@ private struct ResearchList: View {
                     Button { game.openTech(tech.tech) } label: {
                         HStack(spacing: 10) {
                             QueueNumber(order: tech.order ?? 0)
-                            Text(tech.name)
-                                .font(Atlas.body(16))
-                                .foregroundColor(Atlas.ink)
-                                .fixedSize(horizontal: false, vertical: true)
-                            Spacer(minLength: 8)
-                            Text(tech.when ?? "")
-                                .font(Atlas.body(13))
-                                .foregroundColor(Atlas.muted)
-                                .fixedSize(horizontal: false, vertical: true)
+                            // The date under the name, which needs the row's width at 320 points.
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(tech.name)
+                                    .font(Atlas.body(16))
+                                    .foregroundColor(Atlas.ink)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                if let when = tech.when {
+                                    Text(when)
+                                        .font(Atlas.body(13))
+                                        .foregroundColor(Atlas.muted)
+                                        .fixedSize(horizontal: false, vertical: true)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(Atlas.muted)
@@ -318,7 +445,7 @@ private struct ResearchList: View {
                     }
                     .buttonStyle(RowStyle())
                     .accessibilityElement(children: .combine)
-                    .accessibilityHint("Move or remove it")
+                    .accessibilityHint("Shows its details")
                 }
             }
             .rowGroup()
@@ -328,80 +455,73 @@ private struct ResearchList: View {
     private func section(_ era: ResearchEra) -> some View {
         let open = isOpen(era)
         return VStack(alignment: .leading, spacing: 8) {
-            Button {
-                Feel.select()
-                unfolded[era.era] = !open
-            } label: {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+            fold(era.title, "\(era.known) of \(era.total) known", open: open) { unfolded[era.era] = !open }
+            if open { cards(era) }
+        }
+    }
+
+    /// The finished eras, under one heading.
+    private var finished: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            fold("Known technologies", "\(page.knownEras.reduce(0) { $0 + $1.total })", open: knownOpen) { knownOpen.toggle() }
+            if knownOpen {
+                ForEach(page.knownEras, id: \.era) { era in
                     Text(era.title)
-                        .font(Atlas.title(19))
-                        .foregroundColor(Atlas.ink)
-                    Spacer(minLength: 8)
-                    Text("\(era.known) of \(era.total) known")
-                        .font(Atlas.body(13))
+                        .font(Atlas.body(14))
                         .foregroundColor(Atlas.muted)
-                    Image(systemName: open ? "chevron.up" : "chevron.down")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundColor(Atlas.ink)
-                        .accessibilityHidden(true)
-                }
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(RowStyle())
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-            .accessibilityValue(open ? "Open" : "Closed")
-            if open {
-                ForEach(era.techs, id: \.tech) { tech in
-                    TechCardRow(tech: tech) { game.openTech(tech.tech) }
-                        .advisorRing(game.ringed == "tech" && page.advised == tech.tech, corner: 14)
-                        .id(tech.tech)
+                        .accessibilityAddTraits(.isHeader)
+                    cards(era)
                 }
             }
+        }
+    }
+
+    /// A heading that folds what is under it.
+    private func fold(_ title: String, _ count: String, open: Bool, _ toggle: @escaping () -> Void) -> some View {
+        Button {
+            Feel.select()
+            toggle()
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title)
+                    .font(Atlas.title(19))
+                    .foregroundColor(Atlas.ink)
+                Spacer(minLength: 8)
+                Text(count)
+                    .font(Atlas.body(13))
+                    .foregroundColor(Atlas.muted)
+                Image(systemName: open ? "chevron.up" : "chevron.down")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundColor(Atlas.ink)
+                    .accessibilityHidden(true)
+            }
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RowStyle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityValue(open ? "Open" : "Closed")
+    }
+
+    private func cards(_ era: ResearchEra) -> some View {
+        ForEach(era.techs, id: \.tech) { tech in
+            TechCardRow(tech: tech, paused: page.paused) { game.openTech(tech.tech) }
+                .advisorRing(game.ringed == "tech" && page.advised == tech.tech, corner: 14)
+                .id(tech.tech)
         }
     }
 }
 
 /// One technology: raised with a + when it can be researched, one quiet line with a check once known, dashed and grey
-/// while it needs others, its place in the queue in blue.
+/// while it needs others, its place in the queue as a number.
 private struct TechCardRow: View {
     let tech: TechCardInfo
+    let paused: Bool
     let open: () -> Void
 
     private var known: Bool { tech.state == .known }
     private var locked: Bool { tech.state == .locked }
-
-    private var spoken: String {
-        switch tech.state {
-        case .known: return "Known"
-        case .researching: return "Researching now"
-        case .queued: return "Number \(tech.order ?? 0) in the queue"
-        case .open: return "You can research it now"
-        case .locked: return "Locked"
-        }
-    }
-
-    @ViewBuilder private var mark: some View {
-        if let order = tech.order {
-            QueueNumber(order: order)
-        } else if known {
-            GameIcon(name: "ui-check", size: 16)
-                .foregroundColor(Atlas.good)
-                .frame(width: 26)
-        } else if locked {
-            GameIcon(name: "mark-lock", size: 16)
-                .foregroundColor(Atlas.muted)
-                .frame(width: 26)
-        } else {
-            Image(systemName: "plus")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundColor(Atlas.ink)
-                .frame(width: 26, height: 26)
-                .overlay(Circle().strokeBorder(Atlas.ink, lineWidth: 1))
-                .accessibilityHidden(true)
-        }
-    }
 
     private var words: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -432,8 +552,7 @@ private struct TechCardRow: View {
 
     private var edge: some View {
         let shape = RoundedRectangle(cornerRadius: 12)
-        let ink = tech.order != nil ? Atlas.science : Atlas.rule
-        return shape.strokeBorder(ink, style: StrokeStyle(lineWidth: 1, dash: locked ? [4, 3] : []))
+        return shape.strokeBorder(Atlas.rule, style: StrokeStyle(lineWidth: 1, dash: locked ? [4, 3] : []))
     }
 
     var body: some View {
@@ -441,7 +560,7 @@ private struct TechCardRow: View {
             HStack(spacing: 10) {
                 GamePicture(tech.picture, size: known ? 28 : 42, frame: .plain, dimmed: locked)
                 words
-                mark
+                TechMark(state: tech.state, order: tech.order)
             }
             .padding(.vertical, known ? 4 : 8)
             .padding(.horizontal, 12)
@@ -456,7 +575,7 @@ private struct TechCardRow: View {
         }
         .buttonStyle(CardStyle())
         .accessibilityElement(children: .combine)
-        .accessibilityValue(spoken)
+        .accessibilityValue(tech.state.words(order: tech.order, paused: paused))
         .accessibilityHint("Shows its details")
     }
 }
@@ -483,7 +602,7 @@ private struct TechDetailView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if !tech.needs.isEmpty || tech.older != nil { needs }
+            needs
             gives
             if let removes = tech.removes {
                 Text(removes)
@@ -499,17 +618,19 @@ private struct TechDetailView: View {
         }
     }
 
-    private func button(_ title: String, filled: Bool = false, _ act: @escaping () -> Void) -> some View {
+    private func button(_ title: String, filled: Bool = false, spoken: String? = nil,
+                        _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
-            Text(title).frame(minWidth: filled ? 100 : 0)
+            Text(title).frame(minWidth: filled ? 132 : 0)
         }
         .buttonStyle(AtlasButtonStyle(filled: filled))
+        .accessibilityLabel(spoken ?? title)
         .disabled(game.busy)
     }
 
     @ViewBuilder private var buttons: some View {
         if tech.canQueue { button("+ Queue") { game.queueTech(tech.tech) } }
-        if tech.canRemove { button("Remove") { game.removeTech(tech.tech) } }
+        if tech.canRemove { button("Remove", spoken: "Remove \(tech.name) from the queue") { game.removeTech(tech.tech) } }
         if tech.canResearch {
             button("Research", filled: true) { game.researchTech(tech.tech) }
                 .advisorRing(game.ringed == "startResearch")
@@ -518,24 +639,33 @@ private struct TechDetailView: View {
         } else {
             button("All technologies", filled: true) {
                 Feel.select()
-                game.closeTech()
+                game.closeEveryTech()
             }
         }
     }
 
-    private var needs: some View {
+    @ViewBuilder private var needs: some View {
+        if !tech.needs.isEmpty { needList("Needs first", tech.needs) }
+        if let older = tech.older {
+            needList(tech.needs.isEmpty ? "Needs \(older) first" : "And \(older)", tech.olderNeeds)
+        }
+    }
+
+    /// Technologies it needs, each with where it stands; a tap opens one, and Back returns here.
+    private func needList(_ title: String, _ list: [TechNeed]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            SectionHeading(title: "Needs first")
+            SectionHeading(title: title)
             VStack(spacing: 0) {
-                ForEach(Array(tech.needs.enumerated()), id: \.element.item) { index, need in
+                ForEach(Array(list.enumerated()), id: \.element.item) { index, need in
                     if index > 0 { RowSeparator() }
                     Button { game.openTech(need.item) } label: {
-                        HStack {
+                        HStack(spacing: 10) {
                             Text(need.name)
                                 .font(Atlas.body(16))
                                 .foregroundColor(Atlas.ink)
                                 .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 8)
+                            TechMark(state: need.state, order: need.order)
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(Atlas.muted)
@@ -546,14 +676,9 @@ private struct TechDetailView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(RowStyle())
-                }
-                if let older = tech.older {
-                    if !tech.needs.isEmpty { RowSeparator() }
-                    Text(older)
-                        .font(Atlas.body(16))
-                        .foregroundColor(Atlas.muted)
-                        .padding(.horizontal, 12)
-                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityValue(need.state.words(order: need.order))
+                    .accessibilityHint("Shows its details")
                 }
             }
             .rowGroup()
@@ -578,12 +703,7 @@ private struct TechDetailView: View {
                                     .font(Atlas.body(16))
                                     .foregroundColor(Atlas.ink)
                                     .fixedSize(horizontal: false, vertical: true)
-                                if let note = gift.note {
-                                    Text(note)
-                                        .font(Atlas.body(13))
-                                        .foregroundColor(Atlas.muted)
-                                        .fixedSize(horizontal: false, vertical: true)
-                                }
+                                if let note = gift.note { YieldFigures(words: note) }
                             }
                             Spacer(minLength: 0)
                         }

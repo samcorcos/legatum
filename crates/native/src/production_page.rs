@@ -11,6 +11,7 @@ use crate::art::{RowArt, production_art};
 use legatum_client::city::{bearing, planned_yields};
 use legatum_client::pickers::{PickerRow, item_name, production_rows, site_of};
 use legatum_client::plan::{Plan, effective_production};
+use legatum_client::purchase::city_automated;
 use legatum_core::data::{
     MAX_WALL_UPGRADES, available_to_faction, building_family, has_unlimited_air_range,
     is_great_work_item, unit_class, unit_stats, unit_stats_for,
@@ -89,6 +90,13 @@ pub struct BuildNow {
     pub stored: i32,
 }
 
+/// What the page says while nothing is queued.
+#[derive(Debug, PartialEq, Eq, Serialize)]
+pub struct Idle {
+    pub head: &'static str,
+    pub line: &'static str,
+}
+
 #[derive(Debug, Serialize)]
 pub struct QueuedBuild {
     /// Its place in the whole queue: the build in hand is 0.
@@ -140,6 +148,7 @@ pub struct ProductionPage {
     pub current: Option<usize>,
     pub groups: Vec<BuildGroup>,
     pub now: Option<BuildNow>,
+    pub idle: Option<Idle>,
     /// What follows it, in order.
     pub queue: Vec<QueuedBuild>,
     /// The build whose details are open.
@@ -258,7 +267,7 @@ fn groups(rows: &[PickerRow<ProductionItem>], faction: Faction) -> Vec<BuildGrou
         ProductionItem::Wonder { .. } => "Wonders",
         ProductionItem::Project { .. } => "Projects",
     };
-    ["Units", "Buildings", "Improvements", "Wonders", "Projects"]
+    let mut out: Vec<BuildGroup> = ["Units", "Buildings", "Improvements", "Wonders", "Projects"]
         .into_iter()
         .filter_map(|title| {
             let mut at: Vec<usize> = (0..rows.len()).filter(|i| kind(&rows[*i]) == title).collect();
@@ -269,7 +278,10 @@ fn groups(rows: &[PickerRow<ProductionItem>], faction: Faction) -> Vec<BuildGrou
             });
             (!at.is_empty()).then_some(BuildGroup { title, rows: at })
         })
-        .collect()
+        .collect();
+    // A kind with nothing that can start comes after the rest.
+    out.sort_by_key(|g| g.rows.iter().all(|i| rows[*i].blocked.is_some()));
+    out
 }
 
 /// The city whose production is planned, read once.
@@ -759,6 +771,19 @@ fn production_page(
         cards,
         current,
         now: c.now(),
+        idle: c
+            .queue
+            .is_empty()
+            .then(|| match city_automated(view, &plan.orders, city) {
+                true => Idle {
+                    head: "Automate is on",
+                    line: "It picks a build when the turn ends.",
+                },
+                false => Idle {
+                    head: "Nothing is being built",
+                    line: "Tap a build to choose",
+                },
+            }),
         queue: c.rows_after(),
         open: open.map(|at| c.detail(at, &rows)),
         rows,
@@ -1007,6 +1032,24 @@ mod tests {
             rounds > 3 * Faction::ALL.len(),
             "only {rounds} rounds were checked"
         );
+    }
+
+    /// With nothing queued the page says who will choose; Automate picks a build when the turn ends.
+    #[test]
+    fn an_automated_city_says_it_will_choose() {
+        let (mut s, city) = session(Faction::Switzerland);
+        let open = json!({ "m": "open_production", "city": city });
+        let idle = |snap: Snapshot| snap.production_page.unwrap().idle.unwrap();
+        assert_eq!(
+            idle(call(&mut s, open.clone())).head,
+            "Nothing is being built"
+        );
+        call(&mut s, json!({ "m": "automate", "city": city, "on": true }));
+        assert_eq!(idle(call(&mut s, open.clone())).head, "Automate is on");
+        call(&mut s, json!({ "m": "end_turn" }));
+        past_moments(&mut s);
+        let page = call(&mut s, open).production_page.unwrap();
+        assert!(page.now.is_some() && page.idle.is_none());
     }
 
     /// Every row is in one group, and every build has a line on what it does and a painting the app carries, large too.

@@ -166,24 +166,3 @@ extension NativeGame {
         return card.row
     }
 }
-
-/// Scrolls the Production page's advised row into view, when the list opens and when the advice comes later. It goes around
-/// the scroll view that holds the list: a reader inside it finds no scroll view to move.
-struct AdvisedRowReveal<Content: View>: View {
-    let game: NativeGame
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        ScrollViewReader { proxy in
-            content()
-                .onAppear { reveal(proxy) }
-                .onChange(of: game.advisedRow) { _ in reveal(proxy) }
-        }
-    }
-
-    private func reveal(_ proxy: ScrollViewProxy) {
-        guard let row = game.advisedRow else { return }
-        let glide: Animation? = UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.2)
-        DispatchQueue.main.async { withAnimation(glide) { proxy.scrollTo(row, anchor: .center) } }
-    }
-}

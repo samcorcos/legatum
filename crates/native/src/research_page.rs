@@ -10,6 +10,7 @@
 use super::{ClientSession, Named, Picker};
 use crate::art::{Picture, benefits, tech_art};
 use legatum_client::age_cards::{Status, age_cards};
+use legatum_client::purchase::research_goal;
 use legatum_core::data::{DEFAULT_TURN_LIMIT, tech_name};
 use legatum_core::eras::{era_name, research_path, researchable_with};
 use legatum_core::kind_set::KindSet;
@@ -24,8 +25,11 @@ use serde::{Deserialize, Serialize};
 enum ResearchRequest {
     /// Show one technology's details.
     OpenTech { tech: TechId },
-    /// Back to every technology.
-    CloseTech,
+    /// Back to the technology whose list led here, or to every technology; `all` goes there at once.
+    CloseTech {
+        #[serde(default)]
+        all: bool,
+    },
     /// Research it now, after whatever it needs; the rest of the queue waits behind it.
     Research { tech: TechId },
     /// Put it at the end of the queue, after whatever it still needs.
@@ -91,6 +95,30 @@ pub struct Now {
     pub cost: i32,
 }
 
+/// The research goal, while nothing is queued: the core fills the queue with the way to it when the turn ends
+/// (`follow_research_goal`).
+#[derive(Debug, Serialize)]
+pub struct HeadingFor {
+    pub goal: Named<TechId>,
+    pub picture: Picture,
+    /// The technology the core will research first.
+    pub first: TechId,
+    /// How many it will queue, the goal included.
+    pub count: usize,
+    /// "Masonry comes first. The queue fills when the turn ends."
+    pub line: String,
+}
+
+/// A technology another one needs, with where it stands.
+#[derive(Debug, Serialize)]
+pub struct Need {
+    pub item: TechId,
+    pub name: String,
+    pub state: TechState,
+    /// Its place in the queue, from 1.
+    pub order: Option<usize>,
+}
+
 /// One thing a technology gives.
 #[derive(Debug, Serialize)]
 pub struct Gift {
@@ -111,9 +139,10 @@ pub struct TechDetail {
     /// "5 turns · done turn 24 if started now"
     pub when: String,
     /// The technologies it needs that you do not know yet, each a way to its own details.
-    pub needs: Vec<Named<TechId>>,
+    pub needs: Vec<Need>,
     /// "3 older technologies"
     pub older: Option<String>,
+    pub older_needs: Vec<Need>,
     pub gives: Vec<Gift>,
     /// Which buttons it offers.
     pub can_research: bool,
@@ -131,13 +160,20 @@ pub struct ResearchPage {
     pub known: usize,
     pub total: usize,
     pub now: Option<Now>,
+    /// A Treatise takes all Science: the first in the queue waits.
+    pub paused: bool,
+    pub heading_for: Option<HeadingFor>,
     /// Why research waits: a Treatise being paid, no Science.
     pub notes: Vec<String>,
     /// Every queued technology in order, the one researched now first.
     pub queue: Vec<TechCard>,
     /// "3 queued · done turn 24", "Nothing queued", "Every technology is known".
     pub summary: String,
+    /// "Masonry, then Mathematics, +2 more".
+    pub in_order: Option<String>,
+    /// The eras still to finish, then `known_eras`.
     pub eras: Vec<EraList>,
+    pub known_eras: Vec<EraList>,
     /// The technology the advisor's current step points at.
     pub advised: Option<TechId>,
     /// The technology whose details are open.
@@ -295,6 +331,15 @@ impl<'a> Forecast<'a> {
             .collect()
     }
 
+    /// What the first in the queue is doing.
+    fn first_word(&self) -> &'static str {
+        if self.owed.is_some() {
+            "Paused"
+        } else {
+            "Researching now"
+        }
+    }
+
     fn ends_first(&self, turns: i32) -> bool {
         self.view.turn + turns.max(0) as u32 > self.last_turn
     }
@@ -335,9 +380,28 @@ fn older_text(n: usize) -> Option<String> {
     }
 }
 
-fn names(techs: &[TechId]) -> String {
+fn names(techs: &[TechId], between: &str) -> String {
     let names: Vec<&str> = techs.iter().map(|t| tech_name(*t)).collect();
-    names.join(", ")
+    names.join(between)
+}
+
+/// A line that stands alone starts with a capital: "done turn 24" is "Done turn 24".
+fn alone(line: String) -> String {
+    let mut letters = line.chars();
+    letters
+        .next()
+        .map(|c| c.to_uppercase().chain(letters).collect())
+        .unwrap_or_default()
+}
+
+/// "Masonry, then Mathematics, +2 more".
+fn in_order(queue: &[TechId]) -> Option<String> {
+    let first = names(&queue[..queue.len().min(2)], ", then ");
+    match queue.len() {
+        0 => None,
+        1 | 2 => Some(first),
+        n => Some(format!("{first}, +{} more", n - 2)),
+    }
 }
 
 /// `queuedWords`, for the second place and later.
@@ -374,7 +438,7 @@ fn card(f: &Forecast, queue: &[TechId], schedule: &[Option<i32>], o: &TechOption
     };
     let needs = match o.missing_prerequisites.as_slice() {
         [] => older_text(o.missing_foundations.len()),
-        missing => Some(names(missing)),
+        missing => Some(names(missing, ", ")),
     };
     TechCard {
         tech: o.tech,
@@ -436,7 +500,11 @@ fn detail(
     };
     let when = match (state, order) {
         (TechState::Known, _) => "You know this technology.".into(),
-        (_, Some(1)) => format!("Researching now · {}", or_none(schedule[0], &|t| f.both(t))),
+        (_, Some(1)) => format!(
+            "{} · {}",
+            f.first_word(),
+            or_none(schedule[0], &|t| f.both(t))
+        ),
         (_, Some(n)) => format!(
             "{} · {}",
             queued_words(n),
@@ -446,19 +514,38 @@ fn detail(
             // The date and the count beside it describe one route: this technology and all it needs.
             let route = queue_through(view, &[], tech);
             or_none(f.schedule(&route).last().copied().flatten(), &|t| {
-                if f.ends_first(t) {
-                    f.arrival(t)
-                } else if route.len() == 1 {
-                    format!("{} if started now", f.both(t))
-                } else {
-                    let others = route.len() - 1;
-                    format!("{}, counting the {others} it needs", f.arrival(t))
-                }
+                alone(match route.len() - 1 {
+                    _ if f.ends_first(t) => f.arrival(t),
+                    0 => format!("{} if started now", f.both(t)),
+                    1 => format!("{}, counting the one it needs", f.arrival(t)),
+                    n => format!("{}, counting the {n} it needs", f.arrival(t)),
+                })
             })
         }
     };
     let play = !view.finished && state != TechState::Known;
     let queued = play && order.is_some();
+    let needs = |techs: &[TechId]| -> Vec<Need> {
+        techs
+            .iter()
+            .filter_map(|t| {
+                let (state, order) = state_of(view, queue, option(view, *t)?);
+                Some(Need {
+                    item: *t,
+                    name: tech_name(*t).into(),
+                    state,
+                    order,
+                })
+            })
+            .collect()
+    };
+    // One it needs by name is not listed again among the older ones.
+    let older: Vec<TechId> = o
+        .missing_foundations
+        .iter()
+        .copied()
+        .filter(|t| !o.missing_prerequisites.contains(t))
+        .collect();
     let left = without(view, queue, tech);
     let also: Vec<TechId> = queue
         .iter()
@@ -473,15 +560,9 @@ fn detail(
         state,
         cost: o.cost.total,
         when,
-        needs: o
-            .missing_prerequisites
-            .iter()
-            .map(|t| Named {
-                item: *t,
-                name: tech_name(*t).into(),
-            })
-            .collect(),
-        older: older_text(o.missing_foundations.len()),
+        needs: needs(&o.missing_prerequisites),
+        older: older_text(older.len()),
+        older_needs: needs(&older),
         gives: benefits(&view.research.unlocks, tech, faction)
             .into_iter()
             .map(|b| Gift {
@@ -494,8 +575,10 @@ fn detail(
         can_queue: play && order.is_none() && !queue.is_empty(),
         can_go_first: queued && order != Some(1) && o.researchable,
         can_remove: queued,
-        removes: (queued && !also.is_empty())
-            .then(|| format!("Removing it also removes {}.", names(&also))),
+        removes: (queued && !also.is_empty()).then(|| match also.len() {
+            1 | 2 => format!("Removing it also removes {}.", names(&also, " and ")),
+            n => format!("Removing it also removes {n} other technologies in your queue."),
+        }),
     })
 }
 
@@ -518,9 +601,47 @@ fn notes(f: &Forecast) -> Vec<String> {
         });
     }
     if f.science <= 0 {
-        out.push("You make no Science. Your capital makes 2 a turn, and every city adds 1 for every 2 population.".into());
+        out.push(no_science(f.view).into());
     }
     out
+}
+
+/// Why you make no Science, the first cause that holds.
+fn no_science(view: &PlayerView) -> &'static str {
+    let mine = || view.cities.iter().filter(|c| c.owner == view.me);
+    if mine().next().is_none() {
+        "You make no Science. Found a city."
+    } else if mine().any(|c| c.detail.as_ref().is_some_and(|d| d.resistance > 0)) {
+        "You make no Science. Cities in resistance make nothing until it ends."
+    } else if !mine().any(|c| c.is_capital) {
+        "You make no Science. The next city you found becomes your capital."
+    } else {
+        "You make no Science."
+    }
+}
+
+fn heading_for(view: &PlayerView, orders: &[Order], queue: &[TechId]) -> Option<HeadingFor> {
+    if !queue.is_empty() || view.finished {
+        return None;
+    }
+    let goal = research_goal(view, orders)?;
+    let path = research_path(&known_set(view), goal);
+    let first = *path.first()?;
+    let fills = "The queue fills when the turn ends.";
+    Some(HeadingFor {
+        goal: Named {
+            item: goal,
+            name: tech_name(goal).into(),
+        },
+        picture: large(tech_art(view, goal).0),
+        first,
+        count: path.len(),
+        line: if first == goal {
+            fills.into()
+        } else {
+            format!("{} comes first. {fills}", tech_name(first))
+        },
+    })
 }
 
 /// The page, from the view and the queue as planned this turn.
@@ -536,13 +657,15 @@ fn research_page(
     let schedule = f.schedule(queue);
     let mut eras: Vec<EraList> = Vec::new();
     for (era, numeral) in (0..).zip(NUMERALS) {
-        let techs: Vec<TechCard> = view
+        let mut techs: Vec<TechCard> = view
             .research
             .catalog
             .iter()
             .filter(|o| o.era == era && !view.research.skipped.contains(&o.tech))
             .map(|o| card(&f, queue, &schedule, o))
             .collect();
+        // What can be chosen comes before what is finished.
+        techs.sort_by_key(|t| t.state == TechState::Known);
         eras.push(EraList {
             era,
             title: format!("{numeral} · {}", era_name(era)),
@@ -559,35 +682,42 @@ fn research_page(
     let queued: Vec<TechCard> = queue
         .iter()
         .filter_map(|t| Some(card(&f, queue, &schedule, option(view, *t)?)))
+        .map(|c| TechCard {
+            when: c.when.map(alone),
+            ..c
+        })
         .collect();
+    let heading_for = heading_for(view, orders, queue);
     let now = queued.first().map(|c| Now {
         tech: c.tech,
         name: c.name.clone(),
         picture: large(c.picture.clone()),
-        head: if f.owed.is_some() {
-            "Paused"
-        } else {
-            "Researching now"
-        },
-        line: schedule[0].map_or_else(|| NO_SCIENCE.into(), |t| f.both(t)),
+        head: f.first_word(),
+        line: schedule[0].map_or_else(|| NO_SCIENCE.into(), |t| alone(f.both(t))),
         stored: (f.stored - f.owed.unwrap_or(0)).clamp(0, c.cost),
         cost: c.cost,
     });
     let summary = match schedule.last() {
+        None if let Some(h) = &heading_for => format!("Heading for {}", h.goal.name),
         None if known == total => "Every technology is known".into(),
         None => "Nothing queued".into(),
         Some(None) => format!("{} queued", queue.len()),
         Some(Some(t)) => format!("{} queued · {}", queue.len(), f.arrival(*t)),
     };
+    let (known_eras, eras) = eras.into_iter().partition(|e| e.known == e.total);
     ResearchPage {
         science: f.science,
         known,
         total,
         now,
+        paused: f.owed.is_some(),
+        heading_for,
         notes: notes(&f),
         queue: queued,
         summary,
+        in_order: in_order(queue),
         eras,
+        known_eras,
         advised,
         open: open.and_then(|t| detail(&f, queue, &schedule, t)),
     }
@@ -598,7 +728,7 @@ impl ClientSession {
     pub(super) fn research_call(&mut self, request: &str) -> Result<bool, String> {
         // A page put away opens again at its list.
         if self.picker != Some(Picker::Research) {
-            self.tech_open = None;
+            self.tech_open.clear();
         }
         let Ok(request) = serde_json::from_str::<ResearchRequest>(request) else {
             return Ok(false);
@@ -609,11 +739,16 @@ impl ClientSession {
             ResearchRequest::OpenTech { tech } => {
                 self.picker = Some(Picker::Research);
                 self.tap = None;
-                self.tech_open = Some(tech);
+                if self.tech_open.last() != Some(&tech) {
+                    self.tech_open.push(tech);
+                }
                 return Ok(true);
             }
-            ResearchRequest::CloseTech => {
-                self.tech_open = None;
+            ResearchRequest::CloseTech { all } => {
+                self.tech_open.pop();
+                if all {
+                    self.tech_open.clear();
+                }
                 return Ok(true);
             }
             ResearchRequest::Research { tech } => research_now(&self.view, &queue, tech),
@@ -628,7 +763,7 @@ impl ClientSession {
         self.edit_plan(|plan, view| plan.set_research_queue(next, &view.research))?;
         // The choice is made: back to the list, where the queue shows it.
         if self.notice.is_none() {
-            self.tech_open = None;
+            self.tech_open.clear();
         }
         Ok(true)
     }
@@ -639,7 +774,7 @@ impl ClientSession {
                 &self.view,
                 &self.plan.orders,
                 &self.plan.research_queue(&self.view.research),
-                self.tech_open,
+                self.tech_open.last().copied(),
                 advised,
             )
         })
@@ -729,6 +864,8 @@ mod tests {
             .into_iter()
             .flat_map(|e| e.techs)
             .collect();
+        let warning =
+            |also: usize| (also > 2).then(|| format!("also removes {also} other technologies"));
         for t in all.iter().filter(|t| t.state == TechState::Locked) {
             assert!(t.needs.is_some(), "{}", t.name);
             let p = page(&mut s, "research", t.tech);
@@ -737,10 +874,11 @@ mod tests {
             let first = p.queue[0].tech;
             let detail = page(&mut s, "open_tech", first).open.unwrap();
             let left = page(&mut s, "remove_tech", first);
-            assert_eq!(
-                detail.removes.is_some(),
-                left.queue.len() + 1 < p.queue.len()
-            );
+            let also = p.queue.len() - 1 - left.queue.len();
+            assert_eq!(detail.removes.is_some(), also > 0);
+            if let Some(words) = warning(also) {
+                assert!(detail.removes.unwrap().contains(&words));
+            }
             for c in left.queue {
                 page(&mut s, "remove_tech", c.tech);
             }
@@ -751,7 +889,7 @@ mod tests {
             .find(|t| t.state == TechState::Locked)
             .unwrap();
         let open = page(&mut s, "open_tech", locked.tech).open.unwrap();
-        assert!(open.when.contains("it needs") || open.when == "after the game ends");
+        assert!(open.when.contains("it needs") || open.when == "After the game ends");
         assert!(open.can_research);
     }
 
@@ -796,7 +934,9 @@ mod tests {
             paid: 20,
         });
         let page = research_page(&paying, &[], &[tech], None, None);
-        assert_eq!(page.now.unwrap().head, "Paused");
+        assert_eq!((page.now.unwrap().head, page.paused), ("Paused", true));
+        let reading = research_page(&paying, &[], &[tech], Some(tech), None);
+        assert!(reading.open.unwrap().when.starts_with("Paused · "));
         assert_eq!(
             page.notes,
             [format!(
@@ -815,6 +955,114 @@ mod tests {
         let page = research_page(&view, &[], &[tech], Some(tech), None);
         assert_eq!(page.now.unwrap().line, "No Science yet");
         assert_eq!(page.notes.len(), 1);
+    }
+
+    /// With a research goal and nothing queued, the page names the technology the core researches after End turn.
+    #[test]
+    fn a_goal_says_what_comes_first() {
+        let mut s = session(Faction::Switzerland);
+        let goal = TechId::MilitaryEngineering;
+        let snap = call(&mut s, json!({ "m": "research_goal", "tech": goal }));
+        assert_eq!(snap.notice, None);
+        let p = snap.research_page.unwrap();
+        assert!(p.now.is_none() && p.in_order.is_none());
+        assert_eq!(p.summary, "Heading for Military Engineering");
+        let heading = p.heading_for.unwrap();
+        let first = heading.first;
+        assert_eq!(
+            heading.line,
+            format!(
+                "{} comes first. The queue fills when the turn ends.",
+                tech_name(first)
+            )
+        );
+        call(&mut s, json!({ "m": "end_turn" }));
+        let p = call(&mut s, json!({ "m": "open_research" }))
+            .research_page
+            .unwrap();
+        assert!(p.heading_for.is_none());
+        assert_eq!((p.queue[0].tech, p.queue.len()), (first, heading.count));
+        assert_eq!(p.queue.last().unwrap().tech, goal);
+        let two = names(&queue(&p)[..2], ", then ");
+        assert_eq!(
+            p.in_order,
+            Some(format!("{two}, +{} more", heading.count - 2))
+        );
+    }
+
+    /// Back goes through the technologies that led here; All technologies goes straight to the list. What each needs
+    /// says where it stands.
+    #[test]
+    fn back_returns_to_the_technology_that_led_here() {
+        let mut s = session(Faction::Switzerland);
+        let far = TechId::MilitaryEngineering;
+        let open = page(&mut s, "open_tech", far).open.unwrap();
+        assert_eq!(open.older, older_text(open.older_needs.len()));
+        assert!(!open.older_needs.is_empty());
+        let near = open.needs[0].item;
+        assert!(open.older_needs.iter().all(|n| n.item != near));
+        assert_eq!(page(&mut s, "open_tech", near).open.unwrap().tech, near);
+        let back = json!({ "m": "close_tech" });
+        let p = call(&mut s, back.clone()).research_page.unwrap();
+        assert_eq!(p.open.unwrap().tech, far);
+        assert!(call(&mut s, back).research_page.unwrap().open.is_none());
+        page(&mut s, "open_tech", far);
+        page(&mut s, "open_tech", near);
+        let p = call(&mut s, json!({ "m": "close_tech", "all": true }));
+        assert!(p.research_page.unwrap().open.is_none());
+
+        let first = page(&mut s, "research", near).queue[0].tech;
+        let open = page(&mut s, "open_tech", far).open.unwrap();
+        let mut needs = open.needs.iter().chain(&open.older_needs);
+        assert_eq!(needs.find(|n| n.item == first).unwrap().order, Some(1));
+    }
+
+    /// Eras still to finish come first, in them what is not known yet; a finished era moves to the end.
+    #[test]
+    fn finished_eras_come_last() {
+        let s = session(Faction::Switzerland);
+        let mut view = s.view.clone();
+        let first: Vec<TechId> = view
+            .research
+            .catalog
+            .iter()
+            .filter(|o| o.era == 0)
+            .map(|o| o.tech)
+            .collect();
+        view.research.known.clone_from(&first);
+        let p = research_page(&view, &[], &[], None, None);
+        assert_eq!(
+            (p.known_eras.len(), p.known_eras[0].era, p.eras[0].era),
+            (1, 0, 1)
+        );
+        view.research.known = first[..2].to_vec();
+        let p = research_page(&view, &[], &[], None, None);
+        assert!(p.known_eras.is_empty());
+        let states: Vec<bool> = p.eras[0]
+            .techs
+            .iter()
+            .map(|t| t.state == TechState::Known)
+            .collect();
+        assert!(states.is_sorted() && states.contains(&true));
+    }
+
+    /// The first cause of no Science that holds is the one said.
+    #[test]
+    fn no_science_says_why() {
+        let s = session(Faction::Switzerland);
+        let mut view = s.view.clone();
+        assert_eq!(no_science(&view), "You make no Science.");
+        let me = view.me;
+        let mine = |view: &PlayerView| view.cities.iter().position(|c| c.owner == me).unwrap();
+        let at = mine(&view);
+        view.cities[at].is_capital = false;
+        assert!(no_science(&view).ends_with("becomes your capital."));
+        let mut detail = (**view.cities[at].detail.as_ref().unwrap()).clone();
+        detail.resistance = 2;
+        view.cities[at].detail = Some(detail.into());
+        assert!(no_science(&view).contains("resistance"));
+        view.cities.retain(|c| c.owner != me);
+        assert!(no_science(&view).ends_with("Found a city."));
     }
 
     /// Every benefit is pictured by a file the app carries, and the large slots' files are there too.

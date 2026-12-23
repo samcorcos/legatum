@@ -412,12 +412,14 @@ struct GoalPlateView: View {
 private struct TechWords: View {
     let name: String
     let line: String?
+    /// It can't be picked now.
+    var off = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(name)
                 .font(Atlas.body(16))
-                .foregroundColor(Atlas.ink)
+                .foregroundColor(off ? Atlas.muted : Atlas.ink)
             if let line {
                 Text(line)
                     .font(Atlas.body(12))
@@ -438,6 +440,9 @@ struct GoalFreeTechPage: View {
         free.target == 1 ? "Choose 1 free technology" : "Choose \(free.target) free technologies"
     }
 
+    /// As many as you get are chosen: the rest wait until one is put back.
+    private var full: Bool { free.chosen.count >= free.target }
+
     private func row(_ row: GoalFreeTechRow) -> some View {
         let chosen = row.state == "chosen"
         let art = snapshot.economy?.techArt?[row.tech]
@@ -448,7 +453,7 @@ struct GoalFreeTechPage: View {
             HStack(spacing: 10) {
                 GamePicture(art?.picture, frame: .plain)
                 VStack(alignment: .leading, spacing: 2) {
-                    TechWords(name: row.name, line: art?.line)
+                    TechWords(name: row.name, line: art?.line, off: full && !chosen)
                     if chosen {
                         // Under the name, which needs the row's width. The selected trait says it to VoiceOver.
                         Label("Chosen", systemImage: "checkmark")
@@ -465,7 +470,7 @@ struct GoalFreeTechPage: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(RowStyle())
-        .disabled(!chosen && free.chosen.count >= free.target)
+        .disabled(full && !chosen)
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 
@@ -667,7 +672,7 @@ struct EconomyResearchGoalPage: View {
                     Feel.select()
                     game.closeEconomy()
                 } label: {
-                    Text("Back to research").frame(minWidth: 132)
+                    Text("All technologies").frame(minWidth: 132)
                 }
                 .buttonStyle(AtlasButtonStyle(filled: true))
             }

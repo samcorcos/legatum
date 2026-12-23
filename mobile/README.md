@@ -25,8 +25,8 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   The land is painted with the web build's art (`public/terrain/`, which `tools/release/app-dist.sh` fills: city, improvement, landmark, ruin and resource art, the unit
   miniatures and roundels, every icon and the faction glyphs; the fonts the names and banners are lettered in are checked in at `public/terrain/fonts`) through `legatum_map_set_art`; without it the map falls back to flat colours.
 - `NativeArt.swift`: the paintings and yield icons beside a build's, building's or technology's name on the native pages, from
-  `public/terrain/`; `crates/native/src/art.rs` names each file. `PickerList.swift`: the rows of the production and
-  research pickers.
+  `public/terrain/`; `crates/native/src/art.rs` names each file. `NativeResearch.swift` and `NativeProduction.swift`: the
+  Research and Production pages, their queues and their details (`crates/native/src/research_page.rs`, `production_page.rs`).
 - `NativePortraits.swift`: the peoples' paintings beside their names on the native pages, from `public/people/`, which
   `tools/release/native-portraits.sh` fills from the web's art; a people without one shows its name alone.
 - **New game screens (test)**: a switch in iOS Settings → Legatum (`App/Settings.bundle`, UserDefaults
@@ -49,7 +49,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     posts each one to the app), so Continue opens whichever game was played last (signed in, a newer synced game takes its
     place). The newest game keeps 3 turns and the game before it is kept too; an
     older synced game with turns still to send keeps its newest one. Not yet the other way: the classic screens do not see a game played here;
-  - the game (`GameView.swift`; its top bar, foot, unit tray, forecast strip and pickers are in `TopBar.swift`, `TurnFoot.swift`, `UnitTray.swift`, `ForecastStrip.swift` and `PickerSheet.swift`): the native map full bleed (drag, pinch, tap to select (a repeat tap on a tile goes round its units, then its city), preview and confirm on a
+  - the game (`GameView.swift`; its top bar, foot, unit tray and forecast strip are in `TopBar.swift`, `TurnFoot.swift`, `UnitTray.swift` and `ForecastStrip.swift`): the native map full bleed (drag, pinch, tap to select (a repeat tap on a tile goes round its units, then its city), preview and confirm on a
     second tap), turn, Gold and Science on top (the research line opens research), the unit tray (one row of orbs, four buttons and More: Found city or Ranged Attack first, Upgrade and Siege, Heal, Pillage, Explore, Auto-fire, Add a stop on a route, Fortify
     or Sleep, Skip, Cancel order; Disband and orders that cannot be given now, with the reason, are on the unit page
     that More opens, with its strength and what makes it up, health, moves, promotions and upgrade
@@ -62,8 +62,8 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   - the city page (`NativeCity.swift`, `crates/native/src/city.rs`): tapping your city opens it: population and
     growth, Food (left over after eating), Production, Gold and Science per turn with every source on a tap, what
     it makes with its turns and the rest of its plan, buying a tile (each with its yields; a tap queues it, a
-    second cancels), defence and buildings; Change production in the bottom-right corner pushes the production
-    picker as a page of its own (back returns to the city). Every page shares one frame (`NativeKit.swift`);
+    second cancels), defence and buildings; Change production in the bottom-right corner opens the
+    Production page (its queue, every build by kind, and a build's details). Every page shares one frame (`NativeKit.swift`);
   - supply (`NativeSupply.swift`, `crates/native/src/supply.rs`): a coin under the top bar for each revealed
     strategic resource, and its page;
   - aircraft (`NativeAir.swift`, `crates/client/src/air.rs`, `crates/native/src/air.rs`): the city page lists its

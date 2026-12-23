@@ -16,6 +16,8 @@ struct ProductionPageInfo: Decodable {
     let current: Int?
     let groups: [BuildGroupInfo]
     let now: BuildNowInfo?
+    /// What the page says while nothing is queued.
+    let idle: BuildIdleInfo?
     let queue: [QueuedBuildInfo]
     let open: BuildDetailInfo?
 }
@@ -51,6 +53,11 @@ struct BuildNowInfo: Decodable {
     let head: String
     let line: String
     let stored: Int
+}
+
+struct BuildIdleInfo: Decodable {
+    let head: String
+    let line: String
 }
 
 struct QueuedBuildInfo: Decodable {
@@ -102,12 +109,20 @@ struct ProductionPageView: View {
     let snapshot: Snapshot
     @ObservedObject var game: NativeGame
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// When the details last closed.
+    @State private var closed = Date.distantPast
 
     private var notice: String? { snapshot.notice ?? game.problem }
 
+    /// The queue in order, for VoiceOver.
+    private var spoken: String {
+        guard let now = page.now else { return page.idle?.head ?? "" }
+        return "In the queue: " + ([now.name] + page.queue.map(\.name)).joined(separator: ", then ")
+    }
+
     var body: some View {
         ZStack {
-            ProductionList(page: page, notice: page.open == nil ? notice : nil, game: game)
+            ProductionList(page: page, notice: page.open == nil ? notice : nil, closed: closed, game: game)
                 .accessibilityHidden(page.open != nil)
             if let build = page.open, page.rows.indices.contains(build.row) {
                 BuildDetailView(build: build, row: page.rows[build.row], when: page.cards[build.row].when,
@@ -117,6 +132,13 @@ struct ProductionPageView: View {
             }
         }
         .animation(.easeOut(duration: 0.22), value: page.open != nil)
+        .onChange(of: page.open != nil) { open in
+            if !open { closed = Date() }
+        }
+        // After + Queue, a move or a removal, once VoiceOver has moved to the list.
+        .onChange(of: spoken) { said in
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { OnlineWords.announce(said) }
+        }
     }
 }
 
@@ -156,15 +178,29 @@ private struct TurnsLabel: View {
 private struct ProductionList: View {
     let page: ProductionPageInfo
     let notice: String?
+    /// When a build's details last closed: their + Queue lay where this page's Done is.
+    let closed: Date
     @ObservedObject var game: NativeGame
+    /// The advisor's row the list last scrolled to.
+    @State private var revealed: Int?
+
+    /// Bring the row the advisor names into view, once for each pick: the advice stops while details are open and comes
+    /// back with the list, which stays where the player left it.
+    private func reveal(_ proxy: ScrollViewProxy, _ advised: Int?) {
+        guard let row = advised, row != revealed else { return }
+        revealed = row
+        let glide: Animation? = UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.2)
+        DispatchQueue.main.async { withAnimation(glide) { proxy.scrollTo(row, anchor: .center) } }
+    }
 
     private var summary: String {
         let count = page.queue.count + (page.now == nil ? 0 : 1)
-        return count == 0 ? "Nothing queued" : "\(count) in the queue"
+        return count == 0 ? page.idle?.head ?? "" : "\(count) in the queue"
     }
 
     var body: some View {
-        AdvisedRowReveal(game: game) {
+        // Around the page, whose scroll view it moves: a reader inside a scroll view finds none.
+        ScrollViewReader { proxy in
             PageFrame(title: "Production", kicker: "\(page.name) · \(page.rate)", dismiss: .close,
                       onBack: { game.closePicker() }) {
                 now
@@ -192,15 +228,19 @@ private struct ProductionList: View {
                             .foregroundColor(Atlas.ink)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Button {
+                            // The second tap of a double tap on + Queue is not Done.
+                            guard Date().timeIntervalSince(closed) > 0.35 else { return }
                             Feel.select()
                             game.closePicker()
                         } label: {
-                            Text("Done").frame(minWidth: 100)
+                            Text(page.idle == nil ? "Done" : "Back to the map").frame(minWidth: 132)
                         }
                         .buttonStyle(AtlasButtonStyle(filled: true))
                     }
                 }
             }
+            .onAppear { reveal(proxy, game.advisedRow) }
+            .onChange(of: game.advisedRow) { row in reveal(proxy, row) }
         }
     }
 
@@ -255,18 +295,18 @@ private struct ProductionList: View {
             .background(RoundedRectangle(cornerRadius: 12).fill(Atlas.vellum))
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Atlas.ink, lineWidth: 1))
-        } else {
+        } else if let idle = page.idle {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Nothing is being built")
+                Text(idle.head)
                     .font(Atlas.title(19))
                     .foregroundColor(Atlas.ink)
-                Text("Tap a build to choose")
+                Text(idle.line)
                     .font(Atlas.body(13))
                     .foregroundColor(Atlas.muted)
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Atlas.rule, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Atlas.rule, lineWidth: 1))
             .accessibilityElement(children: .combine)
         }
     }
@@ -295,7 +335,7 @@ private struct ProductionList: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityElement(children: .combine)
                         iconButton("arrow.up", "Move \(build.name) up") { game.raiseBuild(build.index) }
-                        iconButton("xmark", "Remove \(build.name)") { game.removeBuild(build.index) }
+                        iconButton("xmark", "Remove \(build.name) from the queue") { game.removeBuild(build.index) }
                     }
                 }
             }
@@ -425,7 +465,7 @@ private struct BuildDetailView: View {
 
     private func button(_ title: String, filled: Bool, _ act: @escaping () -> Void) -> some View {
         Button(action: act) {
-            Text(title).frame(minWidth: filled ? 100 : 0)
+            Text(title).frame(minWidth: filled ? 132 : 0)
         }
         .buttonStyle(AtlasButtonStyle(filled: filled))
         .disabled(game.busy)
