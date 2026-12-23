@@ -42,6 +42,8 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
   const yieldKeys = YIELD_KEYS.filter((k) => !(pay === 'Food' && k === 'production'));
   // A city short of the resource this uses ("Needs Oil") can't start it, whatever its output: the list above says the same.
   const short = useMemo(() => new Map(whereToBuild(view, unlock.item, orders ?? []).sites.filter((s) => s.short).map((s) => [s.cityId, s.reason])), [view, orders, unlock]);
+  // What is left after feeding the city matters for a building that changes its Food.
+  const changesFood = unlock.item.kind === 'Building' && !!unlock.yields.food;
   const noBuild = build ? null : noBuildYet(unlock, tomb, output);
   const ready = build ? view.turn + build.totalTurns - 1 : 0;
   const late = ready > effectiveTurnLimit(view.turn_limit);
@@ -78,12 +80,12 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
         </div>}><span><strong>{first}</strong>{!late && ` in ${build.city}`}</span></Tip>
       : <span className="muted">{noBuild}</span>}</p>}
     {!unlock.locked_note && unlock.cities && unlock.cities.length > 0 && <details><summary>City forecasts</summary>
-      {unlock.item.kind === 'Building' && unlock.cities.some((c) => !c.blocker && !short.has(c.city)) && <p className="muted">Food surplus is what is left after feeding the current population.</p>}
+      {changesFood && unlock.cities.some((c) => !c.blocker && !short.has(c.city)) && <p className="muted">Food surplus is what is left after feeding the current population.</p>}
       <ul>{unlock.cities.map((c) => <li key={c.city}>
       {view.cities.find((city) => city.id === c.city)?.name}: {c.blocker ?? short.get(c.city) ?? (c.build_turns !== null ? `${turnsWord(c.build_turns)} to build from zero ${pay}` : tomb ? 'Waits for the tomb' : `No ${output} to build it now`)}
       {!!unlock.min_population && (view.cities.find((city) => city.id === c.city)?.population ?? 0) < unlock.min_population && c.turns_to_eight_at_gate != null && <><br />Once the city reaches population {unlock.min_population} with every Food building and no Food stored, it takes {c.turns_to_eight_at_gate} more turns to reach population 8. The count leaves out the research and buildings still missing, and assumes the city claims no new tiles.</>}
-      {!c.blocker && !short.has(c.city) && unlock.item.kind === 'Building' && <><br />At today's population, after completion: {yieldKeys.map((k, i) => <Fragment key={k}>{i > 0 && ' · '}<Tip content={<YieldSourceTable yields={c.yields_after} k={k} />}><span><Amount n={c.yields_after.total[k]} unit={YIELD_LABEL[k] as AmountUnit} /></span></Tip></Fragment>)}<br />Food surplus: {c.food_surplus_after}.
-        {unlock.yields.food > 0 && c.turns_to_eight_after !== undefined && <><br />With this building installed at today's population and stored Food: {(view.cities.find((city) => city.id === c.city)?.population ?? 0) < 6 && c.turns_to_six_after !== undefined && <>{c.turns_to_six_after === null ? 'population 6 needs more Food' : `${c.turns_to_six_after} turns to population 6`}; </>}{c.turns_to_eight_after == null ? 'population 8 needs more Food' : `${c.turns_to_eight_after} turns to population 8`}. Excludes research and construction time; holds territory fixed and uses balanced citizen priorities.</>}</>}
+      {!c.blocker && !short.has(c.city) && unlock.item.kind === 'Building' && <><br />At today's population, after completion: {yieldKeys.map((k, i) => <Fragment key={k}>{i > 0 && ' · '}<Tip content={<YieldSourceTable yields={c.yields_after} k={k} />}><span><Amount n={c.yields_after.total[k]} unit={YIELD_LABEL[k] as AmountUnit} /></span></Tip></Fragment>)}{changesFood && <><br />Food surplus: {c.food_surplus_after}.</>}
+        {unlock.yields.food > 0 && c.turns_to_eight_after !== undefined && <><br />With this building installed at today's population and stored Food: {(view.cities.find((city) => city.id === c.city)?.population ?? 0) < 6 && c.turns_to_six_after !== undefined && <>{c.turns_to_six_after === null ? 'population 6 needs more Food' : `${c.turns_to_six_after} turns to population 6`}; </>}{c.turns_to_eight_after == null ? 'population 8 needs more Food' : `${c.turns_to_eight_after} turns to population 8`}. The count leaves out research and building time, and assumes the city claims no new tiles.</>}</>}
     </li>)}</ul></details>}
   </div>;
 }

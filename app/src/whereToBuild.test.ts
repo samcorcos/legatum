@@ -110,6 +110,10 @@ describe('where to build', () => {
     // An idle Forge stops a Factory too, for want of Iron, though the Factory itself uses Oil here.
     const idleForge = city({ id: 5, name: 'Sion', options: [{ ...option(FACTORY, 400, 0, 5), supply_need: 'Oil', resource_blocker: "This city's Forge is idle (no Iron). A Factory needs a working Forge" }] });
     expect(whereToBuild(view([idleForge, making], [factory]), FACTORY, []).sites.find((s) => s.name === 'Sion')).toMatchObject({ state: 'blocked', reason: 'Its Forge is idle (no Iron)', turns: null });
+    // The shared reason says whose Forge it is.
+    const other = { ...idleForge, id: 6, name: 'Thun' };
+    expect(whereSummary(whereToBuild(view([idleForge, other], [factory]), FACTORY, [])).text).toBe('No city can build it now: every Forge is idle (no Iron)');
+    expect(whereSummary(whereToBuild(view([idleForge], [factory]), FACTORY, [])).text).toBe("No city can build it now: Sion's Forge is idle (no Iron)");
     // The tomb's work ends by itself; the shortage doesn't, so the row keeps naming the resource.
     const tomb = whereToBuild({ ...view([idle, waiting], [factory]), actions: { tomb: { working: true } } } as unknown as PlayerView, FACTORY, []);
     expect(tomb.sites.map((s) => [s.reason, !!s.waits])).toEqual([['Needs Oil', false], ['Needs Oil', false]]);

@@ -50,6 +50,17 @@ describe('city forecasts', () => {
     expect(rome.split('after feeding the current population')).toHaveLength(2);
   });
 
+  it('gives the Food surplus only for a building that changes Food, and says plainly what the growth count leaves out', () => {
+    const grow = { ...granary, cities: granary.cities!.map((c) => ({ ...c, turns_to_six_after: 5, turns_to_eight_after: 9 })) } as TechUnlock;
+    const show = (u: TechUnlock) => renderToStaticMarkup(createElement(UnlockDetail, { view: empire('Rome'), unlock: u, turns: 3 })).replace(/<[^>]+>/g, '');
+    expect(show(grow)).toContain('9 turns to population 8. The count leaves out research and building time, and assumes the city claims no new tiles.');
+    const market = show({ ...grow, item: { kind: 'Building', building: 'Market' }, name: 'Market', yields: { gold: 3 } } as unknown as TechUnlock);
+    expect(market).toContain('9 Food · 0 Production · 4 Gold · 3 Science');
+    expect(market).not.toContain('Food surplus');
+    // A building that costs the city Food shows what is left too.
+    expect(show({ ...grow, yields: { food: -1 } } as unknown as TechUnlock)).toContain('Food surplus: 4.');
+  });
+
   it('gives no build turns to a city short of the resource', () => {
     const option = { item: granary.item, cost: 50, turns: 7, production_stored: 0, resource_blocker: 'Needs Oil', supply_need: 'Oil' };
     const city = (id: number, name: string, options: object[]) => ({ id, name, owner: 0, detail: { options, unavailable: [], producing: null, production_queue: [] } });
