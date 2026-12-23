@@ -8,9 +8,9 @@
 //! card's `canRename`.
 
 use crate::doomed::{can_shoot, shot_clear};
-use crate::path::{PathStep, TurnStart, ViewCost, find_path, path_turns};
 use crate::plan::pending_unit_order;
-use crate::rel::{BorderSteps, at_war};
+use crate::rel::at_war;
+use crate::route::{RouteOptions, preview_route_with};
 use legatum_core::view::{AircraftView, CityView, PlayerView, UnitView};
 use legatum_core::{Automation, CityId, Hex, Order, UnitId, VeteranPerk};
 use serde::Serialize;
@@ -282,29 +282,21 @@ pub fn join_route(from: Hex, route: &[Hex], leg: &[Hex]) -> Vec<Hex> {
     out
 }
 
-/// The next leg of a route with stops: the cheapest way for `unit` from `from` (the end of its
-/// route so far) to `to`, without the start tile (TS `previewPath` from the route's end).
-pub fn route_leg(view: &PlayerView, unit: &UnitView, from: Hex, to: Hex) -> Option<Vec<Hex>> {
-    let border = BorderSteps::new(view, unit.kind);
-    let cost = ViewCost::new(view, unit);
-    let terrain = |h: Hex, prev: Option<Hex>| cost.cost(h, prev);
-    find_path(view, &border, from, to, &terrain).filter(|p| !p.is_empty())
-}
-
-/// The turns along an exact route the unit follows as given (a route with stops), for the map's
-/// route marks: the same split as a previewed route's (`planTurns`).
-pub fn route_steps(view: &PlayerView, unit: &UnitView, path: &[Hex]) -> Vec<PathStep> {
-    let cost = ViewCost::new(view, unit);
-    let terrain = |h: Hex, prev: Option<Hex>| cost.cost(h, prev);
-    let start = TurnStart::new(view, unit.owner);
-    let first_moves = unit.max_moves + start.bonus(unit.pos);
-    path_turns(
-        path,
-        &terrain,
-        (unit.max_moves, first_moves, unit.pos),
-        &start,
-        None,
-    )
+/// The next leg of a route with stops: the way for `unit` from `from` (the end of its route so
+/// far) to `to`, without the start tile, planned round units like any route (TS
+/// `commands.ts::addWaypointSelected`: `previewPath(view, end, to, others, unit, { clears })`).
+/// `orders` are this turn's; the unit's own is left out, as the leg replaces it.
+pub fn route_leg(
+    view: &PlayerView,
+    orders: &[Order],
+    unit: &UnitView,
+    from: Hex,
+    to: Hex,
+) -> Option<Vec<Hex>> {
+    let others = crate::marks::others(orders, unit.id);
+    preview_route_with(view, &others, unit.id, to, &RouteOptions::leg(from))
+        .path
+        .filter(|p| !p.is_empty())
 }
 
 /// Where a captured city's raze toggle stands once this turn's orders apply (TS `RazeStep`).

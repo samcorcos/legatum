@@ -589,7 +589,7 @@ impl ClientSession {
             self.notice = Some("You are at Peace with them, so the route can't stop there.".into());
             return Ok(());
         }
-        let Some(leg) = route_leg(&self.view, unit, end, hex) else {
+        let Some(leg) = route_leg(&self.view, &self.plan.orders, unit, end, hex) else {
             self.notice = Some(format!(
                 "{} can't get there.",
                 unit_name(&self.view, unit.owner, unit.kind)

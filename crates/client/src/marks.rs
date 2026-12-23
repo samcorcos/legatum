@@ -7,8 +7,8 @@
 use crate::intent::{PointerIntent, TapMode, TapOrder, pointer_intent};
 use crate::plan::{pending_unit_order, unit_action};
 use crate::reach::reach_tiles;
-use crate::route::preview_route;
-use crate::unit_orders::{join_route, route_leg, route_steps, shoots_on_tap, waypoint_route};
+use crate::route::{RouteOptions, RoutePreview, preview_route_with};
+use crate::unit_orders::{join_route, route_leg, shoots_on_tap, waypoint_route};
 use legatum_core::view::{PlayerView, UnitView};
 use legatum_core::{CityId, Hex, Order, UnitId};
 use serde::{Deserialize, Serialize};
@@ -260,9 +260,9 @@ fn unit_route(
     if to == u.pos {
         return None;
     }
-    // Shift held: the next stop's leg, planned from the end of the queued route and joined on. It weighs terrain only
-    // (route_leg); commands.ts::addWaypointSelected plans the ordered leg with path.ts::previewPath, which also goes
-    // round units, so the two can differ.
+    // Shift held: the next stop's leg, planned from the end of the queued route round units (`route_leg`, as
+    // commands.ts::addWaypointSelected orders it) and joined on. The joined route is then checked as an exact route,
+    // as MapCards.tsx does for the card, so friends it crosses are not counted as turn ends.
     if pointer.stops
         && let Some(base) = waypoint_route(orders, u.id).filter(|b| !b.is_empty())
     {
@@ -270,44 +270,39 @@ fn unit_route(
         let leg = if end == to {
             Some(Vec::new())
         } else {
-            route_leg(view, u, end, to)
+            route_leg(view, orders, u, end, to)
         };
         if let Some(leg) = leg {
             let path = join_route(u.pos, base, &leg);
-            let steps = route_steps(view, u, &path);
-            if !steps.is_empty() {
-                return Some(Route {
-                    from: u.pos,
-                    steps: steps.iter().map(step).collect(),
-                    attack: crate::intent::enemy_at(view, to),
-                    confirm: tapped == Some(to),
-                });
+            if let Some(&last) = path.last() {
+                let exact = RouteOptions {
+                    exact: Some(path),
+                    ..RouteOptions::player()
+                };
+                let preview = preview_route_with(view, orders, u.id, last, &exact);
+                return drawn(u, &preview, tapped == Some(to));
             }
         }
     }
-    // A route of stops keeps its exact tiles (`stop_on_block`).
-    if active.is_none()
-        && Some(to) == pending
-        && let Some(Order::MoveUnitPath {
-            path,
-            stop_on_block: true,
-            ..
-        }) = order
-    {
-        let steps = route_steps(view, u, path);
-        return (!steps.is_empty()).then(|| Route {
-            from: u.pos,
-            steps: steps.iter().map(step).collect(),
-            attack: crate::intent::enemy_at(view, to),
-            confirm: false,
-        });
-    }
-    let preview = preview_route(view, &others(orders, u.id), u.id, to);
+    // With no tap or drag the route shown is the order as queued: a confirmed route (one of stops too) keeps its exact
+    // tiles, as MapCards.tsx previews it with every order. A tap or drag shows what confirming it would order
+    // (map_tap::confirmed_order: the unit's own order replaced).
+    let planned = if active.is_none() {
+        orders.to_vec()
+    } else {
+        others(orders, u.id)
+    };
+    let preview = crate::route::player_route(view, &planned, u.id, to);
+    drawn(u, &preview, tapped == Some(to))
+}
+
+/// The route mark for a preview, or None with no route.
+fn drawn(u: &UnitView, preview: &RoutePreview, confirm: bool) -> Option<Route> {
     (preview.path.is_some() && !preview.steps.is_empty()).then(|| Route {
         from: u.pos,
         steps: preview.steps.iter().map(step).collect(),
         attack: preview.attack,
-        confirm: tapped == Some(to),
+        confirm,
     })
 }
 
