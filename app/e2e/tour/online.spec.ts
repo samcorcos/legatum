@@ -147,8 +147,8 @@ for (const size of SIZES) testWithFailingRequests.describe(`online screens ${siz
   // The two ways a guest's connection can be stopped, on the Join screen with six seats: the notice sits under the
   // header at scroll 0, never below the seats.
   for (const [id, message] of [
-    ['26a-join-too-many', 'Too many people on your internet connection have joined this game. Close any extra windows, then pick your seat again.'],
-    ['26b-join-still-too-fast', 'You are still sending too much, too fast. Wait a minute, then pick your seat again.'],
+    ['26a-join-too-many', 'Too many people on your internet connection have joined this game. Close any extra windows, then join again.'],
+    ['26b-join-still-too-fast', 'You are still sending too much, too fast. Wait a minute, then join again.'],
   ] as const) testWithFailingRequests(`join screen, six seats: ${id}`, async ({ page }) => {
     await noHints(page);
     await page.goto('/');
