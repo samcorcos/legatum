@@ -28,7 +28,11 @@
     },
     {
      "k": "p",
-     "t": "Multiplayer on the title lists the games being hosted, the website’s included. Host a game runs the game on your phone, so play online only with people you know. Keep the app open while you play: if it closes, the game stops for everyone. Friends join from the list, type its private code if it has one, and take a seat. In the game the turn button reads Ready, and the turn ends when every human seat is Ready. If your empire falls, Watch the game shows the rest of it, and you give no orders. Once your whole team is out, the globe at the bottom chooses whose view you see: the whole map, or one empire’s. When every human empire has fallen, the first player still connected moves the turns on, one at a time or with Play. In an online game, Classic screens is only on the title."
+     "t": "Multiplayer on the title lists the games being hosted, the website’s included. Host a game runs the game on your phone, so play online only with people you know. Keep the app open while you play: if it closes, the game stops for everyone. Friends join from the list, type its private code if it has one, and take a seat. In the game the turn button reads Ready, and the turn ends when every human seat is Ready. In an online game, Classic screens is only on the title."
+    },
+    {
+     "k": "p",
+     "t": "If your empire falls, choose Watch the rest of the game. You give no more orders. Once your whole team is out, the button at the bottom left chooses whose view you see: God view (the whole map) or one empire’s. When every human empire has fallen, the host controls the remaining turns with Next turn or Play."
     },
     {
      "k": "h",

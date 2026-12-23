@@ -700,8 +700,7 @@ const MAX_REWINDS: usize = 1000;
 /// End turn refused while the connection is down; a reconnect takes it back.
 const READY_WHEN_CONNECTED: &str = "You can be Ready once you are connected again.";
 /// Whose view is chosen only once the whole team is out (the host refuses it before).
-const WATCH_LOCKED: &str =
-    "You can choose whose view you see once your whole team is out of the game.";
+const WATCH_LOCKED: &str = "You can choose whose view you see once your whole team is out.";
 
 impl Carried {
     fn from_envelope(envelope: &SaveEnvelope) -> Carried {
@@ -2265,7 +2264,7 @@ impl ClientSession {
             }
             // Your empire's fall online: the map is watched from here on (the web's "Watch the rest of the game").
             if self.online.is_some() && m.kind == "fallen" {
-                m.primary = "Watch the game".into();
+                m.primary = "Watch the rest of the game".into();
             }
             m.id = self.next_moment;
             self.next_moment += 1;

@@ -583,7 +583,7 @@ As built (2026-12-22, #2638, #2646): watching an online game once your empire is
 ("Watch the rest of the game"). The session stays the online game's; the seat (`ClientSession::me`) is kept apart from
 the view's anchor, which is another empire's while watching through its eyes. The seat reads the host's `observer` and
 `perspective` on each view and its `observer_perspectives` welcome (`seat::Watch`); `RemoteTurn::watch_status` gives
-the snapshot's `online.watch`. A fallen empire's plate says Watch the game (Leave game beside it); then the game screen
+the snapshot's `online.watch`. A fallen empire's plate says Watch the rest of the game (Leave game beside it); then the game screen
 is a watch screen (`NativeOnlineWatch.swift`): leave, the turn (or the end line) and the four leaders on top, with the
 players page; the foot says who the turn waits for, and once the whole team, AI teammates included, is out, a globe or
 portrait opens Seen by (the AI observer's page): the whole map, or one empire's view. The host answers with that

@@ -4,29 +4,42 @@ import SwiftUI
 // "Watch the rest of the game", `ObserverBar`, `SeatBar`'s Observing). The session stays the online game's
 // (crates/native/src/session.rs); its snapshot's `online.watch` (`OnlineWatch` in crates/native/src/online.rs) says
 // what to draw. The map is only looked at. On top: leave, the turn (or how the game ended) and the empires with the
-// most VP, and the players. At the foot: who the turn waits for; whose eyes the map is seen through, once the whole
-// team is out; and, when this phone moves the game on (every human has fallen), the next turn and Play or Pause as the
-// one filled button. The AI-only observer (NativeObserver.swift) lends its leader grid and Seen by page.
+// most VP, and the players (or, while it shows, the seat bar's timer and connection line, which opens them). At the
+// foot: whose eyes the map is seen through, once the whole team is out; who the turn waits for; and, when this phone
+// moves the game on (every human has fallen), the next turn and Play or Pause as the one filled button. A foot with
+// nothing to show is hidden. The AI-only observer (NativeObserver.swift) lends its leader grid and Seen by page.
 
 struct OnlineWatchHUD: View {
     let watch: OnlineWatchStatus
     let snapshot: Snapshot
     @ObservedObject var game: NativeGame
 
+    /// The seat bar, with only the timer and the connection: the foot line already says who the turn waits for.
+    private var seatBar: OnlineSeatBar? {
+        guard let online = snapshot.online, !snapshot.finished else { return nil }
+        let bar = OnlineSeatBar(status: online, watching: true, open: game.openOnlineSeats)
+        return bar.shown ? bar : nil
+    }
+
+    /// The foot has something to show: whose eyes, a line, the turn's controls or the end.
+    private var footShown: Bool {
+        watch.paces || snapshot.finished || watch.line != nil || watch.perspective != nil
+    }
+
     var body: some View {
+        let bar = seatBar
         VStack(spacing: 8) {
-            OnlineWatchTop(watch: watch, game: game)
+            OnlineWatchTop(watch: watch, players: bar == nil, game: game)
                 .coversMap()
-            if let online = snapshot.online, !snapshot.finished {
-                let bar = OnlineSeatBar(status: online, open: game.openOnlineSeats)
-                if bar.shown { bar.coversMap() }
-            }
+            if let bar { bar.coversMap() }
             Spacer(minLength: 0)
             VStack(spacing: 8) {
                 if let line = snapshot.notice ?? game.problem {
                     NoticeLine(text: line)
                 }
-                OnlineWatchBar(watch: watch, snapshot: snapshot, game: game)
+                if footShown {
+                    OnlineWatchBar(watch: watch, snapshot: snapshot, game: game)
+                }
             }
             .coversMap(foot: true)
         }
@@ -37,9 +50,10 @@ struct OnlineWatchHUD: View {
 }
 
 /// The top plaque: leave (a host is asked first: its leaving ends the game for everyone), the turn or how the game
-/// ended, the leaders, and the players page.
+/// ended, the leaders, and the players page while the seat bar (which opens it too) is hidden.
 private struct OnlineWatchTop: View {
     let watch: OnlineWatchStatus
+    let players: Bool
     @ObservedObject var game: NativeGame
 
     var body: some View {
@@ -67,16 +81,18 @@ private struct OnlineWatchTop: View {
             .padding(.vertical, 6)
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-            Button {
-                game.openOnlineSeats()
-            } label: {
-                Image(systemName: "person.2")
-                    .font(.system(size: 17, weight: .regular))
-                    .foregroundColor(Atlas.ink)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+            if players {
+                Button {
+                    game.openOnlineSeats()
+                } label: {
+                    Image(systemName: "person.2")
+                        .font(.system(size: 17, weight: .regular))
+                        .foregroundColor(Atlas.ink)
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel("Players")
             }
-            .accessibilityLabel("Players")
         }
         .padding(.horizontal, 2)
         .plaque(corner: 22)
@@ -85,7 +101,8 @@ private struct OnlineWatchTop: View {
 
 /// The foot: whose eyes (once the whole team is out), the next turn while this phone moves the game on, and the one
 /// filled button: Play or Pause then, Final standings once the game is over. Otherwise the line says who the turn
-/// waits for. A control that cannot act is hidden, not greyed.
+/// waits for. Next turn is hidden while it cannot act (Ready, playing, offline or busy); Play stays, greyed, while
+/// offline, where the seat bar's connection line says why.
 private struct OnlineWatchBar: View {
     let watch: OnlineWatchStatus
     let snapshot: Snapshot
@@ -115,7 +132,7 @@ private struct OnlineWatchBar: View {
                 }
                 .accessibilityLabel("Seen by: \(seen.name)")
             }
-            if watch.paces, !watch.playing, !watch.ready, !snapshot.finished {
+            if watch.paces, !watch.playing, !watch.ready, !snapshot.finished, !offline, !game.busy {
                 Button {
                     Feel.select()
                     game.send(["m": "end_turn"])
@@ -127,7 +144,6 @@ private struct OnlineWatchBar: View {
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Next turn")
-                .disabled(offline || game.busy)
             }
             if let line = watch.line {
                 Text(line)

@@ -1650,7 +1650,7 @@ fn a_guest_whose_team_is_out_watches_through_any_empires_eyes() {
     let snap = w.snapshot(1);
     assert_eq!(snap["turn"], 2, "{snap}");
     assert_eq!(snap["moment"]["kind"], "fallen", "{}", snap["moment"]);
-    assert_eq!(snap["moment"]["primary"], "Watch the game");
+    assert_eq!(snap["moment"]["primary"], "Watch the rest of the game");
     let snap = w.play(1, json!({ "m": "dismiss_moment" }));
     assert!(snap["moment"].is_null(), "{}", snap["moment"]);
     assert!(

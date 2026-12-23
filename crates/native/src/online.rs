@@ -372,9 +372,12 @@ impl RemoteTurn {
     }
 
     /// Watching, this phone moves the game on: every human empire has fallen and it is the first connected seat
-    /// (the web's `canResolveToEnd`). With no seats known yet, it is.
+    /// (the web's `canResolveToEnd`). With no seats known yet, it is. The host takes seat 0 and its leaving ends the
+    /// game, so the seat that moves the game on is always the host's. Not in a game played on past its victory: as on
+    /// the web, every seat is then Ready by itself.
     pub fn paces(&self, view: &PlayerView) -> bool {
         !view.finished
+            && !view.continued_after_victory
             && !view.players.iter().any(|p| p.is_human && p.alive)
             && self.pacer().is_none_or(|s| s.seat == self.seat)
     }
@@ -412,6 +415,8 @@ impl RemoteTurn {
                 .map(shown_name)
                 .collect();
             (!waiting.is_empty()).then(|| format!("Waiting for {}", names_list(waiting)))
+        } else if view.continued_after_victory {
+            None
         } else {
             self.pacer()
                 .map(|s| format!("{} controls the remaining turns.", shown_name(s)))
@@ -455,7 +460,7 @@ pub struct OnlineWatch {
     pub paces: bool,
     /// Moving the game on by itself (Play).
     pub playing: bool,
-    /// This seat is Ready: the turn is ending.
+    /// This seat is Ready (one that does not move the game on is Ready by itself, and waits).
     pub ready: bool,
     /// Who the turn waits for, or who moves the game on.
     pub line: Option<String>,
