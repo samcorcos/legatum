@@ -592,7 +592,7 @@ export class TerrainCache {
       this.regions = regions;
       const terrainAt = (i: number) => view.tiles[i].explored ? view.tiles[i].terrain : null;
       this.plans = { near: forestsOnly(planOrganic({ regions, isCity, tundraNear, terrainAt, far: false, town: TOWN_OVAL }), terrainAt), far: forestsOnly(planOrganic({ regions, isCity, tundraNear, terrainAt, far: true }), terrainAt) };
-      this.forest = treesReady() ? buildForest({ w: this.w, h: this.h, terrainAt, isCity }) : null;
+      this.forest = treesReady() ? buildForest({ w: this.w, h: this.h, terrainAt, isCity }, this.forest) : null;
     }
     if (land) {
       const prevRivers = this.rivers;

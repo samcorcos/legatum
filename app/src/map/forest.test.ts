@@ -31,3 +31,43 @@ describe('buildForest coverage (#1882)', () => {
     }
   });
 });
+
+describe('incremental forest', () => {
+  it('retains the painter order and tile indices through fog, climate, settlement and resize changes', () => {
+    const w = 19, h = 11;
+    const terrains = ['Forest', 'Grassland', 'Plains', 'Tundra', null, 'Forest', 'Ocean', 'Mountains', 'Desert'] as const;
+    const tiles = Array.from({ length: w * h }, (_, i) => terrains[(i * 11 + Math.floor(i / w)) % terrains.length]);
+    const cities = new Set<number>();
+    const input = { w, h, terrainAt: (i: number) => tiles[i], isCity: (i: number) => cities.has(i) };
+    let forest = buildForest(input);
+    const original = forest;
+    const saved = structuredClone(original);
+    const compare = () => {
+      forest = buildForest(input, forest);
+      const cold = buildForest(input);
+      expect(forest.trees).toEqual(cold.trees);
+      expect([...forest.byTile]).toEqual([...cold.byTile]);
+      expect(buildForest(input, forest)).toBe(forest);
+    };
+    for (const i of [0, w - 1, w * (h - 1), w * h - 1, w * 5 + 9]) {
+      tiles[i] = 'Forest';
+      cities.add(i);
+      compare();
+      cities.delete(i);
+      compare();
+      tiles[i] = null;
+      compare();
+    }
+    for (let i = w * 4; i < w * 7; i++) if (tiles[i] !== 'Forest') tiles[i] = 'Tundra';
+    compare();
+    tiles.fill(null);
+    compare();
+    expect(forest.trees).toHaveLength(0);
+    tiles.fill('Forest');
+    compare();
+    input.w = h;
+    input.h = w;
+    compare();
+    expect(original).toEqual(saved);
+  });
+});

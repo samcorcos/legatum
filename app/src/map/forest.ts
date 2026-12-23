@@ -3,7 +3,7 @@
 // hex edges without seams. Each wood is one forest type chosen by its climate (forestType), and trees are sized
 // against the town art (a tree stands about twice a house).
 import type { Terrain } from '../types';
-import { HEX_SIZE, centerX, centerY, nearestTile, neighborIndex } from './grid';
+import { HEX_SIZE, HEX_W, ROW_H, centerX, centerY, nearestTile, neighborIndex } from './grid';
 import { rnd } from './noise';
 
 type Group = 'conifer' | 'broadleaf' | 'scrub' | 'bare';
@@ -128,30 +128,83 @@ function forestType(i: number, inp: ForestInput): number {
   return 2;
 }
 
-export function buildForest(inp: ForestInput): Forest {
+// Snapshot only the facts the scatter consumes. An open city admits no trees and is
+// indistinguishable from closed ground. Climate includes the full two-ring neighbourhood,
+// including changes to visibility. No callbacks or player views survive the build.
+interface StandState { w: number; h: number; types: Int8Array; cities: Uint8Array }
+const state = new WeakMap<Forest, StandState>();
+const CLOSED = -2, FRINGE = -1;
+
+export function buildForest(inp: ForestInput, previous?: Forest | null): Forest {
   const { w, h } = inp;
-  const trees: Tree[] = [];
-  const tcache = new Map<number, number>();
+  const old = previous && state.get(previous);
+  const reuse = old && old.w === w && old.h === h;
+  const types = new Int8Array(w * h).fill(CLOSED);
+  const cities = new Uint8Array(w * h);
+  const dirty = new Uint8Array(w * h);
+  let changed = !reuse;
+  for (let i = 0; i < types.length; i++) {
+    const t = inp.terrainAt(i);
+    if (t === 'Forest') {
+      types[i] = forestType(i, inp);
+      cities[i] = +inp.isCity(i);
+    } else if (t && OPEN.has(t) && !inp.isCity(i)) {
+      for (let e = 0; e < 6; e++) {
+        const j = neighborIndex(i, e, w, h);
+        if (j >= 0 && inp.terrainAt(j) === 'Forest') { types[i] = FRINGE; break; }
+      }
+    }
+    if (!old || !reuse) continue;
+    if (types[i] === old.types[i] && cities[i] === old.cities[i]) continue;
+    changed = true;
+    dirty[i] = 1;
+    if ((types[i] < 0 && old.types[i] < 0) || types[i] === old.types[i]) continue;
+    // Forest membership or climate affects neighbouring homes and wobble samples.
+    // nearestTile searches rounded row/column +/-1. Wobble shifts by <=.45R per
+    // axis, plus at most half a column for odd rows. Rounded indices therefore
+    // differ by <=1 before the searches and clamping cannot increase separation.
+    const r = Math.floor(i / w), c = i % w;
+    for (let row = Math.max(0, r - 3); row <= Math.min(h - 1, r + 3); row++) {
+      dirty.fill(1, row * w + Math.max(0, c - 3), row * w + Math.min(w, c + 4));
+    }
+  }
+  if (!changed && previous) return previous;
+  const trees = reuse && previous ? previous.trees.filter(tr => !dirty[tr.tile]) : [];
   const R = HEX_SIZE;
   const ROW_STEP = STEP * 0.87;
   const maxX = centerX(w - 1, w) + R * 2;
   const maxY = centerY((h - 1) * w, w) + R;
   const rows = Math.ceil((maxY + R) / ROW_STEP);
   const cols = Math.ceil((maxX + R) / STEP);
+  // Mark conservative rectangles of jitter-grid points in 8x8 blocks. The
+  // nearest-tile search can reach 1.5 pitches from a centre before clamping.
+  // Pad by one step for jitter + stagger and include the entire clamped fringe.
+  const pitch = Math.ceil(cols / 8);
+  const active = new Uint8Array(pitch * Math.ceil(rows / 8));
+  for (let i = 0; i < types.length; i++) {
+    if (types[i] === CLOSED || (reuse && !dirty[i])) continue;
+    const cx = centerX(i, w) + R * 0.5, cy = centerY(i, w) + R * 0.5;
+    const x0 = i % w === 0 ? 0 : Math.max(0, Math.floor(((cx - 1.5 * HEX_W) / STEP - 1) / 8));
+    const x1 = i % w === w - 1 ? pitch : Math.min(pitch, Math.ceil(((cx + 1.5 * HEX_W) / STEP + 1) / 8));
+    const y0 = i < w ? 0 : Math.max(0, Math.floor(((cy - 1.5 * ROW_H) / ROW_STEP - 1) / 8));
+    const y1 = i >= w * (h - 1) ? Math.ceil(rows / 8) : Math.ceil(((cy + 1.5 * ROW_H) / ROW_STEP + 1) / 8);
+    for (let b = y0; b < y1; b++) active.fill(1, b * pitch + x0, b * pitch + x1);
+  }
   for (let gy = 0; gy < rows; gy++) {
+    const offset = (gy >> 3) * pitch;
     for (let gx = 0; gx < cols; gx++) {
+      if (!active[offset + (gx >> 3)]) { gx += 7; continue; }
       const x = (gx + 0.5 * (gy & 1) + (rnd(gx, gy, 811) - 0.5) * 0.9) * STEP - R * 0.5;
       const y = (gy + (rnd(gx, gy, 812) - 0.5) * 0.9) * ROW_STEP - R * 0.5;
       const i = nearestTile(x, y, w, h);
-      const t = inp.terrainAt(i);
-      if (!t) continue;
+      if (types[i] === CLOSED || (reuse && !dirty[i])) continue;
       const dx = x - centerX(i, w);
       const dy = y - centerY(i, w);
       const d = Math.sqrt(dx * dx + dy * dy) / R;
       let home = i;
       let p: number;
-      if (t === 'Forest') {
-        if (inp.isCity(i) && d < 0.62) continue;
+      if (types[i] >= 0) {
+        if (cities[i] && d < 0.62) continue;
         // Glades: a slow noise thins the wood in places, never to bare ground.
         // Clumps and glades: a slow noise swings the density, so a wood is never an orchard.
         p = 0.4 + 0.6 * Math.min(1, slow(x, y, R * 1.1, 821) * 1.7);
@@ -160,23 +213,21 @@ export function buildForest(inp: ForestInput): Forest {
           const a = Math.atan2(dy, dx);
           const e = ((Math.round((a / Math.PI) * 3) % 6) + 6) % 6;
           const j = neighborIndex(i, e, w, h);
-          if (j >= 0 && inp.terrainAt(j) !== 'Forest') p *= 1 - (d - 0.5) * (0.6 + 0.8 * slow(x, y, R * 0.5, 823));
+          if (j >= 0 && types[j] < 0) p *= 1 - (d - 0.5) * (0.6 + 0.8 * slow(x, y, R * 0.5, 823));
         }
-      } else if (OPEN.has(t) && d > 0.55 && !inp.isCity(i)) {
+      } else if (d > 0.55) {
         // Stragglers: a few trees step out of a wood onto the open land beside it.
         const a = Math.atan2(dy, dx);
         const e = ((Math.round((a / Math.PI) * 3) % 6) + 6) % 6;
         const j = neighborIndex(i, e, w, h);
-        if (j < 0 || inp.terrainAt(j) !== 'Forest') continue;
+        if (j < 0 || types[j] < 0) continue;
         home = j;
         p = (d - 0.55) * 0.9 * (0.4 + slow(x, y, R * 0.8, 822));
       } else continue;
       if (rnd(gx, gy, 813) > p) continue;
       // The type of the hex the tree stands in, read through a slight wobble so stands meet on a ragged line.
       const wob = nearestTile(x + (slow(x, y, R * 0.7, 841) - 0.5) * R * 0.9, y + (slow(x, y, R * 0.7, 842) - 0.5) * R * 0.9, w, h);
-      const src = inp.terrainAt(wob) === 'Forest' ? wob : home;
-      let ty = tcache.get(src);
-      if (ty === undefined) { ty = forestType(src, inp); tcache.set(src, ty); }
+      let ty = types[wob] >= 0 ? types[wob] : types[home];
       if (rnd(gx, gy, 819) < 0.05) ty = ACCENT[ty];
       // Within a stand one species leads; the rest of the type fills in around it.
       const list = TYPES[ty];
@@ -193,7 +244,9 @@ export function buildForest(inp: ForestInput): Forest {
     if (l) l.push(k);
     else byTile.set(tr.tile, [k]);
   });
-  return { trees, byTile };
+  const forest = { trees, byTile };
+  state.set(forest, { w, h, types, cities });
+  return forest;
 }
 
 /** One tree, its trunk foot at (x, y); s is device px per world px. Far views draw half the trees, larger. */
