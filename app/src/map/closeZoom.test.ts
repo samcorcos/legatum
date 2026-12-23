@@ -28,7 +28,7 @@ it("paints a unit's faction mark at the screen's density", () => {
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as never);
   for (const dpr of [1, 2, 3]) {
     tinted.mockClear();
-    drawToken(ctx, 'atlas', 'Warrior', '#a33', true, 50, 50, 18, dpr, 0, 1, 'Rome');
+    drawToken(ctx, 'atlas', 'Spearman', '#a33', true, 50, 50, 18, dpr, 0, 1, 'Rome');
     const mark = tinted.mock.calls.find(([name]) => name === 'faction-rome');
     expect(mark?.[2]).toBe(12 * dpr);
   }
