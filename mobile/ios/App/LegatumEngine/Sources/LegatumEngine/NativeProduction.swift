@@ -33,6 +33,8 @@ struct BuildCardInfo: Decodable {
     let makes: PriceInfo?
     /// Why it would never be finished.
     let stuck: String?
+    /// The player should fix that.
+    let stuckBad: Bool
     /// The tile it goes on: "Hills (Iron), 2 tiles NE".
     let place: String?
     /// How many copies the queue holds, the one being made included.
@@ -40,7 +42,8 @@ struct BuildCardInfo: Decodable {
 }
 
 enum BuildState: String, Decodable {
-    case active, ready, waiting, later
+    /// `held`: the build in hand, getting nothing now.
+    case active, held, ready, waiting, later
 }
 
 struct BuildGroupInfo: Decodable {
@@ -73,6 +76,8 @@ struct QueuedBuildInfo: Decodable {
     let item: JSONValue
     let name: String
     let note: String
+    /// It can't be built any more, and blocks every other change until it is out.
+    let stale: Bool
     let canRaise: Bool
     let canRemove: Bool
 
@@ -194,6 +199,8 @@ private struct BuildFigures: View {
     let price: PriceInfo?
     let card: BuildCardInfo
     var size: CGFloat = 13
+    /// For a reason the player can't fix here.
+    var calm = Atlas.muted
 
     var body: some View {
         if let price { YieldFigure(figure: "\(price.amount)", unit: price.unit, size: size) }
@@ -209,7 +216,7 @@ private struct BuildFigures: View {
         if let stuck = card.stuck {
             Text(stuck)
                 .font(Atlas.body(min(size, 15)))
-                .foregroundColor(Atlas.bad)
+                .foregroundColor(card.stuckBad ? Atlas.bad : calm)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -372,11 +379,14 @@ private struct ProductionList: View {
         }
     }
 
+    /// A build that must go first is never folded away.
+    private var unfolded: Bool { wholeQueue || page.queue.contains(where: \.stale) }
+
     private var queue: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeading(title: "Next")
             VStack(spacing: 0) {
-                ForEach(wholeQueue ? page.queue : Array(page.queue.prefix(shownInQueue)), id: \.key) { build in
+                ForEach(unfolded ? page.queue : Array(page.queue.prefix(shownInQueue)), id: \.key) { build in
                     if build.index != page.queue.first?.index { RowSeparator() }
                     HStack(spacing: 0) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -405,7 +415,7 @@ private struct ProductionList: View {
                         }
                     }
                 }
-                if !wholeQueue, page.queue.count > shownInQueue {
+                if !unfolded, page.queue.count > shownInQueue {
                     RowSeparator()
                     Button {
                         Feel.select()
@@ -440,7 +450,7 @@ private struct BuildRow: View {
     let ringed: Bool
     let open: () -> Void
 
-    private var can: Bool { card.state == .ready || card.state == .active }
+    private var can: Bool { [.ready, .active, .held].contains(card.state) }
 
     var body: some View {
         Button(action: open) {
@@ -519,7 +529,7 @@ private struct BuildDetailView: View {
                         .font(Atlas.body(14))
                         .foregroundColor(Atlas.muted)
                         .fixedSize(horizontal: false, vertical: true)
-                    BuildFigures(price: build.art.price, card: card, size: 20)
+                    BuildFigures(price: build.art.price, card: card, size: 20, calm: Atlas.ink)
                     if card.state == .active {
                         Text("Building now")
                             .font(Atlas.body(14))

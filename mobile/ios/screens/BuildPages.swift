@@ -77,6 +77,13 @@ let buildPages: [TourPage] = [
            let item = game.snapshot?.productionPage?.rows[unit].item { game.openBuild(item) }
     }, shown: { $0.snapshot?.productionPage?.open != nil }),
     TourPage("production-tiles", save: wonders, open: { await openWonder($0) }, shown: { openSites($0).count > 1 }),
+    TourPage("production-tiles-third", save: wonders, open: { game in
+        await openWonder(game)
+        let sites = openSites(game)
+        guard sites.count > 2 else { return }
+        game.openBuild(sites[2].item)
+        await game.wait { game.snapshot?.productionPage?.open?.site == 2 }
+    }, shown: { $0.snapshot?.productionPage?.open?.site == 2 }),
     TourPage("city-building-wonder", save: wonders, open: { game in
         await openWonder(game)
         guard let site = openSites(game).last else { return }

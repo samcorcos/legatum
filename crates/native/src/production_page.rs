@@ -11,7 +11,7 @@ use legatum_client::city::{bearing, nile_yields, planned_yields};
 use legatum_client::diplomacy::empire_name;
 use legatum_client::empire_lists::tomb_on;
 use legatum_client::pickers::{PickerRow, item_name, production_rows, site_of};
-use legatum_client::plan::{Plan, effective_production, queue_after_build};
+use legatum_client::plan::{Plan, effective_production, queue_after_build, wonder_elsewhere};
 use legatum_client::purchase::city_automated;
 use legatum_core::data::{
     MAX_WALL_UPGRADES, WALL_UPGRADE_BONUS_PERCENT, available_to_faction, building_family,
@@ -61,6 +61,8 @@ pub enum BuildState {
     Waiting,
     /// Something is missing first; the row says what.
     Later,
+    /// The build in hand, getting nothing now.
+    Held,
 }
 
 /// What a row of the page draws beside its name, its cost and its reason (`PickerRow`).
@@ -73,8 +75,10 @@ pub struct BuildCard {
     pub when: Option<String>,
     /// What a project makes a turn.
     pub makes: Option<Price>,
-    /// Why it would never be finished: "No Production for it".
+    /// Why it would never be finished: "This city makes no Production".
     pub stuck: Option<String>,
+    /// The player should fix that: it is drawn in red.
+    pub stuck_bad: bool,
     /// The tile it goes on: "Hills (Iron), 2 tiles NE".
     pub place: Option<String>,
     /// How many copies the queue holds, the one being made included.
@@ -118,6 +122,8 @@ pub struct QueuedBuild {
     pub name: String,
     /// "Done turn 24", "Needs Iron".
     pub note: String,
+    /// It can't be built any more, and blocks every other change until it is out.
+    pub stale: bool,
     pub can_raise: bool,
     pub can_remove: bool,
 }
@@ -337,14 +343,7 @@ impl<'a> Ctx<'a> {
             queue: plan.production_queue(view, city.id),
             producing: effective_production(&plan.orders, city.id, d.producing),
             tomb: tomb_on(view, &plan.orders),
-            wonder_elsewhere: view
-                .cities
-                .iter()
-                .filter(|c| c.owner == city.owner && c.id != city.id)
-                .any(|c| {
-                    let queue = plan.production_queue(view, c.id);
-                    queue.iter().any(|q| is_great_work_item(*q))
-                }),
+            wonder_elsewhere: wonder_elsewhere(view, &plan.orders, city.id),
         })
     }
 
@@ -415,7 +414,11 @@ impl<'a> Ctx<'a> {
     fn state(&self, row: &PickerRow<ProductionItem>) -> BuildState {
         let listed = self.option(&row.item);
         if self.producing == Some(row.item) {
-            BuildState::Active
+            if self.held().is_some() {
+                BuildState::Held
+            } else {
+                BuildState::Active
+            }
         } else if listed.is_none() {
             BuildState::Later
         } else if row.blocked.is_some() {
@@ -425,35 +428,74 @@ impl<'a> Ctx<'a> {
         }
     }
 
-    /// `waitReason`: why the first of the queue has not started.
-    fn wait_reason(&self, item: &ProductionItem) -> String {
+    /// Why the first of the queue gets nothing now, started or not; None while it is being built.
+    fn held(&self) -> Option<String> {
+        let item = *self.queue.first()?;
+        let unchanged = self.d.producing == Some(item);
+        let turns = head_turns(self.city, item);
+        if self.tomb {
+            Some(TOMB.into())
+        } else if self.producing.is_none() {
+            Some(self.wait_reason(0))
+        } else if self.d.walls_blocked && is_walls(&item) {
+            Some("Waits while the city is under attack.".into())
+        } else if matches!(item, ProductionItem::Project { .. }) {
+            None
+        } else {
+            match (&self.d.production_stall, turns) {
+                (Some(ProductionStall::Population { required, .. }), _) if unchanged => {
+                    let why = format!("Needs {required} population");
+                    Some(if self.stale(0) { remove(&why) } else { why })
+                }
+                _ if self.stale(0) => Some(self.wait_reason(0)),
+                (Some(ProductionStall::SpawnBlocked), _) if unchanged => {
+                    Some(no_room(&item).unwrap_or_default().into())
+                }
+                (_, Some(n)) if n > 0 => None,
+                _ => Some(self.never().into()),
+            }
+        }
+    }
+
+    /// `waitReason`: why the queued build at `at` can't start yet.
+    fn wait_reason(&self, at: usize) -> String {
+        let item = &self.queue[at];
         match self.option(item) {
             Some(o) if o.resource_blocker.is_some() => o.supply_need.map_or_else(
                 || "Short of supply".into(),
                 |r| format!("Needs {}", legatum_core::resources::name(r)),
             ),
+            None => {
+                let listed = self.d.unavailable.iter().find(|u| u.item == *item);
+                let why = listed.map_or("It can’t be built here", |u| &u.reason);
+                if self.stale(at) {
+                    remove(why)
+                } else {
+                    why.into()
+                }
+            }
             _ if self.d.walls_blocked && is_walls(item) => WALLS_WAIT.into(),
-            None => self
-                .d
-                .unavailable
-                .iter()
-                .find(|u| u.item == *item)
-                .map_or_else(
-                    || "It can’t be built here. Remove it from the queue.".into(),
-                    |u| u.reason.clone(),
-                ),
-            Some(_) => no_room(item).unwrap_or("Starts when the turn ends").into(),
+            Some(_) => match *item {
+                ProductionItem::Unit { unit } if is_aircraft(unit) => {
+                    "Starts when the turn ends, if the hangar has room."
+                }
+                ProductionItem::Unit { .. } => "Starts when the turn ends, if there is room.",
+                _ => "Starts when the turn ends",
+            }
+            .into(),
         }
     }
 
     /// Why a build that could start would never be finished.
     fn never(&self) -> &'static str {
-        if self.d.resistance > 0 {
-            "Waits until resistance ends"
+        if self.tomb {
+            TOMB
+        } else if self.d.resistance > 0 {
+            RESISTING
         } else if self.faction == Faction::Egypt {
             NO_FOOD
         } else {
-            "No Production for it"
+            "This city makes no Production"
         }
     }
 
@@ -518,32 +560,26 @@ impl<'a> Ctx<'a> {
         let o = self.option(&item);
         let unchanged = self.d.producing == Some(item);
         let turns = head_turns(self.city, item);
-        let waiting = self.producing.is_none() || self.tomb;
-        let line = if self.tomb {
-            "Waits for the Royal Tomb".into()
-        } else if waiting {
-            self.wait_reason(&item)
-        } else if self.d.walls_blocked && is_walls(&item) {
-            "Waits while the city is under attack.".into()
-        } else if matches!(item, ProductionItem::Project { .. }) {
-            let yields = o
-                .filter(|_| !unchanged)
-                .map_or(&self.d.yields, |o| &o.yields);
-            project_rate(&item, yields, self.city, self.d)
-                .map(|(words, _)| words)
-                .unwrap_or_default()
+        let project = matches!(item, ProductionItem::Project { .. });
+        let held = self.held();
+        let head = if held.is_some() {
+            "Waiting"
         } else {
-            match (&self.d.production_stall, turns) {
-                (Some(ProductionStall::Population { required, .. }), _) if unchanged => {
-                    format!("Needs {required} population")
-                }
-                (Some(ProductionStall::SpawnBlocked), _) if unchanged => {
-                    no_room(&item).unwrap_or_default().into()
-                }
-                (_, Some(n)) if n > 0 => format!("{} · {}", turns_text(n), turn_of(self.view, n)),
-                _ => self.never().into(),
-            }
+            "Building now"
         };
+        let line = held.unwrap_or_else(|| {
+            if project {
+                let yields = o
+                    .filter(|_| !unchanged)
+                    .map_or(&self.d.yields, |o| &o.yields);
+                project_rate(&item, yields, self.city, self.d)
+                    .map(|(words, _)| words)
+                    .unwrap_or_default()
+            } else {
+                let n = turns.unwrap_or_default();
+                format!("{} · {}", turns_text(n), turn_of(self.view, n))
+            }
+        });
         let (stored, cost) = if unchanged {
             (self.d.production_stored, self.d.production_cost)
         } else {
@@ -554,7 +590,7 @@ impl<'a> Ctx<'a> {
             item,
             name: self.label(&item),
             art: large_art(self.art(&item, cost)),
-            head: if waiting { "Waiting" } else { "Building now" },
+            head,
             line,
             stored: self.paid(&item, stored).min(self.paid(&item, cost)),
             can_remove: !matches!(self.without(0), Err(None)),
@@ -564,9 +600,7 @@ impl<'a> Ctx<'a> {
     /// Each queued build is done after all before it, at today's yields.
     fn rows_after(&self) -> Vec<QueuedBuild> {
         let mut done = match self.queue.first() {
-            Some(head) if self.producing.is_some() && !self.tomb => {
-                head_turns(self.city, *head).filter(|n| *n > 0)
-            }
+            Some(head) if self.held().is_none() => head_turns(self.city, *head).filter(|n| *n > 0),
             _ => None,
         };
         if matches!(self.queue.first(), Some(ProductionItem::Project { .. })) {
@@ -587,8 +621,9 @@ impl<'a> Ctx<'a> {
                 == ProductionItem::Project {
                     project: IndustryProject::Grow,
                 };
-            let note = if short || self.stale(index) {
-                self.wait_reason(item)
+            let stale = self.stale(index);
+            let note = if short || stale {
+                self.wait_reason(index)
             } else if grow && index < last {
                 "Grows once".into()
             } else if project {
@@ -605,6 +640,7 @@ impl<'a> Ctx<'a> {
                 item: *item,
                 name: self.label(item),
                 note,
+                stale,
                 can_raise: !matches!(self.raised(index), Err(None)),
                 can_remove: !matches!(self.without(index), Err(None)),
             });
@@ -726,8 +762,8 @@ impl<'a> Ctx<'a> {
         }
         if self.tomb {
             say(
-                "Waits for the Royal Tomb",
-                "No city builds during the work.".into(),
+                TOMB,
+                "Your cities build nothing while you work on it.".into(),
             )
         } else if self.d.resistance > 0 {
             let left = turns_text(self.d.resistance);
@@ -746,6 +782,8 @@ impl<'a> Ctx<'a> {
         let r = &rows[row];
         let o = self.option(&r.item);
         let state = self.state(r);
+        // The build in hand, whether or not it goes on.
+        let current = matches!(state, BuildState::Active | BuildState::Held);
         let mut notes = Vec::new();
         let kept = match o {
             Some(o) if o.production_banked > 0 => o.production_stored,
@@ -757,7 +795,7 @@ impl<'a> Ctx<'a> {
                 .find(|u| u.item == r.item)
                 .map_or(0, |u| u.production_banked),
         };
-        if kept > 0 && state != BuildState::Active {
+        if kept > 0 && !current {
             let (kept, cost) = (self.paid(&r.item, kept), self.paid(&r.item, r.cost));
             notes.push(format!("{} of {cost} kept from before", kept.min(cost)));
         }
@@ -910,7 +948,14 @@ impl<'a> Ctx<'a> {
 
 const WALLS_WAIT: &str = "Walls can’t start while the city is under attack.";
 const NO_FOOD: &str = "No surplus Food";
-const ONE_WONDER: &str = "Only one world wonder at a time can be queued in your empire.";
+const TOMB: &str = "Waits for the Royal Tomb";
+const RESISTING: &str = "Waits until resistance ends";
+const ONE_WONDER: &str = "Your empire can queue only one world wonder. Remove the other one first.";
+
+/// What is wrong with a queued build that can't be built any more, and what to do.
+fn remove(why: &str) -> String {
+    format!("{}. Remove it from the queue.", why.trim_end_matches('.'))
+}
 
 /// Why a unit that can be paid for does not start or appear; None for anything else.
 fn no_room(item: &ProductionItem) -> Option<&'static str> {
@@ -1006,6 +1051,12 @@ fn production_page(
             r.blocked = Some(ONE_WONDER.into());
         }
     }
+    // The player can do nothing about the tomb or resistance here, and a warning on every row is no warning.
+    let every = |why: &str| {
+        let mut open = rows.iter().filter(|r| r.blocked.is_none());
+        why == NO_FOOD && open.all(|r| r.turns.is_none())
+    };
+    let calm = |why: &str| [TOMB, RESISTING].contains(&why) || every(why);
     let cards = rows
         .iter()
         .map(|r| {
@@ -1016,6 +1067,8 @@ fn production_page(
             let (words, makes) = rate.unzip();
             let makes = makes.flatten();
             let hungry = words.as_deref() == Some(NO_FOOD);
+            let stuck =
+                (hungry || !project && r.turns.is_none() && r.blocked.is_none()).then(|| c.never());
             BuildCard {
                 art: c.art(&r.item, r.cost),
                 state: c.state(r),
@@ -1023,8 +1076,8 @@ fn production_page(
                     .filter(|_| makes.is_none() && !hungry)
                     .or_else(|| r.turns.map(turns_text)),
                 makes,
-                stuck: (hungry || !project && r.turns.is_none() && r.blocked.is_none())
-                    .then(|| c.never().into()),
+                stuck_bad: stuck.is_some_and(|why| !calm(why)),
+                stuck: stuck.map(Into::into),
                 place: r
                     .sites
                     .iter()
@@ -1463,8 +1516,14 @@ mod tests {
             ("Waiting", "Waits for the Royal Tomb")
         );
         assert!(!p.queue[0].note.contains("Done"));
+        assert!(p.cards.iter().all(|c| c.state != BuildState::Active));
+        assert!(
+            p.cards
+                .iter()
+                .all(|c| c.stuck.as_deref().is_none_or(|w| w == TOMB))
+        );
         s.plan.set_production_queue(city, Vec::new());
-        assert_eq!(made(&s).idle.unwrap().head, "Waits for the Royal Tomb");
+        assert_eq!(made(&s).idle.unwrap().head, TOMB);
 
         let rival = s
             .view
@@ -1482,7 +1541,7 @@ mod tests {
         assert!(p.groups.is_empty() && p.now.is_none() && p.queue.is_empty());
     }
 
-    /// A unit with nowhere to stand says so, never that it starts when the turn ends; damaged Walls are repaired.
+    /// A waiting unit starts if there is room, and one with nowhere to stand says so; damaged Walls are repaired.
     #[test]
     fn a_waiting_unit_needs_room_and_damaged_walls_are_repaired() {
         let (mut s, city) = session(Faction::Switzerland);
@@ -1492,11 +1551,20 @@ mod tests {
         let now = c.now().unwrap();
         assert_eq!(
             (now.head, now.line.as_str()),
-            (
-                "Waiting",
-                "No room for the new unit: move a unit away from the city."
-            )
+            ("Waiting", "Starts when the turn ends, if there is room.")
         );
+        // Started, with nowhere to stand: it waits, and no row says it is being built.
+        let own = s.view.cities.iter_mut().find(|c| c.id == city).unwrap();
+        let d = own.detail.as_deref_mut().unwrap();
+        d.producing = Some(SPEARMAN);
+        d.production_stall = Some(ProductionStall::SpawnBlocked);
+        let p = production_page(&s.view, &s.plan, city, None, None).unwrap();
+        let now = p.now.unwrap();
+        assert_eq!(
+            (now.head, now.line.as_str()),
+            ("Waiting", no_room(&SPEARMAN).unwrap())
+        );
+        assert_eq!(p.cards[p.current.unwrap()].state, BuildState::Held);
 
         let own = s.view.cities.iter_mut().find(|c| c.id == city).unwrap();
         (own.walls_upgrades, own.walls_hp, own.walls_max_hp) = (MAX_WALL_UPGRADES, 40, 150);

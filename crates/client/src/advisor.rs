@@ -15,7 +15,9 @@
 //! `advisor_orders` does), so this stays a pure function of what is on screen.
 
 use crate::pickers::{item_name, unit_name};
-use crate::plan::{Decision, effective_research_queue, pending_decisions, unit_action};
+use crate::plan::{
+    Decision, effective_research_queue, pending_decisions, unit_action, wonder_elsewhere,
+};
 use crate::rel::team_of;
 use legatum_core::data::{attacks_in_melee, building_stats_for, tech_name};
 use legatum_core::view::{CityView, PlayerView, UnitView};
@@ -1217,6 +1219,11 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
                         }
                         _ => None,
                     })
+                });
+                // One world wonder at a time: with another city's queued, the planned one can't be built.
+                let item = item.filter(|i| {
+                    !legatum_core::data::is_great_work_item(*i)
+                        || !wonder_elsewhere(view, orders, *id)
                 });
                 // Reading about another build: nothing on that page is the step to take.
                 if screen.production_picker == Some(*id)

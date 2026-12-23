@@ -446,11 +446,11 @@ As built (2026-12-23): the Production page (`crates/native/src/production_page.r
 web phone's city tray and build detail; it replaces the picker everywhere. What the city makes with its bar, the queue
 after it (an arrow moves a build up, × removes it), then every build by kind with its cost and turns, or why it can't
 start. A tap opens a build over the list: its painting, cost, turns, strength, upkeep, what it does and its tiles, with
-Build filled while the city is idle, or + Queue filled beside a quiet Build now. What a build does comes from the web's
+Build filled while the city makes nothing (idle, or its first build waits), or + Queue filled beside a quiet Build now. What a build does comes from the web's
 words (`build_lines.json`, checked by `app/src/nativeBuilds.test.ts`). Every button offered is one the core takes: the
 page checks each queue against its rules first (`Ctx::fits`). Not yet, against the web phone: Buy in a build's details,
 choosing a tile on the map, comparing cities, builds kept for later, Undo, the web's short reasons, Queue all (every free
-tile of an improvement, every Walls upgrade), and older and newer units folded under their line.
+tile of an improvement, every Walls upgrade), older and newer units folded under their line, and a locked captured city's queue, which is hidden here.
 
 As built (2026-12-23): the Research page (`crates/native/src/research_page.rs`, `NativeResearch.swift`), after the web
 phone's. It replaces the research picker wherever that opened. The technology in progress with its bar (or, with nothing
