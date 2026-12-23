@@ -1569,7 +1569,8 @@ mod tests {
         let snap = call(s, json!({ "m": "snapshot" }));
         let city = snap.cities[0].id;
         let snap = call(s, json!({ "m": "open_production", "city": city }));
-        let Some(super::super::PickerSnapshot::Production { rows, .. }) = snap.picker else {
+        let Some(super::super::production_page::ProductionPage { rows, .. }) = snap.production_page
+        else {
             panic!("the production picker");
         };
         let row = rows

@@ -190,7 +190,7 @@ fn decide(c: &Client, rec: &mut Record, save_after: Option<usize>) {
                 continue;
             }
             let p = c.call(json!({ "m": "open_production", "city": city["id"] }));
-            let rows = p["picker"]["rows"].as_array().unwrap();
+            let rows = p["production_page"]["rows"].as_array().unwrap();
             if let Some(row) = rows
                 .iter()
                 .find(|r| r["name"] == "Settler" && r["blocked"].is_null())
@@ -224,10 +224,10 @@ fn decide(c: &Client, rec: &mut Record, save_after: Option<usize>) {
                 } else {
                     &[]
                 };
-                let item = pick(&p["picker"]["rows"], want).expect("something to build");
+                let item = pick(&p["production_page"]["rows"], want).expect("something to build");
                 let after = c.call(json!({ "m": "build", "city": d["id"], "item": item }));
                 assert!(after["notice"].is_null(), "{after}");
-                assert!(after["picker"].is_null());
+                assert!(after["production_page"].is_null());
                 rec.builds += 1;
             }
             "research" => {

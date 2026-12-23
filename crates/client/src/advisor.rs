@@ -105,6 +105,8 @@ pub enum Control {
     Tech,
     /// The Research button of the technology whose details are open.
     StartResearch,
+    /// Build, in a build's details on the Production page.
+    StartBuild,
     /// A production picker row (`value`: the item).
     Build,
     /// The city page's Choose production / Change production, bottom right.
@@ -172,6 +174,8 @@ pub struct Screen {
     pub research_picker: bool,
     /// The technology whose details the Research page shows.
     pub tech_open: Option<TechId>,
+    /// The build whose details the Production page shows.
+    pub build_open: Option<ProductionItem>,
     pub report_open: bool,
     /// The victory race or a rival's page is open: none of the advisor's steps can be done there.
     pub rivals_open: bool,
@@ -758,6 +762,13 @@ fn city_suggestion(
             0,
         )
     };
+    let (mut steps, mut current) = (steps, current);
+    if item.is_some() {
+        steps.push(step("Tap Build.", control(Control::StartBuild)));
+        if screen.production_picker == Some(city.id) && screen.build_open.is_some() {
+            current = steps.len() - 1;
+        }
+    }
     let title = match (&name, grow) {
         (_, true) => format!("Grow {}", city.name),
         (Some(n), _) => format!("{verb} {n} in {}", city.name),
@@ -1197,6 +1208,12 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
                         _ => None,
                     })
                 });
+                // Reading about another build: nothing on that page is the step to take.
+                if screen.production_picker == Some(*id)
+                    && screen.build_open.is_some_and(|b| Some(b) != item)
+                {
+                    continue;
+                }
                 return Some(pan_hint(city_suggestion(
                     input,
                     &decisions,

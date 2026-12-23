@@ -161,7 +161,9 @@ fn an_age_card_is_paid_later_from_the_race() {
     for _ in 0..260 {
         // Research on, so the Ages begin; every moment put away with its quiet button (Not now).
         let snap = call(&mut s, json!({ "m": "snapshot" }));
-        if snap["picker"].is_null() && snap["research"]["queue"].as_array().unwrap().is_empty() {
+        if snap["production_page"].is_null()
+            && snap["research"]["queue"].as_array().unwrap().is_empty()
+        {
             let open = call(&mut s, json!({ "m": "open_research" }));
             let eras = open["research_page"]["eras"].as_array().unwrap();
             if let Some(tech) = eras

@@ -272,6 +272,11 @@ describe('queueAfterBuild with Upgrade Walls copies', () => {
     const granary = { kind: 'Building', building: 'Granary' } as const;
     expect(queueAfterBuild([spear, granary], spear, granary)).toEqual([granary]);
   });
+  it('drops a queued wonder built now, on that tile or another', () => {
+    const dam = (q: number) => ({ kind: 'Wonder', building: 'MaribDam', tile: { q, r: 0 } }) as const;
+    expect(queueAfterBuild([spear, dam(1), spear], spear, dam(1))).toEqual([dam(1), spear]);
+    expect(queueAfterBuild([spear, dam(1), spear], spear, dam(2))).toEqual([dam(2), spear]);
+  });
 });
 
 describe('pending orders date a declaration of war (#1644)', () => {

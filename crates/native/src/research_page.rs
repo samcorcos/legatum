@@ -155,7 +155,7 @@ impl ResearchPage {
 }
 
 /// A painting for a slot over 42 points: its 256 px file.
-fn large(picture: Picture) -> Picture {
+pub(super) fn large(picture: Picture) -> Picture {
     Picture {
         art: picture.art.map(|a| a.replace("-128.png", "-256.png")),
         ..picture

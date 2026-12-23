@@ -109,12 +109,19 @@ pub fn queue_after_build(
             )
             .collect();
     }
-    let unique = matches!(
-        item,
-        ProductionItem::Building { .. } | ProductionItem::Improvement { .. }
-    );
+    // A wonder is one build on any of its tiles.
+    let copy = |q: &ProductionItem| match (item, *q) {
+        (ProductionItem::Building { .. } | ProductionItem::Improvement { .. }, _) => *q == item,
+        (
+            ProductionItem::Wonder { building, .. },
+            ProductionItem::Wonder {
+                building: queued, ..
+            },
+        ) => building == queued,
+        _ => false,
+    };
     std::iter::once(item)
-        .chain(rest.iter().copied().filter(|q| !unique || *q != item))
+        .chain(rest.iter().copied().filter(|q| !copy(q)))
         .collect()
 }
 

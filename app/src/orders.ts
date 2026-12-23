@@ -148,7 +148,10 @@ export function queueAfterBuild(queue: ProductionItem[], producing: ProductionIt
     const first = sameItem(item, queue[0]) ? -1 : rest.findIndex((queued) => sameItem(item, queued));
     return [item, ...rest.filter((_, i) => i !== first)];
   }
-  return [item, ...rest.filter((queued) => (item.kind !== 'Building' && item.kind !== 'Improvement') || !sameItem(item, queued))];
+  // A wonder is one build on any of its tiles.
+  const copy = (queued: ProductionItem) => item.kind === 'Wonder' ? queued.kind === 'Wonder' && queued.building === item.building
+    : (item.kind === 'Building' || item.kind === 'Improvement') && sameItem(item, queued);
+  return [item, ...rest.filter((queued) => !copy(queued))];
 }
 
 /** Retained, blocked queue entries are not the active build. Pending choices override it. */

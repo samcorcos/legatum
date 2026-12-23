@@ -89,7 +89,8 @@ pub fn army_page(view: &PlayerView, orders: &[Order]) -> ArmyPage {
 
 #[cfg(test)]
 mod tests {
-    use crate::session::{ClientSession, PickerSnapshot, Selected, Snapshot, solo_setup};
+    use crate::session::production_page::ProductionPage;
+    use crate::session::{ClientSession, Selected, Snapshot, solo_setup};
     use legatum_client::Decision;
     use legatum_client::pickers::PickerRow;
     use legatum_core::{CityId, Faction, PlayerId, ProductionItem};
@@ -113,7 +114,7 @@ mod tests {
     /// Choose the first build on offer that takes a known number of turns.
     fn build_first(s: &mut ClientSession, city: CityId) -> PickerRow<ProductionItem> {
         let snap = call(s, json!({ "m": "open_production", "city": city }));
-        let Some(PickerSnapshot::Production { rows, .. }) = snap.picker else {
+        let Some(ProductionPage { rows, .. }) = snap.production_page else {
             panic!("the production picker is open");
         };
         let pick = rows
