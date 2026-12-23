@@ -58,7 +58,7 @@ let momentSamplePages: [TourPage] = [
         """) }, shown: { $0.snapshot != nil }),
     // A war with a technology waiting behind it: the filled button reads Continue and counts it, and × closes all.
     TourPage("moment-war-waiting", open: { await $0.showSample("""
-        {"id": 9003, "kind": "war", "kicker": "Declaration of war", "title": "Rome declares war on you", "tone": "bad",
+        {"id": 9003, "kind": "war", "kicker": "Declaration of war", "title": "Rome declares War on you", "tone": "bad",
          "people": "Rome", "at": {"q": 4, "r": 4}, "lines": [], "standings": [], "unlocks": [],
          "facts": [{"icon": "ui-alert", "tone": "bad", "text": "War is in effect now."},
                    {"icon": "unit-spearman", "tone": "bad", "text": "5 Pikemen, 1 Scout · Nearest: Pikeman, 3 tiles NE of Bern"}],
@@ -68,7 +68,7 @@ let momentSamplePages: [TourPage] = [
     // Four empires on one plate, the longest a war gets.
     TourPage("moment-coalition", open: { await $0.showSample("""
         {"id": 9004, "kind": "war", "kicker": "Declaration of war", "tone": "bad",
-         "title": "The coalition declares War on you: Rome, Mongols, Switzerland and Byzantium",
+         "title": "The coalition declares War on you",
          "people": "Rome", "at": {"q": 4, "r": 4}, "lines": [], "standings": [], "unlocks": [],
          "facts": [{"icon": "ui-alert", "tone": "bad", "text": "War is in effect now."},
                    {"icon": "unit-spearman", "tone": "bad", "text": "5 Pikemen, 1 Scout · Nearest: Pikeman, 3 tiles NE of Bern"}],
