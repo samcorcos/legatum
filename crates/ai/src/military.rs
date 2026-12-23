@@ -98,8 +98,6 @@ impl Planner<'_> {
         self.contest_vp_sources(&army);
         self.pass("watch_wild_camps");
         self.watch_wild_camps(&army);
-        self.pass("defend_wild_camps");
-        self.defend_wild_camps(&army);
         self.pass("hold_captures");
         self.hold_captures(&army);
         // Gene `storm_fallen`: a fallen enemy city is entered before withdrawals and strikes.

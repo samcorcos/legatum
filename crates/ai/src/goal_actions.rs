@@ -292,7 +292,15 @@ pub(crate) fn wild_window(
     };
     if crate::celts_playbook::playbook(view, decisions.celts_playbook, crate::celts_playbook::WILD)
     {
-        let slack = if hard { 0 } else { WILD_PLAYBOOK_SLACK };
+        let rival_close = view
+            .standings
+            .iter()
+            .any(|s| s.team != view.team && s.target > 0 && s.vp + 2 >= s.target);
+        let slack = if hard && !rival_close {
+            0
+        } else {
+            WILD_PLAYBOOK_SLACK
+        };
         return (base + gain + slack >= target && time_to_hold)
             || is_late(view, decisions.celts_wild_late as u32, open_end);
     }
