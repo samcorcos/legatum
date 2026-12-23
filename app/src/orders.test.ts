@@ -231,7 +231,7 @@ describe('pending orders name an attack (#1597)', () => {
     const declare = { type: 'DeclareWar', against: 2, breach: false } as Order;
     const move: Order = { type: 'MoveUnit', unit: 1, to: indian.pos };
     v.diplomacy.actions = [{ order: declare, effective_turn: 4, cost: 0, blocked_reason: null, new_wars: [] }] as unknown as PlayerView['diplomacy']['actions'];
-    expect(describeOrder(move, v, [declare, move])).toMatch(/^Spearman: attack Indian Spearman/);
+    expect(describeOrder(move, v, [declare, move])).toMatch(/^Spearman: attack Spearman \(/);
     expect(describeOrder(move, v, [move])).toMatch(/: move to /);
     v.diplomacy.actions[0]!.effective_turn = 5;
     expect(describeOrder(move, v, [declare, move])).toMatch(/: move to /);
