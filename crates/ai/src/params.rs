@@ -924,7 +924,7 @@ pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
 /// Hard Germany base knobs (#1351/#1160; Easy/Normal keep stock knobs).
 pub const HARD_GERMANY_BASE_KNOBS: Knobs = Knobs::new(90, 60, 95, 100, 32);
 /// Hard Switzerland base knobs (#1517/#2901; Easy/Normal keep stock knobs).
-pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(85, 62, 95, 100, 15);
+pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(95, 65, 98, 100, 15);
 /// Hard Celts base knobs (#1963; Easy/Normal keep stock knobs).
 pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(85, 55, 95, 100, 30);
 /// Hard Russia base knobs (#1885/#2023; Easy/Normal keep stock knobs).
@@ -1104,11 +1104,13 @@ const BUILTIN_HARD_SWITZERLAND_DECISIONS: &[(&str, i32)] = &[
     ("scribe_bias", 120),
     ("second_front_temperament", -50),
     ("settler_chain_priority", 1200),
+    ("settler_min_site_score", 40),
     ("settler_open_cities", 6),
+    ("settler_priority", 1200),
     ("storm_forecast", 2),
     ("surplus_purchase_percent", 100),
     ("swiss_hoard_any_war", 1),
-    ("swiss_market_priority", 400),
+    ("swiss_market_priority", 250),
     ("swiss_playbook", 3),
     ("toll_market_bonus", 60),
     ("unit_preservation", 135),
