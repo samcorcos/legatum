@@ -1,7 +1,7 @@
-// @vitest-environment jsdom
+// @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from '../../store';
 import { FixtureClient } from '../../test/fixtureEngine';
 import type { CityOrders } from '../trays/useCityOrders';
@@ -9,8 +9,13 @@ import { CityPage } from './CityPage';
 
 let container: HTMLElement;
 let root: Root;
-beforeEach(() => { container = document.body.appendChild(document.createElement('div')); root = createRoot(container); });
-afterEach(() => { act(() => root.unmount()); container.remove(); });
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  container = document.body.appendChild(document.createElement('div')); root = createRoot(container);
+});
+afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
 
 async function egypt() {
   const client = new FixtureClient();

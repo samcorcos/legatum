@@ -1055,7 +1055,7 @@ it('says when a building Egyptian city starves, or has no surplus Food', async (
 
 it('tells an Egyptian city with no surplus Food to buy the Royal Granary, not to build one', async () => {
   const { city, view } = await renderCity('Egypt', undefined, 2);
-  city.detail!.producing = { kind: 'Unit', unit: 'Warrior' };
+  city.detail!.producing = { kind: 'Unit', unit: 'Scout' };
   Object.assign(city.detail!, { turns_to_grow: null, turns_to_starve: null });
   city.detail!.yields = { ...city.detail!.yields, total: { ...city.detail!.yields.total, food: 2 * city.population }, sources: city.detail!.yields.sources.filter((x) => !x.label.startsWith('The Nile: surplus')) };
   const growthText = () => {
