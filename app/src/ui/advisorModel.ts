@@ -422,7 +422,7 @@ function newEraSuggestion(ctx: AdvisorContext, plan: Order[] | null): Suggestion
   const otherNames = names.filter((name) => name !== buildName);
   const researchNames = tech ? techUnlocks.filter((name) => otherNames.includes(name)).slice(0, buildName ? 2 : 3) : [];
   const extraNames = otherNames.filter((name) => !researchNames.includes(name));
-  const queuedTech = v.research.queue?.[0] ?? v.research.current ?? researchGoal(validOrders(ctx), v.research);
+  const queuedTech = v.research.queue?.[0] ?? v.research.current;
   const why = buildName && city
     ? researchNames.length && extraNames.length ? `This era brings ${joinNames(names)}.`
       : `You can now build ${buildName} in ${city.name}.${researchNames.length ? ` Research ${TECH_NAME[tech!]} for ${joinNames(researchNames)}.` : tech && effect ? ` Research ${TECH_NAME[tech]}: ${effect}.` : extraNames.length ? ` This era also brings ${joinNames(extraNames)}.` : ''}`
