@@ -1198,27 +1198,37 @@ const BUILTIN_HARD_BYZANTIUM_DECISIONS: &[(&str, i32)] = &[
     ("war_siege", 250),
 ];
 
-/// Hard Athens zero-based replacement table (#1866, #1160): replaces the 47 legacy
+/// Hard Athens zero-based replacement table (#1866, #1160, #2663): replaces the 47 legacy
 /// `BUILTIN_FACTION_DECISIONS` overrides for Hard Athens only (Easy/Normal unchanged).
 const BUILTIN_HARD_ATHENS_DECISIONS: &[(&str, i32)] = &[
-    ("army_war_extra", 0),
+    ("air_tech", 400),
+    ("army_war_extra", 2),
+    ("campaign_march_patience", 12),
+    ("chain_press", 1),
+    ("conquest_min_cities", 3),
     ("era_entry_percent", 45),
-    ("production_building_percent", 95),
-    ("production_military_percent", 95),
-    ("production_settler_percent", 140),
+    ("open_followup", 1),
+    ("peace_credibility", 450),
+    ("production_building_percent", 120),
+    ("production_military_percent", 110),
+    ("production_settler_percent", 130),
     ("recover_hp", 50),
-    ("research_economy_percent", 105),
-    ("research_science_percent", 110),
+    ("research_economy_percent", 115),
+    ("research_science_percent", 130),
     ("ruin_bonus", 80),
     ("scout_priority_bonus", 150),
     ("scribe_bias", 140),
     ("second_front_temperament", -50),
     ("settler_chain_priority", 1500),
     ("settler_min_site_score", 40),
-    ("settler_open_cities", 5),
+    ("settler_open_cities", 6),
     ("settler_priority", 400),
+    ("storm_forecast", 2),
+    ("surplus_purchase_percent", 240),
+    ("unit_preservation", 135),
+    ("walled_prize", 1),
     ("walls_near_enemy_bonus", 150),
-    ("war_siege", 120),
+    ("war_siege", 220),
 ];
 
 impl DecisionParams {
@@ -2777,17 +2787,19 @@ mod tests {
             ScriptedBrain::with_difficulty(Faction::Athens, 1, PlayerId(0), AiDifficulty::Hard);
         assert_eq!(hard.base, HARD_ATHENS_BASE_KNOBS);
         let hd = hard.planner_decisions();
-        assert_eq!(hd.production_building_percent, 95);
-        assert_eq!(hd.production_military_percent, 95);
-        assert_eq!(hd.production_settler_percent, 140);
+        assert_eq!(hd.production_building_percent, 120);
+        assert_eq!(hd.production_military_percent, 110);
+        assert_eq!(hd.production_settler_percent, 130);
         assert_eq!(hd.settler_min_site_score, 40);
         assert_eq!(hd.settler_chain_priority, 1500);
-        assert_eq!(hd.settler_open_cities, 5);
+        assert_eq!(hd.settler_open_cities, 6);
         assert_eq!(hd.settler_priority, 400);
         assert_eq!(hd.walls_near_enemy_bonus, 150);
         assert_eq!(hd.second_front_temperament, -50);
-        assert_eq!(hd.war_siege, 120);
-        assert_eq!(hd.army_war_extra, 0);
+        assert_eq!(hd.war_siege, 220);
+        assert_eq!(hd.army_war_extra, 2);
+        assert_eq!(hd.air_tech, 400);
+        assert_eq!(hd.unit_preservation, 135);
         assert_eq!(hd.troop_runway, DecisionParams::default().troop_runway);
 
         let explicit: AiParams = serde_json::from_str(
