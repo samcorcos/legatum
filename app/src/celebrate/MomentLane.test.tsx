@@ -127,6 +127,17 @@ it('in a short window the report waits for every card, not only the first (#2535
   expect(host.querySelector('.report')).not.toBeNull();
 });
 
+it('Turn report pressed while a card holds the report back opens it and ends the cards (#2535)', () => {
+  useGame.setState({ reportOpen: true });
+  render();
+  expect(host.querySelector('.report')).toBeNull();
+  click('.last-turn');
+  expect(card()).toBeNull();
+  expect(host.querySelector('.report')).not.toBeNull();
+  click('.last-turn');
+  expect(host.querySelector('.report')).toBeNull();
+});
+
 it.each(['.moment-effect', '.moment-primary', '.moment-dismiss'])('a tap on %s releases the report immediately without discarding later cards', (selector) => {
   useGame.setState({ reportOpen: true }); render();
   expect(host.querySelector('.report')).toBeNull();

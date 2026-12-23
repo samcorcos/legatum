@@ -195,6 +195,10 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
       // Let a control's tap finish before collapsing the lane: moving the phone selection
       // dock on pointerdown would move its button away before pointerup can deliver the click.
       if (e.type === 'pointerdown' && !inLane && target?.closest('button, a, input, select, summary, [role="button"]')) return;
+      // Turn report asks for the report this card is holding back, as L does; a plain toggle would cancel it (#2535).
+      if (e.type === 'click' && target?.closest('.last-turn') && !document.querySelector('.report')) {
+        e.preventDefault(); e.stopPropagation(); useGame.getState().set({ reportOpen: true }); interrupt(); return;
+      }
       release(); // Even a details/Show on map tap releases the held report.
       if (!inLane) interrupt();
     };

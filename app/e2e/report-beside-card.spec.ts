@@ -21,8 +21,12 @@ for (const [width, height] of [[1000, 600], [1280, 800], [1440, 900]]) test.desc
       game.select(null);
       game.set({ techOpen: false });
     });
-    await stageHallReport(page, [first, second].map((city) => ({ type: 'CityCaptured' as const, city: city.id, from: 1, to: 0 })));
-    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ reportOpen: true, focus: null }));
+    const taken = [first, second].map((city) => ({ type: 'CityCaptured' as const, city: city.id, from: 1, to: 0 }));
+    const story = async () => {
+      await stageHallReport(page, taken);
+      await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ reportOpen: true, focus: null }));
+    };
+    await story();
     const card = page.locator('.moment-card'), report = page.locator('.report');
     await expect(card).toContainText('Sarai');
     await expect(report).toHaveCount(0);
@@ -34,6 +38,13 @@ for (const [width, height] of [[1000, 600], [1280, 800], [1440, 900]]) test.desc
     if (height <= 800) await expect(report).toHaveCount(0);
     else await expect(line).toBeInViewport({ ratio: 1 });
     await card.getByRole('button', { name: 'Dismiss celebration' }).click();
+    await expect(card).toHaveCount(0);
+    await expect(line).toBeInViewport({ ratio: 1 });
+    // Pressing Turn report while a card holds the report back opens it, rather than cancelling it with the card.
+    await story();
+    await expect(card).toContainText('Sarai');
+    await expect(report).toHaveCount(0);
+    await page.locator('.last-turn').click();
     await expect(card).toHaveCount(0);
     await expect(line).toBeInViewport({ ratio: 1 });
   });
