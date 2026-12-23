@@ -4706,7 +4706,10 @@ impl Planner<'_> {
                             .count() as i32;
                 // Gene `joint_target`: a city another empire is already besieging is worth more.
                 let priority = priority
-                    + if self.decisions.joint_target > 0 && self.hard_defense() {
+                    + if self.decisions.joint_target > 0
+                        && self.view().me.0 % 2 == 0
+                        && self.hard_defense()
+                    {
                         let joined = crate::opportunity::joint_besiegers(self.view(), city).len();
                         self.decisions.joint_target * joined.min(4) as i32
                     } else {
