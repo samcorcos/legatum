@@ -38,6 +38,8 @@ struct Snapshot: Decodable {
     let lastTurn: LastTurn?
     /// The top bar's figures and what the turn button is about (TopBar.swift).
     let top: TopSnapshot?
+    /// This turn's list, and the last order while it can be undone (NativeTurnList.swift).
+    let turnList: TurnListSnapshot?
     /// The Rivals page and a rival's page when open (NativeRivals.swift).
     let rivals: RivalsPage?
     let empire: EmpirePage?

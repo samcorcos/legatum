@@ -109,8 +109,8 @@ Pull requests, each shipped and tested on its own:
    turn that ended; the test screen keeps its own map view controller.
 5. City and research pickers and the decision flow ("Next" / "End turn anyway"), with inline refusals. As built:
    the turn button names the first decision left in the web's words ("Choose production" with the city, "Choose
-   research", the unit by name) with its picture and goes to it; End turn anyway is in the menu of the turn number at the
-   bottom left, whose badge counts the decisions left (#2730; it was a button armed by a first tap; the session
+   research", the unit by name) with its picture and goes to it; End turn anyway is in This turn, the list the turn number
+   at the bottom left opens, whose badge counts the decisions left (#2730, #2731; armed by a first tap, as the spec says; the session
    chooses where the button goes (`next_decision`: with a waiting unit in hand it sweeps on, so it reaches every
    waiting unit); when the unit it names is the only one left and already in hand, the button re-centres the map
    on it); the picker takes the tray's place and the turn row's (the rows and their refusals come from
@@ -172,8 +172,12 @@ As built:
 - The top bar and turn button (#2730; `crates/native/src/this_turn.rs`, `TopBar.swift`, `TurnFoot.swift`, `NativeGold.swift`;
   headless in the module and `crates/native/tests/client_top_bar.rs`): Gold with its change a turn, the race with the rival's
   seal, the research medallion and the city-under-attack chip, laid out for 320 pt; a tap on Gold opens its sums, upkeep and
-  the bankruptcy warning. Not yet: the This turn list and Undo (#2731), and a queued Treatise payment in the
+  the bankruptcy warning. Not yet: a queued Treatise payment in the
   research forecast.
+- This turn (#2731; `crates/native/src/turn_list.rs`, `NativeTurnList.swift`; headless in `crates/native/tests/client_turn_list.rs`):
+  the decisions with pictures, cities in danger, hurt units beside enemies, an Age card to pay, every order with its ×, and
+  Undo for 6 seconds after an order the map draws no mark for. Not yet: last turn's report as a tab beside it (a row opens it),
+  campaign and seat rows, refused builds and promotions as decisions, and Undo for moves and shots (their × is in the list).
 - Your team and Age cards paid later (#2556; `crates/native/src/team.rs`, `NativeTeam.swift`; the rules in
   `crates/client/src/age_cards.rs` and `diplomacy::{gift_teammates, gift_forecast}`, parity in
   `app/src/client.wasm.test.ts`, headless in `crates/native/tests/client_team.rs` and `online.rs`): the Rivals page

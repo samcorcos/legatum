@@ -487,7 +487,7 @@ impl ClientSession {
 
     /// The orders queued for the turn's end, each its own row with its cancel; `retiring`: only the veterans.
     /// Several retiring veterans fold into one row unless `expand`.
-    fn queued_traces(&self, retiring_only: bool, expand: bool) -> Vec<StripRow> {
+    pub(super) fn queued_traces(&self, retiring_only: bool, expand: bool) -> Vec<StripRow> {
         let mut rows = Vec::new();
         let goal = goal_row(&self.view, &self.plan.orders);
         if !retiring_only

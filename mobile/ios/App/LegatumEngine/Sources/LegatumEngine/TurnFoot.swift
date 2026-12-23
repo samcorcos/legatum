@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The tray (picker, forecast strip, unit or city) and the turn button. Only one control is ink-filled: the
 /// tray's lead when it has one (Move or Attack, Found city where it can), else the turn button. While decisions are
-/// left the turn button leads to the first of them (the web's Next); End turn anyway is on the turn's number beside it.
+/// left the turn button leads to the first of them (the web's Next); End turn anyway is in the list the turn's number opens.
 struct Foot: View {
     let snapshot: Snapshot
     @ObservedObject var game: NativeGame
@@ -90,7 +90,7 @@ struct Foot: View {
 
     private var turnRow: some View {
         HStack(spacing: 8) {
-            TurnMedallion(snapshot: snapshot, game: game, endTurn: endTurn)
+            TurnMedallion(snapshot: snapshot, game: game)
             Spacer(minLength: 0)
             Button {
                 // After the game ends, the filled button shows the end again (NativeMoments.swift).
@@ -130,12 +130,7 @@ struct Foot: View {
             .advisorRing(game.ringed == "turn")
             .disabled(game.busy || (needsHost && (snapshot.online.map { $0.connection != "open" } ?? false)))
         }
-        .confirmationDialog(awayTitle, isPresented: $confirmingAway, titleVisibility: .visible) {
-            Button("End the turn") { game.endTurn() }
-            Button(awayWait, role: .cancel) {}
-        } message: {
-            Text(snapshot.online?.away ?? "")
-        }
+        .modifier(AwayConfirmation(asking: $confirmingAway, online: snapshot.online, end: { game.endTurn() }))
     }
 
     /// The turn button is Ready or Keep planning, which only the host can take. Planning and Final standings work offline.
@@ -146,21 +141,8 @@ struct Foot: View {
     /// Online, a Ready that would end the turn while players are away asks first (the web's End turn confirmation).
     @State private var confirmingAway = false
 
-    private var awayNames: String {
-        let names = snapshot.online?.awayNames ?? []
-        guard let last = names.last else { return "" }
-        return names.count == 1 ? last : names.dropLast().joined(separator: ", ") + " and " + last
-    }
-
-    private var awayTitle: String { "End the turn without \(awayNames)?" }
-
-    private var awayWait: String {
-        (snapshot.online?.awayNames.count ?? 0) == 1 ? "Wait for \(awayNames)" : "Wait for them"
-    }
-
     private func endTurn() {
-        if let online = snapshot.online, !online.ready, !online.awayNames.isEmpty,
-           online.waitingFor.allSatisfy({ online.awayNames.contains($0) }) {
+        if AwayConfirmation.needed(snapshot.online) {
             confirmingAway = true
             return
         }
@@ -197,16 +179,12 @@ private struct TurnPlaqueBody: View {
     }
 }
 
-/// The turn's number, with a count of what still needs you. Its menu ends the turn early and opens the turn report.
+/// The turn's number, with a count of what still needs you. It opens This turn (NativeTurnList.swift).
 private struct TurnMedallion: View {
     let snapshot: Snapshot
     @ObservedObject var game: NativeGame
-    let endTurn: () -> Void
 
     private var waiting: Int { snapshot.online?.ready == true ? 0 : snapshot.decisions.count }
-
-    /// Ending the turn with decisions left: opening the menu and choosing it are its two taps.
-    private var early: Bool { waiting > 0 && !game.busy && !snapshot.finished }
 
     private var spoken: String {
         let limit = snapshot.top?.turnLimit.map { " of \($0)" } ?? ""
@@ -234,24 +212,14 @@ private struct TurnMedallion: View {
     }
 
     var body: some View {
-        Group {
-            if early || snapshot.lastTurn != nil {
-                Menu {
-                    if snapshot.lastTurn != nil {
-                        Button("Turn report") { game.openReport() }
-                    }
-                    if early {
-                        Button(snapshot.online == nil ? "End turn anyway" : "Ready anyway", action: endTurn)
-                            .disabled(snapshot.online.map { $0.connection != "open" } ?? false)
-                    }
-                } label: { face }
-                    .accessibilityLabel(spoken)
-            } else {
-                face
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(spoken)
-            }
-        }
+        Button {
+            Feel.select()
+            game.send(["m": "open_this_turn"])
+        } label: { face }
+            .buttonStyle(FloatingStyle())
+            .disabled(game.busy)
+            .accessibilityLabel(spoken)
+            .accessibilityHint("Lists what needs you and your orders")
     }
 }
 
