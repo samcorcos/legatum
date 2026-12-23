@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { dropKeptTurn, listAutosaves, listNewestTurns, readAutosaveText, type AutosaveDraft, type AutosaveRecord, type AutosaveTurn } from './autosaveStore';
+import { dropKeptTurn, gamesKeptHere, listAutosaves, listNewestTurns, readAutosaveText, type AutosaveDraft, type AutosaveRecord, type AutosaveTurn } from './autosaveStore';
 import { localGet, localSet, safeRemoveItem } from './storage';
 
 /**
@@ -1141,13 +1141,18 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
     const saves = snapshot.cloudSaves;
 
     // Reconcile persisted pending markers whose local draft was pruned from IndexedDB:
-    // clear if the server already has >= turn (for non-rewinds), otherwise keep offline so unresolved progress is visible.
+    // clear if the server already has >= turn (for non-rewinds), or if this device holds no turn of that game, since
+    // then no refresh can ever send it. Otherwise keep offline so unresolved progress is visible.
+    const keptHere = await gamesKeptHere();
+    if (!isCurrentSession(gen, current.account.id)) return null;
     const persisted = readPendingSyncMap();
     let hasUnresolvedPersisted = false;
     for (const [cid, entry] of Object.entries(persisted)) {
       if (entry.accountId !== current.account.id || getCampaignOwner(cid) !== current.account.id) continue;
       const serverSave = saves.find((s) => s.campaignId === cid);
-      if (!pendingUploads.has(cid) && !entry.rewind && serverSave && serverSave.turn >= entry.turn) {
+      const caughtUp = !entry.rewind && !!serverSave && serverSave.turn >= entry.turn;
+      const nothingToSend = keptHere !== null && !keptHere.has(cid) && !uncertainWrites.has(cid);
+      if (!pendingUploads.has(cid) && (caughtUp || nothingToSend)) {
         clearPendingSyncEntry(cid);
       } else {
         hasUnresolvedPersisted = true;

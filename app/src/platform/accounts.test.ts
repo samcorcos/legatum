@@ -1411,6 +1411,36 @@ describe('platform/accounts', () => {
       expect(await keptOfX()).toEqual([]);
     });
 
+    it('stops saying a turn is not synced once no save of that game is left here to send', async () => {
+      await playXOffline();
+      resetAccountStateForTest();
+      net.online = true;
+
+      // The saves cannot be read: nobody knows whether the turn is still here, so it stays unsynced.
+      const saves = globalThis.indexedDB;
+      vi.stubGlobal('indexedDB', undefined);
+      await refreshCloudSaves();
+      expect(getAccountSnapshot().syncState).toBe('offline');
+      expect(localStorage.getItem('legatum.pendingSync.v1')).toContain('game-x');
+
+      // Read, and the turn is still here: it is sent as before.
+      vi.stubGlobal('indexedDB', saves);
+      await refreshCloudSaves();
+      expect(net.puts.at(-1)).toBe('a:game-x:8');
+      expect(getAccountSnapshot().syncState).toBe('synced');
+
+      // The browser cleared the saves but not the note about them: Refresh has nothing to send, and says so.
+      net.online = false;
+      expect(await play('game-x', 9, 9)).toBe(false);
+      resetAccountStateForTest();
+      net.online = true;
+      vi.stubGlobal('indexedDB', new IDBFactory());
+      await refreshCloudSaves();
+      expect(getAccountSnapshot().syncState).toBe('synced');
+      expect(localStorage.getItem('legatum.pendingSync.v1')).toBeNull();
+      expect(net.saves.get('game-x')?.turn).toBe(8);
+    });
+
     it('sends them after signing out and in again, never under another account', async () => {
       await playXOffline();
       await signOut();
