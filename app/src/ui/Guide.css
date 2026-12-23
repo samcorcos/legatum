@@ -86,7 +86,6 @@
 .guide-map-mark { box-sizing: border-box; flex: none; display: inline-grid; place-items: center; width: 22px; height: 18px; border-radius: 3px; }
 .guide-map-mark.claimed-only { border: 1px dashed #456b88; background: repeating-linear-gradient(135deg, rgb(70 113 147 / 48%) 0 2px, transparent 2px 5px); }
 .guide-map-mark.dashed-border { border: 2px dashed #888; }
-.guide-map-mark.war-border { border: 2px solid #a33b32; }
 .guide-map-mark.siege-ring { width: 18px; height: 18px; border: 3px solid #a33b32; border-radius: 50%; box-shadow: 0 0 0 2px var(--paper, #f5eedb); }
 .guide-map-mark.approach-ring { width: 18px; height: 18px; border: 3px dashed #b8651d; border-radius: 50%; box-shadow: 0 0 0 2px var(--paper, #f5eedb); }
 .guide-map-mark.landmark-tile { width: 22px; height: 22px; color: #755324; background: #e7d3a6; border: 1px solid #9d7942; font-size: 14px; }
