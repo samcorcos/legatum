@@ -295,7 +295,14 @@ pub fn icon_rgba(terrain: &Path, name: &str, px: u32) -> Option<Vec<u8>> {
         None => files::read(&base.join(format!("icons/{name}.svg"))).ok()?,
     };
     let pm = rasterise(&svg, px.clamp(1, 1024))?;
-    Some(pm.data().chunks_exact(4).flat_map(|p| [p[3]; 4]).collect())
+    Some(
+        pm.data()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|p| [p[3]; 4])
+            .collect(),
+    )
 }
 
 /// A faction's seal (`heraldry/glyph-<faction>.svg`, the web's `faction-<faction>` icon) as a PNG of
