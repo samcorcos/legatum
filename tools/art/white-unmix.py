@@ -20,7 +20,7 @@ from PIL import Image, ImageDraw, ImageFilter
 ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / "app/src/assets"
 WHITE = np.array([218.0, 217.0, 213.0])  # the white background after the map grade
-STEEL = (110, 104, 96)
+STEEL = (80, 74, 67)  # the darkest paint in the masts: a lighter one makes them vanish on grass
 # Outlines on the 1254 px master where white may be enclosed: tree crowns, and masts with their guy wires. Outside
 # them only the rim, and pure white just past an outline, is cleaned, so pale stone, roofs and windows stay as painted.
 CROWNS = {
