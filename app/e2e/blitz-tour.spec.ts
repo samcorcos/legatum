@@ -109,15 +109,25 @@ for (const vp of VIEWPORTS) {
           return before;
         });
         await expect(page.getByTestId('score-chip')).toHaveText('2,810 · 1st');
-        for (const width of [390, 375, 360, 344, 320]) {
-          await page.setViewportSize({ width, height: 664 });
-          await shot(page, `blitz-top-row-${width}`);
-          const bad = await page.locator('.m-top > :not(.m-grow)').evaluateAll((els) => els.flatMap((el, i) => {
-            const r = el.getBoundingClientRect(), next = els[i + 1]?.getBoundingClientRect();
-            const cut = el.matches('.m-plq') && [...el.querySelectorAll('b, .m-inc')].some((b) => b.getBoundingClientRect().right > r.right - 4);
-            return cut || r.right > innerWidth - 7 || (next && r.right > next.left) ? [el.className] : [];
-          }));
-          expect(bad, `the top row fits at ${width}`).toEqual([]);
+        for (const hold of [false, true]) {
+          // A rival at the VP target takes the pill: the countdown to its win.
+          if (hold) {
+            await page.evaluate(() => {
+              const s = (window as unknown as GameWindow).legatum.getState();
+              s.set({ views: s.views!.map((v) => { const rival = v.standings.find((t) => t.team !== v.team)!; return { ...v, standings: v.standings.map((t) => (t === rival ? { ...t, vp: t.target, victory_hold: { turns_held: 1, turns_needed: 10 } } : t)) }; }) });
+            });
+            await expect(page.locator('.m-race.hold')).toBeVisible();
+          }
+          for (const width of [430, 412, 402, 390, 375, 360, 344, 320]) {
+            await page.setViewportSize({ width, height: 664 });
+            await shot(page, `blitz-top-row-${hold ? 'hold-' : ''}${width}`);
+            const bad = await page.locator('.m-top > :not(.m-grow):visible').evaluateAll((els) => els.flatMap((el, i) => {
+              const r = el.getBoundingClientRect(), next = els[i + 1]?.getBoundingClientRect();
+              const cut = el.matches('.m-plq') && [...el.querySelectorAll('b, .m-inc')].some((b) => b.getBoundingClientRect().right > r.right - 4);
+              return cut || r.right > innerWidth - 7 || (next && r.right > next.left) ? [el.className] : [];
+            }));
+            expect(bad, `the top row fits at ${width}${hold ? ' in a hold' : ''}`).toEqual([]);
+          }
         }
         await page.evaluate((views) => (window as unknown as GameWindow).legatum.getState().set({ views }), real);
         await page.setViewportSize({ width: vp.width, height: vp.height });
