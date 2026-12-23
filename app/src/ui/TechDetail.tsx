@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { Fragment, useMemo } from 'react';
 import type { PlayerView, TechUnlock } from '../types';
 import { costInFactionYield, costYield, effectiveTurnLimit, factionItemName, INDIA_CAPITAL_RADIUS, INDIA_NETWORK_RADIUS, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_YIELD_PERCENT_PER_HEX, greatWorkRules, itemDescription, isGreatWork, isNoGoldPlayer, itemName } from '../data';
 import { hasUnlimitedAirRange, isAircraft } from '../airText';
@@ -82,7 +82,7 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
       <ul>{unlock.cities.map((c) => <li key={c.city}>
       {view.cities.find((city) => city.id === c.city)?.name}: {c.blocker ?? short.get(c.city) ?? (c.build_turns !== null ? `${turnsWord(c.build_turns)} to build from zero ${pay}` : tomb ? 'Waits for the tomb' : `No ${output} to build it now`)}
       {!!unlock.min_population && (view.cities.find((city) => city.id === c.city)?.population ?? 0) < unlock.min_population && c.turns_to_eight_at_gate != null && <><br />Once the city reaches population {unlock.min_population} with every Food building and no Food stored, it takes {c.turns_to_eight_at_gate} more turns to reach population 8. The count leaves out the research and buildings still missing, and assumes the city claims no new tiles.</>}
-      {!c.blocker && !short.has(c.city) && unlock.item.kind === 'Building' && <><br />At today's population, after completion: {yieldKeys.map((k, i) => <Tip key={k} content={<YieldSourceTable yields={c.yields_after} k={k} />}><span>{i > 0 && ' · '}<Amount n={c.yields_after.total[k]} unit={YIELD_LABEL[k] as AmountUnit} /></span></Tip>)}<br />Food surplus: {c.food_surplus_after}.
+      {!c.blocker && !short.has(c.city) && unlock.item.kind === 'Building' && <><br />At today's population, after completion: {yieldKeys.map((k, i) => <Fragment key={k}>{i > 0 && ' · '}<Tip content={<YieldSourceTable yields={c.yields_after} k={k} />}><span><Amount n={c.yields_after.total[k]} unit={YIELD_LABEL[k] as AmountUnit} /></span></Tip></Fragment>)}<br />Food surplus: {c.food_surplus_after}.
         {unlock.yields.food > 0 && c.turns_to_eight_after !== undefined && <><br />With this building installed at today's population and stored Food: {(view.cities.find((city) => city.id === c.city)?.population ?? 0) < 6 && c.turns_to_six_after !== undefined && <>{c.turns_to_six_after === null ? 'population 6 needs more Food' : `${c.turns_to_six_after} turns to population 6`}; </>}{c.turns_to_eight_after == null ? 'population 8 needs more Food' : `${c.turns_to_eight_after} turns to population 8`}. Excludes research and construction time; holds territory fixed and uses balanced citizen priorities.</>}</>}
     </li>)}</ul></details>}
   </div>;
