@@ -16,7 +16,7 @@ use legatum_client::marks::{Picked, Pointer, TargetTag, own_unit, turn_marks_wit
 use legatum_core::view::PlayerView;
 use legatum_core::{Hex, Order, UnitId};
 use legatum_render::overlay::{
-    AirMarks, AirRingMark, AirTarget, ImproveMarks, Pickers, PlaceMarks, PriceMark,
+    AirMarks, AirRingMark, AirTarget, HoverMark, ImproveMarks, Pickers, PlaceMarks, PriceMark,
 };
 use legatum_render::pieces::{Focus, Seats};
 use legatum_render::terrain::TerrainArt;
@@ -67,6 +67,12 @@ struct Turn {
     mode: TapMode,
     /// A touch screen.
     touch: bool,
+    /// Where a route dragged from the unit ends.
+    drag: Option<Hex>,
+    /// Shift is held: the route goes on from the end of the queued route of stops.
+    stops: bool,
+    /// Ping is armed.
+    ping: bool,
     /// The aircraft picker open on the selected base.
     air: AirAim,
     /// The tile pickers, as the page works them out (`app/src/map/tilePickers.ts`).
@@ -283,6 +289,9 @@ impl RustMap {
             tap: t.tap,
             hover: t.hover.filter(|_| !t.touch),
             mode: t.mode,
+            drag: t.drag,
+            stops: t.stops,
+            ping: t.ping,
         };
         let own = rgba(Seats::of(view).color(view.me));
         // A city or an aircraft selected: its hangar's rings, and the targets of the picker open on it.
@@ -343,6 +352,7 @@ impl RustMap {
             air_targets,
             pickers,
             campaigns: campaign_targets(view, &t.orders),
+            hover: HoverMark::of(view, &turn),
             ..Marks::of_turn(turn)
         };
         let on_units = Focus::of_marks(&marks);

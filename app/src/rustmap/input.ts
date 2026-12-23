@@ -27,6 +27,12 @@ export type Turn = {
   errors: number[];
   /** The phone shell's target tags (map/targetTags.ts), worked out here from the forecasts the worker cannot make. */
   tags: { hex: Hex; text: string; tone: 'kill' | 'hit' | 'loss' | 'stopped' }[];
+  /** Where a route dragged from the unit ends. */
+  drag: Hex | null;
+  /** Shift is held: the route goes on from the end of the queued route of stops. */
+  stops: boolean;
+  /** Ping is armed: no route, no select ring. */
+  ping: boolean;
   /** The aircraft picker open on the selected base (the store's `air`): the worker draws its rings and targets. */
   air: { plane: number | null; what: AirPick | null; hover: Hex | null };
   /** The tile pickers, worked out here as the ordinary map does (`tilePickers.ts`); the worker only draws them. */
@@ -34,6 +40,9 @@ export type Turn = {
   place: PlaceOverlay | null;
   buys: { tile: Hex; price: number }[];
 };
+
+/** What the pointer adds to the store's state: the waiting tap, the hovered and dragged-to tiles, a finger, Shift. */
+export type Pointing = { tap: TapOrder | null; hover: Hex | null; touch: boolean; drag?: Hex | null; stops?: boolean };
 
 /** A tap's question to the worker: what is in hand, whose seat, which tile, and whether to order at once. */
 export type TapAsk = Turn & { seat: number; hex: Hex; now: boolean };
@@ -60,7 +69,7 @@ function tagsOf(s: State, orders: Order[]): Turn['tags'] {
 
 /** The worker draws and answers for the seat's own turn only: a read-only observer or a finished game has no hand.
  * `shell`: the phone shell, whose map tags the targets. */
-export function turnOf(s: State, tap: TapOrder | null, hover: Hex | null, touch: boolean, shell = false): Turn {
+export function turnOf(s: State, { tap, hover, touch, drag = null, stops = false }: Pointing, shell = false): Turn {
   const view = s.views?.[s.seat] ?? null;
   const playing = !isReadOnlyObserver(s) && !view?.finished;
   const sel = s.selection;
@@ -74,6 +83,9 @@ export function turnOf(s: State, tap: TapOrder | null, hover: Hex | null, touch:
     hover: pointer,
     mode: s.mode,
     touch,
+    drag: playing ? drag : null,
+    stops,
+    ping: s.pingMode,
     air: playing ? s.air : { plane: null, what: null, hover: null },
     improve: playing ? improveOverlayFor(view, sel, orders, s.improve) : null,
     place: playing ? placeOverlayFor(placeSitesFor(view, sel, s.place, orders, errors), s.place, pointer) : null,

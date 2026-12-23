@@ -2508,7 +2508,8 @@ impl ClientSession {
     }
 
     /// The overlay's marks for this moment: the selection, the selected unit's reach and its previewed (or ordered)
-    /// route, or standing destination, and lines to where the other units' pending orders go (`MapCanvas.tsx` `pathInfo`, `pendingLines`).
+    /// route, or standing destination, and lines to where the other units' pending orders go (`map/MapCards.tsx`
+    /// `pathInfo`, `MapCanvas.tsx` `pendingLines`).
     pub fn marks(&self) -> Marks {
         let pointer = legatum_client::marks::Pointer {
             selected: self.selected.map(|s| match s {
@@ -2518,6 +2519,7 @@ impl ClientSession {
             tap: self.tap,
             hover: None,
             mode: TapMode::Normal,
+            ..Default::default()
         };
         // An aircraft's order is drawn from its base (`air.rs`).
         // An order that will fail draws no line, and its unit's badge says so.

@@ -1,10 +1,10 @@
 //! What the map marks for the turn being planned: the selection, the selected unit's reach, the route it would take,
 //! the lines of the other units' pending orders and standing destinations, the badge each own unit wears for its
-//! order, the target of the selected unit's queued shot, and how each enemy it could attack measures up. Mirrors the
-//! inputs `app/src/map/MapCanvas.tsx` hands its renderer (`pendingMove`, `previewDestination` in `map/intent.ts`,
-//! `pathInfo`, `pendingLines`, `pendingMarks` from `map/orderMarks.ts`, the strength cue of `map/unitEra.ts`). The
-//! iPhone's session and the web's Rust map (`crates/painted-map-web`) both build their marks here; `crates/render`
-//! draws them.
+//! order, the target of the selected unit's queued shot, how each enemy it could attack measures up, and the tile
+//! under the mouse. Mirrors the inputs `app/src/map/MapCanvas.tsx` hands its renderer (`pendingMove`,
+//! `previewDestination` in `map/intent.ts`, `pathInfo`, `pendingLines`, `pendingMarks` from `map/orderMarks.ts`, the
+//! strength cue of `map/unitEra.ts`, `hover`, `hoverSelect`, the Shift `waypointBase`). The iPhone's session and the
+//! web's Rust map (`crates/painted-map-web`) both build their marks here; `crates/render` draws them.
 
 use crate::campaigns::campaign_of;
 use crate::intent::{PointerIntent, TapMode, TapOrder, pointer_intent};
@@ -12,7 +12,9 @@ use crate::plan::{pending_unit_order, unit_action};
 use crate::reach::reach_tiles;
 use crate::rel::at_war;
 use crate::route::preview_route;
-use crate::unit_orders::{is_exploring, route_steps, shoots_on_tap};
+use crate::unit_orders::{
+    is_exploring, join_route, route_leg, route_steps, shoots_on_tap, waypoint_route,
+};
 use legatum_core::view::{PlayerView, UnitView};
 use legatum_core::{CityId, Faction, Hex, Order, Terrain, UnitId};
 use serde::{Deserialize, Serialize};
@@ -123,7 +125,8 @@ pub struct TargetTag {
 pub struct TurnMarks {
     /// The selected unit's or city's tile.
     pub selected: Option<Hex>,
-    /// Where the selected unit can go this turn, and where it stands.
+    /// Where the selected unit can go this turn, and where it stands (with Shift held over a route of stops, where that
+    /// route ends).
     pub reach: Vec<Hex>,
     pub reach_from: Option<Hex>,
     pub route: Option<Route>,
@@ -137,6 +140,10 @@ pub struct TurnMarks {
     pub strength: Vec<StrengthMark>,
     /// The phone's target tags, which the caller works out from the forecasts ([`TurnMarks::with_tags`]).
     pub tags: Vec<TargetTag>,
+    /// The tile under the mouse: a hex outline (`hover` in `render.ts`).
+    pub hover: Option<Hex>,
+    /// A click there would select the player's own unit or city: a ring in the player's colour (`hoverSelect`).
+    pub hover_select: bool,
 }
 
 impl TurnMarks {
@@ -159,6 +166,12 @@ pub struct Pointer {
     /// The tile under the mouse (never on a touch screen).
     pub hover: Option<Hex>,
     pub mode: TapMode,
+    /// Where a route dragged from the unit ends (the mouse is still down).
+    pub drag: Option<Hex>,
+    /// Shift is held: the route and the reach go on from the end of the unit's queued route of stops.
+    pub stops: bool,
+    /// Ping is armed: the hover marks a tile for the team, so no route and no select ring.
+    pub ping: bool,
 }
 
 /// The viewer's own unit `id`, while the game goes on.
@@ -230,9 +243,28 @@ pub fn turn_marks_with(
     };
     let w = view.width.max(1) as usize;
     let moving = unit.filter(|u| u.max_moves > 0);
-    let reach = moving
-        .map(|u| {
-            reach_tiles(view, u, None)
+    // Shift held over a route of stops: the reach starts where the route ends, with what moves it leaves.
+    let base = unit
+        .filter(|_| pointer.stops)
+        .and_then(|u| waypoint_route(orders, u.id))
+        .filter(|b| !b.is_empty());
+    let reach_start = moving.map(|u| match (base, unit) {
+        (Some(b), Some(u)) => {
+            let end = *b.last().unwrap();
+            (
+                UnitView {
+                    pos: end,
+                    ..u.clone()
+                },
+                Some(route_moves_left(view, u, b)),
+            )
+        }
+        _ => (u.clone(), None),
+    });
+    let reach = reach_start
+        .as_ref()
+        .map(|(u, left)| {
+            reach_tiles(view, u, *left)
                 .into_iter()
                 .map(|i| Hex::from_offset((i % w) as i32, (i / w) as i32))
                 .collect()
@@ -299,10 +331,20 @@ pub fn turn_marks_with(
             _ => None,
         })
     });
+    let hover = pointer.hover.filter(|h| view.index(*h).is_some());
+    // A unit that fights only at range aims at what it can hit (TS `aim`): no select ring then.
+    let aim = match (unit, hover) {
+        (Some(u), Some(h)) if pointer.mode == TapMode::Normal && shoots_on_tap(view, u, h) => {
+            TapMode::Ranged
+        }
+        _ => pointer.mode,
+    };
+    let hover_select = !pointer.ping
+        && hover.is_some_and(|h| pointer_intent(view, unit, h, aim) == PointerIntent::Select);
     TurnMarks {
         selected,
         reach,
-        reach_from: moving.map(|u| u.pos),
+        reach_from: reach_start.map(|(u, _)| u.pos),
         route,
         pending,
         shot,
@@ -313,6 +355,8 @@ pub fn turn_marks_with(
         },
         strength: unit.map(|u| strength_marks(view, u)).unwrap_or_default(),
         tags: Vec::new(),
+        hover,
+        hover_select,
     }
 }
 
@@ -466,6 +510,22 @@ pub fn strength_marks(view: &PlayerView, sel: &UnitView) -> Vec<StrengthMark> {
         .collect()
 }
 
+/// TS `routeMovesLeft`: the moves `unit` has left at the end of `path` this turn (none once a step needs a new turn).
+pub fn route_moves_left(view: &PlayerView, unit: &UnitView, path: &[Hex]) -> i32 {
+    let cost = crate::path::ViewCost::new(view, unit);
+    let mut left = unit.max_moves;
+    let mut prev = unit.pos;
+    for &h in path {
+        let c = cost.cost(h, Some(prev)).unwrap_or(1);
+        if left <= 0 || (left < unit.max_moves && left < c) {
+            return 0;
+        }
+        left = (left - c).max(0);
+        prev = h;
+    }
+    left
+}
+
 /// The selected unit's route: to the tapped tile, the hovered one, or where its order sends it.
 fn unit_route(
     view: &PlayerView,
@@ -474,8 +534,11 @@ fn unit_route(
     u: &UnitView,
 ) -> Option<Route> {
     let tap = pointer.tap.filter(|t| t.unit == u.id);
-    // A shot aimed or hovered draws no route: it is a line to the target.
-    if tap.is_some_and(|t| t.mode == TapMode::Ranged) || pointer.mode == TapMode::Ranged {
+    // A shot aimed or hovered draws no route: it is a line to the target. Armed Ping owns the hover: no route at all.
+    if tap.is_some_and(|t| t.mode == TapMode::Ranged)
+        || pointer.mode == TapMode::Ranged
+        || pointer.ping
+    {
         return None;
     }
     let order = pending_unit_order(orders, u.id);
@@ -488,10 +551,36 @@ fn unit_route(
     let intent = hover.map_or(PointerIntent::None, |h| {
         pointer_intent(view, Some(u), h, pointer.mode)
     });
-    let active = tap.map(|t| t.target);
+    let tapped = tap.map(|t| t.target);
+    let active = tapped.or(pointer.drag);
     let to = preview_destination(intent, hover, active, pending)?;
     if to == u.pos {
         return None;
+    }
+    // Shift held: the next stop's leg, planned from the end of the queued route and joined on. It weighs terrain only
+    // (route_leg); commands.ts::addWaypointSelected plans the ordered leg with path.ts::previewPath, which also goes
+    // round units, so the two can differ.
+    if pointer.stops
+        && let Some(base) = waypoint_route(orders, u.id).filter(|b| !b.is_empty())
+    {
+        let end = *base.last().unwrap();
+        let leg = if end == to {
+            Some(Vec::new())
+        } else {
+            route_leg(view, u, end, to)
+        };
+        if let Some(leg) = leg {
+            let path = join_route(u.pos, base, &leg);
+            let steps = route_steps(view, u, &path);
+            if !steps.is_empty() {
+                return Some(Route {
+                    from: u.pos,
+                    steps: steps.iter().map(step).collect(),
+                    attack: crate::intent::enemy_at(view, to),
+                    confirm: tapped == Some(to),
+                });
+            }
+        }
     }
     // A route of stops keeps its exact tiles (`stop_on_block`).
     if active.is_none()
@@ -515,7 +604,7 @@ fn unit_route(
         from: u.pos,
         steps: preview.steps.iter().map(step).collect(),
         attack: preview.attack,
-        confirm: active == Some(to),
+        confirm: tapped == Some(to),
     })
 }
 

@@ -40,6 +40,8 @@ export function improvementReason(reason: string | null, resource: Resource | nu
 
 /** Why an upgrade is blocked outside the owner's territory: the rule, in the checklist's own noun. */
 export const UPGRADE_TERRITORY = 'Units upgrade only in your territory';
+/** The core's words for Siege outside the owner's territory. */
+export const SIEGE_TERRITORY = 'Siege is equipped only in your own territory';
 /** Why an Inca Mit'a upgrade is blocked outside the owner's cities (core `rules::units::check_upgrade`). */
 export const UPGRADE_INCA_CITY = 'Units upgrade only in your own cities';
 
@@ -78,7 +80,7 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
     upgradeWhy = siegeWhy = `Upgrade and Siege need ${upgradeWhy.slice('Upgrade needs '.length)}`;
   }
   // The same territory rule blocks both: one line for both.
-  if (!upgradeChecklist && upgradeWhy === UPGRADE_TERRITORY && siegeWhy === 'Siege is equipped only in your own territory') upgradeWhy = siegeWhy = 'Upgrade and Siege: only in your territory';
+  if (!upgradeChecklist && upgradeWhy === UPGRADE_TERRITORY && siegeWhy === SIEGE_TERRITORY) upgradeWhy = siegeWhy = 'Upgrade and Siege: only in your territory';
   const reasons = [...new Set([upgradeChecklist ? null : upgradeWhy, siegeWhy].filter((r): r is string => !!r))];
   const upgradeReasonId = upgradeChecklist ? `${id}-upgrade-needs` : upgradeWhy ? `${id}-${reasons.indexOf(upgradeWhy)}` : undefined;
   const siegeReasonId = siegeWhy ? `${id}-${reasons.indexOf(siegeWhy)}` : undefined;
