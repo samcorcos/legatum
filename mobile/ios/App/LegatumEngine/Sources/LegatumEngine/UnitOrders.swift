@@ -24,6 +24,13 @@ struct UnitOrderAction: Decodable, Equatable {
     let confirm: String?
     /// The tray's one filled orb (Found city, Ranged Attack).
     let primary: Bool
+
+    /// What VoiceOver adds: why it can't be given, or that a second tap takes the order back. Explore, Auto-fire and
+    /// Add a stop say so in their own label.
+    var hint: String {
+        if why == nil, on, !["explore", "auto_fire", "stops"].contains(key) { return "Takes the order back" }
+        return whyFull ?? ""
+    }
 }
 
 /// A veteran perk on offer (`PerkChoice`).
@@ -149,7 +156,7 @@ struct UnitOrderButtons: View {
         .disabled(action.why != nil || game.busy)
         .accessibilityLabel([action.label, action.sub].compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue(action.on ? "Ordered" : action.why ?? "")
-        .accessibilityHint(action.whyFull ?? "")
+        .accessibilityHint(action.hint)
     }
 }
 
