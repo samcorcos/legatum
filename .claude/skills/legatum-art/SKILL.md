@@ -41,7 +41,7 @@ Don't copy those rules here; extend them there and keep this skill to direction 
   - **Every faction ships a `people-<faction>` pair portrait in the same change that adds the faction; there is no single-leader fallback (user, 2026-11-01, after India showed Akbar alone).** India's pair is a Mughal court official (diwan) and a noblewoman of his household, c. 1600. The `leader-*` art and the loader fallback are deleted, and `src/portraits.test.ts` fails if a playable faction lacks its `people-<faction>` files.
 - **Celebrations** are the one place for gold glow and particles (see presentation-variants).
 - **Zoom tiers:** every map element defines what it shows at each zoom. Detail (hatching, small figures) at normal zoom; a simple, high-contrast mark when zoomed out. Nothing turns into noise or vanishes without a replacement.
-  - *A mark beside a zoomed-out unit is smaller than its roundel (#2484, 2026-12-23):* a rank badge or strength mark may cover the roundel's rim, never the people's emblem, and two marks on one unit take different sides. Check it on a tight group of veterans, on both maps.
+  - *A mark beside a zoomed-out unit is narrower than its roundel (#2484, 2026-12-23):* a rank badge or strength mark may cover the roundel's rim, never the people's emblem, and a unit shows one of them at a time, at its upper right. It must also clear the mark of the unit in the next hex. Check it on a tight group of veterans, on both maps.
 
 
 ## Who decides

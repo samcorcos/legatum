@@ -1374,15 +1374,18 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
           ctx.strokeStyle = MAP_STYLES[look].tone.ink; ctx.lineWidth = 4; ctx.stroke();
           ctx.strokeStyle = MAP_STYLES[look].tone.chevron; ctx.lineWidth = 2.4; ctx.stroke();
         }
-        const at = farRankRect(tw);
-        drawRankInsignia(ctx, rank, x + at.x, y + at.y, at.w);
+        // A unit you could attack carries the strength mark there instead: it already counts promotions.
+        if (!strengthCue?.targets.has(u.id)) {
+          const at = farRankRect(tw);
+          drawRankInsignia(ctx, rank, x + at.x, y + at.y, at.w);
+        }
       }
       if (u.hp < 100 || doomed) drawTokenHealth(ctx, look, u.hp, x, y, tw, 0, doomed);
       if (u.occupation_lock != null) lockMarks.push({ x, y, w: tw });
-      // Far zoom keeps only the strength cue's direction: a small rising or falling mark beside the roundel, on the left of a unit with a rank badge.
+      // Far zoom keeps only the strength cue's direction: a small rising or falling mark beside the roundel, in place of a rank badge.
       if (strengthCue?.targets.has(u.id)) {
         const theirs = matchupStrength(u, factionOf.get(u.owner), strengthCue.sel, false), yours = matchupStrength(strengthCue.sel, strengthCue.selFaction, u, true);
-        drawStrengthChip(ctx, theirs, yours, x + (rank ? -1 : 1) * (tw + 6), y - tw, FONTS[look].sans, 0.8, true, strengthCue.neutralBarbarians && isBarbarian(u.owner));
+        drawStrengthChip(ctx, theirs, yours, x + tw + 6, y - tw, FONTS[look].sans, 0.8, true, strengthCue.neutralBarbarians && isBarbarian(u.owner));
       }
       continue;
     }

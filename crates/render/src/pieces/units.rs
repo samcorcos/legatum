@@ -716,20 +716,17 @@ pub fn paint_pip(art: &PieceArt, look: &PipLook, dpr: f64) -> Pen {
             pen.stroke(ink::circle(0.0, 0.0, half + 2.0), A::INK, 4.0);
             pen.stroke(ink::circle(0.0, 0.0, half + 2.0), A::CHEVRON, 2.4);
         }
-        let (left, top, width) = far_rank(half);
-        rank_insignia(&mut pen, look.rank, left, top, width);
+        // A unit you could attack carries the strength mark there instead: it already counts promotions.
+        if look.strength.is_none() {
+            let (left, top, width) = far_rank(half);
+            rank_insignia(&mut pen, look.rank, left, top, width);
+        }
     }
     if look.hp < 100 {
         health(&mut pen, look.hp, 0.0, 0.0, half, 0.0);
     }
     if let Some(chip) = look.strength {
-        // On the left of a unit with a rank badge, as on the web.
-        let side = if look.military && look.rank > 0 {
-            -1.0
-        } else {
-            1.0
-        };
-        strength_chip(&mut pen, art, chip, side * (half + 6.0), -half, 0.8, true);
+        strength_chip(&mut pen, art, chip, half + 6.0, -half, 0.8, true);
     }
     pen
 }
