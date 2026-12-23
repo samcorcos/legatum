@@ -507,6 +507,10 @@ pub struct ProductionOption {
     /// still be queued behind other work; the queue starts it once supply is spare.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resource_blocker: Option<String>,
+    /// A unit with nowhere to stand, or an aircraft with no hangar slot, now: queued, it waits
+    /// (`economy::placement_blocker`). Only in a player's own view; an AI's decision view leaves it false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_room: bool,
     /// Military upkeep effect of building this unit now; None for civilians, buildings and
     /// projects (no upkeep).
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -3543,6 +3547,7 @@ fn city_detail(
                 },
                 yields: preview,
                 supply_need: crate::resources::item_need_for(state.player(c.owner), item),
+                no_room: full && economy::placement_blocker(state, c, item).is_some(),
                 resource_blocker: (c.producing != Some(item))
                     .then(|| {
                         worded(

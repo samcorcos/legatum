@@ -169,11 +169,13 @@ describe('the Now row and the queue', () => {
     const city = cityWith({});
     expect(waits(spearman)).toBe('Waiting: starts at turn end');
     expect(waits(spearman, { buy_block: 'not_enough_gold' })).toBe('Waiting: starts at turn end');
-    expect(waits(spearman, { buy_block: 'no_spawn_tile' })).toBe('Waiting: needs room nearby');
+    expect(waits(spearman, { no_room: true })).toBe('Waiting: needs room nearby');
+    // The Inca buy nothing, and still need room.
+    expect(waits(spearman, { buy_block: 'not_buyable', no_room: true })).toBe('Waiting: needs room nearby');
     expect(waits(bomber)).toBe('Waiting: starts at turn end');
-    expect(waits(bomber, { buy_block: 'no_spawn_tile' })).toBe('Waiting: hangar full');
+    expect(waits(bomber, { no_room: true })).toBe('Waiting: hangar full');
     // Supply comes first: room can't help until the Iron is there.
-    expect(waits(spearman, { buy_block: 'no_spawn_tile', resource_blocker: 'Needs 1 Iron to start', supply_need: 'Iron' })).toBe('Waiting: needs Iron');
+    expect(waits(spearman, { no_room: true, resource_blocker: 'Needs 1 Iron to start', supply_need: 'Iron' })).toBe('Waiting: needs Iron');
   });
 
   it('a build changed this turn reads from its own option', () => {

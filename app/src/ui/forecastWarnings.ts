@@ -414,7 +414,7 @@ export function queueHeadBlock(detail: CityDetail, head: ProductionItem): { kind
   const option = detail.options.find((o) => sameItem(o.item, head));
   if (!option) return { kind: 'gone' };
   if (option.resource_blocker) return { kind: 'resource', why: option.resource_blocker };
-  return option.buy_block === 'no_spawn_tile' ? { kind: 'room' } : null;
+  return option.no_room ? { kind: 'room' } : null;
 }
 
 /**

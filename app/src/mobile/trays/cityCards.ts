@@ -351,8 +351,7 @@ export function nowNext(now: Pick<CityNow, 'rows' | 'next'>, onStrip: (item: Pro
 }
 
 /** Why the head of the queue has not started, in a few words, from what the view says the core checks: supply, the
- * Walls rule under attack, a missing building or population, room for the unit (a buy block the core reports for the
- * same spot a build would use); an item the city can start waits for the turn to end. */
+ * Walls rule under attack, a missing building or population, no room for the unit; an item the city can start waits for the turn to end. */
 export function waitReason(city: CityView, item: ProductionItem): string {
   const d = city.detail!;
   const o = d.options.find((x) => sameItem(x.item, item));
@@ -361,7 +360,7 @@ export function waitReason(city: CityView, item: ProductionItem): string {
   const u = (d.unavailable ?? []).find((x) => sameItem(x.item, item));
   if (u) { const w = shortWhy(u.reason); return w.charAt(0).toLowerCase() + w.slice(1); }
   if (!o) return "can't be built here";
-  if (o.buy_block === 'no_spawn_tile') return item.kind === 'Unit' && isAircraft(item.unit) ? 'hangar full' : 'needs room nearby';
+  if (o.no_room) return item.kind === 'Unit' && isAircraft(item.unit) ? 'hangar full' : 'needs room nearby';
   return 'starts at turn end';
 }
 

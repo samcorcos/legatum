@@ -288,9 +288,9 @@ it('treats a blocked-only queue as a pending city decision until a valid build i
   city.population = 2;
   city.detail!.production_queue = [{ kind: 'Unit', unit: 'Spearman' }];
   const spearman = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
-  spearman.buy_block = 'no_spawn_tile';
+  spearman.no_room = true;
   expect(pendingDecisions(view, [])).toContainEqual({ ...decision, label: `${city.name} can't start its Spearman: no room for it` });
-  spearman.buy_block = undefined;
+  spearman.no_room = undefined;
   spearman.resource_blocker = 'No Iron to spare: all 2 of your Iron are in use. Bring another Iron deposit inside your borders.';
   expect(pendingDecisions(view, [])).toContainEqual({ ...decision, label: `${city.name} can't start its Spearman: no Iron to spare` });
   // A queued item the city can no longer build is dropped at the end of the turn: the city needs a new choice.
