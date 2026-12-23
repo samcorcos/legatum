@@ -601,6 +601,13 @@ impl<'a> Ctx<'a> {
             done = None;
         }
         let last = self.queue.len().saturating_sub(1);
+        // Several Walls upgrades share a name, so each queued row says what it brings the Walls to, and "Under attack"
+        // is said once: on the build in progress, else on the first Walls work queued (`cityNow`).
+        let many_walls = self.queued(&UPGRADE_WALLS) > 1;
+        let mut upgrades =
+            self.city.walls_upgrades + u8::from(self.queue.first() == Some(&UPGRADE_WALLS));
+        let mut attack_said =
+            !self.tomb && self.d.walls_blocked && self.producing.as_ref().is_some_and(is_walls);
         let mut out = Vec::new();
         for (index, item) in self.queue.iter().enumerate().skip(1) {
             let o = self.option(item);
@@ -621,7 +628,9 @@ impl<'a> Ctx<'a> {
             let note = if short || stale {
                 self.wait_reason(index)
             } else if attacked {
-                "Under attack".into()
+                let repeats = attack_said && many_walls && *item == UPGRADE_WALLS;
+                attack_said = true;
+                if repeats { "" } else { "Under attack" }.into()
             } else if grow && index < last {
                 "Grows once".into()
             } else if project {
@@ -632,6 +641,18 @@ impl<'a> Ctx<'a> {
                 when
             } else {
                 turns.map_or_else(String::new, |n| format!("{} once started", turns_text(n)))
+            };
+            let note = if many_walls && *item == UPGRADE_WALLS {
+                upgrades = MAX_WALL_UPGRADES.min(upgrades + 1);
+                let level = i32::from(upgrades) * WALL_UPGRADE_BONUS_PERCENT;
+                let level = format!("To +{level}% health");
+                if note.is_empty() {
+                    level
+                } else {
+                    format!("{level} · {note}")
+                }
+            } else {
+                note
             };
             out.push(QueuedBuild {
                 index,
@@ -1581,6 +1602,43 @@ mod tests {
         let after = notes(&s);
         assert_eq!(after[0], "Under attack");
         assert!(after[1].ends_with("once started"), "{after:?}");
+    }
+
+    /// Several queued Walls upgrades each say their level, and "Under attack" once (`cityCards.ts`).
+    #[test]
+    fn queued_walls_upgrades_say_their_level_and_the_attack_once() {
+        let (mut s, city) = session(Faction::Switzerland);
+        let own = s.view.cities.iter_mut().find(|c| c.id == city).unwrap();
+        own.walls_upgrades = 1;
+        let d = own.detail.as_deref_mut().unwrap();
+        let mut offered = d.options.iter().find(|o| o.item == SCOUT).unwrap().clone();
+        offered.item = UPGRADE_WALLS;
+        d.options.push(offered);
+        let mut notes = |producing, queue: &[ProductionItem], attacked| {
+            let own = s.view.cities.iter_mut().find(|c| c.id == city).unwrap();
+            let d = own.detail.as_deref_mut().unwrap();
+            d.producing = Some(producing);
+            d.turns_to_complete = Some(3);
+            d.production_queue = queue.to_vec();
+            d.walls_blocked = attacked;
+            let rows = Ctx::new(&s.view, &s.plan, city).unwrap().rows_after();
+            rows.into_iter().map(|r| r.note).collect::<Vec<_>>()
+        };
+        let two = [UPGRADE_WALLS, UPGRADE_WALLS];
+        let calm = notes(SPEARMAN, &two, false);
+        assert!(calm[0].starts_with("To +20% health · Done"), "{calm:?}");
+        assert!(calm[1].starts_with("To +30% health · Done"), "{calm:?}");
+        assert_eq!(
+            notes(SPEARMAN, &two, true),
+            ["To +20% health · Under attack", "To +30% health"]
+        );
+        // The build in progress says it, so no queued upgrade does.
+        assert_eq!(
+            notes(UPGRADE_WALLS, &two, true),
+            ["To +30% health", "To +40% health"]
+        );
+        // One upgrade has nothing to be told apart from.
+        assert_eq!(notes(SPEARMAN, &two[..1], true), ["Under attack"]);
     }
 
     /// A waiting unit starts if there is room, and one with nowhere to stand says so; damaged Walls are repaired.
