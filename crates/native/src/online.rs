@@ -777,12 +777,15 @@ pub enum OnlineRequest {
     RoomChange {
         change: Value,
     },
-    /// Host: take a player out of a seat, or open a disconnected seat (room or game).
+    /// Host: take a player out of a seat, or open a disconnected seat (room or game). `name` is the player the host
+    /// saw there: refused when someone else has the seat by now.
     Remove {
         seat: usize,
+        name: String,
     },
     OpenSeat {
         seat: usize,
+        name: String,
     },
     /// Host: start the game.
     Start,
@@ -1177,8 +1180,8 @@ impl Online {
                     }
                 }
             }
-            OnlineRequest::Remove { seat } => self.admin(seat, true),
-            OnlineRequest::OpenSeat { seat } => self.admin(seat, false),
+            OnlineRequest::Remove { seat, name } => self.admin(seat, &name, true),
+            OnlineRequest::OpenSeat { seat, name } => self.admin(seat, &name, false),
             OnlineRequest::Start => {
                 if let Some(Role::Host(host)) = &mut self.role {
                     match host.start(now) {
@@ -1264,8 +1267,29 @@ impl Online {
         }
     }
 
-    fn admin(&mut self, seat: usize, remove: bool) {
+    /// The player in `seat` now, as the host's screen names it (OnlineScreens.swift).
+    fn player_in(&mut self, seat: usize) -> Option<String> {
+        if let Some(session) = &mut self.session {
+            let seats = &session.remote_mut()?.seats;
+            return seats.iter().find(|s| s.seat == seat).map(shown_name);
+        }
+        let room = self.room_view()?;
+        room.seats
+            .into_iter()
+            .find(|s| s.index == seat)
+            .map(|s| s.occupant.unwrap_or_else(|| "this player".into()))
+    }
+
+    fn admin(&mut self, seat: usize, name: &str, remove: bool) {
         let in_game = self.session.is_some();
+        if self.player_in(seat).as_deref() != Some(name) {
+            // In a game the players page already shows who has the seat.
+            if !in_game {
+                self.problem = Some("That player is no longer in that seat.".into());
+            }
+            return;
+        }
+        self.problem = None;
         if let Some(link) = &mut self.link
             && matches!(self.role, Some(Role::Host(_)))
         {

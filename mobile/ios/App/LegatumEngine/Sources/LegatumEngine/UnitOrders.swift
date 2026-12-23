@@ -41,6 +41,10 @@ struct UnitOrderPromotion: Decodable, Equatable {
 
 /// Declare War on an empire at Peace, asked when a unit attacks it (`WarPrompt`).
 struct UnitOrderWarPrompt: Decodable, Equatable {
+    /// The attack it asks about, which Declare War sends back.
+    let unit: UInt32
+    let target: HexPos
+    let team: Int
     let empire: String
     /// What happens to the attack; only an attack Declare War queues is promised.
     let attack: String?
@@ -69,28 +73,23 @@ struct UnitOrderRaze: Decodable, Equatable {
 }
 
 extension NativeGame {
-    /// Send one unit order (`{"m": "unit_order", "do": ...}`).
-    func unitOrder(_ order: String, _ extra: [String: Any] = [:]) {
+    /// Send one unit order (`{"m": "unit_order", "unit": 7, "do": ...}`). It names its unit (a city's raze and Keep the
+    /// Peace have none) and the state it wants (`on`), never a bare toggle: sent twice, it is given once.
+    func unitOrder(_ order: String, unit: UInt32? = nil, _ extra: [String: Any] = [:]) {
         var request = extra
         request["m"] = "unit_order"
         request["do"] = order
+        if let unit { request["unit"] = Int(unit) }
         send(request)
     }
 
     /// A tray button or an order on the unit page was tapped. A pressed Found city, Fortify or Skip takes its order back (there is
     /// no Cancel beside it).
-    func runUnitOrder(_ action: UnitOrderAction) {
-        if action.on, ["found", "sleep", "skip"].contains(action.key) {
-            cancelOrder()
-            return
-        }
+    func runUnitOrder(_ action: UnitOrderAction, unit: UInt32) {
         switch action.key {
-        case "cancel": cancelOrder()
-        case "skip": skip()
-        case "sleep": sleep()
-        case "found": found()
-        case "stops": unitOrder("stops", ["on": !action.on])
-        default: unitOrder(action.key)
+        case "cancel": send(["m": "cancel_order", "unit": Int(unit)])
+        case "found", "skip", "sleep": send(["m": action.key, "unit": Int(unit), "on": !action.on])
+        default: unitOrder(action.key, unit: unit, ["on": !action.on])
         }
     }
 }
@@ -115,7 +114,7 @@ struct UnitOrderButtons: View {
             }
             Button {
                 Feel.select()
-                game.unitOrder("page")
+                game.unitOrder("page", unit: unit.id)
             } label: {
                 UnitOrderOrb(key: "more", label: "More", sub: nil, why: nil, on: false, primary: false, column: column)
             }
@@ -136,7 +135,7 @@ struct UnitOrderButtons: View {
 
     private func button(_ action: UnitOrderAction) -> some View {
         Button {
-            game.runUnitOrder(action)
+            game.runUnitOrder(action, unit: unit.id)
         } label: {
             UnitOrderOrb(key: action.key, label: action.label, sub: action.sub, why: action.why, on: action.on,
                          primary: action.primary, column: column)
@@ -263,10 +262,10 @@ struct UnitOrderPromotionTray: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 Spacer()
-                CloseButton(label: "Decide later") { game.unitOrder("put_off_promotion") }
+                CloseButton(label: "Decide later") { game.unitOrder("put_off_promotion", unit: unit.id) }
             }
             PerkCards(choices: promotion.choices, picked: $picked) { perk in
-                game.unitOrder("promote", ["perk": perk])
+                game.unitOrder("promote", unit: unit.id, ["perk": perk])
             }
             .padding(.trailing, 10)
             HStack(alignment: .center, spacing: 8) {
@@ -276,7 +275,7 @@ struct UnitOrderPromotionTray: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Button {
-                    if let perk = picked { game.unitOrder("promote", ["perk": perk]) }
+                    if let perk = picked { game.unitOrder("promote", unit: unit.id, ["perk": perk]) }
                 } label: {
                     Text("Choose").frame(minWidth: 132)
                 }
@@ -404,7 +403,9 @@ struct UnitOrderWarPage: View {
                     .buttonStyle(AtlasButtonStyle(filled: prompt.blocked != nil))
                     if prompt.blocked == nil {
                         Button {
-                            game.unitOrder("declare_war")
+                            game.unitOrder("declare_war", unit: prompt.unit, [
+                                "target": ["q": Int(prompt.target.q), "r": Int(prompt.target.r)], "team": prompt.team,
+                            ])
                         } label: {
                             Text(prompt.confirm).frame(minWidth: 132)
                         }

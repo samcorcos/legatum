@@ -103,6 +103,10 @@ final class NativeGame: ObservableObject {
     private var fightsEnd: DispatchWorkItem?
     /// Reduce Motion is on: the map shows the turn's end at once, so nothing waits for its fights.
     private var still = false
+    /// When order taps count again (TapGuard.swift).
+    var settledAt: CFTimeInterval = 0
+    /// Taps the session has not answered yet: what a map tap would order may not be on screen.
+    private var unanswered = 0
     /// What the panels cover of the map, last measured.
     private var cover = MapCover()
 
@@ -518,9 +522,10 @@ final class NativeGame: ObservableObject {
     }
 
     /// The host: take a player out of an online game, or open a seat whose player left for someone else.
-    func onlineSeat(_ seat: Int, remove: Bool) {
+    /// `name` is the player the host saw there: if someone else has the seat by now, nothing happens.
+    func onlineSeat(_ seat: Int, name: String, remove: Bool) {
         Feel.commit()
-        online.send(["m": remove ? "remove" : "open_seat", "seat": seat])
+        online.send(["m": remove ? "remove" : "open_seat", "seat": seat, "name": name])
     }
 
     /// The online game started (its session, which the online object keeps) or ended for this phone (nil).
@@ -654,20 +659,26 @@ final class NativeGame: ObservableObject {
         guard !busy, snapshot != nil else { return }
         fightsOver()
         let engine = self.engine
+        // It may still select or preview; it gives no order.
+        let settling = isSettling || unanswered > 0
+        unanswered += 1
         EngineThread.shared.async {
-            guard let result = engine.tap(x: x, y: y) else { return }
-            DispatchQueue.main.async { [weak self] in self?.apply(result, haptic: true) }
+            let result = engine.tap(x: x, y: y, settling: settling)
+            DispatchQueue.main.async { [weak self] in
+                self?.unanswered -= 1
+                if let result { self?.apply(result, haptic: true) }
+            }
         }
     }
 
     // MARK: Orders
 
-    func found() { send(["m": "found"]) }
-    func skip() { send(["m": "skip"]) }
-    func sleep() { send(["m": "sleep"]) }
-    func cancelOrder() { send(["m": "cancel_order"]) }
     func nextUnit() { send(["m": "next_unit"]) }
-    func confirm() { send(["m": "confirm"]) }
+    /// Give the previewed order: the one on screen, or nothing happens.
+    func confirm(_ preview: Preview) {
+        send(["m": "confirm", "unit": Int(preview.unit), "target": ["q": Int(preview.to.q), "r": Int(preview.to.r)],
+              "ranged": preview.ranged == true])
+    }
     func deselect() { send(["m": "deselect"]) }
     func selectUnit(_ id: UInt32) { send(["m": "select_unit", "unit": Int(id)]) }
     func openProduction(_ city: UInt32) { send(["m": "open_production", "city": Int(city)]) }
@@ -696,6 +707,7 @@ final class NativeGame: ObservableObject {
     /// The turn button: the first decision left (as the web's Next; the session chooses, so that Next reaches every
     /// waiting unit), or End turn. With the only waiting unit already in hand, the map glides back to it.
     func next() {
+        guard !isSettling else { return }
         guard let snapshot, let first = snapshot.decisions.first else {
             endTurn()
             return
@@ -710,7 +722,7 @@ final class NativeGame: ObservableObject {
 
     func endTurn() {
         // No turn ends under a moment the player has not seen.
-        guard !busy, snapshot != nil, !showWaitingMoment() else { return }
+        guard !busy, !isSettling, snapshot != nil, !showWaitingMoment() else { return }
         if isOnline {
             // Online, End turn is Ready (again to keep planning): the turn ends when every player is Ready.
             if snapshot?.online?.ready == true { Feel.unready() } else { Feel.ready() }
@@ -768,13 +780,24 @@ final class NativeGame: ObservableObject {
     }
 
     /// One request to the session; the answer is drawn. (Also used by the race and diplomacy pages, NativeRivals.swift.)
+    /// A tap that gives an order is ignored while the buttons under it have just changed (TapGuard.swift).
     func send(_ request: [String: Any]) {
+        if isSettling, TapGuard.givesOrder(request) { return }
+        post(request)
+    }
+
+    /// A request no tap asked for, or one that may always go.
+    private func post(_ request: [String: Any]) {
         guard !busy, snapshot != nil else { return }
         _ = showWaitingMoment()
         let engine = self.engine
+        unanswered += 1
         EngineThread.shared.async {
             let result = engine.call(request)
-            DispatchQueue.main.async { [weak self] in self?.apply(result, haptic: true) }
+            DispatchQueue.main.async { [weak self] in
+                self?.unanswered -= 1
+                self?.apply(result, haptic: true)
+            }
         }
     }
 
@@ -827,6 +850,7 @@ final class NativeGame: ObservableObject {
             if !keepsProblem { problem = nil }
             // The last turn resolved under "End the game for everyone?": its words no longer fit.
             if next.finished, case .endGame(over: false)? = onlineAsk { onlineAsk = nil }
+            if let before = snapshot, before.place != next.place { settle() }
             snapshot = next
             showSummary(of: next)
             adviseAfter(next)
@@ -854,7 +878,7 @@ final class NativeGame: ObservableObject {
         let turn = next.turn
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.snapshot?.turn == turn, self.snapshot?.online?.watch?.nextInMs != nil else { return }
-            self.send(["m": "end_turn"])
+            self.post(["m": "end_turn"])
         }
         onlineWatchStep = (turn, work)
         DispatchQueue.main.asyncAfter(deadline: .now() + Double(ms) / 1000, execute: work)
@@ -1212,14 +1236,14 @@ final class EngineSide: NSObject {
     }
 
     /// A tap at pixel (x, y): nil if it missed the map.
-    func tap(x: Float, y: Float) -> Result<Snapshot, EngineError>? {
+    func tap(x: Float, y: Float, settling: Bool) -> Result<Snapshot, EngineError>? {
         guard let map, client != nil else { return nil }
         legatum_map_touch(map)
         var q: Int32 = 0
         var r: Int32 = 0
         guard legatum_map_pick(map, x, y, &q, &r) != 0 else { return nil }
         let hex = HexPos(q: q, r: r)
-        return call(["m": "tap", "hex": ["q": Int(q), "r": Int(r)]], tapped: hex)
+        return call(["m": "tap", "hex": ["q": Int(q), "r": Int(r)], "settling": settling], tapped: hex)
     }
 
     /// Centre the map on a unit the session selected by itself (Next unit, the next unit after an order, a new

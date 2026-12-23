@@ -94,6 +94,8 @@ pub struct UnitPageCity {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct UnitPage {
+    /// The unit its orders name.
+    pub id: UnitId,
     /// Its earned name, else its kind.
     pub name: String,
     /// Its kind (under an earned name), class and era.
@@ -182,6 +184,7 @@ impl ClientSession {
         let named = legatum_client::unit_orders::pending_rename(&self.plan.orders, id)
             .or(unit.name.as_deref());
         Some(UnitPage {
+            id,
             kicker: match named {
                 Some(_) => format!("{kind_name} · {}", facts.class_words),
                 None => facts.class_words.clone(),

@@ -18,8 +18,8 @@ use legatum_client::goals::{
 use legatum_client::pickers::unit_name;
 use legatum_client::purchase::{
     BuyOffer, CityBuyOffer, ConversionOption, GoalTech, buy_offer, city_automated, city_buy_offer,
-    conversion_options, goal_techs, my_city_buy, research_goal, set_city_automation,
-    set_research_goal, set_science_conversion, toggle_buy_city, toggle_buy_item,
+    conversion_options, goal_techs, my_city_buy, research_goal, set_buy_city, set_buy_item,
+    set_city_automation, set_research_goal, set_science_conversion,
 };
 use legatum_core::orders::Action;
 use legatum_core::{
@@ -53,7 +53,18 @@ pub struct Economy {
     pub page: Option<EconomyPage>,
 }
 
-/// The economy's requests (`{"m": "buy_item", "city": 3, "item": {...}}`).
+impl Economy {
+    /// The open page without what is picked on it, for `Snapshot::place`.
+    pub(crate) fn place(&self) -> Option<EconomyPage> {
+        self.page.clone().map(|page| match page {
+            EconomyPage::Goal { dialog, .. } => EconomyPage::Goal { dialog, unit: None },
+            EconomyPage::FreeTechs { .. } => EconomyPage::FreeTechs { chosen: Vec::new() },
+            page => page,
+        })
+    }
+}
+
+/// The economy's requests (`{"m": "buy_item", "city": 3, "item": {...}, "on": true}`).
 #[derive(Debug, Deserialize)]
 #[serde(tag = "m", rename_all = "snake_case")]
 pub enum EconomyRequest {
@@ -61,6 +72,7 @@ pub enum EconomyRequest {
     BuyItem {
         city: CityId,
         item: ProductionItem,
+        on: bool,
     },
     /// The city chooses its own builds (or stops).
     Automate {
@@ -109,9 +121,10 @@ pub enum EconomyRequest {
     OpenCityBuy {
         city: CityId,
     },
-    /// Byzantium: buy `city` at the end of this turn, or cancel it when it is the one bought.
+    /// Byzantium: buy `city` at the end of this turn (`on`), or cancel it.
     BuyCity {
         city: CityId,
+        on: bool,
     },
     /// Put this module's open page away.
     CloseEconomy,
@@ -252,9 +265,9 @@ impl ClientSession {
             return Ok(());
         }
         match request {
-            EconomyRequest::BuyItem { city, item } => {
+            EconomyRequest::BuyItem { city, item, on } => {
                 if self.own_city(city) {
-                    self.edit_plan(|plan, _| toggle_buy_item(&mut plan.orders, city, item))?;
+                    self.edit_plan(|plan, _| set_buy_item(&mut plan.orders, city, item, on))?;
                 } else {
                     self.notice = Some("That city is not yours.".into());
                 }
@@ -379,9 +392,9 @@ impl ClientSession {
                     self.notice = Some("You can't buy that city.".into());
                 }
             }
-            EconomyRequest::BuyCity { city } => {
+            EconomyRequest::BuyCity { city, on } => {
                 if my_city_buy(&self.view, city).is_some() {
-                    self.edit_plan(|plan, _| toggle_buy_city(&mut plan.orders, city))?;
+                    self.edit_plan(|plan, _| set_buy_city(&mut plan.orders, city, on))?;
                 } else {
                     self.notice = Some("You can't buy that city.".into());
                 }
@@ -567,7 +580,7 @@ impl ClientSession {
                     rows.push(queued_row(
                         format!("Buying {name} in {} at turn end", city_name(*city)),
                         Some(json!({ "m": "open_city", "city": city })),
-                        json!({ "m": "buy_item", "city": city, "item": item }),
+                        json!({ "m": "buy_item", "city": city, "item": item, "on": false }),
                         format!("Cancel buying {name}"),
                     ));
                 }
@@ -576,7 +589,7 @@ impl ClientSession {
                     rows.push(queued_row(
                         format!("Buying a tile in {place} at turn end"),
                         Some(json!({ "m": "open_city", "city": city })),
-                        json!({ "m": "buy_tile", "city": city, "tile": tile }),
+                        json!({ "m": "buy_tile", "city": city, "tile": tile, "on": false }),
                         format!("Cancel buying a tile in {place}"),
                     ));
                 }
@@ -681,7 +694,7 @@ impl ClientSession {
             rows.push(queued_row(
                 format!("Buying {} for {} Gold at turn end", b.name, b.price),
                 Some(json!({ "m": "open_city_buy", "city": b.city })),
-                json!({ "m": "buy_city", "city": b.city }),
+                json!({ "m": "buy_city", "city": b.city, "on": false }),
                 format!("Cancel buying {}", b.name),
             ));
         }
@@ -1355,7 +1368,7 @@ mod tests {
         let name = legatum_client::pickers::item_name(&item, Some(Faction::Switzerland));
         call(
             &mut s,
-            json!({ "m": "buy_item", "city": city, "item": item }),
+            json!({ "m": "buy_item", "city": city, "item": item, "on": true }),
         );
         let snap = call(&mut s, json!({ "m": "close_page" }));
         assert!(snap.city_page.is_none());
@@ -1400,7 +1413,7 @@ mod tests {
             .tile;
         let snap = call(
             &mut s,
-            json!({ "m": "buy_tile", "city": city, "tile": tile }),
+            json!({ "m": "buy_tile", "city": city, "tile": tile, "on": true }),
         );
         assert_eq!(snap.notice, None);
         let trace = snap
@@ -1612,7 +1625,7 @@ mod tests {
         );
         let snap = call(
             &mut s,
-            json!({ "m": "buy_item", "city": city, "item": item }),
+            json!({ "m": "buy_item", "city": city, "item": item, "on": true }),
         );
         assert!(snap.notice.is_some(), "the core refuses it");
         assert!(
@@ -1630,7 +1643,7 @@ mod tests {
         let price = buy.price.unwrap();
         let snap = call(
             &mut s,
-            json!({ "m": "buy_item", "city": city, "item": item }),
+            json!({ "m": "buy_item", "city": city, "item": item, "on": true }),
         );
         assert_eq!(snap.notice, None);
         assert!(snap.economy.city.unwrap().buy.unwrap().queued);
@@ -1778,7 +1791,10 @@ mod tests {
         let snap = call(&mut s, json!({ "m": "tap", "hex": town.pos }));
         let offer = snap.economy.city_buy.expect("the offer page");
         assert_eq!((offer.price, offer.reason.clone()), (buy.price, None));
-        let snap = call(&mut s, json!({ "m": "buy_city", "city": town.id }));
+        // A quick second tap buys it still.
+        let buy_it = json!({ "m": "buy_city", "city": town.id, "on": true });
+        call(&mut s, buy_it.clone());
+        let snap = call(&mut s, buy_it.clone());
         assert_eq!(snap.notice, None);
         assert!(snap.economy.city_buy.unwrap().queued);
         // Off the page, the purchase stays on the map: a row over the turn button with its ×.
@@ -1798,9 +1814,10 @@ mod tests {
             trace.cancel_label.as_deref(),
             Some("Cancel buying Testopolis")
         );
+        call(&mut s, trace.cancel.clone().unwrap());
         let snap = call(&mut s, trace.cancel.clone().unwrap());
         assert!(snap.economy.city_buying.is_empty() && snap.orders.is_empty());
-        call(&mut s, json!({ "m": "buy_city", "city": town.id }));
+        call(&mut s, buy_it);
         let snap = call(&mut s, json!({ "m": "end_turn" }));
         assert!(
             snap.cities.iter().any(|c| c.name == "Testopolis"),
@@ -1813,7 +1830,7 @@ mod tests {
         let mut s = session(Faction::Switzerland);
         let snap = call(&mut s, json!({ "m": "open_city_buy", "city": 1 }));
         assert!(snap.notice.is_some() && snap.economy.city_buy.is_none());
-        let snap = call(&mut s, json!({ "m": "buy_city", "city": 1 }));
+        let snap = call(&mut s, json!({ "m": "buy_city", "city": 1, "on": true }));
         assert!(snap.notice.is_some() && snap.orders.is_empty());
     }
 }

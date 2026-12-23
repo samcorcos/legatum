@@ -41,7 +41,7 @@ struct ForecastStrip: View {
                 HStack {
                     Spacer(minLength: 0)
                     Button {
-                        game.confirm()
+                        game.confirm(preview)
                     } label: {
                         Text("Ranged Attack").frame(minWidth: 132)
                     }
@@ -51,7 +51,7 @@ struct ForecastStrip: View {
                 .padding(.trailing, 10)
             } else {
                 Button {
-                    game.confirm()
+                    game.confirm(preview)
                 } label: {
                     Text(preview.attack ? "Attack" : "Move").frame(maxWidth: .infinity)
                 }

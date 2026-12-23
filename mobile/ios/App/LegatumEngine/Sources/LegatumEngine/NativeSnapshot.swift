@@ -11,6 +11,8 @@ struct HexPos: Decodable, Equatable {
 
 struct Snapshot: Decodable {
     let turn: Int
+    /// Names the page, the foot and the selected unit: a new one means other buttons stand under the finger.
+    let place: String?
     /// Your people's id ("Switzerland"), for the advisor's seal.
     let faction: String?
     /// The turn the map names: a finished game's is the one it ended on.

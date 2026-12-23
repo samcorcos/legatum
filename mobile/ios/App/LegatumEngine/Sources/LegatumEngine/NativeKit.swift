@@ -27,6 +27,11 @@ struct PageFrame<Content: View, Dock: View>: View {
     let dock: () -> Dock
     /// The advisor's tip, set by the game over its pages: it sits in the dock, above the call to action.
     @Environment(\.advisorPageTip) private var tip
+    /// The page has just appeared, or another took its place: its Back and dock ignore the second half of a double tap
+    /// meant for the button that led here (TapGuard.swift). Its body always works.
+    @State private var fresh = true
+    /// Which appearance the pending end of `fresh` belongs to.
+    @State private var appearance = 0
 
     init(title: String, kicker: String? = nil, dismiss: PageDismiss = .back, showsDock: Bool = true,
          pinned: AnyView? = nil, part: String = "", onBack: @escaping () -> Void,
@@ -55,6 +60,7 @@ struct PageFrame<Content: View, Dock: View>: View {
                         .contentShape(Rectangle())
                 }
                 .foregroundColor(Atlas.ink)
+                .allowsHitTesting(!fresh)
                 .accessibilityLabel(dismiss == .back ? "Back" : "Close")
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
@@ -102,11 +108,23 @@ struct PageFrame<Content: View, Dock: View>: View {
                 .padding(16)
                 .background(Atlas.paper)
                 .overlay(Rectangle().fill(Atlas.rule).frame(height: 1), alignment: .top)
+                .allowsHitTesting(!fresh)
             }
         }
         .background(Atlas.paper.ignoresSafeArea())
+        .onAppear(perform: appeared)
+        .onChange(of: [title, part]) { _ in appeared() }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
+    }
+
+    private func appeared() {
+        fresh = true
+        appearance += 1
+        let mine = appearance
+        DispatchQueue.main.asyncAfter(deadline: .now() + TapGuard.seconds) {
+            if appearance == mine { fresh = false }
+        }
     }
 }
 

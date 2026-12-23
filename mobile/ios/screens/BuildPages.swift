@@ -35,7 +35,7 @@ private let advisedCity: UInt32 = 5
 @MainActor private func buildWonderElsewhere(_ game: NativeGame) async {
     game.openCity(idleCity)
     game.openProduction(idleCity)
-    await game.wait { game.snapshot?.picker != nil }
+    await game.wait { game.snapshot?.picker != nil && !game.isSettling }
     guard let picker = game.snapshot?.picker, let row = picker.rows.last(where: { $0.sites.count > 1 }),
           let site = row.sites.last else { return }
     game.choose(site.item, in: picker)
