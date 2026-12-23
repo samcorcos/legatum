@@ -1,30 +1,5 @@
 import SwiftUI
 
-/// What a tap on the turn button does, for which turn, and whether a page or a picker covers it.
-struct TurnButtonRole: Equatable {
-    enum Does { case over, next, end, ready, keep }
-    let does: Does
-    let turn: Int
-    let covered: Bool
-
-    init(_ s: Snapshot) {
-        turn = s.turn
-        covered = s.picker != nil || s.pageOpen || s.moment != nil
-        if s.finished {
-            does = .over
-        } else if s.online?.ready == true {
-            does = .keep
-        } else if !s.decisions.isEmpty {
-            does = .next
-        } else {
-            does = s.online == nil ? .end : .ready
-        }
-    }
-
-    /// It ends the turn, or answers Ready: a stray second tap must not.
-    var ends: Bool { does == .end || does == .ready || does == .keep }
-}
-
 /// The tray (picker, forecast strip, unit or city) and the turn button. Only one control is ink-filled: the
 /// tray's lead when it has one (Move or Attack, Found city where it can), else the turn button. While decisions are
 /// left the turn button leads to the first of them (the web's Next); End turn anyway is on the turn's number beside it.
@@ -127,8 +102,8 @@ struct Foot: View {
                 // After the game ends, the filled button shows the end again (NativeMoments.swift).
                 if snapshot.finished {
                     game.momentShowEnd()
-                } else if TurnButtonRole(snapshot).ends {
-                    if game.turnButtonEnds() { endTurn() }
+                } else if snapshot.online?.ready == true || snapshot.decisions.isEmpty {
+                    endTurn()
                 } else {
                     game.next()
                 }
@@ -173,7 +148,9 @@ struct Foot: View {
     }
 
     /// The turn button is Ready or Keep planning, which only the host can take. Planning and Final standings work offline.
-    private var needsHost: Bool { TurnButtonRole(snapshot).ends }
+    private var needsHost: Bool {
+        !snapshot.finished && (snapshot.online?.ready == true || snapshot.decisions.isEmpty)
+    }
 
     /// Online, a Ready that would end the turn while players are away asks first (the web's End turn confirmation).
     @State private var confirmingAway = false
