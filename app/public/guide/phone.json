@@ -1002,7 +1002,7 @@
     },
     {
      "k": "p",
-     "t": "Attacks on a walled city hit the Walls first and do half damage to them, from melee and ranged units alike. The part of a hit that breaks the Walls carries on into the city’s health in full. When the Walls reach 0 they are destroyed: the city stops firing, loses its Walls strength, and every later attack hits its health in full. Air strikes hit the Walls first too, but Walls don’t halve them."
+     "t": "Attacks on a walled city hit the Walls first and do half damage to them, from melee and ranged units alike. The part of a hit that breaks the Walls carries over to the city’s health in full. When the Walls reach 0 they are destroyed: the city stops firing, loses its Walls strength, and every later attack hits its health in full. Air strikes hit the Walls first too, but Walls don’t halve them."
     },
     {
      "k": "p",

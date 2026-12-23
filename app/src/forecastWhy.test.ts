@@ -80,13 +80,13 @@ describe("Why? on the phone's forecast strip: every number with its breakdown (i
       garrison: { unit: foe.id, owner: 2, kind: 'Archer' as const, hp: 100, hp_after: 46, destroyed_chance: 0 } } as CityAssaultForecast;
     const why = (a: CityAssaultForecast) => { const m = forecastModel(f, false, v, spear, city.pos, [], a); return forecastWhy(f, m, v, spear, city.pos, { ranged: false }); };
     const both = why(pooled);
-    expect(both.health.map((h) => [h.label, h.hp, h.after])).toEqual([['Your Spearman', 100, 100], ['Archer', 100, 46]]);
+    expect(both.health.map((h) => [h.label, h.hp, h.after])).toEqual([['Your Spearman', 100, 100], ['Archer garrison', 100, 46]]);
     expect(both.detail).toContain("Your attacks take 54 health from Geneva's Archer garrison.");
     expect(both.blocks.map((b) => [b.key, b.rows])).toEqual([['assault', []]]);
     expect(both.blocks[0].result).toContain('Archer garrison survives with 46 health');
     // Alone on it, the garrison is still one row.
     const alone = why({ ...pooled, attacks: 1, garrison: { ...pooled.garrison!, hp_after: 73 } });
-    expect(alone.health.map((h) => [h.label, h.after])).toEqual([['Your Spearman', 100], ['Archer', 73]]);
+    expect(alone.health.map((h) => [h.label, h.after])).toEqual([['Your Spearman', 100], ['Archer garrison', 73]]);
     // Destroyed: lost, like any unit.
     expect(why({ ...pooled, capture_chance: 100, garrison: { ...pooled.garrison!, hp_after: 0, destroyed_chance: 100 } }).health[1].after).toBeNull();
   });
