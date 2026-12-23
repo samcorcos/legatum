@@ -14,6 +14,7 @@ import {
   lineSegments,
   MOVE_STOPPED_PREFIX,
   PEACE_BLOCK_PREFIX,
+  PEACE_CITY_REASON,
   OUTMATCHED_PREFIX,
   ENEMIES_IN_THE_WAY,
   groupLines,
@@ -377,13 +378,18 @@ describe('event formatting', () => {
     expect(line.text).toBe('Your Spearman was disbanded: Treasury ran dry (-3 Gold): could not pay unit upkeep');
     expect(line.tone).toBe('bad');
     expect(filterLines([line], 'mine', ctx)).toEqual([line]);
+    expect(formatEvent({ type: 'UnitDisbanded', unit: 7, owner: 0, reason: 'Disbanded by order' }, ctx).text).toBe('Your Spearman was disbanded');
   });
 
   it('headlines a stopped move under Orders with what blocks it; ordinary blocks stay movement detail', () => {
     const stopped = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 },
       reason: `${MOVE_STOPPED_PREFIX}blocked by Saint Veyra's Scout at 2,1` }, ctx);
-    expect(stopped).toMatchObject({ category: 'orders', text: "Your Spearman stopped and needs orders: blocked by Saint Veyra's Scout at 2,1", tone: 'bad' });
+    expect(stopped).toMatchObject({ category: 'orders', text: "Your Spearman stopped and needs orders: blocked by Saint Veyra's Scout at this tile", tone: 'bad' });
     expect(stopped.weight).toBeGreaterThan(0);
+    // Core's map coordinates never reach the player: the tile is named by the nearest city.
+    const nobody = { type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason: `${MOVE_STOPPED_PREFIX}blocked at 32,18` } as const;
+    expect(formatEvent(nobody, { ...ctx, place: () => '2 tiles W of Bern' }).text).toBe('Your Spearman stopped and needs orders: blocked 2 tiles W of Bern');
+    expect(formatEvent(nobody, { ...ctx, place: () => 'Bern' }).text).toBe('Your Spearman stopped and needs orders: blocked at Bern');
     const once = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason: 'enemy in the way' }, ctx);
     expect(once.category).toBe('movement');
   });
@@ -421,6 +427,13 @@ describe('event formatting', () => {
     const l = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 },
       reason: `${PEACE_BLOCK_PREFIX}Saint Veyra's Scout` }, ctx);
     expect(l).toMatchObject({ category: 'orders', weight: 2, text: "Your Spearman couldn't enter this tile: Saint Veyra's Scout is there and you're at Peace" });
+  });
+
+  it('a move onto a city of a team at Peace names the city, not core\'s reason', () => {
+    const l = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason: PEACE_CITY_REASON },
+      { ...ctx, place: () => 'Lyon' });
+    expect(l).toMatchObject({ category: 'orders', weight: 2, text: "Your Spearman couldn't enter Lyon: you're at Peace with its owner" });
+    expect(l.details[0]).toContain('never attacks a city of a team at Peace');
   });
 
   it('a unit outmatched for a tile by a stronger unit at Peace says who moved in and both strengths', () => {
@@ -670,7 +683,7 @@ describe('event formatting', () => {
       { type: 'UnitDestroyed', unit: 7, owner: 0, unit_kind: 'Spearman', at: { q: 2, r: 2 }, unit_name: '1st Legio' },
       ctx,
     );
-    expect(fallen.text).toBe('1st Legio (your Spearman) fell at this tile');
+    expect(fallen.text).toBe('1st Legio (your Spearman) was destroyed at this tile');
     expect(fallen.tone).toBe('bad');
   });
 
