@@ -47,8 +47,16 @@ export function savedDay(iso: string, now: Date = new Date()): string {
   return at.toLocaleDateString('en-GB', at.getFullYear() === now.getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/** What a label outside the Account page says about syncing: 'refused' when syncing stopped because the server
+ *  answered with an error, since "Offline" would then be false. */
+export type ShownSync = SyncState | 'refused';
+export function shownSync({ lastList, syncState }: Pick<AccountSnapshot, 'lastList' | 'syncState'>): ShownSync {
+  return syncState === 'offline' && lastList === 'refused' ? 'refused' : syncState;
+}
+
 /** How syncing is going. `waiting`: a game on this device is in no account yet, so "Synced" would be false. */
-export function syncStatusLabel(sync: SyncState, waiting = false): string {
+export function syncStatusLabel(sync: ShownSync, waiting = false): string {
+  if (sync === 'refused') return 'Could not refresh';
   if (sync === 'offline') return 'Offline';
   // Idle is the moment before the first answer: nothing is known to be synced yet.
   if (sync !== 'synced') return 'Syncing…';
@@ -56,18 +64,34 @@ export function syncStatusLabel(sync: SyncState, waiting = false): string {
 }
 
 /** The same on Settings' Account row, where a game that is kept says so in words. */
-export function settingsSyncLine(sync: SyncState, waiting: boolean): string {
+export function settingsSyncLine(sync: ShownSync, waiting: boolean): string {
   const status = syncStatusLabel(sync === 'idle' ? 'synced' : sync, waiting);
   return status === 'Synced' ? 'Your games are kept across devices' : status;
 }
 
-/** Why no synced game is listed, or null when a game is: "none yet" only when the last try to load the list worked. */
-export function emptySavesLine(account: Pick<AccountSnapshot, 'cloudSaves' | 'listed' | 'loadingSaves' | 'syncState'>, waiting: boolean, press: 'Tap' | 'Click'): string | null {
-  if (account.cloudSaves.length > 0) return null;
+/** The same on the Account page itself, which also says when the list there could not be refreshed. */
+export function accountStatusLabel(account: Pick<AccountSnapshot, 'lastList' | 'loadingSaves' | 'syncState'>, waiting: boolean): string {
+  if (account.loadingSaves) return 'Syncing…';
+  const offline = account.lastList === 'unreached' && account.syncState === 'offline';
+  return refreshFailed(account) && !offline ? 'Could not refresh' : syncStatusLabel(account.syncState, waiting);
+}
+
+/** Whether that label is bad news, and so red: the words and the colour follow the same state. */
+export function accountStatusBad(account: Pick<AccountSnapshot, 'lastList' | 'loadingSaves' | 'syncState'>): boolean {
+  return !account.loadingSaves && (account.syncState === 'offline' || refreshFailed(account));
+}
+
+function refreshFailed({ lastList }: Pick<AccountSnapshot, 'lastList'>): boolean {
+  return lastList === 'refused' || lastList === 'unreached';
+}
+
+/** What to say over the synced games: why none is listed ("none yet" only when the last try to load the list worked),
+ *  or that the ones listed are from before a refresh that failed. That line stays up during a retry, so no row moves. */
+export function savesListLine(account: Pick<AccountSnapshot, 'cloudSaves' | 'lastList' | 'loadingSaves'>, waiting: boolean, press: 'Tap' | 'Click'): string | null {
+  if (account.cloudSaves.length > 0) return refreshFailed(account) ? `This list may be out of date. ${press} Refresh to try again.` : null;
   // A game on this device waiting to sync says enough: no "none yet" over it.
-  if (account.listed) return waiting ? null : 'No synced games yet. Your games sync after each turn.';
-  // Idle is the moment before the first request goes out.
-  return account.loadingSaves || account.syncState === 'idle' ? 'Looking for synced games…' : `Could not load your synced games. ${press} Refresh to try again.`;
+  if (account.lastList === 'loaded') return waiting ? null : 'No synced games yet. Your games sync after each turn.';
+  return account.loadingSaves || account.lastList === null ? 'Looking for synced games…' : `Could not load your synced games. ${press} Refresh to try again.`;
 }
 
 /** The six digits of a sign-in code as typed (spaces dropped), or null when it is not six digits. */

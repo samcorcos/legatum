@@ -743,6 +743,7 @@ impl ViewBuilder {
                         },
                         supply_need: None,
                         resource_blocker: None,
+                        no_room: false,
                         upkeep: None,
                         improvement: None,
                         consumes_population: false,

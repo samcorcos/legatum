@@ -70,7 +70,8 @@ uses a neutral 1-population, full-HP estimate until sighted. Units remain sight-
 banners and cards omit population, HP and production (the Walls ring still shows) (`app/src/map/render.ts::cityBanners`,
 `app/src/ui/CityPanel.tsx`, `app/src/ui/TileCard.tsx`).
 `visibility.rs::contact_pairs` still uses native sight only: public changes under fog never create
-contact. The AI reads this same `PlayerView`.
+contact. The AI reads this same `PlayerView`. The map draws the land and cities of an empire you haven't met in grey, with a
+dashed border and a "?" for its emblem (`app/src/empires.ts::unmetSeats`, `crates/client/src/diplomacy.rs::people_hidden`).
 
 **Shared sight API:**
 `los::visible(from: Hex, to: Hex, terrain: impl FnMut(Hex) -> Option<Terrain>) -> bool`

@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 
 use legatum_client::combat_fx::{CUE_DRIFT, Cue, Pt, world};
+use legatum_client::diplomacy::people_hidden;
 use legatum_core::data::unit_era_tier;
 use legatum_core::hex::Hex;
 use legatum_core::types::{
@@ -357,7 +358,10 @@ fn spec(view: &PlayerView, seats: &Seats, c: &CityView) -> Spec {
         color: seats.color(c.owner).rgb,
         tint: seats.tint(c.owner, 0.3).rgb,
         capital: star,
-        glyph: faction.map(|f| format!("glyph-{}", faction_slug(f))),
+        // The "?" every screen shows for an empire not met yet.
+        glyph: Some(faction.map_or("mark-invalid".into(), |f| {
+            format!("glyph-{}", faction_slug(f))
+        })),
         wall_tier,
         wall_upgrades: if wall_tier > 0 {
             c.walls_upgrades.min(MAX_WALL_UPGRADES)
@@ -423,7 +427,7 @@ fn walls_name(view: &PlayerView, c: &CityView) -> String {
     let faction = view
         .players
         .iter()
-        .find(|p| p.id == c.owner)
+        .find(|p| p.id == c.owner && !people_hidden(view, p))
         .map_or(Faction::India, |p| p.faction);
     legatum_core::data::building_name_for(faction, BuildingKind::Walls).to_string()
 }

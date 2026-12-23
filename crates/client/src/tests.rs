@@ -835,6 +835,34 @@ fn founding_blockers_cover_sites_and_romes_veterans() {
     assert_eq!(b(&view, legion), None);
 }
 
+// ---- the city list ----
+
+/// A queued unit needs room only when every tile it could stand on is taken; otherwise it starts by itself (#2799).
+/// The Inca buy nothing, so their buy block never says there is no room.
+#[test]
+fn a_waiting_unit_needs_room_only_when_there_is_none() {
+    let at = hex(4, 4);
+    for faction in [Faction::Switzerland, Faction::Inca] {
+        let doing = |crowded: bool| {
+            let mut s = game_with(&[0], &[faction], RelationState::War);
+            let c = city(&mut s, 0, at);
+            s.cities.get_mut(&c).unwrap().production_queue = vec![ProductionItem::Unit {
+                unit: UnitKind::Spearman,
+            }];
+            if crowded {
+                for h in at.within(1) {
+                    unit(&mut s, 0, UnitKind::Spearman, h);
+                }
+            }
+            let view = view_of(s, 0);
+            let row = crate::empire_lists::city_list(&view, &Plan::default(), &[]).remove(0);
+            (row.doing.split_once(" · ").unwrap().1.to_owned(), row.bad)
+        };
+        assert_eq!(doing(false), ("starts at turn end".into(), false));
+        assert_eq!(doing(true), ("needs room nearby".into(), true));
+    }
+}
+
 // ---- pickers ----
 
 #[test]

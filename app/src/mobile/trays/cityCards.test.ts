@@ -90,6 +90,21 @@ describe('unit lines, queueing behind a prerequisite, rates and Walls names', ()
     expect(cards.filter((c) => !c.olderOf).map((c) => c.key).slice(0, 2)).toEqual(['b:Granary', 'u:Crossbowman']);
   });
 
+  it('a build that cannot start gives its reason and no turns; an idle Forge is named, not the build’s own resource (#2650)', () => {
+    const factory = { kind: 'Building', building: 'Factory' } as const;
+    const show = (resource_blocker: string, queue: ProductionOption['item'][] = []) => {
+      const city = cityWith({ options: [opt(spearman, 40, 10), opt(factory, 400, 36, { resource_blocker, supply_need: 'Oil' })], producing: queue.length ? spearman : null, production_queue: queue, production_cost: 40, turns_to_complete: 8 });
+      return { card: buildCards({ view: viewWith(city), city, orders: [] }, null).find((c) => c.key === 'b:Factory')!, now: cityNow({ view: viewWith(city), city, orders: [] }), city };
+    };
+    const short = show('Needs 1 Oil: you have none yet.');
+    expect(short.card).toMatchObject({ state: 'blocked', why: 'Needs Oil', turns: null });
+    expect(detailFacts(short.card, viewWith(short.city), short.city).tiles.map((t) => t.key)).not.toContain('turns');
+    const idle = show("This city's Forge is idle (no Iron). A Factory needs a working Forge", [factory]);
+    expect(idle.card.why).toBe('Its Forge is idle (no Iron)');
+    expect(idle.now.rows[0]!.note).toBe('Its Forge is idle (no Iron)');
+    expect(waitReason(idle.city, factory)).toBe('its Forge is idle (no Iron)');
+  });
+
   it('queues an upgrade after its building: with the building when that can be built, alone once it is queued', () => {
     const mill = { kind: 'Building', building: 'Mill' } as const;
     const city = cityWith({ options: [opt(granary, 60, 15)], unavailable: [{ ...notYet(mill, 'Requires Granary'), prerequisite_building: 'Granary' }] });
@@ -160,6 +175,22 @@ describe('the Now row and the queue', () => {
     expect(waitReason(city, granary)).toBe('starts at turn end');
     expect(waitReason(city, { kind: 'Building', building: 'Mill' })).toBe('needs Granary');
     expect(waitReason(city, { kind: 'Building', building: 'Bank' })).toBe("can't be built here");
+  });
+
+  it('a waiting unit needs room only when the engine finds none, and starts by itself otherwise (#2799)', () => {
+    const bomber = { kind: 'Unit', unit: 'Bomber' } as const;
+    const waits = (item: ProductionItem, extra: Partial<ProductionOption> = {}) =>
+      cityNow({ view: viewWith(city), city: cityWith({ options: [opt(item, 40, 10, extra)], production_queue: [item] }), orders: [] }).status;
+    const city = cityWith({});
+    expect(waits(spearman)).toBe('Waiting: starts at turn end');
+    expect(waits(spearman, { buy_block: 'not_enough_gold' })).toBe('Waiting: starts at turn end');
+    expect(waits(spearman, { no_room: true })).toBe('Waiting: needs room nearby');
+    // The Inca buy nothing, and still need room.
+    expect(waits(spearman, { buy_block: 'not_buyable', no_room: true })).toBe('Waiting: needs room nearby');
+    expect(waits(bomber)).toBe('Waiting: starts at turn end');
+    expect(waits(bomber, { no_room: true })).toBe('Waiting: hangar full');
+    // Supply comes first: room can't help until the Iron is there.
+    expect(waits(spearman, { no_room: true, resource_blocker: 'Needs 1 Iron to start', supply_need: 'Iron' })).toBe('Waiting: needs Iron');
   });
 
   it('a build changed this turn reads from its own option', () => {
