@@ -1110,6 +1110,13 @@ dialog.settings-modal {
   .topbar[data-compact~='erachip'] .research-chip.needs { gap: 4px; padding-inline: 4px; }
   .topbar[data-compact~='erachip'] .research-chip.needs b { white-space: normal; font-size: 16px; line-height: 1.05; text-overflow: clip; }
   .topbar[data-compact~='label'] .research-label { display: none; }
+  /* Last step. The words shrink to nothing rather than go, so a screen reader still says them. */
+  .topbar[data-compact~='words'] .tb-stats > :has(> .population-counter), .topbar[data-compact~='words'] .turn-sep { display: none; }
+  .topbar[data-compact~='words'] :is(.gw-name, .turn-label) { font-size: 0; letter-spacing: 0; }
+  .topbar[data-compact~='words'] .turn-number::before { content: 'T' / ''; }
+  .topbar[data-compact~='words'] .turn { gap: 6px; }
+  .topbar[data-compact~='words'] .turn-meta { gap: 0; }
+  .topbar[data-compact~='words'] .research-chip.needs::after { flex: none; }
   /* The city glyph is 15px wide; 4px gutters plus the border keep a 24px hit area. */
   .topbar[data-compact~='cities'] .tb-nav-cities { padding-inline: 4px; letter-spacing: 0; }
   .topbar[data-compact~='cities'] .tb-nav-cities .tb-label { display: none; }
@@ -1192,6 +1199,8 @@ dialog.settings-modal {
   font: 600 12px/1.25 var(--sans);
 }
 .gold-warning b { font-weight: 700; margin-right: 4px; }
+/* A gold coin vanishes on the red; its colour is set inline (Amounts.tsx). */
+.gold-warning .amt-icon { background-color: currentColor !important; }
 .production-warning,
 .tilecard-row.production-warning {
   margin-top: 8px;
