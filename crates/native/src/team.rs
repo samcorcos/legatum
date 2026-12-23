@@ -704,7 +704,7 @@ mod tests {
         let (mut rich, city, item) = team_game(5_000);
         let snap = call(
             &mut rich,
-            json!({ "m": "buy_item", "city": city, "item": item }),
+            json!({ "m": "buy_item", "city": city, "item": item, "on": true }),
         );
         let price = legatum_client::purchase::spent_elsewhere(&rich.view, &snap.orders, None);
         assert!(price > 10, "a unit costs Gold: {price}");
@@ -717,7 +717,7 @@ mod tests {
         );
         let snap = call(
             &mut s,
-            json!({ "m": "buy_item", "city": city, "item": item }),
+            json!({ "m": "buy_item", "city": city, "item": item, "on": true }),
         );
         assert!(
             snap.orders

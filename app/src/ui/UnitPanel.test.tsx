@@ -130,7 +130,7 @@ it('shows one unmet requirement as a single sentence next to the button, not rep
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   const reason = upgradeReason(container);
-  expect(reason.textContent).toContain('Needs 60 Gold (you have 59)');
+  expect(reason.textContent).toContain('Upgrade needs 60 Gold (you have 59)');
   expect(reason.querySelector('.act-needs')).toBeNull();
 });
 
@@ -151,6 +151,16 @@ it('says the territory rule once when it blocks both Upgrade and Siege', async (
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   const lines = [...container.querySelectorAll('.improve-reason')].map((p) => p.textContent);
   expect(lines).toEqual(['Upgrade and Siege: only in your territory']);
+});
+
+it('names both when the same reason blocks Upgrade and Siege', async () => {
+  const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 59 });
+  unit.siege_offer = { price: { total: 60, parts: [] }, blocker: 'Needs 60 Gold (you have 59)' } as unknown as UnitView['siege_offer'];
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  const lines = [...container.querySelectorAll('.improve-reason')].map((p) => p.textContent);
+  expect(lines).toEqual(['Upgrade and Siege need 60 Gold (you have 59)']);
+  expect(container.querySelector('.improve-reason b')?.textContent).toBe('Upgrade and Siege');
 });
 
 it('names Siege once beside an upgrade that lists its needs', async () => {
@@ -219,7 +229,7 @@ it('names Siege once when the reason from the engine already starts with it', as
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   const lines = [...container.querySelectorAll('.improve-reason')].map((p) => p.textContent);
-  expect(lines).toContain('Siege: needs 160 Gold');
+  expect(lines).toContain('Siege needs 160 Gold');
   expect(lines.join(' ')).not.toContain('Siege: Siege');
 });
 

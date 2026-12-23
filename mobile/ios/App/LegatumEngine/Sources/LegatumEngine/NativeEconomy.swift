@@ -169,7 +169,10 @@ struct EconomyPricePart: Decodable {
 }
 
 extension NativeGame {
-    func buyItem(_ city: UInt32, _ item: JSONValue) { send(["m": "buy_item", "city": Int(city), "item": item.any]) }
+    /// Buy the city's build at the turn's end, or cancel it (`on` false).
+    func buyItem(_ city: UInt32, _ item: JSONValue, on: Bool) {
+        send(["m": "buy_item", "city": Int(city), "item": item.any, "on": on])
+    }
     func automate(_ city: UInt32, on: Bool) { send(["m": "automate", "city": Int(city), "on": on]) }
     func openGoal(unit: UInt32? = nil) {
         var request: [String: Any] = ["m": "open_goal"]
@@ -195,7 +198,7 @@ extension NativeGame {
         let value: Any = tech.map { $0 as Any } ?? NSNull()
         send(["m": "research_goal", "tech": value])
     }
-    func buyCity(_ city: UInt32) { send(["m": "buy_city", "city": Int(city)]) }
+    func buyCity(_ city: UInt32, on: Bool) { send(["m": "buy_city", "city": Int(city), "on": on]) }
     func closeEconomy() { send(["m": "close_economy"]) }
 }
 
@@ -720,7 +723,7 @@ struct EconomyCityRows: View {
     private func buyRow(_ buy: EconomyBuyOffer) -> some View {
         let off = !buy.queued && buy.reason != nil
         return Button {
-            game.buyItem(city.city, buy.item)
+            game.buyItem(city.city, buy.item, on: !buy.queued)
         } label: {
             HStack(alignment: .center, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -809,7 +812,7 @@ struct EconomyCityBuyPage: View {
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundColor(Atlas.good)
                             Spacer(minLength: 0)
-                            CloseButton(label: "Cancel buying \(offer.name)") { game.buyCity(offer.city) }
+                            CloseButton(label: "Cancel buying \(offer.name)") { game.buyCity(offer.city, on: false) }
                                 .disabled(game.busy)
                         }
                         .padding(.leading, 12)
@@ -834,7 +837,7 @@ struct EconomyCityBuyPage: View {
                         EconomyNotice(text: why)
                     }
                     Button {
-                        game.buyCity(offer.city)
+                        game.buyCity(offer.city, on: true)
                     } label: {
                         Text("Buy for \(offer.price) Gold").frame(minWidth: 132)
                     }

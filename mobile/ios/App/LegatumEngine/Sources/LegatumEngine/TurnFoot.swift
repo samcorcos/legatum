@@ -114,12 +114,15 @@ struct Foot: View {
         HStack(spacing: 8) {
             if !snapshot.decisions.isEmpty, !game.busy, !snapshot.finished, snapshot.online?.ready != true {
                 Button {
+                    guard !game.isSettling else { return }
                     if armed {
                         armed = false
                         // Two taps already confirmed it: no away question on top.
                         game.endTurn()
                     } else {
                         armed = true
+                        // A double tap only arms it.
+                        game.settle()
                         arming += 1
                         let mine = arming
                         DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
@@ -192,6 +195,7 @@ struct Foot: View {
     }
 
     private func endTurn() {
+        guard !game.isSettling else { return }
         if let online = snapshot.online, !online.ready, !online.awayNames.isEmpty,
            online.waitingFor.allSatisfy({ online.awayNames.contains($0) }) {
             confirmingAway = true

@@ -266,13 +266,13 @@ function RetireAction({ unit, view, retiring, blocker }: { unit: UnitView; view:
   const reason = blocker && (agoge
     ? <>{blocker.split(':')[0]}. The map marks the cities where he can retire. <button className="link" onClick={() => jumpTo(agoge.pos)}>Show on map</button></>
     : 'Build an Agoge first: veterans retire in a city that has one.');
-  return <Action label={goal.unitAction ?? 'Retire this veteran'} active={retiring} disabled={!!blocker && !retiring} reason={retiring ? undefined : reason ?? undefined}
+  return <div className="unit-retire"><Action label={goal.unitAction ?? 'Retire this veteran'} active={retiring} disabled={!!blocker && !retiring} reason={retiring ? undefined : reason ?? undefined}
     onClick={() => (retiring ? editOrders((o) => clearRetire(o, unit.id)) : set({ goalDialog: 'RetireVeteran', goalDialogUnit: unit.id }))}
     summary={retiring ? 'Leaves the army for good when the turn ends. Choose it again to cancel.' : blocker ? undefined : `${r.retired + 1} of ${r.target} toward ${goal.name} (+${vp} VP when the last is retired).`}
     tip={<>
       <p>{goal.name}: retire {r.target} veterans (promotion level {r.level} or higher) in a city with an Agoge. Each leaves your army for good; the {vp} VP is kept once the last is retired.</p>
       <p>{r.retired} of {r.target} retired so far.</p>
-    </>} />;
+    </>} /></div>;
 }
 
 /** Level-3+ veteran name display and minimal inline rename control (strictly plain text). */

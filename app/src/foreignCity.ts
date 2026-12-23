@@ -4,6 +4,7 @@
 import { isBarbarian } from './barbarians';
 import { attacksInMelee, isNoGoldPlayer, RULES } from './data';
 import { relationWith, warDeclaration } from './diplomacy';
+import { unmetPlayer } from './empires';
 import { distance } from './hex';
 import type { CityView, Order, PlayerView, UnitId } from './types';
 
@@ -46,9 +47,9 @@ export const OWN_BOUNTY_SHOWN = 25;
 
 /**
  * About how much Gold a captor takes with this city (core `capture_bounty`: a Switzerland city pays from its
- * treasury), or null: none, out of sight, a viewer with no Gold, or your own city's bounty too small to defend over.
+ * treasury), or null: none, out of sight, an owner you have not met (only a Swiss city pays, so it would name them), a viewer with no Gold, or your own city's bounty too small to defend over.
  */
 export function captureBounty(view: PlayerView, city: Pick<CityView, 'owner' | 'visible' | 'capture_bounty'>): number | null {
-  if (isNoGoldPlayer(view) || !city.visible || city.capture_bounty === undefined || city.capture_bounty === null) return null;
+  if (isNoGoldPlayer(view) || !city.visible || unmetPlayer(view, city.owner) || city.capture_bounty === undefined || city.capture_bounty === null) return null;
   return city.owner === view.me && city.capture_bounty < OWN_BOUNTY_SHOWN ? null : city.capture_bounty;
 }

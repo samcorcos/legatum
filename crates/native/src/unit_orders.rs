@@ -3,7 +3,8 @@
 //! (on a tap, or aimed by the Ranged Attack orb), routes with stops, a captured city's raze toggle, and the Declare
 //! War prompt when a unit attacks an empire you are at Peace with. The prompt queues War through the diplomacy
 //! module's single path (`legatum_client::diplomacy::war_declaration`, `queue_diplomacy`), so the race and empire
-//! pages show it as "Declaring War" with its cancel. Swift sends `{"m": "unit_order", "do": "upgrade"}`; the tray's
+//! pages show it as "Declaring War" with its cancel. Swift sends `{"m": "unit_order", "unit": 7, "do": "upgrade", "on":
+//! true}`: an order names its unit and the state it wants, so one sent twice does nothing the second time; the tray's
 //! buttons and their refusals come back on the selected unit (`UnitOrders`), and its page (`unit_page.rs`, opened by
 //! More) and the prompt (`war_prompt`) on the snapshot.
 //!
@@ -31,7 +32,17 @@ use legatum_core::{Automation, StandingOrder, TeamId, VeteranPerk};
 /// The tray is one row of orbs (`docs/design/phone-native/02-spec.md` §4): at most this many orders, then More.
 const TRAY_BUTTONS: usize = 4;
 
-/// One request about the selected unit, a captured city or the war prompt (`{"m": "unit_order", "do": ...}`).
+/// A unit order and the unit it is for. One for a unit that is no longer selected does nothing.
+#[derive(Debug, Deserialize)]
+pub struct UnitCall {
+    /// None only for a captured city's raze and Keep the Peace.
+    unit: Option<UnitId>,
+    #[serde(flatten)]
+    request: UnitRequest,
+}
+
+/// One request about the selected unit, a captured city or the war prompt (`{"m": "unit_order", "do": ...}`). `on` is
+/// the state wanted: given (true) or taken back.
 #[derive(Debug, Deserialize)]
 #[serde(tag = "do", rename_all = "snake_case")]
 pub enum UnitRequest {
@@ -44,26 +55,27 @@ pub enum UnitRequest {
     /// Bring the promotion back (the Promote button).
     ShowPromotion,
     /// Upgrade the unit when the turn ends, or take that back.
-    Upgrade,
+    Upgrade { on: bool },
     /// Buy Siege for the unit, or take that back.
-    Siege,
+    Siege { on: bool },
     /// Disband the unit when the turn ends, or take that back.
-    Disband,
+    Disband { on: bool },
     /// Pillage the tile the unit stands on, or take that back.
-    Pillage,
+    Pillage { on: bool },
     /// Rest until healed (`SleepUnit { until_healed }`).
-    Heal,
+    Heal { on: bool },
     /// Turn the unit's auto-fire from its city on or off.
-    AutoFire,
+    AutoFire { on: bool },
     /// Turn auto-explore on or off.
-    Explore,
+    Explore { on: bool },
     /// Taps add stops to the unit's route (`on`), or stop adding them.
     Stops { on: bool },
     /// The Ranged Attack orb: aim at the nearest target in reach (the forecast strip fires), or take a queued shot
     /// back.
-    Aim,
-    /// The prompt's Declare War: queue the declaration, and the attack if the War starts this turn.
-    DeclareWar,
+    Aim { on: bool },
+    /// The prompt's Declare War: queue the declaration, and the attack if the War starts this turn. Only the
+    /// prompt on screen: another unit, target or empire does nothing.
+    DeclareWar { target: Hex, team: TeamId },
     /// The prompt's Keep the Peace: nothing is queued.
     KeepPeace,
     /// Raze one of your captured cities (`razing`), or stop razing it. Asking for what it already does takes this
@@ -87,6 +99,11 @@ impl UnitOrderState {
     pub(crate) fn war_prompt_open(&self) -> bool {
         self.war.is_some()
     }
+
+    /// The attack the open prompt asks about, for `Snapshot::place`.
+    pub(crate) fn war_place(&self) -> Option<(UnitId, Hex)> {
+        self.war.map(|w| (w.unit, w.target))
+    }
 }
 
 /// The attack that opened the war prompt.
@@ -102,7 +119,7 @@ struct WarAsk {
 /// One button of the unit tray (or a row of its page).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct UnitAction {
-    /// What the button sends: `{"m": "unit_order", "do": key}`, except `cancel`, `skip`, `sleep` and `found` (their
+    /// What the button sends: `{"m": "unit_order", "unit": id, "do": key, "on": !on}`, except `cancel`, `skip`, `sleep` and `found` (their
     /// own requests).
     pub key: &'static str,
     pub label: String,
@@ -188,9 +205,21 @@ pub struct UnitOrders {
     pub adding_stops: bool,
 }
 
+impl UnitOrders {
+    /// The buttons at the foot, for `Snapshot::place`: the promotion chooser, or the tray's orbs in order.
+    pub(crate) fn place(&self) -> (bool, Vec<&'static str>) {
+        let choosing = self.promotion.as_ref().is_some_and(|p| p.open);
+        (choosing, self.actions.iter().map(|a| a.key).collect())
+    }
+}
+
 /// Declare War on an empire you are at Peace with, asked when a unit attacks it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct WarPrompt {
+    /// The attack the page asks about, which Declare War sends back.
+    pub unit: UnitId,
+    pub target: Hex,
+    pub team: TeamId,
     /// The empire, as the race names it ("Rome").
     pub empire: String,
     /// What happens to the attack ("War starts now. Your Archer fires on their Warrior this turn."). Only an attack
@@ -270,9 +299,18 @@ fn war_queued(orders: &[Order], team: TeamId) -> bool {
 }
 
 impl ClientSession {
-    pub(crate) fn unit_order(&mut self, request: UnitRequest) -> Result<(), String> {
+    pub(crate) fn unit_order(&mut self, call: UnitCall) -> Result<(), String> {
+        let UnitCall { unit, request } = call;
         match request {
-            UnitRequest::DeclareWar => return self.declare_war(),
+            UnitRequest::DeclareWar { target, team } => {
+                let shown = (unit, target, team);
+                let asked = |w: &WarAsk| (Some(w.unit), w.target, w.team) == shown;
+                return if self.unit_orders.war.as_ref().is_some_and(asked) {
+                    self.declare_war()
+                } else {
+                    Ok(())
+                };
+            }
             UnitRequest::KeepPeace => {
                 self.unit_orders.war = None;
                 return Ok(());
@@ -303,12 +341,11 @@ impl ClientSession {
             }
             _ => {}
         }
-        let Some(unit) = self.selected_unit().cloned() else {
-            self.notice = Some("Select a unit first.".into());
+        let id = unit.ok_or("a unit order names its unit")?;
+        let Some(unit) = self.selected_unit().filter(|u| u.id == id).cloned() else {
             return Ok(());
         };
-        let pending = self.plan.pending_unit_order(unit.id).cloned();
-        let id = unit.id;
+        let pending = self.plan.pending_unit_order(id).cloned();
         match request {
             UnitRequest::Page => {
                 self.page = Some(Page::Unit(id));
@@ -330,67 +367,57 @@ impl ClientSession {
                 }
             }
             UnitRequest::ShowPromotion => self.unit_orders.put_off.retain(|u| *u != id),
-            UnitRequest::Upgrade => {
-                self.toggle(id, &pending, Order::UpgradeUnit { unit: id }, false)?
-            }
-            UnitRequest::Siege => {
-                self.toggle(id, &pending, Order::UpgradeSiege { unit: id }, false)?
-            }
+            UnitRequest::Upgrade { on } => self.want(Order::UpgradeUnit { unit: id }, on, false)?,
+            UnitRequest::Siege { on } => self.want(Order::UpgradeSiege { unit: id }, on, false)?,
             // Its confirmation says which queued order it replaces.
-            UnitRequest::Disband => {
-                self.toggle(id, &pending, Order::DisbandUnit { unit: id }, false)?
-            }
-            UnitRequest::Pillage => {
-                self.toggle(id, &pending, Order::Pillage { unit: id }, false)?
-            }
-            UnitRequest::Heal => {
-                if let Some(why) = heal_blocker(&unit) {
+            UnitRequest::Disband { on } => self.want(Order::DisbandUnit { unit: id }, on, false)?,
+            UnitRequest::Pillage { on } => self.want(Order::Pillage { unit: id }, on, false)?,
+            UnitRequest::Heal { on } => {
+                if let Some(why) = heal_blocker(&unit).filter(|_| on) {
                     self.notice = Some(why.into());
                 } else {
-                    self.toggle(
-                        id,
-                        &pending,
-                        Order::SleepUnit {
-                            unit: id,
-                            until_healed: true,
-                        },
-                        true,
-                    )?
+                    let order = Order::SleepUnit {
+                        unit: id,
+                        until_healed: true,
+                    };
+                    self.want(order, on, true)?
                 }
             }
-            UnitRequest::AutoFire => {
-                let enabled = match &pending {
-                    Some(Order::SetAutoFire { enabled, .. }) => !enabled,
-                    _ => unit.standing_order != Some(StandingOrder::AutoFire),
+            UnitRequest::AutoFire { on } => {
+                let firing = match &pending {
+                    Some(Order::SetAutoFire { enabled, .. }) => *enabled,
+                    _ => unit.standing_order == Some(StandingOrder::AutoFire),
                 };
-                self.queue(
-                    id,
-                    Order::SetAutoFire {
-                        unit: id,
-                        enabled,
-                        target: None,
-                    },
-                    enabled,
-                )?;
+                if on != firing {
+                    self.queue(
+                        id,
+                        Order::SetAutoFire {
+                            unit: id,
+                            enabled: on,
+                            target: None,
+                        },
+                        on,
+                    )?;
+                }
             }
-            UnitRequest::Explore => {
-                let automation =
-                    (!is_exploring(&unit, &self.plan.orders)).then_some(Automation::Explore);
-                self.queue(
-                    id,
-                    Order::SetAutomation {
-                        unit: id,
-                        automation,
-                        path: Vec::new(),
-                        stop_reason: None,
-                    },
-                    automation.is_some(),
-                )?;
+            UnitRequest::Explore { on } => {
+                if on != is_exploring(&unit, &self.plan.orders) {
+                    self.queue(
+                        id,
+                        Order::SetAutomation {
+                            unit: id,
+                            automation: on.then_some(Automation::Explore),
+                            path: Vec::new(),
+                            stop_reason: None,
+                        },
+                        on,
+                    )?;
+                }
             }
             UnitRequest::Stops { on } => {
                 if !on {
                     self.unit_orders.stops = None;
-                } else if waypoint_route(&self.plan.orders, id).is_some()
+                } else if waypoint_route(&self.plan.orders, &unit).is_some()
                     || matches!(pending, Some(Order::MoveUnit { .. }))
                 {
                     self.unit_orders.stops = Some(id);
@@ -399,8 +426,8 @@ impl ClientSession {
                     self.notice = Some("Give it a route first: tap where it should go.".into());
                 }
             }
-            UnitRequest::Aim => self.aim(&unit, &pending)?,
-            UnitRequest::DeclareWar | UnitRequest::KeepPeace | UnitRequest::Raze { .. } => {}
+            UnitRequest::Aim { on } => self.aim(&unit, &pending, on)?,
+            UnitRequest::DeclareWar { .. } | UnitRequest::KeepPeace | UnitRequest::Raze { .. } => {}
         }
         // Given from the unit page: put it away, back to the tray (its pressed order or the promotion chooser; Heal,
         // Explore and Auto-fire have already selected the next unit waiting). A refusal stays on the page.
@@ -453,19 +480,22 @@ impl ClientSession {
         })
     }
 
-    /// Give `order` to the unit, or take it back when it is already its order this turn.
-    fn toggle(
-        &mut self,
-        unit: UnitId,
-        pending: &Option<Order>,
-        order: Order,
-        advance: bool,
-    ) -> Result<(), String> {
-        if pending.as_ref() == Some(&order) {
-            self.plan.clear_unit_order(unit);
+    /// Give the selected unit `order`, or take it back (`on` false). Nothing when it already is so, or when another
+    /// unit is selected now.
+    pub(super) fn want(&mut self, order: Order, on: bool, advance: bool) -> Result<(), String> {
+        let Some(unit) = legatum_client::plan::unit_action(&order)
+            .filter(|u| self.selected_unit().is_some_and(|s| s.id == *u))
+        else {
             return Ok(());
+        };
+        match (on, self.plan.pending_unit_order(unit) == Some(&order)) {
+            (true, false) => self.queue(unit, order, advance),
+            (false, true) => {
+                self.plan.clear_unit_order(unit);
+                Ok(())
+            }
+            _ => Ok(()),
         }
-        self.queue(unit, order, advance)
     }
 
     /// Queue a unit's order, kept only if the core accepts it; with `advance`, the next unit waiting is selected.
@@ -571,25 +601,27 @@ impl ClientSession {
     /// TS `addWaypointSelected`: the next leg from the end of the unit's route to `hex`, joined on; the order keeps
     /// exactly this route (`stop_on_block`). A tap on the unit's own tile, or on the route's end, stops adding.
     fn add_stop(&mut self, unit: &UnitView, hex: Hex) -> Result<(), String> {
-        let base: Vec<Hex> = match self.plan.pending_unit_order(unit.id) {
-            Some(Order::MoveUnitPath { path, .. }) => path.clone(),
-            Some(Order::MoveUnit { to, .. }) => self.route(unit.id, *to).path.unwrap_or_default(),
-            _ => Vec::new(),
-        };
+        if self.settling {
+            return Ok(());
+        }
+        // The route a stop is added to: a confirmed route, or a one-tile move (`waypoint_route`); else a new one.
+        let base: Vec<Hex> = waypoint_route(&self.plan.orders, unit).unwrap_or_default();
         let end = base.last().copied().unwrap_or(unit.pos);
         if hex == unit.pos || hex == end {
             self.unit_orders.stops = None;
             return Ok(());
         }
-        if legatum_client::intent::enemy_at(&self.view, end) {
-            self.notice = Some("This route already ends in an attack.".into());
+        if legatum_client::unit_orders::route_ends_in_attack(&self.view, &self.plan.orders, end) {
+            self.notice =
+                Some("This route ends in an attack. Tap Done, then give a new move.".into());
             return Ok(());
         }
         if peaceful_team_at(&self.view, hex).is_some() {
             self.notice = Some("You are at Peace with them, so the route can't stop there.".into());
             return Ok(());
         }
-        let Some(leg) = route_leg(&self.view, unit, end, hex) else {
+        // The first stop is planned as a move is, later legs as `addWaypointSelected` plans them (`route_leg`).
+        let Some(leg) = route_leg(&self.view, &self.plan.orders, unit, &base, hex) else {
             self.notice = Some(format!(
                 "{} can't get there.",
                 unit_name(&self.view, unit.owner, unit.kind)
@@ -637,10 +669,17 @@ impl ClientSession {
 
     /// The Ranged Attack orb: a queued shot is taken back; otherwise the shot at the nearest target in reach is
     /// previewed, and the forecast strip's Ranged Attack fires it.
-    fn aim(&mut self, unit: &UnitView, pending: &Option<Order>) -> Result<(), String> {
-        if matches!(pending, Some(Order::RangedAttack { .. })) {
-            self.plan.clear_unit_order(unit.id);
-            self.tap = None;
+    fn aim(&mut self, unit: &UnitView, pending: &Option<Order>, on: bool) -> Result<(), String> {
+        let fires = matches!(pending, Some(Order::RangedAttack { .. }));
+        if !on {
+            if fires {
+                self.plan.clear_unit_order(unit.id);
+                self.tap = None;
+            }
+            return Ok(());
+        }
+        // Sent again: the shot is ordered, or the aim is already on screen (perhaps moved to another target).
+        if fires || self.tap.is_some_and(|t| t.mode == TapMode::Ranged) {
             return Ok(());
         }
         let Some(target) = shot_targets(&self.view, unit).first().copied() else {
@@ -1060,6 +1099,9 @@ impl ClientSession {
                         format!("War starts next turn. Order your {unit} to attack then.")
                     };
                     WarPrompt {
+                        unit: ask.unit,
+                        target: ask.target,
+                        team: ask.team,
                         empire,
                         attack: Some(attack),
                         forecast: now.then(|| self.war_forecast(&ask)).flatten(),
@@ -1080,6 +1122,9 @@ impl ClientSession {
                     }
                 }
                 Err(why) => WarPrompt {
+                    unit: ask.unit,
+                    target: ask.target,
+                    team: ask.team,
                     empire,
                     attack: None,
                     forecast: None,

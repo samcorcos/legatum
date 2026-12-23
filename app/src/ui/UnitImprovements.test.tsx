@@ -22,8 +22,8 @@ it('shows the queued-spend balance for both land and Siege upgrades', async () =
     const buttons = [...container.querySelectorAll<HTMLButtonElement>('.improve-row button.act')];
     expect(buttons).toHaveLength(2);
     expect(buttons.every((button) => button.disabled)).toBe(true);
-    expect(container.textContent).toContain('Needs 60 Gold (you have 40)');
-    expect(container.textContent).toContain('Needs 50 Gold (you have 30)');
+    expect(container.textContent).toContain('Upgrade needs 60 Gold (you have 40)');
+    expect(container.textContent).toContain('Siege needs 50 Gold (you have 30)');
   } finally {
     act(() => root.unmount());
     container.remove();

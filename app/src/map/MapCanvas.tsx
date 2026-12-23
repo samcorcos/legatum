@@ -39,7 +39,8 @@ import { mapPlayerColor } from './style';
 import { shotBlockReason } from '../los';
 import { useMapLens } from './useMapLens';
 import { pickerClick, pickerOpen, useAirPicker, useImproveOverlay, usePlacePicker, useQueuedBuys } from './tilePickers';
-import { airOrderLines, campaignArrowsFor, cityBuildsFor, cityFocusesFor, pendingMarksFor, wingMarksFor } from './orderMarks';
+import { pendingTomb } from '../goalCities';
+import { airOrderLines, campaignArrowsFor, cityBuildsFor, cityFocusesFor, cityPlansFor, pendingMarksFor, wingMarksFor } from './orderMarks';
 import { campaignOf } from '../campaigns';
 import { CompassRose } from './CompassRose';
 import { COMPASS_CLIMB, placeCompass as compassPlace, type CompassObstacle, type Rect } from './compass';
@@ -556,6 +557,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const stops = useMemo(() => (ownSel && orders ? routeStops(orders, ownSel.id) : []), [ownSel, orders]);
   const cityFocuses = useMemo(() => cityFocusesFor(view, orders), [view, orders]);
   const cityBuilds = useMemo(() => cityBuildsFor(view, orders), [view, orders]);
+  const cityPlans = useMemo(() => cityPlansFor(view, orders), [view, orders]);
+  const tombOrder = pendingTomb(orders ?? []);
 
   const rangedTiles = useMemo(() => {
     if (mode !== 'ranged' || !ownSel || !view || !client) return null;
@@ -633,7 +636,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     campaigns,
     stops: [] as Hex[],
     cityFocuses,
-    cityBuilds,
+    cityBuilds, cityPlans, tombOrder,
     rangedTiles,
     reachFrom: null as { pos: Hex; moves: number } | null,
     territoryOverlay,
@@ -660,7 +663,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     celebration,
     siege,
   });
-  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, campaigns, stops, cityFocuses, cityBuilds, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, targetTags, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, campaigns, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, targetTags, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes).
   if (hoverOnlyChange(frame.current, nextFrame)) hoverDirty.current = true;
@@ -1325,6 +1328,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         routeStops: f.stops,
         cityFocuses: f.cityFocuses,
         cityBuilds: f.cityBuilds,
+        cityPlans: f.cityPlans,
+        tombOrder: f.tombOrder,
         cues: f.cues ? cuesAt(plan?.intercepts?.length ? f.cues.list.filter((c) => !c.air) : f.cues.list, cueElapsed, still, cueDelay) : [],
         pings: pingMarks,
         ribbonUnfurl,

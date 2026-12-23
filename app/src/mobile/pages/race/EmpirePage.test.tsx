@@ -281,3 +281,19 @@ it('Declare War is last on the page and opens the full-screen war plate: Keep th
   expect($('give-gold')).toBeNull();
   expect($('give-gold-open')!.getAttribute('aria-expanded')).toBe('false');
 });
+
+it('keeps an empire you have not met unnamed on the war plate (#2805)', async () => {
+  const met = await start();
+  const view = { ...met, diplomacy: { ...met.diplomacy, met: [] } };
+  act(() => useGame.setState({ views: [view], diplomacyOpen: false, diplomacyTeam: null, vpExpanded: false, diplomacyTakeover: { mode: 'war', team: 1 } }));
+  act(() => root.render(<RaceLayer view={view} />));
+  const plate = $('war-plate')!;
+  expect(plate.querySelector('h1')!.textContent).toBe('Declare War on an unknown empire?');
+  expect(plate.getAttribute('aria-label')).toBe('Declare War on an unknown empire?');
+  expect(plate.querySelector('.m-war-kicker')!.textContent).toBe('Not met yet');
+  expect(plate.querySelector('.m-vr-unknown')).toBeTruthy();
+  expect(plate.querySelector('img.m-ep-art')).toBeNull();
+  expect(plate.querySelector('.m-war-army')!.textContent).toContain('Unknown empire');
+  expect(plate.outerHTML).not.toMatch(/Byzanti/i);
+  expect($('war-declare')).toBeTruthy();
+});

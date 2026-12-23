@@ -223,6 +223,19 @@ describe('pending orders name an attack (#1597)', () => {
     const seen = war([spear(1)], [{ id: 3, owner: 1, name: 'Sparta', pos: at, visible: true }]);
     expect(describeOrder({ type: 'MoveUnit', unit: 1, to: at }, seen)).toBe('Spearman: attack Sparta');
   });
+
+  it('names an attack on a War declared this turn, but not one that starts next turn (#2813)', () => {
+    const indian = unit(6, { owner: 2, pos: { q: 6, r: 4 } });
+    const v = { ...war([spear(1), indian]), turn: 4 } as PlayerView;
+    v.diplomacy.relations = v.diplomacy.relations.map((r) => ({ ...r, guarantee_until: 0 }));
+    const declare = { type: 'DeclareWar', against: 2, breach: false } as Order;
+    const move: Order = { type: 'MoveUnit', unit: 1, to: indian.pos };
+    v.diplomacy.actions = [{ order: declare, effective_turn: 4, cost: 0, blocked_reason: null, new_wars: [] }] as unknown as PlayerView['diplomacy']['actions'];
+    expect(describeOrder(move, v, [declare, move])).toMatch(/^Spearman: attack Spearman \(/);
+    expect(describeOrder(move, v, [move])).toMatch(/: move to /);
+    v.diplomacy.actions[0]!.effective_turn = 5;
+    expect(describeOrder(move, v, [declare, move])).toMatch(/: move to /);
+  });
 });
 
 describe('errors, pruning, descriptions', () => {

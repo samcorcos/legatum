@@ -92,8 +92,8 @@ struct TileRow: Decodable {
 extension NativeGame {
     func openCity(_ city: UInt32) { send(["m": "open_city", "city": Int(city)]) }
     func closePage() { send(["m": "close_page"]) }
-    func buyTile(_ city: UInt32, _ tile: HexPos) {
-        send(["m": "buy_tile", "city": Int(city), "tile": ["q": Int(tile.q), "r": Int(tile.r)]])
+    func buyTile(_ city: UInt32, _ tile: HexPos, on: Bool) {
+        send(["m": "buy_tile", "city": Int(city), "tile": ["q": Int(tile.q), "r": Int(tile.r)], "on": on])
     }
 }
 
@@ -150,6 +150,8 @@ struct CityPageView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Button {
+                    // The second tap of a double tap on Build, whose page lay over this one.
+                    guard !game.isSettling else { return }
                     game.openProduction(page.id)
                 } label: {
                     Text(page.making == nil ? "Choose production" : "Change production")
@@ -335,7 +337,7 @@ struct CityPageView: View {
     private func tileRow(_ row: TileRow) -> some View {
         let short = row.short != nil && !row.queued
         return Button {
-            game.buyTile(page.id, row.tile)
+            game.buyTile(page.id, row.tile, on: !row.queued)
         } label: {
             HStack(alignment: .center, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {

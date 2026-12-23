@@ -238,13 +238,15 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
   }
   // A Celtic capture burns the city: the block says "sacked", as the headline above it does (#2180).
   const taken = sacked ? 'sacked' : 'captured';
-  const left = g && g.hp_after > 0
+  // "Survives with 100 health" read as if something had hit it (#2696).
+  const untouched = !!g && g.hp_after > 0 && g.hp_after === g.hp ? `${garrison ?? 'garrison'} takes no damage` : null;
+  const left = untouched ? `its ${untouched}` : g && g.hp_after > 0
     ? `its ${garrison ?? 'garrison'} survives with ${g.hp_after} health`
     : a.city_hp_after > 0 ? `${cityName} keeps ${a.city_hp_after} health` : '';
   let capture: string;
   let captureTone: 'good' | 'bad' | 'plain';
   if (!a.can_capture) {
-    capture = `A shot cannot capture a city.${left ? ` After this turn ${left}.` : ''}`;
+    capture = `A shot cannot capture a city.${untouched ? ` ${cityName}'s ${untouched}.` : left ? ` After this turn ${left}.` : ''}`;
     captureTone = 'plain';
   } else if (a.capture_chance >= 100) {
     capture = homecoming ? `${cityName} is captured this turn, with its full population.` : `${cityName} is ${taken} this turn.`;
@@ -480,7 +482,7 @@ export function idleCitiesNeedingProduction(view: PlayerView, orders: Order[]): 
   const unchosen = new Set(cityAutomationPreview(view, orders)?.unchosen_cities ?? []);
   // A city on its final raze turn burns at the turn boundary: it has nothing to build (8.9.29, turn 102 loop).
   // Multi-turn razes and cities with a queued Stop still produce, so only skip final-turn razes.
-  return view.cities.filter((c) => c.owner === view.me && c.detail && c.occupation_lock == null && !isRazingFinalTurn(c, orders, false, view) && (unchosen.has(c.id)
+  return view.cities.filter((c) => c.owner === view.me && c.detail && c.occupation_lock == null && !isRazingFinalTurn(c, orders, tombOnAfterOrders(view, orders), view) && (unchosen.has(c.id)
     || (!cityAutomationFocus(c.id, view, orders) && !effectiveProduction(orders, c.id, c.detail.producing))))
     .sort((a, b) => Number(!!b.detail?.wonder_lost) - Number(!!a.detail?.wonder_lost)
       || (b.detail?.idle_production_waste ?? 0) - (a.detail?.idle_production_waste ?? 0) || a.id - b.id);

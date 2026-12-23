@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { enemyReach } from './enemyReach';
 import { planTurns, previewPath, previewRoute, routeDangerText } from './path';
 import { addUnit, arenaView } from './test/arenaView';
+import { distance } from './hex';
+import type { Order } from './types';
 
 const at = (q: number, r: number) => ({ q, r });
 const from = at(10, 10);
@@ -83,5 +85,24 @@ describe('routes avoid what known enemies can strike (p881 retreat)', () => {
     expect(enemyReach(v).threatened(at(9, 10), 1)).toBe(true);
     // Round 2 needs a third move: a 2-move enemy cannot strike a unit that is already two steps on.
     expect(enemyReach(v).threatened(at(6, 10), 2)).toBe(false);
+  });
+});
+
+describe('a Shift stop leg from another tile (#2687)', () => {
+  it('never takes the unit\'s standing route or confirmed order to the same tile: the leg starts at the leg', async () => {
+    const v = await arenaView('Switzerland');
+    const me = addUnit(v, 0, 'Spearman', from);
+    const standing = previewRoute(v, from, to, [], me.id).path!;
+    me.goto = to;
+    me.path = standing;
+    const end = at(10, 12);
+    const confirmed: Order[] = [{ type: 'MoveUnitPath', unit: me.id, to, path: standing, stop_on_block: true }];
+    for (const orders of [[], confirmed]) {
+      const leg = previewPath(v, end, to, orders, me.id)!;
+      expect(distance(leg[0], end)).toBe(1);
+      expect(leg.at(-1)).toEqual(to);
+    }
+    // From the unit's own tile the standing route is still shown as it is.
+    expect(previewRoute(v, from, to, [], me.id).path).toEqual(standing);
   });
 });

@@ -245,6 +245,14 @@ export interface AlarmNames { name(view: PlayerView, team: TeamId): string; plur
 const PEOPLES: AlarmNames = { name: empireHeadName, plural: () => true };
 export const RACE_LABELS: AlarmNames = { name: empireTitle, plural: (view, team) => empireMembers(view, team).length > 1 || pluralPeople(empireTitle(view, team)) };
 
+/** "The Swiss are 2 VP from victory: 8 of 10", by the race's label on a phone: "Switzerland · AI 2 is ...". */
+function nearHeadline(view: PlayerView, a: Alarm, names: AlarmNames): string {
+  const n = a.near!;
+  // Your own team's line and an unmet empire's name nobody, so the report's line already fits every surface.
+  if (n.stance === 'self' || unmetTeam(view, a.team)) return a.line.text;
+  return `${cap(names.name(view, a.team))} ${names.plural(view, a.team) ? 'are' : 'is'} ${n.target - n.vp} VP from victory: ${n.vp} of ${n.target}`;
+}
+
 /** "You have 10 VP", "Your team has 20 VP", "The Swiss have 10 VP". */
 function holdHeadline(view: PlayerView, a: Alarm, names: AlarmNames): string {
   const h = a.hold!;
@@ -270,7 +278,7 @@ export function alarmHeadline(view: PlayerView, alarms: readonly Alarm[], names:
   // The verb for these empires: plural for a people, a team or several empires.
   const verb = (teams: readonly TeamId[], plural: string, single: string) => (teams.length > 1 || teams.some((t) => names.plural(view, t)) ? plural : single);
   const holds = alarms.filter((a) => a.kind === 'victoryHold');
-  if (alarms[0]?.kind === 'victoryNear') return alarms[0].line.text;
+  if (alarms[0]?.kind === 'victoryNear') return nearHeadline(view, alarms[0], names);
   const firstHold = holds[0];
   if (alarms[0]?.kind === 'victoryHold' && firstHold) {
     if (holds.length > 1) return `${holds.length} empires have reached their VP target`;
@@ -511,10 +519,10 @@ export function phoneAlarmFacts(view: PlayerView, top: Alarm, cap = 3): AlarmFac
   return all.filter((x) => picked.has(x)).map((x) => x.f);
 }
 
-/** An alarm's kicker: what happened, in a few words ("Declaration of war", "A rival nears victory"). */
+/** An alarm's kicker: what happened, in a few words ("Declaration of war", "A rival reached the VP target"). */
 export function alarmKicker(a: Alarm): string {
   const race = a.hold ?? a.near;
-  if (a.kind === 'victoryHold') return { self: 'You near victory', ally: 'An ally nears victory', rival: 'A rival nears victory' }[race!.stance];
+  if (a.kind === 'victoryHold') return { self: 'You reached the VP target', ally: 'An ally reached the VP target', rival: 'A rival reached the VP target' }[race!.stance];
   if (a.kind === 'victoryNear') return { self: 'You are close to victory', ally: 'An ally is close to victory', rival: 'A rival is close to victory' }[race!.stance];
   return ALARM_KICKER[a.kind];
 }

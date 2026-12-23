@@ -10,6 +10,9 @@ use legatum_native::session::{
 };
 use legatum_native::{call_as, legatum_engine_free};
 use serde_json::{Value, json};
+
+mod press;
+use press::press;
 use std::ffi::{CStr, CString, c_char};
 use std::time::Instant;
 
@@ -133,7 +136,7 @@ fn order_unit(c: &Client, unit: &Value, rec: &mut Record) {
     let sel = &s["selected"];
     assert_eq!(sel["id"], *unit, "{s}");
     if sel["found"]["ok"] == true {
-        let after = c.call(json!({ "m": "found" }));
+        let after = c.call(press(&s, "found"));
         assert!(after["notice"].is_null(), "{after}");
         rec.founded += 1;
         return;
@@ -164,14 +167,14 @@ fn order_unit(c: &Client, unit: &Value, rec: &mut Record) {
             c.call(json!({ "m": "select_unit", "unit": unit }));
             continue;
         }
-        let after = c.call(json!({ "m": "confirm" }));
+        let after = c.call(press(&p, "confirm"));
         if after["notice"].is_null() {
             rec.moves += 1;
             return;
         }
     }
-    c.call(json!({ "m": "select_unit", "unit": unit }));
-    let after = c.call(json!({ "m": "skip" }));
+    let s = c.call(json!({ "m": "select_unit", "unit": unit }));
+    let after = c.call(press(&s, "skip"));
     assert!(after["notice"].is_null(), "{after}");
 }
 
@@ -406,8 +409,8 @@ fn the_map_shows_the_sessions_game_and_bad_requests_are_answered() {
         serde_json::from_str(&take(unsafe { legatum_client_call(c.0, text.as_ptr()) })).unwrap();
     assert_eq!(answer["ok"], false);
     // A refused action is a notice, not an error.
-    let s = c.call(json!({ "m": "found" }));
-    assert_eq!(s["notice"], "Select a unit first.");
+    let s = c.call(json!({ "m": "select_unit", "unit": 99_999 }));
+    assert_eq!(s["notice"], "That unit is not yours.");
     // Not a save.
     let mut error = std::ptr::null_mut();
     let junk = b"{\"format\":\"legatum-save\"}";

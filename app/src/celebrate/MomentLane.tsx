@@ -20,7 +20,7 @@ import { EmpireCrest, VpSeal } from '../ui/vpParts';
 import { momentPicture, vignetteFor } from './momentArt';
 import { RewardEmblem } from './RewardEmblem';
 import { momentPrimary } from './momentActions';
-import { DURATION, heldMoment, momentsForTurn, planMoments, type Counter, type Moment } from './moments';
+import { DURATION, heldMoment, momentsForTurn, planMoments, treatyUpkeep, type Counter, type Moment } from './moments';
 import { UnlockMomentCard, activateUnlock } from './UnlockMoment';
 import { EraUpTakeover, activateEraUp } from './EraUpTakeover';
 import { ScoreCheck } from './ScoreCheck';
@@ -31,7 +31,7 @@ import { settleResearch } from './researchSettled';
 import { LossesCard } from './LossesCard';
 import { FightStrip, useReplayPlaying, useStoryWaits } from './FightStrip';
 import { laneDrop } from './laneDrop';
-import { effectiveResearchQueue } from '../orders';
+import { researchChosen as isResearchChosen } from '../orders';
 import './celebrate.css';
 
 /** Past the last card: the story is over. */
@@ -116,7 +116,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   shownCount.current = batch.shown.length;
   const current = !alarmUp && !fightsFirst && play?.report === report && play?.seat === seat && play?.client === client;
   // Research picked while a held card waited (behind the research screen) settles the card's "Choose research".
-  const researchChosen = useGame((s) => { const v = s.views?.[s.seat]; return !!v && effectiveResearchQueue(s.orders[s.seat] ?? [], v.research).length > 0; });
+  const researchChosen = useGame((s) => { const v = s.views?.[s.seat]; return !!v && isResearchChosen(s.orders[s.seat] ?? [], v.research); });
   const planned = current ? batch.shown[play.index] ?? null : null;
   const settled = useMemo(() => settleResearch(planned, researchChosen), [planned, researchChosen]);
   // A fight replayed from the Losses card plays where a timed card stands: the card steps aside, then comes back.
@@ -249,7 +249,7 @@ export function CounterDelta({ counter }: { counter: Counter }) {
 }
 
 /** The phone shell's plates (mobile/moments/): which held cards it draws, and the plate that draws them. With the phone
- * shell on, the Losses card is a one-line notice. */
+ * shell on, the Losses card is a 40 px notice. */
 export interface PhoneMoments { draws(card: Moment): boolean; Plate: ComponentType<{ card: Moment; dismiss(): void; reduced: boolean; more?: { count: number; open(): void } }> }
 
 export function MomentLane({ phone }: { phone?: PhoneMoments }) {
@@ -320,7 +320,7 @@ export function MomentLane({ phone }: { phone?: PhoneMoments }) {
         </ul> : <p className="moment-effect plain"><span><Amounts text={card.effect} /></span></p>}
         {(card.treaty?.gold || card.treaty?.upkeep !== undefined) && <div className="moment-treaty-terms">
         {card.treaty?.gold && <p className={`moment-treaty-gold ${card.treaty.gold.received ? 'gain' : 'cost'}`} data-testid="moment-treaty-gold"><b><Amounts text={card.treaty.gold.text} /></b></p>}
-        {card.treaty?.upkeep !== undefined && <p className={`moment-treaty-gold ${card.treaty.upkeep ? 'cost' : ''}`} data-testid="moment-treaty-upkeep"><b><Amounts text={card.treaty.upkeep ? `Upkeep −${card.treaty.upkeep} Gold a turn` : 'No upkeep for now'} /></b></p>}
+        {card.treaty?.upkeep !== undefined && <p className={`moment-treaty-gold ${card.treaty.upkeep ? 'cost' : ''}`} data-testid="moment-treaty-upkeep"><b><Amounts text={treatyUpkeep(card.treaty)!} /></b></p>}
         </div>}
         {card.lore && !card.wonder && <p className="moment-lore">“{card.lore}”</p>}
         {card.details.length > 0 && <div className="moment-details">{card.details.map((text) => <p key={text}><Amounts text={text} /></p>)}</div>}

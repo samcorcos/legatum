@@ -29,12 +29,14 @@ pub fn queued_buy(orders: &[Order], city: CityId) -> Option<ProductionItem> {
     })
 }
 
-/// Buy `item` in `city` this turn, or cancel it when it is the one queued: the city's one purchase, so any
-/// other purchase there (a tile) is dropped (TS `act.buy` / `act.cancelBuy`).
-pub fn toggle_buy_item(orders: &mut Vec<Order>, city: CityId, item: ProductionItem) {
-    let same = queued_buy(orders, city) == Some(item);
+/// Buy `item` in `city` this turn (`on`), or cancel it: the city's one purchase, so buying drops any other
+/// purchase there (a tile). Nothing when it already is so (TS `act.buy` / `act.cancelBuy`).
+pub fn set_buy_item(orders: &mut Vec<Order>, city: CityId, item: ProductionItem, on: bool) {
+    if on == (queued_buy(orders, city) == Some(item)) {
+        return;
+    }
     orders.retain(|o| !is_purchase(o, city));
-    if !same {
+    if on {
         orders.push(Order::BuyItem { city, item });
     }
 }
@@ -216,11 +218,13 @@ pub fn queued_city_buy(orders: &[Order]) -> Option<CityId> {
     })
 }
 
-/// Buy `city` this turn, or cancel it when it is the one queued: one purchase per turn (TS `withBuy`).
-pub fn toggle_buy_city(orders: &mut Vec<Order>, city: CityId) {
-    let same = queued_city_buy(orders) == Some(city);
+/// Buy `city` this turn (`on`), or cancel it: one purchase per turn. Nothing when it already is so (TS `withBuy`).
+pub fn set_buy_city(orders: &mut Vec<Order>, city: CityId, on: bool) {
+    if on == (queued_city_buy(orders) == Some(city)) {
+        return;
+    }
     orders.retain(|o| !matches!(o, Order::BuyCity { .. }));
-    if !same {
+    if on {
         orders.push(Order::BuyCity { city });
     }
 }
@@ -484,9 +488,15 @@ mod tests {
             city,
             tile: Hex { q: 1, r: 1 },
         }];
-        toggle_buy_item(&mut orders, city, item);
-        assert_eq!(orders, vec![Order::BuyItem { city, item }]);
-        toggle_buy_item(&mut orders, city, item);
-        assert!(orders.is_empty());
+        let bought = vec![Order::BuyItem { city, item }];
+        // Sent twice, each does what it says once.
+        for on in [true, true] {
+            set_buy_item(&mut orders, city, item, on);
+            assert_eq!(orders, bought);
+        }
+        for on in [false, false] {
+            set_buy_item(&mut orders, city, item, on);
+            assert!(orders.is_empty());
+        }
     }
 }

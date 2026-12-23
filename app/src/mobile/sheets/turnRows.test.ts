@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { ReportLine } from '../../format';
+import { contextFromViews, formatEvent, type ReportLine } from '../../format';
 import type { PendingDecision } from '../../turnFlow';
-import type { PlayerView } from '../../types';
+import type { Event, PlayerView } from '../../types';
 import { nextDecision, nextStep, queueOrder, topDecision } from '../../turnFlow';
 import { decisionRows, newPlace, reportSections, short, where } from './turnRows';
 
@@ -97,6 +97,12 @@ describe('This turn rows', () => {
     expect(sections[0].rows.map((r) => r.line.text)).toEqual(['lost', 'won']);
     expect(sections[0].rows[0].where).toBe('In Bern');
     expect(sections.flatMap((s) => s.rows).some((r) => r.line.category === 'movement')).toBe(false);
+  });
+
+  it("files a unit's chosen specialization under Empire, never War", () => {
+    const line = formatEvent({ type: 'UnitSpecialized', unit: 7, owner: 1, unit_kind: 'Spearman', perk: 'Shock', at: { q: 0, r: 0 } } as Event, contextFromViews(view, view));
+    expect(line.text).toContain('specialized in Shock');
+    expect(reportSections(view, [line]).map((s) => s.section)).toEqual(['Empire']);
   });
 
   it('keeps a long line to its first sentence, the rest under it', () => {

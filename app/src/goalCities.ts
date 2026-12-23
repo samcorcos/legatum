@@ -172,9 +172,13 @@ export function tombOnAfterOrders(view: Pick<PlayerView, 'actions'>, orders: rea
   return pendingTomb(orders) ?? tombWorking(view);
 }
 
-/** The city panel's and the overview's note on a stopped city. The work takes its new Food, but one that already
- *  stores enough still grows (core `rules::cities::grow`). */
-export const tombCityNote = (growing: boolean): string => `Working on the Royal Tomb: this city does not build${growing ? '' : ' or grow'}.`;
+/** The city panel's and the overview's note on a stopped city. The work takes its new Food and Production,
+ *  but stored Food still grows it and a build already paid for still finishes (`rules::cities`). */
+export const tombCityNote = (growing: boolean, completing = false): string => completing
+  ? (growing
+    ? 'Working on the Royal Tomb: this city stores no new progress; its paid-for build still finishes.'
+    : 'Working on the Royal Tomb: this city does not grow; its paid-for build still finishes.')
+  : `Working on the Royal Tomb: this city does not build${growing ? '' : ' or grow'}.`;
 
 /** Core tomb blockers mapped to a short phrase for a button's side; an unmapped one shows as the core wrote it. */
 export function tombBlockerPhrase(blocker: string): string {
@@ -184,11 +188,11 @@ export function tombBlockerPhrase(blocker: string): string {
 }
 
 /** What keeps a city's surplus Food from growing it (the tomb, the Inca's Tribute, Egypt's build): the growth slot's
- *  word and its reason, on every surface that shows growth. Null when nothing takes it. */
-export function foodTakenBy(city: string, by: { tomb: boolean; tribute: boolean; build: boolean }): { word: string; why: string } | null {
-  if (by.tomb) return { word: 'Paused', why: tombCityNote(false) };
-  if (by.tribute) return { word: 'Tribute', why: `Until the Tribute is paid, ${city} doesn't grow. Any surplus Food goes to the Tribute.` };
-  if (by.build) return { word: 'Food builds instead', why: `While ${city} is building, its surplus Food goes into the build and the city doesn't grow. Choose Grow to grow the city.` };
+ *  word, its reason (`why`) and that reason in a few words (`short`, for a card). Null when nothing takes it. */
+export function foodTakenBy(city: string, by: { tomb: boolean; tribute: boolean; build: boolean }): { word: string; why: string; short: string } | null {
+  if (by.tomb) return { word: 'Paused', why: tombCityNote(false), short: 'the Royal Tomb takes its Food' };
+  if (by.tribute) return { word: 'Tribute', why: `Until the Tribute is paid, ${city} doesn't grow. Any surplus Food goes to the Tribute.`, short: 'the Tribute takes its Food' };
+  if (by.build) return { word: 'Food builds instead', why: `While ${city} is building, its surplus Food goes into the build and the city doesn't grow. Choose Grow to grow the city.`, short: 'choose Grow to grow it' };
   return null;
 }
 

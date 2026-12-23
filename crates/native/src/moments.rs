@@ -812,7 +812,7 @@ fn hold_moment(
     let (kicker, title, tone, lines) = if team == after.team {
         let you = you(after);
         (
-            "You near victory",
+            "You reached the VP target",
             format!(
                 "{you} {} {target} VP",
                 if you == "You" { "have" } else { "has" }
@@ -825,7 +825,7 @@ fn hold_moment(
         )
     } else if allied(before) || allied(after) {
         (
-            "An ally nears victory",
+            "An ally reached the VP target",
             format!(
                 "{}, your {}, {have} {target} VP",
                 cap(&name),
@@ -841,7 +841,7 @@ fn hold_moment(
         )
     } else {
         (
-            "A rival nears victory",
+            "A rival reached the VP target",
             format!("{} {have} {target} VP", cap(&name)),
             "bad",
             [
@@ -1554,7 +1554,7 @@ mod tests {
         }
         let m = one(&view, rival_team);
         assert_eq!((m.kind, m.tone, m.action), ("hold", "bad", Some("race")));
-        assert_eq!(m.kicker, "A rival nears victory");
+        assert_eq!(m.kicker, "A rival reached the VP target");
         assert_eq!(m.title, "The Roman empire has 10 VP");
         assert_eq!(
             m.lines,

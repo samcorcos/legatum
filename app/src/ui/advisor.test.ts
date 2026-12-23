@@ -352,6 +352,20 @@ describe('one decision at a time', () => {
       .toMatchObject({ instruction: 'Tap Done.', target: { kind: 'control', name: 'closeResearch' } });
   });
 
+  it('a research goal answers the empty queue: close Research if it is open, else nothing about research (#2777)', async () => {
+    const { view, ctx } = await opening();
+    const goal: Order = { type: 'SetResearchGoal', tech: 'Gunpowder' };
+    const research = ['research', 'researchQueue', 'closeResearch'];
+    expect(advisorSuggestion({ ...ctx([goal]), techOpen: true }, ['welcome'], []))
+      .toMatchObject({ id: 'closeResearch', why: 'You are heading for Gunpowder. Your other decisions are on the map.' });
+    expect(research).not.toContain(advisorSuggestion(ctx([goal]), ['welcome'], [])?.id);
+    expect(research).not.toContain(advisorSuggestion({ ...ctx([goal]), researchQueueDrained: true }, ['welcome'], [])?.id);
+    // A standing goal: clearing the queue under it still leaves nothing to choose; clearing the goal asks again.
+    view.research.goal = 'Gunpowder';
+    expect(advisorSuggestion({ ...ctx([{ type: 'SetResearchQueue', techs: [] }]), techOpen: true }, ['welcome'], [])?.id).toBe('closeResearch');
+    expect(advisorSuggestion({ ...ctx([{ type: 'SetResearchGoal', tech: null }]), techOpen: true }, ['welcome'], [])?.id).toBe('research');
+  });
+
   it('accepts a different build and research choice as that decision made', async () => {
     const { city, view, ctx } = await opening();
     const chosen = city.detail!.options.at(-1)!.item;

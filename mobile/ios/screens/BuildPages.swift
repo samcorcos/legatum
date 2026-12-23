@@ -16,13 +16,13 @@ private let upgradeCity: UInt32 = 28
 
 @MainActor private func openProduction(_ city: UInt32, _ game: NativeGame) async {
     game.openProduction(city)
-    await game.wait { game.snapshot?.productionPage?.city == city }
+    await game.wait { game.snapshot?.productionPage?.city == city && !game.isSettling }
 }
 
 /// The details of a build in the open list.
 @MainActor private func openBuild(_ item: JSONValue, _ game: NativeGame) async {
     game.openBuild(item)
-    await game.wait { game.snapshot?.productionPage?.open != nil }
+    await game.wait { game.snapshot?.productionPage?.open != nil && !game.isSettling }
 }
 
 /// The details of the first row that fits.
@@ -59,7 +59,7 @@ private let upgradeCity: UInt32 = 28
     await openProduction(idleCity, game)
     guard let row = game.snapshot?.productionPage?.rows.last(where: { $0.sites.count > 1 }) else { return }
     game.openBuild(row.item)
-    await game.wait { game.snapshot?.productionPage?.open != nil }
+    await game.wait { game.snapshot?.productionPage?.open != nil && !game.isSettling }
 }
 
 /// What the open page's build can stand on.
