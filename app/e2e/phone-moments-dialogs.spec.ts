@@ -505,7 +505,17 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
       }).map((o) => o.className);
     });
     expect(covered, 'nothing overlaps the loss notice').toEqual([]);
+    await expect(notice, 'one of the shell\'s floating parts, which the map keeps clear of').toHaveClass(/\bm-fl\b/);
     await page.screenshot({ path: path.join(out, `loss-notice-${size.width}.png`) });
+    // It stays until closed, so a full page hides it, and the map brings it back.
+    for (const [open, shut, full] of [[{ vpExpanded: true }, { vpExpanded: false }, '.m-rpage'], [{ techOpen: true }, { techOpen: false }, '.m-rp']] as const) {
+      await page.evaluate((s) => (window as unknown as GameWindow).legatum.getState().set(s), open);
+      await expect(page.locator(full).first()).toBeVisible();
+      await expect(notice, `hidden over ${full}`).toBeHidden();
+      await page.evaluate((s) => (window as unknown as GameWindow).legatum.getState().set(s), shut);
+      await expect(page.locator(full)).toHaveCount(0);
+      await expect(notice).toBeVisible();
+    }
     await tapClear(page, notice.locator('.losses-toast-title'));
     await expect(sheet).toBeVisible({ timeout: 2_000 });
     await expect(strip).toHaveCount(0);

@@ -102,7 +102,9 @@ export function LossesCard({ phone = false }: { phone?: boolean }) {
   const show = (at: NonNullable<Moment['at']>) => { feel.select(); const s = useGame.getState(); s.jumpTo(at, true); s.replayFight(at); };
   const showAll = <button type="button" className="btn" onClick={() => card.at && show(card.at)}>Show losses on map</button>;
   if (phone) {
-    const toast = <div className="losses-toast" role="status" data-testid="losses-toast" data-moment-lane>
+    const notes = document.querySelector<HTMLElement>('.m-shell [data-testid="phone-notices"]');
+    // `m-fl`: the map keeps its jumps, compass and labels clear of the shell's floating parts by that class.
+    const toast = <div className={`losses-toast${notes ? ' m-fl' : ''}`} role="status" data-testid="losses-toast" data-moment-lane>
       <button type="button" className="losses-toast-open" onClick={() => {
         // The report was asked for: it does not wait for the strips still to play (#2535).
         feel.select(); close(); interrupt();
@@ -110,7 +112,6 @@ export function LossesCard({ phone = false }: { phone?: boolean }) {
       }}><Icon name="ui-alert" size={14} className="ui-mark" /><span className="losses-toast-title">{keepNameTogether(card.title)}</span><span aria-hidden="true">›</span></button>
       <button type="button" className="losses-toast-x" aria-label="Dismiss losses" onClick={close}><Icon name="ui-cross" size={12} /></button>
     </div>;
-    const notes = document.querySelector<HTMLElement>('.m-shell [data-testid="phone-notices"]');
     return notes ? createPortal(toast, notes) : toast;
   }
   // Under a timed story card it is one strip (title and its button), never a second card stacked off the window.

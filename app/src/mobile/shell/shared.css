@@ -100,7 +100,9 @@
 .mobile-game:has(.moment-lane .moment-card) .m-rail { display: none; }
 
 /* Moments (increment 7): a notice (story lane, era news) waits while This turn is open; the sheet carries the report. */
-.mobile-game:has(.m-sheet) :is(.moment-lane, .era-notice, .losses-toast) { display: none; }
+.mobile-game:has(.m-sheet) :is(.moment-lane, .era-notice) { display: none; }
+/* The loss notice has no timer, so it shows only over the map and its trays: a sheet or a full page hides it, and it comes back. */
+.mobile-game:has(.m-sheet, .m-dim, .m-rpage, .m-rp, .m-plate, .m-page) .losses-toast { display: none; }
 
 /* G17 (a build replaced, a purchase): while your city's tray is the bottom surface, what happened and Undo sit in the
    tray's status line (trays/CityTray.tsx); the shell's notice (shell/Notices.tsx) steps back. */

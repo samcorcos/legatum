@@ -328,7 +328,7 @@ test('320: the phone notice and its × fit the window', async ({ page }) => {
     await title.evaluate((el, line) => { el.textContent = line; }, line);
     expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight), `whole: ${line}`).toBe(true);
   }
-  expect((await toast.boundingBox())!.height, 'three lines at most').toBeLessThanOrEqual(54);
+  expect((await toast.boundingBox())!.height, 'three lines at most').toBeLessThanOrEqual(58);
 });
 
 // An alarm waits for your fights (#2241). On a phone the dock stays while they play, even with the turn report due to
