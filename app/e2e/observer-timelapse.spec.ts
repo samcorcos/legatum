@@ -148,6 +148,11 @@ test('touch tablet: the city numbers, turn buttons, research and unit orders kee
     await page.setViewportSize({ width: width!, height: height! });
     await expect(page.locator('.act-pair')).toBeVisible();
     await expect(page.locator('.research-chip-plan > span')).toHaveCount(2);
+    // The year stands in the middle of its cell.
+    await expect.poll(() => page.evaluate(() => {
+      const mid = (s: string) => { const r = document.querySelector(s)!.getBoundingClientRect(); return r.top + r.height / 2; };
+      return Math.abs(mid('.topbar .turn-year') - mid('.topbar'));
+    })).toBeLessThan(2);
     await expect.poll(() => page.evaluate(() => {
       const spills = (inner: string, outer: string, scrolls = false) => [...document.querySelectorAll(inner)].filter((e) => {
         const a = e.getBoundingClientRect(), b = e.closest(outer)!.getBoundingClientRect();
