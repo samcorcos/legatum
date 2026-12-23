@@ -200,7 +200,8 @@ struct GameView: View {
                 EconomyCityBuyPage(offer: offer, snapshot: snapshot, game: game)
             }
         } else if let snapshot = game.snapshot, let page = snapshot.cityPage {
-            // Only the city page (with its picker) carries the tip: while it is open the engine gives only that city's.
+            // The city page carries the tip, as the Production and Research pages do: while it is open the engine gives
+            // only that city's.
             CityPageView(page: page, snapshot: snapshot, game: game)
                 .environment(\.advisorPageTip, advice.map { AnyView(AdvisorTipLine(card: $0, game: game)) })
         } else if let snapshot = game.snapshot, let page = snapshot.unitPage {

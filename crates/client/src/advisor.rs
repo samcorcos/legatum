@@ -225,7 +225,7 @@ const RINGED_TILE: &str = "the tile the advisor rings";
 /// "tap the Archer again": the second tap on a previewed target. By then the ring is on the strip's button.
 fn tap_again(target: &str) -> String {
     let target = if target == RINGED_TILE {
-        "the same tile"
+        "that tile"
     } else {
         target
     };
@@ -1283,6 +1283,9 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
                         _ => None,
                     })
                 });
+                // The plan does not know which free technologies were just chosen: one of those is not to be researched.
+                let chosen = crate::goals::ordered_free_techs(orders).unwrap_or_default();
+                let tech = tech.filter(|t| !chosen.contains(t));
                 // Reading about another technology: nothing on that page is the step to take.
                 if screen.research_picker && screen.tech_open.is_some_and(|t| Some(t) != tech) {
                     continue;

@@ -311,7 +311,7 @@ fn a_unit_is_moved_with_two_taps_then_its_button() {
     assert_eq!(card.current, 2);
     assert_eq!(
         card.steps[2].instruction,
-        "Tap Move, or tap the same tile again."
+        "Tap Move, or tap that tile again."
     );
     assert_eq!(control_of(&card, 2), Some(Control::Confirm));
 }
@@ -936,6 +936,22 @@ fn free_technologies_are_left_to_their_own_page() {
     for screen in [Screen::default(), page] {
         assert_eq!(ask(&view, &build, Some(&plan), screen, &schooled()), None);
     }
+    // Once chosen, research is taught again, but never the technology that comes free.
+    let with_free = |free: TechId| {
+        let orders = [
+            build[0].clone(),
+            Order::Action {
+                action: Action::ChooseFreeTechs { techs: vec![free] },
+            },
+        ];
+        ask(&view, &orders, Some(&plan), Screen::default(), &schooled()).unwrap()
+    };
+    assert_eq!(with_free(tech).title, "Choose research");
+    let other = view.research.available[1].tech;
+    assert_eq!(
+        with_free(other).title,
+        format!("Research {}", data::tech_name(tech))
+    );
     // With only the free technologies left, the advisor is quiet.
     let orders = [
         Order::SetProduction {
