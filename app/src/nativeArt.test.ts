@@ -12,7 +12,7 @@ import { itemArtUrl, unlockEntryArt } from './unlockArt';
 interface Row<T> { factions: Faction[]; is: T }
 interface Fixture {
   items: Row<{ item: ProductionItem; art: string; icon: string }>[];
-  techs: Row<{ tech: TechId; unlocks: { item: ProductionItem; name: string }[]; art: string | null; line: string | null }>[];
+  techs: Row<{ tech: TechId; unlocks: { item: ProductionItem; name: string }[]; art: string | null; icon: string; line: string | null }>[];
 }
 const fixture = JSON.parse(readFileSync(path.resolve(__dirname, '../../crates/native/tests/fixtures/native-art.json'), 'utf8')) as Fixture;
 
@@ -34,6 +34,7 @@ describe('the native screens draw the web’s paintings', () => {
       const entries = techCardUnlocks({ unlocks } as unknown as ResearchView, is.tech, f);
       const best = lead(entries, f);
       expect(slug(is.art), `${f} ${is.tech}`).toBe(best ? slug(unlockEntryArt(best.unlock?.item, best.label, best.tech, f, 128)) : null);
+      if (!is.art) expect(is.icon, `${f} ${is.tech}`).toBe(best?.icon ?? 'milestone-six-techs');
       const head = entries[0];
       expect(is.line, `${f} ${is.tech}`).toBe(!head ? null : head.kind === 'Effect' ? techCardLine(head) : `Unlocks ${head.label}`);
     }

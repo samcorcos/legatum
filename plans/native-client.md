@@ -434,16 +434,17 @@ conversion. Byzantium taps a rival city to see its price and buy it. Not yet: bu
 build (the web's catalogue Buy).
 
 As built (2026-12-23, #2705): the web phone's paintings on the city page and the pickers (`crates/native/src/art.rs`,
-`NativeArt.swift`, `PickerList.swift`). A production row shows its unit, building, improvement, wonder or project and its
-cost with the yield's icon; a research row its technology's painting, cost and headline ("Unlocks Granary"), as does the
-painting on the research goal's and the free technologies' lists. The city page pictures the build in hand, the builds
-after it and the buildings standing, and writes its yields, its tiles' yields and its Gold prices as figures with icons.
-Rust names every file; `crates/native/tests/fixtures/native-art.json` holds the answers for every people and is checked
-from both sides (`art.rs`, `app/src/nativeArt.test.ts`). The effect, improvement and project paintings are copied at 128
-px only (0.8 MB). `GamePicture` is the view for any painting by its path. Not yet (city page and pickers, against the web
-phone): a build's detail (its big painting, what it does, its strength and upkeep) before choosing it; a technology's card opened in
-place with every benefit pictured; the research page's eras, progress and queue; builds grouped by kind; the natural
-wonders a city holds; Yields icons in the top bar.
+`NativeArt.swift`, `PickerList.swift`). A production row shows its unit, building, improvement, wonder or project and
+its cost with the yield's icon; a research row its technology's painting, cost and headline ("Unlocks Granary"), as do
+(less the cost) the painting on the research goal's and the free technologies' lists. The city page pictures the build
+in hand, the builds after it and the buildings standing, and writes its yields, its tiles' yields and its Gold prices
+as figures with icons. Rust names every file; `crates/native/tests/fixtures/native-art.json` holds the answers for
+every people and is checked from both sides (`art.rs`, `app/src/nativeArt.test.ts`). The effect, improvement and
+project paintings are copied at 128 px only, those something draws (0.7 MB). `GamePicture` is the view for any
+painting by its path. Not yet (city page and pickers, against the web phone): a build's detail (its big painting, what
+it does, its strength and upkeep) before choosing it; a technology's card opened in place with every benefit pictured;
+the research page's eras, progress and queue; builds grouped by kind; the natural wonders a city holds; Yields icons
+in the top bar.
 
 As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `campaigns.rs`; `crates/native/src/air.rs`;
 `NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: what it is

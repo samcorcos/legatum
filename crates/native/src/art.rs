@@ -1,7 +1,7 @@
 //! What the native screens draw beside a name: the painting of a production item (the web's `itemPicture.ts`,
 //! `unlockArt.ts`) and of a technology, with the line its card says (`techCardUnlocks.ts`, `ResearchPage.tsx`). The
 //! paintings are the files `tools/release/app-dist.sh` puts under `terrain/`; Swift draws them (`NativeArt.swift`).
-//! `tests/fixtures/native-art.json` holds every answer: `tests/native_art.rs` keeps it equal to these tables, and
+//! `tests/fixtures/native-art.json` holds every answer: this file's tests keep it equal to these tables, and
 //! `app/src/nativeArt.test.ts` keeps it equal to the web's.
 
 use legatum_core::data::{building_name_for, is_great_work, tech_card_effects_for, unit_name};
@@ -141,21 +141,27 @@ pub fn item_picture(item: &ProductionItem, faction: Faction) -> Picture {
     Picture { art, icon }
 }
 
-/// A production row's picture and cost, in the yield its people build with (Egypt's surplus Food,
-/// `costInFactionYield`).
+/// Production's worth in the yield its people build with: Egypt pays in surplus Food (`costInFactionYield`).
+pub fn build_price(production: i32, faction: Faction) -> Price {
+    if faction != Faction::Egypt {
+        return Price {
+            amount: production,
+            unit: "production",
+        };
+    }
+    let percent = i32::from(EGYPT_NILE_BUILD_PERCENT).max(1);
+    Price {
+        amount: (production * 100 + percent - 1) / percent,
+        unit: "food",
+    }
+}
+
+/// A production row's picture and cost.
 pub fn production_art(item: &ProductionItem, cost: i32, faction: Faction) -> RowArt {
-    let egypt = faction == Faction::Egypt;
     RowArt {
         picture: item_picture(item, faction),
-        price: (!matches!(item, ProductionItem::Project { .. })).then_some(Price {
-            amount: if egypt {
-                let percent = i32::from(EGYPT_NILE_BUILD_PERCENT).max(1);
-                (cost * 100 + percent - 1) / percent
-            } else {
-                cost
-            },
-            unit: if egypt { "food" } else { "production" },
-        }),
+        price: (!matches!(item, ProductionItem::Project { .. }))
+            .then(|| build_price(cost, faction)),
         line: None,
     }
 }
@@ -406,7 +412,8 @@ pub fn tech_art(view: &PlayerView, tech: TechId) -> (Picture, Option<String>) {
     let list = benefits(&view.research.unlocks, tech, view.faction_of(view.me));
     let picture = Picture {
         art: list.iter().find_map(|b| b.art.clone()),
-        icon: "effect-insight".into(),
+        // The web's mark for a technology with nothing painted.
+        icon: "milestone-six-techs".into(),
     };
     (picture, list.into_iter().next().map(|b| b.line))
 }
@@ -516,7 +523,7 @@ mod tests {
                 add(
                     &mut tech_rows,
                     faction,
-                    json!({ "tech": tech, "unlocks": unlocks, "art": picture.art, "line": line }),
+                    json!({ "tech": tech, "unlocks": unlocks, "art": picture.art, "icon": picture.icon, "line": line }),
                 );
             }
         }
@@ -585,6 +592,45 @@ mod tests {
         assert!(seen > 100);
     }
 
+    /// `app-dist.sh` leaves out the improvement, project and effect paintings that no item and no line of any
+    /// technology's card shows, for any people, and only those.
+    #[test]
+    fn the_app_carries_no_painting_nothing_draws() {
+        let mut drawn: std::collections::BTreeSet<String> = answers()["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|row| row["is"]["art"].as_str().map(String::from))
+            .collect();
+        for faction in Faction::ALL {
+            let s = session(faction);
+            for tech in TechId::ALL {
+                drawn.extend(
+                    benefits(&s.player_view().research.unlocks, tech, faction)
+                        .into_iter()
+                        .filter_map(|b| b.art),
+                );
+            }
+        }
+        let script = std::fs::read_to_string(repo().join("tools/release/app-dist.sh")).unwrap();
+        let mut unused = Vec::new();
+        for file in std::fs::read_dir(repo().join("app/src/assets/unlocks")).unwrap() {
+            let name = file.unwrap().file_name().into_string().unwrap();
+            let kind = ["improvement-", "project-", "effect-"]
+                .iter()
+                .any(|k| name.starts_with(k));
+            if kind && name.ends_with("-128.png") && !drawn.contains(&format!("unlocks/{name}")) {
+                unused.push(name);
+            }
+        }
+        unused.sort();
+        let left_out: Vec<&str> = script
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("rm app/dist/terrain/unlocks/"))
+            .collect();
+        assert_eq!(left_out, unused);
+    }
+
     /// The pickers send one picture and price a row, in the rows' order; the city page pictures its builds.
     #[test]
     fn the_pickers_and_the_city_page_carry_their_paintings() {
@@ -626,13 +672,12 @@ mod tests {
                 .unwrap();
             let making = snap.city_page.unwrap().making.unwrap();
             assert_eq!(making.picture, art[unit].picture);
+            // "12 of 60 Food" on Egypt's city page: the picker's price, in the picker's yield.
+            assert_eq!((making.unit, making.cost), (price.unit, Some(price.amount)));
             let snap = s.call(r#"{"m":"open_research_goal"}"#).unwrap();
             for t in snap.economy.goal_techs.unwrap() {
-                assert!(
-                    snap.economy.tech_art[&format!("{:?}", t.tech)]
-                        .art
-                        .is_some()
-                );
+                let art = &snap.economy.tech_art[&format!("{:?}", t.tech)];
+                assert!(art.picture.art.is_some() && art.line.is_some());
             }
         }
     }

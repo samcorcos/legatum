@@ -838,12 +838,12 @@ struct PickerSheet: View {
                             if picker.isResearch, let economy = snapshot.economy {
                                 // The research goal, the list's last row (NativeEconomy.swift).
                                 if !picker.rows.isEmpty { RowSeparator() }
-                                EconomyResearchGoalRow(goal: economy.researchGoal, game: game)
+                                EconomyResearchGoalRow(goal: economy.researchGoal, art: economy.researchGoalArt, game: game)
                             }
                         }
                         .rowGroup()
                     }
-                    // About five and a half rows: the cut row says the list scrolls, and the map stays in view.
+                    // About four and a half rows: the cut row says the list scrolls, and the map stays in view.
                     .frame(maxHeight: 250)
                 }
             }

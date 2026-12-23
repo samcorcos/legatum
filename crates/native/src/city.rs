@@ -3,7 +3,7 @@
 //! `mobile/trays/cityCards.ts::cityStats`, `cityProgress.ts::growthProgress`, `cityTileBuy.ts`). The session sends
 //! it in the snapshot while the page is open; Swift draws it (`NativeCity.swift`).
 
-use crate::art::{Picture, item_picture};
+use crate::art::{Picture, build_price, item_picture};
 use legatum_client::Plan;
 use legatum_client::city::{
     YieldLine, growth_forecast, planned_yields, tile_where, unworked_tile_yields, yield_lines,
@@ -52,7 +52,9 @@ pub struct Making {
     pub picture: Picture,
     /// The tile it goes on, for a wonder or an improvement: "Hills (Iron), 2 tiles NE".
     pub place: Option<String>,
-    /// Progress and cost; no cost for a project, which runs until changed.
+    /// The yield its people build with: Food for Egypt, as the picker prices it.
+    pub unit: &'static str,
+    /// Progress and cost in that yield; no cost for a project, which runs until changed.
     pub stored: i32,
     pub cost: Option<i32>,
     pub turns: Option<i32>,
@@ -207,8 +209,11 @@ fn making(
         name,
         picture: item_picture(&item, faction),
         place: site_of(&item).map(|tile| tile_where(view, city.pos, tile)),
-        stored,
-        cost: cost.filter(|_| !project),
+        unit: build_price(0, faction).unit,
+        stored: build_price(stored, faction).amount,
+        cost: cost
+            .filter(|_| !project)
+            .map(|c| build_price(c, faction).amount),
         turns: if project {
             None
         } else {
