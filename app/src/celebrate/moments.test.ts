@@ -895,3 +895,17 @@ describe('the Losses card (#2097)', () => {
     expect(map([]).some((m) => m.losses)).toBe(false);
   });
 });
+
+it("a razed goal city's loss card names its people only once you have met them (#2805)", () => {
+  const events = [
+    { type: 'FactionGoalLost', player: 0, faction: 'Egypt', vp: 2 },
+    { type: 'CityRazed', city: 900, from: 0, by: 1, at: { q: 2, r: 2 } },
+  ] as Event[];
+  const after = structuredClone(view);
+  const other = after.players.find((p) => p.team !== after.team)!;
+  other.faction = 'Egypt';
+  const card = () => momentsForTurn(events, 0, view, after).find((m) => m.title === 'The Royal Tomb is razed')!;
+  expect(card().details).toEqual(['Egypt may build another, from the start.']);
+  after.diplomacy = { ...after.diplomacy!, met: [], relations: [] };
+  expect(card().details).toEqual(['Its empire may build another, from the start.']);
+});

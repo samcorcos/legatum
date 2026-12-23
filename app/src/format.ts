@@ -19,7 +19,7 @@ import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR
 import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, FACTION_GOAL, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalTarget, UNIT_NAME, itemName, pluralUnit, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer } from './data';
 import { newlyPayable, priceForVp } from './eraObjectives';
 import { unseated } from './capitalMark';
-import { bearing, empireNameOf, empireOfPlayer, empireTitle, headNameIfMet, placeName, UNKNOWN_EMPIRE, unmetPlayer, unmetTeam } from './empires';
+import { bearing, empireNameOf, empireOfPlayer, empireTitle, placeName, UNKNOWN_EMPIRE, unmetFaction, unmetPlayer, unmetTeam } from './empires';
 import { CAMP_CLEAR_GOLD, isBarbarian } from './barbarians';
 import { STRENGTH_PERCENT, perkName, perkSummary } from './promotion';
 import { distance, hexEq } from './hex';
@@ -140,8 +140,6 @@ export interface ReportContext {
   teamPlayers?(team: number): PlayerId[];
   /** The empire's name as everywhere else in the UI (`empireTitle`). */
   empireName?(team: number): string;
-  /** The empire's people, plural, as the alarms name it: "the Swiss", or "the Swiss · AI 2" beside another Swiss team. */
-  empirePeople?(team: number): string;
   /** True while the seat has met no empire of this people, though one plays. */
   unmetFaction?(faction: Faction): boolean;
   /** One player's empire as everywhere else in the UI (`empireOfPlayer`); falls back to `playerName`. */
@@ -223,10 +221,7 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     unitKindBefore: (id) => kindsBefore.get(id) ?? null,
     // An unmet empire's faction stays hidden: its units and buildings take their generic names.
     playerFaction: (id) => (unmetPlayer(after, id) ? undefined : players.get(id)?.faction),
-    unmetFaction: (faction) => {
-      const theirs = after.players.filter((p) => p.faction === faction);
-      return theirs.length > 0 && theirs.every((p) => unmetPlayer(after, p.id));
-    },
+    unmetFaction: (faction) => unmetFaction(after, faction),
     noGold: isNoGoldPlayer(after),
     eraName: (era) => after.eras?.find((x) => x.era === era)?.name,
     ageCard: (era, slot) => after.eras?.find((x) => x.era === era)?.objectives.find((o) => o.slot === slot)?.objective,
@@ -236,7 +231,6 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     teamPlayers: (team) => after.players.filter((p) => p.team === team).map((p) => p.id),
     // An empire this seat has not met is "an unknown empire" in every line, as in Civ (`unmetTeam`).
     empireName: (team) => (unmetTeam(after, team) ? UNKNOWN_EMPIRE : empireTitle(after, team)),
-    empirePeople: (team) => headNameIfMet(after, team),
     treatyKind: (id) => treaties.get(id) ?? null,
     ownCityAt: (hex) => after.cities.find((c) => c.owner === after.me && hexEq(c.pos, hex))?.name ?? null,
     allied: (t) => [before, after].some((v) => v?.diplomacy?.relations.some((r) =>
@@ -1058,9 +1052,8 @@ function empireLabel(ctx: ReportContext, team: number): string {
 /** A team two VP short of its target: the turn report's line for the near-victory alarm (UI only; no event stands behind it). Red for rivals, green for your own team, neutral for allies. */
 export function victoryNearLine(near: HoldCard, ctx: ReportContext): ReportLine {
   const own = near.team === ctx.teamId, ally = !own && !!ctx.allied?.(near.team);
-  const named = ctx.empirePeople?.(near.team) ?? empireLabel(ctx, near.team);
-  const unknown = named === UNKNOWN_EMPIRE;
-  const subject = own ? ((ctx.teamPlayers?.(near.team).length ?? 1) > 1 ? 'Your team is' : 'You are') : `${named.charAt(0).toUpperCase()}${named.slice(1)} ${unknown ? 'is' : 'are'}`;
+  const named = empireLabel(ctx, near.team);
+  const subject = own ? ((ctx.teamPlayers?.(near.team).length ?? 1) > 1 ? 'Your team is' : 'You are') : `${named.charAt(0).toUpperCase()}${named.slice(1)} ${pluralName(named) ? 'are' : 'is'}`;
   return line('victory', `${subject} ${near.target - near.vp} VP from victory: ${near.vp} of ${near.target}`, {
     weight: 2, tone: own ? 'good' : ally ? 'neutral' : 'bad', icon: 'vp', empire: near.team,
     details: [NEAR_RULE],

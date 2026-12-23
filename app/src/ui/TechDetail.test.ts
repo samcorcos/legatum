@@ -34,37 +34,31 @@ describe('city forecasts', () => {
   it('says Food, not Production, for Egypt', () => {
     const egypt = detail(empire('Egypt'));
     expect(egypt).toContain('50 Food');
-    expect(egypt).toContain('5 turns to build from zero Food');
+    expect(egypt).toContain('Thebes: 5 turns to build from scratch');
     expect(egypt).not.toContain('Production');
     const rome = detail(empire('Rome'));
     expect(rome).toContain('50 Production');
-    expect(rome).toContain('5 turns to build from zero Production');
     expect(rome).toContain('0 Production');
   });
 
-  it('ends no yield list with a loose dot, and explains the Food surplus once', () => {
+  it('ends no yield list with a loose dot, and names surplus Food', () => {
     const rome = detail(empire('Rome'));
     expect(rome).toContain('9 Food · 0 Production · 4 Gold · 3 Science');
-    expect(rome).not.toMatch(/Science · *Food surplus/);
-    expect(rome).toContain('Food surplus: 4.');
-    expect(rome.split('after feeding the current population')).toHaveLength(2);
+    expect(rome).not.toMatch(/Science · *Surplus Food/);
+    expect(rome).toContain('Surplus Food: 4');
   });
 
-  it('gives the Food surplus only for a building that changes Food, and says once what the growth counts leave out', () => {
+  it('gives surplus Food only for a building that changes Food', () => {
     const grow = { ...granary, cities: granary.cities!.map((c) => ({ ...c, turns_to_six_after: 5, turns_to_eight_after: 9 })) } as TechUnlock;
     const show = (u: TechUnlock, faction = 'Rome') => renderToStaticMarkup(createElement(UnlockDetail, { view: empire(faction), unlock: u, turns: 3 })).replace(/<[^>]+>/g, '');
-    expect(show(grow)).toContain('9 turns to population 8.');
-    // Said once above the list, not for each city.
-    const note = 'Turns to grow leave out research and building time, and count no new tiles.';
-    expect(show(grow).split(note)).toHaveLength(2);
-    expect(show({ ...granary } as TechUnlock)).not.toContain(note);
+    expect(show(grow)).toContain('Population 8 in 9 turns');
     const market = show({ ...grow, item: { kind: 'Building', building: 'Market' }, name: 'Market', yields: { gold: 3 } } as unknown as TechUnlock);
     expect(market).toContain('9 Food · 0 Production · 4 Gold · 3 Science');
-    expect(market).not.toContain('Food surplus');
+    expect(market).not.toContain('Surplus Food');
     // Germany's production buildings cost the city Food, which the unlock's own yields leave out.
     const workshop = { ...grow, item: { kind: 'Building', building: 'Workshop' }, name: 'Workshop', yields: { production: 2 } } as unknown as TechUnlock;
-    expect(show(workshop, 'Germany')).toContain('Food surplus: 4.');
-    expect(show(workshop)).not.toContain('Food surplus');
+    expect(show(workshop, 'Germany')).toContain('Surplus Food: 4');
+    expect(show(workshop)).not.toContain('Surplus Food');
   });
 
   it('gives no build turns to a city short of the resource', () => {
@@ -73,6 +67,37 @@ describe('city forecasts', () => {
     const text = detail(empire('Rome', [city(1, 'Roma', []), city(2, 'Capua', [option])]), null);
     expect(text).toContain('Capua: Needs Oil');
     expect(text).not.toContain('7 turns');
-    expect(text).toContain('Roma: 5 turns to build from zero Production');
+    expect(text).toContain('Roma: 5 turns to build from scratch');
+  });
+
+  it('says what the figures mean once, however many cities there are', () => {
+    expect(detail(empire('Rome')).split('what it makes once this is built')).toHaveLength(2);
+  });
+
+  it('says "1 turn", and nothing about reaching a population the city already has', () => {
+    const grow = { ...granary, cities: granary.cities!.map((c) => ({ ...c, build_turns: 1, turns_to_six_after: c.city === 1 ? 1 : 0, turns_to_eight_after: c.city === 1 ? null : 0 })) } as TechUnlock;
+    const show = (population: number) => renderToStaticMarkup(createElement(UnlockDetail, { view: empire('Rome', [{ id: 1, name: 'Thebes', owner: 0, population: 3 }, { id: 2, name: 'Memphis', owner: 0, population }]), unlock: grow, turns: 3 })).replace(/<[^>]+>/g, ' ');
+    const text = show(8);
+    expect(text).toMatch(/Population 6 in 1 turn +Population 8 needs more Food/);
+    expect(text).not.toContain('1 turns');
+    expect(text).not.toContain('0 turns');
+  });
+
+  it('words a missing building as Where to build does, and says only once that no city can build it', () => {
+    const missing = (building: string) => ({ ...granary, item: { kind: 'Building', building }, name: building, yields: { gold: 9 }, cost_breakdown: { total: 600, parts: [['Listed cost', 600]] }, cities: granary.cities!.map((c) => ({ ...c, blocker: 'Requires Market', build_turns: null })) }) as unknown as TechUnlock;
+    const bank = missing('Bank');
+    const city = (id: number, name: string) => ({ id, name, owner: 0, detail: { options: [], unavailable: [], producing: null, production_queue: [] } });
+    const v = { ...empire('Rome', [city(1, 'Roma'), city(2, 'Capua')]), research: { unlocks: [bank], known: [] } } as unknown as PlayerView;
+    const show = (u: TechUnlock, view: PlayerView) => renderToStaticMarkup(createElement(UnlockDetail, { view, unlock: u, turns: 3 })).replace(/<[^>]+>/g, '');
+    expect(show(bank, v)).toContain('Capua: Needs a Market first');
+    expect(show(bank, v)).not.toContain('Requires Market');
+    // The Where to build line says it (it reads the store, so it is not drawn here).
+    expect(show(bank, v)).not.toContain('No city can build it yet');
+    // No Production is a reason that line does not give.
+    const idle = { ...bank, cities: bank.cities!.map((c) => ({ ...c, blocker: null, yields_after: yields })) } as TechUnlock;
+    expect(show(idle, { ...v, research: { unlocks: [idle], known: [] } } as unknown as PlayerView)).toContain('No city has Production to build it now');
+    // One city has no Where to build line, so the forecast says it.
+    const one = { ...bank, cities: bank.cities!.slice(0, 1) } as TechUnlock;
+    expect(show(one, { ...v, cities: v.cities.slice(0, 1), research: { unlocks: [one], known: [] } } as unknown as PlayerView)).toContain('No city can build it yet');
   });
 });

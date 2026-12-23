@@ -3,7 +3,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import type { Event, PeaceProposal, PlayerView, Relation, TreatyKind } from '../types';
 import { alarmFacts, alarmFocus, alarmHeadline, alarmKicker, alarmsForTurn, holdAlarm, holdSubline, peaceOfferFacts, phoneAlarmFacts, RACE_LABELS, threatFrom, type Alarm } from './alarms';
 import { FACTIONS } from '../data';
-import { NEAR_RULE } from '../format';
+import { NEAR_RULE, victoryNearLine } from '../format';
 import { empireTitle } from '../empires';
 import { holdFacts, nearFacts } from './HoldDetail';
 import { formatEvent, contextFromViews } from '../format';
@@ -219,8 +219,14 @@ describe('victory hold alarm', () => {
     const live = holdAlarm(withHold(1, 4), line.reopenHold!, line);
     expect(live.hold).toMatchObject({ stance: 'rival', held: 4 });
     const ended = holdAlarm(view, line.reopenHold!, line);
-    expect(ended.hold!.held).toBe(0);
+    expect(ended.hold).toMatchObject({ held: 0, vp: view.standings.find((s) => s.team === 1)!.vp });
     expect(holdFacts(ended)[0].text).toBe('This hold has ended: their VP fell below 10.');
+    // The headline and the line under it no longer speak of a hold that is still running.
+    expect(alarmHeadline(view, [live])).toMatch(/ (has|have) 10 VP$/);
+    expect(alarmHeadline(view, [ended])).toMatch(/ reached 10 VP$/);
+    expect(alarmHeadline(view, [ended], RACE_LABELS)).toBe(`${empireTitle(view, 1)} reached 10 VP`);
+    expect(holdSubline(ended)).toBeNull();
+    expect(alarmHeadline(view, [holdAlarm(view, { ...line.reopenHold!, team: view.team }, line)])).toMatch(/^You(r team)? reached 10 VP$/);
   });
 
   it('facts state the rule, never a route: who wins at what count, what adds, what resets', () => {
@@ -521,6 +527,8 @@ describe('phoneAlarmFacts', () => {
       expect(alarmHeadline(v, hold, RACE_LABELS)).toBe(`${empireTitle(v, 1)} ${have} 10 VP`);
       expect(alarmHeadline(v, near, RACE_LABELS)).toBe(`${empireTitle(v, 1)} ${plural.includes(f) ? 'are' : 'is'} 2 VP from victory: 8 of 10`);
       expect(alarmHeadline(v, near)).toMatch(/^The .+ are 2 VP from victory: 8 of 10$/);
+      // The report's line, and so the phone's "Next:" line, uses the same label as its headline.
+      expect(victoryNearLine({ team: 1, vp: 8, target: 10, turnsNeeded: 10 }, contextFromViews(null, v)).text).toBe(alarmHeadline(v, near, RACE_LABELS));
     }
     // An empire you haven't met stays unnamed, and the kickers say which race alarm it is.
     const hidden = { ...view, diplomacy: { ...view.diplomacy!, met: [], relations: [] } };

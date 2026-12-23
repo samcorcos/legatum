@@ -65,7 +65,7 @@ function usePlaybackLeft(still: boolean): boolean {
 
 export function LossesCard({ phone = false }: { phone?: boolean }) {
   const { report, card } = useLosses();
-  const { active } = useCelebration();
+  const { active, interrupt } = useCelebration();
   const alarmUp = useGame((s) => pendingAlarms(s).length > 0);
   // The turn report repeats every loss: while it is open the card gives way (UI review of #2116).
   const reportOpen = useGame((s) => s.reportOpen);
@@ -102,7 +102,8 @@ export function LossesCard({ phone = false }: { phone?: boolean }) {
   if (phone) {
     return <div className="losses-toast" role="status" data-testid="losses-toast">
       <button type="button" className="losses-toast-open" onClick={() => {
-        feel.select(); close();
+        // The report was asked for: it does not wait for the strips still to play (#2535).
+        feel.select(); close(); interrupt();
         useGame.getState().set({ reportOpen: true, reportTurn: null, reportFocus: 'losses' });
       }}><Icon name="ui-alert" size={14} className="ui-mark" /><span className="losses-toast-title">{keepNameTogether(card.title)}</span><span aria-hidden="true">›</span></button>
       <button type="button" className="losses-toast-x" aria-label="Dismiss losses" onClick={close}><Icon name="ui-cross" size={12} /></button>
