@@ -2072,7 +2072,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             perk,
             at,
         } => line(
-            Combat,
+            Orders,
             format!(
                 "{} specialized in {} ({})",
                 ctx.unit(*unit, *owner, Some(*unit_kind)),
