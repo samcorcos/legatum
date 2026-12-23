@@ -178,7 +178,7 @@
     },
     {
      "k": "p",
-     "t": "No Alliance upkeep while at War with an empire close to winning. An empire is close to winning when it is within 2 VP of its victory target or holding its target. The Alliance pays nothing on any turn either ally is at War with such an empire."
+     "t": "No Alliance upkeep while either ally is at War with an empire close to winning. An empire is close to winning when it is within 2 VP of its victory target or holding its target. The Alliance pays nothing on any turn either ally is at War with such an empire."
     },
     {
      "k": "p",

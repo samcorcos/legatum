@@ -12,7 +12,7 @@ import { empireMembers, empireTitle, headNameIfMet } from './empires';
 import { forecastModel, forecastStrip } from './forecastModel';
 import { distance, hexEq } from './hex';
 import { pluralPeople } from './plural';
-import { allianceCost, allyWarLabel, pactLaunchLine, pactLaunchTeams, pledgesWithWar } from './rivalWin';
+import { allianceCost, allyWarLabel, pactLaunchLine, pactLaunchTeams, pledgesWithWar, sharedWaiver } from './rivalWin';
 import type { useGame } from './store';
 import { allianceTerms } from './treaties';
 import type { DiplomaticAction, Order, PlayerView, TeamId } from './types';
@@ -58,13 +58,8 @@ export function allianceOfferLines(view: PlayerView, allies: TeamId[]): { offers
     const action = view.diplomacy.actions.find((x) => x.order.type === 'ProposeTreaty' && x.order.kind === 'Alliance' && x.order.to === t && !x.blocked_reason);
     return action ? [{ team: t, action }] : [];
   });
-  const enemies = found.map(({ team, action }) => ((action.upkeep ?? 0) > 0 ? view.diplomacy.upkeep_waivers?.find(([partner]) => partner === team)?.[1] : undefined));
-  const enemy = enemies[0];
-  const shared = enemy !== undefined && enemies.length > 1 && enemies.every((e) => e === enemy);
-  return {
-    offers: found.map(({ team, action }) => ({ text: `You also offer ${headNameIfMet(view, team)} an Alliance`, cost: allianceCost(action, view, !shared) })),
-    waiver: shared ? `No upkeep for these Alliances for now: you or they are at War with ${headNameIfMet(view, enemy)}.` : null,
-  };
+  const waiver = sharedWaiver(view, found);
+  return { waiver, offers: found.map(({ team, action }) => ({ text: `You also offer ${headNameIfMet(view, team)} an Alliance`, cost: allianceCost(action, view, !waiver) })) };
 }
 
 /** The declaration the plate confirms: on an ally, the explicit betrayal. */
