@@ -18,7 +18,7 @@ const big = assaultFixture(true);
 const BOMBERS = [900, 901];
 const bigSave = coreFixture(big.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":901')
   .replace(/^\{/, `{"aircraft":${JSON.stringify(BOMBERS.map((id) => ({ id, kind: 'Bomber', city: big.own, hp: 100 })))},`);
-// A long city name (#2167): beside the "carries −N to the garrison" note it must stay whole. The same city at 0 health
+// A long city name (#2167) must stay whole at the head of its column, and so must the garrison's beside its "carried over" note. The same city at 0 health
 // is the fight against its garrison alone.
 const long = assaultFixture();
 long.fixture.cities.find((c) => c.id === long.open.city)!.name = 'Thessalonica';
@@ -83,7 +83,9 @@ for (const [kind, c] of [['unwalled', fx.open], ['walled', fx.walled]] as const)
       await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), c.first);
       await hoverAssault(page, c);
       const block = page.getByTestId('forecast-assault');
-      await expect(page.getByTestId('forecast-assault-city')).toContainText(`${c.hp} →`);
+      // The city's health is on the card once, in its own column (#2539).
+      await expect(page.getByTestId('forecast-defender-hp')).toContainText(`${c.hp} →`);
+      await expect(page.getByTestId('forecast-assault-city')).toHaveCount(0);
       await expect(page.getByTestId('forecast-assault-garrison')).toContainText('garrison');
       await expect(page.getByTestId('forecast-attacker-hp')).toContainText('→');
       const alone = (await page.getByTestId('forecast-assault-garrison').innerText()).match(/→\s*(\d+)/)![1];
@@ -171,10 +173,12 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
       s.select({ kind: 'unit', id: c.first }, true);
     }, { c });
     await hoverAssault(page, c);
-    await expect(page.getByTestId('forecast-assault-carried')).toBeVisible();
-    const name = page.locator('[data-testid="forecast-assault-city"] .forecast-assault-name');
-    await expect(name).toHaveText('Thessalonica');
-    expect(await name.evaluate((el) => el.getClientRects().length), 'lines the city name takes').toBe(1);
+    await expect(page.getByTestId('forecast-assault-note')).toContainText('carried over from the city');
+    const city = page.locator('.fside.right .fside-name'), garrison = page.locator('[data-testid="forecast-assault-garrison"] .forecast-assault-name');
+    await expect(city).toHaveText('Thessalonica');
+    for (const name of [city, garrison]) {
+      expect(await name.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; }), 'lines the name takes').toBe(1);
+    }
     const card = page.locator('.forecast');
     const box = (await card.boundingBox())!;
     expect(box.y + box.height).toBeLessThanOrEqual(height);

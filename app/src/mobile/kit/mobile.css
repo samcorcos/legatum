@@ -366,6 +366,7 @@ div.m-row { cursor: default; }
 .m-forecast .m-line { margin-top: 4px; }
 .m-forecast .m-aim { margin-top: 6px; }
 .m-why { text-align: left; font-size: 13px; color: var(--ink-2); }
+.m-nobr { white-space: nowrap; }
 
 /* Air tray (trays/AirTray.tsx): the hangar as compact rows, the selected aircraft's answers as orbs. */
 .m-air { padding-top: 2px; }
@@ -379,6 +380,8 @@ div.m-row { cursor: default; }
 /* A narrow tray (320) leaves the status column about 100 px: three lines, so "At Peace with Byzantium and Sparta" fits (#2131). */
 .m-hangar { container: hangar / inline-size; }
 @container hangar (max-width: 340px) { .m-plane .m-row-text small { -webkit-line-clamp: 3; } }
+/* The first row gives up room to the × too: its name and city wrap there rather than lose letters (#2539). */
+@container hangar (max-width: 340px) { .m-plane .m-row-line { white-space: normal; } }
 .m-plane-stats { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
 .m-plane-stats .m-meter { width: 36px; }
 .m-hangar > li.m-air-x { position: absolute; top: 8px; right: 0; border: 0; }
