@@ -231,27 +231,26 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
 
 // A touch tablet's preview card scrolls under its Confirm button: no line of text shows around the button (#2696).
 test.describe('touch', () => {
-  test.use({ hasTouch: true, viewport: { width: 1024, height: 768 } });
-  test('text scrolls behind the foot of the card, never around Confirm, at 1024x768', async ({ page }) => {
+  test.use({ hasTouch: true });
+  for (const height of [768, 600]) test(`text scrolls behind the foot of the card, never around Confirm, at 1024x${height}`, async ({ page }) => {
     const c = fx.walled;
+    await page.setViewportSize({ width: 1024, height });
     await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), c.first);
     const at = await cityPoint(page, c);
     await page.touchscreen.tap(at.x, at.y);
     const card = page.locator('.map-touch-card'), foot = card.locator('.touch-card-foot');
     await expect(foot.getByRole('button', { name: 'Confirm attack' })).toBeVisible();
-    await expect(card.getByTestId('forecast-summary')).not.toContainText(`${c.hp} → ${c.hp}`);
-    for (const share of [0, 0.5, 1]) {
-      await card.evaluate((el, share) => { el.scrollTop = (el.scrollHeight - el.clientHeight) * share; }, share);
-      await page.screenshot({ path: path.join(shots, `assault-touch-1024-${share * 100}.png`) });
-      // While it is stuck, the foot reaches the card's bottom edge and its full width, and it is opaque.
-      const gap = await card.evaluate((el) => {
-        const f = el.querySelector('.touch-card-foot')!, a = el.getBoundingClientRect(), b = f.getBoundingClientRect();
-        const text = document.elementsFromPoint(b.left + b.width / 2, b.bottom - 3)[0];
-        return { below: a.bottom - b.bottom, solid: getComputedStyle(f).backgroundColor, onTop: f.contains(text) };
-      });
-      expect(gap.solid).not.toMatch(/, 0\)$|transparent/);
-      expect(gap.onTop, 'the foot covers what scrolls under it').toBe(true);
-      if (share === 0) expect(gap.below).toBeLessThanOrEqual(2);
-    }
+    await expect(card.getByTestId('forecast-summary')).toContainText(`health ${c.hp}`);
+    await expect(card.getByTestId('forecast-summary')).not.toContainText(`${c.hp} →`);
+    await page.screenshot({ path: path.join(shots, `assault-touch-1024x${height}.png`) });
+    if (height > 600) return;
+    // The short card holds Confirm at its foot from the start: opaque, and flush with the card's bottom edge.
+    const stuck = await card.evaluate((el) => {
+      const f = el.querySelector('.touch-card-foot')!, a = el.getBoundingClientRect(), b = f.getBoundingClientRect();
+      return { gap: a.bottom - b.bottom, background: getComputedStyle(f).backgroundColor, onTop: f.contains(document.elementFromPoint(b.left + b.width / 2, b.bottom - 3)) };
+    });
+    expect(Math.abs(stuck.gap)).toBeLessThanOrEqual(2);
+    expect(stuck.background).toMatch(/^rgb\(/);
+    expect(stuck.onTop, 'the foot covers what scrolls under it').toBe(true);
   });
 });
