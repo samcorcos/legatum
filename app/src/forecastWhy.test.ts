@@ -145,8 +145,7 @@ describe("Why? on the phone's forecast strip: every number with its breakdown (i
     expect(rw.rules.find((r) => r.key === 'capture')?.text).toBe("Ranged units can't capture cities; move a melee unit in to take it.");
     // When a weaker unit of yours is in range, the city's shot goes there: keep only the rule, with no strengths for this unit.
     archer.hp = 40;
-    const cityTeam = v.players.find((p) => p.id === city.owner)!.team;
-    v.relations.push({ a: v.team, b: cityTeam, state: 'War', effective_turn: 1 });
+    for (const r of v.diplomacy.relations) r.state = 'War';
     const elsewhere = why({ ...f, city_strike: strike(25) });
     expect(elsewhere.notes.find((n) => n.key === 'city-fire-elsewhere')?.text).toContain('likely your Archer (40 health), not this Spearman');
     expect(elsewhere.rules.find((r) => r.key === 'city-fire-how')?.text).toBe('A city fires at the unit with the least health in range, before anyone moves.');
