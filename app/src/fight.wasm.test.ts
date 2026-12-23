@@ -1,0 +1,119 @@
+// The iPhone's forecast card and "Why?" (`crates/client/src/fight.rs`, through `Game.client_call`) against the web
+// phone's (`forecastStrip`, `forecastWhy`): the same words and figures for every attack in reach on real saves, alone
+// and with your other units' attacks on the same city.
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { attacksInMelee, unitClass } from './data';
+import { forecastModel, forecastStrip, type PartnerForecast } from './forecastModel';
+import { forecastWhy } from './forecastWhy';
+import { distance } from './hex';
+import { atWar } from './diplomacy';
+import type { AlongsideAttack, AttackMode, BattleForecast, CityAssaultForecast, Hex, PlayerView, UnitView } from './types';
+import { bombardText, occupationLockShort } from './ui/forecastWarnings';
+import { WasmClient } from './wasmClient';
+
+const pkg = new URL('./wasm-pkg/legatum.js', import.meta.url);
+const available = existsSync(fileURLToPath(pkg));
+const savesDir = new URL('../../crates/wasm/tests/fixtures/saves/', import.meta.url);
+let Game: { client_call(view: string, request: string): string };
+let client: WasmClient;
+
+type Bar = { name: string; hp: number; after: number; max: number };
+type Side = Omit<Bar, 'name'> & { name: string; lost: boolean; walls: Bar | null };
+type Strength = { total: number; terms: { icon: string; label: string; value: number; base: boolean }[] };
+type Card = {
+  mark: string; title: string; tone: string; line: string | null; warn: string | null; verb: string; you: Side | null; them: Side | null;
+  why: {
+    detail: { text: string; tone: string }; health: { label: string; hp: number; after: number | null; split: object[] }[]; result: object | null;
+    you: Strength | null; them: Strength | null; block: { title: string; rows: object[]; result: object } | null;
+    notes: { key: string; text: string; tone: string; icon: string }[]; rules: string[];
+  };
+};
+
+/** Lines the iPhone does not say yet (the head of fight.rs), and its own line on what a lone forecast leaves out. */
+const own = (key: string) => key === 'aftermath' || key === 'hold' || key.startsWith('goal-');
+
+function web(f: BattleForecast, ranged: boolean, view: PlayerView, unit: UnitView, to: Hex, assault: CityAssaultForecast | null, partners: PartnerForecast[]) {
+  const m = forecastModel(f, ranged, view, unit, to, [], assault, partners);
+  const s = forecastStrip(f, m, { ranged, bombard: bombardText(f, m.city?.name ?? null, false) });
+  const w = forecastWhy(f, m, view, unit, to, { ranged });
+  const lock = m.lockWarning ? occupationLockShort(view, unit, m.city ?? undefined) ?? m.lockWarning : null;
+  // A base term's icon is the unit's own glyph, which the iPhone's shell names.
+  const strength = (x: { total: number; terms: Strength['terms'] } | undefined) => x && { total: x.total, terms: x.terms.map((t) => ({ ...t, icon: t.base && t.icon !== 'city' ? '' : t.icon })) };
+  return {
+    title: s.title, tone: s.tone, mark: s.mark, line: s.line, verb: s.verb, you: s.you, them: s.them,
+    warn: s.mark === 'bombard' ? null : m.rebelWarning ?? lock ?? m.risk ?? null,
+    detail: w.detail, health: w.health.map(({ max: _, ...h }) => h), result: w.result, strengths: [strength(w.strength?.you) ?? null, strength(w.strength?.them) ?? null],
+    blocks: w.blocks.map((b) => ({ title: b.title, rows: b.rows.map((r) => ({ label: r.label, value: r.value, note: r.note ?? null })), result: { text: b.result, tone: b.tone } })),
+    notes: w.notes.filter((n) => !own(n.key)), rules: w.rules.map((r) => (r.lead ? `${r.lead}: ${r.text}` : r.text)),
+  };
+}
+
+function phone(c: Card) {
+  const side = (s: Side | null) => s && { ...s, walls: s.walls && { hp: s.walls.hp, after: s.walls.after, max: s.walls.max } };
+  return {
+    title: c.title, tone: c.tone, mark: c.mark, line: c.line, verb: c.verb, you: side(c.you), them: side(c.them), warn: c.warn,
+    detail: c.why.detail.text, health: c.why.health.map(({ label, hp, after, split }) => ({ label, hp, after, split })), result: c.why.result,
+    strengths: [c.why.you, c.why.them], blocks: c.why.block ? [c.why.block] : [], notes: c.why.notes, rules: c.why.rules,
+  };
+}
+
+const call = (view: PlayerView, unit: UnitView, target: Hex, forecast: BattleForecast, assault: CityAssaultForecast | null): Card =>
+  JSON.parse(Game.client_call(JSON.stringify(view), JSON.stringify({ m: 'fight', unit: unit.id, target, forecast, assault }))) as Card;
+
+/** The hostile tiles near `u`: units and cities at War with it. */
+function targets(view: PlayerView, u: UnitView): Hex[] {
+  const at = [...view.units.filter((v) => v.hp > 0 && atWar(view, v.owner)), ...view.cities.filter((c) => atWar(view, c.owner))].map((x) => x.pos);
+  const seen = new Set<string>();
+  return at.filter((h) => distance(h, u.pos) <= 3 && !seen.has(`${h.q},${h.r}`) && !!seen.add(`${h.q},${h.r}`));
+}
+
+describe.skipIf(!available)('the iPhone forecast card says what the web phone says', () => {
+  beforeAll(async () => {
+    const mod = await import(/* @vite-ignore */ './wasm-pkg/legatum.js' as string);
+    await mod.default({ module_or_path: readFileSync(fileURLToPath(new URL('./wasm-pkg/legatum_bg.wasm', import.meta.url))) });
+    Game = mod.Game;
+    client = new WasmClient(mod.Game);
+  });
+
+  it('for every attack in reach, alone and pooled at a city', () => {
+    let [field, cities, pooled] = [0, 0, 0];
+    for (const name of readdirSync(fileURLToPath(savesDir)).filter((f) => f.endsWith('.current.legatum'))) {
+      const envelope = JSON.parse(readFileSync(fileURLToPath(new URL(name, savesDir)), 'utf8')) as { game: string };
+      client.load(envelope.game);
+      for (const p of client.view(0).players.filter((x) => x.alive && x.id < 64)) {
+        const view = client.view(p.id);
+        const mine = view.units.filter((u) => u.owner === p.id && u.military && unitClass(u.kind) !== 'Air');
+        for (const u of mine) for (const to of targets(view, u)) for (const mode of ['Melee', 'Ranged'] as AttackMode[]) {
+          const f = client.forecast(p.id, u.id, to, mode);
+          if (!f) continue;
+          const ranged = mode === 'Ranged';
+          const where = `${name} seat ${p.id} unit ${u.id} ${mode} at ${to.q},${to.r}`;
+          const city = view.cities.some((c) => c.pos.q === to.q && c.pos.r === to.r);
+          const alone = city ? client.assault(p.id, u.id, to, mode, []) : null;
+          expect(phone(call(view, u, to, f, alone)), where).toEqual(web(f, ranged, view, u, to, alone, []));
+          if (city) cities++; else field++;
+          if (!city) continue;
+          // The other units near the city attack it too: each as it fights, by a charge or a shot.
+          const others: AlongsideAttack[] = [];
+          const partners: PartnerForecast[] = [];
+          for (const v of mine) {
+            if (v.id === u.id || distance(v.pos, to) > 2) continue;
+            const how: AttackMode = attacksInMelee(v.kind) ? 'Melee' : 'Ranged';
+            const g = client.forecast(p.id, v.id, to, how);
+            if (!g) continue;
+            others.push({ unit: v.id, mode: how });
+            if (how === 'Melee' && !ranged) partners.push({ unit: v.id, forecast: g });
+          }
+          const whole = others.length ? client.assault(p.id, u.id, to, mode, others) : null;
+          if (!whole) continue;
+          expect(phone(call(view, u, to, f, whole)), `${where} with ${others.length} more`).toEqual(web(f, ranged, view, u, to, whole, partners));
+          pooled++;
+        }
+      }
+    }
+    // The saves hold all three kinds, or this compares nothing.
+    expect(Math.min(field, cities, pooled), `${field} field, ${cities} city, ${pooled} pooled`).toBeGreaterThan(0);
+  }, 120_000);
+});

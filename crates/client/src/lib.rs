@@ -20,6 +20,7 @@ pub mod diplomacy;
 pub mod doomed;
 pub mod empire_lists;
 pub mod envelope;
+pub mod fight;
 pub mod founding;
 pub mod goals;
 pub mod intent;
@@ -52,6 +53,8 @@ pub use route::{RoutePreview, preview_route};
 
 #[cfg(test)]
 mod deal_tests;
+#[cfg(test)]
+mod fight_tests;
 #[cfg(test)]
 mod map_tests;
 #[cfg(test)]

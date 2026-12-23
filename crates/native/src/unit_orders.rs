@@ -671,41 +671,6 @@ impl ClientSession {
         }
     }
 
-    /// The fight the war prompt's attack would be, with the War on `ask.team` counted as declared.
-    fn war_forecast(&self, ask: &WarAsk) -> Option<ForecastSummary> {
-        if let Some(remote) = &self.online {
-            // Online, the host forecasts it (an online seat holds no game).
-            let f = remote.forecast(crate::online::ForecastAsk {
-                unit: ask.unit,
-                target: ask.target,
-                ranged: ask.ranged,
-                wars: vec![ask.team],
-            })?;
-            let u = self.own_unit(ask.unit)?;
-            return Some(forecast_summary(&self.view, u, ask.target, &f));
-        }
-        let wars = serde_json::to_string(&[ask.team]).ok()?;
-        let mode = if ask.ranged { "Ranged" } else { "Melee" };
-        let answer = self
-            .with_game(|g| {
-                g.forecast_json_with_promotions(
-                    self.me,
-                    ask.unit.0,
-                    ask.target.q,
-                    ask.target.r,
-                    mode,
-                    None,
-                    Some(&wars),
-                )
-            })
-            .ok()?;
-        let f = serde_json::from_str::<Option<BattleForecast>>(&answer)
-            .ok()
-            .flatten()?;
-        let u = self.own_unit(ask.unit)?;
-        Some(forecast_summary(&self.view, u, ask.target, &f))
-    }
-
     /// `base` with the exploring units' orders for the turn (TS `addAutomatedOrders`): each takes its next step toward
     /// the unexplored, planned from this player's view, or stops exploring when nothing is left to reach.
     pub(crate) fn explore_orders(&self, base: Vec<Order>) -> Vec<Order> {
@@ -1052,7 +1017,17 @@ impl ClientSession {
                 Ok(action) => {
                     let now = action.effective_turn == view.turn;
                     let verb = if ask.ranged { "fires on" } else { "attacks" };
-                    let attack = if now {
+                    // An attack that arrives on a later turn shows no fight: the prompt says when it comes.
+                    let forecast = now
+                        .then(|| self.fight(ask.unit, ask.target, ask.ranged, Some(ask.team)))
+                        .flatten();
+                    let later = forecast
+                        .as_ref()
+                        .filter(|f| f.card.mark == legatum_client::fight::Mark::Later)
+                        .and_then(|f| f.card.line.clone());
+                    let attack = if let Some(later) = &later {
+                        format!("War starts now. {later}")
+                    } else if now {
                         format!("War starts now. Your {unit} {verb} their {target} this turn.")
                     } else if ask.ranged {
                         format!("War starts next turn. Order your {unit} to fire then.")
@@ -1062,7 +1037,7 @@ impl ClientSession {
                     WarPrompt {
                         empire,
                         attack: Some(attack),
-                        forecast: now.then(|| self.war_forecast(&ask)).flatten(),
+                        forecast: forecast.filter(|_| later.is_none()),
                         lines: crate::rivals::action_lines(view, ask.team, action),
                         replaces: crate::rivals::replaces(
                             view,
@@ -1140,28 +1115,6 @@ impl ClientSession {
     /// A new turn: the prompt, stops and put-off promotions are this turn's only.
     pub(crate) fn reset_unit_orders(&mut self) {
         self.unit_orders = UnitOrderState::default();
-    }
-
-    /// The forecast of a ranged shot at `to`.
-    pub(crate) fn shot_forecast(&self, unit: UnitId, to: Hex) -> Option<ForecastSummary> {
-        if let Some(remote) = &self.online {
-            let f = remote.forecast(crate::online::ForecastAsk {
-                unit,
-                target: to,
-                ranged: true,
-                wars: Vec::new(),
-            })?;
-            let u = self.own_unit(unit)?;
-            return Some(forecast_summary(&self.view, u, to, &f));
-        }
-        let answer = self
-            .with_game(|g| g.forecast_json(self.me, unit.0, to.q, to.r, "Ranged"))
-            .ok()?;
-        let f = serde_json::from_str::<Option<BattleForecast>>(&answer)
-            .ok()
-            .flatten()?;
-        let u = self.own_unit(unit)?;
-        Some(forecast_summary(&self.view, u, to, &f))
     }
 }
 
