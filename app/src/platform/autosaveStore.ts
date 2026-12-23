@@ -336,7 +336,7 @@ export function dropKeptTurn(id: string): Promise<void> {
   return run;
 }
 
-/** Resolves when every write queued so far has finished (for tests and for leaving a game). */
+/** Resolves when every write queued so far has finished (for the earlier-turn list and tests). */
 export const autosavesSettled = () => tail.then(() => undefined);
 
 // ---------- Orders in progress ----------
