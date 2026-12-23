@@ -607,9 +607,11 @@ impl<'a> Ctx<'a> {
             let turns = o.map(|o| o.turns).filter(|n| *n > 0);
             let project = matches!(item, ProductionItem::Project { .. });
             let short = o.and_then(|o| o.resource_blocker.as_ref()).is_some();
+            // Walls can't finish under attack, so nothing from them on has a turn to give.
+            let attacked = self.d.walls_blocked && is_walls(item);
             done = done
                 .zip(turns)
-                .filter(|_| !project && !short)
+                .filter(|_| !project && !short && !attacked)
                 .map(|(a, b)| a + b);
             let grow = *item
                 == ProductionItem::Project {
@@ -618,6 +620,8 @@ impl<'a> Ctx<'a> {
             let stale = self.stale(index);
             let note = if short || stale {
                 self.wait_reason(index)
+            } else if attacked {
+                "Under attack".into()
             } else if grow && index < last {
                 "Grows once".into()
             } else if project {
@@ -1549,6 +1553,34 @@ mod tests {
         assert_eq!(idle.head, "Occupied");
         assert!(idle.line.starts_with("It builds nothing until Peace with "));
         assert!(p.groups.is_empty() && p.now.is_none() && p.queue.is_empty());
+    }
+
+    /// Queued Walls say the city is under attack, and nothing from them on counts turns (`cityCards.ts`, #2868).
+    #[test]
+    fn queued_walls_under_attack_count_no_turns() {
+        let (mut s, city) = session(Faction::Switzerland);
+        let walls = ProductionItem::Building {
+            building: BuildingKind::Walls,
+        };
+        let own = s.view.cities.iter_mut().find(|c| c.id == city).unwrap();
+        let d = own.detail.as_deref_mut().unwrap();
+        d.producing = Some(SPEARMAN);
+        d.turns_to_complete = Some(3);
+        d.production_queue = vec![walls, SPEARMAN];
+        let mut offered = d.options.iter().find(|o| o.item == SCOUT).unwrap().clone();
+        offered.item = walls;
+        d.options.push(offered);
+        let notes = |s: &ClientSession| {
+            let rows = Ctx::new(&s.view, &s.plan, city).unwrap().rows_after();
+            rows.into_iter().map(|r| r.note).collect::<Vec<_>>()
+        };
+        let before = notes(&s);
+        assert!(before.iter().all(|n| n.starts_with("Done")), "{before:?}");
+        let own = s.view.cities.iter_mut().find(|c| c.id == city).unwrap();
+        own.detail.as_deref_mut().unwrap().walls_blocked = true;
+        let after = notes(&s);
+        assert_eq!(after[0], "Under attack");
+        assert!(after[1].ends_with("once started"), "{after:?}");
     }
 
     /// A waiting unit starts if there is room, and one with nowhere to stand says so; damaged Walls are repaired.
