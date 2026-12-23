@@ -43,6 +43,8 @@ export function JoinScreen() {
   const isHost = (s: typeof seats[number]) => s.seat === 0 && !net.status.is_local && (s.connected || !!s.reserved);
   const isReserved = (s: typeof seats[number]) => !!s.reserved && s !== own && !net.status.is_local;
   const noneOpen = seats.every((s) => isHost(s) || isReserved(s));
+  // The host can open only a seat nobody is playing.
+  const hostCanOpen = seats.some((s) => !isHost(s) && !s.connected);
   const listed = own ? [own, ...seats.filter((s) => s !== own)] : seats;
   return (
     <div className="setup-screen">
@@ -56,7 +58,7 @@ export function JoinScreen() {
           <div />
         </div>
         <p className="setup-lede">
-          {own ? own.connected ? 'Take over your seat to play here.' : 'Rejoin your seat to keep playing.' : noneOpen ? 'No seat is open. Ask the host to open one.' : 'Pick an open seat to command that empire.'} Turn {net.status.turn} is being planned.
+          {own ? own.connected ? 'Take over your seat to play here.' : 'Rejoin your seat to keep playing.' : noneOpen ? hostCanOpen ? 'No seat is open. Ask the host to open one.' : 'Every seat is taken.' : 'Pick an open seat to command that empire.'} Turn {net.status.turn} is being planned.
         </p>
         {net.locked && !noneOpen && <JoinCodeField optional={held} />}
         {error && <div className="toast bad inline" role="alert">{error}</div>}
@@ -94,7 +96,6 @@ export function JoinScreen() {
                   <span className={`conn-dot ${s.connected ? 'on' : ''}`} />
                   {host ? 'Host' : s.connected ? wasMine ? 'Your seat, in use right now' : 'In use: someone is playing this seat right now' : reserved ? 'Reserved' : wasMine ? 'Your seat' : 'Open'}
                 </div>
-                {/* The host can't open a seat while someone plays it, so that card asks for nothing. */}
                 {!host && !(reserved && s.connected) && <div className="join-cta">{reserved ? 'Ask the host to open this seat' : s.connected ? 'Take over' : `${wasMine ? 'Rejoin' : 'Play'} as ${s.name}`}</div>}
               </button>
             );

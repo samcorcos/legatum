@@ -185,6 +185,12 @@ it('says when no seat is open, asks for no code, and asks the host only for a se
   expect(lede().nextElementSibling!.textContent).toBe('The host removed you from this game.');
   expect(actions()).toEqual([null, null, 'Ask the host to open this seat']);
 
+  // Someone is playing every seat: the host has none to open.
+  show([seat(0, true, true), seat(1, true, true)]);
+  expect(lede().textContent).toMatch(/^Every seat is taken\. Turn/);
+  expect(host.querySelector('#join-code-input')).toBeNull();
+  expect(actions()).toEqual([null, null]);
+
   // The host opens a seat: the page asks for the code and a seat again.
   show([seat(0, true, true), seat(1, true, true), seat(2, false, false)]);
   expect(lede().textContent).toMatch(/^Pick an open seat/);
