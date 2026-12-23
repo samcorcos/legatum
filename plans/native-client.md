@@ -699,7 +699,7 @@ As built:
   picker's targets (`AirMarks::raised`; the iPhone draws its own under). The rings' labels are placed on screen each
   frame (`Overlay::ring_labels`, after `airLabelLayout`): the first bearing on screen clear of the base and the banners
   just drawn (`Pieces::banner_covers`) and the page's panels (the worker's `avoid` message, sampled as `MapCanvas`
-  samples them), else the nearest clear spot. A campaign is the ordinary map's hatched arrow from
+  samples them, but with the seat bar by its drawn children), else the nearest clear spot. A campaign is the ordinary map's hatched arrow from
   its army to its city, named, with its stage on a tag (`campaigns::campaign_arrows`, `drawCampaignArrow`); the iPhone
   keeps its ring. The hangar's badge wears the wing's answer this turn, as the ordinary map's does (`wingMarksFor`
   works it out on the page, the worker paints its icon); the selected aircraft stands on its base among the tile's
@@ -711,7 +711,7 @@ As built:
   bearing tries every 15 degrees, on the ring and a half or whole tile inside and outside it, then takes the clear spot
   on screen nearest the ring, never a far corner (`label_spot`). The hover and tile cards keep off the tiles where a
   click picks (the worker's `picks` message, `Marks::pick_tiles`; `placeCard`'s `picks`, each weighing less than a
-  banner, and with them the card's distance from its tile counts, so it stays within about 100 px). The panels the
+  banner, and with them the card's distance from its tile counts, so it stays by its tile; at 1000x600, where panels leave no room beside a tile, it can stand 200 to 270 px off). The panels the
   cards and labels keep clear of take the seat bar by its drawn children, not its whole column.
 - What stands around the map (#2684): the ordinary map's minimap, lens bar and compass rose, and the Settle lens's
   site card (placed beside the hex as on MapCanvas, `map/settleInspector.ts`) and blocked-site note on hover. Both maps

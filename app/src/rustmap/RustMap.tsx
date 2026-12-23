@@ -50,8 +50,8 @@ const DOWNLOAD_MS = 120_000;
 /** How long after a map tap, and how near it, a click counts as that tap's own click landing on a newly opened panel. */
 const GHOST_CLICK_MS = 600;
 const GHOST_CLICK_PX = 24;
-/** The panels a hover card and the rings' labels keep clear of (MapCanvas samples the same, but the seat bar by its
- * drawn children: its own box is a tall column down the right, open map and all). */
+/** The panels a hover card and the rings' labels keep clear of: as MapCanvas's list, except that the seat bar is taken
+ * by its drawn children here (its own box is a tall column down the right, open map and all). */
 const PANELS = '.game .panel:not(.seatbar), .game .seatbar > *, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome, .m-top, .m-shell .m-fl';
 
 /** The panels that can cover a tile, relative to the map (MapCanvas `hudObstacles`). */
