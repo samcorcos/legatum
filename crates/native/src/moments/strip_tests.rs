@@ -246,3 +246,43 @@ fn a_played_turn_tells_its_strip_once() {
     }
     panic!("nine turns bring no strip");
 }
+
+/// What a raid took is told with the raid film, however full the turn; an unclaimed wonder never waits either.
+#[test]
+fn a_raid_and_an_open_wonder_always_show() {
+    let (mut before, mut view, _) = setup();
+    let me = view.me;
+    let home = view.cities.iter().find(|c| c.owner == me).unwrap();
+    let looted = Event::CityLooted {
+        city: home.id,
+        owner: me,
+        at: home.pos,
+        gold: 40,
+        population_lost: 1,
+    };
+    let (name, spot) = (home.name.clone(), home.pos);
+    let full = vec![Moment::new("tech", String::new(), String::new(), "good"); STORY];
+    assert!(
+        told(&before, &view, std::slice::from_ref(&looted), &full)
+            .shown
+            .is_empty()
+    );
+    let raid = Moment::new("raid", String::new(), String::new(), "bad");
+    let full: Vec<Moment> = full.into_iter().chain([raid]).collect();
+    let s = told(&before, &view, &[looted], &full).shown;
+    let line = "Looted by Barbarians. Lost 40 Gold and 1 population.";
+    assert_eq!(words(&s[0]), (name.as_str(), line));
+    assert_eq!((s[0].tone, s[0].at), ("bad", Some(spot)));
+
+    let i = view.tiles.iter().position(|t| t.explored).unwrap();
+    before.tiles[i].explored = false;
+    view.tiles[i].wonder = Some(legatum_core::wonders::Wonder::Uluru);
+    let s = told(&before, &view, &[], &full).shown;
+    let line = "Unclaimed. Move a unit within sight first to earn 80 Gold.";
+    assert_eq!(words(&s[0]), ("Uluru", line));
+    view.tiles[i].wonder_found = true;
+    assert!(
+        told(&before, &view, &[], &full).shown.is_empty(),
+        "a plate instead"
+    );
+}

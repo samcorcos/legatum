@@ -374,16 +374,25 @@ Several empires share one war plate when a coalition launches on you together, o
 the same turn; two separate Wars are two plates. Show on map is there when their units are in sight, or a city of theirs is
 known. Online, a turn this phone missed still raises the alarm of a War on you, and first contacts, from the new view
 alone.
-One turn shows the alarms first (a War on you, then a team at its victory target), then the Age, the empires met, the
-wonders and the technologies. A new alarm goes ahead of plates left from an earlier turn, behind the one on screen. Every
+One turn shows the alarms first (a War on you, then a team at its victory target), then every point
+scored and the wonder you built, the Age, what you met or found, the wonders lost and the technologies. A new alarm goes ahead of plates left from an earlier turn, behind the one on screen. Every
 wonder won or lost shows; the technologies' plate gives way when they fill the turn, and the turn report has them. While
 more wait, the filled button counts them and opens nothing under the next one (it reads Continue, with no Diplomacy
 or Later beside it; a War, a lost city or a captured wonder, which lead with Show on map when alone, still leaves the map on the danger, and a first contact behind it does not move it), and a × puts the rest away except alarms and the end. A dismissal names its plate, and a plate takes
 no taps for 0.4 s after it appears, nor does the game for 0.4 s after the last one goes, so a double tap never puts away one nobody has read. Plates are not saved: one still
 waiting when iOS closes the app is only in the turn report.
-Not ported yet: a first unit, a veteran's name, natural wonders, a VP scored, the raid film, a wonder's history and Read
-more, One more turn, the technology plate's Research link, the web's alarms for a team close to victory, a War you
-declared, a call to arms answered, and Peace refused or running out.
+Not ported yet: a veteran's name, a wonder's history and Read more, One more turn, the technology plate's Research link,
+the web's alarms for a team close to victory, a War you declared, a call to arms answered, and Peace refused or running
+out.
+
+As built (#2710, #2433): every VP your team scores (`moments/points.rs`: what scored it, whether it can be lost, the new
+boxes edged in ink, the next point within reach), and what is shown once (`moments/reveals.rs`): your first unit of a kind
+(film, miniature, numbers, How to Play over the plate; its words come from `app/src/nativeUnitWords.test.ts`), a natural
+wonder found (film, painting, reward or who came first; one still unclaimed is a strip), and the first barbarian raid on
+one of your cities (a film with no plate, skipped under Reduce Motion, then a strip of what it took). The save keeps what
+was shown (`unitIntros` as on the web, `raidFilmSeen`); an online game remembers it until the phone leaves. The Age card
+that can be paid says what paying it leaves you with, a rival's win shows its leader, the podium has portraits, and the
+plates stand on the 1920 px era paintings.
 
 As built (#2710): the short strips (`moments/strips.rs`, `NativeStrips.swift`), the turn's small news with a picture under the top
 bar: a city founded, taken, bought, sold or grown into something new, a camp cleared, a ruin explored, a treaty signed, a
@@ -609,8 +618,8 @@ under the name ("2nd · War"). The pictures are the repository's 512 px painting
 `tools/release/native-portraits.sh` (run by `app-dist.sh`; 1.1 MB) and scaled to their place off the main thread;
 `crates/native/tests/people_art.rs` fails when a people has no painting or emblem in the app. The web's phone rows show
 paintings, never emblems, so these rows have none. The portrait also stands beside the deal table's two headings, the
-Score ledger's name and every online seat (the room, a game's free seats and the Players page; #2463). Not yet: portraits on
-the end's podium and on the moments' plates that name a people (they can use `PeoplePortrait`), and the web's portraits on the game menu, the faction
+Score ledger's name and every online seat (the room, a game's free seats and the Players page; #2463). The end's
+podium and the plates that name a people have it too. Not yet: the web's portraits on the game menu, the faction
 goal's plate and the free technologies page.
 
 As built: choosing a people (#2713; `NativePeople.swift`). The picker is the web phone's roster grid (portrait, name, identity,

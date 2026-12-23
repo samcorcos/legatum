@@ -99,8 +99,8 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     lines are the web's; it lists the ones that concern you or
     everyone and a few public ones about a rival. Moves are left out;
   - game moments (`NativeMoments.swift`, found in Rust by `crates/native/src/moments.rs`): a War declared on you or on
-    your ally, a broken treaty, an Alliance that ended, a team reaching its victory target, a city taken or razed, your
-    new era, a new Age's score check with Pay the price, first contact with an empire, the turn's technologies, a world
+    your ally, a broken treaty, an Alliance that ended, a team reaching its victory target, a city taken or razed, a VP
+    your team scored, your first unit of a kind, a natural wonder found, the first barbarian raid (a film alone), your new era, a new Age's score check with Pay the price, first contact with an empire, the turn's technologies, a world
     wonder built, a wonder race lost, a wonder taken or razed, your empire's fall and the end of the game. One plate at
     a time over the game, with the film where the web plays one. Smaller news (a city founded, a treaty signed, a
     camp cleared) is a short strip under the top bar (`NativeStrips.swift`);

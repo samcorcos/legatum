@@ -319,8 +319,12 @@ fn a_met_rival_takes_offers_gifts_and_war_through_its_page() {
 
     // War stays queued through End turn: the next turn they are at War.
     call(&mut session, json!({ "m": "declare_war", "team": team }));
-    let s = call(&mut session, json!({ "m": "end_turn" }));
+    let mut s = call(&mut session, json!({ "m": "end_turn" }));
     assert!(s["rivals"].is_null());
+    // A new unit's plate, say, covers the pages until it is put away.
+    while !s["moment"].is_null() {
+        s = call(&mut session, json!({ "m": "dismiss_moment" }));
+    }
     let s = call(&mut session, json!({ "m": "open_empire", "team": team }));
     assert_eq!(s["empire"]["relation"], "War", "{}", s["empire"]);
     assert!(s["empire"]["war"].is_null(), "no Declare War while at War");

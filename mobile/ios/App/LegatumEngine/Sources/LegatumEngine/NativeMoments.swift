@@ -4,8 +4,9 @@ import SwiftUI
 import UIKit
 
 // The game's big moments (plans/native-client.md, Phase 2b): a war declared on you, a treaty broken, your new era, a new
-// Age's score check, an empire met, the turn's technologies, a world wonder finished or lost, a city lost, a team
-// reaching its victory target, your empire's fall, and the end of the game. The session finds them in the turn's
+// Age's score check, a victory point scored, an empire met, your first unit of a kind, a natural wonder found, the
+// turn's technologies, a world wonder finished or lost, a city lost, a team reaching its victory target, your empire's
+// fall, and the end of the game. The first barbarian raid is a film with no plate. The session finds them in the turn's
 // events and queues them (crates/native/src/moments.rs); the snapshot's `moment` is the one on screen. Each is a
 // simple full-screen plate over everything, its film first when it has one, closed only by its own buttons: the
 // filled one bottom right, a quiet one beside it, and a × at the top while more wait.
@@ -14,7 +15,7 @@ import UIKit
 struct MomentInfo: Decodable, Equatable {
     /// Its place in this session's queue: a new id is a new moment.
     let id: Int
-    /// "war", "ally_war", "breach", "alliance_ended", "era", "age", "meeting", "tech", "wonder", "wonder_lost",
+    /// "vp", "unit", "natural" (a natural wonder), "raid" (its film only), "war", "ally_war", "breach", "alliance_ended", "era", "age", "meeting", "tech", "wonder", "wonder_lost",
     /// "city_lost", "hold", "fallen", "victory", "defeat" or "draw".
     let kind: String
     let kicker: String
@@ -29,6 +30,8 @@ struct MomentInfo: Decodable, Equatable {
     let at: HexPos?
     let vp: MomentVpInfo?
     let card: MomentCardInfo?
+    /// A point scored: the next one within reach.
+    let next: MomentNextInfo?
     let standings: [MomentStandingInfo]
     /// The people it is about ("Rome"): at first contact their portrait on the era's painting, for an alarm their own
     /// painting across the top.
@@ -50,8 +53,8 @@ struct MomentInfo: Decodable, Equatable {
     let action: String?
     /// The quiet button beside it.
     let later: String?
-    /// "title" when the quiet button leaves for the title screen, "diplomacy" when it opens the empire's page; nil when
-    /// it only puts the moment away.
+    /// "title" when the quiet button leaves for the title screen, "diplomacy" when it opens the empire's page, "guide"
+    /// when it opens How to Play over the plate; nil when it only puts the moment away.
     let laterAction: String?
     /// Shown again from the dock's Final standings button: no arrival haptic and no film.
     let replay: Bool?
@@ -64,7 +67,9 @@ struct MomentInfo: Decodable, Equatable {
     /// Some quiet button shows beside the filled one.
     var hasQuiet: Bool { later != nil || quietPlace != nil }
     /// An alarm about a people shows their painting across the top, as the web's alarm plate does.
-    var rival: String? { kind == "meeting" ? nil : people }
+    var rival: String? {
+        ["war", "ally_war", "breach", "alliance_ended", "hold"].contains(kind) ? people : nil
+    }
 }
 
 struct MomentGreetingInfo: Decodable, Equatable {
@@ -109,6 +114,10 @@ struct MomentVpInfo: Decodable, Equatable {
     let target: Int
     /// The new Age card's VP, ringed until paid.
     let fresh: Int
+    /// The VP this plate is about, counted in `have` already; 0 on the score check.
+    let gained: Int
+    /// A score game: the points those add.
+    let score: Int?
     /// "You" or "Your team", as the plate says it.
     let who: String
 }
@@ -118,8 +127,19 @@ struct MomentCardInfo: Decodable, Equatable {
     let text: String
     let vp: Int
     let paid: Bool
+    /// What paying it now leaves you with.
+    let risk: String?
     /// "Replaces your payment for the Tribute." when another Age's payment is queued.
     let replaces: String?
+}
+
+struct MomentNextInfo: Decodable, Equatable {
+    /// "Tribute".
+    let title: String
+    /// "Medieval Age card · You have 120 of 450 Gold".
+    let text: String
+    /// "1 VP".
+    let worth: String
 }
 
 struct MomentStandingInfo: Decodable, Equatable {
@@ -131,6 +151,8 @@ struct MomentStandingInfo: Decodable, Equatable {
     let score: Int?
     let mine: Bool
     let alive: Bool
+    /// Its leader's people, for their portrait; nil while you have not met.
+    let people: String?
 }
 
 extension NativeGame {
@@ -166,6 +188,9 @@ extension NativeGame {
     func momentLater(_ moment: MomentInfo) {
         if moment.laterAction == "title" {
             backToTitle()
+        } else if moment.laterAction == "guide" {
+            // Over the plate, which is still there when it closes.
+            openGuide()
         } else {
             if moment.laterAction != nil { momentToMap() }
             Feel.select()
@@ -209,7 +234,7 @@ extension NativeGame {
             Feel.notify(.success)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.thump(.heavy) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { Feel.thump(.rigid) }
-        case "wonder":
+        case "wonder", "vp":
             Feel.notify(.success)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.thump(.heavy) }
         case "defeat":
@@ -217,7 +242,7 @@ extension NativeGame {
         case "fallen":
             Feel.notify(.error)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.thump(.heavy) }
-        case "city_lost":
+        case "city_lost", "raid":
             Feel.notify(.error)
         case "wonder_lost", "breach":
             Feel.notify(.warning)
@@ -285,6 +310,9 @@ struct MomentView: View {
                 }
                 .allowsHitTesting(readyFor == moment.id)
                 .transition(.opacity)
+            } else if moment.kind == "raid" {
+                // A film and no plate: the city's own news follows.
+                Color.clear.onAppear { game.send(["m": "dismiss_moment", "id": moment.id]) }
             } else {
                 MomentPlate(moment: moment, waiting: waiting, game: game)
                     .allowsHitTesting(readyFor == moment.id)
@@ -298,6 +326,8 @@ struct MomentView: View {
 
     /// A new moment: its haptic once, a beat after the turn's own, and VoiceOver moves to it.
     private func arrived() {
+        // No film to show (Reduce Motion): the raid goes by in its city's news alone.
+        if moment.kind == "raid", filmURL == nil { return }
         settle()
         UIAccessibility.post(notification: .screenChanged, argument: nil)
         guard felt != moment.id else { return }
@@ -380,9 +410,11 @@ struct MomentFilmView: View {
             VStack(spacing: 16) {
                 Spacer(minLength: 0)
                 VStack(spacing: 4) {
-                    Text(kicker)
-                        .font(Atlas.body(14))
-                        .foregroundColor(Atlas.vellum.opacity(0.8))
+                    if !kicker.isEmpty {
+                        Text(kicker)
+                            .font(Atlas.body(14))
+                            .foregroundColor(Atlas.vellum.opacity(0.8))
+                    }
                     Text(title)
                         .font(Atlas.title(28))
                         .foregroundColor(Atlas.vellum)
@@ -522,7 +554,7 @@ struct MomentPlate: View {
     private func leastArt(_ height: CGFloat) -> CGFloat {
         let alarm = ["war", "ally_war", "breach", "alliance_ended", "hold"].contains(moment.kind)
         let standing = moment.people != nil || moment.figure != nil
-        return alarm ? 168 : standing ? max(140, height * 0.24) : height * 0.24
+        return moment.kind == "natural" ? 264 : alarm ? 168 : standing ? max(140, height * 0.24) : height * 0.24
     }
 
     var body: some View {
@@ -598,9 +630,15 @@ struct MomentPlate: View {
 
     @ViewBuilder private var piece: some View {
         if let figure = moment.figure {
-            MomentPiece(art: figure.art, size: 128)
-                .grayscale(moment.losesColor ? 1 : 0)
-                .padding(.bottom, 12)
+            if moment.kind == "natural" {
+                // A natural wonder's painting is a scene of its own, drawn whole.
+                GamePicture(art: figure.art, size: 240, frame: .plain)
+                    .padding(.bottom, 12)
+            } else {
+                MomentPiece(art: figure.art, size: 128)
+                    .grayscale(moment.losesColor ? 1 : 0)
+                    .padding(.bottom, 12)
+            }
         }
     }
 
@@ -669,6 +707,9 @@ struct MomentPlate: View {
             }
             if let card = moment.card {
                 MomentCardRow(card: card)
+            }
+            if let next = moment.next {
+                MomentPanelRow(title: "Next: \(next.title)", text: next.text, worth: next.worth)
             }
             if !moment.standings.isEmpty {
                 MomentPodium(standings: moment.standings)
@@ -773,13 +814,17 @@ struct MomentBoxes: View {
     var body: some View {
         let target = max(1, vp.target)
         let have = min(vp.have, target)
+        let old = max(0, have - vp.gained)
         let fresh = min(vp.fresh, target - have)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
                 ForEach(0..<target, id: \.self) { i in
                     let box = RoundedRectangle(cornerRadius: 3)
                     if i < have {
-                        box.fill(Atlas.vp).frame(height: 22)
+                        // The ones just scored stand out by a dark edge.
+                        box.fill(Atlas.vp)
+                            .overlay(box.stroke(i >= old ? Atlas.ink : .clear, lineWidth: 2))
+                            .frame(height: 22)
                     } else if i < have + fresh {
                         box.fill(Atlas.paper)
                             .overlay(box.stroke(Atlas.vp, lineWidth: 2))
@@ -791,12 +836,23 @@ struct MomentBoxes: View {
                     }
                 }
             }
-            Text("\(vp.have) of \(vp.target) VP")
-                .font(Atlas.number(14))
-                .foregroundColor(Atlas.vp)
+            if vp.gained > 0 {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text("+\(vp.gained) VP")
+                        .font(Atlas.number(20))
+                        .foregroundColor(Atlas.vp)
+                    Text(vp.score.map { "+\($0) score" } ?? "\(vp.have) of \(vp.target) to win")
+                        .font(Atlas.number(14))
+                        .foregroundColor(Atlas.muted)
+                }
+            } else {
+                Text("\(vp.have) of \(vp.target) VP")
+                    .font(Atlas.number(14))
+                    .foregroundColor(Atlas.vp)
+            }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(vp.who) \(vp.who == "You" ? "hold" : "holds") \(vp.have) of \(vp.target) VP")
+        .accessibilityLabel("\(vp.gained > 0 ? "\(vp.gained) VP scored. " : "")\(vp.who) \(vp.who == "You" ? "hold" : "holds") \(vp.have) of \(vp.target) VP")
     }
 }
 
@@ -809,31 +865,41 @@ private struct MomentFramed: ViewModifier {
     }
 }
 
-/// The new Age's card as one panel: its name, its rule and whether you can pay it, its VP.
+/// The new Age's card as one panel: its name, its rule and whether you can pay it, what paying it leaves you with.
 struct MomentCardRow: View {
     let card: MomentCardInfo
 
     var body: some View {
+        MomentPanelRow(title: "Age card: \(card.name)", text: card.text, more: [card.risk, card.replaces],
+                       worth: "+\(card.vp) VP")
+    }
+}
+
+/// One card worth VP as a framed panel: its name, a line or more under it, and its VP on the right.
+struct MomentPanelRow: View {
+    let title: String
+    let text: String
+    var more: [String?] = []
+    let worth: String
+
+    var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("Age card: \(card.name)")
+                Text(title)
                     .font(Atlas.title(17))
                     .foregroundColor(Atlas.ink)
-                Text(card.text)
-                    .font(Atlas.body(14))
-                    .foregroundColor(Atlas.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let replaces = card.replaces {
-                    Text(replaces)
+                ForEach([text] + more.compactMap { $0 }, id: \.self) { line in
+                    Text(line)
                         .font(Atlas.body(14))
                         .foregroundColor(Atlas.muted)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
+            .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
-            Text("+\(card.vp) VP")
+            Text(worth)
                 .font(Atlas.number(15))
                 .foregroundColor(Atlas.vp)
+                .fixedSize()
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -852,7 +918,11 @@ struct MomentPodium: View {
             VStack(spacing: 0) {
                 ForEach(Array(standings.enumerated()), id: \.offset) { index, row in
                     if index > 0 { Rectangle().fill(Atlas.rule).frame(height: 1) }
-                    HStack {
+                    HStack(spacing: 10) {
+                        if let people = row.people {
+                            PeoplePortrait(faction: people, size: 32)
+                                .accessibilityHidden(true)
+                        }
                         Text("\(row.rank). \(row.name)")
                             .font(row.mine ? Atlas.strong(16) : Atlas.body(16))
                             .foregroundColor(row.alive ? Atlas.ink : Atlas.muted)

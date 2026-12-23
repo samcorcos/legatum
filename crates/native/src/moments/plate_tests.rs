@@ -1,6 +1,6 @@
 //! The alarms, first contact and a technology discovered: when each shows, in what order, and what it says.
 
-use super::tests::views;
+use super::tests::{moments, views};
 use super::*;
 use legatum_core::diplomacy::{Relation, RelationState};
 use legatum_core::{Faction, TechId};

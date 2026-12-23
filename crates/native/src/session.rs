@@ -724,6 +724,8 @@ pub struct ClientSession {
     moments: std::collections::VecDeque<crate::moments::Moment>,
     /// The films already queued this session: each plays once (`momentFilms.ts`, `eraCinematic.ts`).
     films: std::collections::HashSet<String>,
+    /// What this game has introduced once already (`moments::Seen`).
+    seen: crate::moments::Seen,
     /// Online: the last turn whose moments were queued.
     told_turn: Option<u64>,
     /// The id the next queued moment gets.
@@ -762,8 +764,13 @@ struct Carried {
     /// Every "Load an earlier turn" (TS `Rewind[]`), oldest first.
     rewinds: Vec<Value>,
     unit_intros: Option<Vec<String>>,
+    /// The raid film has played (the web keeps this in the browser; only this app reads it from a save).
+    raid_film: bool,
     extra: serde_json::Map<String, Value>,
 }
+
+/// The save's own note that the raid film has played.
+const RAID_FILM: &str = "raidFilmSeen";
 
 /// The most rewinds a game keeps (TS `MAX_REWINDS`): the oldest go first.
 const MAX_REWINDS: usize = 1000;
@@ -795,6 +802,7 @@ impl Carried {
         Carried {
             rewinds: rewinds.into_iter().skip(skip).collect(),
             unit_intros: envelope.unit_intros.clone(),
+            raid_film: envelope.extra.get(RAID_FILM) == Some(&Value::Bool(true)),
             extra: envelope.extra.clone(),
         }
     }
@@ -922,6 +930,9 @@ impl ClientSession {
         };
         let mut session = Self::start(game, orders, extras)?;
         session.carried = Carried::from_envelope(envelope);
+        let shown = session.carried.unit_intros.take().unwrap_or_default();
+        session.seen =
+            crate::moments::Seen::opened(&session.view, &shown, session.carried.raid_film);
         Ok(session)
     }
 
@@ -1019,6 +1030,8 @@ impl ClientSession {
         // The spoken notes are the game's, not the turn's: going back keeps them, as the web's rewind does.
         session.notes = self.notes.clone();
         session.feedback_on = self.feedback_on;
+        // Nor does it show the raid film again.
+        session.seen.raid |= self.seen.raid;
         Ok(session)
     }
 
@@ -1031,6 +1044,7 @@ impl ClientSession {
             .as_u64()
             .and_then(|h| u32::try_from(h).ok())
             .expect("a handle");
+        let seen = crate::moments::Seen::opened(&view, &[], false);
         let mut session = ClientSession {
             supply: Default::default(),
             turn_list: Default::default(),
@@ -1058,6 +1072,7 @@ impl ClientSession {
             cloud_note: crate::cloud::Note::New,
             moments: std::collections::VecDeque::new(),
             films: std::collections::HashSet::new(),
+            seen,
             told_turn: None,
             next_moment: 1,
             carried: Carried::default(),
@@ -1104,6 +1119,7 @@ impl ClientSession {
         remote.sent = Some(orders.clone());
         // The host sends a (re)joined seat its own view first: its anchor is the seat.
         let view_me = view.me;
+        let seen = crate::moments::Seen::opened(&view, &[], false);
         let mut session = ClientSession {
             supply: Default::default(),
             turn_list: Default::default(),
@@ -1139,6 +1155,7 @@ impl ClientSession {
             unit_orders: Default::default(),
             moments: std::collections::VecDeque::new(),
             films: std::collections::HashSet::new(),
+            seen,
             told_turn: None,
             next_moment: 1,
             // The advisor is off in online games for now (`advice_now`).
@@ -1307,6 +1324,9 @@ impl ClientSession {
             let report = turn_report(planned, &self.view, &result, &events);
             // Another game's turn says nothing of what is new in this one: everyone would look newly met.
             let known = if same_game { &before } else { &self.view };
+            if !same_game {
+                self.seen = crate::moments::Seen::opened(&self.view, &[], false);
+            }
             let moments = if was_out {
                 // Watching: the view can be any empire's, and only the end is the player's.
                 let won = parse_events::<legatum_core::Event>(&events)
@@ -1320,7 +1340,10 @@ impl ClientSession {
                     .into_iter()
                     .collect()
             } else {
-                crate::moments::moments(known, &self.view, &parse_events(&events))
+                {
+                    let events = parse_events(&events);
+                    crate::moments::moments(known, &self.view, &events, &mut self.seen)
+                }
             };
             let feel = if was_out {
                 sound::watched_turn(&parse_events(&events), &as_seat(&self.view, seat))
@@ -1361,7 +1384,7 @@ impl ClientSession {
             self.queue_moments(vec![end]);
         } else if same_game && !was_out && self.view.turn > before.turn {
             // The turn resolved while this phone was away: a War on you still raises its alarm.
-            let missed = crate::moments::moments(&before, &self.view, &[]);
+            let missed = crate::moments::moments(&before, &self.view, &[], &mut self.seen);
             self.queue_moments(missed);
         }
         // Eliminated on a turn this phone was away for: that turn's events never come, so the view tells it.
@@ -1564,7 +1587,7 @@ impl ClientSession {
         let carried = &self.carried;
         envelope.rewinds =
             (!carried.rewinds.is_empty()).then(|| Value::Array(carried.rewinds.clone()));
-        envelope.unit_intros = carried.unit_intros.clone();
+        envelope.unit_intros = Some(self.seen.units.iter().cloned().collect());
         // Fields this build writes itself are never taken from the old save.
         envelope.extra = carried
             .extra
@@ -1577,6 +1600,9 @@ impl ClientSession {
             })
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect();
+        if self.seen.raid {
+            envelope.extra.insert(RAID_FILM.into(), Value::Bool(true));
+        }
         if self.feedback_on {
             envelope
                 .extra
@@ -2852,7 +2878,7 @@ impl ClientSession {
         let playback_ms = ms(step);
         let report = turn_report(Some(&before), &self.view, &result, &events);
         let seen = parse_events(&events);
-        let moments = crate::moments::moments(&before, &self.view, &seen);
+        let moments = crate::moments::moments(&before, &self.view, &seen, &mut self.seen);
         let feel = sound::turn_sounds(&seen, Some(&before), &self.view, &moments);
         let strips = crate::moments::strips(&before, &self.view, &parse_events(&events), &moments);
         self.queue_moments(moments);
@@ -4627,14 +4653,20 @@ mod tests {
         // A web save's fields the phone does not use come back in its saves.
         let mut web: Value = serde_json::from_str(&text).unwrap();
         web["liveFeedbackEnabled"] = json!(true);
-        web["unitIntros"] = json!(["Warrior"]);
+        web["unitIntros"] = json!(["0:archer", "Warrior"]);
         web["rewinds"] =
             json!([{"at": "2026-12-01T00:00:00.000Z", "from_turn": 5, "to_turn": 3}, {"bad": 1}]);
         web["playtest"] = json!("Playtest 500");
         let mut opened = ClientSession::open_file(&web.to_string()).unwrap();
         let again: Value = serde_json::from_str(&opened.save(9_000).unwrap()).unwrap();
         assert_eq!(again["liveFeedbackEnabled"], json!(true));
-        assert_eq!(again["unitIntros"], json!(["Warrior"]));
+        // What it has introduced, and every kind of unit it has: never a name that is not a unit's.
+        let shown = again["unitIntros"].as_array().unwrap();
+        assert!(
+            shown.contains(&json!("0:archer")) && shown.len() > 1,
+            "{shown:?}"
+        );
+        assert!(!shown.contains(&json!("Warrior")));
         assert_eq!(again["rewinds"].as_array().unwrap().len(), 1);
 
         assert_eq!(

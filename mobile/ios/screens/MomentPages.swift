@@ -10,17 +10,22 @@ let momentPages: [TourPage] = [
     TourPage("moment-war", save: "p893-unseen-attacker-2119.current.legatum", open: { await $0.playTo("war") },
              shown: { $0.snapshot?.moment?.kind == "war" }),
     TourPage("moment-tech", open: { await $0.playTo("tech") }, shown: { $0.snapshot?.moment?.kind == "tech" }),
-    TourPage("moment-meeting", open: { game in
-        await game.playTo("meeting")
-        // Its film plays first: this is the plate behind it.
-        if let moment = game.snapshot?.moment {
-            ScreenTourScene.show(MomentPlate(moment: moment, waiting: game.snapshot?.momentsWaiting ?? 0, game: game))
-        }
-    }, shown: { $0.snapshot?.moment?.kind == "meeting" }),
+    TourPage("moment-meeting", open: { await $0.playToPlate("meeting") },
+             shown: { $0.snapshot?.moment?.kind == "meeting" }),
+    TourPage("moment-unit", save: "p893-zoom-scout-t34.current.legatum", open: { await $0.playToPlate("unit") },
+             shown: { $0.snapshot?.moment?.kind == "unit" }),
 ]
 
 @MainActor
 private extension NativeGame {
+    /// The plate behind a moment whose film plays first.
+    func playToPlate(_ kind: String) async {
+        await playTo(kind)
+        if let moment = snapshot?.moment {
+            ScreenTourScene.show(MomentPlate(moment: moment, waiting: snapshot?.momentsWaiting ?? 0, game: self))
+        }
+    }
+
     /// Play until a moment of this kind is on screen, 8 turns at most, putting away the others.
     func playTo(_ kind: String) async {
         for _ in 0..<8 {
@@ -37,6 +42,20 @@ private extension NativeGame {
 /// Plates that no saved game reaches within a few turns, drawn from the words the session would send
 /// (`crates/native/src/moments/plate_tests.rs` holds the coalition, the technologies and Switzerland to them).
 let momentSamplePages: [TourPage] = [
+    TourPage("moment-vp", open: { await $0.showSample("""
+        {"id": 9001, "kind": "vp", "kicker": "VP scored", "title": "Tribute", "tone": "good",
+         "art": "terrain/eras/medieval-1920.jpg",
+         "lines": ["Classical Age card. You paid 320 Gold.", "Kept for good. Nobody can take it."],
+         "vp": {"have": 3, "target": 10, "fresh": 0, "gained": 1, "who": "You"},
+         "next": {"title": "Treatise", "text": "Medieval Age card · Ready to pay", "worth": "1 VP"},
+         "standings": [], "facts": [], "unlocks": [], "army": [], "primary": "Continue"}
+        """) }, shown: { $0.snapshot != nil }),
+    TourPage("moment-natural", open: { await $0.showSample("""
+        {"id": 9002, "kind": "natural", "kicker": "Natural wonder discovered", "title": "Mount Fuji", "tone": "good",
+         "figure": {"art": "../wonders/mount-fuji-a-512.png", "unit": false}, "at": {"q": 4, "r": 4},
+         "lines": ["+50 stored Science", "The city that owns this tile gets +25% Science. It scores no VP."],
+         "standings": [], "facts": [], "unlocks": [], "army": [], "primary": "Continue"}
+        """) }, shown: { $0.snapshot != nil }),
     // A war with a technology waiting behind it: the filled button reads Continue and counts it, and × closes all.
     TourPage("moment-war-waiting", open: { await $0.showSample("""
         {"id": 9003, "kind": "war", "kicker": "Declaration of war", "title": "Rome declares War on you", "tone": "bad",
@@ -62,7 +81,7 @@ let momentSamplePages: [TourPage] = [
     // First contact with the people whose words run longest.
     TourPage("moment-meeting-switzerland", open: { await $0.showSample("""
         {"id": 9006, "kind": "meeting", "kicker": "First contact · at Peace", "title": "Switzerland",
-         "tone": "neutral", "art": "terrain/eras/ancient-1280.jpg", "people": "Switzerland",
+         "tone": "neutral", "art": "terrain/eras/ancient-1920.jpg", "people": "Switzerland",
          "at": {"q": 4, "r": 4}, "standings": [], "unlocks": [], "army": [],
          "lines": ["The Confederates greet you. Come as a guest and the passes are open. Come as an army and they are not."],
          "facts": [{"icon": "yield-gold", "tone": "good", "label": "Strength",
@@ -74,7 +93,7 @@ let momentSamplePages: [TourPage] = [
         """) }, shown: { $0.snapshot != nil }),
     TourPage("moment-technologies", open: { await $0.showSample("""
         {"id": 9007, "kind": "tech", "kicker": "", "title": "4 technologies", "tone": "good",
-         "art": "terrain/eras/ancient-1280.jpg", "figure": {"art": "unlocks/building-maribdam-256.png", "unit": false},
+         "art": "terrain/eras/ancient-1920.jpg", "figure": {"art": "unlocks/building-maribdam-256.png", "unit": false},
          "standings": [], "facts": [], "army": [],
          "unlocks": [
              {"name": "Masonry", "text": "Unlocks Marib Dam · 1 more",

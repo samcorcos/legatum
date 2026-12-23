@@ -11,6 +11,12 @@
 - **The people's words live in TypeScript.** `app/src/nativeMeetings.test.ts` writes them to
   `crates/native/src/moments/meetings.json` and fails when they differ: after changing a greeting, strength or price, run
   `npx vitest run src/nativeMeetings.test.ts -u` in `app/`.
+- **What is shown once must be told apart from what is old.** A game just opened marks every unit it already has as
+  introduced (`Seen::opened`); without that the first turn of a late save introduces each kind as it is next built. The
+  list travels in the save's `unitIntros`, as `seat:art-slug`, so the web and the app read each other's.
+- **A VP rise that no event explains still gets a plate**, worked out from the two views' standings. A new source of VP
+  needs its words in `moments/points.rs`; until then the plate says only "VP scored".
+- **A plate for a unit has the same trap as the technologies had:** tests and tour pages that end turns put moments away first.
 - **A request that means "the one on screen" needs its id.** `dismiss_moment` popped whatever was in front, so a double tap
   put away a War nobody had read. It now names its plate, and a second tap with the same id does nothing.
 - **An online turn can resolve with no events for this phone.** The host sends only the newest view after a reconnect, so a
