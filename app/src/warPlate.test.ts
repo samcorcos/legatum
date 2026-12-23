@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { addUnit, arenaView } from './test/arenaView';
 import type { BattleForecast, DiplomaticAction, PlayerView } from './types';
-import { empireTitle, headNameIfMet } from './empires';
+import { empireTitle, headNameIfMet, nameIfMet } from './empires';
 import { armyRows, warAttackOutcome, warPlateTerms, warPromptTerms } from './warPlate';
 
 const fight = (over: Partial<BattleForecast> = {}): BattleForecast => ({
@@ -96,5 +96,9 @@ describe('War on an empire not met yet (#2805)', () => {
     expect(warPlateTerms(v, target!).lines).toContain('2 unknown empires, allies of theirs, would defend them and be at War with you at once');
     v.players = v.players.map((p) => ({ ...p, army: 5 }));
     expect(armyRows(v, target!, [ally!])?.map((r) => r.name)).toEqual(['You', 'Unknown empire', 'Unknown empire']);
+    // The map's Peace hint comes before the plate, and names no more than it does.
+    expect(nameIfMet(v, target!)).toBe('an unknown empire');
+    v.diplomacy = { ...v.diplomacy!, met: [target!] };
+    expect(nameIfMet(v, target!)).toBe(empireTitle(v, target!));
   });
 });

@@ -22,6 +22,8 @@ function game(orders: Order[]) {
   const client = new FixtureClient();
   client.load(warPromptCoreSave(false, true));
   const view = client.view(0);
+  // The fixture's empires have met, so the prompts built on it name the Swiss (the e2e specs expect that).
+  expect(view.diplomacy.met).toContain(1);
   const archer = view.units.find((u) => u.owner === view.me && u.kind === 'Archer')!;
   useGame.setState(useGame.getInitialState(), true);
   useGame.setState({ client, humans: [0], views: [view, client.view(1)], orders: [orders, []], seat: 0, selection: { kind: 'unit', id: archer.id } });
