@@ -125,7 +125,7 @@ Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current ru
 - **Generated articles handle vowel sounds** ("a University", "a European", "a one-…"), enforced by the copy lint.
 
 ## From the 8.9.19 review (2026-10-31, mounted rebalance)
-- **Check new labels in the narrowest column:** a new forecast breakdown label is checked in the card's narrowest column. The forecast card is narrower at 1440x900 (about 320 px) than at 1000x600. A label that wraps past two lines, or that leaves its amount on a different line from its last word, gets a full-width row.
+- **Check new labels in the narrowest column:** a new forecast breakdown label is checked in the card's narrowest column. The forecast card is usually narrower at 1440x900 (about 320 px) than at 1000x600, but a hover forecast that would cover the selected unit's card takes 300 px (`ForecastCard.tsx` `NARROW`), the narrowest. A label that wraps past two lines, or that leaves its amount on a different line from its last word, gets a full-width row.
 - **A unit's one-line build summary names its drawback as well as its strength**, e.g. "Fast riders: strong against ranged units, poor at taking cities". A rebalance that adds a penalty puts it on the picker card, not only in the hover.
 - **Use the true minus (U+2212)** in every percent and amount, so a label and its amount match ("−33%" and "−8"). Never an ASCII "(-33%)".
 - **Each number once per tooltip:** don't print "4 moves" twice in one card.

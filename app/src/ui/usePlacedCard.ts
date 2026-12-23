@@ -16,7 +16,7 @@ export interface CardAnchor {
 }
 
 /** Measure the card, then place it beside its hex inside the map (see map/placeCard.ts). When it would cover the selected unit's
- * card at its own width, it takes `narrow` px instead if it still fits its height and that covers less of the unit's card (#2539). */
+ * card at its own width, it takes `narrow` px instead if nothing is cut off and that covers less of the unit's card (#2539). */
 export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefined, narrow?: number) {
   const ref = useRef<T>(null);
   const [pos, setPos] = useState<{ left: number; top: number; width?: number } | null>(null);
@@ -49,7 +49,7 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
       const over = controls.reduce((sum, c) => sum
         + Math.max(0, Math.min(c.right, at.left + size.width) - Math.max(c.left, at.left))
         * Math.max(0, Math.min(c.bottom, at.top + size.height) - Math.max(c.top, at.top)), 0);
-      return { at: { ...at, width }, over, cut: el.scrollHeight > el.clientHeight + 1 };
+      return { at: { ...at, width }, over, cut: el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1 };
     };
     let next = place();
     if (narrow && next.over > 0) {

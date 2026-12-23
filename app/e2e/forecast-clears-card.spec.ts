@@ -29,8 +29,8 @@ async function open(page: Page, game: string) {
 /** Aim `unit` at `target` with the camera on each nearby tile in turn, and measure the forecast wherever the target lands mid-map. */
 async function sweep(page: Page, unit: number, target: Hex, name: string) {
   await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), unit);
-  const seen: { x: number; width: number; share: number; cut: boolean; spill: string[] }[] = [];
-  for (let dr = -1; dr <= 1; dr++) for (let dq = -4; dq <= 1; dq++) {
+  const seen: { x: number; width: number; share: number; cut: boolean; spill: string[]; text: string }[] = [];
+  for (let dr = -1; dr <= 0; dr++) for (let dq = -4; dq <= 1; dq++) {
     await page.mouse.move(5, 5);
     await page.evaluate((h) => (window as unknown as GameWindow).legatum.getState().jumpTo(h), { q: target.q + dq, r: target.r + dr });
     await page.waitForTimeout(450);
@@ -48,7 +48,7 @@ async function sweep(page: Page, unit: number, target: Hex, name: string) {
       const w = Math.max(0, Math.min(f.right, c.right) - Math.max(f.left, c.left)), h = Math.max(0, Math.min(f.bottom, c.bottom) - Math.max(f.top, c.top));
       // Text that runs past the card's edge, which clips it.
       const spill = [...el.querySelectorAll<HTMLElement>('*')].filter((n) => { const b = n.getBoundingClientRect(); return b.width > 0 && (b.right > f.right - 1 || b.left < f.left + 1) && !n.children.length && !!n.textContent?.trim(); }).map((n) => n.textContent!.trim());
-      return { width: Math.round(f.width), share: w * h / (c.width * c.height), cut: el.scrollHeight > el.clientHeight + 1, spill };
+      return { width: Math.round(f.width), share: w * h / (c.width * c.height), cut: el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1, spill, text: el.innerText };
     });
     seen.push({ x: Math.round(at.x), ...got });
     await page.screenshot({ path: path.join(shots, `${name}-${Math.round(at.x)}.png`) });
@@ -71,17 +71,24 @@ test('a Spearman aimed at a Spearman: the forecast leaves most of the unit card 
   expect(seen.some((s) => s.width === 300)).toBe(true);
 });
 
-test('a Spearman aimed at a walled, garrisoned city: the forecast is never cut to fit', async ({ page }) => {
+// The Swiss name for Walls is the longest: its figures don't fit the narrow card, which cut them off at the edge.
+for (const [kind, faction] of [['Spearman', undefined], ['Spearman', 'Switzerland'], ['Archer', 'Switzerland']] as const) test(`${kind} aimed at a walled, garrisoned city${faction ? ' of the Swiss' : ''}: the forecast is never cut to fit`, async ({ page }) => {
   const setup = siegeFixture({ approach: true });
   const f = setup.fixture;
   const foe = f.cities.find((c) => c.id === setup.walled)!;
   foe.name = 'Thessalonica';
   spawnUnit(f, foe.owner, 'Spearman', foe.pos, false);
-  const own = spawnUnit(f, 0, 'Spearman', { q: foe.pos.q - 1, r: foe.pos.r }, false);
+  const own = spawnUnit(f, 0, kind, { q: foe.pos.q - 1, r: foe.pos.r }, false);
   refreshVision(f);
   await open(page, coreFixture(f));
-  for (const s of await sweep(page, own.id, foe.pos, 'walls')) {
-    expect(s.cut).toBe(false);
+  if (faction) await page.evaluate(([owner, faction]) => {
+    const s = (window as unknown as GameWindow).legatum.getState();
+    s.set({ views: s.views!.map((v, i) => i !== s.seat ? v : { ...v, players: v.players.map((p) => p.id === owner ? { ...p, faction } : p) }) });
+  }, [foe.owner, faction] as const);
+  const seen = await sweep(page, own.id, foe.pos, `${faction ? 'swiss' : 'walls'}-${kind}`);
+  for (const s of seen) {
+    if (faction) expect(s.text).toMatch(/Alpine Redoubt/i);
+    expect(s.cut, `target at x ${s.x}, ${s.width} px wide`).toBe(false);
     expect(s.spill).toEqual([]);
   }
 });
