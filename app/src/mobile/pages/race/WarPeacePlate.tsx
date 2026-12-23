@@ -64,7 +64,7 @@ export function Plate({ view, team, label, title, testId, children, dock, onLate
     </button>}
     <div className="m-vr-body m-ep-body">
       <header className="m-ep-hero m-war-hero">
-        {art ? <img className="m-ep-art" src={art} alt="" draggable={false} /> : <span className="m-ep-art blank"><Portrait faction={lead?.faction} unmet={unmet} size={96} /></span>}
+        {art ? <img className="m-ep-art" src={art} alt="" draggable={false} /> : <span className="m-ep-art blank"><Portrait faction={lead?.faction} unmet={unmet} size={64} /></span>}
         <div className="m-ep-title">
           {kicker && <p className="m-war-kicker">{kicker}</p>}
           <h1>{title}</h1>
