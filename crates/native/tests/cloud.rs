@@ -619,7 +619,7 @@ fn a_downloaded_save_is_checked_like_a_chosen_file() {
     let mut s = game();
     let text = s.save(1_000).unwrap();
     let open = |text: &str, id: &str| ClientSession::open_synced(text, id).err();
-    let unreadable = Some("Your synced save could not be read.".to_string());
+    let unreadable = Some("Your synced game could not be read.".to_string());
     assert_eq!(open("<html>", "a"), unreadable);
     assert_eq!(open(&text, "../../a"), unreadable);
     let changed = |edit: &dyn Fn(&mut Value, &mut Value)| {
