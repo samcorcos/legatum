@@ -1,7 +1,7 @@
 // The Research page for the screenshot tour (Pages.swift says what each line holds): a new game with nothing chosen, a
 // queue in the middle of a game, a technology that needs others first, and a research goal with a long name, over a
-// queue and with none; then late games: nothing queued with whole eras known, long names and three-digit turns, Remove
-// beside Research first, a date after the last turn, research paused by a Treatise, and the technology the advisor rings.
+// queue and with none; Remove beside Research first; then late games: nothing queued with whole eras known, long names
+// and three-digit turns, a date after the last turn, research paused by a Treatise, and the technology the advisor rings.
 private let midGame = "p894-rects-t36.current.legatum"
 private let lateGame = "lists-long.current.legatum"
 private let treatise = "p892-blue-rects-t117.current.legatum"
@@ -79,9 +79,12 @@ let researchPages: [TourPage] = [
              shown: { $0.snapshot?.researchPage?.queue.isEmpty == true }),
     TourPage("research-late-queue", save: lateGame, open: { await queue("Industrialization", $0) },
              shown: { $0.snapshot?.researchPage?.queue.contains { $0.tech == "Industrialization" } == true }),
-    TourPage("research-queued-technology", save: lateGame, open: { game in
-        await queue("Industrialization", game)
-        if let tech = game.snapshot?.researchPage?.queue.dropFirst().first?.tech { game.openTech(tech) }
+    // One that needs nothing first, behind the save's queue: Research first is offered only where it can go first.
+    TourPage("research-queued-technology", save: midGame, open: { game in
+        await openPage(game)
+        guard let tech = first(.open, game) else { return }
+        await queue(tech, game)
+        game.openTech(tech)
     }, shown: { $0.snapshot?.researchPage?.open?.canGoFirst == true }),
     TourPage("research-after-the-end", save: treatise, open: { game in
         await openPage(game)
