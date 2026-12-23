@@ -22,22 +22,32 @@ function withWork(y: CityYields, eaten: number, on: boolean): CityYields {
   };
 }
 
+/** One yields forecast of a city (a building's "after completion") with this turn's tomb order applied. */
+export function yieldsAfterTombOrder(view: PlayerView, city: CityView, orders: readonly Order[], y: CityYields): CityYields {
+  return city.owner === view.me ? withWork(y, 2 * city.population, tombOnAfterOrders(view, orders)) : y;
+}
+
 export function cityAfterTombOrder(view: PlayerView, city: CityView, orders: readonly Order[]): CityView {
   const d = city.detail, on = tombOnAfterOrders(view, orders);
   if (!d || city.owner !== view.me || on === tombWorking(view)) return city;
   const eaten = 2 * city.population;
   const yields = withWork(d.yields, eaten, on);
   const surplus = yields.total.food - eaten;
-  const blocked = !!d.production_stall || d.resistance > 0 || !!d.producing && !d.options.some((o) => sameItem(o.item, d.producing) && !o.resource_blocker);
+  // A unit the city can't make now waits; a building already under way goes on.
+  const waits = d.producing?.kind === 'Unit' && !!d.unavailable?.some((u) => sameItem(u.item, d.producing));
+  const blocked = !!d.production_stall || d.resistance > 0 || waits || d.options.some((o) => sameItem(o.item, d.producing) && !!o.resource_blocker);
+  const options = d.options.map((o) => {
+    const after = withWork(o.yields, eaten, on);
+    return { ...o, yields: after, turns: o.item.kind === 'Project' || d.resistance > 0 ? o.turns : turnsFor(o.cost - o.production_stored, after.total.production) ?? -1 };
+  });
   return {
     ...city,
     detail: {
       ...d, yields,
       idle_yields: d.idle_yields && withWork(d.idle_yields, eaten, on),
-      options: d.options.map((o) => {
-        const after = withWork(o.yields, eaten, on);
-        return { ...o, yields: after, turns: o.item.kind === 'Project' || d.resistance > 0 ? o.turns : turnsFor(o.cost - o.production_stored, after.total.production) ?? -1 };
-      }),
+      options,
+      // What any building gets a turn: Egypt works the same tiles whatever it builds.
+      building_rate: on ? 0 : options.find((o) => o.item.kind === 'Building')?.yields.total.production ?? d.building_rate,
       turns_to_complete: blocked || d.production_cost == null ? null : turnsFor(d.production_cost - d.production_stored, yields.total.production),
       turns_to_grow: d.resistance > 0 || city.razing ? null : d.food_stored + surplus >= d.growth_threshold ? 1 : turnsFor(d.growth_threshold - d.food_stored, surplus),
     },

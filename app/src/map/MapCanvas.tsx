@@ -558,7 +558,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const cityFocuses = useMemo(() => cityFocusesFor(view, orders), [view, orders]);
   const cityBuilds = useMemo(() => cityBuildsFor(view, orders), [view, orders]);
   const cityPlans = useMemo(() => cityPlansFor(view, orders), [view, orders]);
-  const tombOrder = pendingTomb(orders);
+  const tombOrder = pendingTomb(orders ?? []);
 
   const rangedTiles = useMemo(() => {
     if (mode !== 'ranged' || !ownSel || !view || !client) return null;

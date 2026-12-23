@@ -37,7 +37,7 @@ import { lockedWonders, otherWonderSite, yamRelayHint } from '../wonderLocks';
 import { captureBounty } from '../foreignCity';
 import { foodTakenBy, GOAL_CITY_ICON, goalCitiesAt, goalCityLine, tombCityNote, tombOnAfterOrders } from '../goalCities';
 import { plannedGrowth } from '../citiesOverview';
-import { cityAfterTombOrder } from '../tombForecast';
+import { cityAfterTombOrder, yieldsAfterTombOrder } from '../tombForecast';
 import { ClassLabel, classSentence, classWord } from './ClassLabel';
 import './CityPanel.css';
 import { isPermanentlyUnavailable, missingForQueue, nestBuildingUpgrades, progressText, unavailableText, unitLines, withUnavailable, type BuildingLineNode } from './productionChoices';
@@ -541,7 +541,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const carryTo = (next: ProductionOption | null | undefined) => d.producing?.kind === 'Unit' && next?.item.kind === 'Unit' && !sameItem(d.producing, next.item)
     ? Math.max(0, next.production_stored - next.production_banked) : 0;
   const pendingCarry = buildChanged ? carryTo(option) : 0;
-  const whyUnavailable = (u: UnavailableOption) => unavailableText(u, city.name, city.population, growth, itemName(u.item, faction), foodTaken?.why);
+  const whyUnavailable = (u: UnavailableOption) => unavailableText(u, city.name, city.population, growth, itemName(u.item, faction), foodTaken?.short);
   const changeQueue = (items: ProductionItem[]) => editOrders((o) => setProductionQueue(o, city.id, items), 'queue');
   const append = (item: ProductionItem, from?: Element | null) => {
     const next = [...queue, item];
@@ -720,6 +720,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const chosen = pendingQueue && positions.length > 0;
     const unlock = view.research.unlocks.find((u) => sameItem(u.item, o.item));
     const after = unlock?.cities?.find((c) => c.city === city.id);
+    const afterYields = after && yieldsAfterTombOrder(view, city, orders, after.yields_after);
     const purchase = purchases.options.get(itemKey(o.item))!;
     const { cost: price, reason, selected: selectedBuy } = purchase;
     // Upgrade Walls stacks: it can be queued once per upgrade left, each copy starting when the last one completes.
@@ -828,7 +829,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const hasSecondary = touch || hasBuy || !!queueAll;
     const choice = <div className={`production-choice ${picked ? ' picked' : ''}${resourceBlocked ? ' supply-blocked' : ''}${site ? ' wonder-site' : ''}${hasSecondary ? '' : ' no-secondary'}`} key={terrainAuto ? `terrain-auto:${imp!.improvement}` : key} data-item={key} data-picked={picked || undefined} data-terrain-place={terrainAuto ? imp!.improvement : undefined}
       ref={picked ? (el) => el?.scrollIntoView?.({ block: 'nearest' }) : undefined} {...mapHover}>
-      {imp || site ? <div className="tip-trigger">{card}</div> : <Tip as="div" placement="right" summary={description} content={<><p><Amounts text={`${detail} Build time if started now, at current yields; queued items may change it.`} /></p>{o.consumes_population && !(o.item.kind === 'Unit' && o.item.unit === 'Settler') && <p>Mass Conscription: requires population 2+ and consumes 1 population on completion or purchase.</p>}{o.item.kind === 'Unit' && classSentence(o.item.unit) && <p className="class-sentence"><Amounts text={classSentence(o.item.unit)!} /></p>}{vs && <p><Amounts text={comparisonSentence(vs)} /></p>}{upkeepLine && <p><Amounts text={upkeepLine} /></p>}{after && o.item.kind === 'Building' && <><YieldsAfter now={d.yields.total} after={after.yields_after} /><p>Food left over after feeding the population: {after.food_surplus_after}.</p></>}</>}>{card}</Tip>}
+      {imp || site ? <div className="tip-trigger">{card}</div> : <Tip as="div" placement="right" summary={description} content={<><p><Amounts text={`${detail} Build time if started now, at current yields; queued items may change it.`} /></p>{o.consumes_population && !(o.item.kind === 'Unit' && o.item.unit === 'Settler') && <p>Mass Conscription: requires population 2+ and consumes 1 population on completion or purchase.</p>}{o.item.kind === 'Unit' && classSentence(o.item.unit) && <p className="class-sentence"><Amounts text={classSentence(o.item.unit)!} /></p>}{vs && <p><Amounts text={comparisonSentence(vs)} /></p>}{upkeepLine && <p><Amounts text={upkeepLine} /></p>}{after && o.item.kind === 'Building' && <><YieldsAfter now={d.yields.total} after={afterYields!} /><p>Food left over after feeding the population: {afterYields!.total.food - 2 * city.population}.</p></>}</>}>{card}</Tip>}
       {hasSecondary && <div className="production-secondary">
         {touch && <button className={`queue-add ${flash?.key === key && flash.city === city.id ? 'queued' : ''}`} aria-label={`Queue ${name}`} title={duplicate ? isUpgradeWalls(o.item) ? 'Every upgrade left is in the queue' : 'Already in the queue' : resourceBlocked && headOnly ? 'Queue it behind another build: it starts once the resource is there' : 'Add to the end of the production queue'} disabled={view.finished || duplicate || queue.length >= 50 || (resourceBlocked && headOnly)} onClick={(event) => unplaced ? openPlace('queue') : append(o.item, event.currentTarget)}>
           {/* A greyed-out + Queue names its state on the button itself: already queued, or the queue is full. */}

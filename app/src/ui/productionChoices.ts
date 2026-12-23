@@ -151,7 +151,7 @@ export function unavailableText(u: UnavailableOption, cityName: string, populati
     const growthText = turns === null
       ? growth?.state === 'resisting' ? `${cityName} can't grow during resistance`
         : growth?.state === 'starving' ? `${cityName} is starving: work more Food first`
-        : taken ? taken.replace(/\.$/, '')
+        : taken ? `${cityName} is not growing: ${taken}`
         : `${cityName} is not growing: work more Food or build something else first`
       : required === population + 1 ? `${cityName} grows to ${required} in ${turnsText(turns)}`
         : `${cityName} has ${population}; next growth in ${turnsText(turns)}`;

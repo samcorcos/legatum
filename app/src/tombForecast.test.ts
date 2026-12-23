@@ -7,7 +7,7 @@ const order = (build: boolean): Order => ({ type: 'Action', action: { action: 'T
 const numbers = (c: CityView) => {
   const d = c.detail!;
   return {
-    yields: d.yields, idle: d.idle_yields, grow: d.turns_to_grow, starve: d.turns_to_starve, complete: d.turns_to_complete,
+    yields: d.yields, idle: d.idle_yields, grow: d.turns_to_grow, starve: d.turns_to_starve, complete: d.turns_to_complete, rate: d.building_rate,
     options: d.options.map((o) => [JSON.stringify(o.item), o.yields, o.turns]),
   };
 };
