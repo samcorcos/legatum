@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { contextFromViews, victoryNearLine, type HoldCard } from './format';
 import { FixtureClient } from './test/fixtureEngine';
-import { headNameIfMet } from './empires';
+import { empireTitle, headNameIfMet } from './empires';
 import type { DiplomaticAction, PlayerView } from './types';
 import { allianceCost, andList, atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, declareWithAlliesHint, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBreakdown, pactLaunchLine, pactLine, pactRule, pactTwoNote, rivalLine, rivalWin, waiverNote } from './rivalWin';
 import { meetEveryone } from './test/meetEveryone';
@@ -40,7 +40,7 @@ describe('rivalWin', () => {
     expect(joinButtonLabel(v, 1, [], [])).not.toContain('·');
     expect(joinButtonLabel(twins, 1, [], [])).toBe(`${joinButtonLabel(v, 1, [], [])} · ${rival.name}`);
     expect(rivalLine(twins, rivalWin(twins, 1)!)).toContain(` · ${rival.name} have 10 VP and are holding it.`);
-    expect(victoryNearLine({ team: 1, vp: 8, target: 10 } as HoldCard, contextFromViews(null, twins)).text).toContain(` · ${rival.name} are 2 VP from victory`);
+    expect(victoryNearLine({ team: 1, vp: 8, target: 10 } as HoldCard, contextFromViews(null, twins)).text).toMatch(new RegExp(`^${empireTitle(twins, 1)} (is|are) 2 VP from victory`));
   });
 
   it('names who is at war with them, you first, and omits the line when nobody is', () => {

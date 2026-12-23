@@ -57,7 +57,7 @@ export function HoldDetail({ alarm: a, view, named }: { alarm: Alarm; view: Play
       </div>
       <div className="hold-side">
         <Ribbon tone={h.stance === 'rival' ? 'red' : h.stance === 'self' ? 'gilt' : 'ink'} className="hold-ribbon">
-          <Icon name="vp" size={14} /> Hold for {turnsWord(h.needed)}
+          <Icon name="vp" size={14} /> {h.held === 0 ? 'Hold ended' : `Hold for ${turnsWord(h.needed)}`}
         </Ribbon>
         <HoldMeter held={h.held} needed={h.needed} vp={h.vp} target={h.target} />
       </div>
