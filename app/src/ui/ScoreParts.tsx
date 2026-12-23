@@ -1,4 +1,4 @@
-// A team's score as a line: the lead (its rank, or its name and total), then each part that scored,
+// A team's score as a line: the lead (its rank, or its name with any total shown nowhere else), then each part that scored,
 // "1st · 1 city: 100 · 19 population: 190". A part never breaks inside itself (the lead alone may wrap), and a line
 // never starts or ends on a dot: each dot sits in the space before its part, and the first piece of every line has that
 // space clipped away (the lead's is empty padding). Parts with none are left out.

@@ -2636,7 +2636,7 @@ fn pay_gold(state: &mut GameState, p: PlayerId, net: i64, events: &mut Vec<Event
         events.push(Event::UnitDisbanded {
             unit,
             owner: p,
-            reason: format!("Treasury ran dry ({debt} Gold): could not pay unit upkeep"),
+            reason: format!("Treasury ran dry, {} Gold short of upkeep", -debt),
         });
     }
 }

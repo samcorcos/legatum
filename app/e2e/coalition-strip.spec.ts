@@ -140,7 +140,7 @@ for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]]
   }, { leader, allies: [custom, fresh] });
   const waiver = page.getByTestId('war-alliance-waiver');
   await expect(page.getByTestId('war-alliance-offer')).toHaveCount(2);
-  await expect(waiver).toHaveText(/^No upkeep for these Alliances for now: you or those empires are at War with .+\.$/);
+  await expect(waiver).toHaveText(/^No upkeep for now: you or those empires are at War with .+\. Later, each Alliance costs \d+ Gold a turn\.$/);
   await expect(page.getByTestId('war-alliance-offer').first()).not.toContainText('none for now');
   await page.waitForTimeout(800); // let the plate's entrance finish before the shot
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/${width}-war-plate-waiver.png` });
@@ -160,11 +160,13 @@ test('already at War, the strip says a shared waiver once, until every Alliance 
   await openRivals(page);
   const strip = page.getByTestId('coalition-strip');
   await expect(strip.locator('.rival-waiver')).toHaveCount(1);
-  await expect(strip.locator('.rival-cost')).toHaveCount(2);
+  // The waiver gives the later price once, so no offer repeats it in red.
+  await expect(strip.locator('.rival-waiver')).toContainText(/Later, each Alliance costs \d+ Gold a turn\.$/);
+  await expect(strip.locator('.rival-cost')).toHaveCount(0);
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/1000-strip-top.png` });
   await strip.locator('.rival-waiver').scrollIntoViewIfNeeded();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/1000-strip-waiver.png` });
   await strip.locator('.rival-offer button').first().click();
-  await expect(strip.locator('.rival-cost')).toHaveCount(1);
   await expect(strip.locator('.rival-waiver')).toHaveCount(1);
   // The near-victory alarm offers the same Alliances: the headline alone says how close the rival is, and a queued offer
   // (it has no price line) stays in line with the other one.
@@ -289,8 +291,8 @@ for (const [width, height] of [[390, 664], [375, 667]]) test(`phone ${width}: th
   expect((await orders(page)).some((o) => o.type === 'DeclareWar')).toBe(false);
 });
 
-for (const [waived, gold, twin] of [[true, 0], [false, 0], [true, 250], [false, 250, true]] as const) test(`the Alliance card shows its whole upkeep line with eight empires at 1000x600 (${waived ? 'waived' : 'due'}${gold ? ', with deal Gold' : ''}${twin ? ' and a shared people' : ''})`, async ({ page }) => {
-  await page.setViewportSize({ width: 1000, height: 600 });
+for (const width of [1000, 900, 720]) for (const [waived, gold, twin] of [[true, 0], [false, 0], [true, 250], [false, 250, true]] as const) test(`the Alliance card shows its whole upkeep line with eight empires at ${width}x600 (${waived ? 'waived' : 'due'}${gold ? ', with deal Gold' : ''}${twin ? ' and a shared people' : ''})`, async ({ page }) => {
+  await page.setViewportSize({ width, height: 600 });
   await open(page);
   const v = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]!; });
   // Twelve cities: the longest price.
@@ -309,7 +311,7 @@ for (const [waived, gold, twin] of [[true, 0], [false, 0], [true, 250], [false, 
   await showMoment(page, moments[0]!.title);
   const card = page.locator('.moment-card', { hasText: 'Alliance with' }), line = card.getByTestId('moment-treaty-upkeep');
   await expect(line).toHaveText(waived ? 'No upkeep for now' : 'Upkeep −12 Gold a turn');
-  if (SHOTS) await page.screenshot({ path: `${SHOTS}/1000-alliance-card-${waived ? 'waived' : 'due'}${gold ? '-gold' : ''}.png` });
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${width}-alliance-card-${waived ? 'waived' : 'due'}${gold ? '-gold' : ''}.png` });
   const cut = await card.locator('.moment-body').evaluate((el) => el.scrollHeight - el.clientHeight);
   expect(cut, 'nothing on the card is cut off').toBeLessThanOrEqual(1);
 });

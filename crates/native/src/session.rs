@@ -40,9 +40,9 @@ use legatum_client::map_tap::{MapTap, confirmed_order, map_tap};
 use legatum_client::marks::Picked;
 use legatum_client::pickers::{PickerRow, item_name, production_rows, research_rows, unit_name};
 use legatum_client::plan::{Decision, next_unit_needing_orders, unit_action};
-use legatum_client::route::{RoutePreview, RouteRisk};
+use legatum_client::route::{RouteDanger, RoutePreview, RouteRisk};
 use legatum_client::{
-    Plan, PointerIntent, found_city_blocker, pending_decisions, pointer_intent, preview_route,
+    Plan, PointerIntent, found_city_blocker, pending_decisions, player_route, pointer_intent,
     reach_tiles, units_needing_orders,
 };
 use legatum_core::diplomacy::{Agreement, ProposalId, TreatyKind};
@@ -2427,7 +2427,8 @@ impl ClientSession {
         Ok(())
     }
 
-    /// The route `unit` would take to `to`, with this turn's other orders (its own order is replaced).
+    /// The route `unit` would take to `to`, with this turn's other orders (its own order is replaced), planned as the
+    /// web orders it: round known enemy reach and through friends sure to clear their tile (`player_route`).
     fn route(&self, unit: UnitId, to: Hex) -> RoutePreview {
         let others: Vec<Order> = self
             .plan
@@ -2436,7 +2437,7 @@ impl ClientSession {
             .filter(|o| unit_action(o) != Some(unit))
             .cloned()
             .collect();
-        preview_route(&self.view, &others, unit, to)
+        player_route(&self.view, &others, unit, to)
     }
 
     fn confirm(&mut self) -> Result<(), String> {
@@ -2855,6 +2856,7 @@ impl ClientSession {
                         attack_in_place: true,
                         risk: None,
                         crossed: Vec::new(),
+                        danger: None,
                     },
                     forecast: self.shot_forecast(tap.unit, tap.target),
                     risk_text: None,
@@ -2868,6 +2870,16 @@ impl ClientSession {
                 .then(|| self.forecast(tap.unit, tap.target))
                 .flatten();
             let risk = route.risk.as_ref().map(|r| risk_text(view, r));
+            // Known enemy reach on this turn's route, in the web's words (`path.ts::routeDangerText`), after the risk.
+            let danger = route.danger.map(|d| match d {
+                RouteDanger::Leaving => "Enemies can catch this unit leaving.",
+                RouteDanger::Way => "Enemies can catch this unit on the way.",
+            });
+            let risk = match (risk, danger) {
+                (Some((text, _)), Some(d)) => Some((format!("{text} {d}"), false)),
+                (None, Some(d)) => Some((d.to_string(), false)),
+                (risk, None) => risk,
+            };
             Preview {
                 unit: tap.unit,
                 to: tap.target,

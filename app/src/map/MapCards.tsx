@@ -88,7 +88,7 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
   const aim: typeof mode = warView && ownSel && shotTarget && shootsOnTap(warView, ownSel, shotTarget, mode) ? 'ranged' : mode;
   const intent = warView && hover && !pingMode ? pointerIntent(warView, ownSel, hover.hex, aim) : 'none';
   // Armed Ping owns the hover: no route, no move forecast, no select ring (a ghost ping ring is drawn instead).
-  const previewTarget = pingMode ? null : previewDestination(intent, hover?.hex ?? null, (aim !== 'ranged' ? activePreview?.target : null) ?? dragTarget, pendingMove);
+  const hoverTarget = pingMode ? null : previewDestination(intent, hover?.hex ?? null, (aim !== 'ranged' ? activePreview?.target : null) ?? dragTarget, pendingMove);
   // Holding Shift plans the next waypoint: the preview and the reach start from the end of the queued route.
   const [shiftHeld, setShiftHeld] = useState(false);
   useEffect(() => {
@@ -103,7 +103,12 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
     window.addEventListener('blur', clear);
     return () => { window.removeEventListener('keydown', key); window.removeEventListener('keyup', key); window.removeEventListener('blur', clear); };
   }, []);
-  const waypointBase = shiftHeld && ownSel && orders ? waypointRoute(orders, ownSel.id) : null;
+  // A route that ends in an attack (a War declared this turn counts) takes no stop (`addWaypointSelected` refuses it).
+  const shiftBase = shiftHeld && ownSel && orders ? waypointRoute(orders, ownSel.id, ownSel.pos) : null;
+  const waypointBase = shiftBase?.length && warView && !enemyAt(warView, shiftBase[shiftBase.length - 1]) ? shiftBase : null;
+  // A modifier held never draws a route the click would refuse: over a route that ends in an attack, Shift keeps the
+  // queued order drawn.
+  const previewTarget = shiftBase?.length && !waypointBase ? pendingMove : hoverTarget;
   const reachFrom = useMemo(() => (view && ownSel && waypointBase?.length
     ? { pos: waypointBase[waypointBase.length - 1], moves: routeMovesLeft(view, ownSel, waypointBase) }
     : null), [view, ownSel, waypointBase]);

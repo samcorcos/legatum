@@ -751,6 +751,8 @@ As built:
 
 Not yet:
 
+- The pips at a route's Shift stops, first: the Rust map draws none, and a stop kept on a one-tile move (#2687) is
+  hard to see without them.
 - Map inputs still the ordinary map's only: the armed Ping's ghost ring, and a Safari trackpad pinch (`gesturestart`).
 - The lenses, not yet as the ordinary map: neither Settle nor Yields fades the terrain art (`artFadeFor`), and Settle's
   badges do not
@@ -763,21 +765,25 @@ Not yet:
   forecast card does not step clear of `.minimap`; the inspected Settle hex has no outline on either map; and the
   advisor's "Click Lens, then turn on Yields." names a Lens button that is not there when the bar is docked on the
   minimap (both maps).
-- The cards' words come from the TypeScript planner (`path.ts`): where it and `legatum_client::route` differ (enemy
-  reach, below), the card's turn count can disagree with the route drawn.
-- A Shift stop's preview weighs terrain only, while Shift+right-click orders the leg the TypeScript planner picks, which
-  goes round units, so the two can differ.
+- The cards' words still come from the TypeScript planner (`path.ts`), which now plans exactly as
+  `legatum_client::route` does (#2687: enemy reach, friends sure to clear, exact routes and Shift legs; proven on the
+  fixture saves by `app/src/client.wasm.test.ts`; a stop added to a one-tile move keeps that tile everywhere). Three
+  inputs still differ, so the card can disagree with the route drawn: a War declared this turn (the card plans on the
+  view with it in force, the worker and the order on the plain view, as `commands.ts::moveSelected` does), a queued
+  promotion's extra move (the card splits turns with `turnMaxMoves`), and a tap or drag on a queued route's own
+  destination (the card shows the queued tiles; the map draws what confirming would order).
 - A hovered rebase city off the screen gets no plate at its edge; buying a tile does not dim beyond the map's edge.
   Rebase targets and the web Rust map's strike and recon reticles do not yet leave out orders the engine refused.
 - From the UI and advisor reviews of #2614, before the default flips:
-  - The card's turn count comes from `path.ts` and can disagree with the route drawn (above).
-- The route planner is the iPhone's (`legatum_client::route`): it does not yet steer clear of known enemy reach or
-  plan through friends sure to clear their tile, as the ordinary map's does, and a War declared this turn does not
-  yet open the way for the preview.
+  - The card's turn count comes from `path.ts` and can disagree with the route drawn in the cases above.
+- The route planner is one (#2687): the Rust map and the iPhone plan with `legatum_client::route` and the web's
+  options (`RouteOptions::player()`, `RouteOptions::leg`), and `path.ts` is kept as its TypeScript twin under the parity
+  test until the ordinary map is deleted. A War declared this turn does not yet open the way for the Rust preview, so
+  the Rust map draws nothing for an attack on that War (#2779).
 - Animation (the iPhone's combat and capture effects, #2381, are not played here yet).
 - What the native map also lacks: the marks still to port under Phase 1c.
 - What the ordinary map draws for a selected unit that this one does not yet: ranged mode's wash on the tiles it can
-  shoot, the pips at a route's Shift stops, the mark on a tile no route reaches, the route's risk mark, and the faded
+  shoot, the mark on a tile no route reaches, the route's risk mark, and the faded
   route and red cue of a unit city fire will destroy. The target tags keep clear of city banners but not yet of the
   phone shell's floating chrome (`tagKeepOut`).
 - The selection ring is not lifted with a unit drawn raised behind a banner: the token rises, its ring stays on the

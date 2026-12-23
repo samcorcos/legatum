@@ -51,7 +51,7 @@ export function armyRows(view: PlayerView, team: TeamId, extras: TeamId[] = []):
 
 /**
  * "You also offer the Indians an Alliance: 60 Gold now and 1 Gold a turn." One line per ally offered with the declaration.
- * When two or more would owe no upkeep for the same War, `waiver` says so once and the lines keep the plain price.
+ * When two or more would owe no upkeep for the same War, `waiver` says so once, with the later price, and the lines leave the upkeep out.
  */
 export function allianceOfferLines(view: PlayerView, allies: TeamId[]): { offers: { text: string; cost: string }[]; waiver: string | null } {
   const found = allies.flatMap((t) => {
