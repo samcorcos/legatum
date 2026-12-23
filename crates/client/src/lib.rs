@@ -23,6 +23,7 @@ pub mod enemy_reach;
 pub mod envelope;
 pub mod founding;
 pub mod goals;
+pub mod icons;
 pub mod intent;
 pub mod ledger;
 pub mod lens;

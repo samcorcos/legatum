@@ -554,6 +554,7 @@ struct OnlineRoomPage: View {
                 pickingPeople = true
             } label: {
                 HStack(spacing: 10) {
+                    PeoplePortrait(faction: seat.faction)
                     seatText(seat, chevron: true)
                     Spacer(minLength: 8)
                 }
@@ -566,6 +567,7 @@ struct OnlineRoomPage: View {
             .accessibilityHint("Choose your people")
         } else {
             HStack(alignment: .center, spacing: 10) {
+                PeoplePortrait(faction: seat.faction)
                 seatText(seat, chevron: false)
                 Spacer(minLength: 8)
                 if seat.ready {
@@ -707,15 +709,18 @@ struct OnlineRoomPage: View {
                 VStack(spacing: 0) {
                     ForEach(Array(open.enumerated()), id: \.element.id) { index, seat in
                         if index > 0 { RowSeparator() }
-                        HStack {
+                        HStack(spacing: 10) {
+                            PeoplePortrait(faction: seat.faction)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(seat.people).font(Atlas.body(16)).foregroundColor(Atlas.ink)
+                                    .lineLimit(1).minimumScaleFactor(0.8)
                                 Text(seat.name).font(Atlas.body(13)).foregroundColor(Atlas.muted)
                             }
                             .accessibilityElement(children: .combine)
-                            Spacer()
+                            Spacer(minLength: 0)
                             Button("Take seat") { takeGameSeat(seat) }
                                 .buttonStyle(AtlasButtonStyle())
+                                .fixedSize()
                                 .overlay(Capsule().stroke(index == 0 && !(room.needCode && code.isEmpty) ? Atlas.accent : Color.clear, lineWidth: 2))
                                 .disabled(room.needCode && code.isEmpty)
                         }
@@ -829,8 +834,10 @@ struct OnlineSeatsPage: View {
                 ForEach(Array(status.seats.enumerated()), id: \.element.id) { index, seat in
                     if index > 0 { RowSeparator() }
                     HStack(spacing: 10) {
+                        PeoplePortrait(faction: seat.faction)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(seat.me ? "You" : seat.name).font(Atlas.body(16)).foregroundColor(Atlas.ink)
+                                .lineLimit(2).minimumScaleFactor(0.8)
                             Text("\(seat.people) · \(seat.status)").font(Atlas.body(13))
                                 .foregroundColor(seat.connected ? Atlas.muted : Atlas.accent)
                         }

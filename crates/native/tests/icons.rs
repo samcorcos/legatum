@@ -22,7 +22,8 @@ fn draw(terrain: &Path, name: &str, px: u32) -> Option<Vec<u8>> {
     (made == 1).then_some(rgba)
 }
 
-/// The names of the icon set: `icons/*.svg`, and `heraldry/glyph-*.svg` as `faction-*`.
+/// The names of the icon set: `icons/*.svg`, the reward emblems (`rewards/*.svg`), and `heraldry/glyph-*.svg` as
+/// `faction-*`.
 fn names() -> Vec<String> {
     let stems = |dir: &str| -> Vec<String> {
         std::fs::read_dir(repo().join("app/src/assets").join(dir))
@@ -36,7 +37,10 @@ fn names() -> Vec<String> {
     let seals = stems("heraldry")
         .into_iter()
         .filter_map(|n| Some(format!("faction-{}", n.strip_prefix("glyph-")?)));
-    stems("icons").into_iter().chain(seals).collect()
+    let mut names = stems("icons");
+    names.extend(stems("rewards"));
+    names.extend(seals);
+    names
 }
 
 #[test]
@@ -67,21 +71,27 @@ fn no_such_icon_is_a_plain_no() {
 fn an_apps_folder_draws_the_same() {
     let dist = std::env::temp_dir().join(format!("legatum-icons-{}", std::process::id()));
     let app = dist.join("terrain");
-    for (dir, file) in [("icons", "mark-heal.svg"), ("heraldry", "glyph-celts.svg")] {
-        std::fs::create_dir_all(app.join(dir)).unwrap();
+    for (from, to, file) in [
+        ("icons", "icons", "mark-heal.svg"),
+        ("rewards", "icons", "emblem-captured.svg"),
+        ("heraldry", "heraldry", "glyph-celts.svg"),
+    ] {
+        std::fs::create_dir_all(app.join(to)).unwrap();
         std::fs::copy(
-            repo().join("app/src/assets").join(dir).join(file),
-            app.join(dir).join(file),
+            repo().join("app/src/assets").join(from).join(file),
+            app.join(to).join(file),
         )
         .unwrap();
     }
-    for name in ["mark-heal", "faction-celts"] {
+    for name in ["mark-heal", "emblem-captured", "faction-celts"] {
         assert_eq!(draw(&app, name, 66), draw(&terrain(), name, 66), "{name}");
         assert!(draw(&app, name, 66).is_some(), "{name}");
     }
     std::fs::remove_dir_all(&dist).unwrap();
     let script = std::fs::read_to_string(repo().join("tools/release/app-dist.sh")).unwrap();
-    assert!(script.contains("\ncp app/src/assets/icons/*.svg app/dist/terrain/icons/\n"));
+    assert!(script.contains(
+        "\ncp app/src/assets/icons/*.svg app/src/assets/rewards/emblem-*.svg app/dist/terrain/icons/\n"
+    ));
 }
 
 /// A name written as a literal in Swift (`GameIcon(name: "mark-heal")`) has its file, and is not a retired resource
@@ -111,4 +121,27 @@ fn every_icon_a_page_names_exists() {
             );
         }
     }
+}
+
+/// Every icon the turn report and the game report give a line has its file (a treaty's star, an era's numeral and a
+/// natural wonder's painting are drawn by `NewsGlyph`).
+#[test]
+fn every_icon_of_a_report_line_exists() {
+    let names = names();
+    let report = include_str!("../../client/src/report/icon.rs");
+    let game = include_str!("../../client/src/postgame.rs");
+    let told = game.split("icon: match").skip(1);
+    let mut seen = 0;
+    for source in std::iter::once(report).chain(told.map(|s| &s[..s.find("},").unwrap()])) {
+        for name in source.split('"').skip(1).step_by(2) {
+            let icon =
+                name.contains('-') && name.bytes().all(|b| b.is_ascii_lowercase() || b == b'-');
+            if !icon || name.starts_with("treaty-") || name.ends_with('-') {
+                continue;
+            }
+            assert!(names.iter().any(|n| n == name), "no icon {name}");
+            seen += 1;
+        }
+    }
+    assert!(seen > 40, "{seen} icons");
 }

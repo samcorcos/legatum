@@ -98,7 +98,7 @@ enum ResourceArt {
 }
 
 /// The painting, or the resource's first letter when the app has none.
-private struct ResourceMark: View {
+struct ResourceMark: View {
     let resource: String
     let size: CGFloat
 
