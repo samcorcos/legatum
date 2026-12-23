@@ -659,7 +659,7 @@ struct EconomyCityRows: View {
             })) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Automate")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(Atlas.strong(15))
                         .foregroundColor(Atlas.ink)
                     Text("Picks a build that grows your economy when the queue is empty")
                         .font(Atlas.body(12))
@@ -747,7 +747,7 @@ struct EconomyCityBuyPage: View {
                         RowSeparator()
                         HStack {
                             Text("Total")
-                                .font(.system(size: 14, weight: .semibold))
+                                .font(Atlas.strong(14))
                             Spacer()
                             Text("\(offer.price) Gold")
                                 .font(Atlas.number(15))
@@ -765,7 +765,7 @@ struct EconomyCityBuyPage: View {
                                 .foregroundColor(Atlas.good)
                                 .accessibilityHidden(true)
                             Text("Buying \(offer.name) at turn end")
-                                .font(.system(size: 15, weight: .semibold))
+                                .font(Atlas.strong(15))
                                 .foregroundColor(Atlas.good)
                             Spacer(minLength: 0)
                             CloseButton(label: "Cancel buying \(offer.name)") { game.buyCity(offer.city) }

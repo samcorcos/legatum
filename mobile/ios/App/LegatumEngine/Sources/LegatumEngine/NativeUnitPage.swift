@@ -299,7 +299,7 @@ struct UnitPageView: View {
 
     private func strong(_ text: String) -> some View {
         Text(text)
-            .font(.system(size: 16, weight: .semibold))
+            .font(Atlas.strong(16))
             .foregroundColor(Atlas.ink)
             .fixedSize(horizontal: false, vertical: true)
     }

@@ -187,8 +187,7 @@ fn order_icon(key: &str) -> &'static str {
 /// The painting of a unit, under the app's `terrain/` folder (`GamePicture`): its people's own figure for a special
 /// unit, never read from its name, which a veteran earns.
 pub fn unit_art(view: &PlayerView, owner: PlayerId, kind: UnitKind) -> Option<String> {
-    legatum_render::pieces::art::unit_art_slug(kind, Some(view.faction_of(owner)))
-        .map(|slug| format!("units/{slug}-256.png"))
+    crate::art::unit_picture(kind, view.faction_of(owner)).art
 }
 
 /// A veteran perk the unit can choose.
