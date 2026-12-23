@@ -189,6 +189,11 @@
   border-radius: 6px;
 }
 
+.account-danger-box .end-turn-actions {
+  /* Room for Cancel's focus ring beside "Delete permanently". */
+  gap: 14px;
+}
+
 .account-danger-box p {
   margin: 0 0 10px;
   font: 400 13px/1.4 var(--sans);

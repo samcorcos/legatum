@@ -90,6 +90,21 @@ describe('unit lines, queueing behind a prerequisite, rates and Walls names', ()
     expect(cards.filter((c) => !c.olderOf).map((c) => c.key).slice(0, 2)).toEqual(['b:Granary', 'u:Crossbowman']);
   });
 
+  it('a build that cannot start gives its reason and no turns; an idle Forge is named, not the build’s own resource (#2650)', () => {
+    const factory = { kind: 'Building', building: 'Factory' } as const;
+    const show = (resource_blocker: string, queue: ProductionOption['item'][] = []) => {
+      const city = cityWith({ options: [opt(spearman, 40, 10), opt(factory, 400, 36, { resource_blocker, supply_need: 'Oil' })], producing: queue.length ? spearman : null, production_queue: queue, production_cost: 40, turns_to_complete: 8 });
+      return { card: buildCards({ view: viewWith(city), city, orders: [] }, null).find((c) => c.key === 'b:Factory')!, now: cityNow({ view: viewWith(city), city, orders: [] }), city };
+    };
+    const short = show('Needs 1 Oil: you have none yet.');
+    expect(short.card).toMatchObject({ state: 'blocked', why: 'Needs Oil', turns: null });
+    expect(detailFacts(short.card, viewWith(short.city), short.city).tiles.map((t) => t.key)).not.toContain('turns');
+    const idle = show("This city's Forge is idle (no Iron). A Factory needs a working Forge", [factory]);
+    expect(idle.card.why).toBe('Its Forge is idle (no Iron)');
+    expect(idle.now.rows[0]!.note).toBe('Its Forge is idle (no Iron)');
+    expect(waitReason(idle.city, factory)).toBe('its Forge is idle (no Iron)');
+  });
+
   it('queues an upgrade after its building: with the building when that can be built, alone once it is queued', () => {
     const mill = { kind: 'Building', building: 'Mill' } as const;
     const city = cityWith({ options: [opt(granary, 60, 15)], unavailable: [{ ...notYet(mill, 'Requires Granary'), prerequisite_building: 'Granary' }] });

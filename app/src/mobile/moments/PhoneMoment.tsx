@@ -89,7 +89,13 @@ function MomentStrip({ card, dismiss, more }: { card: Moment; dismiss(): void; m
   // A treaty's terms (its deal Gold and the upkeep that starts now) are what the strip says; both and the effect would be cut at 320 px.
   const terms = [card.treaty?.gold?.text, card.treaty?.upkeep ? treatyUpkeep(card.treaty) : null].filter(Boolean).join('. ');
   const line = card.gains?.length ? card.gains.map((g) => g.text).join(' · ') : terms || card.effect;
-  const go = () => { feel.select(); primary.act(); dismiss(); };
+  const go = () => {
+    feel.select();
+    const s = useGame.getState();
+    // The place wins over a turn report that is due: its sheet would cover the map.
+    if (card.at && card.choose === undefined) { s.set({ reportOpen: false }); s.jumpTo(card.at, true); } else primary.act();
+    dismiss();
+  };
   // Under a title too long to share its row the count wraps onto a row of its own: its target then grows downward only,
   // never over the title (whose tap shows the place). Measured, since CSS cannot tell a wrapped flex item.
   const head = useRef<HTMLSpanElement>(null);

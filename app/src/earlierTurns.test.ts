@@ -34,10 +34,12 @@ it('reads a sign-in code, a sync state and a synced game the same way on both la
   expect(settingsSyncLine('syncing', true)).toBe('Syncing…');
   expect(settingsSyncLine('offline', true)).toBe('Offline');
   // "Offline" only when the server was not reached. When it answered with an error, the labels say what the Account page says.
-  expect(shownSync({ syncState: 'offline', lastList: 'unreached' })).toBe('offline');
-  expect(shownSync({ syncState: 'offline', lastList: 'loaded' })).toBe('offline');
-  expect(shownSync({ syncState: 'offline', lastList: 'refused' })).toBe('refused');
-  expect(shownSync({ syncState: 'synced', lastList: 'refused' })).toBe('synced');
+  expect(shownSync({ syncState: 'offline', lastList: 'unreached', answered: false })).toBe('offline');
+  expect(shownSync({ syncState: 'offline', lastList: 'refused', answered: false })).toBe('offline');
+  expect(shownSync({ syncState: 'offline', lastList: 'loaded', answered: true })).toBe('unsent');
+  expect(shownSync({ syncState: 'offline', lastList: 'refused', answered: true })).toBe('refused');
+  expect(shownSync({ syncState: 'synced', lastList: 'refused', answered: true })).toBe('synced');
+  expect(syncStatusLabel('unsent')).toBe('Could not sync');
   expect(syncStatusLabel('refused')).toBe('Could not refresh');
   expect(settingsSyncLine('refused', true)).toBe('Could not refresh');
   expect(cloudPeoplesLabel({ faction: 'Rome & Egypt', label: 'x' })).toBe('Rome & Egypt');

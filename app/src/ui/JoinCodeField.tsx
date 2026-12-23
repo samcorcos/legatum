@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { useGame } from '../store';
 import { typedJoinCode, JOIN_CODE_MAX } from '../net/joinCode';
 import { Icon } from './bits';
+import '../lobby.css'; // The field's own look: a phone never loads the lobby screen that used to bring it.
 
 /** A guest's box for the host's private code on a locked game. Typed once; the seat buttons wait for it. */
 export function JoinCodeField() {

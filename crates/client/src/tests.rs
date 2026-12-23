@@ -1322,13 +1322,28 @@ fn land_of_an_empire_not_met_never_names_it() {
             crate::supply::deposit_holders(view, iron).empires,
         )
     };
+    view.royal_tombs = vec![legatum_core::view::GoalCityView {
+        of: PlayerId(1),
+        holder: PlayerId(2),
+        city: legatum_core::CityId(99),
+        at: hex(5, 5),
+        name: "Memphis".into(),
+    }];
+    let tomb = |view: &PlayerView| {
+        let look = crate::look::tile_look(view, hex(5, 5), false).unwrap();
+        serde_json::to_string(&look).unwrap()
+    };
     let all: Vec<TeamId> = view.players.iter().map(|p| p.team).collect();
     view.diplomacy.met = all;
     let (land, iron) = said(&view);
     assert_eq!(land, "This tile belongs to Rome");
     assert!(iron.contains(&"Rome".into()) && iron.contains(&"Sparta".into()));
+    assert!(tomb(&view).contains("Rome's Royal Tomb: Sparta"));
     view.diplomacy.met = vec![view.team];
     let (land, iron) = said(&view);
     assert_eq!(land, "This tile belongs to an unknown empire");
     assert_eq!(iron, ["an unknown empire"]);
+    let look = tomb(&view);
+    assert!(look.contains("An unknown empire's Royal Tomb: the empire holding it scores 2 VP."));
+    assert!(!look.contains("Rome") && !look.contains("Sparta"), "{look}");
 }

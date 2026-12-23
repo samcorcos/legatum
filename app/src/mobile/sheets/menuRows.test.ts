@@ -58,7 +58,9 @@ describe('head and account lines', () => {
     // The server answered with an error: not "Offline", and the game's own line claims nothing about syncing.
     expect(accountRow(true, true, 'offline').sub).toBe('Offline');
     expect(accountRow(true, true, 'refused').sub).toBe('Could not refresh');
+    expect(accountRow(true, true, 'unsent').sub).toBe('Could not sync');
     expect(keptLine('wasm', false, true, true, 'offline')).toBe('Saved each turn · offline');
     expect(keptLine('wasm', false, true, true, 'refused')).toBe('Saved each turn');
+    expect(keptLine('wasm', false, true, true, 'unsent')).toBe('Saved each turn');
   });
 });

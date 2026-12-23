@@ -84,7 +84,7 @@ export function plainReason(reason: string): string {
 }
 
 /** What a listed build lacks: its own resource, or a working lower building in the city, which may lack a different one. */
-function shortReason(blocker: string, need: ProductionOption['supply_need']): string {
+export function shortReason(blocker: string, need: ProductionOption['supply_need']): string {
   const idle = /^This city's (.+?) is idle \(no (.+?)\)/.exec(blocker);
   if (idle) return `Its ${idle[1]} is idle (no ${idle[2]})`;
   return need ? `Needs ${need}` : 'Waits for supply';

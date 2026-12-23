@@ -929,6 +929,11 @@ fn goal_city_line(view: &PlayerView, kind: GoalCity, g: &GoalCityView) -> String
     if team_of(view, g.holder) == Some(view.team) {
         return format!("{what}: your teammate scores {vp} VP while holding it.");
     }
+    if team_of(view, g.holder).is_some_and(|t| crate::diplomacy::unmet_team(view, t)) {
+        return format!(
+            "{what}: the empire holding it scores {vp} VP. Take the city to take the points."
+        );
+    }
     let holder = empire(view, g.holder);
     let take = if g.of == view.me {
         "Retake the city to score them."

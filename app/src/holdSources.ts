@@ -70,6 +70,8 @@ export function captureHoldLine(view: PlayerView, city: CityView): string | null
   if (!standing || standing.team === view.team || !teamHold(standing)) return null;
   const loss = holdSources(view, standing.team)?.stakes.reduce((n, s) => n + (s.at && hexEq(s.at, city.pos) ? s.vp : 0), 0);
   if (!loss) return null;
-  const effect = loss >= lossToReset(standing) ? 'reset' : 'continue';
-  return `Capture alone would cost ${empireTitle(view, standing.team)} ${loss} VP (down to ${standing.vp - loss}/${standing.target}). The count would ${effect}.`;
+  // The VP come before the name: "Rome · Rival 1 VP" ran the two together (#2696).
+  // Two lines at most: a third cuts the hover card off at 1000x600 (e2e/strike-card-height.spec.ts).
+  const effect = loss >= lossToReset(standing) ? 'Their countdown resets unless they score this turn.' : 'Their countdown continues.';
+  return `Capture takes ${loss} VP from ${empireTitle(view, standing.team)}, leaving ${standing.vp - loss} of ${standing.target}. ${effect}`;
 }

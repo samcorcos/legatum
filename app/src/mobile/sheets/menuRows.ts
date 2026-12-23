@@ -53,7 +53,7 @@ export function keptLine(kind: MenuContext['kind'], hostHere: boolean, signedIn:
   if (kind === 'remote') return hostHere ? 'Online · you host it: keep the game open' : 'Online · the host keeps the game';
   if (!signedIn) return 'Saved each turn';
   if (!owned) return 'Saved each turn · not synced';
-  // 'refused' (the server answered with an error) is not offline, and says nothing about this game: the plain line.
+  // 'refused' and 'unsent' (the server answered) are not offline, and may be about another game: the plain line.
   if (sync === 'offline') return 'Saved each turn · offline';
   // "Synced" only once a sync has worked: signed in but idle has synced nothing yet.
   return sync === 'synced' ? 'Saved and synced each turn' : 'Saved each turn';
@@ -62,5 +62,5 @@ export function keptLine(kind: MenuContext['kind'], hostHere: boolean, signedIn:
 /** The account row: Sign in, or Account with how syncing is going. Not "Synced" while the open game is in no account (`owned`, as in `keptLine`). */
 export function accountRow(signedIn: boolean, owned: boolean, sync: SyncState): { label: string; sub: string | null } {
   if (!signedIn) return { label: 'Sign in', sub: null };
-  return { label: 'Account', sub: sync === 'syncing' ? 'Syncing…' : sync === 'offline' ? 'Offline' : sync === 'refused' ? 'Could not refresh' : owned && sync === 'synced' ? 'Synced' : null };
+  return { label: 'Account', sub: sync === 'syncing' ? 'Syncing…' : sync === 'offline' ? 'Offline' : sync === 'refused' ? 'Could not refresh' : sync === 'unsent' ? 'Could not sync' : owned && sync === 'synced' ? 'Synced' : null };
 }

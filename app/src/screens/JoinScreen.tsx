@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useGame } from '../store';
 import { keptSeat, rememberSeat, rememberedSeatFor, serverBase } from '../remote';
-import { FACTION_INFO } from '../data';
+import { FACTION_GOAL, FACTION_INFO, factionGoalTerms, factionGoalVp } from '../data';
 import { FACTION_SHEETS } from '../factionSheets';
 import { colorFactions, factionColor } from '../theme';
 import { FactionMark } from '../ui/bits';
@@ -47,14 +47,16 @@ export function JoinScreen() {
           <div />
         </div>
         <p className="setup-lede">
-          Every player plays on their own computer. Pick an open seat to command that empire. Turn{' '}
-          {net.status.turn} is being planned.
+          Pick an open seat to command that empire. Turn {net.status.turn} is being planned.
         </p>
         {net.locked && <JoinCodeField />}
         {error && <div className="toast bad inline" role="alert">{error}</div>}
         <div className="join-seats">
           {seats.map((s, i) => {
             const info = FACTION_INFO[s.faction];
+            const { pairs } = FACTION_SHEETS[s.faction];
+            // The goal in the people picker's short form: its name and what it pays. The full rule is in the game.
+            const goal = factionGoalVp(s.faction) > 0 && `${FACTION_GOAL[s.faction].name} · ${factionGoalTerms(s.faction)}`;
             const wasMine = mine?.seat === s.seat && !!mine.token && !mine.roomId;
             const reserved = !!s.reserved && !wasMine && !net.status.is_local;
             // Seat 0 is the host's own: a guest never takes it.
@@ -76,8 +78,8 @@ export function JoinScreen() {
                   </div>
                 </div>
                 <div className="join-rule">
-                  Strength: {FACTION_SHEETS[s.faction].pairs[0]?.strength ?? ''}
-                  {FACTION_SHEETS[s.faction].pairs[0]?.price ? ` Price: ${FACTION_SHEETS[s.faction].pairs[0]?.price}` : ''} Goal: {info.goal}
+                  {([['Strength', pairs.find((p) => p.strength)?.strength], ['Price', pairs.find((p) => p.price)?.price], ['Goal', goal]] as const).map(([label, text]) =>
+                    text && <div key={label}><b>{label}:</b> {text}</div>)}
                 </div>
                 <div className="join-status">
                   <span className={`conn-dot ${s.connected ? 'on' : ''}`} />

@@ -7,7 +7,7 @@ import { leaderPortraitUrl } from '../../brand/ornaments';
 import { calendarLabel } from '../../data';
 import { feel } from '../../feel';
 import { refreshCloudSaves, signOut } from '../../platform/accounts';
-import { accountStatusLabel, cloudPeoplesLabel, cloudSaveFaction, savedDay, savesListLine, useAccountFlow } from '../../platform/accountFlow';
+import { accountStatusBad, accountStatusLabel, cloudPeoplesLabel, cloudSaveFaction, savedDay, savesListLine, useAccountFlow } from '../../platform/accountFlow';
 import { PRIVACY_URL } from '../../platform/gameUpload';
 import type { SaveFile } from '../../store';
 import { Icon } from '../../ui/index';
@@ -76,7 +76,7 @@ export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: ()
 
   const listLine = savesListLine(flow, !!importable, 'Tap');
   return (
-    <Page modal={modal} title="Account" backLabel="Close account" onBack={back} side={<span role="status">{accountStatusLabel(flow, !!importable)}</span>} className="m-account" testid="account-page">
+    <Page modal={modal} title="Account" backLabel="Close account" onBack={back} side={<span role="status" className={accountStatusBad(flow) ? 'm-bad' : undefined}>{accountStatusLabel(flow, !!importable)}</span>} className="m-account" testid="account-page">
       <p className="m-hint m-account-email" data-testid="account-email">{session.account.email}</p>
       <h2 className="m-sec">Synced games
         <span className="m-grow" />
