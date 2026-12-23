@@ -153,7 +153,7 @@ export function AlarmScreen() {
         {/* The full empire name only where it adds to the headline (a player's name, a shared faction). */}
         {!hidden && leadTeams.some((t) => empireTitle(view, t) !== empireMembers(view, t).map((p) => factionName(p.faction)).join(' & ')) &&
           <p className="alarm-empire">{leadTeams.map((t) => empireTitle(view, t)).join(' · ')}</p>}
-        {isHold && lead.length === 1 && <p className="alarm-hold-sub">{holdSubline(top)}</p>}
+        {isHold && lead.length === 1 && holdSubline(top) && <p className="alarm-hold-sub">{holdSubline(top)}</p>}
         {single && !isRace && <p className="alarm-motto">“{FACTION_INFO[single.faction].motto}”</p>}
       </div>
       <div className="alarm-actions">

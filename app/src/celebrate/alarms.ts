@@ -253,19 +253,21 @@ function nearHeadline(view: PlayerView, a: Alarm, names: AlarmNames): string {
   return `${cap(names.name(view, a.team))} ${names.plural(view, a.team) ? 'are' : 'is'} ${n.target - n.vp} VP from victory: ${n.vp} of ${n.target}`;
 }
 
-/** "You have 10 VP", "Your team has 20 VP", "The Swiss have 10 VP". */
+/** "You have 10 VP", "Your team has 20 VP", "The Swiss have 10 VP"; "reached" once the hold has ended, for the VP are no longer there. */
 function holdHeadline(view: PlayerView, a: Alarm, names: AlarmNames): string {
   const h = a.hold!;
-  if (h.stance === 'self') return empireMembers(view, a.team).length > 1 ? `Your team has ${h.target} VP` : `You have ${h.target} VP`;
-  if (unmetTeam(view, a.team)) return `An unknown empire has ${h.target} VP`;
+  const verb = (plural: boolean) => (h.held === 0 ? 'reached' : plural ? 'have' : 'has');
+  if (h.stance === 'self') return empireMembers(view, a.team).length > 1 ? `Your team ${verb(false)} ${h.target} VP` : `You ${verb(true)} ${h.target} VP`;
+  if (unmetTeam(view, a.team)) return `An unknown empire ${verb(false)} ${h.target} VP`;
   const who = cap(names.name(view, a.team));
-  const have = names.plural(view, a.team) ? 'have' : 'has';
+  const have = verb(names.plural(view, a.team));
   return h.stance === 'ally' ? `${who}, your ${names.plural(view, a.team) ? 'allies' : 'ally'}, ${have} ${h.target} VP` : `${who} ${have} ${h.target} VP`;
 }
 
-/** The sentence under the headline: what must now happen, worded from the viewer's side. */
-export function holdSubline(a: Alarm): string {
+/** The sentence under the headline: what must now happen, worded from the viewer's side. Null once the hold has ended. */
+export function holdSubline(a: Alarm): string | null {
   const h = a.hold!;
+  if (h.held === 0) return null;
   const hold = `hold it for ${turnsWord(h.needed)}`;
   if (h.stance === 'self') return `Hold it for ${turnsWord(h.needed)} to win. Your rivals will try to stop you.`;
   if (h.stance === 'ally') return `They must ${hold}. If they do, they win alone: an Alliance does not share victory.`;
