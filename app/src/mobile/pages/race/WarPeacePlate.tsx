@@ -33,11 +33,11 @@ export function Row({ icon, bad, children, testId }: { icon: string; bad?: boole
   return <li data-testid={testId}><span className={`m-row-art m-emblem${bad ? ' bad' : ''}`}><Icon name={icon} size={18} /></span><span>{children}</span></li>;
 }
 
-/** The war and peace plate's frame, shared with the alarm plate (`AlarmPlate.tsx`, a war declared on you and the turn's
- *  other alarms). */
 /** A headline's "10 VP" and "· AI 2" never break across lines. */
 const keepWhole = (title: string) => title.replace(/(\d+) VP/g, '$1\u00a0VP').replace(/ · AI (\d+)/g, '\u00a0·\u00a0AI\u00a0$1');
 
+/** The war and peace plate's frame, shared with the alarm plate (`AlarmPlate.tsx`, a war declared on you and the turn's
+ *  other alarms). */
 export function Plate({ view, team, label, title, testId, children, dock, onLater, armyTeams = [], kicker: kickerText, plain, laterLabel = 'Decide later', className }: {
   view: PlayerView; team: TeamId; label: string; title: string; testId: string; children: ReactNode; dock: ReactNode;
   /** Allies whose armies count on the rival's side. */
