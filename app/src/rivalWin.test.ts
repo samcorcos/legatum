@@ -3,7 +3,7 @@ import { contextFromViews, victoryNearLine, type HoldCard } from './format';
 import { FixtureClient } from './test/fixtureEngine';
 import { headNameIfMet } from './empires';
 import type { DiplomaticAction, PlayerView } from './types';
-import { allianceCost, andList, atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBreakdown, pactLaunchLine, pactLine, pactRule, pactTwoNote, rivalLine, rivalWin, waiverNote } from './rivalWin';
+import { allianceCost, andList, atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, declareWithAlliesHint, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBreakdown, pactLaunchLine, pactLine, pactRule, pactTwoNote, rivalLine, rivalWin, waiverNote } from './rivalWin';
 import { meetEveryone } from './test/meetEveryone';
 
 let view: PlayerView;
@@ -89,6 +89,12 @@ describe('rivalWin', () => {
     expect(andList(['the Celts', 'the Mongols', 'the Swiss'])).toBe('the Celts, the Mongols and the Swiss');
     expect(andList(['the Swiss and the Indians', 'the Celts'])).toBe('the Swiss and the Indians, and the Celts');
     expect(andList(['the Celts', 'the Swiss and the Indians', 'the Mongols'])).toBe('the Celts, the Swiss and the Indians, and the Mongols');
+  });
+
+  it("says what the strip's Declare War button does in short sentences, never a chain of ands (#2131)", () => {
+    expect(declareWithAlliesHint('the Romans', ['the Celts'], false)).toBe('Declare War on the Romans and offer an Alliance to the Celts.');
+    expect(declareWithAlliesHint('the Romans', ['the Swiss and the Indians', 'the Celts'], true))
+      .toBe('Declare War on the Romans and offer an Alliance to the Swiss and the Indians, and the Celts. You also join the coalition.');
   });
 
   it('picks the leading rival within two VP of its target', () => {
