@@ -194,6 +194,27 @@ describe('AccountDialog', () => {
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 
+  it('says a list of games may be out of date after a refresh fails, until one works', async () => {
+    signIn();
+    let status = 200;
+    const save = { campaignId: 'c-1', revision: 1, turn: 7, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Rome', rulesVersion: 148, sizeBytes: 2, updatedAt: 1 };
+    globalThis.fetch = vi.fn(async () => Response.json({ saves: [save] }, { status })) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    const said = () => host.querySelector('[role="status"]')?.textContent;
+    await settled(() => expect(said()).toBe('Synced'));
+    expect(host.textContent).not.toContain('out of date');
+    status = 503;
+    await act(async () => button('Refresh').click());
+    // The server answered, so it is not "Offline"; the game listed before stays.
+    await settled(() => expect(said()).toBe('Could not refresh'));
+    expect(host.textContent).toContain('This list may be out of date. Click Refresh to try again.');
+    expect(host.querySelector('[data-testid="cloud-saves-list"]')?.textContent).toContain('Turn 7');
+    status = 200;
+    await act(async () => button('Refresh').click());
+    await settled(() => expect(said()).toBe('Synced'));
+    expect(host.textContent).not.toContain('out of date');
+  });
+
   it('says the list did not load instead of "none yet", until a refresh works', async () => {
     signIn();
     let status = 503;
