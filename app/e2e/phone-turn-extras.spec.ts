@@ -82,10 +82,31 @@ for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width
     await onlyReport('one');
     await step(3);
     await onlyReport('god');
+    // God view knows every empire: none is "not met yet".
+    await page.locator('.m-race').tap();
+    await expect(page.locator('[data-testid^="race-row-"]')).toHaveCount(6);
+    if (SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: `${SHOTS}/watch-race-god-${size.width}.png` }); }
+    await page.getByRole('button', { name: 'Close the Victory race' }).tap();
+    await expect(page.getByTestId('race-page')).toHaveCount(0);
     // Following one empire, too.
     await page.getByTestId('playback-perspective').tap();
     await page.getByTestId('perspective-sheet').getByRole('radio').nth(1).tap();
     await onlyReport('empire');
+    // The Victory race names every empire, with nothing to offer or answer (issue 2693).
+    await page.locator('.m-race').tap();
+    const race = page.getByTestId('race-page');
+    await expect(race).toBeVisible();
+    await expect(race).not.toContainText(/\byou\b|\byour\b|Peace|Alliance/i);
+    await expect(race.getByTestId('race-tab-deals')).toHaveCount(0);
+    await noSideways(page);
+    if (SHOTS) { await page.waitForTimeout(400); await page.screenshot({ path: `${SHOTS}/watch-race-${size.width}.png` }); }
+    const row = race.locator('button.m-vr-row').first();
+    const name = await row.locator('.m-vr-name').innerText();
+    await row.tap();
+    await expect(race.getByTestId('ledger-head').locator('.m-vr-name')).toHaveText(name);
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/watch-ledger-${size.width}.png` });
+    await race.getByRole('button', { name: 'Close the Victory race' }).tap();
+    await expect(race).toHaveCount(0);
     // Closed on an older turn, it opens again on the latest.
     await page.locator('.m-turn').tap();
     await sheet.getByRole('button', { name: /^Previous turn/ }).tap();

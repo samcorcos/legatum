@@ -2,7 +2,8 @@
 //! there is none. The web app runs it in a worker behind `?rustmap=1` (`app/src/rustmap/rustmap.worker.ts`), which hands it
 //! one player's filtered view, the camera, and a way to read the art. The page tells it what the player has in hand
 //! ([`RustMap::turn`]): it draws the selection, reach, route and pending orders the iPhone draws
-//! (`legatum_client::marks`), and answers what a tap does (`legatum_client::map_tap`).
+//! (`legatum_client::marks`), and answers what a tap does (`legatum_client::map_tap`). The page also says which lens
+//! is on ([`RustMap::lens`]): it draws the Settle lens's sites and the Yields overlay's icons.
 #![cfg(target_arch = "wasm32")]
 
 use std::path::{Path, PathBuf};
@@ -17,6 +18,7 @@ use legatum_core::view::PlayerView;
 use legatum_core::{Hex, Order, UnitId};
 use legatum_render::overlay::{
     AirMarks, AirRingMark, AirTarget, HoverMark, ImproveMarks, Pickers, PlaceMarks, PriceMark,
+    SettleMark, YieldTile,
 };
 use legatum_render::pieces::{Focus, Seats};
 use legatum_render::terrain::TerrainArt;
@@ -50,11 +52,26 @@ pub struct RustMap {
     view: Option<Arc<PlayerView>>,
     /// What the player has in hand, as the page last said.
     turn: Turn,
+    /// The lens and overlays, as the page last said.
+    lens: Lens,
+    /// The Yields overlay's tiles for the view shown, worked out once it is on.
+    yield_tiles: Option<Vec<YieldTile>>,
     overlay: Overlay,
     /// The page's panels over the map (CSS px, `x, y, w, h`), which the air rings' labels keep clear of.
     avoid: Vec<(f64, f64, f64, f64)>,
     /// The overlay's painted marks over the pieces, from its last build.
     top: Vec<legatum_render::pieces::SpriteQuad>,
+}
+
+/// The lens and overlays on the map ([`RustMap::lens`]).
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+struct Lens {
+    /// The Settle lens's sites, as the page scores them for its lens bar (`useMapLens` `lensTiles`): empty unless
+    /// Settle is on.
+    settle: Vec<SettleMark>,
+    /// The Yields overlay is on.
+    yields: bool,
 }
 
 /// What the player has in hand ([`RustMap::turn`]), in the web store's words.
@@ -218,6 +235,8 @@ impl RustMap {
             land: None,
             view: None,
             turn: Turn::default(),
+            lens: Lens::default(),
+            yield_tiles: None,
         })
     }
 
@@ -248,6 +267,15 @@ impl RustMap {
             }
         }
         self.view = Some(view);
+        self.yield_tiles = None;
+        self.mark();
+        Ok(())
+    }
+
+    /// The lens and overlays (JSON: `{settle, yields}`, `settle` the Settle lens's sites as
+    /// `legatum_render::overlay::SettleMark`, `yields` whether the Yields overlay is on).
+    pub fn lens(&mut self, lens: &str) -> Result<(), JsError> {
+        self.lens = serde_json::from_str(lens).map_err(js)?;
         self.mark();
         Ok(())
     }
@@ -384,7 +412,16 @@ impl RustMap {
             air_order_line(view, o)
         })
         .with_tags(t.tags.clone());
+        let yields = if self.lens.yields {
+            self.yield_tiles
+                .get_or_insert_with(|| legatum_client::lens::yield_tiles(view))
+                .clone()
+        } else {
+            Vec::new()
+        };
         let mut marks = Marks {
+            settle: self.lens.settle.clone(),
+            yields,
             camps: legatum_render::overlay::camp_marks(view),
             air,
             air_targets,

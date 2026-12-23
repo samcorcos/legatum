@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { endTurn } from '../../gameOutcome';
 import { automatedUnits } from '../../automation';
 import { calendarLabel, effectiveTurnLimit, itemName, showsTurnLimit } from '../../data';
+import { empireOfPlayer } from '../../empires';
 import { feel } from '../../feel';
 import { contextFromViews, filterLines, keepTurns, lineSegments, toneCounts, type ReportFilter, type ReportLine } from '../../format';
 import { describeOrder, orderUnit, removeOrderAt, setUnitOrder } from '../../orders';
@@ -82,6 +83,8 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   const watching = useGame((s) => s.observer.active);
   const reportTab = useGame((s) => s.reportOpen && !!s.report) || watching;
   const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
+  // The one empire a watcher follows, if any: a quiet turn is quiet for it, not for the world.
+  const following = useGame((s) => (s.observer.active && s.observer.perspective !== 'god' ? s.observer.perspective : null));
   const alarms = useCityAlarms();
   // Online: who is away. Ending the turn without them takes a second tap that says so (the desktop asks in a dialog).
   const awayKey = useGame((s) => JSON.stringify(awayPlayers(s)));
@@ -303,9 +306,9 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
           <b>Turn {report.turn} · {calendarLabel(report.turn)}</b>
           {history.length > 1 && <button type="button" className="m-x" disabled={!newer} aria-label={newer ? `Next turn: turn ${newer.turn}` : 'This is the latest report'} onClick={() => stepReport(1)}><Icon name="ui-chevron-down" size={16} className="m-chev" /></button>}
         </div>}
-        {sections.length === 0 && <p className="m-empty">{everyone ? `Nothing happened on turn ${report.turn}.` : `Nothing happened to your empire on turn ${report.turn}.`}</p>}
+        {sections.length === 0 && <p className="m-empty">{following !== null ? `No news for ${empireOfPlayer(view, following)} on turn ${report.turn}.` : everyone ? `Nothing happened on turn ${report.turn}.` : `Nothing happened to your empire on turn ${report.turn}.`}</p>}
         {sections.map((s) => <section key={s.section} className="m-rsec">
-          <h3 className={`m-sec${s.section === 'War' ? ' war' : ''}`}>{s.section}</h3>
+          <h3 className={`m-sec${s.section === 'War' ? ' war' : ''}`}>{s.section === 'Empire' && godView ? 'Empires' : s.section}</h3>
           <ul className="m-rows">{s.rows.map((r, i) => <ReportRowView key={`${s.section}-${i}`} line={r.line} icon={r.icon} place={r.where} onGo={() => goLine(r.line)} />)}</ul>
         </section>)}
         {othersCount > 0 && <button type="button" className="m-link m-more" onClick={() => setEveryone(true)}>{othersCount} more from other empires</button>}
