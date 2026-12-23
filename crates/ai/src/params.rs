@@ -1271,32 +1271,17 @@ impl DecisionParams {
             }
         };
         if difficulty == AiDifficulty::Hard {
-            let replacement = match faction {
-                Faction::Sparta => Some((
-                    BUILTIN_HARD_SPARTA_DECISIONS,
-                    "BUILTIN_HARD_SPARTA_DECISIONS",
-                )),
-                Faction::Germany => Some((
-                    BUILTIN_HARD_GERMANY_DECISIONS,
-                    "BUILTIN_HARD_GERMANY_DECISIONS",
-                )),
-                Faction::Switzerland => Some((
-                    BUILTIN_HARD_SWITZERLAND_DECISIONS,
-                    "BUILTIN_HARD_SWITZERLAND_DECISIONS",
-                )),
-                Faction::Athens => Some((
-                    BUILTIN_HARD_ATHENS_DECISIONS,
-                    "BUILTIN_HARD_ATHENS_DECISIONS",
-                )),
-                Faction::Byzantium => Some((
-                    BUILTIN_HARD_BYZANTIUM_DECISIONS,
-                    "BUILTIN_HARD_BYZANTIUM_DECISIONS",
-                )),
+            let replacement: Option<&[(&str, i32)]> = match faction {
+                Faction::Sparta => Some(BUILTIN_HARD_SPARTA_DECISIONS),
+                Faction::Germany => Some(BUILTIN_HARD_GERMANY_DECISIONS),
+                Faction::Switzerland => Some(BUILTIN_HARD_SWITZERLAND_DECISIONS),
+                Faction::Athens => Some(BUILTIN_HARD_ATHENS_DECISIONS),
+                Faction::Byzantium => Some(BUILTIN_HARD_BYZANTIUM_DECISIONS),
                 _ => None,
             };
-            if let Some((entries, label)) = replacement {
+            if let Some(entries) = replacement {
                 for &(name, value) in entries {
-                    apply(name, value, label);
+                    apply(name, value, "BUILTIN_HARD_REPLACEMENT");
                 }
                 return self;
             }
