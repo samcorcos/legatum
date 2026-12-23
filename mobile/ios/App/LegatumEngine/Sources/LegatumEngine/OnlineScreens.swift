@@ -819,7 +819,8 @@ struct OnlineSeatBar: View {
     }
 }
 
-/// The players page over the map: each seat with Ready or away, and the host's Remove and Open seat.
+/// The players page over the map: each seat with Ready or away, and the host's Remove and Open seat. A host that only
+/// watches (its empire is out) has Save to file here: the watch screen has no menu.
 struct OnlineSeatsPage: View {
     let status: OnlineTurnStatus
     @ObservedObject var game: NativeGame
@@ -852,6 +853,15 @@ struct OnlineSeatsPage: View {
                 }
             }
             .rowGroup()
+            if status.host, status.watch != nil {
+                Button("Save to file") {
+                    // Closed first: if the save fails, the watch screen's notice says so.
+                    game.closeOnlineSeats()
+                    game.saveHostedGameToFile()
+                }
+                .buttonStyle(AtlasButtonStyle())
+                .padding(.top, 12)
+            }
         } dock: {
             Button { game.closeOnlineSeats() } label: { Text("Back to the map").frame(minWidth: 132) }
                 .buttonStyle(AtlasButtonStyle(filled: true))

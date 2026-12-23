@@ -291,7 +291,8 @@ in: the title's newest save with other players reads Host online (it was a muted
 such a file to Multiplayer instead of refusing it (`legatum_save_humans`), and a synced game with other players has
 Host turn N on Account (`host` on its row, where it was blocked; it is downloaded, not opened, so the account is not
 told it was). The host's game menu has Save to file again: the web's online save (`onlineSaveFile`, marked `online`,
-`legatum_online_save`), which is hosted again later. Headless in `crates/native/tests/online.rs`. Not yet: an
+`legatum_online_save`), which is hosted again later; a host that only watches has it on the Players page, since the
+watch screen has no menu. Headless in `crates/native/tests/online.rs`. Not yet: an
 autosave of a hosted game (the web keeps none either: the host saves to a file).
 
 As built (2026-12-21): signing in and synced games (`crates/client/src/account.rs` for the words and the checks on
