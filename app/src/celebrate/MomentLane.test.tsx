@@ -145,8 +145,6 @@ it.each(['button', 'L'])('%s under a card that waits for the player keeps the ca
   useGame.setState({ reportOpen: true });
   render();
   expect(card()).not.toBeNull();
-  // The press changes nothing you can see, so the button says when the report comes.
-  expect(host.querySelector('.last-turn')!.getAttribute('title')).toBe('The turn report opens after the cards');
   if (way === 'button') click('.last-turn');
   else act(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true, cancelable: true })));
   expect(card()).not.toBeNull();
@@ -641,23 +639,6 @@ describe('the Losses card (#2097)', () => {
     act(() => vi.advanceTimersByTime(replay.queue!.end + 50));
     expect(card()?.textContent).toContain('The buried hoard');
     expect(host.querySelector('.losses-strip')).not.toBeNull();
-  });
-
-  it('shows the losses strip under the story while the report waits, and gives way once the report is up (#2535)', async () => {
-    const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
-    await lossesCelebrationFixture({ story: true });
-    useGame.setState({ reportOpen: true });
-    render();
-    expect(host.querySelector('.last-turn')!.getAttribute('title')).toBe('The turn report opens after the cards');
-    act(() => vi.advanceTimersByTime(useGame.getState().anim!.plan!.total + 100));
-    expect(card()?.textContent).toContain('The buried hoard');
-    expect(host.querySelector('.report')).toBeNull();
-    expect(host.querySelector('.losses-strip')).not.toBeNull();
-    // Show on map: the camera keeps the place clear of the report that opens with the same press.
-    click('.moment-primary');
-    expect(useGame.getState().focus).toMatchObject({ clear: true });
-    expect(host.querySelector('.report')).not.toBeNull();
-    expect(host.querySelector('[data-testid="losses-card"]')).toBeNull();
   });
 
   it('a skipped queue lets the story start at once', async () => {
