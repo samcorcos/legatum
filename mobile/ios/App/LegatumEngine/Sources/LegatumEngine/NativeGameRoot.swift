@@ -9,10 +9,10 @@ public enum NativeScreens {
     /// Why the game cannot start on this phone, or nil if it can.
     static func startProblem() -> String? {
         if MTLCreateSystemDefaultDevice() == nil {
-            return "Legatum needs a graphics chip this phone does not have."
+            return "This phone can't draw Legatum's map. You can play on the website instead."
         }
         if LegatumEngine.protocolVersion() == nil {
-            return "The game stopped working. Close Legatum and open it again."
+            return "The game could not start. Close Legatum and open it again."
         }
         return nil
     }
@@ -26,7 +26,10 @@ public enum NativeScreens {
         }
         let game = NativeGame()
         let root = UIHostingController(rootView: NativeGameRoot(game: game))
-        ClassicSavesImport.runOnce(in: root.view) { _ in game.refreshSaved() }
+        ClassicSavesImport.runOnce(in: root.view, started: { game.importing = true }) { imported in
+            game.importing = false
+            if imported > 0 { game.refreshSaved() }
+        }
         return root
     }
 }
@@ -97,17 +100,12 @@ struct TitleView: View {
         return "\(who) · Turn \(save.turn)"
     }
 
-    /// A save this screen can continue.
-    private var continuable: SaveRecord? {
-        game.saved.flatMap { $0.hasOtherPlayers ? nil : $0 }
-    }
-
-    /// Continue leads while there is a game to carry on, unless Continue failed.
+    /// Continue leads while there is a game to carry on, unless Continue failed or the map could not start.
     private var continueLeads: Bool {
-        account.state?.offer != nil || (continuable != nil && !game.continueFailed)
+        account.state?.offer != nil || (game.saved != nil && !game.continueFailed && !game.mapBroken)
     }
 
-    private var waiting: Bool { game.busy || game.refreshing || account.work != nil }
+    private var waiting: Bool { game.busy || game.refreshing || game.importing || account.work != nil }
 
     var body: some View {
         ZStack {
@@ -178,7 +176,7 @@ struct TitleView: View {
                     } label: {
                         VStack(spacing: 1) {
                             Text(game.continuing ? "Opening…" : "Continue")
-                            Text(save.hasOtherPlayers ? "This game has other players" : describe(save))
+                            Text(describe(save))
                                 .font(.system(size: 12))
                                 .minimumScaleFactor(1)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -188,7 +186,15 @@ struct TitleView: View {
                         .padding(.vertical, 4)
                     }
                     .buttonStyle(AtlasButtonStyle(filled: continueLeads))
-                    .disabled(waiting || save.hasOtherPlayers)
+                    .disabled(waiting)
+                }
+                // A newer game with other players: these screens cannot host it yet (the website can).
+                if let other = game.otherPlayersSave {
+                    Text("\(describe(other)) has other players · host it on the website")
+                        .font(Atlas.body(13))
+                        .foregroundColor(Atlas.ink.opacity(0.75))
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Button {
                     game.openSetup()

@@ -1495,11 +1495,12 @@ impl ClientSession {
         crate::saves::keep(dir, &meta, &text)
     }
 
-    /// Continue the newest game in the autosave store at `dir`: its newest turn that loads, under its own
+    /// Continue the newest game these screens can play (no other human players) in the autosave store at `dir`:
+    /// its newest turn that loads, under its own
     /// campaign id, so its next autosaves go on from it.
     pub fn continue_newest(dir: &std::path::Path) -> Result<ClientSession, String> {
         let mut why = "There is no saved game.".to_string();
-        for meta in crate::saves::newest_game(dir) {
+        for meta in crate::saves::newest_playable_game(dir) {
             match crate::saves::read(dir, &meta).and_then(|text| Self::load(&text)) {
                 Ok(mut session) => {
                     session.campaign = meta.campaign;
@@ -3417,6 +3418,28 @@ pub unsafe extern "C" fn legatum_saves_latest(dir: *const c_char) -> *mut c_char
     guarded(|| {
         let meta = crate::saves::latest(&dir?).ok_or("none")?;
         serde_json::to_string(&meta).map_err(|e| e.to_string())
+    })
+    .map(c_text)
+    .unwrap_or(std::ptr::null_mut())
+}
+
+/// What the title shows about the store at `dir`, as JSON: `{"continue": SaveMeta or null, "otherPlayers": SaveMeta
+/// or null}`. `continue` is the newest game the phone can play (`saves::latest_playable`); `otherPlayers` the newest
+/// save when it is newer and has other human players, which the title names on a line of its own. Touches no game:
+/// any thread. Free it with `legatum_engine_free`; null only if `dir` is unusable.
+///
+/// # Safety
+/// `dir` must be a valid NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_saves_title(dir: *const c_char) -> *mut c_char {
+    // SAFETY: as the caller promised.
+    let dir = unsafe { c_dir(dir) };
+    guarded(|| {
+        let dir = dir?;
+        let playable = crate::saves::latest_playable(&dir);
+        let other = crate::saves::latest(&dir).filter(|m| !m.playable());
+        serde_json::to_string(&json!({ "continue": playable, "otherPlayers": other }))
+            .map_err(|e| e.to_string())
     })
     .map(c_text)
     .unwrap_or(std::ptr::null_mut())

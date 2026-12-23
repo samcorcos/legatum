@@ -114,9 +114,9 @@ points to a file the build does not contain (a link to a folder, such as `/`, co
 
 ## The iPhone test build (TestFlight)
 
-Testers on iPhones get the game as an app through TestFlight. The app is the web build inside a native shell
-(`mobile/`, see its README): the game files are copied into it when it is built, so it does not follow the
-website. A phone change reaches testers only when a new build is cut.
+Testers on iPhones get the game as an app through TestFlight. The app plays on its own SwiftUI screens (`mobile/`,
+see its README); the web build's files (art, audio, films, the Guide) are copied into it when it is built, so it does
+not follow the website. A change reaches testers only when a new build is cut.
 
 A build is cut on its own (maintainer, 2026-12-16):
 
@@ -140,6 +140,7 @@ To cut one by hand: Actions → **iPhone test build** → Run workflow, on `mast
    engine (`crates/native`, built for Linux as `legatum-engine-stdio`; `app/e2e-hosted/native-engine.spec.ts`), and
    checks a save made that way loads back. The phone runs the engine as native code, not WebAssembly, so the game
    plays with Lockdown Mode on (maintainer, 2026-12-20, `docs/design/decisions/2026-12/20-iphone-native-engine.md`).
+   Since issue 2611 the app itself loads no web build; this job checks the native engine.
 3. `ios-engine` builds the native engine for iPhones on its own Mac runner, at the same time as `web`
    (`tools/release/ios-engine.sh`: the Rust crate as a static library for the device and the simulator in one cargo
    run, packed as `LegatumEngineC.xcframework`, which is not in Git), with a Rust cache that only `master` saves.

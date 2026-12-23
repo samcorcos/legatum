@@ -292,8 +292,7 @@ turns are played again before "Continue turn N". Unlike the web, Continue never 
 turns here the server refused or has not had yet, or orders for a turn not ended yet: only the Account page does,
 with that cost. Nor does it offer
 another game while the phone's newest one holds such orders or could not be opened again from the Account page. The autosaves
-(`saves.rs`) keep the newest turn of every synced game with turns still to send, however many games follow, also when
-the classic screens write them; a game never synced is kept only while it is one of the two newest. Removing a synced
+(`saves.rs`) keep the newest turn of every synced game with turns still to send, however many games follow; a game never synced is kept only while it is one of the two newest. Removing a synced
 game leaves its unsent turns here, with a Sync button. Sync never replaces a copy on the server that this phone has not
 seen in the list it has just read: it is refused like any other conflict. As on the web, synced games are listed and offered last played first, and a
 game that failed to download stays in Continue; after a second failure Continue opens this phone's own game. An online game is not
@@ -306,8 +305,7 @@ server sends that refusal (#2447), a removed game still comes back if it is remo
 next upload, or if the account lists 10 games again; one whose first upload was never answered comes back either way;
 the leader's portrait on a synced game's row; hiding Refresh;
 "On this phone" on rows that look alike; ignoring a tap on the title's Continue in its first 400 ms; opening one with other human players (the row says so); dropping the game uploaded longest ago from the list past ten,
-before the next Refresh (#2496); one sign-in for the native and the classic screens (each keeps
-its own); the game menu's own Account row (it is in Settings).
+before the next Refresh (#2496); the game menu's own Account row (it is in Settings).
 
 As built: game moments (`crates/native/src/moments.rs`, `NativeMoments.swift`). The session finds them in each
 resolved turn's events and queues them, one on screen at a time over everything: your new era (what it brings, the
@@ -453,7 +451,7 @@ foot. The native screens now play the web's sounds and music from the bundled `p
 dock); going back opens that turn on the same campaign, so its autosave drops the turns after it, and records the
 rewind in the save as the web does. Save to file writes the web's envelope as `legatum-turn-N.legatum.json` to the
 share sheet; Open a saved file (the title only: it replaces a game) takes a `.json` or `.legatum` file from the document picker,
-refused in the web's words when it is not a save, is damaged, has older rules or other human players. Fields of a
+refused in the web's words when it is not a save, is damaged or has older rules; a game with other human players gets the app's own line, pointing to the website. Fields of a
 web save the phone does not use (rewinds, unit intros, live feedback) ride through its saves unchanged. The test
 switch and Turn times went at the exit (below).
 

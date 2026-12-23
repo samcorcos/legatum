@@ -1,10 +1,8 @@
 # Mobile (in the browser)
 
 Goal: play Legatum on a phone or tablet in its browser, solo against AIs or in an online game, with the same engine
-and rules as everywhere else. The web build is the only way players get the game: the desktop and iOS apps were
-dropped on 2026-11-22. Testers can also install it on an iPhone from TestFlight, as the same web build inside a
-native shell (`mobile/`, since 2026-12-15; `docs/ops/releasing.md`). Whether that becomes a store app is still open
-(issue 1343).
+and rules as everywhere else. This plan is for the browser. The iPhone app (TestFlight) plays on its own SwiftUI
+screens (issue 2611; `plans/native-client.md`).
 
 Phones were not a target until 2026-12-10; the README now says the game is built for a laptop or desktop and has a phone layout.
 This plan covers the work (increments below).
@@ -39,8 +37,7 @@ phone landscape, and a full game on a real iPhone.
 1. **Skateboard: touch-playable on iPhone.** Touch map controls, tap-for-breakdowns and on-screen turn controls; a
    solo game playable end to end in iPhone Safari.
 2. **Scooter: a real iPhone layout.** Portrait bottom sheets (city, unit, report), a compact top bar, the VP drawer,
-   safe areas, autosave when hidden, and the premium feel layer (motion and sound; haptics in the iPhone app through its native
-   Haptics plugin and in Android browsers through vibration, never in iOS Safari; see the `premium-mobile-feel` skill). iPad landscape is checked here too.
+   safe areas, autosave when hidden, and the premium feel layer (motion and sound; haptics in Android browsers through vibration, never in iOS Safari; see the `premium-mobile-feel` skill). iPad landscape is checked here too.
 3. **Bicycle: on your phones.** An online game between two phones, reconnect on return, the touch icon and a web app
    manifest so the game can be added to the home screen.
 

@@ -1,6 +1,6 @@
 # Game event → haptic map
 
-This is the single source of truth for Legatum haptics. The iPhone app plays them through the native Haptics plugin; Android browsers through the Vibration API. Add a row before adding a haptic anywhere. On iOS a `selectionFeedback()` row plays a light impact instead: the selection tick was too faint to feel on a tap. The semantic names are the `feel.*` functions in `app/src/feel/haptics.ts`. "Viewer" means the local player whose screen is shown.
+This is the single source of truth for Legatum haptics. The iPhone app plays them with UIKit's feedback generators (`Feel.swift`); the "Plugin call" column is the web table's name for each; Android browsers play them through the Vibration API. Add a row before adding a haptic anywhere. On iOS a `selectionFeedback()` row plays a light impact instead: the selection tick was too faint to feel on a tap. The semantic names are the `feel.*` functions in `app/src/feel/haptics.ts`. "Viewer" means the local player whose screen is shown.
 
 ## Direct interactions (fire at the moment of user intent)
 

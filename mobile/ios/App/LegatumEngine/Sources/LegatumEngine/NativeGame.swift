@@ -42,8 +42,14 @@ final class NativeGame: ObservableObject {
     @Published private(set) var summary: [SummaryLine] = []
     /// Why starting a game failed, on the title.
     @Published var problem: String?
-    /// The newest saved game, for Continue on the title (`NativeSaves`).
+    /// The newest saved game these screens can play, for Continue on the title (`NativeSaves.title`).
     @Published private(set) var saved: SaveRecord?
+    /// A newer saved game with other human players: the title names it, and says to host it on the website.
+    @Published private(set) var otherPlayersSave: SaveRecord?
+    /// The old screens' saves are being brought across (`ClassicSavesImport`): Continue waits for them.
+    @Published var importing = false
+    /// The map could not start this launch: Continue does not lead, since it would open the same map.
+    @Published private(set) var mapBroken = false
     /// Continue was pressed and the game is opening.
     @Published private(set) var continuing = false
     /// The last Continue failed: starting a new game is the way forward.
@@ -100,8 +106,8 @@ final class NativeGame: ObservableObject {
         mapView.game = self
         let engine = self.engine
         // The map could not start: the game is kept and the title says why.
-        engine.onMapFailure = { [weak self] reason in
-            DispatchQueue.main.async { self?.mapFailed(reason) }
+        engine.onMapFailure = { [weak self] in
+            DispatchQueue.main.async { self?.mapFailed() }
         }
         engine.onAdvisorLow = { [weak self] low in
             DispatchQueue.main.async { self?.advisorTileLow = low }
@@ -220,7 +226,7 @@ final class NativeGame: ObservableObject {
 
     /// Continue the newest saved game.
     func continueGame() {
-        guard !busy, !refreshing, let save = saved, !save.hasOtherPlayers else { return }
+        guard !busy, !refreshing, !importing, let save = saved, !save.hasOtherPlayers else { return }
         continuing = true
         launch(expecting: save.turn) { $0.continueGame() }
     }
@@ -348,7 +354,12 @@ final class NativeGame: ObservableObject {
             let kept = engine.autosave()
             engine.endGame()
             DispatchQueue.main.async { [weak self] in
-                if !kept { self?.problem = "This turn could not be saved." }
+                if !kept {
+                    // After a map failure both are said: the map's line, then the save's.
+                    self?.problem = self?.mapBroken == true
+                        ? "\(Self.mapBrokenRestart)\nThis turn could not be saved."
+                        : "This turn could not be saved."
+                }
                 self?.refreshSaved()
             }
         }
@@ -360,18 +371,28 @@ final class NativeGame: ObservableObject {
         screen = .title
     }
 
-    /// The map could not start (no Metal device): an offline game goes back to the title, kept, and the reason is said.
-    private func mapFailed(_ reason: String) {
-        if screen == .game, !isOnline, !busy { backToTitle() }
-        problem = reason
+    static let mapBrokenSaved = "The map could not start. Your game is saved: close Legatum and open it again."
+    static let mapBrokenRestart = "The map could not start: close Legatum and open it again."
+
+    /// The map could not start (no Metal device): an offline game goes back to the title, kept, and the reason is
+    /// said; Continue stops leading, since it would open the same map.
+    private func mapFailed() {
+        mapBroken = true
+        if screen == .game, !isOnline, !busy {
+            backToTitle()
+            problem = Self.mapBrokenSaved
+        } else {
+            problem = Self.mapBrokenRestart
+        }
     }
 
     /// Read the newest save again, for Continue (also after the old screens' saves were brought across).
     func refreshSaved() {
         NativeSaves.queue.async {
-            let latest = NativeSaves.latest()
+            let title = NativeSaves.title()
             DispatchQueue.main.async { [weak self] in
-                self?.saved = latest
+                self?.saved = title.playable
+                self?.otherPlayersSave = title.otherPlayers
                 self?.refreshing = false
             }
         }
@@ -816,8 +837,7 @@ final class EngineSide: NSObject {
     private var pickerCity: UInt32?
     /// A unit to centre the map on once the map exists (a game starts before its screen is laid out).
     private var pendingFocus: HexPos?
-    var onMapFailure: ((String) -> Void)?
-    private static let noMap = "The map could not start on this phone."
+    var onMapFailure: (() -> Void)?
     /// The tile the advisor rings, if any: `tick` says when it is in the lower third of the screen.
     var advisorTile: HexPos? {
         didSet { if advisorTile != oldValue { advisorLow = nil } }
@@ -1128,13 +1148,13 @@ final class EngineSide: NSObject {
             return
         }
         guard !mapFailed else {
-            onMapFailure?(Self.noMap)
+            onMapFailure?()
             return
         }
         let pointer = Unmanaged.passUnretained(layer).toOpaque()
         guard let made = legatum_map_new(pointer, width, height) else {
             mapFailed = true
-            onMapFailure?(Self.noMap)
+            onMapFailure?()
             return
         }
         map = made

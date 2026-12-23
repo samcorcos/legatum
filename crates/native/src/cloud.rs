@@ -60,7 +60,7 @@ const DOWNLOAD_FAILED: &str =
 const SAVE_UNREADABLE: &str = "Your synced save could not be read.";
 const OTHER_VERSION: &str =
     "This synced game was made by a different version of Legatum and can't be loaded.";
-const OTHER_PLAYERS: &str = "This game has other players, and the app cannot host it yet. Open it from the website's title screen to host it online.";
+const OTHER_PLAYERS: &str = "This game has other players, and the app can't host it yet. Host it from the website's title screen.";
 const REMOVE_FAILED: &str = "Could not remove this synced game. Try again in a moment.";
 const DELETE_FAILED: &str = "Could not delete your account. Try again.";
 const NOT_REFRESHED: &str = "Could not refresh";
@@ -1036,7 +1036,7 @@ impl Cloud {
 
     /// The newest game this phone keeps, if these screens can play it: not one with other human players.
     fn newest_here(&self) -> Option<SaveMeta> {
-        saves::latest(&self.saves).filter(|m| m.humans.is_none_or(|n| n < 2))
+        saves::latest(&self.saves).filter(SaveMeta::playable)
     }
 
     /// The newest game this phone keeps, when no account has it (TS `findImportableLocalSave`).

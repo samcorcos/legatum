@@ -15,6 +15,19 @@ struct SaveRecord: Decodable, Equatable {
     var hasOtherPlayers: Bool { (humans ?? 1) > 1 }
 }
 
+/// The saves the title names (`legatum_saves_title`).
+struct TitleSaves: Decodable {
+    /// The newest game with no other human players: Continue opens it.
+    var playable: SaveRecord?
+    /// The newest save, when it has other human players and so is newer than `playable`.
+    var otherPlayers: SaveRecord?
+
+    private enum CodingKeys: String, CodingKey {
+        case playable = "continue"
+        case otherPlayers
+    }
+}
+
 /// The app's autosaves (crates/native/src/saves.rs): the game screens keep one after each turn, so Continue opens the
 /// game played last. The old web-view screens' autosaves are brought here once (`ClassicSavesImport`).
 enum NativeSaves {
@@ -30,11 +43,12 @@ enum NativeSaves {
 
     static var nowMs: Int64 { Int64((Date().timeIntervalSince1970 * 1000).rounded()) }
 
-    /// The newest save, if any. Any thread.
-    static func latest() -> SaveRecord? {
-        guard let answer = folder.path.withCString({ legatum_saves_latest($0) }) else { return nil }
+    /// What the title shows (`legatum_saves_title`): the newest game these screens can play, for Continue, and a
+    /// newer game with other human players, named on a line of its own. Any thread.
+    static func title() -> TitleSaves {
+        guard let answer = folder.path.withCString({ legatum_saves_title($0) }) else { return TitleSaves() }
         defer { legatum_engine_free(answer) }
-        return try? JSONDecoder().decode(SaveRecord.self, from: Data(String(cString: answer).utf8))
+        return (try? JSONDecoder().decode(TitleSaves.self, from: Data(String(cString: answer).utf8))) ?? TitleSaves()
     }
 
     /// Bring one autosave of the old web-view screens into the store (`AutosaveDraft` in

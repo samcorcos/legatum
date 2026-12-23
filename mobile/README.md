@@ -124,8 +124,8 @@ The app also carries every cinematic, which the website streams, so a whole game
     worked in an iPhone simulator against a local server, and has not been tried on an iPhone;
   - saves to and from files (`NativeSaveFiles.swift`, `crates/client/src/savefile.rs`): Load an earlier turn (this
     game's kept turns, "Go back to turn N"), Save to file (the web's `legatum-turn-N.legatum.json`, to the share
-    sheet; neither in an online game) and Open a saved file (the title only, since it replaces a game; the document picker; a file that is not a save, is damaged, has older rules or has
-    other human players is refused in the web's words). Fields of a web save the phone does not use ride through
+    sheet; neither in an online game) and Open a saved file (the title only, since it replaces a game; the document picker; a file that is not a save, is damaged or has older rules is
+    refused in the web's words; a game with other human players gets the app's own line, pointing to the website). Fields of a web save the phone does not use ride through
     its saves unchanged;
   - How to Play and the advisor (`NativeGuide.swift`, `NativeAdvisor.swift`, `crates/client/src/advisor.rs`): How to
     Play is on the title and in the game menu and reads `guide/phone.json`, the web Guide rendered by

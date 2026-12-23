@@ -57,6 +57,11 @@ pub struct SaveMeta {
 }
 
 impl SaveMeta {
+    /// A game with at most one human seat: the phone's screens play it.
+    pub fn playable(&self) -> bool {
+        self.humans.is_none_or(|n| n < 2)
+    }
+
     pub(crate) fn when(&self) -> i64 {
         legatum_client::envelope::parse_iso_timestamp(&self.saved_at).unwrap_or(0)
     }
@@ -223,7 +228,24 @@ pub fn latest(dir: &Path) -> Option<SaveMeta> {
     list(dir).into_iter().next()
 }
 
-/// The newest game's saves, newest first: what Continue tries, in order.
+/// The newest save of a game these screens can play: one with no other human players (`humans` under 2).
+/// A newer game with other players does not block Continue; the title names it on a line of its own.
+pub fn latest_playable(dir: &Path) -> Option<SaveMeta> {
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    list(dir).into_iter().find(SaveMeta::playable)
+}
+
+/// The newest playable game's saves, newest first: what Continue tries, in order.
+pub fn newest_playable_game(dir: &Path) -> Vec<SaveMeta> {
+    let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let all: Vec<SaveMeta> = list(dir).into_iter().filter(SaveMeta::playable).collect();
+    let Some(campaign) = all.first().map(|m| m.campaign.clone()) else {
+        return Vec::new();
+    };
+    all.into_iter().filter(|m| m.campaign == campaign).collect()
+}
+
+/// The newest game's saves, newest first.
 pub fn newest_game(dir: &Path) -> Vec<SaveMeta> {
     let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let all = list(dir);
@@ -439,6 +461,44 @@ mod tests {
         // The same turn again (an import cut off and run once more) is no harm.
         assert!(import_one(&dir, "web-1", 14, 3_000));
         assert_eq!(game_turns(&dir, "web-1").len(), 3);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn continue_skips_a_newer_game_with_other_players() {
+        let dir = folder("playable");
+        save(&dir, "solo", 5, 1_000);
+        // A newer game with a second human seat.
+        let text = build_envelope(
+            "{}".into(),
+            EnvelopeInfo {
+                turn: 9,
+                names: vec!["Ada".into(), "Bo".into()],
+                saved_at_ms: 2_000,
+                ..Default::default()
+            },
+        )
+        .to_text();
+        let meta = SaveMeta {
+            campaign: "online".into(),
+            turn: 9,
+            saved_at: legatum_client::envelope::iso_timestamp(2_000),
+            label: "Ada & Bo".into(),
+            faction: None,
+            humans: None,
+            orders: false,
+        };
+        keep(&dir, &meta, &text).expect("kept");
+        assert_eq!(latest(&dir).map(|m| m.campaign), Some("online".into()));
+        assert_eq!(
+            latest_playable(&dir).map(|m| (m.campaign, m.turn)),
+            Some(("solo".into(), 5))
+        );
+        let turns: Vec<String> = newest_playable_game(&dir)
+            .into_iter()
+            .map(|m| m.campaign)
+            .collect();
+        assert_eq!(turns, vec!["solo"]);
         let _ = fs::remove_dir_all(&dir);
     }
 }

@@ -118,9 +118,12 @@ char *legatum_client_last_note(LegatumClient *client);
 // Write your people's seal as a PNG of px device pixels to out_path (white, its shape in the alpha), from the
 // art beside terrain_dir (the web build's terrain/ folder). 1 if written, else 0.
 int32_t legatum_client_seal(LegatumClient *client, const char *terrain_dir, uint32_t px, const char *out_path);
-// These three touch no game, so any thread may call them. The newest save's record as JSON ({"campaign",
+// These four touch no game, so any thread may call them. The newest save's record as JSON ({"campaign",
 // "turn","savedAt","label","faction","humans"}), or NULL if there is none; free it with legatum_engine_free.
 char *legatum_saves_latest(const char *dir);
+// What the title shows: {"continue": the newest game with no other human players, or null, "otherPlayers": the newest
+// save when it has other human players, or null}. Free it with legatum_engine_free.
+char *legatum_saves_title(const char *dir);
 // Keep a save the old web-view screens made: meta_json is its record less the text, text its len bytes. 1 if kept.
 int32_t legatum_saves_keep(const char *dir, const char *meta_json, const uint8_t *text, size_t len);
 // Bring one autosave of the old web-view screens across, once (ClassicSavesImport.swift): as legatum_saves_keep,

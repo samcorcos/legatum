@@ -21,9 +21,10 @@ enum ClassicSavesImport {
     /// The one import running, kept alive until it answers.
     private static var running: Importer?
 
-    /// Run the import if it has not finished yet. `host` holds the hidden web view while it reads. `done` is called on
-    /// the main thread with the number of saves now in the store, only if any were brought across. Main thread.
-    static func runOnce(in host: UIView, done: @escaping (Int) -> Void) {
+    /// Run the import if it has not finished yet. `host` holds the hidden web view while it reads. Only when there is
+    /// old storage to read, `started` is called, then `done` once the page answers or is given up on, with the number of
+    /// saves brought across; the title's Continue waits in between. Main thread, and both are called on it.
+    static func runOnce(in host: UIView, started: @escaping () -> Void, done: @escaping (Int) -> Void) {
         let defaults = UserDefaults.standard
         guard !defaults.bool(forKey: doneKey), running == nil else { return }
         let kinds: Set<String> = [WKWebsiteDataTypeIndexedDBDatabases, WKWebsiteDataTypeLocalStorage]
@@ -38,9 +39,10 @@ enum ClassicSavesImport {
             let importer = Importer { read, imported in
                 running = nil
                 if read || tries >= maxTries { defaults.set(true, forKey: doneKey) }
-                if imported > 0 { done(imported) }
+                done(imported)
             }
             running = importer
+            started()
             importer.start(in: host)
         }
     }
