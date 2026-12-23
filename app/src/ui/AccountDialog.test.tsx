@@ -223,8 +223,8 @@ describe('AccountDialog', () => {
 
   it.each([
     ['a refused session after no answer', [0, 401], 'You have been signed out. Your account may already be deleted.'],
-    ['a refused session at the first try', [401], 'Your session expired. Sign in again to delete your account.'],
-    ['a refused session once the list has loaded since', [0, 'refresh', 401], 'Your session expired. Sign in again to delete your account.'],
+    ['a refused session at the first try', [401], 'You were signed out. Sign in again to delete your account.'],
+    ['a refused session once the list has loaded since', [0, 'refresh', 401], 'You were signed out. Sign in again to delete your account.'],
   ] as const)('deleting the account: %s', async (_name, steps, says) => {
     signIn();
     let status = 0;
@@ -317,7 +317,7 @@ describe('AccountDialog', () => {
   };
   const synced = (turn: number) => ({ campaignId: 'camp-old', turn, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Rome', rulesVersion: 148, sizeBytes: 1024, updatedAt: 1 });
 
-  it('takes the "not synced yet" row away once a refresh finds the account has that turn', async () => {
+  it('takes the "not synced" row away once a refresh finds the account has that turn', async () => {
     await keepRemovedGame();
     let saves: unknown[] = [];
     globalThis.fetch = vi.fn(async () => Response.json({ saves })) as unknown as typeof fetch;
@@ -331,7 +331,7 @@ describe('AccountDialog', () => {
     expect(status()).toBe('Synced');
   });
 
-  it('takes the "not synced yet" row away when that game is removed with ×', async () => {
+  it('takes the "not synced" row away when that game is removed with ×', async () => {
     await keepRemovedGame();
     globalThis.fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => Response.json(init?.method === 'DELETE' ? { ok: true } : { saves: [synced(4)] })) as unknown as typeof fetch;
     await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));

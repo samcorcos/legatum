@@ -140,7 +140,7 @@ private struct SignInPage: View {
                 if account.sentAgain { hint("New code sent.") }
             }
             VStack(alignment: .leading, spacing: 0) {
-                hint("Your email is only used for sign-in and synced saves.")
+                hint("Your email is only used for sign-in and synced games.")
                 Link(destination: Self.privacy) {
                     Text("Privacy")
                         .font(Atlas.body(15))
@@ -331,7 +331,7 @@ private struct SyncedGamesPage: View {
                 RowSeparator()
                 let arming = account.armed == NativeAccount.deleteKey
                 accountRow(account.work == .deleting ? "Deleting…" : arming ? "Tap again to delete your account" : "Delete account",
-                           arming ? "Your synced saves go too. Games on this phone stay." : "Your synced saves go too",
+                           arming ? "Your synced games are deleted too. Games on this phone stay." : "Your synced games are deleted too",
                            danger: arming) {
                     secondTap(NativeAccount.deleteKey, seconds: 5) { account.deleteAccount() }
                 }
@@ -488,7 +488,7 @@ private struct SyncedGamesPage: View {
                 Text("Turn \(local.turn) on this phone")
                     .font(Atlas.body(17).weight(.semibold))
                     .foregroundColor(Atlas.ink)
-                Text("\(local.name) · not synced yet")
+                Text("\(local.name) · not synced")
                     .font(Atlas.body(13))
                     .foregroundColor(Atlas.muted)
             }

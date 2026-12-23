@@ -619,7 +619,7 @@ fn a_downloaded_save_is_checked_like_a_chosen_file() {
     let mut s = game();
     let text = s.save(1_000).unwrap();
     let open = |text: &str, id: &str| ClientSession::open_synced(text, id).err();
-    let unreadable = Some("Your synced save could not be read.".to_string());
+    let unreadable = Some("Your synced game could not be read.".to_string());
     assert_eq!(open("<html>", "a"), unreadable);
     assert_eq!(open(&text, "../../a"), unreadable);
     let changed = |edit: &dyn Fn(&mut Value, &mut Value)| {
@@ -770,7 +770,7 @@ fn unsent_progress_survives_a_delete_that_found_the_session_over() {
                 let says = match (lost, next) {
                     (Some(_), _) => MAYBE_DELETED,
                     (None, "listed") => "You were signed out. Sign in again.",
-                    _ => "Your session expired. Sign in again to delete your account.",
+                    _ => "You were signed out. Sign in again to delete your account.",
                 };
                 assert_eq!(over["error"], says);
                 assert_eq!(phone.page()["email"], Value::Null);

@@ -7,6 +7,7 @@ import { test, expect } from './fixtures';
 import { improvementCity } from '../src/test/improvementsFixture';
 import { coreFixture } from '../src/test/coreFixture';
 
+const SHOTS = process.env.LEGATUM_SHOTS;
 type GameWindow = Window & { legatum: typeof useGame };
 
 async function crowdedTopBar(page: Page, touch: boolean) {
@@ -65,7 +66,7 @@ async function stageTreasuryWarning(page: Page) {
   await page.evaluate(() => {
     const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = s.views![s.seat];
     const views = [...s.views!];
-    views[s.seat] = { ...v, economy: { ...v.economy, bankruptcy: { gold: { total: -12, parts: [['Treasury', 1], ['Income', -13]] }, disband: null } } };
+    views[s.seat] = { ...v, economy: { ...v.economy, bankruptcy: { gold: { total: -12, parts: [['Treasury', 45], ['Income', -57]] }, disband: null }, gold: 45, gold_per_turn: { total: -57, parts: [['Upkeep', -57]] } } };
     store.setState({ views });
   });
 }
@@ -125,6 +126,9 @@ const sizes = [
   { width: 1000, height: 600, touch: false },
   { width: 1280, height: 800, touch: false },
   { width: 1024, height: 768, touch: false },
+  // Touch tablets, whose buttons are at least 44 px wide.
+  { width: 768, height: 1024, touch: true },
+  { width: 820, height: 1180, touch: true },
 ];
 for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`${look} ${size.width}x${size.height}`, () => {
   test.use({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch });
@@ -160,6 +164,28 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
     await expect(page.locator('.topbar .gold-warning')).toContainText('Treasury −12 Gold');
     await expect.poll(() => topBarProblems(page)).toEqual([]);
     await expect.poll(() => researchTruncated(page)).toBe(false);
+    // The last turns of a game add "of 300" to the turn.
+    await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState();
+      store.setState({ views: s.views!.map((v, i) => (i === s.seat ? { ...v, turn: 276, turn_limit: 300 } : v)) });
+    });
+    await expect(page.getByTestId('turn-of')).toHaveText('of 300'); // the last step hides it
+    await expect.poll(() => topBarProblems(page)).toEqual([]);
+    await expect.poll(() => researchTruncated(page)).toBe(false);
+    // With "of 40" hidden at the last step, a score game's last five turns redden the turn number.
+    if (size.touch) {
+      const inkAt = async (turn: number) => {
+        await page.evaluate((turn) => {
+          const store = (window as unknown as GameWindow).legatum, s = store.getState();
+          store.setState({ views: s.views!.map((v, i) => (i === s.seat ? { ...v, turn, turn_limit: 40, players: v.players.map((p) => ({ ...p, score: [['Cities', 1, 5]] as typeof p.score })) } : v)) });
+        }, turn);
+        await expect(page.getByTestId('turn-number')).toHaveText(`${turn}`);
+        await expect(page.getByTestId('turn-of')).toBeHidden();
+        if (SHOTS) await page.locator('.topbar').screenshot({ path: `${SHOTS}/topbar-score-${size.width}-${turn}.png` });
+        return page.getByTestId('turn-number').evaluate((e) => getComputedStyle(e).color);
+      };
+      expect(await inkAt(30)).not.toBe(await inkAt(38));
+    }
     // At 1440 the resource names and research label survive even with the warning showing.
     if (size.width === 1440) {
       await expect(page.locator('.topbar .supply-name').first()).toBeVisible();
