@@ -63,7 +63,7 @@ private enum FightCut {
         for _ in 0..<5 where game.snapshot?.moment == nil {
             guard let turn = game.snapshot?.turn else { return }
             game.endTurn()
-            await game.wait { !game.busy && (game.snapshot?.turn ?? 0) > turn }
+            await game.wait { !game.busy && !game.isSettling && (game.snapshot?.turn ?? 0) > turn }
         }
         guard game.fighting, game.snapshot?.moment != nil else {
             return ScreenTourScene.log("no moment waits for a fight: fighting \(game.fighting)")

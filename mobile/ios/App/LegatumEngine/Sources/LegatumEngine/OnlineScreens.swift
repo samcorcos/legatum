@@ -123,7 +123,7 @@ struct OnlineAskDialog: ViewModifier {
                 }
                 Button(over ? "Stay" : "Keep playing", role: .cancel) {}
             case .remove(let seat, let name, _):
-                Button("Remove", role: .destructive) { game.onlineSeat(seat, remove: true) }
+                Button("Remove", role: .destructive) { game.onlineSeat(seat, name: name, remove: true) }
                 Button("Keep \(name)", role: .cancel) {}
             }
         } message: { ask in
@@ -620,7 +620,7 @@ struct OnlineRoomPage: View {
                 Button("Remove \(name)", role: .destructive) { game.askRemove(seat: seat.index, name: name, empire: nil) }
             }
             if seat.canOpen {
-                Button("Open \(name)’s seat") { game.onlineSeat(seat.index, remove: false) }
+                Button("Open \(name)’s seat") { game.onlineSeat(seat.index, name: name, remove: false) }
             }
             if seat.occupant == nil || seat.kind == "ai" {
                 Section("Who plays it") {
@@ -842,7 +842,7 @@ struct OnlineSeatsPage: View {
                                 .buttonStyle(AtlasButtonStyle())
                                 .accessibilityLabel("Remove \(seat.name)")
                         } else if seat.canOpen {
-                            Button("Open seat") { game.onlineSeat(seat.seat, remove: false) }
+                            Button("Open seat") { game.onlineSeat(seat.seat, name: seat.name, remove: false) }
                                 .buttonStyle(AtlasButtonStyle())
                                 .accessibilityLabel("Open \(seat.name)’s seat")
                         }

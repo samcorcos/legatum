@@ -84,6 +84,8 @@ extension NativeGame {
         case "title":
             backToTitle()
         case "pay":
+            // A quick second Continue does not pay the card behind it.
+            guard !isSettling else { return }
             momentToMap()
             send(["m": "dismiss_moment", "act": true])
         default:

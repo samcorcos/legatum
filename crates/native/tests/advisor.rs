@@ -6,6 +6,9 @@
 use legatum_core::{Faction, Hex};
 use legatum_native::session::{ClientSession, solo_setup};
 use serde_json::{Value, json};
+
+mod press;
+use press::press;
 use std::time::Instant;
 
 fn call(s: &mut ClientSession, request: Value) -> Value {
@@ -87,13 +90,12 @@ fn follow(s: &mut ClientSession, snap: &Value) {
                 instruction.starts_with(&said[..said.len() - 1]),
                 "{instruction} / {said}"
             );
-            match key {
-                "found" | "sleep" | "skip" => call(s, json!({"m": key})),
-                _ => call(s, json!({"m": "unit_order", "do": key})),
-            };
+            let snap = call(s, json!({"m": "snapshot"}));
+            call(s, press(&snap, key));
         }
         (Some("control"), Some("confirm")) => {
-            call(s, json!({"m": "confirm"}));
+            let snap = call(s, json!({"m": "snapshot"}));
+            call(s, press(&snap, "confirm"));
         }
         (Some("control"), Some("menu")) => {
             // Tap the menu, then Turn report; then put the report away.
@@ -140,8 +142,8 @@ fn a_new_player_follows_the_advisor_for_twelve_turns() {
                     }
                     Some("unit") => {
                         quiet += 1;
-                        call(&mut s, json!({"m": "select_unit", "unit": first["id"]}));
-                        call(&mut s, json!({"m": "skip"}));
+                        let snap = call(&mut s, json!({"m": "select_unit", "unit": first["id"]}));
+                        call(&mut s, press(&snap, "skip"));
                     }
                     Some(kind) => panic!("a {kind} decision left with no advice"),
                 }
@@ -162,8 +164,8 @@ fn a_new_player_follows_the_advisor_for_twelve_turns() {
             if step["target"].is_null() && card["acknowledge"] != true {
                 if let Some(unit) = id.strip_prefix("unit:") {
                     let unit: u64 = unit.parse().unwrap();
-                    call(&mut s, json!({"m": "select_unit", "unit": unit}));
-                    call(&mut s, json!({"m": "skip"}));
+                    let snap = call(&mut s, json!({"m": "select_unit", "unit": unit}));
+                    call(&mut s, press(&snap, "skip"));
                 } else if let Some(city) = id.strip_prefix("city:") {
                     let city: u64 = city.parse().unwrap();
                     let open = call(&mut s, json!({"m": "open_production", "city": city}));

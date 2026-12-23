@@ -8,6 +8,8 @@ import SwiftUI
 // once no unit is selected.
 
 struct UnitPageSnapshot: Decodable {
+    /// The unit its orders name.
+    let id: UInt32
     let name: String
     let kicker: String
     /// What it was told this turn, or stands doing.
@@ -237,7 +239,7 @@ struct UnitPageView: View {
             set: { if !$0 { asking = nil } }
         ), titleVisibility: .visible) {
             if let action = asking {
-                Button(action.label, role: .destructive) { game.runUnitOrder(action) }
+                Button(action.label, role: .destructive) { game.runUnitOrder(action, unit: page.id) }
                 Button("Keep it", role: .cancel) {}
             }
         }
@@ -251,7 +253,7 @@ struct UnitPageView: View {
         } else if let call = page.call, call.key == "promote" {
             // The perk picked above; until one is, there is nothing to choose.
             Button {
-                if let perk = picked { game.unitOrder("promote", ["perk": perk]) }
+                if let perk = picked { game.unitOrder("promote", unit: page.id, ["perk": perk]) }
             } label: {
                 Text(call.label).frame(minWidth: 132)
             }
@@ -259,7 +261,7 @@ struct UnitPageView: View {
             .disabled(picked == nil || game.busy)
         } else if let call = page.call {
             Button {
-                game.runUnitOrder(call)
+                game.runUnitOrder(call, unit: page.id)
             } label: {
                 Text([call.label, call.sub].compactMap { $0 }.joined(separator: " · ")).frame(minWidth: 132)
             }
@@ -389,7 +391,7 @@ struct UnitPageView: View {
                     VStack(alignment: .leading, spacing: 6) {
                         strong("Ready for a promotion")
                         PerkCards(choices: page.choices, picked: $picked) { perk in
-                            game.unitOrder("promote", ["perk": perk])
+                            game.unitOrder("promote", unit: page.id, ["perk": perk])
                         }
                         if let text = page.promotionNote { note(text) }
                     }
@@ -496,7 +498,7 @@ struct UnitPageView: View {
                 Feel.select()
                 asking = action
             } else {
-                game.runUnitOrder(action)
+                game.runUnitOrder(action, unit: page.id)
             }
         } label: {
             VStack(alignment: .leading, spacing: 2) {

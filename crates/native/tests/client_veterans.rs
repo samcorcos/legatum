@@ -11,6 +11,9 @@ use legatum_core::{
 use legatum_native::session::ClientSession;
 use serde_json::{Value, json};
 
+mod press;
+use press::press;
+
 const ME: PlayerId = PlayerId(0);
 const FOE: PlayerId = PlayerId(2);
 
@@ -51,7 +54,8 @@ fn call(s: &mut ClientSession, request: Value) -> Value {
 }
 
 fn order(s: &mut ClientSession, what: &str) -> Value {
-    call(s, json!({"m": "unit_order", "do": what}))
+    let snap = call(s, json!({"m": "snapshot"}));
+    call(s, press(&snap, what))
 }
 
 fn select(s: &mut ClientSession, unit: UnitId) -> Value {
@@ -124,7 +128,7 @@ fn a_perk_is_chosen_on_the_unit_page_and_keeps_its_row_until_cancelled() {
     let perk = choices[1]["perk"].clone();
     let snap = call(
         &mut s,
-        json!({"m": "unit_order", "do": "promote", "perk": perk}),
+        json!({"m": "unit_order", "do": "promote", "unit": unit.0, "perk": perk}),
     );
     assert!(snap["notice"].is_null(), "{}", snap["notice"]);
     assert!(

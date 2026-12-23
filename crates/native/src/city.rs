@@ -427,7 +427,7 @@ mod tests {
         }
     }
 
-    /// Buy a tile from the page: a tap queues it (or says why not), a second tap cancels it.
+    /// Buy a tile from the page: Buy queues it (or says why not), Cancel takes it back; each sent twice does it once.
     #[test]
     fn a_tile_is_bought_and_cancelled_from_the_page() {
         let mut s = session(Faction::Switzerland);
@@ -438,12 +438,17 @@ mod tests {
         let tiles = page.tiles.expect("Switzerland has Gold");
         let row = tiles.rows.first().expect("a tile next to the borders");
         assert!(row.what.contains(" tile"), "{}", row.what);
-        let buy = json!({ "m": "buy_tile", "city": page.id, "tile": row.tile }).to_string();
-        let snap = s.call(&buy).unwrap();
+        let buy = |on| {
+            json!({ "m": "buy_tile", "city": page.id, "tile": row.tile, "on": on }).to_string()
+        };
+        s.call(&buy(true)).unwrap();
+        // A quick second tap buys it still.
+        let snap = s.call(&buy(true)).unwrap();
         let queued = snap.city_page.unwrap().tiles.unwrap().rows[0].queued;
         if row.price <= tiles.gold && tiles.blocker.is_none() {
             assert!(queued && snap.notice.is_none(), "{:?}", snap.notice);
-            let snap = s.call(&buy).unwrap();
+            s.call(&buy(false)).unwrap();
+            let snap = s.call(&buy(false)).unwrap();
             assert!(!snap.city_page.unwrap().tiles.unwrap().rows[0].queued);
             assert!(
                 snap.orders.is_empty()

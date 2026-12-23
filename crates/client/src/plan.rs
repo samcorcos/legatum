@@ -227,12 +227,14 @@ impl Plan {
         })
     }
 
-    /// TS `toggleBuyTile`: buy `tile` this turn, or cancel it when it is the one queued. The city's
-    /// one purchase a turn: any other purchase there is dropped.
-    pub fn toggle_buy_tile(&mut self, city: CityId, tile: Hex) {
-        let same = self.buy_tile(city) == Some(tile);
+    /// Buy `tile` this turn (`on`), or cancel it (TS `toggleBuyTile`). The city's one purchase a turn: buying drops
+    /// any other purchase there. Nothing when it already is so.
+    pub fn set_buy_tile(&mut self, city: CityId, tile: Hex, on: bool) {
+        if on == (self.buy_tile(city) == Some(tile)) {
+            return;
+        }
         self.orders.retain(|o| !is_purchase(o, city));
-        if !same {
+        if on {
             self.orders.push(Order::BuyTile { city, tile });
         }
     }

@@ -384,8 +384,16 @@ impl ClientSession {
         Ok(())
     }
 
+    /// The aircraft page or aim on screen, for `Snapshot::place`.
+    pub(super) fn air_place(&self) -> (Option<UnitId>, Option<Aim>, Option<Hex>) {
+        (self.air.plane, self.air.aim, self.air.target)
+    }
+
     /// Give an aircraft its one order this turn; on success the air page shows it again.
     fn give_air(&mut self, plane: UnitId, order: Order) -> Result<(), String> {
+        if self.settling {
+            return Ok(());
+        }
         if self.own_aircraft(plane).is_none() {
             self.notice = Some("That aircraft is not yours.".into());
             return Ok(());
@@ -1768,7 +1776,10 @@ mod tests {
         call(&mut w.session, json!({"m": "select_unit", "unit": first.0}));
         let snap = call(&mut w.session, json!({"m": "tap", "hex": at(9, 5)}));
         assert!(snap.preview.is_some(), "{:?}", snap.notice);
-        let snap = call(&mut w.session, json!({"m": "confirm"}));
+        let snap = call(
+            &mut w.session,
+            json!({"m": "confirm", "unit": first.0, "target": at(9, 5), "ranged": false}),
+        );
         assert!(snap.notice.is_none(), "{:?}", snap.notice);
         call(&mut w.session, json!({"m": "select_unit", "unit": first.0}));
         let card = w.session.campaign_card().expect("the campaign choice");
@@ -1829,7 +1840,10 @@ mod tests {
         // A member given an order of the player's own leaves at End turn.
         let snap = call(&mut w.session, json!({"m": "select_unit", "unit": first.0}));
         assert!(snap.campaign.unwrap().member);
-        call(&mut w.session, json!({"m": "skip"}));
+        call(
+            &mut w.session,
+            json!({"m": "skip", "unit": first.0, "on": true}),
+        );
         assert!(
             w.session
                 .orders_with_campaigns()
@@ -1855,7 +1869,10 @@ mod tests {
             for u in w.soldiers.clone() {
                 call(&mut w.session, json!({"m": "select_unit", "unit": u.0}));
                 call(&mut w.session, json!({"m": "tap", "hex": at(9, 5)}));
-                call(&mut w.session, json!({"m": "confirm"}));
+                call(
+                    &mut w.session,
+                    json!({"m": "confirm", "unit": u.0, "target": at(9, 5), "ranged": false}),
+                );
             }
             let snap = call(&mut w.session, json!({"m": "snapshot"}));
             assert_eq!(snap.campaign_offer.is_some(), offered, "turn {turn}");
@@ -1888,7 +1905,10 @@ mod tests {
             for u in w.soldiers.clone() {
                 call(&mut w.session, json!({"m": "select_unit", "unit": u.0}));
                 call(&mut w.session, json!({"m": "tap", "hex": at(9, 5)}));
-                call(&mut w.session, json!({"m": "confirm"}));
+                call(
+                    &mut w.session,
+                    json!({"m": "confirm", "unit": u.0, "target": at(9, 5), "ranged": false}),
+                );
             }
             let snap = call(&mut w.session, json!({"m": "launch_campaign"}));
             assert_eq!(snap.campaigns.len(), 1);
