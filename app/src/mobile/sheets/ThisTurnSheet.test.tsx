@@ -5,6 +5,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from '../../store';
+import { diplomacyState } from '../../test/diplomacyFixture';
 import { FixtureClient } from '../../test/fixtureEngine';
 import { scorchedEarthState } from '../../test/goalActionsFixture';
 import { requestReady } from '../../turnReady';
@@ -66,4 +67,27 @@ it('armed in place, a second tap 80 ms later does not end the turn; one past the
   expect(endButton().textContent).toMatch(/^Tap again to/);
   tapAt(2400);
   expect(onClose).toHaveBeenCalled();
+});
+
+it('someone watching AI empires reads the whole view they picked, with no team to choose', () => {
+  const view = useGame.getState().views![0]!;
+  const line = { category: 'cities' as const, text: 'Rival city grew', details: [], at: null, players: [view.players.find((p) => p.team !== view.team)!.id], weight: 1 as const, tone: 'neutral' as const };
+  useGame.setState((s) => ({ observer: { ...s.observer, active: true, perspective: 0 }, reportOpen: true,
+    report: { turn: 1, hash: '', events: [[]], lines: [[line]], moments: [[]] } }));
+  act(() => root.render(<ThisTurnSheet onClose={onClose} />));
+  expect(host.textContent).toContain('Rival city grew');
+  expect(host.textContent).not.toMatch(/your team|other empires|your empire/i);
+});
+
+it("an offer's row shows the treaty mark, not an empty circle", () => {
+  const client = new FixtureClient();
+  const state = diplomacyState(16, { met: true });
+  state.diplomacy!.next_proposal_id = 1;
+  state.diplomacy!.proposals = [{ id: 1, from: 1, to: 0, proposer: 1, kind: 'Alliance', created_turn: 16, respond_by: 18, relation_version: 0 }];
+  client.load(JSON.stringify(state));
+  const view = client.view(0);
+  useGame.setState({ client, views: [view], orders: [[]] });
+  act(() => root.render(<ThisTurnSheet onClose={onClose} />));
+  const row = [...host.querySelectorAll('.m-row')].find((r) => /offers /.test(r.textContent ?? ''));
+  expect(row?.querySelector('.m-emblem .rm-star')).toBeTruthy();
 });

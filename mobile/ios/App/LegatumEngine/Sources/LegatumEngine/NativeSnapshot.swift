@@ -11,10 +11,14 @@ struct HexPos: Decodable, Equatable {
 
 struct Snapshot: Decodable {
     let turn: Int
+    /// Your people's id ("Switzerland"), for the advisor's seal.
+    let faction: String?
     /// The turn the map names: a finished game's is the one it ended on.
     let shownTurn: Int
     /// What the music is for: War or Peace, your people and your era (NativeSound.swift).
     let music: MusicChoice?
+    /// The supply coins and the open supply's page (NativeSupply.swift).
+    let supply: SupplySnapshot?
     let finished: Bool
     let gold: Int
     let goldPerTurn: Int
@@ -42,6 +46,11 @@ struct Snapshot: Decodable {
     /// The open city page (NativeCity.swift) or turn report (NativeReport.swift).
     let cityPage: CityPage?
     let report: TurnReport?
+    /// The advisor's next step (NativeAdvisor.swift), and whether its plan is still being worked out.
+    let advisor: AdvisorCard?
+    let advisorPending: Bool?
+    /// What the advisor remembers, kept on the phone (`AdvisorStore`).
+    let advisorMemory: JSONValue?
     /// The finished game's report, when open (NativeGameReport.swift).
     let gameReport: GameReportInfo?
     /// The open list of your cities, or of your units (NativeLists.swift).
@@ -71,6 +80,8 @@ struct Snapshot: Decodable {
     let raze: UnitOrderRaze?
     /// Buying, automation, the faction goal, research extras and Buy a city (NativeEconomy.swift).
     let economy: EconomySnapshot?
+    /// A teammate's page and an Age card's Pay page (NativeTeam.swift).
+    let team: TeamSnapshot?
 }
 
 /// One thing left to decide (`Decision` in crates/client/src/plan.rs, tagged by `kind`).
@@ -124,6 +135,8 @@ struct PickerSnapshot: Decodable {
     let rows: [PickerRow]
     /// The row chosen now (the city's build or the research), if listed.
     let current: Int?
+    /// Each row's painting and cost, in the rows' order (PickerList.swift).
+    let art: [PickerRowArt]?
 
     var isResearch: Bool { kind == "research" }
 }
@@ -212,6 +225,8 @@ struct Selected: Decodable {
     let name: String
     let pos: HexPos
     // A unit.
+    /// Its painting, for `GamePicture`.
+    let art: String?
     let hp: Int?
     let movesLeft: Int?
     let maxMoves: Int?
@@ -219,6 +234,8 @@ struct Selected: Decodable {
     let found: FoundState?
     /// Its order buttons, its promotion and what it was told (UnitOrders.swift).
     let actions: [UnitOrderAction]?
+    /// The orders under More, now on the unit page: only for the advisor's ring on More.
+    let more: [UnitOrderAction]?
     let promotion: UnitOrderPromotion?
     let status: String?
     let addingStops: Bool?

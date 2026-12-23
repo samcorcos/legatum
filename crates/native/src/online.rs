@@ -525,7 +525,61 @@ pub struct Online {
     note: Option<String>,
     /// The seats of a game under way could not be read: its host is away.
     seats_host_away: bool,
+    /// A saved game chosen to host (Multiplayer's Host a saved game): Host hosts it, until it opens.
+    chosen_save: Option<ChosenSave>,
 }
+
+/// A saved game chosen to host: the engine save inside the file, and the line that names it.
+struct ChosenSave {
+    game: String,
+    playtest: Option<String>,
+    /// "Switzerland & Byzantium · Turn 40": the human players' peoples, as the title names a game.
+    line: String,
+}
+
+impl ChosenSave {
+    /// A save file's text (the `legatum-save` envelope: a chosen file, a synced game, an autosave), checked as
+    /// the web's `hostOnlineFromSave` checks it, or the player's line saying why it cannot be hosted.
+    fn read(text: &str) -> Result<ChosenSave, String> {
+        use legatum_client::savefile;
+        let envelope = savefile::parse_save_file(text)?;
+        if envelope.client != "wasm" {
+            return Err(CANNOT_HOST_SAVE.into());
+        }
+        legatum_wasm::Game::from_save_json(&envelope.game)
+            .map_err(|e| savefile::load_error_message(&e, envelope.playtest.as_deref()))?;
+        // Named as the title and Account name a game: its human players' peoples, then the turn.
+        let peoples: Vec<String> = serde_json::from_str::<Value>(&envelope.game)
+            .ok()
+            .and_then(|g| g.get("players")?.as_array().cloned())
+            .unwrap_or_default()
+            .iter()
+            .filter(|p| p.get("is_human").and_then(Value::as_bool) == Some(true))
+            .filter_map(|p| p.get("faction")?.as_str().map(people_name))
+            .collect();
+        let who = if !peoples.is_empty() {
+            peoples.join(" & ")
+        } else if !envelope.names.is_empty() {
+            envelope.names.join(" & ")
+        } else {
+            "Saved game".to_string()
+        };
+        let turn = envelope.turn.max(1);
+        Ok(ChosenSave {
+            line: format!("{who} · Turn {turn}"),
+            game: envelope.game,
+            playtest: envelope.playtest,
+        })
+    }
+}
+
+/// The web's words for a save its host cannot read (`hostOnlineFromSave`).
+pub const CANNOT_HOST_SAVE: &str =
+    "This save cannot be hosted. Choose another file, or host a new game.";
+/// The title's saved game went from the phone before it could be hosted.
+pub const SAVE_GONE: &str = "This saved game is no longer on this phone. Choose Host a saved game to open a file, or host a new game.";
+/// The web's words for Save to file before the hosted game has a turn (`saveHostedGameToFile`).
+pub const NO_GAME_YET: &str = "There is no game to save yet.";
 
 /// One request (`{"m": "host", "name": "Ada", "code": ""}`).
 #[derive(Debug, Deserialize)]
@@ -548,12 +602,21 @@ pub enum OnlineRequest {
     Code {
         code: String,
     },
-    /// Host a new game on this phone, or (with `save`) a saved game: the host takes seat 0 and guests take the
-    /// others from the list (TS `startHosting` with `fromSave`). The screens do not offer a save yet; the tests do.
+    /// Host a new game on this phone, or a saved game: the one chosen (`ChooseAutosave`,
+    /// `legatum_online_choose_save`), or `save`, an engine save (the tests' way in). The host takes seat 0 and guests
+    /// take the others from the list (TS `startHosting` with `fromSave`).
     Host {
         #[serde(default)]
         save: Option<String>,
     },
+    /// Choose one of the phone's autosaves to host (the title's game with other players): `dir` is the store's folder.
+    ChooseAutosave {
+        dir: String,
+        campaign: String,
+        turn: u32,
+    },
+    /// Host a new game instead of the chosen save.
+    DropSave,
     /// Join a listed game.
     Join {
         room: String,
@@ -633,6 +696,8 @@ pub struct OnlineView {
     pub note: Option<String>,
     /// Host a game is the page's call to action (no game to join leads it).
     pub host_leads: bool,
+    /// The saved game chosen to host ("Switzerland & Byzantium · Turn 40"): the dock says Host this save.
+    pub host_save: Option<String>,
     pub room: Option<RoomView>,
     pub connection: Option<Conn>,
     pub notice: Option<String>,
@@ -790,6 +855,7 @@ impl Online {
             joining: None,
             note: None,
             seats_host_away: false,
+            chosen_save: None,
         }
     }
 
@@ -891,6 +957,27 @@ impl Online {
                 }
             }
             OnlineRequest::Host { save } => self.host(save),
+            OnlineRequest::ChooseAutosave {
+                dir,
+                campaign,
+                turn,
+            } => {
+                let dir = std::path::Path::new(&dir);
+                let meta = crate::saves::game_turns(dir, &campaign)
+                    .into_iter()
+                    .find(|m| m.turn == turn);
+                let text = meta.map(|m| crate::saves::read(dir, &m));
+                match text {
+                    Some(Ok(text)) => self.choose_save(&text),
+                    _ => self.problem = Some(SAVE_GONE.into()),
+                }
+            }
+            OnlineRequest::DropSave => {
+                if !matches!(self.hosting, Hosting::Starting) && self.role.is_none() {
+                    self.chosen_save = None;
+                    self.problem = None;
+                }
+            }
             OnlineRequest::Join {
                 room,
                 playing,
@@ -1082,8 +1169,13 @@ impl Online {
         };
         let mut lobby = lobby::new_lobby(LobbyMode::Host, seed.to_string(), AiDifficulty::Hard);
         lobby.slots[0].name = self.name.clone();
+        // The tests hand an engine save; the screens host the save the player chose.
+        let chosen = self.chosen_save.as_ref();
+        let save = save.or_else(|| chosen.map(|c| c.game.clone()));
+        let playtest = chosen.and_then(|c| c.playtest.clone());
         let made = match &save {
-            Some(save) => HostSide::from_save(save, lobby, &self.code, self.now),
+            Some(save) => HostSide::from_save(save, lobby, &self.code, self.now)
+                .map_err(|e| legatum_client::savefile::load_error_message(&e, playtest.as_deref())),
             None => HostSide::new(lobby, &self.code, self.now),
         };
         let host = match made {
@@ -1105,6 +1197,53 @@ impl Online {
         link.opened(self.now);
         self.link = Some(link);
         self.announce();
+    }
+
+    /// A save file chosen to host (Multiplayer's Host a saved game): it stays chosen, and Host hosts it, until its game
+    /// opens or the player hosts a new game instead. A file that cannot be hosted is refused in the web's words.
+    pub fn choose_save(&mut self, text: &str) {
+        if matches!(self.hosting, Hosting::Starting) || self.role.is_some() {
+            return;
+        }
+        match ChosenSave::read(text) {
+            Ok(chosen) => {
+                self.chosen_save = Some(chosen);
+                self.problem = None;
+            }
+            Err(e) => self.problem = Some(e),
+        }
+    }
+
+    /// The hosted game as a save file (the web's `onlineSaveFile`: the host engine's save in a `legatum-save` envelope
+    /// marked `online`), so it can be hosted again later. Only the host has it.
+    pub fn hosted_save(&mut self, saved_at_ms: i64) -> Result<String, String> {
+        let Some(Role::Host(host)) = &self.role else {
+            return Err("Only the host keeps this game.".into());
+        };
+        let game = host.net.save_game()?;
+        let view = self
+            .session
+            .as_ref()
+            .map(|s| s.player_view())
+            .ok_or(NO_GAME_YET)?;
+        let mut envelope = legatum_client::envelope::build_envelope(
+            game,
+            legatum_client::envelope::EnvelopeInfo {
+                turn: view.turn,
+                names: view
+                    .players
+                    .iter()
+                    .filter(|p| p.is_human)
+                    .map(|p| p.name.clone())
+                    .collect(),
+                saved_at_ms,
+                playtest: None,
+                build: None,
+                pending_orders: None,
+            },
+        );
+        envelope.extra.insert("online".into(), Value::Bool(true));
+        Ok(envelope.to_text())
     }
 
     fn announce(&mut self) {
@@ -1288,6 +1427,8 @@ impl Online {
                         }
                         self.hosting = Hosting::Idle;
                         self.note = None;
+                        // The saved game is hosted: back on the list, Host a game starts a new one.
+                        self.chosen_save = None;
                         self.open_tunnel();
                     }
                     None => {
@@ -1598,9 +1739,11 @@ impl Online {
             _ => None,
         };
         let rows = self.game_rows();
+        // A chosen save is why the player came: hosting it leads (the web's `leadRoom` is null with `hostSave`).
         let host_leads = host_problem.as_ref().is_none_or(|(_, fails)| !fails)
-            && !rows.iter().any(|r| r.can_join)
+            && (self.chosen_save.is_some() || !rows.iter().any(|r| r.can_join))
             || host_problem.as_ref().is_some_and(|(_, fails)| !fails);
+        let saved_line = self.chosen_save.as_ref().map(|c| c.line.clone());
         OnlineView {
             screen,
             name: self.name.clone(),
@@ -1617,8 +1760,11 @@ impl Online {
             host_line: match (&self.hosting, &host_problem) {
                 (Hosting::Starting, _) => "Opening your game…".into(),
                 (_, Some((line, _))) => line.clone(),
-                _ => "Friends join you".into(),
+                _ => saved_line
+                    .clone()
+                    .unwrap_or_else(|| "Friends join you".into()),
             },
+            host_save: saved_line,
             host_busy: matches!(self.hosting, Hosting::Starting),
             host_blocked: host_problem.as_ref().is_some_and(|(_, fails)| *fails),
             note: self.note.clone(),
@@ -2066,6 +2212,64 @@ pub unsafe extern "C" fn legatum_online_receive(
         online.receive(r#gen, bytes, now_ms);
         Ok(online.view())
     }))
+}
+
+/// Choose a save file to host (`len` bytes of a `legatum-save` envelope: a file the player picked, or a synced game
+/// just downloaded), answered as `legatum_online_call`; a save that cannot be hosted is the view's `notice`.
+///
+/// # Safety
+/// `online` must be live; `text` must point to `len` readable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_online_choose_save(
+    online: *mut Online,
+    text: *const u8,
+    len: usize,
+    now_ms: f64,
+) -> *mut c_char {
+    answer(guarded(|| {
+        if online.is_null() || text.is_null() {
+            return Err("no online game or save".into());
+        }
+        // SAFETY: as the caller promised.
+        let (online, bytes) = unsafe { (&mut *online, std::slice::from_raw_parts(text, len)) };
+        online.now = online.now.max(now_ms);
+        match std::str::from_utf8(bytes) {
+            Ok(text) => online.choose_save(text),
+            Err(_) => online.problem = Some(legatum_client::savefile::NOT_A_SAVE_MESSAGE.into()),
+        }
+        online.pump();
+        Ok(online.view())
+    }))
+}
+
+/// The hosted game as a save file's text (Save to file), stamped `saved_at_ms`; null with the reason in `*error`
+/// (free both with `legatum_engine_free`) when this phone does not host a game under way.
+///
+/// # Safety
+/// `online` must be live; `error` null or writable.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_online_save(
+    online: *mut Online,
+    saved_at_ms: i64,
+    error: *mut *mut c_char,
+) -> *mut c_char {
+    let saved = guarded(|| {
+        if online.is_null() {
+            return Err("no online game".into());
+        }
+        // SAFETY: as the caller promised.
+        unsafe { &mut *online }.hosted_save(saved_at_ms)
+    });
+    match saved {
+        Ok(text) => c_text(text),
+        Err(e) => {
+            if !error.is_null() {
+                // SAFETY: the caller passes a writable pointer.
+                unsafe { *error = c_text(e) };
+            }
+            std::ptr::null_mut()
+        }
+    }
 }
 
 /// The next message to send on the wanted socket, `*len` bytes (text for a guest, a frame for the host), or null when

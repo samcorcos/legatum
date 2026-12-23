@@ -17,7 +17,7 @@ use legatum_core::event_visibility::{SpatialEvent, VisibleEvent};
 use legatum_core::rules::movement::MOVE_STOPPED_PREFIX;
 use legatum_core::view::PlayerView;
 use legatum_core::{CityId, Event, Faction, Hex, PlayerId, TeamId, UnitId, UnitKind};
-pub use names::cap;
+pub use names::{age_name, cap, with_the};
 use serde::Serialize;
 
 /// TS `EventCategory`.
@@ -86,6 +86,7 @@ fn line(category: Category, text: impl Into<String>) -> ReportLine {
 
 impl ReportLine {
     /// A phone row's one sentence, and the rest of a long line, which opens under it (TS `turnRows.ts::short`).
+    /// "Needs orders." alone is not worth a tap to open, so it is dropped.
     pub fn short(&self) -> (&str, Option<&str>) {
         let length = |s: &str| s.encode_utf16().count();
         if self.whole || length(&self.text) <= 72 {
@@ -93,7 +94,8 @@ impl ReportLine {
         }
         match self.text.split_once(". ") {
             Some((first, rest)) if length(first) <= 90 => {
-                (&self.text[..first.len() + 1], Some(rest))
+                let rest = Some(rest).filter(|r| *r != "Needs orders.");
+                (&self.text[..first.len() + 1], rest)
             }
             _ => (&self.text, None),
         }
@@ -509,3 +511,6 @@ fn folded(
         _ => false,
     }
 }
+
+/// The supply tip's words (`crate::supply`).
+pub use names::{plural_unit, with_article};

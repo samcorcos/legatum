@@ -22,11 +22,11 @@ use legatum_client::doomed::{city_fire_is_lethal, upgrade_saves};
 use legatum_client::unit_orders::{
     RazeOffer, RazeStep, exploring_units, heal_blocker, heal_forecast, is_exploring, join_route,
     may_shoot, pending_promotion, pillage_gain, plain_reason, promotion_note, raze_offered,
-    raze_step, route_leg, sentence, set_promotion, set_raze, shoots_on_tap, short_blocker,
+    raze_step, route_leg, sentence, set_promotion, set_raze, shoots_on_tap, short_blocker, shot_at,
     turns_to_heal, waypoint_route,
 };
 use legatum_core::rules::promotion::{perk_name, perk_summary};
-use legatum_core::{Automation, StandingOrder, TeamId, VeteranPerk};
+use legatum_core::{Automation, StandingOrder, TeamId, UnitKind, VeteranPerk};
 
 /// The tray is one row of orbs (`docs/design/phone-native/02-spec.md` §4): at most this many orders, then More.
 const TRAY_BUTTONS: usize = 4;
@@ -82,6 +82,13 @@ pub(crate) struct UnitOrderState {
     put_off: Vec<UnitId>,
 }
 
+impl UnitOrderState {
+    /// The Declare War prompt is open (the advisor waits while it is).
+    pub(crate) fn war_prompt_open(&self) -> bool {
+        self.war.is_some()
+    }
+}
+
 /// The attack that opened the war prompt.
 #[derive(Clone, Copy, Debug)]
 struct WarAsk {
@@ -98,6 +105,8 @@ pub struct UnitAction {
     /// What the button sends: `{"m": "unit_order", "do": key}`, except `cancel`, `skip`, `sleep` and `found` (their
     /// own requests).
     pub key: &'static str,
+    /// The web's icon for it ("mark-heal"; `trays/unitOrbs.ts`).
+    pub icon: &'static str,
     pub label: String,
     /// What it costs or pays, quietly under the label ("40 Gold", "+30 Gold").
     pub sub: Option<String>,
@@ -117,6 +126,7 @@ impl UnitAction {
     fn new(key: &'static str, label: impl Into<String>) -> Self {
         Self {
             key,
+            icon: order_icon(key),
             label: label.into(),
             sub: None,
             why: None,
@@ -125,6 +135,11 @@ impl UnitAction {
             confirm: None,
             primary: false,
         }
+    }
+
+    fn icon(mut self, icon: &'static str) -> Self {
+        self.icon = icon;
+        self
     }
 
     fn sub(mut self, sub: Option<String>) -> Self {
@@ -146,6 +161,33 @@ impl UnitAction {
         });
         self
     }
+}
+
+/// The icon of the order `key`, as the web's tray draws it (`trays/unitOrbs.ts`). Two orders are the phone's alone or
+/// change their icon with their label: Add a stop is a move, and Fortify is Sleep for a unit that can't fortify.
+fn order_icon(key: &str) -> &'static str {
+    match key {
+        "found" => "mark-found",
+        "aim" => "unit-archer",
+        "upgrade" => "ui-trend-up",
+        "siege" => "ui-siege",
+        "heal" => "mark-heal",
+        "pillage" => "ui-trend-down",
+        "explore" => "unit-scout",
+        "auto_fire" => "mark-autofire",
+        "stops" => "mark-move",
+        "sleep" => "mark-sleep",
+        "skip" => "mark-skip",
+        "show_promotion" | "promote" => "effect-insight",
+        // Cancel order and Disband.
+        _ => "ui-cross",
+    }
+}
+
+/// The painting of a unit, under the app's `terrain/` folder (`GamePicture`): its people's own figure for a special
+/// unit, never read from its name, which a veteran earns.
+pub fn unit_art(view: &PlayerView, owner: PlayerId, kind: UnitKind) -> Option<String> {
+    crate::art::unit_picture(kind, view.faction_of(owner)).art
 }
 
 /// A veteran perk the unit can choose.
@@ -329,6 +371,7 @@ impl ClientSession {
             UnitRequest::Siege => {
                 self.toggle(id, &pending, Order::UpgradeSiege { unit: id }, false)?
             }
+            // Its confirmation says which queued order it replaces.
             UnitRequest::Disband => {
                 self.toggle(id, &pending, Order::DisbandUnit { unit: id }, false)?
             }
@@ -402,6 +445,49 @@ impl ClientSession {
         Ok(())
     }
 
+    /// Name a veteran of yours at level 3, a unit or an aircraft: a free action, so its order this turn is kept. The
+    /// name it already has, or an unchanged one, takes this turn's rename back.
+    pub(crate) fn rename(&mut self, unit: UnitId, raw: &str) -> Result<(), String> {
+        let view = &self.view;
+        let veteran = view
+            .units
+            .iter()
+            .find(|u| u.id == unit)
+            .map(|u| (u.owner, u.level, u.military, u.name.clone()))
+            .or_else(|| {
+                view.aircraft
+                    .iter()
+                    .find(|a| a.id == unit)
+                    .map(|a| (a.owner, a.level, true, a.name.clone()))
+            });
+        let Some((owner, level, military, current)) = veteran else {
+            self.notice = Some("That unit is not yours.".into());
+            return Ok(());
+        };
+        if !legatum_client::unit_orders::may_rename(view, owner, level, military) {
+            self.notice = Some(if owner != view.me {
+                "That unit is not yours.".into()
+            } else {
+                "Only a veteran at level 3 can be named.".into()
+            });
+            return Ok(());
+        }
+        let name = match legatum_client::unit_orders::clean_unit_name(raw) {
+            Ok(name) => name,
+            Err(why) => {
+                self.notice = Some(why);
+                return Ok(());
+            }
+        };
+        if current.as_deref() == Some(name.as_str()) {
+            legatum_client::unit_orders::clear_rename(&mut self.plan.orders, unit);
+            return Ok(());
+        }
+        self.edit_plan(|plan, _| {
+            legatum_client::unit_orders::set_rename(&mut plan.orders, unit, name)
+        })
+    }
+
     /// Give `order` to the unit, or take it back when it is already its order this turn.
     fn toggle(
         &mut self,
@@ -457,7 +543,11 @@ impl ClientSession {
             return Ok(true);
         }
         self.unit_orders.stops = None;
-        if shoots_on_tap(&self.view, &unit, hex) {
+        // A Keshig charges on a tap; once its Ranged Attack aims, a tap on another target in reach moves the aim there.
+        let aiming = self
+            .tap
+            .is_some_and(|t| t.unit == unit.id && t.mode == TapMode::Ranged);
+        if shoots_on_tap(&self.view, &unit, hex) || (aiming && shot_at(&self.view, &unit, hex)) {
             if !may_shoot(&self.view, &unit) {
                 self.tap = None;
                 self.notice = Some(self.no_shot(&unit));
@@ -728,7 +818,10 @@ impl ClientSession {
                 all.push(found);
             }
         }
-        if unit.ranged > 0 && !legatum_core::data::attacks_in_melee(unit.kind) && !locked {
+        // A Keshig, which charges on a tap, has the orb too (TS `unitOrbs`: `canShoot`), never filled and only while it
+        // can fire: its charge is the order it is most often wanted for.
+        let bow = legatum_core::data::attacks_in_melee(unit.kind);
+        if unit.ranged > 0 && !locked {
             let shooting = matches!(pending, Some(Order::RangedAttack { .. }));
             let targets = shot_targets(view, unit);
             let mut shot = UnitAction::new("aim", "Ranged Attack").on(shooting);
@@ -740,13 +833,13 @@ impl ClientSession {
                     shot.why = Some("Can't fire now".into());
                     shot.why_full = Some(self.no_shot(unit));
                 } else {
-                    shot.primary = true;
+                    shot.primary = !bow;
                 }
             }
-            if shot.why.is_some() {
-                more.push(shot);
-            } else {
+            if shot.why.is_none() {
                 all.push(shot);
+            } else if !bow {
+                more.push(shot);
             }
         }
         if promotion.as_ref().is_some_and(|p| !p.open) {
@@ -885,7 +978,9 @@ impl ClientSession {
             if routed && unit.max_moves > 0 && !locked {
                 let adding = self.unit_orders.stops == Some(id);
                 all.push(
-                    UnitAction::new("stops", if adding { "Done" } else { "Add a stop" }).on(adding),
+                    UnitAction::new("stops", if adding { "Done" } else { "Add a stop" })
+                        .icon(if adding { "ui-check" } else { "mark-move" })
+                        .on(adding),
                 );
             }
             // A Settler founds and never rests; a Roman melee unit can found a city and is still a soldier.
@@ -897,10 +992,13 @@ impl ClientSession {
                         ..
                     })
                 );
-                all.push(
-                    UnitAction::new("sleep", if unit.military { "Fortify" } else { "Sleep" })
-                        .on(resting),
-                );
+                // The web's `canUnitFortify`: a Scout or a unit at sea sleeps.
+                let rest = if legatum_client::advisor::can_fortify(view, unit) {
+                    UnitAction::new("sleep", "Fortify").icon("fortify")
+                } else {
+                    UnitAction::new("sleep", "Sleep")
+                };
+                all.push(rest.on(resting));
             }
             all.push(
                 UnitAction::new("skip", "Skip turn")
@@ -917,7 +1015,18 @@ impl ClientSession {
                     .disband_saves
                     .filter(|g| *g > 0)
                     .map(|g| format!("Saves {g} Gold a turn"));
-                disband.confirm = Some(format!("Disband this {name}? It is gone for good."));
+                // Another order queued is replaced, and the question says so in that order's words.
+                let replaces = pending
+                    .map(|o| {
+                        format!(
+                            " {}",
+                            replaced_order(o, legatum_client::advisor::can_fortify(view, unit))
+                        )
+                    })
+                    .unwrap_or_default();
+                disband.confirm = Some(format!(
+                    "Disband this {name}? It is gone for good.{replaces}"
+                ));
             }
             if disbanding {
                 all.push(disband);
@@ -1114,6 +1223,34 @@ fn split_actions(all: Vec<UnitAction>, pinned: Option<&str>) -> (Vec<UnitAction>
     all.into_iter().partition(|a| keys.contains(&a.key))
 }
 
+/// The line a Disband question adds when the unit already has `order` this turn, in the words of that order's orb:
+/// "Replaces its Fortify order.", "Replaces its move." `fortifies` is the Fortify/Sleep orb's own test (`can_fortify`).
+fn replaced_order(order: &Order, fortifies: bool) -> String {
+    let what = match order {
+        Order::MoveUnit { .. } | Order::MoveUnitPath { .. } => return "Replaces its move.".into(),
+        Order::RangedAttack { .. } => return "Replaces its Ranged Attack.".into(),
+        Order::UpgradeUnit { .. } => "Upgrade",
+        Order::UpgradeSiege { .. } => "Siege",
+        Order::Pillage { .. } => "Pillage",
+        Order::SleepUnit {
+            until_healed: true, ..
+        } => "Heal",
+        Order::SleepUnit { .. } if fortifies => "Fortify",
+        Order::SleepUnit { .. } => "Sleep",
+        Order::SkipUnit { .. } => return "Replaces its Skip turn.".into(),
+        Order::SetAutomation {
+            automation: Some(_),
+            ..
+        } => "Explore",
+        Order::SetAutomation { .. } => return "Replaces its order to stop exploring.".into(),
+        Order::SetAutoFire { enabled: true, .. } => "Auto-fire",
+        Order::SetAutoFire { .. } => return "Replaces its order to stop auto-fire.".into(),
+        Order::FoundCity { .. } => "Found city",
+        _ => return "Replaces its order.".into(),
+    };
+    format!("Replaces its {what} order.")
+}
+
 /// The orb that shows `order` pressed, for orders that are not moves.
 fn order_key(order: &Order) -> Option<&'static str> {
     Some(match order {
@@ -1149,7 +1286,7 @@ fn attack_order(ask: &WarAsk) -> Order {
     }
 }
 
-/// The tiles the unit could shoot at now (`shoots_on_tap`), nearest first, then the weakest.
+/// The tiles the unit could shoot at now (`shot_at`), nearest first, then the weakest.
 fn shot_targets(view: &PlayerView, unit: &UnitView) -> Vec<Hex> {
     let mut targets: Vec<(i32, i32, Hex)> = Vec::new();
     let spots = view
@@ -1158,7 +1295,7 @@ fn shot_targets(view: &PlayerView, unit: &UnitView) -> Vec<Hex> {
         .map(|u| (u.pos, u.hp))
         .chain(view.cities.iter().map(|c| (c.pos, i32::MAX)));
     for (h, hp) in spots {
-        if targets.iter().all(|t| t.2 != h) && shoots_on_tap(view, unit, h) {
+        if targets.iter().all(|t| t.2 != h) && shot_at(view, unit, h) {
             targets.push((unit.pos.distance(h), hp, h));
         }
     }
@@ -1228,8 +1365,10 @@ fn status_line(
                 })
                 .unwrap_or_else(|| "army".into());
             format!(
-                "Attacks {}'s {prey} when you end the turn · Declaring War",
-                legatum_client::founding::empire_of_player(view, owner)
+                "Attacks {} {prey} when you end the turn · Declaring War",
+                legatum_client::deals::possessive(&legatum_client::founding::empire_of_player(
+                    view, owner
+                ))
             )
         }
         Some(Order::MoveUnit { to: at, .. } | Order::MoveUnitPath { to: at, .. })
@@ -1289,6 +1428,51 @@ mod tests {
 
     fn action(key: &'static str) -> UnitAction {
         UnitAction::new(key, key)
+    }
+
+    /// The pictures the pages name are files the app carries: each order's icon, and every people's figure of every
+    /// unit.
+    #[test]
+    fn every_order_and_unit_has_its_picture() {
+        let assets = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/src/assets");
+        for key in [
+            "found",
+            "aim",
+            "upgrade",
+            "siege",
+            "heal",
+            "pillage",
+            "explore",
+            "auto_fire",
+            "stops",
+            "sleep",
+            "skip",
+            "show_promotion",
+            "promote",
+            "cancel",
+            "disband",
+        ] {
+            let file = assets.join(format!("icons/{}.svg", action(key).icon));
+            assert!(file.is_file(), "{key}: {}", file.display());
+        }
+        let setup = crate::session::solo_setup(7, Faction::Rome);
+        let session = ClientSession::new(&serde_json::to_string(&setup).unwrap()).unwrap();
+        let mut view = session.view.clone();
+        for faction in Faction::ALL {
+            let me = view.me;
+            view.players
+                .iter_mut()
+                .find(|p| p.id == me)
+                .unwrap()
+                .faction = faction;
+            for kind in UnitKind::ALL {
+                if kind == UnitKind::HeirToTheThrone {
+                    continue;
+                }
+                let art = unit_art(&view, me, kind).unwrap_or_else(|| panic!("{kind:?}"));
+                assert!(assets.join(&art).is_file(), "{faction:?} {kind:?}: {art}");
+            }
+        }
     }
 
     #[test]

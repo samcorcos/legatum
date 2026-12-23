@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The native page kit (legatum-ui, "Native page kit"): one frame for every page over the map or the title, its
-// section heading, the outlined group tappable rows sit in, a meter, and the picker's rows.
+// section heading, the outlined group tappable rows sit in, and a meter. The picker's rows are PickerList.swift.
 
 /// How a page is left: back to the page under it (a chevron), or closed back to the map (×).
 enum PageDismiss {
@@ -16,6 +16,8 @@ enum PageDismiss {
 struct PageFrame<Content: View, Dock: View>: View {
     let title: String
     let kicker: String?
+    /// The painting of the one thing the page is about, beside its name (`GamePicture`'s path).
+    let art: String?
     let dismiss: PageDismiss
     let showsDock: Bool
     /// Controls under the title that stay put while the body scrolls.
@@ -25,12 +27,15 @@ struct PageFrame<Content: View, Dock: View>: View {
     let onBack: () -> Void
     let content: () -> Content
     let dock: () -> Dock
+    /// The advisor's tip, set by the game over its pages: it sits in the dock, above the call to action.
+    @Environment(\.advisorPageTip) private var tip
 
-    init(title: String, kicker: String? = nil, dismiss: PageDismiss = .back, showsDock: Bool = true,
+    init(title: String, kicker: String? = nil, art: String? = nil, dismiss: PageDismiss = .back, showsDock: Bool = true,
          pinned: AnyView? = nil, part: String = "", onBack: @escaping () -> Void,
          @ViewBuilder content: @escaping () -> Content, @ViewBuilder dock: @escaping () -> Dock) {
         self.title = title
         self.kicker = kicker
+        self.art = art
         self.dismiss = dismiss
         self.showsDock = showsDock
         self.pinned = pinned
@@ -54,9 +59,13 @@ struct PageFrame<Content: View, Dock: View>: View {
                 }
                 .foregroundColor(Atlas.ink)
                 .accessibilityLabel(dismiss == .back ? "Back" : "Close")
+                if let art {
+                    GamePicture(art: art, size: 60, frame: .plain)
+                        .padding(.trailing, 6)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(Atlas.title(22))
+                        .font(Atlas.title(26))
                         .foregroundColor(Atlas.ink)
                         .lineLimit(2)
                         .minimumScaleFactor(0.85)
@@ -64,7 +73,7 @@ struct PageFrame<Content: View, Dock: View>: View {
                     if let kicker {
                         Text(kicker)
                             .font(Atlas.body(14))
-                            .foregroundColor(Atlas.muted)
+                            .foregroundColor(Atlas.ink2)
                     }
                 }
                 .padding(.vertical, 4)
@@ -86,16 +95,23 @@ struct PageFrame<Content: View, Dock: View>: View {
             }
             .id(part)
             let docked = dock()
-            if showsDock, !(docked is EmptyView) {
-                HStack {
-                    Spacer(minLength: 0)
-                    docked
+            let hasDock = showsDock && !(docked is EmptyView)
+            if hasDock || tip != nil {
+                VStack(spacing: 10) {
+                    if let tip { tip }
+                    if hasDock {
+                        HStack {
+                            Spacer(minLength: 0)
+                            docked
+                        }
+                    }
                 }
                 .padding(16)
                 .background(Atlas.paper)
                 .overlay(Rectangle().fill(Atlas.rule).frame(height: 1), alignment: .top)
             }
         }
+        .font(Atlas.body(17))
         .background(Atlas.paper.ignoresSafeArea())
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
@@ -151,94 +167,31 @@ struct Meter: View {
     }
 }
 
-/// The rows of a picker (production or research): what can be chosen first, with its turns, then what cannot yet,
-/// greyed with the reason. A tap chooses. A wonder or an improvement says which tile it goes on, and a menu under it
-/// builds it on another.
-struct PickerList: View {
-    let picker: PickerSnapshot
+extension NativeGame {
+    /// The picker row the advisor points at (its step's "build" or "tech").
+    var advisedRow: Int? {
+        guard let card = snapshot?.advisor, card.ringed == "build" || card.ringed == "tech" else { return nil }
+        return card.row
+    }
+}
+
+/// Scrolls a `PickerList`'s advised row into view, when the list opens and when the advice comes later. It goes around
+/// the scroll view that holds the list: a reader inside it finds no scroll view to move.
+struct AdvisedRowReveal<Content: View>: View {
     let game: NativeGame
-
-    /// The row's right-hand figure: its turns, nothing for a project (it runs until changed), "—" when unknown.
-    private func turns(_ row: PickerRow) -> String {
-        if row.isProject { return "" }
-        return count(row.turns)
-    }
-
-    private func count(_ turns: Int?) -> String {
-        guard let n = turns else { return "—" }
-        return n == 1 ? "1 turn" : "\(n) turns"
-    }
-
-    /// The other tiles of a row's build, in a menu: choosing one builds it there.
-    private func otherTiles(_ row: PickerRow) -> some View {
-        Menu {
-            Section("Build it on another tile") {
-                ForEach(Array(row.sites.dropFirst().enumerated()), id: \.offset) { _, site in
-                    Button("\(site.place)\n\(site.note) · \(count(site.turns))") { game.choose(site.item, in: picker) }
-                }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Text("Another tile")
-                    .font(Atlas.body(14))
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 12, weight: .semibold))
-            }
-            .foregroundColor(Atlas.ink)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .accessibilityLabel("Build \(row.name) on another tile")
-    }
+    @ViewBuilder let content: () -> Content
 
     var body: some View {
-        LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(picker.rows.enumerated()), id: \.offset) { index, row in
-                let current = index == picker.current
-                if index > 0 { RowSeparator() }
-                Button {
-                    game.choose(row, in: picker)
-                } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(row.name)
-                                .font(Atlas.body(16))
-                                .foregroundColor(row.blocked == nil ? Atlas.ink : Atlas.muted)
-                            if let reason = row.blocked {
-                                Text(reason)
-                                    .font(Atlas.body(12))
-                                    .foregroundColor(Atlas.muted)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            } else if let site = row.sites.first {
-                                Text("On \(site.place)\n\(site.note)")
-                                    .font(Atlas.body(12))
-                                    .foregroundColor(Atlas.muted)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                        Spacer(minLength: 8)
-                        if current {
-                            let now = picker.isResearch ? "Researching now" : "Building now"
-                            let left = turns(row)
-                            Label(left.isEmpty ? now : "\(now) · \(left)", systemImage: "checkmark")
-                                .font(Atlas.body(13))
-                                .foregroundColor(Atlas.good)
-                        } else if row.blocked == nil {
-                            Text(turns(row))
-                                .font(Atlas.number(14))
-                                .foregroundColor(Atlas.muted)
-                        }
-                    }
-                    .padding(.vertical, 10)
-                    .padding(.horizontal, 12)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(RowStyle())
-                .disabled(row.blocked != nil)
-                if row.blocked == nil, row.sites.count > 1 { otherTiles(row) }
-            }
+        ScrollViewReader { proxy in
+            content()
+                .onAppear { reveal(proxy) }
+                .onChange(of: game.advisedRow) { _ in reveal(proxy) }
         }
+    }
+
+    private func reveal(_ proxy: ScrollViewProxy) {
+        guard let row = game.advisedRow else { return }
+        let glide: Animation? = UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.2)
+        DispatchQueue.main.async { withAnimation(glide) { proxy.scrollTo(row, anchor: .center) } }
     }
 }

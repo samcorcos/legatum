@@ -9,6 +9,8 @@ struct UnitOrderAction: Decodable, Equatable {
     /// What it sends: `{"m": "unit_order", "do": key}`, except `cancel`, `skip`, `sleep` and `found` (their own
     /// requests).
     let key: String
+    /// The web's icon for it, for `GameIcon`.
+    let icon: String
     let label: String
     /// What it costs or pays, under the label.
     let sub: String?
@@ -108,6 +110,7 @@ struct UnitOrderButtons: View {
 
     var body: some View {
         let actions = unit.actions ?? []
+        let more = unit.more ?? []
         HStack(alignment: .top, spacing: 0) {
             ForEach(actions, id: \.key) { action in
                 button(action)
@@ -116,9 +119,11 @@ struct UnitOrderButtons: View {
                 Feel.select()
                 game.unitOrder("page")
             } label: {
-                UnitOrderOrb(key: "more", label: "More", sub: nil, why: nil, on: false, primary: false, column: column)
+                UnitOrderOrb(icon: "ui-chevron-up", label: "More", sub: nil, why: nil, on: false, primary: false, column: column)
             }
             .buttonStyle(UnitOrderOrbStyle())
+            // The advisor's step is under More ("Tap More, then Explore."): More carries its ring.
+            .advisorRing(more.contains { $0.key == game.ringed }, corner: 16)
             .disabled(game.busy)
             .accessibilityLabel("More: \(unit.name) details and orders")
             Spacer(minLength: 0)
@@ -135,10 +140,12 @@ struct UnitOrderButtons: View {
         Button {
             game.runUnitOrder(action)
         } label: {
-            UnitOrderOrb(key: action.key, label: action.label, sub: action.sub, why: action.why, on: action.on,
+            UnitOrderOrb(icon: action.icon, label: action.label, sub: action.sub, why: action.why, on: action.on,
                          primary: action.primary, column: column)
         }
         .buttonStyle(UnitOrderOrbStyle())
+        // The advisor rings the orb its step names (`found`, `sleep`, `explore`).
+        .advisorRing(game.ringed == action.key, corner: 16)
         .disabled(action.why != nil || game.busy)
         .accessibilityLabel([action.label, action.sub].compactMap { $0 }.joined(separator: ", "))
         .accessibilityValue(action.on ? "Ordered" : action.why ?? "")
@@ -171,7 +178,8 @@ private struct UnitOrderPressed: View {
 /// then what it costs (quiet) or why it cannot be given (red, never dimmed). The filled orb is ink; an order given this
 /// turn has an ink ring twice as heavy; one that cannot be given has a dashed ring and a dimmed label.
 struct UnitOrderOrb: View {
-    let key: String
+    /// The web's icon (`GameIcon`).
+    let icon: String
     let label: String
     let sub: String?
     let why: String?
@@ -181,28 +189,6 @@ struct UnitOrderOrb: View {
     let column: CGFloat
     @Environment(\.isEnabled) private var isEnabled
 
-    /// A plain ink glyph for each order (the web's painted orb icons are not in the app yet).
-    private var glyph: String {
-        switch key {
-        case "found": return "flag.fill"
-        case "aim": return "scope"
-        case "upgrade": return "arrow.up"
-        case "siege": return "hammer"
-        case "heal": return "cross"
-        case "pillage": return "flame"
-        case "explore": return "binoculars"
-        case "auto_fire": return "target"
-        case "stops": return "mappin.and.ellipse"
-        case "sleep": return "shield"
-        case "skip": return "forward.end"
-        case "cancel": return "arrow.uturn.backward"
-        case "disband": return "xmark.bin"
-        case "show_promotion": return "star"
-        case "more": return "ellipsis"
-        default: return "circle"
-        }
-    }
-
     var body: some View {
         let dim = isEnabled ? 1.0 : 0.5
         VStack(spacing: 3) {
@@ -211,14 +197,13 @@ struct UnitOrderOrb: View {
                 Circle()
                     .strokeBorder(Atlas.ink, style: StrokeStyle(lineWidth: on ? 2 : 1, dash: isEnabled ? [] : [4, 3]))
                     .opacity(dim)
-                Image(systemName: glyph)
-                    .font(.system(size: 19, weight: .semibold))
+                GameIcon(name: icon, size: 22)
                     .foregroundColor(primary ? Atlas.paper : Atlas.ink)
                     .opacity(dim)
             }
             .frame(width: 48, height: 48)
             Text(label)
-                .font(.system(size: 12, weight: on ? .bold : .semibold))
+                .font(Atlas.strong(12))
                 .foregroundColor(Atlas.ink)
                 .opacity(dim)
                 .lineLimit(2)
@@ -241,6 +226,16 @@ struct UnitOrderOrb: View {
     }
 }
 
+/// The unit's painting at the head of its tray. The web's stands half out of the tray's top; here it keeps inside, so
+/// it never covers the line or strip above the tray.
+struct UnitTrayPicture: View {
+    let art: String?
+
+    var body: some View {
+        if let art { GamePicture(art: art, size: 52, frame: .plain) }
+    }
+}
+
 /// The promotion chooser in the tray's place: two perk cards side by side; a tap picks one (ink outline), Choose
 /// (the tray's one filled button, bottom right) takes it. × puts it off for this turn; Promote brings it back.
 struct UnitOrderPromotionTray: View {
@@ -251,53 +246,19 @@ struct UnitOrderPromotionTray: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
+            HStack(alignment: .center, spacing: 10) {
+                UnitTrayPicture(art: unit.art)
                 Text("Promote \(unit.name)")
                     .font(Atlas.title(22))
                     .foregroundColor(Atlas.ink)
-                    .lineLimit(1)
+                    .lineLimit(2)
                     .minimumScaleFactor(0.8)
-                Spacer()
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
                 CloseButton(label: "Decide later") { game.unitOrder("put_off_promotion") }
             }
-            HStack(alignment: .top, spacing: 8) {
-                ForEach(promotion.choices, id: \.perk) { choice in
-                    let on = picked == choice.perk
-                    Button {
-                        if on {
-                            game.unitOrder("promote", ["perk": choice.perk])
-                        } else {
-                            Feel.select()
-                            picked = choice.perk
-                        }
-                    } label: {
-                        VStack(alignment: .leading, spacing: 4) {
-                            HStack(spacing: 4) {
-                                if on {
-                                    Image(systemName: "checkmark")
-                                        .font(.system(size: 12, weight: .bold))
-                                }
-                                Text(choice.name)
-                                    .font(.system(size: 16, weight: .semibold))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
-                            }
-                            .foregroundColor(Atlas.ink)
-                            Text(choice.summary)
-                                .font(Atlas.body(13))
-                                .foregroundColor(Atlas.ink)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                        .padding(10)
-                        .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
-                        .background(RoundedRectangle(cornerRadius: 12).fill(Atlas.vellum))
-                        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(on ? Atlas.ink : Atlas.rule, lineWidth: on ? 2 : 1))
-                        .contentShape(RoundedRectangle(cornerRadius: 12))
-                    }
-                    .buttonStyle(UnitOrderOrbStyle())
-                    .accessibilityLabel("\(choice.name): \(choice.summary)")
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                }
+            PerkCards(choices: promotion.choices, picked: $picked) { perk in
+                game.unitOrder("promote", ["perk": perk])
             }
             .padding(.trailing, 10)
             HStack(alignment: .center, spacing: 8) {
@@ -322,6 +283,54 @@ struct UnitOrderPromotionTray: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .plaque()
         .onChange(of: unit.id) { _ in picked = nil }
+    }
+}
+
+/// Two perk cards side by side (the tray's chooser, the unit page and the air wing page): a tap picks one (a 2 pt ink
+/// outline, never a check mark), a second tap on the picked card takes it (`choose`), as the button that answers them does.
+struct PerkCards: View {
+    let choices: [UnitOrderPerk]
+    @Binding var picked: String?
+    let choose: (String) -> Void
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            ForEach(choices, id: \.perk) { choice in
+                let on = picked == choice.perk
+                Button {
+                    if on {
+                        choose(choice.perk)
+                    } else {
+                        Feel.select()
+                        picked = choice.perk
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 4) {
+                        // "Precision Bombing" wraps at 320 pt rather than shrink.
+                        Text(choice.name)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(Atlas.ink)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text(choice.summary)
+                            .font(Atlas.body(13))
+                            .foregroundColor(Atlas.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(10)
+                    .frame(maxWidth: .infinity, minHeight: 72, alignment: .topLeading)
+                    // Side by side, both cards take the taller one's height.
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .background(RoundedRectangle(cornerRadius: 12).fill(Atlas.vellum))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(on ? Atlas.ink : Atlas.rule, lineWidth: on ? 2 : 1))
+                    .contentShape(RoundedRectangle(cornerRadius: 12))
+                }
+                .buttonStyle(UnitOrderOrbStyle())
+                .accessibilityLabel("\(choice.name): \(choice.summary)")
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

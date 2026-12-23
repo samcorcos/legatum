@@ -7,7 +7,7 @@ import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { BUILDING_NAME, FACTIONS, IMPROVEMENT_KINDS, TECH_NAME, UNIT_NAME } from './data';
-import { contextFromViews, formatEvents, type ReportLine } from './format';
+import { contextFromViews, formatEvents, turnLines, type ReportLine } from './format';
 import { distance, hexAt } from './hex';
 import { short } from './mobile/sheets/turnRows';
 import { RESOURCE_INFO } from './resources';
@@ -43,7 +43,7 @@ function compare({ before, after, turns }: Turn, label: string, seen?: Set<Type>
       return {
         line: { category: l.category, text: l.text, at: l.at ?? null, players: l.players, weight: l.weight, tone: l.tone } satisfies Line,
         // The phone's one-sentence row, and what opens under it.
-        short: [row.text, row === l ? null : row.details[0]],
+        short: [row.text, row.details.length > l.details.length ? row.details[0] : null],
       };
     });
     expect(rust[i], `${label}, events ${JSON.stringify(events)}`).toEqual(ts);
@@ -171,9 +171,9 @@ const breakdown = { total: 10, parts: [] };
 const MOVE_REASONS = (p: Chooser): string[] => {
   const seat = p.seat();
   return [
-    `blocked by ${seat}'s Scout`, `blocked by ${seat}'s Archer, which stayed put`, 'blocked by your Scout, which is fortified',
+    `blocked by ${seat}'s Scout`, 'Ranged units can\'t capture cities; move a melee unit in', `blocked by ${seat}'s Archer, which stayed put`, 'blocked by your Scout, which is fortified',
     `move stopped after 2 blocked turns: blocked by ${seat}'s Scout`, 'move stopped after 2 blocked turns: no route',
-    'another of your units holds the city', 'enemies block the way to its target', `at Peace: ${seat}'s Pikeman`,
+    'another of your units holds the city', 'enemies block the way to its target', `at Peace: ${seat}'s Pikeman`, 'at Peace: foreign city occupied',
     `outmatched: ${seat}'s Knight took the tile (27 against your -3, -2 wounded)`, `${seat}'s Horseman rode away before your Spearman reached it.`,
     `${seat}'s Scout took shelter in a city before your Archer reached it.`, 'hidden movement', '',
   ];
@@ -454,6 +454,24 @@ describe.skipIf(!available)('the Rust turn report says what format.ts says', () 
       }
     });
     expect(formatCases().filter((t) => !seen.has(t)), 'cases that never gave a line').toEqual([]);
+  }, 600_000);
+
+  it('says "you" to nobody who only watches, and takes no side', () => {
+    const you = new Map<string, string>();
+    views.forEach((real, n) => {
+      for (const { before, after } of variants(real.before, real.after)) {
+        const p = new Chooser(after, before ?? after, 5000 + n);
+        const turns: Event[][] = TYPES.flatMap((type) => Array.from({ length: 12 }, () => [build(type, p)]));
+        for (const pool of [LINKED, GOALS]) for (let i = 0; i < 60; i++) turns.push(Array.from({ length: 2 + p.int(6) }, () => build(p.of(pool), p)));
+        for (const events of turns) {
+          for (const l of turnLines(events, before, after, true)) {
+            expect([l.tone, ...(l.hp ?? []).map((m) => m.tone)].every((t) => t === 'neutral'), l.text).toBe(true);
+            for (const text of [l.text, ...l.details]) if (/\b(you(r|rs)?|teammate|needs orders|order it|choose next|move a|clear the camp|kill it|capture it|retake (it|its|the))\b|^at Peace: |foreign city occupied/i.test(text)) you.set(text.replace(/^.*?(?=\b(your?s?|teammate|needs orders|order it|choose next|move a|clear the camp)\b)/i, ''), `${events.map((e) => e.type)}: ${text}`);
+          }
+        }
+      }
+    });
+    expect([...you.values()].slice(0, 40)).toEqual([]);
   }, 600_000);
 
   it('names what every technology unlocks as every faction does', () => {

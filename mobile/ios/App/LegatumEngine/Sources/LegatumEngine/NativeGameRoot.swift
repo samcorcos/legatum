@@ -36,18 +36,28 @@ public enum NativeScreens {
 }
 
 struct NativeGameRoot: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject var game: NativeGame
 
     var body: some View {
         switch game.screen {
         case .title:
-            TitleView(game: game)
+            ZStack {
+                TitleView(game: game)
+                if game.guideOpen {
+                    GuideView(close: { game.closeGuide() })
+                        .transition(reduceMotion ? .opacity : .move(edge: .bottom))
+                }
+            }
+            .animation(.easeOut(duration: 0.22), value: game.guideOpen)
         case .setup:
             SetupView(game: game, setup: game.setup)
         case .online:
             OnlineScreen(game: game, online: game.online)
         case .game:
             GameView(game: game)
+        case .watch:
+            ObserverView(game: game)
         }
     }
 }
@@ -79,14 +89,10 @@ struct TitleView: View {
         return "\(who) · Turn \(save.turn)"
     }
 
-    /// A save this screen can continue.
-    private var continuable: SaveRecord? {
-        game.saved.flatMap { $0.hasOtherPlayers ? nil : $0 }
-    }
-
-    /// Continue leads while there is a game to carry on, unless Continue failed.
+    /// Continue leads while there is a game to carry on (continued, or hosted when it has other players), unless
+    /// Continue failed.
     private var continueLeads: Bool {
-        account.state?.offer != nil || (continuable != nil && !game.continueFailed)
+        account.state?.offer != nil || (game.saved != nil && !game.continueFailed)
     }
 
     private var waiting: Bool { game.busy || game.refreshing || account.work != nil }
@@ -135,6 +141,9 @@ struct TitleView: View {
                 }
                 // A synced game newer than what this phone keeps takes Continue's place, as on the web's title.
                 if let offer = account.state?.offer {
+                    // Above Continue: the menu stands at the foot of the screen, so nothing under it moves as Cancel
+                    // comes and goes, and a late tap on it starts nothing.
+                    CancelButton(account: account)
                     Button {
                         account.open(offer.campaign, in: game, fromTitle: true)
                     } label: {
@@ -151,14 +160,14 @@ struct TitleView: View {
                     }
                     .buttonStyle(AtlasButtonStyle(filled: true))
                     .disabled(waiting)
-                    CancelButton(account: account)
                 } else if let save = game.saved {
+                    // A game with other players carries on online: hosting it opens Multiplayer with it chosen.
                     Button {
-                        game.continueGame()
+                        if save.hasOtherPlayers { game.hostAutosave(save) } else { game.continueGame() }
                     } label: {
                         VStack(spacing: 1) {
-                            Text(game.continuing ? "Opening…" : "Continue")
-                            Text(save.hasOtherPlayers ? "This game has other players" : describe(save))
+                            Text(game.continuing ? "Opening…" : save.hasOtherPlayers ? "Host online" : "Continue")
+                            Text(describe(save))
                                 .font(.system(size: 12))
                                 .minimumScaleFactor(1)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -168,7 +177,7 @@ struct TitleView: View {
                         .padding(.vertical, 4)
                     }
                     .buttonStyle(AtlasButtonStyle(filled: continueLeads))
-                    .disabled(waiting || save.hasOtherPlayers)
+                    .disabled(waiting)
                 }
                 Button {
                     game.openSetup()
@@ -182,6 +191,14 @@ struct TitleView: View {
                     game.openOnline()
                 } label: {
                     Text("Multiplayer").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(AtlasButtonStyle())
+                .disabled(waiting)
+
+                Button {
+                    game.openGuide()
+                } label: {
+                    Text("How to Play").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(AtlasButtonStyle())
                 .disabled(waiting)

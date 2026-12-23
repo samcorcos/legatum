@@ -249,7 +249,7 @@ export function GameScreen({ phone }: { phone: boolean }) {
 
   return (
     <CelebrationProvider><div className={`game${mobile ? ' mobile-game' : ''}${desk ? ' desk-game' : ''}${observerCleanHud ? ' observer-clean-hud' : ''}`} style={{ ['--seat' as string]: playerColor(me) }}>
-      {rustMap ? <Suspense fallback={null}><RustMap webgl={rustMap === 'webgl2'} onFail={dropRustMap} /></Suspense> : <MemoMapCanvas shell={mobile} />}
+      {rustMap ? <Suspense fallback={null}><RustMap webgl={rustMap === 'webgl2'} onFail={dropRustMap} shell={mobile} /></Suspense> : <MemoMapCanvas shell={mobile} />}
       <div className="seat-frame" />
       {!mobile && !desk && <MemoTopBar />}
       <MemoMomentLane phone={mobile ? PHONE_MOMENTS : undefined} />

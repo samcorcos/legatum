@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../../test/fixtureEngine';
+import { HORSE_MOUNTED, NO_CLASS_BONUS, UNIT_STATS } from '../../data';
 import { tileIndex } from '../../hex';
 import { useGame } from '../../store';
-import type { PlayerView, UnitView } from '../../types';
+import type { PlayerView, UnitKind, UnitView } from '../../types';
+import { classRule } from '../../unitNotes';
 import { UnitPage } from '../pages/UnitPage';
 import { UnitTray } from './UnitTray';
 
@@ -46,6 +48,53 @@ it("a busy unit's tray keeps Fortify and Skip turn; a blocked order is no orb on
   expect(document.querySelector('[data-testid="unit-rules"]')?.textContent).toMatch(/Siege: \w/);
 });
 
+it("the page names Siege once in the reason it can't be added", () => {
+  const { unit, v } = busy();
+  const none = { resource: 'Iron', revealed: true, revealed_by: null, supplied: { total: 0, parts: [] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 0 };
+  const used = { ...none, supplied: { total: 2, parts: [['Iron near Bern', 2]] }, used: { total: 2, parts: [['Pikeman ×2', 2]] } };
+  const lines = [
+    ['Siege: needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders.', 'Siege needs 1 Iron. You have no Iron: bring an Iron deposit inside your borders.', none],
+    ['Siege: no Iron to spare: all 2 of your Iron are in use. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.', 'Siege needs 1 Iron. Your 2 Iron are all in use: bring another Iron deposit inside your borders', used],
+    ['Siege is equipped only in your own territory', 'Siege is equipped only in your own territory.', none],
+  ] as const;
+  for (const [blocker, line, supply] of lines) {
+    render(<UnitPage unit={{ ...unit, siege_offer: { ...unit.siege_offer!, blocker } }} view={{ ...v, supply: [supply] } as unknown as PlayerView} onClose={() => {}} />);
+    const rules = document.querySelector('[data-testid="unit-rules"]')!.textContent!;
+    expect(rules).toContain(line);
+    expect(rules).not.toMatch(/Siege: siege/i);
+    cleanup();
+  }
+});
+
+it('one shortage that blocks the upgrade and Siege is said once, with no Mine to build when you have no deposit', () => {
+  const { unit, v } = busy();
+  const none = { resource: 'Iron', revealed: true, revealed_by: null, supplied: { total: 0, parts: [] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 0 };
+  const why = 'Needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders.';
+  const spearman: UnitView = { ...unit, kind: 'Spearman', upgrade_to: 'Phalangite', upgrade_cost: 0, upgrade_need: 'Iron', upgrade_supply_blocker: why };
+  const tiles = v.tiles.map((t, i) => (i === tileIndex(unit.pos, v.width, v.height) ? { ...t, owner: v.me } : t));
+  const known = [...v.research.known, UNIT_STATS.Phalangite.requires!];
+  const at = { ...v, tiles, research: { ...v.research, known }, supply: [none] } as unknown as PlayerView;
+  const rules = (siege: string | null) => {
+    cleanup();
+    render(<UnitPage unit={{ ...spearman, siege_offer: siege ? { ...unit.siege_offer!, blocker: siege } : null }} view={at} onClose={() => {}} />);
+    return document.querySelector('[data-testid="unit-rules"]')!.textContent!;
+  };
+  const both = rules(`Siege: ${why[0]!.toLowerCase()}${why.slice(1)}`);
+  expect(both).toContain('Siege and the upgrade to Phalangite each need 1 Iron. You have no Iron: bring an Iron deposit inside your borders.');
+  expect(both.match(/Iron deposit/g)).toHaveLength(1);
+  expect(both).not.toContain('Mine');
+  expect(rules(null)).toContain('The upgrade to Phalangite needs 1 Iron. You have no Iron: bring an Iron deposit inside your borders.');
+});
+
+it("a rider's page explains Harrying once", () => {
+  const { unit, v } = busy();
+  for (const kind of HORSE_MOUNTED) {
+    cleanup();
+    render(<UnitPage unit={{ ...unit, kind }} view={v} onClose={() => {}} />);
+    expect(document.querySelector('[data-testid="unit-rules"]')!.textContent!.match(/Harrying/g), kind).toHaveLength(1);
+  }
+});
+
 it('draws a bonus move in gilt, apart from the ink moves of the allowance', () => {
   const { unit, v } = busy();
   const here = tileIndex(unit.pos, v.width, v.height);
@@ -55,11 +104,24 @@ it('draws a bonus move in gilt, apart from the ink moves of the allowance', () =
   expect(document.querySelectorAll('.move-pips i.bonus')).toHaveLength(1);
 });
 
-it("a rival's unit says its class before what it is", () => {
+it("a rival's unit names its class, with the class rule behind a tap", () => {
   const foe = view.players.find((p) => p.team !== view.team)!;
-  const rival: UnitView = { ...view.units.find((u) => u.owner === view.me && u.military && u.kind !== 'Scout')!, id: 9_999, owner: foe.id };
-  const v = { ...view, units: [...view.units, rival] };
-  act(() => { useGame.setState({ views: [v] }); });
-  render(<UnitTray unit={rival} view={v} onMore={() => {}} />);
-  expect(document.querySelector('.m-line')?.textContent).toMatch(/^(Melee line|Ranged|Mounted)\. \w/);
+  const own = view.units.find((u) => u.owner === view.me && u.military && u.kind !== 'Scout')!;
+  const line = (kind: UnitKind, military = true) => {
+    cleanup();
+    const rival: UnitView = { ...own, id: 9_999, owner: foe.id, kind, military };
+    const v = { ...view, units: [...view.units, rival] };
+    act(() => { useGame.setState({ views: [v] }); });
+    render(<UnitTray unit={rival} view={v} onMore={() => {}} />);
+    return document.querySelector('.m-line')!;
+  };
+  expect(line('Spearman').textContent).toBe(`Melee line · ${UNIT_STATS.Spearman.blurb}`);
+  // Every World War class says the same rule, a ranged unit's included.
+  for (const kind of ['Infantry', 'Tank', 'Artillery'] as const) {
+    expect(line(kind).textContent).toBe(`${classRule(kind)!.name} · ${UNIT_STATS[kind].blurb}`);
+    const tag = document.querySelector('.m-line .tip-trigger')!;
+    fireEvent.click(tag);
+    expect(document.getElementById(tag.getAttribute('aria-describedby')!)?.textContent).toContain(NO_CLASS_BONUS);
+  }
+  expect(line('Settler', false).textContent).toBe(UNIT_STATS.Settler.blurb);
 });

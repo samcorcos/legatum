@@ -21,10 +21,11 @@
 use crate::data;
 use crate::events::Event;
 use crate::hex::Hex;
+use crate::kind_set::KindSet;
 use crate::state::{City, GameState, Player, Tile, Unit};
 use crate::types::*;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 pub mod placement;
 
@@ -225,7 +226,7 @@ pub fn known(resource: Resource, knows: impl Fn(TechId) -> bool) -> bool {
     stats(resource).revealed_by.is_none_or(knows)
 }
 
-pub fn known_to(resource: Resource, techs: &BTreeSet<TechId>) -> bool {
+pub fn known_to(resource: Resource, techs: &KindSet<TechId>) -> bool {
     known(resource, |t| techs.contains(&t))
 }
 
@@ -1140,17 +1141,6 @@ pub(crate) fn upgrade_has_supply(
     avail - earlier >= 1
 }
 
-/// `shortage` for an order list: `earlier` supply users ahead of this one in the same list are
-/// counted too.
-pub fn shortage_after_orders(
-    state: &GameState,
-    p: PlayerId,
-    resource: Resource,
-    earlier: i32,
-) -> Option<String> {
-    shortage_after(state, p, resource, None, earlier)
-}
-
 /// Additional supply for the final form of a multi-step upgrade.
 pub fn unit_upgrade_need_to(unit: &Unit, to: UnitKind) -> Option<Resource> {
     unit_need(to).filter(|need| unit_need(unit.kind) != Some(*need))
@@ -1176,7 +1166,7 @@ fn shortage_after<R: crate::economy::Reason>(
     shortage_after_with_supply(state, p, resource, except, earlier, None)
 }
 
-fn shortage_after_with_supply<R: crate::economy::Reason>(
+pub(crate) fn shortage_after_with_supply<R: crate::economy::Reason>(
     state: &GameState,
     p: PlayerId,
     resource: Resource,
@@ -1222,16 +1212,19 @@ pub fn with_article_name(r: &str) -> String {
 }
 
 /// The fix, said the same way everywhere: "Bring another Iron deposit inside your borders, or
-/// build a Mine on one for +1 Iron." (each resource's own improvement: "an Oil Well" for Oil).
+/// build a Mine on one for +1 Iron." (each resource's own improvement: "an Oil Well" for Oil). With none yet
+/// (`any` false) only the deposit is named: a Mine adds supply only on one (a supply leased out in full is
+/// not special-cased).
 pub fn fix_clause(resource: Resource, any: bool, mine_gain: i32) -> String {
     let r = name(resource);
-    let deposit = if any {
-        format!("another {r} deposit")
-    } else {
-        format!("{} deposit", with_article(resource))
-    };
+    if !any {
+        return format!(
+            "Bring {} deposit inside your borders.",
+            with_article(resource)
+        );
+    }
     format!(
-        "Bring {deposit} inside your borders, or build {} on one for +{mine_gain} {r}.",
+        "Bring another {r} deposit inside your borders, or build {} on one for +{mine_gain} {r}.",
         with_article_name(improvement_name(resource))
     )
 }
@@ -1597,7 +1590,7 @@ pub fn supply_views(state: &GameState, p: PlayerId) -> Vec<SupplyView> {
 /// The resource a viewer sees on a tile: bonus resources wherever the tile is explored,
 /// strategic ones only once the viewer knows the revealing technology. Deposits never move,
 /// so an explored tile remembers its resource exactly as it remembers its terrain.
-pub fn visible_resource(tile: &Tile, explored: bool, techs: &BTreeSet<TechId>) -> Option<Resource> {
+pub fn visible_resource(tile: &Tile, explored: bool, techs: &KindSet<TechId>) -> Option<Resource> {
     tile.resource.filter(|r| explored && known_to(*r, techs))
 }
 

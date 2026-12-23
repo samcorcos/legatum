@@ -11,9 +11,10 @@ use crate::rel::{at_war, team_of};
 use legatum_core::data::{
     self, fighter_guard_radius, has_unlimited_air_range, is_aircraft, is_fighter, unit_name,
 };
+use legatum_core::kind_set::KindSet;
 use legatum_core::view::{AircraftView, CityView, PlayerView};
 use legatum_core::{CityId, Hex, Order, PlayerId, TeamId, UnitId, UnitKind};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// How far an aircraft strikes and scouts from its city (core `unit_stats(..).range`).
 pub fn strike_range(kind: UnitKind) -> i32 {
@@ -217,6 +218,62 @@ pub enum AirState {
         /// Empires in reach that are at Peace with you.
         peaceful: Vec<String>,
     },
+}
+
+/// TS `aircraftAsUnit`: the selected aircraft as a unit standing on its base, for the map to paint it there (the web
+/// map draws it among the tile's units). None if its base is not in view.
+pub fn aircraft_as_unit(
+    view: &PlayerView,
+    plane: &AircraftView,
+) -> Option<legatum_core::view::UnitView> {
+    let city = view.cities.iter().find(|c| c.id == plane.city)?;
+    let stats = legatum_core::data::unit_stats(plane.kind);
+    Some(legatum_core::view::UnitView {
+        id: plane.id,
+        owner: plane.owner,
+        kind: plane.kind,
+        pos: city.pos,
+        hp: plane.hp,
+        moves_left: 1,
+        max_moves: 1,
+        goto: None,
+        path: Vec::new(),
+        automation: None,
+        campaign: None,
+        prepared: false,
+        needs_orders: false,
+        attack_target: None,
+        fortify: 0,
+        created_turn: None,
+        strength: stats.strength,
+        ranged: stats.ranged,
+        range: stats.range,
+        military: true,
+        level: plane.level,
+        xp: None,
+        xp_next: None,
+        promotions: Vec::new(),
+        name: None,
+        record: Default::default(),
+        promotion_choices: None,
+        occupation_lock: None,
+        upgrade_cost: None,
+        upgrade_to: None,
+        upgrade_steps: Vec::new(),
+        upgrade_breakdown: None,
+        upgrade_need: None,
+        unsupplied: None,
+        unsupplied_loss: None,
+        upgrade_supply_blocker: None,
+        upgrade_held_back: None,
+        siege: false,
+        siege_offer: None,
+        sight: None,
+        resting_heal: None,
+        disband_saves: None,
+        standing_order: None,
+        pillage: None,
+    })
 }
 
 /// TS `airState`: `held` is the player's "keep it as it is" for this turn.
@@ -459,7 +516,7 @@ pub struct RebaseOption {
 /// TS `rebaseOptions`: every other own city, with its hangar room after this turn's rebases and disbands. A city
 /// being razed away this turn takes none.
 pub fn rebase_options(view: &PlayerView, from: CityId, orders: &[Order]) -> Vec<RebaseOption> {
-    let known: std::collections::BTreeSet<_> = view.research.known.iter().copied().collect();
+    let known: KindSet<_> = view.research.known.iter().copied().collect();
     let cap = data::air_base_cap(&known);
     let disbanded: Vec<UnitId> = orders
         .iter()
@@ -510,11 +567,8 @@ pub fn upgrade_effect(to: UnitKind) -> String {
     use UnitKind::*;
     let siege = data::siege_city_bonus(to);
     match to {
-        Fighter | JetFighter => format!(
-            "Guards {} tiles; strikes {} tiles away",
-            fighter_guard_radius(to),
-            strike_range(to)
-        ),
+        // One distance for both: a fighter guards as far as it strikes (the test below holds it).
+        Fighter | JetFighter => format!("Guards and strikes {} tiles", strike_range(to)),
         Bomber | JetBomber => format!(
             "Strikes {} tiles away, +{siege} against city health",
             strike_range(to)
@@ -666,6 +720,112 @@ pub fn air_rings(kinds: &[UnitKind]) -> Vec<AirRing> {
     }
     rings.sort_by_key(|r| std::cmp::Reverse(r.radius));
     rings
+}
+
+/// What an aircraft's map picker chooses (TS `AirPick`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AirPick {
+    Strike,
+    Recon,
+    Rebase,
+}
+
+/// TS `pickerCandidates`: the tiles the picker offers, a tap on one being the pick. A strike's targets at Peace are
+/// offered too (the tap asks about War first); a rebase offers each city with room in its hangar.
+pub fn picker_tiles(
+    view: &PlayerView,
+    city: &CityView,
+    plane: &AircraftView,
+    what: AirPick,
+    orders: &[Order],
+) -> Vec<Hex> {
+    match what {
+        AirPick::Strike => {
+            let (hostile, peaceful) = spots_in(view, city.pos, reach(plane.kind), orders);
+            hostile.iter().chain(&peaceful).map(|s| s.at).collect()
+        }
+        AirPick::Recon => recon_targets(view, city.pos, plane.kind),
+        AirPick::Rebase => rebase_options(view, city.id, orders)
+            .into_iter()
+            .filter(|o| o.available)
+            .map(|o| o.pos)
+            .collect(),
+    }
+}
+
+/// What a base shows on the map (TS `AirOverlay`): its aircraft's range rings and the open picker's tiles.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct AirOverlay {
+    pub center: Hex,
+    /// Widest first.
+    pub rings: Vec<AirRing>,
+    pub candidates: Vec<Hex>,
+    /// What the open picker chooses; None while none is open.
+    pub pick: Option<AirPick>,
+    /// The candidate pointed at (its target row hovered, or tapped once on a phone).
+    pub hover: Option<Hex>,
+}
+
+/// TS `airOverlayFor`: the viewer's city `city` with aircraft in its hangar, while the game goes on. `plane` and `what`
+/// are the picker open on one of them (the web's `air` in its store).
+pub fn air_overlay(
+    view: &PlayerView,
+    city: CityId,
+    plane: Option<UnitId>,
+    what: Option<AirPick>,
+    hover: Option<Hex>,
+    orders: &[Order],
+) -> Option<AirOverlay> {
+    let base = view
+        .cities
+        .iter()
+        .find(|c| c.id == city && c.owner == view.me)?;
+    let planes: Vec<&AircraftView> = view
+        .aircraft
+        .iter()
+        .filter(|a| a.city == city && a.owner == view.me)
+        .collect();
+    if planes.is_empty() || view.finished {
+        return None;
+    }
+    let open = planes.iter().find(|a| Some(a.id) == plane).zip(what);
+    let kinds: Vec<UnitKind> = planes.iter().map(|a| a.kind).collect();
+    Some(AirOverlay {
+        center: base.pos,
+        rings: air_rings(&kinds),
+        candidates: open.map_or_else(Vec::new, |(a, what)| {
+            picker_tiles(view, base, a, what, orders)
+        }),
+        pick: open.map(|(_, what)| what),
+        hover,
+    })
+}
+
+/// A queued strike, recon or rebase as a line on the map, from the aircraft's base (TS `airOrderLines`; attack ink
+/// for a strike). None for any other order, or an aircraft not the viewer's.
+pub fn air_order_line(view: &PlayerView, order: &Order) -> Option<crate::marks::PendingLine> {
+    let (plane, to, attack) = match order {
+        Order::AirStrike { plane, target } => (*plane, *target, true),
+        Order::AirRecon { plane, target } => (*plane, *target, false),
+        Order::Rebase { plane, to } => {
+            (*plane, view.cities.iter().find(|c| c.id == *to)?.pos, false)
+        }
+        _ => return None,
+    };
+    let a = view
+        .aircraft
+        .iter()
+        .find(|a| a.id == plane && a.owner == view.me)?;
+    let base = view
+        .cities
+        .iter()
+        .find(|c| c.id == a.city && c.owner == view.me)?;
+    Some(crate::marks::PendingLine {
+        from: base.pos,
+        to,
+        attack,
+    })
 }
 
 /// Own aircraft with a target in reach and no answer yet this turn, by id (the native subset of TS
@@ -902,8 +1062,15 @@ mod tests {
     fn upgrade_effects_say_the_new_reach() {
         assert_eq!(
             upgrade_effect(UnitKind::Fighter),
-            "Guards 5 tiles; strikes 5 tiles away"
+            "Guards and strikes 5 tiles"
         );
+        for kind in [UnitKind::Fighter, UnitKind::JetFighter] {
+            assert_eq!(
+                fighter_guard_radius(kind),
+                strike_range(kind),
+                "{kind:?}: one distance"
+            );
+        }
         assert!(upgrade_effect(UnitKind::Bomber).starts_with("Strikes 8 tiles away, +"));
     }
 }

@@ -27,7 +27,7 @@ export function KickerDot() {
 }
 
 /** The star and the one plain line about it. */
-export function CapitalNote({ view, mark, testId }: { view: Pick<PlayerView, 'players'>; mark: CapitalMark; testId?: string }) {
+export function CapitalNote({ view, mark, testId }: { view: Pick<PlayerView, 'players' | 'me'>; mark: CapitalMark; testId?: string }) {
   return (
     <div className="capital-note" data-testid={testId}>
       <CapitalStarGlyph mark={mark} />

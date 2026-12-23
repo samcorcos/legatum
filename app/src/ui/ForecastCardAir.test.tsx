@@ -50,6 +50,20 @@ describe('an air strike on a walled city', () => {
     expect(container.querySelector('[data-testid="forecast-walls"]')).toBeNull();
   });
 
+  it('a stopped strike leaves out how to capture the city; a strike that may get through keeps it (#2539)', async () => {
+    const v = await arenaView('Mongols');
+    const bomber = addUnit(v, 0, 'Bomber', at(6, 5));
+    const city = addCity(v, 2, 'Nicaea', at(8, 5));
+    const capture = "Ranged units can't capture cities";
+    const met = { ...strike, air_defence: { interceptor_strength: 50, striker_strength: 40, expected_damage_to_attacker: 18, loss_chance: 0 } };
+    render(<ForecastCard forecast={strike} ranged view={v} unit={bomber} target={city.pos} />);
+    expect(container.textContent).toContain(capture);
+    render(<ForecastCard forecast={met} ranged view={v} unit={bomber} target={city.pos} />);
+    expect(container.textContent).not.toContain(capture);
+    render(<ForecastCard forecast={{ ...met, air_defence_teammate: true }} ranged view={v} unit={bomber} target={city.pos} />);
+    expect(container.textContent).toContain(capture);
+  });
+
   it('a stopped strike shows the strengths of its duel with the Air Defence, on the card, the strip and Why? (#2519)', async () => {
     const v = await arenaView('Mongols');
     const bomber = addUnit(v, 0, 'Bomber', at(6, 5));
@@ -92,11 +106,13 @@ describe('an air strike on a walled city', () => {
     };
     const met = (loss_chance: number): BattleForecast => ({ ...strike, air_defence_teammate: true,
       air_defence: { interceptor_strength: 50, striker_strength: 40, expected_damage_to_attacker: 18, loss_chance } });
-    const survives = 'If Air Defence stops it, your Bomber loses 18 health and Nicaea takes no damage.';
+    // Both outcomes, the good one from the same strike without the Air Defence.
+    const lands = " If not, Nicaea's Alpine Redoubt loses 40 health and the city loses 20 health.";
+    const survives = `If Air Defence stops it, you lose 18 health.${lands}`;
     expect(says(met(0))).toEqual(['Air Defence may stop the strike', survives, survives, 'Stopped?']);
     expect(forecastWhy(met(0), forecastModel(met(0), true, v, bomber, city.pos, []), v, bomber, city.pos, { ranged: true }).notes)
       .toContainEqual(expect.objectContaining({ key: 'air-defence', text: "A teammate's strike may meet the Air Defence first." }));
-    const dies = 'Air Defence may stop the strike. If it does, Nicaea takes no damage.';
+    const dies = `If Air Defence stops the strike, Nicaea takes no damage.${lands}`;
     expect(says(met(100))).toEqual(['Your Bomber may be destroyed', dies, dies, 'Stopped?']);
     expect(says({ ...strike, air_defence_spent: true, air_defence_teammate: true })[2]).toBe('Air Defence stops another strike, not this one.');
   });
@@ -109,7 +125,7 @@ describe('an air strike on a walled city', () => {
     const assault: CityAssaultForecast = { attacks: 1, can_capture: false, city_hp: 200, city_hp_after: 200, walls_hp: 40, walls_hp_after: 26, city_falls_chance: 0,
       capture_chance: 0, reply: 0, garrison: { hp: 100, hp_after: 100, destroyed_chance: 0 } } as unknown as CityAssaultForecast;
     expect(forecastModel(f, true, v, archer, city.pos, [], assault).headline).toMatchObject({
-      title: 'Berea holds this turn', detail: 'You deal more damage: Berea loses 14 Alpine Redoubt; you lose no health.' });
+      title: 'Berea holds this turn', detail: "You deal more damage: Berea's Alpine Redoubt loses 14 health; you lose no health." });
     render(<ForecastCard forecast={f} ranged view={v} unit={archer} target={city.pos} assault={assault} />);
     expect(container.querySelector('[data-testid="forecast-capture-rules"]')).not.toBeNull();
     render(<ForecastCard forecast={f} ranged view={v} unit={archer} target={city.pos} assault={assault} anchor={{ x: 100, y: 100 } as never} />);

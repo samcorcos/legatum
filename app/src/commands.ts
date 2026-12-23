@@ -225,6 +225,23 @@ export function moveSelected(to: Hex, waypoint = false) {
   issue(path && path.length > 1 ? { type: 'MoveUnitPath', unit: u.id, to, path } : { type: 'MoveUnit', unit: u.id, to });
 }
 
+/**
+ * A move the shared client logic built for the map drawn by Rust (`legatum_client::map_tap`, `app/src/rustmap/`): the
+ * route it previewed, queued as is. The same refusals as `moveSelected`: a unit held in a city, or an order the core
+ * would refuse, says why and queues nothing.
+ */
+export function issueMapMove(order: Extract<Order, { type: 'MoveUnit' | 'MoveUnitPath' }>) {
+  const u = selectedOwnUnit();
+  if (!u || u.id !== order.unit || lockedRefusal(u)) return;
+  const problem = orderProblem(order);
+  if (problem) {
+    refuse(problem);
+    return;
+  }
+  stopsByUnit.delete(u.id);
+  issue(order);
+}
+
 /** The route a Shift+right-click extends: the unit's queued confirmed route, if it has one. */
 export function waypointRoute(orders: readonly Order[], unit: number): Hex[] | null {
   const o = orders.find((x) => x.type === 'MoveUnitPath' && x.unit === unit);

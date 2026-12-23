@@ -13,17 +13,19 @@ use legatum_core::combat::{
 };
 use legatum_core::data;
 use legatum_core::experiments::FactionRule;
+use legatum_core::kind_set::KindSet;
 use legatum_core::rules::promotion::{SPARTA_MAX_LEVEL, strength_bonus};
 use legatum_core::view::{PlayerView, UnitView};
 use legatum_core::{BuildingKind, Faction, Terrain, UnitClass, UnitKind};
 use serde::Serialize;
-use std::collections::BTreeSet;
 
 /// One stat: the figure, one word, its one-line rule, and what adds up to it when more than one thing does.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct StatTile {
     /// "strength", "ranged", "moves", "health" or "sight".
     pub key: &'static str,
+    /// The web's icon beside the figure ("mark-heal").
+    pub icon: &'static str,
     pub value: String,
     pub word: String,
     pub tip: String,
@@ -118,6 +120,7 @@ fn stat_tiles(view: &PlayerView, unit: &UnitView) -> Vec<StatTile> {
         }
         tiles.push(StatTile {
             key: "strength",
+            icon: "fortify",
             value: strength.to_string(),
             word: "strength".into(),
             tip,
@@ -135,6 +138,7 @@ fn stat_tiles(view: &PlayerView, unit: &UnitView) -> Vec<StatTile> {
         };
         tiles.push(StatTile {
             key: "ranged",
+            icon: "unit-archer",
             value: ranged.to_string(),
             word: format!("range {}", unit.range),
             tip: format!("Ranged strength {ranged}, {reach}. The target can't hit back."),
@@ -155,6 +159,7 @@ fn stat_tiles(view: &PlayerView, unit: &UnitView) -> Vec<StatTile> {
     };
     tiles.push(StatTile {
         key: "moves",
+        icon: "mark-move",
         value: moves.to_string(),
         word: "moves".into(),
         // TS `movesSentence`.
@@ -176,6 +181,7 @@ fn stat_tiles(view: &PlayerView, unit: &UnitView) -> Vec<StatTile> {
     );
     tiles.push(StatTile {
         key: "health",
+        icon: "mark-heal",
         value: unit.hp.to_string(),
         word: "health".into(),
         tip: format!(
@@ -196,6 +202,7 @@ fn stat_tiles(view: &PlayerView, unit: &UnitView) -> Vec<StatTile> {
             .is_some_and(|i| view.tiles[i].terrain == Some(Terrain::Hills));
         tiles.push(StatTile {
             key: "sight",
+            icon: "effect-insight",
             value: sight.to_string(),
             word: "sight".into(),
             tip: if on_hills {
@@ -314,7 +321,7 @@ pub fn siege_note(view: &PlayerView, unit: &UnitView) -> String {
         );
     }
     let tier = if unit.owner == view.me {
-        data::siege_tier(&view.research.known.iter().copied().collect::<BTreeSet<_>>())
+        data::siege_tier(&view.research.known.iter().copied().collect::<KindSet<_>>())
     } else {
         0
     };

@@ -188,7 +188,7 @@ function DispatchPlate({ view }: { view: PlayerView }) {
       </>}>
       {c?.target && !canTakeCity(c.members)
         ? <NeedsMelee view={view} city={e.city_name} reinforcement={nearestReinforcement(view, orders, c.target.pos)} onPick={close} />
-        : <p className="m-line">{CAMPAIGN_STALL_TURNS} turns without harming the city. Send more units, bring Siege, or give orders yourself.</p>}
+        : <p className="m-line">No damage to the city for {CAMPAIGN_STALL_TURNS} turns. Send more units, bring Siege, or give orders yourself.</p>}
     </Plate>;
   }
   const army = (e.army ?? []).flatMap((id) => view.units.filter((u) => u.id === id));

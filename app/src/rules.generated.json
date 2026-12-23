@@ -11416,7 +11416,7 @@
   "meleeVsMountedLabel": "Melee line against mounted (+40%)",
   "mongolWallsReason": "The Mongols never build Walls",
   "mongolsHorseCostPercent": 67,
-  "mountedCityLabel": "Mounted against a city (-33%)",
+  "mountedCityLabel": "Mounted against a city (−33%)",
   "mountedCityPenaltyPercent": 33,
   "mountedMoves": 4,
   "mountedStrengthPercent": 130,
@@ -12207,7 +12207,7 @@
   "russiaConscriptPenaltyPercent": 10,
   "russiaConscriptionCostPercent": 50,
   "russiaScorchedEarthMinImprovements": 20,
-  "saveVersion": 165,
+  "saveVersion": 166,
   "settlerCostStep": 50,
   "siege": {
     "baseGold": 0,

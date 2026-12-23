@@ -2,16 +2,17 @@
 //! catch-all, so a new core event does not compile until it has a line or is said to have none.
 
 use super::names::{
-    age_name, building_item, cap, count, fix_clause, goal_name, list, lower, possessive_of,
-    the_name, thousands, turns, unit_item, with_article, with_the,
+    age_name, building_item, cap, count, goal_name, list, lower, possessive_of, the_name,
+    thousands, turns, unit_item, with_article, with_the,
 };
 use super::reasons::{city_production_failure, quarry_escaped, true_minus, victory_suffix};
 use super::{Block, Category, Ctx, ReportLine, Step, Target, Tone, battle, line};
-use crate::diplomacy::treaty_name;
+use crate::diplomacy::{plural_name, plural_people, treaty_name, verb_for};
+use crate::supply::fix_clause;
 use legatum_core::campaigns::STALL_TURNS;
 use legatum_core::data::{
-    self, PROMOTION_STRENGTH_PERCENT, VP_HOLD_TURNS, building_name, is_great_work, tech_name,
-    unit_name,
+    self, GERMANY_GOAL_CITIES, PROMOTION_STRENGTH_PERCENT, VP_HOLD_TURNS, building_name,
+    is_great_work, tech_name, unit_name,
 };
 use legatum_core::diplomacy::pact::PactChange;
 use legatum_core::diplomacy::{PeaceProposal, Relation, RelationState, TreatyKind, WarCall};
@@ -19,7 +20,7 @@ use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::events::{
     CampaignEnd, Defender, FoodReward, PursuitOutcome, RuinReward, TileContestRule,
 };
-use legatum_core::goals::{SAKOKU_TURNS, SWISS_HOARD_GOLD, TOMB_TURNS};
+use legatum_core::goals::{INCA_GRANARIES_NET_FOOD, SAKOKU_TURNS, SWISS_HOARD_GOLD, TOMB_TURNS};
 use legatum_core::resources::{self, Resource};
 use legatum_core::rules::movement::{
     CITY_HELD, ENEMIES_IN_THE_WAY, FRIEND_BLOCK_PREFIX, MOVE_STOPPED_PREFIX, OUTMATCHED_PREFIX,
@@ -31,14 +32,6 @@ use legatum_core::{
     BuildingKind, CityId, Event, Faction, Hex, PlayerId, ProductionItem, TeamId, TechId, UnitKind,
     Yields,
 };
-
-/// "You reopened", or a rival's, by whose it is.
-fn plural_people(name: &str) -> bool {
-    ["Mongols", "Celts", "Aztecs"].iter().any(|p| {
-        name.strip_prefix(p)
-            .is_some_and(|rest| !rest.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_'))
-    })
-}
 
 fn building_of(item: &ProductionItem) -> Option<BuildingKind> {
     match item {
@@ -603,7 +596,8 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             let subject = if *owner == me {
                 "You are".into()
             } else {
-                format!("{} is", who(*owner))
+                let name = who(*owner);
+                format!("{name} {}", if plural_name(&name) { "are" } else { "is" })
             };
             let left = turns_left(*population_left);
             let gold = if *gold > 0 {
@@ -850,7 +844,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
         } => {
             let why = match reason {
                 ExploreStopReason::Complete => "nothing reachable left to explore",
-                ExploreStopReason::Threatened => "known enemy military threatens this unit",
+                ExploreStopReason::Threatened => "an enemy unit you can see could attack it",
                 ExploreStopReason::Damaged => "health below 60",
                 ExploreStopReason::Blocked => "the planned route was blocked",
             };
@@ -918,7 +912,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                 turns(STALL_TURNS.into())
             );
             let text = if *owner == me {
-                format!("Your {stalled} Send more units, or give orders yourself.")
+                format!("Your {stalled} Send more units, bring Siege, or give orders yourself.")
             } else {
                 format!("{} {stalled}", ctx.whose(*owner))
             };
@@ -1171,7 +1165,8 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                 let gets = if *seller == me {
                     "you get".into()
                 } else {
-                    format!("{} gets", who(*seller))
+                    let name = who(*seller);
+                    format!("{name} {}", verb_for(&name, "get"))
                 };
                 format!("{deal}: {gets} {paid} Gold")
             } else {
@@ -1566,7 +1561,11 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             capital,
             name,
         } => {
-            let hold = if *player == me { "hold" } else { "holds" };
+            let hold = if *player == me {
+                "hold".into()
+            } else {
+                verb_for(&who(*player), "hold")
+            };
             line(
                 Victory,
                 format!(
@@ -1734,9 +1733,9 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             ..
         } => {
             let verb = match (again, *player == me) {
-                (true, _) => "retook",
-                (_, true) => "hold",
-                _ => "holds",
+                (true, _) => "retook".into(),
+                (_, true) => "hold".into(),
+                _ => verb_for(&who(*player), "hold"),
             };
             line(
                 Victory,
@@ -2099,11 +2098,10 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                     let tech = resources::stats(*resource)
                         .revealed_by
                         .map_or("Research", tech_name);
-                    let fix = fix_clause(*resource, false, ctx.faction(*player));
                     line(
                         Discoveries,
                         format!(
-                            "{tech} reveals {name}: you have no {name} deposit inside your borders yet. {fix}"
+                            "{tech} reveals {name}: you have no {name} deposit inside your borders yet. Bring one inside to get {name}."
                         ),
                     )
                     .weight(u8::from(mine(*player)))
@@ -2252,7 +2250,10 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             let subject = match (own, ctx.own_subject()) {
                 (true, "You") => "You win".into(),
                 (true, team) => format!("{team} wins"),
-                (false, _) => format!("{} wins", ctx.empire(*team)),
+                (false, _) => {
+                    let name = ctx.empire(*team);
+                    format!("{name} {}", verb_for(&name, "win"))
+                }
             };
             line(Victory, format!("{subject}{}", victory_suffix(reason)))
                 .weight(2)
@@ -2675,11 +2676,13 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
                     if t.state == RelationState::Alliance && t.between(*team, *ally))
             });
             if new_ally && enemy == own {
-                let subject = if ["Mongols", "Aztecs", "Celts"].contains(&joiner.as_str()) {
-                    format!("The {joiner}")
-                } else {
-                    joiner
-                };
+                let subject =
+                    if plural_people(&joiner) && !joiner.contains(" & ") && !joiner.contains(" · ")
+                    {
+                        format!("The {joiner}")
+                    } else {
+                        joiner
+                    };
                 return Some(
                     dip(
                         &[r.a, r.b],
@@ -2707,7 +2710,7 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
                 let friend = if ours {
                     "your".into()
                 } else {
-                    format!("{friend}'s")
+                    possessive_of(&friend)
                 };
                 format!("{subject} joined {friend} war on {foe}")
             };
@@ -2727,7 +2730,10 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
         Event::CallToArms { call } => {
             let (ally, team, target) = call_names(ctx, call);
             let text = if call.team == own {
-                format!("{ally} calls you to arms against {target}")
+                format!(
+                    "{ally} {} you to arms against {target}",
+                    verb_for(&ally, "call")
+                )
             } else if call.ally == own {
                 format!("You called {team} to arms against {target}")
             } else {
@@ -2749,7 +2755,7 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
             let whose = if call.ally == own {
                 "your".into()
             } else {
-                format!("{ally}'s")
+                possessive_of(&ally)
             };
             let text = if *joined {
                 format!("{who} joined {whose} war on {target}")
@@ -2794,19 +2800,34 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
         .weight(2),
         Event::ProposalCreated { proposal: p } => {
             let ours = p.from == own;
+            // Between two other empires "they" could be either one, so the sender is named.
+            let from = if ours {
+                "you".into()
+            } else if p.to == own {
+                "they".into()
+            } else {
+                ctx.empire(p.from)
+            };
+            let s = if ours || p.to == own || plural_name(&from) {
+                ""
+            } else {
+                "s"
+            };
             let gold = match p.gold {
                 0 => String::new(),
-                g if g > 0 => format!(
-                    " · {} {g} Gold",
-                    if ours { "you offer" } else { "they offer" }
-                ),
                 g => format!(
-                    " · {} {} Gold",
-                    if ours { "you ask" } else { "they ask" },
-                    -g
+                    " · {from} {}{s} {} Gold",
+                    if g > 0 { "offer" } else { "ask" },
+                    g.abs()
                 ),
             };
-            let answer = if p.to == own { "answer" } else { "they answer" };
+            let answer = if p.to == own {
+                "answer"
+            } else if ours {
+                "they answer"
+            } else {
+                "answer due"
+            };
             dip(
                 &offer_teams(p),
                 format!(
@@ -3045,14 +3066,22 @@ fn goal_line(
             }
         ),
         (_, None) => {
-            let until = if faction == Faction::Switzerland {
-                format!(
-                    "{} hold {} Gold again",
-                    if player == ctx.me() { "you" } else { "they" },
-                    thousands(SWISS_HOARD_GOLD)
-                )
-            } else {
-                "its condition holds again".into()
+            let they = if player == ctx.me() { "you" } else { "they" };
+            let until = match faction {
+                Faction::Switzerland => {
+                    format!("{they} hold {} Gold again", thousands(SWISS_HOARD_GOLD))
+                }
+                Faction::Germany => {
+                    format!(
+                        "{they} have a Ruhr Foundry in every city again (at least {GERMANY_GOAL_CITIES} cities)"
+                    )
+                }
+                Faction::Inca => {
+                    format!(
+                        "{they} make at least {INCA_GRANARIES_NET_FOOD} surplus Food a turn again"
+                    )
+                }
+                _ => "its condition holds again".into(),
             };
             format!("{who} lost {name} (−{vp} VP) until {until}")
         }

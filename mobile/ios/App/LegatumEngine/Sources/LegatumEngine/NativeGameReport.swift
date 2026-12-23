@@ -5,13 +5,20 @@ import SwiftUI
 // (crates/client/src/postgame.rs); this file only draws them.
 
 struct GameReportInfo: Decodable {
-    /// "Your team: 20 VP": the winning team's total, when it is more than one empire.
-    let teamTotal: String?
+    /// The winning team's total, when it is more than one empire.
+    let teamTotal: GameReportTeamTotal?
     let standings: [GameReportStanding]
     let story: [GameReportEntry]
     let measures: [GameReportMeasure]
     let tallies: [GameReportTally]
     let battles: [GameReportEntry]
+}
+
+struct GameReportTeamTotal: Decodable {
+    /// "Your team".
+    let name: String
+    /// "20 VP" or "Score 1,240".
+    let value: String
 }
 
 struct GameReportStanding: Decodable {
@@ -160,9 +167,10 @@ struct GameReportPage: View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeading(title: "Final standings")
             if let total = report.teamTotal {
-                Text(total)
+                // Only the figure is gold, as in the rows below.
+                (Text(total.name + ": ").foregroundColor(Atlas.ink)
+                    + Text(total.value).foregroundColor(report.standings.contains { $0.score } ? Atlas.ink : Atlas.vp))
                     .font(Atlas.body(16).weight(.semibold))
-                    .foregroundColor(report.standings.contains { $0.score } ? Atlas.ink : Atlas.vp)
                     .fixedSize(horizontal: false, vertical: true)
             }
             VStack(spacing: 0) {
@@ -326,7 +334,7 @@ private struct GameReportOverTime: View {
                         Text("Turn \(measure.lastTurn)").fixedSize()
                     }
                 }
-                .font(Atlas.body(12).monospacedDigit())
+                .font(Atlas.body(12))
                 .foregroundColor(Atlas.muted)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(measure.spoken)

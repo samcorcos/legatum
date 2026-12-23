@@ -1,3 +1,4 @@
+import LegatumEngineC
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -94,14 +95,39 @@ extension NativeGame {
         }
     }
 
-    /// Choose a save file (the web's or the phone's) and open it: from the title, or in place of this game.
+    /// Choose a save file (the web's or the phone's) and open it: from the title, or in place of this game. A game
+    /// with other human players is hosted online instead (Multiplayer opens with it chosen), as on the web.
     func openSavedFile() {
         guard !busy else { return }
         Feel.select()
         SaveFileSharing.pick { [weak self] data in
             guard let self else { return }
             self.sidePage = nil
-            self.launch { $0.openFile(data) }
+            if SaveFileSharing.humans(in: data) > 1 {
+                self.hostSavedFile(data)
+            } else {
+                self.launch { $0.openFile(data) }
+            }
+        }
+    }
+
+    /// The host's Save to file: the hosted game as the web's online save, so it can be hosted again later.
+    func saveHostedGameToFile() {
+        guard !busy, let turn = snapshot?.turn else { return }
+        let side = online.side
+        EngineThread.shared.async {
+            let saved = side.hostedSave()
+            DispatchQueue.main.async { [weak self] in
+                guard case .success(let text) = saved, let url = SaveFileSharing.write(text, turn: turn) else {
+                    // Whatever the engine's reason, the player's line is one (it is logged).
+                    if case .failure(let error) = saved { NSLog("Save to file: %@", error.message) }
+                    self?.problem = "This game could not be saved to a file. Your game goes on; try again."
+                    Feel.invalid()
+                    return
+                }
+                Feel.select()
+                SaveFileSharing.share(url)
+            }
         }
     }
 }
@@ -110,6 +136,13 @@ extension NativeGame {
 enum SaveFileSharing {
     /// The most a save file may hold (`MAX_SAVE_BYTES`); one byte more is read, so Rust refuses a bigger file.
     static let maxBytes = 64 << 20
+
+    /// The human seats in a save file (0 when it is not one): more than one is hosted online, not opened.
+    static func humans(in data: Data) -> Int {
+        Int(data.withUnsafeBytes { raw in
+            legatum_save_humans(raw.bindMemory(to: UInt8.self).baseAddress, raw.count)
+        })
+    }
 
     /// The save in a file named as the web names it (`legatum-turn-12.legatum.json`), in a folder of its own under
     /// the app's temporary files.

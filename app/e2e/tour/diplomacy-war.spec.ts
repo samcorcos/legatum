@@ -49,7 +49,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       state.diplomacy!.next_proposal_id = 1;
       state.diplomacy!.proposals = [{ id: 1, from: 1, to: 0, proposer: 1, kind: 'Alliance', created_turn: 9, respond_by: 12, relation_version: 0 }];
       await loadFixture(p2, coreFixture(state), 10);
-      await p2.getByRole('button', { name: /Respond to offer/ }).first().click();
+      await p2.getByRole('button', { name: /Answer offer/ }).first().click();
       await expect(p2.locator('.offer-card')).toBeVisible();
       // An Alliance offer never prints the Peace rule ("Accepting ends your wars...").
       await expect(p2.locator('.offer-card')).not.toContainText('Accepting ends your wars');
@@ -68,7 +68,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await expect(p3.locator('.seatbar .cta')).toHaveClass(/cta-call/);
       await p3.getByRole('button', { name: /Answer call to arms/ }).first().click();
       await expect(p3.locator('.call-card')).toBeVisible();
-      await expect(p3.locator('.call-card .offer-headline')).toContainText(/Your ally .+ calls you to war with .+/);
+      await expect(p3.locator('.call-card .offer-headline')).toContainText(/calls? you to war with .+/);
       await expect(p3.locator('.call-card .btn.primary')).toHaveCount(1);
       await expect(p3.locator('.call-card .btn.primary')).toContainText(/Join the war on/);
       const colors = await p3.locator('.seatbar .cta').evaluate((el) => ({ seat: getComputedStyle(el).backgroundColor, join: getComputedStyle(document.querySelector('.call-card .btn.primary')!).backgroundColor }));
@@ -366,7 +366,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     }
     // An Alliance offer shows its upkeep.
     await loadFixture(page, leaderAllianceOfferCoreSave(), 16);
-    await page.getByRole('button', { name: /Respond to offer/ }).first().click();
+    await page.getByRole('button', { name: /Answer offer/ }).first().click();
     await expect(page.locator('.offer-card')).toContainText('Upkeep');
     await page.mouse.move(5, size.height / 2);
     await shot(page, size, '87-alliance-offer');

@@ -68,8 +68,14 @@ enum Atlas {
     static let paper = Color(red: 0xF2 / 255, green: 0xEA / 255, blue: 0xD8 / 255)
     static let vellum = Color(red: 0xF7 / 255, green: 0xF1 / 255, blue: 0xE3 / 255)
     static let ink = Color(red: 0x2B / 255, green: 0x24 / 255, blue: 0x19 / 255)
+    /// Secondary text and a disabled button's words (the web's `--ink-2`).
+    static let ink2 = Color(red: 0x5B / 255, green: 0x50 / 255, blue: 0x3F / 255)
     static let muted = Color(red: 0x65 / 255, green: 0x58 / 255, blue: 0x44 / 255)
     static let rule = Color(red: 0xBC / 255, green: 0xAC / 255, blue: 0x8E / 255)
+    /// A control's edge at rest (the web's `--rule-2`).
+    static let rule2 = Color(red: 0x9D / 255, green: 0x8C / 255, blue: 0x6C / 255)
+    /// A disabled filled button (the web's `--panel-3`).
+    static let track = Color(red: 0xDF / 255, green: 0xD2 / 255, blue: 0xB5 / 255)
     static let accent = Color(red: 0x9A / 255, green: 0x33 / 255, blue: 0x22 / 255)
     static let good = Color(red: 0x3D / 255, green: 0x64 / 255, blue: 0x27 / 255)
     static let bad = Color(red: 0xA3 / 255, green: 0x39 / 255, blue: 0x2A / 255)
@@ -89,13 +95,22 @@ enum Atlas {
     /// A Walls bar (`map/siegeMark.ts` `WALLS_STONE`).
     static let stone = Color(red: 0xA3 / 255, green: 0x9A / 255, blue: 0x8A / 255)
 
-    static func title(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold, design: .serif) }
-    static func body(_ size: CGFloat = 15) -> Font { .system(size: size) }
-    static func number(_ size: CGFloat = 15) -> Font { .system(size: size, weight: .semibold).monospacedDigit() }
+    // Type, in the game's own faces (NativeFonts.swift). A size is fixed, as the web phone's are, and never under 12.
+    /// A heading: Cormorant, from 19 pt up. Below that its letters are too small to read, so a smaller heading is
+    /// bold text, as on the web phone.
+    static func title(_ size: CGFloat) -> Font { size < 19 ? strong(size) : GameFonts.font(.title, size) }
+    /// A quotation or a motto: Cormorant italic, from 19 pt up.
+    static func quote(_ size: CGFloat = 20) -> Font { GameFonts.font(.quote, size) }
+    /// Text: Libre Franklin.
+    static func body(_ size: CGFloat = 15) -> Font { GameFonts.font(.text, size) }
+    /// Text that stands out: a row's name, a button.
+    static func strong(_ size: CGFloat = 15) -> Font { GameFonts.font(.strong, size) }
+    /// A figure. Libre Franklin's digits stand on the line; Cormorant's do not, so data never uses the title face.
+    static func number(_ size: CGFloat = 15) -> Font { strong(size) }
 }
 
-/// A button on paper, or the one ink-filled button of a screen: it answers a press within a frame (a little
-/// smaller and darker), and is at least 44 points tall.
+/// A button on vellum, or the one ink-filled button of a screen, its words in the title face (the web phone's `.m-btn`
+/// and `.m-go`): it answers a press within a frame (a little smaller and darker), and is at least 44 points tall.
 struct AtlasButtonStyle: ButtonStyle {
     var filled = false
 
@@ -113,37 +128,48 @@ private struct AtlasButtonBody: View {
         let pressed = configuration.isPressed
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
         return configuration.label
-            .font(.system(size: 16, weight: .semibold))
+            .font(filled ? Atlas.title(20) : Atlas.strong(15))
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .padding(.horizontal, 16)
             .frame(minHeight: 44)
-            .foregroundColor(filled ? Atlas.paper : Atlas.ink)
+            .foregroundColor(isEnabled ? (filled ? Atlas.paper : Atlas.ink) : Atlas.ink2)
             .background(
-                Capsule().fill(filled ? Atlas.ink : Atlas.vellum)
+                Capsule().fill(filled ? (isEnabled ? Atlas.ink : Atlas.track) : (isEnabled ? Atlas.vellum : Color.clear))
             )
             .overlay(
-                Capsule().strokeBorder(Atlas.ink, style: StrokeStyle(lineWidth: 1, dash: isEnabled ? [] : [4, 3]))
+                Capsule().strokeBorder(isEnabled ? Atlas.ink : Atlas.rule2, lineWidth: 1)
             )
-            .opacity(isEnabled ? (pressed ? 0.8 : 1) : 0.5)
+            .opacity(pressed ? 0.8 : 1)
             .scaleEffect(pressed && !reduceMotion ? 0.96 : 1)
             .animation(.easeOut(duration: 0.12), value: pressed)
             .contentShape(Capsule())
     }
 }
 
-/// A floating paper surface with an ink hairline (the spec's plaque and tray).
+/// A surface over the map, as the web phone draws its own (app/src/mobile/kit/mobile.css): an ink hairline and a short
+/// ink shadow round vellum for a small floating plaque (`.m-fl`), or round paper for the tray at the foot (`.m-tray`).
 struct Plaque: ViewModifier {
     var corner: CGFloat = 18
+    var fill: Color = Atlas.vellum
+    /// The hairline: ink, or Atlas.bad for a plaque that carries an alert.
+    var edge: Color = Atlas.ink
 
     func body(content: Content) -> some View {
         content
-            .background(RoundedRectangle(cornerRadius: corner).fill(Atlas.paper))
-            .overlay(RoundedRectangle(cornerRadius: corner).stroke(Atlas.ink.opacity(0.85), lineWidth: 1))
-            .shadow(color: Color.black.opacity(0.18), radius: 6, x: 0, y: 2)
+            .background(
+                RoundedRectangle(cornerRadius: corner)
+                    .fill(fill)
+                    // The CSS blur of 6 px is a radius of 3 here.
+                    .shadow(color: Atlas.ink.opacity(0.35), radius: 3, x: 0, y: 2)
+            )
+            .overlay(RoundedRectangle(cornerRadius: corner).strokeBorder(edge, lineWidth: 1))
     }
 }
 
 extension View {
-    func plaque(corner: CGFloat = 18) -> some View { modifier(Plaque(corner: corner)) }
+    /// The tray at the foot of the map: paper.
+    func plaque() -> some View { modifier(Plaque(fill: Atlas.paper)) }
+    /// A plaque that floats over the map: vellum.
+    func plaque(corner: CGFloat, edge: Color = Atlas.ink) -> some View { modifier(Plaque(corner: corner, edge: edge)) }
 }

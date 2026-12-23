@@ -3,6 +3,7 @@
 //!
 //! Everything here iterates in a defined order (view vectors sorted by id, tiles by index).
 
+use legatum_core::kind_set::KindSet;
 use legatum_core::state::ThreatObservation;
 use legatum_core::view::{CityView, PlayerView, UnitView};
 use legatum_core::{Hex, PlayerId, Terrain, UnitKind};
@@ -705,7 +706,7 @@ pub fn viewer_siege_cover(view: &PlayerView) -> u8 {
     if era >= data::BUILT_IN_SIEGE_ERA {
         era
     } else {
-        let known: std::collections::BTreeSet<_> = view.research.known.iter().copied().collect();
+        let known: KindSet<_> = view.research.known.iter().copied().collect();
         data::siege_tier(&known)
     }
 }

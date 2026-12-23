@@ -17,7 +17,7 @@ import { campaignsOf, phaseLabel } from './campaigns';
 import { incomingOffers } from './diplomacy';
 import { unmetTeam } from './empires';
 import { buildTracks } from './vp';
-import { dealsOn, mutuallyRevealedResources, offerGoldForecast, offerGptForecast, offerResourcesForecast, freeGold, freeGpt } from './deals';
+import { dealsOn, mutuallyRevealedResources, offerGoldForecast, offerGptForecast, offerResourcesForecast, freeGold, freeGpt, giftForecast } from './deals';
 import { aiDealTargetForTerms, DEAL_KINDS, firstDealKind, proposeAction, unavailableReason } from './quickTrade';
 import { dealVerdict } from './dealDraft';
 import { relationWith, unqueuedTeams } from './diplomacy';
@@ -28,13 +28,18 @@ import { ledgerEmpires, ledgerRows } from './mobile/pages/race/raceRows';
 import { distance, hexAt, tileIndex } from './hex';
 import { armyList, cityList, sortArmy } from './mobile/pages/empireLists';
 import { recordLine } from './battleRecord';
-import { ARTILLERY_HEADLINE, builtInSiege, firesIndirect, HARRYING_HEADLINE, ignoresWounds, isHorseMounted } from './data';
+import { ARTILLERY_HEADLINE, builtInSiege, firesIndirect, HARRYING_HEADLINE, ignoresWounds, isHorseMounted, isNoGoldPlayer } from './data';
 import { canEnter } from './diplomacy';
 import { classWords, rankLine, statTiles } from './mobile/pages/unitFacts';
 import { strengthBonus } from './promotion';
 import { upgradeGain, upgradeStepBreakdown } from './ui/UnitImprovements';
 import { classRule, siegeNote } from './unitNotes';
+import { ageCards, paymentWords, riskLine, type AgeCard } from './ageCards';
+import { firstVeterans, payBlocker, payRows, vpAfter } from './ui/ageCard/payDialog';
+import { recommendedCard, turnsToScore } from './pointsAvailable';
 import type { DealSuggestion, Faction, Hex, Order, PlayerView, ResourceTerm, TreatyKind, UnitKind, UnitView } from './types';
+import { chipSupplies, depositRows, holdersText, noDepositText, spareText, supplyChip } from './ui/SupplyChips';
+import { depositHolders, heldEntries, idleEntries, levyClause, levyUntil, resourceUsers, supplyAtWork, supplyRuleText, usedEntries } from './resources';
 
 const pkg = new URL('./wasm-pkg/legatum.js', import.meta.url);
 const available = existsSync(fileURLToPath(pkg));
@@ -171,7 +176,7 @@ let coalitionMoves = 0;
 
 type RustRoute = { path: Hex[] | null; steps: { hex: Hex; turn: number; ends_turn: boolean }[]; attack: boolean; risk: { hex: Hex; unit: number; stays: boolean; detour?: boolean; reserved?: boolean; persistent?: boolean; destination?: boolean } | null; crossed: Hex[] };
 
-type RustTile = { key: string; value: string; word: string; tip: string; bad: boolean; parts: { label: string; amount: number }[] };
+type RustTile = { key: string; icon: string; value: string; word: string; tip: string; bad: boolean; parts: { label: string; amount: number }[] };
 type RustFacts = { facts: { tiles: RustTile[]; class_words: string; class_rule: { name: string; rule: string } | null; rank: string | null; next: string | null; record: string | null; notes: string[] };
   gain: string | null; steps: { label: string; amount: number }[] };
 
@@ -183,6 +188,7 @@ function webFacts(view: PlayerView, u: UnitView) {
   const mine = u.owner === view.me;
   const tile = view.tiles[tileIndex(u.pos, view.width, view.height)];
   const notes: string[] = [];
+  // The web page says this in the unit's blurb, which the native page doesn't show.
   if (isHorseMounted(kind)) notes.push(HARRYING_HEADLINE);
   if (u.siege || builtInSiege(kind)) notes.push(siegeNote(view, u));
   if (firesIndirect(kind)) notes.push(ARTILLERY_HEADLINE);
@@ -192,7 +198,7 @@ function webFacts(view: PlayerView, u: UnitView) {
   const price = u.upgrade_breakdown;
   return {
     tiles: statTiles(u, { moves: comingTurnMoves(view, u), moveBonus: moveBonusSource(view, u), fullStrength: u.strength + strengthBonus(u.strength, level), idleLoss: u.unsupplied ? u.unsupplied_loss ?? 0 : 0, level, mine, onHills: tile?.terrain === 'Hills', woundsIgnored: ignoresWounds(faction, kind) })
-      .map((t) => ({ key: t.key, value: t.value, word: t.word, tip: t.tip, bad: !!t.bad })),
+      .map((t) => ({ key: t.key, icon: t.icon, value: t.value, word: t.word, tip: t.tip, bad: !!t.bad })),
     class_words: classWords(kind, u.military),
     class_rule: u.military ? classRule(kind) : null,
     ...rankLine(u, faction),
@@ -384,5 +390,79 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
     }, 300_000);
   }
 
+  // Supply chips and their tips (`crates/client/src/supply.rs`): the chip, what uses the supply and where, the spare
+  // and the deposits.
+  it('supply chips and their tips match', () => {
+    let tips = 0;
+    let used = 0;
+    for (const save of list) {
+      for (const view of views(save.text)) {
+        const faction = view.players.find((p) => p.id === view.me)?.faction;
+        const ts = chipSupplies(view).map((s) => {
+          const chip = supplyChip(view, s);
+          const levy = levyUntil(view, s);
+          const users = resourceUsers(s.resource, faction) ?? 'your buildings and units';
+          return {
+            chip: { resource: s.resource, name: chip.name, short: chip.short, missing: chip.missing, summary: chip.summary.replace(/ (Click|Tap) to see what uses it\.$/, ''), idle: chip.idle },
+            atWork: supplyAtWork(s),
+            missing: chip.missing ? { users: `${users.replace(/^./, (c) => c.toUpperCase())} need it.`, holders: levy !== null ? levyClause(s.resource, levy) : holdersText(view, s.resource), target: levy !== null ? null : depositHolders(view, s.resource).nearest } : null,
+            users: usedEntries(view, s),
+            held: heldEntries(view, s),
+            idle: idleEntries(view, s),
+            spare: Math.max(0, s.spare),
+            spareText: spareText(s, view.research.era, faction, levy),
+            deposits: depositRows(s, view, faction),
+            signed: ['Germany: deposits supply double', ...s.supplied.parts.slice(s.deposits?.length ?? 0).map(([label]) => label)],
+            noDeposit: noDepositText(s, chip.missing),
+            rule: supplyRuleText(s.resource, faction),
+          };
+        });
+        expect(call<unknown[]>(view, { m: 'supply' }), `${save.name} supply (player ${view.me})`).toEqual(ts);
+        tips += ts.length;
+        used += ts.reduce((n, t) => n + t.users.length, 0);
+      }
+    }
+    expect(tips, 'supply tips compared').toBeGreaterThan(0);
+    expect(used, 'supply users compared').toBeGreaterThan(0);
+  }, 300_000);
+
   it('compared a coalition move on some save', () => { expect(coalitionMoves).toBeGreaterThan(0); });
+
+  // Age cards and paying one (`crates/client/src/age_cards.rs`), and Gold to a teammate (`diplomacy::gift_teammates`).
+  it('Age cards, their Pay plate and gifts to a teammate match', () => {
+    let cards = 0;
+    let mates = 0;
+    for (const save of list) {
+      for (const view of views(save.text)) {
+        const orders: Order[] = [];
+        const ts = ageCards(view, orders);
+        const rust = call<{ cards: { card: AgeCard; rows: unknown; vp: unknown; risk: string; words: string; first: number[]; blocker: string | null; turns: number | null }[]; recommended: number | null }>(view, { m: 'age_cards', orders });
+        expect(rust.cards.map((c) => c.card), `${save.name} cards (player ${view.me})`).toEqual(ts);
+        rust.cards.forEach((r, i) => {
+          const c = ts[i];
+          const first = firstVeterans(c);
+          expect(r.rows, `${c.name} rows`).toEqual(payRows(view, c));
+          expect(r.vp).toEqual(vpAfter(view, c));
+          expect(r.risk).toEqual(riskLine(c));
+          expect(r.words).toEqual(paymentWords(c));
+          expect(r.first).toEqual(first);
+          expect(r.blocker).toEqual(payBlocker(c, first));
+          expect(r.turns).toEqual(turnsToScore(view, c));
+          cards++;
+        });
+        expect(rust.recommended, `${save.name} recommended card`).toEqual(recommendedCard(view, ts.filter((c) => c.paid), null)?.era ?? null);
+        // Gifts: who can take one, and the forecast of 50 Gold; a finished game as if it went on too, so the team
+        // game's last turn counts.
+        for (const v of [view, { ...view, finished: false }]) {
+          const gifts = call<{ to: number; forecast: { keep: number; theirs: number | null } }[]>(v, { m: 'team_gifts', orders, amount: 50 });
+          const tsMates = isNoGoldPlayer(v) || v.finished ? [] : v.players.filter((p) => p.team === v.team && p.id !== v.me && p.alive && !isNoGoldPlayer(v, p.id));
+          expect(gifts.map((g) => g.to), `${save.name} teammates (player ${v.me})`).toEqual(tsMates.map((p) => p.id));
+          gifts.forEach((g) => expect(g.forecast).toEqual(giftForecast(v, g.to, 50, orders)));
+          mates += gifts.length;
+        }
+      }
+    }
+    expect(cards, 'Age cards compared').toBeGreaterThan(0);
+    expect(mates, 'teammates compared').toBeGreaterThan(0);
+  }, 300_000);
 });

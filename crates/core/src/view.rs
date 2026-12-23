@@ -1591,14 +1591,11 @@ impl PlayerView {
         if a == TeamId::BARBARIAN || b == TeamId::BARBARIAN {
             return a != b;
         }
-        let key = crate::diplomacy::pair(a, b);
         a != b
             && (self.diplomacy.legacy
                 || self
-                    .diplomacy
-                    .relations
-                    .iter()
-                    .any(|r| (r.a, r.b) == key && r.state == crate::diplomacy::RelationState::War))
+                    .relation(a, b)
+                    .is_some_and(|r| r.state == crate::diplomacy::RelationState::War))
     }
 
     /// Mirrors `GameState::passage_allowed`: own team, War, an Alliance, Open Borders, land the mover's
@@ -1650,20 +1647,20 @@ impl PlayerView {
     }
 
     fn teams_allied(&self, a: TeamId, b: TeamId) -> bool {
-        self.diplomacy
-            .relations
-            .iter()
-            .any(|r| r.between(a, b) && r.state == crate::diplomacy::RelationState::Alliance)
+        self.relation(a, b)
+            .is_some_and(|r| r.state == crate::diplomacy::RelationState::Alliance)
+    }
+
+    fn relation(&self, a: TeamId, b: TeamId) -> Option<&crate::diplomacy::Relation> {
+        crate::diplomacy::relation_between(&self.diplomacy.relations, a, b)
     }
 
     pub fn shares_vision(&self, a: PlayerId, b: PlayerId) -> bool {
         let (a, b) = (self.team_of(a), self.team_of(b));
         a == b
             || self
-                .diplomacy
-                .relations
-                .iter()
-                .any(|r| r.between(a, b) && crate::diplomacy::shares_sight(r))
+                .relation(a, b)
+                .is_some_and(crate::diplomacy::shares_sight)
     }
 
     /// Whether `owner` can embark onto Coast in this viewer-scoped view. Techs of other empires
@@ -3293,11 +3290,13 @@ fn unit_view(
             && data::siege_tier(&state.player(u.owner).techs) > 0)
             .then(|| {
                 let gold = state.player(u.owner).gold;
-                let blocker = crate::rules::siege::check(state, u.owner, u.id, gold, 0).err();
+                let check = |gold| {
+                    crate::rules::siege::check_with_supply(state, u.owner, u.id, gold, 0, supply)
+                };
+                let blocker = check(gold).err();
                 SiegeOffer {
                     price: crate::rules::siege::price(state, u.owner, u.kind),
-                    waits_for_gold: blocker.is_some()
-                        && crate::rules::siege::check(state, u.owner, u.id, i32::MAX, 0).is_ok(),
+                    waits_for_gold: blocker.is_some() && check(i32::MAX).is_ok(),
                     blocker,
                 }
             }),
@@ -3791,8 +3790,8 @@ fn city_detail(
 pub(crate) mod tests {
     use super::*;
     use crate::game::{blank_game, spawn_unit};
+    use crate::kind_set::KindSet;
     use crate::state::{GameSetup, Map};
-    use std::collections::BTreeSet;
 
     pub(crate) const P0: PlayerId = PlayerId(0);
     pub(crate) const P1: PlayerId = PlayerId(1);
@@ -3846,7 +3845,7 @@ pub(crate) mod tests {
                 production_queue_notified: Default::default(),
                 wonder_lost: None,
                 last_purchase_turn: None,
-                buildings: BTreeSet::new(),
+                buildings: KindSet::new(),
                 walls_level: 0,
                 walls_upgrades: 0,
                 walls_damage: 0,

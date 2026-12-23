@@ -18,6 +18,11 @@
     max-width: calc(100vw - var(--dock-width, 352px) - 44px);
   }
 }
+/* Beside an open panel at 720 px, six portraits fit only without the space between them. */
+@media (min-width: 700px) and (max-width: 760px) {
+  .game:has(.city-panel, .unit-panel) .lr-track { gap: 0; }
+  .game:has(.city-panel, .unit-panel) .lr-medallion { padding-inline: 1px; }
+}
 
 .lr-track {
   display: flex;

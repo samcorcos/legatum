@@ -188,6 +188,8 @@ struct QueuedTrace: View {
     let text: String
     var detail: String? = nil
     var spoken: String? = nil
+    /// The ×'s VoiceOver label when "Cancel: " and the text would not name what it cancels.
+    var cancelSpoken: String? = nil
     let cancel: () -> Void
 
     var body: some View {
@@ -220,7 +222,7 @@ struct QueuedTrace: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .accessibilityLabel("Cancel: \(text)")
+            .accessibilityLabel(cancelSpoken ?? "Cancel: \(text)")
         }
     }
 }
@@ -432,7 +434,7 @@ struct DealPageView: View {
                 DealNote(text: notice, colour: Atlas.bad)
             }
             if let verdict = page.verdict {
-                (Text(verdict.strong.map { "\($0) " } ?? "").bold() + Text(verdict.text))
+                (Text(verdict.strong.map { "\($0) " } ?? "").font(Atlas.strong(14)) + Text(verdict.text))
                     .font(Atlas.body(14))
                     .foregroundColor(toneColour(verdict.tone))
                     .lineLimit(3)

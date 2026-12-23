@@ -354,6 +354,13 @@ function claimRuleText(): string {
   return document.querySelector('[data-testid="claim-rule"]')!.textContent ?? '';
 }
 
+it('says something when the growth bar is hovered, not an empty bubble', async () => {
+  await renderCity();
+  const bar = container.querySelector<HTMLElement>('[data-testid="city-growth"]')!.closest<HTMLElement>('.tip-trigger')!;
+  const hint = document.getElementById(bar.getAttribute('aria-describedby')!)!;
+  expect(hint.textContent).toMatch(/^Grows at \d+.*Each growth claims one more tile\.$/);
+});
+
 it('shows the next claim on the territory bar, and automatic priorities without focus controls', async () => {
   const { city } = await renderCity();
   expect(claimRuleText()).toMatch(/^Ring [1-3]\. .*Claims the nearest ring first, then the best tile for your focus \(Balanced, no active build\)/);
@@ -686,7 +693,7 @@ it('the focus note says an Egyptian city claims for Food, whatever it builds', (
     act(() => root.render(<TileFocusNote yields={{ focus: 'Production' } as never} />));
     return container.textContent;
   };
-  expect(as('Sparta')).toContain('Its Production focus picks which: Production counts far more');
+  expect(as('Sparta')).toContain('Its Production focus favours Production far above anything else.');
   expect(as('Egypt')).toContain('Egyptian cities pick mostly for Food, whatever they build.');
   act(() => root.render(null));
 });
@@ -995,6 +1002,55 @@ it('asks for a new build when the city banked an item it can no longer make', as
   expect(container.querySelector('.production-choice[data-item="u:Settler"] .prod-cost')!.textContent).toMatch(/^38\/\d+ banked$/);
   // Stated once: the choose message names the parked Settler, so the Banked line leaves it out.
   expect(container.querySelector('[data-testid="city-banked"]')).toBeNull();
+});
+
+it('says an Egyptian city grows on Food it stored earlier, even while it builds, and only then', async () => {
+  const { client, city: c } = await renderCity('Egypt', undefined, 2);
+  const granary = { kind: 'Building', building: 'Granary' } as const;
+  const grow = { kind: 'Project', project: 'Grow' } as const;
+  // Food over the threshold, as after a Settler left; then one short of it.
+  for (const [producing, over] of [[granary, 0], [granary, -1], [grow, 0], [grow, -1]] as const) {
+    const state = client.debugState().cities.find((x) => x.id === c.id)!;
+    state.producing = producing;
+    state.food = c.detail!.growth_threshold + over;
+    const view = client.view(0);
+    const city = view.cities.find((x) => x.id === c.id)!;
+    expect(city.detail!.food_stored + (city.detail!.yields.total.food - 2 * city.population) >= city.detail!.growth_threshold)
+      .toBe(producing === grow || over === 0);
+    // Once with the build already running, and once planned this turn.
+    const plan = producing === grow ? [{ type: 'SetProduction', city: city.id, item: granary } as const] : [];
+    useGame.setState({ client, views: [view], orders: [plan] });
+    act(() => root.render(<CityPanel city={city} view={view} />));
+    const bar = container.querySelector('[data-testid="city-growth"]')!.textContent!;
+    const note = container.querySelector('[data-testid="egypt-construction"]')!.textContent!;
+    expect(note).toContain('surplus Food goes into the Royal Granary this turn');
+    if (over === 0) {
+      expect(bar).toContain('1 turn');
+      expect(note).not.toContain("doesn't grow");
+    } else {
+      expect(bar).toContain('Food builds instead');
+      expect(note).toContain(`so ${city.name} doesn't grow.`);
+    }
+  }
+});
+
+it('says when a building Egyptian city starves, or has no surplus Food', async () => {
+  const { city, view } = await renderCity('Egypt', undefined, 2);
+  city.detail!.producing = { kind: 'Building', building: 'Granary' };
+  Object.assign(city.detail!, { turns_to_grow: null, turns_to_starve: 3 });
+  city.detail!.yields = { ...city.detail!.yields, sources: city.detail!.yields.sources.filter((x) => !x.label.startsWith('The Nile: surplus')) };
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('[data-testid="egypt-construction"]')!.textContent).toContain('has no surplus Food to build with this turn.');
+  expect(container.querySelector('[data-testid="egypt-grow-instead"]')).toBeNull();
+  const bar = container.querySelector('[data-testid="city-growth"]')!.textContent!;
+  expect(bar).toContain('−1 population in 3');
+  expect(bar).not.toContain('Food builds instead');
+  // Food exactly at what its people eat: nothing goes into the build, so nothing says it does.
+  Object.assign(city.detail!, { turns_to_starve: null });
+  city.detail!.yields = { ...city.detail!.yields, total: { ...city.detail!.yields.total, food: 2 * city.population } };
+  act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
+  expect(container.querySelector('[data-testid="city-growth"]')!.textContent).toContain('Not growing');
+  expect(container.textContent).not.toContain('surplus Food goes into');
 });
 
 it('lists the Improvements group by tile and lights the hovered tile on the map', async () => {

@@ -38,6 +38,11 @@ impl Playback {
         }
     }
 
+    /// How long its fights play one after another, in ms (0 when none do).
+    pub fn length_ms(&self) -> f64 {
+        self.plan.as_ref().map_or(0.0, CombatPlan::queue_end)
+    }
+
     /// Then show the new turn's first unit. An online game's new turn is drawn as soon as it arrives, which may be
     /// before the screens ask for that unit.
     pub fn then_go_to(self, next: Option<Hex>) -> Playback {

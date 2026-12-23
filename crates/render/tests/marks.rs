@@ -257,6 +257,7 @@ fn cases() -> Vec<Value> {
         .max_by_key(|t| (t.distance(other.pos), t.q, t.r))
         .expect("somewhere to go");
     let marks = Marks {
+        advisor: None,
         selected: Some(unit.pos),
         reach: reach.clone(),
         reach_from: Some(unit.pos),
@@ -366,6 +367,8 @@ fn cases() -> Vec<Value> {
             hot: None,
             attack: false,
             colour: [154, 51, 34, 255],
+            labels: Vec::new(),
+            raised: false,
         }),
         ..Marks::default()
     };
@@ -498,6 +501,7 @@ fn changing_the_marks_repaints_no_chunk() {
             .collect();
         let to = reach.last().copied().unwrap_or(u.pos);
         assert!(overlay.set(Marks {
+            advisor: None,
             selected: Some(u.pos),
             reach,
             reach_from: Some(u.pos),
@@ -591,4 +595,16 @@ fn chunk_uploads_are_bounded_per_frame() {
          2 a frame: worst {worst:.1} ms over {} frames",
         frames.len()
     );
+}
+
+#[test]
+fn a_seal_is_a_png_of_the_factions_glyph() {
+    let terrain = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/public/terrain");
+    let png =
+        legatum_render::pieces::art::seal_png(&terrain, legatum_core::Faction::Switzerland, 48)
+            .expect("the Swiss seal");
+    assert_eq!(&png[1..4], b"PNG");
+    let img = image::load_from_memory(&png).unwrap().to_rgba8();
+    assert_eq!(img.dimensions(), (48, 48));
+    assert!(img.pixels().any(|p| p[3] > 200), "the glyph is drawn");
 }

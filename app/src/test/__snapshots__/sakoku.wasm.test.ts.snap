@@ -31,7 +31,7 @@ exports[`Sakoku core behavior > closes, blocks war and Alliances, counts publicl
   },
   {
     "index": 1,
-    "message": "India has closed the country (Sakoku): a closed country can't join an Alliance",
+    "message": "You have closed the country (Sakoku): a closed country can't join an Alliance",
   },
 ]
 `;
@@ -51,7 +51,7 @@ exports[`Sakoku core behavior > closes, blocks war and Alliances, counts publicl
   "You have closed the country (Sakoku): it can't declare war. Reopen it first",
   "No Alliance to leave",
   "Peace offers require War",
-  "India has closed the country (Sakoku): a closed country can't join an Alliance",
+  "You have closed the country (Sakoku): a closed country can't join an Alliance",
 ]
 `;
 

@@ -1,5 +1,6 @@
 use crate::bitset::BitSet;
 use crate::data::{self, UNIT_HP};
+use crate::flat_map::FlatMap;
 use crate::hex::Hex;
 use crate::mapgen;
 use crate::state::*;
@@ -88,8 +89,8 @@ pub fn blank_game(setup: &GameSetup, map: Map) -> GameState {
         turn: 1,
         map,
         players,
-        units: BTreeMap::new(),
-        cities: BTreeMap::new(),
+        units: FlatMap::new(),
+        cities: FlatMap::new(),
         next_unit_id: 0,
         next_city_id: 0,
         winner: None,

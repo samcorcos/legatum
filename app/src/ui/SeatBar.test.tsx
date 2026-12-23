@@ -11,6 +11,7 @@ import { skipSelected, sleepSelected } from '../commands';
 import { decodeOrders } from '../orderDecoding';
 import { scorchedEarthState, wildState } from '../test/goalActionsFixture';
 import { empireTitle } from '../empires';
+import { teamName } from '../diplomacy';
 
 let root: Root;
 let host: HTMLDivElement;
@@ -74,16 +75,16 @@ it('the incoming-offer primary action and End Turn review open the same inbox', 
   view.diplomacy.proposals = [{ id: 30, from: 1, to: view.team, proposer: 1, kind: 'Peace',
     created_turn: view.turn, respond_by: view.turn + 2, relation_version: 0, required_teams: [0, 1] }];
   act(() => useGame.setState({ views: [view], selection: { kind: 'unit', id: 0 } }));
-  expect(host.querySelector('.cta-label')?.textContent).toBe('Respond to offer');
-  expect(host.querySelector('.cta-sub')?.textContent).toContain(`Answer by T${view.turn + 2}`);
+  expect(host.querySelector('.cta-label')?.textContent).toBe('Answer offer');
+  expect(host.querySelector('.cta-sub')?.textContent).toContain(`${teamName(view, 1)}\u00a0· by\u00a0turn\u00a0${view.turn + 2}`);
   act(() => host.querySelector<HTMLButtonElement>('.cta')!.click());
   expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTeam: 1, ready: [false] });
   act(() => { useGame.setState({ diplomacyOpen: false }); readyAndPass(); });
-  expect(host.querySelector('dialog li')?.textContent).toBe(`Peace with ${empireTitle(view, 1)}: ends only your war with ${empireTitle(view, 1)} · answer by turn ${view.turn + 2}`);
+  expect(host.querySelector('dialog li')?.textContent).toBe(`Peace with ${empireTitle(view, 1)}: ends only your war with ${empireTitle(view, 1)}\u00a0· answer\u00a0by\u00a0turn\u00a0${view.turn + 2}`);
   act(() => host.querySelector<HTMLButtonElement>('dialog .primary')!.click());
   expect(useGame.getState()).toMatchObject({ diplomacyOpen: true, diplomacyTeam: 1, endTurnConfirmation: null, ready: [false] });
   act(() => useGame.setState({ orders: [[{ type: 'RespondToProposal', proposal: 30, accept: true }]] }));
-  expect(host.querySelector('.cta-label')?.textContent).not.toBe('Respond to offer');
+  expect(host.querySelector('.cta-label')?.textContent).not.toBe('Answer offer');
 });
 
 it('touch turn controls omit Return hints for both pending decisions and a completed plan', () => {

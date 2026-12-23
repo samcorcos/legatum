@@ -72,7 +72,7 @@ private struct CampaignTrack: View {
             ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
                 VStack(spacing: 3) {
                     Text(step)
-                        .font(.system(size: 12, weight: index == now ? .semibold : .regular))
+                        .font(index == now ? Atlas.strong(12) : Atlas.body(12))
                         .foregroundColor(index <= now ? Atlas.ink : Atlas.muted)
                     Circle()
                         .fill(index == now ? Atlas.ink : Color.clear)
@@ -140,6 +140,10 @@ struct CampaignCardView: View {
                     .font(Atlas.body(13))
                     .foregroundColor(Atlas.bad)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            // The card takes the unit tray's place, so it carries the Settle lens's key as the tray does.
+            if let lens = game.snapshot?.lens, lens.settle {
+                SettleTrayKey(lens: lens)
             }
             HStack(spacing: 8) {
                 Button {

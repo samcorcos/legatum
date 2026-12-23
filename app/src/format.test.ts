@@ -34,6 +34,23 @@ const ctx: ReportContext = {
   cityPos: (id) => (id === 1 ? { q: 2, r: 2 } : null),
 };
 
+it('makes the verb and the possessive agree with a people named in the plural', () => {
+  const empireOf = (id: number) => (id === 2 ? 'Mongols' : 'Rome');
+  const named = { ...ctx, empireOf };
+  const text = (e: Event, c: ReportContext = named) => formatEvent(e, c).text;
+  const raze = (owner: number): Event => ({ type: 'CityRazeTick', city: 1, owner, from: 0, at: { q: 2, r: 2 }, population_left: 2, gold: 0 });
+  expect(text(raze(2))).toContain('Mongols are razing');
+  expect(text(raze(3))).toContain('Rome is razing');
+  expect(text({ type: 'CapitalLost', player: 2, capital: 1, name: 'Karakorum' })).toBe('Mongols no longer hold the original capital Karakorum: −1 VP');
+  expect(text({ type: 'CapitalLost', player: 3, capital: 1, name: 'Roma' })).toBe('Rome no longer holds the original capital Roma: −1 VP');
+  expect(text({ type: 'CapitalLost', player: 0, capital: 1, name: 'Roma' })).toBe('You no longer hold the original capital Roma: −1 VP');
+
+  const war = { a: 1, b: 3, state: 'War' as const, effective_turn: 12, guarantee_until: 0, version: 2, security: null, war_id: 1, declarers: [1] };
+  const teams = { ...ctx, teamId: 0, empireName: (t: number) => ({ 1: 'Mongols', 2: 'Athens', 3: 'Sparta' }[t] ?? `Team ${t}`) };
+  expect(text({ type: 'WarJoined', team: 2, ally: 1, relation: { ...war, a: 2, declarers: [2] } }, teams)).toContain("Athens joined Mongols' war on Sparta");
+  expect(text({ type: 'WarJoined', team: 1, ally: 4, relation: war }, teams)).toContain("Mongols joined Team 4's war on Sparta");
+});
+
 it('gives a people named in the plural a plural verb when it is eliminated', () => {
   const empireOf = (id: number) => (id === 2 ? 'Aztecs' : 'Rome');
   expect(formatEvent({ type: 'PlayerEliminated', player: 2 }, { ...ctx, empireOf }).text).toBe('Aztecs have been eliminated');
@@ -157,6 +174,11 @@ describe('victory reports', () => {
     ['AI 2 held 10 of 10 VP for 10 turns in another mode', 'India wins'],
   ])('names the winning empire once for %s', (reason, text) => {
     expect(formatEvent({ type: 'GameWon', team: 2, reason }, viewer)).toMatchObject({ text, tone: 'bad' });
+  });
+
+  it.each([['Mongols', 'Mongols win'], ['Rome & Sparta', 'Rome & Sparta win'], ['Rome', 'Rome wins']])('the verb agrees with %s', (name, wins) => {
+    expect(formatEvent({ type: 'GameWon', team: 2, reason: 'AI 2 is the last team standing' }, { ...viewer, empireName: () => name }).text)
+      .toBe(`${wins} as the last team standing`);
   });
 
   it('addresses the viewer and their team without repeating seat names', () => {
@@ -293,9 +315,15 @@ describe('split counterattack reports', () => {
     ]);
   });
 
+  it('says what brings a lost goal back', () => {
+    const lost = (faction: Faction, player: number) => formatEvents([{ type: 'FactionGoalLost', player, faction, vp: 2 } as Event], context)[0].text;
+    expect(lost('Germany', context.me)).toMatch(/ until you have a Ruhr Foundry in every city again \(at least 4 cities\)$/);
+    expect(lost('Inca', 2)).toMatch(/ until they make at least 100 surplus Food a turn again$/);
+  });
+
   it('tells an ally whose campaign stalled, and gives only its owner the advice', () => {
     const stalled = (owner: number) => formatEvents([{ type: 'CampaignStalled', owner, city: 4, city_name: 'Gergovia' } as Event], context)[0].text;
-    expect(stalled(context.me)).toBe('Your campaign on Gergovia has stalled: no damage to the city for 2 turns. Send more units, or give orders yourself.');
+    expect(stalled(context.me)).toBe('Your campaign on Gergovia has stalled: no damage to the city for 2 turns. Send more units, bring Siege, or give orders yourself.');
     expect(stalled(2)).toBe("Hollow Crown's campaign on Gergovia has stalled: no damage to the city for 2 turns.");
   });
 
@@ -546,6 +574,8 @@ describe('event formatting', () => {
     ];
     const victim = { ...ctx, teamId: 0, empireName: (t: number) => ({ 1: 'Athens', 2: 'Mongols' }[t] ?? `Team ${t}`), events };
     expect(formatEvent(events[1], victim).text).toBe('The Mongols allied with Athens and joined its war against you');
+    const twin = { ...victim, empireName: () => 'Mongols · AI 7' };
+    expect(formatEvent(events[1], twin).text).toMatch(/^Mongols · AI 7 allied with /);
   });
 
   it('marks ranged and meeting engagements', () => {
@@ -720,8 +750,8 @@ it('reports the pairwise Peace and the allied war that continues', () => {
 it.each([
   [0, 'Peace offer from Byzantium · answer by turn 88', 'Peace with Byzantium', 'your war with Byzantium', 'Your war with Sparta continues.'],
   [1, 'Peace offer to Mongols · they answer by turn 88', 'Peace with Mongols', 'your war with Mongols', 'Your war with Sparta continues.'],
-  [2, 'Peace offer from Byzantium to Mongols · they answer by turn 88', 'Peace offer from Byzantium to Mongols', 'the war between Byzantium and Mongols', 'Your war with Mongols continues.'],
-  [3, 'Peace offer from Byzantium to Mongols · they answer by turn 88', 'Peace offer from Byzantium to Mongols', 'the war between Byzantium and Mongols', 'The war between Byzantium and Sparta continues.'],
+  [2, 'Peace offer from Byzantium to Mongols · answer due by turn 88', 'Peace offer from Byzantium to Mongols', 'the war between Byzantium and Mongols', 'Your war with Mongols continues.'],
+  [3, 'Peace offer from Byzantium to Mongols · answer due by turn 88', 'Peace offer from Byzantium to Mongols', 'the war between Byzantium and Mongols', 'The war between Byzantium and Sparta continues.'],
 ])('Peace report reads from viewer team %i', (viewer, createdText, offerText, warText, continued) => {
   const context: ReportContext = { ...ctx, teamId: viewer, teamPlayers: (team) => [team],
     empireName: (team) => ['Mongols', 'Byzantium', 'Sparta', 'Athens'][team],
@@ -861,11 +891,14 @@ it('reads the supply events: found, short and restored', () => {
   const found = formatEvent({ type: 'ResourcesRevealed', player: 0, resource: 'Iron', city: 1, sources: 1, supply: 2 }, ctx);
   expect(found.text).toMatch(/^Iron found near .+: \+2 Iron supply$/);
   expect(found.icon).toBe('resource-iron');
+  // With no deposit there is nothing to build a Mine on, and the fix doesn't repeat the sentence before it.
+  expect(formatEvent({ type: 'ResourcesRevealed', player: 0, resource: 'Iron', city: null, sources: 0, supply: 0 }, ctx).text)
+    .toBe('Iron Working reveals Iron: you have no Iron deposit inside your borders yet. Bring one inside to get Iron.');
   const here = { q: 3, r: 4 };
   const short = formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Iron', idle: 2, supplied: 6, used: 8 }, { ...ctx, idleSupplyAt: () => here });
   expect(short).toMatchObject({ text: 'Short of Iron: 2 buildings or units are idle. You have 6 Iron and need 8. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.', tone: 'bad', category: 'economy', icon: 'resource-iron', at: here });
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 1, supplied: 2, used: 3 }, ctx).text).toBe('Short of Coal: 1 building or unit is idle. You have 2 Coal and need 3. Bring another Coal deposit inside your borders, or build a Mine on one for +1 Coal.');
-  expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 1, supplied: 0, used: 1 }, ctx).text).toContain('You have no Coal and need 1. Bring a Coal deposit inside your borders');
+  expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 1, supplied: 0, used: 1 }, ctx).text).toBe('Short of Coal: 1 building or unit is idle. You have no Coal and need 1. Bring a Coal deposit inside your borders.');
   // #1656: under the Levy the report blames the Levy, not a missing deposit or Mine.
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Coal', idle: 2, supplied: 0, used: 2 }, { ...ctx, levyUntil: () => 170 }).text).toBe('Short of Coal: 2 buildings or units are idle, because the Levy takes all your Coal until turn 170.');
   expect(formatEvent({ type: 'SupplyShortage', player: 0, resource: 'Iron', idle: 0, supplied: 8, used: 8 }, ctx)).toMatchObject({ text: 'Iron supply restored: every building and unit works again', tone: 'good' });

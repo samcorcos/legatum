@@ -23,10 +23,12 @@ use legatum_core::view::{PlayerView, player_view};
 use legatum_core::*;
 use std::collections::BTreeSet;
 
+mod advisor;
+
 // ---- builders ----
 
 /// A 12 x 10 all-Grassland game, one player per entry of `teams`, every team pair at `state`.
-fn game_with(teams: &[u8], factions: &[Faction], relation: RelationState) -> GameState {
+pub(crate) fn game_with(teams: &[u8], factions: &[Faction], relation: RelationState) -> GameState {
     let players = teams
         .iter()
         .enumerate()
@@ -65,15 +67,15 @@ fn game(teams: &[u8]) -> GameState {
     game_with(teams, &[], RelationState::War)
 }
 
-fn hex(col: i32, row: i32) -> Hex {
+pub(crate) fn hex(col: i32, row: i32) -> Hex {
     Hex::from_offset(col, row)
 }
 
-fn unit(s: &mut GameState, owner: u8, kind: UnitKind, at: Hex) -> UnitId {
+pub(crate) fn unit(s: &mut GameState, owner: u8, kind: UnitKind, at: Hex) -> UnitId {
     legatum_core::game::spawn_unit(s, PlayerId(owner), kind, at)
 }
 
-fn terrain(s: &mut GameState, h: Hex, t: Terrain) {
+pub(crate) fn terrain(s: &mut GameState, h: Hex, t: Terrain) {
     s.map.get_mut(h).unwrap().terrain = t;
 }
 
@@ -83,7 +85,7 @@ fn road(s: &mut GameState, h: Hex) {
 }
 
 /// A city owning its radius-1 tiles (the core's `test_support::city`).
-fn city(s: &mut GameState, owner: u8, at: Hex) -> CityId {
+pub(crate) fn city(s: &mut GameState, owner: u8, at: Hex) -> CityId {
     let id = s.alloc_city_id();
     let first = !s.cities.values().any(|c| c.founder == PlayerId(owner));
     s.cities.insert(
@@ -135,12 +137,12 @@ fn city(s: &mut GameState, owner: u8, at: Hex) -> CityId {
 }
 
 /// Player `me`'s view with the whole map explored.
-fn view_of(mut s: GameState, me: u8) -> PlayerView {
+pub(crate) fn view_of(mut s: GameState, me: u8) -> PlayerView {
     legatum_core::visibility::reveal_all_to_team(&mut s, PlayerId(me));
     player_view(&s, PlayerId(me))
 }
 
-fn unit_view(view: &PlayerView, id: UnitId) -> &view::UnitView {
+pub(crate) fn unit_view(view: &PlayerView, id: UnitId) -> &view::UnitView {
     view.units
         .iter()
         .find(|u| u.id == id)

@@ -1,5 +1,6 @@
 //! Compare the remaining paid commitments for world wonders using only PlayerView.
 use crate::{analysis::Ctx, scripted::Planner};
+use legatum_core::kind_set::KindSet;
 use legatum_core::{BuildingKind, CityId, ProductionItem, TechId, data};
 use std::collections::BTreeSet;
 
@@ -7,14 +8,14 @@ pub(crate) struct WorkPlan {
     pub building: BuildingKind,
     pub host: CityId,
     pub steps: Vec<(CityId, BuildingKind)>,
-    pub research: BTreeSet<TechId>,
+    pub research: KindSet<TechId>,
     pub turns: i32,
 }
 
 /// `tech` and every unknown technology required before it (direct prerequisites and rolling
 /// two-era foundations), added to `missing`.
-pub(crate) fn prerequisites(tech: TechId, known: &[TechId], missing: &mut BTreeSet<TechId>) {
-    let known_set: BTreeSet<TechId> = known.iter().copied().collect();
+pub(crate) fn prerequisites(tech: TechId, known: &[TechId], missing: &mut KindSet<TechId>) {
+    let known_set: KindSet<TechId> = known.iter().copied().collect();
     missing.extend(legatum_core::eras::research_path(&known_set, tech));
 }
 
@@ -22,10 +23,10 @@ pub(crate) fn prerequisites(tech: TechId, known: &[TechId], missing: &mut BTreeS
 /// the active research commitment. Construction can run alongside this schedule.
 pub(crate) fn research_schedule(
     ctx: &Ctx<'_>,
-    required: &BTreeSet<TechId>,
+    required: &KindSet<TechId>,
 ) -> std::collections::BTreeMap<TechId, i32> {
     let r = &ctx.view.research;
-    let mut have: BTreeSet<TechId> = r.known.iter().copied().collect();
+    let mut have: KindSet<TechId> = r.known.iter().copied().collect();
     let mut pending = BTreeSet::new();
     for &t in required {
         pending.extend(legatum_core::eras::research_path(&have, t));
@@ -61,7 +62,7 @@ pub(crate) fn research_schedule(
     ready
 }
 
-pub(crate) fn work_plan(ctx: &Ctx<'_>) -> Option<WorkPlan> {
+pub(crate) fn work_plan(ctx: &Ctx<'_>, threat: &[i32]) -> Option<WorkPlan> {
     let view = ctx.view;
     if view
         .great_works
@@ -100,7 +101,7 @@ pub(crate) fn work_plan(ctx: &Ctx<'_>) -> Option<WorkPlan> {
         }
         let requirement = data::great_work_requirement(building);
         let count = requirement.map_or(1, |(_, count)| count);
-        let mut research = BTreeSet::new();
+        let mut research = KindSet::new();
         prerequisites(
             data::item_requires(item)?,
             &view.research.known,
@@ -145,7 +146,7 @@ pub(crate) fn work_plan(ctx: &Ctx<'_>) -> Option<WorkPlan> {
                 continue;
             }
             // Supporting infrastructure remains owned even in resistance or under threat.
-            if !steps.is_empty() && (ctx.threat[ci] > 0 || d.resistance > 0) {
+            if !steps.is_empty() && (threat[ci] > 0 || d.resistance > 0) {
                 continue;
             }
             let gate = steps
@@ -255,7 +256,7 @@ pub(crate) fn work_plan(ctx: &Ctx<'_>) -> Option<WorkPlan> {
             } else {
                 ((cost - stored).max(1) + work_rate - 1) / work_rate
             };
-            let host_ok = ctx.threat[ci] <= 0
+            let host_ok = threat[ci] <= 0
                 && d.resistance <= 0
                 && !data::has_building(&d.buildings, building)
                 && committed.is_none_or(|(id, _)| id == city.id);
@@ -309,11 +310,20 @@ pub(crate) fn work_plan(ctx: &Ctx<'_>) -> Option<WorkPlan> {
 }
 
 impl Planner<'_> {
+    /// Made on first use, so it may read only context that stays as it was when the planner was
+    /// built (`first_threat` keeps the one part that is replaced).
+    pub(crate) fn work_plan(&self) -> Option<&WorkPlan> {
+        let threat = self.first_threat.as_ref().unwrap_or(&self.ctx.threat);
+        self.work_plan
+            .get_or_init(|| work_plan(&self.ctx, threat))
+            .as_ref()
+    }
+
     pub(crate) fn work_bonus(&self, city: CityId, building: BuildingKind) -> i32 {
         if self.view().turn < self.decisions.work_plan_turn as u32 {
             return 0;
         }
-        self.work_plan.as_ref().map_or(0, |plan| {
+        self.work_plan().map_or(0, |plan| {
             if plan.turns > self.turns_remaining() {
                 return 0;
             }
@@ -333,6 +343,11 @@ mod tests {
     use super::*;
     use crate::fixture::{ME, ViewBuilder};
     use legatum_core::{Faction, Hex, projects::GreatWorkView};
+
+    fn planned(v: &legatum_core::PlayerView) -> Option<WorkPlan> {
+        let ctx = Ctx::new(v);
+        work_plan(&ctx, &ctx.threat)
+    }
 
     #[test]
     fn chooses_each_route_when_existing_investments_make_it_the_fastest() {
@@ -356,7 +371,7 @@ mod tests {
                 d.producing = None;
             }
             let ctx = Ctx::new(&v);
-            let plan = work_plan(&ctx).unwrap();
+            let plan = work_plan(&ctx, &ctx.threat).unwrap();
             assert_eq!(plan.building, building);
             assert!(plan.research.is_empty());
             assert!(plan.steps.is_empty());
@@ -379,7 +394,7 @@ mod tests {
                 turns: None,
                 blocker: None,
             });
-            assert!(work_plan(&Ctx::new(&v)).is_none());
+            assert!(planned(&v).is_none());
         }
     }
     #[test]
@@ -388,7 +403,7 @@ mod tests {
             .researching(TechId::Irrigation)
             .build();
         v.research.progress = 1000;
-        let mut missing = BTreeSet::new();
+        let mut missing = KindSet::new();
         // Mathematics requires Irrigation, Writing and Iron Working (which needs Bronze Working);
         // the rolling two-era foundation adds nothing for a Classical technology.
         prerequisites(TechId::Mathematics, &[], &mut missing);
@@ -415,7 +430,7 @@ mod tests {
             building: BuildingKind::SuezCanal,
         });
         v.cities[1].detail.as_mut().unwrap().resistance = 3;
-        let plan = work_plan(&Ctx::new(&v)).unwrap();
+        let plan = planned(&v).unwrap();
         assert_eq!(plan.building, BuildingKind::SuezCanal);
         assert_eq!(plan.host, CityId(1));
         assert!(plan.steps.is_empty());
@@ -448,12 +463,12 @@ mod tests {
             building: BuildingKind::HighlandParkFordPlant,
         });
         v.economy.science_per_turn.total = 12;
-        let plan = work_plan(&Ctx::new(&v)).unwrap();
+        let plan = planned(&v).unwrap();
         assert_eq!(plan.building, BuildingKind::HighlandParkFordPlant);
         assert_eq!(plan.steps, vec![(CityId(1), BuildingKind::Factory)]);
         assert_eq!(
             plan.research,
-            BTreeSet::from([
+            KindSet::from([
                 TechId::Industrialization,
                 TechId::Combustion,
                 TechId::ReplaceableParts,

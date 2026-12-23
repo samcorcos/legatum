@@ -65,6 +65,8 @@ To find the full entry for a line, search `docs/learnings/` for the words in the
 - Sim JSON reports are committed only as `.md` plus `gzip -9` JSON; raw `docs/sim-results/*.json` is gitignored. Run logs have leaked account details into git: scrub before committing. [2026-09, 2026-11]
 - Measure faction identity per faction, never in aggregate (pillar 8 is about the best and worst faction). [2026-10]
 - Winner's curse: the best value on sweep seeds, or a sequential test stopped at a boundary, overstates the effect; confirm on fresh seeds before landing. Judge on end-of-game VP share, VP and wins: VP share at T100 inflates tiny edges because seats hold about 1.2 VP then. [2026-11]
+- Play win-rate benchmark games to the end. A winner predicted at turn 100 is right 42% of the time, misjudges a people's win rate by more than peoples typically differ, and cannot see a change that acts later. [2026-12]
+- Don't port the rules engine to a GPU for speed: its own Rust code ran correctly on an L4 but at about a quarter to half of the speed of a 16-thread M3 Max. [2026-12]
 
 ## UI
 

@@ -33,6 +33,12 @@ it('a minus sign is a real minus and "/turn" stays text', () => {
   expect(container.textContent).toBe('Upkeep −1 Gold/turn');
 });
 
+it('brackets stay on the line of the amount they hold', () => {
+  render(createElement(Amounts, { text: 'You lost The Reserve (−2 VP) until 3 Gold (+1 VP): next (see 4 Gold and more)' }));
+  expect(container.textContent).toBe('You lost The Reserve (−2 VP) until 3 Gold (+1 VP): next (see 4 Gold and more)');
+  expect([...container.querySelectorAll('.amt-bracket')].map((b) => b.textContent)).toEqual(['(−2 VP)', '(+1 VP)']);
+});
+
 it('structured yields render as amounts, in yield order', () => {
   render(createElement(YieldAmounts, { yields: { food: -2, production: 6, gold: 0, science: 0 } }));
   expect(container.textContent).toBe('−2 Food, +6 Production');

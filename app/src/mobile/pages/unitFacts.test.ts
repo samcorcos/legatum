@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STRENGTH_PERCENT, strengthBonus } from '../../promotion';
-import { classWords, rankLine, statTiles } from './unitFacts';
+import { blockedImprovements, classWords, rankLine, statTiles } from './unitFacts';
 
 const base = { hp: 100, max_moves: 2, military: true, strength: 30, ranged: 0, range: 0, sight: 2, unsupplied: null };
 
@@ -55,5 +55,17 @@ describe('classWords', () => {
   it('names the class and era in words, with no tracked label', () => {
     expect(classWords('Archer', true)).toMatch(/^Ranged · \w+ era$/);
     expect(classWords('Settler', false)).toBe('Civilian');
+  });
+});
+
+describe('blockedImprovements', () => {
+  it('says one reason that blocks the upgrade and Siege once', () => {
+    const queued = 'No Iron to spare after your queued orders.';
+    expect(blockedImprovements('Phalangite', queued, queued)).toEqual(['Siege and the upgrade to Phalangite: no Iron to spare after your queued orders.']);
+    expect(blockedImprovements('Phalangite', 'Units upgrade only in your territory', 'Siege is equipped only in your own territory')).toEqual(['Siege and the upgrade to Phalangite: only in your territory.']);
+  });
+  it('keeps two different reasons apart', () => {
+    expect(blockedImprovements('Phalangite', 'Needs Iron Working', 'Siege: needs 40 Gold')).toEqual(['Upgrades to Phalangite: needs Iron Working.', 'Siege: needs 40 Gold.']);
+    expect(blockedImprovements('', null, null)).toEqual([]);
   });
 });

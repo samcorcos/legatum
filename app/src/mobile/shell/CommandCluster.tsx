@@ -6,7 +6,7 @@ import { feel } from '../../feel';
 import { canResolveToEnd, isSeatEliminated, useGame } from '../../store';
 import { nextStep, pendingDecisions } from '../../turnFlow';
 import { readyAndPass, requestReady } from '../../turnReady';
-import { Icon } from '../../ui/index';
+import { Glyph } from '../../ui/glyph';
 import { useCityAlarms } from '../../ui/useCityAlarms';
 import { PerspectiveMedallion } from './PlaybackBar';
 
@@ -59,7 +59,7 @@ export function CommandCluster({ onOpenTurn }: { onOpenTurn: () => void }) {
     if (next.kind === 'goal') w.what = goalShortName(next.action);
     plaque = <button type="button" className="m-fl m-next" data-advisor-target="turn-next" aria-label={`Next decision: ${w.what}`} disabled={busy || disconnected}
       onClick={() => { useGame.getState().nextDecision(wrap); feel.select(); }}>
-      {w.art ? <img src={w.art} alt="" width={44} height={44} draggable={false} /> : <span className="m-next-art"><Icon name={w.icon ?? 'mark-move'} size={22} /></span>}
+      {w.art ? <img src={w.art} alt="" width={44} height={44} draggable={false} /> : <span className="m-next-art"><Glyph name={w.icon ?? 'mark-move'} size={22} /></span>}
       <span><small>{w.kicker}</small><b>{w.what}</b></span>
     </button>;
   } else {

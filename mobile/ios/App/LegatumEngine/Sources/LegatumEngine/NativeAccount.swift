@@ -33,8 +33,10 @@ struct AccountState: Decodable, Equatable {
         let forecast: String?
         /// It is this phone's newest game, so opening it takes that one's place.
         let newest_here: Bool
-        /// Why this phone cannot open it.
-        let blocked: String?
+        /// It has other human players: it is hosted online (Multiplayer's Host a saved game), not opened.
+        let host: Bool
+        /// What the second tap on its × costs, when the row tells the player to remove it.
+        let removal: String?
     }
 
     struct LocalGame: Decodable, Equatable {
@@ -308,6 +310,11 @@ final class NativeAccount: ObservableObject {
     func open(_ campaign: String, in game: NativeGame, fromTitle: Bool = false) {
         guard !game.busy, !game.refreshing, !game.isOnline, work == nil else { return }
         let id = start(.opening(campaign), cancellable: true)
+        // Trying again: what the title said about the last try goes.
+        if let old = titleProblem {
+            titleProblem = nil
+            if game.problem == old { game.problem = nil }
+        }
         let failed: (String) -> Void = { [self] why in
             guard asked == id else { return }
             finishWork()
@@ -356,6 +363,39 @@ final class NativeAccount: ObservableObject {
                     // A game that did not open has its haptic from `launch`.
                     if self.asked == id { Feel.invalid() }
                     failed(why)
+                }
+            }
+        }
+    }
+
+    /// Download a synced game with other players and host it: Multiplayer opens with it chosen, as a picked file. It
+    /// is not opened here, so the account is not told it was (an online game is not synced: its host keeps it).
+    func host(_ campaign: String, in game: NativeGame) {
+        guard !game.busy, !game.refreshing, !game.isOnline, work == nil else { return }
+        let id = start(.opening(campaign), cancellable: true)
+        queue.async { [self] in
+            do {
+                http.begin(id)
+                defer { http.begin(0) }
+                let request = try ask(["m": "download", "campaign": campaign]).get()
+                let reply = send(request)
+                let answer = ask(["m": "downloaded", "status": reply.status])
+                finish(answer)
+                let v = try answer.get()
+                if let ended = v["error"] as? String { throw EngineError(ended) }
+                DispatchQueue.main.async {
+                    guard self.asked == id else { return }
+                    self.finishWork()
+                    game.sidePage = nil
+                    game.hostSavedFile(reply.data)
+                }
+            } catch {
+                let why = (error as? EngineError)?.message ?? ""
+                DispatchQueue.main.async {
+                    guard self.asked == id else { return }
+                    Feel.invalid()
+                    self.finishWork()
+                    self.problem = why
                 }
             }
         }

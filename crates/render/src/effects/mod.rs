@@ -29,10 +29,9 @@ use legatum_core::types::{PlayerId, UnitKind};
 use tiny_skia::{BlendMode, FilterQuality, Pixmap, PixmapPaint, Transform};
 
 use crate::camera::Camera;
-use crate::noise::js_round;
 use crate::pieces::ink::{Align, Baseline, Ink, Pen, atlas};
-use crate::pieces::layout::{FAR_HEX_PX, HEX_SIZE};
-use crate::pieces::{CssCamera, Seats};
+use crate::pieces::layout::{CUE_LIFT, FAR_HEX_PX, HEX_SIZE};
+use crate::pieces::{CssCamera, Seats, figure_size};
 use crate::terrain::art::TerrainArt;
 use crate::{files, work};
 use brush::Brush;
@@ -247,9 +246,9 @@ impl Fx<'_> {
         self.brush.painted(&pm, origin, self.art.dpr, at, alpha);
     }
 
-    /// A damage cue over its hex.
+    /// A damage cue where the map has placed it, or over its bare tile.
     fn cue(&mut self, c: &Cue) {
-        let px = js_round((self.hex_px * 0.5).clamp(12.0, 18.0));
+        let px = figure_size(self.hex_px);
         let ink = match c.tone {
             Tone::Bad => SPARK,
             Tone::Good => GOOD,
@@ -267,8 +266,11 @@ impl Fx<'_> {
         }) else {
             return;
         };
-        let p = self.brush.screen(world(c.hex));
-        let at = Pt::new(p.x, p.y - self.hex_px * 0.95 - c.rise);
+        let p = c.spot.unwrap_or_else(|| {
+            let p = self.brush.screen(world(c.hex));
+            Pt::new(p.x, p.y - self.hex_px * CUE_LIFT)
+        });
+        let at = Pt::new(p.x, p.y - c.rise);
         self.brush.painted(&pm, origin, self.art.dpr, at, c.alpha);
     }
 

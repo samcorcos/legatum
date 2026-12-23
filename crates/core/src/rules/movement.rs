@@ -277,6 +277,7 @@ pub fn resolve_movement_with_paths(
         turn_start,
         held,
         &BTreeMap::new(),
+        true,
         events,
     );
 }
@@ -285,6 +286,8 @@ pub fn resolve_movement_with_paths(
 /// appeared beside their city because its garrison held the tile (`rules::bought_standby`).
 /// In every movement round in which an enemy attacks that city's tile, each one is relief for
 /// it exactly as if it had been ordered to step in (`reserves`); otherwise it stays put.
+/// `remember` records what each player sees on the way (`visibility::update_explored`); only a
+/// playout nobody looks at afterwards goes without (`rules::play_tactical_turn`).
 #[allow(clippy::too_many_arguments)]
 pub fn resolve_movement_with_standby(
     state: &mut GameState,
@@ -294,6 +297,7 @@ pub fn resolve_movement_with_standby(
     turn_start: Option<&BTreeMap<UnitId, Hex>>,
     mut held: Vec<battle::HeldShot>,
     standby: &BTreeMap<UnitId, CityId>,
+    remember: bool,
     events: &mut Vec<Event>,
 ) {
     let fallback: BTreeMap<UnitId, Hex> = state.units.values().map(|u| (u.id, u.pos)).collect();
@@ -334,6 +338,7 @@ pub fn resolve_movement_with_standby(
             standby,
             &mut occ,
             &mut borders,
+            remember,
             events,
         ) else {
             break;
@@ -1720,6 +1725,7 @@ fn movement_round(
         standby,
         &mut occ,
         &mut borders,
+        true,
         events,
     )
     .is_some()
@@ -1738,6 +1744,7 @@ fn movement_round_cached(
     standby: &BTreeMap<UnitId, CityId>,
     occ: &mut Occupancy,
     borders: &mut MovementBorderCache,
+    remember: bool,
     events: &mut Vec<Event>,
 ) -> Option<Option<BTreeMap<TeamId, crate::bitset::BitSet>>> {
     let stage = 1 + round;
@@ -3043,6 +3050,9 @@ fn movement_round_cached(
         events.push(Event::Bounce { units, tile });
     }
     let need_seen = super::units::has_sleeping_units(state);
+    if !remember {
+        return Some(need_seen.then(|| visibility::seen_by_team(state)));
+    }
     let public_map_dirty = round == 0 || map_changed;
     let seen = visibility::update_explored_and_seen(state, need_seen, public_map_dirty);
     Some(seen)

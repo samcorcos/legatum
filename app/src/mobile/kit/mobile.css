@@ -22,9 +22,9 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-plq.warn { border-color: var(--bad); box-shadow: 0 0 0 2px var(--bad), var(--m-float); }
 .m-tiny { display: none; }
 /* Switzerland's Reserve on the treasury plaque (shell/Hud.tsx): the target muted after the figure, the share a gold
-   hairline under it, and a green ring once held (a bankruptcy warning's red ring still wins). */
+   hairline on a faint track under it, and a green ring once held (a bankruptcy warning's red ring still wins). */
 .m-treasury .m-of { margin-left: -4px; color: var(--ink-2); font-weight: 500; }
-.m-hoard-line { position: absolute; left: 31px; bottom: 5px; width: calc((100% - 41px) * var(--m-done, 0%) / 100%); height: 2px; border-radius: 1px; background: var(--y-gold); pointer-events: none; }
+.m-hoard-line { position: absolute; left: 31px; bottom: 5px; right: 10px; height: 2px; border-radius: 1px; background: linear-gradient(to right, var(--y-gold) var(--m-done, 0%), var(--rule) 0); pointer-events: none; }
 .m-treasury.held:not(.warn) { border-color: var(--good); box-shadow: 0 0 0 1px var(--good), var(--m-float); }
 .m-treasury.held .m-hoard-line { background: var(--good); }
 .m-reserve-rule { margin: 4px 0 2px; font: 500 13px/1.35 var(--sans); color: var(--ink); }
@@ -138,6 +138,10 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-th { display: flex; align-items: center; gap: 8px; min-height: 30px; }
 .m-th.art { padding-left: 76px; }
 .m-th h2 { font: 600 22px/1 var(--display); margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* A long unit name (Autonomous Armour, a veteran's name) wraps at 320 px instead of being cut. */
+.m-unit .m-th h2 { white-space: normal; overflow: visible; line-height: 1.1; text-wrap: balance; overflow-wrap: anywhere; }
+/* Above the stats' own tap areas: with four stats the last one reaches under the × at 320 px and took part of its taps. */
+.m-unit .m-th .m-x { align-self: flex-start; position: relative; z-index: 1; }
 .m-x { width: 36px; height: 36px; margin: -6px -8px -6px 0; border-radius: 50%; display: grid; place-items: center; color: var(--ink-2); background: none; border: 0; flex: none; cursor: pointer; }
 .m-x::before { content: ''; position: absolute; width: 44px; height: 44px; }
 .m-stats { display: flex; align-items: center; gap: 12px; min-height: 24px; font-size: 13px; }
@@ -156,6 +160,8 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-line.closing { color: var(--y-production); font-weight: 600; }
 .m-orbs { display: flex; justify-content: space-around; align-items: flex-start; gap: 2px; margin-top: 10px; }
 .m-orb { flex: 1 1 0; min-width: 0; max-width: 76px; padding: 0; border: 0; background: none; color: var(--ink); text-align: center; font: 600 12px/1.15 var(--sans); cursor: pointer; }
+/* A column is never narrower than its longest word ("Mechanised" at 320 px): the others give up the room. It outranks touch.css's 44 px. */
+:root:root:root .m-orb { min-width: min-content; }
 .m-orb u { display: grid; place-items: center; width: 48px; height: 48px; margin: 0 auto 4px; border-radius: 50%; border: 1px solid var(--ink); background: var(--m-paper); text-decoration: none; }
 .m-orb.pri u { background: var(--primary-bg); color: var(--primary-ink); box-shadow: inset 0 0 0 2px var(--primary-bg), inset 0 0 0 3px var(--primary-rule); }
 .m-orb.on u { box-shadow: inset 0 0 0 2px var(--ink); }
@@ -220,6 +226,8 @@ div.m-row { cursor: default; }
 .m-emblem.good { box-shadow: inset 0 0 0 2px var(--good); color: var(--good); }
 .m-row-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .m-row-line b { font-weight: 700; }
+/* A health or Walls change stays on one line ("−41 health"). */
+.m-rrow .m-row-line b { white-space: nowrap; }
 .m-row-text small { font-size: 12.5px; color: var(--ink-2); line-height: 1.25; }
 .m-row.alarm .m-row-line { color: var(--bad); }
 .m-chev { transform: rotate(-90deg); color: var(--ink-2); flex: none; }
@@ -324,7 +332,8 @@ div.m-row { cursor: default; }
 .m-unit-record .record-tally { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13.5px; }
 .m-unit-page .m-rows { margin-top: 8px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
 .m-unit-rules { margin: 10px 0 4px; font-size: 13px; line-height: 1.4; color: var(--ink-2); }
-.m-unit-orbs { padding-top: 10px; justify-content: flex-start; }
+/* A page holds more orders than the tray's five: they go on to a second row, never past the edge. */
+.m-unit-orbs { padding-top: 10px; justify-content: flex-start; flex-wrap: wrap; row-gap: 10px; }
 .m-unit-foot { display: flex; align-items: center; gap: 12px; margin-top: 6px; border-top: 1px solid var(--rule); }
 .m-unit-foot .m-mut { white-space: normal; }
 /* The red link keeps one line (armed, it reads longer); the hint beside it wraps instead. */
@@ -357,6 +366,7 @@ div.m-row { cursor: default; }
 .m-forecast .m-line { margin-top: 4px; }
 .m-forecast .m-aim { margin-top: 6px; }
 .m-why { text-align: left; font-size: 13px; color: var(--ink-2); }
+.m-nobr { white-space: nowrap; }
 
 /* Air tray (trays/AirTray.tsx): the hangar as compact rows, the selected aircraft's answers as orbs. */
 .m-air { padding-top: 2px; }
@@ -365,7 +375,8 @@ div.m-row { cursor: default; }
 .m-hangar > li:first-child .m-plane { padding-right: 34px; }
 .m-plane { min-height: 52px; }
 .m-plane .m-row-text small.m-neg { color: var(--bad); }
-.m-plane .m-row-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The first row gives up room to the × too: a long city goes to the next line whole, never losing letters (#2539). */
+.m-plane .m-row-line .m-mut { display: inline-block; white-space: normal; }
 .m-plane .m-row-text small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 /* A narrow tray (320) leaves the status column about 100 px: three lines, so "At Peace with Byzantium and Sparta" fits (#2131). */
 .m-hangar { container: hangar / inline-size; }

@@ -72,6 +72,12 @@ for (const size of SIZES) test.describe(`desktop frame at ${size.width}×${size.
     expect(await corner(), 'the minimap does not move for a city').toEqual({ x: 0, bottom: size.height });
     await expect.poll(() => clearMap(page), { message: 'clear map with a city selected' }).toBeGreaterThanOrEqual(FLOOR.city);
 
+    // A report beside the city covers nothing here, so the minimap stays (the older layout hides it at this width).
+    await page.evaluate(() => { const st = (window as unknown as GameWindow).legatum, v = st.getState().views!; st.setState({ report: { turn: 1, hash: '', events: v.map(() => []), lines: v.map(() => []) }, reportOpen: true }); });
+    await expect(page.locator('.report')).toBeVisible();
+    await expect(page.locator('.minimap')).toBeVisible();
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ report: null, reportOpen: false }));
+
     // The rail is never open by default; This turn opens it and Esc closes it.
     await select(page, 'nothing');
     await expect(page.getByTestId('desk-rail')).toHaveCount(0);

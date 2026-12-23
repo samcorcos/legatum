@@ -71,6 +71,25 @@ it('Last turn in This Turn shows how the turn went and reopens the report', () =
   expect($('.report')).toBeNull();
 });
 
+it('the footer names This Turn only for a player: an observer has no such panel', () => {
+  useGame.setState({ reportOpen: true });
+  render();
+  expect($('.report-foot')?.textContent).toBe('Reopen any time: Turn report in This Turn, or L');
+  act(() => useGame.setState((s) => ({ observer: { ...s.observer, active: true } })));
+  expect($('.report-foot')?.textContent).toBe('Reopen any time: Turn report or L');
+  // An eliminated player whose teammate plays on has no This Turn either.
+  const out = { ...view, players: view.players.map((p) => p.id === view.me ? { ...p, alive: false } : p) };
+  act(() => useGame.setState((s) => ({ observer: { ...s.observer, active: false }, views: [out] })));
+  expect($('.report-foot')?.textContent).toBe('Reopen any time: Turn report or L');
+});
+
+it('someone watching AI empires sees every line in the view they picked, with no Mine or Team to choose', () => {
+  useGame.setState((s) => ({ reportOpen: true, observer: { ...s.observer, active: true, perspective: 1 } }));
+  render();
+  expect($('.report .seg')).toBeNull();
+  expect($('.report .chip-count')).not.toBeNull();
+});
+
 it('shows the shared insignia on a promotion report line', () => {
   const mine = view.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
   const promoted = report(3, [{ type: 'UnitPromoted', unit: mine.id, owner: 0, unit_kind: 'Spearman', level: 4, healed: 0, at: mine.pos }]);
@@ -85,10 +104,10 @@ it('the L key toggles the latest report and [ ] step through turns', () => {
   render();
   key('l');
   expect($('.report')?.dataset.reportTurn).toBe('2');
-  expect($('.report-kicker')?.textContent).toBe('Latest');
+  expect($('.report-age')).toBeNull();
   key('[');
   expect($('.report')?.dataset.reportTurn).toBe('1');
-  expect($('.report-kicker')?.textContent).toBe('1 turn ago');
+  expect($('.report-age')?.textContent).toBe('1 turn ago');
   expect($<HTMLButtonElement>('.report-step[aria-label^="Previous"], .report-step[aria-label="No earlier report"]')!.disabled).toBe(true);
   act(() => $<HTMLButtonElement>('.report-step[aria-label^="Next turn"]')!.click());
   expect($('.report')?.dataset.reportTurn).toBe('2');

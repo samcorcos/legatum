@@ -40,12 +40,13 @@ describe('menuRows', () => {
 
 describe('head and account lines', () => {
   it('say how the game is kept', () => {
-    expect(keptLine('wasm', false, false, 'idle')).toBe('Saved each turn');
-    expect(keptLine('wasm', false, true, 'synced')).toBe('Saved and synced each turn');
-    expect(keptLine('wasm', false, true, 'offline')).toBe('Saved each turn · offline');
-    expect(keptLine('wasm', false, true, 'idle')).toBe('Saved each turn');
-    expect(keptLine('remote', true, false, 'idle')).toMatch(/you host it/);
-    expect(keptLine('remote', false, true, 'synced')).toBe('Online · the host keeps the game');
+    expect(keptLine('wasm', false, false, false, 'idle')).toBe('Saved each turn');
+    expect(keptLine('wasm', false, true, true, 'synced')).toBe('Saved and synced each turn');
+    expect(keptLine('wasm', false, true, true, 'offline')).toBe('Saved each turn · offline');
+    expect(keptLine('wasm', false, true, true, 'idle')).toBe('Saved each turn');
+    expect(keptLine('wasm', false, true, false, 'synced')).toBe('Saved each turn · not synced');
+    expect(keptLine('remote', true, false, false, 'idle')).toMatch(/you host it/);
+    expect(keptLine('remote', false, true, false, 'synced')).toBe('Online · the host keeps the game');
   });
 
   it('the account row is Sign in until signed in', () => {
