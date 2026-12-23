@@ -13,6 +13,7 @@ import { tileIndex } from '../../hex';
 import { improvementName, improvementShortTitle, improvementSites, improvementWhere, isTerrainImprovement } from '../../improvements';
 import { effectiveProduction, productionQueue } from '../../orders';
 import { nileYields } from '../../resources';
+import { shortReason } from '../../whereToBuild';
 import type { CityView, Faction, ImprovementKind, Order, PlayerView, ProductionItem, ProductionOption, UnavailableOption } from '../../types';
 import { hallStands } from '../../ui/goalText';
 import { isPermanentlyUnavailable, unavailableText, unitLines, upgradeChain } from '../../ui/productionChoices';
@@ -183,6 +184,8 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
     const active = sameItem(o.item, producing);
     const blocked = !!o.resource_blocker && !active;
     const wallsUnderAttack = !!d.walls_blocked && o.item.kind === 'Building' && (isUpgradeWalls(o.item) || o.item.building === 'WallsOfConstantinople' || buildingFamily(o.item.building) === 'Walls');
+    // A build that can't start has no turns to give: its reason stands in their place.
+    const stopped = !active && (blocked || wallsUnderAttack);
     const imp = o.item.kind === 'Improvement' ? o.item : null;
     const repair = !!o.improvement?.repair;
     const n = positions(o.item);
@@ -203,12 +206,12 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
       key: itemKey(o.item), item: o.item, option: o, unavailable: null, kind: kindOf(o.item), name,
       where: imp ? `${bearing(city.pos, imp.tile)} of ${cityName}` : o.item.kind === 'Wonder' && placedSite(o) ? bearing(city.pos, o.item.tile) : null,
       cost: o.item.kind === 'Project' ? null : costInFactionYield(faction ?? 'India', o.cost), costUnit: unit,
-      turns: o.item.kind === 'Project' || o.turns <= 0 ? null : o.turns,
+      turns: o.item.kind === 'Project' || o.turns <= 0 || stopped ? null : o.turns,
       rate: rate?.text ?? null, fig: rate?.fig ?? null, note: walls?.note ?? null, tiles: terrainList?.length ?? (imp ? 1 : 0),
       kept: !active && o.production_banked > 0 ? costInFactionYield(faction ?? 'India', o.production_stored) : 0,
       olderOf: role?.olderOf ?? null, betterOf: role?.betterOf ?? null, queueable: false,
-      state: active ? 'active' : blocked || wallsUnderAttack ? 'blocked' : 'ready',
-      why: wallsUnderAttack ? 'Under attack' : blocked ? o.supply_need ? `Needs ${o.supply_need}` : 'Waits for supply' : null,
+      state: active ? 'active' : stopped ? 'blocked' : 'ready',
+      why: wallsUnderAttack ? 'Under attack' : blocked ? shortReason(o.resource_blocker!, o.supply_need) : null,
       pick: false, queued: n,
       duplicate: !terrainList && (o.item.kind === 'Building' || o.item.kind === 'Improvement' || o.item.kind === 'Wonder') && n >= (isUpgradeWalls(o.item) ? wallsLeft : 1),
       all: all.length > 1 ? all : [],
@@ -313,7 +316,7 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
     if (i === 0) return [];
     const o = d.options.find((x) => sameItem(x.item, q));
     done = done !== null && o && o.turns > 0 && !o.resource_blocker && q.kind !== 'Project' ? done + o.turns : null;
-    const when = o?.resource_blocker && o.supply_need ? `Needs ${o.supply_need}` : isGrow(q) ? (i < queue.length - 1 ? 'Grow once' : 'Keeps growing')
+    const when = o?.resource_blocker ? shortReason(o.resource_blocker, o.supply_need) : isGrow(q) ? (i < queue.length - 1 ? 'Grow once' : 'Keeps growing')
       : done !== null ? `Done in ${done} turns` : o && o.turns > 0 ? `${o.turns} turn${o.turns === 1 ? '' : 's'} once started` : '';
     const bank = (d.production_banked ?? []).find((b) => sameItem(b.item, q));
     const kept = bank && o && !rows0.has(itemKey(q)) ? `${costInFactionYield(faction ?? 'India', bank.progress)} of ${costInFactionYield(faction ?? 'India', o.cost)} kept` : '';
@@ -355,7 +358,7 @@ export function nowNext(now: Pick<CityNow, 'rows' | 'next'>, onStrip: (item: Pro
 export function waitReason(city: CityView, item: ProductionItem): string {
   const d = city.detail!;
   const o = d.options.find((x) => sameItem(x.item, item));
-  if (o?.resource_blocker) return o.supply_need ? `needs ${o.supply_need}` : 'short of supply';
+  if (o?.resource_blocker) { const w = shortReason(o.resource_blocker, o.supply_need); return w.charAt(0).toLowerCase() + w.slice(1); }
   if (d.walls_blocked && item.kind === 'Building' && (isUpgradeWalls(item) || buildingFamily(item.building) === 'Walls')) return 'under attack';
   const u = (d.unavailable ?? []).find((x) => sameItem(x.item, item));
   if (u) { const w = shortWhy(u.reason); return w.charAt(0).toLowerCase() + w.slice(1); }
