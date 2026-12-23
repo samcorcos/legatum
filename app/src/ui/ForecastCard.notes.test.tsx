@@ -4,7 +4,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ForecastCard } from './ForecastCard';
+import { ForecastCard, ForecastSummary } from './ForecastCard';
 import { useGame } from '../store';
 import { addCity, addUnit, arenaView } from '../test/arenaView';
 import { forecastModel } from '../forecastModel';
@@ -136,4 +136,23 @@ describe('the desktop forecast card shows the shared lines (issue 2142)', () => 
       for (const r of lines.rules) expect(card.textContent).toContain(r.text);
     });
   }
+
+  it("says a city's health once when the Walls take the whole hit, on the card and the touch summary (#2696)", async () => {
+    const s = await scenes.shotAtWalledCity();
+    const show = (f: BattleForecast) => act(() => root.render(<>
+      <ForecastCard forecast={f} ranged view={s.v} unit={s.unit} target={s.target} />
+      <ForecastSummary forecast={f} ranged view={s.v} unit={s.unit} target={s.target} />
+    </>));
+    const health = () => container.querySelector('[data-testid="forecast-defender-hp"]')!.textContent;
+    const summary = () => container.querySelector('[data-testid="forecast-summary"]')!.textContent;
+    show(s.f);
+    expect(health()).toBe('Health 150');
+    expect(summary()).toContain('Geneva: health 150');
+    expect(summary()).not.toContain('150 → 150');
+    // Walls that break let the rest through: the city's health falls, so both figures show.
+    show({ ...s.f, expected_damage_to_defender: 40, walls: { ...s.f.walls!, hp: 10, expected_damage: 10 } as never });
+    expect(health()).toMatch(/^Health 150 → \d+$/);
+    expect(health()).not.toBe('Health 150 → 150');
+    expect(summary()).toMatch(/health 150 → \d+/);
+  });
 });
