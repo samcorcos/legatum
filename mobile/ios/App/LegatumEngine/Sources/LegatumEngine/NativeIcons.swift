@@ -3,7 +3,8 @@ import SwiftUI
 
 // The web's icons on the native pages: the files of app/src/assets/icons (and the peoples' glyphs), which the app
 // already carries for the map (tools/release/app-dist.sh). iOS 15 can't draw an SVG, so the map's rasteriser does
-// (crates/native/src/icons.rs). A picture that is not an icon is NativeArt.swift's.
+// (crates/native/src/icons.rs). Not here: the peoples' paintings (NativePortraits.swift) and the resources' painted
+// medallions (`ResourceArt`, NativeSupply.swift).
 
 /// The icons drawn so far, by name and size, as template images.
 enum IconArt {
@@ -19,7 +20,13 @@ enum IconArt {
     static func load(_ name: String, pixels: Int) async -> UIImage? {
         if let image = cached(name, pixels: pixels) { return image }
         let image = await Task.detached(priority: .userInitiated) { draw(name, pixels) }.value
-        if let image { cache.setObject(image, forKey: key(name, pixels)) }
+        if let image {
+            cache.setObject(image, forKey: key(name, pixels))
+        } else {
+            #if DEBUG
+            NSLog("GameIcon: no icon \"%@\" at %ld px", name, pixels)
+            #endif
+        }
         return image
     }
 
@@ -38,8 +45,10 @@ enum IconArt {
 }
 
 /// An icon of the web's set by its web name ("yield-food", "mark-heal", "faction-rome"), `size` points square, in the
-/// foreground colour around it. It keeps its place while it is drawn. It is decoration beside its words, so VoiceOver
-/// skips it: a control that is only an icon names itself.
+/// foreground colour around it: the text's, or the yield's own where the web uses that. Resources use `ResourceArt`
+/// (NativeSupply.swift), never `GameIcon`: the `resource-*` glyphs are retired. A people's glyph is for under 40 pt, and
+/// the wordmark `logo-legatum` is not square, so never an icon. It keeps its place while it is drawn. It is decoration
+/// beside its words, so VoiceOver skips it: a control that is only an icon names itself.
 struct GameIcon: View {
     let name: String
     let size: CGFloat
@@ -66,8 +75,9 @@ struct GameIcon: View {
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
-        .task(id: name) {
-            guard image == nil, let made = await IconArt.load(name, pixels: pixels) else { return }
+        // It keeps the picture even when the cache had it: the cache may let it go while the icon is on screen.
+        .task(id: "\(name) \(pixels)") {
+            guard let made = await IconArt.load(name, pixels: pixels), !Task.isCancelled else { return }
             drawn = (name, made)
         }
     }

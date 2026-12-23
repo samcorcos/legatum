@@ -9,7 +9,7 @@
 //! (`edit_plan`).
 
 use super::{ClientSession, Named, Page, Selection};
-use crate::art::Picture;
+use crate::art::{Picture, tech_art};
 use legatum_client::goals::{
     FreeTechs, GoalDialog, GoalPlate, GoalRow, clear_action, clear_retire, free_techs,
     goal_action_state, goal_dialog_order, goal_plate, goal_row, ordered_free_techs, set_action,
@@ -115,6 +115,13 @@ pub enum EconomyRequest {
     CloseEconomy,
 }
 
+/// A technology's painting and what it is for ("Unlocks Granary").
+#[derive(Debug, Serialize)]
+pub struct TechArt {
+    pub picture: Picture,
+    pub line: Option<String>,
+}
+
 /// The economy's part of the snapshot.
 #[derive(Debug, Default, Serialize)]
 pub struct EconomySnapshot {
@@ -124,14 +131,15 @@ pub struct EconomySnapshot {
     pub goal_plate: Option<GoalPlate>,
     /// The open free-technology page.
     pub free_techs: Option<FreeTechs>,
-    /// The research goal after this turn's edit.
+    /// The research goal after this turn's edit, and its painting.
     pub research_goal: Option<Named<TechId>>,
+    pub research_goal_art: Option<Picture>,
     /// The Science conversion's choices, once every technology is known.
     pub conversion: Option<Vec<ConversionOption>>,
     /// The research goal's list, while it is open.
     pub goal_techs: Option<Vec<GoalTech>>,
-    /// The painting of each technology those two pages list, by its id.
-    pub tech_art: BTreeMap<String, Picture>,
+    /// The painting and headline of each technology those two pages list, by its id.
+    pub tech_art: BTreeMap<String, TechArt>,
     /// The open city page's purchase and automation.
     pub city: Option<CityEconomy>,
     /// Byzantium's open offer for a rival city.
@@ -912,6 +920,7 @@ impl ClientSession {
                 item: t,
                 name: legatum_core::data::tech_name(t).into(),
             }),
+            research_goal_art: research_goal(view, orders).map(|t| tech_art(view, t).0),
             conversion: conversion_options(view, orders),
             goal_techs: matches!(page, Some(EconomyPage::ResearchGoal))
                 .then(|| goal_techs(view, orders)),
@@ -921,10 +930,8 @@ impl ClientSession {
                     .catalog
                     .iter()
                     .map(|t| {
-                        (
-                            format!("{:?}", t.tech),
-                            crate::art::tech_art(view, t.tech).0,
-                        )
+                        let (picture, line) = tech_art(view, t.tech);
+                        (format!("{:?}", t.tech), TechArt { picture, line })
                     })
                     .collect(),
                 _ => BTreeMap::new(),

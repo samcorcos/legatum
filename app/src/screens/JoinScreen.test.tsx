@@ -78,7 +78,7 @@ it.each(['connecting', 'welcomed'] as const)('Back cancels a %s join, clears bus
 });
 
 it('shows a connection notice right under the lede, above the seats, as an alert', () => {
-  act(() => useGame.setState({ error: 'Too many people on your internet connection have joined this game. Close any extra windows, then pick your seat again.' }));
+  act(() => useGame.setState({ error: 'Too many people on your internet connection have joined this game. Close any extra windows, then join again.' }));
   const notice = host.querySelector('.toast')!;
   expect(notice.getAttribute('role')).toBe('alert');
   const seats = host.querySelector('.join-seats')!;
