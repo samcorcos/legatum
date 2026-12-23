@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { useGame } from '../store';
 import { keptSeat, rememberSeat, rememberedSeatFor, serverBase } from '../remote';
-import { FACTION_INFO } from '../data';
+import { FACTION_GOAL, FACTION_INFO, factionGoalTerms, factionGoalVp } from '../data';
 import { FACTION_SHEETS } from '../factionSheets';
 import { colorFactions, factionColor } from '../theme';
 import { FactionMark } from '../ui/bits';
@@ -55,6 +55,8 @@ export function JoinScreen() {
           {seats.map((s, i) => {
             const info = FACTION_INFO[s.faction];
             const lead = FACTION_SHEETS[s.faction].pairs[0];
+            // The goal in the people picker's short form: its name and what it pays. The full rule is in the game.
+            const goal = factionGoalVp(s.faction) > 0 && `${FACTION_GOAL[s.faction].name} · ${factionGoalTerms(s.faction)}`;
             const wasMine = mine?.seat === s.seat && !!mine.token && !mine.roomId;
             const reserved = !!s.reserved && !wasMine && !net.status.is_local;
             // Seat 0 is the host's own: a guest never takes it.
@@ -76,7 +78,7 @@ export function JoinScreen() {
                   </div>
                 </div>
                 <div className="join-rule">
-                  {([['Strength', lead?.strength], ['Price', lead?.price], ['Goal', info.goal]] as const).map(([label, text]) =>
+                  {([['Strength', lead?.strength], ['Price', lead?.price], ['Goal', goal]] as const).map(([label, text]) =>
                     text && <div key={label}><b>{label}:</b> {text}</div>)}
                 </div>
                 <div className="join-status">

@@ -115,5 +115,6 @@ it('focuses the join code box on a locked game and marks a refused code in the b
 it('gives Strength, Price and Goal a line each, and never says which device a player uses', () => {
   const lines = [...host.querySelector('.join-seat')!.querySelectorAll('.join-rule > div')].map((l) => l.textContent!.split(':')[0]);
   expect(lines).toEqual(['Strength', 'Price', 'Goal']);
+  expect(host.querySelector('.join-rule > div:last-child')!.textContent).toMatch(/^Goal: [^·]+ · \+\d+ VP [^.]+$/);
   expect(host.querySelector('.setup-lede')!.textContent).toMatch(/^Pick an open seat to command that empire\. Turn \d+ is being planned\.$/);
 });
