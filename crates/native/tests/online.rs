@@ -587,6 +587,11 @@ fn a_guest_sees_its_supply() {
     assert!(page["no_deposit"].is_string(), "{page}");
     // The no-deposit line says the fix: it is not said again under the spare.
     assert!(page["spare_text"].is_null(), "{page}");
+    // Having none is said once: no list of users and no spare.
+    assert!(
+        page["goes"].is_null() && page["nothing"].is_null() && page["spare"].is_null(),
+        "{page}"
+    );
 }
 
 #[test]

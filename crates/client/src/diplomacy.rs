@@ -10,6 +10,7 @@
 use legatum_core::diplomacy::{
     DiplomaticAction, PeaceProposal, ProposalId, Relation, RelationState, TreatyKind, WarCall,
 };
+pub use legatum_core::diplomacy::{plural_name, plural_people};
 use legatum_core::view::{PlayerPublic, PlayerView, TeamStanding};
 use legatum_core::{Faction, Order, PlayerId, TeamId};
 use serde::Serialize;
@@ -45,18 +46,6 @@ pub fn empire_name(view: &PlayerView, team: TeamId) -> String {
         .map(|p| player_name(view, p))
         .collect::<Vec<_>>()
         .join(" & ")
-}
-
-/// A people that reads as plural ("The Mongols win"): `app/src/plural.ts`.
-pub fn plural_people(name: &str) -> bool {
-    ["Mongols", "Celts", "Aztecs", "Inca", "Barbarians"]
-        .iter()
-        .any(|p| name.starts_with(p))
-}
-
-/// Whether an empire's or team's name takes a plural verb (TS `pluralName`): a plural people, or several empires.
-pub fn plural_name(name: &str) -> bool {
-    plural_people(name) || name.contains(" & ")
 }
 
 /// The present-tense verb after an empire's or team's name (TS `verbFor`): "Rome offers", "Mongols offer".

@@ -924,7 +924,14 @@ fn resource_lease_validation_checks_reveal_spare_and_cumulative_overcommit() {
 
     // Revealed by proposer only (not recipient) is refused.
     s.player_mut(PlayerId(0)).techs.insert(TechId::IronWorking);
-    assert!(errors(&s, 0, std::slice::from_ref(&offer))[0].contains("has not revealed Iron"));
+    for (faction, says) in [
+        (legatum_core::Faction::Rome, "Rome has not revealed Iron"),
+        (legatum_core::Faction::Celts, "Celts have not revealed Iron"),
+    ] {
+        s.player_mut(PlayerId(1)).faction = faction;
+        let refused = errors(&s, 0, std::slice::from_ref(&offer)).remove(0);
+        assert!(refused.contains(says), "{refused}");
+    }
 
     // Both reveal Iron: non-strategic resource is refused.
     s.player_mut(PlayerId(1)).techs.insert(TechId::IronWorking);

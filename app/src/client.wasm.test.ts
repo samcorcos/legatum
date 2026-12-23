@@ -38,8 +38,8 @@ import { ageCards, paymentWords, riskLine, type AgeCard } from './ageCards';
 import { firstVeterans, payBlocker, payRows, vpAfter } from './ui/ageCard/payDialog';
 import { recommendedCard, turnsToScore } from './pointsAvailable';
 import type { DealSuggestion, Faction, Hex, Order, PlayerView, ResourceTerm, TreatyKind, UnitKind, UnitView } from './types';
-import { chipSupplies, depositRows, holdersText, spareText, supplyChip } from './ui/SupplyChips';
-import { RESOURCE_INFO, depositHolders, fixClause, heldEntries, idleEntries, levyClause, levyUntil, resourceUsers, supplyAtWork, supplyRuleText, usedEntries } from './resources';
+import { chipSupplies, depositRows, holdersText, noDepositText, spareText, supplyChip } from './ui/SupplyChips';
+import { depositHolders, heldEntries, idleEntries, levyClause, levyUntil, resourceUsers, supplyAtWork, supplyRuleText, usedEntries } from './resources';
 
 const pkg = new URL('./wasm-pkg/legatum.js', import.meta.url);
 const available = existsSync(fileURLToPath(pkg));
@@ -399,7 +399,6 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
         const faction = view.players.find((p) => p.id === view.me)?.faction;
         const ts = chipSupplies(view).map((s) => {
           const chip = supplyChip(view, s);
-          const name = RESOURCE_INFO[s.resource].name;
           const levy = levyUntil(view, s);
           const users = resourceUsers(s.resource, faction) ?? 'your buildings and units';
           return {
@@ -413,7 +412,7 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
             spareText: spareText(s, view.research.era, faction, levy),
             deposits: depositRows(s, view, faction),
             signed: ['Germany: deposits supply double', ...s.supplied.parts.slice(s.deposits?.length ?? 0).map(([label]) => label)],
-            noDeposit: s.supplied.parts.length === 0 ? `No ${name} deposit inside your borders yet. ${fixClause(s.resource, false, faction)}` : null,
+            noDeposit: noDepositText(s, chip.missing),
             rule: supplyRuleText(s.resource, faction),
           };
         });
