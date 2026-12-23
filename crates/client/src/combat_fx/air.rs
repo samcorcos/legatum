@@ -11,13 +11,13 @@ use super::{HEX_SIZE, Intercept, Pt, clamp01, ease_in_out, rnd};
 
 pub(super) const INTERCEPT_APPROACH_MS: f64 = 1500.0;
 pub(super) const INTERCEPT_EXCHANGE_MS: f64 = 950.0;
-const INTERCEPT_FALL_MS: f64 = 1400.0;
+pub const INTERCEPT_FALL_MS: f64 = 1400.0;
 const INTERCEPT_LEAVE_MS: f64 = 1300.0;
 pub(super) const INTERCEPT_GAP_MS: f64 = 900.0;
 /// How long the "Intercepted" plate stays up after the first burst.
 pub const INTERCEPT_LABEL_MS: f64 = 2600.0;
 /// How long the Fighter takes from its base to the striker's tail, and home again.
-const FIGHTER_CLIMB_MS: f64 = 1100.0;
+pub const FIGHTER_CLIMB_MS: f64 = 1100.0;
 const FIGHTER_HOME_MS: f64 = 1500.0;
 /// The bursts of the exchange (ms from the meeting).
 pub const INTERCEPT_BURSTS: [f64; 3] = [0.0, 340.0, 680.0];

@@ -50,6 +50,10 @@ uint32_t legatum_map_render(LegatumMap *map);
 // Draw and count one frame for the display refresh at `now` seconds. Returns the readout text when a second's
 // figures are ready (valid until the next call), else NULL.
 const char *legatum_map_frame(LegatumMap *map, double now);
+// After each frame: what the map asks to hear, as JSON (valid until the next call), or NULL when nothing changed.
+// `battle` (a list of {file, gain, rate, delay in seconds}) replaces every battle sound playing or still to come;
+// `land` is the land or sea loop from now on ("" for none). Either may be absent. Files are under public/audio.
+const char *legatum_map_sounds(LegatumMap *map);
 // How many frames the map has presented. A frame presented after a change to the shown game was drawn from it.
 uint64_t legatum_map_presented(LegatumMap *map);
 // Paint the map with the art in `terrain_dir` (the web build's terrain/ folder) at `dpr` device pixels per point.

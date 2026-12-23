@@ -15,6 +15,8 @@ struct Snapshot: Decodable {
     let faction: String?
     /// The turn the map names: a finished game's is the one it ended on.
     let shownTurn: Int
+    /// The feedback for what the request just did to the plan (`order_feel` in crates/native/src/sound.rs).
+    let feel: String?
     /// What the music is for: War or Peace, your people and your era (NativeSound.swift).
     let music: MusicChoice?
     /// The supply coins and the open supply's page (NativeSupply.swift).
@@ -278,10 +280,40 @@ struct LastTurn: Decodable {
     let finished: Bool?
     /// A few lines about what happened to the player.
     let lines: [SummaryLine]?
-    /// The turn's battle haptics (docs/design/haptics.md): "battleWon", "battleLost".
-    let feel: [String]?
+    /// What the turn sounds and feels like, in order.
+    let feel: [TurnSound]?
     /// Where the engine's End turn time went (milliseconds).
     let ms: TurnMs?
+}
+
+/// One beat of a turn's feedback (`TurnSound` in crates/native/src/sound.rs).
+struct TurnSound: Decodable {
+    /// Its haptic pattern (docs/design/haptics.md).
+    let feel: String
+    /// Its sound's event name in the audio manifest.
+    let sound: String
+    /// False when a moment of this turn gives the buzz itself.
+    let buzz: Bool
+
+    /// A celebration, which moving the map skips.
+    var celebrates: Bool { feel == "discovery" || sound.hasPrefix("sting.") || sound.hasPrefix("fanfare.") }
+}
+
+/// What the map asks to hear (`MapSounds` in crates/native/src/sound.rs); a part left out has not changed.
+struct MapSounds: Decodable {
+    /// Every battle sound from now on, in place of any still playing or to come.
+    let battle: [BattleSound]?
+    /// The land or sea loop's file from now on; "" for none.
+    let land: String?
+}
+
+struct BattleSound: Decodable {
+    /// Under public/audio.
+    let file: String
+    let gain: Double
+    let rate: Double
+    /// Seconds from now.
+    let delay: Double
 }
 
 struct TurnMs: Decodable {
