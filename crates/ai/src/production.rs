@@ -3464,18 +3464,18 @@ impl Planner<'_> {
             // A garrisoned shooter first (it fires every turn without retaliation and the
             // city shields it), then Walls, which end the rush era. Gene `walls_under_way`:
             // Walls already under way are finished, and a shooter two hexes out counts.
-            let detail = c.detail.as_ref()?;
             let walls_kept = self.hard_defense() && self.decisions.walls_under_way > 0;
-            let walls_blocked = detail.walls_blocked;
+            // Walls work waits while the city is under attack (`rules::cities::walls_work_blocked`):
+            // build something that can finish instead.
+            let walls_blocked = c.detail.as_ref().is_some_and(|d| d.walls_blocked);
             if walls_kept
                 && !walls_blocked
-                && let Some(item @ ProductionItem::Building { building }) = detail.producing
+                && let Some(item @ ProductionItem::Building { building }) =
+                    c.detail.as_ref().and_then(|d| d.producing)
                 && data::building_family(building) == BuildingKind::Walls
             {
                 return self.early_choice(item, "anticipatory defense: finish Walls under way");
             }
-            let opts = &detail.options;
-            let has_item = |item: ProductionItem| opts.iter().any(|o| o.item == item);
             let reach = if walls_kept { 2 } else { 1 };
             let shooter_here = self
                 .ctx
@@ -3485,7 +3485,8 @@ impl Planner<'_> {
             let walls = ProductionItem::Building {
                 building: BuildingKind::Walls,
             };
-            // Gene `swiss_playbook`: the Redoubt first; Gold buys the shooter if attacked.
+            // Gene `swiss_playbook`: the Redoubt first; Gold buys the shooter if an attack
+            // actually comes (`buy_emergency_defender`, door defense).
             let first = if shooter_here
                 || (!walls_blocked && self.walls_beat_arrival(c))
                 || self.redoubt_garrison()
@@ -3495,52 +3496,68 @@ impl Planner<'_> {
                 composition::RANGED_LADDER
                     .into_iter()
                     .map(|unit| ProductionItem::Unit { unit })
-                    .find(|i| has_item(*i))
+                    .find(|i| {
+                        c.detail
+                            .as_ref()
+                            .is_some_and(|d| d.options.iter().any(|o| o.item == *i))
+                    })
             };
-            if let Some(item) =
-                first.or_else(|| (!walls_blocked && has_item(walls)).then_some(walls))
-            {
+            if let Some(item) = first.or_else(|| {
+                c.detail
+                    .as_ref()
+                    .is_some_and(|d| !d.walls_blocked && d.options.iter().any(|o| o.item == walls))
+                    .then_some(walls)
+            }) {
                 return self.early_choice(item, "anticipatory defense: shooter or Walls");
             }
-            let horde = self.mongol_horde();
-            let early_rush = horde && self.view().turn < self.decisions.rush_prior_turn as u32;
-            let near = self
-                .ctx
-                .own_units
-                .iter()
-                .filter(|u| u.military && u.pos.distance(c.pos) <= if horde { 2 } else { 1 })
-                .count();
             if self.faction == Faction::Mongols
-                && (shooter_here || early_rush)
-                && (!horde
-                    || ((self.ctx.threat[ci] > 0
-                        || self.threat_exposure(c) >= 2
-                        || (early_rush && self.rush_walls_threat(c.pos)))
+                && shooter_here
+                && (!self.mongol_horde()
+                    || ((self.ctx.threat[ci] > 0 || self.threat_exposure(c) >= 2)
                         && tally.army < self.desired_army()))
-                && near < if early_rush { 3 } else { 2 }
-            {
-                let pick = |ladder: &[UnitKind]| {
-                    ladder.iter().copied().find_map(|unit| {
-                        let item = ProductionItem::Unit { unit };
-                        let ok = if horde {
-                            !self.troop_unfunded(ci, c, unit)
-                                && opts.iter().any(|o| {
-                                    o.item == item && o.turns > 0 && o.resource_blocker.is_none()
-                                })
-                        } else {
-                            has_item(item)
-                        };
-                        ok.then_some(item)
+                && self
+                    .ctx
+                    .own_units
+                    .iter()
+                    .filter(|u| {
+                        u.military
+                            && u.pos.distance(c.pos) <= if self.mongol_horde() { 2 } else { 1 }
                     })
-                };
-                let item = if horde {
-                    pick(&composition::MOUNTED_LADDER).or_else(|| pick(&composition::MELEE_LADDER))
-                } else {
-                    pick(&composition::MELEE_LADDER)
-                };
-                if let Some(item) = item {
-                    return self.early_choice(item, "anticipatory defense: Mongol second defender");
+                    .count()
+                    < 2
+                && let Some(item) = {
+                    let pick = |ladder: &[UnitKind]| {
+                        ladder
+                            .iter()
+                            .copied()
+                            .filter(|unit| !self.troop_unfunded(ci, c, *unit))
+                            .map(|unit| ProductionItem::Unit { unit })
+                            .find(|item| {
+                                c.detail.as_ref().is_some_and(|d| {
+                                    d.options.iter().any(|o| {
+                                        o.item == *item
+                                            && o.turns > 0
+                                            && o.resource_blocker.is_none()
+                                    })
+                                })
+                            })
+                    };
+                    if self.mongol_horde() {
+                        pick(&composition::MOUNTED_LADDER)
+                            .or_else(|| pick(&composition::MELEE_LADDER))
+                    } else {
+                        composition::MELEE_LADDER
+                            .into_iter()
+                            .map(|unit| ProductionItem::Unit { unit })
+                            .find(|item| {
+                                c.detail
+                                    .as_ref()
+                                    .is_some_and(|d| d.options.iter().any(|o| o.item == *item))
+                            })
+                    }
                 }
+            {
+                return self.early_choice(item, "anticipatory defense: Mongol second defender");
             }
             // Gene `neighbour_alarm`: prioritize a defender when a conqueror's alarm exceeds local defence.
             if self.decisions.neighbour_alarm > 0
