@@ -25,7 +25,7 @@ private enum FightStop {
     static var caught = false
 
     static func run(in game: NativeGame, left: Double) async {
-        await Paintings.arrive(atLeast: 5, atMost: 60) // before they are in no fight plays, and the page fails
+        await Paintings.arrive(atLeast: 15, atMost: 60) // before they are in no fight plays, and the page fails
         guard let turn = game.snapshot?.turn else { return }
         game.endTurn()
         await game.wait { !game.busy && (game.snapshot?.turn ?? 0) > turn }
@@ -58,7 +58,7 @@ private enum FightCut {
     static var passed = false
 
     static func run(in game: NativeGame) async {
-        await Paintings.arrive(atLeast: 5, atMost: 60)
+        await Paintings.arrive(atLeast: 15, atMost: 60)
         for _ in 0..<5 where game.snapshot?.moment == nil {
             guard let turn = game.snapshot?.turn else { return }
             game.endTurn()

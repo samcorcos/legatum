@@ -33,7 +33,7 @@ private extension NativeGame {
     /// End a turn and keep the screen as it looks while the summary is up: it leaves after 4 seconds, before the tour
     /// takes its picture. The map's paintings get their time first.
     func holdSummary() async {
-        await Paintings.arrive(atLeast: 15, atMost: 25)
+        try? await Task.sleep(nanoseconds: 15_000_000_000)
         await playTurns(1)
         // It waits for the turn's fights.
         await wait { !self.fighting && !self.summary.isEmpty }

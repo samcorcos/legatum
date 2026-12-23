@@ -17,7 +17,7 @@ struct TourPage {
     let map: Bool
     /// Starts from what the page before it left (its saves and choices), not from a fresh install.
     let keeps: Bool
-    /// Taken at 390 points only; after the other pages, with the Mac to itself. tour.py reads both from the page's line.
+    /// Taken at 390 points only; after the other pages. tour.py reads both from the page's line.
     let once: Bool
     let slow: Bool
     let open: @MainActor (NativeGame) async -> Void
@@ -183,11 +183,7 @@ final class ScreenTourScene: UIResponder, UIWindowSceneDelegate {
         }
         // The turn's summary leaves after 4 seconds, but not while a game moment covers it.
         await game.wait { game.summary.isEmpty || game.snapshot?.moment != nil }
-        if page.map {
-            await Paintings.arrive(atLeast: 15, atMost: 25)
-        } else {
-            try? await Task.sleep(nanoseconds: 2_000_000_000) // the page slides in
-        }
+        try? await Task.sleep(nanoseconds: (page.map ? 15 : 2) * 1_000_000_000) // the page slides in
         guard page.shown(game) else { return finish(failed: "The page closed again.") }
         finish(failed: nil)
     }

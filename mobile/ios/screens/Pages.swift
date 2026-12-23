@@ -3,7 +3,7 @@
 // crates/wasm/tests/fixtures/saves; `save: nil` stays on the title. `map: true` waits for the map's
 // paintings, for a page that does not cover the map; `keeps: true` starts from what the page
 // before it left; `once: true` is taken at 390 points only, for a picture whose words and layout another page already
-// shows at both widths; `slow: true` comes last, with the Mac to itself. These go before `open:`, where tour.py reads
+// shows at both widths; `slow: true` comes last, so a run cut short loses the fewest. These go before `open:`, where tour.py reads
 // them. Another file here can hold more pages, in a `let <name>: [TourPage]` of its own.
 let tourPages: [TourPage] = [
     // First, so a map that cannot start shows at once.
