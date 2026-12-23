@@ -1470,7 +1470,7 @@ it('a build that cannot start shows its reason and no turns; an idle lower build
   const base = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!;
   const factory = { ...base, item: { kind: 'Building' as const, building: 'Factory' as const }, cost: 400, turns: 36, supply_need: 'Oil' as const, resource_blocker: 'Needs 1 Oil: you have none yet.' };
   city.detail!.options.push(factory);
-  const show = () => act(() => root.render(<CityPanel city={city} view={view} />));
+  const show = () => act(() => root.render(<CityPanel city={{ ...city }} view={{ ...view }} />));
   const card = () => container.querySelector('.production-choice[data-item="b:Factory"]')!;
   show();
   expect(card().querySelector('.prod-turns')).toBeNull();
