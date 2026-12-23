@@ -62,7 +62,7 @@ export function HoldDetail({ alarm: a, view, named }: { alarm: Alarm; view: Play
         <HoldMeter held={h.held} needed={h.needed} vp={h.vp} target={h.target} />
       </div>
     </div>
-    {h.stance === 'rival' && <RivalAlarmActions alarm={a} view={view} />}
+    {h.stance === 'rival' && h.held > 0 && <RivalAlarmActions alarm={a} view={view} />}
     <StarDivider className="hold-sd" />
   </section>;
 }

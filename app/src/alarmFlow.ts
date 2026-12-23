@@ -65,13 +65,13 @@ export interface AlarmPrimary {
 
 /**
  * The alarm's one primary. Against a rival close to winning: Declare War and join when others already fight it and you may
- * ally with them, else Declare War when it is legal (the war plate confirms it), else the race. Otherwise Continue when
+ * ally with them, else Declare War when it is legal (the war plate confirms it), else the race, as once its hold has ended. Otherwise Continue when
  * more alarms wait, Show the lost city, or Show on map for a war on you.
  */
 export function useAlarmPrimary(view: PlayerView | null, alarms: readonly Alarm[], pendingCount: number): AlarmPrimary | null {
   const top = alarms[0];
   const stance = (top?.hold ?? top?.near)?.stance;
-  const rival = view && top && (top.kind === 'victoryHold' || top.kind === 'victoryNear') && stance === 'rival' ? rivalWin(view, top.team) : null;
+  const rival = view && top && (top.kind === 'victoryHold' || top.kind === 'victoryNear') && stance === 'rival' && top.hold?.held !== 0 ? rivalWin(view, top.team) : null;
   const canDeclare = !!rival?.declare && 'action' in rival.declare;
   const allies = useCoalitionAllies(view, rival ?? null);
   const orders = useGame((s) => s.orders[s.seat] ?? []) as Order[];

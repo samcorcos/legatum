@@ -109,18 +109,24 @@ for (const size of SIZES) {
       await expect(alarm(page)).toHaveCount(0);
     });
 
-    test('a rival\'s hold that has ended, reopened from the report: what happened, and no count or rules', async ({ page }) => {
+    test('a hold that has ended, reopened from the report: what happened, in plain ink, and no count or rules', async ({ page }) => {
       await load(page);
-      await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ holdReopen: { team: 3, vp: 10, target: 10, turnsNeeded: 10 } }));
-      const screen = page.getByRole('alertdialog', { name: 'The Swiss reached 10 VP' });
-      await expect(screen).toBeVisible();
-      await expect(alarm(page)).toHaveAttribute('data-armed', '');
-      await expect(screen.locator('.alarm-ribbon')).toHaveText('Hold ended');
-      await expect(screen).toContainText('Their VP fell below 10.');
-      await expect(screen).not.toContainText(/hold (it )?for|turn end|goes back to zero/i);
-      await expect(alarm(page)).not.toHaveClass(/hold-rival/);
-      await expectFits(page, /./);
-      await shot(page, 'hold-ended-rival');
+      await stageHoldReport(page, []);
+      for (const [team, headline, fact, name] of [[3, 'The Swiss reached 10 VP', 'Their VP fell below 10.', 'rival'], [0, 'You reached 10 VP', 'Your VP fell below 10.', 'self']] as const) {
+        await page.evaluate((team) => (window as unknown as GameWindow).legatum.getState().set({ holdReopen: { team, vp: 10, target: 10, turnsNeeded: 10 } }), team);
+        const screen = page.getByRole('alertdialog', { name: headline });
+        await expect(screen).toBeVisible();
+        await expect(alarm(page)).toHaveAttribute('data-armed', '');
+        await expect(alarm(page)).toHaveClass(/hold-ally/);
+        await expect(screen.locator('.alarm-ribbon')).toHaveText('Hold ended');
+        await expect(screen).toContainText(fact);
+        await expect(screen).not.toContainText(/hold (it )?for|turn end|goes back to zero/i);
+        await expect(screen.getByRole('button', { name: /^(Declare War|Join the coalition)/ })).toHaveCount(0);
+        await expectFits(page, /^See the race/);
+        await shot(page, `hold-ended-${name}`);
+        await page.keyboard.press('Escape');
+        await expect(alarm(page)).toHaveCount(0);
+      }
     });
 
     test('an ally reaches its target: the ally variant says an Alliance does not share victory', async ({ page }) => {
