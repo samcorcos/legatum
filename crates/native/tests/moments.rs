@@ -5,7 +5,7 @@
 
 use legatum_core::{Faction, Order, TeamId};
 use legatum_native::moments::Moment;
-use legatum_native::session::{ClientSession, PickerSnapshot, Snapshot, solo_setup};
+use legatum_native::session::{ClientSession, Snapshot, solo_setup};
 use serde_json::json;
 
 fn call(s: &mut ClientSession, request: serde_json::Value) -> Snapshot {
@@ -19,10 +19,8 @@ fn keep_researching(s: &mut ClientSession) {
         return;
     }
     let snap = call(s, json!({ "m": "open_research" }));
-    if let Some(PickerSnapshot::Research { rows, .. }) = snap.picker
-        && let Some(row) = rows.iter().find(|r| r.blocked.is_none())
-    {
-        call(s, json!({ "m": "research", "tech": row.item }));
+    if let Some(tech) = snap.research_page.unwrap().choices().next() {
+        call(s, json!({ "m": "research", "tech": tech.tech }));
     }
     call(s, json!({ "m": "close_picker" }));
 }
@@ -78,16 +76,18 @@ fn play_until(
                     }
                     next
                 }
-                // Choose research opens the research picker.
+                // Choose research opens the Research page.
                 Some("research") => {
                     let next = call(s, json!({ "m": "dismiss_moment", "act": true }));
-                    assert!(matches!(next.picker, Some(PickerSnapshot::Research { .. })));
+                    assert!(next.research_page.is_some());
                     keep_researching(s);
                     call(s, json!({ "m": "snapshot" }))
                 }
                 _ => call(s, json!({ "m": "dismiss_moment" })),
             };
-            assert!(snap.picker.is_some() || snap.moment.as_ref().is_none_or(|n| n.id > m.id));
+            assert!(
+                snap.research_page.is_some() || snap.moment.as_ref().is_none_or(|n| n.id > m.id)
+            );
         }
         if seen.iter().any(&want) || snap.finished {
             break;

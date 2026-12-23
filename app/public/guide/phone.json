@@ -94,7 +94,7 @@
     },
     {
      "k": "p",
-     "t": "Tap your capital and choose a unit or building, then tap the research line at the top and pick a technology. Food grows a city, and Production builds what you choose. A Settler needs population 2. More cities grow your empire. Every empire starts at Peace, so your units can’t attack another empire’s units or cities until one side declares War. Early on, military units mostly guard your cities and escort Settlers."
+     "t": "Tap your capital and choose a unit or building, then tap the research line at the top, open a technology and tap Research. Food grows a city, and Production builds what you choose. A Settler needs population 2. More cities grow your empire. Every empire starts at Peace, so your units can’t attack another empire’s units or cities until one side declares War. Early on, military units mostly guard your cities and escort Settlers."
     },
     {
      "k": "h",
@@ -520,7 +520,7 @@
     },
     {
      "k": "p",
-     "t": "There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War, Modern and Future, with five or six technologies each. Researching a technology requires its direct prerequisites and every technology two or more eras back. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt has no Production, so it skips Bronze Working and its Workshop, and Assembly Line and its Factory wonder. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn. Everyone’s turn report names the first empire into each era. Research lists the technologies you can research next, with their turns; tap one to research it. One that still needs another technology is greyed out and says which. A research goal queues everything it needs."
+     "t": "There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War, Modern and Future, with five or six technologies each. Researching a technology requires its direct prerequisites and every technology two or more eras back. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt has no Production, so it skips Bronze Working and its Workshop, and Assembly Line and its Factory wonder. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn. Everyone’s turn report names the first empire into each era. Research lists the technologies by era. Tap one to open it and see everything it gives you; opening it changes nothing. Its Research button makes it your next research, and what you queued waits behind it. + Queue adds it to the end. If it needs other technologies first, they are queued ahead of it, cheapest first. A research goal queues everything it needs."
     },
     {
      "k": "p",
@@ -2192,7 +2192,7 @@
     },
     {
      "k": "dd",
-     "t": "Tap the research line at the top, then tap a technology to research it."
+     "t": "Tap the research line at the top, then tap a technology to open it. Research makes it your next research, with anything it needs queued ahead of it; + Queue adds it to the end."
     },
     {
      "k": "dt",

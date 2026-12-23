@@ -428,22 +428,28 @@ automated cities choose their builds at End turn through the web's chooser (`cit
 goal's action is a row over the turn button (the Aztecs' New Fire, Egypt's Royal Tomb and its pause, Athens'
 Share the Learning, Sparta's retiring veterans, the Celts' warbands, Russia's Scorched Earth, Sakoku), opening a
 plate with what it gains and costs and the one filled button; ordered, the row says so with a ×. A broadcast's free
-technologies are a decision ("Choose free technologies") with their own page. The research picker carries the
+technologies are a decision ("Choose free technologies") with their own page. The Research page carries the
 research goal (a later era's technology, its own list) and, once every technology is known, the Science
 conversion. Byzantium taps a rival city to see its price and buy it. Not yet: buying items other than the current
 build (the web's catalogue Buy).
 
 As built (2026-12-23, #2705): the web phone's paintings on the city page and the pickers (`crates/native/src/art.rs`,
 `NativeArt.swift`, `PickerList.swift`). A production row shows its unit, building, improvement, wonder or project and its
-cost with the yield's icon; a research row its technology's painting, cost and headline ("Unlocks Granary"), as does the
-painting on the research goal's and the free technologies' lists. The city page pictures the build in hand, the builds
+cost with the yield's icon; so do the research goal's and the free technologies' lists. The city page pictures the build in hand, the builds
 after it and the buildings standing, and writes its yields, its tiles' yields and its Gold prices as figures with icons.
 Rust names every file; `crates/native/tests/fixtures/native-art.json` holds the answers for every people and is checked
 from both sides (`art.rs`, `app/src/nativeArt.test.ts`). The effect, improvement and project paintings are copied at 128
 px only (0.8 MB). `GamePicture` is the view for any painting by its path. Not yet (city page and pickers, against the web
-phone): a build's detail (its big painting, what it does, its strength and upkeep) before choosing it; a technology's card opened in
-place with every benefit pictured; the research page's eras, progress and queue; builds grouped by kind; the natural
+phone): a build's detail (its big painting, what it does, its strength and upkeep) before choosing it; several builds queued in a city; builds grouped by kind; the natural
 wonders a city holds; Yields icons in the top bar.
+
+As built (2026-12-23): the Research page (`crates/native/src/research_page.rs`, `NativeResearch.swift`), after the web
+phone's. It replaces the research picker wherever that opened. The technology in progress with its bar, the queue in
+order, then every era as a list of technologies, each known, open or locked. A tap opens a technology over the list:
+its price, its date, what it needs and everything it gives, with Research filled (first, the queue kept behind it) and
++ Queue; a queued one has Research first and Remove. The advisor rings the technology, then Research. Not yet, against
+the web phone: a unit's class and an improvement's own rule under its line, an upgrade named on the unit's line, and a
+free technology chosen on this page.
 
 As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `campaigns.rs`; `crates/native/src/air.rs`;
 `NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: what it is

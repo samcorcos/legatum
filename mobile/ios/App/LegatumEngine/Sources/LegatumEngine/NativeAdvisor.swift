@@ -22,7 +22,7 @@ struct AdvisorCard: Decodable, Equatable {
     var step: AdvisorStepTag? { steps.indices.contains(current) ? steps[current] : nil }
 
     /// The control the current step rings ("turn", "research", "menu", "changeProduction", "found", "sleep",
-    /// "confirm"; "build" and "tech" ring `row`).
+    /// "confirm", "startResearch"; "build" rings `row`, "tech" its card on the Research page).
     var ringed: String? {
         guard let target = step?.target, target.kind == "control" else { return nil }
         return target.name
@@ -36,7 +36,7 @@ struct AdvisorCard: Decodable, Equatable {
 
     /// The controls at the foot of the screen (the turn button, the tray's buttons, the open picker's rows): a tip
     /// pointing at one sits under the top bar instead of above the foot.
-    static let lowControls: Set<String> = ["turn", "found", "sleep", "explore", "heal", "upgrade", "aim", "confirm", "build", "tech", "changeProduction"]
+    static let lowControls: Set<String> = ["turn", "found", "sleep", "explore", "heal", "upgrade", "aim", "confirm", "build", "tech", "startResearch", "changeProduction"]
 }
 
 struct AdvisorStepTag: Decodable, Equatable {

@@ -670,14 +670,12 @@ final class NativeGame: ObservableObject {
         focus(pos)
     }
 
-    /// Choose a picker row: build it first in the picker's city, or research it next.
+    /// Choose a picker row: build it first in the picker's city.
     func choose(_ row: PickerRow, in picker: PickerSnapshot) { choose(row.item, in: picker) }
 
     /// Choose a row's item, or the same build on another of its tiles.
     func choose(_ item: JSONValue, in picker: PickerSnapshot) {
-        if picker.isResearch {
-            send(["m": "research", "tech": item.any])
-        } else if let city = picker.city {
+        if let city = picker.city {
             send(["m": "build", "city": Int(city), "item": item.any])
         }
     }
@@ -1215,7 +1213,7 @@ final class EngineSide: NSObject {
             onlineWatchMap = shown
         }
         // A city's production picker opened (from the turn button, say): show the city it is for.
-        let city = snapshot.picker.flatMap { $0.isResearch ? nil : $0.city }
+        let city = snapshot.picker?.city
         if let id = city, id != pickerCity, let pos = snapshot.cities.first(where: { $0.id == id })?.pos {
             focus(pos)
         }

@@ -286,6 +286,19 @@ fn research_goes_through_the_turn_button_or_the_research_line() {
             .current,
         1
     );
+    // Its details open, the ring moves to Research; another technology's details have no step.
+    let reading = |tech| Screen {
+        tech_open: Some(tech),
+        ..open
+    };
+    let card = ask(&view, &orders, Some(&plan), reading(tech), &schooled()).unwrap();
+    assert_eq!(card.current, 2);
+    assert_eq!(control_of(&card, 2), Some(Control::StartResearch));
+    let other = view.research.available[1].tech;
+    assert_eq!(
+        ask(&view, &orders, Some(&plan), reading(other), &schooled()),
+        None
+    );
 
     // Behind another decision, the research line at the top opens it.
     let card = ask(&view, &[], Some(&plan), open, &schooled()).unwrap();

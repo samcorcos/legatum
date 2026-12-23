@@ -52,7 +52,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     that More opens, with its strength and what makes it up, health, moves, promotions and upgrade
     (`NativeUnitPage.swift`, `crates/native/src/unit_page.rs`); a waiting
     promotion takes the tray's place; a ranged unit fires on a tap at a target; attacking an empire at Peace opens a
-    Declare War page; a captured city's page has Raze; `UnitOrders.swift`, `crates/native/src/unit_orders.rs`), the research picker, the forecast strip for a previewed move or attack, and one
+    Declare War page; a captured city's page has Raze; `UnitOrders.swift`, `crates/native/src/unit_orders.rs`), the Research page (`NativeResearch.swift`), the forecast strip for a previewed move or attack, and one
     turn button that names the first decision left ("Choose production", "Choose research", "2 units need orders")
     and goes to it, with End turn anyway beside it, then End turn; a few lines about the turn that ended, which open
     the turn report;

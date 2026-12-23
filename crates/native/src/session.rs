@@ -13,7 +13,7 @@
 //! played without it (`crates/native/tests/client_turn_loop.rs` checks the saves match byte for byte).
 
 use crate::GAMES;
-use crate::art::{RowArt, production_art, research_art};
+use crate::art::{RowArt, production_art};
 use crate::playback::{self, Playback};
 use legatum_client::advisor::{
     AdvisorInput, AdvisorMemory, AdvisorTarget, Control, Screen, Suggestion, advisor_suggestion,
@@ -32,6 +32,9 @@ pub use air::Aim;
 /// child module, so it reads the session's state without widening it.
 #[path = "economy.rs"]
 pub mod economy;
+/// The Research page and its queue (`crates/native/src/research_page.rs`).
+#[path = "research_page.rs"]
+pub mod research_page;
 #[path = "team.rs"]
 pub mod team;
 use legatum_client::envelope::{EnvelopeInfo, SaveEnvelope, build_envelope, parse_envelope};
@@ -39,7 +42,7 @@ use legatum_client::founding::{found_blocker_text, is_founder_candidate};
 use legatum_client::intent::{TapAction, TapMode, TapOrder, tap_order};
 use legatum_client::map_tap::{MapTap, confirmed_order, map_tap};
 use legatum_client::marks::Picked;
-use legatum_client::pickers::{PickerRow, item_name, production_rows, research_rows, unit_name};
+use legatum_client::pickers::{PickerRow, item_name, production_rows, unit_name};
 use legatum_client::plan::{Decision, next_unit_needing_orders, unit_action};
 use legatum_client::route::{RoutePreview, RouteRisk};
 use legatum_client::{
@@ -123,7 +126,7 @@ pub enum Request {
         #[serde(default)]
         unit: Option<UnitId>,
     },
-    /// Open the production picker for a city, or the research picker.
+    /// Open the production picker for a city, or the Research page.
     OpenProduction {
         city: CityId,
     },
@@ -138,10 +141,6 @@ pub enum Request {
     SetProductionQueue {
         city: CityId,
         queue: Vec<ProductionItem>,
-    },
-    /// Research `tech` next (a queue of one).
-    Research {
-        tech: TechId,
     },
     SetResearchQueue {
         techs: Vec<TechId>,
@@ -327,7 +326,7 @@ pub enum Request {
         team: TeamId,
     },
     /// Put the moment on screen away (`moment` in the snapshot). With `act`, also do what its filled button says:
-    /// open the research picker, or the production picker of its city.
+    /// open the Research page, or the production picker of its city.
     DismissMoment {
         #[serde(default)]
         act: bool,
@@ -434,6 +433,8 @@ pub struct Snapshot {
     pub decisions: Vec<Decision>,
     pub can_end_turn: bool,
     pub picker: Option<PickerSnapshot>,
+    /// The Research page, when open.
+    pub research_page: Option<research_page::ResearchPage>,
     /// This turn's pending orders, as they will be submitted.
     pub orders: Vec<Order>,
     /// Why the last request did nothing (a refused order, an unreachable tile), in the web's words.
@@ -620,13 +621,6 @@ pub enum PickerSnapshot {
         /// Each row's painting and cost, in the rows' order.
         art: Vec<RowArt>,
     },
-    Research {
-        rows: Vec<PickerRow<TechId>>,
-        /// The row researched now (the plan's head), if it is listed.
-        current: Option<usize>,
-        /// Each row's painting, headline and cost, in the rows' order.
-        art: Vec<RowArt>,
-    },
 }
 
 /// A local game played on the native screens.
@@ -641,6 +635,8 @@ pub struct ClientSession {
     selected: Option<Selection>,
     tap: Option<TapOrder>,
     picker: Option<Picker>,
+    /// The technology whose details the Research page shows.
+    tech_open: Option<TechId>,
     notice: Option<String>,
     last_turn: Option<Value>,
     /// The last resolved turn's report, for the report page.
@@ -977,6 +973,7 @@ impl ClientSession {
             selected: None,
             tap: None,
             picker: None,
+            tech_open: None,
             notice: None,
             last_turn: None,
             report: None,
@@ -1045,6 +1042,7 @@ impl ClientSession {
             selected: None,
             tap: None,
             picker: None,
+            tech_open: None,
             notice: None,
             last_turn: None,
             report: None,
@@ -1674,6 +1672,11 @@ impl ClientSession {
         if self.supply_call(request) {
             return self.snapshot();
         }
+        let handled = self.research_call(request);
+        if handled != Ok(false) {
+            handled?;
+            return self.snapshot();
+        }
         let handled = self.economy_call(request);
         if handled != Ok(false) {
             self.publish_marks();
@@ -1792,12 +1795,6 @@ impl ClientSession {
             }
             Request::SetProductionQueue { city, queue } => {
                 self.edit_plan(|plan, _| plan.set_production_queue(city, queue))?;
-            }
-            Request::Research { tech } => {
-                self.edit_plan(|plan, view| plan.set_research_queue(vec![tech], &view.research))?;
-                if self.notice.is_none() {
-                    self.picker = None;
-                }
             }
             Request::SetResearchQueue { techs } => {
                 self.edit_plan(|plan, view| plan.set_research_queue(techs, &view.research))?;
@@ -2895,7 +2892,8 @@ impl ClientSession {
                 }) => Some(value.clone()),
                 _ => None,
             });
-        let picker = self.picker.map(|p| match p {
+        let picker = self.picker.and_then(|p| match p {
+            Picker::Research => None,
             Picker::Production(city) => {
                 let head = self.plan.production_queue(view, city).first().copied();
                 // As the web phone's cards (`cityCards.ts`): of the rows it cannot build, none that
@@ -2931,30 +2929,16 @@ impl ClientSession {
                     .iter()
                     .map(|r| production_art(&r.item, r.cost, faction))
                     .collect();
-                PickerSnapshot::Production {
+                Some(PickerSnapshot::Production {
                     city,
                     rows,
                     current,
                     art,
-                }
-            }
-            Picker::Research => {
-                let rows = research_rows(view);
-                let head = self.plan.research_queue(&view.research).first().copied();
-                let current = rows.iter().position(|r| Some(r.item) == head);
-                let art = rows
-                    .iter()
-                    .map(|r| research_art(view, r.item, r.cost))
-                    .collect();
-                PickerSnapshot::Research { rows, current, art }
+                })
             }
         });
         let picker_rows: Vec<Value> = match &picker {
             Some(PickerSnapshot::Production { rows, .. }) => rows
-                .iter()
-                .map(|r| serde_json::to_value(r.item).unwrap_or(Value::Null))
-                .collect(),
-            Some(PickerSnapshot::Research { rows, .. }) => rows
                 .iter()
                 .map(|r| serde_json::to_value(r.item).unwrap_or(Value::Null))
                 .collect(),
@@ -3031,6 +3015,11 @@ impl ClientSession {
             can_end_turn: decisions.is_empty() && !view.finished,
             decisions,
             picker,
+            research_page: self.research_snapshot(
+                advised
+                    .clone()
+                    .and_then(|v| serde_json::from_value::<TechId>(v).ok()),
+            ),
             orders: orders.clone(),
             notice: self.notice.clone(),
             last_turn: self.last_turn.clone(),
@@ -3123,6 +3112,7 @@ impl ClientSession {
                 _ => None,
             },
             research_picker: self.picker == Some(Picker::Research),
+            tech_open: self.tech_open,
             report_open: self.page == Some(Page::Report),
             rivals_open: matches!(self.page, Some(Page::Rivals | Page::Empire(_))),
             war_prompt: self.unit_orders.war_prompt_open(),
@@ -4619,37 +4609,31 @@ mod tests {
     }
 
     /// A map tap with a picker open only puts it away (no order behind a hidden forecast); the
-    /// picker marks the current choice; the top bar's turns follow the chosen technology.
+    /// Research page shows the current choice; the top bar's turns follow the chosen technology.
     #[test]
     fn a_picker_absorbs_map_taps_and_turns_follow_the_choice() {
         let mut s = session();
         let snap = s.call(r#"{"m":"next_unit"}"#).unwrap();
         let orders = snap.orders.len();
         let snap = s.call(r#"{"m":"open_research"}"#).unwrap();
-        let Some(PickerSnapshot::Research { rows, .. }) = snap.picker else {
-            panic!("the research picker is open");
-        };
+        let page = snap.research_page.expect("the Research page is open");
         let unit = s.selected_unit().expect("a unit is selected").pos;
         let tap = json!({ "m": "tap", "hex": { "q": unit.q + 1, "r": unit.r } }).to_string();
         let snap = s.call(&tap).unwrap();
-        assert!(snap.picker.is_none(), "the tap put the picker away");
+        assert!(snap.research_page.is_none(), "the tap put the page away");
         assert!(snap.preview.is_none(), "and previewed nothing");
         assert_eq!(snap.orders.len(), orders, "and gave no order");
 
-        let pick = rows
-            .iter()
-            .find(|r| r.blocked.is_none() && r.turns.is_some())
-            .expect("a technology to research");
+        let pick = page.choices().next().expect("a technology to research");
         let snap = s
-            .call(&json!({ "m": "research", "tech": pick.item }).to_string())
+            .call(&json!({ "m": "research", "tech": pick.tech }).to_string())
             .unwrap();
-        assert_eq!(snap.research.queue[0].item, pick.item);
-        assert_eq!(snap.research.turns_left, pick.turns);
+        assert_eq!(snap.research.queue[0].item, pick.tech);
+        let turns = snap.research.turns_left.unwrap();
+        assert_eq!(pick.when.as_deref(), Some(&*format!("{turns} turns")));
         let snap = s.call(r#"{"m":"open_research"}"#).unwrap();
-        let Some(PickerSnapshot::Research { rows, current, .. }) = snap.picker else {
-            panic!("the research picker is open");
-        };
-        assert_eq!(current.map(|i| rows[i].item), Some(pick.item));
+        let now = snap.research_page.unwrap().now.unwrap();
+        assert_eq!(now.tech, pick.tech);
     }
 
     /// The turn button reaches every waiting unit: with three waiting and none given orders,
@@ -4691,11 +4675,9 @@ mod tests {
                     }
                     Some(Decision::Research { .. }) => {
                         let snap = s.call(r#"{"m":"next_decision"}"#).unwrap();
-                        let Some(PickerSnapshot::Research { rows, .. }) = snap.picker else {
-                            panic!("the research picker opens");
-                        };
-                        let row = rows.iter().find(|r| r.blocked.is_none()).unwrap();
-                        s.call(&json!({ "m": "research", "tech": row.item }).to_string())
+                        let page = snap.research_page.expect("the Research page opens");
+                        let tech = page.choices().next().unwrap().tech;
+                        s.call(&json!({ "m": "research", "tech": tech }).to_string())
                             .unwrap();
                     }
                     _ => break,
@@ -4896,7 +4878,7 @@ mod tests {
     }
 
     /// Moments show one at a time, the first queued first, over everything: a map tap under one does nothing, its
-    /// quiet button puts it away, and Choose research opens the research picker. A film plays once a session.
+    /// quiet button puts it away, and Choose research opens the Research page. A film plays once a session.
     #[test]
     fn moments_queue_and_go_away_one_at_a_time() {
         use crate::moments::Moment;
@@ -4956,13 +4938,16 @@ mod tests {
         ] {
             let snap = s.call(&request.to_string()).unwrap();
             assert!(
-                snap.picker.is_none() && s.page.is_none() && s.economy.page.is_none(),
+                snap.picker.is_none()
+                    && snap.research_page.is_none()
+                    && s.page.is_none()
+                    && s.economy.page.is_none(),
                 "{request} opened under the moment"
             );
         }
 
         let snap = s.call(r#"{"m":"dismiss_moment","act":true}"#).unwrap();
-        assert!(matches!(snap.picker, Some(PickerSnapshot::Research { .. })));
+        assert!(snap.research_page.is_some());
         let next = snap.moment.expect("the next moment");
         assert_eq!((next.kind, snap.moments_waiting), ("city_lost", 1));
         let snap = s.call(r#"{"m":"dismiss_moment"}"#).unwrap();

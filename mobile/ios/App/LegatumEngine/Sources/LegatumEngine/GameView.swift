@@ -12,6 +12,7 @@ struct GameView: View {
     /// A page covers the map: everything under it leaves VoiceOver's reach.
     private var pageOpen: Bool {
         game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.rivals != nil
+            || game.snapshot?.researchPage != nil
             || game.snapshot?.empire != nil || game.snapshot?.airPage != nil
             || game.snapshot?.deal != nil || game.snapshot?.ledger != nil
             || game.sidePage != nil || game.snapshot?.economy?.pageOpen == true
@@ -109,7 +110,7 @@ struct GameView: View {
                     }
                 } else if let snapshot = game.snapshot, let economy = snapshot.economy, economy.pageOpen {
                     // The goal plate, free technologies or a city to buy (NativeEconomy.swift); the research goal is
-                    // pushed from the research picker (below).
+                    // pushed from the Research page (below).
                     if let plate = economy.goalPlate {
                         GoalPlateView(plate: plate, snapshot: snapshot, game: game)
                     } else if let free = economy.freeTechs {
@@ -162,8 +163,15 @@ struct GameView: View {
             }
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             .accessibilityHidden(momentOpen)
+            if let snapshot = game.snapshot, let page = snapshot.researchPage {
+                // Every technology and the queue (NativeResearch.swift).
+                ResearchPageView(page: page, snapshot: snapshot, game: game)
+                    .environment(\.advisorPageTip, advice.map { AnyView(AdvisorTipLine(card: $0, game: game)) })
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    .accessibilityHidden(momentOpen || snapshot.economy?.goalTechs != nil)
+            }
             if let snapshot = game.snapshot, let techs = snapshot.economy?.goalTechs {
-                // Pushed from the research picker: it enters from the side.
+                // Pushed from the Research page: it enters from the side.
                 EconomyResearchGoalPage(techs: techs, snapshot: snapshot, game: game)
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing))
                     .accessibilityHidden(momentOpen)

@@ -489,7 +489,7 @@ struct GoalFreeTechPage: View {
 
 // MARK: Research extras
 
-/// On the research picker once every technology is known, in place of the list: what half the Science becomes.
+/// On the Research page once every technology is known, in place of the list: what half the Science becomes.
 struct EconomyConversionPanel: View {
     let options: [EconomyConversion]
     @ObservedObject var game: NativeGame
@@ -524,7 +524,7 @@ struct EconomyConversionPanel: View {
     }
 }
 
-/// The research picker's last row: the research goal, a later technology research heads for. A tap pushes its page.
+/// The Research page's last row: the research goal, a later technology research heads for. A tap pushes its page.
 struct EconomyResearchGoalRow: View {
     let goal: Named?
     @ObservedObject var game: NativeGame

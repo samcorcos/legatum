@@ -46,7 +46,7 @@ pub struct Moment {
     pub standings: Vec<MomentStanding>,
     /// The filled button's words.
     pub primary: String,
-    /// What the filled button does after putting the moment away: "research" opens the research picker,
+    /// What the filled button does after putting the moment away: "research" opens the Research page,
     /// "production" the city's production picker, "race" the victory race, "pay" pays the Age's card this turn,
     /// "choose_veterans" opens a Triumph's Pay page, "title" leaves the game.
     /// None: just put it away.

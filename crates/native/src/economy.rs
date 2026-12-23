@@ -1703,7 +1703,7 @@ mod tests {
             snap.economy.goal_techs.is_none(),
             "choosing closes the list"
         );
-        assert!(snap.picker.is_some(), "back on the research picker");
+        assert!(snap.research_page.is_some(), "back on the Research page");
         assert_eq!(snap.economy.research_goal.as_ref().unwrap().item, goal);
         let snap = call(&mut s, json!({ "m": "end_turn" }));
         assert_eq!(snap.economy.research_goal.unwrap().item, goal);

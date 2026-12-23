@@ -4,7 +4,9 @@
 //! `tests/fixtures/native-art.json` holds every answer: `tests/native_art.rs` keeps it equal to these tables, and
 //! `app/src/nativeArt.test.ts` keeps it equal to the web's.
 
-use legatum_core::data::{building_name_for, is_great_work, tech_card_effects_for, unit_name};
+use legatum_core::data::{
+    KESHIG_KIND, building_name_for, is_great_work, tech_card_effects_for, unit_name,
+};
 use legatum_core::experiments::EGYPT_NILE_BUILD_PERCENT;
 use legatum_core::research::TechUnlock;
 use legatum_core::resources::{self, Resource};
@@ -160,8 +162,11 @@ pub fn production_art(item: &ProductionItem, cost: i32, faction: Faction) -> Row
     }
 }
 
-/// The unit a rule line names, one or many of them ("Musketmen", "Main Battle Tank").
+/// The unit a rule line names, one or many of them ("Musketmen", "Main Battle Tank"; "Keshigs", the Mongols' own).
 fn unit_by_word(word: &str) -> Option<UnitKind> {
+    if word == "Keshigs" {
+        return Some(KESHIG_KIND);
+    }
     UnitKind::ALL.into_iter().find(|k| {
         let name = unit_name(*k);
         word == name || word == legatum_client::report::plural_unit(name)
@@ -259,10 +264,12 @@ fn effect_painting(tech: TechId, label: &str, faction: Faction) -> Option<String
 }
 
 /// One benefit on a technology's card: its rank there, its words and its painting.
-struct Benefit {
+pub(crate) struct Benefit<'a> {
     rank: u8,
-    line: String,
-    art: Option<String>,
+    pub line: String,
+    pub art: Option<String>,
+    /// The unit, building or improvement it unlocks; None for a rule.
+    pub unlock: Option<&'a TechUnlock>,
 }
 
 /// `factionEffectLabel`: a rule of core's in the words the game shows this people.
@@ -348,7 +355,7 @@ fn short_line(label: &str) -> String {
 
 /// `techCardUnlocks`: what `tech` gives `faction`, the most worth wanting first. An upgrade to a unit the same card
 /// unlocks is part of that unit's line.
-fn benefits(unlocks: &[TechUnlock], tech: TechId, faction: Faction) -> Vec<Benefit> {
+pub(crate) fn benefits(unlocks: &[TechUnlock], tech: TechId, faction: Faction) -> Vec<Benefit<'_>> {
     let items: Vec<&TechUnlock> = unlocks.iter().filter(|u| u.tech == tech).collect();
     let mut out: Vec<Benefit> = items
         .iter()
@@ -363,6 +370,7 @@ fn benefits(unlocks: &[TechUnlock], tech: TechId, faction: Faction) -> Vec<Benef
             },
             line: format!("Unlocks {}", u.name),
             art: item_picture(&u.item, faction).art,
+            unlock: Some(u),
         })
         .collect();
     for label in tech_card_effects_for(faction, tech) {
@@ -385,6 +393,7 @@ fn benefits(unlocks: &[TechUnlock], tech: TechId, faction: Faction) -> Vec<Benef
             },
             line: short_line(label),
             art: effect_painting(tech, label, faction),
+            unlock: None,
         });
     }
     for r in Resource::ALL {
@@ -393,6 +402,7 @@ fn benefits(unlocks: &[TechUnlock], tech: TechId, faction: Faction) -> Vec<Benef
                 rank: 3,
                 line: format!("Reveals {}", resources::name(r)),
                 art: Some(format!("resources/{}-256.png", lower(r))),
+                unlock: None,
             });
         }
     }
@@ -409,19 +419,6 @@ pub fn tech_art(view: &PlayerView, tech: TechId) -> (Picture, Option<String>) {
         icon: "effect-insight".into(),
     };
     (picture, list.into_iter().next().map(|b| b.line))
-}
-
-/// A research row's picture, headline and cost in Science.
-pub fn research_art(view: &PlayerView, tech: TechId, cost: i32) -> RowArt {
-    let (picture, line) = tech_art(view, tech);
-    RowArt {
-        picture,
-        price: Some(Price {
-            amount: cost,
-            unit: "science",
-        }),
-        line,
-    }
 }
 
 #[cfg(test)]
@@ -591,14 +588,8 @@ mod tests {
         for faction in [Faction::Switzerland, Faction::Egypt] {
             let mut s = session(faction);
             let snap = s.call(r#"{"m":"open_research"}"#).unwrap();
-            let Some(PickerSnapshot::Research { rows, art, .. }) = snap.picker else {
-                panic!("the research picker is open");
-            };
-            assert_eq!(rows.len(), art.len());
-            for (row, art) in rows.iter().zip(&art) {
-                assert_eq!(art.price.as_ref().unwrap().unit, "science");
-                assert_eq!(art.price.as_ref().unwrap().amount, row.cost);
-                assert!(art.line.is_some(), "{}", row.name);
+            for tech in snap.research_page.expect("the page is open").choices() {
+                assert!(tech.gives.is_some(), "{}", tech.name);
             }
             let city = snap.cities[0].id;
             s.call(&json!({ "m": "open_city", "city": city }).to_string())

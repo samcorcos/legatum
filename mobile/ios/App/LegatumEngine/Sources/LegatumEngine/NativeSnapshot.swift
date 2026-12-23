@@ -30,8 +30,10 @@ struct Snapshot: Decodable {
     /// What still needs a decision this turn, in the web's order: the turn button leads to the first.
     let decisions: [Decision]
     let canEndTurn: Bool
-    /// The production or research picker, when one is open.
+    /// The production picker, when it is open.
     let picker: PickerSnapshot?
+    /// The Research page, when it is open (NativeResearch.swift).
+    let researchPage: ResearchPageInfo?
     let cities: [CitySummary]
     let orders: [OrderTag]
     let notice: String?
