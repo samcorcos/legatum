@@ -581,7 +581,7 @@ it("on the phone shell's unit tray the ring finds the orb, and what has no orb i
   for (const name of ['explore', 'upgrade', 'siege', 'heal']) expect(targetElement(control(name))?.dataset.advisorAction).toBe(name);
   expect(says('explore', 'Tap Auto-explore.')).toBe('Tap Explore.');
   expect(says('upgrade', 'Tap Upgrade to Swordsman.')).toBe('Tap Upgrade.');
-  expect(says('siege', 'Tap Siege under Improve.')).toBe('Tap Siege.');
+  expect(says('siege', 'Tap Siege.')).toBe('Tap Siege.');
   expect(says('heal', 'Tap Heal.')).toBe('Tap Heal.');
   for (const name of ['autoFire', 'pillage']) expect(targetElement(control(name))?.dataset.advisorAction).toBe('more');
   expect(says('autoFire', 'Tap Auto-fire from city.')).toBe('Tap More, then Auto-fire from city.');

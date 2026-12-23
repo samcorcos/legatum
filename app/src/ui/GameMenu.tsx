@@ -4,6 +4,7 @@ import { EarlierTurnDialog } from './EarlierTurnDialog';
 import { openGuide } from './guideState';
 import { SettingsDialog } from './SettingsDialog';
 import { AccountDialog } from './AccountDialog';
+import { accountRow, keptLine } from '../mobile/sheets/menuRows';
 import { accountsEnabled, getCampaignOwner, useAccount } from '../platform/accounts';
 import { loadFromFile, saveToFile } from '../platform/files';
 import { checkSaveText } from '../platform/saveLimits';
@@ -81,6 +82,10 @@ export function GameMenu() {
   const [accountOpen, setAccountOpen] = useState(false);
   const [earlier, setEarlier] = useState(false);
   const { session, syncState } = useAccount();
+  const signedIn = !!session && accountsEnabled();
+  // The phone's menu says the same (mobile/sheets/MenuSheet.tsx).
+  const owned = getCampaignOwner(currentCampaign()) === session?.account.id;
+  const account = accountRow(signedIn, owned, syncState);
   const ref = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const loadSave = useGame((s) => s.loadSave);
@@ -162,7 +167,7 @@ export function GameMenu() {
           )}
           {accountsEnabled() && (
             <button onClick={() => (setOpen(false), setAccountOpen(true))}>
-              {session ? (syncState === 'syncing' ? 'Account · Syncing…' : syncState === 'offline' ? 'Account · Offline' : syncState === 'synced' ? 'Account · Synced' : 'Account') : 'Sign in…'}
+              {signedIn ? [account.label, account.sub].filter(Boolean).join(' · ') : 'Sign in…'}
             </button>
           )}
           <button onClick={() => (setOpen(false), setSettingsOpen(true))}>Settings</button>
@@ -193,13 +198,7 @@ export function GameMenu() {
           )}
           <div className="menu-foot">
             {kind !== 'remote'
-              ? session && accountsEnabled()
-                ? getCampaignOwner(currentCampaign()) !== session.account.id
-                  ? 'Autosaved each turn · not synced'
-                  : syncState === 'offline'
-                    ? 'Autosaved each turn · offline'
-                    : 'Autosaved & synced each turn'
-                : 'Autosaved each turn'
+              ? keptLine(kind, false, signedIn, owned, syncState)
               : hostHere
                 ? 'Online game · you host it: keep this tab open, or save to a file'
                 : 'Online game · the host keeps the game'}

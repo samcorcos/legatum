@@ -50,9 +50,10 @@ describe('head and account lines', () => {
   });
 
   it('the account row is Sign in until signed in', () => {
-    expect(accountRow(false, 'idle')).toEqual({ label: 'Sign in', sub: null });
-    expect(accountRow(true, 'syncing')).toEqual({ label: 'Account', sub: 'Syncing…' });
-    expect(accountRow(true, 'synced').sub).toBe('Synced');
-    expect(accountRow(true, 'idle').sub).toBeNull();
+    expect(accountRow(false, false, 'idle')).toEqual({ label: 'Sign in', sub: null });
+    expect(accountRow(true, true, 'syncing')).toEqual({ label: 'Account', sub: 'Syncing…' });
+    expect(accountRow(true, true, 'synced').sub).toBe('Synced');
+    expect(accountRow(true, false, 'synced').sub).toBeNull();
+    expect(accountRow(true, true, 'idle').sub).toBeNull();
   });
 });

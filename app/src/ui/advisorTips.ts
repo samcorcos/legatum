@@ -344,7 +344,7 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
       why: reach >= level ? `${walls} Siege lets a unit do full damage to ${them}.` : `${walls} Siege lets a unit do more damage to ${them}, and full damage to ${targetWalls} up to level ${wallLevelLabel(reach)}.`,
       current: selection?.kind === 'unit' && selection.id === ready.id ? 1 : 0,
       steps: [{ instruction: `${click(touch)} your ${name}.`, target: tile(ready.pos) },
-        { instruction: `${click(touch)} Siege under Improve.`, target: { kind: 'control', name: 'siege' } }] };
+        { instruction: `${click(touch)} Siege.`, target: { kind: 'control', name: 'siege' } }] };
   }
   const blockers = byDistance.map((u) => u.siege_offer?.blocker ?? '');
   if (blockers.some((b) => b.includes('Iron'))) {

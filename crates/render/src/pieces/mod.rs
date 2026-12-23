@@ -8,9 +8,9 @@
 //! painted ahead of the land ([`crate::work::spawn_first`]), and until it is back the same piece at its last size
 //! stands in, scaled. The pieces around a turn's fights are asked for before the camera goes there ([`Pieces::warm`]).
 //!
-//! Selection, reach, routes and pending orders are `crate::overlay`'s. Not drawn yet: every attack preview;
-//! plain moves and idle animation; siege rings and bars; veteran name ribbons; the strength cue; occupation
-//! padlocks; Rome's Colonia and Egypt's tomb seals; the Yam station badge. A zoomed-in banner
+//! Selection, reach, routes, pending orders and a queued shot's outline are `crate::overlay`'s. Not drawn yet: the
+//! attack preview and the target mark under the pointer; plain moves and idle animation; the siege ring's
+//! breathing; veteran name ribbons; Rome's Colonia and Egypt's tomb seals; the Yam station badge. A zoomed-in banner
 //! fades over a unit behind it by what is in hand ([`Focus`], `bannerUnitOverlapAlpha`): on a touch screen only over the
 //! selected unit; with a mouse to 42%, further over the selected or hovered one.
 
@@ -138,6 +138,10 @@ pub fn paint(art: &TerrainArt, piece: &Piece, dpr: f64) -> Painted {
         Piece::Name(n) => banners::paint_name(pa, n, dpr),
         Piece::Wing(w) => banners::paint_wing(pa, w, dpr),
         Piece::Wonder(w) => wonders::paint(pa, w, dpr),
+        Piece::Bar(b) => banners::paint_bar(pa, b, dpr),
+        Piece::Alarm(a) => banners::paint_alarm(pa, a, dpr),
+        Piece::Lock(w2) => units::paint_lock(pa, *w2, dpr),
+        Piece::Tag(t) => units::paint_tag(pa, t, dpr),
     };
     let (pixels, origin) = pen.finish();
     Painted { pixels, origin }
@@ -151,6 +155,8 @@ fn family(piece: &Piece) -> (Piece, f64) {
             Piece::Unit(units::UnitLook {
                 q2: 0,
                 hp: 0,
+                badge: units::Badge::None,
+                strength: None,
                 ..u.clone()
             }),
             u.q2 as f64,
@@ -165,6 +171,7 @@ fn family(piece: &Piece) -> (Piece, f64) {
                 },
                 meters: Vec::new(),
                 bar: None,
+                siege: false,
             }),
             b.fs2 as f64,
         ),
@@ -172,8 +179,21 @@ fn family(piece: &Piece) -> (Piece, f64) {
             Piece::Seal(banners::SealLook { r2: 0, ..s.clone() }),
             s.r2 as f64,
         ),
-        Piece::Pip(p) => (Piece::Pip(units::PipLook { hp: 0, ..p.clone() }), 1.0),
-        Piece::Name(_) | Piece::Wing(_) | Piece::Wonder(_) => (piece.clone(), 1.0),
+        Piece::Pip(p) => (
+            Piece::Pip(units::PipLook {
+                hp: 0,
+                strength: None,
+                ..p.clone()
+            }),
+            1.0,
+        ),
+        Piece::Name(_)
+        | Piece::Wing(_)
+        | Piece::Wonder(_)
+        | Piece::Bar(_)
+        | Piece::Alarm(_)
+        | Piece::Lock(_)
+        | Piece::Tag(_) => (piece.clone(), 1.0),
     }
 }
 
@@ -254,7 +274,11 @@ impl Pieces {
 
     /// What the player has in hand, for the banners' fade. True if it changed.
     pub fn set_focus(&mut self, focus: layout::Focus) -> bool {
-        std::mem::replace(&mut self.focus, focus) != focus
+        if self.focus == focus {
+            return false;
+        }
+        self.focus = focus;
+        true
     }
 
     /// The selected aircraft, painted on its base as the web paints it, and each own city's wing badge answer this
@@ -351,8 +375,7 @@ impl Pieces {
     }
 
     fn lay_out(&self, camera: &Camera, w: f32, h: f32) -> (Vec<Placed>, layout::Spots) {
-        let (Some(view), Some(seats)) = (self.shown.as_ref().or(self.view.as_ref()), &self.seats)
-        else {
+        let (Some(view), Some(seats)) = (&self.view, &self.seats) else {
             return Default::default();
         };
         let cam = CssCamera::of(camera, self.dpr, w, h);
@@ -361,6 +384,7 @@ impl Pieces {
         let wings = &self.wings;
         layout::layout(
             view,
+            self.shown.as_ref().unwrap_or(view),
             seats,
             &self.art.pieces,
             towns,
@@ -423,6 +447,18 @@ impl Pieces {
 
     /// The pieces to draw for `camera` on a `w` x `h` device-px target, bottom first. Asks for the ones not painted.
     pub fn visible(&mut self, camera: &Camera, w: f32, h: f32) -> Vec<SpriteQuad> {
+        let (mut out, tags) = self.visible_layers(camera, w, h);
+        out.extend(tags);
+        out
+    }
+
+    /// [`Pieces::visible`], with the target tags apart, for a map that draws marks between them and the other pieces.
+    pub fn visible_layers(
+        &mut self,
+        camera: &Camera,
+        w: f32,
+        h: f32,
+    ) -> (Vec<SpriteQuad>, Vec<SpriteQuad>) {
         self.frame += 1;
         self.collect();
         let d = self.dpr;
@@ -433,6 +469,7 @@ impl Pieces {
         self.collect();
         let all = placed.len();
         let mut out = Vec::with_capacity(all);
+        let mut tags = Vec::new();
         for (p, topple) in placed {
             let shown = match self.ready.get_mut(&p.piece) {
                 Some((painted, seen)) => {
@@ -456,7 +493,12 @@ impl Pieces {
             let (x0, y0) = (ax - painted.origin.0 * k, ay - painted.origin.1 * k);
             let a = camera.screen_to_world(x0 as f32, y0 as f32, w, h);
             let b = camera.screen_to_world((x0 + pw * k) as f32, (y0 + ph * k) as f32, w, h);
-            out.push(SpriteQuad {
+            let layer = if matches!(p.piece, Piece::Tag(_)) {
+                &mut tags
+            } else {
+                &mut out
+            };
+            layer.push(SpriteQuad {
                 pixels: painted.pixels.clone(),
                 rect: [a[0], a[1], b[0], b[1]],
                 alpha: p.alpha,
@@ -466,15 +508,21 @@ impl Pieces {
                 }),
             });
         }
-        self.arrived |= self.view.is_some() && out.len() == all;
+        self.arrived |= self.view.is_some() && out.len() + tags.len() == all;
         self.evict();
-        out
+        (out, tags)
     }
 
     fn request(&mut self, piece: Piece) {
         self.pending.insert(piece.clone());
         let (art, dpr, tx) = (self.art.clone(), self.dpr, self.tx.clone());
-        if self.background {
+        // The small marks (a bar, an alarm, a padlock, a tag) paint here at once: one that appears or changes never
+        // leaves a gap for a frame, and there is no earlier painting of it to stand in.
+        let small = matches!(
+            piece,
+            Piece::Bar(_) | Piece::Alarm(_) | Piece::Lock(_) | Piece::Tag(_)
+        );
+        if self.background && !small {
             crate::work::spawn_first(move || {
                 let painted = paint(&art, &piece, dpr);
                 let _ = tx.send((piece, painted));

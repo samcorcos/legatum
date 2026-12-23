@@ -467,6 +467,7 @@ impl Overlays {
         }
         let any_road = tiles.iter().any(|t| t.road != 0);
         let seats = crate::pieces::Seats::of(view);
+        let siege = layout::besieged(view);
         // Sites (`sitesOf`): a chosen wonder tile, own or public; else Walls being built (drawn with the town).
         let mut sites: Vec<(usize, BuildingKind, f64)> = Vec::new();
         for c in view.cities.iter() {
@@ -508,6 +509,7 @@ impl Overlays {
                     &seats,
                     &art.pieces,
                     c,
+                    siege.contains(&c.id),
                     town_scale,
                     landmarks::REF_ZOOM,
                 ));

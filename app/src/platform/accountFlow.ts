@@ -55,6 +55,12 @@ export function syncStatusLabel(sync: SyncState, waiting = false): string {
   return waiting ? '1 game not synced' : 'Synced';
 }
 
+/** The same on Settings' Account row, where a game that is kept says so in words. */
+export function settingsSyncLine(sync: SyncState, waiting: boolean): string {
+  const status = syncStatusLabel(sync === 'idle' ? 'synced' : sync, waiting);
+  return status === 'Synced' ? 'Your games are kept across devices' : status;
+}
+
 /** Why no synced game is listed, or null when a game is: "none yet" only once the list has loaded. */
 export function emptySavesLine(account: Pick<AccountSnapshot, 'cloudSaves' | 'listed' | 'loadingSaves' | 'syncState'>, waiting: boolean, press: 'Tap' | 'Click'): string | null {
   if (account.cloudSaves.length > 0) return null;
@@ -75,6 +81,36 @@ export const CODE_INVALID = 'Enter the 6-digit code from your email.';
 export const REMOVE_FAILED = 'Could not remove this synced game. Try again in a moment.';
 export const SYNC_FAILED = 'Could not sync this game right now. Try again in a moment.';
 
+/** The game on this device that the signed-in account does not have, for the Account page to offer and Settings to count. */
+export function useUnsyncedGame() {
+  const { session, syncState, loadingSaves, cloudSaves } = useAccount();
+  const [game, setGame] = useState<AutosaveRecord | null>(null);
+  const account = session?.account.id;
+
+  useEffect(() => {
+    if (!account) {
+      setGame(null);
+      return;
+    }
+    let live = true;
+    void findImportableLocalSave().then((found) => { if (live) setGame(found); });
+    return () => { live = false; };
+  }, [account]);
+
+  // Looked for again once syncing succeeds, and after each refresh or removal: an upload can learn that this device's
+  // game was removed from the account, and a refresh or a × can settle the game offered here.
+  // Never while syncing fails, so a game whose Sync failed keeps its button.
+  const synced = syncState === 'synced' && !loadingSaves;
+  useEffect(() => {
+    if (!account || !synced) return;
+    let live = true;
+    void findImportableLocalSave().then((found) => { if (live) setGame(found); });
+    return () => { live = false; };
+  }, [account, synced, cloudSaves]);
+
+  return [game, setGame] as const;
+}
+
 /** The sign-in steps, the synced games and what each action does. `onClose` puts the account away once a game opens. */
 export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; onHostSave?: (save: SaveFile) => void }) {
   const account = useAccount();
@@ -85,31 +121,11 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
   const [devCode, setDevCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [resumingId, setResumingId] = useState<string | null>(null);
-  const [importable, setImportable] = useState<AutosaveRecord | null>(null);
+  const [importable, setImportable] = useUnsyncedGame();
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!session) {
-      setImportable(null);
-      return;
-    }
-    void refreshCloudSaves();
-    let live = true;
-    void findImportableLocalSave().then((found) => { if (live) setImportable(found); });
-    return () => { live = false; };
-  }, [session?.account.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Looked for again once syncing succeeds, and after each refresh or removal: an upload can learn that this device's
-  // game was removed from the account, and a refresh or a × can settle the game offered here.
-  // Never while syncing fails, so a game whose Sync failed keeps its button.
-  const synced = account.syncState === 'synced' && !account.loadingSaves;
-  useEffect(() => {
-    if (!session || !synced) return;
-    let live = true;
-    void findImportableLocalSave().then((found) => { if (live) setImportable(found); });
-    return () => { live = false; };
-  }, [session?.account.id, synced, account.cloudSaves]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (session) void refreshCloudSaves(); }, [session?.account.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sendCode = async () => {
     if (!email.trim()) return setError(EMAIL_MISSING);
