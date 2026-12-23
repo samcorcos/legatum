@@ -917,8 +917,8 @@ pub const BUILTIN_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
 pub const HARD_ROME_BASE_KNOBS: Knobs = Knobs::new(90, 78, 98, 100, 68);
 /// Hard Sparta base knobs (#1050/#2011; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_SPARTA_BASE_KNOBS: Knobs = Knobs::new(72, 68, 95, 100, 52);
-/// Hard Athens base knobs (#1115; Easy/Normal keep `Knobs::for_faction`).
-pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(100, 48, 100, 90, 52);
+/// Hard Athens base knobs (#1115, #2663; Easy/Normal keep `Knobs::for_faction`).
+pub const HARD_ATHENS_BASE_KNOBS: Knobs = Knobs::new(90, 68, 100, 100, 55);
 /// Hard India base knobs (#1151; Easy/Normal keep `Knobs::for_faction`).
 pub const HARD_INDIA_BASE_KNOBS: Knobs = Knobs::new(75, 58, 95, 100, 35);
 /// Hard Germany base knobs (#1351/#1160; Easy/Normal keep stock knobs).
@@ -1202,15 +1202,15 @@ const BUILTIN_HARD_BYZANTIUM_DECISIONS: &[(&str, i32)] = &[
 /// `BUILTIN_FACTION_DECISIONS` overrides for Hard Athens only (Easy/Normal unchanged).
 const BUILTIN_HARD_ATHENS_DECISIONS: &[(&str, i32)] = &[
     ("air_tech", 400),
+    ("army_hard_extra", 3),
     ("army_war_extra", 2),
     ("campaign_march_patience", 12),
     ("chain_press", 1),
-    ("conquest_min_cities", 3),
     ("era_entry_percent", 45),
     ("open_followup", 1),
     ("peace_credibility", 450),
     ("production_building_percent", 120),
-    ("production_military_percent", 110),
+    ("production_military_percent", 115),
     ("production_settler_percent", 130),
     ("recover_hp", 50),
     ("research_economy_percent", 115),
@@ -1224,10 +1224,9 @@ const BUILTIN_HARD_ATHENS_DECISIONS: &[(&str, i32)] = &[
     ("settler_open_cities", 6),
     ("settler_priority", 400),
     ("storm_forecast", 2),
-    ("surplus_purchase_percent", 240),
     ("unit_preservation", 135),
     ("walled_prize", 1),
-    ("walls_near_enemy_bonus", 150),
+    ("walls_near_enemy_bonus", 200),
     ("war_siege", 220),
 ];
 
@@ -2788,13 +2787,13 @@ mod tests {
         assert_eq!(hard.base, HARD_ATHENS_BASE_KNOBS);
         let hd = hard.planner_decisions();
         assert_eq!(hd.production_building_percent, 120);
-        assert_eq!(hd.production_military_percent, 110);
+        assert_eq!(hd.production_military_percent, 115);
         assert_eq!(hd.production_settler_percent, 130);
         assert_eq!(hd.settler_min_site_score, 40);
         assert_eq!(hd.settler_chain_priority, 1500);
         assert_eq!(hd.settler_open_cities, 6);
         assert_eq!(hd.settler_priority, 400);
-        assert_eq!(hd.walls_near_enemy_bonus, 150);
+        assert_eq!(hd.walls_near_enemy_bonus, 200);
         assert_eq!(hd.second_front_temperament, -50);
         assert_eq!(hd.war_siege, 220);
         assert_eq!(hd.army_war_extra, 2);
