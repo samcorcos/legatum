@@ -131,11 +131,27 @@ it('Turn report pressed while a card holds the report back opens it and ends the
   useGame.setState({ reportOpen: true });
   render();
   expect(host.querySelector('.report')).toBeNull();
+  // Its name says what the press does: nothing is open yet.
+  expect(host.querySelector('.last-turn')!.getAttribute('title')).toBe('Open the turn report (L)');
   click('.last-turn');
   expect(card()).toBeNull();
   expect(host.querySelector('.report')).not.toBeNull();
   click('.last-turn');
   expect(host.querySelector('.report')).toBeNull();
+});
+
+it.each(['button', 'L'])('%s under a card that waits for the player keeps the card and the waiting report (#2535)', async (way) => {
+  await unlockCelebrationFixture();
+  useGame.setState({ reportOpen: true });
+  render();
+  expect(card()).not.toBeNull();
+  if (way === 'button') click('.last-turn');
+  else act(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true, cancelable: true })));
+  expect(card()).not.toBeNull();
+  expect(useGame.getState().reportOpen).toBe(true);
+  act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+  expect(card()).toBeNull();
+  expect(host.querySelector('.report')).not.toBeNull();
 });
 
 it.each(['.moment-effect', '.moment-primary', '.moment-dismiss'])('a tap on %s releases the report immediately without discarding later cards', (selector) => {

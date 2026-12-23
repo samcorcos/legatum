@@ -44,6 +44,14 @@ export { momentPrimary };
 const ESC_AFTER_REPLAY_MS = 600;
 interface Playback { active: Moment | null; /** An unlock card waits behind an open dialog, then returns. */ deferred: boolean; started: number; /** This card stepped aside for a replay and came back: its amounts were already shown. */ returned: boolean; reduced: boolean; collapsed: number; holding: boolean; dismiss(): void; interrupt(): void; more(): void }
 /** The lane, and any piece of it portalled out of it (`data-moment-lane`). */
+/** A press on Turn report, or a plain L, while no report is on screen: it asks for the report the cards hold back. A plain toggle would cancel it (#2535). */
+function asksForHeldReport(e: Event): boolean {
+  if (document.querySelector('.report, dialog[open]')) return false;
+  const target = e.target instanceof Element ? e.target : null;
+  if (e.type === 'click') return !!target?.closest('.last-turn');
+  return e instanceof KeyboardEvent && (e.key === 'l' || e.key === 'L') && !e.repeat && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && !e.isComposing
+    && !target?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
+}
 const IN_LANE = '.moment-lane, [data-moment-lane]';
 const idle: Playback = { active: null, deferred: false, started: 0, returned: false, reduced: false, collapsed: 0, holding: false, dismiss() {}, interrupt() {}, more() {} };
 const CelebrationContext = createContext<Playback>(idle);
@@ -185,8 +193,12 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
           e.preventDefault(); e.stopPropagation(); dismiss(); if (card) activateUnlock(card); else if (eraUp) activateEraUp(eraUp); else if (active.meeting) showMeetingPlace(active.meeting); else if (active.naming) showNamedUnit(active.naming); else if (active.wonder || active.naturalWonder) momentPrimary(active).act();
         } else if ((e.key === 't' || e.key === 'T') && plain && !typing && (card?.chooseNext || eraUp?.primary === 'research')) dismiss(); // the game opens the tech panel
       };
+      // The card stays up; the report opens once the cards end.
+      const ask = (e: Event) => { if (asksForHeldReport(e)) { e.preventDefault(); e.stopPropagation(); useGame.getState().set({ reportOpen: true }); } };
       window.addEventListener('keydown', held, true);
-      return () => window.removeEventListener('keydown', held, true);
+      window.addEventListener('keydown', ask, true);
+      window.addEventListener('click', ask, true);
+      return () => { window.removeEventListener('keydown', held, true); window.removeEventListener('keydown', ask, true); window.removeEventListener('click', ask, true); };
     }
     const pointer = (e: Event) => {
       const target = e.target instanceof Element ? e.target : null;
@@ -195,10 +207,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
       // Let a control's tap finish before collapsing the lane: moving the phone selection
       // dock on pointerdown would move its button away before pointerup can deliver the click.
       if (e.type === 'pointerdown' && !inLane && target?.closest('button, a, input, select, summary, [role="button"]')) return;
-      // Turn report asks for the report this card is holding back, as L does; a plain toggle would cancel it (#2535).
-      if (e.type === 'click' && target?.closest('.last-turn') && !document.querySelector('.report')) {
-        e.preventDefault(); e.stopPropagation(); useGame.getState().set({ reportOpen: true }); interrupt(); return;
-      }
+      if (asksForHeldReport(e)) { e.preventDefault(); e.stopPropagation(); useGame.getState().set({ reportOpen: true }); interrupt(); return; }
       release(); // Even a details/Show on map tap releases the held report.
       if (!inLane) interrupt();
     };
@@ -216,6 +225,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
         if (!e.repeat && performance.now() - backAt.current >= ESC_AFTER_REPLAY_MS) interrupt();
         return;
       }
+      if (asksForHeldReport(e)) { e.preventDefault(); e.stopPropagation(); useGame.getState().set({ reportOpen: true }); interrupt(); return; }
       // A shown card owns Return (its primary) and L (the turn report it was holding) until it ends.
       if (active.tier === 'minor') return;
       const target = e.target instanceof Element ? e.target : null;

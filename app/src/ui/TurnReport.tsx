@@ -40,7 +40,8 @@ export function chipCounts(lines: ReportLine[]): { text: string; tone: Tone }[] 
  */
 export function LastTurnButton({ className = '' }: { className?: string }) {
   const report = useGame((s) => s.report);
-  const open = useGame((s) => s.reportOpen);
+  const requested = useGame((s) => s.reportOpen);
+  const open = !useReportHeldBack() && requested;
   const seat = useGame((s) => s.seat);
   const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
   const touch = useCoarsePointer();
@@ -78,6 +79,16 @@ const useWindowIs = (query: string) => useSyncExternalStore(useCallback((changed
 export const useReportTakesColumn = () => useWindowIs(COLUMN_QUERY);
 /** Up to this height a story card leaves the report under it a heading and no whole line to read (#2535). */
 const SHORT_QUERY = '(max-height: 800px)';
+/**
+ * Is a requested report waiting for the turn's story cards? The first card always holds it; a tall window then shows it
+ * under the later ones, a short one shows it once they end. A card reopened from the report's own line leaves it up.
+ */
+function useReportHeldBack(embedded = false): boolean {
+  const { active, holding } = useCelebration();
+  const reopened = useGame((s) => !!s.unlockReopen || !!s.eraReopen);
+  const short = useWindowIs(SHORT_QUERY);
+  return holding || (short && !embedded && !reopened && !!active && active.tier !== 'minor');
+}
 
 /** Drawer with a turn's events, grouped and filterable, steppable through recent turns; click a line to jump there. */
 export function TurnReport({ embedded = false }: { embedded?: boolean }) {
@@ -91,12 +102,8 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const observing = useGame(isReadOnlyObserver);
   // Someone watching AI empires has no side: the playback bar picks whose news this is, so there is no Mine or Team.
   const watching = useGame((s) => s.observer.active);
-  const { active, holding } = useCelebration();
-  // Later cards of the turn's story: a tall window shows the report under them, a short one shows it once they end.
-  // A card reopened from the report's own line is asked for, and the report stays behind it.
-  const reopened = useGame((s) => !!s.unlockReopen || !!s.eraReopen);
-  const noRoom = useWindowIs(SHORT_QUERY) && !embedded && !reopened && !!active && active.tier !== 'minor';
-  const open = requested && !holding && !noRoom;
+  const heldBack = useReportHeldBack(embedded);
+  const open = requested && !heldBack;
   const seat = useGame((s) => s.seat);
   const views = useGame((s) => s.views);
   const set = useGame((s) => s.set);
