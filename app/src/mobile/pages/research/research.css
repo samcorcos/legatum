@@ -37,6 +37,11 @@
 /* (as specific as the base rule above) */
 :root:root .m-rp-now-card.empty { border-style: dashed; border-color: var(--rule-2); background: none; cursor: default; }
 .m-rp-now-card .m-tc-text b { font-size: 21px; }
+/* Clear goal takes its own row, so the goal's name is never cut short. */
+.m-rp-now-card:has(.m-rp-clear) { flex-wrap: wrap; }
+.m-rp-now-card:has(.m-rp-clear) .m-tc-text { flex-basis: 0; }
+.m-rp-now-card:has(.m-rp-clear) .m-tc-text b { white-space: normal; }
+.m-rp-clear { flex: 1 0 100%; }
 .m-rp-meter { display: block; height: 6px; margin: 4px 0 3px; border-radius: 3px; background: var(--panel-3); overflow: hidden; }
 .m-rp-meter i { display: block; height: 100%; background: var(--y-science); }
 

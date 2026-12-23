@@ -169,9 +169,9 @@ struct OnlineSeatLine: Decodable, Identifiable {
     let seat: Int
     let name: String
     let people: String
-    /// "Mongol", "Swiss": names the empire ("The Mongol empire gets no orders").
-    let peopleAdjective: String
-    /// Whose portrait the row shows; none for a random people.
+    /// "Mongol", "Swiss": names the empire ("The Mongol empire gets no orders"); nil while unmet.
+    let peopleAdjective: String?
+    /// Whose portrait the row shows; none for an empire not met or a random people.
     let faction: String?
     let me: Bool
     let ready: Bool

@@ -9,6 +9,7 @@ use legatum_client::diplomacy::{
     gift_recipient, gold_for_viewer, incoming_offers, is_score_game, race, relation_misfit,
     relation_with, treaty_name, unmet_team, uses_gold, verb_for, war_declaration,
 };
+use legatum_client::report::cap;
 use legatum_core::diplomacy::{
     Agreement, BETRAYAL_TURNS, DiplomaticAction, ProposalId, RelationState, TreatyKind,
 };
@@ -395,10 +396,7 @@ fn names(view: &PlayerView, teams: &[TeamId]) -> String {
             seen.push(*t);
         }
     }
-    seen.iter()
-        .map(|t| empire_name(view, *t))
-        .collect::<Vec<_>>()
-        .join(" and ")
+    crate::moments::teams_named(view, &seen)
 }
 
 fn gold_text(n: i32) -> String {
@@ -548,7 +546,7 @@ pub fn offer_row(
                     seen
                 })
                 .iter()
-                .map(|t| legatum_client::coalition::head_name(view, *t))
+                .map(|t| legatum_client::coalition::head_name_if_met(view, *t))
                 .collect::<Vec<_>>()
                 .join(" and ")
         ));
@@ -715,7 +713,7 @@ pub(crate) fn action_lines(
     if !against_you.is_empty() {
         lines.push(format!(
             "{} would defend {} and be at War with you.",
-            names(view, &against_you),
+            cap(&names(view, &against_you)),
             empire_name(view, team)
         ));
     }
@@ -726,7 +724,10 @@ pub(crate) fn action_lines(
         .map(|w| w.team)
         .collect();
     if !helpers.is_empty() {
-        lines.push(format!("{} would join your war.", names(view, &helpers)));
+        lines.push(format!(
+            "{} would join your war.",
+            cap(&names(view, &helpers))
+        ));
     }
     let asked: Vec<TeamId> = action
         .calls
@@ -737,7 +738,7 @@ pub(crate) fn action_lines(
     if !asked.is_empty() {
         lines.push(format!(
             "{} would be asked to join. They may decline.",
-            names(view, &asked)
+            cap(&names(view, &asked))
         ));
     }
     lines
@@ -830,7 +831,7 @@ pub fn empire_page(
                 title: format!(
                     "{name} {} you to war with {}",
                     verb_for(&name, "call"),
-                    empire_name(view, c.target)
+                    names(view, &[c.target])
                 ),
                 lines: vec![format!("Answer by turn {}.", c.respond_by)],
                 accept: "Join the war".into(),

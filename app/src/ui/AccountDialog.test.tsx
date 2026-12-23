@@ -191,6 +191,8 @@ describe('AccountDialog', () => {
     await act(async () => x.click());
     await settled(() => expect(host.textContent).toContain('No synced games yet.'));
     expect(removed).toHaveBeenCalledTimes(2);
+    // The × went with its row: the keyboard is on Refresh, not nowhere.
+    expect(document.activeElement).toBe(button('Refresh'));
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });
 
@@ -216,6 +218,8 @@ describe('AccountDialog', () => {
     await act(async () => { await uploadCloudSave({ campaign: 'c-2', turn: 3, savedAt: '2026-12-14T12:00:00.000Z', label: 'Player', faction: 'Rome', text: '{}' }); });
     expect(getAccountSnapshot().syncState).toBe('synced');
     expect(said()).toBe('Could not refresh');
+    // Still bad news, so still red.
+    expect(host.querySelector('.account-status')!.classList.contains('offline')).toBe(true);
     expect(host.textContent).toContain('out of date');
     // No answer at all is "Offline".
     const answering = globalThis.fetch;
@@ -228,6 +232,7 @@ describe('AccountDialog', () => {
     await act(async () => button('Refresh').click());
     await settled(() => expect(said()).toBe('Synced'));
     expect(host.textContent).not.toContain('out of date');
+    expect(host.querySelector('.account-status')!.classList.contains('offline')).toBe(false);
   });
 
   it('says the list did not load instead of "none yet", until a refresh works', async () => {

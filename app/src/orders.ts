@@ -202,6 +202,12 @@ export function researchGoal(orders: Order[], research: ResearchView): TechId | 
   return goal && !research.known.includes(goal) ? goal : null;
 }
 
+/** Set the research goal, or clear it with null; back to the saved goal, no order is left. */
+export function setResearchGoal(orders: Order[], tech: TechId | null, research: ResearchView): Order[] {
+  const rest = orders.filter((o) => o.type !== 'SetResearchGoal');
+  return tech === (research.goal ?? null) ? rest : [...rest, { type: 'SetResearchGoal', tech }];
+}
+
 /** Nothing left to choose: a technology is queued, or a goal will fill the empty queue (core `follow_research_goal`). */
 export function researchChosen(orders: Order[], research: ResearchView): boolean {
   return effectiveResearchQueue(orders, research).length > 0 || researchGoal(orders, research) !== null;

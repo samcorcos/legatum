@@ -788,7 +788,7 @@ it('names the real reason a waiting queue head waits, and keeps it when choosing
   const spearman = { kind: 'Unit', unit: 'Spearman' } as const;
   const cost = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!.cost;
   // A queued unit with no free spawn tile: the only waiting state besides a resource shortage.
-  city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!.buy_block = 'no_spawn_tile';
+  city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Spearman')!.no_room = true;
   Object.assign(city.detail!, { producing: null, production_queue: [spearman], production_stored: 28, idle_production_cap: cost, idle_production_waste: 0 });
   act(() => root.render(<CityPanel city={city} view={view} />));
   expect(container.querySelector('.cp-now-name')!.textContent).toBe('Spearman');
@@ -806,6 +806,19 @@ it('names the real reason a waiting queue head waits, and keeps it when choosing
     { kind: 'Unit', unit: 'Archer' }, spearman,
   ] }]);
   expect(container.querySelector('.production-warning')).toBeNull();
+});
+
+it('a queued aircraft with a full hangar waits for a hangar slot, not for a tile (#2838)', async () => {
+  // A fresh view, as a new turn brings: the panel's purchases are worked out once per view.
+  const view = structuredClone((await renderCity()).view);
+  const city = view.cities.find((c) => c.owner === view.me && c.detail)!;
+  const bomber = { kind: 'Unit', unit: 'Bomber' } as const;
+  city.detail!.options.push({ ...city.detail!.options[0], item: bomber, resource_blocker: null, no_room: true });
+  Object.assign(city.detail!, { producing: null, production_queue: [bomber], production_stored: 28, idle_production_cap: 300, idle_production_waste: 0 });
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('.cp-now-tag')!.textContent).toBe('waiting for a hangar slot');
+  expect(container.querySelector('.production-warning')!.textContent).toContain(
+    `Bomber is waiting: the hangar in ${city.name} is full. Move or disband an aircraft and it starts once there is room. 28 Production is saved for it.`);
 });
 
 it('a waiting item short of a strategic resource says how long, and that it starts by itself', async () => {
@@ -836,9 +849,9 @@ it('a queued build nothing blocks starts when the turn ends: the panel and the l
   expect(container.querySelector('.production-switch')!.textContent).toBe('Spearman starts by itself when the turn ends.');
   expect(listed()).toBe('Next: Spearman');
   // The other three states keep their own words in the list.
-  spearman.buy_block = 'no_spawn_tile';
+  spearman.no_room = true;
   expect(listed()).toBe('Waiting: Spearman');
-  spearman.buy_block = undefined;
+  spearman.no_room = undefined;
   spearman.resource_blocker = 'No Iron to spare: all 2 of your Iron are in use.';
   expect(listed()).toBe('Waiting: Spearman');
   city.detail!.production_queue = [{ kind: 'Building', building: 'StockExchange' }];

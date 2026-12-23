@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
 import { feel } from '../feel';
 import type { TechId } from '../types';
-import { effectiveResearchQueue, pendingResearchQueue, researchGoal, setResearchQueue } from '../orders';
+import { effectiveResearchQueue, pendingResearchQueue, researchGoal, setResearchGoal, setResearchQueue } from '../orders';
 import { firstScienceForecast } from '../research';
 import { Icon, YieldIcon } from './index';
 import { closeTips } from './Tip';
@@ -94,10 +94,7 @@ export function TechPanel() {
   const setGoal = (tech: TechId | null) => {
     if (locked) return;
     feel.select();
-    editOrders((current) => {
-      const rest = current.filter((o) => o.type !== 'SetResearchGoal');
-      return tech === (r.goal ?? null) ? rest : [...rest, { type: 'SetResearchGoal', tech }];
-    }, 'queue');
+    editOrders((current) => setResearchGoal(current, tech, r), 'queue');
   };
 
   return <dialog ref={dialog} className="modal tech-modal research-takeover" data-game-overlay aria-labelledby={titleId} data-dismissible="research"

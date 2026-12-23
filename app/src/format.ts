@@ -19,7 +19,7 @@ import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR
 import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, FACTION_GOAL, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalTarget, UNIT_NAME, itemName, pluralUnit, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer } from './data';
 import { newlyPayable, priceForVp } from './eraObjectives';
 import { unseated } from './capitalMark';
-import { bearing, empireNameOf, empireOfPlayer, empireTitle, headNameIfMet, placeName, UNKNOWN_EMPIRE, unmetPlayer, unmetTeam } from './empires';
+import { bearing, empireIfMet, empireNameOf, empireOfPlayer, empireTitle, headNameIfMet, placeName, UNKNOWN_EMPIRE, unmetPlayer, unmetTeam } from './empires';
 import { CAMP_CLEAR_GOLD, isBarbarian } from './barbarians';
 import { STRENGTH_PERCENT, perkName, perkSummary } from './promotion';
 import { distance, hexEq } from './hex';
@@ -290,7 +290,7 @@ export function watcherContext(before: PlayerView | null, after: PlayerView): Re
   return {
     ...ctx, watching: true, me: reader.me, team: [], teamId: reader.team, noGold: false, teamName: ctx.empireName,
     allied: () => false, ownCityAt: () => null,
-    renamePlayers: (text) => renamePlayers(reader, text), renameSubject: (text) => renameSubject(reader, text),
+    renamePlayers: (text) => renamePlayers(reader, text, empireOfPlayer), renameSubject: (text) => renameSubject(reader, text, empireOfPlayer),
   };
 }
 
@@ -326,21 +326,21 @@ const location = (ctx: ReportContext, hex: Hex) => {
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Core writes unit owners by player name ("blocked by AI 3's Scout"); say "your" or the empire instead. */
-function renamePlayers(view: PlayerView, text: string): string {
+function renamePlayers(view: PlayerView, text: string, nameOf = empireIfMet): string {
   return [...view.players].sort((a, b) => b.name.length - a.name.length).reduce((out, p) => out.replace(
     new RegExp(`(^|[^\\w])${escapeRegExp(p.name)}'s `, 'g'),
-    (_, before: string) => `${before}${p.id === view.me ? 'your' : possessiveOf(empireOfPlayer(view, p.id))} `,
+    (_, before: string) => `${before}${p.id === view.me ? 'your' : possessiveOf(nameOf(view, p.id))} `,
   ), text);
 }
 
 /** Use the viewer's empire names only when a core reason's subject uniquely identifies a player. */
-function renameSubject(view: PlayerView, text: string): string {
+function renameSubject(view: PlayerView, text: string, nameOf = empireIfMet): string {
   for (const p of [...view.players].sort((a, b) => b.name.length - a.name.length)) {
     const subject = new RegExp(`^${escapeRegExp(p.name)} (was|were|could not|brought|took) `);
     if (!subject.test(text)) continue;
     if (view.players.filter((other) => other.name === p.name).length !== 1) return text;
     return text.replace(subject, (_, verb: string) =>
-      p.id === view.me ? `you ${verb === 'was' ? 'were' : verb} ` : `${empireNameOf([p], view.players)} ${verb} `);
+      p.id === view.me ? `you ${verb === 'was' ? 'were' : verb} ` : `${nameOf(view, p.id)} ${verb} `);
   }
   return text;
 }

@@ -80,7 +80,7 @@ export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: ()
       <p className="m-hint m-account-email" data-testid="account-email">{session.account.email}</p>
       <h2 className="m-sec">Synced games
         <span className="m-grow" />
-        <button type="button" className="m-link m-sec-link" disabled={loadingSaves} onClick={() => void refreshCloudSaves()}>{loadingSaves ? 'Refreshing…' : 'Refresh'}</button>
+        <button type="button" className="m-link m-sec-link" aria-disabled={loadingSaves} onClick={() => { if (!loadingSaves) void refreshCloudSaves(); }}>{loadingSaves ? 'Refreshing…' : 'Refresh'}</button>
       </h2>
       {listLine && <p className="m-hint m-account-empty">{listLine}</p>}
       {(cloudSaves.length > 0 || importRow) && <ul className="m-rows" data-testid="cloud-saves-list">

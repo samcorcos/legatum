@@ -71,7 +71,7 @@ pub fn cities_page(view: &PlayerView, plan: &Plan, at: Option<CityId>) -> Cities
             row.doing = format!(
                 "{} lost to {}",
                 legatum_client::pickers::item_name(&build, None),
-                legatum_client::founding::empire_of_player(view, lost.winner)
+                legatum_client::founding::empire_if_met(view, lost.winner)
             );
             row.item = None;
             row.turns = None;

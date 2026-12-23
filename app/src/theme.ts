@@ -39,22 +39,27 @@ export function colorFactions(factions: readonly Faction[]): Faction[] {
 }
 
 let seatFactions: Faction[] = [];
+let hiddenSeats: ReadonlySet<number> = new Set();
 
-/** The game on screen: which faction's colour each player id wears (see colorFactions). Set by the store whenever a game's players are known. */
-export function setSeatFactions(factions: readonly Faction[]) {
+/**
+ * The game on screen: which faction's colour each player id wears (see colorFactions). Set by the store whenever a game's players are known.
+ * `hidden`: the empires this seat has not met (`unmetSeats`). They wear no colour, so every surface paints them grey.
+ */
+export function setSeatFactions(factions: readonly Faction[], hidden: ReadonlySet<number> = new Set()) {
   seatFactions = colorFactions(factions);
+  hiddenSeats = hidden;
 }
 
-/** The faction whose colour this player id wears, or undefined for barbarians, unknown ids and no game. */
+/** The faction whose colour this player id wears, or undefined for barbarians, unknown ids, an empire not met yet and no game. */
 export const seatColorFaction = (id: number | null | undefined): Faction | undefined =>
-  id === null || id === undefined ? undefined : seatFactions[id];
+  id === null || id === undefined || hiddenSeats.has(id) ? undefined : seatFactions[id];
 
 /** Barbarians (core PlayerId::BARBARIAN = 255): brick red on black, never a seat color. */
 export const BARBARIAN_COLOR = '#b3261e';
 
 export const factionColor = (f: Faction) => FACTION_PALETTE[f].color;
 
-/** An empire's colour: its faction's, resolved from the game on screen. Barbarians keep brick red; no owner or no game is grey. */
+/** An empire's colour: its faction's, resolved from the game on screen. Barbarians keep brick red; no owner, an empire not met yet or no game is grey. */
 export const playerColor = (id: number | null | undefined) => {
   const f = seatColorFaction(id);
   return id === 255 ? BARBARIAN_COLOR : f ? factionColor(f) : '#888';

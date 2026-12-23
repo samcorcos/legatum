@@ -835,6 +835,34 @@ fn founding_blockers_cover_sites_and_romes_veterans() {
     assert_eq!(b(&view, legion), None);
 }
 
+// ---- the city list ----
+
+/// A queued unit needs room only when every tile it could stand on is taken; otherwise it starts by itself (#2799).
+/// The Inca buy nothing, so their buy block never says there is no room.
+#[test]
+fn a_waiting_unit_needs_room_only_when_there_is_none() {
+    let at = hex(4, 4);
+    for faction in [Faction::Switzerland, Faction::Inca] {
+        let doing = |crowded: bool| {
+            let mut s = game_with(&[0], &[faction], RelationState::War);
+            let c = city(&mut s, 0, at);
+            s.cities.get_mut(&c).unwrap().production_queue = vec![ProductionItem::Unit {
+                unit: UnitKind::Spearman,
+            }];
+            if crowded {
+                for h in at.within(1) {
+                    unit(&mut s, 0, UnitKind::Spearman, h);
+                }
+            }
+            let view = view_of(s, 0);
+            let row = crate::empire_lists::city_list(&view, &Plan::default(), &[]).remove(0);
+            (row.doing.split_once(" · ").unwrap().1.to_owned(), row.bad)
+        };
+        assert_eq!(doing(false), ("starts at turn end".into(), false));
+        assert_eq!(doing(true), ("needs room nearby".into(), true));
+    }
+}
+
 // ---- pickers ----
 
 #[test]
@@ -1263,4 +1291,44 @@ fn yield_tiles_list_explored_land_but_not_towns() {
     // Tile order, row by row, as `buildOverlayTiles` lists them.
     let order: Vec<usize> = tiles.iter().map(|t| view.index(t.hex).unwrap()).collect();
     assert!(order.windows(2).all(|w| w[0] < w[1]));
+}
+
+// ---- an empire not met ----
+
+/// Fogged land shows its owner, so words about it must not name an empire you have not met.
+#[test]
+fn land_of_an_empire_not_met_never_names_it() {
+    use legatum_core::settlement::SiteBlocker;
+    let mut s = game_with(
+        &[0, 1, 2],
+        &[Faction::Switzerland, Faction::Rome, Faction::Sparta],
+        RelationState::Peace,
+    );
+    city(&mut s, 0, hex(1, 1));
+    let mut view = view_of(s, 0);
+    for (owner, at) in [(1, hex(5, 5)), (2, hex(3, 7))] {
+        let i = view.index(at).unwrap();
+        view.tiles[i].explored = true;
+        view.tiles[i].owner = Some(PlayerId(owner));
+        view.tiles[i].resource = Some(legatum_core::resources::Resource::Iron);
+    }
+    let said = |view: &PlayerView| {
+        let blocker = crate::founding::FoundBlocker::Site {
+            blocker: SiteBlocker::Foreign(PlayerId(1)),
+        };
+        let iron = legatum_core::resources::Resource::Iron;
+        (
+            crate::founding::found_blocker_text(view, &blocker, true),
+            crate::supply::deposit_holders(view, iron).empires,
+        )
+    };
+    let all: Vec<TeamId> = view.players.iter().map(|p| p.team).collect();
+    view.diplomacy.met = all;
+    let (land, iron) = said(&view);
+    assert_eq!(land, "This tile belongs to Rome");
+    assert!(iron.contains(&"Rome".into()) && iron.contains(&"Sparta".into()));
+    view.diplomacy.met = vec![view.team];
+    let (land, iron) = said(&view);
+    assert_eq!(land, "This tile belongs to an unknown empire");
+    assert_eq!(iron, ["an unknown empire"]);
 }

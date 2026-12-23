@@ -3,7 +3,7 @@
 //! `isFounderCandidate`, `isReadyFounder`) over the core's `settlement::site_blocker`.
 
 use legatum_core::settlement::{SiteBlocker, site_blocker};
-use legatum_core::view::{PlayerView, UnitView};
+use legatum_core::view::{PlayerPublic, PlayerView, UnitView};
 use legatum_core::{Faction, UnitClass, UnitKind};
 use serde::Serialize;
 
@@ -75,7 +75,7 @@ pub fn found_blocker_text(view: &PlayerView, blocker: &FoundBlocker, brief: bool
             }
             SiteBlocker::Wonder(_) => "A natural wonder occupies this tile.".into(),
             SiteBlocker::Foreign(owner) => {
-                let empire = empire_of_player(view, *owner);
+                let empire = empire_if_met(view, *owner);
                 if brief {
                     format!("This tile belongs to {empire}")
                 } else {
@@ -107,6 +107,17 @@ pub fn found_blocker_text(view: &PlayerView, blocker: &FoundBlocker, brief: bool
             }
             SiteBlocker::FailedBefore => String::new(),
         },
+    }
+}
+
+/// Another player's empire in a sentence: its name, or "an unknown empire" until you have met it (`empires.ts`
+/// `empireIfMet`).
+pub fn empire_if_met(view: &PlayerView, id: legatum_core::PlayerId) -> String {
+    let unmet = |p: &PlayerPublic| p.id == id && crate::diplomacy::unmet_team(view, p.team);
+    if view.players.iter().any(unmet) {
+        crate::coalition::UNKNOWN_EMPIRE.into()
+    } else {
+        empire_of_player(view, id)
     }
 }
 

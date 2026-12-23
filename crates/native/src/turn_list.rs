@@ -6,14 +6,15 @@
 use super::economy::{StripRow, queued_row};
 use super::{ClientSession, Page};
 use crate::art::{Picture, unit_picture};
+use crate::moments::teams_named;
 use legatum_client::advisor::can_fortify;
 use legatum_client::alarms::{AlarmKind, city_alarms};
 use legatum_client::deals::thousands;
-use legatum_client::diplomacy::{empire_name, treaty_name};
+use legatum_client::diplomacy::{treaty_name, unmet_team};
 use legatum_client::pickers::{item_name, unit_name};
 use legatum_client::plan::Decision;
 use legatum_client::rel::relation_with;
-use legatum_client::report::with_the;
+use legatum_client::report::{cap, with_the};
 use legatum_client::supply::place_name;
 use legatum_core::diplomacy::{Agreement, RelationState, TreatyKind};
 use legatum_core::view::UnitView;
@@ -419,7 +420,7 @@ impl ClientSession {
                 let sub = match (offer, call) {
                     (_, Some(c)) => format!(
                         "Against {} · answer by turn {}",
-                        with_the(&empire_name(view, c.target)),
+                        with_the(&teams_named(view, &[c.target])),
                         c.respond_by
                     ),
                     (Some(p), None) => format!("{what} · answer by turn {}", p.respond_by),
@@ -740,10 +741,12 @@ impl ClientSession {
             })
         };
         let empire = |team: TeamId, line: String| {
+            // An empire not met yet has no page (a coalition can be against one).
+            let met = !unmet_team(view, team);
             Some(Told {
-                title: empire_name(view, team),
+                title: cap(&teams_named(view, &[team])),
                 line,
-                open: Some(json!({ "m": "open_empire", "team": team })),
+                open: met.then(|| json!({ "m": "open_empire", "team": team })),
                 marked: false,
             })
         };
@@ -886,7 +889,7 @@ impl ClientSession {
                 proposal, accept, ..
             } => {
                 if let Some(c) = view.diplomacy.calls.iter().find(|c| c.id == *proposal) {
-                    let target = with_the(&empire_name(view, c.target));
+                    let target = with_the(&teams_named(view, &[c.target]));
                     return empire(
                         c.ally,
                         if *accept {
@@ -988,6 +991,63 @@ mod tests {
             }
         }
         (one, two)
+    }
+
+    /// A coalition can be against an empire you have not met: its order has no name and no page.
+    #[test]
+    fn a_coalition_against_an_empire_not_met_names_nobody() {
+        let mut s = load("lists-long");
+        let (one, _) = rivals(&mut s, RelationState::Peace);
+        let me = s.view.team;
+        let join = order(json!({ "type": "Coalition", "against": one, "join": true }));
+        s.view.diplomacy.met = vec![me, one];
+        let told = s.tell(&join).unwrap();
+        assert_eq!((told.title.as_str(), told.open.is_some()), ("Sparta", true));
+        s.view.diplomacy.met = vec![me];
+        for r in &mut s.view.diplomacy.relations {
+            r.guarantee_until = 0;
+        }
+        let told = s.tell(&join).unwrap();
+        assert_eq!(
+            (told.title.as_str(), told.open),
+            ("An unknown empire", None)
+        );
+    }
+
+    /// Skip turn is for the unit on screen: sent for the one before it (Next still on its way), it does nothing. The
+    /// screenshot tour's `skipUnits` (TopBarPages.swift) sent it so on this save.
+    #[test]
+    fn skip_takes_the_unit_on_screen_off_the_list() {
+        let ask = |s: &mut ClientSession, v: Value| s.call(&v.to_string()).unwrap();
+        let unit_in_hand = |snap: &super::super::Snapshot| {
+            serde_json::to_value(&snap.selected).unwrap()["id"]
+                .as_u64()
+                .unwrap()
+        };
+        let mut s = load("p894-rects-t36");
+        // As the app opens a game: with the first waiting unit in hand.
+        let mut snap = ask(&mut s, json!({ "m": "next_unit" }));
+        for left in (7..10).rev() {
+            let unit = unit_in_hand(&snap);
+            let after = ask(&mut s, json!({ "m": "next_decision" }));
+            assert_ne!(unit_in_hand(&after), unit);
+            let stale = ask(&mut s, json!({ "m": "skip", "unit": unit, "on": true }));
+            assert_eq!(stale.decisions.len(), left + 1);
+            let shown = unit_in_hand(&stale);
+            snap = ask(&mut s, json!({ "m": "skip", "unit": shown, "on": true }));
+            assert_eq!(snap.decisions.len(), left);
+            assert!(
+                !snap
+                    .decisions
+                    .iter()
+                    .any(|d| matches!(d, Decision::Unit { id, .. } if u64::from(id.0) == shown))
+            );
+        }
+        let page = ask(&mut s, json!({ "m": "open_this_turn" }))
+            .turn_list
+            .page
+            .unwrap();
+        assert_eq!(page.orders.len(), 3);
     }
 
     #[test]

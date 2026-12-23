@@ -2,6 +2,7 @@
 // the order the tray shows them, what is being made now with the queue after it, and the short reasons a build or a
 // purchase is blocked. No JSX and no store, so it is tested on its own (cityCards.test.ts). The rules follow the old
 // city panel (ui/CityPanel.tsx), which the old phone layout still shows.
+import { isAircraft } from '../../airText';
 import { bearing } from '../../empires';
 import { CLASS_NAME, isNoGoldPlayer, costInFactionYield, costYield, buildingFamily, hasUnlimitedAirRange, isGreatWork, isGrow, itemKey, itemName, itemSummary, MAX_WALL_UPGRADES, sameItem, siegeBonusOf, unitClass, unitStatsFor, WALL_UPGRADE_BONUS_PERCENT, wallsRepairing, wallsUpgradeName } from '../../data';
 import { plannedGrowth } from '../../citiesOverview';
@@ -350,7 +351,7 @@ export function nowNext(now: Pick<CityNow, 'rows' | 'next'>, onStrip: (item: Pro
 }
 
 /** Why the head of the queue has not started, in a few words, from what the view says the core checks: supply, the
- * Walls rule under attack, a missing building or population; an item the city can start waits for the turn to end. */
+ * Walls rule under attack, a missing building or population, no room for the unit; an item the city can start waits for the turn to end. */
 export function waitReason(city: CityView, item: ProductionItem): string {
   const d = city.detail!;
   const o = d.options.find((x) => sameItem(x.item, item));
@@ -359,7 +360,7 @@ export function waitReason(city: CityView, item: ProductionItem): string {
   const u = (d.unavailable ?? []).find((x) => sameItem(x.item, item));
   if (u) { const w = shortWhy(u.reason); return w.charAt(0).toLowerCase() + w.slice(1); }
   if (!o) return "can't be built here";
-  if (item.kind === 'Unit') return 'needs room nearby';
+  if (o.no_room) return item.kind === 'Unit' && isAircraft(item.unit) ? 'hangar full' : 'needs room nearby';
   return 'starts at turn end';
 }
 

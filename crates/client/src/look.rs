@@ -6,7 +6,7 @@
 
 use crate::city::{nile_yields, tile_yields, yields_words};
 use crate::diplomacy::{living_rival, unmet_team, verb_for, war_declaration};
-use crate::founding::empire_of_player;
+use crate::founding::empire_if_met as empire;
 use crate::intent::TapMode;
 use crate::map_tap::{MapTap, map_tap};
 use crate::marks::others;
@@ -219,17 +219,6 @@ fn met(view: &PlayerView, id: PlayerId) -> bool {
 /// The empire's people, None for one not met (`people` for everything a look draws or words by people).
 pub fn met_faction(view: &PlayerView, id: PlayerId) -> Option<Faction> {
     faction(view, id).filter(|_| met(view, id))
-}
-
-const UNMET: &str = "an unknown empire";
-
-/// The one name for an empire on these cards: its own, or "an unknown empire" until you have met it.
-fn empire(view: &PlayerView, id: PlayerId) -> String {
-    if met(view, id) {
-        empire_of_player(view, id)
-    } else {
-        UNMET.into()
-    }
 }
 
 /// The unit's name as its people call it; the plain kind for an empire not met ("Legionary" would name Rome).

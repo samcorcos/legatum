@@ -670,8 +670,8 @@ fn a_room_seat_is_left_and_a_late_guest_takes_an_open_game_seat() {
     let seats = w.view(2)["room"]["game_seats"].clone();
     assert_eq!(seats[0]["seat"], 1, "{seats}");
     let playing = w.snapshot(0)["online"]["seats"][1]["faction"].clone();
-    assert!(playing.is_string(), "a seat in play has a portrait");
-    assert_eq!(seats[0]["faction"], playing, "{seats}");
+    assert!(playing.is_null(), "the host has not met Bo's empire yet");
+    assert!(seats[0]["faction"].is_string(), "whose seat Cy would take");
     w.call(2, json!({ "m": "game_take", "seat": 1 }));
     assert_eq!(w.view(2)["screen"], "game", "{}", w.view(2));
     assert_eq!(w.snapshot(2)["turn"], 1);

@@ -475,7 +475,7 @@ fn team_label(view: &PlayerView, team: TeamId) -> String {
 
 /// Teams by name in one list, the unknown ones counted rather than repeated: "Athens, Egypt and 3 unknown
 /// empires".
-fn teams_named(view: &PlayerView, teams: &[TeamId]) -> String {
+pub(crate) fn teams_named(view: &PlayerView, teams: &[TeamId]) -> String {
     let mut names: Vec<String> = teams
         .iter()
         .filter(|t| !unmet(view, **t))

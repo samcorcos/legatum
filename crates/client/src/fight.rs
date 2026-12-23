@@ -10,7 +10,7 @@
 //! victory hold (`holdSources.ts`).
 
 use crate::air::owner_name;
-use crate::founding::empire_of_player;
+use crate::founding::empire_if_met;
 use crate::goals::goal_vp;
 use crate::marks::own_unit;
 use crate::path::PathStep;
@@ -425,7 +425,7 @@ fn goal_lines(view: &PlayerView, city: &CityView) -> Vec<(&'static str, &'static
             let whose = if g.of == view.me {
                 "your".to_string()
             } else {
-                let name = empire_of_player(view, g.of);
+                let name = empire_if_met(view, g.of);
                 format!("{name}{}", if name.ends_with('s') { "'" } else { "'s" })
             };
             let vp = goal_vp(faction);
