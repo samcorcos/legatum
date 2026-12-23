@@ -24,7 +24,7 @@ import { oilLayout, oilPiecesReady } from './oilPieces';
 import { quartzLayout, quartzPiecesReady } from './quartzPieces';
 import { BANNER_SHIFT, millLogs, millPiecesReady, millSawmill, millTreePick, millTreeRole, type MillPiece } from './millPieces';
 import { encodeTerrain, reliefPending, requestRelief, takeRelief } from './reliefJobs';
-import { ROCK_DETAIL_TEXELS, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
+import { RELIEF_SCALE, ROCK_DETAIL_TEXELS, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
 import { ORGANIC_REACH, SMALL_REGION, computeRegions, organicKind, organicSig, planOrganic, type Plan, type Regions } from './organicTerrain';
 import { buildRiverNetwork, changedRiverRects, drawRivers, type RiverNetwork } from './riverArt';
 import {
@@ -430,7 +430,7 @@ export class TerrainCache {
   /** Which border look this cache draws (dev switch; see borderVariant.ts). */
   readonly variant: BorderVariant;
 
-  constructor(view: PlayerView, style: MapStyle, dpr: number, variant: BorderVariant = getBorderVariant(), private readonly marksOnly = false) {
+  constructor(view: PlayerView, style: MapStyle, dpr: number, variant: BorderVariant = getBorderVariant(), private readonly marksOnly = false, private readonly reliefScale = RELIEF_SCALE) {
     this.variant = variant;
     this.w = view.width;
     this.h = view.height;
@@ -643,11 +643,11 @@ export class TerrainCache {
     const want = new Set<string>();
     let codes: Uint8Array | null = null;
     for (const tiles of highlands(inp)) {
-      const sig = reliefSig(inp, tiles);
+      const sig = `${this.reliefScale}|${reliefSig(inp, tiles)}`;
       want.add(sig);
       if (this.relief.has(sig)) continue;
       codes ??= encodeTerrain(this.w * this.h, terrainAt);
-      const now = requestRelief(this.w, this.h, codes, tiles, sig);
+      const now = requestRelief(this.w, this.h, codes, tiles, sig, this.reliefScale);
       if (now) this.addRelief(now, rects);
     }
     this.reliefWant = want;

@@ -5,7 +5,7 @@ import type { Terrain } from '../types';
 import { buildReliefPatch, type ReliefPatch } from './relief';
 
 const CODES: (Terrain | null)[] = [null, 'Ocean', 'Coast', 'Grassland', 'Plains', 'Forest', 'Hills', 'Desert', 'Tundra', 'Mountains'];
-export interface ReliefJob { id: number; w: number; h: number; codes: Uint8Array; tiles: number[]; sig: string }
+export interface ReliefJob { id: number; w: number; h: number; codes: Uint8Array; tiles: number[]; sig: string; scale?: number }
 
 export function encodeTerrain(n: number, terrainAt: (i: number) => Terrain | null): Uint8Array {
   const out = new Uint8Array(n);
@@ -39,14 +39,14 @@ function getWorker(): Worker | null {
 }
 
 /** Ask for a patch; returns it at once only when there is no worker. */
-export function requestRelief(w: number, h: number, codes: Uint8Array, tiles: number[], sig: string): ReliefPatch | null {
+export function requestRelief(w: number, h: number, codes: Uint8Array, tiles: number[], sig: string, scale?: number): ReliefPatch | null {
   const wk = getWorker();
-  if (!wk) return buildReliefPatch({ w, h, terrainAt: decodeTerrain(codes) }, tiles, sig);
+  if (!wk) return buildReliefPatch({ w, h, terrainAt: decodeTerrain(codes) }, tiles, sig, scale);
   if (asked.has(sig)) return null;
   asked.add(sig);
   const id = nextId++;
   pending.set(id, sig);
-  wk.postMessage({ id, w, h, codes, tiles, sig } satisfies ReliefJob);
+  wk.postMessage({ id, w, h, codes, tiles, sig, scale } satisfies ReliefJob);
   return null;
 }
 
