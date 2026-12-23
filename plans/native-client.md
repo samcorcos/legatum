@@ -674,7 +674,8 @@ As built:
   select ring (`Marks::picks`).
 - What stands around the map (#2684): the ordinary map's minimap, lens bar and compass rose, and the Settle lens's
   site card (placed beside the hex as on MapCanvas, `map/settleInspector.ts`) and blocked-site note on hover. Both maps
-  build them from one place (`map/MapLensBar.tsx`). The minimap reads and moves the Rust map's camera through
+  take the lens bar and the card's words from one place (`map/MapLensBar.tsx`), and place the compass with
+  `map/compass.ts`. The minimap reads and moves the Rust map's camera through
   `map/camera.ts`, as MapCanvas's. The page scores the Settle lens's sites as before (`useMapLens`, for the bar's top
   three and the card) and hands them to the worker as `SettleMark`s, which `crates/render` washes and badges as it does
   on the iPhone. The Yields overlay's icons are `crates/render/src/yields.rs` (`yieldIcons.ts`), over the tiles of
@@ -692,11 +693,17 @@ As built:
 Not yet:
 
 - Map inputs still the ordinary map's only: the armed Ping's ghost ring, and a Safari trackpad pinch (`gesturestart`).
-- The lenses, not yet as the ordinary map: Settle does not fade the terrain art (`artFadeFor`), and its badges do not
+- The lenses, not yet as the ordinary map: neither Settle nor Yields fades the terrain art (`artFadeFor`), and Settle's
+  badges do not
   keep clear of the panels (`lensAvoid`), the yield icons or the units. A yield cluster does not step aside for a
   neighbouring town or banner (`clusterOffset`), draws over the resource medallions and the route lines rather than under
   them, and a natural wonder's "+25%" never folds into it (its pill always shows). The compass keeps clear of the panels
   but not of the map's names, which the worker draws. The iPhone draws no yields yet.
+- More from the UI and advisor reviews of #2685: the Rust map's opening camera at 1000x600 sits about 68 px west of
+  the ordinary map's; siege frames, bars and threat numbers on banners are next for parity (they come with #2619); the
+  forecast card does not step clear of `.minimap`; the inspected Settle hex has no outline on either map; and the
+  advisor's "Click Lens, then turn on Yields." names a Lens button that is not there when the bar is docked on the
+  minimap (both maps).
 - The cards' words come from the TypeScript planner (`path.ts`): where it and `legatum_client::route` differ (enemy
   reach, below), the card's turn count can disagree with the route drawn.
 - A Shift stop's preview weighs terrain only, while Shift+right-click orders the leg the TypeScript planner picks, which
