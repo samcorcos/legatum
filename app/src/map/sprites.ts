@@ -553,7 +553,7 @@ function drawPlayerNumber(ctx: CanvasRenderingContext2D, look: LookId, owner: nu
   ctx.strokeStyle = INK.atlas.ink;
   ctx.lineWidth = ATLAS.pen.hair;
   ctx.stroke();
-  const mark = faction ? tintedIcon(`faction-${faction.toLowerCase()}`, playerInk(owner), 12) : null;
+  const mark = faction ? tintedIcon(`faction-${faction.toLowerCase()}`, playerInk(owner), 12 * (ctx.getTransform().a || 1)) : null;
   if (mark) ctx.drawImage(mark, x - 6, y - 6, 12, 12);
   else {
     // A missing faction still has a legible fallback until its identity is available.
