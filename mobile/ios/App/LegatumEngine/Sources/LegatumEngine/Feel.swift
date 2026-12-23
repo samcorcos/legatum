@@ -7,6 +7,8 @@ import UIKit
 enum Feel {
     static func select() { impact(.light, "select") }
     static func preview() { impact(.soft, "preview") }
+    /// A long press opened a tile's card.
+    static func longPress() { impact(.medium, "longPress") }
     static func commit() { impact(.medium, "commit") }
     static func commitAttack() { impact(.rigid, "commitAttack") }
     static func ready() { impact(.heavy, "ready") }
@@ -55,6 +57,10 @@ enum Feel {
         } else if let before, before.turn == after.turn, before.decisions.count != after.decisions.count {
             // A decision answered without an order (an aircraft kept as it is).
             commit()
+        } else if let tile = after.look?.tile, tile.hex != before?.look?.tile?.hex {
+            longPress()
+        } else if let look = after.look?.id, look != before?.look?.id {
+            select()
         } else if let preview = after.preview, preview.to != before?.preview?.to {
             Feel.preview()
         } else if after.selected?.id != before?.selected?.id || after.selected?.kind != before?.selected?.kind {

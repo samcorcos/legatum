@@ -82,6 +82,8 @@ struct Snapshot: Decodable {
     let economy: EconomySnapshot?
     /// A teammate's page and an Age card's Pay page (NativeTeam.swift).
     let team: TeamSnapshot?
+    /// The open tile card, or the city or unit of another player's being looked at (NativeLook.swift).
+    let look: LookSnapshot?
 }
 
 /// One thing left to decide (`Decision` in crates/client/src/plan.rs, tagged by `kind`).

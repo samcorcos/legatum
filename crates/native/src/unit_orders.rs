@@ -93,7 +93,8 @@ impl UnitOrderState {
 #[derive(Clone, Copy, Debug)]
 struct WarAsk {
     team: TeamId,
-    unit: UnitId,
+    /// None: declared from a rival city's tray with no unit to attack with (`look.rs`).
+    unit: Option<UnitId>,
     target: Hex,
     /// The unit would fire at the target rather than walk in.
     ranged: bool,
@@ -547,13 +548,13 @@ impl ClientSession {
                 war_declaration(&self.view, team).is_ok_and(|a| a.effective_turn == self.view.turn);
             let ask = WarAsk {
                 team,
-                unit: unit.id,
+                unit: Some(unit.id),
                 target: hex,
                 ranged,
             };
             if war_queued(&self.plan.orders, team) {
                 if now {
-                    self.give(unit.id, attack_order(&ask))?;
+                    self.give(unit.id, attack_order(&ask, unit.id))?;
                 } else {
                     self.notice = Some(format!(
                         "War with {} starts next turn. You can attack then.",
@@ -566,6 +567,24 @@ impl ClientSession {
             return Ok(true);
         }
         Ok(false)
+    }
+
+    /// Ask before declaring War on `team` over the city on `target` (a rival city's tray, `look.rs`): with `unit`, its
+    /// shot goes with the declaration.
+    pub(super) fn ask_war(&mut self, team: TeamId, target: Hex, shot_by: Option<UnitId>) {
+        self.tap = None;
+        self.unit_orders.war = Some(WarAsk {
+            team,
+            unit: shot_by,
+            target,
+            ranged: shot_by.is_some(),
+        });
+    }
+
+    /// Taps are adding stops to a route now.
+    pub(super) fn adding_stops(&self) -> bool {
+        self.unit_orders.stops.is_some()
+            && self.unit_orders.stops == self.selected_unit().map(|u| u.id)
     }
 
     /// TS `addWaypointSelected`: the next leg from the end of the unit's route to `hex`, joined on; the order keeps
@@ -629,10 +648,13 @@ impl ClientSession {
             }
         };
         self.diplomacy(action.order.clone())?;
+        let Some(unit) = ask.unit else {
+            return Ok(());
+        };
         if self.notice.is_some() || action.effective_turn != self.view.turn {
             return Ok(());
         }
-        self.give(ask.unit, attack_order(&ask))
+        self.give(unit, attack_order(&ask, unit))
     }
 
     /// The Ranged Attack orb: a queued shot is taken back; otherwise the shot at the nearest target in reach is
@@ -673,15 +695,16 @@ impl ClientSession {
 
     /// The fight the war prompt's attack would be, with the War on `ask.team` counted as declared.
     fn war_forecast(&self, ask: &WarAsk) -> Option<ForecastSummary> {
+        let unit = ask.unit?;
         if let Some(remote) = &self.online {
             // Online, the host forecasts it (an online seat holds no game).
             let f = remote.forecast(crate::online::ForecastAsk {
-                unit: ask.unit,
+                unit,
                 target: ask.target,
                 ranged: ask.ranged,
                 wars: vec![ask.team],
             })?;
-            let u = self.own_unit(ask.unit)?;
+            let u = self.own_unit(unit)?;
             return Some(forecast_summary(&self.view, u, ask.target, &f));
         }
         let wars = serde_json::to_string(&[ask.team]).ok()?;
@@ -690,7 +713,7 @@ impl ClientSession {
             .with_game(|g| {
                 g.forecast_json_with_promotions(
                     self.me,
-                    ask.unit.0,
+                    unit.0,
                     ask.target.q,
                     ask.target.r,
                     mode,
@@ -702,7 +725,7 @@ impl ClientSession {
         let f = serde_json::from_str::<Option<BattleForecast>>(&answer)
             .ok()
             .flatten()?;
-        let u = self.own_unit(ask.unit)?;
+        let u = self.own_unit(unit)?;
         Some(forecast_summary(&self.view, u, ask.target, &f))
     }
 
@@ -1032,8 +1055,9 @@ impl ClientSession {
         let view = &self.view;
         let war_prompt = self.unit_orders.war.map(|ask| {
             let empire = empire_of_team(view, ask.team);
-            let unit = self
-                .own_unit(ask.unit)
+            let unit = ask
+                .unit
+                .and_then(|u| self.own_unit(u))
                 .map(|u| unit_name(view, u.owner, u.kind))
                 .unwrap_or("unit");
             let city = view.cities.iter().find(|c| c.pos == ask.target);
@@ -1050,7 +1074,8 @@ impl ClientSession {
                 .unwrap_or_else(|| "target".into());
             match war_declaration(view, ask.team) {
                 Ok(action) => {
-                    let now = action.effective_turn == view.turn;
+                    // With no attack in hand the prompt only declares.
+                    let now = action.effective_turn == view.turn && ask.unit.is_some();
                     let verb = if ask.ranged { "fires on" } else { "attacks" };
                     let attack = if now {
                         format!("War starts now. Your {unit} {verb} their {target} this turn.")
@@ -1061,7 +1086,7 @@ impl ClientSession {
                     };
                     WarPrompt {
                         empire,
-                        attack: Some(attack),
+                        attack: ask.unit.map(|_| attack),
                         forecast: now.then(|| self.war_forecast(&ask)).flatten(),
                         lines: crate::rivals::action_lines(view, ask.team, action),
                         replaces: crate::rivals::replaces(
@@ -1240,15 +1265,15 @@ fn order_key(order: &Order) -> Option<&'static str> {
 }
 
 /// The order the war prompt's attack is: a shot, or a plain move into the target.
-fn attack_order(ask: &WarAsk) -> Order {
+fn attack_order(ask: &WarAsk, unit: UnitId) -> Order {
     if ask.ranged {
         Order::RangedAttack {
-            unit: ask.unit,
+            unit,
             target: ask.target,
         }
     } else {
         Order::MoveUnit {
-            unit: ask.unit,
+            unit,
             to: ask.target,
         }
     }

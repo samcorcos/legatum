@@ -32,6 +32,9 @@ pub use air::Aim;
 /// child module, so it reads the session's state without widening it.
 #[path = "economy.rs"]
 pub mod economy;
+/// The tile card, a rival's city and another player's unit (`crates/native/src/look.rs`).
+#[path = "look.rs"]
+pub mod look;
 #[path = "team.rs"]
 pub mod team;
 use legatum_client::envelope::{EnvelopeInfo, SaveEnvelope, build_envelope, parse_envelope};
@@ -500,6 +503,8 @@ pub struct Snapshot {
     pub music: legatum_client::music::MusicChoice,
     /// The supply coins and the open supply's page (`supply.rs`).
     pub supply: supply::SupplySnapshot,
+    /// What a tap or a long press on the map shows of a place that is not yours to order (`look.rs`).
+    pub look: look::LookSnapshot,
 }
 
 /// The advisor's suggestion, with the picker row its current step rings when that picker is open.
@@ -691,6 +696,8 @@ pub struct ClientSession {
     economy: economy::Economy,
     /// A Triumph's chosen veterans (`team.rs`).
     team: team::TeamUi,
+    /// The open tile card, rival city or other player's unit (`look.rs`).
+    look: look::LookUi,
 }
 
 /// The envelope fields a save carries through the native screens untouched (TS `SaveFile`'s extras).
@@ -1002,6 +1009,7 @@ impl ClientSession {
             lens: Default::default(),
             online: None,
             unit_orders: Default::default(),
+            look: Default::default(),
             economy: economy::Economy::default(),
             team: team::TeamUi::default(),
         };
@@ -1065,6 +1073,7 @@ impl ClientSession {
             economy: economy::Economy::default(),
             air: air::AirUi::default(),
             unit_orders: Default::default(),
+            look: Default::default(),
             moments: std::collections::VecDeque::new(),
             films: std::collections::HashSet::new(),
             next_moment: 1,
@@ -1209,6 +1218,7 @@ impl ClientSession {
             self.close_air();
             self.reset_unit_orders();
             self.selected = None;
+            self.look = Default::default();
             // A finished game has no orders to give, nor an empire out of it.
             if !self.view.finished && in_play(&self.view, seat) {
                 let first = next_unit_needing_orders(&self.view, &self.plan.orders, None);
@@ -1684,6 +1694,10 @@ impl ClientSession {
         if handled != Ok(false) {
             self.publish_marks();
             handled?;
+            return self.snapshot();
+        }
+        if self.look_call(request)? {
+            self.publish_marks();
             return self.snapshot();
         }
         let request: Request =
@@ -2230,6 +2244,7 @@ impl ClientSession {
 
     /// Selecting your city opens its page; selecting anything else closes it, or the list it was chosen from.
     fn select(&mut self, selection: Option<Selection>) {
+        self.look = Default::default();
         if self.selected != selection {
             self.tap = None;
         }
@@ -2352,13 +2367,14 @@ impl ClientSession {
         }
     }
 
-    /// Select what the player owns on `hex`: a repeat tap goes round its units (military first), then the
-    /// city, and wraps (`legatum_client::cycle`, the web's `tileCycle`); a lone unit stays selected.
+    /// Select what stands on `hex`: a repeat tap goes round your units (military first), then the city, then other
+    /// players' units, and wraps (`legatum_client::cycle`, the web's `tileCycle`); a lone unit stays selected. What is
+    /// not yours opens its look (`look.rs`).
     fn select_at(&mut self, hex: Hex) {
         let current = match self.selected {
             Some(Selection::Unit(u)) => Some(CycleEntry::Unit(u)),
             Some(Selection::City(c)) => Some(CycleEntry::City(c)),
-            None => None,
+            None => self.look.entry(),
         };
         // A finished game selects no unit (`own_unit`): only the city on the tile.
         let next = if self.view.finished {
@@ -2372,15 +2388,11 @@ impl ClientSession {
         };
         // A running campaign's target city (its ring on the map) selects the campaign's first unit.
         let campaign = self.campaign_first_unit_at(hex);
-        // Byzantium: a rival city it may buy opens its offer.
-        if next.is_none()
-            && campaign.is_none()
-            && let Some(rival) = self.buyable_city_at(hex)
-        {
-            self.select(None);
-            self.economy.page = Some(economy::EconomyPage::CityBuy(rival));
+        if campaign.is_none() && next.is_some_and(|e| self.open_look(e)) {
             return;
         }
+        // Yours, or the campaign's city.
+        let next = next.filter(|_| campaign.is_none());
         self.select(match next {
             Some(CycleEntry::Unit(u)) => Some(Selection::Unit(u)),
             Some(CycleEntry::City(c)) => Some(Selection::City(c)),
@@ -2389,6 +2401,7 @@ impl ClientSession {
     }
 
     fn tap(&mut self, hex: Hex) -> Result<(), String> {
+        self.look.close_tile();
         if self.unit_order_tap(hex)? {
             return Ok(());
         }
@@ -2598,6 +2611,7 @@ impl ClientSession {
         self.plan = Plan::default();
         self.reset_unit_orders();
         self.selected = None;
+        self.look = Default::default();
         self.tap = None;
         self.picker = None;
         self.page = None;
@@ -2649,12 +2663,15 @@ impl ClientSession {
     /// `pathInfo`, `MapCanvas.tsx` `pendingLines`).
     pub fn marks(&self) -> Marks {
         let pointer = legatum_client::marks::Pointer {
-            selected: self.selected.map(|s| match s {
-                Selection::Unit(id) => Picked::Unit(id),
-                Selection::City(id) => Picked::City(id),
-            }),
+            selected: self
+                .selected
+                .map(|s| match s {
+                    Selection::Unit(id) => Picked::Unit(id),
+                    Selection::City(id) => Picked::City(id),
+                })
+                .or(self.look.city().map(Picked::City)),
             tap: self.tap,
-            hover: None,
+            hover: self.look_ring(),
             mode: TapMode::Normal,
             ..Default::default()
         };
@@ -3104,6 +3121,7 @@ impl ClientSession {
             team: self.team_snapshot(),
             music: legatum_client::music::music_for_view(view),
             supply: self.supply_snapshot(),
+            look: self.look_snapshot(),
         })
     }
 

@@ -22,9 +22,7 @@ use legatum_client::purchase::{
     set_research_goal, set_science_conversion, toggle_buy_city, toggle_buy_item,
 };
 use legatum_core::orders::Action;
-use legatum_core::{
-    Automation, CityId, Hex, Order, ProductionItem, ScienceConversion, TechId, UnitId,
-};
+use legatum_core::{Automation, CityId, Order, ProductionItem, ScienceConversion, TechId, UnitId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -403,16 +401,6 @@ impl ClientSession {
             self.page = None;
         }
         self.economy.page = Some(page);
-    }
-
-    /// The rival city on `hex` Byzantium may buy, if any: a tap on it opens its offer.
-    pub(super) fn buyable_city_at(&self, hex: Hex) -> Option<CityId> {
-        self.view
-            .cities
-            .iter()
-            .find(|c| c.pos == hex && c.owner != self.view.me)
-            .map(|c| c.id)
-            .filter(|c| my_city_buy(&self.view, *c).is_some())
     }
 
     /// The orders End turn submits: this turn's plan with the builds automated cities choose (TS
@@ -1767,8 +1755,11 @@ mod tests {
             .expect("in sight");
         let buy = legatum_client::purchase::my_city_buy(&view, town.id).expect("Byzantium's price");
         assert_eq!(buy.blocker, None, "{buy:?}");
-        // A tap on the town opens its offer.
+        // A tap on the town shows it with its price; Buy opens the offer.
         let snap = call(&mut s, json!({ "m": "tap", "hex": town.pos }));
+        let look = snap.look.city.expect("the town's tray").look;
+        assert_eq!(look.buy.map(|b| b.price), Some(buy.price));
+        let snap = call(&mut s, json!({ "m": "open_city_buy", "city": town.id }));
         let offer = snap.economy.city_buy.expect("the offer page");
         assert_eq!((offer.price, offer.reason.clone()), (buy.price, None));
         let snap = call(&mut s, json!({ "m": "buy_city", "city": town.id }));

@@ -513,4 +513,4 @@ fn folded(
 }
 
 /// The supply tip's words (`crate::supply`).
-pub use names::{plural_unit, with_article};
+pub use names::{plural_unit, thousands, with_article};
