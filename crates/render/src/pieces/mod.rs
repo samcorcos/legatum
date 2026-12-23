@@ -237,6 +237,11 @@ pub struct Pieces {
     rx: mpsc::Receiver<(Piece, Painted)>,
     frame: u64,
     focus: layout::Focus,
+    /// The selected aircraft, painted on its base (`aircraftAsUnit`), and each wing's answer this turn.
+    air: Option<legatum_core::UnitId>,
+    wings: Vec<(legatum_core::types::CityId, String)>,
+    /// The view with the selected aircraft among its units, while one is selected.
+    shown: Option<Arc<PlayerView>>,
     /// A frame has shown every piece it placed.
     arrived: bool,
 }
@@ -260,6 +265,9 @@ impl Pieces {
             rx,
             frame: 0,
             focus: layout::Focus::default(),
+            air: None,
+            wings: Vec::new(),
+            shown: None,
             arrived: false,
         }
     }
@@ -273,6 +281,40 @@ impl Pieces {
         true
     }
 
+    /// The selected aircraft, painted on its base as the web paints it, and each own city's wing badge answer this
+    /// turn (its icon). True if either changed.
+    pub fn set_air(
+        &mut self,
+        selected: Option<legatum_core::UnitId>,
+        wings: Vec<(legatum_core::types::CityId, String)>,
+    ) -> bool {
+        let changed = self.air != selected || self.wings != wings;
+        self.air = selected;
+        self.wings = wings;
+        if changed {
+            self.show_air();
+        }
+        changed
+    }
+
+    fn show_air(&mut self) {
+        self.shown = None;
+        let (Some(id), Some(view)) = (self.air, &self.view) else {
+            return;
+        };
+        let Some(unit) = view
+            .aircraft
+            .iter()
+            .find(|a| a.id == id)
+            .and_then(|a| legatum_client::air::aircraft_as_unit(view, a))
+        else {
+            return;
+        };
+        let mut shown = PlayerView::clone(view);
+        shown.units.push(unit);
+        self.shown = Some(Arc::new(shown));
+    }
+
     /// Show this view from now on.
     pub fn update(&mut self, view: &PlayerView) {
         self.update_shared(Arc::new(view.clone()));
@@ -282,6 +324,7 @@ impl Pieces {
     pub fn update_shared(&mut self, view: Arc<PlayerView>) {
         self.seats = Some(Seats::of(&view));
         self.view = Some(view);
+        self.show_air();
     }
 
     /// Show the pieces as they stand at this moment of a playback (None: at rest, as the view has them).
@@ -319,6 +362,11 @@ impl Pieces {
         self.lay_out(camera, w, h).0
     }
 
+    /// The city banners' covers on screen as the last frame ([`Pieces::visible`]) drew them, in CSS px (`x, y, w, h`).
+    pub fn banner_covers(&self) -> Vec<(f64, f64, f64, f64)> {
+        self.spots.covers()
+    }
+
     /// Put each damage figure by what took the damage, as the last frame ([`Pieces::visible`]) drew it for `camera`.
     pub fn place_cues(&self, cues: &mut [Cue], camera: &Camera, w: f32, h: f32) {
         let cam = CssCamera::of(camera, self.dpr, w, h);
@@ -333,7 +381,18 @@ impl Pieces {
         let cam = CssCamera::of(camera, self.dpr, w, h);
         let towns = self.art.cities.as_ref();
         let fx = self.fx.as_ref();
-        layout::layout(view, seats, &self.art.pieces, towns, cam, fx, &self.focus)
+        let wings = &self.wings;
+        layout::layout(
+            view,
+            self.shown.as_ref().unwrap_or(view),
+            seats,
+            &self.art.pieces,
+            towns,
+            cam,
+            fx,
+            &self.focus,
+            wings,
+        )
     }
 
     /// What is placed on screen, the fallen among it with how far each has toppled (radians, and its foot).
@@ -388,6 +447,18 @@ impl Pieces {
 
     /// The pieces to draw for `camera` on a `w` x `h` device-px target, bottom first. Asks for the ones not painted.
     pub fn visible(&mut self, camera: &Camera, w: f32, h: f32) -> Vec<SpriteQuad> {
+        let (mut out, tags) = self.visible_layers(camera, w, h);
+        out.extend(tags);
+        out
+    }
+
+    /// [`Pieces::visible`], with the target tags apart, for a map that draws marks between them and the other pieces.
+    pub fn visible_layers(
+        &mut self,
+        camera: &Camera,
+        w: f32,
+        h: f32,
+    ) -> (Vec<SpriteQuad>, Vec<SpriteQuad>) {
         self.frame += 1;
         self.collect();
         let d = self.dpr;
@@ -398,6 +469,7 @@ impl Pieces {
         self.collect();
         let all = placed.len();
         let mut out = Vec::with_capacity(all);
+        let mut tags = Vec::new();
         for (p, topple) in placed {
             let shown = match self.ready.get_mut(&p.piece) {
                 Some((painted, seen)) => {
@@ -421,7 +493,12 @@ impl Pieces {
             let (x0, y0) = (ax - painted.origin.0 * k, ay - painted.origin.1 * k);
             let a = camera.screen_to_world(x0 as f32, y0 as f32, w, h);
             let b = camera.screen_to_world((x0 + pw * k) as f32, (y0 + ph * k) as f32, w, h);
-            out.push(SpriteQuad {
+            let layer = if matches!(p.piece, Piece::Tag(_)) {
+                &mut tags
+            } else {
+                &mut out
+            };
+            layer.push(SpriteQuad {
                 pixels: painted.pixels.clone(),
                 rect: [a[0], a[1], b[0], b[1]],
                 alpha: p.alpha,
@@ -431,9 +508,9 @@ impl Pieces {
                 }),
             });
         }
-        self.arrived |= self.view.is_some() && out.len() == all;
+        self.arrived |= self.view.is_some() && out.len() + tags.len() == all;
         self.evict();
-        out
+        (out, tags)
     }
 
     fn request(&mut self, piece: Piece) {

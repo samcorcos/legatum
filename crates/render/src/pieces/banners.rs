@@ -928,12 +928,15 @@ pub struct WingLook {
     pub rim: [u8; 3],
     pub fighter: bool,
     pub count: u32,
+    /// The wing's answer this turn, as its badge's icon (`MARK_ICON`, or `fortify` for a guard).
+    pub answer: Option<String>,
 }
 
 /// The wing badge, centred at (0, 0): a 12 px paper disc ringed in the seat's colour with the engraved aircraft,
-/// and the count on its own parchment chip below right.
+/// and the count on its own parchment chip below right; the wing's answer, worn like a land unit's order badge (a red
+/// disc), on the other shoulder.
 pub fn paint_wing(art: &PieceArt, look: &WingLook, dpr: f64) -> Pen {
-    let mut pen = Pen::new(-14.0, -14.0, 16.0, 16.0, dpr);
+    let mut pen = Pen::new(-19.0, -17.0, 16.0, 16.0, dpr);
     pen.fill(ink::circle(0.0, 0.0, 12.0), A::PAPER);
     pen.stroke(ink::circle(0.0, 0.0, 12.0), rgb(look.rim), 1.5);
     let icon = if look.fighter {
@@ -958,6 +961,16 @@ pub fn paint_wing(art: &PieceArt, look: &WingLook, dpr: f64) -> Pen {
             A::INK,
             None,
         );
+    }
+    // `drawBadge(.., x - 11, y - 9, 7, '', true, icon)`.
+    if let Some(icon) = &look.answer {
+        let (bx, by, r) = (-11.0, -9.0, 7.0);
+        pen.fill(ink::circle(bx, by, r), A::RED);
+        pen.stroke(ink::circle(bx, by, r), A::INK, 1.0);
+        let px = r * 1.6;
+        if let Some(ic) = art.tinted(icon, A::VELLUM, (px * dpr).ceil()) {
+            pen.image(&ic, bx - px / 2.0, by - px / 2.0, px, px, 1.0);
+        }
     }
     pen
 }

@@ -1212,16 +1212,19 @@ pub fn with_article_name(r: &str) -> String {
 }
 
 /// The fix, said the same way everywhere: "Bring another Iron deposit inside your borders, or
-/// build a Mine on one for +1 Iron." (each resource's own improvement: "an Oil Well" for Oil).
+/// build a Mine on one for +1 Iron." (each resource's own improvement: "an Oil Well" for Oil). With none yet
+/// (`any` false) only the deposit is named: a Mine adds supply only on one (a supply leased out in full is
+/// not special-cased).
 pub fn fix_clause(resource: Resource, any: bool, mine_gain: i32) -> String {
     let r = name(resource);
-    let deposit = if any {
-        format!("another {r} deposit")
-    } else {
-        format!("{} deposit", with_article(resource))
-    };
+    if !any {
+        return format!(
+            "Bring {} deposit inside your borders.",
+            with_article(resource)
+        );
+    }
     format!(
-        "Bring {deposit} inside your borders, or build {} on one for +{mine_gain} {r}.",
+        "Bring another {r} deposit inside your borders, or build {} on one for +{mine_gain} {r}.",
         with_article_name(improvement_name(resource))
     )
 }

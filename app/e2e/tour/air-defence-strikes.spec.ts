@@ -147,6 +147,8 @@ for (const size of [{ width: 320, height: 568 }, { width: 390, height: 664 }]) t
     await expect(rows.getByTestId('air-row-900')).toContainText('Air Defence stops the strike');
     await expect(rows.getByTestId('air-row-901')).toContainText(SPENT);
     expect(await rows.locator('.m-plane small').evaluateAll((els) => els.every((el) => el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= el.clientHeight + 1))).toBe(true);
+    // The first row, beside the ×, says the aircraft and its city whole (#2539).
+    expect(await rows.locator('.m-plane .m-row-line').evaluateAll((els) => els.every((el) => el.scrollWidth <= el.clientWidth + 1))).toBe(true);
     // Bad news reads as bad: only the stopped strike is red.
     const colour = (id: number) => rows.getByTestId(`air-row-${id}`).locator('small').evaluate((el) => getComputedStyle(el).color);
     expect(await colour(900)).not.toBe(await colour(901));

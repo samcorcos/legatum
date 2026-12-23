@@ -929,9 +929,27 @@ fn closed_refusal(
         .filter(|t| *t == team || met)
         .find(|t| crate::goals::team_closed(state, *t))
         .map(|t| {
-            let who = with_has(&empire_label(state, t));
+            // The vow is one empire's, so name that empire, not its whole team; the reader's own
+            // vow reads "You".
+            let who = if crate::goals::is_closed(state, player) && t == team {
+                "You have".to_string()
+            } else {
+                with_has(&closed_label(state, t))
+            };
             format!("{who} closed the country (Sakoku): a closed country can't {what}")
         })
+}
+
+/// The members of `team` that have closed the country, named as `empire_label` names them.
+fn closed_label(state: &GameState, team: TeamId) -> String {
+    let mut names = Vec::<String>::new();
+    for id in state.team_members(team) {
+        let name = member_label(state, id);
+        if crate::goals::is_closed(state, id) && state.player(id).alive && !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names.join(" & ")
 }
 
 pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result<(), String> {
@@ -1164,13 +1182,13 @@ fn call_void_reason(state: &GameState, d: &DiplomacyState, call: &WarCall) -> Op
         .is_some_and(|r| r.state == RelationState::War && r.version == call.war_version)
     {
         return Some(format!(
-            "{} war on {} ended",
+            "{} War on {} ended",
             capitalized(&possessive_of(&label(call.ally))),
             label(call.target)
         ));
     }
     if d.at_war(call.team, call.target) {
-        return Some(format!("Already at war with {}", label(call.target)));
+        return Some(format!("Already at War with {}", label(call.target)));
     }
     None
 }
@@ -3466,19 +3484,7 @@ pub(crate) fn empire_label(state: &GameState, team: TeamId) -> String {
     state
         .team_members(team)
         .into_iter()
-        .map(|id| {
-            let p = state.player(id);
-            let faction = crate::data::faction_name(p.faction);
-            if state
-                .players
-                .iter()
-                .any(|o| o.team != team && o.faction == p.faction)
-            {
-                format!("{faction} · {}", p.name)
-            } else {
-                faction.to_string()
-            }
-        })
+        .map(|id| member_label(state, id))
         .fold(Vec::<String>::new(), |mut names, name| {
             // A permanent team of one faction reads "Germany", not "Germany & Germany".
             if !names.contains(&name) {
@@ -3487,6 +3493,20 @@ pub(crate) fn empire_label(state: &GameState, team: TeamId) -> String {
             names
         })
         .join(" & ")
+}
+/// One empire's part of its team's `empire_label`.
+fn member_label(state: &GameState, id: PlayerId) -> String {
+    let p = state.player(id);
+    let faction = crate::data::faction_name(p.faction);
+    if state
+        .players
+        .iter()
+        .any(|o| o.team != p.team && o.faction == p.faction)
+    {
+        format!("{faction} · {}", p.name)
+    } else {
+        faction.to_string()
+    }
 }
 /// What a reader in `viewers` may call `team`: its `empire_label`, or "an unknown empire" while any
 /// of them hasn't met it (first-contact rule: an unmet empire is never named).

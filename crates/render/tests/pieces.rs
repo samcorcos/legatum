@@ -175,3 +175,91 @@ fn pieces_are_painted_ahead_of_the_land() {
     pieces.visible(&Camera::on_tile(5, 5, 1.2), w, h);
     assert!(pieces.arrived(), "it stays so");
 }
+
+/// The selected aircraft stands among its base's units (`aircraftAsUnit`), and a wing's answer this turn rides on its
+/// badge.
+#[test]
+fn a_selected_aircraft_stands_on_its_base_and_a_wing_wears_its_answer() {
+    let (w, h) = (1200.0, 800.0);
+    let cam = Camera::on_tile(20, 23, 1.2);
+    let view = common::view("p892-sea-rect-t141-air");
+    let plane = view
+        .aircraft
+        .iter()
+        .find(|a| a.owner == view.me)
+        .expect("an aircraft");
+    let base = view.cities.iter().find(|c| c.id == plane.city).unwrap().id;
+    let mut pieces = Pieces::new(common::art(), 1.0, false);
+    pieces.update(&view);
+    let units = |pieces: &Pieces| {
+        pieces
+            .placed(&cam, w, h)
+            .iter()
+            .filter(|p| matches!(p.piece, Piece::Unit(_) | Piece::Pip(_)))
+            .count()
+    };
+    let wing = |pieces: &Pieces| {
+        pieces
+            .placed(&cam, w, h)
+            .into_iter()
+            .find_map(|p| match p.piece {
+                Piece::Wing(look) => Some(look),
+                _ => None,
+            })
+            .expect("a wing badge")
+    };
+    let before = units(&pieces);
+    assert_eq!(wing(&pieces).answer, None);
+    assert!(pieces.set_air(Some(plane.id), vec![(base, "mark-move".into())]));
+    assert_eq!(units(&pieces), before + 1);
+    let answered = pieces
+        .placed(&cam, w, h)
+        .into_iter()
+        .any(|p| matches!(&p.piece, Piece::Wing(l) if l.answer.as_deref() == Some("mark-move")));
+    assert!(answered);
+    assert!(
+        !pieces.set_air(Some(plane.id), vec![(base, "mark-move".into())]),
+        "nothing changed"
+    );
+    pieces.set_air(None, Vec::new());
+    assert_eq!(units(&pieces), before);
+}
+
+/// The selected aircraft painted on its base is no garrison: a city with no health left still shows its population at
+/// risk on its siege bar.
+#[test]
+fn a_selected_aircraft_does_not_garrison_its_base() {
+    let (w, h) = (1200.0, 800.0);
+    let mut view = common::view("p892-sea-rect-t141-air");
+    let plane = view
+        .aircraft
+        .iter()
+        .find(|a| a.owner == view.me)
+        .expect("an aircraft")
+        .clone();
+    let city = view.cities.iter_mut().find(|c| c.id == plane.city).unwrap();
+    city.hp = 0;
+    city.detail.as_mut().unwrap().attacked_last_turn = true;
+    let at = city.pos;
+    view.units.retain(|u| u.pos != at);
+    let cam = Camera {
+        center: legatum_render::geom::hex_center(at),
+        zoom: 1.2,
+    };
+    let mut pieces = Pieces::new(common::art(), 1.0, false);
+    pieces.update(&view);
+    let exposed = |pieces: &Pieces| {
+        pieces
+            .placed(&cam, w, h)
+            .into_iter()
+            .filter_map(|p| match p.piece {
+                Piece::Bar(b) => Some(b.exposed),
+                _ => None,
+            })
+            .max()
+    };
+    let before = exposed(&pieces);
+    assert!(before.is_some_and(|n| n > 0), "{before:?}");
+    pieces.set_air(Some(plane.id), Vec::new());
+    assert_eq!(exposed(&pieces), before);
+}

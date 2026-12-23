@@ -86,6 +86,8 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
   // An observer and an eliminated player have no This Turn panel to name.
   const observing = useGame(isReadOnlyObserver);
+  // Someone watching AI empires has no side: the playback bar picks whose news this is, so there is no Mine or Team.
+  const watching = useGame((s) => s.observer.active);
   const { holding } = useCelebration();
   const open = requested && !holding;
   const seat = useGame((s) => s.seat);
@@ -168,7 +170,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const solo = embedded && !!ctx && ctx.team.length <= 1;
   const teamShows = (f: ReportFilter) => !!report && !!ctx && groupLines(filterLines(report.lines[seat] ?? [], f, ctx)).some((g) => !hidden.has(g.category));
   const auto: ReportFilter = solo ? 'mine' : 'team';
-  const filter: ReportFilter = picked === null ? (teamShows(auto) ? auto : 'all') : solo && picked === 'team' ? 'mine' : picked;
+  const filter: ReportFilter = watching ? 'all' : picked === null ? (teamShows(auto) ? auto : 'all') : solo && picked === 'team' ? 'mine' : picked;
   const lines = report && ctx ? filterLines(report.lines[seat] ?? [], filter, ctx) : [];
   const groups = groupLines(lines);
   if (!open || !report) return null;
@@ -214,13 +216,13 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
         </button>}
       </div>
       <div className="report-filters" id="report-filters" hidden={embedded && !filtersOpen}>
-        <div className="seg small">
+        {!watching && <div className="seg small">
           {((solo ? ['mine', 'all'] : ['mine', 'team', 'all']) as ReportFilter[]).map((f) => (
             <button key={f} className={filter === f ? 'on' : ''} aria-pressed={filter === f} onClick={() => setFilter(f)}>
               {f === 'mine' ? 'Mine' : f === 'team' ? 'Team' : 'Everyone'}
             </button>
           ))}
-        </div>
+        </div>}
         <div className="chips">
           {groups.map(({ category: c, lines: categoryLines }) => (
             <button

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use legatum_client::air::{AirPick, air_order_line, air_overlay};
-use legatum_client::campaigns::campaign_targets;
+use legatum_client::campaigns::campaign_arrows;
 use legatum_client::intent::{TapMode, TapOrder};
 use legatum_client::map_tap::map_tap;
 use legatum_client::marks::{Picked, Pointer, TargetTag, own_unit, turn_marks_with};
@@ -51,6 +51,10 @@ pub struct RustMap {
     /// What the player has in hand, as the page last said.
     turn: Turn,
     overlay: Overlay,
+    /// The page's panels over the map (CSS px, `x, y, w, h`), which the air rings' labels keep clear of.
+    avoid: Vec<(f64, f64, f64, f64)>,
+    /// The overlay's painted marks over the pieces, from its last build.
+    top: Vec<legatum_render::pieces::SpriteQuad>,
 }
 
 /// What the player has in hand ([`RustMap::turn`]), in the web store's words.
@@ -83,6 +87,8 @@ struct Turn {
     errors: Vec<usize>,
     /// The phone's target tags, which the page works out from the forecasts (`map/targetTags.ts`).
     tags: Vec<TargetTag>,
+    /// Each own city's air-wing answer this turn, as its badge's icon (`wingMarksFor`, which knows the held planes).
+    wings: Vec<(legatum_core::CityId, String)>,
 }
 
 /// The web store's `air`: the aircraft whose picker is open, what it picks, and the target pointed at.
@@ -205,6 +211,8 @@ impl RustMap {
             backend: adapter.get_info().backend,
             renderer,
             overlay: Overlay::new(Some(art.clone()), dpr),
+            top: Vec::new(),
+            avoid: Vec::new(),
             art,
             dpr,
             land: None,
@@ -251,6 +259,35 @@ impl RustMap {
     pub fn turn(&mut self, turn: &str) -> Result<(), JsError> {
         self.turn = serde_json::from_str(turn).map_err(js)?;
         self.mark();
+        Ok(())
+    }
+
+    /// The city banners as the last frame drew them (JSON `{x, y, w, h}[]`, CSS px from the canvas's top left), for the
+    /// page's hover cards to keep clear of (MapCanvas's `banners`).
+    pub fn banners(&self) -> String {
+        let covers = self
+            .land
+            .as_ref()
+            .map(|(_, pieces)| pieces.banner_covers())
+            .unwrap_or_default();
+        let rects: Vec<serde_json::Value> = covers
+            .iter()
+            .map(|&(x, y, w, h)| serde_json::json!({ "x": x, "y": y, "w": w, "h": h }))
+            .collect();
+        serde_json::Value::Array(rects).to_string()
+    }
+
+    /// The page's panels over the map (JSON `{x, y, w, h}[]`, CSS px from the canvas's top left).
+    pub fn avoid(&mut self, rects: &str) -> Result<(), JsError> {
+        #[derive(Deserialize)]
+        struct Rect {
+            x: f64,
+            y: f64,
+            w: f64,
+            h: f64,
+        }
+        let rects: Vec<Rect> = serde_json::from_str(rects).map_err(js)?;
+        self.avoid = rects.into_iter().map(|r| (r.x, r.y, r.w, r.h)).collect();
         Ok(())
     }
 
@@ -321,6 +358,7 @@ impl RustMap {
                 attack: o.pick == Some(AirPick::Strike),
                 candidates: o.candidates,
                 colour: own,
+                raised: true,
             });
         let air_targets = t
             .orders
@@ -346,15 +384,22 @@ impl RustMap {
             air_order_line(view, o)
         })
         .with_tags(t.tags.clone());
-        let marks = Marks {
+        let mut marks = Marks {
             camps: legatum_render::overlay::camp_marks(view),
             air,
             air_targets,
             pickers,
-            campaigns: campaign_targets(view, &t.orders),
+            campaign_arrows: campaign_arrows(view, &t.orders),
             hover: HoverMark::of(view, &turn),
             ..Marks::of_turn(turn)
         };
+        // On a lit picker tile a click picks, so it offers nothing for selection.
+        if let Some(hex) = marks.hover.map(|h| h.hex)
+            && marks.picks(hex)
+            && let Some(h) = &mut marks.hover
+        {
+            h.select = None;
+        }
         let on_units = Focus::of_marks(&marks);
         self.overlay.set(marks);
         if let Some((_, pieces)) = &mut self.land {
@@ -371,6 +416,11 @@ impl RustMap {
                 touch: t.touch,
                 ..on_units
             });
+            let plane = match t.selected {
+                Some(Picked::Air(id)) => Some(id),
+                _ => None,
+            };
+            pieces.set_air(plane, t.wings.clone());
         }
     }
 
@@ -395,11 +445,24 @@ impl RustMap {
         if let Some((mesh, quads)) = self.overlay.frame(&camera) {
             self.renderer
                 .set_overlay(&self.device, &self.queue, &mesh, &quads);
+            if let Some((mesh, quads)) = self.overlay.top() {
+                self.renderer.set_top_mesh(&self.device, &mesh);
+                self.top = quads;
+            }
         }
         let land = chunks.visible(&camera, w, h);
         self.renderer.set_chunks(&self.device, &self.queue, &land);
-        let quads = pieces.visible(&camera, w, h);
+        let (quads, tags) = pieces.visible_layers(&camera, w, h);
         self.renderer.set_sprites(&self.device, &self.queue, &quads);
+        // The marks over the pieces, and the air rings' labels on screen, clear of the banners just drawn.
+        let mut top = self.top.clone();
+        let mut avoid = pieces.banner_covers();
+        avoid.extend_from_slice(&self.avoid);
+        top.extend(self.overlay.ring_labels(&camera, w, h, &avoid));
+        // The phone's target tags go over the picker marks, so a reticle never covers one (render.ts).
+        top.extend(tags);
+        self.renderer
+            .set_top_sprites(&self.device, &self.queue, &top);
         let settled = chunks.settled() && pieces.settled() && self.renderer.chunks_current(&land);
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f)

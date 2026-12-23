@@ -639,6 +639,11 @@ pub struct Spots {
 }
 
 impl Spots {
+    /// The banners' covers (CSS px, `x, y, w, h`), for marks that keep clear of them.
+    pub fn covers(&self) -> Vec<Rect> {
+        self.covers.iter().map(|(_, r)| *r).collect()
+    }
+
     /// Place `cues` (`cueSpot`, then `spreadCues`): figures `size` px tall that would cover one another step apart, a
     /// line at a time, away from what they are about. A city's own keeps its place.
     pub fn place(&self, cues: &mut [Cue], size: f64, cam: &CssCamera) {
@@ -840,15 +845,19 @@ pub fn banner_unit_overlap_alpha(
 
 /// Everything drawn for units, city banners and natural wonders' badges, in the web's order, for this camera, at a
 /// moment of a playback (`fx`) or at rest, with what the player has in hand (`focus`); and where the units and
-/// banners are.
+/// banners are. `standing` is the view the units are drawn from: `view`, or with the selected aircraft among them, who
+/// is painted on its base but never garrisons it.
+#[allow(clippy::too_many_arguments)]
 pub fn layout(
     view: &PlayerView,
+    standing: &PlayerView,
     seats: &Seats,
     art: &PieceArt,
     towns: Option<&CityArt>,
     cam: CssCamera,
     fx: Option<&PieceFx>,
     focus: &Focus,
+    wings: &[(legatum_core::types::CityId, String)],
 ) -> (Vec<Placed>, Spots) {
     let banners = banner_items(view, seats, art, towns, cam, true, fx);
     let mut spots = Spots {
@@ -894,7 +903,7 @@ pub fn layout(
     let (drawn, locks) = units_into(
         &mut out,
         units,
-        view,
+        standing,
         seats,
         art,
         cam,
@@ -976,7 +985,7 @@ pub fn layout(
     }
     // The padlocks of units a rule holds in place, over the banners.
     out.extend(locks);
-    wings_into(&mut out, view, seats, &banners);
+    wings_into(&mut out, view, seats, &banners, wings);
     // The phone's target tags, over everything: above each target, or above its city's banner.
     tags_into(&mut out, art, cam, &banners, &focus.tags);
     (out, spots)
@@ -1051,8 +1060,15 @@ fn tags_into(
 }
 
 /// Air-wing furniture on the banner edge, after the banners (`render.ts`, `ownAirByCity`): each own city with
-/// aircraft gets its wing badge on the banner's right end, left of an original capital's seal.
-fn wings_into(out: &mut Vec<Placed>, view: &PlayerView, seats: &Seats, banners: &[BannerItem]) {
+/// aircraft gets its wing badge on the banner's right end, left of an original capital's seal, with its answer this
+/// turn (`answers`: each city's badge icon, from `wingMarksFor`).
+fn wings_into(
+    out: &mut Vec<Placed>,
+    view: &PlayerView,
+    seats: &Seats,
+    banners: &[BannerItem],
+    answers: &[(legatum_core::types::CityId, String)],
+) {
     let mut by_city: HashMap<legatum_core::types::CityId, (u32, bool)> = HashMap::new();
     for a in view.aircraft.iter().filter(|a| a.owner == view.me) {
         let e = by_city.entry(a.city).or_default();
@@ -1079,6 +1095,10 @@ fn wings_into(out: &mut Vec<Placed>, view: &PlayerView, seats: &Seats, banners: 
                 rim,
                 fighter,
                 count,
+                answer: answers
+                    .iter()
+                    .find(|(c, _)| *c == b.city.id)
+                    .map(|(_, icon)| icon.clone()),
             }),
             x: cx + cw - 2.0 - seal,
             y: cy - 4.0,

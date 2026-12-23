@@ -18,6 +18,7 @@ import { cardName, nextPriceLine } from './ageCards';
 import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR_PER_TURN, cityCanFire } from './combat';
 import { ageName, BUILDING_NAME, unitIconName, FACTION_GOAL, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalTarget, UNIT_NAME, itemName, pluralUnit, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer } from './data';
 import { newlyPayable, priceForVp } from './eraObjectives';
+import { unseated } from './capitalMark';
 import { bearing, empireNameOf, empireOfPlayer, empireTitle, PEOPLE_NAME, placeName, UNKNOWN_EMPIRE, unmetPlayer, unmetTeam } from './empires';
 import { CAMP_CLEAR_GOLD, isBarbarian } from './barbarians';
 import { STRENGTH_PERCENT, perkName, perkSummary } from './promotion';
@@ -119,6 +120,8 @@ interface HpMark {
 /** Names the formatter needs; built from the views before and after the turn. */
 export interface ReportContext {
   me: PlayerId;
+  /** The reader only watches (`watcherContext`): lines written to a unit's or city's own player name that player instead. */
+  watching?: boolean;
   team: PlayerId[];
   playerName(id: PlayerId | null): string;
   playerFaction?(id: PlayerId): Faction | undefined;
@@ -272,6 +275,17 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     },
     growthUnlocks: (city, population) => growthUnlocks(after, city, population),
     claimedTile: (tile, owner) => claimedTile(after, tile, players.get(owner)?.faction),
+  };
+}
+
+/** The same names for someone who only watches: they own nothing and take no side, so every empire goes by its name. */
+export function watcherContext(before: PlayerView | null, after: PlayerView): ReportContext {
+  const ctx = contextFromViews(before, after);
+  const reader = unseated(after);
+  return {
+    ...ctx, watching: true, me: reader.me, team: [], teamId: reader.team, noGold: false, teamName: ctx.empireName,
+    allied: () => false, ownCityAt: () => null,
+    renamePlayers: (text) => renamePlayers(reader, text), renameSubject: (text) => renameSubject(reader, text),
   };
 }
 
@@ -978,8 +992,41 @@ function buyCityLine(e: ByzantineEvent, ctx: ReportContext, mine: (p: PlayerId) 
   }
 }
 
+/** Rules and reasons that end in advice to a player, without the advice. */
+const plainFor = (text: string) => text
+  .replace('declaring war on an empire you owe Gold a turn to is', 'declaring war on an empire while paying it Gold each turn is')
+  .replace(' Order it again to attack next turn.', '').replace('; move a melee unit in', '')
+  .replace(/: retake its city to score again$/, ': nobody scores until its city is retaken')
+  .replace('Kill it before it reaches its camp, or raiders will follow.', 'If it reaches its camp, raiders will follow.')
+  .replace(/Destroy its guard, then move a military unit onto the camp for (.+?)\. /, 'A military unit that moves onto the camp after its guard falls earns $1. ')
+  .replace('Clear the camp to stop future raids.', 'Clearing the camp stops future raids.')
+  .replace(' Capture it for its 2 VP.', ' Whoever holds it scores its 2 VP.')
+  .replace(/^at Peace: foreign city occupied$/, 'A city is in the way, and its owner is at Peace with this unit’s empire')
+  .replace(/^at Peace: (.+)$/, '$1 is in the way, and the two are at Peace');
+
+/** Some lines speak to the player they are about ("You have no Iron", "Needs orders."): for a watcher they name that empire and ask for nothing. */
+function watcherLine(e: Event, l: ReportLine, ctx: ReportContext): ReportLine {
+  const owner = 'owner' in e ? e.owner : 'player' in e ? e.player : 'by' in e ? e.by : undefined;
+  if (typeof owner !== 'number') return { ...l, details: l.details.map((d) => plainFor(d)) };
+  const name = who(ctx, owner), whose = possessive(ctx, owner);
+  const plain = (text: string) => plainFor(text)
+    .replace(/\.? (?:Needs orders|The army awaits orders)\.?$/, '').replace(/ and needs orders(?=:|$)/, '')
+    .replace('your own rite', 'its own rite').replace('another of your units', 'another of its units').replace('enemy unit you can see', 'enemy unit in sight')
+    .replace(/\bYou got\b/, `${name} got`).replace(/\byour\b/g, whose);
+  let text = plain(l.text);
+  if (e.type === 'CampaignEnded') text = text.replace(/^Campaign of/, `${whose} campaign on`).replace('you are at Peace with its owner', `${name} ${isOrAre(name)} at Peace with the city's owner`).replace(' called off', ' was called off');
+  if (e.type === 'ResourcesRevealed' && e.city === null) text = `${text.slice(0, text.indexOf(':'))}: no deposit inside ${whose} borders yet`;
+  if (e.type === 'ResearchQueueAdvanced' && !e.next) text = `${whose} research queue is finished`;
+  if (e.type === 'SupplyShortage') {
+    const resource = RESOURCE_INFO[e.resource].name;
+    text = e.idle > 0 ? `${name} ${isOrAre(name)} short of ${resource}: ${idleCountText(e.idle)}`
+      : e.used > 0 ? `${whose} ${resource} supply is restored: all ${pluralName(name) ? 'their' : 'its'} buildings and units work again` : `${whose} buildings and units no longer use ${resource}`;
+  }
+  return { ...l, text, details: l.details.filter((d) => d !== 'Banked for your next Buy order.').map(plain) };
+}
+
 export function formatEvent(e: Event, ctx: ReportContext): ReportLine {
-  const l = formatEventLine(e, ctx);
+  const l = ctx.watching ? watcherLine(e, formatEventLine(e, ctx), ctx) : formatEventLine(e, ctx);
   return l.icon ? l : { ...l, icon: eventIcon(e, (p) => ctx.playerFaction?.(p), (p) => ctx.team.includes(p)) };
 }
 
@@ -1984,7 +2031,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const name = RESOURCE_INFO[e.resource].name;
       const tech = RESOURCE_INFO[e.resource].revealedBy;
       return e.city === null
-        ? line('discoveries', `${tech ? TECH_NAME[tech] : 'Research'} reveals ${name}: you have no ${name} deposit inside your borders yet. ${fixClause(e.resource, false, ctx.playerFaction?.(e.player))}`, {
+        ? line('discoveries', `${tech ? TECH_NAME[tech] : 'Research'} reveals ${name}: you have no ${name} deposit inside your borders yet. Bring one inside to get ${name}.`, {
           players: [e.player],
           weight: mine(e.player) ? 1 : 0,
           tone: toneFor(e.player),
@@ -2484,6 +2531,17 @@ export function objectiveCloseLines(before: PlayerView | null, after: PlayerView
       players: [after.me], weight: 2, tone: 'good',
       details: [['Pay it from the Age card in the Victory race. The VP is kept for good.', nextPriceLine(c) ? `${nextPriceLine(c)}.` : ''].filter(Boolean).join(' ')],
     }));
+}
+
+/** One turn's report lines. A watcher's name every empire, are good or bad news for nobody, and leave out what only a player can act on. */
+export function turnLines(events: Event[], before: PlayerView | null, after: PlayerView, watching: boolean): ReportLine[] {
+  if (watching) {
+    const plain = (hp?: HpMark[]) => hp?.map((m) => ({ ...m, tone: 'neutral' as const }));
+    // OrderFailed is written to whoever gave the order (it also carries a city's forced production changes).
+    return formatEvents(events.filter((e) => e.type !== 'OrderFailed'), watcherContext(before ?? after, after)).map((l) => ({ ...l, tone: 'neutral', hp: plain(l.hp) }));
+  }
+  const ctx = contextFromViews(before ?? after, after);
+  return [...formatEvents(events, ctx), ...releasedGarrisonLines(before, after, ctx), ...settlerSiteLines(before, after, ctx), ...objectiveCloseLines(before, after)];
 }
 
 export type ReportFilter = 'mine' | 'team' | 'all';

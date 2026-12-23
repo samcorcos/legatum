@@ -132,7 +132,7 @@ Pull requests, each shipped and tested on its own:
    handler (`app/src/platform/appSaves.ts`), kept on a queue of its own. Continue, the title's primary when
    there is a save, opens the newest game's newest turn that loads, under its own campaign id, and says so when
    that is an older turn than it named; New game opens the setup page; a game with other
-   human players is not continued here ("This game has other players"); a failed Continue gives the primary to
+   human players is not continued but hosted online (the title's Host online, #2643); a failed Continue gives the primary to
    New game with one plain line; a turn that could not be saved says so once per game. Native to classic
    (the classic title seeing a game played natively) is left for when the classic screens are retired or a player
    needs it.
@@ -278,8 +278,22 @@ Swift moves bytes (one `URLSessionWebSocketTask`, a few requests). Tested on Lin
 relay's frame rules (`crates/native/tests/online.rs`): two humans' turns, a team of two humans, reconnect, seat
 taken over, removal and leaving, a late guest, a Large map. Not yet: the host's turn timer setting, the invite
 link (the web's link needs the site's address and build id, which the app does not carry), map pings, deal quotes,
-the observer's perspective, hosting from a save on the screens (the engine path, `Host { save }`, exists and the tests use it), deal prices from AI empires (the offer rows are muted under one line, "No live price in online games."; the deal table says live price quotes aren't available and can still send the offer), and the host's game history. Forecasts, the war prompt's fight included, come from the host; an order the host refuses leaves the plan with its reason (while Ready, a refused order you queued sends the plan again and clears Ready, so the player taps Ready again; the notice says why. A refused build, step or campaign order the game added at Ready leaves Ready standing: the host skips that order when the turn ends). A same-turn reconnect forgets the answers still owed (`RemoteTurn::reconnected`), so a late answer never pairs with the wrong list and a lost forecast is asked again. A relaunch while Ready gets the Ready list back from the host: when Ready on the player's own orders gives that list again, the campaigns' orders are taken out of the plan, so their members stay in the campaign (`ClientSession::drop_campaign_orders`; otherwise the list stays as the plan). A guest's forecast questions go to the host 60 at once and 3 a second after, an aircraft's chosen target first, and only those the screen still shows wait (`RemoteTurn::asks_due`): the relay closes a guest that sends too many messages. Game moments come from the host's turn events, as a local turn's do; a game that ended while the phone was away opens on its end, Final standings works without a connection, and the game report and a fallen empire's plate say Leave game, which asks a host before it closes the game for everyone. A turn that resolved while the phone was away shows none of its moments, only your empire's fall or the game's end, both read from the view. An online game's menu has no Load an earlier turn or Save to file (the host keeps its turns). A host's game stops when the app
+the observer's perspective, deal prices from AI empires (the offer rows are muted under one line, "No live price in online games."; the deal table says live price quotes aren't available and can still send the offer), and the host's game history. Forecasts, the war prompt's fight included, come from the host; an order the host refuses leaves the plan with its reason (while Ready, a refused order you queued sends the plan again and clears Ready, so the player taps Ready again; the notice says why. A refused build, step or campaign order the game added at Ready leaves Ready standing: the host skips that order when the turn ends). A same-turn reconnect forgets the answers still owed (`RemoteTurn::reconnected`), so a late answer never pairs with the wrong list and a lost forecast is asked again. A relaunch while Ready gets the Ready list back from the host: when Ready on the player's own orders gives that list again, the campaigns' orders are taken out of the plan, so their members stay in the campaign (`ClientSession::drop_campaign_orders`; otherwise the list stays as the plan). A guest's forecast questions go to the host 60 at once and 3 a second after, an aircraft's chosen target first, and only those the screen still shows wait (`RemoteTurn::asks_due`): the relay closes a guest that sends too many messages. Game moments come from the host's turn events, as a local turn's do; a game that ended while the phone was away opens on its end, Final standings works without a connection, and the game report and a fallen empire's plate say Leave game, which asks a host before it closes the game for everyone. A turn that resolved while the phone was away shows none of its moments, only your empire's fall or the game's end, both read from the view. An online game's menu has no Load an earlier turn, and only the host's has Save to file (the host keeps its turns). A host's game stops when the app
 leaves the screen (iOS suspends it; the relay keeps the room 120 s), as closing the tab does on the web.
+
+As built (2026-12-22, #2643): hosting a saved game, as the web's Multiplayer → Host a saved game
+(`hostOnlineFromSave`). A save is chosen first (`Online::choose_save`: a picked file or a downloaded synced game through
+`legatum_online_choose_save`, an autosave through `choose_autosave`), checked in the web's words (not a save, not the
+web's engine, older rules, damaged); Multiplayer's dock then names it ("Switzerland & Byzantium · Turn 40") over a filled
+Host this save, and a quiet row reads Host a new game instead (without a save: Host a saved game, from a file). Host
+runs the save in the phone's host engine with every seat but the host's open (`HostSide::from_save`), the host in seat
+0, and friends take their former seats from the list; a refused Host keeps the save chosen for the next try. The ways
+in: the title's newest save with other players reads Host online (it was a muted Continue), Open a saved file sends
+such a file to Multiplayer instead of refusing it (`legatum_save_humans`), and a synced game with other players has
+Host turn N on Account (`host` on its row, where it was blocked; it is downloaded, not opened, so the account is not
+told it was). The host's game menu has Save to file again: the web's online save (`onlineSaveFile`, marked `online`,
+`legatum_online_save`), which is hosted again later. Headless in `crates/native/tests/online.rs`. Not yet: an
+autosave of a hosted game (the web keeps none either: the host saves to a file).
 
 As built (2026-12-21): signing in and synced games (`crates/client/src/account.rs` for the words and the checks on
 every reply, `crates/native/src/cloud.rs` for what to send and what an answer means, `NativeAccount.swift` for the
@@ -306,7 +320,7 @@ because it was removed on another device stops syncing and stays here with its S
 server sends that refusal (#2447), a removed game still comes back if it is removed between this phone's list and its
 next upload, or if the account lists 10 games again; one whose first upload was never answered comes back either way;
 the leader's portrait on a synced game's row; hiding Refresh;
-"On this phone" on rows that look alike; ignoring a tap on the title's Continue in its first 400 ms; opening one with other human players (the row says so); dropping the game uploaded longest ago from the list past ten,
+"On this phone" on rows that look alike; ignoring a tap on the title's Continue in its first 400 ms; dropping the game uploaded longest ago from the list past ten,
 before the next Refresh (#2496); one sign-in for the native and the classic screens (each keeps
 its own); the game menu's own Account row (it is in Settings).
 
@@ -452,7 +466,8 @@ foot. The native screens now play the web's sounds and music from the bundled `p
 dock); going back opens that turn on the same campaign, so its autosave drops the turns after it, and records the
 rewind in the save as the web does. Save to file writes the web's envelope as `legatum-turn-N.legatum.json` to the
 share sheet; Open a saved file (the title only: it replaces a game) takes a `.json` or `.legatum` file from the document picker,
-refused in the web's words when it is not a save, is damaged, has older rules or other human players. Fields of a
+refused in the web's words when it is not a save, is damaged or has older rules; one with other human players opens
+Multiplayer with it chosen to host (see the online games above). Fields of a
 web save the phone does not use (rewinds, unit intros, live feedback) ride through its saves unchanged. The test
 switch and Turn times stay until native is the default.
 
@@ -641,8 +656,8 @@ As built:
   Gold prices while buying, purchases queued, and the phone's confirm mark. A selected city or aircraft draws its
   hangar's rings with their labels and the open picker's targets, the aircraft's selection mark on its base, and
   queued strikes, recons and rebases a line from the base, strikes and recons also a reticle or ring on the target;
-  each running campaign's target wears the iPhone's ring. The iPhone shares the order lines and campaign targets (`legatum_client::air::air_order_line`,
-  `campaigns::campaign_targets`); the web's rings and picker tiles come from `air::{air_overlay, picker_tiles}`, and the
+  each running campaign shows as an arrow (below). The iPhone shares the order lines (`legatum_client::air::air_order_line`)
+  and rings each campaign's target (`campaigns::campaign_targets`); the web's rings and picker tiles come from `air::{air_overlay, picker_tiles}`, and the
   iPhone keeps its own `air_marks`.
 - It draws the turn's marks on the units and banners (#2618), worked out in `legatum_client::marks` for the iPhone
   too: each own unit's order badge (`pendingMarksFor`, a failing order's included), the ▲/▼ strength cue on the
@@ -651,6 +666,20 @@ As built:
   outline on its target (the ordinary map outlines it only in ranged mode, with every other target), lines to the other units' standing destinations and none for an order that will fail, the
   padlock of a unit held in place, and a city under attack drawn alarmed (wide bar, ring, crossed-swords badge; at
   both zooms). A banner faded over a unit keeps its bar and alarm at least 78% opaque: they are pieces of their own.
+  The target tags go over the marks above the pieces (next).
+- Marks over the pieces (#2671). The renderer has a second overlay layer drawn after the units and banners and before
+  the fights (`Overlay::top`, `MapRenderer::set_top_mesh` and `set_top_sprites`): the hovered improvement or placement
+  tile, the confirm mark, the Gold prices, queued purchases, the strike and recon reticles and, on the web, the open air
+  picker's targets (`AirMarks::raised`; the iPhone draws its own under). The rings' labels are placed on screen each
+  frame (`Overlay::ring_labels`, after `airLabelLayout`): the first bearing on screen clear of the base and the banners
+  just drawn (`Pieces::banner_covers`) and the page's panels (the worker's `avoid` message, sampled as `MapCanvas`
+  samples them), else the nearest clear spot. A campaign is the ordinary map's hatched arrow from
+  its army to its city, named, with its stage on a tag (`campaigns::campaign_arrows`, `drawCampaignArrow`); the iPhone
+  keeps its ring. The hangar's badge wears the wing's answer this turn, as the ordinary map's does (`wingMarksFor`
+  works it out on the page, the worker paints its icon); the selected aircraft stands on its base among the tile's
+  units (`air::aircraft_as_unit`, `Pieces::set_air`). The hover and forecast cards keep clear of the city banners as
+  the worker last drew them (its `banners` message), and a lit picker tile or air target, where a click picks, gets no
+  select ring (`Marks::picks`).
 - Checked by hand with `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers, on WebGL2 (it covers the
   hover and forecast cards, the touch card on a first tap, long press, double tap, a dragged route, a Shift stop and
   keyboard focus; `LEGATUM_SHOTS=<folder>` also saves the cards on both maps at 1000x600 and 1440x900); the current code
@@ -662,25 +691,15 @@ Not yet:
 - Map inputs still the ordinary map's only: the Settle lens's site card, the armed Ping's ghost ring, and a Safari
   trackpad pinch (`gesturestart`).
 - The cards' words come from the TypeScript planner (`path.ts`): where it and `legatum_client::route` differ (enemy
-  reach, below), the card's turn count can disagree with the route drawn. Hover cards do not yet step around city
-  banners, which the worker draws.
+  reach, below), the card's turn count can disagree with the route drawn.
 - A Shift stop's preview weighs terrain only, while Shift+right-click orders the leg the TypeScript planner picks, which
   goes round units, so the two can differ.
-- The pickers' marks are one layer under the units and banners: the ordinary map draws the hovered or clicked tile,
-  the prices, the confirm mark, the air picker's targets and the strike and recon reticles over the unit standing there. A ring's label sits at its
-  first bearing (the widest ring's up and right, the next one's up and left) and does not yet move clear of the base, the banners, the panels or the screen's edge;
-  a hovered rebase city off the screen gets no plate at its edge; buying a tile does not dim beyond the map's edge.
-  A campaign is a ring on its target, as on the iPhone, not the ordinary map's hatched arrow with its name and stage,
-  and its members still draw their own order lines. Rebase targets and the web Rust map's strike and recon reticles do not
-  yet leave out orders the engine refused.
-- From the UI review of #2617, before the default flips:
-  - The picker marks (the hover wash, price chips, confirm mark, air targets and reticles) must draw above the units and
-    banners: today a price can be hidden entirely.
-  - Ring labels must stay on screen and clear of the banners.
-  - The campaign mark needs the ordinary map's arrow, name and stage.
-  - No queued-order pip on the hangar's badge yet.
-  - The selected aircraft is not painted on its base.
-  - The phone shell's buy and wonder aim trays are not yet shot on this map.
+- A ring's label with no clear bearing on screen is clamped toward the screen's corner, which can be far from its
+  ring; it should take the nearest clear spot along the ring.
+- Hover cards do not yet keep clear of lit picker tiles.
+- On the phone, banners are faded before the first touch and whole after it: the touch focus arms late.
+- A hovered rebase city off the screen gets no plate at its edge; buying a tile does not dim beyond the map's edge.
+  Rebase targets and the web Rust map's strike and recon reticles do not yet leave out orders the engine refused.
 - From the UI and advisor reviews of #2614, before the default flips:
   - The selected-unit panel is shorter on the Rust map, so Auto-explore and Sleep are pushed below its scroll.
   - The advisor's ring can land on a touch or hover card (`Advisor.tsx` finds the map by `closest('[data-game-map]')`,

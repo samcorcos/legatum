@@ -111,16 +111,14 @@ pub fn supply_per_mine(faction: Option<Faction>) -> i32 {
     resources::SUPPLY_PER_MINE * germany(faction)
 }
 
-/// TS `fixClause`.
+/// TS `fixClause`: how to get more of a resource. With none yet (`any` false), only the deposit.
 pub fn fix_clause(r: Resource, any: bool, faction: Option<Faction>) -> String {
     let name = rname(r);
-    let deposit = if any {
-        format!("another {name} deposit")
-    } else {
-        format!("{} deposit", with_article(name))
-    };
+    if !any {
+        return format!("Bring {} deposit inside your borders.", with_article(name));
+    }
     format!(
-        "Bring {deposit} inside your borders, or build {} on one for +{} {name}.",
+        "Bring another {name} deposit inside your borders, or build {} on one for +{} {name}.",
         a_works(r),
         supply_per_mine(faction)
     )
@@ -881,6 +879,10 @@ mod tests {
         assert_eq!(
             fix_clause(Resource::Oil, true, None),
             "Bring another Oil deposit inside your borders, or build an Oil Well on one for +1 Oil."
+        );
+        assert_eq!(
+            fix_clause(Resource::Oil, false, None),
+            "Bring an Oil deposit inside your borders."
         );
         assert_eq!(
             supply_rule_text(Resource::Iron, Some(Faction::Germany)),

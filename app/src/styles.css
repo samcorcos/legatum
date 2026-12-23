@@ -3165,7 +3165,7 @@ dialog.settings-modal {
    Each row is a label and its HP before and after; the capture sentence is coloured and also says it in words. */
 .forecast-assault { margin: 0 16px 8px; padding: 6px 8px; border-left: 3px solid var(--rule-2); background: var(--paper-2, transparent); }
 .forecast-assault-title { font: 600 12px/1.25 var(--sans); color: var(--ink-2); margin-bottom: 4px; }
-/* A long name beside a long note ("Thessalonica" and "carries −32 to the garrison") does not fit one line: the health drops to the
+/* A long name beside a long note ("Spearman garrison" and "−32 carried over") may not fit one line: the health drops to the
    next line, right-aligned, and the name is never broken mid-word (#2167). */
 .forecast-assault-row { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 8px; font-size: 13px; line-height: 1.4; }
 .forecast-assault-name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }

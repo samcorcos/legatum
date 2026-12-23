@@ -18,3 +18,8 @@ PR for issue 2618 (the Rust map's strength cue, order badges, target tags and ci
   the Rust map used to. It now outlines the target in the ranged mode's attack ink instead.
 - Target tags need the engine's forecasts, which the map's worker does not have (it only holds the `PlayerView`):
   the page works them out with `map/targetTags.ts` and sends them in the `turn` message.
+- Two marks met when this was merged with the layer over the pieces (#2672). The target tags are pieces, but the
+  ordinary map draws them over the reticles and prices, so `Pieces::visible_layers` returns them apart and the web's
+  worker adds them to the end of the top layer. And the selected aircraft is pushed among the view's units to be
+  painted on its base, where `layout.rs` `exposed` took it for a garrison: `layout` now takes the view its units are
+  drawn from (`standing`) apart from the real one, which the cities are drawn from.

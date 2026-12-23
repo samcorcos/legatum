@@ -98,6 +98,9 @@ fn the_turns_marks_are_placed_on_the_units_and_banners() {
     // Every piece paints, and all are shown.
     let quads = pieces.visible(&cam, w, h);
     assert_eq!(quads.len(), placed.len());
+    // The tag comes apart from the rest, for a map that draws its picker marks and reticles under the tags.
+    let (under, tags) = pieces.visible_layers(&cam, w, h);
+    assert_eq!((under.len(), tags.len()), (placed.len() - 1, 1));
 
     // Zoomed out, the city's seal is alarmed too: a narrow bar under it and the round ring.
     let far = Camera { zoom: 0.4, ..cam };

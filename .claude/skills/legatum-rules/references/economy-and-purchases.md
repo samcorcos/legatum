@@ -104,9 +104,9 @@ increment 1, the Production line). Nothing is stored and nothing is paid:
   checked last, against the Gold and supply the unit upgrades and city orders of the same list leave, each valid one
   applied before the next (`air::validate_orders` takes that projected state from
   `cities::validate_city_orders_projected`; the order list's order does not matter for who is refused). A Factory also needs this city's Forge working (`start_check`). Wording
-  (`shortage_text`): "No Iron to spare: your deposits supply 6 and 5 are in use, plus 1 held for the Forge in
-  Bern. Win another Iron deposit, or build a Mine on one (+1 Iron)"; none at all: "Needs 1 Iron: you have no
-  Iron yet. Bring an Iron deposit inside your borders"; unrevealed: "Needs Iron: Iron Working reveals Iron on
+  (`shortage_text`): "No Iron to spare: all 6 of your Iron are in use. 1 is held for the Forge being built in
+  Bern. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron."; none at all: "Needs 1
+  Iron: you have none yet. Bring an Iron deposit inside your borders." (no Mine: it adds supply only on a deposit); unrevealed: "Needs Iron: Iron Working reveals Iron on
   the map". Under a Levy that takes the resource, none-at-all reads "Needs 1 Iron: the Levy takes all your Iron until turn N." (`resources::levy_text`; see victory-and-scoring.md, Levy). Upgrades: "upgrading to Pikeman: no Iron to spare: …".
   The top-bar supply alert is red only for an active shortage or a build/upgrade currently blocked by supply; an upgrade whose technology is still unknown does not make a 0/0 chip red.
 - **Short of supply, the newest users go idle** (`update_supply`, run once at the end of resolution, after

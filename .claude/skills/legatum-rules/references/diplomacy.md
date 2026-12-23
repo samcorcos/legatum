@@ -59,7 +59,7 @@ replaces the order toward that team, except that declining an offer from a team 
 tribute to is a no-op (`endsOffers`), and `turnFlow.pendingDecisions` counts an offer as settled by a reply or by such an order
 toward its sender (`offerSettledBy`), so it is no longer "Answer offer" and its Needs your decision card reads "Ended by your War on X".
 
-**A closed country (Japan's Sakoku vow, §8):** a closed empire cannot declare war, and no Alliance can be proposed or signed by a team with a closed member or with such a team (`diplomacy::closed_refusal` in `check_order`; the reason reads "X has closed the country (Sakoku): ..."), Peace is unaffected, and `passage_allowed` lets nobody but the closed empire's own team into its land at Peace (no Alliance passage or open road).
+**A closed country (Japan's Sakoku vow, §8):** a closed empire cannot declare war, and no Alliance can be proposed or signed by a team with a closed member or with such a team (`diplomacy::closed_refusal` in `check_order`; the reason names the one empire that closed, not its whole team, and reads "X has closed the country (Sakoku): ...", or "You have closed ..." to that empire itself), Peace is unaffected, and `passage_allowed` lets nobody but the closed empire's own team into its land at Peace (no Alliance passage or open road).
 
 **Leaving** (`BreakTreaty`) takes effect next turn. Inside the protected window it costs the breach
 Gold and is a **betrayal**; after it, leaving is free. **War on an ally** needs `DeclareWar{breach:
