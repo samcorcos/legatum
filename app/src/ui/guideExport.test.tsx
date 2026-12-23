@@ -72,6 +72,9 @@ describe('the native Guide export', () => {
     const sentences = live.chapters.flatMap((c) => c.blocks.flatMap((b) => b.t.split(/(?<=[.:!?])\s+/).map((t) => `${c.id}: ${t}`)));
     const hits = sentences.filter((t) => !t.includes('Classic screens') && (absent.test(t) || undrawn.test(t)));
     expect(hits).toEqual([]);
+    // Only research has + Queue on native; production picks one build.
+    const queues = live.chapters.flatMap((c) => c.blocks).filter((b) => b.t.includes('+ Queue') && !/technology/.test(b.t));
+    expect(queues).toEqual([]);
   });
 
   // The app shows no links: Credits print each licence and source address (CC BY and BY-SA attribution).

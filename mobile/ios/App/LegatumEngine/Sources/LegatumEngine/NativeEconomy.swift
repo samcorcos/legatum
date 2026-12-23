@@ -451,7 +451,7 @@ struct GoalFreeTechPage: View {
             game.pickFreeTech(row.tech)
         } label: {
             HStack(spacing: 10) {
-                GamePicture(art?.picture, frame: .plain)
+                GamePicture(art?.picture, frame: .plain, dimmed: full && !chosen)
                 VStack(alignment: .leading, spacing: 2) {
                     TechWords(name: row.name, line: art?.line, off: full && !chosen)
                     if chosen {

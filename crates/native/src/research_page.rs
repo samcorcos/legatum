@@ -8,7 +8,7 @@
 //! session, like `economy.rs`, so it reads the session's state without widening it.
 
 use super::{ClientSession, Named, Picker};
-use crate::art::{Picture, benefits, tech_art};
+use crate::art::{Picture, benefits, large, tech_art};
 use legatum_client::age_cards::{Status, age_cards};
 use legatum_client::purchase::research_goal;
 use legatum_core::data::{DEFAULT_TURN_LIMIT, tech_name};
@@ -187,14 +187,6 @@ impl ResearchPage {
             .iter()
             .flat_map(|e| &e.techs)
             .filter(|t| t.state == TechState::Open)
-    }
-}
-
-/// A painting for a slot over 42 points: its 256 px file.
-fn large(picture: Picture) -> Picture {
-    Picture {
-        art: picture.art.map(|a| a.replace("-128.png", "-256.png")),
-        ..picture
     }
 }
 
@@ -698,7 +690,6 @@ fn research_page(
         cost: c.cost,
     });
     let summary = match schedule.last() {
-        None if let Some(h) = &heading_for => format!("Heading for {}", h.goal.name),
         None if known == total => "Every technology is known".into(),
         None => "Nothing queued".into(),
         Some(None) => format!("{} queued", queue.len()),
@@ -966,8 +957,12 @@ mod tests {
         assert_eq!(snap.notice, None);
         let p = snap.research_page.unwrap();
         assert!(p.now.is_none() && p.in_order.is_none());
-        assert_eq!(p.summary, "Heading for Military Engineering");
+        assert_eq!(p.summary, "Nothing queued");
         let heading = p.heading_for.unwrap();
+        assert_eq!(
+            (heading.goal.item, heading.goal.name.as_str()),
+            (goal, "Military Engineering")
+        );
         let first = heading.first;
         assert_eq!(
             heading.line,
@@ -1069,9 +1064,11 @@ mod tests {
     #[test]
     fn every_painting_is_in_the_app() {
         let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/src/assets");
+        let script = include_str!("../../../tools/release/app-dist.sh");
         let mut missing = std::collections::BTreeSet::new();
         let mut has = |art: &str| {
-            if !assets.join(art).is_file() {
+            let left_out = script.contains(&format!("rm app/dist/terrain/{art}\n"));
+            if left_out || !assets.join(art).is_file() {
                 missing.insert(art.to_string());
             }
         };
@@ -1087,10 +1084,11 @@ mod tests {
                     .for_each(|a| has(a));
             }
         }
-        assert!(missing.is_empty(), "not painted: {missing:?}");
-        let script = include_str!("../../../tools/release/app-dist.sh");
+        assert!(missing.is_empty(), "not in the app: {missing:?}");
         for kind in ["improvement", "project", "effect"] {
-            assert!(script.contains(&format!("unlocks/{kind}-*-256.png")));
+            for size in [128, 256] {
+                assert!(script.contains(&format!("unlocks/{kind}-*-{size}.png")));
+            }
         }
     }
 }

@@ -415,6 +415,14 @@ pub(crate) fn benefits(unlocks: &[TechUnlock], tech: TechId, faction: Faction) -
     out
 }
 
+/// A painting for a slot over 42 points: its 256 px file.
+pub fn large(picture: Picture) -> Picture {
+    Picture {
+        art: picture.art.map(|a| a.replace("-128.png", "-256.png")),
+        ..picture
+    }
+}
+
 /// A technology's picture (its first benefit with a painting, `lead` in `ResearchPage.tsx`) and its headline (its
 /// first benefit), from the view's unlocks.
 pub fn tech_art(view: &PlayerView, tech: TechId) -> (Picture, Option<String>) {
@@ -605,7 +613,7 @@ mod tests {
     }
 
     /// `app-dist.sh` leaves out the improvement, project and effect paintings that no item and no line of any
-    /// technology's card shows, for any people, and only those.
+    /// technology's card shows, for any people, and the 256 px ones that lead no technology's details; only those.
     #[test]
     fn the_app_carries_no_painting_nothing_draws() {
         let mut drawn: std::collections::BTreeSet<String> = answers()["items"]
@@ -617,11 +625,14 @@ mod tests {
         for faction in Faction::ALL {
             let s = session(faction);
             for tech in TechId::ALL {
+                let view = s.player_view();
                 drawn.extend(
-                    benefits(&s.player_view().research.unlocks, tech, faction)
+                    benefits(&view.research.unlocks, tech, faction)
                         .into_iter()
                         .filter_map(|b| b.art),
                 );
+                // A technology's own picture is large in its details.
+                drawn.extend(large(tech_art(view, tech).0).art);
             }
         }
         let script = std::fs::read_to_string(repo().join("tools/release/app-dist.sh")).unwrap();
@@ -631,7 +642,8 @@ mod tests {
             let kind = ["improvement-", "project-", "effect-"]
                 .iter()
                 .any(|k| name.starts_with(k));
-            if kind && name.ends_with("-128.png") && !drawn.contains(&format!("unlocks/{name}")) {
+            let size = name.ends_with("-128.png") || name.ends_with("-256.png");
+            if kind && size && !drawn.contains(&format!("unlocks/{name}")) {
                 unused.push(name);
             }
         }

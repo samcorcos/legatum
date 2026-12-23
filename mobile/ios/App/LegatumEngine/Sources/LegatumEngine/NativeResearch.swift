@@ -148,7 +148,7 @@ struct ResearchPageView: View {
                          game: game)
                 .accessibilityHidden(page.open != nil)
             if let tech = page.open {
-                TechDetailView(tech: tech, notice: notice, game: game)
+                TechDetailView(tech: tech, paused: page.paused, notice: notice, game: game)
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing))
                     .zIndex(1)
             }
@@ -463,7 +463,7 @@ private struct ResearchList: View {
     /// The finished eras, under one heading.
     private var finished: some View {
         VStack(alignment: .leading, spacing: 8) {
-            fold("Known technologies", "\(page.knownEras.reduce(0) { $0 + $1.total })", open: knownOpen) { knownOpen.toggle() }
+            fold("Finished eras", "\(page.knownEras.reduce(0) { $0 + $1.total }) technologies", open: knownOpen) { knownOpen.toggle() }
             if knownOpen {
                 ForEach(page.knownEras, id: \.era) { era in
                     Text(era.title)
@@ -514,7 +514,7 @@ private struct ResearchList: View {
 }
 
 /// One technology: raised with a + when it can be researched, one quiet line with a check once known, dashed and grey
-/// while it needs others, its place in the queue as a number.
+/// while it needs others, its place in the queue as a number and a thin edge in Science's blue.
 private struct TechCardRow: View {
     let tech: TechCardInfo
     let paused: Bool
@@ -552,7 +552,13 @@ private struct TechCardRow: View {
 
     private var edge: some View {
         let shape = RoundedRectangle(cornerRadius: 12)
-        return shape.strokeBorder(Atlas.rule, style: StrokeStyle(lineWidth: 1, dash: locked ? [4, 3] : []))
+        return shape.strokeBorder(tech.order == nil ? Atlas.rule : Atlas.science,
+                                  style: StrokeStyle(lineWidth: 1, dash: locked && tech.order == nil ? [4, 3] : []))
+            // A known one has a green bar down its leading side, as on the web.
+            .overlay(alignment: .leading) {
+                if known { Rectangle().fill(Atlas.good).frame(width: 4) }
+            }
+            .clipShape(shape)
     }
 
     var body: some View {
@@ -584,6 +590,7 @@ private struct TechCardRow: View {
 
 private struct TechDetailView: View {
     let tech: TechDetailInfo
+    let paused: Bool
     let notice: String?
     @ObservedObject var game: NativeGame
 
@@ -677,7 +684,7 @@ private struct TechDetailView: View {
                     }
                     .buttonStyle(RowStyle())
                     .accessibilityElement(children: .combine)
-                    .accessibilityValue(need.state.words(order: need.order))
+                    .accessibilityValue(need.state.words(order: need.order, paused: paused))
                     .accessibilityHint("Shows its details")
                 }
             }

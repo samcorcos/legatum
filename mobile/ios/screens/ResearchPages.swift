@@ -1,7 +1,7 @@
 // The Research page for the screenshot tour (Pages.swift says what each line holds): a new game with nothing chosen, a
-// queue in the middle of a game, a technology that needs others first, and a research goal with a long name; then late
-// games: nothing queued with whole eras known, long names and three-digit turns, Remove beside Research first, a date
-// after the last turn, research paused by a Treatise, and the technology the advisor rings.
+// queue in the middle of a game, a technology that needs others first, and a research goal with a long name, over a
+// queue and with none; then late games: nothing queued with whole eras known, long names and three-digit turns, Remove
+// beside Research first, a date after the last turn, research paused by a Treatise, and the technology the advisor rings.
 private let midGame = "p894-rects-t36.current.legatum"
 private let lateGame = "lists-long.current.legatum"
 private let treatise = "p892-blue-rects-t117.current.legatum"
@@ -65,6 +65,16 @@ let researchPages: [TourPage] = [
         await game.wait { game.snapshot?.economy?.researchGoal != nil }
         await scrollPageToEnd()
     }, shown: { $0.snapshot?.researchPage != nil && $0.snapshot?.economy?.researchGoal != nil }),
+    TourPage("research-heading", save: midGame, open: { game in
+        game.deselect()
+        await emptyQueue(game)
+        game.openResearchGoal()
+        await game.wait { game.snapshot?.economy?.goalTechs != nil }
+        game.researchGoal("MilitaryEngineering")
+        await game.wait { game.ringed == "tech" }
+        // The list has gone to the advisor's pick: back to the top, where the goal's card is.
+        await scrollPage(toEnd: false)
+    }, shown: { $0.snapshot?.researchPage?.headingFor != nil && $0.snapshot?.advisor != nil }),
     TourPage("research-late", save: lateGame, open: { await emptyQueue($0) },
              shown: { $0.snapshot?.researchPage?.queue.isEmpty == true }),
     TourPage("research-late-queue", save: lateGame, open: { await queue("Industrialization", $0) },
