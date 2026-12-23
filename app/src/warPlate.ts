@@ -53,7 +53,7 @@ export function armyRows(view: PlayerView, team: TeamId, extras: TeamId[] = []):
 export function allianceOfferLines(view: PlayerView, allies: TeamId[]): { text: string; cost: string }[] {
   return allies.flatMap((t) => {
     const a = view.diplomacy.actions.find((x) => x.order.type === 'ProposeTreaty' && x.order.kind === 'Alliance' && x.order.to === t && !x.blocked_reason);
-    return a ? [{ text: `You also offer ${headNameIfMet(view, t)} an Alliance`, cost: allianceCost(a) }] : [];
+    return a ? [{ text: `You also offer ${headNameIfMet(view, t)} an Alliance`, cost: allianceCost(a, view) }] : [];
   });
 }
 

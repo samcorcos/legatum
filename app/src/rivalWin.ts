@@ -1,8 +1,8 @@
 // The plain facts and actions a view can offer against a team close to winning: how far it is from the target, who is already at
 // War with it, whether you can declare War on it, and which Alliance offers to its enemies you may make. Read from the viewer's
 // own PlayerView only; every sentence about a rule comes from the diplomacy actions the engine already validated.
-import { headNameIfMet, isTeamAlive, unmetTeam } from './empires';
-import { relationWith, warDeclaration } from './diplomacy';
+import { headNameIfMet, isTeamAlive, unmetTeam, upkeepPrice, upkeepWaiver } from './empires';
+import { otherTeam, relationWith, warDeclaration } from './diplomacy';
 import type { DiplomaticAction, Order, PactPart, PactView, PlayerView, TeamId } from './types';
 
 /** A team this many VP short of its target is "close": the near-victory warning's threshold. */
@@ -66,8 +66,8 @@ function raceLead(view: PlayerView): { team: TeamId; lead: number } | null {
 }
 
 /** An Alliance offer's Gold: "60 Gold now and 1 Gold a turn" (empty when free). One wording for the strip, the War plate and the alarm. */
-export function allianceCost(action: DiplomaticAction): string {
-  return [action.cost > 0 ? `${action.cost} Gold now` : '', (action.upkeep ?? 0) > 0 ? `${action.upkeep} Gold a turn` : ''].filter(Boolean).join(' and ');
+export function allianceCost(action: DiplomaticAction, view: PlayerView): string {
+  return [action.cost > 0 ? `${action.cost} Gold now` : '', (action.upkeep ?? 0) > 0 ? upkeepPrice(action.upkeep!, upkeepWaiver(view, otherTeam(view, action.order))) : ''].filter(Boolean).join(' and ');
 }
 
 /** The rival the race panel asks you to stand against, with its lead over the next team (0 when none leads by a whole VP). */

@@ -118,7 +118,7 @@ export function drawToken(
     );
     drawAnimatedFigure(ctx, base, animFrame, x, y, q, alpha);
     ctx.globalAlpha = alpha;
-    drawPlayerNumber(ctx, look, owner, x - w * 0.9, y - w * 0.85, faction);
+    drawPlayerNumber(ctx, look, owner, x - w * 0.9, y - w * 0.85, dpr, faction);
     ctx.globalAlpha = 1;
     return;
   }
@@ -132,7 +132,7 @@ export function drawToken(
     );
   ctx.globalAlpha = alpha;
   ctx.drawImage(sp.c, x - sp.ax, y - sp.ay, sp.w, sp.h);
-  drawPlayerNumber(ctx, look, owner, x - w * 0.9, y - w * 0.85, faction);
+  drawPlayerNumber(ctx, look, owner, x - w * 0.9, y - w * 0.85, dpr, faction);
   ctx.globalAlpha = 1;
 }
 
@@ -538,7 +538,7 @@ export function drawTag(ctx: CanvasRenderingContext2D, look: LookId, x: number, 
 
 
 /** An ownership roundel, separate from population and order badges: the faction glyph used on race portraits, ringed in its seat colour. */
-function drawPlayerNumber(ctx: CanvasRenderingContext2D, look: LookId, owner: number, x: number, y: number, faction?: Faction) {
+function drawPlayerNumber(ctx: CanvasRenderingContext2D, look: LookId, owner: number, x: number, y: number, dpr: number, faction?: Faction) {
   if (owner === 255) return; // Barbarians carry no faction crest; their token is their mark.
   ctx.save();
   ctx.beginPath();
@@ -553,7 +553,7 @@ function drawPlayerNumber(ctx: CanvasRenderingContext2D, look: LookId, owner: nu
   ctx.strokeStyle = INK.atlas.ink;
   ctx.lineWidth = ATLAS.pen.hair;
   ctx.stroke();
-  const mark = faction ? tintedIcon(`faction-${faction.toLowerCase()}`, playerInk(owner), 12) : null;
+  const mark = faction ? tintedIcon(`faction-${faction.toLowerCase()}`, playerInk(owner), 12 * dpr) : null;
   if (mark) ctx.drawImage(mark, x - 6, y - 6, 12, 12);
   else {
     // A missing faction still has a legible fallback until its identity is available.

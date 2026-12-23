@@ -49,6 +49,14 @@ pub fn banner_rise(scale: f64) -> f64 {
     (50.0 * scale + 3.0).max(18.0)
 }
 
+/// `bannerOffScreen`: a city centred at (px, py) shows no part of its banner on a `w` x `h` screen. The banner rises
+/// with the zoom and the town's size, so how far below the screen its city can be grows with them; the 120 px on top
+/// is the banner's own height with its bars and meters.
+fn banner_off_screen(px: f64, py: f64, w: f64, h: f64, hex_px: f64, scale: f64) -> bool {
+    let rise = banner_rise(scale) * hex_px / HEX_SIZE;
+    px < -200.0 || px > w + 200.0 || py < -80.0 || py > h + rise + 120.0
+}
+
 /// What is drawn: a painted piece's key.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum Piece {
@@ -483,7 +491,10 @@ fn banner_items<'a>(
     let siege = besieged(view);
     for c in view.cities.iter() {
         let (px, py) = cam.screen(crate::geom::hex_center(c.pos));
-        if cull && (px < -200.0 || px > w + 200.0 || py < -80.0 || py > h + 120.0) {
+        let scale = towns.map_or(1.0, |t| {
+            t.banner_scale(era_of(view, c), city_tier(c.population))
+        });
+        if cull && banner_off_screen(px, py, w, h, hex_px, scale) {
             continue;
         }
         let spec = spec(view, seats, c);
@@ -530,9 +541,6 @@ fn banner_items<'a>(
             bar: hurt_bar(c, fx),
             siege: siege.contains(&c.id),
         };
-        let scale = towns.map_or(1.0, |t| {
-            t.banner_scale(era_of(view, c), city_tier(c.population))
-        });
         let (ax, ay, cover) = banner_block(art, &look, px, py, hex_px, scale);
         banners.push(BannerItem {
             city: c,
@@ -1371,6 +1379,24 @@ mod tests {
         assert_eq!(seal_radius(40.0), 11.0);
         assert_eq!(banner_rise(0.1), 18.0);
         assert_eq!(banner_rise(1.0), 53.0);
+    }
+
+    /// Zoomed right in, a big town's banner stands so high that it is on screen while its city is far below.
+    #[test]
+    fn a_banner_stays_while_any_of_it_is_on_screen() {
+        let (w, h) = (390.0, 844.0);
+        for zoom in [0.62, 1.0, 2.4] {
+            for scale in [0.5, 1.0] {
+                let hex_px = HEX_SIZE * zoom;
+                let rise = banner_rise(scale) * hex_px / HEX_SIZE;
+                // The banner's lower edge is just inside the screen's.
+                let py = h + rise - 1.0;
+                assert!(!banner_off_screen(200.0, py, w, h, hex_px, scale));
+                assert!(banner_off_screen(200.0, py + 200.0, w, h, hex_px, scale));
+            }
+        }
+        // Where the fixed 120 px dropped it.
+        assert!(banner_rise(1.0) * 2.4 > 120.0);
     }
 
     #[test]

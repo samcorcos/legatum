@@ -94,14 +94,17 @@ it('a city frozen by the occupation lock shows Held on its banner, not the red B
   expect(bannerMeters({ ...idle, occupation_lock: null }).find((m) => m.kind === 'production')).toMatchObject({ text: 'Build', bad: true });
 });
 
-it('while the Royal Tomb is built, every banner shows the tomb count in place of production and growth pauses', () => {
+it('while the Royal Tomb is built, every banner shows the tomb count in place of production, and growth keeps its own state', () => {
   const { capital, second } = fixtureView();
   const tomb = { working: true, turns: 6, target: 15, left: 9 };
   for (const c of [capital, second]) {
     const [growth, production] = bannerMeters(c, 'Egypt', null, null, tomb);
-    expect(growth).toMatchObject({ kind: 'growth', text: '–', paused: true, bad: false });
+    // The city still grows on Food it stored, and still starves, as its panel says.
+    expect(growth).toEqual(bannerMeters(c, 'Egypt')[0]);
     expect(production).toMatchObject({ kind: 'production', text: '6/15', paused: true, icon: 'goal-royal-tomb', inkIcon: true });
   }
+  const held = { ...capital, detail: { ...capital.detail!, turns_to_grow: null, turns_to_starve: null } };
+  expect(bannerMeters(held, 'Egypt', null, null, tomb)[0]).toMatchObject({ text: '–', paused: true, bad: false });
   // Paused work leaves the city's own meters.
   expect(bannerMeters(capital, undefined, null, null, { ...tomb, working: false })[1]).toMatchObject({ icon: 'building-granary' });
 });

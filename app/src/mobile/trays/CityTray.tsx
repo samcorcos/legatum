@@ -7,7 +7,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { advisorOrders, cityAutomationFocus } from '../../automation';
 import { advisorBuildPick } from '../../cityBuildPick';
-import { growthProgress } from '../../cityProgress';
+import { plannedGrowth } from '../../citiesOverview';
 import { itemKey, itemName, sameItem } from '../../data';
 import { feel } from '../../feel';
 import { undoNotice } from '../../notice';
@@ -61,7 +61,7 @@ function useAdvisorPick(city: CityView, view: PlayerView): string | null {
 export function CityStats({ city, view, big = false }: { city: CityView; view: PlayerView; big?: boolean }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const d = city.detail!;
-  const growing = growthProgress(city)?.state === 'growing';
+  const growing = plannedGrowth(view, city, orders).growth?.state === 'growing';
   return <>{cityStats(view, city, orders).map((st) => (
     <Tip key={st.key} className={`m-st m-cstat${big ? ' big' : ''}`} placement="top" summary={st.tip}
       content={st.key === 'grow' ? <><p>{st.tip}</p>{growing && <TileFocusNote yields={d.yields} />}</> : <><p>{st.tip}</p>{!(st.key === 'production' && view.players.find((p) => p.id === city.owner)?.faction === 'Egypt') && <YieldSourceTable yields={d.yields} k={st.key} title={false} focusNote={false} />}</>}>
