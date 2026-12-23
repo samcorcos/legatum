@@ -182,6 +182,9 @@ final class ScreenTourScene: UIResponder, UIWindowSceneDelegate {
                 return finish(failed: "The save did not open: \(game.problem ?? "no answer").")
             }
         }
+        // The game settles as its screen appears, and ignores orders until then.
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        await game.wait { true }
         log("ready")
         await page.open(game)
         log("opened")

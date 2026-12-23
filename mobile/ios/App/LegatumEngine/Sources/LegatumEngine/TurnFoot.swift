@@ -11,7 +11,8 @@ struct Foot: View {
         // Once the game is over, Final standings leads.
         if snapshot.finished { return false }
         if snapshot.preview != nil { return true }
-        if snapshot.look?.leads == true { return true }
+        // A card covers the tray of the unit in hand: only the card's own button counts.
+        if let look = snapshot.look, look.open { return look.leads }
         if snapshot.airAim?.target != nil || snapshot.campaignOffer != nil { return true }
         // The unit tray's filled orb (Found city, Ranged Attack) leads.
         if let selected = snapshot.selected, selected.isUnit, selected.actions?.contains(where: { $0.primary }) == true {

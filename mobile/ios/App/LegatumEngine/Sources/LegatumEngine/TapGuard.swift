@@ -7,10 +7,11 @@ import SwiftUI
 enum TapGuard {
     static let seconds = 0.35
 
-    /// The requests that wait (`NativeGame.send`): each gives an order or leads on to the next decision.
+    /// The requests that wait (`NativeGame.send`): each gives an order, leads on to the next decision, or
+    /// reopens the page a second tap on Done just closed.
     private static let guarded: Set<String> = [
         "end_turn", "next_decision", "next_unit", "confirm", "found", "skip", "sleep", "cancel_order", "unit_order",
-        "build", "research", "queue_tech", "research_first", "remove_tech",
+        "open_production", "build", "research", "queue_tech", "research_first", "remove_tech",
         "queue_build", "raise_build", "remove_build", "buy_item", "buy_tile", "buy_city", "set_campaign", "launch_campaign",
         "air_strike", "air_recon", "rebase", "upgrade_aircraft", "hold_air", "cancel_air_order", "promote_aircraft",
         "disband_aircraft", "confirm_goal", "confirm_free_techs", "declare_war", "end_treaty", "offer", "answer",
