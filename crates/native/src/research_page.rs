@@ -842,6 +842,32 @@ mod tests {
         assert_eq!(queue(&p), [b, a]);
     }
 
+    /// Every queued technology opens; Research first is on the ones that can go first (the tour's
+    /// `research-queued-technology`).
+    #[test]
+    fn a_queued_technology_opens_and_goes_first_only_when_it_can() {
+        let save = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../wasm/tests/fixtures/saves/p894-rects-t36.current.legatum");
+        let mut s = ClientSession::load(&std::fs::read_to_string(save).unwrap()).unwrap();
+        call(&mut s, json!({ "m": "open_research" }));
+        let pick = |s: &mut ClientSession, state: TechState| {
+            let p = call(s, json!({ "m": "open_research" }))
+                .research_page
+                .unwrap();
+            let mut techs = p.eras.iter().flat_map(|e| &e.techs);
+            techs.find(|t| t.state == state).unwrap().tech
+        };
+        let free = pick(&mut s, TechState::Open);
+        page(&mut s, "queue_tech", free);
+        let open = page(&mut s, "open_tech", free).open.unwrap();
+        assert!(open.can_remove && open.can_go_first, "{free:?}");
+        // One that needs another in the queue opens too, without Research first.
+        let locked = pick(&mut s, TechState::Locked);
+        page(&mut s, "queue_tech", locked);
+        let open = page(&mut s, "open_tech", locked).open.unwrap();
+        assert!(open.can_remove && !open.can_go_first, "{locked:?}");
+    }
+
     /// Every technology can be queued from the first turn: what it needs goes ahead of it, the engine takes the order,
     /// and removing one that others need takes those out too and says so.
     #[test]
