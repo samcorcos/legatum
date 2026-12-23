@@ -207,7 +207,7 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
   });
 
   test('Shift+click queues a chosen wonder tile behind current production; a costly building keeps its city comparison', async ({ page }) => {
-    await load(page, (f) => { f.players[0].techs.push('IronWorking'); });
+    await load(page, (f) => { f.players[0].techs.push('IronWorking'); f.resource![f.owner.indexOf(0)] = 'Iron'; });
     const data = await facts(page);
     const bern = data.find((c) => c.name === 'Bern')!;
     await select(page, bern.id);
