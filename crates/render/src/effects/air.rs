@@ -328,7 +328,9 @@ impl Fx<'_> {
             INK2
         };
         let c = pt(c.x, c.y + sub * 1.15);
-        self.display(&caption, sub, ink, c, alpha * told);
+        // The words wait until the slip has room for them.
+        let words = (told * 4.0 - 3.0).max(0.0);
+        self.display(&caption, sub, ink, c, alpha * words);
     }
 }
 

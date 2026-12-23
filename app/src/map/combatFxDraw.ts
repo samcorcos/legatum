@@ -498,7 +498,8 @@ function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept, t: nu
   ctx.fillStyle = INK;
   ctx.font = `600 ${size}px ${FONTS.atlas.display}`;
   ctx.fillText('Intercepted', cx, cy);
-  ctx.globalAlpha = alpha * told;
+  // The words wait until the slip has room for them.
+  ctx.globalAlpha = alpha * Math.max(0, told * 4 - 3);
   ctx.fillStyle = interceptBad(x) ? RED : x.strikerDown || x.fighterDown ? GOOD : INK2;
   ctx.font = `500 ${sub}px ${FONTS.atlas.display}`;
   ctx.fillText(caption, cx, cy + sub * 1.15);
