@@ -7,10 +7,10 @@
 //!
 //! The parity test `app/src/client.wasm.test.ts` checks the offers and calls left to answer against the TS.
 
-pub use legatum_core::data::{plural_name, plural_people};
 use legatum_core::diplomacy::{
     DiplomaticAction, PeaceProposal, ProposalId, Relation, RelationState, TreatyKind, WarCall,
 };
+pub use legatum_core::diplomacy::{plural_name, plural_people};
 use legatum_core::view::{PlayerPublic, PlayerView, TeamStanding};
 use legatum_core::{Faction, Order, PlayerId, TeamId};
 use serde::Serialize;

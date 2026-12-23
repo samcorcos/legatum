@@ -13,7 +13,6 @@
 pub mod coalition;
 pub mod pact;
 
-use crate::data::{plural_name, possessive_of};
 use crate::{Event, GameState, Order, OrderError, PlayerId, TeamId};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -3500,6 +3499,28 @@ pub(crate) fn empire_label_seen(
         "an unknown empire".into()
     }
 }
+
+/// A people that reads as plural ("The Mongols win"): `app/src/plural.ts`.
+pub fn plural_people(name: &str) -> bool {
+    ["Mongols", "Celts", "Aztecs", "Inca", "Barbarians"]
+        .iter()
+        .any(|p| name.starts_with(p))
+}
+
+/// Whether an empire's or team's name takes a plural verb (TS `pluralName`): a plural people, or several empires.
+pub fn plural_name(name: &str) -> bool {
+    plural_people(name) || name.contains(" & ")
+}
+
+/// TS `possessiveOf`: "Mongols'", "Sparta's".
+pub fn possessive_of(name: &str) -> String {
+    if name.ends_with('s') {
+        format!("{name}'")
+    } else {
+        format!("{name}'s")
+    }
+}
+
 /// A label at the start of a sentence.
 fn capitalized(label: &str) -> String {
     let mut chars = label.chars();

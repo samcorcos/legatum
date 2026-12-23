@@ -2110,27 +2110,6 @@ pub fn faction_name(faction: Faction) -> &'static str {
     }
 }
 
-/// A people that reads as plural ("The Mongols win"): `app/src/plural.ts`.
-pub fn plural_people(name: &str) -> bool {
-    ["Mongols", "Celts", "Aztecs", "Inca", "Barbarians"]
-        .iter()
-        .any(|p| name.starts_with(p))
-}
-
-/// Whether an empire's or team's name takes a plural verb (TS `pluralName`): a plural people, or several empires.
-pub fn plural_name(name: &str) -> bool {
-    plural_people(name) || name.contains(" & ")
-}
-
-/// TS `possessiveOf`: "Mongols'", "Sparta's".
-pub fn possessive_of(name: &str) -> String {
-    if name.ends_with('s') {
-        format!("{name}'")
-    } else {
-        format!("{name}'s")
-    }
-}
-
 /// Adjective used when a report names a unit's people.
 pub fn faction_adjective(faction: Faction) -> &'static str {
     match faction {
