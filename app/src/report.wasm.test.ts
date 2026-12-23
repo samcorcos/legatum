@@ -7,7 +7,7 @@ import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { BUILDING_NAME, FACTIONS, IMPROVEMENT_KINDS, TECH_NAME, UNIT_NAME } from './data';
-import { contextFromViews, formatEvents, type ReportLine } from './format';
+import { contextFromViews, formatEvents, turnLines, type ReportLine } from './format';
 import { distance, hexAt } from './hex';
 import { short } from './mobile/sheets/turnRows';
 import { RESOURCE_INFO } from './resources';
@@ -454,6 +454,24 @@ describe.skipIf(!available)('the Rust turn report says what format.ts says', () 
       }
     });
     expect(formatCases().filter((t) => !seen.has(t)), 'cases that never gave a line').toEqual([]);
+  }, 600_000);
+
+  it('says "you" to nobody who only watches, and takes no side', () => {
+    const you = new Set<string>();
+    views.forEach((real, n) => {
+      for (const { before, after } of variants(real.before, real.after)) {
+        const p = new Chooser(after, before ?? after, 5000 + n);
+        const turns: Event[][] = TYPES.flatMap((type) => Array.from({ length: 12 }, () => [build(type, p)]));
+        for (const pool of [LINKED, GOALS]) for (let i = 0; i < 60; i++) turns.push(Array.from({ length: 2 + p.int(6) }, () => build(p.of(pool), p)));
+        for (const events of turns) {
+          for (const l of turnLines(events, before, after, true)) {
+            expect([l.tone, ...(l.hp ?? []).map((m) => m.tone)].every((t) => t === 'neutral'), l.text).toBe(true);
+            for (const text of [l.text, ...l.details]) if (/\b(you(r|rs)?|teammate|needs orders)\b/i.test(text)) you.add(`${events.map((e) => e.type)}: ${text}`);
+          }
+        }
+      }
+    });
+    expect([...you].slice(0, 40)).toEqual([]);
   }, 600_000);
 
   it('names what every technology unlocks as every faction does', () => {

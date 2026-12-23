@@ -18,6 +18,7 @@ import { cardName, nextPriceLine } from './ageCards';
 import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR_PER_TURN, cityCanFire } from './combat';
 import { ageName, BUILDING_NAME, unitIconName, FACTION_GOAL, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalTarget, UNIT_NAME, itemName, pluralUnit, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer } from './data';
 import { newlyPayable, priceForVp } from './eraObjectives';
+import { unseated } from './capitalMark';
 import { bearing, empireNameOf, empireOfPlayer, empireTitle, PEOPLE_NAME, placeName, UNKNOWN_EMPIRE, unmetPlayer, unmetTeam } from './empires';
 import { CAMP_CLEAR_GOLD, isBarbarian } from './barbarians';
 import { STRENGTH_PERCENT, perkName, perkSummary } from './promotion';
@@ -272,6 +273,17 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     },
     growthUnlocks: (city, population) => growthUnlocks(after, city, population),
     claimedTile: (tile, owner) => claimedTile(after, tile, players.get(owner)?.faction),
+  };
+}
+
+/** The same names for someone who only watches: they own nothing and take no side, so every empire goes by its name. */
+export function watcherContext(before: PlayerView | null, after: PlayerView): ReportContext {
+  const ctx = contextFromViews(before, after);
+  const reader = unseated(after);
+  return {
+    ...ctx, me: reader.me, team: [], teamId: reader.team, noGold: false, teamName: ctx.empireName,
+    allied: () => false, ownCityAt: () => null,
+    renamePlayers: (text) => renamePlayers(reader, text), renameSubject: (text) => renameSubject(reader, text),
   };
 }
 
@@ -2484,6 +2496,16 @@ export function objectiveCloseLines(before: PlayerView | null, after: PlayerView
       players: [after.me], weight: 2, tone: 'good',
       details: [['Pay it from the Age card in the Victory race. The VP is kept for good.', nextPriceLine(c) ? `${nextPriceLine(c)}.` : ''].filter(Boolean).join(' ')],
     }));
+}
+
+/** One turn's report lines. A watcher's name every empire, are good or bad news for nobody, and leave out what only a player can act on. */
+export function turnLines(events: Event[], before: PlayerView | null, after: PlayerView, watching: boolean): ReportLine[] {
+  if (watching) {
+    const plain = (hp?: HpMark[]) => hp?.map((m) => ({ ...m, tone: 'neutral' as const }));
+    return formatEvents(events, watcherContext(before ?? after, after)).map((l) => ({ ...l, tone: 'neutral', hp: plain(l.hp) }));
+  }
+  const ctx = contextFromViews(before ?? after, after);
+  return [...formatEvents(events, ctx), ...releasedGarrisonLines(before, after, ctx), ...settlerSiteLines(before, after, ctx), ...objectiveCloseLines(before, after)];
 }
 
 export type ReportFilter = 'mine' | 'team' | 'all';
