@@ -3,8 +3,11 @@
 # get it, so the two never drift: the website build (scripts/build-web.sh), less the files only a web host needs,
 # plus every cinematic packed in (tools/release/bundle-films.mjs), so a whole game plays with no connection.
 # Usage: tools/release/app-dist.sh [--skip-wasm]      (arguments go to scripts/build-web.sh)
+#        tools/release/app-dist.sh --art-only         (no web build: only the art this script adds to app/public's, for
+#                                                      the native screens' screenshots, mobile/ios/screens/art.sh)
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+if [ "${1:-}" != --art-only ]; then
 scripts/build-web.sh "$@"
 # The README's teaser video, and the host files a static web host reads (headers, the not-found page).
 rm -rf app/dist/media app/dist/_headers app/dist/404.html
@@ -27,6 +30,7 @@ GAMES_URL="${games_url%/}" ACCOUNTS_URL="${accounts_url%/}" RELAY_URL="${relay_u
   }) + "\n");
 ' > app/dist/app-config.json
 node tools/release/bundle-films.mjs app/dist
+fi
 # The native map (crates/render, the iPhone app) paints towns from the same city art the web map imports
 # (app/src/map/cityArt.ts); Vite renames those files, so the apps also carry them under their own names.
 mkdir -p app/dist/terrain/construction
@@ -56,6 +60,10 @@ cp app/src/assets/heraldry/glyph-*.svg app/dist/terrain/heraldry/
 # ...and the aircraft that fly over the fights (crates/render/src/effects).
 mkdir -p app/dist/terrain/units/air
 cp app/src/assets/units/air/*-plan.png app/dist/terrain/units/air/
+# ...and the paintings its pickers and city page show beside a build or a technology (crates/native/src/art.rs), at the
+# one size they draw; the buildings, units and resources are above.
+cp app/src/assets/unlocks/improvement-*-128.png app/src/assets/unlocks/project-*-128.png \
+  app/src/assets/unlocks/effect-*-128.png app/dist/terrain/unlocks/
 # ...and the peoples' paintings the native pages show beside a name (NativePortraits.swift).
 tools/release/native-portraits.sh app/dist
 # ...and the era paintings the native game moments stand on (crates/native/src/moments.rs; the web's
