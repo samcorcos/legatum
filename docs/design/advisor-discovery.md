@@ -137,7 +137,7 @@ The lessons, their triggers, their lines and the card are the same as on today's
 
 ## Native screens (`crates/client/src/advisor.rs`, the iPhone app's SwiftUI screens)
 
-The native advisor is a port of the core of `advisorSuggestion`, drawn as spec §6's one-line tip (`NativeAdvisor.swift`): at most 8 words, your people's seal, ×, and a gilt ring on the map tile or the control. `crates/native/tests/advisor.rs::a_new_player_follows_the_advisor_for_twelve_turns` plays 12 turns doing only what each tip says, through the session's requests, and checks every ring, row and line length.
+The native advisor is a port of the core of `advisorSuggestion`, drawn as spec §6's tip (`NativeAdvisor.swift`): at most 8 words on one line (two when a small phone would cut it), your people's seal, ×, and a gilt ring on the map tile or the control. `crates/native/tests/advisor.rs::a_new_player_follows_the_advisor_for_twelve_turns` plays 12 turns doing only what each tip says, through the session's requests, and checks every ring, row and line length. A tip that rings a map tile waits while a city's page is open.
 
 | What it teaches | Trigger and target | Coverage |
 | --- | --- | --- |
