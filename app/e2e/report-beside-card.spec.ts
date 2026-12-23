@@ -47,5 +47,19 @@ for (const [width, height] of [[1000, 600], [1280, 800], [1440, 900]]) test.desc
     await page.locator('.last-turn').click();
     await expect(card).toHaveCount(0);
     await expect(line).toBeInViewport({ ratio: 1 });
+    // Show on map on the last card opens the report with the same press: the place stays clear of it.
+    await stageHallReport(page, taken.slice(0, 1));
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ reportOpen: true, focus: null }));
+    await expect(report).toHaveCount(0);
+    await card.getByRole('button', { name: /Show on map/ }).click();
+    await expect(report).toBeVisible();
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: info.outputPath('show-on-map.png'), animations: 'disabled' });
+    const at = await page.evaluate((hex) => {
+      const p = (window as unknown as GameWindow).legatumMap.toScreen(hex), b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+      return { x: p.x + b.left, y: p.y + b.top };
+    }, first.pos);
+    const box = (await report.boundingBox())!;
+    expect(at.x < box.x || at.x > box.x + box.width || at.y < box.y || at.y > box.y + box.height, 'the city is clear of the report').toBe(true);
   });
 });

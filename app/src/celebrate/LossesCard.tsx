@@ -69,7 +69,8 @@ export function LossesCard({ phone = false }: { phone?: boolean }) {
   const { active } = useCelebration();
   const alarmUp = useGame((s) => pendingAlarms(s).length > 0);
   // The turn report repeats every loss: while it is on screen the card gives way (UI review of #2116). One that waits for
-  // the story cards to end is not on screen yet (#2535). The phone's report is a sheet, which the notice never joins.
+  // the story cards to end is not on screen yet (#2535). On a phone the notice
+  // hides as soon as the report is asked for.
   const heldBack = useReportHeldBack();
   const reportOpen = useGame((s) => s.reportOpen) && (phone || !heldBack);
   const motionOff = useReducedMotion();

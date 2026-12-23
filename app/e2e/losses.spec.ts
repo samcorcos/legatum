@@ -111,6 +111,8 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await page.keyboard.press('Escape');
     await inject(page, true);
     await replaySlowly(page);
+    // As in a real turn with losses, the turn report is due too: it waits, and the losses show meanwhile (#2535).
+    await page.evaluate(() => (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum.setState({ reportOpen: true }));
     const strip = page.getByTestId('fight-strip');
     await expect(strip).toBeVisible();
     const story = page.locator('.moment-card:not(.losses-card)');

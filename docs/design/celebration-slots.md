@@ -51,8 +51,9 @@ until all cards end, even when no report was requested. Outside controls interru
 so moving the phone dock cannot steal an in-progress tap; map gestures interrupt on pointer-down. The overflow chip exists
 only during a sequence and counts only notable-and-above moments.
 
-Cards do not steal focus. Show on map leaves the place clear of the report that opens with the same press. It is always a bordered primary link, including on
-phones; it uses the existing interruptible 380 ms camera pan and leaves the card visible.
+Cards do not steal focus. Show on map is always a bordered primary link, including on
+phones; it uses the existing interruptible 380 ms camera pan, leaves the place clear of the panels
+(including the report, when the same press opens it) and closes the card.
 Legendary alone can also pan automatically (380 ms) to keep its celebrated tile clear of the
 measured cards, report and controls; an already-visible tile stays put. Reduced motion snaps
 that adjustment. Reduced motion uses static rays, a fixed ruin mark/reveal boundary, the Scout
