@@ -396,10 +396,10 @@ fn an_offer_goes_at_the_price_the_ai_named() {
     let winner = TeamId(3);
     fighting.diplomacy.upkeep_waivers = vec![(sparta, winner)];
     let none = format!(
-        "none while at War with {}",
+        "none while either of you is at War with {}",
         legatum_client::coalition::head_name_if_met(&fighting, winner)
     );
-    let mut offer = |gold| {
+    let offer = |gold| {
         offer_row(&fighting, &[], sparta, TreatyKind::Alliance, &mut |_, _| {
             Some(quote(gold))
         })
