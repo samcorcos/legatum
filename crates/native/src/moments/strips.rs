@@ -3,6 +3,7 @@
 //! ruin explored, a treaty signed. Each stands over the map for a few seconds and waits for nothing; the turn report has
 //! every one of them.
 
+use super::reveals::{painting, sightings, unclaimed};
 use super::{Moment, STORY, empire};
 use legatum_client::diplomacy::empire_name;
 use legatum_client::pickers::item_name;
@@ -21,7 +22,7 @@ pub struct Strip {
     pub line: String,
     /// "good", "bad" or "neutral".
     pub tone: &'static str,
-    /// Its picture under the app's `public/terrain`.
+    /// Its picture, from the app's `public/terrain`.
     pub art: Option<String>,
     /// With no picture of its own: the people it is about ("Rome"), by their portrait.
     pub people: Option<String>,
@@ -352,6 +353,26 @@ pub fn strips(
                     let at = first.or_else(|| capital(*player));
                     Some((*player, format!("{name} revealed"), line, Some(art), at, false))
                 }
+                Event::CityLooted {
+                    city: id,
+                    owner,
+                    gold,
+                    population_lost,
+                    ..
+                } if team(*owner) => {
+                    let mut lost = Vec::new();
+                    if *gold > 0 {
+                        lost.push(format!("{gold} Gold"));
+                    }
+                    if *population_lost > 0 {
+                        lost.push(format!("{population_lost} population"));
+                    }
+                    let line = match lost.is_empty() {
+                        true => "Looted by Barbarians. Nothing was taken.".into(),
+                        false => format!("Looted by Barbarians. Lost {}.", super::and(&lost)),
+                    };
+                    Some((*owner, city(*id), line, vignette("lost"), spot(*id), true))
+                }
                 Event::TechResearched { player, tech } if team(*player) && !mine(*player) => Some((
                     *player,
                     legatum_core::data::tech_name(*tech).into(),
@@ -380,7 +401,10 @@ pub fn strips(
             out.push(Strip {
                 title,
                 line,
-                tone: "good",
+                tone: match event {
+                    Event::CityLooted { .. } => "bad",
+                    _ => "good",
+                },
                 art,
                 people: None,
                 at,
@@ -444,16 +468,33 @@ pub fn strips(
     let age = plates.iter().any(|m| m.kind == "age");
     let told = plates
         .iter()
-        .filter(|m| {
-            matches!(
-                m.kind,
-                "era" | "wonder" | "wonder_lost" | "city_lost" | "tech"
-            )
-        })
+        .filter(|m| matches!(m.kind, "era" | "wonder_lost" | "city_lost" | "tech"))
         .count();
-    let room = (STORY - usize::from(age)).saturating_sub(told);
+    let mut room = (STORY - usize::from(age)).saturating_sub(told);
+    // The raid film is followed by what the raid took, however full the turn.
+    if plates.iter().any(|m| m.kind == "raid")
+        && let Some(i) = out.iter().position(|s| s.line.starts_with("Looted by"))
+    {
+        let loot = out.remove(i);
+        out.insert(0, loot);
+        room = room.max(1);
+    }
     let more = out.len().saturating_sub(room);
     out.truncate(room);
+    // A natural wonder still open to claim never waits for the report: it is a race.
+    let events: Vec<Event> = all.iter().flatten().map(|e| (*e).clone()).collect();
+    let open = sightings(before, after, &events).into_iter();
+    out.extend(open.filter(|s| !s.claimed).map(|s| Strip {
+        title: s.wonder.name().into(),
+        line: unclaimed(after, s.wonder),
+        tone: "neutral",
+        art: Some(painting(s.wonder)),
+        people: None,
+        at: Some(s.at),
+        ms: 3500,
+        major: false,
+        told: Vec::new(),
+    }));
     Strips { shown: out, more }
 }
 

@@ -47,7 +47,11 @@ fn play_until(
                 m.lines.len() <= 3,
                 "a plate says at most three lines: {m:?}"
             );
-            assert!(!m.title.is_empty() && !m.kicker.is_empty(), "{m:?}");
+            // The raid film has only its title.
+            assert!(
+                !m.title.is_empty() && (m.kind == "raid" || !m.kicker.is_empty()),
+                "{m:?}"
+            );
             seen.push(m.clone());
             snap = match m.action {
                 // Pay the price queues the card's payment as this turn's order.
@@ -124,7 +128,7 @@ fn an_age_and_your_own_era_fire_as_the_eras_turn() {
         age.lines.iter().any(|l| l.starts_with("You: ")),
         "where you stand: {age:?}"
     );
-    assert_eq!(age.art.as_deref(), Some("terrain/eras/classical-1280.jpg"));
+    assert_eq!(age.art.as_deref(), Some("terrain/eras/classical-1920.jpg"));
     let era = seen
         .iter()
         .find(|m| m.kind == "era")

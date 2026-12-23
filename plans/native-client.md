@@ -345,10 +345,19 @@ armies' points, where their nearest units are, Show on map and Diplomacy; a War 
 Alliance that ended), first contact (`moments/meetings.rs`: the people's portrait on the era's painting, film, greeting, strength and price; their
 words come from the web's own files through `app/src/nativeMeetings.test.ts`) and a technology discovered
 (`moments/unlocks.rs`: the first one standing on the era's painting, up to three rows with their paintings and where each is built soonest, Show it there or Choose
-research). One turn shows the alarms first, then the Age, the empires met, the wonders and the technologies; of wonders and
-technologies at most three, two beside a new Age, and the turn report has the rest. Not ported yet: a first unit, a
-veteran's name, natural wonders, a VP scored, the raid film, a wonder's history and Read more, One more turn, the web's
-alarms for a War you declared, a call to arms answered, and Peace refused or running out.
+research). One turn shows the alarms first, then every point scored and the wonder you built, the Age, what you met or
+found, and the wonders lost and technologies; of those last two at most three, two beside a new Age, and the turn report
+has the rest. Not ported yet: a veteran's name, a wonder's history and Read more, One more turn, the web's alarms for a
+War you declared, a call to arms answered, and Peace refused or running out.
+
+As built (#2710, #2433): every VP your team scores (`moments/points.rs`: what scored it, whether it can be lost, the new
+boxes edged in ink, the next point within reach), and what is shown once (`moments/reveals.rs`): your first unit of a kind
+(film, miniature, numbers, How to Play over the plate; its words come from `app/src/nativeUnitWords.test.ts`), a natural
+wonder found (film, painting, reward or who came first; one still unclaimed is a strip), and the first barbarian raid on
+one of your cities (a film with no plate, skipped under Reduce Motion, then a strip of what it took). The save keeps what
+was shown (`unitIntros` as on the web, `raidFilmSeen`); an online game remembers it until the phone leaves. The Age card
+that can be paid says what paying it leaves you with, a rival's win shows its leader, the podium has portraits, and the
+plates stand on the 1920 px era paintings.
 
 As built (#2710): the short strips (`moments/strips.rs`, `NativeStrips.swift`), the turn's small news with a picture under the top
 bar: a city founded, taken, bought, sold or grown into something new, a camp cleared, a ruin explored, a treaty signed, a
@@ -552,8 +561,7 @@ or 260 on a phone on its side, where the web cuts 18% down, so both faces are wh
 under the name ("2nd · War"). The pictures are the repository's 512 px paintings as JPEGs, copied by
 `tools/release/native-portraits.sh` (run by `app-dist.sh`; 1.1 MB) and scaled to their place off the main thread;
 `crates/native/tests/people_art.rs` fails when a people has no painting or emblem in the app. The web's phone rows show
-paintings, never emblems, so these rows have none. Not yet: portraits on the online seats, on
-the end's podium and on the moments' plates that name a people (they can use `PeoplePortrait`), the web's emblem on the race chip, and the web's portraits on the game menu, the faction
+paintings, never emblems, so these rows have none. Not yet: portraits on the online seats, the web's emblem on the race chip, and the web's portraits on the game menu, the faction
 goal's plate and the free technologies page, and the web's short identity line ("Alpine stewards of coin") under each name in the
 people picker: those lines are only in `app/src/factionSheets.ts` today.
 

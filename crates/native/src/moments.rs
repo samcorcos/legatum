@@ -3,7 +3,8 @@
 //! turn's events so they are testable on Linux. A war declared on you and a broken treaty (`alarms.rs`), a city you
 //! lost, your own new era, a new Age's score check, an empire met (`meetings.rs`), a world wonder you finished or lost
 //! (built first elsewhere, or taken with its city), a technology you finished (`unlocks.rs`), any team reaching its
-//! victory target, your empire's fall, and the end of the game. The session queues them; the screens show the first,
+//! victory target, your empire's fall, and the end of the game; your team's every VP (`points.rs`), and what is shown
+//! once: your first unit of a kind, a natural wonder, the first barbarian raid (`reveals.rs`). The session queues them; the screens show the first,
 //! and its filled button puts it away.
 //!
 //! Each plate is a kicker, a title and at most three lines, in the web plates' words, with the era painting and a
@@ -11,9 +12,12 @@
 
 mod alarms;
 mod meetings;
+mod points;
+mod reveals;
 mod strips;
 mod unlocks;
 
+pub use reveals::Seen;
 pub use strips::strips;
 
 use legatum_client::diplomacy::{plural_name, verb_for};
@@ -34,6 +38,7 @@ use std::sync::OnceLock;
 pub struct Moment {
     /// Its place in the session's queue (set when queued): a new id is a new moment.
     pub id: u32,
+    /// "vp", "unit", "natural" (a natural wonder), "raid" (a film with no plate),
     /// "war", "ally_war", "breach", "alliance_ended", "era", "age", "meeting", "tech", "wonder", "wonder_lost",
     /// "city_lost", "hold", "fallen", "victory", "defeat" or "draw".
     pub kind: &'static str,
@@ -53,6 +58,8 @@ pub struct Moment {
     pub vp: Option<MomentVp>,
     /// The new Age's card, as one row.
     pub card: Option<MomentCard>,
+    /// A point scored: the next one within reach.
+    pub next: Option<MomentNext>,
     /// The end of the game: the first three, the winner first.
     pub standings: Vec<MomentStanding>,
     /// The people it is about ("Rome"): their leader's painting takes the plate, over the era's.
@@ -94,6 +101,10 @@ pub struct MomentVp {
     pub target: u32,
     /// The new Age card's VP, outlined after the filled boxes until it is paid.
     pub fresh: u32,
+    /// The VP this plate is about, already counted in `have`.
+    pub gained: u32,
+    /// A score game: the points those add.
+    pub score: Option<u32>,
     /// Who holds them, as the plate says it: "You" or "Your team".
     pub who: &'static str,
 }
@@ -106,9 +117,21 @@ pub struct MomentCard {
     pub text: String,
     pub vp: u32,
     pub paid: bool,
+    /// What paying it now leaves you with ("Your research stops until the Science is paid. Rivals will see this.").
+    pub risk: Option<String>,
     /// Another Age's payment already queued, which Pay would replace: "Replaces your payment for the Tribute."
     /// (set from this turn's orders as the snapshot is made).
     pub replaces: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct MomentNext {
+    /// "Tribute".
+    pub title: String,
+    /// "Medieval Age card · You have 120 of 450 Gold".
+    pub text: String,
+    /// "1 VP".
+    pub worth: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -121,6 +144,8 @@ pub struct MomentStanding {
     pub score: Option<u32>,
     pub mine: bool,
     pub alive: bool,
+    /// The people that lead it ("Rome"), for their portrait; none while unmet.
+    pub people: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -215,6 +240,7 @@ impl Moment {
             at: None,
             vp: None,
             card: None,
+            next: None,
             standings: Vec::new(),
             people: None,
             figure: None,
@@ -281,7 +307,7 @@ const ERA_SLUGS: [&str; 9] = [
 /// The era painting for a 0-based era (`celebrate/eraArt.ts`), as `app-dist.sh` copies it.
 fn era_art(era: usize) -> String {
     format!(
-        "terrain/eras/{}-1280.jpg",
+        "terrain/eras/{}-1920.jpg",
         ERA_SLUGS[era.min(ERA_SLUGS.len() - 1)]
     )
 }
@@ -479,6 +505,13 @@ fn empire(view: &PlayerView, p: PlayerId) -> String {
     }
 }
 
+/// The people that lead a team, for their portrait; none for a team this seat has not met.
+fn lead_people(view: &PlayerView, team: TeamId) -> Option<String> {
+    let players = view.players.iter().filter(|p| p.team == team);
+    let lead = players.min_by_key(|p| (!p.alive, p.id))?;
+    (!unmet(view, team)).then(|| format!("{:?}", lead.faction))
+}
+
 /// The standings, ranked: (team, VP, rank 1-based, alive), most VP first.
 fn ranked(view: &PlayerView) -> Vec<(TeamId, u32, usize, bool)> {
     ranked_by(view, |s| s.vp)
@@ -541,29 +574,36 @@ fn you(view: &PlayerView) -> &'static str {
 /// Age; the turn report has the rest.
 const STORY: usize = 3;
 
-/// When a moment plays (`alarms.ts` `RANK`, then `planMoments`): what was done to you, your new era and the Age, the
-/// empires you met, the rest of the turn's story, then a rival's countdown, which leads to the race page, and the end.
+/// When a moment plays (`alarms.ts` `RANK`, then `planMoments`): what was done to you, every point your team scored, your
+/// new era and the Age, what you met or found, the rest of the turn's story, then a rival's countdown, which leads to the race page, and the end.
 fn place(kind: &str) -> u8 {
     match kind {
         "war" => 0,
         "ally_war" => 1,
-        "city_lost" => 2,
-        "breach" => 3,
-        "alliance_ended" => 4,
-        "era" | "age" => 5,
-        "meeting" => 6,
-        "wonder" => 7,
-        "wonder_lost" => 8,
-        "tech" => 9,
-        "fallen" => 10,
-        "hold" => 11,
-        _ => 12,
+        "raid" => 2,
+        "city_lost" => 3,
+        "breach" => 4,
+        "alliance_ended" => 5,
+        "vp" | "wonder" => 6,
+        "era" | "age" => 7,
+        "meeting" | "unit" | "natural" => 8,
+        "wonder_lost" => 9,
+        "tech" => 10,
+        "fallen" => 11,
+        "hold" => 12,
+        _ => 13,
     }
 }
 
 /// Everything one resolved turn brings to the screen, in the order the web's moment lane shows it, the end last.
 /// `before` is the view the turn was planned from (the names of cities that are gone), `after` the new one.
-pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec<Moment> {
+/// `seen` is what this game has shown once already; what is shown now joins it.
+pub fn moments(
+    before: &PlayerView,
+    after: &PlayerView,
+    events: &[Event],
+    seen: &mut Seen,
+) -> Vec<Moment> {
     let me = after.me;
     let city_name = |id: CityId| -> String {
         after
@@ -596,7 +636,13 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
     let alive = after.players.iter().any(|p| p.id == me && p.alive);
     let mut out = alarms::alarms(before, after, events);
     if alive && !after.finished {
+        out.append(&mut points::points(before, after, events));
         out.append(&mut meetings::meetings(before, after));
+        out.append(&mut reveals::first_units(before, after, events, seen));
+        out.append(&mut reveals::natural_wonders(before, after, events));
+    }
+    if !after.finished {
+        out.extend(reveals::raid(after, events, seen));
     }
     for (i, e) in events.iter().enumerate() {
         match e {
@@ -902,7 +948,7 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
     }
     out.sort_by_key(|m| place(m.kind));
     // A technology gives way when the turn's story is full: its line stays in the report.
-    let story = |m: &Moment| matches!(m.kind, "wonder" | "wonder_lost" | "tech");
+    let story = |m: &Moment| matches!(m.kind, "wonder_lost" | "tech");
     let room = STORY - usize::from(out.iter().any(|m| m.kind == "age"));
     let mut told = 0;
     out.retain(|m| {
@@ -1272,12 +1318,21 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
             },
             vp: card.vp,
             paid,
+            risk: (!paid && ready && !scores_itself)
+                .then(|| {
+                    let cards = legatum_client::age_cards::age_cards(view, &[]);
+                    let card = cards.iter().find(|c| c.era == era);
+                    card.map(legatum_client::age_cards::risk_line)
+                })
+                .flatten(),
             replaces: None,
         });
         m.vp = Some(MomentVp {
             have,
             target,
             fresh: if paid { 0 } else { card.vp },
+            gained: 0,
+            score: None,
             who: you,
         });
     } else {
@@ -1285,6 +1340,8 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
             have,
             target,
             fresh: 0,
+            gained: 0,
+            score: None,
             who: you,
         });
     }
@@ -1474,8 +1531,13 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
             score: score_game.then_some(value),
             mine: team == view.team,
             alive,
+            people: lead_people(view, team),
         })
         .collect();
+    // A rival's win: its leader takes the plate, as in the web's podium.
+    m.people = winner
+        .filter(|_| !mine_won)
+        .and_then(|t| lead_people(view, t));
     m.art = Some(era_art(world_era(view)));
     m.film = match kind {
         "victory" => film("victory"),
@@ -1498,12 +1560,23 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
 #[cfg(test)]
 mod plate_tests;
 #[cfg(test)]
+mod reveal_tests;
+#[cfg(test)]
 mod strip_tests;
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use legatum_core::{Faction, GameSetup, PlayerId};
+
+    /// The turn's moments in a game that has introduced nothing yet.
+    pub(super) fn moments(
+        before: &PlayerView,
+        after: &PlayerView,
+        events: &[Event],
+    ) -> Vec<Moment> {
+        super::moments(before, after, events, &mut Seen::default())
+    }
 
     /// A real view of a new two-empire game, the player first, both met.
     pub(super) fn views() -> (PlayerView, PlayerId, PlayerId) {
@@ -1807,7 +1880,9 @@ mod tests {
             walled: false,
         };
         let out = moments(&view, &view, &[razed]);
-        assert_eq!(out[0].lines[0], "Burned by Barbarians.");
+        // The first raid's film, then what it cost.
+        assert_eq!((out[0].kind, out[1].kind), ("raid", "city_lost"));
+        assert_eq!(out[1].lines[0], "Burned by Barbarians.");
         let mine = Event::CityCaptured {
             city,
             from: rival,
