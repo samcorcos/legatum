@@ -221,7 +221,7 @@ export function allyWarLabel(view: PlayerView, team: TeamId, allies: number): st
 
 /** The hover text of the strip's Declare War button when it also offers Alliances: what one click does, in short sentences. */
 export function declareWithAlliesHint(people: string, allies: readonly string[], joins: boolean): string {
-  return `Declare War on ${people} and offer an Alliance to ${andList(allies)}.${joins ? ' You also join the coalition.' : ''}`;
+  return `Declare War on ${people} and offer ${allies.length > 1 ? 'Alliances' : 'an Alliance'} to ${andList(allies)}.${joins ? ' You also join the coalition.' : ''}`;
 }
 
 /** "the Celts", "the Celts and the Mongols", "the Celts, the Mongols and the Swiss". A team of two is already

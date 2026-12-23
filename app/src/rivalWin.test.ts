@@ -94,7 +94,7 @@ describe('rivalWin', () => {
   it("says what the strip's Declare War button does in short sentences, never a chain of ands (#2131)", () => {
     expect(declareWithAlliesHint('the Romans', ['the Celts'], false)).toBe('Declare War on the Romans and offer an Alliance to the Celts.');
     expect(declareWithAlliesHint('the Romans', ['the Swiss and the Indians', 'the Celts'], true))
-      .toBe('Declare War on the Romans and offer an Alliance to the Swiss and the Indians, and the Celts. You also join the coalition.');
+      .toBe('Declare War on the Romans and offer Alliances to the Swiss and the Indians, and the Celts. You also join the coalition.');
   });
 
   it('picks the leading rival within two VP of its target', () => {
