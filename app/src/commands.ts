@@ -284,7 +284,11 @@ export function addWaypointSelected(to: Hex) {
   const base = waypointRoute(mine, u.id, u.pos);
   const end = base?.at(-1) ?? u.pos;
   // A queued attack takes no stop, a route or a move further off alike (`queuedAttack`), before a new route replaces it.
-  if (!hexEq(end, to) && queuedAttack(view, mine, u.id)) {
+  // Shift+right-click on the attack's own target changes nothing; anywhere else, the unit's own tile included (a far
+  // attack's `end` is that tile), is refused rather than cancelling the attack.
+  const attack = queuedAttack(view, mine, u.id);
+  if (attack && hexEq(attack, to)) return;
+  if (attack) {
     // A civilian never attacks: its route only ends on an enemy, where it is blocked, so no stop goes past it either.
     st().set({ error: u.military
       ? 'This route already ends in an attack. Right-click without Shift to start a new route.'

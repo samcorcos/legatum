@@ -217,6 +217,25 @@ describe.skipIf(!available)('F8/F12 real WASM scenarios', () => {
       addWaypointSelected({ q: 6, r: 5 });
       expect(useGame.getState().error).toMatch(/^This route already ends in an attack\./);
       expect(useGame.getState().orders[0]).toEqual(queued);
+      // On the unit's own tile (a far attack's route so far ends there) it is refused too, never cancelled.
+      useGame.setState({ error: null });
+      addWaypointSelected({ q: 6, r: 4 });
+      expect(useGame.getState().error).toMatch(/^This route already ends in an attack\./);
+      expect(useGame.getState().orders[0]).toEqual(queued);
+      // On the attack's own target nothing changes.
+      useGame.setState({ error: null });
+      addWaypointSelected(theirs);
+      expect(useGame.getState().error ?? null).toBeNull();
+      expect(useGame.getState().orders[0]).toEqual(queued);
+      // The same for the attack as a route: the unit's own tile is refused, the target changes nothing.
+      const route: Order[] = [queued[0], { type: 'MoveUnitPath', unit: 1, to: theirs, path: [{ q: 5, r: 4 }, theirs] }];
+      useGame.setState({ orders: [route, []] });
+      addWaypointSelected({ q: 6, r: 4 });
+      expect(useGame.getState().error).toMatch(/^This route already ends in an attack\./);
+      useGame.setState({ error: null });
+      addWaypointSelected(theirs);
+      expect(useGame.getState().error ?? null).toBeNull();
+      expect(useGame.getState().orders[0]).toEqual(route);
     } finally {
       useGame.setState(useGame.getInitialState(), true);
     }
