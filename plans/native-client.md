@@ -586,8 +586,8 @@ headless in `crates/native/tests/client_supply.rs` and `online.rs`). Under the t
 strategic resource (the web phone's supply rail): its painting, its spare, and the alert mark when short or missing;
 VoiceOver reads the web's one line. A tap opens that supply's page, the web's supply tip: what is at work, where the
 supply goes (a tap on a row shows its unit or city on the map, the next one each time), what builds in progress hold,
-the shortage, the spare and what it still pays for, and each deposit by its place. For a supply you have none of while
-something waits on it (a building, unit, build or upgrade), the page says who needs it and who holds the deposits you
+the shortage, the spare and what it still pays for, and each deposit by its place. With nothing supplying or using it, the page is "No Iron yet", the no-deposit line and the deposit rule (#2630). For a supply you have none of while
+something waits on it (a building, unit, build or upgrade), the page says who needs it, lists what uses it, and says who holds the deposits you
 have seen (or that a Levy takes it); when there is a deposit you could take, the dock's filled Show on map goes to the
 nearest one. Nothing here is an order, so online it reads the seat's own view the same way.
 
