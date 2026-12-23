@@ -126,7 +126,7 @@ it('names the peoples of a game only this phone has, and says when the list of s
   let status = 503;
   globalThis.fetch = vi.fn(async () => Response.json({ saves: [] }, { status })) as unknown as typeof fetch;
   await act(async () => root.render(<AccountPage onClose={vi.fn()} />));
-  await settled(() => expect(host.querySelector('[data-testid="import-local-save"] small')?.textContent).toBe('Rome, Egypt +1 · not synced yet'));
+  await settled(() => expect(host.querySelector('[data-testid="import-local-save"] small')?.textContent).toBe('Rome, Egypt +1 · not synced'));
   await settled(() => expect(host.textContent).toContain('Could not load your synced games. Tap Refresh to try again.'));
   status = 200;
   await act(async () => button('Refresh').click());

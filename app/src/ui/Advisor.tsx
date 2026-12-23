@@ -291,7 +291,7 @@ function reachableInstruction(
     return step.target.value ? `Tap ${perkName(step.target.value as VeteranPerk)}, then tap Choose.` : 'Tap a perk, then tap Choose.';
   }
   if (kind === 'tray-orb') return step.target?.kind === 'control' && step.target.name === 'promote' ? step.instruction.replace(/^Tap /, 'Tap Promote, then ')
-    : step.instruction.replace(/^Tap Auto-explore/, 'Tap Explore').replace(/^Tap Upgrade to [^,.]+/, 'Tap Upgrade').replace(/^Tap Siege under Improve/, 'Tap Siege')
+    : step.instruction.replace(/^Tap Auto-explore/, 'Tap Explore').replace(/^Tap Upgrade to [^,.]+/, 'Tap Upgrade')
       .replace(/^Tap Recon…/, 'Tap Recon').replace(/tap Skip this turn/, 'tap Skip turn');
   // The phone shell's Victory race page: a rival's row opens its page (no Diplomacy button), the coalition is its dock.
   if (kind === 'race-pill' || kind === 'race-page' || kind === 'empire-page') {

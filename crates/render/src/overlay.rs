@@ -3,7 +3,8 @@
 //! orders, the selected unit's route with its turn roundels (in attack ink for an attack, the last roundel inverted
 //! while a tap waits for its second tap), and the selection mark (`drawSelection`, held still).
 //!
-//! It also draws the dashed hex on each barbarian camp the player knows. The marks come from the player's session
+//! It also draws the dashed hex on each barbarian camp the player knows, and the target of the selected unit's
+//! queued shot. The badges, strength cue and target tags it carries are drawn by the pieces, on the units. The marks come from the player's session
 //! ([`Marks`], plain data); only [`camp_marks`] reads the player's view. Lines and washes are a [`Mesh`] in world
 //! pixels, rebuilt only when the marks or the zoom change (their widths are screen pixels, as on the web); the
 //! roundels and the selection mark are painted on the CPU like the pieces ([`crate::pieces::ink`]) and shown as
@@ -62,6 +63,17 @@ pub struct Marks {
     /// web's Rust map only, for now.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub yields: Vec<YieldTile>,
+    /// The target of the selected unit's queued shot: outlined in attack ink.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shot: Option<Hex>,
+    /// What the pieces draw on the units ([`crate::pieces::layout::Focus::of_marks`]): the orders' badges, the
+    /// strength cue and the target tags.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub badges: Vec<UnitMark>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub strength: Vec<StrengthMark>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<TargetTag>,
     /// The tile under the mouse (the web's Rust map; a touch screen has none).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hover: Option<HoverMark>,
@@ -241,7 +253,7 @@ pub struct SettleMark {
 
 pub use legatum_client::campaigns::CampaignArrow;
 pub use legatum_client::lens::YieldTile;
-pub use legatum_client::marks::{PendingLine, Route, RouteStep};
+pub use legatum_client::marks::{PendingLine, Route, RouteStep, StrengthMark, TargetTag, UnitMark};
 
 impl Marks {
     /// A click on `hex` picks (a lit improvement, placement or purchase tile, or an open air picker's target): it does
@@ -269,6 +281,10 @@ impl Marks {
             reach_from: turn.reach_from,
             route: turn.route,
             pending: turn.pending,
+            shot: turn.shot,
+            badges: turn.badges,
+            strength: turn.strength,
+            tags: turn.tags,
             ..Marks::default()
         }
     }
@@ -569,6 +585,23 @@ impl Overlay {
                 stroke(&mut m, &ring, 5.0 * k, rgba(inks::RING_UNDER), None, true);
                 stroke(&mut m, &ring, 2.6 * k, rgba(inks::ATTACK), None, true);
             }
+        }
+
+        // The selected unit's queued shot: its target outlined in attack ink, washed (the ranged mode's target mark).
+        if let Some(at) = marks.shot {
+            let c = geom::hex_center(at);
+            let hex = hex_corners(c, HEX_SIZE * 0.96);
+            m.polygon(&hex, rgba(inks::ATTACK.alpha(0.16)));
+            let mut ring = hex.to_vec();
+            ring.push(ring[0]);
+            stroke(
+                &mut m,
+                &ring,
+                1.5 * k,
+                rgba(inks::ATTACK.alpha(0.6)),
+                None,
+                false,
+            );
         }
 
         // The web's campaign arrows, under the order lines (`drawCampaignArrow`).

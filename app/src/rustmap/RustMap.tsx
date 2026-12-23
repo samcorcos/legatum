@@ -292,12 +292,13 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
   const air = useGame((s) => s.air);
   const airHeld = useGame((s) => s.airHeld);
   useEffect(() => {
+    // The phone shell tags what the selected unit can hit.
     tell.current = () => send.current({ type: 'turn', json: JSON.stringify(turnOf(useGame.getState(), {
       tap: workerTap(useMapTouch.getState().tapPreview), hover: hovered.current, touch: touch.current, drag: dragTarget, stops: shiftHeld,
-    })) });
+    }, shell)) });
     tell.current();
     sendPanels();
-  }, [view, orders, selection, mode, pingMode, tapPreview, hover, dragTarget, shiftHeld, improve, place, air, orderErrors, airHeld, client, seat, eyes, webgl, onFail]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view, orders, selection, mode, pingMode, tapPreview, hover, dragTarget, shiftHeld, improve, place, air, orderErrors, airHeld, client, seat, eyes, webgl, onFail, shell]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!focus) return;

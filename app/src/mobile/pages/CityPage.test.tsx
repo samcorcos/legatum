@@ -1,0 +1,56 @@
+// @vitest-environment happy-dom
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useGame } from '../../store';
+import { FixtureClient } from '../../test/fixtureEngine';
+import type { CityOrders } from '../trays/useCityOrders';
+import { CityPage } from './CityPage';
+
+let container: HTMLElement;
+let root: Root;
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  container = document.body.appendChild(document.createElement('div')); root = createRoot(container);
+});
+afterEach(() => { act(() => root.unmount()); container.remove(); vi.unstubAllGlobals(); });
+
+async function egypt() {
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('42', 'Egypt', 'India', 'Ada', 'Bo'));
+  client.endTurn({});
+  const mine = client.debugState().cities.find((c) => c.owner === 0)!;
+  mine.population = 2;
+  mine.food = 0;
+  mine.producing = { kind: 'Building', building: 'Granary' };
+  const view = client.view(0);
+  const city = view.cities.find((c) => c.id === mine.id)!;
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
+  const show = () => {
+    const act_ = { producing: city.detail!.producing, queue: [] } as unknown as CityOrders;
+    act(() => root.render(<CityPage city={{ ...city }} view={view} act={act_} onClose={() => {}} onDetail={() => {}} />));
+  };
+  return { city, show };
+}
+
+it('offers Grow instead only while an Egyptian city has surplus Food', async () => {
+  const { city, show } = await egypt();
+  const grow = city.detail!.options.find((o) => o.item.kind === 'Project' && o.item.project === 'Grow')!;
+  grow.yields!.total.food = 2 * city.population + 1;
+  show();
+  expect(container.querySelector('[data-testid="egypt-grow-instead"]')).not.toBeNull();
+  grow.yields!.total.food = 2 * city.population;
+  show();
+  expect(container.querySelector('[data-testid="egypt-grow-instead"]')).toBeNull();
+});
+
+it('counts the turns until a starving city loses population', async () => {
+  const { city, show } = await egypt();
+  Object.assign(city.detail!, { turns_to_grow: null, turns_to_starve: 3 });
+  show();
+  const text = container.querySelector('[data-testid="city-page-city"]')!.textContent;
+  expect(text).toContain('StarvingLoses 1 population in 3 turns');
+  expect(text).not.toContain('Next tile');
+});
