@@ -198,6 +198,8 @@
   margin: 0 0 10px;
   font: 400 13px/1.4 var(--sans);
   color: var(--ink);
+  /* Two even lines, never "stay." alone on the second. */
+  text-wrap: balance;
 }
 
 .account-footer-links {
