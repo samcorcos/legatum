@@ -933,18 +933,22 @@ it('rings a tile only where the map itself is on top, not a card standing in the
   document.body.innerHTML = '';
 });
 
-it('keeps the card off the tile an open site card describes', async () => {
-  const inspected = { q: 40, r: 40 }, at = { x: innerWidth / 2, y: 150, radius: 40 };
-  setMapProjector((h) => h.q === inspected.q && h.r === inspected.r ? at : null);
+it.each([
+  ['keeps the card off the tile an open site card describes', 40, false],
+  ['keeps the card off the selected tile when it cannot also clear the described one', 2000, true],
+])('%s', async (_, radius, select) => {
+  const inspected = { q: 40, r: 40 }, unit = view.units.find((u) => u.owner === view.me)!, small = { x: innerWidth / 2, y: 150, radius: 40 };
+  const same = (a: { q: number; r: number }, b: { q: number; r: number }) => a.q === b.q && a.r === b.r;
+  setMapProjector((h) => same(h, inspected) ? { ...small, radius } : select && same(h, unit.pos) ? small : null);
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     return this.classList.contains('advisor-card') ? new DOMRect(innerWidth / 2 - 170, parseFloat((this as HTMLElement).style.top) || 76, 340, 180) : new DOMRect(0, 0, 0, 0);
   });
   try {
-    act(() => setTouchInfo({ hex: inspected, context: true, placement: 'top' }));
+    act(() => { setTouchInfo({ hex: inspected, context: true, placement: 'top' }); if (select) useGame.setState({ selection: { kind: 'unit', id: unit.id } }); });
     render(<Advisor />);
     await vi.waitFor(() => {
       const card = screen.getByTestId('advisor').getBoundingClientRect();
-      expect(card.top >= at.y + at.radius || card.bottom <= at.y - at.radius).toBe(true);
+      expect(card.top >= small.y + small.radius || card.bottom <= small.y - small.radius).toBe(true);
     });
   } finally { act(() => setTouchInfo(null)); setMapProjector(null); }
 });

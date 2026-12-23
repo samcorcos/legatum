@@ -737,7 +737,7 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
           const p = entity && tileOnScreen(entity.pos);
           if (p) selectedTile = new DOMRect(p.x - p.radius, p.y - p.radius, 2 * p.radius, 2 * p.radius);
         }
-        // The tile an open site card describes. Not the card itself: it makes way for this one, and the two would chase each other.
+        // The tile an open touch or site card describes. Not the card itself: it makes way for this one, and the two would chase each other.
         const inspected = useMapTouch.getState().touchInfo?.hex;
         const inspectedAt = inspected && tileOnScreen(inspected);
         const inspectedTile = inspectedAt ? new DOMRect(inspectedAt.x - inspectedAt.radius, inspectedAt.y - inspectedAt.radius, 2 * inspectedAt.radius, 2 * inspectedAt.radius) : null;
@@ -778,7 +778,9 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
           home, ...rects.map((r) => r.bottom + 12), ...rects.map((r) => r.top - 12 - box.height)].filter((top) => top >= 64 && top <= floor);
         const options = topsFor(blockers);
         const cities = blockers.filter((r) => r !== tools);
-        const best = options.find(clearOf(blockers)) ?? (legend ? undefined : options.find(clearOf(cities))) ?? options.find(clearOf(must));
+        const best = options.find(clearOf(blockers)) ?? (legend ? undefined : options.find(clearOf(cities))) ?? options.find(clearOf(must))
+          // With no room for all of them, what the step is about comes before the tile being read about.
+          ?? options.find(clearOf(must.filter((r) => r !== inspectedTile)));
         let next = best === undefined || best === home ? null : Math.round(best);
         // No height clears every banner, or in a narrow window the usual place covers a side panel: try either map edge, then beside an open panel.
         let nextLeft: number | null = null;
