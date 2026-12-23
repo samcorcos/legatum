@@ -7,7 +7,8 @@ import SwiftUI
 // and the menu, the one way out (the host's Save to file, the Guide, Settings, Players, Leave or End the game), with
 // the seat bar's timer and connection line under it while it shows. At the foot: whose eyes the map is seen
 // through, once the whole team is out; who the turn waits for; and, when this phone moves the game on (every human
-// has fallen), the next turn and Play or Pause as the one filled button. A foot with nothing to show is hidden. The AI-only observer (NativeObserver.swift) lends its leader grid and Seen by page.
+// has fallen), the next turn and Play or Pause as the one filled button. A foot with nothing to show is hidden.
+// The AI-only observer (NativeObserver.swift) lends its leader grid and Seen by page.
 
 struct OnlineWatchHUD: View {
     let watch: OnlineWatchStatus
