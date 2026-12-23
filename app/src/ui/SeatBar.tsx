@@ -60,7 +60,7 @@ function PendingOrderList({ orders, errors, automated, view, busy, eliminated, e
   return <>
     {orders.length === 0 && automated.length === 0 && <div className="muted">No orders yet. Units with a destination keep moving on their own.</div>}
     {automated.map((u) => <div key={`auto-${u.id}`} className="order-item">
-      <span>{u.kind}: auto-explore (automated · route chosen at End turn)</span>
+      <span>{u.kind}: auto-explore (picks its route when the turn ends)</span>
       <button className="x" disabled={!!busy || view.finished || eliminated} aria-label={`Stop auto-explore for ${u.kind} ${u.id}`}
         onClick={() => { editOrders((ord) => setUnitOrder(ord, { type: 'SetAutomation', unit: u.id, automation: null })); feel.select(); }}><Icon name="ui-cross" size={11} /></button>
     </div>)}
