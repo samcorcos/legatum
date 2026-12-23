@@ -596,7 +596,6 @@ fn completes_pop_consuming_build_this_turn(
     if c.resistance > 0
         || c.population < data::SETTLER_MIN_POP
         || super::occupation::city_freeze(sim, c).is_some()
-        || crate::goals::tomb_working(sim, player)
         || !economy::consumes_population(sim, player, item)
         || economy::production_blocker(sim, c, item, false).is_some()
     {
@@ -609,17 +608,8 @@ fn completes_pop_consuming_build_this_turn(
         return false;
     }
     let y = economy::city_yields(sim, c);
-    let egypt = sim.player(player).faction == Faction::Egypt
-        && !sim
-            .setup
-            .rule_experiments
-            .faction_rules_off
-            .contains(crate::experiments::FactionRule::EgyptNile);
-    // Egypt's Nile (`economy.rs`) already converts surplus Food into `y.total.production`
-    // (leaving `y.total.food` at subsistence), so `y.total.production > 0` is the exact Nile gate.
-    if egypt && y.total.production <= 0 {
-        return false;
-    }
+    // While the royal tomb is built the city makes no Production, but a build already paid for
+    // still completes.
     let cost = economy::city_production_cost(sim, c, item);
     c.production_stored.saturating_add(y.total.production) >= cost
 }
@@ -1063,7 +1053,6 @@ pub fn projected_raze_lost_aircraft_from_view(
     // and Settler cost escalation from live Settlers + cities (plus faction modifiers such as
     // Sparta's +50% non-military premium and the first-Settler discount).
     let me_player = view.players.iter().find(|p| p.id == view.me);
-    let tomb_working = me_player.is_some_and(|p| p.faction == Faction::Egypt && p.tomb_work);
     let live_settlers_start = view
         .units
         .iter()
@@ -1081,54 +1070,52 @@ pub fn projected_raze_lost_aircraft_from_view(
             scale,
         )
     };
-    if !tomb_working {
-        let mut extra_settlers = settlers_bought;
-        for (&cid, c) in &view_cities {
-            let Some(detail) = &c.detail else {
-                continue;
-            };
-            if detail.resistance > 0 || c.occupation_lock.is_some() {
-                continue;
-            }
-            let mut producing = detail.producing;
-            for order in &prospective {
-                match order {
-                    Order::SetProduction { city: id, item } if *id == cid => {
-                        producing = Some(*item);
-                    }
-                    Order::SetProductionQueue { city: id, queue } if *id == cid => {
-                        producing = queue.first().copied();
-                    }
-                    _ => {}
+    let mut extra_settlers = settlers_bought;
+    for (&cid, c) in &view_cities {
+        let Some(detail) = &c.detail else {
+            continue;
+        };
+        if detail.resistance > 0 || c.occupation_lock.is_some() {
+            continue;
+        }
+        let mut producing = detail.producing;
+        for order in &prospective {
+            match order {
+                Order::SetProduction { city: id, item } if *id == cid => {
+                    producing = Some(*item);
                 }
+                Order::SetProductionQueue { city: id, queue } if *id == cid => {
+                    producing = queue.first().copied();
+                }
+                _ => {}
             }
-            if let Some(item) = producing
-                && let Some(opt) = detail
-                    .options
-                    .iter()
-                    .find(|o| o.item == item && o.consumes_population)
-            {
-                let is_settler = item
-                    == ProductionItem::Unit {
-                        unit: UnitKind::Settler,
-                    };
-                let completes = if is_settler && extra_settlers > 0 {
-                    let escalated_cost = settler_cost_for(extra_settlers);
-                    opt.production_stored
-                        .saturating_add(opt.yields.total.production)
-                        >= escalated_cost
-                        && opt.turns > 0
-                } else {
-                    opt.turns == 1
+        }
+        if let Some(item) = producing
+            && let Some(opt) = detail
+                .options
+                .iter()
+                .find(|o| o.item == item && o.consumes_population)
+        {
+            let is_settler = item
+                == ProductionItem::Unit {
+                    unit: UnitKind::Settler,
                 };
-                if completes
-                    && let Some(p) = city_pop.get_mut(&cid)
-                    && *p >= data::SETTLER_MIN_POP
-                {
-                    *p -= 1;
-                    if is_settler {
-                        extra_settlers += 1;
-                    }
+            let completes = if is_settler && extra_settlers > 0 {
+                let escalated_cost = settler_cost_for(extra_settlers);
+                opt.production_stored
+                    .saturating_add(opt.yields.total.production)
+                    >= escalated_cost
+                    && opt.turns > 0
+            } else {
+                opt.turns == 1
+            };
+            if completes
+                && let Some(p) = city_pop.get_mut(&cid)
+                && *p >= data::SETTLER_MIN_POP
+            {
+                *p -= 1;
+                if is_settler {
+                    extra_settlers += 1;
                 }
             }
         }
