@@ -33,7 +33,7 @@ it('a goal past the last turn at today’s Science says so instead of naming a t
   cleanup();
   view.turn_limit = 1_000_000;
   tree(far);
-  expect(screen.getByTestId('tree-goal').textContent).toMatch(/About turn \d+/);
+  expect(screen.getByTestId('tree-goal').textContent).toMatch(/About turn \d+\.Clear goal$/);
   expect(screen.getByTestId('tree-status').textContent).toMatch(/^Heading for .+\. Click a technology to research it first\.$/);
 });
 

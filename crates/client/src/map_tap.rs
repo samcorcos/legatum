@@ -86,6 +86,15 @@ pub fn map_tap(
     match pointer_intent(view, Some(unit), hex, mode) {
         PointerIntent::Select => MapTap::Select,
         PointerIntent::Peaceful => MapTap::Peaceful,
+        // A civilian's right-click on a unit of another team orders the move there, as `moveSelected` does on the
+        // ordinary map (a civilian never attacks, so the tile is only a place to go): along the planned route, or as a
+        // plain move when none leads there, for the core to judge. A tap selects that unit.
+        PointerIntent::None if now && hex != unit.pos && !unit.military => MapTap::Order {
+            order: confirmed_order(view, orders, &context(mode)).unwrap_or(Order::MoveUnit {
+                unit: unit.id,
+                to: hex,
+            }),
+        },
         PointerIntent::None if hex != unit.pos => MapTap::Select,
         PointerIntent::None if !now => MapTap::Select,
         _ => decide(mode, &|| {

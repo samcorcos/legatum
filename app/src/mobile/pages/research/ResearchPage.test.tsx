@@ -73,6 +73,6 @@ it('with a goal and nothing queued, names the goal and fills Done instead of ask
   expect(now()).toContain('Tap a technology to choose');
   expect(done()).toBe(false);
   act(() => { useGame.setState({ orders: [[{ type: 'SetResearchGoal', tech: 'Gunpowder' }]] }); });
-  expect(now()).toMatch(/^Heading forGunpowderResearch starts at End turn/);
+  expect(now()).toMatch(/^Heading forGunpowderStarts when the turn ends/);
   expect(done()).toBe(true);
 });

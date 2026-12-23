@@ -233,24 +233,6 @@ fn capital_first(s: &str) -> String {
         .unwrap_or_default()
 }
 
-/// TS `formatBreakdown`: "48 (Archer 40, Hills terrain +3)".
-fn breakdown_words(b: &Breakdown) -> String {
-    let signed = |v: i32, plus: &str| format!("{}{}", if v < 0 { "−" } else { plus }, v.abs());
-    let parts: Vec<String> = b
-        .parts
-        .iter()
-        .enumerate()
-        .map(|(i, (label, v))| match i {
-            0 => format!("{label} {v}"),
-            _ => format!("{label} {}", signed(*v, "+")),
-        })
-        .collect();
-    match parts.is_empty() {
-        true => signed(b.total, ""),
-        false => format!("{} ({})", signed(b.total, ""), parts.join(", ")),
-    }
-}
-
 /// TS `termIcon`, less the base term's.
 fn term_icon(label: &str, value: i32) -> &'static str {
     let l = label.to_lowercase();
@@ -1066,7 +1048,7 @@ pub fn fight_card(
     if let (Some(bar), Some(c), true) = (&walls_bar, city, walls_loss > 0) {
         health.push(Health {
             icon: "ui-siege",
-            label: format!("{} {walls_word}", c.name),
+            label: format!("{}'s {walls_word}", c.name),
             hp: bar.hp,
             after: Some(bar.after),
             split: Vec::new(),
@@ -1132,11 +1114,11 @@ pub fn fight_card(
         };
         let falls = if sacked { "sacked" } else { "captured" };
         let ends = if !a.can_capture {
-            let after = left
-                .map(|l| format!(" After this turn {l}."))
-                .unwrap_or_default();
+            // That a shot takes no city is among the rules below.
             Said {
-                text: format!("A shot cannot capture a city.{after}"),
+                text: left
+                    .map(|l| format!("After this turn {l}."))
+                    .unwrap_or_default(),
                 tone: Tone::Plain,
             }
         } else if a.capture_chance >= 100 {
@@ -1192,7 +1174,7 @@ pub fn fight_card(
                         split: Vec::new(),
                     }),
             );
-            result = Some(ends);
+            result = Some(ends).filter(|r| !r.text.is_empty());
         }
     }
 
@@ -1388,7 +1370,8 @@ pub fn fight_card(
                     Tone::Bad,
                     "city",
                 );
-                // The shot has the totals of the tables above: say the rule, not the same terms again.
+                // The shot has the totals of the tables above: say the rule, not the same terms again; at other
+                // strengths, name the two.
                 let reduced = if ranged {
                     ""
                 } else {
@@ -1401,8 +1384,8 @@ pub fn fight_card(
                         )
                     } else {
                         format!(
-                            "A city fires at the unit with the least health in range. {}{reduced}",
-                            shot_words(shot)
+                            "{} fires at the unit with the least health in range, before anyone moves. Its strength is {} against your {label}'s {}.{reduced}",
+                            c.name, shot.city_strength.total, shot.attacker_defense.total
                         )
                     },
                 );
@@ -1522,15 +1505,6 @@ pub fn fight_card(
             walls: walls_loss,
         },
     }
-}
-
-/// The shot's two strengths in words (TS `cityStrikeWarning`'s `details`).
-fn shot_words(shot: &legatum_core::forecast::CityStrikeForecast) -> String {
-    format!(
-        "The city fires with {} against your {}. It fires before anyone moves.",
-        breakdown_words(&shot.city_strength),
-        breakdown_words(&shot.attacker_defense)
-    )
 }
 
 /// TS `fortifyText`: the forecast counts the defender as still fortified; one that fires first is not.

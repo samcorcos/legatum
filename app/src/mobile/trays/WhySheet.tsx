@@ -74,7 +74,7 @@ export function WhySheet({ why, onClose }: { why: ForecastWhy; onClose: () => vo
         {why.blocks.map((b) => <section key={b.key} className="m-why-sec" data-testid={`why-${b.key}`} aria-label={b.title}>
           <h3 className="m-sec">{b.title}</h3>
           {b.rows.length > 0 && <ul className="m-why-terms">{b.rows.map((r) => <li key={r.key}><span className="m-why-label">{r.label}</span><b className="m-num">{r.value}</b>{r.note && <small className="m-mut">{r.note}</small>}</li>)}</ul>}
-          <p className={`m-line m-why-result ${b.tone}`}>{b.result}</p>
+          {b.result && <p className={`m-line m-why-result ${b.tone}`}>{b.result}</p>}
         </section>)}
         <Notes label="What changes the decision" notes={why.notes.filter((n) => n.tone !== 'vp')} />
         {why.rules.length > 0 && <div className="m-why-rules">{why.rules.map((r) => <p key={r.key}>{r.text}</p>)}</div>}

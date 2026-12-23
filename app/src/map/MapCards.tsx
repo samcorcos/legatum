@@ -9,7 +9,7 @@ import { distance, hexEq, tileIndex } from '../hex';
 import { cityFireIsLethal, routeCityFireText } from '../cityFire';
 import { chariotTerrainNote, joinRoute, planTurns, previewPath, previewRoute, routeMovesLeft, roadBonusNote, routeTurnsText, routeRiskText, routeDangerText, isCalmRouteNote, type PathStep, type RouteRisk } from '../path';
 import { shootsOnTap } from '../rangedTargets';
-import { cancelSelected, enemyAt, peacefulAt, peacefulRangedAt, rangedEnemyAt, warQueuedNow, foundCitySelected, sleepSelected, skipSelected, routeClears, toggleRangedMode, finishWaypoints, waypointRoute } from '../commands';
+import { cancelSelected, enemyAt, peacefulAt, peacefulRangedAt, rangedEnemyAt, warQueuedNow, foundCitySelected, sleepSelected, skipSelected, routeClears, toggleRangedMode, finishWaypoints, queuedAttack, waypointRoute } from '../commands';
 import { pointerIntent, previewDestination } from './intent';
 import { foundCityBlocker, foundCityUnitBlocker, isFounderCandidate, isReadyFounder } from '../settlement';
 import { settleTileNote } from './settleAdvice';
@@ -103,12 +103,12 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
     window.addEventListener('blur', clear);
     return () => { window.removeEventListener('keydown', key); window.removeEventListener('keyup', key); window.removeEventListener('blur', clear); };
   }, []);
-  // A route that ends in an attack (a War declared this turn counts) takes no stop (`addWaypointSelected` refuses it).
-  const shiftBase = shiftHeld && ownSel && orders ? waypointRoute(orders, ownSel.id, ownSel.pos) : null;
-  const waypointBase = shiftBase?.length && warView && !enemyAt(warView, shiftBase[shiftBase.length - 1]) ? shiftBase : null;
-  // A modifier held never draws a route the click would refuse: over a route that ends in an attack, Shift keeps the
-  // queued order drawn.
-  const previewTarget = shiftBase?.length && !waypointBase ? pendingMove : hoverTarget;
+  // A modifier held never draws a route the click would refuse: over a queued attack (a route, or a move further off),
+  // Shift keeps the queued order drawn.
+  const stopRefused = !!(shiftHeld && ownSel && view && orders && queuedAttack(view, orders, ownSel.id));
+  const shiftBase = shiftHeld && ownSel && orders && !stopRefused ? waypointRoute(orders, ownSel.id, ownSel.pos) : null;
+  const waypointBase = shiftBase?.length ? shiftBase : null;
+  const previewTarget = stopRefused ? pendingMove : hoverTarget;
   const reachFrom = useMemo(() => (view && ownSel && waypointBase?.length
     ? { pos: waypointBase[waypointBase.length - 1], moves: routeMovesLeft(view, ownSel, waypointBase) }
     : null), [view, ownSel, waypointBase]);

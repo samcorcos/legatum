@@ -72,6 +72,7 @@ describe('Research page cards', () => {
     // A turn after the last one is never named (#2133).
     expect(dockLines(queue, queueSchedule(r, queue, 10, 50), 62).head).toBe('2 queued · after the game ends');
     expect(dockLines([], [], 300)).toEqual({ head: 'Nothing queued', names: '' });
+    expect(dockLines([], [], 300, false, 'Gunpowder')).toEqual({ head: 'Heading for Gunpowder', names: '' });
     expect(dockLines([], [], 300, true)).toEqual({ head: 'Every technology is known', names: '' });
     expect([1, 2, 3].map(queuedWords)).toEqual(['Researching now', 'Queued second', 'Queued third']);
   });

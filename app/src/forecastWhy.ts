@@ -181,30 +181,41 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
   const health: WhyHealth[] = [{ label: `Your ${m.unitLabel}`, hp: f.attacker_hp, after: lost ? null : m.hpAfter, max: 100, split: youSplit }];
   const cityHeld = !!city && !(m.defUnit && m.defUnit.military);
   const wallsHit = cityHeld && !!f.walls && (f.walls.max_hp ?? 0) > 0 && m.wallsLoss > 0;
-  if (wallsHit && f.walls) health.push({ walls: true, label: `${city!.name} ${itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city!.owner)?.faction)}`, hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0, split: [] });
+  if (wallsHit && f.walls) health.push({ walls: true, label: `${city!.name}'s ${itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city!.owner)?.faction)}`, hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0, split: [] });
   // Walls that take the whole hit leave the city's own health as it was: that row says nothing (#2696).
   if (!m.interceptedWithCombined && !m.wallsTakeAll) health.push({ label: city && !cityHeld ? `${m.defName} garrison` : m.defName, hp: f.defender_hp, after: !cityHeld && m.win >= 100 ? null : m.defAfter, max: m.defMax, split: [] });
 
   const blocks: WhyBlock[] = [];
   let result: ForecastWhy['result'] = null;
   const a = city && m.assault ? assaultText(m, view, homecoming(city, unit, o.ranged)) : null;
+  // The capture rule at the bottom already says ranged units can't capture cities; don't repeat it in the result (#2696).
+  const captureText = a && !m.assault!.can_capture && rules.some((r) => r.key === 'capture')
+    ? a.capture.replace(/^A shot cannot capture a city\.\s*/, '')
+    : a?.capture ?? '';
   // Only this attack on the city: Health already has the city, so a garrison whose health changes joins Health and
   // the result sits under it. Other attacks share the target: the whole fight is its own block.
-  if (a && m.assault!.attacks > 1) blocks.push({ key: 'assault', title: a.title, rows: a.rows.map((r) => ({ key: r.key, label: r.label, value: `${r.hp} → ${r.after}`, note: r.note })), result: a.capture, tone: a.captureTone });
+  if (a && m.assault!.attacks > 1) blocks.push({ key: 'assault', title: a.title, rows: a.rows.map((r) => ({ key: r.key, label: r.label, value: `${r.hp} → ${r.after}`, note: r.note })), result: captureText, tone: a.captureTone });
   else if (a) {
     for (const r of a.rows) if (r.key !== 'city') health.push({ label: r.label, hp: r.hp, after: r.after <= 0 ? null : r.after, max: 100, split: [] });
-    result = { text: a.capture, tone: a.captureTone };
+    if (captureText) result = { text: captureText, tone: a.captureTone };
   }
   if (!city && o.combined) {
     const c = combinedSummary(o.combined);
     blocks.push({ key: 'combined', title: `${c.title}: health ${o.combined.defender_hp} → ${o.combined.hp_after}`, rows: c.rows.map((r) => ({ key: r.key, label: r.label, value: r.detail, note: r.note })), result: c.outcome, tone: c.tone === 'good' ? 'good' : 'plain' });
   }
 
-  // The city's shot has the totals of the tables above: say the rule, not the same terms again (#2696).
+  // The city's shot has the totals of the tables above: say the rule, not the same terms again; when it fights at
+  // different strengths, state them in plain English rather than a formula. When the shot goes to another unit
+  // (!m.fire), keep only the rule so it never states a shot at this unit (#2696).
   const shot = f.city_strike;
   const sameTerms = !!m.fire && !!shot && shot.city_strength.total === m.strengths.them.total && shot.attacker_defense.total === m.strengths.you.total;
-  const shown = !sameTerms ? rules : rules.map((r) => (r.key !== 'city-fire-how' ? r
-    : { ...r, text: `A city fires at the unit with the least health in range, before anyone moves.${o.ranged ? '' : ' Your unit then attacks with the health it has left.'}` }));
+  const shown = !shot || !city ? rules : rules.map((r) => {
+    if (r.key !== 'city-fire-how') return r;
+    if (!m.fire) return { ...r, text: 'A city fires at the unit with the least health in range, before anyone moves.' };
+    if (sameTerms) return { ...r, text: `A city fires at the unit with the least health in range, before anyone moves.${o.ranged ? '' : ' Your unit then attacks with the health it has left.'}` };
+    const strengths = `Its strength is ${shot.city_strength.total} against your ${m.unitLabel}'s ${shot.attacker_defense.total}.`;
+    return { ...r, text: `${city.name} fires at the unit with the least health in range, before anyone moves. ${strengths}${o.ranged ? '' : ' Your unit then attacks with the health it has left.'}` };
+  });
 
   return {
     title: m.headline.title, tone: m.tone, detail: `${tradeMark(m.headline.tradeTone)}${m.headline.detail}`, detailTone: m.headline.tradeTone,

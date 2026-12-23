@@ -662,9 +662,17 @@ impl ClientSession {
             self.unit_orders.stops = None;
             return Ok(());
         }
-        if legatum_client::unit_orders::route_ends_in_attack(&self.view, &self.plan.orders, end) {
-            self.notice =
-                Some("This route ends in an attack. Tap Done, then give a new move.".into());
+        // A queued attack takes no stop (`queued_attack`): a route, or a move further off, which a War declared this turn
+        // queues as a plain `MoveUnit` that `waypoint_route` does not see.
+        if legatum_client::unit_orders::queued_attack(&self.view, &self.plan.orders, unit.id)
+            .is_some()
+        {
+            // A civilian never attacks: its route only ends on an enemy, where it is blocked.
+            self.notice = Some(if unit.military {
+                "This route ends in an attack. Tap Done, then give a new move.".into()
+            } else {
+                "This route ends on an enemy. Tap Done, then give a new move.".into()
+            });
             return Ok(());
         }
         if peaceful_team_at(&self.planning_view(), hex).is_some() {
@@ -1544,6 +1552,70 @@ mod tests {
         let keys: Vec<_> = shown.iter().map(|a| a.key).collect();
         assert_eq!(keys, ["stops", "sleep", "skip", "cancel"]);
         assert_eq!(rest[0].key, "upgrade");
+    }
+
+    /// A unit two tiles off with an attack queued on a War declared this turn (a plain `MoveUnit`, which
+    /// `waypoint_route` does not see) keeps it: a stop is refused, as on the web (#2779). A Settler's move there only
+    /// ends on an enemy (a civilian never attacks), and says so.
+    #[test]
+    fn a_longer_attack_on_a_war_declared_this_turn_takes_no_stop() {
+        for (kind, said) in [
+            (
+                legatum_core::UnitKind::Spearman,
+                "This route ends in an attack. Tap Done, then give a new move.",
+            ),
+            (
+                legatum_core::UnitKind::Settler,
+                "This route ends on an enemy. Tap Done, then give a new move.",
+            ),
+        ] {
+            longer_attack_takes_no_stop(kind, said);
+        }
+    }
+
+    fn longer_attack_takes_no_stop(kind: legatum_core::UnitKind, said: &str) {
+        use legatum_core::diplomacy::RelationState;
+        use legatum_core::game::{blank_game, spawn_unit};
+        use legatum_core::state::Map;
+        use legatum_core::{Faction, GameSetup, PlayerId, Terrain, UnitKind};
+        let (me, foe) = (PlayerId(0), PlayerId(2));
+        let at = |c, r| Hex::from_offset(c, r);
+        let mut setup = GameSetup::standard(3, [Faction::Switzerland, Faction::Byzantium]);
+        setup.players[1].is_human = false;
+        let mut state = blank_game(
+            &setup,
+            Map::new(setup.width, setup.height, Terrain::Grassland),
+        );
+        state.turn = 5;
+        for r in &mut state.diplomacy.as_mut().unwrap().relations {
+            r.state = RelationState::Peace;
+        }
+        for (owner, pos) in [(me, at(3, 5)), (foe, at(12, 12))] {
+            let settler = spawn_unit(&mut state, owner, UnitKind::Settler, pos);
+            legatum_core::rules::cities::found_city(&mut state, settler, &mut Vec::new()).unwrap();
+        }
+        let mine = spawn_unit(&mut state, me, kind, at(6, 5));
+        let target = at(8, 5);
+        spawn_unit(&mut state, foe, UnitKind::Spearman, target);
+        legatum_core::visibility::update_explored(&mut state);
+        let mut s = ClientSession::load(&legatum_wasm::json::state_to_json(&state)).unwrap();
+        s.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
+        let team = s.view.players.iter().find(|p| p.id == foe).unwrap().team;
+        let attack = vec![
+            Order::DeclareWar {
+                against: team,
+                breach: false,
+            },
+            Order::MoveUnit {
+                unit: mine,
+                to: target,
+            },
+        ];
+        s.plan.orders = attack.clone();
+        let unit = s.view.units.iter().find(|u| u.id == mine).unwrap().clone();
+        s.add_stop(&unit, at(6, 7)).unwrap();
+        assert_eq!(s.plan.orders, attack, "the attack is kept");
+        assert_eq!(s.notice.as_deref(), Some(said));
     }
 
     #[test]

@@ -165,5 +165,10 @@ describe('the desktop forecast card shows the shared lines (issue 2142)', () => 
     expect(container.querySelector('[data-testid="forecast-attacker-hp"]')!.textContent).toBe(`Health ${hp}`);
     expect(summary()).toMatch(new RegExp(`: health ${hp}(?! →)`));
     expect(container.querySelector('[data-testid="strip-you-hp"]')!.textContent).toBe(`${hp}`);
+    // Unchanged Walls (e.g. a strike Air Defence stops) show one figure, never "100 → 100" (#2696).
+    show({ ...s.f, expected_damage_to_defender: 0, walls: { ...s.f.walls!, hp: 100, expected_damage: 0 } as never });
+    const wallsText = container.querySelector('[data-testid="forecast-defender-walls"]')!.textContent;
+    expect(wallsText).toContain('100');
+    expect(wallsText).not.toContain('100 → 100');
   });
 });

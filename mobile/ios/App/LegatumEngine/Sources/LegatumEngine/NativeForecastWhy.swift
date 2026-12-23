@@ -200,7 +200,7 @@ struct ForecastWhyPage: View {
                         line(row.label, row.value, note: row.note)
                     }
                 }
-                said(block.result)
+                if !block.result.text.isEmpty { said(block.result) }
             }
             notes(why.notes.filter { $0.tone != .vp })
             ForEach(why.rules, id: \.self) { rule in
