@@ -716,7 +716,7 @@ As built:
   bearing tries every 15 degrees, on the ring and a half or whole tile inside and outside it, then takes the clear spot
   on screen nearest the ring, never a far corner (`label_spot`). The hover and tile cards keep off the tiles where a
   click picks (the worker's `picks` message, `Marks::pick_tiles`; `placeCard`'s `picks`, each weighing less than a
-  banner, and with them the card's distance from its tile counts, so it stays by its tile; at 1000x600, where panels leave no room beside a tile, it can stand 200 to 270 px off). The panels the
+  banner, and with them the card's distance from its tile counts, so it stays by its tile; at 1000x600, where panels leave no room beside a tile, it can stand 130 to 270 px off). The panels the
   cards and labels keep clear of take the seat bar by its drawn children, not its whole column.
 - What stands around the map (#2684): the ordinary map's minimap, lens bar and compass rose, and the Settle lens's
   site card (placed beside the hex as on MapCanvas, `map/settleInspector.ts`) and blocked-site note on hover. Both maps
