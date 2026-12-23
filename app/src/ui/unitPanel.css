@@ -216,3 +216,24 @@
 
 /* A fighting unit's battle record: tally marks with their counts under its perks. */
 .game .refined-unit-panel .up-record { margin: 4px 0 0; font: 500 12px/1.35 var(--sans); color: var(--ink-2); font-variant-numeric: lining-nums; }
+
+/* Two short facts share a line when both fit: the owner with "Name unit", the level with the chosen promotions. */
+.game .refined-unit-panel .up-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
+.game .refined-unit-panel .up-line > .up-perks { flex: 1 1 100px; }
+.game .refined-unit-panel .up-line > .up-rename-form { flex: 1 1 100%; margin: 5px 0; }
+/* The level sits under the name, clear of its descenders. */
+.game .refined-unit-panel .up-kind-row { row-gap: 3px; }
+/* A promotion waiting is the panel's tallest state: Move and Auto-explore share a row, as in short windows. */
+.game .refined-unit-panel .actions:has(> .unit-promote) { gap: 6px; }
+.game .refined-unit-panel .actions:has(> .unit-promote) > .unit-movement-actions:has(> :nth-child(2)) { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+@media (max-height: 700px) {
+  .game .refined-unit-panel .actions:has(> .unit-promote) { gap: 2px; }
+  /* The rows name themselves ("Upgrade to…", "Siege"), so the heading gives its line to them. */
+  .game .refined-unit-panel .actions:has(> .unit-promote) .unit-improve h3 { display: none; }
+  .game .refined-unit-panel .unit-panel-body:has(.unit-promote) > .up-hints { margin-top: 2px; }
+  /* As small as a promotion's effect: "Full damage to Walls up to level III" stays on one line. */
+  .game .refined-unit-panel .improve-copy small { font-size: 10.5px; }
+  /* A unit with a bow has a fourth figure: all four share the row instead of starting another. */
+  .game .left-dock .refined-unit-panel .up-stats:has(> :nth-child(5)):not(:has(> .up-stat-wide, > :nth-child(6))) { grid-template-columns: repeat(4, auto); justify-content: stretch; column-gap: 7px; }
+  .game .left-dock .refined-unit-panel .up-stat b { white-space: nowrap; }
+}

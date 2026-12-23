@@ -79,26 +79,29 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
         <UnitBadge unit={unit} faction={madeBy} />
         <div className="up-title">
           <div className="up-kind" title={fromLabel}>{fromLabel}</div>
-          {(veteranName || canRename) && (
-            <VeteranNameRow unitId={unit.id} name={veteranName} canRename={canRename} />
-          )}
-          <div className="up-owner">
-            <PlayerBadge id={unit.owner} /> {ownerName(observerActive ? unseated(view) : view, unit.owner)}
-            {teammate && <span className="muted"> · teammate</span>}
-            {unitClass(unit.kind as UnitKind) && <> · <Tip content={<ClassTip kind={unit.kind as UnitKind} bow={bow} />} className="up-class">{CLASS_NAME[unitClass(unit.kind as UnitKind)!]}</Tip></>}
-            {unit.military && <> · <Tip content={`${eraName(unitEra(unit.kind as UnitKind))} era. Every military unit shows this numeral on its base, so you can tell newer units from older ones on the map.`} className="up-era"><EraTab era={unitEra(unit.kind as UnitKind)} /></Tip></>}
+          {veteranName && <VeteranNameRow unitId={unit.id} name={veteranName} canRename={canRename} />}
+          <div className="up-line">
+            <div className="up-owner">
+              <PlayerBadge id={unit.owner} /> {ownerName(observerActive ? unseated(view) : view, unit.owner)}
+              {teammate && <span className="muted"> · teammate</span>}
+              {unitClass(unit.kind as UnitKind) && <> · <Tip content={<ClassTip kind={unit.kind as UnitKind} bow={bow} />} className="up-class">{CLASS_NAME[unitClass(unit.kind as UnitKind)!]}</Tip></>}
+              {unit.military && <> · <Tip content={`${eraName(unitEra(unit.kind as UnitKind))} era. Every military unit shows this numeral on its base, so you can tell newer units from older ones on the map.`} className="up-era"><EraTab era={unitEra(unit.kind as UnitKind)} /></Tip></>}
+            </div>
+            {!veteranName && canRename && <VeteranNameRow unitId={unit.id} canRename />}
           </div>
           {cityHere && <p className="up-city" data-testid="unit-open-city">In {cityHere.name}<span aria-hidden="true"> · </span><button className="link" onClick={() => { useGame.getState().select({ kind: 'city', id: cityHere.id }); feel.select(); }}>Open city</button></p>}
-          {unit.military && <PromotionLine unit={unit} faction={owner?.faction} />}
-          {(unit.promotions?.length ?? 0) > 0 && (
-            <div className="up-perks" data-testid="unit-veteran-perks">
-              {unit.promotions!.map((perk) => (
-                <Tip key={perk} as="span" className="up-perk-pill" content={`${perkName(perk)}: ${perkSummary(perk)}. Kept when it upgrades.`}>
-                  <Star size={9} /> {perkName(perk)}
-                </Tip>
-              ))}
-            </div>
-          )}
+          <div className="up-line">
+            {unit.military && <PromotionLine unit={unit} faction={owner?.faction} />}
+            {(unit.promotions?.length ?? 0) > 0 && (
+              <div className="up-perks" data-testid="unit-veteran-perks">
+                {unit.promotions!.map((perk) => (
+                  <Tip key={perk} as="span" className="up-perk-pill" content={`${perkName(perk)}: ${perkSummary(perk)}. Kept when it upgrades.`}>
+                    <Star size={9} /> {perkName(perk)}
+                  </Tip>
+                ))}
+              </div>
+            )}
+          </div>
           {mine && unit.military && recordLine(unit.record) && (
             <p className="up-record" data-testid="unit-battle-record">
               <Tip as="span" content="A unit's third promotion earns a name from this record."><RecordTally record={unit.record} /></Tip>
@@ -271,7 +274,7 @@ function RetireAction({ unit, view, retiring, blocker }: { unit: UnitView; view:
 }
 
 /** Level-3+ veteran name display and minimal inline rename control (strictly plain text). */
-export function VeteranNameRow({ unitId, name, canRename }: { unitId: number; name: string | null; canRename: boolean }) {
+export function VeteranNameRow({ unitId, name, canRename }: { unitId: number; name?: string | null; canRename: boolean }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(name ?? '');
   const inputRef = useRef<HTMLInputElement>(null);
