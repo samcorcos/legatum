@@ -143,8 +143,9 @@ it('says on Settings that a game only this phone has is not synced, until it is'
   vi.stubGlobal('indexedDB', new IDBFactory());
   resetAutosaveStoreForTests();
   await writeAutosave({ campaign: 'camp-local', turn: 7, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Rome', text: '{}' });
+  const save = { campaignId: 'camp-local', revision: 1, turn: 7, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Rome', rulesVersion: 148, sizeBytes: 2, updatedAt: 1 };
   globalThis.fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) =>
-    Response.json(init?.method === 'PUT' ? { ok: true, revision: 1 } : { saves: [] })) as unknown as typeof fetch;
+    Response.json(init?.method === 'PUT' ? { save } : { saves: [] })) as unknown as typeof fetch;
   await act(async () => root.render(<SettingsPage onClose={vi.fn()} onAccount={vi.fn()} />));
   const line = () => host.querySelector('[data-testid="settings-account"] small')?.textContent;
   await settled(() => expect(line()).toBe('1 game not synced'));
