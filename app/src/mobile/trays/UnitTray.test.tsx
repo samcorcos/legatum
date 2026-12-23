@@ -69,7 +69,7 @@ it("the page names Siege once in the reason it can't be added", () => {
 it('one shortage that blocks the upgrade and Siege is said once, with no Mine to build when you have no deposit', () => {
   const { unit, v } = busy();
   const none = { resource: 'Iron', revealed: true, revealed_by: null, supplied: { total: 0, parts: [] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 0 };
-  const why = 'Needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders, or build a Mine on one for +1 Iron.';
+  const why = 'Needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders.';
   const spearman: UnitView = { ...unit, kind: 'Spearman', upgrade_to: 'Phalangite', upgrade_cost: 0, upgrade_need: 'Iron', upgrade_supply_blocker: why };
   const tiles = v.tiles.map((t, i) => (i === tileIndex(unit.pos, v.width, v.height) ? { ...t, owner: v.me } : t));
   const known = [...v.research.known, UNIT_STATS.Phalangite.requires!];
