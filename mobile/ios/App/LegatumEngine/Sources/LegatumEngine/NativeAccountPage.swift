@@ -393,7 +393,7 @@ private struct SyncedGamesPage: View {
     /// listed are from before a refresh that failed.
     private var listLine: String? {
         guard games.isEmpty else {
-            return account.state?.listed == true || account.refreshing ? nil
+            return account.state?.listed == true ? nil
                 : "This list may be out of date. Tap Refresh to try again."
         }
         if account.state?.listed != true {
