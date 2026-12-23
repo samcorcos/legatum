@@ -237,6 +237,13 @@ fn turn_start_bonus_fast(t: &crate::view::TileView, has_railways: bool, can_emba
     }
 }
 
+#[cfg(test)]
+fn turn_start_bonus(view: &PlayerView, unit: &UnitView, i: usize) -> i32 {
+    let has_railways = view.research.known.contains(&crate::TechId::Railways);
+    let can_embark = view.can_embark_coast(unit.owner);
+    turn_start_bonus_fast(&view.tiles[i], has_railways, can_embark)
+}
+
 /// Travel turns to reach each explored tile from `unit.pos` under continuous movement (`0` at
 /// `unit.pos`, `i32::MAX` when unreachable or beyond `max_turns`). Matches actual turn resolution
 /// (`view.unit_step_cost_from`, `rules::movement::can_step`, and `rules::units::reset_turn` +1
@@ -274,8 +281,7 @@ fn travel_field(view: &PlayerView, unit: &UnitView, civilian: bool, max_turns: i
         for (i, tile) in view.tiles.iter().enumerate() {
             map.tiles[i].terrain = tile.terrain.unwrap_or(Terrain::Grassland);
         }
-        let exits = view.exit_distances_for(&map, unit.owner, enterable);
-        exits
+        view.exit_distances_for(&map, unit.owner, enterable)
     });
     let can_embark = view.can_embark_coast(unit.owner);
     let has_railways =

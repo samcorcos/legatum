@@ -2765,6 +2765,34 @@ pub(crate) fn production_check_at_era<R: Reason>(
     }
 }
 
+/// Building-level eligibility for a landmark wonder, independent of the chosen map tile.
+/// Matches `production_check_at_era` for `ProductionItem::Wonder` minus the tile-specific
+/// `landmarks::check` (which `landmarks::candidates` checks per tile).
+pub(crate) fn wonder_building_allowed_at_era(
+    state: &GameState,
+    city: &City,
+    building: BuildingKind,
+    starting: bool,
+    era: u8,
+) -> bool {
+    let player = state.player(city.owner);
+    let faction = player.faction;
+    let off = state.setup.rule_experiments.faction_rules_off;
+    let probe = ProductionItem::Wonder {
+        building,
+        tile: city.pos,
+    };
+    if !data::available_to_player_rules(off, faction, era, probe) {
+        return false;
+    }
+    if data::item_requires_for_rules(state.setup.rule_experiments, probe)
+        .is_some_and(|t| !player.techs.contains(&t))
+    {
+        return false;
+    }
+    building_check_at_era::<Blocked>(state, city, building, starting, era).is_none()
+}
+
 /// Land units that pay ordinary military upkeep.
 pub fn upkeep_unit_count(state: &GameState, owner: PlayerId) -> usize {
     state

@@ -1651,13 +1651,71 @@ impl PlayerView {
         !self.diplomacy.relations.is_empty() && self.teams_allied(self.team_of(a), self.team_of(b))
     }
 
+    #[inline]
     fn teams_allied(&self, a: TeamId, b: TeamId) -> bool {
         self.relation(a, b)
             .is_some_and(|r| r.state == crate::diplomacy::RelationState::Alliance)
     }
 
+    #[inline]
     fn relation(&self, a: TeamId, b: TeamId) -> Option<&crate::diplomacy::Relation> {
         crate::diplomacy::relation_between(&self.diplomacy.relations, a, b)
+    }
+
+    /// Lightweight clone for combat-only simulations (`forecast_siege_rounds`, assault rollouts):
+    /// keeps O(1) `Shared` handles for map/diplomacy/players/research/economy/units/cities,
+    /// clones only `aircraft` and `courier_halls`, and drops all unshared UI/planning collections
+    /// (`city_gap_blocked`, `failed_city_sites`, `supply`, `campaigns`, `observed_threats`, etc.).
+    pub fn clone_for_combat_sim(&self) -> Self {
+        Self {
+            added_city_upkeep: self.added_city_upkeep,
+            rule_experiments: self.rule_experiments,
+            ai_alliances: self.ai_alliances,
+            diplomacy: self.diplomacy.clone(),
+            turn: self.turn,
+            turn_limit: self.turn_limit,
+            me: self.me,
+            team: self.team,
+            width: self.width,
+            height: self.height,
+            tiles: self.tiles.clone(),
+            units: self.units.clone(),
+            cities: self.cities.clone(),
+            failed_city_sites: BTreeSet::new(),
+            campaigns: Vec::new(),
+            city_gap_blocked: BTreeSet::new(),
+            observed_threats: Vec::new(),
+            barbarian_camps: Vec::new(),
+            players: self.players.clone(),
+            economy: self.economy.clone(),
+            supply: Vec::new(),
+            research: self.research.clone(),
+            army_breakdown: Vec::new(),
+            eras: self.eras.clone(),
+            objective_progress: Vec::new(),
+            objective_accounting: Vec::new(),
+            development: None,
+            faction_goal: None,
+            actions: Default::default(),
+            courier_halls: self.courier_halls.clone(),
+            imperial_diwans: Vec::new(),
+            colonias: Vec::new(),
+            royal_tombs: Vec::new(),
+            tomb_sites: Vec::new(),
+            aircraft: self.aircraft.clone(),
+            air_sightings: Vec::new(),
+            air_contacts: Vec::new(),
+            city_buys: Vec::new(),
+            cities_bought: self.cities_bought,
+            byzantine_capitals: Vec::new(),
+            great_works: Vec::new(),
+            standings: self.standings.clone(),
+            winner: self.winner,
+            finished: self.finished,
+            continued_after_victory: self.continued_after_victory,
+            history: None,
+            replay_terrain: Vec::new(),
+        }
     }
 
     pub fn shares_vision(&self, a: PlayerId, b: PlayerId) -> bool {
@@ -1755,18 +1813,68 @@ impl PlayerView {
         let exits = (!open_from).then(|| {
             self.exit_distances_for(map, entry.player, |h| self.index(h).is_some_and(open_idx))
         });
-        let exits_ref = exits.as_deref();
+        if open_from {
+            crate::path::find_path_by_index(map, from, to, |ai, bi| {
+                if !open_idx(bi) {
+                    return None;
+                }
+                if can_embark && map.tiles[bi].terrain == Terrain::Coast {
+                    return Some(1);
+                }
+                if map.tiles[ai].terrain == Terrain::Coast {
+                    let _ = map.move_cost_at(bi)?;
+                    return Some(1);
+                }
+                map.step_cost_at(ai, bi)
+            })
+        } else {
+            let exits_ref = exits.as_deref();
+            crate::path::find_path_by_index(map, from, to, |ai, bi| {
+                let border_ok =
+                    open_idx(bi) || (!open_idx(ai) && exits_ref.is_some_and(|d| d[bi] < d[ai]));
+                if !border_ok {
+                    return None;
+                }
+                if can_embark && map.tiles[bi].terrain == Terrain::Coast {
+                    return Some(1);
+                }
+                if map.tiles[ai].terrain == Terrain::Coast {
+                    let _ = map.move_cost_at(bi)?;
+                    return Some(1);
+                }
+                map.step_cost_at(ai, bi)
+            })
+        }
+    }
+
+    /// Fast path for `movement_path_with` when the caller already built connected-component
+    /// `regions` under `entry.can_enter && passable` and `regions[from_idx] == region_id != 0`.
+    /// Because `from` is open, no egress step can occur and every reachable enterable tile has
+    /// `regions[i] == region_id`, avoiding `TileView` and `EntryTable` lookups inside A*.
+    pub fn movement_path_with_region(
+        &self,
+        regions: &[u32],
+        region_id: u32,
+        can_embark: bool,
+        from: Hex,
+        to: Hex,
+    ) -> Option<Vec<Hex>> {
+        if from == to {
+            return Some(Vec::new());
+        }
+        let to_idx = self.index(to)?;
+        if regions.get(to_idx).copied() != Some(region_id) {
+            return None;
+        }
+        let map = self.tiles.terrain_map(self.width, self.height);
         crate::path::find_path_by_index(map, from, to, |ai, bi| {
-            let border_ok =
-                open_idx(bi) || (!open_idx(ai) && exits_ref.is_some_and(|d| d[bi] < d[ai]));
-            if !border_ok {
+            if regions[bi] != region_id {
                 return None;
             }
             if can_embark && map.tiles[bi].terrain == Terrain::Coast {
                 return Some(1);
             }
             if map.tiles[ai].terrain == Terrain::Coast {
-                let _ = map.move_cost_at(bi)?;
                 return Some(1);
             }
             map.step_cost_at(ai, bi)
@@ -3516,12 +3624,11 @@ fn city_detail(
         .chain(
             BuildingKind::ALL
                 .into_iter()
-                .filter(|b| crate::landmarks::is_landmark(*b))
-                .flat_map(|b| crate::landmarks::candidates(state, c, b))
-                .filter(|item| {
-                    economy::production_check_at_era::<economy::Blocked>(state, c, *item, true, era)
-                        .is_none()
-                }),
+                .filter(|b| {
+                    crate::landmarks::is_landmark(*b)
+                        && economy::wonder_building_allowed_at_era(state, c, *b, true, era)
+                })
+                .flat_map(|b| crate::landmarks::candidates(state, c, b)),
         )
         .map(|item| {
             let cost = economy::city_production_cost(state, c, item);

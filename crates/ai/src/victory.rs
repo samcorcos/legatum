@@ -153,30 +153,29 @@ impl Planner<'_> {
 
     fn city_great_work_counts(&self, city: &CityView) -> (i32, i32) {
         let keep = !self.sacks_city(city);
-        self.view()
-            .tiles
+        self.ctx
+            .landmarks
             .iter()
-            .fold((0, 0), |(owner_gw, own_gw), t| {
-                match t.landmark.filter(|s| {
-                    t.owner == Some(city.owner)
-                        && s.city == city.id
-                        && legatum_core::data::is_great_work(s.building)
-                }) {
-                    Some(s) => (
+            .fold((0, 0), |(owner_gw, own_gw), &(owner, s)| {
+                if owner == Some(city.owner)
+                    && s.city == city.id
+                    && legatum_core::data::is_great_work(s.building)
+                {
+                    (
                         owner_gw + i32::from(s.of == city.owner),
                         own_gw + i32::from(s.of == self.ctx.me && keep),
-                    ),
-                    None => (owner_gw, own_gw),
+                    )
+                } else {
+                    (owner_gw, own_gw)
                 }
             })
     }
 
     pub(crate) fn wonder_guard_city(&self, city: &legatum_core::view::CityView) -> bool {
-        self.view().tiles.iter().any(|t| {
-            t.owner == Some(self.ctx.me)
-                && t.landmark.is_some_and(|s| {
-                    s.city == city.id && legatum_core::data::is_great_work(s.building)
-                })
+        self.ctx.landmarks.iter().any(|&(owner, s)| {
+            owner == Some(self.ctx.me)
+                && s.city == city.id
+                && legatum_core::data::is_great_work(s.building)
         })
     }
 

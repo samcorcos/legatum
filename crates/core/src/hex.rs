@@ -83,12 +83,21 @@ impl Hex {
 
     /// Hexes at exactly `radius`, sorted.
     pub fn ring(self, radius: i32) -> Vec<Hex> {
-        let mut out: Vec<Hex> = self
-            .within(radius)
-            .into_iter()
-            .filter(|h| self.distance(*h) == radius)
-            .collect();
-        out.sort();
+        if radius < 0 {
+            return Vec::new();
+        }
+        let cap = if radius == 0 {
+            1
+        } else {
+            6 * radius.min(1 << 12) as usize
+        };
+        let mut out = Vec::with_capacity(cap);
+        for h in self.within_iter(radius) {
+            if self.distance(h) == radius {
+                out.push(h);
+            }
+        }
+        debug_assert!(out.is_sorted());
         out
     }
 
