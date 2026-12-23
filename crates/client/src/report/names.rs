@@ -107,8 +107,20 @@ pub fn age_name(era: &str) -> String {
     }
 }
 
-/// TS `withThe`: the peoples named in the plural take an article mid-sentence.
+/// TS `withThe`: the peoples named in the plural take an article mid-sentence. A team of two, "Mongols & Rome",
+/// reads "the Mongols and Rome".
 pub fn with_the(name: &str) -> String {
+    let empire = |n: &str| {
+        Faction::ALL
+            .iter()
+            .any(|f| n.split(" · ").next() == Some(legatum_core::data::faction_name(*f)))
+    };
+    if let Some((one, two)) = name.split_once(" & ")
+        && empire(one)
+        && empire(two)
+    {
+        return format!("{} and {}", with_the(one), with_the(two));
+    }
     match name.split(" · ").next() {
         // `PEOPLE_NAME`'s values that are also empire names.
         Some("Mongols" | "Aztecs" | "Celts" | "Inca") => format!("the {name}"),
@@ -349,5 +361,18 @@ impl Ctx<'_> {
             .iter()
             .find(|c| c.id == city)
             .map(|c| c.walls_upgrades)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_the;
+
+    #[test]
+    fn a_people_takes_the_and_a_team_of_two_is_joined_with_and() {
+        assert_eq!(with_the("Celts · AI 2"), "the Celts · AI 2");
+        assert_eq!(with_the("Rome"), "Rome");
+        assert_eq!(with_the("Mongols & Aztecs"), "the Mongols and the Aztecs");
+        assert_eq!(with_the("Rome · Ann & Bo"), "Rome · Ann & Bo");
     }
 }

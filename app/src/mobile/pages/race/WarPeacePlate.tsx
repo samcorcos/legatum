@@ -132,7 +132,7 @@ export function PeaceTalksPlate({ view, proposal, onClose }: { view: PlayerView;
     feel.commit();
     onClose();
   };
-  return <Plate view={view} team={team} label={`Peace talks with ${name}`} title={offerHeadline(proposal, view)} testId="peace-plate" onLater={onClose}
+  return <Plate view={view} team={team} label={`Peace talks with ${withThe(name)}`} title={offerHeadline(proposal, view)} testId="peace-plate" onLater={onClose}
     dock={<>
       {decline && <button type="button" className="m-btn grow" data-testid="peace-refuse" disabled={!!decline.blocked_reason} onClick={() => answer(decline)}>Refuse, fight on</button>}
       {accept && <button type="button" className="m-btn pri grow" data-testid="peace-accept" disabled={!!accept.blocked_reason} onClick={() => answer(accept)}>Accept Peace</button>}

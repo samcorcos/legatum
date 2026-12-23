@@ -7,6 +7,7 @@ import { DEAL_GOLD_STEP, DEAL_GPT_STEP, GPT_DEAL_TURNS, MAX_DEAL_GOLD, MAX_DEAL_
 import { useDealDraft, type AddableResource, type DealVerdict, type SideResource } from '../dealDraft';
 import { relationWith, treatyLabel } from '../diplomacy';
 import { empireTitle } from '../empires';
+import { withThe } from '../resources';
 import { treatyDefinition } from '../treaties';
 import { pluralName, verbFor } from '../plural';
 import type { PlayerView, Resource, ResourceTerm, TeamId, TreatyKind } from '../types';
@@ -106,13 +107,13 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
   const proposeTone = d.answer === 'more' || d.answer === 'no' ? 'quiet' : 'primary';
 
   return <Plate view={view} team={team} mode="deal" onClose={close}>
-    <Top view={view} team={team} kicker={`Deal with ${keepNameTogether(name)}`} extraFacts={armies ? [armies] : []} />
+    <Top view={view} team={team} kicker={`Deal with ${keepNameTogether(withThe(name))}`} extraFacts={armies ? [armies] : []} />
     <main className="pt-terms-main">
       <People view={view} team={view.team} own />
-      <section className="pt-deal-card dt-card" aria-label={`Deal with ${name}`}>
+      <section className="pt-deal-card dt-card" aria-label={`Deal with ${withThe(name)}`}>
         <div className="dt-scroll">
         <div className="pt-deal-head dt-head">
-          <h1>Deal with {keepNameTogether(name)}</h1>
+          <h1>Deal with {keepNameTogether(withThe(name))}</h1>
           <p className="pt-deal-sub">You have {d.freeGold} Gold free · +{d.freeGpt} a turn</p>
         </div>
 

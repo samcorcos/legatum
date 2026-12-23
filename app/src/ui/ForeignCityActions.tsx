@@ -2,6 +2,7 @@ import { useGame } from '../store';
 import type { CityView, PlayerView } from '../types';
 import { empireTitle, unmetTeam, UNKNOWN_EMPIRE } from '../empires';
 import { itemName } from '../data';
+import { withThe } from '../resources';
 import { foreignCityChoice } from '../foreignCity';
 import { moveSelected, promptWar, rangedSelected } from '../commands';
 import { feel } from '../feel';
@@ -27,6 +28,7 @@ export function ForeignCityActions({ city, view, compact = false }: { city: City
   // A city on fogged land can belong to an empire you have not met: it goes unnamed (`unmetTeam`).
   const unmet = unmetTeam(view, team);
   const name = unmet ? UNKNOWN_EMPIRE : empireTitle(view, team);
+  const them = withThe(name);
   const starts = 'action' in war && war.action.effective_turn === view.turn ? 'this turn' : 'next turn';
   const unitName = unit ? itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === view.me)?.faction) : '';
   const attack = () => {
@@ -39,11 +41,11 @@ export function ForeignCityActions({ city, view, compact = false }: { city: City
     else moveSelected(city.pos);
   };
   const diplomacy = () => useGame.getState().set({ diplomacyOpen: true, diplomacyTeam: team, reportOpen: false, techOpen: false });
-  const standing = atWar ? `At War with ${name}${relation && relation.effective_turn ? ` since turn ${relation.effective_turn}` : ''}.`
-    : declared ? `War declared on ${name} this turn; it starts ${starts}.`
+  const standing = atWar ? `At War with ${them}${relation && relation.effective_turn ? ` since turn ${relation.effective_turn}` : ''}.`
+    : declared ? `War declared on ${them} this turn; it starts ${starts}.`
     : unmet ? "You haven't met this empire yet."
-    : state === 'Peace' ? `At Peace with ${name}: no attacks or entering their land.`
-    : `Allied with ${name}: declaring War on them is a betrayal.`;
+    : state === 'Peace' ? `At Peace with ${them}: no attacks or entering their land.`
+    : `Allied with ${them}: declaring War on them is a betrayal.`;
   const attackLabel = `${bow ? 'Charge' : 'Attack'} with ${unitName}${atWar || declared ? '' : '…'}`;
   const shootLabel = `Ranged Attack with ${unitName}${atWar || declared ? '' : '…'}`;
   const shoot = () => {
@@ -61,7 +63,7 @@ export function ForeignCityActions({ city, view, compact = false }: { city: City
       {canAttack && <button className="btn primary" onClick={attack}>{attackLabel}</button>}
       {canShoot && <button className="btn" onClick={shoot}>{shootLabel}</button>}
       {!canAttack && !atWar && !declared && 'action' in war && <button className="btn" onClick={() => promptWar(team, null, city.pos)}>Declare War…</button>}
-      {!unmet && <button className="btn" aria-label={`Diplomacy with ${name}`} onClick={diplomacy}>Diplomacy</button>}
+      {!unmet && <button className="btn" aria-label={`Diplomacy with ${them}`} onClick={diplomacy}>Diplomacy</button>}
     </div>
   </div>;
   return <div className="foreign-city" data-testid="foreign-city-actions">

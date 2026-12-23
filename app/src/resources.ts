@@ -1,6 +1,6 @@
 // Map resources (G11 increment 1): display data exported from crates/core/src/resources.rs by
 // crates/ai/tests/ui_rules.rs, plus the words the UI uses for them. The core is authoritative.
-import { IMPROVEMENT_INFO, RULES, TECH_NAME, forgesName, itemName, pluralUnit } from './data';
+import { IMPROVEMENT_INFO, RULES, TECH_NAME, factionName, forgesName, itemName, pluralUnit } from './data';
 import { improvementGain, improvementKindFor, improvementProductionBonusTech, improvementUpgradeYields } from './improvements';
 import { empireOfPlayer, PEOPLE_NAME } from './empires';
 import { possessiveName } from './plural';
@@ -328,8 +328,14 @@ export function depositHolders(view: Pick<PlayerView, 'tiles' | 'players' | 'me'
 }
 
 const PEOPLES = new Set(Object.values(PEOPLE_NAME));
-/** An empire named in a sentence: peoples take "the" (the Mongols, the Celts), countries and cities do not (Switzerland, Athens). */
-export const withThe = (name: string): string => (PEOPLES.has(name.split(' · ')[0]) ? `the ${name}` : name);
+const EMPIRES = new Set((Object.keys(PEOPLE_NAME) as Faction[]).map(factionName));
+/** An empire named in a sentence: peoples take "the" (the Mongols, the Celts), countries and cities do not (Switzerland, Athens).
+ * A team of two, "Mongols & Rome", reads "the Mongols and Rome". */
+export function withThe(name: string): string {
+  const team = name.split(' & ');
+  if (team.length > 1 && team.every((n) => EMPIRES.has(n.split(' · ')[0]))) return listEmpires(team);
+  return PEOPLES.has(name.split(' · ')[0]) ? `the ${name}` : name;
+}
 
 /** "Switzerland holds", "The Mongols hold", "Byzantium and the Celts hold": who holds something, in a sentence. */
 export function empireHolds(names: readonly string[]): string {

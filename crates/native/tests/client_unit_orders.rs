@@ -875,6 +875,13 @@ fn war_next_turn_queues_no_melee_attack_and_says_to_attack_then() {
     let snap = order(&mut s, "declare_war");
     assert!(has_order(&snap, "DeclareWar"), "{}", snap["notice"]);
     assert!(!has_order(&snap, "MoveUnit"), "{}", snap["orders"]);
+    // Attacking again says when the War starts, and names a people with "the".
+    select(&mut s, unit);
+    let snap = call(&mut s, json!({"m": "tap", "hex": hex(target)}));
+    assert_eq!(
+        snap["notice"],
+        "War with the Mongols starts next turn. You can attack then."
+    );
 }
 
 #[test]

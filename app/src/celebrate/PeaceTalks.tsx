@@ -94,7 +94,7 @@ export function Plate({ view, team, mode, children, onClose }: { view: PlayerVie
     return () => window.removeEventListener('keydown', key, true);
   }, [onClose]);
   return <dialog ref={dialog} className={`era-takeover peace-talks ${mode}`}
-    aria-label={mode === 'war' ? `Declare War on ${unmet ? UNKNOWN_EMPIRE : withThe(empireTitle(view, team))}?` : mode === 'deal' ? `Deal with ${empireTitle(view, team)}` : `Peace talks with ${empireTitle(view, team)}`}
+    aria-label={mode === 'war' ? `Declare War on ${unmet ? UNKNOWN_EMPIRE : withThe(empireTitle(view, team))}?` : mode === 'deal' ? `Deal with ${withThe(empireTitle(view, team))}` : `Peace talks with ${withThe(empireTitle(view, team))}`}
     data-testid={mode === 'war' ? 'war-takeover' : mode === 'deal' ? 'deal-table' : 'peace-talks'} data-game-overlay
     onCancel={(e) => { e.preventDefault(); onClose(); }}>
     <div className="et-art" aria-hidden="true">{art && <img src={art.small} srcSet={`${art.small} 1280w, ${art.large} 1920w`} sizes="100vw" alt="" />}</div>

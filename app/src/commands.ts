@@ -15,7 +15,8 @@ import { joinRoute, previewPath, suresToClear } from './path';
 import { isExploring } from './automation';
 import { foundCityUnitBlocker } from './settlement';
 import { answerDecision } from './notice';
-import { empireTitle, headNameIfMet } from './empires';
+import { headNameIfMet, nameIfMet } from './empires';
+import { withThe } from './resources';
 import { occupationRangedRefusal, occupationRefusal } from './ui/forecastWarnings';
 import { upgradeCheck } from './ui/UnitImprovements';
 import { pendingSpend } from './ui/productionPurchases';
@@ -63,7 +64,7 @@ export function promptWar(team: TeamId, unit: number | null = null, target: Hex 
   if (!view) return;
   // War on them is already queued (on an ally it starts next turn): never ask to declare it a second time (#2099).
   if (warQueuedLater(view, st().orders[st().seat] ?? [], team)) {
-    st().set({ error: `War with ${empireTitle(view, team)} starts next turn. You can attack then.` });
+    st().set({ error: `War with ${withThe(nameIfMet(view, team))} starts next turn. You can attack then.` });
     feel.invalid();
     return;
   }
@@ -86,7 +87,7 @@ export function declareWarAndAttack(unit: number | null, target: Hex | null, tea
     : air ? { type: 'AirStrike', plane: unit, target }
     // A plain MoveUnit: the core pathfinds once War opens the borders and follows the unit if it moves.
     : ranged ? { type: 'RangedAttack', unit, target } : { type: 'MoveUnit', unit, to: target };
-  const name = empireTitle(view, team);
+  const name = withThe(nameIfMet(view, team));
   // Joining a coalition: the Alliance offers to the leader's enemies go with the declaration. A team the player already
   // has an order toward (an offer with their own terms) keeps it: the bundle never replaces it.
   const fresh = (orders: Order[]) => offers.filter((a) => unqueuedTeams(view, orders, [(a.order as { to: TeamId }).to]).length);

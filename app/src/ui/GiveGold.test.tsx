@@ -77,6 +77,9 @@ it('the report names the gift for the giver and the teammate, with the article a
   expect(withThe('Switzerland')).toBe('Switzerland');
   expect(withThe('Athens')).toBe('Athens');
   expect(withThe('Mongols')).toBe('the Mongols');
+  expect(withThe('Mongols & Aztecs')).toBe('the Mongols and the Aztecs');
+  expect(withThe('India & Celts · AI 2')).toBe('India and the Celts · AI 2');
+  expect(withThe('Rome · Ann & Bo')).toBe('Rome · Ann & Bo');
 });
 
 it('shows nothing without a living teammate', () => {

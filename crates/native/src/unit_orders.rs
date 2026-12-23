@@ -622,7 +622,7 @@ impl ClientSession {
             if war_queued(&self.plan.orders, team) {
                 self.notice = Some(format!(
                     "War with {} starts next turn. You can attack then.",
-                    empire_of_team(&self.view, team)
+                    with_the(&empire_of_team(&self.view, team))
                 ));
                 return Ok(true);
             }
