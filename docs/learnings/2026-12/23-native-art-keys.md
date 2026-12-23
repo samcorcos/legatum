@@ -8,5 +8,4 @@
   `tools/release/app-dist.sh` copies each kind of file `art.rs` names.
 - The units' `-card.png` cuts are 64 px, half of what a 40 pt picture needs on a 3x phone. `GamePicture` cuts the 256 px
   miniature to its top three quarters instead, which gives nearly the same crop.
-- `JSONDecoder` with `convertFromSnakeCase` also converts a dictionary's keys. Technology ids have no underscore, so
-  `tech_art` survives; a key with one would not.
+- Technology ids have no underscore, so `convertFromSnakeCase` leaves `tech_art`'s keys as they are.
