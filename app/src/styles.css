@@ -4621,7 +4621,7 @@ dialog.gameover::backdrop {
 .rival-win { display: grid; gap: 6px; }
 .rival-win-line { margin: 0; font: 600 13px/1.35 var(--sans); }
 .rival-win-line.muted { font-weight: 500; color: var(--muted); }
-.rival-win-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 2px; }
+.rival-win-actions { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; margin-top: 2px; }
 .rival-offer { display: inline-flex; flex-direction: column; gap: 2px; }
 .rival-cost { color: var(--bad); font-size: 12px; font-weight: 600; }
 .rival-waiver { flex-basis: 100%; color: var(--muted); font-size: 12px; font-weight: 500; }

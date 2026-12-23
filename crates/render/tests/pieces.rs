@@ -314,3 +314,30 @@ fn a_selected_aircraft_does_not_garrison_its_base() {
     pieces.set_air(Some(plane.id), Vec::new());
     assert_eq!(exposed(&pieces), before);
 }
+
+/// Zoomed out, a unit you could attack shows how strong it is in place of its rank badge.
+#[test]
+fn a_far_strength_mark_takes_the_rank_badges_place() {
+    use legatum_render::pieces::units::{Chip, PipLook, paint_pip};
+    let art = common::art();
+    let paint = |rank: u8, attackable: bool| {
+        let look = PipLook {
+            slug: None,
+            color: [180, 40, 40],
+            ink: [120, 20, 20],
+            faction: None,
+            barbarian: false,
+            military: true,
+            rank,
+            hp: 100,
+            strength: attackable.then_some(Chip {
+                theirs: 20,
+                yours: 30,
+                neutral: false,
+            }),
+        };
+        paint_pip(&art.pieces, &look, 1.0).finish().0
+    };
+    assert!(paint(3, false).data() != paint(0, false).data());
+    assert!(paint(3, true).data() == paint(0, true).data());
+}

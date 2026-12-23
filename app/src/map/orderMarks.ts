@@ -1,5 +1,7 @@
 // What the map marks on units and city banners from the player's queued orders.
-import type { CityBuildFocus, Hex, Order, OrderError, PlayerView, ProductionItem } from '../types';
+import { plannedGrowth } from '../citiesOverview';
+import type { GrowthProgress } from '../cityProgress';
+import type { CityBuildFocus, CityView, Hex, Order, OrderError, PlayerView, ProductionItem } from '../types';
 import { isExploring, cityAutomationFocus, cityAutomationPreview } from '../automation';
 import { campaignOf, campaignsOf, phaseLabel } from '../campaigns';
 import { UNIT_ACTIONS, airOrderPlane, orderUnit, pendingProduction } from '../orders';
@@ -48,6 +50,19 @@ export function cityBuildsFor(view: PlayerView | null, orders: readonly Order[])
   for (const c of view?.cities ?? []) {
     const item = c.owner === view?.me ? pendingProduction(orders as Order[], c.id) : null;
     if (item) m.set(c.id, item);
+  }
+  return m;
+}
+
+/** An own city as this turn's orders leave it (a Raze toggled, the Royal Tomb built or paused), and its growth then. */
+export interface CityPlan { city: CityView; growth: GrowthProgress }
+/** Own cities whose growth forecast this turn's orders change, for their banners. */
+export function cityPlansFor(view: PlayerView | null, orders: readonly Order[]): Map<number, CityPlan> {
+  const m = new Map<number, CityPlan>();
+  for (const c of view?.cities ?? []) {
+    if (c.owner !== view!.me || !c.detail) continue;
+    const { growth, changed, razing, city } = plannedGrowth(view!, c, orders);
+    if (growth && (changed || razing !== !!c.razing || city !== c)) m.set(c.id, { growth, city: { ...city, razing } });
   }
   return m;
 }
