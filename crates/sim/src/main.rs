@@ -850,6 +850,20 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
             cli.out.display()
         );
     }
+    // THROWAWAY (#2134 benchmark): one compact line per game, read from the job log.
+    for r in &records {
+        let mut line = format!("JT|{}|{:?}|{}|", r.seed, r.winner_team, r.turns);
+        for row in r.telemetry.iter().flat_map(|t| &t.balance) {
+            line.push_str(&format!("{}:", row.turn));
+            for p in &row.players {
+                let front = p.at_front.iter().filter(|n| **n >= 3).count();
+                let alive = u8::from(p.alive);
+                line.push_str(&format!("{alive}{},{},{front} ", p.cities, p.wars.len()));
+            }
+            line.push(';');
+        }
+        println!("{line}");
+    }
     let mut summary = summarize(&records);
     summary.diversity.check(GuardrailConfig {
         min_entropy: cli.diversity_min_entropy,
