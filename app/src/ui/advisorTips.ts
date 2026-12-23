@@ -20,7 +20,7 @@ import { pluralName, verbFor } from '../plural';
 import { isBarbarian, ownerName } from '../barbarians';
 import { atWar, isThreat, relationWith, unqueuedTeams } from '../diplomacy';
 import { captureForecast, citiesUnderAttack, forceText } from '../siege';
-import type { CityView, Event, Hex, Order, PlayerView, ProductionItem, Resource, TeamId, TeamStanding, TreatyKind, UnitKind, UnitView } from '../types';
+import type { CityView, Event, Hex, Order, PlayerView, ProductionItem, ProductionOption, Resource, TeamId, TeamStanding, TreatyKind, UnitKind, UnitView } from '../types';
 import type { AdvisorStep, Suggestion } from './advisorModel';
 import { queuedBuy, withoutBuy } from '../buyCity';
 import { freeGold } from '../deals';
@@ -29,6 +29,9 @@ import { ERA_COUNT, RULES, eraName } from '../data';
 import { priceLabel, scoresByItself, theCard, unpaidCards, goldShort, type AgeCardState } from '../celebrate/ageCardText';
 import { availableWords, pointsAvailable, recommendedCard, turnsToScore, vpWords } from '../pointsAvailable';
 import { ageCards as playCards } from '../ageCards';
+
+/** A build a tip may name: one short of a resource, or a unit with no room, would only wait in the queue. */
+const canStart = (o: ProductionOption) => !o.resource_blocker && !o.no_room;
 import { payDanger, strongerRivalClose, teamArmy } from '../payDanger';
 import { isScoreGame, scoreTurnLimit } from '../score';
 
@@ -102,8 +105,8 @@ function warTip(v: PlayerView, touch: boolean, selection: { kind: string; id: nu
     && distance(u.pos, city.pos) <= 6).length;
   const item = plan?.flatMap((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id
     ? o.type === 'SetProduction' ? [o.item] : o.queue : []).find((i) => i.kind === 'Unit' && UNIT_STATS[i.unit].military);
-  const build = item?.kind === 'Unit' && UNIT_STATS[item.unit].military && city.detail?.options.some((o) => itemKey(o.item) === itemKey(item) && !o.resource_blocker) ? item : null;
-  const fallback = city.detail?.options.find((o) => o.item.kind === 'Unit' && UNIT_STATS[o.item.unit].military && !o.resource_blocker)?.item;
+  const build = item?.kind === 'Unit' && UNIT_STATS[item.unit].military && city.detail?.options.some((o) => itemKey(o.item) === itemKey(item) && canStart(o)) ? item : null;
+  const fallback = city.detail?.options.find((o) => o.item.kind === 'Unit' && UNIT_STATS[o.item.unit].military && canStart(o))?.item;
   return { key: `war:${city.id}`, kind: 'war', title: closest ? `Defend ${city.name}` : `${people} declared war`,
     why: count === 0 ? `${people} declared war on your team. Defend ${city.name}.`
       : `${people} ${pluralName(people) ? 'have' : 'has'} ${count} military ${count === 1 ? 'unit' : 'units'} near ${city.name}.`,
@@ -151,11 +154,11 @@ function earlyWarTip(v: PlayerView, touch: boolean, selection: { kind: string; i
   const pull = !own ? `Move military units toward ${city.name}.`
     : `You have ${own} military ${own === 1 ? 'unit' : 'units'} within ${EARLY_WAR_OWN_RANGE} tiles: ${garrisoned ? `move ${own === 1 ? 'it' : 'them'} beside ${city.name}.`
       : own === 1 ? `move it into ${city.name}.` : `move one into ${city.name} and the rest beside it.`}`;
-  const startable = (item: ProductionItem) => city.detail?.options.some((o) => itemKey(o.item) === itemKey(item) && !o.resource_blocker);
+  const startable = (item: ProductionItem) => city.detail?.options.some((o) => itemKey(o.item) === itemKey(item) && canStart(o));
   const defends = (item: ProductionItem) => (item.kind === 'Unit' && UNIT_STATS[item.unit].military && item.unit !== 'Scout') || (item.kind === 'Building' && item.building === 'Walls');
   const planned = plan?.flatMap((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id
     ? o.type === 'SetProduction' ? [o.item] : o.queue : []).find((i) => defends(i) && startable(i));
-  const options = (city.detail?.options ?? []).filter((o) => !o.resource_blocker && defends(o.item)).map((o) => o.item);
+  const options = (city.detail?.options ?? []).filter((o) => canStart(o) && defends(o.item)).map((o) => o.item);
   const build = planned ?? options.find((i) => i.kind === 'Unit') ?? options[0];
   const faction = v.players.find((p) => p.id === v.me)?.faction;
   return { key: `war:declared:${enemy}`, kind: 'war', title: `${people} declared War`,
@@ -264,8 +267,8 @@ function airDefenseTip(v: PlayerView, touch: boolean, selection: { kind: string;
   }
   for (const city of ordered) {
     const opts = city.detail?.options ?? [];
-    const fighter = opts.find((o) => o.item.kind === 'Unit' && guards(o.item.unit) && !o.resource_blocker && covers(city.pos, guardRange(o.item.unit)));
-    const ad = stealth || !covers(city.pos, 0) ? undefined : opts.find((o) => isAirDefenceItem(o.item) && !o.resource_blocker);
+    const fighter = opts.find((o) => o.item.kind === 'Unit' && guards(o.item.unit) && canStart(o) && covers(city.pos, guardRange(o.item.unit)));
+    const ad = stealth || !covers(city.pos, 0) ? undefined : opts.find((o) => isAirDefenceItem(o.item) && canStart(o));
     const pick = fighter?.item ?? ad?.item;
     if (pick) {
       const label = itemName(pick, faction);
@@ -469,7 +472,7 @@ function defenderTip(v: PlayerView, touch: boolean, selection: { kind: string; i
     if (enemies.length < 2) continue;
     if (v.units.some((u) => u.owner === v.me && u.military && attacksInMelee(u.kind) && distance(u.pos, city.pos) === 1)) continue;
     const meleeOption = (item: ProductionItem | undefined) => item?.kind === 'Unit' && UNIT_STATS[item.unit].military && attacksInMelee(item.unit)
-      && city.detail?.options.some((o) => itemKey(o.item) === itemKey(item) && !o.resource_blocker);
+      && city.detail?.options.some((o) => itemKey(o.item) === itemKey(item) && canStart(o));
     const bought = plan?.flatMap((o) => (o.type === 'BuyItem' && o.city === city.id ? [o.item] : []))[0];
     if (bought && meleeOption(bought)) {
       if (orders.some((o) => o.type === 'BuyItem' && o.city === city.id)) continue;
@@ -483,7 +486,7 @@ function defenderTip(v: PlayerView, touch: boolean, selection: { kind: string; i
     const planned = plan?.flatMap((o) => (o.type === 'SetProduction' || o.type === 'SetProductionQueue') && o.city === city.id
       ? o.type === 'SetProduction' ? [o.item] : o.queue.slice(0, 1) : [])[0];
     if (planned?.kind !== 'Unit' || !UNIT_STATS[planned.unit].military || !attacksInMelee(planned.unit)) continue;
-    if (!city.detail?.options.some((o) => itemKey(o.item) === itemKey(planned) && !o.resource_blocker)) continue;
+    if (!city.detail?.options.some((o) => itemKey(o.item) === itemKey(planned) && canStart(o))) continue;
     const current = effectiveProduction([...orders], city.id, city.detail?.producing ?? null);
     if (current && sameItem(current, planned)) continue;
     const name = itemName(planned, v.players.find((p) => p.id === v.me)?.faction);
@@ -571,7 +574,7 @@ function goldTip(v: PlayerView, touch: boolean, selection: { kind: string; id: n
   const buy = plan?.flatMap((o) => {
     if (o.type !== 'BuyItem') return [];
     const city = ownCities(v).find((c) => c.id === o.city && c.occupation_lock == null);
-    const option = city?.detail?.options.find((x) => itemKey(x.item) === itemKey(o.item) && !x.resource_blocker);
+    const option = city?.detail?.options.find((x) => itemKey(x.item) === itemKey(o.item) && canStart(x));
     return city && option ? [{ city, item: o.item }] : [];
   })[0];
   if (buy) {

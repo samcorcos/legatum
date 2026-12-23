@@ -60,6 +60,10 @@ describe('situational tips', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, events, plan)!.steps[1].target).toBeNull();
     planned.resource_blocker = null;
     city.detail!.options.forEach((o) => { o.resource_blocker = null; });
+    // A unit with no room would only wait in the queue, so the tip doesn't name it (#2838).
+    planned.no_room = true;
+    expect(strategyTip(v, {}, false, null, [], null, {}, events, plan)!.steps[1].instruction).toBe('Build a military unit.');
+    planned.no_room = false;
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe(`tip:war:${city.id}`);
     const enemy = { ...unit, id: unit.id + 9000, owner: r.id, kind: 'Spearman' as const, pos: v.tiles.map((_, i) => hexAt(i, v.width)).find((pos) => distance(pos, city.pos) === 4)! };
     v.units.push(enemy);
@@ -827,6 +831,9 @@ describe('coalition tip', () => {
     const fighterDetail = city.detail!;
     city.detail = { ...fighterDetail, options: [{ ...fighterOpt, item: { kind: 'Unit', unit: 'Biplane' } } as never, ...fighterDetail.options.slice(1)] };
     expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])!.why).toContain('Biplanes intercept air strikes within 3 tiles of their city.');
+    // With its hangar full the Fighter would only wait, so the tip names something else (#2838).
+    city.detail = { ...fighterDetail, options: [{ ...fighterOpt, no_room: true } as never, ...fighterDetail.options.slice(1)] };
+    expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])?.steps[1].target).not.toEqual({ kind: 'control', name: 'build', value: 'u:Fighter' });
     city.detail = fighterDetail;
 
     // 2. Suppressed when a Fighter is in slot 0, in a saved second queue slot, staged via

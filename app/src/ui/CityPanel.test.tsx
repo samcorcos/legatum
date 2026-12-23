@@ -808,6 +808,17 @@ it('names the real reason a waiting queue head waits, and keeps it when choosing
   expect(container.querySelector('.production-warning')).toBeNull();
 });
 
+it('a queued aircraft with a full hangar waits for a hangar slot, not for a tile (#2838)', async () => {
+  const { city, view } = await renderCity();
+  const bomber = { kind: 'Unit', unit: 'Bomber' } as const;
+  city.detail!.options.push({ ...city.detail!.options[0], item: bomber, resource_blocker: null, no_room: true });
+  Object.assign(city.detail!, { producing: null, production_queue: [bomber], production_stored: 28, idle_production_cap: 300, idle_production_waste: 0 });
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('.cp-now-tag')!.textContent).toBe('waiting for a hangar slot');
+  expect(container.querySelector('.production-warning')!.textContent).toContain(
+    `Bomber is waiting: the hangar in ${city.name} is full. It starts once there is a free slot. 28 Production is saved for it.`);
+});
+
 it('a waiting item short of a strategic resource says how long, and that it starts by itself', async () => {
   const { city, view } = await renderCity();
   const archer = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit === 'Archer')!;

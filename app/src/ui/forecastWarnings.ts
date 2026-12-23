@@ -1,5 +1,6 @@
 import type { AssaultShare, BattleForecast, BombardForecast, CityAssaultForecast, CityDetail, CityView, Faction, Hex, Order, PlayerId, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
 import { verbFor } from '../plural';
+import { isAircraft } from '../airText';
 import { damage } from '../combat';
 import { attacksInMelee, isGreatWork, itemName, pluralUnit, sameItem, wallLevelLabel } from '../data';
 import { wonderLostDecision, wonderRaceWarning } from '../wonderRace';
@@ -408,7 +409,7 @@ export function idleProductionWarning(detail: CityDetail | null): string | null 
 /**
  * What keeps a waiting queue's first item from starting, read from the view: the city can no longer
  * build it (core drops it when the turn ends), it is short of a strategic resource, or it is a unit
- * with no free tile. Null when nothing does: core starts it by itself when the turn ends (#2045, #2051).
+ * with no free tile (an aircraft: no hangar slot). Null when nothing does: core starts it by itself when the turn ends (#2045, #2051).
  */
 export function queueHeadBlock(detail: CityDetail, head: ProductionItem): { kind: 'gone' | 'room' } | { kind: 'resource'; why: string } | null {
   const option = detail.options.find((o) => sameItem(o.item, head));
@@ -431,6 +432,7 @@ function waitingQueueText(detail: CityDetail, cityName: string, faction?: Factio
   if (block.kind === 'gone') return `${cityName} can't build ${name}. Choose another build.${wasted && ` Otherwise ${wasted}`}`;
   const held = `${detail.production_stored} Production is saved for it. Start something else to use it now.${wasted && ` Otherwise ${wasted}`}`;
   if (block.kind === 'resource') return `${name} is waiting: ${block.why.replace(/\.$/, '')}. It starts by itself once the resource is there. ${held}`;
+  if (head.kind === 'Unit' && isAircraft(head.unit)) return `${name} is waiting: the hangar in ${cityName} is full. It starts once there is a free slot. ${held}`;
   return `${name} is waiting: no free tile in or beside ${cityName} for the new unit. Move a unit off a neighbouring tile and it starts once there is room. ${held}`;
 }
 
@@ -440,7 +442,8 @@ export function waitingTag(detail: CityDetail): string | null {
   if (!head) return null;
   const block = queueHeadBlock(detail, head);
   if (!block) return 'starts when the turn ends';
-  if (block.kind !== 'resource') return block.kind === 'gone' ? "can't be built" : 'waiting for room to appear';
+  if (block.kind === 'gone') return "can't be built";
+  if (block.kind === 'room') return head.kind === 'Unit' && isAircraft(head.unit) ? 'waiting for a hangar slot' : 'waiting for room to appear';
   const match = /^(?:Needs \d+ (\w+)|No (\w+) to spare)/.exec(block.why);
   const resource = match?.[1] ?? match?.[2];
   return resource ? `waiting for ${resource}` : 'waiting';
