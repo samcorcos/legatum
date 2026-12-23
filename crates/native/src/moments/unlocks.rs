@@ -3,7 +3,7 @@
 //! carries on with, and the way to the city that can build the first unlock soonest.
 
 use super::{Moment, MomentFigure, MomentUnlock, era_art, roman, world_era};
-use crate::art::{Picture, benefits, item_picture};
+use crate::art::{Benefit, Picture, benefits, item_picture};
 use legatum_core::data::tech_name;
 use legatum_core::research::TechUnlock;
 use legatum_core::view::PlayerView;
@@ -18,21 +18,9 @@ pub(super) fn techs_moment(view: &PlayerView, techs: &[TechId]) -> Option<Moment
     }
     let faction = view.faction_of(view.me);
     let shown = &techs[..techs.len().min(ROWS)];
-    let names: Vec<String> = shown.iter().map(|t| tech_name(*t).into()).collect();
-    m.kicker = "Technologies discovered".into();
-    m.title = super::and(&names);
-    m.unlocks = shown
-        .iter()
-        .filter_map(|tech| {
-            let gives = unlocks(view, *tech, faction);
-            let names: Vec<String> = gives.iter().map(|u| u.name.clone()).collect();
-            Some(MomentUnlock {
-                picture: gives.into_iter().next()?.picture,
-                name: tech_name(*tech).into(),
-                text: Some(format!("Unlocks {}", super::and(&names))),
-            })
-        })
-        .collect();
+    m.kicker = String::new();
+    m.title = format!("{} technologies", techs.len());
+    m.unlocks = shown.iter().map(|t| row(view, *t, faction)).collect();
     m.lines = research_line(view).into_iter().collect();
     let more = techs.len() - shown.len();
     if more > 0 {
@@ -56,6 +44,39 @@ pub(super) fn techs_moment(view: &PlayerView, techs: &[TechId]) -> Option<Moment
         }
     }
     Some(m)
+}
+
+/// One technology of several: its first benefit in the Research page's words, and how many more there are. What this
+/// people cannot build is left out of both.
+fn row(view: &PlayerView, tech: TechId, faction: Faction) -> MomentUnlock {
+    let gives: Vec<Benefit> = benefits(&view.research.unlocks, tech, faction)
+        .into_iter()
+        .filter(|b| b.unlock.is_none_or(|u| u.locked_note.is_none()))
+        .collect();
+    MomentUnlock {
+        picture: gives.first().map_or_else(
+            || Picture {
+                icon: "milestone-six-techs".into(),
+                art: None,
+            },
+            |b| picture(b, faction),
+        ),
+        name: tech_name(tech).into(),
+        text: gives.first().map(|b| match gives.len() - 1 {
+            0 => b.line.clone(),
+            more => format!("{} · {more} more", b.line),
+        }),
+    }
+}
+
+fn picture(b: &Benefit, faction: Faction) -> Picture {
+    Picture {
+        icon: b.unlock.map_or_else(
+            || "effect-insight".into(),
+            |u| item_picture(&u.item, faction).icon,
+        ),
+        art: b.art.clone(),
+    }
 }
 
 /// Nothing is being researched, and something could be.
@@ -121,13 +142,7 @@ fn unlocks(view: &PlayerView, tech: TechId, faction: Faction) -> Vec<MomentUnloc
     benefits(&view.research.unlocks, tech, faction)
         .into_iter()
         .map(|b| MomentUnlock {
-            picture: Picture {
-                icon: b.unlock.map_or_else(
-                    || "effect-insight".into(),
-                    |u| item_picture(&u.item, faction).icon,
-                ),
-                art: b.art,
-            },
+            picture: picture(&b, faction),
             name: b.label,
             text: b
                 .unlock

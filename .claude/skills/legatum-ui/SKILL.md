@@ -474,7 +474,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
   - A plate takes no taps for 0.4 s after it appears, and a dismissal names its plate, so a double tap never puts away one nobody has read.
   - A plate's button never opens something under the next plate: while more wait it reads Continue and counts them ("2 more").
   - A new alarm goes ahead of plates left from an earlier turn; the × that puts the rest away never skips an unread alarm or the end.
-  - The painting shrinks before the words are cut: 24% of the height at least, 168 pt for an alarm.
+  - The era's painting shrinks before the words scroll: 24% of the height at least (140 pt with something standing on it, 168 pt for an alarm without a people's painting). A people's painting across the top stays half as tall as it is wide.
 - **Live game feedback on the native screens** (plain-language and UI review, PR 2348):
   - A listening or recording state that stops by itself says so once, with a notice and a haptic; its stopped glyph never shares the active colour (red means only "hearing you").
   - A delete-last action shows what it will delete and uses the destructive role.

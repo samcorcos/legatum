@@ -1158,6 +1158,10 @@ impl ClientSession {
             return;
         };
         let same_game = remote.game_id == game_id;
+        if !same_game {
+            // Another game: the last one's plates are not its news.
+            self.moments.clear();
+        }
         let new_turn = !same_game || self.view.turn != view.turn;
         remote.game_id = game_id.to_string();
         // Another empire's eyes (or the whole map again): the map opens on the new view under a handle of its own,
@@ -1258,7 +1262,7 @@ impl ClientSession {
                 let known = if same_game { &before } else { &self.view };
                 crate::moments::moments(known, &self.view, &parse_events(&events))
             };
-            // The host can send a turn's result again after a reconnect: its plates have been told.
+            // Should a turn's result arrive twice, its plates are told once.
             let told = result["turn"].as_u64();
             if !same_game || told.is_none() || self.told_turn != told {
                 self.queue_moments(moments);
@@ -2324,6 +2328,12 @@ impl ClientSession {
                 next += 1;
             } else {
                 self.moments.push_back(m);
+            }
+        }
+        // An alarm leaves the map on the danger: meeting an empire behind it does not take the map away again.
+        if self.moments.iter().any(|m| m.alarm() && m.at.is_some()) {
+            for m in self.moments.iter_mut().filter(|m| m.kind == "meeting") {
+                (m.at, m.action) = (None, None);
             }
         }
     }
@@ -4295,6 +4305,57 @@ mod tests {
         let told = json!({ "turn": later.turn - 1, "events": [] });
         guest.remote_view(later, "g", Some(told), Some(Vec::new()), Default::default());
         assert_eq!(sorted(playback::fights(guest.handle)), last);
+    }
+
+    /// Should a turn's result arrive twice, its plates are told once; the next turn's show as they should, and another
+    /// game begins with none of them.
+    #[test]
+    fn a_repeated_turn_result_shows_its_plates_once() {
+        let save =
+            include_str!("../../wasm/tests/fixtures/saves/p892-blue-rects-t117.current.legatum");
+        let s = ClientSession::load(save).unwrap();
+        let remote = crate::online::RemoteTurn::new("g".into(), 0, false);
+        let mut guest = ClientSession::remote(s.view.clone(), Vec::new(), remote).unwrap();
+        let turn = s.view.turn;
+        let mut send = |game: &str, planning: u32, resync: Option<Vec<Order>>, new: bool| {
+            let mut view = s.view.clone();
+            view.turn = planning;
+            let found = legatum_core::Event::TechResearched {
+                player: view.me,
+                tech: TechId::Writing,
+            };
+            let events = if new { vec![found] } else { Vec::new() };
+            let told = json!({ "turn": planning - 1, "events": events });
+            guest.remote_view(view, game, Some(told), resync, Default::default());
+            guest.moments.iter().map(|m| m.id).collect::<Vec<_>>()
+        };
+        let first = send("g", turn + 1, None, true);
+        assert_eq!(first.len(), 1);
+        assert_eq!(send("g", turn + 1, Some(Vec::new()), true), first);
+        assert_eq!(send("g", turn + 1, None, true), first);
+        assert_eq!(send("g", turn + 2, None, true).len(), 2, "a later turn's");
+        assert!(send("h", turn + 1, None, false).is_empty(), "another game");
+    }
+
+    /// A war leaves the map on the danger, and meeting an empire behind it leaves it there. A meeting alone shows
+    /// where you met.
+    #[test]
+    fn a_meeting_behind_a_war_does_not_move_the_map() {
+        use crate::moments::Moment;
+        let mut s = session();
+        let at = Some(Hex { q: 3, r: 3 });
+        let plate = |kind| {
+            let mut m = Moment::new(kind, "K".into(), kind.into(), "neutral");
+            (m.at, m.action) = (at, Some("show"));
+            m
+        };
+        s.queue_moments(vec![plate("war"), plate("meeting")]);
+        s.call(r#"{"m":"dismiss_moment","id":1}"#).unwrap();
+        let met = s.snapshot().unwrap().moment.unwrap();
+        assert_eq!((met.kind, met.at, met.action), ("meeting", None, None));
+        s.call(r#"{"m":"dismiss_moment","id":2}"#).unwrap();
+        s.queue_moments(vec![plate("meeting")]);
+        assert_eq!(s.snapshot().unwrap().moment.unwrap().at, at);
     }
 
     fn sorted(mut hexes: Vec<Hex>) -> Vec<Hex> {

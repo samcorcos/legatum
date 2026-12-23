@@ -14,8 +14,11 @@
 - **A request that means "the one on screen" needs its id.** `dismiss_moment` popped whatever was in front, so a double tap
   put away a War nobody had read. It now names its plate, and a second tap with the same id does nothing.
 - **An online turn can resolve with no events for this phone.** The host sends only the newest view after a reconnect, so a
-  War declared in between is found by comparing relations; a result sent twice queues its plates once (`told_turn`).
+  War declared in between is found by comparing relations; nothing shows that a host sends one
+  result twice, but if it did its plates would be told once (`told_turn`). Another game clears the plates still waiting.
 - **`allowsHitTesting(false)` lets a tap through to what lies under it.** A plate that takes no taps yet needs a clear layer
   beneath that takes them, or the second tap still presses End turn.
 - **The web's figure test is written by the web.** `app/src/nativeMomentFigures.test.ts -u` writes
   `crates/native/src/moments/figures.json` after a technology card changes.
+- **A screenshot page drawn from written words drifts from the game.** The first coalition sample said "the Mongols", which
+  the game never does. `plate_tests.rs` now holds the tour's sample plates to the engine's own text (`sample`).

@@ -190,7 +190,7 @@ fn an_ally_that_joins_shares_the_war_plate() {
     };
     let out = moments(&before, &view, &[war, joined]);
     assert_eq!(out.len(), 1, "{out:?}");
-    assert_eq!(out[0].title, "Rome declares war on you, with Inca");
+    assert_eq!(out[0].title, "Rome declares war on you, and Inca join them");
     assert_eq!(out[0].army.len(), 3);
 }
 
@@ -405,6 +405,82 @@ fn every_technology_has_its_unlocks() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
+/// The screenshot tour's sample plates (`mobile/ios/screens/MomentPages.swift`) say what the game says.
+fn sample(m: &Moment) {
+    let pages = include_str!("../../../../mobile/ios/screens/MomentPages.swift");
+    let rows = m
+        .unlocks
+        .iter()
+        .flat_map(|u| [Some(&u.name), u.text.as_ref()]);
+    let facts = m.facts.iter().map(|f| Some(&f.text));
+    let own = [Some(&m.title), Some(&m.kicker)].into_iter();
+    for text in own.chain(rows).chain(facts).chain(m.lines.iter().map(Some)) {
+        let Some(text) = text.filter(|t| !t.is_empty()) else {
+            continue;
+        };
+        assert!(
+            pages.contains(&format!("\"{text}\"")),
+            "no sample says {text:?}"
+        );
+    }
+}
+
+/// A coalition's wars share one plate that names them all.
+#[test]
+fn a_coalition_is_one_war_plate() {
+    use legatum_core::diplomacy::pact::PactChange;
+    let (mut view, rival, rome) = setup();
+    let template = view.players.iter().find(|p| p.id == rival).unwrap().clone();
+    // Only you and Rome are left of the game's own six, so no people plays twice.
+    let me = view.team;
+    view.players.retain(|p| [me, rome].contains(&p.team));
+    let mut wars = vec![rome];
+    for (i, faction) in [Faction::Mongols, Faction::Switzerland, Faction::Byzantium]
+        .into_iter()
+        .enumerate()
+    {
+        let mut p = template.clone();
+        let team = TeamId(90 + i as u8);
+        (p.id, p.team, p.faction) = (PlayerId(8 + i as u8), team, faction);
+        view.players.push(p);
+        view.diplomacy.met.push(team);
+        wars.push(team);
+    }
+    let before = turn_before(&view, true);
+    let mut events = vec![Event::Coalition {
+        target: me,
+        team: None,
+        change: PactChange::Launched {
+            reason: legatum_core::diplomacy::pact::LaunchReason::Strength,
+        },
+    }];
+    events.extend(wars.iter().map(|t| Event::WarDeclared {
+        relation: relation(me, *t, RelationState::War, *t, 11),
+    }));
+    let out = moments(&before, &view, &events);
+    assert_eq!((out.len(), out[0].kind), (1, "war"), "{out:?}");
+    assert_eq!(out[0].army.len(), 5);
+    let mut m = out[0].clone();
+    m.facts.clear();
+    sample(&m);
+}
+
+/// First contact with Switzerland, the longest words of any people, is a page of the tour.
+#[test]
+fn the_tour_meets_switzerland() {
+    let (mut view, rival, _) = setup();
+    let p = view.players.iter_mut().find(|p| p.id == rival).unwrap();
+    p.faction = Faction::Switzerland;
+    let out = moments(&turn_before(&view, false), &view, &[]);
+    let mut m = out
+        .into_iter()
+        .find(|m| m.people.as_deref() == Some("Switzerland"))
+        .unwrap();
+    // Where they were seen depends on the map.
+    m.facts.retain(|f| f.label.is_some());
+    sample(&m);
+}
+
 /// The turn's technologies share one plate, a row each, and give way when wonders fill the turn.
 #[test]
 fn a_full_turn_leaves_the_technology_to_the_report() {
@@ -430,7 +506,24 @@ fn a_full_turn_leaves_the_technology_to_the_report() {
         (all.len(), all[0].kind, all[0].unlocks.len()),
         (1, "tech", 3)
     );
-    assert_eq!(all[0].kicker, "Technologies discovered");
+    assert_eq!(
+        (all[0].kicker.as_str(), all[0].title.as_str()),
+        ("", "4 technologies")
+    );
+    // A row says its first benefit as the Research page does, then how many more this people can have.
+    for (row, tech) in all[0].unlocks.iter().zip(techs) {
+        let gives = crate::art::benefits(&view.research.unlocks, tech, Faction::Egypt);
+        let can: Vec<_> = gives
+            .iter()
+            .filter(|b| b.unlock.is_none_or(|u| u.locked_note.is_none()))
+            .collect();
+        let more = match can.len() - 1 {
+            0 => String::new(),
+            n => format!(" · {n} more"),
+        };
+        assert_eq!(row.text, Some(format!("{}{more}", can[0].line)));
+    }
+    sample(&all[0]);
     assert_eq!(
         all[0].lines.last().unwrap(),
         "1 more technology in the turn report."
