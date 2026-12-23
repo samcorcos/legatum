@@ -34,6 +34,11 @@ pub fn unmet_team(view: &PlayerView, team: TeamId) -> bool {
     })
 }
 
+/// Whether the map hides this player's people and colour (TS `unmetSeats`): not met yet, while the game goes on.
+pub fn people_hidden(view: &PlayerView, p: &PlayerPublic) -> bool {
+    !view.finished && unmet_team(view, p.team)
+}
+
 /// The empire's name everywhere (TS `empireNameOf`): its peoples joined with " & ", a player's own name added
 /// when another team plays the same people.
 pub fn empire_name(view: &PlayerView, team: TeamId) -> String {
@@ -61,15 +66,20 @@ pub fn verb_for(name: &str, verb: &str) -> String {
 /// same people.
 pub fn player_name(view: &PlayerView, p: &PlayerPublic) -> String {
     let people = legatum_core::data::faction_name(p.faction);
+    match twin_seat(view, p) {
+        Some(seat) => format!("{people} · {seat}"),
+        None => people.to_string(),
+    }
+}
+
+/// The seat name that tells an empire from another team's of the same people ("AI 2"), or none when no other team
+/// plays it (TS `twinSeat`).
+pub fn twin_seat<'a>(view: &PlayerView, p: &'a PlayerPublic) -> Option<&'a str> {
     let twin = view
         .players
         .iter()
         .any(|o| o.id != p.id && o.team != p.team && o.faction == p.faction);
-    if twin && p.name != people {
-        format!("{people} · {}", p.name)
-    } else {
-        people.to_string()
-    }
+    (twin && p.name != legatum_core::data::faction_name(p.faction)).then_some(p.name.as_str())
 }
 
 /// The relation between the viewer's team and `team`, if any (TS `relationWith`).
@@ -543,6 +553,48 @@ pub fn gift_forecast(
 /// The viewer uses Gold (not the Inca's moneyless Mit'a).
 pub fn uses_gold(view: &PlayerView) -> bool {
     !no_gold(view, view.me)
+}
+
+/// TS `warQueuedNow`: War on `team` is queued and starts this turn, so attacks on them land.
+pub fn war_queued_now(view: &PlayerView, orders: &[Order], team: TeamId) -> bool {
+    war_declaration(view, team).is_ok_and(|a| a.effective_turn == view.turn)
+        && orders
+            .iter()
+            .any(|o| matches!(o, Order::DeclareWar { against, .. } if *against == team))
+}
+
+/// TS `queuedWarTeams`: the teams this turn's queued War declarations put at War before the attacks resolve (#2099):
+/// each surprise war's target and the allies who defend it at once.
+pub fn queued_war_teams(view: &PlayerView, orders: &[Order]) -> Vec<TeamId> {
+    let mut out = Vec::new();
+    for o in orders {
+        let Order::DeclareWar { against, .. } = *o else {
+            continue;
+        };
+        if out.contains(&against) || !war_queued_now(view, orders, against) {
+            continue;
+        }
+        out.push(against);
+        if let Ok(a) = war_declaration(view, against) {
+            for w in &a.new_wars {
+                if w.enemy == view.team && !out.contains(&w.team) {
+                    out.push(w.team);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// TS `withQueuedWars`: `view` with this turn's queued surprise wars in force (core `project_wars_on_view`), or None
+/// when none is queued.
+pub fn with_queued_wars(view: &PlayerView, orders: &[Order]) -> Option<PlayerView> {
+    let teams = queued_war_teams(view, orders);
+    (!teams.is_empty()).then(|| {
+        let mut v = view.clone();
+        legatum_core::forecast::project_wars_on_view(&mut v, &teams);
+        v
+    })
 }
 
 /// The declaration an attack on `team` needs (TS `warDeclaration`): the plain one, or the paid breach when a

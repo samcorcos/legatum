@@ -42,10 +42,10 @@ fn a_new_game_shows_the_race_with_every_rival_unknown() {
     let setup = legatum_wasm::json::setup_to_value(&setup).to_string();
     let mut session = ClientSession::new(&setup).unwrap();
     let s = call(&mut session, json!({ "m": "snapshot" }));
-    assert_eq!(s["race"]["you"]["name"], "You");
-    assert_eq!(s["race"]["you"]["vp"], 0);
-    assert!(s["race"]["you"]["target"].as_u64().unwrap() > 0);
-    assert_eq!(s["race"]["rival"]["name"], "Unknown", "{}", s["race"]);
+    assert_eq!(s["top"]["race"]["you"], "0");
+    assert_ne!(s["top"]["race"]["of"], "/0");
+    // Nobody is ahead of you, so no rival is named.
+    assert!(s["top"]["race"]["rival"].is_null());
     assert!(s["rivals"].is_null(), "the page opens only when asked");
 
     let s = call(&mut session, json!({ "m": "open_rivals" }));
@@ -186,6 +186,11 @@ fn an_offer_is_the_first_decision_and_opens_its_empires_page() {
     let s = call(&mut session, json!({ "m": "end_turn" }));
     assert!(s["empire"].is_null() && s["rivals"].is_null());
     assert_eq!(s["turn"], 21);
+    // The turn's own moments cover every page until they are put away.
+    let mut top = s;
+    while !top["moment"].is_null() {
+        top = call(&mut session, json!({ "m": "dismiss_moment" }));
+    }
     let s = call(
         &mut session,
         json!({ "m": "open_empire", "team": SWITZERLAND }),
@@ -314,8 +319,12 @@ fn a_met_rival_takes_offers_gifts_and_war_through_its_page() {
 
     // War stays queued through End turn: the next turn they are at War.
     call(&mut session, json!({ "m": "declare_war", "team": team }));
-    let s = call(&mut session, json!({ "m": "end_turn" }));
+    let mut s = call(&mut session, json!({ "m": "end_turn" }));
     assert!(s["rivals"].is_null());
+    // A new unit's plate, say, covers the pages until it is put away.
+    while !s["moment"].is_null() {
+        s = call(&mut session, json!({ "m": "dismiss_moment" }));
+    }
     let s = call(&mut session, json!({ "m": "open_empire", "team": team }));
     assert_eq!(s["empire"]["relation"], "War", "{}", s["empire"]);
     assert!(s["empire"]["war"].is_null(), "no Declare War while at War");
@@ -391,6 +400,32 @@ fn an_offer_goes_at_the_price_the_ai_named() {
     assert_eq!(row.upkeep, None);
     assert!(!row.note.as_deref().unwrap_or("").contains("Upkeep"));
     assert_eq!(gold_of(&order), 0);
+    // At War with an empire close to winning, the upkeep is waived: the row says so beside either price.
+    let mut fighting = view.clone();
+    let winner = TeamId(3);
+    fighting.diplomacy.upkeep_waivers = vec![(sparta, winner)];
+    let none = format!(
+        "none for now: one of you is at War with {}",
+        legatum_client::coalition::head_name_if_met(&fighting, winner)
+    );
+    let offer = |gold| {
+        offer_row(&fighting, &[], sparta, TreatyKind::Alliance, &mut |_, _| {
+            Some(quote(gold))
+        })
+        .unwrap()
+        .0
+    };
+    assert_eq!(
+        offer(-30).upkeep,
+        Some(format!("You pay {upkeep} Gold a turn ({none})."))
+    );
+    let free = offer(0);
+    assert_eq!(free.price.as_deref(), Some(per_turn.as_str()));
+    assert!(
+        free.note
+            .unwrap()
+            .ends_with(&format!("{}.", none.replacen('n', "N", 1)))
+    );
     // Queued at no Gold, it still reads as its upkeep.
     let (row, _) = offer_row(
         &view,

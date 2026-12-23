@@ -1083,10 +1083,14 @@ function buildingSatisfies(built: BuildingKind, required: BuildingKind): boolean
 export function hasBuilding(buildings: readonly BuildingKind[], required: BuildingKind): boolean {
   return buildings.some((built) => buildingSatisfies(built, required));
 }
+/** The first building of its line. An old save's queue can still name a retired building, which is its own line. */
 export function buildingFamily(building: BuildingKind): BuildingKind {
-  const previous = BUILDING_STATS[building].predecessor;
+  const previous = BUILDING_STATS[building]?.predecessor;
   return previous ? buildingFamily(previous) : building;
 }
+/** Walls, their upgrades and the Walls of Constantinople: held back while the city is under attack (core `rules::cities::walls_work_blocked`). */
+export const isWallsWork = (item: ProductionItem | null | undefined): boolean =>
+  item?.kind === 'Building' && (item.building === 'UpgradeWalls' || item.building === 'WallsOfConstantinople' || buildingFamily(item.building) === 'Walls');
 export function terrainYieldsFor(faction: Faction, terrain: Terrain): Yields {
   void faction;
   return TERRAIN_YIELDS[terrain];
@@ -1156,7 +1160,7 @@ export const GREAT_WORK_VP = 1;
 /** A built world wonder's tile card: who scores it and what its city gets. */
 export function wonderTileText(building: BuildingKind, faction?: Faction): string {
   const gives = Object.entries(faction ? buildingCardStats(faction, building).yields : BUILDING_STATS[building].yields).filter(([, n]) => n).map(([k, n]) => `+${n} ${k[0].toUpperCase()}${k.slice(1)}`);
-  return `Its builder scores +${GREAT_WORK_VP} VP while holding this tile.${gives.length ? ` Its city gets ${gives.join(', ')}.` : ''}`;
+  return `Its builder scores +${GREAT_WORK_VP} VP while holding it${gives.length ? `, and its city gets ${gives.join(', ')}` : ''}. The tile itself gives nothing.`;
 }
 /** The nine world wonders, one per era in era order (core `data::GREAT_WORKS`). */
 export const GREAT_WORKS = ['MaribDam', 'GreatLibrary', 'GrandCanal', 'VenetianArsenal', 'SuezCanal', 'HighlandParkFordPlant', 'BletchleyPark', 'KennedySpaceCenter', 'Fab18'] as const;

@@ -1,0 +1,612 @@
+{
+ "version": 1,
+ "source": "app/src/mobile/pregame/peopleCard.ts",
+ "rules": "Full rules in How to Play",
+ "peoples": [
+  {
+   "id": "Random",
+   "name": "Random people",
+   "identity": "A surprise",
+   "motto": null,
+   "beta": false,
+   "note": [
+    {
+     "t": "You get any people except a beta one, chosen when the game begins."
+    }
+   ],
+   "strengths": [],
+   "price": null,
+   "goal": null,
+   "play": "Play a random people",
+   "choose": "Choose a random people"
+  },
+  {
+   "id": "Switzerland",
+   "name": "Switzerland",
+   "identity": "Alpine stewards of coin",
+   "motto": "“Guard the passes. Keep the accounts.”",
+   "beta": false,
+   "note": null,
+   "strengths": [
+    [
+     {
+      "t": "Each city earns "
+     },
+     {
+      "t": "+1 Gold",
+      "n": "+1",
+      "icon": "yield-gold"
+     },
+     {
+      "t": " for every 2 population. Every "
+     },
+     {
+      "t": "100 Gold",
+      "n": "100",
+      "icon": "yield-gold"
+     },
+     {
+      "t": " in your treasury earns "
+     },
+     {
+      "t": "+1 Gold",
+      "n": "+1",
+      "icon": "yield-gold"
+     },
+     {
+      "t": " a turn in interest."
+     }
+    ],
+    [
+     {
+      "t": "You buy buildings and units at 175% of their Production cost in Gold (others pay 200%)."
+     }
+    ]
+   ],
+   "price": [
+    {
+     "t": "Military unit upkeep is triple: "
+    },
+    {
+     "t": "3 Gold",
+     "n": "3",
+     "icon": "yield-gold"
+    },
+    {
+     "t": " a turn instead of 1."
+    }
+   ],
+   "goal": {
+    "name": "The Reserve",
+    "terms": [
+     {
+      "t": "+2 VP",
+      "n": "+2",
+      "icon": "vp"
+     },
+     {
+      "t": " while held"
+     }
+    ]
+   },
+   "play": "Play as Switzerland",
+   "choose": "Choose Switzerland"
+  },
+  {
+   "id": "India",
+   "name": "India",
+   "identity": "The regional courts",
+   "motto": "“Akbar's regional courts bind a populous empire.”",
+   "beta": false,
+   "note": null,
+   "strengths": [
+    [
+     {
+      "t": "A city gains 5% Food and Production for every other Indian city within 5 tiles."
+     }
+    ],
+    [
+     {
+      "t": "Cities can be founded 3 tiles apart, closer than anyone else. Every city gets "
+     },
+     {
+      "t": "+1 Food",
+      "n": "+1",
+      "icon": "yield-food"
+     },
+     {
+      "t": "."
+     }
+    ]
+   ],
+   "price": [
+    {
+     "t": "Cities lose 10% of their yields for every tile beyond 4 from your capital."
+    }
+   ],
+   "goal": {
+    "name": "The Imperial Diwan",
+    "terms": [
+     {
+      "t": "+2 VP",
+      "n": "+2",
+      "icon": "vp"
+     },
+     {
+      "t": " while you hold the Imperial Diwan"
+     }
+    ]
+   },
+   "play": "Play as India",
+   "choose": "Choose India"
+  },
+  {
+   "id": "Germany",
+   "name": "Germany",
+   "identity": "Industry shapes the land",
+   "motto": "“Coal, steel, and skilled hands.”",
+   "beta": false,
+   "note": null,
+   "strengths": [
+    [
+     {
+      "t": "Your strategic deposits supply twice as much."
+     }
+    ],
+    [
+     {
+      "t": "Your Gold and Science projects turn 50% and 25% of a city’s Production into Gold and Science."
+     }
+    ]
+   ],
+   "price": [
+    {
+     "t": "Each Production building in a German city costs "
+    },
+    {
+     "t": "1 Food",
+     "n": "1",
+     "icon": "yield-food"
+    },
+    {
+     "t": "."
+    }
+   ],
+   "goal": {
+    "name": "Ruhr Foundries",
+    "terms": [
+     {
+      "t": "+2 VP",
+      "n": "+2",
+      "icon": "vp"
+     },
+     {
+      "t": " while held"
+     }
+    ]
+   },
+   "play": "Play as Germany",
+   "choose": "Choose Germany"
+  },
+  {
+   "id": "Sparta",
+   "name": "Sparta",
+   "identity": "Raised for war",
+   "motto": "“Train in the agoge. Hold the line.”",
+   "beta": false,
+   "note": null,
+   "strengths": [
+    [
+     {
+      "t": "Your military units start at level 1, level up faster and can reach level 6."
+     }
+    ],
+    [
+     {
+      "t": "Capturing a city fully heals nearby melee units."
+     }
+    ]
+   ],
+   "price": [
+    {
+     "t": "Settlers and non-military buildings cost 50% more Production."
+    }
+   ],
+   "goal": {
+    "name": "Honour the Veterans",
+    "terms": [
+     {
+      "t": "+2 VP",
+      "n": "+2",
+      "icon": "vp"
+     },
+     {
+      "t": " once, kept for good"
+     }
+    ]
+   },
+   "play": "Play as Sparta",
+   "choose": "Choose Sparta"
+  },
+  {
+   "id": "Athens",
+   "name": "Athens",
+   "identity": "Learning in the agora",
+   "motto": "“Debate in the agora. Study at the Lyceum.”",
+   "beta": false,
+   "note": null,
+   "strengths": [
+    [
+     {
+      "t": "Every ruin also gives you "
+     },
+     {
+      "t": "20 Science",
+      "n": "20",
+      "icon": "yield-science"
+     },
+     {
+      "t": "."
+     }
+    ]
+   ],
+   "price": [
+    {
+     "t": "Your Markets give "
+    },
+    {
+     "t": "+1 Gold",
+     "n": "+1",
+     "icon": "yield-gold"
+    },
+    {
+     "t": " instead of +3."
+    }
+   ],
+   "goal": {
+    "name": "Share the Learning",
+    "terms": [
+     {
+      "t": "+2 VP",
+      "n": "+2",
+      "icon": "vp"
+     },
+     {
+      "t": " once, kept for good"
+     }
+    ]
+   },
+   "play": "Play as Athens",
+   "choose": "Choose Athens"
+  },
+  {
+   "id": "Aztecs",
+   "name": "Aztecs",
+   "identity": "War feeds cities",
+   "motto": "“War feeds the city. Torches carry the New Fire.”",
+   "beta": false,
+   "note": null,
+   "strengths": [
+    [
+     {
+      "t": "Flower Wars: when your melee units kill an enemy military unit, your nearest city gains +1 population."
+     }
+    ]
+   ],
+   "price": [
+    {
+     "t": "You can't train horse-mounted units."
+    }
+   ],
+   "goal": {
+    "name": "The New Fire",
+    "terms": [
+     {
+      "t": "+2 VP",
+      "n": "+2",
+      "icon": "vp"
+     },
+     {
+      "t": " once, kept for good"
+     }
+    ]
+   },
+   "play": "Play as Aztecs",
+   "choose": "Choose Aztecs"
+  },
+  {
+   "id": "Byzantium",
+   "name": "Byzantium",
+   "identity": "Buys its empire",
+   "motto": "“Hold Constantinople.”",
+   "beta": false,
+   "note": null,
+   "strengths": [
+    [
+     {
+      "t": "Buy a bordering rival city with Gold. The Gold goes to its owner."
+     }
+    ]
+   ],
+   "price": [
+    {
+     "t": "Lose your capital and you lose every city."
+    }
+   ],
+   "goal": {
+    "name": "The Walls of Constantinople",
+    "terms": [
+     {
+      "t": "+2 VP",
+      "n": "+2",
+      "icon": "vp"
+     },
+     {
+      "t": " while the Walls stand"
+     }
+    ]
+   },
+   "play": "Play as Byzantium",
+   "choose": "Choose Byzantium"
+  },
+  {
+   "id": "Celts",
+   "name": "Celts",
+   "identity": "Communities of the land",
+   "motto": "“Raid, burn and move on.”",
+   "beta": false,
+   "note": null,
+   "strengths": [
+    [
+     {
+      "t": "A sack carries off "
+     },
+     {
+      "t": "60 Gold",
+      "n": "60",
+      "icon": "yield-gold"
+     },
+     {
+      "t": " per population and raises a warband camp near the ruins."
+     }
+    ],
+    [
+     {
+      "t": "Barbarians don't attack the Celts."
+     }
+    ]
+   ],
+   "price": [
+    {
+     "t": "Celts burn the cities they capture, except original capitals."
+    }
+   ],
+   "goal": {
+    "name": "Raise the Warbands",
+    "terms": [
+     {
+      "t": "+2 VP",
+      "n": "+2",
+      "icon": "vp"
+     },
+     {
+      "t": " while held"
+     }
+    ]
+   },
+   "play": "Play as Celts",
+   "choose": "Choose Celts"
+  },
+  {
+   "id": "Mongols",
+   "name": "Mongols",
+   "identity": "Riders of the steppe",
+   "motto": "“Across the steppe, news travels.”",
+   "beta": false,
+   "note": null,
+   "strengths": [
+    [
+     {
+      "t": "Your military units, Scouts too, get +1 move."
+     }
+    ],
+    [
+     {
+      "t": "Start with a Horseman instead of a Spearman. Horse-mounted units cost 33% less Production and Gold."
+     }
+    ]
+   ],
+   "price": [
+    {
+     "t": "Your units get no terrain defence. You never build or upgrade Walls."
+    }
+   ],
+   "goal": {
+    "name": "The Yam Network",
+    "terms": [
+     {
+      "t": "+2 VP",
+      "n": "+2",
+      "icon": "vp"
+     },
+     {
+      "t": " while you hold the Yam Relay Station"
+     }
+    ]
+   },
+   "play": "Play as Mongols",
+   "choose": "Choose Mongols"
+  },
+  {
+   "id": "Egypt",
+   "name": "Egypt",
+   "identity": "The river builds everything",
+   "motto": "“The river builds everything.”",
+   "beta": false,
+   "note": null,
+   "strengths": [
+    [
+     {
+      "t": "Egyptian cities get +50% Food, and surplus Food builds what the city is working on."
+     }
+    ]
+   ],
+   "price": [
+    {
+     "t": "Egypt has no Production. A city that is building doesn't grow: switch it to Grow to grow it."
+    }
+   ],
+   "goal": {
+    "name": "The Royal Tomb",
+    "terms": [
+     {
+      "t": "+2 VP",
+      "n": "+2",
+      "icon": "vp"
+     },
+     {
+      "t": " while you hold its city"
+     }
+    ]
+   },
+   "play": "Play as Egypt",
+   "choose": "Choose Egypt"
+  },
+  {
+   "id": "Rome",
+   "name": "Rome",
+   "identity": "Veterans found cities",
+   "motto": "“Serve the legion. Earn the land.”",
+   "beta": false,
+   "note": null,
+   "strengths": [
+    [
+     {
+      "t": "A melee veteran at full health can found a city."
+     }
+    ],
+    [
+     {
+      "t": "Roman units gain +50% combat strength against barbarians. Clearing a camp on a valid site founds a city instead of paying Gold."
+     }
+    ]
+   ],
+   "price": [
+    {
+     "t": "Rome cannot train or buy Settlers."
+    }
+   ],
+   "goal": {
+    "name": "Colonia Victrix",
+    "terms": [
+     {
+      "t": "+2 VP",
+      "n": "+2",
+      "icon": "vp"
+     },
+     {
+      "t": " while you hold its city"
+     }
+    ]
+   },
+   "play": "Play as Rome",
+   "choose": "Choose Rome"
+  },
+  {
+   "id": "Russia",
+   "name": "Russia",
+   "identity": "Endless land, endless levies",
+   "motto": "“Endless land. Endless levies.”",
+   "beta": true,
+   "note": null,
+   "strengths": [
+    [
+     {
+      "t": "Mass Conscription: land military units cost 50% Production and 50% Gold."
+     }
+    ],
+    [
+     {
+      "t": "Your capital starts at population 2."
+     }
+    ]
+   ],
+   "price": [
+    {
+     "t": "Every land military unit requires city population 2+ and consumes 1 population on training or purchase."
+    }
+   ],
+   "goal": {
+    "name": "Scorched Earth",
+    "terms": [
+     {
+      "t": "+2 VP",
+      "n": "+2",
+      "icon": "vp"
+     },
+     {
+      "t": " once, kept for good"
+     }
+    ]
+   },
+   "play": "Play as Russia",
+   "choose": "Choose Russia"
+  },
+  {
+   "id": "Inca",
+   "name": "Inca",
+   "identity": "Moneyless labour economy",
+   "motto": "“Stone, roads, and full granaries — no coin.”",
+   "beta": true,
+   "note": null,
+   "strengths": [
+    [
+     {
+      "t": "Mit'a: free unit upgrades, and "
+     },
+     {
+      "t": "0 Gold",
+      "n": "0",
+      "icon": "yield-gold"
+     },
+     {
+      "t": " upkeep for armies, cities, and Alliances."
+     }
+    ],
+    [
+     {
+      "t": "Start with a Warak'aq. Your units cross Hills and Forest for 1 move."
+     }
+    ]
+   ],
+   "price": [
+    {
+     "t": "No Gold at all; each military unit past two costs "
+    },
+    {
+     "t": "3 Food",
+     "n": "3",
+     "icon": "yield-food"
+    },
+    {
+     "t": "/turn from your cities."
+    }
+   ],
+   "goal": {
+    "name": "The Imperial Granaries",
+    "terms": [
+     {
+      "t": "+2 VP",
+      "n": "+2",
+      "icon": "vp"
+     },
+     {
+      "t": " while held"
+     }
+    ]
+   },
+   "play": "Play as Inca",
+   "choose": "Choose Inca"
+  }
+ ]
+}

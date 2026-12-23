@@ -7,6 +7,7 @@ import { buildTime } from '../../buildTime';
 import { CAMPAIGN_OFFER_AT, useCampaignOffers } from '../../campaigns';
 import { playSound, useCombatFx, useHaptics, useSound, type SoundPrefs } from '../../feel';
 import { hapticsAvailable } from '../../feel/haptics';
+import { settingsSyncLine, shownSync, useUnsyncedGame } from '../../platform/accountFlow';
 import { accountsEnabled, useAccount } from '../../platform/accounts';
 import { fullscreenSupported, installApp, runningInstalled, setFullscreen, useDisplay } from '../../platform/display';
 import { useAdvisor } from '../../ui/advisorModel';
@@ -33,8 +34,11 @@ export function SettingsPage({ onClose, onAccount, modal = false }: { onClose: (
   const fullscreen = useDisplay((s) => s.fullscreen);
   const canInstall = useDisplay((s) => s.installPrompt !== null) && !runningInstalled() && !inApp();
   const canFullscreen = fullscreenSupported() && !inApp();
-  const { session, syncState } = useAccount();
+  const accountNow = useAccount();
+  const { session } = accountNow;
+  const syncState = shownSync(accountNow);
   const signedIn = !!session;
+  const [unsynced] = useUnsyncedGame();
   // An older "off" switch reads as a slider at zero; moving it up turns that part back on.
   const part = (on: 'sfxOn' | 'musicOn', volume: 'sfx' | 'music') => sound[on] ? Math.round(sound[volume] * 100) : 0;
 
@@ -77,7 +81,7 @@ export function SettingsPage({ onClose, onAccount, modal = false }: { onClose: (
             <span className="m-row-art m-emblem"><LineIcon name="account" /></span>
             <span className="m-row-text">
               <span className="m-row-line"><b>{signedIn ? session.account.email : 'Sign in'}</b></span>
-              <small>{signedIn ? (syncState === 'offline' ? 'Offline' : syncState === 'syncing' ? 'Syncing…' : 'Your games are kept across devices') : 'Keep your games across devices'}</small>
+              <small>{signedIn ? settingsSyncLine(syncState, !!unsynced) : 'Keep your games across devices'}</small>
             </span>
             <Icon name="ui-chevron-down" size={14} className="m-chev" />
           </button></li>

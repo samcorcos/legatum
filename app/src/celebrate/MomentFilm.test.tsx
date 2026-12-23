@@ -113,7 +113,7 @@ it('natural wonder discovery selects the slug film, runs Show on map on Return, 
   expect(host.querySelector('video')).toBeNull();
   // Return runs Show on map primary action and dismisses the held card.
   press('Enter');
-  expect(jumpTo).toHaveBeenCalledWith(at);
+  expect(jumpTo).toHaveBeenCalledWith(at, true);
   expect(host.querySelector('h2')).toBeNull();
 });
 it('a tap beside a natural wonder card with nothing to claim closes it; a rewarded card and the world wonder stay', async () => {

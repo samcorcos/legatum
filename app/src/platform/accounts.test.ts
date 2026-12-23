@@ -1,3 +1,4 @@
+import { accountStatusBad, accountStatusLabel, savesListLine, shownSync } from './accountFlow';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   accountsEnabled,
@@ -279,6 +280,51 @@ describe('platform/accounts', () => {
     await inflightA;
     expect(getAccountSession()?.account.id).toBe('acc-B');
     expect(getAccountSnapshot().cloudSaves).toHaveLength(0);
+  });
+
+  it('tells an upload the server refused from one that never reached it', async () => {
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+    );
+    resetAccountStateForTest();
+    setCampaignOwner('camp-A', 'acc-A');
+    const upload = (turn: number) => uploadCloudSave({
+      campaign: 'camp-A', turn, savedAt: `2026-12-13T12:0${turn}:00.000Z`, label: 'A', text: JSON.stringify({ turn }),
+    });
+
+    globalThis.fetch = vi.fn(async () => new Response('busy', { status: 503 })) as unknown as typeof fetch;
+    expect(await upload(5)).toBe(false);
+    expect(shownSync(getAccountSnapshot())).toBe('unsent');
+
+    globalThis.fetch = vi.fn(async () => { throw new Error('Network offline'); }) as unknown as typeof fetch;
+    expect(await upload(6)).toBe(false);
+    expect(shownSync(getAccountSnapshot())).toBe('offline');
+
+    // The list loads, but the game is still refused: this device is not offline.
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => (
+      init?.method === 'PUT' ? new Response('busy', { status: 503 }) : Response.json({ saves: [] })
+    )) as unknown as typeof fetch;
+    await refreshCloudSaves();
+    expect(shownSync(getAccountSnapshot())).toBe('unsent');
+    expect(accountStatusLabel(getAccountSnapshot(), false)).toBe('Could not sync');
+    expect(accountStatusBad(getAccountSnapshot())).toBe(true);
+    // The Account page gives the next step, over an empty list or a full one, and keeps it up while Refresh retries.
+    const refused = getAccountSnapshot();
+    expect(savesListLine(refused, false, 'Click')).toBe('Some turns are not synced yet. Click Refresh to try again.');
+    expect(savesListLine({ ...refused, cloudSaves: [{ campaignId: 'camp-B' }] as typeof refused.cloudSaves }, true, 'Tap')).toBe('Some turns are not synced yet. Tap Refresh to try again.');
+    expect(savesListLine({ ...refused, loadingSaves: true, syncState: 'syncing' }, false, 'Click')).toBe('Some turns are not synced yet. Click Refresh to try again.');
+    // Offline is not "could not sync": no such line, and none flashes up while a retry runs.
+    expect(savesListLine({ ...refused, answered: false }, false, 'Click')).toBe('No synced games yet. Your games sync after each turn.');
+    expect(savesListLine({ ...refused, answered: false, loadingSaves: true, syncState: 'syncing' }, true, 'Click')).toBeNull();
+
+    // The list can't be reached, then a later upload is refused: the page says what the menus say, with a next step.
+    const stale = { ...refused, lastList: 'unreached' as const, cloudSaves: [{ campaignId: 'camp-B' }] as typeof refused.cloudSaves };
+    expect(shownSync(stale)).toBe('unsent');
+    expect(accountStatusLabel(stale, false)).toBe('Could not sync');
+    expect(savesListLine(stale, false, 'Click')).toBe('This list may be out of date. Click Refresh to try again.');
+    // With every game sent, an unreachable list is still "Could not refresh".
+    expect(accountStatusLabel({ ...stale, syncState: 'synced' }, false)).toBe('Could not refresh');
   });
 
   it('keeps and uploads turn 6 after an overlapping turn 5 succeeds or fails', async () => {
@@ -1363,6 +1409,36 @@ describe('platform/accounts', () => {
       expect(getAccountSnapshot().syncState).toBe('synced');
 
       expect(await keptOfX()).toEqual([]);
+    });
+
+    it('stops saying a turn is not synced once no save of that game is left here to send', async () => {
+      await playXOffline();
+      resetAccountStateForTest();
+      net.online = true;
+
+      // The saves cannot be read: nobody knows whether the turn is still here, so it stays unsynced.
+      const saves = globalThis.indexedDB;
+      vi.stubGlobal('indexedDB', undefined);
+      await refreshCloudSaves();
+      expect(getAccountSnapshot().syncState).toBe('offline');
+      expect(localStorage.getItem('legatum.pendingSync.v1')).toContain('game-x');
+
+      // Read, and the turn is still here: it is sent as before.
+      vi.stubGlobal('indexedDB', saves);
+      await refreshCloudSaves();
+      expect(net.puts.at(-1)).toBe('a:game-x:8');
+      expect(getAccountSnapshot().syncState).toBe('synced');
+
+      // The browser cleared the saves but not the note about them: Refresh has nothing to send, and says so.
+      net.online = false;
+      expect(await play('game-x', 9, 9)).toBe(false);
+      resetAccountStateForTest();
+      net.online = true;
+      vi.stubGlobal('indexedDB', new IDBFactory());
+      await refreshCloudSaves();
+      expect(getAccountSnapshot().syncState).toBe('synced');
+      expect(localStorage.getItem('legatum.pendingSync.v1')).toBeNull();
+      expect(net.saves.get('game-x')?.turn).toBe(8);
     });
 
     it('sends them after signing out and in again, never under another account', async () => {

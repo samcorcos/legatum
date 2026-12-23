@@ -1,6 +1,7 @@
 // Online: each seat's status as the seat list shows it (desktop ui/SeatBar.tsx::OnlineSeats, phone This turn rows in
 // mobile/sheets/ThisTurnSheet.tsx). A human who is not connected reads "Away", or "Away · AI plays" while a Hard AI plays
 // the seat, never "Planning" (legatum-ui, online lobby and dropped players).
+import { unmetPlayer } from './empires';
 import type { NetState } from './store';
 import type { Faction, PlayerView } from './types';
 
@@ -12,6 +13,7 @@ export interface SeatRow {
   name: string;
   /** The player's own name, for your own row's second line. */
   ownName: string | null;
+  /** Null when unknown, or when this seat has not met the empire. */
   faction: Faction | null;
   /** Ready, Planning, Away, Away · AI plays, or Observing (an empire that fell). */
   status: 'Ready' | 'Planning' | 'Away' | 'Away · AI plays' | 'Observing';
@@ -36,7 +38,7 @@ export function seatRows(net: Pick<NetState, 'seats' | 'mySeat' | 'conn' | 'stat
     const conn = connected ? (me ? st.name ?? p?.name ?? '' : 'online') : me ? (net.conn === 'reconnecting' ? 'reconnecting…' : 'offline') : st.reserved === false ? 'open' : 'not connected';
     return {
       seat: st.seat, player: st.player, me, name: me ? 'You' : st.name ?? p?.name ?? 'Player', ownName: st.name ?? p?.name ?? null,
-      faction: p?.faction ?? null, status, ready, connected, conn, orders: me ? myOrders : st.orders ?? 0,
+      faction: p && !unmetPlayer(view!, p.id) ? p.faction : null, status, ready, connected, conn, orders: me ? myOrders : st.orders ?? 0,
       canOpen: !!net.status.is_local && !me && !connected && st.reserved !== false,
       canRemove: !!net.status.is_local && !me && (connected || st.reserved === false),
     };

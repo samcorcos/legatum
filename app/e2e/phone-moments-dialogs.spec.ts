@@ -50,13 +50,13 @@ async function editView(page: Page, edit: string, arg: unknown = null) {
 }
 
 /** Hand the shell a turn report with these cards, events and alarms. */
-async function stage(page: Page, { moments = [], events = [], alarms = [] }: { moments?: Moment[]; events?: Event[]; alarms?: Alarm[] }) {
-  await page.evaluate(({ moments, events, alarms }) => {
+async function stage(page: Page, { moments = [], events = [], alarms = [], reportOpen = false }: { moments?: Moment[]; events?: Event[]; alarms?: Alarm[]; reportOpen?: boolean }) {
+  await page.evaluate(({ moments, events, alarms, reportOpen }) => {
     const s = (window as unknown as GameWindow).legatum.getState();
     s.select(null);
     const n = s.views!.length, at = <T,>(x: T, empty: T) => Array.from({ length: n }, (_, i) => (i === s.seat ? x : empty));
-    s.set({ report: { turn: s.views![s.seat].turn - 1, hash: '', events: at(events, []), moments: at(moments, []), alarms: at(alarms, []), lines: at([], []) }, alarmSeen: [], alarmStep: {}, reportOpen: false });
-  }, { moments, events, alarms });
+    s.set({ report: { turn: s.views![s.seat].turn - 1, hash: '', events: at(events, []), moments: at(moments, []), alarms: at(alarms, []), lines: at([], []) }, alarmSeen: [], alarmStep: {}, reportOpen });
+  }, { moments, events, alarms, reportOpen });
 }
 
 const blank = (v: PlayerView, extra: Partial<Moment>): Moment => ({
@@ -261,6 +261,61 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     await expect(plate).toHaveCount(0);
   });
 
+  test('the two race alarms name an empire by its race label, met or not', async ({ page }) => {
+    test.setTimeout(150_000);
+    await boot(page);
+    const v = await view(page);
+    const rival = v.players.find((p) => p.team !== v.team && p.alive && (v.diplomacy.met ?? []).includes(p.team))!.team;
+    const at = (base: PlayerView, vp: number): PlayerView => ({ ...base, standings: base.standings.map((s) => (s.team === rival ? { ...s, vp, target: 10, victory_hold: null } : s)) });
+    // No treaties, so it is a rival; the unmet case hides who it is.
+    const met: PlayerView = { ...v, diplomacy: { ...v.diplomacy, relations: [] } };
+    const hidden: PlayerView = { ...met, diplomacy: { ...met.diplomacy, met: [] } };
+    const start: Event = { type: 'VictoryHoldStarted', team: rival, vp: 10, target: 10, turns_needed: 10 };
+    const plate = page.getByTestId('alarm-plate');
+    for (const [name, base, unmet] of [['met', met, false], ['unmet', hidden, true]] as const) {
+      for (const [kind, vp, events] of [['near', 8, []], ['hold', 10, [start]]] as const) {
+        const after = at(base, vp);
+        await page.evaluate((after) => {
+          const g = (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum, st = g.getState();
+          g.setState({ views: st.views!.map((x, i) => (i === st.seat ? after : x)) });
+        }, after);
+        await stage(page, { events: [...events], alarms: alarmsForTurn([...events], at(base, 7), after) });
+        await expect(plate.locator('.m-war-kicker')).toHaveText(kind === 'near' ? 'A rival is close to victory' : 'A rival reached the VP target');
+        await expect(plate.locator('h1')).toHaveText(unmet ? /^An unknown empire (is 2\sVP from victory: 8\sof\s10|has 10\sVP)$/ : /^(?!The ).+ ((is|are) 2\sVP from victory: 8\sof\s10|(has|have) 10\sVP)$/);
+        await check(page, plate, size, `alarm-${kind}-${name}`);
+        // At most two lines, and none ends on a number cut off from its "VP".
+        const lines = await plate.locator('h1').evaluate((h1) => {
+          const text = h1.firstChild!, range = document.createRange(), out: { top: number; text: string }[] = [];
+          for (let i = 0; i < text.textContent!.length; i++) {
+            range.setStart(text, i); range.setEnd(text, i + 1);
+            const { top } = range.getBoundingClientRect(), last = out.at(-1);
+            if (last && Math.abs(last.top - top) < 4) last.text += text.textContent![i]; else out.push({ top, text: text.textContent![i]! });
+          }
+          return out.map((l) => l.text.trim());
+        });
+        expect(lines.length, lines.join(' / ')).toBeLessThanOrEqual(2);
+        expect(lines[0]).not.toMatch(lines.length > 1 ? /((?<!AI)\s\d+|·|AI)$/ : /^$/);
+        const body = plate.locator('.m-vr-body');
+        expect(await body.evaluate((el) => el.scrollHeight - el.clientHeight), 'the plate fits whole').toBeLessThanOrEqual(1);
+        await tapClear(page, plate.getByTestId('plate-later'));
+        await expect(plate).toHaveCount(0);
+      }
+      // Reopened from the report once the hold has ended (#2806): what happened, and nothing about holding on.
+      await page.evaluate((after) => {
+        const g = (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum, st = g.getState();
+        g.setState({ views: st.views!.map((x, i) => (i === st.seat ? after : x)) });
+      }, at(base, 8));
+      await page.evaluate((team) => (window as unknown as GameWindow).legatum.getState().set({ holdReopen: { team, vp: 10, target: 10, turnsNeeded: 10 } }), rival);
+      await expect(plate.locator('h1')).toHaveText(unmet ? /^An unknown empire reached 10\sVP$/ : /^(?!The ).+ reached 10\sVP$/);
+      await expect(plate.locator('.m-war-kicker')).toHaveText('Hold ended');
+      await expect(plate).toContainText('Their VP fell below 10.');
+      await expect(plate).not.toContainText(/hold it for|turns held/);
+      await check(page, plate, size, `alarm-ended-${name}`);
+      await tapClear(page, plate.getByTestId('plate-later'));
+      await expect(plate).toHaveCount(0);
+    }
+  });
+
   test('a city lost to a combined assault fits the plate whole, its VP said once', async ({ page }) => {
     test.setTimeout(150_000);
     await boot(page);
@@ -324,11 +379,13 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     // two play after it (the first a one-line camp cleared) and two wait behind its "2 more".
     const rival = v.players.find((p) => p.team !== v.team && p.alive)!;
     await stage(page, { moments: [
-      blank(v, { tier: 'notable', title: `Alliance with ${rival.faction} · ${rival.name}`, effect: 'You defend each other, share sight and cross each other’s borders.', at: city.pos }),
+      blank(v, { tier: 'notable', title: `Alliance with ${rival.faction} · ${rival.name}`, effect: 'You defend each other, share sight and cross each other’s borders.', at: city.pos,
+        treaty: { kind: 'Alliance', ours: { id: v.me, faction: v.players.find((p) => p.id === v.me)!.faction }, theirs: { id: rival.id, faction: rival.faction }, upkeep: 12 } }),
       blank(v, { tier: 'notable', title: 'A camp cleared', effect: '+25 Gold', at: city.pos, eventIndex: 1 }),
       ...[2, 3, 4].map((n) => blank(v, { tier: 'notable', title: `${city.name} grows`, effect: `Population ${11 + n}`, emblem: 'growth', at: city.pos, eventIndex: n })),
     ] });
     const strip = page.getByTestId('moment-strip');
+    await expect(strip.locator('small')).toContainText('Upkeep −12 Gold a turn');
     await check(page, strip, size, 'strip', { primary: false });
     // One of the shell's notices (shell/Notices.tsx, the one column MobileShell places above the bottom surface), not a
     // second placement; its words wrap rather than cut; a tap takes it to the place.
@@ -378,6 +435,103 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.classList.contains('m-ms-go'), point), 'the picture is the strip\'s tap').toBe(true);
     await page.touchscreen.tap(point.x, point.y);
     await expect(strip).not.toContainText('A camp cleared');
+  });
+
+  test('with the turn report due, a tap on a strip shows its place; left alone, the report follows the last strip', async ({ page }) => {
+    test.setTimeout(120_000);
+    await boot(page);
+    const v = await view(page);
+    const mine = v.cities.filter((c) => c.owner === v.me);
+    const far = mine[mine.length - 1];
+    const moments = [0, 1].map((n) => blank(v, { tier: 'notable', title: `Story ${n}`, effect: 'Population 12', emblem: 'growth', at: far.pos, eventIndex: n }));
+    const strip = page.getByTestId('moment-strip');
+    const sheet = page.locator('.m-sheet');
+    await stage(page, { moments, reportOpen: true });
+    await expect(strip).toContainText('Story 0');
+    const box = (await strip.boundingBox())!;
+    // A real tap: the press itself must not open the sheet under the finger (#2535).
+    await page.touchscreen.tap(box.x + 28, box.y + box.height / 2);
+    await expect(strip).toContainText('Story 1');
+    await expect.poll(() => page.evaluate((hex) => {
+      const p = (window as unknown as GameWindow).legatumMap.toScreen(hex), map = document.querySelector('[data-game-map]')!, b = map.getBoundingClientRect();
+      const top = document.elementFromPoint(p.x + b.left, p.y + b.top);
+      return !!top && (top === map || map.contains(top) || top.contains(map));
+    }, far.pos), 'the place is on the map with nothing over it').toBe(true);
+    await page.screenshot({ path: path.join(out, `strip-place-${size.width}.png`) });
+    await expect(strip).toHaveCount(0);
+    await expect(sheet, 'the report stays away').toHaveCount(0);
+    // Untouched, the strips play out over the map and the report then opens.
+    await stage(page, { moments, reportOpen: true });
+    await expect(strip).toContainText('Story 1');
+    await expect(sheet).toHaveCount(0);
+    await expect(sheet).toBeVisible();
+    await expect(strip).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+    // The filled button does its own job on the first tap: it opens its decision, not the report.
+    await stage(page, { moments, reportOpen: true });
+    await expect(strip).toContainText('Story 0');
+    const foot = (await page.locator('.m-next').boundingBox())!;
+    await page.touchscreen.tap(foot.x + foot.width / 2, foot.y + foot.height / 2);
+    await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection?.kind)).toBe('city');
+    await expect(sheet).toHaveCount(0);
+    // The turn medallion opens the report that is due.
+    await stage(page, { moments, reportOpen: true });
+    await expect(strip).toContainText('Story 0');
+    const coin = (await page.locator('.m-turn').boundingBox())!;
+    await page.touchscreen.tap(coin.x + coin.width / 2, coin.y + coin.height / 2);
+    await expect(sheet).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().reportOpen)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+    // A tap on the map ends the strips and keeps the map: the report stays away.
+    await stage(page, { moments, reportOpen: true });
+    await expect(strip).toContainText('Story 0');
+    // An empty tile: a unit or a city would be selected, which puts the report away by itself.
+    const spot = await page.evaluate(() => {
+      const w = window as unknown as GameWindow, s = w.legatum.getState(), v = s.views![s.seat]!;
+      const map = document.querySelector('[data-game-map]')!, b = map.getBoundingClientRect();
+      const held = [...v.units, ...v.cities].map((x) => w.legatumMap.toScreen(x.pos));
+      for (let y = 150; y < innerHeight - 180; y += 12) for (let x = 70; x < innerWidth - 70; x += 12) {
+        const top = document.elementFromPoint(x, y);
+        if ((top === map || map.contains(top)) && held.every((h) => Math.hypot(h.x + b.left - x, h.y + b.top - y) > 70)) return { x, y };
+      }
+      return null;
+    });
+    expect(spot, 'an empty tile on screen').not.toBeNull();
+    await page.touchscreen.tap(spot!.x, spot!.y);
+    await expect(strip).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().reportOpen)).toBe(false);
+    await expect(sheet).toHaveCount(0);
+    // Asked for from the loss notice, the report opens at once: the strips still to play end.
+    const lost = blank(v, { tier: 'major', title: 'Lost a Scout', losses: [{ text: 'Scout', at: far.pos }], eventIndex: 9 });
+    await stage(page, { moments: [...moments, lost] });
+    await expect(strip).toContainText('Story 0');
+    // This save has a city under attack: the chip that says so and the supplies stay clear of the notice.
+    const notice = page.getByTestId('losses-toast');
+    await expect(page.getByTestId('mobile-alarm')).toBeVisible();
+    const covered = await notice.evaluate((el) => {
+      const b = el.getBoundingClientRect();
+      return [...document.querySelectorAll('.m-alarm, .m-rail > *, .m-tools > *, .m-next, .m-turn, [data-testid="moment-strip"]')].filter((o) => {
+        const r = o.getBoundingClientRect();
+        return r.width && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
+      }).map((o) => o.className);
+    });
+    expect(covered, 'nothing overlaps the loss notice').toEqual([]);
+    await expect(notice, 'one of the shell\'s floating parts, which the map keeps clear of').toHaveClass(/\bm-fl\b/);
+    await page.screenshot({ path: path.join(out, `loss-notice-${size.width}.png`) });
+    // It stays until closed, so a full page hides it, and the map brings it back.
+    for (const [open, shut, full] of [[{ vpExpanded: true }, { vpExpanded: false }, '.m-rpage'], [{ techOpen: true }, { techOpen: false }, '.m-rp']] as const) {
+      await page.evaluate((s) => (window as unknown as GameWindow).legatum.getState().set(s), open);
+      await expect(page.locator(full).first()).toBeVisible();
+      await expect(notice, `hidden over ${full}`).toBeHidden();
+      await page.evaluate((s) => (window as unknown as GameWindow).legatum.getState().set(s), shut);
+      await expect(page.locator(full)).toHaveCount(0);
+      await expect(notice).toBeVisible();
+    }
+    await tapClear(page, notice.locator('.losses-toast-title'));
+    await expect(sheet).toBeVisible({ timeout: 2_000 });
+    await expect(strip).toHaveCount(0);
   });
 
   test("a rival's point is one line that opens the race", async ({ page }) => {

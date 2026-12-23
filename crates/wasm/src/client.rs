@@ -15,11 +15,15 @@ use serde_json::{Value, json};
 enum Request {
     /// Every own unit's reach: `{unit id: [tile index, ...]}`.
     ReachAll,
-    /// Route previews for `[unit, to]` pairs, in order.
+    /// Route previews for `[unit, to]` pairs, in order. `options[i]`, when given, plans move `i`
+    /// with those options (`legatum_client::RouteOptions`: `from`, `avoid_enemy_reach`, `clears`,
+    /// `exact`); without it, the plain planner.
     Routes {
         #[serde(default)]
         orders: Vec<Order>,
         moves: Vec<(UnitId, Hex)>,
+        #[serde(default)]
+        options: Vec<legatum_client::RouteOptions>,
     },
     /// The pointer intent of every tile in `tiles` with `selected` (or nothing) selected.
     Intents {
@@ -124,6 +128,14 @@ enum Request {
     /// Each supply chip's tip: the chip, what uses it and where, the spare and the deposits
     /// (`legatum_client::supply::supply_tip`), and every revealed supply's chip (`supply_chip`).
     Supply,
+    /// What the phone says of the places on the map (`legatum_client::look`): each resource's benefits, and every
+    /// foreign city's lines with `attacker` in hand.
+    Look {
+        #[serde(default)]
+        orders: Vec<Order>,
+        attacker: Option<UnitId>,
+        resources: Vec<legatum_core::resources::Resource>,
+    },
     /// The finished game's report, without the empires' inks, or null (`legatum_client::postgame::game_report`).
     GameReport,
     /// Your teammates a gift can reach, each with the forecast of a gift of `amount` (`legatum_client::diplomacy`).
@@ -131,6 +143,23 @@ enum Request {
         #[serde(default)]
         orders: Vec<Order>,
         amount: i32,
+    },
+    /// The forecast card of one attack and its "Why?" (`legatum_client::fight::fight_card`), from the core's forecasts.
+    Fight {
+        unit: UnitId,
+        target: Hex,
+        forecast: Box<legatum_core::forecast::BattleForecast>,
+        assault: Option<Box<legatum_core::forecast::CityAssaultForecast>>,
+        /// Your other attacks on the target that neither forecast counts.
+        #[serde(default)]
+        others: usize,
+    },
+    /// Your other attacks ordered on `target` that land this turn (`legatum_client::fight::alongside`).
+    Alongside {
+        #[serde(default)]
+        orders: Vec<Order>,
+        unit: UnitId,
+        target: Hex,
     },
     /// Every Age card with its pay rows, risk line, payment words and first picks, and the recommended card's era
     /// (`legatum_client::age_cards`).
@@ -151,12 +180,26 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
                 .map(|(id, tiles)| (id.0.to_string(), json!(tiles)))
                 .collect(),
         ),
-        Request::Routes { orders, moves } => json!(
-            moves
-                .into_iter()
-                .map(|(unit, to)| legatum_client::preview_route(&view, &orders, unit, to))
-                .collect::<Vec<_>>()
-        ),
+        Request::Routes {
+            orders,
+            moves,
+            options,
+        } => {
+            let plain = legatum_client::RouteOptions::default();
+            json!(
+                moves
+                    .into_iter()
+                    .enumerate()
+                    .map(|(i, (unit, to))| legatum_client::preview_route_with(
+                        &view,
+                        &orders,
+                        unit,
+                        to,
+                        options.get(i).unwrap_or(&plain)
+                    ))
+                    .collect::<Vec<_>>()
+            )
+        }
         Request::Intents {
             selected,
             mode,
@@ -336,6 +379,17 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
                 .map(|s| legatum_client::supply::supply_tip(&view, s))
                 .collect::<Vec<_>>()
         ),
+        Request::Look {
+            orders,
+            attacker,
+            resources,
+        } => json!({
+            "benefits": resources
+                .into_iter()
+                .map(|r| legatum_client::look::resource_benefit_lines(&view, r))
+                .collect::<Vec<_>>(),
+            "cities": legatum_client::look::city_words(&view, &orders, attacker),
+        }),
         Request::GameReport => json!(legatum_client::postgame::game_report(&view, |_| String::new())),
         Request::TeamGifts { orders, amount } => json!(
             legatum_client::diplomacy::gift_teammates(&view)
@@ -346,6 +400,34 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
                 }))
                 .collect::<Vec<_>>()
         ),
+        Request::Fight {
+            unit,
+            target,
+            forecast,
+            assault,
+            others,
+        } => {
+            let u = view
+                .units
+                .iter()
+                .find(|u| u.id == unit)
+                .ok_or("no such unit")?;
+            json!(legatum_client::fight::fight_card(
+                &view,
+                u,
+                target,
+                &forecast,
+                assault.as_deref(),
+                others
+            ))
+        }
+        Request::Alongside {
+            orders,
+            unit,
+            target,
+        } => json!(legatum_client::fight::alongside(
+            &view, &orders, unit, target
+        )),
         Request::AgeCards { orders } => {
             use legatum_client::age_cards as ac;
             let cards = ac::age_cards(&view, &orders);

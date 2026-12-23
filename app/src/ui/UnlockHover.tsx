@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Faction, ProductionItem } from '../types';
+import { costInFactionYield, costYield } from '../data';
 import { unitPanelUrl, unitThumbUrl } from '../unitArt';
 import { Amount, Amounts, YieldAmounts } from './Amounts';
 import { Icon } from './bits';
@@ -144,7 +145,7 @@ function UnlockCard({ id, anchor, mode, entry, faction, onClose }: { id: string;
     style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999, opacity: pos ? 1 : 0 }}>
     {pinned && <button type="button" className="unlock-card-close" aria-label="Close details" onClick={(e) => { e.stopPropagation(); onClose(); }}><Icon name="ui-cross" size={11} /></button>}
     {hover.type === 'unit' && <UnitBody h={hover} faction={faction} />}
-    {hover.type === 'building' && <BuildingBody h={hover} icon={entry.icon} art={unlockEntryArt(entry.unlock?.item, entry.label, entry.tech, faction, 256)} item={entry.unlock?.item} />}
+    {hover.type === 'building' && <BuildingBody h={hover} faction={faction} icon={entry.icon} art={unlockEntryArt(entry.unlock?.item, entry.label, entry.tech, faction, 256)} item={entry.unlock?.item} />}
     {hover.type === 'effect' && <EffectBody h={hover} faction={faction} art={unlockEntryArt(null, entry.label, entry.tech, faction, 256)} />}
   </div>;
 }
@@ -203,13 +204,13 @@ function UnitBody({ h, faction }: { h: UnitHover; faction: Faction }) {
         : <>Upgrades from {h.replaces.name}</>}</span>
     </div>}
     {h.locked ? <div className="uc-foot"><span className="uc-locked" data-testid="uc-locked">{h.locked}</span></div> : <div className="uc-foot">
-      <span><span className="uc-foot-label">Build</span> <Amount n={h.cost} unit="Production" /></span>
+      <span><span className="uc-foot-label">Build</span> <Amount n={costInFactionYield(faction, h.cost)} unit={costYield(faction)} /></span>
       {h.buyCost !== null && <span><span className="uc-foot-label">Buy</span> <Amount n={h.buyCost} unit="Gold" /></span>}
     </div>}
   </>;
 }
 
-function BuildingBody({ h, icon, art, item }: { h: BuildingHover; icon: string; art: string | null; item?: ProductionItem }) {
+function BuildingBody({ h, faction, icon, art, item }: { h: BuildingHover; faction: Faction; icon: string; art: string | null; item?: ProductionItem }) {
   return <>
     <div className="uc-top">
       <Art>{art ? <img className="uc-figure uc-hero" src={art} alt="" /> : <span className="uc-glyph"><Icon name={icon} size={84} /></span>}</Art>
@@ -227,7 +228,7 @@ function BuildingBody({ h, icon, art, item }: { h: BuildingHover; icon: string; 
     </div>
     {item && !h.locked && <WhereToBuildLine item={item} />}
     {h.locked ? <div className="uc-foot"><span className="uc-locked" data-testid="uc-locked">{h.locked}</span></div> : <div className="uc-foot">
-      <span><span className="uc-foot-label">Build</span> <Amount n={h.cost} unit="Production" /></span>
+      <span><span className="uc-foot-label">Build</span> <Amount n={costInFactionYield(faction, h.cost)} unit={costYield(faction)} /></span>
       {h.buyCost !== null ? <span><span className="uc-foot-label">Buy</span> <Amount n={h.buyCost} unit="Gold" /></span> : <span><span className="uc-foot-label">Buy</span> not for sale</span>}
       {h.minPopulation ? <span><span className="uc-foot-label">Needs</span> population {h.minPopulation}</span> : null}
     </div>}

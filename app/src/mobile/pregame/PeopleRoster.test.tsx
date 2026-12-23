@@ -2,7 +2,8 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FACTION_SHEETS } from '../../factionSheets';
-import { PeopleRoster, ROSTER_CHOICES } from './PeopleRoster';
+import { ROSTER_CHOICES } from './peopleCard';
+import { PeopleRoster } from './PeopleRoster';
 
 afterEach(cleanup);
 

@@ -843,7 +843,12 @@ it('in a Blitz score game, the report legend lists final scores in score order a
     players: scoredPlayers,
     history: { ...base.history!, chronicle: [{ kind: 'Won' as const, turn: 40, team: scoredPlayers[0]!.team, reason: 'You has the highest score (1200) at the turn limit' }] },
   };
-  act(() => useGame.setState({ views: [blitzView], outcomeDismissed: false, outcomeStage: 'report' }));
+  // The end screen: the table has every total, so the parts under it repeat none.
+  act(() => useGame.setState({ views: [blitzView], outcomeDismissed: false, outcomeStage: 'reveal' }));
+  expect([...host.querySelectorAll('.gr-table b')].map((b) => b.getAttribute('aria-label')).slice(0, 2)).toEqual(['1,200 points', '800 points']);
+  expect([...host.querySelectorAll('[data-testid="score-breakdown"] li')].map((li) => li.textContent)).toEqual(['You · 12 cities: 1,200']);
+
+  act(() => useGame.setState({ outcomeStage: 'report' }));
   const report = host.querySelector('[data-testid="postgame-report"]')!;
   const values = [...report.querySelectorAll('.pg-legend .pg-key b')].map((b) => b.textContent);
   expect(values.slice(0, 3)).toEqual(['1,200', '800', '500']);

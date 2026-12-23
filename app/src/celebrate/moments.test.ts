@@ -13,7 +13,7 @@ import { celebrationFrame } from './mapEffect';
 import { feedbackForTurn } from '../feel/turnFeedback';
 import { contextFromViews, formatEvent, formatEvents } from '../format';
 import { tileIndex } from '../hex';
-import { empireOfPlayer } from '../empires';
+import { empireOfPlayer, PEOPLE_NAME } from '../empires';
 import { withV2 } from '../test/vpV2Fixture';
 
 const visibleEvents = (events: Event[], before: PlayerView, after: PlayerView): Event[] =>
@@ -870,8 +870,42 @@ describe('the Losses card (#2097)', () => {
     expect(fightLabel([strike(31, rival.id, a)], 0, view, after)).toBe('Hit by an air strike');
   });
 
+  it('says which empire when another team plays the same people (#2454)', () => {
+    const rival = rivalOf();
+    const twins = structuredClone(view);
+    twins.players.find((p) => p.team !== view.team && p.team !== rival.team)!.faction = rival.faction;
+    twins.diplomacy.met = twins.players.map((p) => p.team);
+    const who = `the ${PEOPLE_NAME[rival.faction]} · ${rival.name}`;
+    const a = { q: 4, r: 4 }, b = { q: 5, r: 4 };
+    const [card] = momentsForTurn([strike(31, rival.id, a), destroyed(31, 'Tank', a), strike(32, rival.id, b), destroyed(32, 'Tank', b)], 0, twins, twins).filter((m) => m.losses);
+    expect(card.title).toBe(`Lost 2 ${pluralUnit(name('Tank'))} to air strikes from ${who}`);
+    // Two kinds lost: the empire alone, never nobody, so the phone's two lines still hold it.
+    const [two] = momentsForTurn([strike(31, rival.id, a), destroyed(31, 'Tank', a), strike(32, rival.id, a), destroyed(32, 'Tank', a),
+      strike(33, rival.id, b), destroyed(33, 'RocketArtillery', b), strike(34, rival.id, b), destroyed(34, 'RocketArtillery', b)], 0, twins, twins).filter((m) => m.losses);
+    expect(two.title).toBe(`Lost 2 ${pluralUnit(name('Tank'))} and 2 ${pluralUnit(name('RocketArtillery'))} to ${empireOfPlayer(twins, rival.id)}`);
+    expect(fightLabel([strike(31, rival.id, a)], 0, twins, twins)).toBe(`Hit by an air strike from ${who}`);
+    const fire = { ...strike(31, rival.id, a), attacker: { City: 9 }, air_strike: false } as unknown as Event;
+    expect(fightLabel([fire], 0, twins, twins)).toBe(`Hit by city fire from ${who}`);
+    const mine = { type: 'Battle', attacker: 31, attacker_owner: 0, defender: { kind: 'Unit', unit: 90, owner: rival.id, unit_kind: 'Scout' }, at: a } as unknown as Event;
+    expect(fightLabel([mine], 0, twins, twins)).toMatch(new RegExp(`^Your attack on an? .+ from ${who}$`));
+  });
+
   it('is not made for a rival’s losses or a turn with none', () => {
     expect(map([{ ...destroyed(31, 'Tank', { q: 4, r: 4 }), owner: rivalOf().id } as Event]).some((m) => m.losses)).toBe(false);
     expect(map([]).some((m) => m.losses)).toBe(false);
   });
+});
+
+it("a razed goal city's loss card names its people only once you have met them (#2805)", () => {
+  const events = [
+    { type: 'FactionGoalLost', player: 0, faction: 'Egypt', vp: 2 },
+    { type: 'CityRazed', city: 900, from: 0, by: 1, at: { q: 2, r: 2 } },
+  ] as Event[];
+  const after = structuredClone(view);
+  const other = after.players.find((p) => p.team !== after.team)!;
+  other.faction = 'Egypt';
+  const card = () => momentsForTurn(events, 0, view, after).find((m) => m.title === 'The Royal Tomb is razed')!;
+  expect(card().details).toEqual(['Egypt may build another, from the start.']);
+  after.diplomacy = { ...after.diplomacy!, met: [], relations: [] };
+  expect(card().details).toEqual(['Its empire may build another, from the start.']);
 });

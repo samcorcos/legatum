@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountDialog } from './AccountDialog';
-import { getAccountSession, resetAccountStateForTest, setAccountsUrlForTest, setCampaignOwner, unsentTurn, uploadCloudSave } from '../platform/accounts';
+import { getAccountSession, getAccountSnapshot, resetAccountStateForTest, setAccountsUrlForTest, setCampaignOwner, unsentTurn, uploadCloudSave } from '../platform/accounts';
 import { resetAutosaveStoreForTests, writeAutosave } from '../platform/autosaveStore';
 import { settled } from '../test/settled';
 
@@ -191,7 +191,48 @@ describe('AccountDialog', () => {
     await act(async () => x.click());
     await settled(() => expect(host.textContent).toContain('No synced games yet.'));
     expect(removed).toHaveBeenCalledTimes(2);
+    // The × went with its row: the keyboard is on Refresh, not nowhere.
+    expect(document.activeElement).toBe(button('Refresh'));
     expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('says a list of games may be out of date after a refresh fails, until one works', async () => {
+    signIn();
+    let status = 200;
+    const save = { campaignId: 'c-1', revision: 1, turn: 7, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Rome', rulesVersion: 148, sizeBytes: 2, updatedAt: 1 };
+    globalThis.fetch = vi.fn(async () => Response.json({ saves: [save] }, { status })) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    const said = () => host.querySelector('[role="status"]')?.textContent;
+    await settled(() => expect(said()).toBe('Synced'));
+    expect(host.textContent).not.toContain('out of date');
+    status = 503;
+    await act(async () => button('Refresh').click());
+    // The server answered, so it is not "Offline"; the game listed before stays.
+    await settled(() => expect(said()).toBe('Could not refresh'));
+    expect(host.textContent).toContain('This list may be out of date. Click Refresh to try again.');
+    expect(host.querySelector('[data-testid="cloud-saves-list"]')?.textContent).toContain('Turn 7');
+    // An upload that works did not reload the list: the line stays.
+    globalThis.fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) =>
+      Response.json(init?.method === 'PUT' ? { save: { ...save, campaignId: 'c-2', turn: 3 } } : { saves: [save] }, { status: init?.method === 'PUT' ? 200 : status })) as unknown as typeof fetch;
+    setCampaignOwner('c-2', getAccountSession()!.account.id);
+    await act(async () => { await uploadCloudSave({ campaign: 'c-2', turn: 3, savedAt: '2026-12-14T12:00:00.000Z', label: 'Player', faction: 'Rome', text: '{}' }); });
+    expect(getAccountSnapshot().syncState).toBe('synced');
+    expect(said()).toBe('Could not refresh');
+    // Still bad news, so still red.
+    expect(host.querySelector('.account-status')!.classList.contains('offline')).toBe(true);
+    expect(host.textContent).toContain('out of date');
+    // No answer at all is "Offline".
+    const answering = globalThis.fetch;
+    globalThis.fetch = vi.fn(async () => { throw new TypeError('Failed to fetch'); }) as unknown as typeof fetch;
+    await act(async () => button('Refresh').click());
+    await settled(() => expect(said()).toBe('Offline'));
+    expect(host.textContent).toContain('out of date');
+    globalThis.fetch = answering;
+    status = 200;
+    await act(async () => button('Refresh').click());
+    await settled(() => expect(said()).toBe('Synced'));
+    expect(host.textContent).not.toContain('out of date');
+    expect(host.querySelector('.account-status')!.classList.contains('offline')).toBe(false);
   });
 
   it('says the list did not load instead of "none yet", until a refresh works', async () => {
@@ -204,6 +245,42 @@ describe('AccountDialog', () => {
     status = 200;
     await act(async () => button('Refresh').click());
     await settled(() => expect(host.textContent).toContain('No synced games yet.'));
+    // Another device may have synced a game since: a refresh that fails takes the old answer back.
+    status = 503;
+    button('Refresh').focus();
+    await act(async () => button('Refresh').click());
+    await settled(() => expect(host.textContent).toContain('Could not load your synced games. Click Refresh to try again.'));
+    expect(host.textContent).not.toContain('No synced games yet');
+    globalThis.fetch = vi.fn(async () => { throw new TypeError('Failed to fetch'); }) as unknown as typeof fetch;
+    await act(async () => button('Refresh').click());
+    await settled(() => expect(host.textContent).toContain('Could not load your synced games.'));
+  });
+
+  it('keeps the keyboard where it was through a refresh, and after Cancel on the delete question', async () => {
+    signIn();
+    let answer = () => {};
+    const fetched = vi.fn(async () => { await new Promise<void>((r) => { answer = r; }); return Response.json({ saves: [] }); });
+    globalThis.fetch = fetched as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await settled(() => expect(fetched).toHaveBeenCalledTimes(1));
+    await act(async () => answer());
+    await settled(() => expect(button('Refresh').getAttribute('aria-disabled')).toBe('false'));
+    const refresh = button('Refresh');
+    refresh.focus();
+    await act(async () => refresh.click());
+    await settled(() => expect(refresh.textContent).toBe('Refreshing…'));
+    await settled(() => expect(fetched).toHaveBeenCalledTimes(2));
+    expect(refresh.disabled).toBe(false);
+    // Pressed again while it waits: no second request.
+    await act(async () => refresh.click());
+    expect(fetched).toHaveBeenCalledTimes(2);
+    await act(async () => answer());
+    await settled(() => expect(refresh.textContent).toBe('Refresh'));
+    expect(document.activeElement).toBe(refresh);
+
+    await act(async () => button('Delete account').click());
+    await act(async () => button('Cancel').click());
+    expect(document.activeElement).toBe(button('Delete account'));
   });
 
   it.each([
@@ -388,6 +465,10 @@ describe('AccountDialog', () => {
     // One red question at a time.
     expect(host.querySelector('.account-save-row.armed')).toBeNull();
     expect(document.activeElement).toBe(button('Cancel'));
+    // The safe choice leads; the one that deletes is an outline, never the filled button.
+    const choices = [...host.querySelectorAll('.account-danger-box button')].map((b) => b.textContent);
+    expect(choices).toEqual(['Cancel', 'Delete permanently']);
+    expect(button('Delete permanently')!.classList.contains('confirm')).toBe(false);
     status = 401;
     await act(async () => button('Refresh').click());
     await settled(() => expect(host.querySelector('#account-email-input')).toBeTruthy());

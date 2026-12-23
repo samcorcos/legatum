@@ -4,10 +4,11 @@
 // pick first. A card opens its build detail in the same tray; the
 // quiet City link opens the city page. While a tile is being chosen on the map (a wonder's site, a tile to buy) the tray
 // steps back to the short aim tray (trays/TileAim.tsx).
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { advisorOrders, cityAutomationFocus } from '../../automation';
 import { advisorBuildPick } from '../../cityBuildPick';
-import { growthProgress } from '../../cityProgress';
+import { plannedGrowth } from '../../citiesOverview';
+import { cityAfterTombOrder } from '../../tombForecast';
 import { itemKey, itemName, sameItem } from '../../data';
 import { feel } from '../../feel';
 import { undoNotice } from '../../notice';
@@ -36,11 +37,11 @@ export function ItemPicture({ item, faction, size, className = '' }: { item: Pro
     : <span className={`m-pic m-pic-icon ${className}`} style={{ width: size, height: size }}><Icon name={pictureIcon(item, faction)} size={Math.round(size * 0.55)} /></span>;
 }
 
-/** A card's figure: a project's rate, else its cost and turns, each as an icon and a number. */
+/** A card's figure: a project's rate, else its cost and turns, each as an icon and a number; no turns while the Royal Tomb stops the city. */
 export function CardFig({ card, size = 13 }: { card: BuildCard; size?: number }) {
   if (card.fig) return <span className="m-bcard-fig">{card.fig.icon === 'grow' ? <LineIcon name="grow" size={size} /> : <YieldIcon k={card.fig.icon} size={size} />}{card.fig.value}</span>;
   if (card.rate) return <span className="m-bcard-fig">{card.rate}</span>;
-  return <span className="m-bcard-fig"><YieldIcon k={card.costUnit === 'Food' ? 'food' : 'production'} size={size} />{card.cost}<LineIcon name="turns" size={size} />{card.turns ?? '—'}</span>;
+  return <span className="m-bcard-fig"><YieldIcon k={card.costUnit === 'Food' ? 'food' : 'production'} size={size} />{card.cost}{(card.turns !== null || card.noOutput) && <><LineIcon name="turns" size={size} />{card.turns ?? '—'}</>}</span>;
 }
 
 /** The advisor's pick for this idle city (the plan loads with the engine; until then nothing is ringed). */
@@ -57,14 +58,16 @@ function useAdvisorPick(city: CityView, view: PlayerView): string | null {
   return idle && loadedWasmModule() ? advisorBuildPick(view, orders, city.id, advisorOrders(view)) : null;
 }
 
+const NO_ORDERS: Order[] = [];
+
 /** The city's yields as painted icons with numbers, then growth; each opens its breakdown. How the city picks its next tile is said once, under growth. */
 export function CityStats({ city, view, big = false }: { city: CityView; view: PlayerView; big?: boolean }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
-  const d = city.detail!;
-  const growing = growthProgress(city)?.state === 'growing';
+  const { growth, planned } = plannedGrowth(view, city, orders);
+  const growing = growth?.state === 'growing';
   return <>{cityStats(view, city, orders).map((st) => (
     <Tip key={st.key} className={`m-st m-cstat${big ? ' big' : ''}`} placement="top" summary={st.tip}
-      content={st.key === 'grow' ? <><p>{st.tip}</p>{growing && <TileFocusNote yields={d.yields} />}</> : <><p>{st.tip}</p>{!(st.key === 'production' && view.players.find((p) => p.id === city.owner)?.faction === 'Egypt') && <YieldSourceTable yields={d.yields} k={st.key} title={false} focusNote={false} />}</>}>
+      content={st.key === 'grow' ? <><p>{st.tip}</p>{growing && <TileFocusNote yields={planned} />}</> : <><p>{st.tip}</p>{!(st.key === 'production' && view.players.find((p) => p.id === city.owner)?.faction === 'Egypt') && <YieldSourceTable yields={planned} k={st.key} title={false} focusNote={false} />}</>}>
       {st.key === 'grow' ? <LineIcon name="grow" size={big ? 18 : 15} /> : <YieldIcon k={st.key} size={big ? 17 : 14} />}
       <b className={st.bad ? 'm-neg' : undefined} data-testid={`city-stat-${st.key}`}>{st.value}</b>
     </Tip>
@@ -78,7 +81,7 @@ function CardButton({ card, faction, onOpen }: { card: BuildCard; faction?: Fact
   const no = card.state === 'notyet' || card.state === 'blocked';
   return (
     <button type="button" className={`m-bcard ${card.state}${card.pick ? ' pick' : ''}${card.name.length > WIDE_NAME ? ' wide' : ''}`} data-testid="build-card" data-advisor-build="" data-item={card.key} data-name={card.name} data-unavailable={card.state === 'notyet' || undefined}
-      aria-label={`${card.name}: ${card.state === 'notyet' ? `not yet, ${card.why}` : card.why ?? (card.rate ?? `${card.cost} ${card.costUnit}, ${card.turns ?? 'no'} turns`)}`} aria-current={card.state === 'active' || undefined}
+      aria-label={`${card.name}: ${card.state === 'notyet' ? `not yet, ${card.why}` : card.why ?? (card.rate ?? `${card.cost} ${card.costUnit}${card.noOutput ? ', no output' : card.turns === null ? '' : `, ${card.turns} turn${card.turns === 1 ? '' : 's'}`}`)}`} aria-current={card.state === 'active' || undefined}
       onClick={() => { onOpen(); feel.select(); }}>
       <ItemPicture item={card.item} faction={faction} size={36} />
       <b>{card.name}</b>
@@ -175,13 +178,15 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
  * The bottom surface for your own city: its tray, a build's detail or the city page, or the aiming line while a tile is
  * chosen. An advisor step that names a control only the page has (Automate, Buy a tile) opens the page.
  */
-export function CitySurface({ city, view }: { city: CityView; view: PlayerView }) {
+export function CitySurface({ city: standing, view }: { city: CityView; view: PlayerView }) {
   const [detail, setDetail] = useState<string | null>(null);
   const [page, setPage] = useState<'player' | 'advisor' | null>(null);
   // Where to build a costly building, over its detail (pages/WherePage.tsx).
   const [where, setWhere] = useState<ProductionItem | null>(null);
-  const placing = useGame((s) => s.place?.city === city.id);
-  const orders = useGame((s) => s.orders[s.seat]) ?? [];
+  const placing = useGame((s) => s.place?.city === standing.id);
+  const orders = useGame((s) => s.orders[s.seat]) ?? NO_ORDERS;
+  // Every card, figure and page below reads the city as the Royal Tomb order given this turn leaves it.
+  const city = useMemo(() => cityAfterTombOrder(view, standing, orders), [view, standing, orders]);
   const act = useCityOrders(city, view);
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   useEffect(() => {

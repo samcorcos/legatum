@@ -17,7 +17,7 @@ import { eraCinematic, eraFilmPlayed, markEraFilmPlayed } from '../../celebrate/
 import type { EraUpCard } from '../../celebrate/eraUp';
 import { filmUrl } from '../../celebrate/filmManifest';
 import { GREETING } from '../../celebrate/greetings';
-import type { Moment } from '../../celebrate/moments';
+import { treatyUpkeep, type Moment } from '../../celebrate/moments';
 import type { NamingCard } from '../../celebrate/naming';
 import type { ScoreCheckCard } from '../../celebrate/scoreCheckCards';
 import { unitIntroCopy, type UnitIntroCard } from '../../celebrate/unitIntroModel';
@@ -42,7 +42,7 @@ import { useAdvisor } from '../../ui/advisorModel';
 import { useGuide } from '../../ui/guideState';
 import { Amounts } from '../../ui/Amounts';
 import { Icon } from '../../ui/index';
-import { Cinematic } from '../shared';
+import { Cinematic, keepNameTogether } from '../shared';
 import { RecordTally } from '../../ui/TallyMarks';
 import { eraPic, Plate, PlateButton, PlateFilm, PlateLink, type Pic } from './Plate';
 import { eraBrings, eraProgress, eraTitle, naturalWonderLines, unitLines, vpBoxes, wonderKicker } from './plateText';
@@ -86,8 +86,16 @@ function MomentStrip({ card, dismiss, more }: { card: Moment; dismiss(): void; m
   // Who it is about, when it has no painting: their leader for a treaty or a fallen empire, else your crest.
   const people = card.treaty?.theirs.faction ?? card.frame ?? null;
   const portrait = people ? leaderPortraitUrl(people, true) : null;
-  const line = card.gains?.length ? card.gains.map((g) => g.text).join(' · ') : card.treaty?.gold?.text ?? card.effect;
-  const go = () => { feel.select(); primary.act(); dismiss(); };
+  // A treaty's terms (its deal Gold and the upkeep that starts now) are what the strip says; both and the effect would be cut at 320 px.
+  const terms = [card.treaty?.gold?.text, card.treaty?.upkeep ? treatyUpkeep(card.treaty) : null].filter(Boolean).join('. ');
+  const line = card.gains?.length ? card.gains.map((g) => g.text).join(' · ') : terms || card.effect;
+  const go = () => {
+    feel.select();
+    const s = useGame.getState();
+    // The place wins over a turn report that is due: its sheet would cover the map.
+    if (card.at && card.choose === undefined) { s.set({ reportOpen: false }); s.jumpTo(card.at, true); } else primary.act();
+    dismiss();
+  };
   // Under a title too long to share its row the count wraps onto a row of its own: its target then grows downward only,
   // never over the title (whose tap shows the place). Measured, since CSS cannot tell a wrapped flex item.
   const head = useRef<HTMLSpanElement>(null);
@@ -118,7 +126,7 @@ function MomentStrip({ card, dismiss, more }: { card: Moment; dismiss(): void; m
           <b aria-hidden="true">{card.title}</b>
           {more && more.count > 0 && <button type="button" className="m-ms-more" data-testid="moment-more" data-wrapped={wrapped || undefined} onClick={() => { feel.select(); more.open(); }} aria-label={`See ${more.count} more in the turn report`}>{more.count} more</button>}
         </span>
-        <small className={card.loss ? 'm-neg' : undefined} aria-hidden="true"><Amounts text={line} /></small>
+        <small className={card.loss ? 'm-neg' : undefined} aria-hidden="true"><Amounts text={keepNameTogether(line)} /></small>
       </span>
     </span>
     <button type="button" className="m-x m-note-x" aria-label="Dismiss" onClick={() => { feel.select(); dismiss(); }}><Icon name="ui-cross" size={14} /></button>

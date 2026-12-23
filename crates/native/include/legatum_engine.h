@@ -50,6 +50,10 @@ uint32_t legatum_map_render(LegatumMap *map);
 // Draw and count one frame for the display refresh at `now` seconds. Returns the readout text when a second's
 // figures are ready (valid until the next call), else NULL.
 const char *legatum_map_frame(LegatumMap *map, double now);
+// After each frame: what the map asks to hear, as JSON (valid until the next call), or NULL when nothing changed.
+// `battle` (a list of {file, gain, rate, delay in seconds}) replaces every battle sound playing or still to come;
+// `land` is the land or sea loop from now on ("" for none). Either may be absent. Files are under public/audio.
+const char *legatum_map_sounds(LegatumMap *map);
 // How many frames the map has presented. A frame presented after a change to the shown game was drawn from it.
 uint64_t legatum_map_presented(LegatumMap *map);
 // Paint the map with the art in `terrain_dir` (the web build's terrain/ folder) at `dpr` device pixels per point.
@@ -121,6 +125,10 @@ char *legatum_client_last_note(LegatumClient *client);
 // Write your people's seal as a PNG of px device pixels to out_path (white, its shape in the alpha), from the
 // art beside terrain_dir (the web build's terrain/ folder). 1 if written, else 0.
 int32_t legatum_client_seal(LegatumClient *client, const char *terrain_dir, uint32_t px, const char *out_path);
+// Draw an icon of the web's set ("yield-food", "mark-heal", "faction-rome") into rgba, px x px premultiplied RGBA
+// (white, its shape in the alpha; room for px * px * 4 bytes, px at most 1024), from the art beside terrain_dir. 1 if
+// drawn, else 0. It touches no game, so any thread may call it.
+int32_t legatum_icon(const char *terrain_dir, const char *name, uint32_t px, uint8_t *rgba);
 // These two touch no game, so any thread may call them. The newest save's record as JSON ({"campaign",
 // "turn","savedAt","label","faction","humans"}), or NULL if there is none; free it with legatum_engine_free.
 char *legatum_saves_latest(const char *dir);
@@ -175,5 +183,9 @@ LegatumObserver *legatum_observer_new(const char *setup_json, char **error);
 // {"ok":true,"v":snapshot} or {"ok":false,"e":message}. Free the answer with legatum_engine_free.
 char *legatum_observer_call(LegatumObserver *observer, const char *request);
 void legatum_observer_free(LegatumObserver *observer);
+
+// The game's own faces (crates/native/src/fonts.rs): a .woff file's len bytes as the OpenType font it packs, *out_len
+// bytes, or NULL when it is not one. Free it with legatum_online_free_bytes. Any thread.
+uint8_t *legatum_font_unpack(const uint8_t *woff, size_t len, size_t *out_len);
 
 #endif

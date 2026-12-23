@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { phaseText, seatsText } from '../platform/relayLobby';
 import { useOpenGames } from '../net/openGames';
+import { useGame } from '../store';
 
 /**
  * The games other players are hosting, each with its own Join button. The list refreshes by itself while it is shown.
@@ -9,6 +10,7 @@ import { useOpenGames } from '../net/openGames';
  */
 export function OpenGamesList({ limit, onCount }: { limit?: number; onCount?: (n: number | null) => void }) {
   const { online, relay, load, rowFor, join, joining } = useOpenGames();
+  const openMultiplayer = useGame((s) => s.openMultiplayer);
   const compact = limit !== undefined;
   const count = load.kind === 'ready' ? load.rooms.length : null;
   useEffect(() => { onCount?.(count); }, [count, onCount]);
@@ -35,7 +37,8 @@ export function OpenGamesList({ limit, onCount }: { limit?: number; onCount?: (n
       {load.kind === 'ready' && load.rooms.length === 0 && (
         <div className="online-empty" data-state="empty">
           <p>No games are being hosted right now.</p>
-          <p className="online-empty-sub">{compact ? 'Host one, or ask a friend to.' : 'Go back and choose Host Game to start one.'}</p>
+          <p className="online-empty-sub">Host one, or ask a friend to.</p>
+          {!compact && <button className="btn primary" onClick={() => openMultiplayer('host')}>Host a game</button>}
         </div>
       )}
       {load.kind === 'ready' && load.rooms.length > 0 && (

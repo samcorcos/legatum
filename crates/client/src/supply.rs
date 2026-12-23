@@ -14,7 +14,7 @@ use legatum_core::{BuildingKind, Faction, Hex, UnitKind};
 use serde::Serialize;
 
 use crate::city::bearing;
-use crate::founding::empire_of_player;
+use crate::founding::empire_if_met;
 use crate::pickers::item_name;
 use crate::report::{plural_unit, with_article, with_the};
 
@@ -484,11 +484,15 @@ pub fn deposit_holders(view: &PlayerView, r: Resource) -> DepositSurvey {
         }
     }
     holders.sort_by_key(|p| p.0);
+    // However many of them you have not met, "an unknown empire" is said once.
+    let mut empires: Vec<String> = Vec::new();
+    for name in holders.into_iter().map(|p| empire_if_met(view, p)) {
+        if !empires.contains(&name) {
+            empires.push(name);
+        }
+    }
     DepositSurvey {
-        empires: holders
-            .into_iter()
-            .map(|p| empire_of_player(view, p))
-            .collect(),
+        empires,
         held,
         unclaimed,
         nearest_unclaimed,

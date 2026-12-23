@@ -201,7 +201,7 @@ for (const size of SIZES) test.describe(`Phone combat at ${size.width}×${size.h
     await expect(strip.getByTestId('strip-you-hp')).toBeVisible();
     await expect(strip.getByTestId('strip-them-hp')).toBeVisible();
     const order = strip.getByTestId('strip-order');
-    await expect(order).toHaveText(/^(Attack|Ranged Attack|Bombard|Confirm)$/);
+    await expect(order).toHaveText(/^(Attack|Ranged Attack|Bombard|Move)$/);
     expect(await filled(page)).toBe(1);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(await fits(page, '[data-testid="forecast-strip"] .m-fhp')).toEqual([]);

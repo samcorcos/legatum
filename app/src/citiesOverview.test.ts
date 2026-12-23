@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cityRows, DEFAULT_CITY_SORT, nextSort, sortRows, type CityRow } from './citiesOverview';
+import { cityRows, DEFAULT_CITY_SORT, nextSort, plannedGrowth, sortRows, type CityRow } from './citiesOverview';
 import { FixtureClient } from './test/fixtureEngine';
 import { citiesFixture } from './test/citiesFixture';
 import { projectRate } from './cityProgress';
@@ -173,5 +173,59 @@ it('says what a building Egyptian city does with its surplus Food, as its panel 
   expect(text()).toBe('Food builds instead');
   // The Royal Tomb takes the Food, not the build.
   client.debugState().players[0].tombWork = true;
-  expect(text()).toBe('Not growing');
+  expect(text()).toBe('Paused');
+  // A Pause ordered this turn gives the Food back to the build.
+  const row = cityRows(client.view(0), [{ type: 'Action', action: { action: 'Tomb', build: false } }]).find((r) => r.id === city.id)!;
+  expect(row.growthText).toBe('Food builds instead');
+});
+
+describe('a Royal Tomb order given this turn', () => {
+  const tombOrder = (build: boolean): Order => ({ type: 'Action', action: { action: 'Tomb', build } });
+  const egypt = async () => {
+    const client = new FixtureClient();
+    await client.newGame(await client.standardSetup('42', 'Egypt', 'India', 'Ada', 'Bo'));
+    client.endTurn({});
+    const city = client.debugState().cities.find((c) => c.owner === 0)!;
+    city.producing = null;
+    city.food = 0;
+    const plan = (orders: Order[]) => {
+      const view = client.view(0);
+      return plannedGrowth(view, view.cities.find((c) => c.id === city.id)!, orders);
+    };
+    return { client, city, plan };
+  };
+
+  it('a Build stops growth in a city with nothing queued, and the engine agrees', async () => {
+    const { client, city, plan } = await egypt();
+    expect(plan([]).growth?.state).toBe('growing');
+    const ordered = plan([tombOrder(true)]);
+    expect(ordered.growth?.state).toBe('stagnant');
+    expect(ordered.taken?.word).toBe('Paused');
+    client.debugState().players[0].tombWork = true;
+    expect(plan([]).growth).toEqual(ordered.growth);
+    expect(city.food).toBe(0);
+  });
+
+  it('a Pause gives the Food and the build back: the forecast is the one the city has without the tomb', async () => {
+    const { client, city, plan } = await egypt();
+    for (const producing of [null, { kind: 'Building' as const, building: 'Granary' as const }]) {
+      city.producing = producing;
+      client.debugState().players[0].tombWork = false;
+      const free = plan([]);
+      client.debugState().players[0].tombWork = true;
+      const paused = plan([tombOrder(false)]);
+      expect(paused.growth).toEqual(free.growth);
+      expect(paused.planned.total).toEqual(free.planned.total);
+      expect(paused.turns).toBe(free.turns);
+    }
+  });
+});
+
+it('says Paused for a city being razed, whatever else would take its Food', () => {
+  const view = fixtureView();
+  const city = view.cities.find((c) => c.name === 'Geneva')!;
+  view.players.find((p) => p.id === view.me)!.food_tribute = { era: 2, price: 320, paid: 0 };
+  const text = (orders: Order[]) => cityRows(view, orders).find((r) => r.id === city.id)!.growthText;
+  expect(text([])).toBe('Tribute');
+  expect(text([{ type: 'Raze', city: city.id, razing: true }])).toBe('Paused');
 });

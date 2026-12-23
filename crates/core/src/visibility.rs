@@ -107,8 +107,7 @@ pub(crate) fn remember_threats(state: &mut GameState) {
 /// public ownership and city identity are available in views; units and private facts are not.
 pub fn reveal_map(state: &mut GameState, owner: crate::PlayerId, at: Hex, radius: i32) -> u32 {
     let indices: Vec<_> = at
-        .within(radius)
-        .into_iter()
+        .within_iter(radius)
         .filter_map(|h| state.map.index(h))
         .collect();
     let visible = native_visible_tiles(state, state.team_of(owner));
@@ -586,12 +585,46 @@ fn add_recon_sight(state: &GameState, team: TeamId, visible: &mut BitSet) {
 /// Territory grants unconditional visibility through terrain and at any distance: every tile
 /// the team owns, plus one adjacent ring. Applies to every team, AI teams included.
 fn add_territory_sight(state: &GameState, team: TeamId, visible: &mut BitSet) {
+    let mut member = [false; 256];
+    for p in &state.players {
+        if p.team == team {
+            member[p.id.0 as usize] = true;
+        }
+    }
+    let w = state.map.width as usize;
+    let h = state.map.height as usize;
     for (i, tile) in state.map.tiles.iter().enumerate() {
-        if tile.owner.is_some_and(|owner| state.team_of(owner) == team) {
+        if let Some(owner) = tile.owner
+            && member[owner.0 as usize]
+        {
             visible.set(i);
-            for neighbor in state.map.hex_at(i).neighbors() {
-                if let Some(index) = state.map.index(neighbor) {
-                    visible.set(index);
+            let row = i / w;
+            let col = i - row * w;
+            let parity = row & 1;
+            if col > 0 {
+                visible.set(i - 1);
+            }
+            if col + 1 < w {
+                visible.set(i + 1);
+            }
+            if row > 0 {
+                let up = i - w;
+                let left_col = col + parity;
+                if left_col > 0 {
+                    visible.set(up + parity - 1);
+                }
+                if left_col < w {
+                    visible.set(up + parity);
+                }
+            }
+            if row + 1 < h {
+                let down = i + w;
+                let left_col = col + parity;
+                if left_col > 0 {
+                    visible.set(down + parity - 1);
+                }
+                if left_col < w {
+                    visible.set(down + parity);
                 }
             }
         }
@@ -1067,6 +1100,37 @@ mod tests {
                     .collect();
                 assert_eq!(actual, expected, "mismatch at ({col}, {row})");
             }
+        }
+    }
+
+    #[test]
+    fn territory_sight_fast_neighbors_match_hex_neighbors_on_all_tiles() {
+        let mut setup = crate::state::GameSetup::all_ai(1);
+        setup.players.truncate(2);
+        setup.width = 9;
+        setup.height = 7;
+        let mut state = crate::game::blank_game(&setup, Map::new(9, 7, Terrain::Grassland));
+        let team = state.team_of(PlayerId(0));
+        let len = state.map.len();
+        for idx in 0..len {
+            for t in &mut state.map.tiles {
+                t.owner = None;
+            }
+            state.map.tiles[idx].owner = Some(PlayerId(0));
+            let mut got = BitSet::new(len);
+            add_territory_sight(&state, team, &mut got);
+
+            let mut expected = BitSet::new(len);
+            expected.set(idx);
+            for nb in state.map.hex_at(idx).neighbors() {
+                if let Some(j) = state.map.index(nb) {
+                    expected.set(j);
+                }
+            }
+            assert_eq!(
+                got, expected,
+                "territory sight mismatch at tile index {idx}"
+            );
         }
     }
 }

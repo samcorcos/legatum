@@ -123,7 +123,7 @@ struct OnlineAskDialog: ViewModifier {
                 }
                 Button(over ? "Stay" : "Keep playing", role: .cancel) {}
             case .remove(let seat, let name, _):
-                Button("Remove", role: .destructive) { game.onlineSeat(seat, remove: true) }
+                Button("Remove", role: .destructive) { game.onlineSeat(seat, name: name, remove: true) }
                 Button("Keep \(name)", role: .cancel) {}
             }
         } message: { ask in
@@ -407,17 +407,25 @@ struct OnlineRoomPage: View {
     }
 
     var body: some View {
-        if pickingPeople {
-            PeoplePicker(game: game, title: "Your people", allowsRandom: true, chosen: room.myPeople ?? "Random") { faction in
-                online.send(["m": "room_people", "faction": faction])
-                pickingPeople = false
-            } onClose: {
-                pickingPeople = false
+        Group {
+            if pickingPeople, canPickPeople {
+                PeoplePicker(game: game, title: "Your people", chosen: room.myPeople ?? "Random", own: true) { faction in
+                    online.send(["m": "room_people", "faction": faction])
+                    pickingPeople = false
+                } onClose: {
+                    pickingPeople = false
+                }
+            } else {
+                page
             }
-        } else {
-            page
+        }
+        .onChange(of: canPickPeople) { can in
+            if !can { pickingPeople = false }
         }
     }
+
+    /// Your people can change until you are Ready (from any of your devices) or leave your seat.
+    private var canPickPeople: Bool { room.mySeat != nil && !room.myReady }
 
     private func back() {
         if room.host, hasGuests {
@@ -554,6 +562,7 @@ struct OnlineRoomPage: View {
                 pickingPeople = true
             } label: {
                 HStack(spacing: 10) {
+                    PeoplePortrait(faction: seat.faction)
                     seatText(seat, chevron: true)
                     Spacer(minLength: 8)
                 }
@@ -566,6 +575,7 @@ struct OnlineRoomPage: View {
             .accessibilityHint("Choose your people")
         } else {
             HStack(alignment: .center, spacing: 10) {
+                PeoplePortrait(faction: seat.faction)
                 seatText(seat, chevron: false)
                 Spacer(minLength: 8)
                 if seat.ready {
@@ -620,7 +630,7 @@ struct OnlineRoomPage: View {
                 Button("Remove \(name)", role: .destructive) { game.askRemove(seat: seat.index, name: name, empire: nil) }
             }
             if seat.canOpen {
-                Button("Open \(name)’s seat") { game.onlineSeat(seat.index, remove: false) }
+                Button("Open \(name)’s seat") { game.onlineSeat(seat.index, name: name, remove: false) }
             }
             if seat.occupant == nil || seat.kind == "ai" {
                 Section("Who plays it") {
@@ -707,15 +717,18 @@ struct OnlineRoomPage: View {
                 VStack(spacing: 0) {
                     ForEach(Array(open.enumerated()), id: \.element.id) { index, seat in
                         if index > 0 { RowSeparator() }
-                        HStack {
+                        HStack(spacing: 10) {
+                            PeoplePortrait(faction: seat.faction)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(seat.people).font(Atlas.body(16)).foregroundColor(Atlas.ink)
+                                    .lineLimit(1).minimumScaleFactor(0.8)
                                 Text(seat.name).font(Atlas.body(13)).foregroundColor(Atlas.muted)
                             }
                             .accessibilityElement(children: .combine)
-                            Spacer()
+                            Spacer(minLength: 0)
                             Button("Take seat") { takeGameSeat(seat) }
                                 .buttonStyle(AtlasButtonStyle())
+                                .fixedSize()
                                 .overlay(Capsule().stroke(index == 0 && !(room.needCode && code.isEmpty) ? Atlas.accent : Color.clear, lineWidth: 2))
                                 .disabled(room.needCode && code.isEmpty)
                         }
@@ -799,8 +812,7 @@ struct OnlineSeatBar: View {
             .foregroundColor(Atlas.ink)
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Atlas.paper))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Atlas.rule, lineWidth: 1))
+            .plaque(corner: 12)
             .contentShape(Rectangle())
         }
         .buttonStyle(RowStyle())
@@ -830,8 +842,10 @@ struct OnlineSeatsPage: View {
                 ForEach(Array(status.seats.enumerated()), id: \.element.id) { index, seat in
                     if index > 0 { RowSeparator() }
                     HStack(spacing: 10) {
+                        PeoplePortrait(faction: seat.faction)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(seat.me ? "You" : seat.name).font(Atlas.body(16)).foregroundColor(Atlas.ink)
+                                .lineLimit(2).minimumScaleFactor(0.8)
                             Text("\(seat.people) · \(seat.status)").font(Atlas.body(13))
                                 .foregroundColor(seat.connected ? Atlas.muted : Atlas.accent)
                         }
@@ -842,7 +856,7 @@ struct OnlineSeatsPage: View {
                                 .buttonStyle(AtlasButtonStyle())
                                 .accessibilityLabel("Remove \(seat.name)")
                         } else if seat.canOpen {
-                            Button("Open seat") { game.onlineSeat(seat.seat, remove: false) }
+                            Button("Open seat") { game.onlineSeat(seat.seat, name: seat.name, remove: false) }
                                 .buttonStyle(AtlasButtonStyle())
                                 .accessibilityLabel("Open \(seat.name)’s seat")
                         }

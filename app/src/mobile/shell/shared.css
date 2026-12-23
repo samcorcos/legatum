@@ -66,8 +66,8 @@
 /* A card about a tile low on the screen stands under the top row instead. */
 :root:root .mobile-game .map-touch-card.at-top { top: var(--story-top); bottom: auto; z-index: 22; max-height: max(180px, calc(50% - var(--story-top) - 28px)); }
 :root:root .mobile-game .map-touch-card .map-touch-head .btn { min-height: 44px; }
-/* Confirm stays in thumb reach at the card's foot while the forecast scrolls under it. */
-:root:root .mobile-game .map-touch-card .confirm-order { position: sticky; bottom: 0; z-index: 2; width: 100%; min-height: 48px; box-shadow: 0 -8px 12px -4px var(--tip-bg, var(--panel)); }
+/* Confirm stays in view (touch.css `.touch-card-foot`): at the card's foot, then at its top once you read past it. */
+:root:root .mobile-game .map-touch-card .confirm-order { width: 100%; min-height: 48px; }
 .mobile-game:has(.map-touch-card) :is(.m-tray, .m-turn, .m-next) { display: none; }
 
 /* The advisor: one line above
@@ -101,6 +101,8 @@
 
 /* Moments (increment 7): a notice (story lane, era news) waits while This turn is open; the sheet carries the report. */
 .mobile-game:has(.m-sheet) :is(.moment-lane, .era-notice) { display: none; }
+/* The loss notice has no timer, so it shows only over the map and its trays: a sheet or a full page hides it, and it comes back. */
+.mobile-game:has(.m-sheet, .m-dim, .m-rpage, .m-rp, .m-plate, .m-page) .losses-toast { display: none; }
 
 /* G17 (a build replaced, a purchase): while your city's tray is the bottom surface, what happened and Undo sit in the
    tray's status line (trays/CityTray.tsx); the shell's notice (shell/Notices.tsx) steps back. */

@@ -13,6 +13,9 @@ use legatum_core::{
 use legatum_native::session::ClientSession;
 use serde_json::{Value, json};
 
+mod press;
+use press::press;
+
 const ME: PlayerId = PlayerId(0);
 const FOE: PlayerId = PlayerId(2);
 
@@ -52,8 +55,18 @@ fn call(s: &mut ClientSession, request: Value) -> Value {
     .unwrap()
 }
 
+/// The orders given, as This turn lists them.
+fn given(s: &mut ClientSession) -> Vec<Value> {
+    let snap = call(s, json!({"m": "open_this_turn"}));
+    let rows = snap["turn_list"]["page"]["orders"].as_array().unwrap();
+    let rows = rows.clone();
+    call(s, json!({"m": "close_page"}));
+    rows
+}
+
 fn order(s: &mut ClientSession, what: &str) -> Value {
-    call(s, json!({"m": "unit_order", "do": what}))
+    let snap = call(s, json!({"m": "snapshot"}));
+    call(s, press(&snap, what))
 }
 
 fn select(s: &mut ClientSession, unit: UnitId) -> Value {
@@ -121,7 +134,7 @@ fn a_veteran_is_promoted_from_its_tray_and_still_acts() {
     let perk = choices[0]["perk"].clone();
     let snap = call(
         &mut s,
-        json!({"m": "unit_order", "do": "promote", "perk": perk}),
+        json!({"m": "unit_order", "do": "promote", "unit": unit.0, "perk": perk}),
     );
     assert!(snap["notice"].is_null(), "{}", snap["notice"]);
     assert!(
@@ -138,7 +151,7 @@ fn a_veteran_is_promoted_from_its_tray_and_still_acts() {
     // A perk that is not on offer is refused.
     let snap = call(
         &mut s,
-        json!({"m": "unit_order", "do": "promote", "perk": "Ace"}),
+        json!({"m": "unit_order", "do": "promote", "unit": unit.0, "perk": "Ace"}),
     );
     assert!(snap["notice"].is_string());
 }
@@ -210,6 +223,9 @@ fn more_opens_the_unit_page_and_its_upgrade_goes_back_to_the_tray() {
     assert_eq!(page["kicker"], "Melee line · Ancient era");
     let tiles: Vec<_> = page["tiles"].as_array().unwrap().iter().collect();
     assert_eq!(tiles[0]["key"], "strength");
+    assert_eq!(tiles[0]["icon"], "fortify");
+    assert_eq!(page["art"], "units/spearman-256.png");
+    assert_eq!(snap["selected"]["art"], page["art"]);
     let upgrade = &page["upgrade"];
     assert!(upgrade["why"].is_null(), "{upgrade}");
     // The price is the sum of its steps.
@@ -238,8 +254,8 @@ fn more_opens_the_unit_page_and_its_upgrade_goes_back_to_the_tray() {
     let page = order(&mut s, "page")["unit_page"].clone();
     assert_eq!(page["upgrade"]["queued"], true);
     assert!(page["call"].is_null());
-    // Put down, the unit's order keeps its row over the turn button, with its cancel.
-    let strip = call(&mut s, json!({"m": "deselect"}))["economy"]["strip"].to_string();
+    // Put down, the unit's order has its row in This turn, with its cancel.
+    let strip = Value::from(given(&mut s)).to_string();
     assert!(strip.contains("Upgrades to "), "{strip}");
     select(&mut s, home);
     order(&mut s, "page");
@@ -378,12 +394,13 @@ fn explore_from_the_unit_page_moves_on_and_keeps_its_row() {
     assert!(has_order(&snap, "SetAutomation"), "{}", snap["notice"]);
     assert!(snap["unit_page"].is_null());
     assert_eq!(snap["selected"]["id"], next.0);
-    let strip = snap["economy"]["strip"].as_array().unwrap();
+    let strip = given(&mut s);
     let row = strip
         .iter()
         .find(|r| r["line"] == "Explores on its own")
         .unwrap_or_else(|| panic!("no row in {strip:?}"));
-    assert_eq!(row["cancel"], json!({"m": "cancel_order", "unit": first.0}));
+    let snap = call(&mut s, row["cancel"].clone());
+    assert!(!has_order(&snap, "SetAutomation"));
 }
 
 #[test]
@@ -427,7 +444,7 @@ fn the_unit_page_lists_promotions_held_and_on_offer() {
     assert_eq!(snap["selected"]["promotion"]["open"], true);
     call(
         &mut s,
-        json!({"m": "unit_order", "do": "promote", "perk": choices[0]["perk"]}),
+        json!({"m": "unit_order", "do": "promote", "unit": unit.0, "perk": choices[0]["perk"]}),
     );
     let page = order(&mut s, "page")["unit_page"].clone();
     assert_eq!(page["perks"][0]["name"], choices[0]["name"]);
@@ -465,7 +482,7 @@ fn disband_is_in_more_and_asks_first() {
     let snap = order(&mut s, "disband");
     assert!(!has_order(&snap, "DisbandUnit"));
     // With another order queued, Disband is still offered, says what it replaces, and replaces it.
-    call(&mut s, json!({"m": "sleep"}));
+    order(&mut s, "sleep");
     let snap = select(&mut s, unit);
     assert!(has_order(&snap, "SleepUnit"));
     assert!(keys(&snap, "more").contains(&"disband".to_string()));
@@ -502,7 +519,7 @@ fn a_sleeping_scouts_disband_names_its_sleep_order() {
     });
     let snap = select(&mut s, scout);
     assert_eq!(action(&snap, "sleep")["label"], "Sleep");
-    call(&mut s, json!({"m": "sleep"}));
+    order(&mut s, "sleep");
     let snap = select(&mut s, scout);
     assert!(has_order(&snap, "SleepUnit"));
     assert_eq!(
@@ -556,12 +573,14 @@ fn pillage_pays_what_its_button_says() {
     let pillage = action(&snap, "pillage");
     assert!(pillage["why"].is_null(), "{pillage}");
     assert_eq!(pillage["sub"], "+40 health");
-    let snap = order(&mut s, "pillage");
+    let snap = twice(&mut s, &press(&snap, "pillage"));
     assert!(has_order(&snap, "Pillage"), "{}", snap["notice"]);
     assert_eq!(
         snap["selected"]["status"],
         "Pillages this tile when you end the turn"
     );
+    let snap = twice(&mut s, &press(&snap, "pillage"));
+    assert!(orders_of(&snap).is_empty(), "{}", snap["orders"]);
 }
 
 #[test]
@@ -714,18 +733,18 @@ fn a_route_takes_stops() {
     // No route yet: Add a stop says how to start one.
     let snap = call(
         &mut s,
-        json!({"m": "unit_order", "do": "stops", "on": true}),
+        json!({"m": "unit_order", "do": "stops", "unit": unit.0, "on": true}),
     );
     assert!(snap["notice"].as_str().unwrap().contains("route"));
     let first = at(7, 5);
     call(&mut s, json!({"m": "tap", "hex": hex(first)}));
-    let snap = call(&mut s, json!({"m": "confirm"}));
+    let snap = order(&mut s, "confirm");
     assert!(has_order(&snap, "MoveUnitPath") || has_order(&snap, "MoveUnit"));
     let snap = select(&mut s, unit);
     assert_eq!(action(&snap, "stops")["label"], "Add a stop");
     let snap = call(
         &mut s,
-        json!({"m": "unit_order", "do": "stops", "on": true}),
+        json!({"m": "unit_order", "do": "stops", "unit": unit.0, "on": true}),
     );
     assert_eq!(snap["selected"]["adding_stops"], true);
     let second = at(6, 7);
@@ -806,10 +825,7 @@ fn attacking_an_empire_at_peace_asks_to_declare_war() {
     }
     // War starts now: the attack goes with the declaration, and the page shows the fight.
     assert_eq!(prompt["confirm"], "Declare War and attack");
-    assert_eq!(
-        prompt["attack"],
-        "War starts now. Your Spearman attacks their Spearman this turn."
-    );
+    assert_eq!(prompt["attack"], "War starts now.");
     assert!(prompt["forecast"].is_object(), "{prompt}");
     assert!(prompt["lines"].is_array());
     assert!(prompt["replaces"].is_null());
@@ -836,10 +852,11 @@ fn attacking_an_empire_at_peace_asks_to_declare_war() {
         race["rivals"]
     );
     call(&mut s, json!({"m": "close_rivals"}));
-    // With War queued, a tap on them attacks with no second prompt.
+    // With War queued, a tap on them previews the attack, with no second prompt.
     select(&mut s, unit);
     let snap = call(&mut s, json!({"m": "tap", "hex": hex(target)}));
     assert!(snap["war_prompt"].is_null());
+    assert!(snap["preview"]["forecast"]["you"].is_object(), "{snap}");
 }
 
 #[test]
@@ -883,10 +900,7 @@ fn a_ranged_war_now_fires_with_the_declaration() {
     select(&mut s, unit);
     let snap = call(&mut s, json!({"m": "tap", "hex": hex(target)}));
     let prompt = snap["war_prompt"].clone();
-    assert_eq!(
-        prompt["attack"],
-        "War starts now. Your Archer fires on their Spearman this turn."
-    );
+    assert_eq!(prompt["attack"], "War starts now.");
     assert_eq!(prompt["confirm"], "Declare War and fire");
     let snap = order(&mut s, "declare_war");
     assert!(
@@ -980,7 +994,7 @@ fn a_roman_melee_unit_keeps_fortify_beside_found_city() {
         assert!(shown.iter().any(|k| k == key), "no {key} in {shown:?}");
     }
     assert_eq!(action(&snap, "sleep")["label"], "Fortify");
-    let snap = call(&mut s, json!({"m": "sleep"}));
+    let snap = order(&mut s, "sleep");
     assert!(has_order(&snap, "SleepUnit"), "{}", snap["orders"]);
     // The order given, the tray moves on to the Settler.
     assert_eq!(snap["selected"]["id"], settler.0);
@@ -1102,8 +1116,8 @@ fn queued_unit_orders_leave_a_trace_with_its_own_cancel() {
         select(&mut s, unit);
         let snap = order(&mut s, what);
         assert!(has_order(&snap, kind), "{what}: {}", snap["notice"]);
-        let snap = call(&mut s, json!({"m": "deselect"}));
-        let strip = snap["economy"]["strip"].as_array().unwrap();
+        call(&mut s, json!({"m": "deselect"}));
+        let strip = given(&mut s);
         assert_eq!(strip.len(), 1, "{what}: {strip:?}");
         let row = strip[0].clone();
         assert_eq!(row["title"], title);
@@ -1114,10 +1128,10 @@ fn queued_unit_orders_leave_a_trace_with_its_own_cancel() {
         call(&mut s, json!({"m": "deselect"}));
         let snap = call(&mut s, row["cancel"].clone());
         assert!(!has_order(&snap, kind), "{what}: the × takes it back");
-        assert!(snap["economy"]["strip"].as_array().unwrap().is_empty());
+        assert!(given(&mut s).is_empty());
     }
 
-    // Several fold into one row that counts orders, whose list holds every one.
+    // Together, each has its own row and its own ×, and a × tapped twice takes back nothing else.
     for (unit, what) in [
         (units[0], "disband"),
         (units[1], "pillage"),
@@ -1126,25 +1140,13 @@ fn queued_unit_orders_leave_a_trace_with_its_own_cancel() {
         select(&mut s, unit);
         order(&mut s, what);
     }
-    let snap = call(&mut s, json!({"m": "deselect"}));
-    let strip = snap["economy"]["strip"].as_array().unwrap();
-    assert_eq!(strip.len(), 2);
-    assert_eq!(strip[1]["title"], "2 more orders at turn end");
-    let snap = call(&mut s, strip[1]["open"].clone());
-    let rows = snap["economy"]["queued"]["rows"].as_array().unwrap();
+    let rows = given(&mut s);
     assert_eq!(rows.len(), 3);
-    // The × on the last row closes the list, and the next order does not bring it back.
-    for row in rows {
-        call(&mut s, row["cancel"].clone());
+    for left in (0..3).rev() {
+        call(&mut s, rows[left]["cancel"].clone());
+        let snap = call(&mut s, rows[left]["cancel"].clone());
+        assert_eq!(snap["orders"].as_array().unwrap().len(), left);
     }
-    select(&mut s, units[4]);
-    let snap = order(&mut s, "heal");
-    assert!(snap["economy"]["queued"].is_null());
-    // A tap in the list goes to the unit on the map.
-    let snap = call(&mut s, json!({"m": "open_queued"}));
-    let rows = snap["economy"]["queued"]["rows"].as_array().unwrap();
-    let snap = call(&mut s, rows[0]["open"].clone());
-    assert!(snap["economy"]["queued"].is_null(), "the list closes");
 }
 
 /// The tray names the order by the web's `canUnitFortify`: a Scout or a unit at sea sleeps.
@@ -1232,7 +1234,7 @@ fn the_unit_page_has_every_key_its_swift_structs_need() {
     let perk = offered["choices"][0]["perk"].clone();
     call(
         &mut s,
-        json!({"m": "unit_order", "do": "promote", "perk": perk}),
+        json!({"m": "unit_order", "do": "promote", "unit": unit.0, "perk": perk}),
     );
     let held = order(&mut s, "page")["unit_page"].clone();
     has(PAGE, "UnitPagePerk", &held["perks"][0]);
@@ -1253,4 +1255,138 @@ fn a_second_tap_on_the_selected_units_tile_goes_on_to_its_city() {
     assert_eq!(snap["selected"]["kind"], "city", "{}", snap["selected"]);
     assert_eq!(snap["selected"]["id"], home.0);
     assert!(snap["preview"].is_null(), "{}", snap["preview"]);
+}
+
+/// Send `request` twice, as a quick second tap does: the second changes nothing and says nothing.
+fn twice(s: &mut ClientSession, request: &Value) -> Value {
+    let once = call(s, request.clone());
+    let again = call(s, request.clone());
+    for part in ["orders", "place", "war_prompt"] {
+        assert_eq!(again[part], once[part], "{request}: {part}");
+    }
+    assert!(again["notice"].is_null(), "{request}: {}", again["notice"]);
+    again
+}
+
+/// Every order of a unit names it and the state it wants: a second tap neither takes the order back nor gives it to
+/// the unit selected next.
+#[test]
+fn an_order_sent_twice_is_given_once() {
+    let (mut spear, mut scout, mut archer, mut settler, mut hurt) =
+        (UnitId(0), UnitId(0), UnitId(0), UnitId(0), UnitId(0));
+    let mut s = staged(true, |state| {
+        city(state, ME, at(4, 4));
+        archer = spawn_unit(state, ME, UnitKind::Archer, at(4, 4));
+        spear = spawn_unit(state, ME, UnitKind::Spearman, at(5, 4));
+        scout = spawn_unit(state, ME, UnitKind::Scout, at(3, 4));
+        hurt = spawn_unit(state, ME, UnitKind::Spearman, at(4, 5));
+        state.units.get_mut(&hurt).unwrap().hp = 40;
+        settler = spawn_unit(state, ME, UnitKind::Settler, at(12, 10));
+        spawn_unit(state, FOE, UnitKind::Spearman, at(6, 4));
+        let mine = state.map.get_mut(at(4, 4).neighbors()[3]).unwrap();
+        mine.resource = Some(legatum_core::resources::Resource::Iron);
+        mine.improved = true;
+        let p = state.player_mut(ME);
+        p.techs.extend([TechId::Mathematics, TechId::IronWorking]);
+        p.gold = 500;
+    });
+    for (unit, what, kind) in [
+        (spear, "skip", "SkipUnit"),
+        (spear, "sleep", "SleepUnit"),
+        (spear, "upgrade", "UpgradeUnit"),
+        (spear, "disband", "DisbandUnit"),
+        (hurt, "heal", "SleepUnit"),
+        (scout, "explore", "SetAutomation"),
+        (archer, "auto_fire", "SetAutoFire"),
+        (settler, "found", "FoundCity"),
+    ] {
+        let snap = select(&mut s, unit);
+        let snap = twice(&mut s, &press(&snap, what));
+        assert_eq!(orders_of(&snap).len(), 1, "{what}: {}", snap["orders"]);
+        assert!(has_order(&snap, kind), "{what}: {}", snap["orders"]);
+        // Pressed again on purpose, it is taken back, once.
+        let snap = select(&mut s, unit);
+        let back = press(&snap, what);
+        assert_eq!(back["on"], false, "{what}");
+        let snap = twice(&mut s, &back);
+        // Auto-fire's stop is an order of its own.
+        if what != "auto_fire" && what != "explore" {
+            assert!(orders_of(&snap).is_empty(), "{what}: {}", snap["orders"]);
+        }
+        call(&mut s, json!({"m": "cancel_order", "unit": unit.0}));
+    }
+    // The orb aims once, and a stop is added once.
+    let snap = select(&mut s, archer);
+    let snap = twice(&mut s, &press(&snap, "aim"));
+    assert_eq!(snap["preview"]["ranged"], true, "{}", snap["preview"]);
+    assert!(orders_of(&snap).is_empty());
+    // An order for a unit that is not the one selected does nothing.
+    select(&mut s, spear);
+    for request in [
+        json!({"m": "skip", "unit": archer.0, "on": true}),
+        json!({"m": "unit_order", "unit": archer.0, "do": "disband", "on": true}),
+    ] {
+        assert!(orders_of(&twice(&mut s, &request)).is_empty(), "{request}");
+    }
+}
+
+/// Move, Attack and Ranged Attack order the preview on screen, once.
+#[test]
+fn confirm_orders_only_the_preview_on_screen() {
+    let (mut spear, mut other) = (UnitId(0), UnitId(0));
+    let mut s = staged(false, |state| {
+        city(state, ME, at(4, 4));
+        spear = spawn_unit(state, ME, UnitKind::Spearman, at(5, 4));
+        other = spawn_unit(state, ME, UnitKind::Spearman, at(9, 9));
+    });
+    select(&mut s, spear);
+    let shown = call(&mut s, json!({"m": "tap", "hex": hex(at(6, 4))}));
+    let confirm = press(&shown, "confirm");
+    // The preview moved on before the tap arrived: it stays, and nothing is ordered.
+    let snap = call(&mut s, json!({"m": "tap", "hex": hex(at(5, 5))}));
+    assert_ne!(snap["place"], shown["place"]);
+    let snap = twice(&mut s, &confirm);
+    assert!(orders_of(&snap).is_empty(), "{}", snap["orders"]);
+    assert_eq!(snap["preview"]["to"], hex(at(5, 5)));
+    let snap = twice(&mut s, &press(&snap, "confirm"));
+    assert_eq!(orders_of(&snap).len(), 1, "{}", snap["orders"]);
+    assert_eq!(
+        snap["selected"]["id"], other.0,
+        "the next unit has no order"
+    );
+}
+
+/// While the screen settles, a tap on the map previews but never orders.
+#[test]
+fn a_map_tap_gives_no_order_while_the_screen_settles() {
+    let mut spear = UnitId(0);
+    let mut s = staged(false, |state| {
+        city(state, ME, at(4, 4));
+        spear = spawn_unit(state, ME, UnitKind::Spearman, at(5, 4));
+    });
+    select(&mut s, spear);
+    let tap = |settling: bool| json!({"m": "tap", "hex": hex(at(6, 4)), "settling": settling});
+    let shown = call(&mut s, tap(true));
+    assert_eq!(shown["preview"]["to"], hex(at(6, 4)));
+    let snap = call(&mut s, tap(true));
+    assert!(orders_of(&snap).is_empty(), "{}", snap["orders"]);
+    assert_eq!(snap["preview"]["to"], hex(at(6, 4)));
+    let snap = call(&mut s, tap(false));
+    assert_eq!(orders_of(&snap).len(), 1, "{}", snap["orders"]);
+}
+
+/// Declare War answers the prompt on screen, once.
+#[test]
+fn declare_war_answers_only_the_prompt_on_screen() {
+    let (mut s, unit, target) = at_peace(Ties::Peace, UnitKind::Spearman, at(10, 6));
+    select(&mut s, unit);
+    let shown = call(&mut s, json!({"m": "tap", "hex": hex(target)}));
+    let declare = press(&shown, "declare_war");
+    let mut stale = declare.clone();
+    stale["target"] = hex(at(1, 1));
+    let snap = twice(&mut s, &stale);
+    assert!(snap["war_prompt"].is_object() && orders_of(&snap).is_empty());
+    let snap = twice(&mut s, &declare);
+    assert!(snap["war_prompt"].is_null());
+    assert_eq!(orders_of(&snap).len(), 2, "{}", snap["orders"]);
 }

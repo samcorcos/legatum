@@ -8,11 +8,11 @@ import { cityTileDefender, outriderBlocks } from './combat';
 import { itemName } from './data';
 import { queuedWarTeams, relationWith, warDeclaration, withQueuedWars } from './diplomacy';
 import { warLines } from './diplomacyTerms';
-import { empireMembers, empireTitle, headNameIfMet } from './empires';
+import { empireMembers, empireTitle, headNameIfMet, titleIfMet, unmetTeam } from './empires';
 import { forecastModel, forecastStrip } from './forecastModel';
 import { distance, hexEq } from './hex';
 import { pluralPeople } from './plural';
-import { allianceCost, allyWarLabel, pactLaunchLine, pactLaunchTeams, pledgesWithWar } from './rivalWin';
+import { allianceCost, allyWarLabel, pactLaunchLine, pactLaunchTeams, pledgesWithWar, waiverNote } from './rivalWin';
 import type { useGame } from './store';
 import { allianceTerms } from './treaties';
 import type { DiplomaticAction, Order, PlayerView, TeamId } from './types';
@@ -23,8 +23,9 @@ export function warFacts(view: PlayerView, team: TeamId): string[] {
   const owns = (id: number, t: number) => view.players.find((p) => p.id === id)?.team === t;
   const held = view.cities.filter((c) => c.visible && c.founder !== undefined && owns(c.owner, view.team) && owns(c.founder, team));
   const lost = view.cities.filter((c) => c.visible && c.founder !== undefined && owns(c.owner, team) && owns(c.founder, view.team));
-  const them = empireTitle(view, team);
-  const plural = empireMembers(view, team).length > 1 || pluralPeople(them);
+  const unmet = unmetTeam(view, team);
+  const them = unmet ? 'An unknown empire' : empireTitle(view, team);
+  const plural = !unmet && (empireMembers(view, team).length > 1 || pluralPeople(them));
   return [
     ...(relation?.state === 'War' ? [`At War since turn ${relation.effective_turn}`] : []),
     ...held.map((c) => `You hold ${c.name}, once theirs`),
@@ -33,7 +34,7 @@ export function warFacts(view: PlayerView, team: TeamId): string[] {
 }
 
 /** Each side's army points, you first. */
-export function armyRows(view: PlayerView, team: TeamId, extras: TeamId[] = []): { name: string; points: number; you: boolean }[] | null {
+export function armyRows(view: PlayerView, team: TeamId, extras: TeamId[] = []): { team: TeamId; name: string; points: number; you: boolean }[] | null {
   const army = (t: TeamId) => {
     const members = view.players.filter((p) => p.team === t && p.alive);
     return members.length && members.every((p) => p.army !== undefined)
@@ -44,17 +45,22 @@ export function armyRows(view: PlayerView, team: TeamId, extras: TeamId[] = []):
   if (ours === null || theirs === null) return null;
   const more = [...new Set(extras)].filter((t) => t !== view.team && t !== team).flatMap((t) => {
     const points = army(t);
-    return points !== null && view.standings.some((s) => s.team === t) ? [{ name: empireTitle(view, t), points, you: false }] : [];
+    return points !== null && view.standings.some((s) => s.team === t) ? [{ team: t, name: titleIfMet(view, t), points, you: false }] : [];
   });
-  return [{ name: 'You', points: ours, you: true }, { name: empireTitle(view, team), points: theirs, you: false }, ...more];
+  return [{ team: view.team, name: 'You', points: ours, you: true }, { team, name: titleIfMet(view, team), points: theirs, you: false }, ...more];
 }
 
-/** "You also offer the Indians an Alliance: 60 Gold now and 1 Gold a turn." One line per ally offered with the declaration. */
-export function allianceOfferLines(view: PlayerView, allies: TeamId[]): { text: string; cost: string }[] {
-  return allies.flatMap((t) => {
-    const a = view.diplomacy.actions.find((x) => x.order.type === 'ProposeTreaty' && x.order.kind === 'Alliance' && x.order.to === t && !x.blocked_reason);
-    return a ? [{ text: `You also offer ${headNameIfMet(view, t)} an Alliance`, cost: allianceCost(a) }] : [];
+/**
+ * "You also offer the Indians an Alliance: 60 Gold now and 1 Gold a turn." One line per ally offered with the declaration.
+ * When one War waives the upkeep of every offer, `waiver` says so once, with the later price, and the lines leave the upkeep out.
+ */
+export function allianceOfferLines(view: PlayerView, allies: TeamId[]): { offers: { text: string; cost: string }[]; waiver: string | null } {
+  const found = allies.flatMap((t) => {
+    const action = view.diplomacy.actions.find((x) => x.order.type === 'ProposeTreaty' && x.order.kind === 'Alliance' && x.order.to === t && !x.blocked_reason);
+    return action ? [{ team: t, action }] : [];
   });
+  const waiver = waiverNote(view, found);
+  return { waiver, offers: found.map(({ team, action }) => ({ text: `You also offer ${headNameIfMet(view, team)} an Alliance`, cost: allianceCost(action, view, !waiver) })) };
 }
 
 /** The declaration the plate confirms: on an ally, the explicit betrayal. */
@@ -69,6 +75,8 @@ export interface WarPlateTerms {
   /** The coalition this declaration launches. */
   launch: string | null;
   offers: { text: string; cost: string }[];
+  /** Why none of those Alliances costs upkeep now, when one reason covers them all. */
+  offersWaiver: string | null;
   /** Joining the coalition with it. */
   pledge: string | null;
   /** The teams whose army points the plate compares. */
@@ -86,10 +94,10 @@ export function warPlateTerms(view: PlayerView, team: TeamId, { attackText, alli
     ...(action.betrayal ? [`Betrayal: ${empireTitle(view, team)} will refuse an Alliance for ${allianceTerms(view.cities.filter((c) => c.owner === view.me).length).betrayalTurns} turns.`] : []),
     ...(relationWith(view, team)?.state === 'Alliance' ? ['The Alliance ends: no more shared sight or open borders.'] : []),
   ] : [];
+  const { offers, waiver } = ok ? allianceOfferLines(view, allies) : { offers: [], waiver: null };
   return {
-    action, lines,
+    action, lines, offers, offersWaiver: waiver,
     launch: ok ? pactLaunchLine(view, team) : null,
-    offers: ok ? allianceOfferLines(view, allies) : [],
     pledge: ok && pledgesWithWar(view, team, allies, [...orders]) ? `You also join the coalition against ${headNameIfMet(view, team)}. It is free.` : null,
     armyTeams: [...(action?.new_wars ?? []).flatMap((w) => [w.team, w.enemy]), ...(action?.calls ?? []).flatMap((w) => [w.team, w.enemy]), ...pactLaunchTeams(view, team)],
   };
@@ -141,7 +149,7 @@ export function warPromptTerms(prompt: WarPrompt, outcome?: string | null): { at
   const city = prompt.target ? view.cities.find((c) => hexEq(c.pos, prompt.target!)) : undefined;
   const targetUnit = prompt.target && !(city && cityTileDefender(city.hp, true) === 'City')
     ? view.units.find((u) => hexEq(u.pos, prompt.target!) && u.owner !== view.me && (!prompt.ranged || u.military)) : undefined;
-  const targetName = targetUnit ? itemName({ kind: 'Unit', unit: targetUnit.kind }, faction(targetUnit.owner)) : city?.name ?? 'target';
+  const targetName = targetUnit ? itemName({ kind: 'Unit', unit: targetUnit.kind }, unmetTeam(view, prompt.team) ? undefined : faction(targetUnit.owner)) : city?.name ?? 'target';
   const pursuit = unit && targetUnit && !prompt.ranged
     ? outriderBlocks(unit.kind, targetUnit.kind, distance(unit.pos, targetUnit.pos))
       ? ` If the ${targetName} moves, it gets away.` : ` If the ${targetName} moves, your ${unitName} pursues it.`

@@ -4,7 +4,7 @@
 
 use super::Ctx;
 use super::names::{lower, possessive_of, thousands};
-use crate::founding::empire_of_player;
+use crate::founding::empire_if_met;
 use legatum_core::view::PlayerPublic;
 use legatum_core::{PlayerId, UnitId};
 
@@ -42,7 +42,7 @@ impl Ctx<'_> {
             let owner = if p.id == self.me() {
                 "your ".to_string()
             } else {
-                format!("{} ", possessive_of(&empire_of_player(self.after, p.id)))
+                format!("{} ", possessive_of(&empire_if_met(self.after, p.id)))
             };
             out = replace_owner(&out, &format!("{}'s ", p.name), &owner);
         }
@@ -72,7 +72,7 @@ impl Ctx<'_> {
                 let verb = if verb == "was" { "were" } else { verb };
                 format!("you {verb} {rest}")
             } else {
-                format!("{} {verb} {rest}", empire_of_player(self.after, p.id))
+                format!("{} {verb} {rest}", empire_if_met(self.after, p.id))
             };
         }
         text.into()

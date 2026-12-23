@@ -66,12 +66,7 @@ impl PieceArt {
     /// bundle's `<terrain>/units`, `<terrain>/icons` and `<terrain>/heraldry`, as `tools/release/app-dist.sh` lays
     /// them out. The faces: `<terrain>/fonts` (`app/public/terrain/fonts`, so the checkout and every build alike).
     pub fn locate(terrain: &Path) -> PieceArt {
-        let repo = terrain.join("../../src/assets");
-        let base = if files::is_dir(&repo.join("units")) {
-            repo
-        } else {
-            terrain.to_path_buf()
-        };
+        let base = assets(terrain);
         let mut miniatures = HashMap::new();
         let mut roundels = HashMap::new();
         for (name, path) in files::list(&base.join("units")) {
@@ -241,33 +236,54 @@ pub fn unit_art_slug(kind: UnitKind, faction: Option<Faction>) -> Option<&'stati
     special.or_else(|| unit_art(kind))
 }
 
-/// `unitIconName`: the engraved glyph of a unit (`FACTION_UNIT_ICON` for faction pieces).
-pub fn unit_icon(kind: UnitKind, faction: Option<Faction>) -> String {
-    use Faction as F;
-    use UnitKind as K;
-    let special = match (faction, kind) {
-        (Some(F::Byzantium), K::Pikeman) => Some("unit-tagmatic"),
-        (Some(F::Rome), K::Phalangite) => Some("unit-legionary"),
-        (Some(F::Mongols), K::Cataphract) => Some("unit-keshig"),
-        (Some(F::Sparta), K::Spearman) => Some("unit-spartanhoplite"),
-        (Some(F::Aztecs), K::Spearman) => Some("unit-eaglewarrior"),
-        (Some(F::Egypt), K::Archer) => Some("unit-chariot-archer"),
-        (Some(F::Celts), K::Phalangite) => Some("unit-gaesatae"),
-        (Some(F::Athens), K::CompositeArcher) => Some("unit-peltast"),
-        (Some(F::India), K::Knight) => Some("unit-warelephant"),
-        (Some(F::Switzerland), K::Pikeman) => Some("unit-reislaufer"),
-        (Some(F::Germany), K::Tank) => Some("unit-panzer"),
-        (Some(F::Inca), K::Archer) => Some("unit-archer"),
-        _ => None,
-    };
-    special
-        .map(str::to_string)
-        .unwrap_or_else(|| format!("unit-{}", format!("{kind:?}").to_lowercase()))
-}
+pub use legatum_client::icons::unit_icon;
 
 /// A faction's name as the art files spell it (`athens`, `switzerland`).
 pub fn faction_slug(f: Faction) -> String {
     format!("{f:?}").to_lowercase()
+}
+
+/// The art folder beside a `terrain/` folder: the checkout's `app/src/assets`, else the app's own `terrain/`
+/// (see [`PieceArt::locate`]).
+fn assets(terrain: &Path) -> PathBuf {
+    let repo = terrain.join("../../src/assets");
+    if files::is_dir(&repo.join("units")) {
+        repo
+    } else {
+        terrain.to_path_buf()
+    }
+}
+
+/// An icon of the web's set by its web name (`icons.ts`: "yield-food", "mark-heal", "faction-rome") at `px` device
+/// pixels square, for the native screens to tint: white, its shape in the alpha, premultiplied, so all four bytes of a
+/// pixel are its alpha. None when there is no such icon. It reads one file and touches no shared state, so any thread
+/// may call it. `terrain` as for [`PieceArt::locate`].
+pub fn icon_rgba(terrain: &Path, name: &str, px: u32) -> Option<Vec<u8>> {
+    let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
+    if !name.bytes().all(plain) {
+        return None;
+    }
+    let base = assets(terrain);
+    let glyph = name
+        .strip_prefix("faction-")
+        .or_else(|| name.strip_prefix("glyph-"))
+        .and_then(|f| files::read(&base.join(format!("heraldry/glyph-{f}.svg"))).ok());
+    let svg = match glyph {
+        Some(svg) => svg,
+        // The reward emblems stand in a folder of their own in the checkout; the app has them among its icons.
+        None => files::read(&base.join(format!("icons/{name}.svg")))
+            .or_else(|_| files::read(&base.join(format!("rewards/{name}.svg"))))
+            .ok()?,
+    };
+    let pm = rasterise(&svg, px.clamp(1, 1024))?;
+    Some(
+        pm.data()
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|p| [p[3]; 4])
+            .collect(),
+    )
 }
 
 /// A faction's seal (`heraldry/glyph-<faction>.svg`, the web's `faction-<faction>` icon) as a PNG of

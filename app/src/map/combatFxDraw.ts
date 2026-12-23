@@ -487,8 +487,10 @@ function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept, t: nu
   const w1 = ctx.measureText('Intercepted').width;
   ctx.font = `500 ${sub}px ${FONTS.atlas.display}`;
   const w2 = ctx.measureText(caption).width;
-  const tw = Math.max(w1, w2), padX = size * 0.55;
-  const top = cy - size * 0.9, hgt = size * 1.12 + sub * 1.15;
+  // What came of it, once the exchange is over: until then the slip says only that the strike was met, and is no bigger.
+  const told = easeOut(Math.min(1, Math.max(0, (t - x.tOut) / 300)));
+  const tw = w1 + Math.max(0, w2 - w1) * told, padX = size * 0.55;
+  const top = cy - size * 0.9, hgt = size * 1.25 + (sub * 1.15 - size * 0.13) * told;
   ctx.globalAlpha = alpha * 0.92; ctx.fillStyle = VELLUM;
   ctx.fillRect(cx - tw / 2 - padX, top, tw + padX * 2, hgt);
   ctx.globalAlpha = alpha; ctx.strokeStyle = 'rgba(43,36,25,0.55)'; ctx.lineWidth = 0.75;
@@ -496,9 +498,8 @@ function drawInterceptLabel(ctx: CanvasRenderingContext2D, x: FxIntercept, t: nu
   ctx.fillStyle = INK;
   ctx.font = `600 ${size}px ${FONTS.atlas.display}`;
   ctx.fillText('Intercepted', cx, cy);
-  // What came of it, once the exchange is over: until then the plate says only that the strike was met.
-  const told = easeOut(Math.min(1, Math.max(0, (t - x.tOut) / 300)));
-  ctx.globalAlpha = alpha * told;
+  // The words wait until the slip has room for them.
+  ctx.globalAlpha = alpha * Math.max(0, told * 4 - 3);
   ctx.fillStyle = interceptBad(x) ? RED : x.strikerDown || x.fighterDown ? GOOD : INK2;
   ctx.font = `500 ${sub}px ${FONTS.atlas.display}`;
   ctx.fillText(caption, cx, cy + sub * 1.15);

@@ -6,9 +6,11 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { endTurn } from '../../gameOutcome';
 import { automatedUnits } from '../../automation';
 import { calendarLabel, effectiveTurnLimit, itemName, showsTurnLimit } from '../../data';
+import { empireOfPlayer } from '../../empires';
 import { feel } from '../../feel';
 import { contextFromViews, filterLines, keepTurns, lineSegments, toneCounts, type ReportFilter, type ReportLine } from '../../format';
 import { describeOrder, orderUnit, removeOrderAt, setUnitOrder } from '../../orders';
+import { noConnectionReason } from '../../connectionWords';
 import { canResolveToEnd, isSeatEliminated, stepReport, useGame, viewedReport } from '../../store';
 import { nextStep, pendingDecisions, queueOrder } from '../../turnFlow';
 import { awayLine, awayPlayers, type AwayPlayer } from '../../awayPlayers';
@@ -82,6 +84,8 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   const watching = useGame((s) => s.observer.active);
   const reportTab = useGame((s) => s.reportOpen && !!s.report) || watching;
   const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
+  // The one empire a watcher follows, if any: a quiet turn is quiet for it, not for the world.
+  const following = useGame((s) => (s.observer.active && s.observer.perspective !== 'god' ? s.observer.perspective : null));
   const alarms = useCityAlarms();
   // Online: who is away. Ending the turn without them takes a second tap that says so (the desktop asks in a dialog).
   const awayKey = useGame((s) => JSON.stringify(awayPlayers(s)));
@@ -216,11 +220,11 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   // Why the second tap is asked for: who is away and what that means for their empires (legatum-ui, dropped players).
   // One line each: the problem (a player away, the host reconnecting) in the accent, the opportunity (VP available) in ink.
   const asking = hot && !view.finished && !eliminated && !ready;
-  const why = asking ? (disconnected ? 'Reconnecting to the host. You can end the turn once it is back.' : away.length ? awayLine(away, 'turn') : null) : null;
+  const why = asking ? (disconnected ? noConnectionReason(net.conn) : away.length ? awayLine(away, 'turn') : null) : null;
   const whyVp = asking && !disconnected ? pointsWhy : null;
 
   const clock = remote && !view.finished && net.turnSecondsLeft != null
-    ? disconnected ? 'Timer paused' : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')} left` : null;
+    ? disconnected ? 'Timer unavailable' : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')} left` : null;
   const needLabel = rows.length ? `${rows.length} need${rows.length === 1 ? 's' : ''} you` : 'All done';
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   return <>
@@ -287,7 +291,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
             {automated.map((u) => <li key={`auto-${u.id}`}><span>{itemName({ kind: 'Unit', unit: u.kind }, faction)}: exploring by itself</span>
               <button type="button" className="m-x" aria-label={`Stop auto-explore for ${itemName({ kind: 'Unit', unit: u.kind }, faction)}`} disabled={busy || ready}
                 onClick={() => { useGame.getState().editOrders((o) => setUnitOrder(o, { type: 'SetAutomation', unit: u.id, automation: null })); feel.select(); }}><Icon name="ui-cross" size={12} /></button></li>)}
-            {seatOrders.map((o, i) => { const text = describeOrder(o, view); return <li key={i}><span><Amounts text={text} /></span>
+            {seatOrders.map((o, i) => { const text = describeOrder(o, view, seatOrders); return <li key={i}><span><Amounts text={text} /></span>
               <button type="button" className="m-x" aria-label={`Cancel ${text}`} disabled={busy || ready} onClick={() => useGame.getState().editOrders((ord) => removeOrderAt(ord, i))}><Icon name="ui-cross" size={12} /></button></li>; })}
           </ul>}
         </div>}
@@ -303,9 +307,9 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
           <b>Turn {report.turn} · {calendarLabel(report.turn)}</b>
           {history.length > 1 && <button type="button" className="m-x" disabled={!newer} aria-label={newer ? `Next turn: turn ${newer.turn}` : 'This is the latest report'} onClick={() => stepReport(1)}><Icon name="ui-chevron-down" size={16} className="m-chev" /></button>}
         </div>}
-        {sections.length === 0 && <p className="m-empty">{everyone ? `Nothing happened on turn ${report.turn}.` : `Nothing happened to your empire on turn ${report.turn}.`}</p>}
+        {sections.length === 0 && <p className="m-empty">{following !== null ? `No news for ${empireOfPlayer(view, following)} on turn ${report.turn}.` : everyone ? `Nothing happened on turn ${report.turn}.` : `Nothing happened to your empire on turn ${report.turn}.`}</p>}
         {sections.map((s) => <section key={s.section} className="m-rsec">
-          <h3 className={`m-sec${s.section === 'War' ? ' war' : ''}`}>{s.section}</h3>
+          <h3 className={`m-sec${s.section === 'War' ? ' war' : ''}`}>{s.section === 'Empire' && godView ? 'Empires' : s.section}</h3>
           <ul className="m-rows">{s.rows.map((r, i) => <ReportRowView key={`${s.section}-${i}`} line={r.line} icon={r.icon} place={r.where} onGo={() => goLine(r.line)} />)}</ul>
         </section>)}
         {othersCount > 0 && <button type="button" className="m-link m-more" onClick={() => setEveryone(true)}>{othersCount} more from other empires</button>}

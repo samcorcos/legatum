@@ -6,7 +6,7 @@ import { ageName, BUILDING_NAME, BUILDING_STATS, buildingCardStats, FACTION_GOAL
 import { TECH_QUOTE } from '../techQuotes';
 import { claimedTile, growthUnlocks } from '../milestones';
 import { yieldsText } from '../cityProgress';
-import { empireLocation, empireNameOf, empireOfPlayer, placeName, UNKNOWN_EMPIRE, unmetTeam, type EmpireLocation } from '../empires';
+import { empireLocation, empireNameOf, empireOfPlayer, placeName, UNKNOWN_EMPIRE, unmetFaction, unmetTeam, upkeepWaiver, type EmpireLocation } from '../empires';
 import { isBarbarian } from '../barbarians';
 import { blockedQueueHead, wonderLostLine } from '../wonderRace';
 import { distance, fromOffset, hexAt, hexEq, tileIndex } from '../hex';
@@ -105,9 +105,13 @@ export interface TreatyCard {
   theirs: { id: PlayerId; faction: Faction };
   /** Deals: the Gold that changed hands, from the viewer's side ("+40 Gold from Athens", "−40 Gold to Athens"). */
   gold?: { amount: number; received: boolean; text: string };
-  /** An Alliance: the Gold a turn the viewer starts paying now (one per city, minimum one). */
+  /** An Alliance: the Gold a turn the viewer starts paying now (one per city, minimum one); 0 while it is waived. */
   upkeep?: number;
 }
+
+/** An Alliance's upkeep on its signing card and strip; null for the other treaties. */
+export const treatyUpkeep = (t: TreatyCard | undefined): string | null =>
+  t?.upkeep === undefined ? null : t.upkeep ? `Upkeep −${t.upkeep} Gold a turn` : 'No upkeep for now';
 
 /**
  * An offer between the viewer's team and another that was accepted at `index` (core `ProposalAccepted`,
@@ -142,12 +146,13 @@ export function treatyMoment(events: readonly Event[], index: number, viewer: Pl
     : kind === 'Trade' ? 'Trade terms are now active; borders and relations are unchanged.'
     : 'Your units may enter each other’s land.';
   const title = `${kind === 'OpenBorders' ? 'Open Borders' : kind === 'Trade' ? 'Trade deal' : kind} with ${name}`;
-  // The Alliance upkeep that starts now, priced as Diplomacy prices it (one Gold a turn per city, minimum one).
-  const upkeep = kind === 'Alliance' ? allianceTerms(after.cities.filter((c) => c.owner === viewer).length).upkeep : 0;
+  // The Alliance upkeep that starts now, priced as Diplomacy prices it (one Gold a turn per city, minimum one). Why it is
+  // waived stays in Diplomacy: at 1000x600 a second line is cut off by the card.
+  const upkeep = kind !== 'Alliance' || isNoGoldPlayer(after) ? undefined : upkeepWaiver(after, other) ? 0 : allianceTerms(after.cities.filter((c) => c.owner === viewer).length).upkeep;
   // An Alliance is a big moment (the framed card); Peace and Open Borders stay small. No kicker: the title names the event.
   return { tier: kind === 'Alliance' ? 'major' : 'notable', at: null, title, effect, lore: '', details: [],
     deltas: gold && (paid!.to === viewer || paid!.from === viewer) ? [{ counter: 'gold', amount: gold.received ? gold.amount : -gold.amount }] : [],
-    treaty: { kind, ours: { id: us.id, faction: us.faction }, theirs: { id: them.id, faction: them.faction }, ...(gold ? { gold } : {}), ...(upkeep ? { upkeep } : {}) } };
+    treaty: { kind, ours: { id: us.id, faction: us.faction }, theirs: { id: them.id, faction: them.faction }, ...(gold ? { gold } : {}), ...(upkeep === undefined ? {} : { upkeep }) } };
 }
 
 /** An empire met for the first time this turn (from the viewer's `diplomacy.met`, which only grows). */
@@ -660,7 +665,8 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           const cap = events.find((x): x is Extract<Event, { type: 'CityCaptured' }> => x.type === 'CityCaptured' && x.from === e.player);
           const razed = events.find((x): x is Extract<Event, { type: 'CityRazed' }> => x.type === 'CityRazed' && x.from === e.player);
           const city = cap ? cityName(cap.city) : razed ? cityName(razed.city) : null;
-          const again = lostKind === 'colonia' ? 'Rome may found another.' : 'Egypt may build another, from the start.';
+          const people = unmetFaction(after, e.faction) ? 'Its empire' : e.faction;
+          const again = lostKind === 'colonia' ? `${people} may found another.` : `${people} may build another, from the start.`;
           push(i, e.player, { goalMark: GOAL_CITY_ICON[lostKind], tier: 'major', at: (cap && cities.get(cap.city)?.pos) ?? razed?.at ?? capital(e.player), kicker: 'A loss',
             title: to !== null ? `The ${title} is taken` : razed ? `The ${title} is razed` : `The ${title} is lost`,
             effect: `−${e.vp} VP · ${to !== null ? `${Empire(to)} took ${city ?? 'its city'}` : razed ? `${city ?? 'its city'} was razed` : 'nobody holds it now'}`,

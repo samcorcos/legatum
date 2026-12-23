@@ -16,13 +16,13 @@ struct AdvisorCard: Decodable, Equatable {
     let steps: [AdvisorStepTag]
     let current: Int
     let acknowledge: Bool
-    /// The picker row the current step rings, when that picker is open.
+    /// The Production page's row the current step rings, when that page is open.
     let row: Int?
 
     var step: AdvisorStepTag? { steps.indices.contains(current) ? steps[current] : nil }
 
-    /// The control the current step rings ("turn", "research", "menu", "changeProduction", "found", "sleep",
-    /// "confirm"; "build" and "tech" ring `row`).
+    /// The control the current step rings ("turn", "thisTurn", "research", "changeProduction", "found", "sleep",
+    /// "confirm", "startResearch", "startBuild"; "build" rings `row`, "tech" its card on the Research page).
     var ringed: String? {
         guard let target = step?.target, target.kind == "control" else { return nil }
         return target.name
@@ -34,9 +34,9 @@ struct AdvisorCard: Decodable, Equatable {
     /// Why, and how the rule works: read by VoiceOver, or shown when the line is tapped.
     var reason: String { [why, detail].compactMap { $0 }.joined(separator: " ") }
 
-    /// The controls at the foot of the screen (the turn button, the tray's buttons, the open picker's rows): a tip
+    /// The controls at the foot of the screen (the turn button, the tray's buttons): a tip
     /// pointing at one sits under the top bar instead of above the foot.
-    static let lowControls: Set<String> = ["turn", "found", "sleep", "explore", "heal", "upgrade", "aim", "confirm", "build", "tech", "changeProduction"]
+    static let lowControls: Set<String> = ["turn", "thisTurn", "found", "sleep", "explore", "heal", "upgrade", "aim", "confirm", "build", "tech", "startResearch", "startBuild", "changeProduction"]
 }
 
 struct AdvisorStepTag: Decodable, Equatable {
@@ -94,9 +94,9 @@ extension NativeGame {
     }
 
     /// The tip sits under the top bar, not above the foot: its target is in the lower third of the screen, or a tray
-    /// (a unit, a picker, a forecast) fills the foot and a tip above it would stack two surfaces over the map.
+    /// (a unit, a forecast) fills the foot and a tip above it would stack two surfaces over the map.
     func adviceUp(_ card: AdvisorCard) -> Bool {
-        if let snapshot, snapshot.picker != nil || snapshot.preview != nil || snapshot.selected?.isUnit == true {
+        if let snapshot, snapshot.preview != nil || snapshot.selected?.isUnit == true {
             return true
         }
         if let name = card.ringed { return AdvisorCard.lowControls.contains(name) }
@@ -130,8 +130,8 @@ extension NativeGame {
     }
 }
 
-/// The advisor's tip (spec §6): your seal, the step in one line of 38 points, and × (44 points). VoiceOver reads why
-/// as the hint.
+/// The advisor's tip (spec §6): your seal, the step in one line of 38 points (two when a small phone would cut it), and
+/// × (44 points). VoiceOver reads why as the hint.
 struct AdvisorTipLine: View {
     let card: AdvisorCard
     @ObservedObject var game: NativeGame
@@ -141,10 +141,11 @@ struct AdvisorTipLine: View {
             HStack(spacing: 8) {
                 AdvisorSealMark(image: game.advisorSeal)
                 Text(card.line)
-                    .font(Atlas.body(15).weight(.semibold))
+                    .font(Atlas.strong(15))
                     .foregroundColor(Atlas.ink)
-                    .lineLimit(1)
+                    .lineLimit(2)
                     .minimumScaleFactor(0.8)
+                    .padding(.vertical, 6)
                 Spacer(minLength: 0)
             }
             .accessibilityElement(children: .ignore)
@@ -154,7 +155,7 @@ struct AdvisorTipLine: View {
                 game.dismissAdvice(card)
             } label: {
                 Image(systemName: "xmark")
-                    .font(Atlas.body(13).weight(.semibold))
+                    .font(Atlas.strong(13))
                     .foregroundColor(Atlas.muted)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
@@ -164,7 +165,7 @@ struct AdvisorTipLine: View {
             .padding(.vertical, -3)
             .accessibilityLabel(card.acknowledge ? "Got it" : "Not now")
         }
-        .frame(height: 38)
+        .frame(minHeight: 38)
         .padding(.leading, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .plaque(corner: 12)

@@ -140,6 +140,57 @@ fn a_banner_stays_up_while_its_changes_paint() {
     show(&view, false, "a new turn's population");
 }
 
+/// So does a piece whose owner, Walls, rank or posture changed: the same city or unit as it last looked.
+#[test]
+fn a_captured_city_and_a_promoted_unit_stay_up_while_they_repaint() {
+    let (w, h) = (1200.0, 800.0);
+    // Banners and miniatures, then seals and roundels.
+    for zoom in [1.2, 0.4] {
+        let cam = Camera::on_tile(20, 23, zoom);
+        let mut view = common::view("p892-sea-rect-t141");
+        view.cities.iter_mut().for_each(|c| c.walls = false);
+        for u in &mut view.units {
+            (u.level, u.fortify) = (0, 0);
+        }
+        let mut pieces = Pieces::new(common::art(), 1.0, true);
+        let mut last: Vec<Piece> = Vec::new();
+        let mut show = |view: &legatum_core::view::PlayerView, what: &str| {
+            pieces.update(view);
+            let all: Vec<Piece> = pieces
+                .placed(&cam, w, h)
+                .into_iter()
+                .map(|p| p.piece)
+                .collect();
+            let shown = pieces.visible(&cam, w, h).len();
+            if !last.is_empty() {
+                assert_ne!(all, last, "{what} at {zoom}: nothing changed");
+                assert_eq!(shown, all.len(), "{what} at {zoom}: a piece is missing");
+            }
+            last = all;
+            while !pieces.settled() {
+                std::thread::sleep(Duration::from_millis(5));
+                pieces.visible(&cam, w, h);
+            }
+        };
+        show(&view, "first paint");
+        view.cities.iter_mut().for_each(|c| c.population += 1);
+        show(&view, "a new turn's population");
+        for c in &mut view.cities {
+            (c.walls, c.walls_level) = (true, 1);
+        }
+        show(&view, "new Walls");
+        let taker = view.players.iter().find(|p| p.id != view.me).unwrap().id;
+        view.cities.iter_mut().for_each(|c| c.owner = taker);
+        show(&view, "a capture");
+        view.units.iter_mut().for_each(|u| u.level = 1);
+        show(&view, "a promotion");
+        if zoom > 1.0 {
+            view.units.iter_mut().for_each(|u| u.fortify = 1);
+            show(&view, "digging in");
+        }
+    }
+}
+
 /// Units and banners never wait for the land: with every thread that paints it busy, they still come. The map tells
 /// its first units are in only once a frame has shown them all.
 #[test]
@@ -262,4 +313,80 @@ fn a_selected_aircraft_does_not_garrison_its_base() {
     assert!(before.is_some_and(|n| n > 0), "{before:?}");
     pieces.set_air(Some(plane.id), Vec::new());
     assert_eq!(exposed(&pieces), before);
+}
+
+/// Zoomed out, a unit you could attack shows how strong it is in place of its rank badge.
+#[test]
+fn a_far_strength_mark_takes_the_rank_badges_place() {
+    use legatum_render::pieces::units::{Chip, PipLook, paint_pip};
+    let art = common::art();
+    let paint = |rank: u8, attackable: bool| {
+        let look = PipLook {
+            slug: None,
+            color: [180, 40, 40],
+            ink: [120, 20, 20],
+            faction: None,
+            barbarian: false,
+            military: true,
+            rank,
+            hp: 100,
+            strength: attackable.then_some(Chip {
+                theirs: 20,
+                yours: 30,
+                neutral: false,
+            }),
+        };
+        paint_pip(&art.pieces, &look, 1.0).finish().0
+    };
+    assert!(paint(3, false).data() != paint(0, false).data());
+    assert!(paint(3, true).data() == paint(0, true).data());
+}
+
+/// Before contact an empire wears no colour, emblem or Alpine Redoubt anywhere on the map, and the land it holds
+/// repaints when it is met.
+#[test]
+fn an_empire_not_met_yet_is_grey_until_contact() {
+    use legatum_core::types::{Faction, PlayerId};
+    use legatum_render::palette;
+    use legatum_render::pieces::Seats;
+    use legatum_render::scene::Owners;
+    use legatum_render::terrain::TerrainPainter;
+
+    let met = common::view("p892-sea-rect-t141");
+    // Seat 1 plays Switzerland too, so it wears a free faction's colour once met.
+    let swiss = met
+        .players
+        .iter()
+        .find(|p| p.faction == Faction::Switzerland && p.id != met.me)
+        .unwrap()
+        .clone();
+    let mut unmet = met.clone();
+    unmet.diplomacy.met.retain(|t| *t != swiss.team);
+    unmet
+        .diplomacy
+        .relations
+        .retain(|r| !r.between(swiss.team, met.team));
+    assert!(met.tiles.iter().any(|t| t.owner == Some(swiss.id)));
+
+    let nobody = PlayerId(200);
+    let seats = Seats::of(&unmet);
+    assert_eq!(seats.player_faction(swiss.id), None);
+    assert_eq!(seats.color(swiss.id).rgb, seats.color(nobody).rgb);
+    assert_eq!(Owners::of(&unmet).color(swiss.id), palette::UNKNOWN_OWNER);
+    // Everyone else keeps the colours they wear once all are met.
+    let after = Seats::of(&met);
+    assert_eq!(after.player_faction(swiss.id), Some(Faction::Switzerland));
+    assert_ne!(after.color(swiss.id).rgb, after.color(nobody).rgb);
+    assert_eq!(seats.color(met.me).rgb, after.color(met.me).rgb);
+
+    let mut painter = TerrainPainter::new(&unmet, common::art(), 1.0);
+    assert!(painter.update(&unmet).is_empty());
+    assert!(!painter.update(&met).is_empty());
+
+    // A finished game hides nobody.
+    unmet.finished = true;
+    assert_eq!(
+        Seats::of(&unmet).player_faction(swiss.id),
+        Some(Faction::Switzerland)
+    );
 }

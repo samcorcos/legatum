@@ -491,6 +491,8 @@ export interface ProductionOption {
   supply_need?: Resource | null;
   /** Why it can't start now for lack of that supply, with how to get more. It can still be queued. */
   resource_blocker?: string | null;
+  /** A unit with nowhere to stand (an aircraft: no hangar slot) now, so it waits in the queue. Unlike `buy_block`, no other reason hides it. */
+  no_room?: boolean;
   /** Military upkeep effect of building this now; absent for civilians, buildings and projects. */
   upkeep?: UpkeepPreview | null;
   /** For an Improvement item: its tile and what it adds. */
@@ -1067,6 +1069,8 @@ export interface DiplomacyView {
   calls?: WarCall[];
   /** Public: every betrayal still refusing Alliances. */
   betrayals?: Betrayal[];
+  /** [partner, winner]: an Alliance with `partner` costs no upkeep this turn, because one of you is at War with `winner`, a team close to winning. Omitted when none. */
+  upkeep_waivers?: [TeamId, TeamId][];
   exploration?: { native_land: number; borrowed_current: number };
   replies?: { proposal: PeaceProposal; accepted: boolean; effective_turn: number }[];
   queued: { player: PlayerId; order: Order }[];

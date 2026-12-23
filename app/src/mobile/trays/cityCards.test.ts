@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { sameItem, siegeBonusOf } from '../../data';
+import { FACTIONS, sameItem, siegeBonusOf } from '../../data';
+import { nileYields } from '../../resources';
 import type { CityView, Order, PlayerView, ProductionItem, ProductionOption, UnavailableOption } from '../../types';
 import { buildCards, cityNow, detailFacts, nowNext, queueAfterStop, rateParts, shortBuyWhy, shortWhy, splitWallsName, waitReason } from './cityCards';
 
@@ -89,6 +90,48 @@ describe('unit lines, queueing behind a prerequisite, rates and Walls names', ()
     expect(cards.filter((c) => !c.olderOf).map((c) => c.key).slice(0, 2)).toEqual(['b:Granary', 'u:Crossbowman']);
   });
 
+  it('a build that cannot start gives its reason and no turns; an idle Forge is named, not the build’s own resource (#2650)', () => {
+    const factory = { kind: 'Building', building: 'Factory' } as const;
+    const show = (resource_blocker: string, queue: ProductionOption['item'][] = []) => {
+      const city = cityWith({ options: [opt(spearman, 40, 10), opt(factory, 400, 36, { resource_blocker, supply_need: 'Oil' })], producing: queue.length ? spearman : null, production_queue: queue, production_cost: 40, turns_to_complete: 8 });
+      return { card: buildCards({ view: viewWith(city), city, orders: [] }, null).find((c) => c.key === 'b:Factory')!, now: cityNow({ view: viewWith(city), city, orders: [] }), city };
+    };
+    const short = show('Needs 1 Oil: you have none yet.');
+    expect(short.card).toMatchObject({ state: 'blocked', why: 'Needs Oil', turns: null });
+    expect(detailFacts(short.card, viewWith(short.city), short.city).tiles.map((t) => t.key)).not.toContain('turns');
+    const idle = show("This city's Forge is idle (no Iron). A Factory needs a working Forge", [factory]);
+    expect(idle.card.why).toBe('Its Forge is idle (no Iron)');
+    expect(idle.now.rows[0]!.note).toBe('Its Forge is idle (no Iron)');
+    expect(waitReason(idle.city, factory)).toBe('its Forge is idle (no Iron)');
+  });
+
+  it('Walls work under attack gives no turns, on its card or in the queue, and nothing after it counts from it (#2650)', () => {
+    const work = (['Walls', 'UpgradeWalls', 'WallsOfConstantinople'] as const).map((building) => ({ kind: 'Building', building }) as const);
+    for (const walls of work) {
+      const show = (walls_blocked: boolean, producing: ProductionItem, production_queue: ProductionItem[]) => {
+        const city = cityWith({ walls_blocked, producing, production_queue, production_cost: 40, turns_to_complete: 8, options: [opt(spearman, 40, 10), opt(walls, 80, 13), opt(granary, 60, 15)] });
+        return { city, card: buildCards({ view: viewWith(city), city, orders: [] }, null).find((c) => sameItem(c.item, walls))!, now: cityNow({ view: viewWith(city), city, orders: [] }) };
+      };
+      const queued = show(true, spearman, [walls, granary]);
+      expect(queued.card, walls.building).toMatchObject({ why: 'Under attack', turns: null });
+      expect(queued.now.rows.map((r) => r.note), walls.building).toEqual(['Under attack', '15 turns once started']);
+      expect(waitReason(queued.city, walls)).toBe('under attack');
+      const first = show(true, walls, [granary]).now;
+      expect([first.status, first.rows[0]!.note], walls.building).toEqual(['Under attack', '15 turns once started']);
+      // An old save's queue can name a building the game no longer has.
+      expect(show(true, spearman, [{ kind: 'Building', building: 'College' } as unknown as ProductionItem]).now.rows).toHaveLength(1);
+      // Clear of the attack, the turns are back.
+      expect(show(false, spearman, [walls, granary]).now.rows.map((r) => r.note), walls.building).toEqual(['Done in 21 turns', 'Done in 36 turns']);
+    }
+  });
+
+  it('a build that would never finish is marked, except while the Royal Tomb stops the city (#2650)', () => {
+    const city = cityWith({ options: [opt(granary, 60, -1), opt(spearman, 40, 10), opt(gold, 0, 0)] });
+    const marks = (tomb: boolean) => buildCards({ view: viewWith(city), city, orders: tomb ? [{ type: 'Action', action: { action: 'Tomb', build: true } }] : [] }, null).map((c) => [c.key, c.turns, c.noOutput]);
+    expect(marks(false)).toEqual(expect.arrayContaining([['b:Granary', null, true], ['u:Spearman', 10, false], ['p:Gold', null, false]]));
+    expect(marks(true)).toContainEqual(['b:Granary', null, false]);
+  });
+
   it('queues an upgrade after its building: with the building when that can be built, alone once it is queued', () => {
     const mill = { kind: 'Building', building: 'Mill' } as const;
     const city = cityWith({ options: [opt(granary, 60, 15)], unavailable: [{ ...notYet(mill, 'Requires Granary'), prerequisite_building: 'Granary' }] });
@@ -161,6 +204,22 @@ describe('the Now row and the queue', () => {
     expect(waitReason(city, { kind: 'Building', building: 'Bank' })).toBe("can't be built here");
   });
 
+  it('a waiting unit needs room only when the engine finds none, and starts by itself otherwise (#2799)', () => {
+    const bomber = { kind: 'Unit', unit: 'Bomber' } as const;
+    const waits = (item: ProductionItem, extra: Partial<ProductionOption> = {}) =>
+      cityNow({ view: viewWith(city), city: cityWith({ options: [opt(item, 40, 10, extra)], production_queue: [item] }), orders: [] }).status;
+    const city = cityWith({});
+    expect(waits(spearman)).toBe('Waiting: starts at turn end');
+    expect(waits(spearman, { buy_block: 'not_enough_gold' })).toBe('Waiting: starts at turn end');
+    expect(waits(spearman, { no_room: true })).toBe('Waiting: needs room nearby');
+    // The Inca buy nothing, and still need room.
+    expect(waits(spearman, { buy_block: 'not_buyable', no_room: true })).toBe('Waiting: needs room nearby');
+    expect(waits(bomber)).toBe('Waiting: starts at turn end');
+    expect(waits(bomber, { no_room: true })).toBe('Waiting: hangar full');
+    // Supply comes first: room can't help until the Iron is there.
+    expect(waits(spearman, { no_room: true, resource_blocker: 'Needs 1 Iron to start', supply_need: 'Iron' })).toBe('Waiting: needs Iron');
+  });
+
   it('a build changed this turn reads from its own option', () => {
     const city = cityWith({ options: [opt(spearman, 40, 10), opt(granary, 60, 15, { production_stored: 5 })], producing: spearman, production_cost: 40, turns_to_complete: 8 });
     const now = cityNow({ view: viewWith(city), city, orders: [{ type: 'SetProduction', city: 10, item: granary }] });
@@ -225,6 +284,20 @@ describe('kept progress', () => {
     const switched = cityNow({ view: viewWith(city), city, orders: [{ type: 'SetProductionQueue', city: 10, queue: [forge, market] }] });
     expect(switched.setAside).toEqual({ name: 'Spearman', progress: 12 });
     expect(switched.banked.map((b) => b.name)).toEqual(['Settler']);
+  });
+});
+
+describe('an improvement\'s yields', () => {
+  it('match the tile\'s own text for every people, so Egypt sees the Nile\'s Food and no Production', () => {
+    const gain = { food: 2, production: 1, gold: 1, science: 0 };
+    const city = cityWith({ options: [opt(farm(1), 30, 8, { improvement: { gain, resource: null, repair: false } as never })] });
+    for (const faction of FACTIONS) {
+      const view = viewWith(city);
+      view.players[0].faction = faction;
+      const shown = detailFacts(buildCards({ view, city, orders: [] }, null)[0], view, city).tiles.filter((t) => t.key in gain).map((t) => [t.key, t.value]);
+      expect(shown, faction).toEqual(Object.entries(nileYields(faction, gain)).filter(([, n]) => n > 0).map(([k, n]) => [k, `+${n}`]));
+      if (faction === 'Egypt') expect(shown).toEqual([['food', '+3'], ['gold', '+1']]);
+    }
   });
 });
 

@@ -119,10 +119,11 @@ pub fn refresh_decadence(state: &mut GameState) {
 
 /// An empire's public economy value: Gold plus Production across its cities.
 pub fn economy_value(state: &GameState, p: PlayerId) -> i32 {
+    let wonders = economy::map_wonders(state);
     state
         .cities_of(p)
         .map(|c| {
-            let y = economy::city_totals(state, c);
+            let y = economy::city_totals_with_wonders(state, c, &wonders);
             y.gold.saturating_add(y.production)
         })
         .fold(0_i32, i32::saturating_add)

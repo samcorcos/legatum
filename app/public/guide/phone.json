@@ -94,7 +94,7 @@
     },
     {
      "k": "p",
-     "t": "Tap your capital and choose a unit or building, then tap the research line at the top and pick a technology. Food grows a city, and Production builds what you choose. A Settler needs population 2. More cities grow your empire. Every empire starts at Peace, so your units can’t attack another empire’s units or cities until one side declares War. Early on, military units mostly guard your cities and escort Settlers."
+     "t": "Tap your capital and choose a unit or building, then tap the round research button at the top, open a technology and tap Research. Food grows a city, and Production builds what you choose. A Settler needs population 2. More cities grow your empire. Every empire starts at Peace, so your units can’t attack another empire’s units or cities until one side declares War. Early on, military units mostly guard your cities and escort Settlers."
     },
     {
      "k": "h",
@@ -102,7 +102,7 @@
     },
     {
      "k": "p",
-     "t": "The button at the bottom right takes you to each decision that needs orders. When none are left, it reads End turn. To end the turn earlier, tap End turn anyway beside it, then tap again to confirm. In an online game, these buttons read Ready and Ready anyway."
+     "t": "The button at the bottom right takes you to each decision that needs orders. When none are left, it reads End turn. To end the turn earlier, tap the turn number at the bottom left to open This turn. It lists what still needs you and every order you gave. Tap End turn anyway, then tap it again. In an online game, these buttons read Ready and Ready anyway."
     },
     {
      "k": "p",
@@ -114,7 +114,7 @@
     },
     {
      "k": "p",
-     "t": "Ranged attacks happen first, then movement and melee, founding, city output, research and scoring. Check the turn report for battles, losses and discoveries, then plan again. A new era, a new Age, a wonder won or lost, a city lost and the end of the game each open a page over the map; the turn report also lists your battles and losses."
+     "t": "Ranged attacks happen first, then movement and melee, founding, city output, research and scoring. Check the turn report for battles, losses and discoveries, then plan again. Big news opens a page over the map. Warnings are a War on you or your ally, a broken treaty, an Alliance ending, a lost city or captured wonder, or a team reaching its victory target. Your own news is a VP scored, a new era, a new Age, a new technology, your first unit of a kind, a natural wonder found, a wonder won or lost and meeting an empire. Your empire’s fall and the end of the game open one too. The turn report also lists your battles and losses."
     },
     {
      "k": "p",
@@ -130,7 +130,7 @@
     },
     {
      "k": "li",
-     "t": "**Alliance**. Allies defend each other at once, and each ally chooses whether to join the other’s wars. They share sight and can cross each other’s borders. Each ally pays Gold a turn for its cities, but nothing while at War with an empire close to winning."
+     "t": "**Alliance**. Allies defend each other at once, and each ally chooses whether to join the other’s wars. They share sight and can cross each other’s borders. Each ally pays Gold a turn for its cities, but neither pays while either is at War with an empire close to winning."
     },
     {
      "k": "li",
@@ -178,7 +178,7 @@
     },
     {
      "k": "p",
-     "t": "No Alliance upkeep while at War with an empire close to winning. An empire is close to winning when it is within 2 VP of its victory target or holding its target. The Alliance pays nothing on any turn either ally is at War with such an empire."
+     "t": "No Alliance upkeep while either ally is at War with an empire close to winning. An empire is close to winning when it is within 2 VP of its victory target or holding its target."
     },
     {
      "k": "p",
@@ -324,7 +324,7 @@
     },
     {
      "k": "p",
-     "t": "Egypt has no Food project: Grow does that job. Grow keeps growing until you pick something else. Egypt has no Production, so its Gold and Science projects use the city’s Food-made build progress. Surplus Food goes into whatever the city is building. A city that is building stores no new Food, but it can still grow on Food it stored earlier."
+     "t": "Egypt has no Food project: Grow does that job. Alone, Grow keeps growing; with a queued item after it, Grow finishes after +1 population and starts the next item. Egypt has no Production, so its Gold and Science projects use the city’s Food-made build progress. Surplus Food goes into whatever the city is building. A city that is building stores no new Food, but it can still grow on Food it stored earlier."
     },
     {
      "k": "p",
@@ -332,7 +332,7 @@
     },
     {
      "k": "p",
-     "t": "What you chose goes first. Once it is done, the city chooses investments that can pay off in the time left. When no worthwhile investment remains, it runs a Gold project. You can turn Automate off at any time."
+     "t": "Your manual queue goes first. Once it empties, the city chooses investments that can pay off in the time left. When no worthwhile investment remains, it runs a Gold project. You can turn Automate off at any time."
     },
     {
      "k": "p",
@@ -340,11 +340,15 @@
     },
     {
      "k": "p",
-     "t": "Items you have researched but this city can’t build yet stay in the list, greyed out. Each one says why and how to fix it. A Settler at population 1 says how many turns until the city reaches population 2, and a building that needs a lower tier says which one. You can’t choose or buy these items; the row already says why."
+     "t": "Tap an item to open it. Build starts it. While the city is making something, + Queue adds the item to the end of the queue, after any building it needs, and Build now puts it first. In the list, the arrow moves a queued item up and × removes it. The queue holds up to 50 items."
     },
     {
      "k": "p",
-     "t": "Settlers start at 70 Production and cost 50 more for each additional city or Settler you currently have, so losing cities or Settlers lowers the cost again. Every Spartan Settler, the first included, costs 50% more. A city needs at least 2 population to choose, continue or buy a Settler. The Settler uses up 1 population when it is done. The first growth, from population 1 to 2, costs 65 Food. If a city building a Settler falls below 2 population, its progress stays banked and the city asks for a new build. Escort your Settlers, because enemy military units can capture them. New cities must be at least four tiles from every existing city, allies’ cities included. India can found them three tiles apart."
+     "t": "Items you have researched but this city can’t build yet stay in the list, greyed out. Each one says why and how to fix it. A Settler at population 1 says how many turns until the city reaches population 2, and a building that needs a lower tier says which one. You can’t build or buy these items yet. If one only needs lower tiers, + Queue adds them too."
+    },
+    {
+     "k": "p",
+     "t": "Settlers start at 70 Production and cost 50 more for each additional city or Settler you currently have, so losing cities or Settlers lowers the cost again. Every Spartan Settler, the first included, costs 50% more. A city needs at least 2 population to choose, queue, continue or buy a Settler. The Settler uses up 1 population when it is done. The first growth, from population 1 to 2, costs 65 Food. If a city building a Settler falls below 2 population, its progress stays banked and the city asks for a new build. Escort your Settlers, because enemy military units can capture them. New cities must be at least four tiles from every existing city, allies’ cities included. India can found them three tiles apart."
     },
     {
      "k": "p",
@@ -468,11 +472,11 @@
     },
     {
      "k": "p",
-     "t": "Each building or unit that needs a resource uses 1 supply for as long as it exists, and a build in progress holds its supply until it finishes. A new building or unit can start, be bought or be upgraded to only while supply is spare. If you don’t have any to spare, the production list says so and how to get more."
+     "t": "Each building or unit that needs a resource uses 1 supply for as long as it exists, and a build in progress holds its supply until it finishes. A new building or unit can start, be bought or be upgraded to only while supply is spare. If you don’t have any to spare, the production list says so and how to get more. You can still queue the item behind other work. A queued item starts by itself as soon as the supply is spare."
     },
     {
      "k": "p",
-     "t": "Supply is counted at the end of every turn. When your buildings and units need more than your deposits supply, the newest go idle until supply returns. An idle building stops yielding, and an idle unit fights 25% weaker. Losing a deposit, or having it taken, can idle your army. Winning one can set it right."
+     "t": "Supply is counted at the end of every turn. When your buildings and units need more than your deposits supply, the newest go idle until supply returns. An idle building stops yielding. Until it works again, its city can’t start an upgrade of it that needs a resource. An idle unit fights 25% weaker. Losing a deposit, or having it taken, can idle your army. Winning one can set it right."
     },
     {
      "k": "p",
@@ -496,7 +500,7 @@
     },
     {
      "k": "p",
-     "t": "Worked tiles without a resource can also be improved once you research their technology. Irrigation unlocks Farms on Grassland and Plains (+1 Food). Bronze Working unlocks Mines on bare Hills (+1 Production). Machinery unlocks Lumber Mills on Forest (+1 Production). Green Revolution unlocks Aquaculture on Coast (+1 Food). Farms, Mines and Lumber Mills on tiles without a resource give +1 and never upgrade. Choose a terrain improvement from the city’s build list. The row names the tile it goes on, and Another tile under the row offers the others. If a bare-Hill Mine later reveals Iron or Coal, it becomes that resource’s Mine automatically. Other newly revealed resources keep your existing terrain improvement’s yield until you build their works over it."
+     "t": "Worked tiles without a resource can also be improved once you research their technology. Irrigation unlocks Farms on Grassland and Plains (+1 Food). Bronze Working unlocks Mines on bare Hills (+1 Production). Machinery unlocks Lumber Mills on Forest (+1 Production). Green Revolution unlocks Aquaculture on Coast (+1 Food). Farms, Mines and Lumber Mills on tiles without a resource give +1 and never upgrade. Choose a terrain improvement from the city’s build list. The row names the tile it goes on; open it to choose another. If a bare-Hill Mine later reveals Iron or Coal, it becomes that resource’s Mine automatically. Other newly revealed resources keep your existing terrain improvement’s yield until you build their works over it."
     },
     {
      "k": "p",
@@ -520,7 +524,11 @@
     },
     {
      "k": "p",
-     "t": "There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War, Modern and Future, with five or six technologies each. Researching a technology requires its direct prerequisites and every technology two or more eras back. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt has no Production, so it skips Bronze Working and its Workshop, and Assembly Line and its Factory wonder. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn. Everyone’s turn report names the first empire into each era. Research lists the technologies you can research next, with their turns; tap one to research it. One that still needs another technology is greyed out and says which. A research goal queues everything it needs."
+     "t": "There are nine eras: Ancient, Classical, Medieval, Renaissance, Industrial, Machine Age, World War, Modern and Future, with five or six technologies each. Researching a technology requires its direct prerequisites and every technology two or more eras back. You can research into the next era along an unlocked branch before finishing your current era. If a technology gives your people nothing, you skip it. You know it from the start, and it counts as met for later branches. Egypt has no Production, so it skips Bronze Working and its Workshop, and Assembly Line and its Factory wonder. The Aztecs skip Chivalry because they have no horses. They still research Horsemanship because it improves Pastures and Ranches. Finishing the last technology of an era enters the next era that turn. Everyone’s turn report names the first empire into each era. Research lists the technologies by era. Tap one to open it and see everything it gives you; opening it changes nothing. Its Research button makes it your next research, and what you queued waits behind it. + Queue adds it to the end. If it needs other technologies first, they are queued ahead of it, cheapest first. A research goal queues everything it needs."
+    },
+    {
+     "k": "p",
+     "t": "The queue can span eras. Research moves the open technology to the front of your queue, after anything it needs. The rest of your queue stays behind it; + Queue adds it (and anything it needs) to the end. On a queued technology, Remove drops it. Research first moves it to the front; it shows only when nothing else has to come first. Removing a technology also removes any queued technology that needs it. The first in your queue is at the top, and the rest follow under Next; tap Done when you are finished. The queue carries on as technologies finish."
     },
     {
      "k": "p",
@@ -738,7 +746,7 @@
     },
     {
      "k": "p",
-     "t": "Tap an enemy to see the forecast: who is destroyed, and each side’s health before and after."
+     "t": "Tap an enemy to see the forecast: who is destroyed, and each side’s health before and after. Tap Why? to see where every number comes from."
     },
     {
      "k": "p",
@@ -1054,7 +1062,7 @@
     },
     {
      "k": "p",
-     "t": "A city’s strength is 10, plus 2 per population, plus 10 while its Walls stand (15 for Switzerland’s Alpine Redoubt), less damage. All three numbers grow with its owner’s era. The city absorbs damage first. Hits land one at a time. The hit that empties the city’s health carries over to the garrison with the part of its damage the city did not absorb. Later hits strike the garrison in full. If that kills the garrison and a melee unit attacked the city that round, the strongest such unit captures it at once. Ranged overflow can kill a garrison but never captures. A garrison that steps out of its city that round is not reached. An air strike stopped by Air Defence deals nothing."
+     "t": "A city’s strength is 10, plus 2 per population, plus 10 while its Walls stand (15 for Switzerland’s Alpine Redoubt), less damage. All three numbers grow with its owner’s era. The city absorbs damage first. Hits land one at a time. The hit that empties the city’s health carries over to the garrison with the part of its damage the city did not absorb. Later hits strike the garrison in full. If that kills the garrison and a melee unit attacked the city that round, the strongest such unit captures it at once. Damage carried over from a ranged attack can kill a garrison, but never captures the city. A garrison that steps out of its city that round is not reached. An air strike stopped by Air Defence deals nothing."
     },
     {
      "k": "p",
@@ -1304,7 +1312,7 @@
     },
     {
      "k": "p",
-     "t": "Each era unlocks one world wonder, and each adds its yield to its city. Ancient: the Marib Dam (Masonry, +1 Food). Classical: the Library of Alexandria (Philosophy, +1 Science). Medieval: the Grand Canal (Guilds, +2 Gold, or +2 Food for the Inca). Renaissance: the Venetian Arsenal (Military Engineering, +2 Production). Industrial: the Suez Canal (Steam Power, +2 Gold). Machine Age: the Highland Park Ford Plant (Assembly Line, +3 Production). World War: Bletchley Park (Electronics, +3 Science). Modern: Kennedy Space Center (Guided Missiles, +3 Science). Future: Fab 18 (Robotics, +4 Production). The Library of Alexandria needs a Library in its city, and the Highland Park Ford Plant a Factory. For the Suez Canal, own two Banks and build it in one of them. Each can be completed only once in the world. Each empire may complete at most one. All give their builder 1 VP while held. It stands on an owned land tile within three tiles of the city. Its row in the build list names the tile, and Another tile under the row offers the others. The tile gives up its yield and improvement, stays with the city even when population falls, and changes hands with the city on capture. The canals are built on one land tile like any wonder; they do not carry units or open sea routes. World wonders must be built with Production."
+     "t": "Each era unlocks one world wonder, and each adds its yield to its city. Ancient: the Marib Dam (Masonry, +1 Food). Classical: the Library of Alexandria (Philosophy, +1 Science). Medieval: the Grand Canal (Guilds, +2 Gold, or +2 Food for the Inca). Renaissance: the Venetian Arsenal (Military Engineering, +2 Production). Industrial: the Suez Canal (Steam Power, +2 Gold). Machine Age: the Highland Park Ford Plant (Assembly Line, +3 Production). World War: Bletchley Park (Electronics, +3 Science). Modern: Kennedy Space Center (Guided Missiles, +3 Science). Future: Fab 18 (Robotics, +4 Production). The Library of Alexandria needs a Library in its city, and the Highland Park Ford Plant a Factory. For the Suez Canal, own two Banks and build it in one of them. Each can be completed only once in the world. Each empire may complete at most one. All give their builder 1 VP while held. It stands on an owned land tile within three tiles of the city. Its row in the build list names the tile. Open it to choose another. The tile gives up its yield and improvement, stays with the city even when population falls, and changes hands with the city on capture. The canals are built on one land tile like any wonder; they do not carry units or open sea routes. World wonders must be built with Production."
     },
     {
      "k": "p",
@@ -1532,7 +1540,7 @@
     },
     {
      "k": "p",
-     "t": "**The Royal Tomb (Egypt):** goes to whoever holds its city. Build the Royal Tomb from its row over the turn button. While the work is on, none of your cities builds. A city grows only if it already has enough Food stored. Each city loses its Production and its Food beyond what its people eat; its breakdown shows it. Gold and Science still come in, and you can still buy with Gold. A city short of Food still starves."
+     "t": "**The Royal Tomb (Egypt):** goes to whoever holds its city. Build the Royal Tomb from its row over the turn button. While the work is on, your cities make no progress on builds. A build that already has all the progress it needs still finishes. A city grows only if it already has enough Food stored. Each city loses its Production and its Food beyond what its people eat; its breakdown shows it. Gold and Science still come in, and you can still buy with Gold. A city short of Food still starves."
     },
     {
      "k": "p",
@@ -1544,7 +1552,7 @@
     },
     {
      "k": "p",
-     "t": "A faction goal’s action is a row over the turn button when it can be taken: Athens can Share the Learning, the Celts can raise warbands, the Aztecs can kindle the New Fire, Egypt can build or pause the Royal Tomb, and Sparta can retire a veteran. Tap the row to see what it gains and costs, then confirm; it happens when the turn ends. Share the Learning gives every rival outside Athens’ team 3 free technologies, chosen by the rival. A rival that captures an Athenian city also gains one free technology Athens knows that the captor lacks, once per city for each empire. Picks left after an era is finished carry into the next era. A free technology choice you receive stays on your list until you choose."
+     "t": "A faction goal’s action is a row over the turn button when it can be taken: Athens can Share the Learning, the Celts can raise warbands, the Aztecs can kindle the New Fire, Egypt can build or resume the Royal Tomb, and Sparta can retire a veteran. Tap the row to see what it gains and costs, then confirm; it happens when the turn ends. To pause the Royal Tomb, choose it in the Menu. Share the Learning gives every rival outside Athens’ team 3 free technologies, chosen by the rival. A rival that captures an Athenian city also gains one free technology Athens knows that the captor lacks, once per city for each empire. Picks left after an era is finished carry into the next era. A free technology choice you receive stays on your list until you choose."
     },
     {
      "k": "p",
@@ -1580,7 +1588,7 @@
     },
     {
      "k": "p",
-     "t": "**The Yam Network (Mongols):** follows the Yam Relay Station’s tile. It stands on an owned land tile within three tiles of its city. Its row in the build list names the tile, and Another tile under the row offers the others. The station replaces that tile’s yield and improvement. It costs 600 Production, or Gold. Each Mongol empire gets one and can rebuild it if destroyed. Finishing it lays roads between every city on the map and the station’s city, including enemy cities (see Roads). Whoever holds its tile scores 2 VP and opens their land at Peace to all empires’ units. Capturing the city takes the tile, points and open road; a Celtic sack destroys the station. When the holder changes, units standing on land that has just closed must move out."
+     "t": "**The Yam Network (Mongols):** follows the Yam Relay Station’s tile. It stands on an owned land tile within three tiles of its city. Its row in the build list names the tile. Open it to choose another. The station replaces that tile’s yield and improvement. It costs 600 Production, or Gold. Each Mongol empire gets one and can rebuild it if destroyed. Finishing it lays roads between every city on the map and the station’s city, including enemy cities (see Roads). Whoever holds its tile scores 2 VP and opens their land at Peace to all empires’ units. Capturing the city takes the tile, points and open road; a Celtic sack destroys the station. When the holder changes, units standing on land that has just closed must move out."
     },
     {
      "k": "p",
@@ -2192,7 +2200,7 @@
     },
     {
      "k": "dd",
-     "t": "Tap the research line at the top, then tap a technology to research it."
+     "t": "Tap the round research button at the top: its ring fills as Science comes in, and its number is the turns left. Tap a technology to open it. Research makes it your next research, with anything it needs queued ahead of it; + Queue adds it to the end. Done, or Back to the map, closes Research."
     },
     {
      "k": "dt",
@@ -2208,7 +2216,7 @@
     },
     {
      "k": "dd",
-     "t": "The button at the bottom right names the next decision left this turn and takes you to it. Once none are left it reads End turn. To end early, tap End turn anyway beside it, then tap again."
+     "t": "The button at the bottom right names the next decision left this turn and takes you to it. Once none are left it reads End turn. To end early, tap the turn number at the bottom left to open This turn. Tap End turn anyway, then tap it again. This turn also lists every order you gave; tap × to cancel one."
     },
     {
      "k": "dt",

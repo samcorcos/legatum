@@ -264,6 +264,11 @@ export async function listNewestTurns(): Promise<(AutosaveTurn & { plain: boolea
   }
 }
 
+/** The games with any turn kept on this device, or null when the database could not be read: then nobody knows. */
+export async function gamesKeptHere(): Promise<Set<string> | null> {
+  try { return new Set((await readAllTurns()).map((r) => r.campaign)); } catch { return null; }
+}
+
 /** One kept turn's save text, unpacking a compacted one; null when it is gone or cannot be read. */
 export async function readAutosaveText(id: string): Promise<string | null> {
   try {

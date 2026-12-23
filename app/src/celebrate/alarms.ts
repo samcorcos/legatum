@@ -79,13 +79,14 @@ function alliedWith(views: readonly (PlayerView | null)[], me: TeamId, team: Tea
 
 /**
  * The alarm for a team that reached its VP target. From this turn's event (`events` set) the count
- * is at least 1; reopened from a report line it is the live count, 0 once the hold has ended.
+ * is at least 1; reopened from a report line it is the live count, 0 once the hold has ended, with the VP they have now.
  */
 export function holdAlarm(view: PlayerView, card: HoldCard, line: ReportLine, events: number[] = [], before: PlayerView | null = null): Alarm {
   const live = holdOf(view, card.team);
+  const now = events.length ? undefined : view.standings.find((s) => s.team === card.team)?.vp;
   const stance: HoldStance = card.team === view.team ? 'self' : alliedWith([before, view], view.team, card.team) ? 'ally' : 'rival';
   return { kind: 'victoryHold', team: card.team, events, line,
-    hold: { stance, vp: live?.vp ?? card.vp, target: card.target, needed: card.turnsNeeded, held: live?.held ?? (events.length ? 1 : 0) } };
+    hold: { stance, vp: live?.vp ?? now ?? card.vp, target: card.target, needed: card.turnsNeeded, held: live?.held ?? (events.length ? 1 : 0) } };
 }
 
 /** The VP lines this turn's events scored for a team (its members' VP), for the near-victory card. */
@@ -237,6 +238,9 @@ export function alarmsForTurn(events: readonly Event[], before: PlayerView | nul
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** "10 VP", "8 of 10" and "· AI 2" never break across lines. */
+export const keepWhole = (title: string) => title.replace(/(\d+) VP/g, '$1\u00a0VP').replace(/(\d+) of (\d+)/g, '$1\u00a0of\u00a0$2').replace(/ · AI (\d+)/g, '\u00a0·\u00a0AI\u00a0$1');
+
 /**
  * How a headline names an empire. The desktop names peoples ("the Swiss", always a plural verb); the phone names an
  * empire by the race's label, one name per empire on its plates: "Switzerland · AI 2 has", but "Mongols · AI 2 have".
@@ -245,19 +249,29 @@ export interface AlarmNames { name(view: PlayerView, team: TeamId): string; plur
 const PEOPLES: AlarmNames = { name: empireHeadName, plural: () => true };
 export const RACE_LABELS: AlarmNames = { name: empireTitle, plural: (view, team) => empireMembers(view, team).length > 1 || pluralPeople(empireTitle(view, team)) };
 
-/** "You have 10 VP", "Your team has 20 VP", "The Swiss have 10 VP". */
+/** "The Swiss are 2 VP from victory: 8 of 10", by the race's label on a phone: "Switzerland · AI 2 is ...". */
+function nearHeadline(view: PlayerView, a: Alarm, names: AlarmNames): string {
+  const n = a.near!;
+  // Your own team's line and an unmet empire's name nobody, so the report's line already fits every surface.
+  if (n.stance === 'self' || unmetTeam(view, a.team)) return a.line.text;
+  return `${cap(names.name(view, a.team))} ${names.plural(view, a.team) ? 'are' : 'is'} ${n.target - n.vp} VP from victory: ${n.vp} of ${n.target}`;
+}
+
+/** "You have 10 VP", "Your team has 20 VP", "The Swiss have 10 VP"; "reached" once the hold has ended, for the VP are no longer there. */
 function holdHeadline(view: PlayerView, a: Alarm, names: AlarmNames): string {
   const h = a.hold!;
-  if (h.stance === 'self') return empireMembers(view, a.team).length > 1 ? `Your team has ${h.target} VP` : `You have ${h.target} VP`;
-  if (unmetTeam(view, a.team)) return `An unknown empire has ${h.target} VP`;
+  const verb = (plural: boolean) => (h.held === 0 ? 'reached' : plural ? 'have' : 'has');
+  if (h.stance === 'self') return empireMembers(view, a.team).length > 1 ? `Your team ${verb(false)} ${h.target} VP` : `You ${verb(true)} ${h.target} VP`;
+  if (unmetTeam(view, a.team)) return `An unknown empire ${verb(false)} ${h.target} VP`;
   const who = cap(names.name(view, a.team));
-  const have = names.plural(view, a.team) ? 'have' : 'has';
+  const have = verb(names.plural(view, a.team));
   return h.stance === 'ally' ? `${who}, your ${names.plural(view, a.team) ? 'allies' : 'ally'}, ${have} ${h.target} VP` : `${who} ${have} ${h.target} VP`;
 }
 
-/** The sentence under the headline: what must now happen, worded from the viewer's side. */
-export function holdSubline(a: Alarm): string {
+/** The sentence under the headline: what must now happen, worded from the viewer's side. Null once the hold has ended. */
+export function holdSubline(a: Alarm): string | null {
   const h = a.hold!;
+  if (h.held === 0) return null;
   const hold = `hold it for ${turnsWord(h.needed)}`;
   if (h.stance === 'self') return `Hold it for ${turnsWord(h.needed)} to win. Your rivals will try to stop you.`;
   if (h.stance === 'ally') return `They must ${hold}. If they do, they win alone: an Alliance does not share victory.`;
@@ -270,7 +284,7 @@ export function alarmHeadline(view: PlayerView, alarms: readonly Alarm[], names:
   // The verb for these empires: plural for a people, a team or several empires.
   const verb = (teams: readonly TeamId[], plural: string, single: string) => (teams.length > 1 || teams.some((t) => names.plural(view, t)) ? plural : single);
   const holds = alarms.filter((a) => a.kind === 'victoryHold');
-  if (alarms[0]?.kind === 'victoryNear') return alarms[0].line.text;
+  if (alarms[0]?.kind === 'victoryNear') return nearHeadline(view, alarms[0], names);
   const firstHold = holds[0];
   if (alarms[0]?.kind === 'victoryHold' && firstHold) {
     if (holds.length > 1) return `${holds.length} empires have reached their VP target`;
@@ -403,9 +417,10 @@ export function holdFacts(a: Alarm): AlarmFact[] {
   const h = a.hold!;
   const who = h.stance === 'self' ? 'You' : 'They';
   const facts: AlarmFact[] = [];
-  if (h.held === 0) facts.push({ tone: 'neutral', strong: true, text: `This hold has ended: ${h.stance === 'self' ? 'your' : 'their'} VP fell below ${h.target}.` });
+  // The count's rules are left out: nothing is counting. A holder still at the target was eliminated.
+  if (h.held === 0) return [{ tone: 'neutral', strong: true, text: h.vp >= h.target ? 'This hold has ended.' : `${h.stance === 'self' ? 'Your' : 'Their'} VP fell below ${h.target}.` }];
   // The win line says again what the plate's subline says; the count's mechanics are rules.
-  else facts.push({ tone: h.stance === 'rival' ? 'bad' : 'good', strong: true, restates: true, text: `${who} win the game when the count reaches ${turnsWord(h.needed)}.` });
+  facts.push({ tone: h.stance === 'rival' ? 'bad' : 'good', strong: true, restates: true, text: `${who} win the game when the count reaches ${turnsWord(h.needed)}.` });
   facts.push({ tone: 'neutral', rule: true, text: `Each turn end at or above ${h.target} VP adds one turn to the count. The turn the target was reached is the first.` });
   facts.push({ tone: 'neutral', rule: true, text: `Below ${h.target} VP at any turn end, the count goes back to zero.` });
   return facts;
@@ -511,10 +526,11 @@ export function phoneAlarmFacts(view: PlayerView, top: Alarm, cap = 3): AlarmFac
   return all.filter((x) => picked.has(x)).map((x) => x.f);
 }
 
-/** An alarm's kicker: what happened, in a few words ("Declaration of war", "A rival nears victory"). */
+/** An alarm's kicker: what happened, in a few words ("Declaration of war", "A rival reached the VP target"). */
 export function alarmKicker(a: Alarm): string {
   const race = a.hold ?? a.near;
-  if (a.kind === 'victoryHold') return { self: 'You near victory', ally: 'An ally nears victory', rival: 'A rival nears victory' }[race!.stance];
+  if (a.hold?.held === 0) return 'Hold ended';
+  if (a.kind === 'victoryHold') return { self: 'You reached the VP target', ally: 'An ally reached the VP target', rival: 'A rival reached the VP target' }[race!.stance];
   if (a.kind === 'victoryNear') return { self: 'You are close to victory', ally: 'An ally is close to victory', rival: 'A rival is close to victory' }[race!.stance];
   return ALARM_KICKER[a.kind];
 }

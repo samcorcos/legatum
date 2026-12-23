@@ -172,15 +172,19 @@ pub fn connect(map: &mut Map, hub: Hex, cities: &[Hex]) -> usize {
     }
     let mut pending: Vec<Hex> = cities.to_vec();
     pending.sort_by_key(|&c| (c.distance(hub), c));
+    if pending.is_empty() {
+        return 0;
+    }
+    let mut net = network_steps(map, hub);
     let mut joined = 0;
     for city in pending {
-        let net = network_steps(map, hub);
         // Already on the hub's network (a road laid for an earlier city may pass through it).
         if map.index(city).is_some_and(|i| net[i] >= 0) {
             continue;
         }
         if connect_one(map, hub, city, &net) {
             joined += 1;
+            net = network_steps(map, hub);
         }
     }
     joined

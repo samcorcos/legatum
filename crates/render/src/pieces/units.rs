@@ -276,9 +276,13 @@ fn roundel(pen: &mut Pen, art: &PieceArt, look: &UnitLook, x: f64, y: f64) {
     pen.fill(ink::circle(x, y, 7.5), A::PLATE);
     pen.stroke(ink::circle(x, y, 7.5), ink_, 2.2);
     pen.stroke(ink::circle(x, y, 8.7), A::INK, A::HAIR);
-    let mark = look
-        .faction
-        .and_then(|f| art.tinted(&format!("faction-{}", faction_slug(f)), ink_, 12.0));
+    let mark = look.faction.and_then(|f| {
+        art.tinted(
+            &format!("faction-{}", faction_slug(f)),
+            ink_,
+            12.0 * pen.dpr,
+        )
+    });
     match mark {
         Some(m) => pen.image(&m, x - 6.0, y - 6.0, 12.0, 12.0, 1.0),
         None => {
@@ -391,6 +395,13 @@ pub fn rank_insignia(pen: &mut Pen, rank: u8, left: f64, top: f64, width: f64) {
         stroke(pen, RANK_LAMBDA, A::INK, 4.0);
         stroke(pen, RANK_LAMBDA, A::CHEVRON, 2.5);
     }
+}
+
+/// `farRankRect`: zoomed out, where a rank badge goes beside a roundel of half-width `half` at the origin, as (left,
+/// top, width): off its upper right, over the rim and clear of the people's emblem.
+fn far_rank(half: f64) -> (f64, f64, f64) {
+    let width = 13.0;
+    (half * 0.7, half * 0.25 - width * 34.0 / 24.0, width)
 }
 
 /// `drawBadge`: a small round badge with an icon or a label.
@@ -705,14 +716,11 @@ pub fn paint_pip(art: &PieceArt, look: &PipLook, dpr: f64) -> Pen {
             pen.stroke(ink::circle(0.0, 0.0, half + 2.0), A::INK, 4.0);
             pen.stroke(ink::circle(0.0, 0.0, half + 2.0), A::CHEVRON, 2.4);
         }
-        let width = 20.0;
-        rank_insignia(
-            &mut pen,
-            look.rank,
-            half * 0.9 - width / 2.0,
-            -half * 0.8 - width * 34.0 / 48.0,
-            width,
-        );
+        // A unit you could attack carries the strength mark there instead: it already counts promotions.
+        if look.strength.is_none() {
+            let (left, top, width) = far_rank(half);
+            rank_insignia(&mut pen, look.rank, left, top, width);
+        }
     }
     if look.hp < 100 {
         health(&mut pen, look.hp, 0.0, 0.0, half, 0.0);
@@ -921,4 +929,20 @@ pub fn paint_tag(art: &PieceArt, look: &TagLook, dpr: f64) -> Pen {
         pen.stroke_dashed(pb.finish(), fg, 1.8, None, LineJoin::Round, LineCap::Round);
     }
     pen
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_far_rank_badge_stands_clear_of_the_peoples_emblem() {
+        let (left, top, width) = far_rank(PIP_HALF);
+        // `paint_pip` draws the emblem 0.68 of the half-width to each side of the centre.
+        assert!(left >= PIP_HALF * 0.68);
+        // The web's figures (`farRankRect` in sprites.ts, held to the same numbers by its own test).
+        assert!((left - 5.6).abs() < 1e-9);
+        assert!((top + 16.42).abs() < 0.01);
+        assert_eq!(width, 13.0);
+    }
 }

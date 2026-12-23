@@ -6,6 +6,8 @@ use crate::advisor::{
     AdvisorInput, AdvisorMemory, AdvisorTarget, Control, PRACTICE_TURNS, PracticeKind, Screen,
     Suggestion, advisor_suggestion, practised,
 };
+use crate::{Decision, pending_decisions};
+use legatum_core::orders::Action;
 use legatum_core::view::PlayerView;
 use legatum_core::*;
 
@@ -96,6 +98,31 @@ fn turn_one_teaches_the_capitals_build_through_the_turn_button() {
     assert_eq!(card.current, 1);
     assert_eq!(card.detail, None);
 
+    // With the build's details open, the step is their Build button; another build's details have no step.
+    let reading = |item| Screen {
+        production_picker: Some(c),
+        build_open: Some(item),
+        ..Default::default()
+    };
+    let card = ask(&view, &[], Some(&plan), reading(spearman()), &memory).unwrap();
+    assert_eq!(card.steps[card.current].instruction, "Tap Build.");
+    assert_eq!(control_of(&card, card.current), Some(Control::StartBuild));
+    let scout = ProductionItem::Unit {
+        unit: UnitKind::Scout,
+    };
+    assert!(ask(&view, &[], Some(&plan), reading(scout), &memory).is_none());
+    // The advised improvement on another tile is still the advised one.
+    let farm = |tile| ProductionItem::Improvement {
+        improvement: ImprovementKind::Farm,
+        tile,
+    };
+    let farms = [Order::SetProduction {
+        city: c,
+        item: farm(hex(3, 4)),
+    }];
+    let card = ask(&view, &[], Some(&farms), reading(farm(hex(4, 3))), &memory).unwrap();
+    assert_eq!(control_of(&card, card.current), Some(Control::StartBuild));
+
     // While the plan is being worked out, the card still asks for a build.
     let card = ask(&view, &[], None, Screen::default(), &memory).unwrap();
     assert_eq!(card.title, "Choose a build in City 1");
@@ -103,6 +130,62 @@ fn turn_one_teaches_the_capitals_build_through_the_turn_button() {
         card.steps[1].instruction,
         "Choose a unit or building to build."
     );
+}
+
+#[test]
+fn no_city_is_asked_for_a_build_during_the_royal_tomb() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 0, hex(3, 3));
+    let view = view_of(s, 0);
+    let builds = |orders: &[Order]| {
+        pending_decisions(&view, orders)
+            .iter()
+            .any(|d| matches!(d, Decision::City { .. }))
+    };
+    let tomb = [Order::Action {
+        action: Action::Tomb { build: true },
+    }];
+    let plan = [Order::SetProduction {
+        city: c,
+        item: spearman(),
+    }];
+    let asked = |orders: &[Order]| {
+        ask(&view, orders, Some(&plan), Screen::default(), &schooled())
+            .is_some_and(|card| card.id.starts_with("city:"))
+    };
+    assert!(builds(&[]) && asked(&[]));
+    assert!(!builds(&tomb) && !asked(&tomb));
+}
+
+#[test]
+fn a_planned_wonder_is_not_taught_while_another_city_has_one() {
+    let mut s = game(&[0, 1]);
+    let first = city(&mut s, 0, hex(3, 3));
+    let second = city(&mut s, 0, hex(9, 3));
+    let view = view_of(s, 0);
+    let wonder = |tile| ProductionItem::Wonder {
+        building: BuildingKind::GreatLibrary,
+        tile,
+    };
+    let plan = [Order::SetProduction {
+        city: second,
+        item: wonder(hex(9, 4)),
+    }];
+    let open = Screen {
+        production_picker: Some(second),
+        ..Default::default()
+    };
+    let title = |orders: &[Order]| {
+        ask(&view, orders, Some(&plan), open, &schooled())
+            .unwrap()
+            .title
+    };
+    assert_ne!(title(&[]), "Choose a build in City 2");
+    let queued = [Order::SetProductionQueue {
+        city: first,
+        queue: vec![wonder(hex(3, 4))],
+    }];
+    assert_eq!(title(&queued), "Choose a build in City 2");
 }
 
 #[test]
@@ -290,13 +373,26 @@ fn research_goes_through_the_turn_button_or_the_research_line() {
             .current,
         1
     );
+    // Its details open, the ring moves to Research; another technology's details have no step.
+    let reading = |tech| Screen {
+        tech_open: Some(tech),
+        ..open
+    };
+    let card = ask(&view, &orders, Some(&plan), reading(tech), &schooled()).unwrap();
+    assert_eq!(card.current, 2);
+    assert_eq!(control_of(&card, 2), Some(Control::StartResearch));
+    let other = view.research.available[1].tech;
+    assert_eq!(
+        ask(&view, &orders, Some(&plan), reading(other), &schooled()),
+        None
+    );
 
-    // Behind another decision, the research line at the top opens it.
+    // Behind another decision, the research button at the top opens it.
     let card = ask(&view, &[], Some(&plan), open, &schooled()).unwrap();
     assert_eq!(card.id, "research", "the open picker is in hand");
     assert_eq!(
         card.steps[0].instruction,
-        "Tap the research line at the top."
+        "Tap the round research button at the top."
     );
     assert_eq!(control_of(&card, 0), Some(Control::Research));
 }
@@ -357,7 +453,7 @@ fn lessons_come_first_and_end_turn_last() {
     let card = ask(&view, &[], None, Screen::default(), &memory).unwrap();
     assert_eq!(card.id, "report");
     assert!(card.acknowledge);
-    assert_eq!(control_of(&card, 0), Some(Control::Menu));
+    assert_eq!(control_of(&card, 0), Some(Control::ThisTurn));
     // The report open: it teaches itself.
     let reading = Screen {
         report_open: true,
@@ -376,6 +472,13 @@ fn lessons_come_first_and_end_turn_last() {
         ..Default::default()
     };
     assert_eq!(ask(&view, &[], None, war, &memory), None);
+    // A city's page has no turn number to tap.
+    let in_city = Screen {
+        city_page: Some(c),
+        ..Default::default()
+    };
+    let card = ask(&view, &[], None, in_city, &memory);
+    assert!(card.is_none_or(|card| card.id != "report"));
 
     memory.mark_seen("report");
     let card = ask(&view, &[], None, Screen::default(), &memory).unwrap();

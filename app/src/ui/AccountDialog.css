@@ -8,6 +8,15 @@
   text-underline-offset: 2px;
 }
 
+/* Fades like a disabled button, but not by `opacity`, which would fade the focus ring too. */
+.account-dialog .btn[aria-disabled='true'] {
+  color: color-mix(in srgb, var(--btn-ink) 45%, transparent);
+  border-color: color-mix(in srgb, var(--btn-border) 45%, transparent);
+  background: none;
+  cursor: default;
+  transform: none;
+}
+
 .account-field {
   display: flex;
   flex-direction: column;
@@ -180,10 +189,24 @@
   border-radius: 6px;
 }
 
+.account-danger-box .end-turn-actions {
+  /* Room for Cancel's focus ring beside "Delete permanently". */
+  gap: 14px;
+}
+
 .account-danger-box p {
   margin: 0 0 10px;
   font: 400 13px/1.4 var(--sans);
   color: var(--ink);
+}
+
+.account-danger-box p span {
+  display: block;
+}
+
+/* The safe choice's focus ring is ink: inside the red box, an accent-red ring would make Cancel the reddest thing. */
+.account-danger-box .btn:focus-visible {
+  outline-color: var(--ink);
 }
 
 .account-footer-links {
@@ -236,8 +259,13 @@
 }
 
 .title-account-trigger span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.title-account-trigger .title-account-status {
+  flex: none;
 }
 

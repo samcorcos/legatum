@@ -68,5 +68,9 @@ describe('quick deals', () => {
     expect(upkeepNote(ally(80, 'unaffordable'))).toBe('You pay 3 Gold a turn');
     expect(upkeepNote(ally(80, 'queued'))).toBeNull();
     expect(upkeepNote(trade(1, 'willing', 80))).toBeNull();
+    // Waived this turn: said beside a Gold price, and on its own when the upkeep is the price.
+    const waiver = 'none for now: one of you is at War with the Romans';
+    expect(upkeepNote({ ...ally(-40), waiver })).toBe('You pay 3 Gold a turn (none for now: one of you is at War with the Romans)');
+    expect(upkeepNote({ ...ally(0), waiver })).toBe('None for now: one of you is at War with the Romans');
   });
 });

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from '../../store';
 import { FixtureClient } from '../../test/fixtureEngine';
 import type { CityOrders } from '../trays/useCityOrders';
+import { cityStats } from '../trays/cityCards';
 import { CityPage } from './CityPage';
 
 let container: HTMLElement;
@@ -32,7 +33,7 @@ async function egypt() {
     const act_ = { producing: city.detail!.producing, queue: [] } as unknown as CityOrders;
     act(() => root.render(<CityPage city={{ ...city }} view={view} act={act_} onClose={() => {}} onDetail={() => {}} />));
   };
-  return { city, show };
+  return { city, view, show };
 }
 
 it('offers Grow instead only while an Egyptian city has surplus Food', async () => {
@@ -53,4 +54,36 @@ it('counts the turns until a starving city loses population', async () => {
   const text = container.querySelector('[data-testid="city-page-city"]')!.textContent;
   expect(text).toContain('StarvingLoses 1 population in 3 turns');
   expect(text).not.toContain('Next tile');
+});
+
+it('says what takes the surplus Food when a city is not growing', async () => {
+  const { city, view, show } = await egypt();
+  Object.assign(city.detail!, { turns_to_grow: null, turns_to_starve: null });
+  const row = () => { show(); return container.querySelector('[data-testid="city-page-city"]')!.textContent; };
+  expect(row()).toContain('Food builds instead');
+  view.actions = { ...view.actions, tomb: { working: true, turns: 1, target: 15, site: city.id, tomb: null, blocker: null } };
+  expect(row()).toContain('Paused');
+  view.actions = { ...view.actions, tomb: undefined };
+  // Grow chosen this turn: the row counts the turns from its Food, and the build chosen now decides, not last turn's.
+  const grow = city.detail!.options.find((o) => o.item.kind === 'Project' && o.item.project === 'Grow')!;
+  useGame.setState({ orders: [[{ type: 'SetProduction', city: city.id, item: grow.item }]] });
+  expect(row()).toMatch(/Grows to 3 in \d+ turns?/);
+  useGame.setState({ orders: [[]] });
+  view.players.find((p) => p.id === view.me)!.food_tribute = { era: 2, price: 320, paid: 0 };
+  expect(row()).toContain('Tribute');
+  view.players.find((p) => p.id === view.me)!.food_tribute = null;
+  city.detail!.yields = { ...city.detail!.yields, sources: [] };
+  expect(row()).toContain('Not growing');
+});
+
+it("the tray's growth figure says what takes the Food too", async () => {
+  const { city, view } = await egypt();
+  Object.assign(city.detail!, { turns_to_grow: null, turns_to_starve: null });
+  const tip = () => cityStats(view, city, []).find((s) => s.key === 'grow')!.tip;
+  expect(tip()).toContain('surplus Food goes into the build');
+  view.actions = { ...view.actions, tomb: { working: true, turns: 1, target: 15, site: city.id, tomb: null, blocker: null } };
+  expect(tip()).toBe('Working on the Royal Tomb: this city does not build or grow.');
+  view.actions = { ...view.actions, tomb: undefined };
+  view.players.find((p) => p.id === view.me)!.food_tribute = { era: 2, price: 320, paid: 0 };
+  expect(tip()).toContain('Until the Tribute is paid');
 });

@@ -418,6 +418,7 @@ fn a_game_goes_only_to_its_own_account_and_only_when_asked() {
         json!([{"campaign": s.campaign(), "turn": 2, "name": "Egypt"}])
     );
     assert_eq!(page["status"], "1 game not synced");
+    assert_eq!(page["settings"], "1 game not synced");
     // The player's Sync sends it.
     let campaign = phone.ok(json!({"m": "sync_local"}))["campaign"].clone();
     let synced = json!({"m": "local_synced", "campaign": campaign});
@@ -1021,11 +1022,13 @@ fn a_list_that_fails_removes_nothing() {
         assert_eq!(v["stop"], true, "nothing is sent after it");
         let page = phone.page();
         assert_eq!(
-            (&page["status"], &page["local"]),
-            (&json!(says), &json!([]))
+            (&page["status"], &page["local"], &page["listed"]),
+            (&json!(says), &json!([]), &json!(false)),
+            "a list that did not load is not an empty one"
         );
+        phone.list(&server);
+        assert_eq!(phone.page()["listed"], true);
     }
-    phone.list(&server);
     assert_eq!(phone.push(&mut server), 1);
     assert_eq!(server.saves[s.campaign()].turn, 2);
     assert_eq!(phone.page()["status"], "Synced");
@@ -1798,8 +1801,10 @@ fn continue_never_drops_orders_without_a_word() {
     assert_eq!(page["offer"]["turn"], 2);
     assert_eq!(page["games"][0]["forecast"], Value::Null);
 
-    s.call(r#"{"m":"next_unit"}"#).unwrap();
-    s.call(r#"{"m":"skip"}"#).unwrap();
+    let snap = s.call(r#"{"m":"next_unit"}"#).unwrap();
+    let unit = snap.units_needing_orders[0];
+    s.call(&json!({"m": "skip", "unit": unit, "on": true}).to_string())
+        .unwrap();
     s.autosave(&one.saves(), 3_000).unwrap();
     let page = one.page();
     assert_eq!(page["offer"], Value::Null);

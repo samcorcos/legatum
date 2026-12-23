@@ -84,6 +84,7 @@ import { mapViewport } from './map/camera';
 import { cancelTurnFeedback, feel, feedbackForTurn, playTurnFeedback } from './feel';
 import { MAX_LIVE_FEEDBACK, sanitizeLiveFeedback, speechRecognitionSupported, type LiveFeedbackEntry } from './liveFeedback';
 import { TrainingDriver, reportLine as trainingReportLine, trainingCapMs, writeTrainingLog, type TrainingEngine, type TrainingProgress, type TrainingUi } from './training';
+import { unmetSeats } from './empires';
 import { setSeatFactions } from './theme';
 import { PING_MIN_GAP_MS, pingAvailable, withPing, type TeamPing } from './teamPing';
 import {
@@ -123,6 +124,8 @@ export interface NetState {
   seats: SeatStatus[];
   turnSecondsLeft?: number | null;
   conn: ConnState;
+  /** Why a running game's connection is over (`conn` closed): the banner's reason, apart from any later notice. */
+  closedReason?: string | null;
   /** The last join was refused; only an explicit loopback action may replace its token. */
   credentialRejected?: boolean;
   /** A guest: the host wants a join code for a seat (the lobby row said Locked, or the host refused a claim). */
@@ -247,6 +250,8 @@ export function saveRewinds(save: Pick<SaveFile, 'rewinds'>): Rewind[] {
 export interface State {
   screen: Screen;
   setupMode: SetupMode;
+  /** The title opens on its Multiplayer menu the next time it shows; `host`: with Host Game as the main button. */
+  titleMenu: 'multi' | 'host' | null;
   client: GameClient | null;
   /** Player ids known to the engine. This browser controls one seat. */
   humans: number[];
@@ -420,6 +425,8 @@ export interface State {
 
   goto(screen: Screen): void;
   openSetup(mode: SetupMode): void;
+  /** Goes to the title's Multiplayer menu. */
+  openMultiplayer(menu: 'multi' | 'host'): void;
   boot(): Promise<void>;
   refreshStatus(): Promise<ServerStatus | null>;
   /** Hosting: create the game directly (humans first; the host takes seat 0). */
@@ -1570,7 +1577,10 @@ export const useGame = create<State>((set, get) => {
         if (!live()) return;
         if (conn !== 'open') pendingPurchase = null;
         if (conn !== 'open') stopResolving();
-        setNet({ conn, ...(conn === 'open' ? { credentialRejected: false } : {}) });
+        // In a running game the reason moves into the banner that offers Rejoin; the Join screen keeps its notice.
+        const over = conn === 'closed' && get().screen === 'game';
+        setNet({ conn, closedReason: over ? get().error : null, ...(conn === 'open' ? { credentialRejected: false } : {}) });
+        if (over) set({ error: null });
         if (conn === 'open') readyObserver();
       },
       // In online play this browser has exactly one local seat (index 0).
@@ -1964,6 +1974,7 @@ export const useGame = create<State>((set, get) => {
   return {
     screen: 'title',
     setupMode: 'solo',
+    titleMenu: null,
     client: null,
     humans: [],
     observer: INACTIVE_OBSERVER,
@@ -2051,6 +2062,10 @@ export const useGame = create<State>((set, get) => {
         endRelaySession();
       }
       set({ screen, ...(screen !== 'game' ? { introSeats: [] } : {}) });
+    },
+    openMultiplayer: (titleMenu) => {
+      set({ titleMenu });
+      get().goto('title');
     },
     openSetup: (setupMode) => set({ screen: 'setup', setupMode, error: null }),
 
@@ -3171,8 +3186,8 @@ export const pendingAlarms = (s: Pick<State, 'report' | 'seat' | 'alarmSeen' | '
 
 // Empire colours follow the faction: tell the colour helpers who is who before any component renders the new views.
 useGame.subscribe((state, previous) => {
-  const players = state.views?.[0]?.players;
-  if (players && state.views !== previous.views) setSeatFactions(players.map((p) => p.faction));
+  const view = state.views?.[state.seat] ?? state.views?.[0];
+  if (view?.players && (state.views !== previous.views || state.seat !== previous.seat)) setSeatFactions(view.players.map((p) => p.faction), unmetSeats(view));
 });
 
 useGame.subscribe((state, previous) => {

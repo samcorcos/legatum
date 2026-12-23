@@ -5071,17 +5071,26 @@ fn research_goal_fills_an_empty_queue_across_eras_and_clears_once_known() {
         &mut Vec::new(),
     );
     s.player_mut(P0).science_stored = 100_000;
-    process_research(&mut s, &mut Vec::new());
+    let mut events = Vec::new();
+    process_research(&mut s, &mut events);
     assert!(s.player(P0).techs.contains(&Writing));
+    // The report names what the goal put next, never "choose next" (#2807).
+    let next = |next| Event::ResearchQueueAdvanced { player: P0, next };
+    assert!(events.contains(&next(Some(Philosophy))));
     // The queue ran out, so the goal refilled it directly with Philosophy (now unlocked).
     assert_eq!(s.player(P0).research_queue, vec![Philosophy]);
     assert_eq!(s.player(P0).researching, Some(Philosophy));
     let saved = serde_json::to_string(&s).unwrap();
     let loaded: GameState = serde_json::from_str(&saved).unwrap();
     assert_eq!(loaded, s);
-    process_research(&mut s, &mut Vec::new());
+    let mut events = Vec::new();
+    process_research(&mut s, &mut events);
     assert!(s.player(P0).techs.contains(&Philosophy));
     assert_eq!(s.player(P0).research_goal, None, "a known goal is cleared");
+    assert!(
+        events.contains(&next(None)),
+        "the goal is reached, so there is a choice again"
+    );
     // Clearing a goal is always allowed.
     let clear = Order::SetResearchGoal { tech: None };
     assert!(validate_city_order(&s, P0, &clear).is_ok());

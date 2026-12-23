@@ -10,7 +10,7 @@ import { isThreat, peacefulAt } from '../diplomacy';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
 import { cityExposed } from '../bombard';
-import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue } from '../orders';
+import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue, researchChosen, researchGoal } from '../orders';
 import { revealedByTech } from '../resources';
 import { pendingDecisions } from '../turnFlow';
 import { tileCycle } from '../map/tileCycle';
@@ -165,7 +165,7 @@ const validOrders = (ctx: AdvisorContext) => ctx.orders.filter((_, i) => !ctx.er
 export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit?: UnitView, forecast?: AdvisorContext['forecast'], queuedOrders?: readonly Order[]): string {
   if ((order.type === 'SetProduction' || order.type === 'SetProductionQueue') && city) {
     const item = order.type === 'SetProduction' ? order.item : order.queue[0];
-    if (!item) return `${city.name} needs a build to use its Production.`;
+    if (!item) return `${city.name} needs something to build.`;
     if (item.kind === 'Project' && item.project === 'Grow') return `${city.name} uses its surplus Food to grow.`;
     if (item.kind === 'Unit' && item.unit === 'Settler') return 'A Settler founds a new city, and more cities grow your empire.';
     if (item.kind === 'Unit' && item.unit === 'Scout') return 'A Scout can find city sites, ruins and rivals.';
@@ -306,7 +306,7 @@ function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Ord
     ...aim.steps,
   ];
   return { id: `city:${city.id}`, title: grow ? `Grow ${city.name}` : name ? `${verb} ${name} in ${city.name}` : `Choose a build in ${city.name}`,
-    why: order ? advisorWhy(order, ctx.view, city) : `${city.name} needs a build to use its Production.`,
+    why: order ? advisorWhy(order, ctx.view, city) : `${city.name} needs something to build.`,
     current: aim.previewed ? 3 : aim.placing ? 2 : selected(ctx, 'city', city.id) ? 1 : 0,
     steps };
 }
@@ -474,7 +474,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   const nextTech = v.research.available.find((option) => !queue.includes(option.tech))?.tech;
   if (!seen.includes('researchQueue') && !skipped.includes('researchQueue') &&
       nextTech &&
-      ((ctx.techOpen && queue.length === 1) || (ctx.researchQueueDrained && queue.length === 0))) {
+      ((ctx.techOpen && queue.length === 1) || (ctx.researchQueueDrained && !researchChosen(orders, v.research)))) {
     return { id: 'researchQueue', title: 'Queue your research', acknowledge: true, current: ctx.techOpen ? 1 : 0,
       why: queue.length ? (ctx.shell ? 'Queued technologies keep research moving. Research sets your path; + Queue adds a technology after it.' : ctx.touch ? 'Queued technologies keep research moving. Tapping a later technology sets your path there; + adds it to your queue.' : 'Queued technologies keep research moving. Clicking a later technology sets your path there; Shift+click or + adds to your queue.') : 'Choose a technology to resume research.',
       steps: [{ instruction: `${ctx.touch ? 'Tap' : 'Click'} Research at the top.`, target: control('research') },
@@ -489,11 +489,12 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   }
   // Research is chosen but its panel is still open: closing it is the next step, since the rest of the turn is behind it.
   // Only after a choice made this turn, so opening Research later to browse isn't nagged; "Not now" dismisses it.
-  const chosen = pendingResearchQueue(orders);
-  const firstChosen = chosen?.[0];
-  if (ctx.techOpen && firstChosen && !skipped.includes('closeResearch') && !learned(practice, 'closeResearch')) {
-    const tech = TECH_NAME[firstChosen];
-    return { id: 'closeResearch', title: 'Close Research', why: tech ? `${tech} is chosen. Your other decisions are on the map.` : 'Your research is chosen. Your other decisions are on the map.',
+  // A goal answers an empty queue too, so choosing one (or clearing the queue under one) also leaves only the closing.
+  const firstChosen = pendingResearchQueue(orders)?.[0];
+  const heading = !queue.length && orders.some((o) => o.type === 'SetResearchGoal' || o.type === 'SetResearchQueue') ? researchGoal(orders, v.research) : null;
+  if (ctx.techOpen && (firstChosen || heading) && !skipped.includes('closeResearch') && !learned(practice, 'closeResearch')) {
+    const tech = firstChosen && TECH_NAME[firstChosen];
+    return { id: 'closeResearch', title: 'Close Research', why: heading ? `You are heading for ${TECH_NAME[heading]}. Your other decisions are on the map.` : tech ? `${tech} is chosen. Your other decisions are on the map.` : 'Your research is chosen. Your other decisions are on the map.',
       steps: [{ instruction: ctx.phone ? 'Tap Done.' : `${ctx.touch ? 'Tap' : 'Click'} Close.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }], current: 0 };
   }
   // A city alarm is answered on the map: when the Hard plan supports the city, that order comes before the alarm.
@@ -574,7 +575,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
       return withTouchPanHint(citySuggestion(ctx, city, choice));
     }
     if (d.kind === 'research') {
-      if (skipped.includes('research') || effectiveResearchQueue(orders, v.research).length) continue;
+      if (skipped.includes('research') || researchChosen(orders, v.research)) continue;
       return withTouchPanHint(researchSuggestion(ctx, choice));
     }
     if (d.kind === 'promotion') {

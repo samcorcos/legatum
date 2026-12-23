@@ -14,7 +14,7 @@ type GameWindow = Window & { legatum: typeof useGame };
 const SIZES = [{ width: 1000, height: 600 }, { width: 1024, height: 600 }, { width: 1440, height: 900 }];
 const out = fileURLToPath(new URL('../test-results/cities-overview/', import.meta.url));
 
-async function load(page: Page, mutate?: (f: ReturnType<typeof citiesFixture>) => void) {
+async function load(page: Page, mutate?: (f: ReturnType<typeof citiesFixture>) => void, phone = false) {
   const f = citiesFixture();
   mutate?.(f);
   const game = coreFixture(f);
@@ -26,7 +26,8 @@ async function load(page: Page, mutate?: (f: ReturnType<typeof citiesFixture>) =
   }, { game });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
-  await expect(page.getByTestId('turn-number')).toHaveText('2');
+  if (phone) await expect(page.locator('.m-shell')).toBeAttached();
+  else await expect(page.getByTestId('turn-number')).toHaveText('2');
   await expect(page.locator('.loading-screen')).toHaveCount(0);
 }
 
@@ -49,6 +50,12 @@ async function shot(page: Page, size: { width: number; height: number }, name: s
   await mkdir(`${out}${size.width}x${size.height}/`, { recursive: true });
   await page.screenshot({ path: `${out}${size.width}x${size.height}/${name}.png`, animations: 'disabled' });
 }
+
+/** Bern and Zurich get a Bank and 8 population: all a Stock Exchange needs but Oil. */
+function bankCities(f: ReturnType<typeof citiesFixture>) {
+  for (const c of f.cities) if (c.owner === 0 && c.buildings.includes('Library')) { c.buildings.push('Market', 'Bank'); c.population = 8; c.producing = { kind: 'Building', building: 'Granary' }; }
+}
+const zurichBuilds = (f: ReturnType<typeof citiesFixture>) => { f.cities.find((c) => c.name === 'Zurich')!.producing = { kind: 'Building', building: 'StockExchange' }; };
 
 const names = (page: Page) => page.locator('[data-testid="city-row"] .co-city').allTextContents().then((t) => t.map((x) => x.trim()));
 /** A numeric cell of every row, in order: td 1 is Food, 2 Production, 3 Gold, 4 Science (td 0 is population). */
@@ -200,7 +207,7 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
   });
 
   test('Shift+click queues a chosen wonder tile behind current production; a costly building keeps its city comparison', async ({ page }) => {
-    await load(page, (f) => { f.players[0].techs.push('IronWorking'); });
+    await load(page, (f) => { f.players[0].techs.push('IronWorking'); f.resource![f.owner.indexOf(0)] = 'Iron'; });
     const data = await facts(page);
     const bern = data.find((c) => c.name === 'Bern')!;
     await select(page, bern.id);
@@ -225,6 +232,83 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
     await expect(page.locator('.production-choice[data-item="b:Market"] [data-testid="where-to-build"]')).toHaveCount(0);
   });
 
+  test('while the Royal Tomb is ordered, where to build and the technology detail say what the cities wait for', async ({ page }) => {
+    await load(page, (f) => {
+      f.players[0].faction = 'Egypt'; bankCities(f);
+      f.players[0].techs.push('Combustion');
+      f.resource![f.owner.indexOf(0)] = 'Oil';
+    });
+    // With Oil too, Bern and Zurich could both build a Stock Exchange.
+    const bern = (await facts(page)).find((c) => c.name === 'Bern')!;
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().editOrders((o) => [...o, { type: 'Action', action: { action: 'Tomb', build: true } }]));
+    await select(page, bern.id);
+    const card = page.locator('.production-choice[data-item="b:StockExchange"]');
+    await card.scrollIntoViewIfNeeded();
+    await expect(card.getByTestId('where-line')).toHaveText('Your cities build nothing while you work on the Royal Tomb');
+    await card.locator('[data-testid="where-to-build"] > summary').click();
+    await expect(card.getByRole('button', { name: /^Build here/ })).toHaveCount(0);
+    await expect(card.getByRole('button', { name: /^Queue here/ }).first()).toBeVisible();
+    await card.scrollIntoViewIfNeeded();
+    await shot(page, size, '10-tomb-where-to-build');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('t');
+    const d = page.locator('dialog.tech-modal');
+    await d.locator('.tree-node[data-tech="Guilds"]').click();
+    await d.getByText('Build and upgrade forecasts', { exact: true }).click();
+    const cities = d.locator('.research-unlock details').filter({ hasText: 'City forecasts' }).first();
+    await cities.locator('summary').click();
+    await cities.scrollIntoViewIfNeeded();
+    await expect(d.locator('.research-detail')).not.toContainText('—');
+    await shot(page, size, '11-tomb-technology-detail');
+  });
+
+  test('the technology detail says what its city figures mean once, and words a missing building as Where to build does', async ({ page }) => {
+    // Bern and Zurich stand at 8 population with a Market and a Bank. Only Basel has the Granary a Mill replaces.
+    await load(page, (f) => { bankCities(f); for (const c of f.cities) if (c.name === 'Basel') { c.buildings.push('Granary'); c.population = 5; } });
+    await page.keyboard.press('t');
+    const d = page.locator('dialog.tech-modal');
+    for (const tech of ['Feudalism', 'Banking', 'Guilds']) {
+      await d.locator(`.tree-node[data-tech="${tech}"]`).click();
+      const forecasts = d.locator('.research-detail');
+      if (await forecasts.getAttribute('open') === null) await forecasts.locator('summary').first().click();
+      const cities = d.locator('.research-unlock details:not(.wtb)').filter({ hasText: 'City forecasts' }).first();
+      await cities.locator('summary').click();
+      await expect(cities).not.toContainText(/Requires|\b1 turns|\b0 turns/);
+      expect((await cities.innerText()).split('once this is built').length).toBeLessThanOrEqual(2);
+      // Said by Where to build (the Grand Canal has it) or by the forecast, never both.
+      expect((await forecasts.innerText()).split('No city can build it').length).toBeLessThanOrEqual(2);
+      await cities.locator('li').last().scrollIntoViewIfNeeded();
+      await shot(page, size, `13-forecasts-${tech}`);
+    }
+  });
+
+  test('short of Oil, no city is named the best, and the city already building it is the answer', async ({ page }) => {
+    // Bern and Zurich could build a Stock Exchange, but the empire has no Oil: the greyed card says so, once.
+    await load(page, bankCities);
+    const bern = (await facts(page)).find((c) => c.name === 'Bern')!;
+    await select(page, bern.id);
+    const card = page.locator('.production-choice[data-item="b:StockExchange"]');
+    await card.scrollIntoViewIfNeeded();
+    await expect(card).toContainText('Oil');
+    await expect(card.getByTestId('where-to-build')).toHaveCount(0);
+    await shot(page, size, '12-no-oil-card');
+    // Zurich is already making one.
+    await load(page, (f) => { bankCities(f); zurichBuilds(f); });
+    await select(page, bern.id);
+    await card.scrollIntoViewIfNeeded();
+    await expect(card.getByTestId('where-line')).toHaveText(/^Best city for this: Zurich, done in \d+ turns?\.$/);
+    await card.locator('[data-testid="where-to-build"] > summary').click();
+    const row = card.locator(`[data-testid="wtb-row"][data-city="${bern.id}"]`);
+    await expect(row).toContainText('Needs Oil');
+    await expect(card.getByRole('button', { name: /^Build here/ })).toHaveCount(0);
+    await card.scrollIntoViewIfNeeded();
+    await shot(page, size, '13-no-oil-where-to-build');
+    await row.getByRole('button', { name: /^Queue here/ }).click();
+    await expect(row).toContainText('queued #2');
+    await expect(row.getByRole('button', { name: /here/ })).toHaveCount(0);
+    await shot(page, size, '14-no-oil-queued');
+  });
+
   test('before the technology is researched, its card and hovercard say where it will be fastest, with no buttons', async ({ page }) => {
     await load(page, (f) => { f.players[0].techs = f.players[0].techs.filter((t) => t !== 'Philosophy'); });
     await page.keyboard.press('t');
@@ -247,5 +331,29 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
     await expect(where.getByTestId('wtb-row')).toHaveCount(5);
     await expect(where.getByRole('button', { name: /^(Build|Queue) here/ })).toHaveCount(0);
     await shot(page, size, '09-research-details');
+  });
+});
+
+for (const size of [{ width: 390, height: 844 }, { width: 320, height: 568 }]) test.describe(`Where to build on a phone ${size.width}x${size.height}`, () => {
+  test.use({ viewport: size, hasTouch: true, isMobile: true });
+
+  test('short of Oil, a city offers only Queue, and only behind another build', async ({ page }) => {
+    await load(page, (f) => { bankCities(f); zurichBuilds(f); }, true);
+    const bern = (await facts(page)).find((c) => c.name === 'Bern')!;
+    await select(page, bern.id);
+    const card = page.locator('[data-testid="build-card"][data-item="b:StockExchange"]');
+    await card.scrollIntoViewIfNeeded();
+    await card.tap();
+    await page.getByTestId('build-where').tap();
+    const where = page.getByTestId('where-page');
+    await expect(where.getByTestId('where-line')).toHaveText(/^Best city for this: Zurich, done in \d+ turns?\. Not here yet: needs Oil\.$/);
+    const row = where.locator(`[data-testid="where-row"][data-city="${bern.id}"]`);
+    await expect(row).toContainText('Needs Oil');
+    await expect(where.getByTestId('where-build')).toHaveCount(0);
+    await shot(page, size, '01-no-oil', false);
+    await row.getByTestId('where-queue').tap();
+    await expect(row).toContainText('Needs Oil · queued #2');
+    await expect(where.getByTestId('where-queue')).toHaveCount(0);
+    await shot(page, size, '02-no-oil-queued', false);
   });
 });

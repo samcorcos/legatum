@@ -5,7 +5,7 @@
 
 use crate::intent::{PointerIntent, TapAction, TapMode, TapOrder, pointer_intent, tap_order};
 use crate::marks::others;
-use crate::route::preview_route;
+use crate::route::player_route;
 use crate::unit_orders::{may_shoot, shoots_on_tap};
 use legatum_core::view::{PlayerView, UnitView};
 use legatum_core::{Hex, Order};
@@ -86,6 +86,15 @@ pub fn map_tap(
     match pointer_intent(view, Some(unit), hex, mode) {
         PointerIntent::Select => MapTap::Select,
         PointerIntent::Peaceful => MapTap::Peaceful,
+        // A civilian's right-click on a unit of another team orders the move there, as `moveSelected` does on the
+        // ordinary map (a civilian never attacks, so the tile is only a place to go): along the planned route, or as a
+        // plain move when none leads there, for the core to judge. A tap selects that unit.
+        PointerIntent::None if now && hex != unit.pos && !unit.military => MapTap::Order {
+            order: confirmed_order(view, orders, &context(mode)).unwrap_or(Order::MoveUnit {
+                unit: unit.id,
+                to: hex,
+            }),
+        },
         PointerIntent::None if hex != unit.pos => MapTap::Select,
         PointerIntent::None if !now => MapTap::Select,
         _ => decide(mode, &|| {
@@ -96,7 +105,8 @@ pub fn map_tap(
 }
 
 /// The order a confirmed tap queues: a shot, or a move along the previewed route (TS `commands.ts::moveSelected`:
-/// a route of more than one step is followed as previewed). None when no route leads there.
+/// planned round known enemy reach and through friends sure to clear their tile, and a route of more than one step
+/// is followed as previewed). None when no route leads there.
 pub fn confirmed_order(view: &PlayerView, orders: &[Order], tap: &TapOrder) -> Option<Order> {
     if tap.mode == TapMode::Ranged {
         return Some(Order::RangedAttack {
@@ -104,7 +114,7 @@ pub fn confirmed_order(view: &PlayerView, orders: &[Order], tap: &TapOrder) -> O
             target: tap.target,
         });
     }
-    let path = preview_route(view, &others(orders, tap.unit), tap.unit, tap.target).path?;
+    let path = player_route(view, &others(orders, tap.unit), tap.unit, tap.target).path?;
     Some(if path.len() > 1 {
         Order::MoveUnitPath {
             unit: tap.unit,

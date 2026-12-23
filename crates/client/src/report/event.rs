@@ -70,6 +70,28 @@ pub fn step_line(ctx: &Ctx, s: &Step, steps: usize) -> ReportLine {
         .players([s.owner])
 }
 
+/// What core names after `PEACE_BLOCK_PREFIX` when a city, not a unit, holds the tile.
+const PEACE_CITY: &str = "foreign city occupied";
+
+/// Core ends a stopped move's reason with map coordinates ("blocked at 32,18"): the tile by the nearest city instead,
+/// or no place when no city is known.
+fn name_tile(ctx: &Ctx, why: &str, toward: Option<Hex>) -> String {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    match why.rsplit_once(" at ") {
+        Some((start, tile))
+            if tile
+                .split_once(',')
+                .is_some_and(|(c, r)| digits(c) && digits(r)) =>
+        {
+            match toward.filter(|h| ctx.place(*h).is_some()) {
+                Some(h) => format!("{start} {}", ctx.at(h)),
+                None => start.into(),
+            }
+        }
+        _ => why.into(),
+    }
+}
+
 /// A step that did not happen: news when the unit now needs orders, else routine movement.
 pub fn blocked_line(ctx: &Ctx, b: &Block) -> ReportLine {
     let mine = ctx.mine(b.owner);
@@ -110,7 +132,7 @@ pub fn blocked_line(ctx: &Ctx, b: &Block) -> ReportLine {
         }
     }
     if let Some(why) = stopped {
-        let why = ctx.rename(why);
+        let why = name_tile(ctx, &ctx.rename(why), b.toward);
         return make(
             orders,
             format!("{unit} stopped and needs orders: {why}"),
@@ -128,11 +150,12 @@ pub fn blocked_line(ctx: &Ctx, b: &Block) -> ReportLine {
         } else {
             "they're"
         };
-        let text = format!(
-            "{unit} couldn't enter {}: {} is there and {who} at Peace",
-            tile(),
-            ctx.rename(blocker)
-        );
+        let why = if blocker == PEACE_CITY {
+            format!("{who} at Peace with its owner")
+        } else {
+            format!("{} is there and {who} at Peace", ctx.rename(blocker))
+        };
+        let text = format!("{unit} couldn't enter {}: {why}", tile());
         return make(orders, text, 2, Tone::Neutral);
     }
     if let Some(why) = b.reason.strip_prefix(OUTMATCHED_PREFIX) {
@@ -768,8 +791,8 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             });
             let label = ctx.unit(*unit, *owner, Some(*unit_kind));
             let subject = match unit_name {
-                Some(name) => format!("{name} ({}) fell", lower(label)),
-                None => format!("{label} was destroyed"),
+                Some(name) => format!("{name} ({})", lower(label)),
+                None => label,
             };
             // The battle's tile, so its line and this one give the same place.
             let at = fight.map_or(*at, |b| b.at);
@@ -782,7 +805,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             };
             line(
                 if mine(*owner) { Losses } else { Combat },
-                format!("{subject} {}{by}", ctx.at(at)),
+                format!("{subject} was destroyed {}{by}", ctx.at(at)),
             )
             .at(at)
             .players([*owner])
@@ -927,10 +950,10 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             reason,
         } => line(
             Orders,
-            format!(
-                "{} was disbanded: {reason}",
-                ctx.unit(*unit, *owner, None)
-            ),
+            match reason.as_str() {
+                "Disbanded by order" => format!("{} was disbanded", ctx.unit(*unit, *owner, None)),
+                _ => format!("{} was disbanded: {reason}", ctx.unit(*unit, *owner, None)),
+            },
         )
         .players([*owner])
         .tone(ctx.tone_for(*owner, false)),
@@ -2072,7 +2095,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             perk,
             at,
         } => line(
-            Combat,
+            Orders,
             format!(
                 "{} specialized in {} ({})",
                 ctx.unit(*unit, *owner, Some(*unit_kind)),
@@ -3248,11 +3271,14 @@ fn goal_city_line(
     let (me, mine) = (ctx.me(), ctx.mine(player));
     let who = ctx.who(player);
     let ours = ctx.faction(me) == Some(faction);
-    // "your Colonia Victrix" for Rome itself, "Rome's Colonia Victrix" for everyone else.
-    let whose = match (ours, colonia) {
+    let unmet = !ours && ctx.unmet_faction(faction);
+    let people = if colonia { "Rome" } else { "Egypt" };
+    // "your Colonia Victrix" for Rome itself, "Rome's Colonia Victrix" for everyone else, "the Colonia Victrix"
+    // before you have met Rome.
+    let whose = match (ours, unmet) {
         (true, _) => format!("your {title}"),
-        (false, true) => format!("Rome's {title}"),
-        (false, false) => format!("Egypt's {title}"),
+        (_, true) => format!("the {title}"),
+        _ => format!("{people}'s {title}"),
     };
     let base = |text: String, tone| {
         line(Category::Victory, text)
@@ -3264,11 +3290,11 @@ fn goal_city_line(
         let razed = razed_city(ctx, player);
         let text = match razed {
             Some((city, _)) => {
-                let again = match (ours, colonia) {
-                    (true, true) => "Found another",
-                    (true, false) => "Build another",
-                    (false, true) => "Rome may found another",
-                    (false, false) => "Egypt may build another",
+                let verb = if colonia { "found" } else { "build" };
+                let again = match (ours, unmet) {
+                    (true, _) => format!("{} another", cap(verb)),
+                    (_, true) => format!("Its empire may {verb} another"),
+                    _ => format!("{people} may {verb} another"),
                 };
                 let city = ctx.city(city);
                 format!("{} is gone: {city} was razed. {again}", cap(&whose))
@@ -3352,4 +3378,44 @@ fn goal_city_line(
     base(text, tone)
         .at(ctx.city_pos(city))
         .players([player, from])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::format_events;
+    use crate::tests::game_with;
+    use legatum_core::diplomacy::RelationState;
+    use legatum_core::view::player_view;
+    use legatum_core::{Faction, PlayerId, TeamId};
+
+    /// Before you have met Egypt, the Royal Tomb's lines don't name it; after, they do (TS `goalCityGoalLine`).
+    #[test]
+    fn a_goal_city_names_its_people_only_once_met() {
+        let state = game_with(
+            &[0, 1],
+            &[Faction::Switzerland, Faction::Egypt],
+            RelationState::Peace,
+        );
+        let mut view = player_view(&state, PlayerId(0));
+        let events = serde_json::from_value::<Vec<_>>(serde_json::json!([
+            { "type": "FactionGoalLost", "player": 1, "faction": "Egypt", "vp": 2 },
+            { "type": "CityRazed", "city": 900, "from": 1, "by": 1, "at": { "q": 1, "r": 1 } },
+        ]))
+        .unwrap();
+        let mut told = |met: Vec<TeamId>| {
+            view.diplomacy.met = met;
+            let lines = format_events(None, &view, &events);
+            lines
+                .into_iter()
+                .map(|l| l.text)
+                .find(|t| t.contains("Royal Tomb"))
+                .expect("the goal's line")
+        };
+        let unmet = told(vec![]);
+        assert!(unmet.starts_with("The Royal Tomb is gone: "), "{unmet}");
+        assert!(unmet.ends_with("Its empire may build another"), "{unmet}");
+        let met = told(vec![TeamId(1)]);
+        assert!(met.starts_with("Egypt's Royal Tomb is gone: "), "{met}");
+        assert!(met.ends_with("Egypt may build another"), "{met}");
+    }
 }

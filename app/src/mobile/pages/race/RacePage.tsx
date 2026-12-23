@@ -47,9 +47,11 @@ export function RacePage({ view, tab, onTab, onClose, onAnswer, under }: {
   /** Open the offer sheet for an offer or a call to arms awaiting your answer. */
   onAnswer: (id: number) => void;
 }) {
-  const model = useMemo(() => buildVpModel(view), [view]);
+  // Someone watching AI empires has no side: every empire goes by its name, and there is nothing to deal.
+  const watching = useGame((s) => s.observer.active);
+  const model = useMemo(() => buildVpModel(view, { neutral: watching }), [view, watching]);
   const mine = model.rows.find((r) => r.isMine);
-  const showDeals = !view.diplomacy.legacy && dealsOn(view);
+  const showDeals = !watching && !view.diplomacy.legacy && dealsOn(view);
   const current: RaceTab = tab === 'deals' && !showDeals ? 'race' : tab;
   const [ledgerAt, setLedgerAt] = useState(0);
   const target = mine?.target ?? model.rows[0]?.target ?? 10;
@@ -57,14 +59,14 @@ export function RacePage({ view, tab, onTab, onClose, onAnswer, under }: {
     <PageNav title="Victory race" onBack={onClose} backLabel={under ? `Back to ${under}` : 'Close the Victory race'} />
     <div className="m-vr-body">
       {isScoreGame(view)
-        ? <p className="m-vr-lede">Each VP adds <b>{RULES.blitz.score.Vp}</b> to your score.</p>
+        ? <p className="m-vr-lede">Each VP adds <b>{RULES.blitz.score.Vp}</b> to {watching ? 'an empire’s' : 'your'} score.</p>
         : <p className="m-vr-lede">Hold <b>{target} VP</b> for {HOLD_TURNS} turns to win.</p>}
       <div className="m-seg m-vr-seg" role="tablist" aria-label="Victory race">
         {([['race', 'Race'], ['ledger', ledgerName(view)], ...(showDeals ? [['deals', 'Quick deals']] : [])] as [RaceTab, string][]).map(([id, label]) =>
           <button key={id} type="button" role="tab" aria-selected={current === id} className={current === id ? 'on' : undefined} data-testid={`race-tab-${id}`} data-advisor-target={id === 'deals' ? 'quick-deals' : undefined}
             onClick={() => { onTab(id); feel.select(); }}>{label}</button>)}
       </div>
-      {current === 'race' && <RaceList view={view} model={model} onLedger={(i) => { setLedgerAt(i); onTab('ledger'); }} />}
+      {current === 'race' && <RaceList view={view} model={model} watching={watching} onLedger={(i) => { setLedgerAt(i); onTab('ledger'); }} />}
       {current === 'ledger' && <Ledger view={view} model={model} at={ledgerAt} onAt={setLedgerAt} />}
       {current === 'deals' && <QuickDeals view={view} onAnswer={onAnswer} />}
     </div>
@@ -72,7 +74,7 @@ export function RacePage({ view, tab, onTab, onClose, onAnswer, under }: {
   </section>;
 }
 
-function RaceList({ view, model, onLedger }: { view: PlayerView; model: VpModel; onLedger: (i: number) => void }) {
+function RaceList({ view, model, watching, onLedger }: { view: PlayerView; model: VpModel; watching: boolean; onLedger: (i: number) => void }) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const errors = useGame((s) => s.errors[s.seat]) ?? [];
   const readOnly = useGame(isReadOnlyObserver);
@@ -81,8 +83,8 @@ function RaceList({ view, model, onLedger }: { view: PlayerView; model: VpModel;
   // Your Age card you have not paid: a second line on your row, with Pay reopening the New Age plate.
   const card = !readOnly && live ? recommendedCard(view, ageCards(view, orders, errors).filter((c) => c.paid)) : null;
   // A score game: one list, best score first; each row says its rank and score, yours and the leader's the parts too.
-  const scores = isScoreGame(view) ? teamScores(view) : null;
-  const items = scores ? inScoreRaceOrder(raceItems(model, { foldUnmet: false }), scores) : raceItems(model);
+  const scores = isScoreGame(view) ? teamScores(view, { neutral: watching }) : null;
+  const items = scores ? inScoreRaceOrder(raceItems(model, { foldUnmet: false, watching }), scores) : raceItems(model, { watching });
   return <ol className="m-vr-race" aria-label="The race">
     {items.map((item) => {
       if (item.kind === 'fold') return <li key={`fold-${item.target}`} className="m-vr-team fold" data-testid="race-unmet-fold">
@@ -94,7 +96,7 @@ function RaceList({ view, model, onLedger }: { view: PlayerView; model: VpModel;
       </li>;
       const { row, lead, opens } = item;
       const holding = live && row.hold;
-      const rel = rowRelation(view, row, orders, errors, newWars);
+      const rel = watching ? null : rowRelation(view, row, orders, errors, newWars);
       const name = row.isMine ? (row.members.length > 1 ? 'Your team' : 'You') : row.unmet ? 'Unknown empire' : row.label;
       const sc = scores?.find((r) => r.team === row.team);
       const body = <>
@@ -103,8 +105,7 @@ function RaceList({ view, model, onLedger }: { view: PlayerView; model: VpModel;
           <span className="m-vr-name">{name}{rel && !row.unmet && <> <RelationTag kind={rel.kind} text={rel.text} /></>}</span>
           {holding ? <small className="m-vr-hold" data-testid="race-hold">Holding {row.vp} VP · <span className="m-vr-when">{row.isMine ? holdHeadline(row) : `${rowIsPlural(row) ? 'win' : 'wins'} ${holdWhen(row.hold!.left)}`}</span></small>
             : sc ? <small className="m-vr-parts" data-testid={`race-score-${row.team}`}>
-              <span className="m-vr-rank">{sc.alive ? ordinal(sc.rank) : 'Eliminated'}</span>
-              {sc.alive && (row.isMine || sc.rank === 1) && sc.lines.some((l) => l.count > 0) && <> · <ScoreParts lines={sc.lines} /></>}
+              <ScoreParts lead={<span className="m-vr-rank">{sc.alive ? ordinal(sc.rank) : 'Eliminated'}</span>} lines={sc.alive && (row.isMine || sc.rank === 1) ? sc.lines : []} />
             </small>
             : <VpTrack vp={row.vp} target={row.target} ink={row.unmet ? undefined : lead.ink} mine={row.isMine} />}
           {item.rank && !sc && <span className="sr-only">, {item.rank}</span>}
@@ -115,7 +116,7 @@ function RaceList({ view, model, onLedger }: { view: PlayerView; model: VpModel;
       return <li key={row.team} className={`m-vr-team${row.isMine ? ' mine' : ''}${holding ? ' holding' : ''}`}>
         {opens ? <button type="button" className="m-vr-row" data-testid={`race-row-${row.team}`} data-rival-team={opens === 'empire' ? String(row.team) : undefined}
           aria-label={`${name}: ${sc ? `${ordinal(sc.rank)}, score ${thousands(sc.score)}` : `${row.vp} of ${row.target} VP`}${rel ? `, ${rel.text}` : ''}${holding ? `, ${holdWords(row)}` : ''}`}
-          onClick={() => (opens === 'empire' ? openEmpire(row.team) : onLedger(0))}>{body}</button>
+          onClick={() => (opens === 'empire' ? openEmpire(row.team) : onLedger(ledgerEmpires(model).findIndex((p) => p.row === row)))}>{body}</button>
           : <div className="m-vr-row" data-testid={`race-row-${row.team}`}>{body}</div>}
         {row.isMine && card && card.price && <div className="m-vr-age" data-advisor="age-card" data-era={card.era} data-testid="race-age-card">
           <span>Age card: <b className="m-neg">{priceWords(card.price)}</b> for +{card.vp} VP</span>

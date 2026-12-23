@@ -109,7 +109,7 @@ struct MapToolsFoot<FootView: View>: View {
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             } else {
                 if free, tool == nil {
-                    MapToolsColumn(lens: snapshot.lens, world: snapshot.world, tool: $tool)
+                    MapToolsColumn(lens: snapshot.lens, world: snapshot.world, game: game, tool: $tool)
                         .transition(.opacity)
                 }
                 foot()
@@ -130,6 +130,7 @@ struct MapToolsFoot<FootView: View>: View {
 struct MapToolsColumn: View {
     let lens: LensSnapshot?
     let world: WorldSnapshot?
+    let game: NativeGame
     @Binding var tool: MapTool?
 
     /// Red while a city is under attack, else amber for an army closing.
@@ -141,6 +142,7 @@ struct MapToolsColumn: View {
     private func medallion(_ symbol: String, label: String, value: String? = nil, marked: Bool = false,
                            alarm: Color? = nil, open: MapTool) -> some View {
         Button {
+            guard !game.isSettling else { return }
             Feel.select()
             tool = open
         } label: {
@@ -148,21 +150,19 @@ struct MapToolsColumn: View {
                 .font(.system(size: 19, weight: .semibold))
                 .foregroundColor(Atlas.ink)
                 .frame(width: 44, height: 44)
-                .background(Circle().fill(Atlas.paper))
-                .overlay(Circle().stroke(Atlas.ink.opacity(0.85), lineWidth: 1))
+                .plaque(corner: 22)
                 // The engraved double ring.
                 .overlay(Circle().inset(by: 2).stroke(Atlas.rule, lineWidth: 1))
                 .overlay(alignment: .topTrailing) {
                     if let alarm {
                         // A city of yours under attack or with an army closing: the dot wears its ring's colour.
                         Circle().fill(alarm).frame(width: 12, height: 12)
-                            .overlay(Circle().stroke(Atlas.paper, lineWidth: 1.5))
+                            .overlay(Circle().stroke(Atlas.vellum, lineWidth: 1.5))
                     } else if marked {
                         Circle().fill(Atlas.accent).frame(width: 10, height: 10)
-                            .overlay(Circle().stroke(Atlas.paper, lineWidth: 1.5))
+                            .overlay(Circle().stroke(Atlas.vellum, lineWidth: 1.5))
                     }
                 }
-                .shadow(color: Color.black.opacity(0.18), radius: 6, x: 0, y: 2)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)

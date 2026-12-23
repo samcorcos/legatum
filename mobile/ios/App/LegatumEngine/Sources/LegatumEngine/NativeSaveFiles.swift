@@ -299,7 +299,7 @@ struct EarlierTurnsPage: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Turn \(row.turn)")
-                        .font(Atlas.body(17).weight(.semibold))
+                        .font(Atlas.strong(17))
                         .foregroundColor(Atlas.ink)
                     Text(row.detail)
                         .font(Atlas.body(13))

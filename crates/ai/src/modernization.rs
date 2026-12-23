@@ -9,21 +9,33 @@ const HOME_DOOR: i32 = 4;
 
 impl Planner<'_> {
     /// Current opponents near this front; peaceful border armies are potential opponents too.
-    fn modernization_foes(&self, pos: Hex) -> Vec<&UnitView> {
-        self.view()
-            .units
-            .iter()
-            .filter(|e| {
-                !self.view().same_team(self.view().me, e.owner)
-                    // Barbarians never attack the Celts, so they are no opponent to upgrade for.
-                    && !(e.owner.is_barbarian() && self.view().barbarians_spare_me())
-                    && composition::is_combat(e.kind)
-                    && (e.pos.distance(pos) <= 12
-                        || self
-                            .ctx
-                            .own_cities
-                            .iter()
-                            .any(|c| c.pos.distance(e.pos) <= 6))
+    pub(crate) fn modernization_foes(&self, pos: Hex) -> Vec<&UnitView> {
+        let v = self.view();
+        let all = self.combat_foes.get_or_init(|| {
+            let spare_barbs = v.barbarians_spare_me();
+            v.units
+                .iter()
+                .enumerate()
+                .filter(|(_, e)| {
+                    !v.same_team(v.me, e.owner)
+                        // Barbarians never attack the Celts, so they are no opponent to upgrade for.
+                        && !(e.owner.is_barbarian() && spare_barbs)
+                        && composition::is_combat(e.kind)
+                })
+                .map(|(idx, e)| {
+                    let near_home = self
+                        .ctx
+                        .own_cities
+                        .iter()
+                        .any(|c| c.pos.distance(e.pos) <= 6);
+                    (idx, near_home)
+                })
+                .collect()
+        });
+        all.iter()
+            .filter_map(|&(idx, near_home)| {
+                let e = &v.units[idx];
+                (near_home || e.pos.distance(pos) <= 12).then_some(e)
             })
             .collect()
     }
@@ -37,6 +49,19 @@ impl Planner<'_> {
         hp: i32,
         unsupplied: bool,
         pos: Hex,
+    ) -> i32 {
+        let foes = self.modernization_foes(pos);
+        self.modernization_power_with_foes(kind, level, hp, unsupplied, pos, &foes)
+    }
+
+    pub(crate) fn modernization_power_with_foes(
+        &self,
+        kind: UnitKind,
+        level: u8,
+        hp: i32,
+        unsupplied: bool,
+        pos: Hex,
+        foes: &[&UnitView],
     ) -> i32 {
         let stats = self
             .view()
@@ -52,18 +77,12 @@ impl Planner<'_> {
         } else {
             0
         };
-        let foes = self.modernization_foes(pos);
         // The triangle both ways: its own bonus against the foe, less the foe's against it (a
         // rider is weak against a spear line, 2026-10-31).
         let value = |enemy: Option<UnitKind>| {
             let bonus = enemy.map_or(0, |enemy| {
-                combat::class_bonus_for_rules(
-                    self.view().rule_experiments.faction_rules_off,
-                    self.faction,
-                    kind,
-                    enemy,
-                )
-                .1 - combat::class_bonus(enemy, kind).1
+                combat::class_bonus_for_rules(off, self.faction, kind, enemy).1
+                    - combat::class_bonus(enemy, kind).1
             });
             army::full_health_value(base + phalanx + bonus)
         };
@@ -113,12 +132,13 @@ impl Planner<'_> {
                 .sum::<i64>()
                 / foes.len() as i64) as i32
         };
-        let power = self.modernization_power(
+        let power = self.modernization_power_with_foes(
             kind,
             u8::from(self.faction == Faction::Sparta),
             data::UNIT_HP,
             false,
             pos,
+            &foes,
         );
         let value = (i64::from(power) * 100 / i64::from(reference.max(1))).clamp(1, 400) as i32;
         self.modernization_cache

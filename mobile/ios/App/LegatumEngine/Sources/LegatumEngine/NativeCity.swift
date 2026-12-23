@@ -6,6 +6,8 @@ import SwiftUI
 
 struct CityPage: Decodable {
     let id: UInt32
+    /// Opened from the list of cities: closing the page goes back to it.
+    let fromList: Bool
     let name: String
     let capital: Bool
     let population: Int
@@ -13,6 +15,8 @@ struct CityPage: Decodable {
     let growth: CityGrowth
     let making: CityMaking?
     let then: [String]
+    /// Each of those builds' paintings.
+    let thenArt: [PictureInfo]?
     let defence: CityDefence
     let buildings: [CityBuilt]
     /// None for an empire with no Gold.
@@ -45,6 +49,9 @@ struct CityGrowth: Decodable {
 
 struct CityMaking: Decodable {
     let name: String
+    let picture: PictureInfo?
+    /// The yield its people build with: "production", or "food" for Egypt.
+    let unit: String
     /// The tile a wonder or an improvement goes on, "Hills (Iron), 2 tiles NE".
     let place: String?
     let stored: Int
@@ -64,6 +71,7 @@ struct CityDefence: Decodable {
 
 struct CityBuilt: Decodable {
     let name: String
+    let picture: PictureInfo?
     let idle: String?
 }
 
@@ -86,21 +94,12 @@ struct TileRow: Decodable {
 extension NativeGame {
     func openCity(_ city: UInt32) { send(["m": "open_city", "city": Int(city)]) }
     func closePage() { send(["m": "close_page"]) }
-    func buyTile(_ city: UInt32, _ tile: HexPos) {
-        send(["m": "buy_tile", "city": Int(city), "tile": ["q": Int(tile.q), "r": Int(tile.r)]])
+    func buyTile(_ city: UInt32, _ tile: HexPos, on: Bool) {
+        send(["m": "buy_tile", "city": Int(city), "tile": ["q": Int(tile.q), "r": Int(tile.r)], "on": on])
     }
 }
 
 private func signed(_ n: Int) -> String { n > 0 ? "+\(n)" : n < 0 ? "−\(-n)" : "0" }
-
-private func colour(_ key: String) -> Color {
-    switch key {
-    case "food": return Atlas.food
-    case "gold": return Atlas.gold
-    case "science": return Atlas.science
-    default: return Atlas.ink
-    }
-}
 
 struct CityPageView: View {
     let page: CityPage
@@ -115,40 +114,20 @@ struct CityPageView: View {
         _game = ObservedObject(wrappedValue: game)
     }
 
-    /// The production picker for this city, open: a page pushed over the city's.
-    private var picker: PickerSnapshot? {
-        guard let picker = snapshot.picker, !picker.isResearch, picker.city == page.id else { return nil }
-        return picker
-    }
-
     private var notice: String? { snapshot.notice ?? game.problem }
-
-    @Environment(\.accessibilityReduceMotion) var reduceMotion
-
-    var body: some View {
-        ZStack {
-            if let picker {
-                choose(picker)
-                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
-            } else {
-                city
-                    .transition(.opacity)
-            }
-        }
-        .animation(.easeOut(duration: 0.22), value: picker != nil)
-    }
 
     /// The raze control, when this page's city is one you captured.
     private var raze: UnitOrderRaze? {
         snapshot.raze.flatMap { $0.city == page.id ? $0 : nil }
     }
 
-    private var city: some View {
+    var body: some View {
         PageFrame(
             title: page.name,
             kicker: "\(page.capital ? "Your capital" : "Your city") · \(page.population) population",
-            dismiss: .close,
-            onBack: { game.closePage() }
+            dismiss: page.fromList ? .back : .close,
+            // Names its city, so a double tap can't close the list behind it too.
+            onBack: { game.send(["m": "close_page", "city": Int(page.id)]) }
         ) {
             yields
             growth
@@ -186,24 +165,6 @@ struct CityPageView: View {
         }
     }
 
-    /// The production picker as a page of its own: back returns to the city, a choice builds and returns.
-    private func choose(_ picker: PickerSnapshot) -> some View {
-        AdvisedRowReveal(game: game) {
-            PageFrame(title: "Choose what \(page.name) builds", onBack: { game.closePicker() }) {
-                if let notice {
-                    Text(notice)
-                        .font(Atlas.body(14))
-                        .foregroundColor(Atlas.bad)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                PickerList(picker: picker, game: game)
-                    .rowGroup()
-            } dock: {
-                EmptyView()
-            }
-        }
-    }
-
     // MARK: Yields
 
     private var yields: some View {
@@ -215,16 +176,16 @@ struct CityPageView: View {
                         Feel.select()
                         open = selected ? nil : line.key
                     } label: {
-                        VStack(spacing: 2) {
+                        // The icon carries the yield's name; the sources a tap opens say it in words.
+                        HStack(spacing: 4) {
+                            GameIcon(name: "yield-\(line.key)", size: 18)
                             Text(line.key == "food" ? signed(line.value) : "\(line.value)")
                                 .font(Atlas.number(20))
-                                .foregroundColor(line.bad ? Atlas.bad : colour(line.key))
-                            Text(line.name)
-                                .font(Atlas.body(12))
-                                .foregroundColor(Atlas.muted)
                                 .lineLimit(1)
-                                .minimumScaleFactor(0.8)
+                                .minimumScaleFactor(0.7)
                         }
+                        .foregroundColor(line.bad ? Atlas.bad : Atlas.yield(line.key))
+                        .padding(.horizontal, 4)
                         .frame(maxWidth: .infinity, minHeight: 56)
                         .background(RoundedRectangle(cornerRadius: 12).fill(Atlas.vellum))
                         .overlay(
@@ -300,17 +261,23 @@ struct CityPageView: View {
         VStack(alignment: .leading, spacing: 6) {
             SectionHeading(title: "Production")
             if let making = page.making {
-                Text(making.name)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundColor(Atlas.ink)
-                if let place = making.place {
-                    Text("On \(place)")
-                        .font(Atlas.body(13))
-                        .foregroundColor(Atlas.muted)
-                        .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .center, spacing: 10) {
+                    GamePicture(making.picture)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(making.name)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundColor(Atlas.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                        if let place = making.place {
+                            Text("On \(place)")
+                                .font(Atlas.body(13))
+                                .foregroundColor(Atlas.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
                 }
                 if let cost = making.cost {
-                    Meter(value: making.stored, max: cost, colour: Atlas.ink)
+                    Meter(value: making.stored, max: cost, colour: Atlas.yield(making.unit))
                     Text(progress(making, cost: cost))
                         .font(Atlas.body(13))
                         .foregroundColor(Atlas.muted)
@@ -324,17 +291,25 @@ struct CityPageView: View {
                     .font(.system(size: 16, weight: .semibold))
                     .foregroundColor(Atlas.accent)
             }
-            if !page.then.isEmpty {
-                Text("Then \(page.then.joined(separator: ", "))")
-                    .font(Atlas.body(13))
+            ForEach(Array(page.then.prefix(3).enumerated()), id: \.offset) { index, name in
+                HStack(spacing: 8) {
+                    GamePicture(page.thenArt.flatMap { $0.indices.contains(index) ? $0[index] : nil }, size: 28)
+                    Text("Then \(name)")
+                        .font(Atlas.body(14))
+                        .foregroundColor(Atlas.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if page.then.count > 3 {
+                Text("Then \(page.then.count - 3) more")
+                    .font(Atlas.body(14))
                     .foregroundColor(Atlas.muted)
-                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }
 
     private func progress(_ making: CityMaking, cost: Int) -> String {
-        let done = "\(making.stored) of \(cost) Production"
+        let done = "\(making.stored) of \(cost) \(making.unit.capitalized)"
         guard let turns = making.turns else { return "\(done) · will not finish at this rate" }
         return "\(done) · \(turns) \(turns == 1 ? "turn" : "turns") left"
     }
@@ -363,16 +338,14 @@ struct CityPageView: View {
     private func tileRow(_ row: TileRow) -> some View {
         let short = row.short != nil && !row.queued
         return Button {
-            game.buyTile(page.id, row.tile)
+            game.buyTile(page.id, row.tile, on: !row.queued)
         } label: {
             HStack(alignment: .center, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(row.what)
                         .font(Atlas.body(15))
                         .foregroundColor(short ? Atlas.muted : Atlas.ink)
-                    Text(row.yields)
-                        .font(Atlas.body(12))
-                        .foregroundColor(Atlas.muted)
+                    YieldFigures(words: row.yields)
                     if row.queued {
                         Text("Buying at turn end · Tap to cancel")
                             .font(Atlas.body(12))
@@ -388,9 +361,7 @@ struct CityPageView: View {
                     Image(systemName: "checkmark")
                         .foregroundColor(Atlas.good)
                 }
-                Text("\(row.price) Gold")
-                    .font(Atlas.number(14))
-                    .foregroundColor(short ? Atlas.muted : Atlas.gold)
+                YieldFigure(figure: "\(row.price)", unit: "gold", ink: short ? Atlas.muted : nil)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundColor(Atlas.muted)
@@ -412,7 +383,8 @@ struct CityPageView: View {
         return VStack(alignment: .leading, spacing: 6) {
             SectionHeading(title: "Defence")
             if let walls = d.walls {
-                HStack(alignment: .firstTextBaseline) {
+                HStack(alignment: .center, spacing: 6) {
+                    GameIcon(name: "building-walls", size: 18)
                     Text(walls)
                         .font(.system(size: 16, weight: .semibold))
                     Spacer()
@@ -425,7 +397,8 @@ struct CityPageView: View {
                     .font(Atlas.body(13))
                     .foregroundColor(Atlas.muted)
             } else {
-                HStack(alignment: .firstTextBaseline) {
+                HStack(alignment: .center, spacing: 6) {
+                    GameIcon(name: "building-walls", size: 18)
                     Text("Health")
                         .font(.system(size: 16, weight: .semibold))
                     Spacer()
@@ -443,7 +416,7 @@ struct CityPageView: View {
     }
 
     private var built: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 8) {
             SectionHeading(title: "Buildings")
             if page.buildings.isEmpty {
                 Text("Nothing yet")
@@ -451,7 +424,8 @@ struct CityPageView: View {
                     .foregroundColor(Atlas.muted)
             }
             ForEach(Array(page.buildings.enumerated()), id: \.offset) { _, building in
-                HStack(alignment: .firstTextBaseline) {
+                HStack(alignment: .center, spacing: 10) {
+                    GamePicture(building.picture, size: 36, dimmed: building.idle != nil)
                     Text(building.name)
                         .font(Atlas.body(15))
                         .foregroundColor(Atlas.ink)
@@ -461,6 +435,7 @@ struct CityPageView: View {
                             .foregroundColor(Atlas.bad)
                     }
                 }
+                .accessibilityElement(children: .combine)
             }
         }
     }

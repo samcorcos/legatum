@@ -9,7 +9,7 @@
 //! The parity test `app/src/client.wasm.test.ts` checks the target, the line and the move against the TS.
 
 use crate::diplomacy::{
-    Slot, diplomacy_slot, queue_diplomacy, relation_with, unmet_team, war_declaration,
+    Slot, diplomacy_slot, queue_diplomacy, relation_with, twin_seat, unmet_team, war_declaration,
 };
 use legatum_core::diplomacy::pact::PactView;
 use legatum_core::diplomacy::{DiplomaticAction, RelationState, TreatyKind};
@@ -44,13 +44,16 @@ pub fn people_name(faction: Faction) -> &'static str {
     }
 }
 
-/// "the Swiss and the Indians" (TS `empireHeadName`).
+/// "the Swiss and the Indians"; "the Swiss · AI 2" when another team plays them too (TS `empireHeadName`).
 pub fn head_name(view: &PlayerView, team: TeamId) -> String {
     let names: Vec<String> = view
         .players
         .iter()
         .filter(|p| p.team == team)
-        .map(|p| format!("the {}", people_name(p.faction)))
+        .map(|p| match twin_seat(view, p) {
+            Some(seat) => format!("the {} · {seat}", people_name(p.faction)),
+            None => format!("the {}", people_name(p.faction)),
+        })
         .collect();
     if names.is_empty() {
         format!("Team {}", team.0)
@@ -66,6 +69,20 @@ pub fn head_name_if_met(view: &PlayerView, team: TeamId) -> String {
     } else {
         head_name(view, team)
     }
+}
+
+/// "none for now: one of you is at War with the Romans": why an Alliance with `team` would cost no upkeep this turn, or none
+/// (TS `upkeepWaiver`).
+pub fn upkeep_waiver(view: &PlayerView, team: TeamId) -> Option<String> {
+    let (_, winner) = view
+        .diplomacy
+        .upkeep_waivers
+        .iter()
+        .find(|(partner, _)| *partner == team)?;
+    Some(format!(
+        "none for now: one of you is at War with {}",
+        head_name_if_met(view, *winner)
+    ))
 }
 
 /// "the Swiss" to start a sentence: "The Swiss".

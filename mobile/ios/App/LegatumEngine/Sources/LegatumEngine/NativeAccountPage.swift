@@ -303,7 +303,7 @@ private struct SyncedGamesPage: View {
                     .buttonStyle(AtlasButtonStyle())
                     .disabled(account.refreshing || waiting)
                 }
-                if let line = emptyLine {
+                if let line = listLine {
                     Text(line)
                         .font(Atlas.body(15))
                         .foregroundColor(Atlas.muted)
@@ -389,9 +389,13 @@ private struct SyncedGamesPage: View {
         }
     }
 
-    /// Why no synced game is listed: "none yet" only once the list has loaded.
-    private var emptyLine: String? {
-        guard games.isEmpty else { return nil }
+    /// Why no synced game is listed ("none yet" only when the last try to load the list worked), or that the ones
+    /// listed are from before a refresh that failed.
+    private var listLine: String? {
+        guard games.isEmpty else {
+            return account.state?.listed == true ? nil
+                : "This list may be out of date. Tap Refresh to try again."
+        }
         if account.state?.listed != true {
             return account.refreshing ? "Looking for synced games…"
                 : "Could not load your synced games. Tap Refresh to try again."
@@ -440,7 +444,7 @@ private struct SyncedGamesPage: View {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(row.name) · Turn \(row.turn)")
-                            .font(Atlas.body(17).weight(.semibold))
+                            .font(Atlas.strong(17))
                             .foregroundColor(Atlas.ink)
                             .fixedSize(horizontal: false, vertical: true)
                         Text(account.work == .removing(row.campaign) ? "Removing…"
@@ -486,7 +490,7 @@ private struct SyncedGamesPage: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Turn \(local.turn) on this phone")
-                    .font(Atlas.body(17).weight(.semibold))
+                    .font(Atlas.strong(17))
                     .foregroundColor(Atlas.ink)
                 Text("\(local.name) · not synced")
                     .font(Atlas.body(13))

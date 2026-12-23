@@ -9,7 +9,7 @@ import { treatyCelebrationFixture } from '../test/celebrationFixture';
 import { useGame } from '../store';
 import { cancelFeedback } from '../feel';
 import { feedbackForTurn } from '../feel/turnFeedback';
-import { momentsForTurn, planMoments, treatyMoment } from './moments';
+import { momentsForTurn, planMoments, treatyMoment, treatyUpkeep } from './moments';
 import { soundHooksForMoments } from './feedback';
 import { empireTitle } from '../empires';
 import type { Event, PeaceProposal } from '../types';
@@ -77,6 +77,7 @@ it('Gold we paid shows as a payment and lowers the counter; a Peace names its gu
   expect(card.kicker).toBeUndefined();
   expect(card.tier).toBe('notable');
   expect(card.treaty!.upkeep).toBeUndefined();
+  expect(treatyUpkeep(card.treaty)).toBeNull();
   expect(card.title).toBe(`Peace with ${empireTitle(after, 1)}`);
   expect(card.effect).toBe(`No War between you through turn ${after.turn + 9}.`);
   expect(card.treaty!.gold).toEqual({ amount: 60, received: false, text: `−60 Gold to ${empireTitle(after, 1)}` });
@@ -98,6 +99,11 @@ it('reduced motion stands the card still', async () => {
   expect(card.getAttribute('data-tier')).toBe('major');
   const cities = Math.max(1, view().cities.filter((c) => c.owner === view().me).length);
   expect(card.querySelector('[data-testid=moment-treaty-upkeep]')!.textContent).toBe(`Upkeep −${cities} Gold a turn`);
+  const after = { ...view(), diplomacy: { ...view().diplomacy, upkeep_waivers: [[1, 2]] as [number, number][] } };
+  expect(treatyMoment(useGame.getState().report!.events[0], 0, 0, after)!.treaty!.upkeep).toBe(0); // "No upkeep for now"
+  // The Inca use no Gold, so they pay no upkeep.
+  const inca = { ...view(), players: view().players.map((p) => (p.id === 0 ? { ...p, faction: 'Inca' as const } : p)) };
+  expect(treatyMoment(useGame.getState().report!.events[0], 0, 0, inca)!.treaty!.upkeep).toBeUndefined();
 });
 
 it('Gold we paid ticks the treasury counter in red', async () => {

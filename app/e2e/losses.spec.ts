@@ -300,7 +300,7 @@ test('1000: in an 8-empire game the fight strip stays above the rivals panel', a
   await page.screenshot({ path: `${art}/1000x600-8-empires-strip.png` });
 });
 
-// A 320 px phone (UI review of #2116): the one-line notice and its close button stay inside the window.
+// A 320 px phone (UI review of #2116): the loss notice and its close button stay inside the window.
 test('320: the phone notice and its × fit the window', async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 320, height: 568 });
@@ -308,8 +308,8 @@ test('320: the phone notice and its × fit the window', async ({ page }) => {
     if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: ['welcome'] }));
   });
   await page.goto('/?client=wasm');
-  // The phone shell's pregame has its own buttons: wait for the game store, then inject the turn.
-  await page.waitForFunction(() => 'legatum' in window, null, { timeout: 60_000 });
+  // The phone shell's pregame has its own buttons: wait for the store and its engine, then inject the turn.
+  await page.waitForFunction(() => (window as unknown as { legatum?: typeof import('../src/store').useGame }).legatum?.getState().booted, null, { timeout: 60_000 });
   await mkdir(art, { recursive: true });
   await inject(page);
   await expect(page.locator('[data-game-map]')).toBeVisible({ timeout: 60_000 });
@@ -322,6 +322,13 @@ test('320: the phone notice and its × fit the window', async ({ page }) => {
   const box = await toast.boundingBox();
   expect(box!.x + box!.width).toBeLessThanOrEqual(320);
   await page.screenshot({ path: `${art}/320x568-toast.png` });
+  // The longest usual line, an empire that shares its people, wraps instead of losing who did it (#2454).
+  const title = toast.locator('.losses-toast-title');
+  for (const line of ['Lost 2 Tanks to air strikes from the Germans · AI 2', 'Lost 2 Rocket Artillery to air strikes from the Germans · AI 2', 'Lost 2 Rocket Artillery and 2 Tanks to Byzantium · AI 2']) {
+    await title.evaluate((el, line) => { el.textContent = line; }, line);
+    expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight), `whole: ${line}`).toBe(true);
+  }
+  expect((await toast.boundingBox())!.height, 'three lines at most').toBeLessThanOrEqual(58);
 });
 
 // An alarm waits for your fights (#2241). On a phone the dock stays while they play, even with the turn report due to

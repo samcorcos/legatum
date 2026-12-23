@@ -1,14 +1,17 @@
 //! The route a move order is confirmed with, and what may stop it this turn. Mirrors
-//! `app/src/path.ts::previewRoute` (with its default options) and `planTurns`.
+//! `app/src/path.ts::previewRoute` (every option: `avoidEnemyReach`, `clears`, `exact`, and a
+//! start other than the unit's tile for a Shift stop's leg) and `planTurns`.
 //!
 //! Planning is for the coming turn (full moves plus the road or Coast bonus). Friends that stay
 //! put are passed through in one hop, never ended on, as the core resolves it; friends moving
-//! out this turn are a tie-break. The 2a subset leaves out the player-only options of the web
-//! preview: avoiding known enemy reach (`avoidEnemyReach`, `enemyReach.ts`), friends sure to
-//! clear their tile by attacking (`clears`, which needs battle forecasts), and checking an
-//! exact waypoint route (`exact`). The danger and risk sentences stay in the UI; this returns
-//! the typed risk.
+//! out this turn are a tie-break. With `avoid_enemy_reach`, among routes that take the same turns
+//! it prefers steps known enemies cannot strike (`enemy_reach.rs`) and reports `danger` when none
+//! is clear. With `clears`, a friend whose queued melee attack is sure to kill its target is a
+//! free tile (core `movement::sure_to_clear`, from the battle forecast). The danger and risk
+//! sentences stay in the UI; this returns the typed risk. The engine's own pathing stays
+//! authoritative: this is what the player is shown and what is ordered.
 
+use crate::enemy_reach::EnemyReach;
 use crate::path::{
     Occupancy, PathStep, TurnStart, ViewCost, arrival_turn, crossing_faults, find_path, path_turns,
     route_around_friends,
@@ -16,10 +19,62 @@ use crate::path::{
 use crate::plan::pending_unit_order;
 use crate::rel::{BorderSteps, at_war, can_enter, relation_with, team_of};
 use legatum_core::diplomacy::RelationState;
+use legatum_core::forecast::{AttackMode, forecast_attack_mode};
 use legatum_core::view::{PlayerView, UnitView};
 use legatum_core::{Hex, Order, UnitId};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
+
+/// How to plan (TS `RouteOptions`, plus the start TS passes as `from`). The default is the plain
+/// planner (the wasm `routes` request without options, as the parity checks call it);
+/// `RouteOptions::player()` is what the web orders.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct RouteOptions {
+    /// Plan from here instead of the unit's tile: a Shift stop's leg, from the end of the route
+    /// so far (TS `previewPath(view, end, to, ...)`).
+    pub from: Option<Hex>,
+    /// Among routes that take the same turns, prefer steps known enemies cannot strike, and
+    /// report `danger` when none is clear (TS `avoidEnemyReach`).
+    pub avoid_enemy_reach: bool,
+    /// A friend whose queued melee attack is sure to clear its own tile is a free tile (TS
+    /// `clears` with `suresToClear`, core `movement::sure_to_clear`; issue 892).
+    pub clears: bool,
+    /// Check this exact route (a route built from stops) for the usual warnings, never replacing
+    /// it (TS `exact`).
+    pub exact: Option<Vec<Hex>>,
+}
+
+impl RouteOptions {
+    /// What a right-click or a confirmed tap orders (TS `commands.ts::moveSelected`).
+    pub fn player() -> Self {
+        Self {
+            avoid_enemy_reach: true,
+            clears: true,
+            ..Self::default()
+        }
+    }
+
+    /// A Shift stop's leg from the end of the route so far (TS `commands.ts::addWaypointSelected`).
+    pub fn leg(from: Hex) -> Self {
+        Self {
+            from: Some(from),
+            clears: true,
+            ..Self::default()
+        }
+    }
+}
+
+/// Known enemies can strike the unit on this turn's route (TS `RouteDanger`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RouteDanger {
+    /// On its first step.
+    Leaving,
+    /// Later on this turn's route.
+    Way,
+}
 
 /// Why the previewed route may halt this turn (TS `RouteRisk`): a friend of the same class on
 /// a tile it enters.
@@ -76,6 +131,10 @@ pub struct RoutePreview {
     pub risk: Option<RouteRisk>,
     /// Friends that stay put, passed through in one hop (core `path::hop`).
     pub crossed: Vec<Hex>,
+    /// Set only with `avoid_enemy_reach` when no route within the same turns is clear of known
+    /// enemy reach (TS `danger`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub danger: Option<RouteDanger>,
 }
 
 impl RoutePreview {
@@ -88,6 +147,7 @@ impl RoutePreview {
             attack_in_place: false,
             risk: None,
             crossed: Vec::new(),
+            danger: None,
         }
     }
 }
@@ -113,9 +173,68 @@ struct Friend<'v> {
     stays: bool,
 }
 
-/// Preview `unit` moving to `to` with this turn's pending `orders` (TS `previewRoute(view,
-/// unit.pos, to, orders, unit.id)`).
+/// TS `suresToClear` (core `movement::sure_to_clear`, from the attack forecast): `friend`, one of
+/// the viewer's melee units, attacks the enemy military unit on adjacent `target` (a city still
+/// at HP never counts), kills it for certain and cannot lose. `forecast_view` is the view the
+/// forecasts run on: the viewer's own units are out of their campaigns (an order of the
+/// player's gives up a Prepared assault), as the web client's forecast view is.
+pub fn sure_to_clear(
+    view: &PlayerView,
+    forecast_view: &PlayerView,
+    friend: &UnitView,
+    target: Hex,
+) -> bool {
+    if friend.owner != view.me
+        || !friend.military
+        || !legatum_core::data::attacks_in_melee(friend.kind)
+        || friend.pos.distance(target) != 1
+    {
+        return false;
+    }
+    if view.cities.iter().any(|c| c.pos == target && c.hp > 0) {
+        return false;
+    }
+    if !view
+        .units
+        .iter()
+        .any(|v| v.pos == target && v.military && at_war(view, v.owner))
+    {
+        return false;
+    }
+    forecast_attack_mode(forecast_view, friend.id, target, AttackMode::Melee)
+        .is_some_and(|f| !f.ranged && f.win_chance == 100 && f.loss_chance == 0)
+}
+
+/// The web client's forecast view of `view`: the viewer's units out of their campaigns.
+pub fn forecast_view(view: &PlayerView) -> PlayerView {
+    let mut v = view.clone();
+    for u in v.units.iter_mut().filter(|u| u.owner == view.me) {
+        u.prepared = false;
+    }
+    v
+}
+
+/// Preview `unit` moving to `to` with this turn's pending `orders`, the plain planner (TS
+/// `previewRoute(view, unit.pos, to, orders, unit.id)`).
 pub fn preview_route(view: &PlayerView, orders: &[Order], unit: UnitId, to: Hex) -> RoutePreview {
+    preview_route_with(view, orders, unit, to, &RouteOptions::default())
+}
+
+/// The route a right-click or a confirmed tap orders, with what the card says about it (TS
+/// `commands.ts::moveSelected`, `previewRoute` with `avoidEnemyReach` and `clears`).
+pub fn player_route(view: &PlayerView, orders: &[Order], unit: UnitId, to: Hex) -> RoutePreview {
+    preview_route_with(view, orders, unit, to, &RouteOptions::player())
+}
+
+/// Preview `unit` moving to `to` with this turn's pending `orders` (TS `previewRoute(view, from,
+/// to, orders, unit.id, options)`, `from` the unit's tile unless `options.from` says otherwise).
+pub fn preview_route_with(
+    view: &PlayerView,
+    orders: &[Order],
+    unit: UnitId,
+    to: Hex,
+    options: &RouteOptions,
+) -> RoutePreview {
     let Some(mover) = view
         .units
         .iter()
@@ -123,7 +242,7 @@ pub fn preview_route(view: &PlayerView, orders: &[Order], unit: UnitId, to: Hex)
     else {
         return RoutePreview::none();
     };
-    let from = mover.pos;
+    let from = options.from.unwrap_or(mover.pos);
     let kind = mover.kind;
     if let Some(city) = view.cities.iter().find(|c| c.pos == to)
         && !can_enter(view, kind, Some(city.owner), true)
@@ -147,6 +266,16 @@ pub fn preview_route(view: &PlayerView, orders: &[Order], unit: UnitId, to: Hex)
         find_path(view, &border, a, b, cost)
     };
     let own_order = pending_unit_order(orders, mover.id);
+    let forecasts: OnceCell<PlayerView> = OnceCell::new();
+    let clears = |friend: &UnitView, target: Hex| {
+        options.clears
+            && sure_to_clear(
+                view,
+                forecasts.get_or_init(|| forecast_view(view)),
+                friend,
+                target,
+            )
+    };
 
     let mut reserved = BTreeSet::new();
     let mut persistent = BTreeSet::new();
@@ -208,6 +337,10 @@ pub fn preview_route(view: &PlayerView, orders: &[Order], unit: UnitId, to: Hex)
         };
         let route = route.unwrap_or_default();
         if route.is_empty() || attacks_in_place(view, u.pos, u.military, target) {
+            // A friend sure to clear its tile is a free tile for this route (issue 892).
+            if !route.is_empty() && clears(u, target) {
+                continue;
+            }
             friends.insert(
                 u.pos,
                 Friend {
@@ -292,10 +425,7 @@ pub fn preview_route(view: &PlayerView, orders: &[Order], unit: UnitId, to: Hex)
             terrain(h, prev)
         }
     };
-    let risk = |path: Option<Vec<Hex>>| -> RoutePreview {
-        let Some(path) = path else {
-            return RoutePreview::none();
-        };
+    let risk = |path: Vec<Hex>| -> RoutePreview {
         let crossed = crossed_by(&path);
         let crossing = |h: Hex| crossed.contains(&h);
         let steps = path_turns(
@@ -375,20 +505,14 @@ pub fn preview_route(view: &PlayerView, orders: &[Order], unit: UnitId, to: Hex)
             steps,
             risk: found,
             crossed,
+            danger: None,
         }
     };
-    if let Some(Order::MoveUnitPath { to: t, path, .. }) = own_order
-        && *t == to
-    {
-        return risk(Some(path.clone()));
-    }
-    if own_order.is_none() && mover.goto == Some(to) && !mover.path.is_empty() {
-        return risk(Some(mover.path.clone()));
-    }
     // Showing an already confirmed order must show the route that will actually be submitted.
-    let route = |avoid_pending: bool| {
+    let route = |avoid_pending: bool, avoid: &BTreeSet<Hex>| {
         let blocked = |h: Hex| {
             parked.contains(&h)
+                || avoid.contains(&h)
                 || (avoid_pending && from.distance(h) == 1 && persistent.contains(&h))
         };
         let waiting = |_: Hex| false;
@@ -412,8 +536,140 @@ pub fn preview_route(view: &PlayerView, orders: &[Order], unit: UnitId, to: Hex)
         )
     };
     // A single-hex choke has no detour: keep the route, and let core sequence own traffic.
-    let planned = route(true)
-        .or_else(|| route(false))
-        .or_else(|| find(from, to, &no_hostiles));
-    risk(planned)
+    let plan = |avoid: &BTreeSet<Hex>| route(true, avoid).or_else(|| route(false, avoid));
+    let attacking = hostiles.contains(&to) || attacks_in_place(view, mover.pos, mover.military, to);
+    // TS `guard`: among routes in as few turns, one known enemies cannot strike. A confirmed or
+    // exact route (`replan` false) is only checked, never replaced.
+    let guard = |routed: RoutePreview, replan: bool| -> RoutePreview {
+        if !options.avoid_enemy_reach || attacking {
+            return routed;
+        }
+        let Some(path) = routed.path.clone() else {
+            return routed;
+        };
+        let safe = safer_route(
+            view,
+            to,
+            path,
+            replan.then_some(&plan as &Replan),
+            &|p: &[Hex]| {
+                path_turns(
+                    p,
+                    &terrain,
+                    (max_moves, first_moves, from),
+                    &start,
+                    Some(&stationary),
+                )
+            },
+        );
+        let mut out = match safe.path {
+            Some(p) => risk(p),
+            None => routed,
+        };
+        out.danger = safe.danger;
+        out
+    };
+    if let Some(exact) = &options.exact {
+        return guard(risk(exact.clone()), false);
+    }
+    // A confirmed route, or the unit's standing one, is shown as it is, but only from the unit's tile: a leg from
+    // another tile (a Shift stop's) must start there.
+    let at_unit = from == mover.pos;
+    if let Some(Order::MoveUnitPath { to: t, path, .. }) = own_order
+        && *t == to
+        && at_unit
+    {
+        return guard(risk(path.clone()), false);
+    }
+    if at_unit && own_order.is_none() && mover.goto == Some(to) && !mover.path.is_empty() {
+        return guard(risk(mover.path.clone()), false);
+    }
+    match plan(&BTreeSet::new()).or_else(|| find(from, to, &no_hostiles)) {
+        Some(path) => guard(risk(path), true),
+        None => RoutePreview::none(),
+    }
+}
+
+/// Plan again with these tiles walled off (TS `saferRoute`'s `replan`).
+type Replan<'a> = dyn Fn(&BTreeSet<Hex>) -> Option<Vec<Hex>> + 'a;
+
+/// What `safer_route` settled on: a different route (`None` keeps the one given) and the danger
+/// left on it.
+struct Safer {
+    path: Option<Vec<Hex>>,
+    danger: Option<RouteDanger>,
+}
+
+/// TS `saferRoute`: among routes that take the same number of turns, the one whose first step
+/// (then whose other steps this turn) known enemies cannot strike. With no such route the
+/// original is kept and `danger` says what is exposed. With no `replan` (a confirmed route) it is
+/// only checked, never replaced.
+fn safer_route(
+    view: &PlayerView,
+    to: Hex,
+    path: Vec<Hex>,
+    replan: Option<&Replan>,
+    turns: &dyn Fn(&[Hex]) -> Vec<PathStep>,
+) -> Safer {
+    let reach = EnemyReach::new(view);
+    if !reach.any() {
+        return Safer {
+            path: None,
+            danger: None,
+        };
+    }
+    let turns_of = |p: &[Hex]| arrival_turn(&turns(p));
+    let base_turns = turns_of(&path);
+    // TS `exposedSteps`: this turn's steps known enemies can strike. The j-th tile is where the
+    // unit stands at the start of round j + 1; the turn's last tile is where it stops. The
+    // destination is the player's choice, so it is never counted.
+    let score = |p: &[Hex]| -> (bool, Vec<Hex>, usize) {
+        let mut first = false;
+        let mut hexes = Vec::new();
+        for (i, s) in turns(p).iter().filter(|s| s.turn == 1).enumerate() {
+            if s.hex == to || !reach.threatened(s.hex, i as i32 + 1, s.ends_turn) {
+                continue;
+            }
+            hexes.push(s.hex);
+            if i == 0 {
+                first = true;
+            }
+        }
+        let rank = if first { 1000 } else { 0 } + hexes.len();
+        (first, hexes, rank)
+    };
+    let (mut first, mut hexes, mut rank) = score(&path);
+    let mut best: Option<Vec<Hex>> = None;
+    let mut avoid = BTreeSet::new();
+    if let Some(replan) = replan {
+        for _ in 0..4 {
+            if hexes.is_empty() {
+                break;
+            }
+            avoid.extend(hexes.iter().copied());
+            let Some(alt) = replan(&avoid) else {
+                break;
+            };
+            if turns_of(&alt) > base_turns {
+                break;
+            }
+            let (f, h, r) = score(&alt);
+            let clear = h.is_empty();
+            if r < rank {
+                (first, hexes, rank) = (f, h, r);
+                best = Some(alt);
+            }
+            if clear {
+                break;
+            }
+        }
+    }
+    Safer {
+        path: best,
+        danger: (!hexes.is_empty()).then_some(if first {
+            RouteDanger::Leaving
+        } else {
+            RouteDanger::Way
+        }),
+    }
 }

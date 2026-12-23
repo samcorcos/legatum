@@ -384,8 +384,16 @@ impl ClientSession {
         Ok(())
     }
 
+    /// The aircraft page or aim on screen, for `Snapshot::place`.
+    pub(super) fn air_place(&self) -> (Option<UnitId>, Option<Aim>, Option<Hex>) {
+        (self.air.plane, self.air.aim, self.air.target)
+    }
+
     /// Give an aircraft its one order this turn; on success the air page shows it again.
     fn give_air(&mut self, plane: UnitId, order: Order) -> Result<(), String> {
+        if self.settling {
+            return Ok(());
+        }
         if self.own_aircraft(plane).is_none() {
             self.notice = Some("That aircraft is not yours.".into());
             return Ok(());
@@ -438,24 +446,21 @@ impl ClientSession {
             Request::UpgradeAircraft { plane, to } => {
                 self.give_air(plane, Order::UpgradeAircraft { plane, to })?
             }
-            Request::HoldAir { plane } => {
+            Request::HoldAir { plane, on } => {
                 if self.own_aircraft(plane).is_some() {
                     let turn = self.view.turn;
                     if self.air.held.0 != turn {
                         self.air.held = (turn, Vec::new());
                     }
                     let held = &mut self.air.held.1;
-                    match held.iter().position(|p| *p == plane) {
-                        Some(i) => {
-                            held.remove(i);
-                        }
-                        None => held.push(plane),
+                    held.retain(|p| *p != plane);
+                    if on {
+                        held.push(plane);
                     }
                 }
             }
             Request::CancelAirOrder { plane } => {
                 self.edit_plan(|plan, view| set_air_order(view, &mut plan.orders, plane, None))?;
-                self.close_empty_queue();
             }
             Request::PromoteAircraft { plane, perk } => match self.own_aircraft(plane) {
                 None => self.notice = Some("That aircraft is not yours.".into()),
@@ -466,11 +471,13 @@ impl ClientSession {
                     legatum_client::unit_orders::set_promotion(&mut plan.orders, plane, perk)
                 })?,
             },
-            Request::DisbandAircraft { plane } => {
+            Request::DisbandAircraft { plane, on } => {
                 let pending =
                     legatum_client::air::pending_air_order(&self.view, &self.plan.orders, plane);
                 let disbanding = pending.is_some_and(|o| matches!(o, Order::DisbandUnit { .. }));
-                if pending.is_some() && !disbanding {
+                if on == disbanding {
+                    // Sent again: it is so already.
+                } else if pending.is_some() && !disbanding {
                     // Its one order this turn is given: Disband would replace it without a word.
                     self.notice = Some("Cancel its order first.".into());
                 } else if disbanding {
@@ -1726,13 +1733,12 @@ mod tests {
                 to: Some(UnitKind::Bomber)
             }]
         );
-        // The upgrade has no mark on the map: it is a row in the queued strip, with its cancel.
-        let row = snap
-            .economy
-            .strip
+        // The upgrade has no mark on the map: it is a row in This turn, with its cancel.
+        let rows = w.session.queued_traces();
+        let row = rows
             .iter()
             .find(|r| r.title.starts_with("Biplane in "))
-            .expect("the upgrade's row in the queued strip");
+            .expect("the upgrade's row in This turn");
         assert_eq!(row.line.as_deref(), Some("Upgrades to Bomber at turn end"));
         assert_eq!(
             row.cancel_label.as_deref(),
@@ -1745,7 +1751,7 @@ mod tests {
         // Stay on guard answers the Biplane for this turn only.
         let snap = call(
             &mut w.session,
-            json!({"m": "hold_air", "plane": w.biplane.0}),
+            json!({"m": "hold_air", "plane": w.biplane.0, "on": true}),
         );
         assert!(snap.air_page.unwrap().held);
         assert!(
@@ -1768,7 +1774,10 @@ mod tests {
         call(&mut w.session, json!({"m": "select_unit", "unit": first.0}));
         let snap = call(&mut w.session, json!({"m": "tap", "hex": at(9, 5)}));
         assert!(snap.preview.is_some(), "{:?}", snap.notice);
-        let snap = call(&mut w.session, json!({"m": "confirm"}));
+        let snap = call(
+            &mut w.session,
+            json!({"m": "confirm", "unit": first.0, "target": at(9, 5), "ranged": false}),
+        );
         assert!(snap.notice.is_none(), "{:?}", snap.notice);
         call(&mut w.session, json!({"m": "select_unit", "unit": first.0}));
         let card = w.session.campaign_card().expect("the campaign choice");
@@ -1829,7 +1838,10 @@ mod tests {
         // A member given an order of the player's own leaves at End turn.
         let snap = call(&mut w.session, json!({"m": "select_unit", "unit": first.0}));
         assert!(snap.campaign.unwrap().member);
-        call(&mut w.session, json!({"m": "skip"}));
+        call(
+            &mut w.session,
+            json!({"m": "skip", "unit": first.0, "on": true}),
+        );
         assert!(
             w.session
                 .orders_with_campaigns()
@@ -1855,7 +1867,10 @@ mod tests {
             for u in w.soldiers.clone() {
                 call(&mut w.session, json!({"m": "select_unit", "unit": u.0}));
                 call(&mut w.session, json!({"m": "tap", "hex": at(9, 5)}));
-                call(&mut w.session, json!({"m": "confirm"}));
+                call(
+                    &mut w.session,
+                    json!({"m": "confirm", "unit": u.0, "target": at(9, 5), "ranged": false}),
+                );
             }
             let snap = call(&mut w.session, json!({"m": "snapshot"}));
             assert_eq!(snap.campaign_offer.is_some(), offered, "turn {turn}");
@@ -1888,7 +1903,10 @@ mod tests {
             for u in w.soldiers.clone() {
                 call(&mut w.session, json!({"m": "select_unit", "unit": u.0}));
                 call(&mut w.session, json!({"m": "tap", "hex": at(9, 5)}));
-                call(&mut w.session, json!({"m": "confirm"}));
+                call(
+                    &mut w.session,
+                    json!({"m": "confirm", "unit": u.0, "target": at(9, 5), "ranged": false}),
+                );
             }
             let snap = call(&mut w.session, json!({"m": "launch_campaign"}));
             assert_eq!(snap.campaigns.len(), 1);

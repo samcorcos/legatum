@@ -6,6 +6,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import { HoldStrips } from './VpHoldings';
 import { keepNameTogether } from './nameWrap';
 import { ObjectiveSheet } from './ObjectiveSheet';
+import { empireTitle } from '../empires';
 import { captureHoldLine, holdSources } from '../holdSources';
 import { useGame } from '../store';
 import { withV2 } from '../test/vpV2Fixture';
@@ -225,10 +226,10 @@ it('links only scored, known locations and closes the ledger before centering th
 
 it('distinguishes taking the last point from reducing a margin and hides unknown locations', () => {
   const { view, rival, city, standing } = rivalHold();
-  expect(captureHoldLine(view, city)).toContain('9/10). The count would reset');
+  expect(captureHoldLine(view, city)).toBe(`Capture takes 1 VP from ${empireTitle(view, rival.team)}, leaving 9 of 10. Their countdown resets unless they score this turn.`);
   standing.vp++;
   rival.vp_sources.push([{ kind: 'EraObjective', era: 3 }, 1]);
-  expect(captureHoldLine(view, city)).toContain('10/10). The count would continue');
+  expect(captureHoldLine(view, city)).toMatch(/, leaving 10 of 10\. Their countdown continues\.$/);
   view.cities = [];
   expect(holdSources(view, rival.team)?.stakes[0]).toEqual({ name: 'Captured capital', vp: 1, at: undefined });
   expect(captureHoldLine(view, city)).toBeNull();
@@ -253,7 +254,7 @@ it('counts earned points from eliminated teammates and combines two stakes at on
   view.tiles = [{ ...view.tiles[0]!, owner: rival.id, landmark: { of: rival.id, building: 'GreatLibrary', city: city.id } }];
   standing.vp = 12;
   expect(holdSources(view, rival.team)?.secured).toBe(10);
-  expect(captureHoldLine(view, city)).toContain('2 VP (down to 10/10). The count would continue');
+  expect(captureHoldLine(view, city)).toMatch(/ takes 2 VP from .+, leaving 10 of 10\. Their countdown continues\.$/);
   act(() => root.render(<ObjectiveSheet />));
   expect(sheet().querySelector('.sl-countdown')?.textContent).toContain('Enough VP are permanent');
 });

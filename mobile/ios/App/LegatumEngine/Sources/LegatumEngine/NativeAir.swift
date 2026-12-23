@@ -135,12 +135,12 @@ extension NativeGame {
     func upgradeAircraft(_ plane: UInt32, to via: String) {
         send(["m": "upgrade_aircraft", "plane": Int(plane), "to": via])
     }
-    func holdAir(_ plane: UInt32) { send(["m": "hold_air", "plane": Int(plane)]) }
+    func holdAir(_ plane: UInt32, on: Bool) { send(["m": "hold_air", "plane": Int(plane), "on": on]) }
     func cancelAirOrder(_ plane: UInt32) { send(["m": "cancel_air_order", "plane": Int(plane)]) }
     func promoteAircraft(_ plane: UInt32, _ perk: String) {
         send(["m": "promote_aircraft", "plane": Int(plane), "perk": perk])
     }
-    func disbandAircraft(_ plane: UInt32) { send(["m": "disband_aircraft", "plane": Int(plane)]) }
+    func disbandAircraft(_ plane: UInt32) { send(["m": "disband_aircraft", "plane": Int(plane), "on": true]) }
 }
 
 /// What the player picked on the page, waiting for the button bottom right.
@@ -243,12 +243,12 @@ struct AirWingPageView: View {
                 .disabled(over)
         } else if page.held, choice == nil, let hold = page.holdLabel {
             // "Undo" fits beside "Back to the map" at 320 pt; VoiceOver hears what it undoes.
-            Button("Undo") { game.holdAir(page.plane) }
+            Button("Undo") { game.holdAir(page.plane, on: !page.held) }
                 .accessibilityLabel("Undo \(hold)")
                 .buttonStyle(AtlasButtonStyle())
                 .disabled(over)
         } else if chosen != nil, !page.held, let hold = page.holdLabel {
-            Button(hold) { game.holdAir(page.plane) }
+            Button(hold) { game.holdAir(page.plane, on: !page.held) }
                 .buttonStyle(AtlasButtonStyle())
                 .disabled(over)
         }
@@ -289,7 +289,7 @@ struct AirWingPageView: View {
             .disabled(over)
         } else if let hold = page.holdLabel {
             Button {
-                game.holdAir(page.plane)
+                game.holdAir(page.plane, on: !page.held)
             } label: {
                 Text(hold).lineLimit(1).frame(minWidth: hasQuiet ? nil : 132)
             }
@@ -322,7 +322,7 @@ struct AirWingPageView: View {
     private var status: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(page.status)
-                .font(.system(size: 16, weight: .semibold))
+                .font(Atlas.strong(16))
                 .foregroundColor(Atlas.ink)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
@@ -353,7 +353,7 @@ struct AirWingPageView: View {
     private func promotionCard(_ promotion: AirPromotion) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Ready for a promotion")
-                .font(.system(size: 16, weight: .semibold))
+                .font(Atlas.strong(16))
                 .foregroundColor(Atlas.ink)
             PerkCards(choices: promotion.choices, picked: Binding(
                 get: { perkPicked },

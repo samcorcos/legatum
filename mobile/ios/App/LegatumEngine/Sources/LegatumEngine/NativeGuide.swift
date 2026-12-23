@@ -30,13 +30,18 @@ struct GuideBlock: Decodable {
     let t: String
 }
 
-/// The block's text with its bold; plain if the Markdown does not read.
-private func guideText(_ markdown: String) -> Text {
+/// The block's text at `size`, its bold in the bold face; plain if the Markdown does not read.
+private func guideText(_ markdown: String, _ size: CGFloat) -> Text {
     let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-    if let styled = try? AttributedString(markdown: markdown, options: options) {
-        return Text(styled)
+    guard var styled = try? AttributedString(markdown: markdown, options: options) else {
+        return Text(markdown).font(Atlas.body(size))
     }
-    return Text(markdown)
+    let bold = styled.runs.filter { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true }.map(\.range)
+    for range in bold {
+        styled[range].inlinePresentationIntent = nil
+        styled[range].font = Atlas.strong(size)
+    }
+    return Text(styled).font(Atlas.body(size))
 }
 
 /// A heading's words with no Markdown marks.
@@ -59,6 +64,9 @@ private func guidePlain(_ markdown: String) -> String {
 /// How to Play: the contents, or the chapter being read. `close` puts it away.
 struct GuideView: View {
     let close: () -> Void
+    /// Opened by a link: the chapter it is for, and the heading in it to start at. Back returns to the link.
+    var opensAt: String?
+    var heading: String?
     @State private var book = GuideBook.bundled()
     /// The chapter open, by index; nil shows the contents.
     @State private var reading: Int?
@@ -70,6 +78,8 @@ struct GuideView: View {
                 GuideChapterPage(book: book, at: at, back: { reading = nil }, open: { reading = $0 }, close: close)
                     .id(at)
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing))
+            } else if let book, let at = book.chapters.firstIndex(where: { $0.id == opensAt }) {
+                GuideChapterPage(book: book, at: at, heading: heading, back: close, open: { reading = $0 }, close: close)
             } else {
                 contents
                     .transition(.opacity)
@@ -132,6 +142,8 @@ struct GuideView: View {
 struct GuideChapterPage: View {
     let book: GuideBook
     let at: Int
+    /// The heading to start at; nil starts at the top.
+    var heading: String?
     let back: () -> Void
     let open: (Int) -> Void
     let close: () -> Void
@@ -140,6 +152,17 @@ struct GuideChapterPage: View {
     private var next: GuideChapter? { book.chapters.indices.contains(at + 1) ? book.chapters[at + 1] : nil }
 
     var body: some View {
+        ScrollViewReader { proxy in
+            page.onAppear {
+                guard let heading,
+                      let start = chapter.blocks.firstIndex(where: { $0.k == "h" && guidePlain($0.t) == heading }) else { return }
+                // Once the page is laid out: before that there is nothing to scroll.
+                DispatchQueue.main.async { proxy.scrollTo(start, anchor: .top) }
+            }
+        }
+    }
+
+    private var page: some View {
         PageFrame(
             title: chapter.label,
             kicker: "Chapter \(at + 1) of \(book.chapters.count)",
@@ -172,7 +195,7 @@ struct GuideBlockView: View {
                 .padding(.top, 6)
         case "h4", "dt":
             Text(guidePlain(block.t))
-                .font(.system(size: 16, weight: .semibold))
+                .font(Atlas.strong(16))
                 .foregroundColor(Atlas.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(block.k == "h4" ? .isHeader : [])
@@ -188,16 +211,14 @@ struct GuideBlockView: View {
                 .padding(.leading, 12)
                 .padding(.top, -10)
         case "q":
-            guideText(block.t)
-                .italic()
-                .font(Atlas.body(16))
+            Text(guidePlain(block.t))
+                .font(Atlas.quote(20))
                 .foregroundColor(Atlas.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.leading, 12)
                 .overlay(Rectangle().fill(Atlas.rule).frame(width: 2), alignment: .leading)
         case "row":
-            guideText(block.t)
-                .font(Atlas.body(14))
+            guideText(block.t, 14)
                 .foregroundColor(Atlas.ink)
                 .fixedSize(horizontal: false, vertical: true)
         default:
@@ -206,8 +227,7 @@ struct GuideBlockView: View {
     }
 
     private func paragraph(_ text: String) -> some View {
-        guideText(text)
-            .font(Atlas.body(16))
+        guideText(text, 16)
             .foregroundColor(Atlas.ink)
             .lineSpacing(3)
             .fixedSize(horizontal: false, vertical: true)

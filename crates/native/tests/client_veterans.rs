@@ -11,6 +11,9 @@ use legatum_core::{
 use legatum_native::session::ClientSession;
 use serde_json::{Value, json};
 
+mod press;
+use press::press;
+
 const ME: PlayerId = PlayerId(0);
 const FOE: PlayerId = PlayerId(2);
 
@@ -51,7 +54,8 @@ fn call(s: &mut ClientSession, request: Value) -> Value {
 }
 
 fn order(s: &mut ClientSession, what: &str) -> Value {
-    call(s, json!({"m": "unit_order", "do": what}))
+    let snap = call(s, json!({"m": "snapshot"}));
+    call(s, press(&snap, what))
 }
 
 fn select(s: &mut ClientSession, unit: UnitId) -> Value {
@@ -82,23 +86,27 @@ fn plane(state: &mut GameState, kind: UnitKind, city: CityId, xp: u32) -> UnitId
     id
 }
 
-/// The queued strip's row whose line is `line`, once no unit is selected.
+/// The orders given, as This turn lists them once no unit is selected.
+fn given(s: &mut ClientSession) -> Vec<Value> {
+    call(s, json!({"m": "deselect"}));
+    let snap = call(s, json!({"m": "open_this_turn"}));
+    let rows = snap["turn_list"]["page"]["orders"].as_array().unwrap();
+    let rows = rows.clone();
+    call(s, json!({"m": "close_page"}));
+    rows
+}
+
+/// The row of an order given whose line is `line`.
 fn strip_row(s: &mut ClientSession, line: &str) -> Value {
-    let snap = call(s, json!({"m": "deselect"}));
-    let strip = snap["economy"]["strip"].as_array().unwrap().clone();
-    strip
-        .into_iter()
-        .find(|r| r["line"] == line)
-        .unwrap_or_else(|| panic!("no {line:?} in {}", snap["economy"]["strip"]))
+    let rows = given(s);
+    let row = rows.iter().find(|r| r["line"] == line);
+    row.unwrap_or_else(|| panic!("no {line:?} in {rows:?}"))
+        .clone()
 }
 
 fn no_strip_row(s: &mut ClientSession, line: &str) {
-    let snap = call(s, json!({"m": "deselect"}));
-    assert!(
-        !snap["economy"]["strip"].to_string().contains(line),
-        "{}",
-        snap["economy"]["strip"]
-    );
+    let rows = given(s);
+    assert!(rows.iter().all(|r| r["line"] != line), "{rows:?}");
 }
 
 #[test]
@@ -124,7 +132,7 @@ fn a_perk_is_chosen_on_the_unit_page_and_keeps_its_row_until_cancelled() {
     let perk = choices[1]["perk"].clone();
     let snap = call(
         &mut s,
-        json!({"m": "unit_order", "do": "promote", "perk": perk}),
+        json!({"m": "unit_order", "do": "promote", "unit": unit.0, "perk": perk}),
     );
     assert!(snap["notice"].is_null(), "{}", snap["notice"]);
     assert!(
@@ -138,10 +146,6 @@ fn a_perk_is_chosen_on_the_unit_page_and_keeps_its_row_until_cancelled() {
     let row = strip_row(&mut s, &line);
     assert_eq!(row["title"], "Spearman");
     assert_eq!(row["open"], json!({"m": "select_unit", "unit": unit.0}));
-    assert_eq!(
-        row["cancel"],
-        json!({"m": "cancel_promotion", "unit": unit.0})
-    );
     let snap = call(&mut s, row["cancel"].clone());
     assert!(orders_of(&snap).is_empty(), "{}", snap["orders"]);
     no_strip_row(&mut s, &line);
@@ -204,6 +208,8 @@ fn a_veteran_at_level_3_is_named_from_its_page() {
     );
     let page = &snap["unit_page"];
     assert_eq!(page["name"], "The Iron Wall", "{page}");
+    // A name of its own never loses it its picture.
+    assert_eq!(page["art"], "units/spearman-256.png");
     assert!(
         page["kicker"].as_str().unwrap().starts_with("Spearman · "),
         "{page}"
@@ -219,7 +225,6 @@ fn a_veteran_at_level_3_is_named_from_its_page() {
 
     let row = strip_row(&mut s, "Named “The Iron Wall” at turn end");
     assert_eq!(row["title"], "Spearman");
-    assert_eq!(row["cancel"], json!({"m": "cancel_rename", "unit": vet.0}));
     let snap = call(&mut s, row["cancel"].clone());
     assert!(orders_of(&snap).is_empty(), "{}", snap["orders"]);
 
@@ -337,7 +342,15 @@ fn an_aircraft_is_disbanded_from_its_page_and_kept_again() {
     assert_eq!(disband["frees"], "Frees a hangar slot and 1 Oil");
     assert_eq!(disband["on"], false);
 
-    let snap = call(&mut s, json!({"m": "disband_aircraft", "plane": bomber.0}));
+    // A quick second tap disbands it still.
+    call(
+        &mut s,
+        json!({"m": "disband_aircraft", "plane": bomber.0, "on": true}),
+    );
+    let snap = call(
+        &mut s,
+        json!({"m": "disband_aircraft", "plane": bomber.0, "on": true}),
+    );
     assert!(snap["notice"].is_null(), "{}", snap["notice"]);
     assert!(orders_of(&snap).contains(&json!({"type": "DisbandUnit", "unit": bomber.0})));
     let page = &snap["air_page"];
@@ -351,16 +364,17 @@ fn an_aircraft_is_disbanded_from_its_page_and_kept_again() {
         "{row}"
     );
     assert_eq!(row["open"], json!({"m": "open_air", "plane": bomber.0}));
-    assert_eq!(
-        row["cancel"],
-        json!({"m": "cancel_air_order", "plane": bomber.0})
-    );
     let snap = call(&mut s, row["cancel"].clone());
     assert!(orders_of(&snap).is_empty(), "{}", snap["orders"]);
 
     // Asked again, then taken back from the page.
-    call(&mut s, json!({"m": "disband_aircraft", "plane": bomber.0}));
-    let snap = call(&mut s, json!({"m": "disband_aircraft", "plane": bomber.0}));
+    call(
+        &mut s,
+        json!({"m": "disband_aircraft", "plane": bomber.0, "on": true}),
+    );
+    let back = json!({"m": "disband_aircraft", "plane": bomber.0, "on": false});
+    call(&mut s, back.clone());
+    let snap = call(&mut s, back);
     assert!(orders_of(&snap).is_empty(), "{}", snap["orders"]);
 
     // With another order given, Disband is refused rather than replacing it.
@@ -370,14 +384,20 @@ fn an_aircraft_is_disbanded_from_its_page_and_kept_again() {
         json!({"m": "rebase", "plane": bomber.0, "to": second.0}),
     );
     assert!(snap["notice"].is_null(), "{}", snap["notice"]);
-    let snap = call(&mut s, json!({"m": "disband_aircraft", "plane": bomber.0}));
+    let snap = call(
+        &mut s,
+        json!({"m": "disband_aircraft", "plane": bomber.0, "on": true}),
+    );
     assert_eq!(snap["notice"], "Cancel its order first.");
     let rebase = json!({"type": "Rebase", "plane": bomber.0, "to": second.0});
     assert_eq!(orders_of(&snap), vec![rebase]);
     call(&mut s, json!({"m": "cancel_air_order", "plane": bomber.0}));
 
     // Disbanded at the end of the turn.
-    call(&mut s, json!({"m": "disband_aircraft", "plane": bomber.0}));
+    call(
+        &mut s,
+        json!({"m": "disband_aircraft", "plane": bomber.0, "on": true}),
+    );
     let snap = call(&mut s, json!({"m": "end_turn"}));
     assert_eq!(snap["finished"], false);
     assert!(

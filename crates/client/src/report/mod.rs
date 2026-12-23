@@ -1,6 +1,6 @@
 //! The turn report's lines: what the turn's events say to one player, in the web's words. Mirrors
 //! `app/src/format.ts` (`formatEvents`, `contextFromViews`) line for line: text, category, weight, tone, place and
-//! players. A line's expandable details, icons and colour marks are the web's own and are not ported.
+//! players, and the icon beside it. A line's expandable details and colour marks are the web's own and are not ported.
 //!
 //! An empire the player has not met is "an unknown empire" in every line, and a move the player saw only part of
 //! arrives with that end missing (`VisibleEvent`), so a line says no more than the web's.
@@ -9,6 +9,7 @@
 
 mod battle;
 mod event;
+mod icon;
 mod names;
 mod reasons;
 
@@ -58,6 +59,8 @@ pub struct ReportLine {
     /// 0 routine, 1 notable, 2 major.
     pub weight: u8,
     pub tone: Tone,
+    /// The icon beside it, by its web name (`icon.rs`).
+    pub icon: String,
     /// The event it tells, by its place in the turn's events; none for a city's "was attacked" line.
     #[serde(skip)]
     pub event: Option<usize>,
@@ -79,6 +82,7 @@ fn line(category: Category, text: impl Into<String>) -> ReportLine {
         players: Vec::new(),
         weight: 0,
         tone: Tone::Neutral,
+        icon: icon::category_icon(category).into(),
         event: None,
         whole: false,
     }
@@ -115,6 +119,10 @@ impl ReportLine {
     }
     fn whole(mut self, whole: bool) -> Self {
         self.whole = whole;
+        self
+    }
+    fn icon(mut self, icon: &str) -> Self {
+        self.icon = icon.into();
         self
     }
     fn tone(mut self, tone: Tone) -> Self {
@@ -267,6 +275,17 @@ impl<'a> Ctx<'a> {
             .map(|q| q.faction)
     }
 
+    /// Whether the seat has met no empire of this people, though one plays.
+    fn unmet_faction(&self, faction: Faction) -> bool {
+        let mut theirs = self
+            .after
+            .players
+            .iter()
+            .filter(|q| q.faction == faction)
+            .peekable();
+        theirs.peek().is_some() && theirs.all(|q| crate::diplomacy::unmet_team(self.after, q.team))
+    }
+
     fn unit_kind(&self, id: UnitId) -> Option<UnitKind> {
         self.views().find_map(|v| kind_in(v, id))
     }
@@ -385,7 +404,12 @@ pub fn format_events(
                 let taken = matches!(target, Target::City(c) if ctx.captured(c));
                 (g[0].i == i && !taken).then(|| battle::assault_line(&ctx, g))
             } else {
-                Some(battle::battle_line(&ctx, b))
+                let l = battle::battle_line(&ctx, b);
+                Some(l.icon(if b.ranged {
+                    "unit-archer"
+                } else {
+                    "unit-spearman"
+                }))
             }
         } else if let Some(s) = step(e) {
             let known = moved.iter().position(|(unit, ..)| *unit == s.unit);
@@ -410,7 +434,10 @@ pub fn format_events(
         } else if let Some(b) = block(e) {
             Some(event::blocked_line(&ctx, &b))
         } else if let VisibleEvent::Complete(e) = e {
-            event::event_line(&ctx, i, e)
+            event::event_line(&ctx, i, e).map(|l| match icon::event_icon(&ctx, e) {
+                Some(icon) => ReportLine { icon, ..l },
+                None => l,
+            })
         } else {
             None
         };
@@ -513,4 +540,4 @@ fn folded(
 }
 
 /// The supply tip's words (`crate::supply`).
-pub use names::{plural_unit, with_article};
+pub use names::{plural_unit, thousands, with_article};

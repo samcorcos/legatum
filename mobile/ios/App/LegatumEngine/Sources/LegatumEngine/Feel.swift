@@ -7,19 +7,17 @@ import UIKit
 enum Feel {
     static func select() { impact(.light, "select") }
     static func preview() { impact(.soft, "preview") }
+    /// A long press opened a tile's card.
+    static func longPress() { impact(.medium, "longPress") }
     static func commit() { impact(.medium, "commit") }
     static func commitAttack() { impact(.rigid, "commitAttack") }
     static func ready() { impact(.heavy, "ready") }
-    static func turnResolved() { impact(.soft, "turnResolved") }
-    /// The new turn, then how its battles went, 0.12 s apart as the web's are (docs/design/haptics.md).
-    static func turnResolved(battles: [String]) {
-        turnResolved()
-        for (i, call) in battles.enumerated() {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12 * Double(i + 1)) {
-                Feel.impact(call == "battleLost" ? .heavy : .medium, call)
-            }
-        }
-    }
+    static func unready() { impact(.light, "unready") }
+    static func queue() { impact(.medium, "queue") }
+    static func purchase() { feel("purchase") }
+    static func sheet() { impact(.light, "sheet") }
+    /// Something the player should know of, that they did not do wrong.
+    static func warning() { feel("warning") }
     static func invalid() {
         NativeSound.shared.play("invalid")
         notify(.warning)
@@ -29,6 +27,104 @@ enum Feel {
     static func notify(_ type: UINotificationFeedbackGenerator.FeedbackType) {
         guard NativeSettingsStore.shared.vibration else { return }
         UINotificationFeedbackGenerator().notificationOccurred(type)
+    }
+
+    /// A moment's tap, with no sound of its own.
+    static func thump(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
+        guard NativeSettingsStore.shared.vibration else { return }
+        UIImpactFeedbackGenerator(style: style).impactOccurred()
+    }
+
+    // MARK: Patterns
+
+    private enum Pulse {
+        case tap(UIImpactFeedbackGenerator.FeedbackStyle)
+        case buzz(UINotificationFeedbackGenerator.FeedbackType)
+    }
+
+    /// The events with more to them than one tap, and those only a resolved turn brings (`PATTERNS` in haptics.ts):
+    /// each pulse and when it comes, in seconds.
+    private static let patterns: [String: [(at: TimeInterval, pulse: Pulse)]] = [
+        "purchase": [(0, .tap(.medium)), (0.06, .buzz(.success))],
+        "warning": [(0, .buzz(.warning))],
+        "turnResolved": [(0, .tap(.soft))],
+        "battleWon": [(0, .tap(.medium))],
+        "battleLost": [(0, .tap(.heavy))],
+        "cityFounded": [(0, .buzz(.success))],
+        "cityCaptured": [(0, .buzz(.success)), (0.06, .tap(.heavy))],
+        "cityLost": [(0, .buzz(.error))],
+        "discovery": [(0, .tap(.light)), (0.06, .buzz(.success))],
+        "techComplete": [(0, .buzz(.success))],
+        "buildingComplete": [(0, .tap(.light))],
+        "greatWork": [(0, .buzz(.success)), (0.06, .tap(.heavy))],
+        "vpGained": [(0, .tap(.medium))],
+        "vpLost": [(0, .buzz(.warning))],
+        "warDeclared": [(0, .buzz(.error)), (0.12, .tap(.heavy))],
+        "eliminated": [(0, .buzz(.error)), (0.06, .tap(.heavy))],
+        "victory": [(0, .buzz(.success)), (0.18, .tap(.heavy)), (0.36, .tap(.rigid))],
+        "defeat": [(0, .tap(.heavy))],
+    ]
+
+    private static func feel(_ event: String) {
+        NativeSound.shared.play(event)
+        buzz(event)
+    }
+
+    private static func buzz(_ event: String) {
+        for step in patterns[event] ?? [] {
+            if step.at == 0 {
+                give(step.pulse)
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + step.at) { give(step.pulse) }
+            }
+        }
+    }
+
+    private static func give(_ pulse: Pulse) {
+        switch pulse {
+        case .tap(let style): thump(style)
+        case .buzz(let type): notify(type)
+        }
+    }
+
+    // MARK: A resolved turn
+
+    private static var turnBeat: DispatchWorkItem?
+    private static var celebrates = true
+
+    /// What the new turn brought (`turn_sounds` in crates/native/src/sound.rs), after End turn's own tap: a beat every
+    /// 0.12 s, or once the one before has finished. A newer turn takes the place of what is left of the last.
+    static func turn(_ beats: [TurnSound]) {
+        stopTurn()
+        celebrates = true
+        next(beats[...], after: 0.12)
+    }
+
+    /// The game was left, or another opened.
+    static func stopTurn() {
+        turnBeat?.cancel()
+        turnBeat = nil
+    }
+
+    /// The player moves the map: the turn's celebrations are skipped, never its losses.
+    static func skipCelebrations() { celebrates = false }
+
+    private static func next(_ beats: ArraySlice<TurnSound>, after wait: TimeInterval) {
+        guard let beat = beats.first else {
+            turnBeat = nil
+            return
+        }
+        let work = DispatchWorkItem {
+            guard celebrates || !beat.celebrates else {
+                next(beats.dropFirst(), after: 0)
+                return
+            }
+            NativeSound.shared.play(beat.sound)
+            if beat.buzz { buzz(beat.feel) }
+            next(beats.dropFirst(), after: max(0.12, patterns[beat.feel]?.last?.at ?? 0))
+        }
+        turnBeat = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
     }
 
     private static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle, _ sound: String) {
@@ -41,20 +137,29 @@ enum Feel {
     static func after(_ before: Snapshot?, _ after: Snapshot) {
         if after.notice != nil {
             invalid()
-        } else if after.orders != before?.orders {
-            // An order was given, changed or cancelled; confirming a previewed attack, an air strike, or declaring War
-            // from the prompt, is the firmer one.
-            let strikes = { (s: Snapshot?) in s?.orders.filter { $0.type == "AirStrike" }.count ?? 0 }
-            if before?.warPrompt?.attacks == true && after.warPrompt == nil {
-                commitAttack()
-            } else if (before?.preview?.attack == true && after.preview == nil) || strikes(after) > strikes(before) {
+        } else if after.orders != before?.orders || (after.feel != nil && after.feel != "sheet") {
+            // An order was given, changed or cancelled: the session says which kind (`order_feel`). Confirming a
+            // previewed attack, or declaring War from the prompt, is the firmest.
+            if (before?.warPrompt?.attacks == true && after.warPrompt == nil)
+                || (before?.preview?.attack == true && after.preview == nil) {
                 commitAttack()
             } else {
-                commit()
+                switch after.feel {
+                case "commitAttack": commitAttack()
+                case "purchase": purchase()
+                case "queue": queue()
+                default: commit()
+                }
             }
+        } else if after.feel == "sheet" {
+            sheet()
         } else if let before, before.turn == after.turn, before.decisions.count != after.decisions.count {
             // A decision answered without an order (an aircraft kept as it is).
             commit()
+        } else if let tile = after.look?.tile, tile.hex != before?.look?.tile?.hex {
+            longPress()
+        } else if let look = after.look?.id, look != before?.look?.id {
+            select()
         } else if let preview = after.preview, preview.to != before?.preview?.to {
             Feel.preview()
         } else if after.selected?.id != before?.selected?.id || after.selected?.kind != before?.selected?.kind {
@@ -68,8 +173,14 @@ enum Atlas {
     static let paper = Color(red: 0xF2 / 255, green: 0xEA / 255, blue: 0xD8 / 255)
     static let vellum = Color(red: 0xF7 / 255, green: 0xF1 / 255, blue: 0xE3 / 255)
     static let ink = Color(red: 0x2B / 255, green: 0x24 / 255, blue: 0x19 / 255)
+    /// Secondary text and a disabled filled button's words (the web's `--ink-2`).
+    static let ink2 = Color(red: 0x5B / 255, green: 0x50 / 255, blue: 0x3F / 255)
     static let muted = Color(red: 0x65 / 255, green: 0x58 / 255, blue: 0x44 / 255)
     static let rule = Color(red: 0xBC / 255, green: 0xAC / 255, blue: 0x8E / 255)
+    /// A control's edge at rest (the web's `--rule-2`).
+    static let rule2 = Color(red: 0x9D / 255, green: 0x8C / 255, blue: 0x6C / 255)
+    /// A disabled filled button (the web's `--panel-3`).
+    static let track = Color(red: 0xDF / 255, green: 0xD2 / 255, blue: 0xB5 / 255)
     static let accent = Color(red: 0x9A / 255, green: 0x33 / 255, blue: 0x22 / 255)
     static let good = Color(red: 0x3D / 255, green: 0x64 / 255, blue: 0x27 / 255)
     static let bad = Color(red: 0xA3 / 255, green: 0x39 / 255, blue: 0x2A / 255)
@@ -89,13 +200,22 @@ enum Atlas {
     /// A Walls bar (`map/siegeMark.ts` `WALLS_STONE`).
     static let stone = Color(red: 0xA3 / 255, green: 0x9A / 255, blue: 0x8A / 255)
 
-    static func title(_ size: CGFloat) -> Font { .system(size: size, weight: .semibold, design: .serif) }
-    static func body(_ size: CGFloat = 15) -> Font { .system(size: size) }
-    static func number(_ size: CGFloat = 15) -> Font { .system(size: size, weight: .semibold).monospacedDigit() }
+    // Type, in the game's own faces (NativeFonts.swift). A size is fixed, as the web phone's are, and never under 12.
+    /// A heading: Cormorant, from 19 pt up. Below that its letters are too small to read, so a smaller heading is
+    /// bold text, as on the web phone.
+    static func title(_ size: CGFloat) -> Font { size < 19 ? strong(size) : GameFonts.font(.title, size) }
+    /// A quotation or a motto: Cormorant italic, from 19 pt up.
+    static func quote(_ size: CGFloat = 20) -> Font { GameFonts.font(.quote, size) }
+    /// Text: Libre Franklin.
+    static func body(_ size: CGFloat = 15) -> Font { GameFonts.font(.text, size) }
+    /// Text that stands out: a row's name, a button.
+    static func strong(_ size: CGFloat = 15) -> Font { GameFonts.font(.strong, size) }
+    /// A figure. Libre Franklin's digits stand on the line; Cormorant's do not, so data never uses the title face.
+    static func number(_ size: CGFloat = 15) -> Font { strong(size) }
 }
 
-/// A button on paper, or the one ink-filled button of a screen: it answers a press within a frame (a little
-/// smaller and darker), and is at least 44 points tall.
+/// A button on vellum, or the one ink-filled button of a screen, its words in the title face (the web phone's `.m-btn`
+/// and `.m-go`): it answers a press within a frame (a little smaller and darker), and is at least 44 points tall.
 struct AtlasButtonStyle: ButtonStyle {
     var filled = false
 
@@ -113,40 +233,48 @@ private struct AtlasButtonBody: View {
         let pressed = configuration.isPressed
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
         return configuration.label
-            .font(.system(size: 16, weight: .semibold))
+            .font(filled ? Atlas.title(20) : Atlas.strong(15))
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .padding(.horizontal, 16)
             .frame(minHeight: 44)
-            .foregroundColor(filled ? Atlas.paper : Atlas.ink)
+            .foregroundColor(isEnabled ? (filled ? Atlas.paper : Atlas.ink) : (filled ? Atlas.ink2 : Atlas.muted))
             .background(
-                Capsule().fill(filled ? Atlas.ink : Atlas.vellum)
+                Capsule().fill(filled ? (isEnabled ? Atlas.ink : Atlas.track) : (isEnabled ? Atlas.vellum : Color.clear))
             )
             .overlay(
-                Capsule().strokeBorder(Atlas.ink, style: StrokeStyle(lineWidth: 1, dash: isEnabled ? [] : [4, 3]))
+                Capsule().strokeBorder(isEnabled ? Atlas.ink : Atlas.rule2, lineWidth: 1)
             )
-            .opacity(isEnabled ? (pressed ? 0.8 : 1) : 0.5)
+            .opacity(pressed ? 0.8 : 1)
             .scaleEffect(pressed && !reduceMotion ? 0.96 : 1)
             .animation(.easeOut(duration: 0.12), value: pressed)
             .contentShape(Capsule())
     }
 }
 
-/// A floating paper surface with an ink hairline (the spec's plaque and tray).
+/// A surface over the map, as the web phone draws its own (app/src/mobile/kit/mobile.css): an ink hairline and a short
+/// ink shadow round vellum for a small floating plaque (`.m-fl`), or round paper for the tray at the foot (`.m-tray`).
 struct Plaque: ViewModifier {
     var corner: CGFloat = 18
+    var fill: Color = Atlas.vellum
     /// The hairline: ink, or Atlas.bad for a plaque that carries an alert.
-    var edge: Color = Atlas.ink.opacity(0.85)
+    var edge: Color = Atlas.ink
 
     func body(content: Content) -> some View {
         content
-            .background(RoundedRectangle(cornerRadius: corner).fill(Atlas.paper))
-            .overlay(RoundedRectangle(cornerRadius: corner).stroke(edge, lineWidth: 1))
-            .shadow(color: Color.black.opacity(0.18), radius: 6, x: 0, y: 2)
+            .background(
+                RoundedRectangle(cornerRadius: corner)
+                    .fill(fill)
+                    // The CSS blur of 6 px is a radius of 3 here.
+                    .shadow(color: Atlas.ink.opacity(0.35), radius: 3, x: 0, y: 2)
+            )
+            .overlay(RoundedRectangle(cornerRadius: corner).strokeBorder(edge, lineWidth: 1))
     }
 }
 
 extension View {
-    func plaque(corner: CGFloat = 18) -> some View { modifier(Plaque(corner: corner)) }
-    func plaque(corner: CGFloat = 18, edge: Color) -> some View { modifier(Plaque(corner: corner, edge: edge)) }
+    /// The tray at the foot of the map: paper.
+    func plaque() -> some View { modifier(Plaque(fill: Atlas.paper)) }
+    /// A plaque that floats over the map: vellum.
+    func plaque(corner: CGFloat, edge: Color = Atlas.ink) -> some View { modifier(Plaque(corner: corner, edge: edge)) }
 }

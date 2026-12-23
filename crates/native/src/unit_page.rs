@@ -3,7 +3,7 @@
 //! upgrade with the price of each step, its rules text, and the orders that did not fit the tray. `{"m": "unit_order",
 //! "do": "page"}` opens it. An order given from it puts it away and does what the tray's button does: Upgrade, Siege,
 //! Pillage and Disband show pressed in the tray; Heal, Explore and Auto-fire select the next unit waiting. Each keeps its
-//! row over the turn button (`economy.rs::unit_trace`), drawn once no unit is selected. The words are `legatum_client::unit_facts`; the orders and their
+//! row in This turn (`economy.rs::unit_trace`). The words are `legatum_client::unit_facts`; the orders and their
 //! refusals are the tray's own (`unit_orders_of`).
 //!
 //! A child of `unit_orders`, so it reads the session's state without widening it.
@@ -94,8 +94,12 @@ pub struct UnitPageCity {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct UnitPage {
+    /// The unit its orders name.
+    pub id: UnitId,
     /// Its earned name, else its kind.
     pub name: String,
+    /// Its painting ("units/spearman-256.png"), under the app's `terrain/` folder.
+    pub art: Option<String>,
     /// Its kind (under an earned name), class and era.
     pub kicker: String,
     /// What it was told this turn, or stands doing; None while it waits for orders.
@@ -182,11 +186,13 @@ impl ClientSession {
         let named = legatum_client::unit_orders::pending_rename(&self.plan.orders, id)
             .or(unit.name.as_deref());
         Some(UnitPage {
+            id,
             kicker: match named {
                 Some(_) => format!("{kind_name} · {}", facts.class_words),
                 None => facts.class_words.clone(),
             },
             name: named.unwrap_or(kind_name).to_string(),
+            art: unit_art(view, unit.owner, unit.kind),
             status: status_line(
                 view,
                 unit,

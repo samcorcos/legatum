@@ -2123,39 +2123,44 @@ impl Planner<'_> {
 
     /// Greedy count of good, non-overlapping settling sites near own cities, up to `cap`.
     pub fn count_good_sites(&self, cap: i32) -> i32 {
-        let ctx = &self.ctx;
-        let mut sites: Vec<(i32, Hex)> = ctx
-            .site_score
-            .iter()
-            .enumerate()
-            .filter_map(|(i, s)| {
-                let s = (*s)?;
-                let h = ctx.hex_at(i);
-                let near = ctx.own_cities.iter().any(|c| {
-                    c.pos.distance(h) <= self.decisions.settler_max_site_distance
-                        && ctx.reachable(c.pos, h)
-                });
-                (s >= self.decisions.settler_min_site_score && near && !ctx.in_danger(h))
-                    .then_some((s, h))
-            })
-            .collect();
-        sites.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
-        let mut picked: Vec<Hex> = Vec::new();
-        for (_, h) in sites {
-            if picked.len() as i32 >= cap {
-                break;
-            }
-            if picked.iter().all(|p| {
-                p.distance(h)
-                    > ctx
-                        .view
-                        .rule_experiments
-                        .min_city_gap(ctx.view.faction_of(ctx.me))
-            }) {
-                picked.push(h);
-            }
+        if cap <= 0 {
+            return 0;
         }
-        picked.len() as i32
+        let picked = self.good_sites.get_or_init(|| {
+            let ctx = &self.ctx;
+            let max_dist = self.decisions.settler_max_site_distance;
+            let min_score = self.decisions.settler_min_site_score;
+            let min_gap = ctx
+                .view
+                .rule_experiments
+                .min_city_gap(ctx.view.faction_of(ctx.me));
+            let mut sites: Vec<(i32, Hex)> = ctx
+                .site_score
+                .iter()
+                .enumerate()
+                .filter_map(|(i, s)| {
+                    let s = (*s)?;
+                    if s < min_score || ctx.danger[i] {
+                        return None;
+                    }
+                    let h = ctx.hex_at(i);
+                    let near = ctx
+                        .own_cities
+                        .iter()
+                        .any(|c| c.pos.distance(h) <= max_dist && ctx.reachable(c.pos, h));
+                    near.then_some((s, h))
+                })
+                .collect();
+            sites.sort_unstable_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+            let mut picked: Vec<Hex> = Vec::new();
+            for (_, h) in sites {
+                if picked.iter().all(|p| p.distance(h) > min_gap) {
+                    picked.push(h);
+                }
+            }
+            picked
+        });
+        (picked.len() as i32).min(cap)
     }
 
     /// Armed units this seat wants.
@@ -4063,37 +4068,69 @@ impl Planner<'_> {
         for u in &self.ctx.own_units {
             tally.add(ProductionItem::Unit { unit: u.kind });
         }
-        self.ctx
-            .own_cities
-            .iter()
-            .enumerate()
-            .flat_map(|(ci, c)| {
-                c.detail
-                    .as_ref()
-                    .into_iter()
-                    .flat_map(|d| &d.options)
-                    .filter_map(|o| {
-                        let cost = o.buy_cost.filter(|cost| *cost > 0)?;
-                        if o.buy_block.is_some() || o.resource_blocker.is_some() {
-                            return None;
-                        }
-                        let value = match o.item {
-                            ProductionItem::Unit { unit } if composition::is_combat(unit) => self
-                                .modernization_power(
-                                    unit,
-                                    u8::from(self.faction == Faction::Sparta),
-                                    data::UNIT_HP,
-                                    false,
-                                    c.pos,
-                                ),
-                            _ => self.item_value(ci, c, o, &tally).max(0) / 120,
-                        };
-                        Some(i64::from(value) * 1000 / i64::from(cost))
-                    })
-                    .collect::<Vec<_>>()
-            })
-            .max()
-            .unwrap_or(0)
+        let sparta_level = u8::from(self.faction == Faction::Sparta);
+        let mut best = 0_i64;
+        for (ci, c) in self.ctx.own_cities.iter().enumerate() {
+            let Some(d) = c.detail.as_ref() else {
+                continue;
+            };
+            let mut city_foes: Option<Vec<&legatum_core::view::UnitView>> = None;
+            for o in &d.options {
+                let Some(cost) = o.buy_cost.filter(|cost| *cost > 0) else {
+                    continue;
+                };
+                if o.buy_block.is_some() || o.resource_blocker.is_some() {
+                    continue;
+                }
+                let value = match o.item {
+                    ProductionItem::Unit { unit } if composition::is_combat(unit) => {
+                        let foes = city_foes.get_or_insert_with(|| self.modernization_foes(c.pos));
+                        self.modernization_power_with_foes(
+                            unit,
+                            sparta_level,
+                            data::UNIT_HP,
+                            false,
+                            c.pos,
+                            foes,
+                        )
+                    }
+                    _ => self.item_value(ci, c, o, &tally).max(0) / 120,
+                };
+                let ratio = i64::from(value) * 1000 / i64::from(cost);
+                if ratio > best {
+                    best = ratio;
+                }
+            }
+        }
+        best
+    }
+
+    fn modernization_tally_delta(&self, pos: Hex) -> (i32, i32) {
+        if let Some(&delta) = self.modernization_tally_deltas.borrow().get(&pos) {
+            return delta;
+        }
+        let mut army_delta = 0;
+        let mut rangers_delta = 0;
+        let mut army_hundredths = 0;
+        let mut ranged_hundredths = 0;
+        for u in &self.ctx.own_units {
+            if composition::is_combat(u.kind) {
+                let percent = self.modernization_percent(u.kind, pos).min(100);
+                army_hundredths += percent;
+                army_delta -= 1;
+                if composition::is_ranged_line(u.kind) {
+                    rangers_delta -= 1;
+                    ranged_hundredths += percent;
+                }
+            }
+        }
+        army_delta += (army_hundredths + 99) / 100;
+        rangers_delta += (ranged_hundredths + 99) / 100;
+        let delta = (army_delta, rangers_delta);
+        self.modernization_tally_deltas
+            .borrow_mut()
+            .insert(pos, delta);
+        delta
     }
 
     fn item_value(&self, ci: usize, c: &CityView, opt: &ProductionOption, t: &Tally) -> i32 {
@@ -4164,21 +4201,9 @@ impl Planner<'_> {
         if self.decisions.modernization_value > 0 {
             // A full head-count of obsolete troops must not close the replacement budget.
             // Keep queued units in the tally; only discount the existing field army.
-            let mut army_hundredths = 0;
-            let mut ranged_hundredths = 0;
-            for u in &self.ctx.own_units {
-                if composition::is_combat(u.kind) {
-                    let percent = self.modernization_percent(u.kind, c.pos).min(100);
-                    army_hundredths += percent;
-                    modern_tally.army -= 1;
-                    if composition::is_ranged_line(u.kind) {
-                        modern_tally.rangers -= 1;
-                        ranged_hundredths += percent;
-                    }
-                }
-            }
-            modern_tally.army += (army_hundredths + 99) / 100;
-            modern_tally.rangers += (ranged_hundredths + 99) / 100;
+            let (army_delta, rangers_delta) = self.modernization_tally_delta(c.pos);
+            modern_tally.army += army_delta;
+            modern_tally.rangers += rangers_delta;
         }
         let value = self.item_base_value(ci, c, opt, &modern_tally) * combat_percent / 100 * weight
             / 100
@@ -5700,8 +5725,9 @@ impl Planner<'_> {
             .resource
             .filter(|r| legatum_core::resources::is_strategic(*r));
         let supply = if let Some(resource) = strategic {
-            3 * crate::supply_value::own_gain(
+            3 * crate::supply_value::own_gain_cached(
                 self.view(),
+                &self.supply_demand,
                 resource,
                 legatum_core::resources::mine_supply_gain(
                     self.faction,
@@ -5729,8 +5755,9 @@ impl Planner<'_> {
         // half the way there), so a Mine on the deposit that caps an industry beats lesser work.
         let unlock = if let Some(resource) = strategic {
             self.decisions.industry_priority
-                * crate::supply_value::own_gain(
+                * crate::supply_value::own_gain_cached(
                     self.view(),
+                    &self.supply_demand,
                     resource,
                     legatum_core::resources::mine_supply_gain(
                         self.faction,

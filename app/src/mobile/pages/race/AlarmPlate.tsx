@@ -7,7 +7,7 @@
 // the primary are `alarmFlow.ts`, shared with it. The × over the painting closes every alarm this turn, as Escape does.
 import { useEffect, useRef, useState } from 'react';
 import { alarmDiplomacyTeam, closeAlarm, dismissAllAlarms, useAlarmPrimary, useAlarmQueue } from '../../../alarmFlow';
-import { alarmHeadline, alarmKicker, holdSubline, phoneAlarmFacts, RACE_LABELS, threatFrom, type Alarm } from '../../../celebrate/alarms';
+import { alarmHeadline, alarmKicker, holdSubline, keepWhole, phoneAlarmFacts, RACE_LABELS, threatFrom, type Alarm } from '../../../celebrate/alarms';
 import { feel } from '../../../feel';
 import { isReadOnlyObserver, useGame } from '../../../store';
 import type { PlayerView } from '../../../types';
@@ -81,13 +81,13 @@ function AlarmPlate({ view, alarms, pendingCount, primary }: { view: PlayerView;
     : diplomacy !== null ? { label: 'Diplomacy', act: () => { closeAlarm(pendingCount); useGame.getState().set({ diplomacyOpen: true, diplomacyTeam: diplomacy, reportOpen: false }); } }
     : null;
   const headline = alarmHeadline(view, lead, RACE_LABELS);
-  return <Plate view={view} team={top.team} label={headline} title={headline} testId="alarm-plate" kicker={<span className={war || top.kind === 'cityLost' || top.kind === 'breach' || (race && (top.hold ?? top.near)?.stance === 'rival') ? 'm-neg' : 'm-alarm-kick'}>{alarmKicker(top)}</span>}
+  return <Plate view={view} team={top.team} label={headline} title={headline} testId="alarm-plate" kicker={<span className={war || top.kind === 'cityLost' || top.kind === 'breach' || (race && hold?.held !== 0 && (top.hold ?? top.near)?.stance === 'rival') ? 'm-neg' : 'm-alarm-kick'}>{alarmKicker(top)}</span>}
     className="m-alarm-plate" plain={!fighting} armyTeams={allies} onLater={later} laterLabel={rest.length ? 'Close every alarm' : 'Close'}
     dock={<>
       {second && <button type="button" className="m-btn grow" data-testid="alarm-second" onClick={() => { feel.select(); second.act(); }}>{second.label}</button>}
       <button ref={go} type="button" className={`m-btn pri grow${primary.hostile ? ' m-war-go' : ''}`} data-testid="alarm-primary" onClick={() => { feel.select(); primary.act(); }}>{primary.label}</button>
     </>}>
-    {hold && <div className="m-alarm-hold" data-testid="alarm-hold">
+    {hold && hold.held > 0 && <div className="m-alarm-hold" data-testid="alarm-hold">
       <p>{holdSubline(top)}</p>
       <span className="m-alarm-count"><VpTrack vp={hold.held} target={hold.needed} mine={hold.stance === 'self'} ink={hold.stance === 'rival' ? 'var(--bad)' : undefined} />
         <b>{hold.held} of {hold.needed}</b> turns held</span>
@@ -96,6 +96,6 @@ function AlarmPlate({ view, alarms, pendingCount, primary }: { view: PlayerView;
       {facts.map((f, i) => <Row key={i} icon={FACT_ICON[f.tone]} bad={f.tone === 'bad'}>{f.strong ? <b><Amounts text={f.text} /></b> : <Amounts text={f.text} />}</Row>)}
       {threat?.summary && <Row icon="unit-spearman" bad={war}>{threat.summary}{threat.nearest ? ` · ${threat.nearest.text}` : ''}</Row>}
     </ul>
-    {rest.length > 0 && <p className="m-vr-why" data-testid="alarm-next">Next: {rest.map((a) => a.line.text).slice(0, 2).join(' · ')}{rest.length > 2 ? ` and ${rest.length - 2} more` : ''}</p>}
+    {rest.length > 0 && <p className="m-vr-why" data-testid="alarm-next">Next: {rest.map((a) => keepWhole(a.line.text)).slice(0, 2).join(' · ')}{rest.length > 2 ? ` and ${rest.length - 2} more` : ''}</p>}
   </Plate>;
 }

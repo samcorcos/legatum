@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, it } from 'vitest';
 import { claimSummary, growthProgress, productionProgress, terrainYieldChange, territoryCounts } from './cityProgress';
+import { cityPlansFor } from './map/orderMarks';
 import { bannerMeters } from './map/render';
 import { FixtureClient } from './test/fixtureEngine';
 import { progressFixture } from './test/progressFixture';
@@ -94,14 +95,17 @@ it('a city frozen by the occupation lock shows Held on its banner, not the red B
   expect(bannerMeters({ ...idle, occupation_lock: null }).find((m) => m.kind === 'production')).toMatchObject({ text: 'Build', bad: true });
 });
 
-it('while the Royal Tomb is built, every banner shows the tomb count in place of production and growth pauses', () => {
+it('while the Royal Tomb is built, every banner shows the tomb count in place of production, and growth keeps its own state', () => {
   const { capital, second } = fixtureView();
   const tomb = { working: true, turns: 6, target: 15, left: 9 };
   for (const c of [capital, second]) {
     const [growth, production] = bannerMeters(c, 'Egypt', null, null, tomb);
-    expect(growth).toMatchObject({ kind: 'growth', text: '–', paused: true, bad: false });
+    // The city still grows on Food it stored, and still starves, as its panel says.
+    expect(growth).toEqual(bannerMeters(c, 'Egypt')[0]);
     expect(production).toMatchObject({ kind: 'production', text: '6/15', paused: true, icon: 'goal-royal-tomb', inkIcon: true });
   }
+  const held = { ...capital, detail: { ...capital.detail!, turns_to_grow: null, turns_to_starve: null } };
+  expect(bannerMeters(held, 'Egypt', null, null, tomb)[0]).toMatchObject({ text: '–', paused: true, bad: false });
   // Paused work leaves the city's own meters.
   expect(bannerMeters(capital, undefined, null, null, { ...tomb, working: false })[1]).toMatchObject({ icon: 'building-granary' });
 });
@@ -184,3 +188,27 @@ it('formats bare-terrain improvement before → after yields, including Egypt Ni
   expect(terrainYieldChange('Rome', 'Grassland', z)).toBeNull();
 });
 
+
+it('a build chosen this turn moves the banner growth number with it, as the city panel does', () => {
+  const { view, capital } = fixtureView();
+  expect(cityPlansFor(view, []).size).toBe(0);
+  const option = capital.detail!.options.find((o) => o.item.kind === 'Unit' && !o.resource_blocker)!;
+  // A build whose tiles feed the city less than it eats.
+  option.yields = { ...option.yields, total: { ...option.yields.total, food: 0 } };
+  capital.detail!.food_stored = 0;
+  const growth = cityPlansFor(view, [{ type: 'SetProduction', city: capital.id, item: option.item }]).get(capital.id)?.growth;
+  const meter = bannerMeters(capital, undefined, null, option.item, null, growth)[0];
+  expect(growth?.state).not.toBe('growing');
+  expect(meter.text).toBe(growth!.turns === null ? '–' : String(growth!.turns));
+  expect(bannerMeters(capital)[0]).toMatchObject({ text: '1', bad: false });
+});
+
+it('the banner follows a Raze ordered or stopped this turn', () => {
+  const { view, capital } = fixtureView();
+  const raze = (razing: boolean) => cityPlansFor(view, [{ type: 'Raze', city: capital.id, razing }]).get(capital.id)!;
+  const starting = raze(true);
+  expect(bannerMeters(starting.city, undefined, null, null, null, starting.growth)[0].text).toBe(`Raze ${capital.population}t`);
+  capital.razing = true;
+  const stopping = raze(false);
+  expect(bannerMeters(stopping.city, undefined, null, null, null, stopping.growth)[0].kind).toBe('growth');
+});

@@ -6,7 +6,6 @@
 import { useEffect, useState } from 'react';
 import { FACTION_INFO } from '../../data';
 import { touchHaptic } from '../../feel/haptics';
-import { FACTION_SHEETS } from '../../factionSheets';
 import { MAX_PLAYERS } from '../../gameSetup';
 import { RANDOM_PORTRAIT_URL, largePortraitUrl, leaderPortraitUrl } from '../../brand/ornaments';
 import { activeCount, addSlot, DIFFICULTY_INFO, gameLine, LEVEL_LABEL, levelOf, lockedFor, MAP_SIZES, mapSizeLabel, MIN_SEATS, notes, offeredLevels, removeSlot, setBlitz, setDifficulty, setMapSize, setSlot, type AiLevel, type FactionChoice, type Lobby, type MapSizeId } from '../../lobby';
@@ -19,6 +18,7 @@ import { Icon } from '../../ui/index';
 import { Page, SwitchRow } from '../kit/Page';
 import { OpponentsPage, opponentsSummary } from './OpponentsPage';
 import { PeopleRoster } from './PeopleRoster';
+import { peopleCard } from './peopleCard';
 import './pregame.css';
 
 const LEVEL_LINE: Record<AiLevel, string> = {
@@ -93,7 +93,7 @@ export function SoloSetup() {
 
   const youArt = you.faction === 'Random' ? RANDOM_PORTRAIT_URL : largePortraitUrl(you.faction) ?? leaderPortraitUrl(you.faction);
   const youName = you.faction === 'Random' ? 'Random people' : FACTION_INFO[you.faction].name;
-  const youIdentity = you.faction === 'Random' ? 'Decided by the map seed' : FACTION_SHEETS[you.faction].identity;
+  const youIdentity = peopleCard(you.faction).identity;
   const standardSub = gameLine({ ...lobby, blitz: false });
   const blitzSub = gameLine({ ...lobby, blitz: true });
 

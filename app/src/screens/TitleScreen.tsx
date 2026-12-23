@@ -4,6 +4,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { currentCampaign, needsOnlineHost, parseAutosave, useGame, type SaveFile } from '../store';
 import { listAutosaves, type AutosaveRecord } from '../platform/autosaveStore';
 import { accountsEnabled, getKnownCloudRevision, playedAt, refreshCloudSaves, setRecordBaseRevision, useAccount, type CloudSaveSummary } from '../platform/accounts';
+import { shownSync, syncStatusLabel } from '../platform/accountFlow';
 import { resumeCloudSave } from '../platform/cloudResume';
 import { AccountDialog } from '../ui/AccountDialog';
 import { ReplaceGameDialog } from '../ui/ReplaceGameDialog';
@@ -51,10 +52,12 @@ const MultiplayerHome = lazy(() => import('../mobile/pregame/MultiplayerHome').t
  * same title with the phone spec's changes (02-spec.md, section 14): New game, Multiplayer, Load game and How to Play as
  * rows, sign-in in Settings, and the phone pages (mobile/) behind them. */
 export function TitleScreen({ phone = false }: { phone?: boolean }) {
-  const [menu, setMenu] = useState<'main' | 'multi'>(() => {
+  const [menu, setMenu] = useState<'main' | 'multi' | 'host'>(() => {
     const launch = pageLaunch();
-    return launch?.kind === 'menu' && launch.menu === 'multi' ? 'multi' : 'main';
+    return useGame.getState().titleMenu ?? (launch?.kind === 'menu' && launch.menu === 'multi' ? 'multi' : 'main');
   });
+  // Asked for once: the next visit to the title opens the main menu again.
+  useEffect(() => { useGame.setState({ titleMenu: null }); }, []);
   // A save with more than one human player (an old hot-seat game) chosen from the main menu: it opens
   // Multiplayer with that save ready to host, so the player never picks the file twice.
   const [hostSave, setHostSave] = useState<SaveFile | null>(null);
@@ -71,7 +74,7 @@ export function TitleScreen({ phone = false }: { phone?: boolean }) {
     {!phone && <span>{buildTime ? `${buildLabel} · Last updated ${buildTime}` : buildLabel}</span>}
     {note && <span className="title-foot-note" data-testid="browser-note">{note}</span>}
   </div>;
-  if (phone && menu === 'multi') {
+  if (phone && menu !== 'main') {
     return <Suspense fallback={null}><MultiplayerHome hostSave={hostSave} onBack={() => { setHostSave(null); setMenu('main'); }} pickSave={(onSave, onError) => void pickSaveFile(onSave, onError)} /></Suspense>;
   }
   return (
@@ -95,7 +98,7 @@ export function TitleScreen({ phone = false }: { phone?: boolean }) {
         <div className="title-menu">
           {menu === 'main'
             ? <MainMenu phone={phone} onMultiplayer={() => openMulti(null)} onHostSave={openMulti} />
-            : <MultiplayerMenu hostSave={hostSave} onBack={() => { setHostSave(null); setMenu('main'); }} />}
+            : <MultiplayerMenu hostSave={hostSave} hostFirst={menu === 'host'} onBack={() => { setHostSave(null); setMenu('main'); }} />}
         </div>
         {footInFlow && foot}
       </div>
@@ -373,7 +376,7 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
   );
 }
 
-function MultiplayerMenu({ hostSave, onBack }: { hostSave: SaveFile | null; onBack: () => void }) {
+function MultiplayerMenu({ hostSave, hostFirst, onBack }: { hostSave: SaveFile | null; hostFirst: boolean; onBack: () => void }) {
   const views = useGame((s) => s.views);
   const goto = useGame((s) => s.goto);
   const error = useGame((s) => s.error);
@@ -394,11 +397,11 @@ function MultiplayerMenu({ hostSave, onBack }: { hostSave: SaveFile | null; onBa
   // How many of the games it shows can be joined from here (not full, same version).
   // After a refusal that pressing Host Game again cannot fix, Host Game is not the next action: Join Game is.
   const hostCannotRetry = hosting === 'failed' && !!refusal && retryWouldFail(refusal.kind);
-  const hostPrimary = hosting === 'failed' && !views && !hostCannotRetry;
+  const hostPrimary = (hosting === 'failed' || hostFirst) && !views && !hostCannotRetry;
   // A save brought from the main menu makes hosting it the next action.
   const savePrimary = !views && (!!hostSave || resuming === 'failed') && !hostPrimary;
-  // The doors are equal until the game knows which one this player needs: after a refusal Host Game cannot fix,
-  // Join is the way on.
+  // The doors are equal until the game knows which one this player needs: Host after "Host a game" on Hosted games,
+  // Join after a refusal Host Game cannot fix.
   const joinPrimary = !views && !busy && !savePrimary && hostCannotRetry;
   const hostOnline = async () => {
     if (codeNote) return;
@@ -594,7 +597,13 @@ function Settings({ gear = false, onHostSave }: { gear?: boolean; onHostSave?: (
 
 /** Account trigger in the top corner of the title screen: sign in or manage synced games without crowding the menu. */
 function AccountButton({ onHostSave }: { onHostSave: (save: SaveFile) => void }) {
-  const { session, syncState } = useAccount();
+  const accountNow = useAccount();
+  const { session } = accountNow;
+  const sync = shownSync(accountNow);
+  // Only bad news is said here. A long email takes the ellipsis; the status is never cut.
+  const status = session && (sync === 'offline' || sync === 'refused' || sync === 'unsent') ? syncStatusLabel(sync) : null;
+  // Also the spoken name: a screen reader joins the two parts with no space.
+  const full = session && status ? `${session.account.email} · ${status}` : undefined;
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const close = () => {
@@ -610,8 +619,11 @@ function AccountButton({ onHostSave }: { onHostSave: (save: SaveFile) => void })
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         aria-expanded={open}
+        title={full}
+        aria-label={full}
       >
-        <span>{session ? (syncState === 'offline' ? `${session.account.email} · Offline` : session.account.email) : 'Sign in'}</span>
+        <span>{session ? session.account.email : 'Sign in'}</span>
+        {status && <span className="title-account-status">· {status}</span>}
       </button>
       {open && <AccountDialog onClose={close} onHostSave={onHostSave} />}
     </>

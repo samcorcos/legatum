@@ -93,8 +93,13 @@
   font: var(--display-weight) 28px/1 var(--display);
 }
 .join-rule {
+  display: grid;
+  gap: 4px;
   font-size: 14px;
   color: var(--ink-2);
+}
+.join-rule b {
+  color: var(--ink);
 }
 .join-status {
   font-size: 13px;
@@ -116,9 +121,15 @@
   background: var(--ink);
   border: none;
 }
-.join-seat.taken .join-cta {
+/* A seat that can't be chosen says why in plain words, never in the look of an action. */
+.join-seat:disabled:not(.mine) .join-cta {
+  font: 400 13px/15px var(--sans);
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--muted);
-  border-color: var(--muted);
+  /* As tall as the action line, so the cards below don't move as a private code is typed. */
+  padding-bottom: 0;
+  border-color: transparent;
 }
 div.seat {
   cursor: default;
@@ -520,6 +531,9 @@ div.seat {
 .online-empty p {
   margin: 0 0 8px;
 }
+.online-empty .btn {
+  margin-top: 12px;
+}
 .online-empty-sub {
   display: flex;
   align-items: center;
@@ -637,6 +651,19 @@ div.seat {
   margin: 0 auto;
   transform: none;
   font-size: 15px;
+}
+/* The connection is over: why, then the way back in, over the open map. */
+.conn-banner.closed-banner { flex-wrap: wrap; width: max-content; max-width: min(560px, calc(100% - 24px)); }
+.closed-acts { display: flex; flex: none; gap: 12px; }
+.closed-why { flex: 1 1 220px; }
+.closed-why p { margin: 6px 0 0; font: 500 14px/1.35 var(--sans); }
+@media (min-width: 961px) {
+  .conn-banner.closed-banner {
+    left: calc(var(--story-left, 16px) + (100% - var(--story-left, 16px) - var(--story-right, 16px)) / 2);
+    max-width: min(560px, calc(100% - var(--story-left, 16px) - var(--story-right, 16px) - 16px));
+  }
+  /* Any later notice goes under the banner, never over its buttons. */
+  .game .closed-banner ~ .toast.game-error-toast { top: 250px; }
 }
 .seat-ready.away {
   color: var(--muted);

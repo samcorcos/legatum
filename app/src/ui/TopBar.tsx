@@ -3,7 +3,7 @@ import { endTurn } from '../gameOutcome';
 import { CounterDelta } from '../celebrate/MomentLane';
 import { isReadOnlyObserver, useGame } from '../store';
 import { CALENDAR_NOTE, TECH_NAME, effectiveTurnLimit, showsTurnLimit, calendarLabel, decadenceRules } from '../data';
-import { effectiveResearchQueue, pendingResearchQueue } from '../orders';
+import { effectiveResearchQueue, pendingResearchQueue, researchGoal } from '../orders';
 import { firstScienceForecast } from '../research';
 import { eraName, eraNumeral, queueSchedule, researchProgress, treatiseNotice, treatisePause, unpaidTreatise, withOrderedTreatise } from './eraResearch';
 import { BreakdownTable, Icon, Tip, YieldIcon } from './index';
@@ -20,8 +20,7 @@ import { HoardReadout, TombReadout } from './FactionGoalProgress';
 import { DecadenceNote } from './DecadenceNote';
 import { pendingSpend } from './productionPurchases';
 import { TrainingLine, TrainingTip } from './Training';
-import { hostedRoomId } from '../net/hosting';
-import { listedRoomName } from '../net/roomName';
+import { connectionTip, connectionWord } from '../connectionWords';
 import { empireOfPlayer } from '../empires';
 import './eraChip.css';
 import { PointReadyChip } from './ageCard/PointReadyChip';
@@ -30,16 +29,18 @@ import { isScoreGame, LAST_TURNS_WARNING } from '../score';
 
 /**
  * Desktop and tablet top bar compaction, in order: each step hides more secondary text (all of it
- * stays in the tooltips, except the population, which the last step hides) until the totals fit and the research cell shows its text in full. The
+ * stays in the tooltips, except the population and an online game's connection word) until the totals fit and the research cell shows its text in full. The
  * Egypt's Royal Tomb readout goes to its short form ("6/15") early, before the brand or the Gold income go. The
  * resource names go late,
  * and the painted resource art keeps the strategic resources apart after them. The "Pop." word goes first, and shortage chips keep their names at every size. The
  * last step, needed mostly on a touch tablet about 800 px wide, drops the population, "of 300", the words "Treasury" and "Turn"
  * (T12) and, beside a treasury warning, the Gold loss.
- * The research cell truncates only after it. Measured, not media queries, because what the
+ * An online game's connection keeps only its coloured mark from the 'online' step (a banner over the map says when the
+ * seat is taken or the game is reconnecting; its tooltip says every state).
+ * The research cell truncates only after the last step. Measured, not media queries, because what the
  * bar holds varies (0 to 6 supply chips, the treasury warning, a one- or two-line research plan).
  */
-const TOP_BAR_COMPACTION = ['counts', 'cities', 'tomb', 'warning', 'tight', 'era', 'brand', 'incomes', 'hoard', 'art', 'names', 'label', 'eraname', 'erachip', 'words'] as const;
+const TOP_BAR_COMPACTION = ['counts', 'cities', 'tomb', 'warning', 'tight', 'era', 'brand', 'online', 'incomes', 'hoard', 'art', 'names', 'label', 'eraname', 'erachip', 'words'] as const;
 
 function fitsTopBar(bar: HTMLElement) {
   const stats = bar.querySelector<HTMLElement>('.tb-stats');
@@ -67,12 +68,6 @@ function useTopBarCompaction(ref: RefObject<HTMLElement | null>) {
   });
 }
 
-/** The Online chip's tip for the host: keep the tab open, and the game's name in the public list so friends can find it. */
-function hostTip(roomId: string | null): string {
-  const keep = 'You host this game in this tab, so keep it open.';
-  return roomId ? `${keep} In the game list it is “${listedRoomName(roomId)}”.` : keep;
-}
-
 export function TopBar() {
   const view = useGame((s) => (s.views ? s.views[s.seat] : null));
   const observer = useGame((s) => s.observer);
@@ -97,6 +92,8 @@ export function TopBar() {
   const pending = pendingResearchQueue(orders ?? []);
   const queue = effectiveResearchQueue(orders ?? [], r);
   const researching = queue[0];
+  // With nothing queued, a goal fills the queue when the turn ends: nothing to choose.
+  const goal = researchGoal(orders ?? [], r);
   // A Treatise ordered this turn takes stored Science before research does, so every date counts it.
   const forecastView = withOrderedTreatise(view, orders ?? [], errors ?? []);
   const notice = treatiseNotice(forecastView);
@@ -188,13 +185,13 @@ export function TopBar() {
           </span>
         </Tip>
         <div className="research-slot">
-          <button className={`research-chip ${researching ? '' : 'needs'}`}
-            title={notice ?? undefined} onClick={() => set({ techOpen: true })}>
+          <button className={`research-chip ${researching || goal ? '' : 'needs'}`}
+            title={notice ?? (!researching && goal ? `Heading for ${TECH_NAME[goal]}` : undefined)} onClick={() => set({ techOpen: true })}>
             <span className="research-label">Research</span>
             {researching ? <span className="research-chip-plan">
               {pause && <span className="research-chip-pause" data-testid="research-chip-pause">Treatise <small>{pause.resumes === null ? noScience ? 'No Science yet' : 'Needs Science' : `until T${pause.resumes}`}</small></span>}
               {forecasts.slice(0, pause ? 1 : 2).map((f, i, shown) => <span key={f.tech}><span className="research-queue-number">{i + 1}</span> {TECH_NAME[f.tech]} <small>{f.arrivalTurn === null ? noScience ? 'No Science yet' : 'Needs Science' : `T${f.arrivalTurn}`}</small>{i === shown.length - 1 && queue.length > shown.length && ` +${queue.length - shown.length}`}</span>)}
-            </span> : <b>{readOnly ? 'Idle' : 'Choose a technology'}</b>}
+            </span> : <b>{goal ? `Heading for ${TECH_NAME[goal]}` : readOnly ? 'Idle' : 'Choose a technology'}</b>}
             {pending !== null && <span className="pending-dot" aria-label="Pending until Ready" />}
             {/* Progress toward the current technology, as the city panel shows production. */}
             {!pause && researching === r.current && r.current && r.cost ? <span className="research-progress" aria-hidden="true">
@@ -206,10 +203,9 @@ export function TopBar() {
       </div>
       <div className="tb-right">
         {net && (
-          <Tip content={net.status.is_local ? hostTip(hostedRoomId()) : net.conn === 'open' ? 'Connected to the host' : 'Connection lost: reconnecting automatically'} className={`net ${net.conn}`}>
+          <Tip content={connectionTip(net)} className={`net ${net.conn}`}>
             <span className={`conn-dot ${net.conn === 'open' ? 'on' : 'warn'}`} />
-            {net.conn === 'open' ? 'Online' : net.conn === 'taken' ? 'Seat taken' : 'Reconnecting'}
-
+            <span className="net-word">{connectionWord(net.conn)}</span>
           </Tip>
         )}
         {!godView && !readOnly && <PointReadyChip view={view} orders={orders ?? []} errors={errors ?? []} />}

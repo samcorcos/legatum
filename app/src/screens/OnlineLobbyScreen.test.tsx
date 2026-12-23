@@ -57,6 +57,7 @@ it('lists rooms with seats and phase, and one Join per row', async () => {
   await mount();
   const rows = [...host.querySelectorAll('.online-room')];
   expect(rows).toHaveLength(2);
+  expect(host.querySelector('.setup-lede')!.textContent).toBe('Pick a game to join. The list updates by itself.');
   expect(rows[0].textContent).toContain('Ada');
   expect(rows[0].textContent).toContain('2 players · 1 open seat');
   expect(rows[1].textContent).toContain('3 players · Full');
@@ -109,6 +110,11 @@ it('shows the empty state', async () => {
   await mount();
   expect(host.textContent).toContain('No games are being hosted right now.');
   expect(host.querySelector('.online-room')).toBeNull();
+  // Nothing to pick, so the line above doesn't ask for it.
+  expect(host.querySelector('.setup-lede')!.textContent).toBe('The list updates by itself.');
+  // Its one action opens the title on the Multiplayer menu, where a game is hosted.
+  act(() => host.querySelector<HTMLButtonElement>('.online-empty button')!.click());
+  expect(useGame.getState()).toMatchObject({ screen: 'title', titleMenu: 'host' });
 });
 
 it('shows a plain error, keeps retrying by itself, and recovers', async () => {
@@ -164,16 +170,16 @@ it('Join on a room that has gone says so and keeps the list', async () => {
   expect(host.querySelector('.toast')).toBeNull();
 });
 
-it('Back returns to the title and leaves no room set', async () => {
+it('Back returns to the Multiplayer menu', async () => {
   await mount();
   await act(async () => host.querySelector<HTMLButtonElement>('.setup-top button')!.click());
-  expect(useGame.getState().screen).toBe('title');
+  expect(useGame.getState()).toMatchObject({ screen: 'title', titleMenu: 'multi' });
 });
 
-it('Esc goes back to the title', async () => {
+it('Esc goes back to the Multiplayer menu', async () => {
   await mount();
   await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
-  expect(useGame.getState().screen).toBe('title');
+  expect(useGame.getState()).toMatchObject({ screen: 'title', titleMenu: 'multi' });
 });
 
 it('a game with no name is listed as Unnamed game', async () => {

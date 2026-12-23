@@ -227,7 +227,7 @@ describe('city strike forecast', () => {
   it('says the city fires back, how hard, and at whom, with both breakdowns', () => {
     const w = cityStrikeWarning(f, 'Redoubt', 'Spearman')!;
     expect(w.text).toBe('Redoubt will fire back: −21 health to your Spearman. It fires at the unit with the least health in range.');
-    expect(w.details).toContain('City 16 (City 10, Population +6) vs your defence 16 (Spearman 20, Wounded −4)');
+    expect(w.details).toContain('The city fires with 16 (City 10, Population +6) against your 16 (Spearman 20, Wounded −4).');
     expect(w.deadly).toBe(false);
   });
   it('warns when the shot could destroy the attacker, and is silent without a shot', () => {
@@ -355,7 +355,7 @@ it('shows a queued three-unit counterattack split and full cost when alone', () 
   const partners = [{ unit: second.id, forecast: f }, { unit: third.id, forecast: f }];
   // With every partner's forecast the share is exact: 30 split 3 ways, and this unit (lowest id of three equals) is the strongest.
   const shared = forecastModel(f, false, view, attacker, target, orders, null, partners);
-  expect(shared.counterText).toBe('2 other units also attack, so you share the counterattack. You lose 10 health, not 30.');
+  expect(shared.counterText).toBe('2 other units also attack, so you share the counterattack: 10 health, not 30.');
   expect(shared.taken).toBe(10);
   expect(shared.hpAfter).toBe(90);
   const alone = forecastModel(f, false, view, attacker, target, []);
@@ -493,6 +493,10 @@ it('words the whole fight at a city from core numbers: city, garrison, capture, 
   const shot = assaultSummary({ ...a, can_capture: false, attacks: 1, garrison: null, city_hp_after: 12 }, 'Lugano', null);
   expect(shot.capture).toBe('A shot cannot capture a city. After this turn Lugano keeps 12 health.');
   expect(shot.rows.map((r) => r.key)).toEqual(['city']);
+  // A garrison nothing reaches is not said to "survive" (#2696).
+  const safe = { ...a, garrison: { ...a.garrison, hp_after: 100 } };
+  expect(assaultSummary(safe, 'Lugano', 'Spearman').capture).toBe('Lugano is not captured this turn: its Spearman garrison takes no damage.');
+  expect(assaultSummary({ ...safe, can_capture: false }, 'Lugano', 'Spearman').capture).toBe("A shot cannot capture a city. Lugano's Spearman garrison takes no damage.");
 });
 
 it('knows which captures are Celtic sacks: not a city the Celts founded, not an original capital (#2180)', () => {
@@ -649,10 +653,14 @@ describe('occupation lock experiment', () => {
     expect(occupationSelectionNotice(view, held)).toBe(`${heldName} is holding ${city.name} down: no orders until Peace with ${ownerName(view, rival.id)}.`);
     expect(occupationLead(view, held)).toBe(`Garrisoning ${city.name}: holding the city down until Peace with ${ownerName(view, rival.id)}.`);
     expect(occupationNote(view, held)).toContain(`${city.name}'s people will not accept your rule while ${ownerName(view, rival.id)} still fights. This unit cannot leave, shoot, or disband.`);
-    expect(occupationTileLine(view, held)).toBe(`Garrison of ${city.name} · held here until Peace with ${ownerName(view, rival.id)}`);
+    const known = { ...view, diplomacy: { ...view.diplomacy, met: [rival.team] } };
+    expect(occupationTileLine(known, held)).toBe(`Garrison of ${city.name} · held here until Peace with ${ownerName(view, rival.id)}`);
     // A rival's unit held against you (#2104): the tile card names you in lower case.
     const theirs = { ...held, owner: rival.id, occupation_lock: view.me };
     expect(occupationTileLine(view, theirs)).toBe(`Garrison of ${city.name} · held here until Peace with you`);
+    // Taken from an empire you haven't met (#2805): the tile card doesn't name it.
+    const strangers = { ...view, diplomacy: { ...view.diplomacy, met: [], relations: [] } };
+    expect(occupationTileLine(strangers, held)).toBe(`Garrison of ${city.name} · held here until Peace with an unknown empire`);
     expect(occupationRefusal(view, { ...held, occupation_lock: null })).toBeNull();
     expect(occupationRangedRefusal(view, { ...held, occupation_lock: null })).toBeNull();
     expect(occupationSelectionNotice(view, { ...held, occupation_lock: null })).toBeNull();
@@ -718,10 +726,10 @@ describe('the carried hit at a city', () => {
       garrison: { unit: 7, owner: 1, kind: 'Spearman' as const, hp: 100, hp_after: 69, destroyed_chance: 0, carried: 31 } };
     const rows = assaultSummary(a, 'Lugano', 'Spearman').rows;
     expect(rows[0]).toEqual({ key: 'city', label: 'Lugano', hp: 12, after: 0 });
-    expect(rows[1].note).toBe('−31 carried over');
+    expect(rows[1].note).toBe('−31 health, from the hit that emptied the city');
     // Later hits took the rest: the whole loss comes first, never the part alone.
-    expect(assaultSummary({ ...a, garrison: { ...a.garrison, carried: 4 } }, 'Lugano', 'Spearman').rows[1].note).toBe('−31, 4 of it carried over');
-    expect(assaultSummary({ ...a, garrison: { ...a.garrison, hp: 31, hp_after: 0, destroyed_chance: 100 } }, 'Lugano', 'Spearman').rows[1].note).toBe('−31 carried over, destroyed');
+    expect(assaultSummary({ ...a, garrison: { ...a.garrison, carried: 4 } }, 'Lugano', 'Spearman').rows[1].note).toBe('−31 health, 4 of it from the hit that emptied the city');
+    expect(assaultSummary({ ...a, garrison: { ...a.garrison, hp: 31, hp_after: 0, destroyed_chance: 100 } }, 'Lugano', 'Spearman').rows[1].note).toBe('−31 health, from the hit that emptied the city; destroyed');
     expect(assaultSummary({ ...a, garrison: { ...a.garrison, carried: 0 } }, 'Lugano', 'Spearman').rows[1].note).toBeUndefined();
   });
   it('leaves out the city when the column above already has its health (#2539)', () => {
@@ -751,7 +759,7 @@ it('at a city, the shared counterattack comes from the pooled assault, after the
   expect(m.fire).not.toBeNull();
   expect(m.taken).toBe(m.fire!.fire + 17);
   expect(m.hpAfter).toBe(100 - m.fire!.fire - 17);
-  expect(m.counterText).toBe(`1 other unit also attacks, so you share the counterattack. You lose 17 health, not ${m.fire!.attack}.`);
+  expect(m.counterText).toBe(`1 other unit also attacks, so you share the counterattack: 17 health, not ${m.fire!.attack}.`);
   expect(m.loss).toBe(0);
   expect(m.risk).toBeNull();
   // A share that, with the shot, uses up its health: a certain loss, said once.
@@ -765,7 +773,7 @@ it('at a city, the shared counterattack comes from the pooled assault, after the
   expect(pending.taken).toBe(m.fire!.fire + m.fire!.attack);
   // A pooled share no smaller than the lone one (the garrison and supporters reply too): no "not N" comparison.
   const more = forecastModel(f, false, view, attacker, target, orders, { ...assault, reply: m.fire!.attack + 5 }, partners);
-  expect(more.counterText).toBe(`1 other unit also attacks, so you share the counterattack. You lose ${m.fire!.attack + 5} health to it.`);
+  expect(more.counterText).toBe(`1 other unit also attacks, so you share the counterattack: ${m.fire!.attack + 5} health.`);
   // None of the counterattack reaches this unit: no line, never "you lose 0 health" against a city-fire loss (#2114 review).
   const none = forecastModel(f, false, view, attacker, target, orders, { ...assault, reply: 0 }, partners);
   expect(none.counterText).toBeNull();

@@ -7,6 +7,7 @@
 use crate::GAMES;
 use crate::playback::{Look, Moment, Stage};
 use crate::session::{self, CLIENT_OWNER};
+use crate::sound::{LandSound, MapSounds};
 use legatum_client::combat_fx::{Pt, world};
 use legatum_render::camera::ZoomLimits;
 use legatum_render::effects::FxFrame;
@@ -49,10 +50,16 @@ pub struct NativeMap {
     dims: (i32, i32),
     /// An eased move of the camera to a tile (`legatum_map_focus`).
     glide: Option<Glide>,
+    /// The tiles the player is being asked about (`session::subject`), and whether to check that they can be seen.
+    subject: (Vec<legatum_core::Hex>, bool),
     /// Frames presented so far, to tell when the first frame after a change to the game is on its way to the screen.
     presented: u64,
     /// The last readout `legatum_map_frame` handed out, kept alive until the next one.
     report: CString,
+    /// The land or sea heard under the middle of the view.
+    land_sound: LandSound,
+    /// The last answer of `legatum_map_sounds`, kept alive until the next one.
+    sounds: CString,
     /// The world map of the shown view (`crate::worldmap`).
     pub(crate) world: crate::worldmap::WorldMap,
 }
@@ -144,8 +151,11 @@ impl NativeMap {
             covered: (0.0, 0.0),
             dims: (0, 0),
             glide: None,
+            subject: Default::default(),
             presented: 0,
             report: CString::default(),
+            land_sound: LandSound::default(),
+            sounds: CString::default(),
             world: Default::default(),
         })
     }
@@ -165,6 +175,8 @@ impl NativeMap {
         };
         self.shown = Some((owner, handle, player, u64::MAX));
         self.land = Land::None;
+        // Swift falls silent as it lets a game go: this one says its land afresh.
+        self.land_sound = LandSound::default();
         self.refresh(true)
     }
 
@@ -291,6 +303,7 @@ impl NativeMap {
         }
         self.camera.keep_on_map(self.dims.0, self.dims.1, w, h);
         self.sync_marks(now);
+        self.show_subject();
         if let Some((mesh, quads)) = self.overlay.frame(&self.camera) {
             self.renderer
                 .set_overlay(&self.device, &self.queue, &mesh, &quads);
@@ -358,6 +371,20 @@ impl NativeMap {
         (owner == CLIENT_OWNER).then_some(handle)
     }
 
+    /// What the map asks to hear since the last frame (`legatum_map_sounds`); None when nothing changed.
+    fn sounds(&mut self) -> Option<MapSounds> {
+        let now = self.clock.elapsed().as_secs_f64();
+        let battle = self.stage.sounds(now);
+        let handle = self.session()?;
+        let (w, h) = (self.config.width as f32, self.config.height as f32);
+        let middle = self.camera.hex_at(w / 2.0, h / 2.0, w, h);
+        let land = self
+            .world
+            .view()
+            .and_then(|view| self.land_sound.listen(now, handle, view, middle));
+        (battle.is_some() || land.is_some()).then_some(MapSounds { battle, land })
+    }
+
     /// Glide to where the playback wants the camera, if anywhere: the middle of the part of the map no panel covers.
     fn look(&mut self, now: f64) {
         let (w, h) = (self.config.width as f32, self.config.height as f32);
@@ -386,6 +413,23 @@ impl NativeMap {
         });
     }
 
+    /// Bring the tiles the player is being asked about (an aimed attack's unit and target) out from under the panels
+    /// and the screen's edge, when they come up or a panel grows. Tiles that can be seen leave the map where it is.
+    fn show_subject(&mut self) {
+        if !std::mem::take(&mut self.subject.1) {
+            return;
+        }
+        let (w, h) = (self.config.width as f32, self.config.height as f32);
+        let mut cam = self.camera;
+        if let Some(glide) = &self.glide {
+            cam.center = glide.to;
+        }
+        let tiles: Vec<Pt> = self.subject.0.iter().map(|&t| world(t)).collect();
+        if let Some(to) = Clear::of(h, self.covered, self.dpr_hint).bring(&cam, &tiles, w, h) {
+            self.go(to, FOCUS_SECONDS);
+        }
+    }
+
     /// The tile of the session's selection.
     fn selected(&self) -> Option<legatum_core::Hex> {
         session::marks(self.session()?)?.1.selected
@@ -397,6 +441,7 @@ impl NativeMap {
         self.covered = (top.max(0.0), foot.max(0.0));
         if more {
             self.stage.look_again();
+            self.subject.1 = true;
         }
     }
 
@@ -418,6 +463,10 @@ impl NativeMap {
             marks.reach.clear();
         }
         self.overlay.set(marks);
+        let subject = handle.map(session::subject).unwrap_or_default();
+        if subject != self.subject.0 {
+            self.subject = (subject, true);
+        }
         if let Land::Ready(land) = &mut self.land {
             land.1
                 .set_focus(handle.and_then(session::focus).unwrap_or(Focus::TOUCH));
@@ -522,6 +571,38 @@ impl Clear {
     fn in_sight(&self, cam: &Camera, p: Pt, w: f32, h: f32) -> bool {
         let [x, y] = cam.world_to_screen(p.x as f32, p.y as f32, w, h);
         (x - w / 2.0).abs() <= w * 0.3 && (y - self.middle).abs() <= self.height * 0.3
+    }
+
+    /// Whether every tile of `tiles` is whole in the clear part.
+    fn holds(&self, cam: &Camera, tiles: &[Pt], w: f32, h: f32) -> bool {
+        let half = legatum_render::geom::HEX_SIZE * cam.zoom;
+        tiles.iter().all(|p| {
+            let [x, y] = cam.world_to_screen(p.x as f32, p.y as f32, w, h);
+            (x - w / 2.0).abs() <= w / 2.0 - half
+                && (y - self.middle).abs() <= self.height / 2.0 - half
+        })
+    }
+
+    /// The camera's centre that shows `tiles` when some are hidden: the middle of them all, or the last one when they
+    /// do not fit together. None when they can all be seen, or there are none.
+    fn bring(&self, cam: &Camera, tiles: &[Pt], w: f32, h: f32) -> Option<[f32; 2]> {
+        let last = *tiles.last()?;
+        if self.holds(cam, tiles, w, h) {
+            return None;
+        }
+        let n = tiles.len() as f64;
+        let mid = Pt {
+            x: tiles.iter().map(|p| p.x).sum::<f64>() / n,
+            y: tiles.iter().map(|p| p.y).sum::<f64>() / n,
+        };
+        let mut there = *cam;
+        there.center = self.centre_on(mid, cam.zoom, h);
+        let to = if self.holds(&there, tiles, w, h) {
+            mid
+        } else {
+            last
+        };
+        Some(self.centre_on(to, cam.zoom, h))
     }
 
     /// The camera's centre that puts `p` in the middle of the clear part.
@@ -902,6 +983,23 @@ pub extern "C" fn legatum_map_frame(map: *mut NativeMap, now: f64) -> *const c_c
     })
 }
 
+/// Call after each frame: what the map asks to hear, as JSON (`sound::MapSounds`; valid until the next call), or null
+/// when nothing changed. `battle` replaces every battle sound still playing or to come; `land` is the land or sea loop
+/// from now on ("" for none).
+#[unsafe(no_mangle)]
+pub extern "C" fn legatum_map_sounds(map: *mut NativeMap) -> *const c_char {
+    with_map(map, |m| {
+        let told = m.sounds().and_then(|s| serde_json::to_string(&s).ok());
+        match told.and_then(|json| CString::new(json).ok()) {
+            Some(json) => {
+                m.sounds = json;
+                m.sounds.as_ptr()
+            }
+            None => std::ptr::null(),
+        }
+    })
+}
+
 /// How many frames the map has presented. A frame presented after a change to the shown game (an End turn, say)
 /// was drawn from the changed game: every frame looks for changes before it draws.
 #[unsafe(no_mangle)]
@@ -1060,6 +1158,29 @@ mod tests {
         assert!(clear.in_sight(&cam, fight, w, h));
         // An open picker leaves no room: the camera aims as if nothing covered the map.
         assert_eq!(Clear::of(h, (200.0, 800.0), dpr), whole);
+    }
+
+    /// An aimed attack comes out from under the panels whole, a sight that is clear stays put, and of two tiles too far
+    /// apart to fit the target wins.
+    #[test]
+    fn an_aimed_attack_is_brought_into_the_clear_part_of_the_map() {
+        let (w, h, dpr) = (640.0, 1136.0, 2.0);
+        let clear = Clear::of(h, (120.0, 400.0), dpr);
+        let mut cam = Camera::on_tile(10, 10, opening_zoom(dpr));
+        let tile = |c, r| world(legatum_core::Hex::from_offset(c, r));
+        // Clear already.
+        cam.center = clear.centre_on(tile(10, 10), cam.zoom, h);
+        assert_eq!(clear.bring(&cam, &[tile(10, 10)], w, h), None);
+        assert_eq!(clear.bring(&cam, &[], w, h), None);
+        // The target under the strip.
+        let fight = [tile(10, 13), tile(10, 14)];
+        cam.center = clear.bring(&cam, &fight, w, h).expect("it moves");
+        assert!(clear.holds(&cam, &fight, w, h));
+        assert_eq!(clear.bring(&cam, &fight, w, h), None, "and then stays");
+        // Too far apart: the target.
+        let far = [tile(2, 2), tile(18, 14)];
+        cam.center = clear.bring(&cam, &far, w, h).unwrap();
+        assert!(clear.holds(&cam, &far[1..], w, h));
     }
 
     /// 60 refreshes a second for `seconds`, each submitting a frame if `submits(i)`.

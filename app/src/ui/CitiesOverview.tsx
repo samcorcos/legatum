@@ -11,7 +11,7 @@ import { YieldIcon, Icon, signed } from './bits';
 import { ItemArt } from './ItemArt';
 import { closeTips, Tip } from './Tip';
 import type { CityBuildFocus, Faction } from '../types';
-import { isNoGoldPlayer } from '../data';
+import { costYield, isNoGoldPlayer } from '../data';
 import { setCityAutomation } from '../automation';
 import { cityRows, DEFAULT_CITY_SORT, nextSort, sortRows, type CityRow, type CitySort, type CitySortKey } from '../citiesOverview';
 import { growThenText } from '../cityProgress';
@@ -46,7 +46,10 @@ const COLUMNS: { key: CitySortKey; label: string; yield?: 'food' | 'production' 
 
 function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Faction; tomb?: boolean }) {
   // Egypt's Royal Tomb work stops every city: the row says so rather than "Idle".
-  if (tomb) return <Tip content={tombCityNote(row.growth?.state === 'growing')}><span className="co-building co-tomb" data-testid="city-tomb"><span className="co-build-top"><Icon name="goal-royal-tomb" size={14} /><span className="co-build-name">Royal Tomb</span></span><span className="co-sub">{row.build ? `${row.build.name} waits` : 'Nothing queued'}</span></span></Tip>;
+  if (tomb) {
+    const finishes = row.build?.turns === 1;
+    return <Tip content={tombCityNote(row.growth?.state === 'growing', finishes)}><span className="co-building co-tomb" data-testid="city-tomb"><span className="co-build-top"><Icon name="goal-royal-tomb" size={14} /><span className="co-build-name">Royal Tomb</span></span><span className="co-sub">{row.build ? `${row.build.name}${finishes ? ' · 1 turn' : ' waits'}` : 'Nothing queued'}</span></span></Tip>;
+  }
   if (row.focus && !row.build) return <span className="co-building" data-testid="city-auto-wait">Choosing at Ready</span>;
   if (row.idle || !row.build) {
     return <span className="co-idle" data-testid="city-idle"><span className="co-idle-mark" aria-hidden="true">!</span><b>Idle</b><span className="co-sub">choose what it builds</span></span>;
@@ -78,7 +81,7 @@ function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Faction; to
         {b.pending && <span className="co-pending">pending</span>}
       </span>
       <span className="co-bar" role="progressbar" aria-label={`${b.name} progress`} aria-valuemin={0} aria-valuemax={b.cost} aria-valuenow={b.stored}><i style={{ width: `${f * 100}%` }} /></span>
-      <span className="co-sub">{b.stored}/{b.cost} Production</span>
+      <span className="co-sub">{b.stored}/{b.cost} {faction ? costYield(faction) : 'Production'}</span>
     </span>
   );
 }
