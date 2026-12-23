@@ -1111,9 +1111,11 @@ dialog.settings-modal {
   .topbar[data-compact~='erachip'] .research-chip.needs b { white-space: normal; font-size: 16px; line-height: 1.05; text-overflow: clip; }
   .topbar[data-compact~='label'] .research-label { display: none; }
   /* Last step. The words shrink to nothing rather than go, so a screen reader still says them. */
-  .topbar[data-compact~='words'] .tb-stats > :has(> .population-counter), .topbar[data-compact~='words'] .turn-sep { display: none; }
+  .topbar[data-compact~='words'] .tb-stats > :has(> .population-counter), .topbar[data-compact~='words'] :is(.turn-sep, .turn-of) { display: none; }
+  /* The warning beside the Gold already says where the loss leads. */
+  .topbar[data-compact~='words']:has(.gold-warning) .gold-stat > .neg { display: none; }
   .topbar[data-compact~='words'] :is(.gw-name, .turn-label) { font-size: 0; letter-spacing: 0; }
-  .topbar[data-compact~='words'] .turn-number::before { content: 'T' / ''; }
+  .topbar[data-compact~='words'] .turn-number::before { content: 'T'; content: 'T' / ''; }
   .topbar[data-compact~='words'] .turn { gap: 6px; }
   .topbar[data-compact~='words'] .turn-meta { gap: 0; }
   .topbar[data-compact~='words'] .research-chip.needs::after { flex: none; }

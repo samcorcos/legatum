@@ -65,7 +65,7 @@ async function stageTreasuryWarning(page: Page) {
   await page.evaluate(() => {
     const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = s.views![s.seat];
     const views = [...s.views!];
-    views[s.seat] = { ...v, economy: { ...v.economy, bankruptcy: { gold: { total: -12, parts: [['Treasury', 1], ['Income', -13]] }, disband: null } } };
+    views[s.seat] = { ...v, economy: { ...v.economy, bankruptcy: { gold: { total: -12, parts: [['Treasury', 45], ['Income', -57]] }, disband: null }, gold: 45, gold_per_turn: { total: -57, parts: [['Upkeep', -57]] } } };
     store.setState({ views });
   });
 }
@@ -161,6 +161,14 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
 
     await stageTreasuryWarning(page);
     await expect(page.locator('.topbar .gold-warning')).toContainText('Treasury −12 Gold');
+    await expect.poll(() => topBarProblems(page)).toEqual([]);
+    await expect.poll(() => researchTruncated(page)).toBe(false);
+    // The last turns of a game add "of 300" to the turn.
+    await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState();
+      store.setState({ views: s.views!.map((v, i) => (i === s.seat ? { ...v, turn: 276, turn_limit: 300 } : v)) });
+    });
+    await expect(page.getByTestId('turn-of')).toHaveText('of 300'); // the last step hides it
     await expect.poll(() => topBarProblems(page)).toEqual([]);
     await expect.poll(() => researchTruncated(page)).toBe(false);
     // At 1440 the resource names and research label survive even with the warning showing.

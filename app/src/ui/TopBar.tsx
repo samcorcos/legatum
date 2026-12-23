@@ -30,11 +30,12 @@ import { isScoreGame, LAST_TURNS_WARNING } from '../score';
 
 /**
  * Desktop and tablet top bar compaction, in order: each step hides more secondary text (all of it
- * stays in the tooltips) until the totals fit and the research cell shows its text in full. The
+ * stays in the tooltips, except the population, which the last step hides) until the totals fit and the research cell shows its text in full. The
  * Egypt's Royal Tomb readout goes to its short form ("6/15") early, before the brand or the Gold income go. The
  * resource names go late,
- * and the painted resource art keeps the strategic resources apart after them. The "Pop." and "Armed" words go first, and shortage chips keep their names at every size. The
- * last step, reached on a touch tablet about 800 px wide, drops the population and the words "Treasury" and "Turn" (T12).
+ * and the painted resource art keeps the strategic resources apart after them. The "Pop." word goes first, and shortage chips keep their names at every size. The
+ * last step, needed mostly on a touch tablet about 800 px wide, drops the population, "of 300", the words "Treasury" and "Turn"
+ * (T12) and, beside a treasury warning, the Gold loss.
  * The research cell truncates only after it. Measured, not media queries, because what the
  * bar holds varies (0 to 6 supply chips, the treasury warning, a one- or two-line research plan).
  */
