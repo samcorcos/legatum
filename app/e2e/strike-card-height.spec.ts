@@ -1,12 +1,13 @@
 // The tallest strike forecast (#2539): a hurt Jet Bomber on a hurt, walled, garrisoned city with a long name. The card
 // clips what does not fit, so its last line must still be inside it at 1000x600.
+import type { Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { test, expect } from './fixtures';
 import { coreFixture } from '../src/test/coreFixture';
 import { refreshVision, spawnUnit } from '../src/test/fixtureEngine';
 import { siegeFixture } from '../src/test/siegeFixture';
 import { assaultFixture } from '../src/test/assaultFixture';
-import { aim, loadFixture, type GameWindow } from './tour/helpers';
+import { aim, hexPoint, loadFixture, type GameWindow } from './tour/helpers';
 
 for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) {
   test(`a Jet Bomber's forecast on a walled, garrisoned city fits at ${size.width}x${size.height}`, async ({ page }) => {
@@ -61,38 +62,71 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
   });
 }
 
-// Two attacks on a captured capital whose holder is counting down to a win: the "+1 VP" line, the countdown line and the
-// whole fight on one card. A countdown line of three lines cut its last line off (#2696).
-test('the forecast on a capital that holds a rival’s countdown fits at 1000x600', async ({ page }) => {
-  await page.setViewportSize({ width: 1000, height: 600 });
-  const { fixture: f, open } = assaultFixture(true);
-  const foe = f.cities.find((c) => c.id === open.city)!;
-  foe.name = 'Thessalonica';
-  await loadFixture(page, coreFixture(f), 2);
-  await page.evaluate(({ open }) => {
+/** Give the city to a rival who is counting down to a win on it. Their people is a twin of yours, so the countdown line needs its longest
+ * name: "Switzerland · Rival". */
+async function holdCountdown(page: Page, id: number) {
+  await page.evaluate((id) => {
     const store = (window as unknown as GameWindow).legatum, s = store.getState();
     const views = structuredClone(s.views!), view = views[s.seat]!;
-    const city = view.cities.find((c) => c.id === open.city)!;
+    const city = view.cities.find((c) => c.id === id)!;
     const rival = view.players.find((p) => p.id === city.owner)!;
     const standing = view.standings.find((x) => x.members.includes(rival.id))!;
-    // A twin of the rival's people, so the line needs its longest name: "Switzerland · Rival".
     rival.faction = 'Switzerland';
     view.players.find((p) => p.id === view.me)!.faction = 'Switzerland';
     Object.assign(city, { original_capital: true, original_capital_of: view.players.find((p) => p.id !== rival.id && p.id !== view.me)?.id ?? rival.id });
     rival.vp_sources = [[{ kind: 'CapitalTaken', capital: city.id }, 1], [{ kind: 'EraObjective', era: 2 }, standing.target - 1]];
     Object.assign(standing, { vp: standing.target, victory_hold: { turns_held: 5, turns_needed: 10 } });
     store.setState({ views });
-    s.editOrders((o) => [...o, { type: 'MoveUnit', unit: open.second, to: open.pos }]);
-    s.select({ kind: 'unit', id: open.first }, true);
-  }, { open });
-  const card = page.locator('.forecast');
-  await aim(page, open.pos, card);
-  await expect(card.getByTestId('forecast-hold')).toContainText('Their countdown resets');
-  await expect(card.getByTestId('forecast-capital-vp')).toBeVisible();
-  await expect(card.getByTestId('forecast-assault')).toContainText('2 attacks this turn');
-  await page.waitForTimeout(200);
-  await mkdir('test-results/strike-card-height', { recursive: true });
-  await page.screenshot({ path: 'test-results/strike-card-height/countdown-1000.png' });
-  const fit = await card.evaluate((el) => ({ content: el.scrollHeight, room: el.clientHeight }));
-  expect(fit.content).toBeLessThanOrEqual(fit.room + 1);
+  }, id);
+}
+
+// The whole fight on a captured capital whose holder is counting down to a win: the "+1 VP" line, the countdown line and
+// every attack on one card. A countdown line of three lines cut its last line off (#2696). Four attacks on a walled
+// capital is the tallest: its Walls, its fire and the "Each attack" list come on top.
+for (const [label, key, attacks] of [['two attacks on an open capital', 'open', 2], ['four attacks on a walled capital', 'walled', 4]] as const) {
+  test(`the forecast on a capital that holds a rival’s countdown fits at 1000x600, ${label}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 600 });
+    const setup = assaultFixture(true), f = setup.fixture, target = setup[key];
+    f.cities.find((c) => c.id === target.city)!.name = 'Thessalonica';
+    await loadFixture(page, coreFixture(f), 2);
+    await holdCountdown(page, target.city);
+    const others = key === 'walled' ? [setup.walled.second, ...setup.walled.more] : [target.second];
+    await page.evaluate(({ others, first, to }) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      s.editOrders((o) => [...o, ...others.map((unit) => ({ type: 'MoveUnit' as const, unit, to }))]);
+      s.select({ kind: 'unit', id: first }, true);
+    }, { others, first: target.first, to: target.pos });
+    const card = page.locator('.forecast');
+    await aim(page, target.pos, card);
+    await expect(card.getByTestId('forecast-hold')).toContainText('Their countdown resets');
+    await expect(card.getByTestId('forecast-capital-vp')).toBeVisible();
+    await expect(card.getByTestId('forecast-assault')).toContainText(`${attacks} attacks this turn`);
+    await page.waitForTimeout(200);
+    await mkdir('test-results/strike-card-height', { recursive: true });
+    await page.screenshot({ path: `test-results/strike-card-height/countdown-${key}-1000.png` });
+    const fit = await card.evaluate((el) => ({ content: el.scrollHeight, room: el.clientHeight }));
+    expect(fit.content).toBeLessThanOrEqual(fit.room + 1);
+  });
+}
+
+// A touch tablet's card scrolls, so there nothing may run past its sides, and the countdown line in its summary must show above Confirm.
+test.describe('touch', () => {
+  test.use({ hasTouch: true });
+  test("the countdown line fits the tablet's card at 1024x768", async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 768 });
+    const { fixture: f, walled } = assaultFixture(true);
+    f.cities.find((c) => c.id === walled.city)!.name = 'Thessalonica';
+    await loadFixture(page, coreFixture(f), 2);
+    await holdCountdown(page, walled.city);
+    await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), walled.first);
+    const card = page.locator('.map-touch-card'), hold = card.getByTestId('forecast-summary').getByTestId('forecast-hold');
+    const at = await hexPoint(page, walled.pos);
+    await page.touchscreen.tap(at.x, at.y);
+    await expect(hold).toContainText('Their countdown resets');
+    await mkdir('test-results/strike-card-height', { recursive: true });
+    await page.screenshot({ path: 'test-results/strike-card-height/countdown-touch-1024x768.png' });
+    expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth), 'px past the right edge').toBeLessThanOrEqual(0);
+    const [line, foot] = [(await hold.boundingBox())!, (await card.locator('.touch-card-foot').boundingBox())!];
+    expect(line.y + line.height, 'bottom of the countdown line, above Confirm').toBeLessThanOrEqual(foot.y);
+  });
 });
