@@ -56,7 +56,7 @@ export default function MobileShell() {
   // A page over the map (the race, Research) ends any aim, an aircraft's as a land unit's (the map drops that on the tap).
   useEffect(() => { if ((racing || research) && useGame.getState().air.what) useGame.getState().set({ air: { plane: null, what: null, hover: null } }); }, [racing, research]);
   useActivePlayClock();
-  const { reduced } = useCelebration();
+  const { active, reduced } = useCelebration();
   // `players`: the away plaque opens This turn scrolled to the away seat's row.
   const [turnFocus, setTurnFocus] = useState<'players' | null>(null);
   const openTurn = useCallback((focus: 'players' | null = null) => {
@@ -82,15 +82,17 @@ export default function MobileShell() {
   // The menu's Cities row opens the Cities and Army list (pages/EmpireListPage.tsx), never the desktop table.
   const listOpen = useGame((s) => s.citiesOpen);
   const closeList = useCallback(() => useGame.getState().set({ citiesOpen: false }), []);
-  // Opening the turn report from anywhere (a notice's details, the advisor) opens This turn on its report.
-  const reportShown = useGame((s) => s.reportOpen && !!s.report);
-  useEffect(() => { if (reportShown) openTurn(); }, [reportShown, openTurn]);
   // Ready that asks first (pending decisions, or a player away: turnReady.ts::requestReady) opens This turn with its
   // end-turn button armed and the reason above it; no review dialog (sheets/ThisTurnSheet.tsx).
   const reviewing = useGame((s) => !!s.endTurnConfirmation);
   useEffect(() => { if (reviewing) openTurn(); }, [reviewing, openTurn]);
   // The sheet waits behind the turn's story and any card that asks for a choice: it would cover their buttons.
   const waiting = useStoryHolds();
+  // Opening the turn report from anywhere (a notice's details, the advisor) opens This turn on its report. One that is
+  // due waits until the turn's story ends, as in a short desktop window: the sheet would cover the place a strip shows (#2535).
+  const reportShown = useGame((s) => s.reportOpen && !!s.report);
+  const storyOn = waiting || (!!active && active.tier !== 'minor');
+  useEffect(() => { if (reportShown && !storyOn) openTurn(); }, [reportShown, storyOn, openTurn]);
   // While your fights play, a This turn that has to wait (an alarm or the story comes first) leaves the dock in place;
   // the medallion then skips to what it waits for (#2241).
   const fightsHoldTurn = useStoryWaits() && waiting;

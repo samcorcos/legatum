@@ -141,7 +141,6 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
   const asideStart = useRef<number | null>(null);
   if (active && play) seenStart.current = play.started;
   if (aside && play && seenStart.current === play.started) asideStart.current = play.started;
-  const release = useCallback(() => setPlay((p) => p && !p.released ? { ...p, released: true } : p), []);
   const unlockUp = useRef(false);
   const dismiss = useCallback(() => {
     // A reopened card stands alone: closing it ends that story, never replays the turn's.
@@ -211,13 +210,14 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     const pointer = (e: Event) => {
       const target = e.target instanceof Element ? e.target : null;
       // A lane piece drawn elsewhere by portal (the phone's timed strip, in the shell's notices column) is still the lane.
-      const inLane = !!target?.closest(IN_LANE);
+      // Its own buttons end the card, and that releases the held report. Released on pointerdown, the phone's report sheet
+      // opened under the finger and the strip's tap never landed (#2535).
+      if (target?.closest(IN_LANE)) return;
       // Let a control's tap finish before collapsing the lane: moving the phone selection
       // dock on pointerdown would move its button away before pointerup can deliver the click.
-      if (e.type === 'pointerdown' && !inLane && target?.closest('button, a, input, select, summary, [role="button"]')) return;
+      if (e.type === 'pointerdown' && target?.closest('button, a, input, select, summary, [role="button"]')) return;
       if (asksForHeldReport(e)) { e.preventDefault(); e.stopPropagation(); useGame.getState().set({ reportOpen: true }); interrupt(); return; }
-      release(); // Even a details/Show on map tap releases the held report.
-      if (!inLane) interrupt();
+      interrupt();
     };
     // Escape peels one layer: skipping the story must not also cancel the report it was holding.
     const key = (e: KeyboardEvent) => {
@@ -250,7 +250,7 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
     window.addEventListener('click', pointer, true);
     window.addEventListener('keydown', key, true);
     return () => { window.removeEventListener('pointerdown', pointer, true); window.removeEventListener('click', pointer, true); window.removeEventListener('keydown', key, true); };
-  }, [settled, aside, holding, dismiss, interrupt, release]);
+  }, [settled, aside, holding, dismiss, interrupt]);
   const more = () => {
     interrupt();
     const firstCollapsed = batch.collapsed[0];
