@@ -433,6 +433,18 @@ research goal (a later era's technology, its own list) and, once every technolog
 conversion. Byzantium taps a rival city to see its price and buy it. Not yet: buying items other than the current
 build (the web's catalogue Buy).
 
+As built (2026-12-23, #2705): the web phone's paintings on the city page and the pickers (`crates/native/src/art.rs`,
+`NativeArt.swift`, `PickerList.swift`). A production row shows its unit, building, improvement, wonder or project and its
+cost with the yield's icon; a research row its technology's painting, cost and headline ("Unlocks Granary"), as does the
+painting on the research goal's and the free technologies' lists. The city page pictures the build in hand, the builds
+after it and the buildings standing, and writes its yields, its tiles' yields and its Gold prices as figures with icons.
+Rust names every file; `crates/native/tests/fixtures/native-art.json` holds the answers for every people and is checked
+from both sides (`art.rs`, `app/src/nativeArt.test.ts`). The effect, improvement and project paintings are copied at 128
+px only (0.8 MB). `GamePicture` is the view for any painting by its path. Not yet (city page and pickers, against the web
+phone): a build's detail (its big painting, what it does, its strength and upkeep) before choosing it; a technology's card opened in
+place with every benefit pictured; the research page's eras, progress and queue; builds grouped by kind; the natural
+wonders a city holds; Yields icons in the top bar.
+
 As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `campaigns.rs`; `crates/native/src/air.rs`;
 `NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: what it is
 doing, the targets in reach with each strike's result (a Peace target says "Declare War first"), Scout, Move to
@@ -507,6 +519,8 @@ the web's timings and in its order (moves and other teams' fights first, then yo
 - A pinch goes as close as on the web, 2.4, and as far out as 0.28, or until the whole map fits on a smaller screen
   (`ZoomLimits`). Both count points, so 2x and 3x phones zoom equally far. The land's finest paintings are 4.8 pixels
   per world pixel, so on a 3x phone the closest zoom stretches them by half, as the web does there.
+- The map can't be dragged off the screen: each frame keeps the camera on it, by the web's rule
+  (`Camera::keep_on_map`), whatever moved it. An edge tile can still be brought to the middle of the clear part.
 - The battle haptics (`battleWon`, `battleLost`) and their sounds come 0.12 s apart after the new turn's.
 - Different from the web on purpose: Cormorant 700 for the "Intercepted" slip (the web's 600 and 500) and "Razed",
   Libre Franklin 700 for looted Gold (the web uses the browser's serif for both); a draining health bar moves in steps
