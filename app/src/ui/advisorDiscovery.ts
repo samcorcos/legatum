@@ -3,7 +3,7 @@ import { cityAutomationFocus, isExploring } from '../automation';
 import { improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemName, siegeExplained, SIEGE_USES_IRON, unitClass } from '../data';
 import { siegeTier } from '../combat';
 import { dealsOn } from '../deals';
-import { empireTitle, headNameIfMet, unmetTeam } from '../empires';
+import { empireTitle, headNameIfMet } from '../empires';
 import { coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel, pactAgainst } from '../rivalWin';
 import { tombWorking } from '../goalCities';
 import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
@@ -109,8 +109,9 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const joinLabel = !!rival && joinButtonLabel(v, rival.team, unqueuedTeams(v, ctx.orders, rival.offers.map((o) => o.team)), ctx.orders) === DECLARE_AND_JOIN;
     if (rival && joinLabel && rival.declare && 'action' in rival.declare && !ctx.orders.some((o) => o.type === 'DeclareWar' && o.against === rival.team)
       && unqueuedTeams(v, ctx.orders, rival.offers.map((o) => o.team)).length > 0) {
+      const people = headNameIfMet(v, rival.team).replace(/^the /, 'The ');
       return lesson('coalition', `Join the coalition against ${headNameIfMet(v, rival.team)}`,
-        `${pullingAhead(v, rival.team)} Declare War and join: it declares War on them, offers an Alliance to everyone already fighting them, and joins the coalition.`,
+        `${people} are pulling ahead. Declare War and join: it declares War on them, offers an Alliance to everyone already fighting them, and joins the coalition.`,
         [{ instruction: ctx.touch ? `Open the Victory race, then tap ${DECLARE_AND_JOIN}.` : `Click ${DECLARE_AND_JOIN} under their row in the Victory race.`, target: control('coalition') }], 0);
     }
     // Nobody to ally with yet: Join the coalition is a pledge to the pact (rules 97), shown while you may still join.
@@ -118,8 +119,9 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     if (rival && pact && !pact.members.includes(v.team) && !pact.join_blocked && pact.launched === undefined
       && !ctx.orders.some((o) => o.type === 'Coalition' || (o.type === 'DeclareWar' && o.against === rival.team))
       && unqueuedTeams(v, ctx.orders, rival.offers.map((o) => o.team)).length === 0) {
+      const people = headNameIfMet(v, rival.team).replace(/^the /, 'The ');
       return lesson('coalition', `Join the coalition against ${headNameIfMet(v, rival.team)}`,
-        `${pullingAhead(v, rival.team)} Joining is free; members declare War on them together once their army points near them match theirs.`,
+        `${people} are pulling ahead. Joining is free; members declare War on them together once their army points near them match theirs.`,
         [{ instruction: ctx.touch ? 'Open the Victory race, then tap Join the coalition.' : 'Click Join the coalition under their row in the Victory race.', target: control('coalition') }], 0);
     }
   }
@@ -438,11 +440,6 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     && safe(unit.pos) && v.tiles.some((t) => !t.explored)) return lesson('autoExplore', 'Let your Scout explore',
     'Auto-explore finds reachable land and ruins while avoiding known threats. Give a manual order to take control.', unitSteps('Auto-explore', 'explore', 'E'), selected ? 1 : 0);
   return riversAvailable && !openingScout ? riversLesson(v, unit, ctx.touch) : null;
-}
-
-/** "The Mongols are pulling ahead.", or "An unknown empire is pulling ahead." for a leader you haven't met. */
-function pullingAhead(v: PlayerView, team: number): string {
-  return unmetTeam(v, team) ? 'An unknown empire is pulling ahead.' : `${headNameIfMet(v, team).replace(/^the /, 'The ')} are pulling ahead.`;
 }
 
 function riversLesson(v: PlayerView, unit: PlayerView['units'][number], touch: boolean): Suggestion | null {

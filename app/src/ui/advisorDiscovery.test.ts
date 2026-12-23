@@ -554,11 +554,6 @@ describe('feature discovery', () => {
     const advice = discoverySuggestion(ctx, seen, [], {});
     expect(advice).toMatchObject({ id: 'coalition', steps: [{ target: { kind: 'control', name: 'coalition' } }] });
     expect(advice!.why).toContain('Joining is free;');
-    expect(advice!.why).toMatch(/^The .+ are pulling ahead\. /);
-    // A leader you haven't met has no name, and is one empire.
-    view.diplomacy.met = others.filter((t) => t !== leader).concat(view.team);
-    expect(discoverySuggestion(ctx, seen, [], {})?.why).toMatch(/^An unknown empire is pulling ahead\. /);
-    view.diplomacy.met = [view.team, ...others];
     // Not once a pledge is queued (and the pledge counts as using the feature), once a member, or when joining is blocked.
     ctx.orders = [{ type: 'Coalition', against: leader, join: true }];
     expect(discoveriesUsed(ctx.orders)).toContain('coalition');
