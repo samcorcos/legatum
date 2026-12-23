@@ -929,9 +929,8 @@ fn closed_refusal(
         .filter(|t| *t == team || met)
         .find(|t| crate::goals::team_closed(state, *t))
         .map(|t| {
-            let name = empire_label(state, t);
-            let have = if plural_name(&name) { "have" } else { "has" };
-            format!("{name} {have} closed the country (Sakoku): a closed country can't {what}")
+            let who = with_has(&empire_label(state, t));
+            format!("{who} closed the country (Sakoku): a closed country can't {what}")
         })
 }
 
@@ -1189,9 +1188,13 @@ fn call_join_blocked(
     if d.side(call.team).contains(&call.target) {
         let target = label(call.target);
         return Some(format!(
-            "{} {} also your ally: leave that Alliance first, or decline",
+            "{} {}: leave that Alliance first, or decline",
             capitalized(&target),
-            if plural_name(&target) { "are" } else { "is" }
+            if plural_name(&target) {
+                "are also your allies"
+            } else {
+                "is also your ally"
+            }
         ));
     }
     if effective < r.guarantee_until {
@@ -3096,8 +3099,8 @@ fn check_resource_terms_propose(
         });
         if !other_knows {
             return Err(format!(
-                "{} has not revealed {rname} yet",
-                empire_label(state, other)
+                "{} not revealed {rname} yet",
+                with_has(&empire_label(state, other))
             ));
         }
         if term.amount > 0 {
@@ -3128,8 +3131,8 @@ fn check_resource_terms_propose(
             if best_public < need {
                 let rname = crate::resources::name(res);
                 return Err(format!(
-                    "This offer asks for {need} {rname}; {} has {best_public} spare {rname} to export",
-                    empire_label(state, other)
+                    "This offer asks for {need} {rname}; {} {best_public} spare {rname} to export",
+                    with_has(&empire_label(state, other))
                 ));
             }
         }
@@ -3167,8 +3170,8 @@ fn check_resource_terms_accept(
         }
         if !crate::resources::known_to(term.resource, proposer_techs) {
             return Err(format!(
-                "{} has not revealed {rname} yet",
-                crate::data::faction_name(state.player(p.proposer).faction)
+                "{} not revealed {rname} yet",
+                with_has(crate::data::faction_name(state.player(p.proposer).faction))
             ));
         }
         if term.amount < 0 {
@@ -3510,6 +3513,11 @@ pub fn plural_people(name: &str) -> bool {
 /// Whether an empire's or team's name takes a plural verb (TS `pluralName`): a plural people, or several empires.
 pub fn plural_name(name: &str) -> bool {
     plural_people(name) || name.contains(" & ")
+}
+
+/// "Mongols have", "Sparta has".
+fn with_has(name: &str) -> String {
+    format!("{name} {}", if plural_name(name) { "have" } else { "has" })
 }
 
 /// TS `possessiveOf`: "Mongols'", "Sparta's".
