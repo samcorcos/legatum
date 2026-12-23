@@ -34,7 +34,7 @@ it('Walls work under attack can be built or queued, and says it cannot finish ye
   const build = vi.fn();
   const show = () => {
     const card = buildCards({ view, city, orders: [] }, null).find((c) => c.key === 'b:UpgradeWalls')!;
-    const orders = { producing: null, queue: [], full: false, build } as unknown as CityOrders;
+    const orders = { producing: d.producing, queue: [], full: false, build } as unknown as CityOrders;
     act(() => root.render(<BuildDetail card={card} city={city} view={view} act={orders} onBack={() => {}} />));
   };
   const button = (id: string) => container.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
@@ -43,6 +43,14 @@ it('Walls work under attack can be built or queued, and says it cannot finish ye
   expect([button('build-now').disabled, button('build-queue').disabled]).toEqual([false, false]);
   act(() => button('build-now').click());
   expect(build).toHaveBeenCalledWith(walls);
+
+  // The reason is red on the one being built too, as it is before it starts.
+  const why = () => { const p = container.querySelector('[data-testid="build-why"]')!; return [p.textContent!.includes("Can't finish while under attack"), p.classList.contains('bad')]; };
+  expect(why()).toEqual([true, true]);
+  d.producing = walls;
+  show();
+  expect([button('build-now').textContent, ...why()]).toEqual(['Building', true, true]);
+  d.producing = null;
 
   option.resource_blocker = 'Needs 1 Iron: you have none yet.';
   show();

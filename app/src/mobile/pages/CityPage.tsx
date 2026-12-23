@@ -195,8 +195,8 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
           {refusedRows(otherRefused, 'other')}
           {now.item ? <li data-testid="city-page-now"><div className="m-row">
             <ItemPicture item={now.item} faction={faction} size={40} className="m-row-art" />
-            <span className="m-row-text"><span className="m-row-line"><b>{now.name}</b></span><small>{now.cost !== null ? `${now.stored} of ${now.cost} · ` : ''}{now.status}</small></span>
-            {now.cost !== null && meter(now.stored, now.cost, now.underAttack ? 'var(--rule-2)' : 'var(--y-production)')}
+            <span className="m-row-text"><span className="m-row-line"><b>{now.name}</b></span><small>{now.level && `${now.level} · `}{now.cost !== null ? `${now.stored} of ${now.cost} · ` : ''}{now.status}</small></span>
+            {now.cost !== null && meter(now.stored, now.cost, now.underAttack ? 'var(--muted)' : 'var(--y-production)')}
             {!done && <button type="button" className="m-x m-qx" aria-label={`Stop building ${now.name}`} onClick={act.stop}><Icon name="ui-cross" size={12} /></button>}
           </div></li>
             : !occupied && <Row art={<Emblem><Icon name="city" size={18} /></Emblem>} line={now.choose ? <b>Choose what {city.name} builds</b> : <b>{automated ? 'Automate picks at turn end' : 'Nothing to build'}</b>} sub={now.choose ? 'Pick from the builds below' : undefined} />}

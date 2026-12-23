@@ -4,7 +4,7 @@
 use super::{city, game, game_with, hex, terrain, unit, view_of};
 use crate::advisor::{
     AdvisorInput, AdvisorMemory, AdvisorTarget, Control, PRACTICE_TURNS, PracticeKind, Screen,
-    Suggestion, advisor_suggestion, practised,
+    Suggestion, advisor_suggestion, practised, production_why,
 };
 use crate::{Decision, pending_decisions};
 use legatum_core::orders::Action;
@@ -128,6 +128,42 @@ fn turn_one_teaches_the_capitals_build_through_the_turn_button() {
         card.steps[1].instruction,
         "Choose a unit or building to build."
     );
+}
+
+#[test]
+fn walls_work_under_attack_names_the_work_that_waits() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 0, hex(3, 3));
+    let view = view_of(s, 0);
+    let mut besieged = view.cities.iter().find(|v| v.id == c).unwrap().clone();
+    besieged.detail.as_mut().unwrap().walls_blocked = true;
+    let why = |view: &PlayerView, building| {
+        production_why(
+            view,
+            &besieged,
+            Some(&ProductionItem::Building { building }),
+        )
+    };
+    // Seat 0 is Swiss, whose Walls are the Alpine Redoubt.
+    for building in [BuildingKind::Walls, BuildingKind::UpgradeWalls] {
+        assert_eq!(
+            why(&view, building),
+            "No Alpine Redoubt work can finish while City 1 is under attack. Production waits."
+        );
+    }
+    // The wonder is Walls work too, under its own name.
+    assert_eq!(
+        why(&view, BuildingKind::WallsOfConstantinople),
+        "No Walls of Constantinople work can finish while City 1 is under attack. Production waits."
+    );
+    // Other work goes on, and so says nothing of the attack.
+    assert!(!why(&view, BuildingKind::Granary).contains("under attack"));
+    // Clear of the attack, the reason is the build's own.
+    besieged.detail.as_mut().unwrap().walls_blocked = false;
+    let wonder = ProductionItem::Building {
+        building: BuildingKind::WallsOfConstantinople,
+    };
+    assert!(!production_why(&view, &besieged, Some(&wonder)).contains("under attack"));
 }
 
 #[test]

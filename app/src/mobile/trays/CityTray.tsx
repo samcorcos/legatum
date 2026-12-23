@@ -164,7 +164,7 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
       {now.item && !occupied && <div className="m-now" data-testid="city-now">
         <ItemPicture item={now.item} faction={faction} size={28} className="round" />
         <span className="m-now-name"><b>{now.name}</b><NowLine status={now.status} next={(fits) => nowNext(now, onStrip, fits)} /></span>
-        {now.cost !== null && <span className={`m-meter${now.waiting ? ' low' : ''}`} role="img" aria-label={`${now.stored} of ${now.cost}`}><i style={{ width: `${Math.min(100, Math.round((100 * now.stored) / Math.max(1, now.cost)))}%`, background: now.underAttack ? 'var(--rule-2)' : 'var(--y-production)' }} /></span>}
+        {now.cost !== null && <span className={`m-meter${now.waiting ? ' low' : ''}`} role="img" aria-label={`${now.stored} of ${now.cost}`}><i style={{ width: `${Math.min(100, Math.round((100 * now.stored) / Math.max(1, now.cost)))}%`, background: now.underAttack ? 'var(--muted)' : 'var(--y-production)' }} /></span>}
         {!view.finished && <button type="button" className="m-x m-qx" aria-label={`Stop building ${now.name}`} data-testid="production-stop" onClick={act.stop}><Icon name="ui-cross" size={12} /></button>}
       </div>}
       {cards.length > 0 && <div className="m-bcards" role="group" aria-label={`What ${city.name} can build`} data-testid="build-cards">

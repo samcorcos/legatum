@@ -129,7 +129,7 @@ export function BuildDetail({ card, city, view, act, onBack, onWhere }: { card: 
           {purchase!.selected ? <><Icon name="ui-check" size={13} /> Buying</> : <>Buy{price !== null && <> <YieldIcon k="gold" size={13} />{price.toLocaleString('en-US')}</>}</>}
         </button>}
       </div>
-      <p className={`m-build-why${(card.state === 'notyet' && !card.queueable) || card.state === 'blocked' ? ' bad' : ''}`} data-testid="build-why">
+      <p className={`m-build-why${(card.state === 'notyet' && !card.queueable) || card.state === 'blocked' || (card.underAttack && !tomb) ? ' bad' : ''}`} data-testid="build-why">
         {kept && <span data-testid="build-kept">{kept}{why ?? after ? ' · ' : ''}</span>}{why ?? after ?? (kept ? '' : ' ')}
         {card.all.length > 1 && !done && <button type="button" className="m-link m-all" data-testid="queue-all" disabled={act.full}
           onClick={() => act.append(card.all, `all:${card.key}`)}>{allFlash ?? card.allLabel ?? `Queue all ${card.all.length}`}</button>}

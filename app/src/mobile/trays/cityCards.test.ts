@@ -136,8 +136,15 @@ describe('unit lines, queueing behind a prerequisite, rates and Walls names', ()
       const city = cityWith({ producing: spearman, production_queue: queue, production_cost: 40, turns_to_complete: 8, options: [opt(spearman, 40, 10), opt(up, 80, 13)] });
       return cityNow({ view: viewWith(city), city: { ...city, walls_level: 1, walls_upgrades: 1 }, orders: [] }).rows.map((r) => r.note.split(' · ')[0]);
     };
-    expect(notes([up, up])).toEqual(['+20% health', '+30% health']);
+    expect(notes([up, up])).toEqual(['To +20% health', 'To +30% health']);
     expect(notes([up])).toEqual(['Done in 21 turns']);
+    // The upgrade being built says its level too, and only when another waits behind it.
+    const head = (queue: ProductionItem[]) => {
+      const city = cityWith({ producing: up, production_queue: queue, production_cost: 80, turns_to_complete: 13, options: [opt(up, 80, 13)] });
+      return cityNow({ view: viewWith(city), city: { ...city, walls_level: 1, walls_upgrades: 1 }, orders: [] });
+    };
+    expect([head([up]).level, head([up]).rows.map((r) => r.note.split(' · ')[0])]).toEqual(['To +20% health', ['To +30% health']]);
+    expect(head([]).level).toBe('');
   });
 
   it('a build that would never finish is marked, except while the Royal Tomb stops the city (#2650)', () => {

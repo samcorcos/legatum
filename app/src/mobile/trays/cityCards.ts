@@ -288,6 +288,8 @@ export interface CityNow {
   rows: QueueRow[];
   /** Walls work under attack: it can't finish, so its bar is grey. */
   underAttack: boolean;
+  /** What the build in progress brings the Walls to ("To +10% health"), when the queue holds more upgrades. */
+  level: string;
   /** Egypt's Royal Tomb work: none of its cities builds; the queue waits. */
   tomb: boolean;
   /** Progress kept for builds that are neither being made nor queued (the old panel's Banked line), and why one waits. */
@@ -318,6 +320,8 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
   let walled = 0;
   // Several Walls upgrades in one queue share a name, so each says what it brings the Walls to.
   const manyWalls = queue.filter(isUpgradeWalls).length > 1;
+  // "To", because the build page's "+10% health" is what one upgrade adds and this is the total after it.
+  const level = (nth: number) => manyWalls ? `To +${Math.min(MAX_WALL_UPGRADES, (city.walls_upgrades ?? 0) + nth) * WALL_UPGRADE_BONUS_PERCENT}% health` : '';
   // Banked progress is said once, on an item's first queued copy.
   const rows0 = new Set<string>();
   // A queued item is done after everything before it: the turns add up (at today's yields).
@@ -334,8 +338,7 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
     const bank = (d.production_banked ?? []).find((b) => sameItem(b.item, q));
     const kept = bank && o && !rows0.has(itemKey(q)) ? `${costInFactionYield(faction ?? 'India', bank.progress)} of ${costInFactionYield(faction ?? 'India', o.cost)} kept` : '';
     rows0.add(itemKey(q));
-    const health = manyWalls && isUpgradeWalls(q) ? `+${Math.min(MAX_WALL_UPGRADES, (city.walls_upgrades ?? 0) + walled) * WALL_UPGRADE_BONUS_PERCENT}% health` : '';
-    const note = [health, kept, when].filter(Boolean).join(' · ');
+    const note = [isUpgradeWalls(q) ? level(walled) : '', kept, when].filter(Boolean).join(' · ');
     return [{ index: i, item: q, key: `${i}-${itemKey(q)}`, name: itemLabel(view, city, q, isUpgradeWalls(q) ? walled : 1), note }];
   });
   const occupied = city.occupation_lock != null;
@@ -353,7 +356,7 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
     ? { name: itemLabel(view, city, old), progress: costInFactionYield(faction ?? 'India', d.production_stored) } : null;
   return {
     item, name: item ? itemLabel(view, city, item) : '', next, stored, cost: cost === null ? null : costInFactionYield(faction ?? 'India', cost), status, waiting, changed,
-    choose: city.owner === view.me && !item && !automated && !occupied, queue, rows, tomb, underAttack: walls && !tomb, banked, setAside,
+    choose: city.owner === view.me && !item && !automated && !occupied, queue, rows, tomb, underAttack: walls && !tomb, level: queue[0] && isUpgradeWalls(queue[0]) ? level(1) : '', banked, setAside,
   };
 }
 
