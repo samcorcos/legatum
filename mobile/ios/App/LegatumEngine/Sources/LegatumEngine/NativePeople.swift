@@ -372,7 +372,7 @@ struct PeopleCardPage: View {
             .accessibilityAction(named: "Previous people") { go(-1) }
             if let motto = people.motto {
                 Text(motto)
-                    .font(Atlas.title(short ? 17 : 20))
+                    .font(Atlas.quote(short ? 19 : 20))
                     .foregroundColor(Atlas.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }

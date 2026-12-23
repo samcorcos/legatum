@@ -4,6 +4,7 @@ import SwiftUI
 // screenshot tour (Pages.swift says what each line holds). The seats are made up here: the tour has no online game.
 let seatPages: [TourPage] = [
     TourPage("deal", save: nil, open: { await $0.showDeal(6) }, shown: { $0.snapshot?.deal?.theyGive?.factions == ["Switzerland"] }),
+    TourPage("deal-use-price", save: nil, open: { await $0.showDealAbovePrice(7) }, shown: { $0.snapshot?.deal?.usePrice == true }),
     TourPage("ledger-you", open: { $0.openLedger() }, shown: { $0.snapshot?.ledger != nil }),
     TourPage("ledger-rival", save: "p892-blue-rects-t117.current.legatum", open: { await $0.showLedgerRival() },
              shown: { $0.snapshot?.ledger != nil }),
@@ -36,6 +37,16 @@ private extension NativeGame {
         launch { $0.openFile(data) }
         await wait { self.screen == .game }
         openDeal(team)
+    }
+
+    /// More Gold than `team` asks for: Use their price beside Offer deal.
+    func showDealAbovePrice(_ team: Int) async {
+        await showDeal(team)
+        await wait { self.snapshot?.deal?.ask == true }
+        dealTakeIt()
+        await wait { self.snapshot?.deal?.ask == false }
+        guard let gold = snapshot?.deal?.youGive?.terms.first(where: { $0.key == "gold" }) else { return }
+        dealTerm(key: "gold", mine: true, amount: gold.value + 5)
     }
 
     private func json(_ data: Data?) -> [String: Any]? {

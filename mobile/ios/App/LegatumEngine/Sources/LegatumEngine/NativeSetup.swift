@@ -179,7 +179,7 @@ struct SetupView: View {
                         Text(words?.name ?? game.name(of: you.faction)).font(Atlas.title(26)).foregroundColor(Atlas.ink)
                         if let words {
                             Text(words.identity)
-                                .font(Atlas.title(19))
+                                .font(Atlas.quote(19))
                                 .foregroundColor(Atlas.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
