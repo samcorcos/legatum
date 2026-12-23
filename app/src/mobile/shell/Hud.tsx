@@ -71,7 +71,9 @@ function Treasury({ view }: { view: PlayerView }) {
 }
 
 function Race({ view }: { view: PlayerView }) {
-  const model = useMemo(() => buildVpModel(view), [view]);
+  // Someone watching AI empires has no side: the pill is the leader's alone.
+  const watching = useGame((s) => s.observer.active);
+  const model = useMemo(() => buildVpModel(view, { neutral: watching }), [view, watching]);
   const mine = model.rows.find((row) => row.isMine);
   const leader = model.rows[0];
   const holder = !view.finished && !view.continued_after_victory ? model.holds[0] : undefined;
@@ -101,7 +103,7 @@ function Race({ view }: { view: PlayerView }) {
       {scoring && me ? <><Icon name="vp" size={16} /><b aria-hidden="true" data-testid="score-chip">{scoreChip(me)}</b></> : holder ? <>{seal ?? <Icon name="vp" size={16} />}<span aria-hidden="true">{holder.isMine ? 'You win' : 'wins'} in {turns} {turns === 1 ? 'turn' : 'turns'}</span></> : <>
         <Icon name="vp" size={16} />
         {mine && <span aria-hidden="true" data-celebration-counter="vp"><b>{mine.vp}</b><span className="m-of">/{mine.target}</span></span>}
-        {rival && <><span className="m-sep" aria-hidden="true" />{seal}<b aria-hidden="true">{rival.vp}</b></>}
+        {rival && <>{mine && <span className="m-sep" aria-hidden="true" />}{seal}<b aria-hidden="true">{rival.vp}</b></>}
       </>}
       {card && <i className="m-dot" data-testid="race-pill-card" aria-hidden="true" />}
     </button>

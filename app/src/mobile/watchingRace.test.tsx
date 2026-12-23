@@ -1,0 +1,64 @@
+// @vitest-environment happy-dom
+// Someone watching AI empires has no side (issue 2693): the race pill, the Victory race and the game's end name every
+// empire, never "You", and offer nothing only a player can do.
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { useGame } from '../store';
+import { FixtureClient, meetAll } from '../test/fixtureEngine';
+import type { PlayerView } from '../types';
+import EndGamePlate from './moments/EndGamePlate';
+import { RaceLayer } from './pages/race/RaceLayer';
+import { Hud } from './shell/Hud';
+
+let host: HTMLElement, root: Root, view: PlayerView;
+const $ = (id: string) => host.querySelector<HTMLElement>(`[data-testid="${id}"]`);
+
+beforeEach(async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  useGame.setState(useGame.getInitialState(), true);
+  const client = new FixtureClient();
+  const setup = await client.standardSetup('700040', 'India', 'Byzantium', 'Ada', 'Bo');
+  setup.deals = true;
+  await client.newGame(setup);
+  meetAll(client.debugState());
+  view = client.view(0);
+  useGame.setState((s) => ({ client, views: [view], humans: [], orders: [[]], errors: [[]], ready: [false], seat: 0, vpExpanded: true, observer: { ...s.observer, active: true, perspective: 'god' } }));
+  host = document.body.appendChild(document.createElement('div'));
+  root = createRoot(host);
+});
+afterEach(() => { act(() => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
+
+it('the race names every empire, with no relation tag and no Quick deals; a row opens that empire in the ledger', () => {
+  act(() => root.render(<RaceLayer view={view} />));
+  const names = [...host.querySelectorAll('.m-vr-race .m-vr-name')].map((n) => n.textContent);
+  expect(names).toHaveLength(view.standings.length);
+  expect(names.join()).toMatch(/India/);
+  expect($('race-page')!.textContent).not.toMatch(/\byou\b|\byour\b|Peace|War|Alliance/i);
+  expect($('race-tab-deals')).toBeNull();
+  for (const team of view.standings.map((s) => s.team)) {
+    const row = $(`race-row-${team}`)!, name = row.querySelector('.m-vr-name')!.textContent;
+    act(() => row.click());
+    expect($('ledger-head')!.querySelector('.m-vr-name')!.textContent).toBe(name);
+    expect($('empire-page')).toBeNull();
+    act(() => $('race-tab-race')!.click());
+  }
+});
+
+it('the race pill is the leader alone', () => {
+  const led = structuredClone(view);
+  led.standings.forEach((s, i) => { s.vp = i === 1 ? 4 : 2; });
+  act(() => { useGame.setState({ views: [led] }); root.render(<Hud menu={null} />); });
+  const pill = host.querySelector('.m-race')!;
+  expect(pill.getAttribute('aria-label')).toBe(`Victory race: leader 4 of ${led.standings[1]!.target} VP`);
+  expect(pill.textContent).toBe('4');
+  expect(pill.querySelector('.m-sep')).toBeNull();
+});
+
+it('the end of a watched game says who won, never Defeat or You', () => {
+  const over: PlayerView = { ...view, finished: true, winner: view.standings[0]!.team };
+  act(() => { useGame.setState({ views: [over] }); root.render(<EndGamePlate />); });
+  const plate = $('end-plate')!;
+  expect(plate.textContent).toMatch(/India wins/);
+  expect(plate.textContent).not.toMatch(/\byou\b|\byour\b|Defeat|Victory|One more turn/i);
+});
