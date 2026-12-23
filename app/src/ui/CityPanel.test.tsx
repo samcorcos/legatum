@@ -1012,7 +1012,7 @@ it('says an Egyptian city grows on Food it stored earlier, even while it builds,
   for (const [producing, over] of [[granary, 0], [granary, -1], [grow, 0], [grow, -1]] as const) {
     const state = client.debugState().cities.find((x) => x.id === c.id)!;
     state.producing = producing;
-    state.food_stored = c.detail!.growth_threshold + over;
+    state.food = c.detail!.growth_threshold + over;
     const view = client.view(0);
     const city = view.cities.find((x) => x.id === c.id)!;
     expect(city.detail!.food_stored + (city.detail!.yields.total.food - 2 * city.population) >= city.detail!.growth_threshold)
@@ -1023,7 +1023,7 @@ it('says an Egyptian city grows on Food it stored earlier, even while it builds,
     act(() => root.render(<CityPanel city={city} view={view} />));
     const bar = container.querySelector('[data-testid="city-growth"]')!.textContent!;
     const note = container.querySelector('[data-testid="egypt-construction"]')!.textContent!;
-    expect(note).toContain('surplus Food goes into the Granary this turn');
+    expect(note).toContain('surplus Food goes into the Royal Granary this turn');
     if (over === 0) {
       expect(bar).toContain('1 turn');
       expect(note).not.toContain("doesn't grow");
@@ -1038,7 +1038,9 @@ it('says when a starving Egyptian city loses population, though it is building',
   const { city, view } = await renderCity('Egypt', undefined, 2);
   city.detail!.producing = { kind: 'Building', building: 'Granary' };
   Object.assign(city.detail!, { turns_to_grow: null, turns_to_starve: 3 });
+  city.detail!.yields = { ...city.detail!.yields, sources: city.detail!.yields.sources.filter((x) => !x.label.startsWith('The Nile: surplus')) };
   act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('[data-testid="egypt-construction"]')!.textContent).toContain('has no surplus Food to build with this turn.');
   const bar = container.querySelector('[data-testid="city-growth"]')!.textContent!;
   expect(bar).toContain('−1 population in 3');
   expect(bar).not.toContain('Food builds instead');
