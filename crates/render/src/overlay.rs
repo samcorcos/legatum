@@ -35,7 +35,7 @@ pub struct Marks {
     /// The selected unit's or city's tile: the selection mark.
     pub selected: Option<Hex>,
     /// The tiles the selected unit can reach this turn, in the order `reach_tiles` gives them, and where it
-    /// stands (the edge goes round both).
+    /// stands (with Shift held over a route of stops, where that route ends; the edge goes round both).
     pub reach: Vec<Hex>,
     pub reach_from: Option<Hex>,
     /// The selected unit's previewed or ordered route.
@@ -57,6 +57,9 @@ pub struct Marks {
     /// The Settle lens: one per scored site, in tile order (row by row), as `buildLensTiles` lists them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub settle: Vec<SettleMark>,
+    /// The tile under the mouse (the web's Rust map; a touch screen has none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hover: Option<HoverMark>,
     /// The tile pickers (`app/src/map/pickerDraw.ts`). The web's Rust map only: the iPhone picks these tiles in lists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pickers: Option<Pickers>,
@@ -68,6 +71,26 @@ pub struct Marks {
     /// `pendingLines` of kind strike or recon). The web's Rust map only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub air_targets: Vec<AirTarget>,
+}
+
+/// The tile under the mouse: a hex outline, and a ring in the player's colour when a click there selects
+/// (`hover` and `hoverSelect` in `app/src/map/render.ts`).
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct HoverMark {
+    pub hex: Hex,
+    /// The player's map colour (`mapPlayerColor`), when a click there selects their unit or city.
+    pub select: Option<Rgba>,
+}
+
+impl HoverMark {
+    /// The hover of the turn's marks, ringed in the viewer's colour when a click there selects.
+    pub fn of(view: &PlayerView, turn: &legatum_client::marks::TurnMarks) -> Option<HoverMark> {
+        let colour = || rgba(crate::pieces::Seats::of(view).color(view.me));
+        turn.hover.map(|hex| HoverMark {
+            hex,
+            select: turn.hover_select.then(colour),
+        })
+    }
 }
 
 /// The tile pickers' marks: a selected city's improvable tiles, a placement or a tile purchase being chosen, and the
@@ -219,10 +242,17 @@ impl Marks {
     /// not select what stands there, so the hover gets no select ring.
     pub fn picks(&self, hex: Hex) -> bool {
         let lit = self.pickers.as_ref().is_some_and(|p| {
-            p.improve.as_ref().is_some_and(|i| i.candidates.contains(&hex))
-                || p.place.as_ref().is_some_and(|pl| pl.candidates.contains(&hex))
+            p.improve
+                .as_ref()
+                .is_some_and(|i| i.candidates.contains(&hex))
+                || p.place
+                    .as_ref()
+                    .is_some_and(|pl| pl.candidates.contains(&hex))
         });
-        lit || self.air.as_ref().is_some_and(|a| a.candidates.contains(&hex))
+        lit || self
+            .air
+            .as_ref()
+            .is_some_and(|a| a.candidates.contains(&hex))
     }
 
     /// The marks of the turn being planned (`legatum_client::marks`), with no air, campaign or lens marks.
@@ -254,6 +284,8 @@ pub mod inks {
     /// `GUARD_INK` in `airOverlay.ts`: defence and offence never share a colour.
     pub const GUARD: Ink = Ink::hex(0x5b503f);
     pub const RING_UNDER: Ink = Ink::rgba(255, 250, 240, 0.55);
+    /// `ATLAS.ink.hover`.
+    pub const HOVER: Ink = Ink::rgba(43, 36, 25, 0.7);
 }
 
 /// The Settle lens's washes (`ATLAS.lens` in `app/src/map/style.ts`, the same as the `--settle-*` tokens).
@@ -488,6 +520,15 @@ impl Overlay {
                 Some(&[5.0 * k, 3.0 * k]),
                 false,
             );
+        }
+
+        // The tile under the mouse, and the select ring when a click there selects (render.ts, after the camps).
+        if let Some(hover) = &marks.hover {
+            let c = geom::hex_center(hover.hex);
+            hex_outline(&mut m, c, HEX_SIZE * 0.94, 1.6 * k, rgba(inks::HOVER));
+            if let Some(colour) = hover.select {
+                m.ring(c, HEX_SIZE * 0.66, 2.5 * k, colour);
+            }
         }
 
         // Each running campaign's target: round rings in attack ink on a pale under-stroke, so it never reads as the
@@ -1985,6 +2026,30 @@ fn paint_selection(hex_px: f64, dpr: f64) -> Painted {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The hovered tile is outlined; a select ring in the player's colour is drawn over it when a click selects.
+    #[test]
+    fn the_hover_is_outlined_and_ringed_when_a_click_selects() {
+        let mut o = Overlay::new(None, 2.0);
+        let (bare, _) = o.build(2.0);
+        let hex = Hex::from_offset(4, 4);
+        o.set(Marks {
+            hover: Some(HoverMark { hex, select: None }),
+            ..Marks::default()
+        });
+        let (outlined, _) = o.build(2.0);
+        assert_eq!(outlined.vertices.len(), bare.vertices.len() + 6 * 4);
+        o.set(Marks {
+            hover: Some(HoverMark {
+                hex,
+                select: Some([1, 2, 3, 255]),
+            }),
+            ..Marks::default()
+        });
+        let (ringed, _) = o.build(2.0);
+        assert!(ringed.vertices.len() > outlined.vertices.len());
+        assert!(ringed.vertices.iter().any(|v| v.color == [1, 2, 3, 255]));
+    }
 
     /// A base's rings, an aim's candidates and a campaign's rings all draw into the mesh, more for more of them.
     #[test]

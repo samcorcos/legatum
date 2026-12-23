@@ -23,16 +23,17 @@ beforeEach(() => {
 
 it('hands the worker the seat’s orders, what is in hand (an aircraft too) and the pickers, and no hover on a touch screen', () => {
   useGame.setState({ selection: { kind: 'unit', id: 1 } });
-  expect(turnOf(useGame.getState(), tap, at, false)).toEqual({
+  expect(turnOf(useGame.getState(), { tap, hover: at, touch: false, drag: at, stops: true })).toEqual({
     orders: [{ type: 'SkipUnit', unit: 2 }], selected: { kind: 'unit', id: 1 }, tap, hover: at, mode: 'normal', touch: false,
+    drag: at, stops: true, ping: false,
     air: { plane: null, what: null, hover: null }, improve: null, place: null, buys: [], wings: [],
   });
-  expect(turnOf(useGame.getState(), tap, at, true).hover).toBeNull();
+  expect(turnOf(useGame.getState(), { tap, hover: at, touch: true }).hover).toBeNull();
   useGame.setState({ selection: { kind: 'air', id: 3 }, air: { plane: 3, what: 'strike', hover: null } });
-  expect(turnOf(useGame.getState(), null, null, false)).toMatchObject({ selected: { kind: 'air', id: 3 }, air: { plane: 3, what: 'strike' } });
+  expect(turnOf(useGame.getState(), { tap: null, hover: null, touch: false })).toMatchObject({ selected: { kind: 'air', id: 3 }, air: { plane: 3, what: 'strike' } });
   // Watching the game: nothing to order.
   useGame.setState({ observer: { ...useGame.getState().observer, active: true } });
-  expect(turnOf(useGame.getState(), tap, null, false)).toMatchObject({ orders: [], tap: null });
+  expect(turnOf(useGame.getState(), { tap, hover: null, touch: false, drag: at })).toMatchObject({ orders: [], tap: null, drag: null });
 });
 
 it('cycles a tile as the ordinary map does: your military first, then your other units, the city, then the rest', () => {
@@ -74,7 +75,7 @@ it('a tile picker takes the tap first: a wonder’s lit site is picked, and draw
     selection: { kind: 'city', id: 7 },
     place: { city: 7, building: 'Colosseum', intent: 'build', pick: null } as never,
   });
-  expect(turnOf(useGame.getState(), null, site, false).place).toMatchObject({ candidates: [site], hover: site });
+  expect(turnOf(useGame.getState(), { tap: null, hover: site, touch: false }).place).toMatchObject({ candidates: [site], hover: site });
   selectAt(site);
   expect(useGame.getState().place?.pick).toEqual(site);
   expect(useGame.getState().selection).toEqual({ kind: 'city', id: 7 });
