@@ -18,8 +18,8 @@ PR 2702 (issue 2701), the Rust map behind `?rustmap=1`.
 - Since the minimap and its lens bar stand on the Rust map (#2684), at 1000x600 the panels round a city (the purchase
   panel, the ribbon, This Turn, the lens bar) leave no spot beside about half its tiles that covers no panel, and the
   card stands 200 to 270 px off. The minimap and lens bar are faded and cannot be clicked during a purchase, yet they
-  still count as panels here. Without the lit tiles (master's placement) it was as far or farther, and at 1440x900
-  up to 530 px off; with them every 1440x900 gap is 52 px or less.
+  still count as panels here. Without the lit tiles (master's placement) it was usually as far or farther, and at
+  1440x900 up to 530 px off; with them every 1440x900 gap is 52 px or less.
 - The flaky double tap in `rustmap.spec.ts` ("a first tap opens the touch card…") is not a late handler stamping the
   tap: in a failing run the two `pointerup` events' own `timeStamp`s were 510 ms apart. The first tap's handling is one
   long task (76 to 221 ms in passing runs, a `longtask` observer), and Playwright's `touchscreen.tap` waits for the page,

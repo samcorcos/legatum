@@ -46,6 +46,8 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
     const controls = boxes('.unit-panel');
     const place = (width?: number) => {
       el.style.width = width ? `${width}px` : '';
+      // The narrow shape lets a long Walls name sit above its figures (styles.css); it is measured that way, so it is marked here.
+      el.toggleAttribute('data-narrow', !!width);
       const size = { width: el.offsetWidth, height: el.offsetHeight };
       const at = placeCard(anchor, size, area, anchor.avoid, { unit: anchor.unit, route: anchor.route, soft, banners: anchor.banners, picks: anchor.picks, controls });
       const over = controls.reduce((sum, c) => sum
@@ -57,7 +59,7 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
     if (narrow && next.over > 0) {
       const slim = place(narrow);
       if (!slim.cut && slim.over < next.over) next = slim;
-      else el.style.width = '';
+      else { el.style.width = ''; el.removeAttribute('data-narrow'); }
     }
     setPos((p) => (p && p.left === next.at.left && p.top === next.at.top && p.width === next.at.width ? p : next.at));
   });

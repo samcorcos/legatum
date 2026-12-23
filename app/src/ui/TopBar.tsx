@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { endTurn } from '../gameOutcome';
 import { CounterDelta } from '../celebrate/MomentLane';
-import { isReadOnlyObserver, useGame, type NetState } from '../store';
+import { isReadOnlyObserver, useGame } from '../store';
 import { CALENDAR_NOTE, TECH_NAME, effectiveTurnLimit, showsTurnLimit, calendarLabel, decadenceRules } from '../data';
 import { effectiveResearchQueue, pendingResearchQueue } from '../orders';
 import { firstScienceForecast } from '../research';
@@ -20,8 +20,7 @@ import { HoardReadout, TombReadout } from './FactionGoalProgress';
 import { DecadenceNote } from './DecadenceNote';
 import { pendingSpend } from './productionPurchases';
 import { TrainingLine, TrainingTip } from './Training';
-import { hostedRoomId } from '../net/hosting';
-import { listedRoomName } from '../net/roomName';
+import { connectionTip, connectionWord } from '../connectionWords';
 import { empireOfPlayer } from '../empires';
 import './eraChip.css';
 import { PointReadyChip } from './ageCard/PointReadyChip';
@@ -67,20 +66,6 @@ function useTopBarCompaction(ref: RefObject<HTMLElement | null>) {
     document.fonts?.ready.then(() => { if (live) fit(); });
     return () => { live = false; observer.disconnect(); };
   });
-}
-
-/** The Online chip's tip for the host: keep the tab open, and the game's name in the public list so friends can find it. */
-function hostTip(roomId: string | null): string {
-  const keep = 'You host this game in this tab, so keep it open.';
-  return roomId ? `${keep} In the game list it is “${listedRoomName(roomId)}”.` : keep;
-}
-
-/** The connection in a sentence, for every state: a crowded bar shows only its mark. */
-function connectionTip(net: NetState): string {
-  if (net.conn === 'taken') return 'This seat is now being played in another window.';
-  if (net.conn === 'closed') return 'Disconnected from the game.';
-  if (net.conn !== 'open') return 'Connection lost: reconnecting automatically';
-  return net.status.is_local ? hostTip(hostedRoomId()) : 'Connected to the host';
 }
 
 export function TopBar() {
@@ -218,7 +203,7 @@ export function TopBar() {
         {net && (
           <Tip content={connectionTip(net)} className={`net ${net.conn}`}>
             <span className={`conn-dot ${net.conn === 'open' ? 'on' : 'warn'}`} />
-            <span className="net-word">{net.conn === 'open' ? 'Online' : net.conn === 'taken' ? 'Seat taken' : net.conn === 'closed' ? 'Disconnected' : 'Reconnecting'}</span>
+            <span className="net-word">{connectionWord(net.conn)}</span>
           </Tip>
         )}
         {!godView && !readOnly && <PointReadyChip view={view} orders={orders ?? []} errors={errors ?? []} />}
