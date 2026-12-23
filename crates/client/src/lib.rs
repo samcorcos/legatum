@@ -29,6 +29,7 @@ pub mod intent;
 pub mod ledger;
 pub mod lens;
 pub mod lobby;
+pub mod look;
 pub mod map_tap;
 pub mod marks;
 pub mod music;

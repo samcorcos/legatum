@@ -50,8 +50,8 @@ struct UnitOrderPromotion: Decodable, Equatable {
 
 /// Declare War on an empire at Peace, asked when a unit attacks it (`WarPrompt`).
 struct UnitOrderWarPrompt: Decodable, Equatable {
-    /// The attack it asks about, which Declare War sends back.
-    let unit: UInt32
+    /// The attack it asks about, which Declare War sends back; no unit when it only declares.
+    let unit: UInt32?
     let target: HexPos
     let team: Int
     let empire: String

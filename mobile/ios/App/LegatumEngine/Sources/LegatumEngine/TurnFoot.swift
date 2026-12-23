@@ -11,6 +11,7 @@ struct Foot: View {
         // Once the game is over, Final standings leads.
         if snapshot.finished { return false }
         if snapshot.preview != nil { return true }
+        if snapshot.look?.leads == true { return true }
         if snapshot.airAim?.target != nil || snapshot.campaignOffer != nil { return true }
         // The unit tray's filled orb (Found city, Ranged Attack) leads.
         if let selected = snapshot.selected, selected.isUnit, selected.actions?.contains(where: { $0.primary }) == true {
@@ -21,18 +22,22 @@ struct Foot: View {
         return false
     }
 
-    /// Whether the foot shows a bottom surface: a previewed move or attack, an aim, a campaign offer or
-    /// a selected unit's tray (`surface`'s chain). The goal strip is left out on purpose: the map tools stay above
-    /// it. Anything that shows or hides by "nothing at the foot" (NativeMapTools.swift) asks this.
+    /// Whether the foot shows a bottom surface: a previewed move or attack, an aim, a campaign offer, a
+    /// selected unit's tray or a look at what is not yours (`surface`'s chain). The goal strip is left out on purpose:
+    /// the map tools stay above it. Anything that shows or hides by "nothing at the foot" (NativeMapTools.swift) asks this.
     static func hasSurface(_ s: Snapshot) -> Bool {
         if s.preview != nil || s.airAim != nil || s.campaignOffer != nil { return true }
+        if s.look?.open == true { return true }
         if let selected = s.selected, selected.isUnit { return true }
         return false
     }
 
     /// The one bottom surface, in `hasSurface`'s order.
     @ViewBuilder private var surface: some View {
-        if let preview = snapshot.preview {
+        if let look = snapshot.look, look.open {
+            // A long press's tile card carries the preview it made (NativeLook.swift).
+            LookTray(look: look, preview: snapshot.preview, game: game)
+        } else if let preview = snapshot.preview {
             ForecastStrip(preview: preview, game: game)
         } else if let aim = snapshot.airAim {
             AirAimBar(aim: aim, game: game)

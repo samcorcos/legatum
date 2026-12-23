@@ -128,6 +128,14 @@ enum Request {
     /// Each supply chip's tip: the chip, what uses it and where, the spare and the deposits
     /// (`legatum_client::supply::supply_tip`), and every revealed supply's chip (`supply_chip`).
     Supply,
+    /// What the phone says of the places on the map (`legatum_client::look`): each resource's benefits, and every
+    /// foreign city's lines with `attacker` in hand.
+    Look {
+        #[serde(default)]
+        orders: Vec<Order>,
+        attacker: Option<UnitId>,
+        resources: Vec<legatum_core::resources::Resource>,
+    },
     /// The finished game's report, without the empires' inks, or null (`legatum_client::postgame::game_report`).
     GameReport,
     /// Your teammates a gift can reach, each with the forecast of a gift of `amount` (`legatum_client::diplomacy`).
@@ -371,6 +379,17 @@ pub fn client_call(view_json: &str, request_json: &str) -> Result<String, String
                 .map(|s| legatum_client::supply::supply_tip(&view, s))
                 .collect::<Vec<_>>()
         ),
+        Request::Look {
+            orders,
+            attacker,
+            resources,
+        } => json!({
+            "benefits": resources
+                .into_iter()
+                .map(|r| legatum_client::look::resource_benefit_lines(&view, r))
+                .collect::<Vec<_>>(),
+            "cities": legatum_client::look::city_words(&view, &orders, attacker),
+        }),
         Request::GameReport => json!(legatum_client::postgame::game_report(&view, |_| String::new())),
         Request::TeamGifts { orders, amount } => json!(
             legatum_client::diplomacy::gift_teammates(&view)

@@ -42,6 +42,8 @@ struct GameView: View {
         if mapTool != nil { return nil }
         // Aiming an aircraft, or the campaign offer, is the one surface at the foot: the tip waits.
         if game.snapshot?.airAim != nil || game.snapshot?.campaignOffer != nil { return nil }
+        // Looking at a tile, a rival's city or their unit: the tip waits.
+        if game.snapshot?.look?.open == true { return nil }
         // A promotion being chosen takes the tray's place: the tip waits.
         if let selected = game.snapshot?.selected, selected.isUnit, selected.promotion?.open == true { return nil }
         return game.snapshot?.advisor

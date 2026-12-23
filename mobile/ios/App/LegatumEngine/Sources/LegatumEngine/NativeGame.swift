@@ -659,7 +659,12 @@ final class NativeGame: ObservableObject {
     }
 
     /// A tap on the map at pixel (x, y): select, preview, or confirm on a second tap on the same target.
-    func tap(x: Float, y: Float) {
+    func tap(x: Float, y: Float) { touch("tap", x: x, y: y) }
+
+    /// A long press on the map at pixel (x, y): that tile's card (NativeLook.swift).
+    func hold(x: Float, y: Float) { touch("look", x: x, y: y) }
+
+    private func touch(_ request: String, x: Float, y: Float) {
         guard !busy, snapshot != nil else { return }
         fightsOver()
         let engine = self.engine
@@ -667,7 +672,7 @@ final class NativeGame: ObservableObject {
         let settling = isSettling || unanswered > 0
         unanswered += 1
         EngineThread.shared.async {
-            let result = engine.tap(x: x, y: y, settling: settling)
+            let result = engine.touch(request, x: x, y: y, settling: settling)
             DispatchQueue.main.async { [weak self] in
                 self?.unanswered -= 1
                 if let result { self?.apply(result, haptic: true) }
@@ -1232,15 +1237,15 @@ final class EngineSide: NSObject {
         return ended
     }
 
-    /// A tap at pixel (x, y): nil if it missed the map.
-    func tap(x: Float, y: Float, settling: Bool) -> Result<Snapshot, EngineError>? {
+    /// A tap ("tap") or a long press ("look") at pixel (x, y): nil if it missed the map.
+    func touch(_ request: String, x: Float, y: Float, settling: Bool) -> Result<Snapshot, EngineError>? {
         guard let map, client != nil else { return nil }
         legatum_map_touch(map)
         var q: Int32 = 0
         var r: Int32 = 0
         guard legatum_map_pick(map, x, y, &q, &r) != 0 else { return nil }
         let hex = HexPos(q: q, r: r)
-        return call(["m": "tap", "hex": ["q": Int(q), "r": Int(r)], "settling": settling], tapped: hex)
+        return call(["m": request, "hex": ["q": Int(q), "r": Int(r)], "settling": settling], tapped: hex)
     }
 
     /// Centre the map on a unit the session selected by itself (Next unit, the next unit after an order, a new

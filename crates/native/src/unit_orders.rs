@@ -101,7 +101,7 @@ impl UnitOrderState {
     }
 
     /// The attack the open prompt asks about, for `Snapshot::place`.
-    pub(crate) fn war_place(&self) -> Option<(UnitId, Hex)> {
+    pub(crate) fn war_place(&self) -> Option<(Option<UnitId>, Hex)> {
         self.war.map(|w| (w.unit, w.target))
     }
 }
@@ -110,7 +110,8 @@ impl UnitOrderState {
 #[derive(Clone, Copy, Debug)]
 struct WarAsk {
     team: TeamId,
-    unit: UnitId,
+    /// None: declared from a rival city's tray with no unit to attack with (`look.rs`).
+    unit: Option<UnitId>,
     target: Hex,
     /// The unit would fire at the target rather than walk in.
     ranged: bool,
@@ -251,8 +252,8 @@ impl UnitOrders {
 /// Declare War on an empire you are at Peace with, asked when a unit attacks it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct WarPrompt {
-    /// The attack the page asks about, which Declare War sends back.
-    pub unit: UnitId,
+    /// The attack the page asks about, which Declare War sends back; no unit when it only declares.
+    pub unit: Option<UnitId>,
     pub target: Hex,
     pub team: TeamId,
     /// The empire, as the race names it ("Rome").
@@ -339,7 +340,7 @@ impl ClientSession {
         match request {
             UnitRequest::DeclareWar { target, team } => {
                 let shown = (unit, target, team);
-                let asked = |w: &WarAsk| (Some(w.unit), w.target, w.team) == shown;
+                let asked = |w: &WarAsk| (w.unit, w.target, w.team) == shown;
                 return if self.unit_orders.war.as_ref().is_some_and(asked) {
                     self.declare_war()
                 } else {
@@ -613,7 +614,7 @@ impl ClientSession {
                 && (1..=unit.range).contains(&unit.pos.distance(hex));
             let ask = WarAsk {
                 team,
-                unit: unit.id,
+                unit: Some(unit.id),
                 target: hex,
                 ranged,
             };
@@ -628,6 +629,24 @@ impl ClientSession {
             return Ok(true);
         }
         Ok(false)
+    }
+
+    /// Ask before declaring War on `team` over the city on `target` (a rival city's tray, `look.rs`): with `unit`, its
+    /// shot goes with the declaration.
+    pub(super) fn ask_war(&mut self, team: TeamId, target: Hex, shot_by: Option<UnitId>) {
+        self.tap = None;
+        self.unit_orders.war = Some(WarAsk {
+            team,
+            unit: shot_by,
+            target,
+            ranged: shot_by.is_some(),
+        });
+    }
+
+    /// Taps are adding stops to a route now.
+    pub(super) fn adding_stops(&self) -> bool {
+        self.unit_orders.stops.is_some()
+            && self.unit_orders.stops == self.selected_unit().map(|u| u.id)
     }
 
     /// TS `addWaypointSelected`: the next leg from the end of the unit's route to `hex`, joined on; the order keeps
@@ -695,14 +714,17 @@ impl ClientSession {
         };
         // The page said the unit can't get there: War alone is declared.
         let arrives = ask.ranged
-            || self
-                .turns_to_charge(ask.unit, ask.target, ask.team)
-                .is_some();
+            || ask
+                .unit
+                .is_some_and(|u| self.turns_to_charge(u, ask.target, ask.team).is_some());
         self.diplomacy(action.order.clone())?;
+        let Some(unit) = ask.unit else {
+            return Ok(());
+        };
         if self.notice.is_some() || action.effective_turn != self.view.turn || !arrives {
             return Ok(());
         }
-        self.give(ask.unit, attack_order(&ask))
+        self.give(unit, attack_order(&ask, unit))
     }
 
     /// The Ranged Attack orb: a queued shot is taken back; otherwise the shot at the nearest target in reach is
@@ -1073,8 +1095,9 @@ impl ClientSession {
         let view = &self.view;
         let war_prompt = self.unit_orders.war.map(|ask| {
             let empire = empire_of_team(view, ask.team);
-            let unit = self
-                .own_unit(ask.unit)
+            let unit = ask
+                .unit
+                .and_then(|u| self.own_unit(u))
                 .map(|u| unit_name(view, u.owner, u.kind))
                 .unwrap_or("unit");
             let city = view.cities.iter().find(|c| c.pos == ask.target);
@@ -1091,29 +1114,32 @@ impl ClientSession {
                 .unwrap_or_else(|| "target".into());
             match war_declaration(view, ask.team) {
                 Ok(action) => {
-                    let now = action.effective_turn == view.turn;
+                    // With no attack in hand the prompt only declares.
+                    let attacker = ask.unit.filter(|_| action.effective_turn == view.turn);
+                    let now = attacker.is_some();
                     let verb = if ask.ranged { "fires on" } else { "attacks" };
                     // An attack that arrives on a later turn shows no fight: the prompt says when it comes.
-                    let turns = if now && !ask.ranged {
-                        self.turns_to_charge(ask.unit, ask.target, ask.team)
-                    } else {
-                        Some(1)
+                    let turns = match attacker.filter(|_| !ask.ranged) {
+                        Some(u) => self.turns_to_charge(u, ask.target, ask.team),
+                        None => Some(1),
                     };
                     let fights = now && turns.is_some_and(|t| t <= 1);
-                    let forecast = fights
-                        .then(|| self.fight(ask.unit, ask.target, ask.ranged, Some(ask.team)))
-                        .flatten();
+                    let forecast = attacker
+                        .filter(|_| fights)
+                        .and_then(|u| self.fight(u, ask.target, ask.ranged, Some(ask.team)));
                     let attack = if turns.is_none() {
                         format!("Your {unit} can't get there.")
                     } else if let (false, true, Some(turns), Some(u)) =
-                        (fights, now, turns, self.own_unit(ask.unit))
+                        (fights, now, turns, attacker.and_then(|u| self.own_unit(u)))
                     {
                         let later = legatum_client::fight::later_line(view, u, ask.target, turns);
                         format!("War starts now. {later}")
                     } else if forecast.is_some() {
                         "War starts now.".into()
                     } else if fights
-                        && self.working_out(ask.unit, ask.target, ask.ranged, Some(ask.team))
+                        && attacker.is_some_and(|u| {
+                            self.working_out(u, ask.target, ask.ranged, Some(ask.team))
+                        })
                     {
                         "War starts now. Working out the fight…".into()
                     } else if now {
@@ -1128,7 +1154,7 @@ impl ClientSession {
                         target: ask.target,
                         team: ask.team,
                         empire,
-                        attack: Some(attack),
+                        attack: ask.unit.map(|_| attack),
                         forecast,
                         lines: crate::rivals::action_lines(view, ask.team, action),
                         replaces: crate::rivals::replaces(
@@ -1291,15 +1317,15 @@ fn order_key(order: &Order) -> Option<&'static str> {
 }
 
 /// The order the war prompt's attack is: a shot, or a plain move into the target.
-fn attack_order(ask: &WarAsk) -> Order {
+fn attack_order(ask: &WarAsk, unit: UnitId) -> Order {
     if ask.ranged {
         Order::RangedAttack {
-            unit: ask.unit,
+            unit,
             target: ask.target,
         }
     } else {
         Order::MoveUnit {
-            unit: ask.unit,
+            unit,
             to: ask.target,
         }
     }
