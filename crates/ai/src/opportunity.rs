@@ -490,33 +490,40 @@ impl Planner<'_> {
             return Vec::new();
         }
         let v = self.view();
-        let n = v.tiles.len();
-        let mut taken = vec![false; n];
-        let mut blocked = vec![false; n];
-        for o in &v.units {
-            if let Some(i) = v.index(o.pos) {
-                blocked[i] = true;
+        let blocked = self.assault_blocked.get_or_init(|| {
+            let mut blocked = vec![false; v.tiles.len()];
+            for o in &v.units {
+                if let Some(i) = v.index(o.pos) {
+                    blocked[i] = true;
+                }
             }
-        }
-        for c in &v.cities {
-            if let Some(i) = v.index(c.pos) {
-                blocked[i] = true;
+            for c in &v.cities {
+                if let Some(i) = v.index(c.pos) {
+                    blocked[i] = true;
+                }
             }
-        }
+            blocked
+        });
+        let mut taken: Vec<usize> = Vec::with_capacity(units.len().min(18));
         units.sort_by_key(|u| (u.pos.distance(city.pos), u.id));
         // Own units (one owner) on one view: one entry rule for every route.
+        let target_team = v.team_of(city.owner);
+        let at_war = prospective.teams_at_war(prospective.team, target_team);
+        let can_embark = prospective.can_embark_coast(v.me);
         let entry = prospective.entry_table(v.me, legatum_core::UnitKind::Spearman);
-        let regions = self.movement_regions_for(prospective, v.team_of(city.owner), &entry);
+        let regions = self.movement_regions_for(prospective, target_team, &entry);
         let mut force = Vec::new();
+        let mut candidates: Vec<(i32, i32, Hex, usize)> = Vec::new();
         for u in units {
-            let rings: Vec<i32> = if crate::composition::shooter_only(u.kind, u.ranged) {
-                (1..=u.range.max(1)).rev().collect()
+            let max_ring = if crate::composition::shooter_only(u.kind, u.ranged) {
+                u.range.max(1)
             } else {
-                vec![1]
+                1
             };
             let moves = u.max_moves.max(1);
+            let u_idx = v.index(u.pos);
             let u_region = if u.owner == v.me {
-                v.index(u.pos).map_or(0, |i| regions[i])
+                u_idx.map_or(0, |i| regions[i])
             } else {
                 0
             };
@@ -529,52 +536,77 @@ impl Planner<'_> {
                     (h.distance(u.pos) + moves - 1) / moves
                 }
             };
-            let mut candidates: Vec<(i32, i32, Hex)> = rings
-                .iter()
-                .flat_map(|r| city.pos.ring(*r))
-                .filter(|h| {
-                    let Some(i) = v.index(*h) else {
-                        return false;
-                    };
-                    !taken[i]
-                        && (*h == u.pos || !blocked[i])
-                        && v.tiles[i].terrain.and_then(|t| t.move_cost()).is_some()
-                })
-                .map(|h| (bound(h), h.distance(u.pos), h))
-                .filter(|(b, _, _)| *b <= approach)
-                .collect();
+            candidates.clear();
+            for h in city.pos.within_iter(max_ring) {
+                let dist_city = city.pos.distance(h);
+                if dist_city < 1 || dist_city > max_ring {
+                    continue;
+                }
+                let Some(i) = v.index(h) else {
+                    continue;
+                };
+                if taken.contains(&i)
+                    || (h != u.pos && blocked[i])
+                    || v.tiles[i].terrain.and_then(|t| t.move_cost()).is_none()
+                {
+                    continue;
+                }
+                let b = bound(h);
+                if b <= approach {
+                    candidates.push((b, h.distance(u.pos), h, i));
+                }
+            }
             // Best (turns, distance, tile): in bound order, a candidate whose bound tuple is
             // already worse than the best found can't win, nor can any after it.
-            candidates.sort();
-            let mut tile: Option<(i32, i32, Hex)> = None;
-            for (b, d, h) in candidates {
-                if tile.is_some_and(|best| (b, d, h) > best) {
+            candidates.sort_unstable_by_key(|&(b, d, h, _)| (b, d, h));
+            let mut tile: Option<(i32, i32, Hex, usize)> = None;
+            for &(b, d, h, hi) in &candidates {
+                if tile.is_some_and(|(bt, bd, bh, _)| (b, d, h) > (bt, bd, bh)) {
                     break;
                 }
                 let turns = if h == u.pos {
                     0
-                } else {
-                    if u_region != 0 && v.index(h).is_some_and(|hi| regions[hi] != u_region) {
+                } else if u.owner == v.me {
+                    if u_region != 0 && regions[hi] != u_region {
                         continue;
                     }
-                    let path = if u.owner == v.me {
-                        prospective.movement_path_with(&entry, u.pos, h)
-                    } else {
-                        prospective.movement_path(u.owner, u.kind, u.pos, h)
+                    let Some(from_idx) = u_idx else { continue };
+                    let cache_key = (target_team, at_war, from_idx, hi, u.max_moves);
+                    let cached = self.assault_walk_turns.borrow().get(&cache_key).copied();
+                    let found = match cached {
+                        Some(res) => res,
+                        None => {
+                            let path = if u_region != 0 {
+                                prospective.movement_path_with_region(
+                                    &regions, u_region, can_embark, u.pos, h,
+                                )
+                            } else {
+                                prospective.movement_path_with(&entry, u.pos, h)
+                            };
+                            let res = path.and_then(|path| walk_turns(v, u, &path));
+                            self.assault_walk_turns.borrow_mut().insert(cache_key, res);
+                            res
+                        }
                     };
+                    match found {
+                        Some(t) => t,
+                        None => continue,
+                    }
+                } else {
+                    let path = prospective.movement_path(u.owner, u.kind, u.pos, h);
                     match path.and_then(|path| walk_turns(v, u, &path)) {
                         Some(t) => t,
                         None => continue,
                     }
                 };
-                if turns <= approach && tile.is_none_or(|best| (turns, d, h) < best) {
-                    tile = Some((turns, d, h));
+                if turns <= approach
+                    && tile.is_none_or(|(bt, bd, bh, _)| (turns, d, h) < (bt, bd, bh))
+                {
+                    tile = Some((turns, d, h, hi));
                 }
             }
-            if let Some((turns, _, h)) = tile {
-                if let Some(i) = v.index(h) {
-                    taken[i] = true;
-                }
+            if let Some((turns, _, h, hi)) = tile {
+                taken.push(hi);
                 force.push((u, h, turns));
             }
         }
@@ -619,7 +651,7 @@ impl Planner<'_> {
         if force.is_empty() {
             return None;
         }
-        let mut sim = prospective.clone();
+        let mut sim = prospective.clone_for_combat_sim();
         for (plane, _) in planes {
             if !sim.aircraft.iter().any(|a| a.id == plane.id) {
                 sim.aircraft.push(plane.clone());

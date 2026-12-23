@@ -2778,7 +2778,12 @@ impl Planner<'_> {
             .flat_map(|s| s.deposits.iter().map(move |d| (s.resource, d)))
             .filter(|(_, d)| d.city == Some(c.id))
             .map(|(resource, d)| {
-                let stake = crate::supply_value::own_loss(self.view(), resource, d.supply);
+                let stake = crate::supply_value::own_loss_cached(
+                    self.view(),
+                    &self.supply_demand,
+                    resource,
+                    d.supply,
+                );
                 let threat = if stake > 0 {
                     self.ctx
                         .threat_units
@@ -3782,7 +3787,7 @@ impl Planner<'_> {
     /// Each enemy gets one attack, choosing its largest expected reduction of our force.
     /// Charge successive attacks at the resulting HP; take no credit for retaliation.
     fn assault_force_after_exposure(&self, staged: &[(&UnitView, Hex)]) -> i32 {
-        let mut projected = self.view().clone();
+        let mut projected = self.view().clone_for_combat_sim();
         for (u, to) in staged {
             let arrival = projected.units.iter_mut().find(|v| v.id == u.id).unwrap();
             arrival.hp = (arrival.hp - self.city_damage_now(u)).max(0);
@@ -3901,7 +3906,7 @@ impl Planner<'_> {
         if damage >= u.hp {
             return None;
         }
-        let mut projected = self.view().clone();
+        let mut projected = self.view().clone_for_combat_sim();
         projected.units.iter_mut().find(|v| v.id == u.id)?.hp -= damage;
         crate::analysis::damage_tile_defender(&mut projected, target, volley);
         let mut after = forecast_attack_mode(&projected, u.id, target, AttackMode::Melee)?;
@@ -4295,19 +4300,40 @@ impl Planner<'_> {
             .or_default()
             .clone();
         let reach = &*reach;
-        let safe = |h| {
+        // find_path_by_index reads only the map's geometry; costs come from the closures.
+        let map = self.movement_map();
+        let safe_at = |idx: usize, h: Hex| {
             if u.kind == UnitKind::Scout {
-                self.safe_scout_tile(u, h)
+                {
+                    let memo = reach.safe_tile.borrow();
+                    if let Some(&v) = memo.get(idx)
+                        && v != 0
+                    {
+                        return v == 2;
+                    }
+                }
+                let ok = self.safe_scout_tile(u, h);
+                let mut memo = reach.safe_tile.borrow_mut();
+                if memo.is_empty() {
+                    memo.resize(map.len(), 0);
+                }
+                memo[idx] = if ok { 2 } else { 1 };
+                ok
             } else {
                 self.safe_campaign_tile(h)
             }
         };
+        let safe = |h: Hex| {
+            map.index(h)
+                .map_or_else(|| self.safe_campaign_tile(h), |idx| safe_at(idx, h))
+        };
         if to == u.pos {
             return safe(to).then_some(to);
         }
-        // find_path reads only the map's geometry; costs come from the closures.
-        let map = self.movement_map();
-        let cost = |h| self.ctx.move_cost(h).filter(|_| self.free_tile_for(u, h));
+        let cost_idx = |_ai: usize, bi: usize| {
+            let h = map.hex_at(bi);
+            self.ctx.move_costs[bi].filter(|_| self.free_tile_for(u, h))
+        };
         let index = map.index(to);
         let blocked = |set: &std::cell::OnceCell<Vec<bool>>| {
             set.get().is_some_and(|r| index.is_none_or(|i| !r[i]))
@@ -4319,31 +4345,39 @@ impl Planner<'_> {
         // None: skip the unfiltered search too.
         if blocked(&reach.safe) {
             debug_assert!(
-                find_path(map, u.pos, to, |h| cost(h).filter(|_| safe(h))).is_none(),
+                legatum_core::path::find_path_by_index(map, u.pos, to, |ai, bi| {
+                    cost_idx(ai, bi).filter(|_| safe_at(bi, map.hex_at(bi)))
+                })
+                .is_none(),
                 "safe flood excludes a goal with a safe path"
             );
             return None;
         }
-        let safe_cost = |h| cost(h).filter(|_| safe(h));
-        let safe_step = || match find_path(map, u.pos, to, safe_cost) {
-            Some(path) => path.first().copied(),
-            None => {
-                reach.safe.get_or_init(|| flood(map, u.pos, safe_cost));
-                None
-            }
-        };
+        let safe_cost_idx =
+            |ai: usize, bi: usize| cost_idx(ai, bi).filter(|_| safe_at(bi, map.hex_at(bi)));
+        let safe_step =
+            || match legatum_core::path::find_path_by_index(map, u.pos, to, safe_cost_idx) {
+                Some(path) => path.first().copied(),
+                None => {
+                    reach
+                        .safe
+                        .get_or_init(|| flood_by_index(map, u.pos, |bi| safe_cost_idx(0, bi)));
+                    None
+                }
+            };
         let danger_nearby = u
             .pos
-            .within(u.max_moves)
-            .into_iter()
-            .any(|h| self.view().index(h).is_some() && !safe(h));
+            .within_iter(u.max_moves)
+            .any(|h| map.index(h).is_some_and(|idx| !safe_at(idx, h)));
         // With danger nearby the answer is the safe route's first step whatever the
         // unfiltered route is (no unfiltered route means no safe one either).
         if danger_nearby {
             return safe_step();
         }
-        let Some(path) = find_path(map, u.pos, to, cost) else {
-            reach.any.get_or_init(|| flood(map, u.pos, cost));
+        let Some(path) = legatum_core::path::find_path_by_index(map, u.pos, to, cost_idx) else {
+            reach
+                .any
+                .get_or_init(|| flood_by_index(map, u.pos, |bi| cost_idx(0, bi)));
             return None;
         };
         if path.iter().all(|h| safe(*h)) {
@@ -5366,14 +5400,16 @@ pub use combat_probe::AssaultProbe;
 pub(crate) struct ApproachReach {
     any: std::cell::OnceCell<Vec<bool>>,
     safe: std::cell::OnceCell<Vec<bool>>,
+    /// Tri-state memo for `safe_scout_tile(u, h)` by tile index (0 = unset, 1 = unsafe, 2 = safe).
+    safe_tile: std::cell::RefCell<Vec<u8>>,
 }
 
 /// Every tile reachable from `from` stepping only onto tiles `cost` allows (the start tile
-/// itself needs no cost): exactly the goals `find_path` can reach with the same rule.
-fn flood(
+/// itself needs no cost): exactly the goals `find_path_by_index` can reach with the same rule.
+fn flood_by_index(
     map: &legatum_core::state::Map,
     from: Hex,
-    cost: impl Fn(Hex) -> Option<i32>,
+    cost: impl Fn(usize) -> Option<i32>,
 ) -> Vec<bool> {
     let mut seen = vec![false; map.len()];
     let Some(start) = map.index(from) else {
@@ -5384,7 +5420,7 @@ fn flood(
     while let Some(cur) = stack.pop() {
         for nb in cur.neighbors() {
             let Some(i) = map.index(nb) else { continue };
-            if !seen[i] && cost(nb).is_some() {
+            if !seen[i] && cost(i).is_some() {
                 seen[i] = true;
                 stack.push(nb);
             }

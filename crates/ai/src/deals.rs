@@ -578,8 +578,13 @@ impl Planner<'_> {
                 .get(&resource)
                 .copied()
                 .unwrap_or(0);
-        let marginal_ppt = supply_value::own_gain(v, resource, already_incoming + amount)
-            - supply_value::own_gain(v, resource, already_incoming);
+        let marginal_ppt =
+            supply_value::own_gain_cached(
+                v,
+                &self.supply_demand,
+                resource,
+                already_incoming + amount,
+            ) - supply_value::own_gain_cached(v, &self.supply_demand, resource, already_incoming);
         if marginal_ppt <= 0 {
             return 0;
         }
@@ -667,10 +672,13 @@ impl Planner<'_> {
         if amount <= 0 {
             return 0;
         }
-        if self.is_warring_ally(other) && supply_value::unmet(self.view(), resource) == 0 {
+        if self.is_warring_ally(other)
+            && supply_value::unmet_cached(self.view(), &self.supply_demand, resource) == 0
+        {
             return 0;
         }
-        let loss_ppt = supply_value::own_loss(self.view(), resource, amount);
+        let loss_ppt =
+            supply_value::own_loss_cached(self.view(), &self.supply_demand, resource, amount);
         let base = (RESOURCE_ASK_FLOOR_GOLD * amount).max(loss_ppt * RESOURCE_SELL_GOLD_PER_PPT);
         let allied = self
             .view()
@@ -956,7 +964,7 @@ impl Planner<'_> {
             for s in &v.supply {
                 if !s.revealed
                     || self.available_resource(s.resource) <= 0
-                    || supply_value::unmet(v, s.resource) > 0
+                    || supply_value::unmet_cached(v, &self.supply_demand, s.resource) > 0
                 {
                     continue;
                 }
@@ -1005,7 +1013,9 @@ impl Planner<'_> {
         // 2. Buy needed strategic supply when short.
         if !self.no_gold() {
             for s in &v.supply {
-                if !s.revealed || supply_value::unmet(v, s.resource) <= 0 {
+                if !s.revealed
+                    || supply_value::unmet_cached(v, &self.supply_demand, s.resource) <= 0
+                {
                     continue;
                 }
                 let bid = self.resource_buy_gold(s.resource, 1);
@@ -1085,7 +1095,10 @@ impl Planner<'_> {
             let gpt_unit = trade_gpt_value(1).max(1);
             for s in &v.supply {
                 let mut spare = self.available_resource(s.resource);
-                if !s.revealed || spare <= 0 || supply_value::unmet(v, s.resource) > 0 {
+                if !s.revealed
+                    || spare <= 0
+                    || supply_value::unmet_cached(v, &self.supply_demand, s.resource) > 0
+                {
                     continue;
                 }
                 for &other in &ranked_buyers {

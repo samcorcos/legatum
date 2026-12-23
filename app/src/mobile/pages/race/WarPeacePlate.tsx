@@ -7,6 +7,7 @@
 // the painting is Decide later.
 import { useEffect, useRef, type ReactNode } from 'react';
 import { largePortraitUrl } from '../../../brand/ornaments';
+import { keepWhole } from '../../../celebrate/alarms';
 import { queueDiplomacy, relationWith, withLocalDiplomacy } from '../../../diplomacy';
 import { offerForecast, offerHeadline, type ForYou } from '../../../diplomacyTerms';
 import { empireMembers, empireTitle, UNKNOWN_EMPIRE, unmetTeam } from '../../../empires';
@@ -33,9 +34,6 @@ const extraFacts = (view: PlayerView, team: TeamId) => warFacts(view, team).filt
 export function Row({ icon, bad, children, testId }: { icon: string; bad?: boolean; children: ReactNode; testId?: string }) {
   return <li data-testid={testId}><span className={`m-row-art m-emblem${bad ? ' bad' : ''}`}><Icon name={icon} size={18} /></span><span>{children}</span></li>;
 }
-
-/** A headline's "10 VP" and "· AI 2" never break across lines. */
-const keepWhole = (title: string) => title.replace(/(\d+) VP/g, '$1\u00a0VP').replace(/ · AI (\d+)/g, '\u00a0·\u00a0AI\u00a0$1');
 
 /** The war and peace plate's frame, shared with the alarm plate (`AlarmPlate.tsx`, a war declared on you and the turn's
  *  other alarms). */

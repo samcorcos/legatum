@@ -187,6 +187,9 @@ dialog.research-takeover[open] { display: flex; flex-direction: column; }
 .research-detail > summary { margin-bottom: 6px; }
 /* A line inside the forecast, so it reads like the line that opens it, not like a section label. */
 .research-detail .research-unlock > details:not(.wtb) > summary { font: 600 12px/1.25 var(--sans); letter-spacing: 0; text-transform: none; }
+.city-forecasts { margin: 6px 0 0; padding: 0; list-style: none; }
+.city-forecasts > li + li { margin-top: 6px; }
+.tree-detail-scroll .research-detail .wtb { margin-block: 6px 10px; padding: 0; }
 .research-unlock + .research-unlock { margin-top: 12px; padding-top: 10px; border-top: 2px solid var(--rule-2); }
 .tree-detail-scroll summary { cursor: pointer; }
 .tree-goal { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-top: 1px solid var(--rule); padding: 12px 0 0; margin-top: 14px; font: 12px/1.4 var(--sans); }

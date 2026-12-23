@@ -186,7 +186,7 @@ pub fn border_city_risks(view: &PlayerView) -> Vec<bool> {
         if !tile.visible || !tile.owner.is_some_and(|owner| owner != view.me) {
             continue;
         }
-        for center in hex_at(view, i).within(CITY_WORK_RADIUS) {
+        for center in hex_at(view, i).within_iter(CITY_WORK_RADIUS) {
             let Some(j) = view.index(center) else {
                 continue;
             };
@@ -205,7 +205,7 @@ pub fn border_city_risks(view: &PlayerView) -> Vec<bool> {
     let mut risks = vec![false; view.tiles.len()];
     for (i, possible) in centers.into_iter().enumerate() {
         if possible {
-            for site in hex_at(view, i).within(gap) {
+            for site in hex_at(view, i).within_iter(gap) {
                 if let Some(j) = view.index(site) {
                     risks[j] = true;
                 }
@@ -215,25 +215,33 @@ pub fn border_city_risks(view: &PlayerView) -> Vec<bool> {
     risks
 }
 
+#[inline]
 fn hex_at(view: &PlayerView, i: usize) -> Hex {
     Hex::from_offset(i as i32 % view.width, i as i32 / view.width)
 }
 
 /// Start-of-turn bonus moves when a unit begins its turn on tile `i` (`rules::units::reset_turn`):
 /// +1 on a road (+2 once `view.me` knows Railways), or +1 on Coast when able to embark.
-fn turn_start_bonus(view: &PlayerView, unit: &UnitView, i: usize) -> i32 {
-    let t = &view.tiles[i];
+#[inline]
+fn turn_start_bonus_fast(t: &crate::view::TileView, has_railways: bool, can_embark: bool) -> i32 {
     if t.road != 0 {
-        if unit.owner == view.me && view.research.known.contains(&crate::TechId::Railways) {
+        if has_railways {
             data::RAILWAY_MOVES
         } else {
             data::ROAD_MOVES
         }
-    } else if t.terrain == Some(Terrain::Coast) && view.can_embark_coast(unit.owner) {
+    } else if t.terrain == Some(Terrain::Coast) && can_embark {
         data::COAST_MOVES
     } else {
         0
     }
+}
+
+#[cfg(test)]
+fn turn_start_bonus(view: &PlayerView, unit: &UnitView, i: usize) -> i32 {
+    let has_railways = view.research.known.contains(&crate::TechId::Railways);
+    let can_embark = view.can_embark_coast(unit.owner);
+    turn_start_bonus_fast(&view.tiles[i], has_railways, can_embark)
 }
 
 /// Travel turns to reach each explored tile from `unit.pos` under continuous movement (`0` at
@@ -242,15 +250,16 @@ fn turn_start_bonus(view: &PlayerView, unit: &UnitView, i: usize) -> i32 {
 /// road / +2 Railways / +1 embarked Coast start-of-turn bonuses) without strategic mid-turn stops
 /// on road/Railway tiles. (Note: `path::path_turns_by_step` only models +1 road and no Coast bonus.)
 fn travel_field(view: &PlayerView, unit: &UnitView, civilian: bool, max_turns: i32) -> Vec<i32> {
-    let mut best = vec![(i32::MAX, i32::MAX); view.tiles.len()];
+    let n = view.tiles.len();
+    let mut best = vec![(i32::MAX, i32::MAX); n];
     let Some(start) = view.index(unit.pos) else {
-        return vec![i32::MAX; view.tiles.len()];
+        return vec![i32::MAX; n];
     };
     let max_moves = unit.max_moves.max(1);
     best[start] = (0, 0);
     let mut open = BinaryHeap::from([Reverse((0, 0, start))]);
-    let mut blocked = vec![false; view.tiles.len()];
-    let mut neutral = vec![false; view.tiles.len()];
+    let mut blocked = vec![false; n];
+    let mut neutral = vec![false; n];
     for (owner, pos) in view
         .units
         .iter()
@@ -267,44 +276,93 @@ fn travel_field(view: &PlayerView, unit: &UnitView, civilian: bool, max_turns: i
     // exit for units stranded by a treaty. Only known owners/terrain constrain advice.
     let entry = view.entry_table(unit.owner, unit.kind);
     let enterable = |h| view.tile(h).is_some_and(|t| entry.can_enter(view, t.owner));
-    let egress = (!enterable(unit.pos)).then(|| {
+    let egress = (!entry.can_enter(view, view.tiles[start].owner)).then(|| {
         let mut map = crate::state::Map::new(view.width, view.height, Terrain::Grassland);
         for (i, tile) in view.tiles.iter().enumerate() {
             map.tiles[i].terrain = tile.terrain.unwrap_or(Terrain::Grassland);
         }
-        let exits = view.exit_distances_for(&map, unit.owner, enterable);
-        (map, exits)
+        view.exit_distances_for(&map, unit.owner, enterable)
     });
+    let can_embark = view.can_embark_coast(unit.owner);
+    let has_railways =
+        unit.owner == view.me && view.research.known.contains(&crate::TechId::Railways);
+    let off = view.rule_experiments.faction_rules_off;
+    let (is_chariot, ignores_rough) = if unit.owner.is_barbarian() {
+        (false, false)
+    } else {
+        let faction = view.faction_of(unit.owner);
+        (
+            data::is_chariot_archer_rules(off, faction, unit.kind),
+            data::ignores_rough_terrain_rules(off, faction, unit.kind),
+        )
+    };
     while let Some(Reverse((turns, neg_rem, i))) = open.pop() {
         if (turns, neg_rem) != best[i] || (i != start && blocked[i]) {
             continue;
         }
         let from = hex_at(view, i);
+        let t_from = &view.tiles[i];
+        let from_open = entry.can_enter(view, t_from.owner);
+        let from_coast = t_from.terrain == Some(Terrain::Coast);
+        let from_bonus = turn_start_bonus_fast(t_from, has_railways, can_embark);
         let (cur_turn, rem) = if turns == 0 {
-            (1, max_moves + turn_start_bonus(view, unit, i))
+            (1, max_moves + from_bonus)
         } else {
             (turns, -neg_rem)
         };
-        for h in from.neighbors() {
+        for (dir, h) in from.neighbors().into_iter().enumerate() {
             let Some(j) = view.index(h) else { continue };
-            if !view.tiles[j].explored {
+            let t_to = &view.tiles[j];
+            if !t_to.explored || neutral[j] || (civilian && blocked[j]) {
                 continue;
             }
-            let Some(cost) = view.unit_step_cost_from(unit, from, h) else {
+            let to_open = entry.can_enter(view, t_to.owner);
+            let border_allowed = if to_open {
+                true
+            } else if from_open {
+                false
+            } else {
+                egress.as_ref().is_some_and(|exits| exits[j] < exits[i])
+            };
+            if !border_allowed {
+                continue;
+            }
+            let to_coast = t_to.terrain == Some(Terrain::Coast);
+            let Some(base) = (if to_coast && can_embark {
+                Some(1)
+            } else {
+                t_to.move_cost()
+            }) else {
                 continue;
             };
-            let border_allowed = egress.as_ref().map_or_else(
-                || enterable(h),
-                |(map, exits)| crate::path::border_step(map, from, h, enterable, Some(exits)),
-            );
-            if !border_allowed || neutral[j] || (civilian && blocked[j]) {
-                continue;
-            }
+            let cost = if to_coast || from_coast {
+                1
+            } else {
+                let river = if (t_from.river | t_to.river) != 0
+                    && (t_from.has_river_edge(dir) || t_to.has_river_edge((dir + 3) % 6))
+                    && !(t_from.road != 0 && t_to.road != 0)
+                {
+                    1
+                } else {
+                    0
+                };
+                if is_chariot {
+                    data::chariot_step_cost(base, unit.max_moves) + river
+                } else if ignores_rough
+                    && t_to
+                        .terrain
+                        .is_some_and(|t| matches!(t, Terrain::Hills | Terrain::Forest))
+                {
+                    1 + river
+                } else {
+                    base + river
+                }
+            };
             let (next_turn, next_rem) =
                 if turns == 0 || crate::rules::movement::can_step(rem, max_moves, cost) {
                     (cur_turn, (rem - cost).max(0))
                 } else {
-                    let fresh = max_moves + turn_start_bonus(view, unit, i);
+                    let fresh = max_moves + from_bonus;
                     (cur_turn + 1, (fresh - cost).max(0))
                 };
             if next_turn <= max_turns && (next_turn, -next_rem) < best[j] {
@@ -326,12 +384,17 @@ pub fn known_threats(view: &PlayerView) -> Vec<u32> {
         .filter(|u| u.military && view.is_threat(view.me, u.owner))
     {
         let reach = travel_field(view, unit, false, 1);
-        for (i, count) in threats.iter_mut().enumerate() {
+        let radius = (unit.max_moves.max(1) + data::RAILWAY_MOVES).max(if unit.ranged > 0 {
+            unit.range
+        } else {
+            0
+        });
+        for h in unit.pos.within_iter(radius) {
+            let Some(i) = view.index(h) else { continue };
             if view.tiles[i].explored
-                && (reach[i] != i32::MAX
-                    || (unit.ranged > 0 && unit.pos.distance(hex_at(view, i)) <= unit.range))
+                && (reach[i] != i32::MAX || (unit.ranged > 0 && unit.pos.distance(h) <= unit.range))
             {
-                *count += 1;
+                threats[i] += 1;
             }
         }
     }
@@ -564,6 +627,8 @@ pub struct SiteBasics {
     /// Tiles within the viewer's founding distance of a known city (`legal_site`'s spacing rule).
     near_city: std::cell::OnceCell<Vec<bool>>,
     threats: std::cell::OnceCell<Vec<u32>>,
+    /// Unowned natural wonders on the map, gathered once instead of scanning 37 tiles per site.
+    unowned_wonders: std::cell::OnceCell<Vec<Hex>>,
     facts: Vec<std::cell::OnceCell<Option<SiteFacts>>>,
 }
 
@@ -633,10 +698,35 @@ impl SiteBasics {
             synced: std::cell::Cell::new(0),
             near_city: std::cell::OnceCell::new(),
             threats: std::cell::OnceCell::new(),
+            unowned_wonders: std::cell::OnceCell::new(),
             facts: (0..view.tiles.len())
                 .map(|_| std::cell::OnceCell::new())
                 .collect(),
         }
+    }
+
+    fn site_wonders(&self, view: &PlayerView, pos: Hex) -> i32 {
+        let wonders = self.unowned_wonders.get_or_init(|| {
+            view.tiles
+                .iter()
+                .enumerate()
+                .filter(|(_, t)| t.wonder.is_some() && t.owner.is_none())
+                .map(|(i, _)| hex_at(view, i))
+                .collect()
+        });
+        let mut total = 0;
+        for &w in wonders {
+            let d = w.distance(pos);
+            if d <= CITY_WORK_RADIUS {
+                total += match d {
+                    0 | 1 => 80,
+                    2 => 50,
+                    _ => 25,
+                };
+            }
+        }
+        debug_assert_eq!(total, site_wonders(view, pos), "cached site wonders");
+        total
     }
 
     fn threats(&self, view: &PlayerView) -> &[u32] {
@@ -852,19 +942,18 @@ impl SiteBasics {
 
     /// `base_site_score` of tile `i` when it's a known legal site clear of border risk.
     pub fn base_score(&self, view: &PlayerView, i: usize) -> Option<i32> {
-        self.facts(view, i).map(|f| Self::score_of(view, i, f))
+        self.facts(view, i).map(|f| self.score_of(view, i, f))
     }
 
     /// `base_score`, also for a legal site a foreign border puts at risk.
     pub fn legal_base_score(&self, view: &PlayerView, i: usize) -> Option<i32> {
-        self.legal_facts(view, i)
-            .map(|f| Self::score_of(view, i, f))
+        self.legal_facts(view, i).map(|f| self.score_of(view, i, f))
     }
 
-    fn score_of(view: &PlayerView, i: usize, f: SiteFacts) -> i32 {
+    fn score_of(&self, view: &PlayerView, i: usize, f: SiteFacts) -> i32 {
         tile_score(f.potential, CityFocus::Balanced) - f.foreign * 8
             + f.strategic * resources::STRATEGIC_SITE_VALUE
-            + site_wonders(view, hex_at(view, i))
+            + self.site_wonders(view, hex_at(view, i))
     }
 }
 
@@ -1032,15 +1121,33 @@ pub fn settlement_site(
     _reserved: &[Hex],
     pos: Hex,
 ) -> Option<SettlementSite> {
-    analyze_sites(
-        view,
-        &SiteBasics::new(view),
-        unit,
-        view.index(pos),
-        true,
-        true,
-    )
-    .pop()
+    settlement_site_with_basics(view, &SiteBasics::new(view), unit, pos, true)
+}
+
+/// Evaluate one hex reusing a shared `SiteBasics`, optionally skipping UI explanation strings
+/// and skipping full-map `travel_field` when `pos == unit.pos` (`travel_turns = Some(0)`).
+pub fn settlement_site_with_basics(
+    view: &PlayerView,
+    basics: &SiteBasics,
+    unit: &UnitView,
+    pos: Hex,
+    explain: bool,
+) -> Option<SettlementSite> {
+    let idx = view.index(pos)?;
+    if pos == unit.pos {
+        analyze_sites_with_travel(
+            view,
+            basics,
+            unit,
+            std::iter::once(idx),
+            explain,
+            true,
+            None,
+        )
+        .pop()
+    } else {
+        analyze_sites(view, basics, unit, std::iter::once(idx), explain, true).pop()
+    }
 }
 
 fn analyze_sites(
@@ -1063,10 +1170,41 @@ fn analyze_sites(
     if unit.owner != view.me || (unit.kind != UnitKind::Settler && !roman_founder) {
         return Vec::new();
     }
+    let travel = travel_field(view, unit, true, i32::MAX);
+    analyze_sites_with_travel(
+        view,
+        basics,
+        unit,
+        indices,
+        explain,
+        include_risky,
+        Some(&travel),
+    )
+}
+
+fn analyze_sites_with_travel(
+    view: &PlayerView,
+    basics: &SiteBasics,
+    unit: &UnitView,
+    indices: impl IntoIterator<Item = usize>,
+    explain: bool,
+    include_risky: bool,
+    travel: Option<&[i32]>,
+) -> Vec<SettlementSite> {
+    let faction = view.faction_of(view.me);
+    let roman_founder = faction == Faction::Rome
+        && !view
+            .rule_experiments
+            .rule_off(FactionRule::RomeVeteranCities)
+        && data::unit_class(unit.kind) == Some(crate::UnitClass::Melee)
+        && unit.level >= 1
+        && unit.hp == data::UNIT_HP;
+    if unit.owner != view.me || (unit.kind != UnitKind::Settler && !roman_founder) {
+        return Vec::new();
+    }
     let colonia_founder = crate::goals::known_colonia_founder(view, unit);
     let own: Vec<_> = view.cities.iter().filter(|c| c.owner == view.me).collect();
     let capital = own.iter().find(|c| c.is_capital);
-    let travel = travel_field(view, unit, true, i32::MAX);
     let threats = basics.threats(view);
     indices
         .into_iter()
@@ -1079,7 +1217,10 @@ fn analyze_sites(
             };
             let terrain = view.tiles[i].terrain.expect("legal terrain");
             let nearest_city = own.iter().map(|c| c.pos.distance(pos)).min();
-            let turns = (travel[i] != i32::MAX).then_some(travel[i]);
+            let turns = match travel {
+                Some(t) => (t[i] != i32::MAX).then_some(t[i]),
+                None => Some(0),
+            };
             let (potential_yields, foreign_tiles) = (facts.potential, facts.foreign);
             let initial = tile_score(potential_yields, CityFocus::Balanced);
             let mut score = initial;
@@ -1121,7 +1262,7 @@ fn analyze_sites(
                     value + strategic * resources::STRATEGIC_SITE_VALUE,
                 );
             }
-            let wonders = site_wonders(view, pos);
+            let wonders = basics.site_wonders(view, pos);
             if wonders > 0 {
                 value = adjust(&|| "Natural wonder within reach".into(), value + wonders);
             }
@@ -1172,34 +1313,29 @@ fn analyze_sites(
             let mut own_border_tiles = 0;
             let mut terrain_bonus = Yields::ZERO;
             let mut worked = Vec::new();
-            for h in pos
-                .within(CITY_WORK_RADIUS)
-                .into_iter()
-                .filter(|_| explain)
-            {
-                let Some(t) = view.tile(h) else { continue };
-                if !t.explored {
-                    unknown_tiles += 1;
-                    continue;
-                }
-                if t.owner == Some(view.me) {
-                    own_border_tiles += 1;
-                }
-                let Some(terrain) = t.terrain else { continue };
-                if t.owner.is_some_and(|o| o != view.me) {
-                    continue;
-                }
-                if !explain {
-                    continue;
-                }
-                terrain_bonus += data::terrain_yields(faction, terrain) - terrain.yields();
-                let yields = site_tile_yields(view, faction, terrain, None, t.has_river(), false);
-                if h != pos && h.distance(pos) <= 1 {
-                    worked.push(WorkedTile {
-                        pos: h,
-                        terrain,
-                        yields,
-                    });
+            if explain {
+                for h in pos.within_iter(CITY_WORK_RADIUS) {
+                    let Some(t) = view.tile(h) else { continue };
+                    if !t.explored {
+                        unknown_tiles += 1;
+                        continue;
+                    }
+                    if t.owner == Some(view.me) {
+                        own_border_tiles += 1;
+                    }
+                    let Some(terrain) = t.terrain else { continue };
+                    if t.owner.is_some_and(|o| o != view.me) {
+                        continue;
+                    }
+                    terrain_bonus += data::terrain_yields(faction, terrain) - terrain.yields();
+                    let yields = site_tile_yields(view, faction, terrain, None, t.has_river(), false);
+                    if h != pos && h.distance(pos) <= 1 {
+                        worked.push(WorkedTile {
+                            pos: h,
+                            terrain,
+                            yields,
+                        });
+                    }
                 }
             }
             if pos == unit.pos {

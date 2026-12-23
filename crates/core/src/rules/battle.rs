@@ -1503,6 +1503,14 @@ pub fn resolve_ranged(
             combat::city_can_fire(data::has_building(&c.buildings, BuildingKind::Walls), c.hp)
         };
         for city in state.cities.values().filter(fires) {
+            let any_in_range = state.units.values().any(|u| {
+                is_military(u.kind)
+                    && (1..=2).contains(&city.pos.distance(u.pos))
+                    && is_threat(state, city.owner, u.owner)
+            });
+            if !any_in_range {
+                continue;
+            }
             let v = vision
                 .entry(state.team_of(city.owner))
                 .or_default()
@@ -1512,8 +1520,8 @@ pub fn resolve_ranged(
                 .values()
                 .filter(|u| {
                     is_military(u.kind)
-                        && is_threat(state, city.owner, u.owner)
                         && (1..=2).contains(&city.pos.distance(u.pos))
+                        && is_threat(state, city.owner, u.owner)
                         && state.map.index(u.pos).is_some_and(|i| v.get(i))
                 })
                 .min_by_key(|u| (u.hp, u.id));
