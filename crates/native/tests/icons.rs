@@ -84,7 +84,8 @@ fn an_apps_folder_draws_the_same() {
     assert!(script.contains("\ncp app/src/assets/icons/*.svg app/dist/terrain/icons/\n"));
 }
 
-/// A name written in Swift (`GameIcon(name: "mark-heal")`) has its file.
+/// A name written as a literal in Swift (`GameIcon(name: "mark-heal")`) has its file, and is not a retired resource
+/// glyph (`ResourceArt` paints those) or the wide wordmark.
 #[test]
 fn every_icon_a_page_names_exists() {
     let names = names();
@@ -94,6 +95,15 @@ fn every_icon_a_page_names_exists() {
         let text = std::fs::read_to_string(&path).unwrap_or_default();
         for rest in text.split("GameIcon(name: \"").skip(1) {
             let name = rest.split('"').next().unwrap();
+            // A name put together at run time can't be checked here.
+            if name.contains("\\(") {
+                continue;
+            }
+            assert!(
+                !name.starts_with("resource-") && !name.starts_with("logo-"),
+                "{}: {name} is not for GameIcon",
+                path.display()
+            );
             assert!(
                 names.iter().any(|n| n == name),
                 "{}: no icon {name}",
