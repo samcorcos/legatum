@@ -72,13 +72,13 @@ async function stageTreasuryWarning(page: Page) {
 }
 
 /** Stage an online game's connection in the local store (render only), with or without the treasury warning. */
-async function stageOnline(page: Page, conn: 'open' | 'reconnecting', warned: boolean) {
-  await page.evaluate(({ conn, warned }) => {
+async function stageOnline(page: Page, conn: 'open' | 'reconnecting', warned: boolean, turn: number) {
+  await page.evaluate(({ conn, warned, turn }) => {
     const store = (window as unknown as GameWindow).legatum, s = store.getState();
     const client = Object.create(s.client!, { kind: { value: 'remote' } }) as typeof s.client;
-    const views = s.views!.map((v, i) => (i === s.seat && !warned ? { ...v, economy: { ...v.economy, bankruptcy: null } } : v));
+    const views = s.views!.map((v, i) => (i === s.seat ? { ...v, turn, turn_limit: 300, players: v.players.map((p) => ({ ...p, score: [] as typeof p.score })), ...(warned ? {} : { economy: { ...v.economy, bankruptcy: null } }) } : v));
     store.setState({ client, views, net: { status: { is_local: false, seats: [] } as unknown as NonNullable<typeof s.net>['status'], mySeat: s.seat, seats: [], conn } });
-  }, { conn, warned });
+  }, { conn, warned, turn });
 }
 
 /** Overlaps between top bar cells, by box and by visible text (clipped by overflow-hiding ancestors). */
@@ -197,14 +197,16 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
       expect(await inkAt(30)).not.toBe(await inkAt(38));
     }
     // An online game adds its connection: its word gives way to the coloured mark, never the research text.
-    for (const conn of ['open', 'reconnecting'] as const) for (const warned of [true, false]) {
+    // Turns 12, 120 and 299 differ in how wide the year and the turn number are.
+    for (const turn of [12, 120, 299]) for (const conn of ['open', 'reconnecting'] as const) for (const warned of [true, false]) {
       if (warned) await stageTreasuryWarning(page);
-      await stageOnline(page, conn, warned);
+      await stageOnline(page, conn, warned, turn);
+      await expect(page.getByTestId('turn-number')).toHaveText(`${turn}`);
       await expect(page.locator('.topbar .gold-warning')).toHaveCount(warned ? 1 : 0);
       await expect(page.locator('.topbar .net')).toContainText(conn === 'open' ? 'Online' : 'Reconnecting');
-      if (SHOTS) await page.locator('.topbar').screenshot({ path: `${SHOTS}/topbar-online-${size.width}-${conn}-${warned ? 'warned' : 'calm'}.png` });
-      await expect.poll(() => topBarProblems(page), `${conn}, ${warned ? 'with' : 'without'} the treasury warning`).toEqual([]);
-      await expect.poll(() => researchTruncated(page)).toBe(false);
+      if (SHOTS) await page.locator('.topbar').screenshot({ path: `${SHOTS}/topbar-online-${size.width}-${turn}-${conn}-${warned ? 'warned' : 'calm'}.png` });
+      await expect.poll(() => topBarProblems(page), `turn ${turn}, ${conn}, ${warned ? 'with' : 'without'} the treasury warning`).toEqual([]);
+      await expect.poll(() => researchTruncated(page), `the research text is whole on turn ${turn}, ${conn}, ${warned ? 'with' : 'without'} the warning`).toBe(false);
     }
     // At 1440 the resource names and research label survive even with the warning showing.
     if (size.width === 1440) {
