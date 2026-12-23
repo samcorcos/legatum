@@ -268,4 +268,23 @@ test.describe('touch', () => {
     expect(read.hit, 'Confirm can still be tapped').toBe(true);
     await page.screenshot({ path: path.join(shots, `assault-touch-1024x${height}-read.png`) });
   });
+
+  // The longest Walls name on the 320 px card: it stands above its figures rather than pushing the city off the edge (#2696).
+  test('a Swiss walled city fits the card at 1024x768', async ({ page }) => {
+    const c = fx.walled;
+    await page.setViewportSize({ width: 1024, height: 768 });
+    await page.evaluate(({ id, city }) => {
+      const s = (window as unknown as GameWindow).legatum.getState();
+      s.set({ views: s.views!.map((v) => ({ ...v, players: v.players.map((p) => (p.id === v.cities.find((x) => x.id === city)?.owner ? { ...p, faction: 'Switzerland' as const } : p)) })) });
+      s.select({ kind: 'unit', id }, true);
+    }, { id: c.first, city: c.city });
+    const at = await cityPoint(page, c);
+    await page.touchscreen.tap(at.x, at.y);
+    const card = page.locator('.map-touch-card'), walls = card.getByTestId('forecast-defender-walls');
+    await expect(walls).toContainText('Alpine Redoubt');
+    await walls.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(shots, 'assault-touch-swiss.png') });
+    const [text, room] = await card.evaluate((el) => [el.scrollWidth, el.clientWidth]);
+    expect(text, 'nothing runs past the right edge').toBeLessThanOrEqual(room);
+  });
 });

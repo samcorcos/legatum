@@ -3124,8 +3124,8 @@ dialog.settings-modal {
   /* The word and its figures never wrap apart ("Health 100 → 63 → 100" with Sparta's heal; #2113 review). */
   white-space: nowrap;
 }
-/* In the narrow card a long Walls name ("Alpine Redoubt") goes above its figures when the two don't fit one line (#2539). */
-.forecast[data-narrow] .fside-walls-hp { white-space: normal; }
+/* In the narrow card and the touch card a long Walls name ("Alpine Redoubt") goes above its figures when the two don't fit one line (#2539, #2696). */
+:is(.forecast[data-narrow], .map-touch-card) .fside-walls-hp { white-space: normal; }
 .fside-hp-figures { display: inline-block; white-space: nowrap; }
 /* The forecast's health bar is tall enough to read, and its loss is named in words beside the numbers (user, 2026-11-25). */
 .fside .hpbar { height: 8px; border-radius: 2px; overflow: hidden; }
