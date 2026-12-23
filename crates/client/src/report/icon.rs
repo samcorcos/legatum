@@ -60,6 +60,9 @@ pub fn event_icon(ctx: &Ctx, e: &Event) -> Option<String> {
         }
         | E::UnitPromoted {
             unit_kind, owner, ..
+        }
+        | E::UnitSpecialized {
+            unit_kind, owner, ..
         } => return Some(unit_icon(*unit_kind, ctx.faction(*owner))),
         E::AircraftRebased { kind, owner, .. } => {
             return Some(unit_icon(*kind, ctx.faction(*owner)));
