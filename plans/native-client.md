@@ -60,8 +60,9 @@ Each phase ships on its own and is tested before the next starts.
 - Still to port from the web map: wonders' name labels (Georgia, not shipped), the Yam Relay Station's rhumb lines
   and badge (names keep clear of it on the web) and Sakoku's palisade, Egypt's Royal Tomb (its three stages and the
   finished painting; `app-dist.sh` must then also copy `construction/goal-*`); on units and banners, the selection
-  mark's banner lift (the mark itself, reach, routes and pending orders are 2a PR 3's), previews, siege rings and bars, veteran name
-  ribbons, the strength cue, occupation padlocks, Rome's Colonia and Egypt's tomb seals; yields; and
+  mark's banner lift (the mark itself, reach, routes and pending orders are 2a PR 3's), previews, veteran name
+  ribbons, Rome's Colonia and Egypt's tomb seals; yields; the siege ring's breathing (it is drawn still, as under
+  reduced motion); and
   animation other than a turn's fights (below): plain moves, idle life and the map's other moments.
 - Tested against the web's own painting in headless Chromium: `crates/render/tests/terrain.rs` holds per-block
   colours of web-painted chunks; a chunk passes at mean difference ≤ 1 of 255 and no block over 8.
@@ -277,7 +278,7 @@ Swift moves bytes (one `URLSessionWebSocketTask`, a few requests). Tested on Lin
 relay's frame rules (`crates/native/tests/online.rs`): two humans' turns, a team of two humans, reconnect, seat
 taken over, removal and leaving, a late guest, a Large map. Not yet: the host's turn timer setting, the invite
 link (the web's link needs the site's address and build id, which the app does not carry), map pings, deal quotes,
-the observer's perspective, deal prices from AI empires (the offer rows are muted under one line, "No live price in online games."; the deal table says live price quotes aren't available and can still send the offer), and the host's game history. Forecasts, the war prompt's fight included, come from the host; an order the host refuses leaves the plan with its reason (while Ready, a refused order you queued sends the plan again and clears Ready, so the player taps Ready again; the notice says why. A refused build, step or campaign order the game added at Ready leaves Ready standing: the host skips that order when the turn ends). A same-turn reconnect forgets the answers still owed (`RemoteTurn::reconnected`), so a late answer never pairs with the wrong list and a lost forecast is asked again. A relaunch while Ready gets the Ready list back from the host: when Ready on the player's own orders gives that list again, the campaigns' orders are taken out of the plan, so their members stay in the campaign (`ClientSession::drop_campaign_orders`; otherwise the list stays as the plan). A guest's forecast questions go to the host 60 at once and 3 a second after, an aircraft's chosen target first, and only those the screen still shows wait (`RemoteTurn::asks_due`): the relay closes a guest that sends too many messages. Game moments come from the host's turn events, as a local turn's do; a game that ended while the phone was away opens on its end, Final standings works without a connection, and the game report and a fallen empire's plate say Leave game, which asks a host before it closes the game for everyone. A turn that resolved while the phone was away shows none of its moments, only your empire's fall or the game's end, both read from the view. An online game's menu has no Load an earlier turn, and only the host's has Save to file (the host keeps its turns). A host's game stops when the app
+deal prices from AI empires (the offer rows are muted under one line, "No live price in online games."; the deal table says live price quotes aren't available and can still send the offer), and the host's game history. Forecasts, the war prompt's fight included, come from the host; an order the host refuses leaves the plan with its reason (while Ready, a refused order you queued sends the plan again and clears Ready, so the player taps Ready again; the notice says why. A refused build, step or campaign order the game added at Ready leaves Ready standing: the host skips that order when the turn ends). A same-turn reconnect forgets the answers still owed (`RemoteTurn::reconnected`), so a late answer never pairs with the wrong list and a lost forecast is asked again. A relaunch while Ready gets the Ready list back from the host: when Ready on the player's own orders gives that list again, the campaigns' orders are taken out of the plan, so their members stay in the campaign (`ClientSession::drop_campaign_orders`; otherwise the list stays as the plan). A guest's forecast questions go to the host 60 at once and 3 a second after, an aircraft's chosen target first, and only those the screen still shows wait (`RemoteTurn::asks_due`): the relay closes a guest that sends too many messages. Game moments come from the host's turn events, as a local turn's do; a game that ended while the phone was away opens on its end, Final standings works without a connection, and the game report and a fallen empire's plate say Leave game, which asks a host before it closes the game for everyone. A turn that resolved while the phone was away shows none of its moments, only your empire's fall or the game's end, both read from the view. An online game's menu has no Load an earlier turn, and only the host's has Save to file (the host keeps its turns). A host's game stops when the app
 leaves the screen (iOS suspends it; the relay keeps the room 120 s), as closing the tab does on the web.
 
 As built (2026-12-22, #2643): hosting a saved game, as the web's Multiplayer → Host a saved game
@@ -291,7 +292,8 @@ in: the title's newest save with other players reads Host online (it was a muted
 such a file to Multiplayer instead of refusing it (`legatum_save_humans`), and a synced game with other players has
 Host turn N on Account (`host` on its row, where it was blocked; it is downloaded, not opened, so the account is not
 told it was). The host's game menu has Save to file again: the web's online save (`onlineSaveFile`, marked `online`,
-`legatum_online_save`), which is hosted again later. Headless in `crates/native/tests/online.rs`. Not yet: an
+`legatum_online_save`), which is hosted again later; a host that only watches has it in the watch screen's menu, which keeps
+what the top bar's menu offers a seat out of the game. Headless in `crates/native/tests/online.rs`. Not yet: an
 autosave of a hosted game (the web keeps none either: the host saves to a file).
 
 As built (2026-12-21): signing in and synced games (`crates/client/src/account.rs` for the words and the checks on
@@ -372,15 +374,13 @@ War. It queues through the diplomacy path (`war_declaration`, `queue_diplomacy`)
 the attack goes with it only when War starts this turn. A captured city's page has a Raze row, asked first (above
 Defence when taken this turn; none for an original capital). Every refusal is the core's (`validate`), and exploring
 units take their `explore_step` at End turn. Follow-ups: the web's painted orb icons (`app/src/assets/icons/*.svg`)
-in place of the SF Symbols ink glyphs (iOS 15 cannot draw SVG; they need converting to PDF or PNG assets), and the
-web's target tags with damage on the map for a ranged unit.
-
-Not yet (unit orders, UI review of #2360):
+in place of the SF Symbols ink glyphs (iOS 15 cannot draw SVG; they need converting to PDF or PNG assets).
 - A queued Upgrade, Siege, Disband, Pillage, Heal, Explore or Auto-fire has a row over the turn button
   (`economy.rs::unit_trace`): a tap selects the unit, its × cancels the order; so do a promotion and a name
-  (`veteran_trace`). A mark on
-  the unit's counter needs the pieces layer: the overlay (`crates/render/src/overlay.rs`) draws under the units, so a
-  mark there would be hidden.
+  (`veteran_trace`). The unit's counter also wears the web's order badge (#2618,
+  `legatum_client::marks::order_marks`; none for a promotion or a name, as on the web).
+
+Not yet (unit orders, UI review of #2360):
 - Spec §4 parity: an occupation-locked unit's tray (the web's lock line and its one order), Promote as a filled orb
   when a promotion waits, the doomed unit's Upgrade as its filled orb, and Disband offered first while bankrupt.
 
@@ -507,6 +507,8 @@ the web's timings and in its order (moves and other teams' fights first, then yo
 - A pinch goes as close as on the web, 2.4, and as far out as 0.28, or until the whole map fits on a smaller screen
   (`ZoomLimits`). Both count points, so 2x and 3x phones zoom equally far. The land's finest paintings are 4.8 pixels
   per world pixel, so on a 3x phone the closest zoom stretches them by half, as the web does there.
+- The map can't be dragged off the screen: each frame keeps the camera on it, by the web's rule
+  (`Camera::keep_on_map`), whatever moved it. An edge tile can still be brought to the middle of the clear part.
 - The battle haptics (`battleWon`, `battleLost`) and their sounds come 0.12 s apart after the new turn's.
 - Different from the web on purpose: Cormorant 700 for the "Intercepted" slip (the web's 600 and 500) and "Razed",
   Libre Franklin 700 for looted Gold (the web uses the browser's serif for both); a draining health bar moves in steps
@@ -562,7 +564,8 @@ Not yet (map tools):
 - Tapping a tile under Settle for why it scores as it does (the web's site card).
 - Ping and a teammate's pings (only with a human teammate, in online games).
 - The city alarm's plate and capture forecast (`app/src/mobile/pages/race/AlarmPlate.tsx`), the HUD's alarm chip and
-  This turn's alarm row: the native screens ring the city on the world map and badge its button only.
+  This turn's alarm row: the native screens ring the city on the world map, badge its button and draw it alarmed on
+  the game map (#2618); no words there say how long it holds.
 - The amber approach ring beside the gilt goal ring and orange empires: check its hue in the next minimap pass.
 - An in-context check of the overlay (Settle washes, badges) over painted terrain, once composite screenshots exist.
 
@@ -598,10 +601,27 @@ Watch setup, the engine's own game while playing with the AI planned ahead, back
 Everything and one empire's view, and the stop at the game's end. Not yet: the fights drawn faster at 2× and 4× (the web
 speeds its animations up; native turns at those speeds wait for the fights), tapping a city or unit while watching, the
 turn report and game moments while watching, the clean HUD toggle and Fit world, timelapse recording, and keeping a
-watched game (it is not autosaved; leaving ends it). Online watching after your team is eliminated is split out: the host
-already sends the whole map once a seat's team is out, and Ready still paces the turns, but choosing whose eyes
-(`observer_perspective`) is not cheap on the online session, which reads `view.me` as the player's own seat (its
-eliminated check, its map handle, its moments); it needs that seat kept apart from the view's anchor first.
+watched game (it is not autosaved; leaving ends it).
+
+As built (2026-12-22, #2638, #2646): watching an online game once your empire is out of it, as the web's spectator mode does
+("Watch the rest of the game"). The session stays the online game's; the seat (`ClientSession::me`) is kept apart from
+the view's anchor, which is another empire's while watching through its eyes. The seat reads the host's `observer` and
+`perspective` on each view and its `observer_perspectives` welcome (`seat::Watch`); `RemoteTurn::watch_status` gives
+the snapshot's `online.watch`. A fallen empire's plate says Watch the rest of the game (Leave game beside it); then the game screen
+is a watch screen (`NativeOnlineWatch.swift`): the turn (or the end line), the four leaders and the menu on top; the
+menu is the one way out (Leave the game, or for a host, End the game for everyone) and opens the Players page; the foot
+says who the turn waits for, and once the whole team, AI teammates included, is out, a globe or
+portrait opens Seen by (the AI observer's page): the whole map, or one empire's view. The host answers with that
+empire's view, published under a new map handle (the map opens on its capital). Watching, the map is only looked at
+(a tap does nothing), the plan is empty, and only the game's end is told as a moment (read as the seat's own, whoever's
+eyes). Ready goes by itself (the web's `readyObserver`) unless this phone moves the game on: once every human empire
+has fallen, the first connected seat (`observerController`) has Next turn and Play or Pause, the one filled button;
+playing, Ready goes once a turn has had the observer's 1x time or its fights. After One more turn past a victory nobody paces: every seat is Ready by itself, as on the web. Once the game is over the filled button
+is Final standings. Headless in `crates/native/tests/online.rs`: a guest whose team is out watching through a rival's
+eyes and back, a fallen guest whose teammate plays on (no choice of eyes), and every human out with the host moving
+the game on. Not yet: the turn report and game moments while watching (the web's report follows the perspective),
+Resolve to the end as a separate control (Play does it a turn at a time), joining a game under way only to watch (the
+web has no such seat either), and the speed of Play.
 
 As built (2026-12-22, #2556): Supply (`crates/client/src/supply.rs`, a port of `SupplyChips.tsx` and the supply half
 of `resources.ts`, parity in `app/src/client.wasm.test.ts`; `crates/native/src/supply.rs`, `NativeSupply.swift`;
@@ -672,6 +692,14 @@ As built:
   each running campaign shows as an arrow (below). The iPhone shares the order lines (`legatum_client::air::air_order_line`)
   and rings each campaign's target (`campaigns::campaign_targets`); the web's rings and picker tiles come from `air::{air_overlay, picker_tiles}`, and the
   iPhone keeps its own `air_marks`.
+- It draws the turn's marks on the units and banners (#2618), worked out in `legatum_client::marks` for the iPhone
+  too: each own unit's order badge (`pendingMarksFor`, a failing order's included), the ▲/▼ strength cue on the
+  enemies the selected military unit could attack, the phone's target tags (the page works them out from the
+  forecasts and hands them to the worker; the iPhone's session from its own; an online game on the iPhone shows none yet), the selected unit's queued shot as an
+  outline on its target (the ordinary map outlines it only in ranged mode, with every other target), lines to the other units' standing destinations and none for an order that will fail, the
+  padlock of a unit held in place, and a city under attack drawn alarmed (wide bar, ring, crossed-swords badge; at
+  both zooms). A banner faded over a unit keeps its bar and alarm at least 78% opaque: they are pieces of their own.
+  The target tags go over the marks above the pieces (next).
 - Marks over the pieces (#2671). The renderer has a second overlay layer drawn after the units and banners and before
   the fights (`Overlay::top`, `MapRenderer::set_top_mesh` and `set_top_sprites`): the hovered improvement or placement
   tile, the confirm mark, the Gold prices, queued purchases, the strike and recon reticles and, on the web, the open air
@@ -703,9 +731,8 @@ Not yet:
   ring; it should take the nearest clear spot along the ring.
 - Hover cards do not yet keep clear of lit picker tiles.
 - On the phone, banners are faded before the first touch and whole after it: the touch focus arms late.
-- A hovered rebase city off the screen gets no plate at its edge; buying a tile does not dim beyond the map's edge. A
-  campaign's members still draw their own order lines. Rebase targets and air order lines do not yet leave out orders
-  the engine refused.
+- A hovered rebase city off the screen gets no plate at its edge; buying a tile does not dim beyond the map's edge.
+  Rebase targets and the web Rust map's strike and recon reticles do not yet leave out orders the engine refused.
 - From the UI and advisor reviews of #2614, before the default flips:
   - The selected-unit panel is shorter on the Rust map, so Auto-explore and Sleep are pushed below its scroll.
   - The advisor's ring can land on a touch or hover card (`Advisor.tsx` finds the map by `closest('[data-game-map]')`,
@@ -717,15 +744,17 @@ Not yet:
   yet open the way for the preview.
 - Animation (the iPhone's combat and capture effects, #2381, are not played here yet); the minimap, the lens buttons
   and the compass rose.
-- A faded banner fades as one picture: the ordinary map keeps a besieged city's health bar at least 78% opaque.
-- What the native map also lacks: the marks listed as still to port under Phase 1c (a city under attack shows no
-  alarm).
-- What the ordinary map draws for a selected unit that this one does not yet: the ▲/▼ strength marks and the −N pills
-  on enemies, a queued shot's outline on its target tile and the order badge on the shooter, ranged mode's wash on
-  the tiles it can shoot, the pips at a route's Shift stops, the mark on a tile no route reaches, the route's risk mark,
-  and the faded route and red cue of a unit city fire will destroy.
-- Order lines: no line yet to another unit's standing destination (`goto`), and an order that will fail still draws
-  one; the ordinary map does the reverse on both.
+- What the native map also lacks: the marks still to port under Phase 1c.
+- What the ordinary map draws for a selected unit that this one does not yet: ranged mode's wash on the tiles it can
+  shoot, the pips at a route's Shift stops, the mark on a tile no route reaches, the route's risk mark, and the faded
+  route and red cue of a unit city fire will destroy. The target tags keep clear of city banners but not yet of the
+  phone shell's floating chrome (`tagKeepOut`).
+- The selection ring is not lifted with a unit drawn raised behind a banner: the token rises, its ring stays on the
+  tile (UI review of #2619).
+- The siege ring is drawn still, as the ordinary map draws it under reduced motion; its breathing must be ported
+  before the Rust map becomes the default.
+- Zoomed out, a besieged city's siege badge covers the first letter of its name, on both maps (art review of #2619):
+  fix them together.
 - Names and resource medallions are painted into the chunks, so between two chunk levels they shrink a little (at zoom
   1.8 a medallion is three quarters of the TypeScript map's size). The TypeScript map keeps their size at every zoom.
 - The opening view is centred on the whole window; the TypeScript map allows for the panels around it.

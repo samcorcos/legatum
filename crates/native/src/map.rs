@@ -289,6 +289,7 @@ impl NativeMap {
                 self.glide = None;
             }
         }
+        self.camera.keep_on_map(self.dims.0, self.dims.1, w, h);
         self.sync_marks(now);
         if let Some((mesh, quads)) = self.overlay.frame(&self.camera) {
             self.renderer

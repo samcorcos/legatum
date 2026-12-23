@@ -35,7 +35,7 @@ import { capitalLine, capitalMark, replacementKickerLine, unseated } from '../ca
 import { hallCardText, hallStands } from './goalText';
 import { lockedWonders, otherWonderSite, yamRelayHint } from '../wonderLocks';
 import { captureBounty } from '../foreignCity';
-import { GOAL_CITY_ICON, TOMB_CITY_NOTE, goalCitiesAt, goalCityLine, tombWorking } from '../goalCities';
+import { GOAL_CITY_ICON, goalCitiesAt, goalCityLine, tombCityNote, tombWorking } from '../goalCities';
 import { ClassLabel, classSentence, classWord } from './ClassLabel';
 import './CityPanel.css';
 import { isPermanentlyUnavailable, missingForQueue, nestBuildingUpgrades, progressText, unavailableText, unitLines, withUnavailable, type BuildingLineNode } from './productionChoices';
@@ -52,7 +52,7 @@ import { capitalFallLine } from '../buyCity';
 import { CityBorders } from './CityBorders';
 import { airHeadline, airState } from '../airWing';
 import { ProgressBar } from './ProgressBar';
-import { claimSummary, growthProgress, projectRate as projectRateText, terrainYieldChange, territoryCounts, yieldsText } from '../cityProgress';
+import { claimSummary, growthProgress, nileBuildFood, projectRate as projectRateText, terrainYieldChange, territoryCounts, yieldsText } from '../cityProgress';
 import { revealBelowStickyHead, revealIdleProductionPicker } from './cityPanelScroll';
 import { WhereToBuild, WhereToBuildLine } from './WhereToBuild';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
@@ -314,7 +314,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
       {goalCitiesAt(view, city.id).map((g) => <div key={g.kind} className="cp-capital cp-goal-city" data-testid={`city-goal-${g.kind}`}>
         <Icon name={GOAL_CITY_ICON[g.kind]} size={16} /><span>{goalCityLine(reader, g)}</span>
       </div>)}
-      {tombStopped && <div className="cp-capital cp-goal-city cp-tomb-work" data-testid="city-tomb-work"><Icon name="goal-royal-tomb" size={16} /><span>{TOMB_CITY_NOTE}</span></div>}
+      {tombStopped && <div className="cp-capital cp-goal-city cp-tomb-work" data-testid="city-tomb-work"><Icon name="goal-royal-tomb" size={16} /><span>{tombCityNote(growthProgress(city)?.state === 'growing')}</span></div>}
       {/* The fall of Constantinople: a Byzantine capital says what taking it does, to everyone. */}
       {fallLine && <div className="cp-capital cp-goal-city" data-testid="city-capital-fall"><Icon name="capital" size={16} /><span>{fallLine}</span></div>}
       {/* Your own city: an offer running on it, or what a Byzantium would pay for it now. */}
@@ -433,7 +433,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   /** A project's per-turn result: Germany's Gold or Science, or how soon Grow grows the city. */
   const projectRate = (item: ProductionItem & { kind: 'Project' }, y: typeof yields): string => projectRateText(item.project, y, owner?.faction, city.population, d);
   const growOption = owner?.faction === 'Egypt' ? d.options.find((o) => isGrow(o.item)) ?? null : null;
-  const nileSurplus = egyptBuilding ? -(yields.sources.find((src) => src.label.startsWith('The Nile: surplus Food builds'))?.yields.food ?? 0) : 0;
+  const nileSurplus = egyptBuilding ? nileBuildFood(yields) : 0;
   // The Inca's Food Tribute: no city grows while it runs (core `rules::cities::process_cities`).
   const payingTribute = city.owner === view.me && !!view.players.find((p) => p.id === view.me)?.food_tribute;
   const razeChanged = effectiveRazing !== !!city.razing;
@@ -483,31 +483,36 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   const tributeHolds = payingTribute && !effectiveRazing && d.resistance === 0 && growth?.state !== 'starving' && growth?.state !== 'shortage';
   const tributeTaking = tributeHolds && surplus > 0;
   const growthTurns = effectiveRazing && d.resistance === 0 ? 'Paused'
-    : tombStopped && d.resistance === 0 ? 'Paused'
+    : tombStopped && d.resistance === 0 && growth?.state !== 'growing' && growth?.state !== 'starving' ? 'Paused'
     : tributeHolds ? 'Tribute'
     : growth?.state === 'resisting' ? 'Paused'
-    : growth?.state === 'starving' ? `−1 population in ${growth.turns}`
+    : growth?.state === 'starving' ? `−1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}`
     : growth?.state === 'growing' ? `${growth.turns} turn${growth.turns === 1 ? '' : 's'}`
     : growth?.state === 'shortage' ? 'Short of Food'
     : nileSurplus > 0 ? 'Food builds instead' : 'Not growing';
   const growthDecadence = d.growth_breakdown?.parts.find(([label]) => isDecadenceLine(label));
+  // Egypt builds with surplus Food, so a city without any can only buy what adds Food.
+  const granary: ProductionItem = { kind: 'Building', building: 'Granary' };
+  const foodAdvice = owner?.faction !== 'Egypt' ? ' Build a Farm or a Granary to add Food.'
+    : d.options.some((o) => sameItem(o.item, granary) && o.buy_cost !== null) ? ` Buy a ${itemName(granary, 'Egypt')} to add Food.` : '';
   // Why the city isn't growing, or null while it grows: the breakdown's note and the bar's hover line.
   const growthHeld = effectiveRazing && d.resistance === 0 ? `Growth is paused while ${city.name} is being razed.`
-    : growth?.state === 'starving' ? `Stored Food runs out and ${city.name} loses 1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}. Build a Farm or a Granary to add Food.`
+    : growth?.state === 'starving' ? `Stored Food runs out and ${city.name} loses 1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}.${foodAdvice}`
     : growth?.state === 'resisting' ? (d.resistance === 1 ? 'No growth during resistance (1 turn).' : `No growth during resistance (${d.resistance} turns).`)
-    : tombStopped ? TOMB_CITY_NOTE
+    : tombStopped && growth?.state !== 'growing' ? tombCityNote(false)
     : tributeHolds ? `Until the Tribute is paid, ${city.name} doesn't grow. Any surplus Food goes to the Tribute.`
     : growth?.state === 'growing' ? null
     : nileSurplus > 0 ? `While ${city.name} is building, its surplus Food goes into the build and the city doesn't grow. Choose Grow to grow it instead.`
-    : 'A city grows when it has Food left after its people eat. Build a Farm or a Granary to add Food.';
+    : owner?.faction === 'Egypt' ? `${city.name} has no surplus Food, so it can't build or grow.${foodAdvice}`
+    : `A city grows when it has Food left after its people eat.${foodAdvice}`;
   const growthTip = (
     <div className="bd">
       <div className="bd-title">Growth</div>
       <div className="bd-row"><span>Food per turn</span><span>{yields.total.food + nileSurplus}</span></div>
       <div className="bd-row"><span>Eaten (2 per population)</span><span className="neg">−{2 * city.population}</span></div>
       <div className="bd-row bd-total"><span>Surplus</span><span>{surplus + nileSurplus}</span></div>
-      {egyptBuilding && <div className="bd-row"><span>Goes into the {producing ? itemName(producing, owner?.faction) : 'build'}</span><span>−{nileSurplus} Food, +{egyptProgress} progress</span></div>}
-      {egyptBuilding && <div className="bd-row bd-total"><span>Left to grow</span><span>{surplus}</span></div>}
+      {nileSurplus > 0 && <div className="bd-row"><span>Goes into the {tombStopped ? 'Royal Tomb' : itemName(producing!, owner?.faction)}</span><span>−{nileSurplus} Food{tombStopped ? '' : `, +${egyptProgress} progress`}</span></div>}
+      {nileSurplus > 0 && <div className="bd-row bd-total"><span>Left to grow</span><span>{surplus}</span></div>}
       {tributeTaking && <div className="bd-row"><span>Goes to the Tribute</span><span className="neg">−{surplus} Food</span></div>}
       {tributeTaking && <div className="bd-row bd-total"><span>Left to grow</span><span>0</span></div>}
       <div className="bd-row"><span>Stored</span><span><Amount n={`${d.food_stored}/${d.growth_threshold}`} unit="Food" /></span></div>

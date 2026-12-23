@@ -10,7 +10,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { setMapSeed } from '../e2e/mapSeed';
-import { endPlanning } from '../e2e/turnActions';
+import { endPlanning, skipOpeningFilm } from '../e2e/turnActions';
 import { clearOverlays } from './clearOverlays';
 
 const ENGINE_PATH = '/__native-engine';
@@ -91,8 +91,7 @@ test('with no WebAssembly, the native engine plays turns and the game continues 
   await page.getByRole('button', { name: /^Start game/ }).click();
   const counter = page.getByTestId('turn-number');
   await expect(counter).toHaveText('1', { timeout: 60_000 });
-  const opening = page.getByTestId('opening-cinematic');
-  if (await opening.isVisible()) await opening.getByRole('button', { name: /^Skip/ }).click().catch(() => {});
+  await skipOpeningFilm(page);
 
   for (let turn = 1; turn <= 3; turn++) {
     await clearOverlays(page);

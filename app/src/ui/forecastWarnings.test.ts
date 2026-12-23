@@ -355,7 +355,7 @@ it('shows a queued three-unit counterattack split and full cost when alone', () 
   const partners = [{ unit: second.id, forecast: f }, { unit: third.id, forecast: f }];
   // With every partner's forecast the share is exact: 30 split 3 ways, and this unit (lowest id of three equals) is the strongest.
   const shared = forecastModel(f, false, view, attacker, target, orders, null, partners);
-  expect(shared.counterText).toBe('2 other units also attack, so you share the counterattack. You lose 10 health, not 30.');
+  expect(shared.counterText).toBe('2 other units also attack, so you share the counterattack: 10 health, not 30.');
   expect(shared.taken).toBe(10);
   expect(shared.hpAfter).toBe(90);
   const alone = forecastModel(f, false, view, attacker, target, []);
@@ -751,7 +751,7 @@ it('at a city, the shared counterattack comes from the pooled assault, after the
   expect(m.fire).not.toBeNull();
   expect(m.taken).toBe(m.fire!.fire + 17);
   expect(m.hpAfter).toBe(100 - m.fire!.fire - 17);
-  expect(m.counterText).toBe(`1 other unit also attacks, so you share the counterattack. You lose 17 health, not ${m.fire!.attack}.`);
+  expect(m.counterText).toBe(`1 other unit also attacks, so you share the counterattack: 17 health, not ${m.fire!.attack}.`);
   expect(m.loss).toBe(0);
   expect(m.risk).toBeNull();
   // A share that, with the shot, uses up its health: a certain loss, said once.
@@ -765,7 +765,7 @@ it('at a city, the shared counterattack comes from the pooled assault, after the
   expect(pending.taken).toBe(m.fire!.fire + m.fire!.attack);
   // A pooled share no smaller than the lone one (the garrison and supporters reply too): no "not N" comparison.
   const more = forecastModel(f, false, view, attacker, target, orders, { ...assault, reply: m.fire!.attack + 5 }, partners);
-  expect(more.counterText).toBe(`1 other unit also attacks, so you share the counterattack. You lose ${m.fire!.attack + 5} health to it.`);
+  expect(more.counterText).toBe(`1 other unit also attacks, so you share the counterattack: ${m.fire!.attack + 5} health.`);
   // None of the counterattack reaches this unit: no line, never "you lose 0 health" against a city-fire loss (#2114 review).
   const none = forecastModel(f, false, view, attacker, target, orders, { ...assault, reply: 0 }, partners);
   expect(none.counterText).toBeNull();

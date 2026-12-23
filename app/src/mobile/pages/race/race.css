@@ -28,6 +28,8 @@ div.m-vr-row { cursor: default; }
 .m-vr-parts { font: 500 12px/1.35 var(--sans); color: var(--ink-2); font-variant-numeric: lining-nums tabular-nums; }
 .m-vr-rank { font-weight: 700; color: var(--ink); }
 .m-vr-hold { color: var(--accent); font-weight: 700; font-size: 13px; }
+/* At 320 px the line breaks at its dot, never inside the countdown. */
+.m-vr-when { white-space: nowrap; }
 .m-vr-team.holding .m-vr-vp { color: var(--accent); }
 .m-vr-pips { display: inline-flex; flex-wrap: wrap; gap: 3px; max-width: 100%; }
 .m-vr-pips i { width: 9px; height: 9px; border-radius: 1px; box-shadow: inset 0 0 0 1px var(--rule-2); }
