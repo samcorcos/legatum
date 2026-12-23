@@ -327,7 +327,7 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
   const rows0 = new Set<string>();
   // A queued item is done after everything before it: the turns add up (at today's yields).
   let done = waiting || walls ? null : item?.kind === 'Project' ? null : turns && turns > 0 ? turns : null;
-  // "Under attack" is said once, where the first Walls work is: an upgrade after it keeps only its level.
+  // With several upgrades queued, "Under attack" is said once: an upgrade after the first Walls work keeps only its level.
   let attackSaid = walls && !tomb;
   const rows: QueueRow[] = queue.flatMap((q, i) => {
     if (isUpgradeWalls(q)) walled++;

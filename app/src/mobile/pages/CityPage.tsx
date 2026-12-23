@@ -34,8 +34,8 @@ import { buildCards, cityNow, KIND_WORD, itemLabel, type BuildCard, type CardKin
 import { CityStats, ItemPicture } from '../trays/CityTray';
 import type { CityOrders } from '../trays/useCityOrders';
 
-/** "12 turns" and "Under attack" never part at a line's end on a narrow phone. */
-const keepTogether = (text: string) => text.replace(/(\d|Under) (turns?|attack)\b/g, '$1\u00a0$2');
+/** "12 turns", "90 of 240 kept" and "Under attack" never part at a line's end on a narrow phone. */
+const keepTogether = (text: string) => text.replace(/(\d|Under) (turns?|attack|kept)\b/g, '$1\u00a0$2').replace(/(\d) of (\d)/g, '$1\u00a0of\u00a0$2');
 
 const Chev = () => <Icon name="ui-chevron-down" size={14} className="m-chev" />;
 
