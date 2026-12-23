@@ -5,7 +5,7 @@ import { siegeTier } from '../combat';
 import { dealsOn } from '../deals';
 import { empireTitle, headNameIfMet } from '../empires';
 import { coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel, pactAgainst } from '../rivalWin';
-import { tombWorking } from '../goalCities';
+import { tombOnAfterOrders } from '../goalCities';
 import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
 import { upgradeCheck } from './UnitImprovements';
 import { pendingSpend } from './productionPurchases';
@@ -201,7 +201,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
         { instruction: ctx.touch ? 'Tap Automate. Tap it again to take control.' : 'Click Automate. Press I again to take control.', key: ctx.touch ? undefined : 'I', target: control('automate') }],
       ctx.selection?.kind === 'city' && ctx.selection.id === city.id ? 1 : 0);
   }
-  if (!ctx.placingBuild && faction === 'Egypt' && available('egyptGrow') && v.turn >= 4 && !tombWorking(v)) {
+  if (!ctx.placingBuild && faction === 'Egypt' && available('egyptGrow') && v.turn >= 4 && !tombOnAfterOrders(v, ctx.orders)) {
     const egyptCity = cities.find((c) => {
       const d = c.detail;
       if (!d || c.population > 2 || d.resistance > 0 || c.occupation_lock != null) return false;

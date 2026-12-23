@@ -35,7 +35,7 @@ import { capitalLine, capitalMark, replacementKickerLine, unseated } from '../ca
 import { hallCardText, hallStands } from './goalText';
 import { lockedWonders, otherWonderSite, yamRelayHint } from '../wonderLocks';
 import { captureBounty } from '../foreignCity';
-import { GOAL_CITY_ICON, goalCitiesAt, goalCityLine, tombCityNote, tombWorking } from '../goalCities';
+import { foodTakenBy, GOAL_CITY_ICON, goalCitiesAt, goalCityLine, tombCityNote, tombWorking } from '../goalCities';
 import { ClassLabel, classSentence, classWord } from './ClassLabel';
 import './CityPanel.css';
 import { isPermanentlyUnavailable, missingForQueue, nestBuildingUpgrades, progressText, unavailableText, unitLines, withUnavailable, type BuildingLineNode } from './productionChoices';
@@ -52,7 +52,7 @@ import { capitalFallLine } from '../buyCity';
 import { CityBorders } from './CityBorders';
 import { airHeadline, airState } from '../airWing';
 import { ProgressBar } from './ProgressBar';
-import { claimSummary, growthProgress, nileBuildFood, projectRate as projectRateText, terrainYieldChange, territoryCounts, yieldsText } from '../cityProgress';
+import { claimSummary, growthProgress, nileBuildFood, tombFood, projectRate as projectRateText, terrainYieldChange, territoryCounts, yieldsText } from '../cityProgress';
 import { revealBelowStickyHead, revealIdleProductionPicker } from './cityPanelScroll';
 import { WhereToBuild, WhereToBuildLine } from './WhereToBuild';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
@@ -433,7 +433,8 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   /** A project's per-turn result: Germany's Gold or Science, or how soon Grow grows the city. */
   const projectRate = (item: ProductionItem & { kind: 'Project' }, y: typeof yields): string => projectRateText(item.project, y, owner?.faction, city.population, d);
   const growOption = owner?.faction === 'Egypt' ? d.options.find((o) => isGrow(o.item)) ?? null : null;
-  const nileSurplus = egyptBuilding ? nileBuildFood(yields) : 0;
+  // The Royal Tomb also takes it with nothing queued, or on Grow.
+  const nileSurplus = (egyptBuilding ? nileBuildFood(yields) : 0) + (tombStopped ? tombFood(yields) : 0);
   // The Inca's Food Tribute: no city grows while it runs (core `rules::cities::process_cities`).
   const payingTribute = city.owner === view.me && !!view.players.find((p) => p.id === view.me)?.food_tribute;
   const razeChanged = effectiveRazing !== !!city.razing;
@@ -482,14 +483,13 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   // `tributeTaking`: it also takes Food this turn (the transfer rows).
   const tributeHolds = payingTribute && !effectiveRazing && d.resistance === 0 && growth?.state !== 'starving' && growth?.state !== 'shortage';
   const tributeTaking = tributeHolds && surplus > 0;
+  const foodTaken = foodTakenBy(city.name, { tomb: tombStopped && growth?.state !== 'shortage', tribute: tributeHolds, build: nileSurplus > 0 });
   const growthTurns = effectiveRazing && d.resistance === 0 ? 'Paused'
-    : tombStopped && d.resistance === 0 && growth?.state !== 'growing' && growth?.state !== 'starving' ? 'Paused'
-    : tributeHolds ? 'Tribute'
     : growth?.state === 'resisting' ? 'Paused'
     : growth?.state === 'starving' ? `−1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}`
-    : growth?.state === 'growing' ? `${growth.turns} turn${growth.turns === 1 ? '' : 's'}`
-    : growth?.state === 'shortage' ? 'Short of Food'
-    : nileSurplus > 0 ? 'Food builds instead' : 'Not growing';
+    : growth?.state === 'growing' && !tributeHolds ? `${growth.turns} turn${growth.turns === 1 ? '' : 's'}`
+    : foodTaken ? foodTaken.word
+    : growth?.state === 'shortage' ? 'Short of Food' : 'Not growing';
   const growthDecadence = d.growth_breakdown?.parts.find(([label]) => isDecadenceLine(label));
   // Egypt builds with surplus Food, so a city without any can only buy what adds Food.
   const granary: ProductionItem = { kind: 'Building', building: 'Granary' };
@@ -499,10 +499,8 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   const growthHeld = effectiveRazing && d.resistance === 0 ? `Growth is paused while ${city.name} is being razed.`
     : growth?.state === 'starving' ? `Stored Food runs out and ${city.name} loses 1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}.${foodAdvice}`
     : growth?.state === 'resisting' ? (d.resistance === 1 ? 'No growth during resistance (1 turn).' : `No growth during resistance (${d.resistance} turns).`)
-    : tombStopped && growth?.state !== 'growing' ? tombCityNote(false)
-    : tributeHolds ? `Until the Tribute is paid, ${city.name} doesn't grow. Any surplus Food goes to the Tribute.`
-    : growth?.state === 'growing' ? null
-    : nileSurplus > 0 ? `While ${city.name} is building, its surplus Food goes into the build and the city doesn't grow. Choose Grow to grow it instead.`
+    : growth?.state === 'growing' && !tributeHolds ? null
+    : foodTaken ? foodTaken.why
     : owner?.faction === 'Egypt' ? `${city.name} has no surplus Food, so it can't build or grow.${foodAdvice}`
     : `A city grows when it has Food left after its people eat.${foodAdvice}`;
   const growthTip = (

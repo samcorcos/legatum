@@ -1,0 +1,38 @@
+// An online game's connection in a word and in a sentence, for every screen that says how it stands.
+import { hostedRoomId } from './net/hosting';
+import { listedRoomName } from './net/roomName';
+import type { ConnState } from './remote';
+import type { NetState } from './store';
+
+/** The connection in a word or two. `closed` is over: nothing retries until the player rejoins. */
+export function connectionWord(conn: ConnState): string {
+  switch (conn) {
+    case 'open': return 'Online';
+    case 'taken': return 'Seat taken';
+    case 'closed': return 'Disconnected';
+    default: return 'Reconnecting';
+  }
+}
+
+/** Why the turn can't be ended while the connection is down. */
+export function noConnectionReason(conn: ConnState | undefined): string {
+  return conn === 'closed' || conn === 'taken'
+    ? 'You are disconnected from the game. Rejoin it to end the turn.'
+    : 'Reconnecting to the host. You can end the turn once it is back.';
+}
+
+/** The host's tip: keep the tab open, and the game's name in the public list so friends can find it. */
+function hostTip(roomId: string | null): string {
+  const keep = 'You host this game in this tab, so keep it open.';
+  return roomId ? `${keep} In the game list it is “${listedRoomName(roomId)}”.` : keep;
+}
+
+/** The connection in a sentence, for every state: a crowded bar shows only its mark. */
+export function connectionTip(net: Pick<NetState, 'conn' | 'status'>): string {
+  switch (net.conn) {
+    case 'open': return net.status.is_local ? hostTip(hostedRoomId()) : 'Connected to the host';
+    case 'taken': return 'This seat is now being played in another window.';
+    case 'closed': return 'Disconnected from the game.';
+    default: return 'Connection lost: reconnecting automatically';
+  }
+}

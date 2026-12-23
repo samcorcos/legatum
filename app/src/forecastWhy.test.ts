@@ -36,6 +36,8 @@ describe("Why? on the phone's forecast strip: every number with its breakdown (i
       walls: { tier: 1, covered: 0, percent: 100, hp: 200, max_hp: 200, expected_damage: 28, break_chance: 0 } });
     const w = forecastWhy(f, forecastModel(f, true, v, archer, city.pos, []), v, archer, city.pos, { ranged: true });
     expect(w.health.map((h) => h.label)).toEqual(['Your Archer', 'Geneva Alpine Redoubt']); // Player 2 is Swiss here: its Walls go by their own name (#2183).
+    // Marked as Walls, so the sheet draws the Walls icon whatever the people call them (#2696).
+    expect(w.health.map((h) => !!h.walls)).toEqual([false, true]);
     expect(w.health[1]).toMatchObject({ hp: 200, after: 172 });
     expect(w.strength?.them.terms.map((t) => t.icon)).toEqual(['city', 'ui-siege']);
     expect(w.notes.some((n) => n.key === 'walls')).toBe(true);

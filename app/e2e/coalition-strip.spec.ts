@@ -8,9 +8,10 @@ import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
-import type { Order, PlayerView } from '../src/types';
+import type { Event, Order, PlayerView } from '../src/types';
 import { test, expect } from './fixtures';
-import { expectGameTurn } from './tour/helpers';
+import { momentsForTurn } from '../src/celebrate/moments';
+import { expectGameTurn, showMoment } from './tour/helpers';
 import { openRivals } from './rivalsDrawer';
 
 type GameWindow = Window & { legatum: typeof useGame };
@@ -127,6 +128,48 @@ async function stageNear(page: Page) {
   });
 }
 
+for (const [width, height] of [[1000, 600], [1440, 900], [390, 664], [320, 568]] as const) test(`the War plate says a shared upkeep waiver once at ${width}x${height}`, async ({ page }) => {
+  await page.setViewportSize({ width, height });
+  await open(page);
+  const { leader, custom, fresh } = await stageNear(page);
+  await page.evaluate(({ leader, allies }) => {
+    const store = (window as unknown as GameWindow).legatum, s = store.getState();
+    const v: PlayerView = structuredClone(s.views![s.seat]!);
+    v.diplomacy.upkeep_waivers = allies.map((t) => [t, leader]);
+    s.set({ views: s.views!.map((x, i) => (i === s.seat ? v : x)), warPrompt: { seat: s.seat, view: v, unit: null, target: null, team: leader, allies } });
+  }, { leader, allies: [custom, fresh] });
+  const waiver = page.getByTestId('war-alliance-waiver');
+  await expect(page.getByTestId('war-alliance-offer')).toHaveCount(2);
+  await expect(waiver).toHaveText(/^No upkeep for these Alliances for now: you or those empires are at War with .+\.$/);
+  await expect(page.getByTestId('war-alliance-offer').first()).not.toContainText('none for now');
+  await page.waitForTimeout(800); // let the plate's entrance finish before the shot
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/${width}-war-plate-waiver.png` });
+});
+
+test('already at War, the strip says a shared waiver once, until every Alliance is offered', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 600 });
+  await open(page);
+  const { leader, custom, fresh } = await stageNear(page);
+  await page.evaluate(({ leader, allies }) => {
+    const store = (window as unknown as GameWindow).legatum, s = store.getState();
+    const v: PlayerView = structuredClone(s.views![s.seat]!);
+    v.diplomacy.relations = v.diplomacy.relations.map((r) => ((r.a === leader && r.b === v.team) || (r.a === v.team && r.b === leader) ? { ...r, state: 'War' as const } : r));
+    v.diplomacy.upkeep_waivers = allies.map((t) => [t, leader]);
+    s.set({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
+  }, { leader, allies: [custom, fresh] });
+  await openRivals(page);
+  const strip = page.getByTestId('coalition-strip');
+  await expect(strip.locator('.rival-waiver')).toHaveCount(1);
+  await expect(strip.locator('.rival-cost')).toHaveCount(2);
+  await strip.locator('.rival-waiver').scrollIntoViewIfNeeded();
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/1000-strip-waiver.png` });
+  await strip.locator('.rival-offer button').first().click();
+  await expect(strip.locator('.rival-cost')).toHaveCount(1);
+  await expect(strip.locator('.rival-waiver')).toHaveCount(1);
+  await strip.locator('.rival-offer button').nth(1).click();
+  await expect(strip.locator('.rival-cost, .rival-waiver')).toHaveCount(0);
+});
+
 test('joining from the near-victory alarm keeps an Alliance offer you already set', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page);
@@ -231,4 +274,29 @@ for (const [width, height] of [[390, 664], [375, 667]]) test(`phone ${width}: th
     await button.click({ trial: true });
   }
   expect((await orders(page)).some((o) => o.type === 'DeclareWar')).toBe(false);
+});
+
+for (const [waived, gold, twin] of [[true, 0], [false, 0], [true, 250], [false, 250, true]] as const) test(`the Alliance card shows its whole upkeep line with eight empires at 1000x600 (${waived ? 'waived' : 'due'}${gold ? ', with deal Gold' : ''}${twin ? ' and a shared people' : ''})`, async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 600 });
+  await open(page);
+  const v = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]!; });
+  // Twelve cities: the longest price.
+  const mine = v.cities.find((c) => c.owner === v.me)!;
+  v.cities = [...v.cities.filter((c) => c.owner !== v.me), ...Array.from({ length: 12 }, () => mine)];
+  // The longest name that must fit on one line.
+  const other = v.players.find((p) => p.faction === 'Switzerland')!.team;
+  // Two empires of one people: the title takes a second line ("Switzerland · AI 7").
+  if (twin) v.players.find((p) => p.team !== v.team && p.team !== other)!.faction = 'Switzerland';
+  if (waived) v.diplomacy.upkeep_waivers = [[other, v.standings.map((s) => s.team).find((t) => t !== v.team && t !== other)!]];
+  const events: Event[] = [{ type: 'ProposalAccepted', effective_turn: v.turn, proposal: { id: 3, from: v.team, to: other, proposer: v.me, kind: 'Alliance', created_turn: v.turn - 2, respond_by: v.turn - 1, relation_version: 0 } },
+    ...(gold ? [{ type: 'GoldGiven', from: v.me, to: v.players.find((p) => p.team === other)!.id, amount: gold } as Event] : [])];
+  const moments = momentsForTurn(events, v.me, null, v);
+  const report = { turn: v.turn - 1, hash: '', events: [events], moments: [moments], alarms: [[]], lines: [[]] };
+  await page.evaluate((report) => (window as unknown as GameWindow).legatum.getState().set({ report, alarmSeen: [], reportOpen: false }), report);
+  await showMoment(page, moments[0]!.title);
+  const card = page.locator('.moment-card', { hasText: 'Alliance with' }), line = card.getByTestId('moment-treaty-upkeep');
+  await expect(line).toHaveText(waived ? 'No upkeep for now' : 'Upkeep −12 Gold a turn');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/1000-alliance-card-${waived ? 'waived' : 'due'}${gold ? '-gold' : ''}.png` });
+  const cut = await card.locator('.moment-body').evaluate((el) => el.scrollHeight - el.clientHeight);
+  expect(cut, 'nothing on the card is cut off').toBeLessThanOrEqual(1);
 });

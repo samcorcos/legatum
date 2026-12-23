@@ -145,6 +145,11 @@ function compareDiplomacy(view: PlayerView, verdicts: boolean, seen: { coalition
   });
   // The coalition: as the save stands, then with each met rival 1 VP from its target and 4 VP ahead.
   const variants = [view, ...view.standings.filter((s) => s.team !== view.team).slice(0, 2).flatMap((s) => [withVp(view, s.team, Math.max(0, s.target - 1)), withVp(view, s.team, 4)])];
+  // And with every rival playing one people, so each line has to say which empire it means.
+  const people = view.players.find((p) => p.team !== view.team)?.faction;
+  const twins = { ...view, players: view.players.map((p) => (p.team === view.team || !people ? p : { ...p, faction: people })) };
+  const near = view.standings.find((s) => s.team !== view.team && !unmetTeam(view, s.team));
+  if (near) variants.push(withVp(twins, near.team, Math.max(0, near.target - 1)));
   for (const v of variants) {
     const r = call<{ team: number; line: string; allies: number[]; move: { kind: string; label?: string; why?: string } | null } | null>(v, { m: 'coalition', orders: [] });
     const t = coalitionTarget(v);

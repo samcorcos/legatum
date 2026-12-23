@@ -15,8 +15,8 @@ const LADDERS: Record<string, VeteranPerk[]> = {
   Spearman: ['Bulwark', 'HoldTheLine'], Archer: ['Volley', 'Overwatch'], Horseman: ['Charge', 'HeavyArmour'], Fighter: ['Dogfighter', 'PrecisionBombing'],
 };
 const TIER_XP = [16, 46, 90];
-/** Taller than a 600 px window still (#2675): the Archer's extra Ranged Attack row, and Sparta's Retire at tier 3. */
-const stillScrolls = (size: { height: number }, kind: string, tier: number) => size.height === 600 && (kind === 'Archer' || (tier === 3 && kind !== 'Fighter'));
+/** Taller than a 600 px window still (#2675): Sparta's Retire at tier 3. */
+const stillScrolls = (size: { height: number }, kind: string, tier: number) => size.height === 600 && tier === 3 && kind !== 'Fighter';
 const baseline = process.env.UNIT_PANEL_BASELINE === '1';
 for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
@@ -208,8 +208,50 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
         return { body: body.scrollHeight - body.clientHeight, head: head.scrollHeight - head.clientHeight, width: el.scrollWidth - el.clientWidth,
           parts: [...el.querySelectorAll('.up-head, .up-stats, .actions > *, .up-hints')].map((e) => `${e.className} ${Math.round(e.getBoundingClientRect().height)}`) };
       });
+      // Move, Auto-explore and Ranged Attack share a row while their labels fit. With a longer label none is cut, runs past
+      // the body or under its neighbour: the last button takes a row of its own.
+      const crowded = () => panel.evaluate((el) => {
+        const body = el.querySelector('.unit-panel-body')!;
+        const row = [...el.querySelectorAll('.unit-movement-actions .act')].map((b) => ({ text: b.textContent, box: b.getBoundingClientRect(), cut: b.scrollWidth > b.clientWidth + 1 }));
+        const bad = row.filter((b, i) => b.cut || b.box.right > body.getBoundingClientRect().right - 11 || (i > 0 && b.box.left < row[i - 1].box.right - 0.5 && b.box.top < row[i - 1].box.bottom - 0.5)).map((b) => b.text);
+        return body.scrollWidth > body.clientWidth + 1 ? [...bad, 'the body scrolls sideways'] : bad;
+      });
+      expect.soft(await crowded(), `${kind} tier ${tier}: the Move row at rest`).toEqual([]);
+      if (kind === 'Archer' && tier === 1) for (const label of ['Move', 'Ranged Attack', 'Auto-explore']) {
+        await panel.locator('.unit-movement-actions .act', { hasText: label }).click();
+        await page.mouse.move(20, 25);
+        expect.soft(await crowded(), `the Move row after ${label}`).toEqual([]);
+        if (label !== 'Auto-explore') await page.keyboard.press('Escape');
+      }
       for (const over of ['body', 'head', 'width'] as const) if (over !== 'body' || !stillScrolls(size, kind, tier)) expect.soft(fit[over], `${kind} tier ${tier} ${over} fits (${JSON.stringify(fit)})`).toBeLessThanOrEqual(1);
     }
+  });
+  // A damaged unit adds Heal: in a short window its three idle orders share one row.
+  test('promotion waiting: damaged', async ({ page }) => {
+    const s = improvementCity({ techs: ['Mathematics', 'IronWorking'] });
+    s.players[0].faction = 'Sparta';
+    s.units = s.units.filter((u) => u.owner !== 0);
+    const at = ring(s.cities[0].pos, 1);
+    const unit = Object.assign(spawnUnit(s, 0, 'Spearman', at[1], false), { hp: 60, xp: TIER_XP[0] });
+    for (const pos of [at[2], at[4]]) spawnUnit(s, 0, 'Phalangite', pos, false);
+    refreshVision(s);
+    await loadFixture(page, coreFixture(s), s.turn);
+    await selectThing(page, 'unit', unit.id);
+    const panel = page.locator('.unit-panel');
+    await expect(panel.getByTestId('veteran-promotion-picker')).toBeVisible();
+    await expect(panel.getByRole('button', { name: 'Heal' })).toBeVisible();
+    await expectReasonsFit(page);
+    await page.mouse.move(20, 25);
+    await shot(page, size, 'promotion-damaged');
+    const fit = await panel.evaluate((el) => {
+      const body = el.querySelector('.unit-panel-body')!;
+      const orders = [...el.querySelectorAll<HTMLElement>('.unit-orders .act-pair .act')];
+      return { body: body.scrollHeight - body.clientHeight, rows: new Set(orders.map((b) => Math.round(b.getBoundingClientRect().top))).size,
+        clipped: orders.filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent) };
+    });
+    expect(fit.clipped).toEqual([]);
+    if (size.height === 600) expect(fit.rows, 'Fortify, Heal and Skip share a row').toBe(1);
+    expect(fit.body, `a damaged unit fits (${JSON.stringify(fit)})`).toBeLessThanOrEqual(1);
   });
   test('queued Siege and aircraft upgrades reduce the next land upgrade treasury', async ({ page }) => {
     const s = improvementCity({ techs: ['Mathematics', 'IronWorking', 'Feudalism', 'Electricity', 'AutonomousSystems', 'JetEngines', 'StealthTechnology'] });
