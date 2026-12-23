@@ -910,7 +910,7 @@ describe('feature discovery', () => {
         { target: { kind: 'control', name: 'egyptGrow' } },
       ],
     });
-    expect(unselected!.why).toBe("Your Egyptian cities don't grow while building. Switch a city to Grow when you want more population and tiles.");
+    expect(unselected!.why).toBe("An Egyptian city puts its surplus Food into what it builds. Switch it to Grow when you want more population and tiles.");
     expect(discoverySuggestion({ ...ctx, selection: { kind: 'city', id: city.id } }, seen, [], {})).toMatchObject({
       id: 'egyptGrow',
       current: 1,

@@ -8,4 +8,4 @@ The selected unit's or aircraft's card now has its own weight (`CONTROLS` in `ap
 edge panels and below the unit itself. If a card lands somewhere odd, log the boxes it was given before changing the
 weights: a wrapper counts even where it is transparent.
 
-**Follow-up (#2539):** a flat weight ties every spot that touches the card, so the first one tried won, often covering all of it. The weight now also grows with the share covered. A narrower forecast is no way out: at this height its width is what keeps its last lines from being cut off.
+**Follow-up (#2539):** a flat weight ties every spot that touches the card, so the first one tried won, often covering all of it. The weight now also grows with the share covered. A narrower forecast only helps where nothing is cut off by it: the hover forecast now tries 300 px for that case (`23-narrow-forecast-beside-unit-card.md`).

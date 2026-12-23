@@ -15,10 +15,11 @@ export interface CardAnchor {
   route?: { from: { x: number; y: number }; tiles: Box[] };
 }
 
-/** Measure the card, then place it beside its hex inside the map (see map/placeCard.ts). */
-export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefined) {
+/** Measure the card, then place it beside its hex inside the map (see map/placeCard.ts). When it would cover the selected unit's
+ * card at its own width, it takes `narrow` px instead if nothing is cut off and that covers less of the unit's card (#2539). */
+export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefined, narrow?: number) {
   const ref = useRef<T>(null);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; width?: number } | null>(null);
   useLayoutEffect(() => {
     if (!anchor) return;
     const el = ref.current;
@@ -40,10 +41,25 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
       });
     const soft = boxes('.leader-ribbon, .lr-popover, .turn-action-dock');
     const area = { left: 0, top: 56, right: parent.clientWidth, bottom: parent.clientHeight };
-    const next = placeCard(anchor, { width: el.offsetWidth, height: el.offsetHeight }, area, anchor.avoid, { unit: anchor.unit, route: anchor.route, soft, banners: anchor.banners, controls: boxes('.unit-panel') });
-    setPos((p) => (p && p.left === next.left && p.top === next.top ? p : next));
+    const controls = boxes('.unit-panel');
+    const place = (width?: number) => {
+      el.style.width = width ? `${width}px` : '';
+      const size = { width: el.offsetWidth, height: el.offsetHeight };
+      const at = placeCard(anchor, size, area, anchor.avoid, { unit: anchor.unit, route: anchor.route, soft, banners: anchor.banners, controls });
+      const over = controls.reduce((sum, c) => sum
+        + Math.max(0, Math.min(c.right, at.left + size.width) - Math.max(c.left, at.left))
+        * Math.max(0, Math.min(c.bottom, at.top + size.height) - Math.max(c.top, at.top)), 0);
+      return { at: { ...at, width }, over, cut: el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1 };
+    };
+    let next = place();
+    if (narrow && next.over > 0) {
+      const slim = place(narrow);
+      if (!slim.cut && slim.over < next.over) next = slim;
+      else el.style.width = '';
+    }
+    setPos((p) => (p && p.left === next.at.left && p.top === next.at.top && p.width === next.at.width ? p : next.at));
   });
   // No anchor: the card is laid out inline (inside the touch action card).
   if (!anchor) return { ref, style: { position: 'static' as const } };
-  return { ref, style: pos ? { left: pos.left, top: pos.top } : { left: -9999, top: -9999, visibility: 'hidden' as const } };
+  return { ref, style: pos ? { left: pos.left, top: pos.top, width: pos.width } : { left: -9999, top: -9999, visibility: 'hidden' as const } };
 }
