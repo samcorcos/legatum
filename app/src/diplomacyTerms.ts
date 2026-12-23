@@ -7,6 +7,7 @@ import { useGame } from './store';
 import { callEnding, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, treatyLabel, offerLabel } from './diplomacy';
 import { bordersOpen, goldForViewer, GPT_DEAL_TURNS, gptForViewer, incomingOfferHeadline, RESOURCE_DEAL_TURNS, resourcesForViewer } from './deals';
 import { empireTitle, unitsNearOurs } from './empires';
+import { possessiveName } from './plural';
 import { allianceTerms, TREATY_TERMS } from './treaties';
 import { isNoGoldPlayer } from './data';
 import { peaceScope, peaceScopeForAction } from './peaceScope';
@@ -295,7 +296,7 @@ export function goToNextAnswer() {
 export function respondToCall(call: WarCall, action: DiplomaticAction, forecastView: PlayerView): void {
   const joining = action.order.type === 'RespondToProposal' && action.order.accept;
   const ally = empireTitle(forecastView, call.ally), target = empireTitle(forecastView, call.target);
-  const done = answerDecision(joining ? `Joining ${ally}’s war on ${target}` : `Declined ${ally}’s call to arms against ${target}`,
+  const done = answerDecision(joining ? `Joining ${possessiveName(ally)} war on ${target}` : `Declined ${possessiveName(ally)} call to arms against ${target}`,
     (orders) => queueDiplomacy(orders, action.order, forecastView), call.ally);
   if (done) goToNextAnswer();
 }

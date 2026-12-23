@@ -1333,8 +1333,10 @@ fn status_line(
                 })
                 .unwrap_or_else(|| "army".into());
             format!(
-                "Attacks {}'s {prey} when you end the turn · Declaring War",
-                legatum_client::founding::empire_of_player(view, owner)
+                "Attacks {} {prey} when you end the turn · Declaring War",
+                legatum_client::deals::possessive(&legatum_client::founding::empire_of_player(
+                    view, owner
+                ))
             )
         }
         Some(Order::MoveUnit { to: at, .. } | Order::MoveUnitPath { to: at, .. })

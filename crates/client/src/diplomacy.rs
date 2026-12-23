@@ -49,7 +49,7 @@ pub fn empire_name(view: &PlayerView, team: TeamId) -> String {
 
 /// A people that reads as plural ("The Mongols win"): `app/src/plural.ts`.
 pub fn plural_people(name: &str) -> bool {
-    ["Mongols", "Celts", "Aztecs", "Inca"]
+    ["Mongols", "Celts", "Aztecs", "Inca", "Barbarians"]
         .iter()
         .any(|p| name.starts_with(p))
 }

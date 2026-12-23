@@ -8,9 +8,7 @@ import { replyReason, replyScore } from './diplomaticReplies';
 import type { Event, Order, PeaceProposal, PlayerView, TeamId } from './types';
 import { diplomacySlot, sameDiplomaticAction, treatyLabel } from './diplomacy';
 import { empireTitle } from './empires';
-
-/** "Athens’", "Sparta’s": the possessive of an empire's name. */
-export const possessiveName = (name: string) => `${name}’${name.endsWith('s') ? '' : 's'}`;
+import { possessiveName } from './plural';
 
 /**
  * An empire the viewer's team hasn't met is hidden in Diplomacy, as in the rivals table: no row, name or

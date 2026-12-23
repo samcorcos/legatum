@@ -1,4 +1,5 @@
 import { BUILDING_NAME, itemName, sameItem, theName } from './data';
+import { pluralName } from './plural';
 import { empireOfPlayer } from './empires';
 import type { BuildingKind, CityDetail, CityView, Faction, GreatWorkView, PlayerView } from './types';
 
@@ -77,12 +78,12 @@ export function wonderRaceWarning(view: Pick<PlayerView, 'players' | 'great_work
   const first = rivals[0];
   const wonder = BUILDING_NAME[building];
   const turns = (n: number) => `${n} turn${n === 1 ? '' : 's'}`;
-  const others = rivals.length > 1 ? ` ${rivals.slice(1).map((r) => r.name).join(', ')} ${rivals.length > 2 ? 'are' : 'is'} building it too.` : '';
+  const others = rivals.length > 1 ? ` ${rivals.slice(1).map((r) => r.name).join(', ')} ${rivals.length > 2 || pluralName(rivals[1].name) ? 'are' : 'is'} building it too.` : '';
   const own = ownTurns && ownTurns > 0 ? ownTurns : null;
   // Ahead: say so first. Same turn counts as behind, since resolution order decides a tie.
   if (own !== null && first.turns !== null && own < first.turns) {
     return `${cityName} should finish ${theName(wonder)} first (${turns(own)}; ${first.name} about ${turns(first.turns)}).${others}`;
   }
   const pace = first.turns === null ? '' : ` and should finish in about ${turns(first.turns)}`;
-  return `${first.name} is also building ${theName(wonder)}${pace}${own !== null ? `; ${cityName} needs ${own}` : ''}. If ${first.name} finishes first, ${cityName} stops and gets half its Production on it back as Gold.${others}`;
+  return `${first.name} ${pluralName(first.name) ? 'are' : 'is'} also building ${theName(wonder)}${pace}${own !== null ? `; ${cityName} needs ${own}` : ''}. If ${first.name} ${pluralName(first.name) ? 'finish' : 'finishes'} first, ${cityName} stops and gets half its Production on it back as Gold.${others}`;
 }

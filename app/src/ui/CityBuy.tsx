@@ -4,6 +4,7 @@
 //   plain rule sentence; or the price, the reason it can't, and the disabled button in place;
 // - the owner of a city a Byzantium could buy now: its price, so the defender/Walls counter is visible.
 import { useLayoutEffect, useRef } from 'react';
+import { possessiveName } from '../plural';
 import { useGame } from '../store';
 import type { CityView, Order, PlayerView } from '../types';
 import { empireOfPlayer } from '../empires';
@@ -63,7 +64,7 @@ export function CityBuy({ view, city }: { view: PlayerView; city: CityView }) {
   if (pub) {
     const buyer = empireOfPlayer(view, pub.buyer);
     return <section className="city-buy owner" data-testid="city-buy-owner">
-      <Tip as="div" content={<BreakdownTable b={{ total: pub.price, parts: priceLines(pub.breakdown) }} title={`${buyer}'s price for ${city.name}`} unit="Gold" />}>
+      <Tip as="div" content={<BreakdownTable b={{ total: pub.price, parts: priceLines(pub.breakdown) }} title={`${possessiveName(buyer)} price for ${city.name}`} unit="Gold" />}>
         <p className="city-buy-detail"><Icon name="yield-gold" size={14} /> <Amounts text={`${buyer} can buy this city for ${pub.price} Gold.`} /></p>
       </Tip>
       <p className="city-buy-options">Military units in or next to it and Walls raise the price.</p>
