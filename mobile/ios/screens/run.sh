@@ -4,9 +4,13 @@
 # mobile/README.md.
 #   run.sh [--size 320|390] [--out DIR] [PAGE...]   build, then take every page (or only the ones named)
 #   run.sh --clean                                  delete the two simulators it made
+# On a pull request in CI, a line "Screens: race, city" in its text names the pages (tour.py reads it). One simulator runs at a
+# time: two at once swamp a CI Mac (docs/learnings/2026-12/23-simulator-tour-waits.md). It ends with a summary, and fails
+# if a page failed or was not reached.
 # The simulators are kept (shut down) between runs, and every checkout on a Mac shares them, one run at a time: a run
 # waits for the lock LEGATUM_SIM_LOCK (a folder, made by whoever holds it) before it starts one. LEGATUM_BUILD_QUEUE is
-# a command put in front of the two compiles, for a Mac that queues them.
+# a command put in front of the two compiles, for a Mac that queues them. No page starts after LEGATUM_SCREENS_LIMIT
+# seconds, so that the summary is printed before CI's own limit (55 minutes) stops the job. The first size may use half.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 root=$PWD
@@ -16,9 +20,12 @@ out=$root/mobile/ios/screens/out
 sizes=(320 390)
 pages=()
 clean=
+limit=${LEGATUM_SCREENS_LIMIT:-${CI:+3000}}
 while [ $# -gt 0 ]; do
   case $1 in
-    --size) sizes=("$2"); shift 2 ;;
+    --size)
+      case $2 in 320 | 390) sizes=("$2") ;; *) echo "--size is 320 or 390" >&2; exit 2 ;; esac
+      shift 2 ;;
     --out) mkdir -p "$2"; out=$(cd "$2" && pwd); shift 2 ;;
     --clean) clean=1; shift ;;
     -*) echo "Unknown option $1" >&2; exit 2 ;;
@@ -58,6 +65,9 @@ server() {
   done
 }
 build=$(mktemp -d)
+# Before anything slow: a name that is no page ends the run here.
+mobile/ios/screens/tour.py plan "${sizes[*]}" ${pages[@]+"${pages[@]}"} > "$build/plan" || { rm -rf "$build"; exit 2; }
+: > "$build/results"
 udid=
 locked=
 cleanup() {
@@ -123,10 +133,6 @@ ${LEGATUM_BUILD_QUEUE:-} xcrun --sdk iphonesimulator swiftc -parse-as-library -s
   -framework Metal -framework QuartzCore -framework CoreGraphics -framework Foundation -framework Speech \
   -framework AVFoundation mobile/ios/App/LegatumEngine/Sources/LegatumEngine/*.swift mobile/ios/screens/*.swift "$build/Lists.swift" \
   -o "$app/Screens" 2> "$build/swift.log" || { grep -A3 "error:" "$build/swift.log" >&2 || cat "$build/swift.log" >&2; exit 1; }
-if [ ${#pages[@]} -eq 0 ]; then
-  # shellcheck disable=SC2207
-  pages=($(sed -n 's/^ *TourPage("\([^"]*\)".*/\1/p' mobile/ios/screens/*.swift))
-fi
 server ready
 
 mkdir -p "$out"
@@ -136,14 +142,18 @@ until mkdir "$lock" 2>/dev/null; do
 done
 locked=1
 basename "$root" > "$lock/owner"
-failed=0
+left=${#sizes[@]}
 for size in "${sizes[@]}"; do
+  # An even share of the time still left, so what the first size leaves over is the second's.
+  [ -z "$limit" ] || deadline=$((SECONDS + (limit - SECONDS) / left))
+  left=$((left - 1))
+  todo=$(awk -F '\t' -v size="$size" '$1 == size { print $2 }' "$build/plan")
+  [ -n "$todo" ] || continue
   case $size in
     # No iPhone on a current iOS is 320 points wide, so the screens are laid out at 320x568 in the top left of an
     # iPhone SE (same 2x pixels, status bar and lack of a home indicator), and the picture is cut to it.
     320) type=com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation; window=(-width 320 -height 568) ;;
     390) type=com.apple.CoreSimulator.SimDeviceType.iPhone-14; window=() ;;
-    *) echo "--size is 320 or 390" >&2; exit 2 ;;
   esac
   name=legatum-screens-$size
   udid=$(device_udid "$name")
@@ -157,7 +167,12 @@ for size in "${sizes[@]}"; do
   documents=$(xcrun simctl get_app_container "$udid" "$id" data)/Documents
   step "Taking the pictures"
   bad=0
-  for page in "${pages[@]}"; do
+  for page in $todo; do
+    if [ -n "$limit" ] && [ $SECONDS -ge "$deadline" ]; then
+      step "Out of time: the rest at $size are not tried"
+      break
+    fi
+    began=$SECONDS
     png=$out/$page-$size.png
     rm -f "$png" "$out/FAILED-$page-$size".* "$documents/shown" "$documents/failed" "$documents/log"
     touch "$build/launched"
@@ -165,16 +180,17 @@ for size in "${sizes[@]}"; do
     # A simulator's app is a process of this Mac, so a crash ends the wait at once.
     end=$((SECONDS + 180)) # a page may play several turns, and CI's Macs vary
     until [ -e "$documents/shown" ] || [ -e "$documents/failed" ] || [ $SECONDS -ge $end ] || ! kill -0 "$pid" 2>/dev/null; do
-      sleep 0.5
+      sleep 0.2
     done
     if [ -e "$documents/shown" ]; then
       xcrun simctl io "$udid" screenshot "$png" > /dev/null 2> "$build/shot.log" || { cat "$build/shot.log" >&2; exit 1; }
       # Less one pixel on each side: sips takes the offset 0 0 for "the middle".
       [ "$size" != 320 ] || sips --cropToHeightWidth 1134 638 --cropOffset 1 1 "$png" > /dev/null
       step "ok      $page-$size.png"
+      state=ok
       bad=0
     else
-      failed=1
+      state=FAILED
       if [ -e "$documents/failed" ]; then
         why=$(cat "$documents/failed")
       elif kill -0 "$pid" 2>/dev/null; then
@@ -192,6 +208,7 @@ for size in "${sizes[@]}"; do
       bad=$((bad + 1))
       xcrun simctl io "$udid" screenshot "$out/FAILED-$page-$size.png" > /dev/null 2>&1 || true
     fi
+    printf '%s\t%s\t%s\t%s\n' "$state" "$size" "$page" "$((SECONDS - began))" >> "$build/results"
     sed 's/^/           /' "$documents/log" 2>/dev/null | tail -n 60 || true
     if [ $bad -ge 3 ]; then
       step "Three pages in a row failed: the rest at $size are not tried"
@@ -201,4 +218,5 @@ for size in "${sizes[@]}"; do
   xcrun simctl shutdown "$udid"
   udid=
 done
-exit $failed
+step "Done"
+mobile/ios/screens/tour.py summary "$build/plan" "$build/results"

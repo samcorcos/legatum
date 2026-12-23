@@ -2,12 +2,15 @@
 // what is true once it is on screen (the tour fails when that never happens). `save` names a file in
 // crates/wasm/tests/fixtures/saves; `save: nil` stays on the title. `map: true` waits for the map's
 // paintings, for a page that does not cover the map; `keeps: true` starts from what the page
-// before it left. Another file here can hold more pages, in a `let <name>: [TourPage]` of its own.
+// before it left; `once: true` is taken at 390 points only, for a picture whose words and layout another page already
+// shows at both widths; `slow: true` comes last, so a run cut short loses the fewest. These go before `open:`, where tour.py reads
+// them. Another file here can hold more pages, in a `let <name>: [TourPage]` of its own.
 let tourPages: [TourPage] = [
     // First, so a map that cannot start shows at once.
     TourPage("map", map: true, open: { $0.deselect() }, shown: { $0.snapshot?.selected == nil }),
     // Close enough for the units' miniatures, improvements and Ha Long Bay.
-    TourPage("map-near", map: true, open: { $0.deselect(); await $0.zoomIn() }, shown: { $0.snapshot?.selected == nil }),
+    // The screens over the map are those of `map`, so one width is enough.
+    TourPage("map-near", map: true, once: true, open: { $0.deselect(); await $0.zoomIn() }, shown: { $0.snapshot?.selected == nil }),
     TourPage("title", save: nil, open: { _ in }, shown: { $0.screen == .title && !$0.refreshing }),
     TourPage("title-continue", open: { $0.backToTitle() }, shown: { $0.screen == .title && $0.saved != nil }),
     TourPage("setup", save: nil, open: { $0.openSetup() }, shown: { $0.screen == .setup && $0.setup.page != nil }),
