@@ -289,21 +289,19 @@ fn war_alarm<'a>(
         let joined = teams_named(after, &teams[1..]);
         let one = teams.len() == 2 && !plural_name(&joined);
         format!(
-            "{who} {} war on you, and {joined} {} them",
+            "{who} {} War on you, and {joined} {} them",
             verb_for(&who, "declare"),
             if one { "joins" } else { "join" }
         )
     } else if wars.len() > 1 {
-        format!(
-            "The coalition declares War on you: {}",
-            teams_named(after, &teams)
-        )
+        // The Army points rows name its members: all of them up here would push those rows off a small phone.
+        "The coalition declares War on you".into()
     } else if allied_first {
         told.split(" · started turn ").next().unwrap_or(told).into()
     } else if first.joined.is_some() {
         format!("{who} {} the war against you", verb_for(&who, "join"))
     } else {
-        format!("{who} {} war on you", verb_for(&who, "declare"))
+        format!("{who} {} War on you", verb_for(&who, "declare"))
     };
     let mut m = plate(after, "war", "Declaration of war", title, first.team);
     m.facts.push(MomentFact::new(

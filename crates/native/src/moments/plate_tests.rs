@@ -63,7 +63,7 @@ fn a_war_on_you_is_an_alarm() {
     let m = &out[0];
     assert_eq!((m.kind, m.tone), ("war", "bad"));
     assert_eq!(m.kicker, "Declaration of war");
-    assert_eq!(m.title, "Rome declares war on you");
+    assert_eq!(m.title, "Rome declares War on you");
     assert_eq!(texts(m)[0], "War is in effect now.");
     assert_eq!(m.people.as_deref(), Some("Rome"));
     assert_eq!(
@@ -122,7 +122,7 @@ fn a_war_leads_and_shows_the_map_only_when_it_is_last() {
         tech: TechId::BronzeWorking,
     };
     let one = moments(&before, &view, std::slice::from_ref(&war));
-    assert_eq!(one[0].title, "Inca declare war on you");
+    assert_eq!(one[0].title, "Inca declare War on you");
     assert_eq!(
         (one[0].primary.as_str(), one[0].action, one[0].at),
         ("Show on map", Some("show"), Some(pos))
@@ -157,7 +157,7 @@ fn a_missed_war_still_alarms() {
     view.diplomacy.relations.push(war.clone());
     let out = moments(&before, &view, &[]);
     assert_eq!((out.len(), out[0].kind), (1, "war"));
-    assert_eq!(out[0].title, "Rome declares war on you");
+    assert_eq!(out[0].title, "Rome declares War on you");
     assert_eq!(texts(&out[0])[0], "War is in effect now.");
     let told = Event::WarDeclared { relation: war };
     assert_eq!(moments(&before, &view, &[told]).len(), 1);
@@ -190,7 +190,7 @@ fn an_ally_that_joins_shares_the_war_plate() {
     };
     let out = moments(&before, &view, &[war, joined]);
     assert_eq!(out.len(), 1, "{out:?}");
-    assert_eq!(out[0].title, "Rome declares war on you, and Inca join them");
+    assert_eq!(out[0].title, "Rome declares War on you, and Inca join them");
     assert_eq!(out[0].army.len(), 3);
 }
 
@@ -492,7 +492,11 @@ fn a_coalition_is_one_war_plate() {
     }));
     let out = moments(&before, &view, &events);
     assert_eq!((out.len(), out[0].kind), (1, "war"), "{out:?}");
-    assert_eq!(out[0].army.len(), 5);
+    let named: Vec<_> = out[0].army.iter().map(|a| a.name.as_str()).collect();
+    assert_eq!(
+        named,
+        ["You", "Rome", "Mongols", "Switzerland", "Byzantium"]
+    );
     let mut m = out[0].clone();
     m.facts.clear();
     sample(&m);
