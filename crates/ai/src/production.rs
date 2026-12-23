@@ -5206,6 +5206,26 @@ impl Planner<'_> {
                     _ => false,
                 };
                 let hard_core_infra = i32::from(!threatened && t.army >= cities && want_core) * 250;
+                let safe_midgame_econ = hard
+                    && self.decisions.midgame_economy_priority > 0
+                    && !threatened
+                    && !self.capital_pressed(c)
+                    && !self.opening_exposed(c)
+                    && !self.assessed_border_threat(c.pos)
+                    && !self.funding_front(ci, c)
+                    && !self.hall_unguarded(c)
+                    && opt.turns > 0
+                    && opt.turns <= 12;
+                let midgame_econ_bonus = if safe_midgame_econ {
+                    match building {
+                        B::Forge | B::Factory => 600,
+                        B::Mill if d.yields.total.food - 2 * c.population < 4 => 500,
+                        B::Bank => 450,
+                        _ => 0,
+                    }
+                } else {
+                    0
+                };
                 let rome_market_pivot = i32::from(
                     (rome_hard
                         || (hard && matches!(self.faction, Faction::Sparta | Faction::Russia)))
@@ -5217,6 +5237,7 @@ impl Planner<'_> {
                 let byz_cap_fortress = self.byz_capital_fortress_bonus(c, building);
                 self.infrastructure_bonus(ci, c, building)
                     + hard_core_infra
+                    + midgame_econ_bonus
                     + rome_market_pivot
                     + rome_castrum_guard
                     + byz_cap_fortress
@@ -5275,7 +5296,15 @@ impl Planner<'_> {
                                     },
                                 );
                             // Spare supply is valued by Production gained unless city growth has stalled.
-                            let supply = if threatened || d.yields.total.food - 2 * c.population < 4
+                            let min_food_surplus = if self.difficulty == AiDifficulty::Hard
+                                && self.decisions.midgame_economy_priority > 0
+                            {
+                                1
+                            } else {
+                                4
+                            };
+                            let supply = if threatened
+                                || d.yields.total.food - 2 * c.population < min_food_surplus
                             {
                                 0
                             } else {
@@ -11669,6 +11698,70 @@ mod coastal_fish_tests {
             1,
         );
         assert_eq!(normal.india_office_savings(&v.cities[0]), 0);
+    }
+
+    #[test]
+    fn hard_midgame_economy_priority_boosts_forge_mill_bank_in_safe_cities() {
+        use super::Tally;
+        let mut v = crate::fixture::ViewBuilder::new(16, 16)
+            .faction(Faction::Germany)
+            .city(0, crate::fixture::ME, crate::fixture::off(4, 4), 4)
+            .build();
+        if let Some(d) = v.cities[0].detail.as_mut() {
+            d.yields.total.food = 10; // pop 4 -> surplus 2 (between 1 and 3)
+            d.yields.total.production = 20;
+        }
+        let base_opt = v.cities[0].detail.as_ref().unwrap().options[0].clone();
+        let make_opt = |building: BuildingKind| {
+            let mut o = base_opt.clone();
+            o.item = ProductionItem::Building { building };
+            o.cost = 120;
+            o.turns = 6;
+            o.yields = v.cities[0].detail.as_ref().unwrap().yields.clone();
+            o.improvement = None;
+            o.wonder = None;
+            o.resource_blocker = None;
+            o
+        };
+        let tally = Tally {
+            army: 1,
+            rangers: 0,
+            scouts: 0,
+            settler_pipeline: 0,
+            relay_started: false,
+            sites: 0,
+        };
+        let score = |difficulty: AiDifficulty, gene: i32, building: BuildingKind| {
+            let mut p = crate::scripted::Planner::new(
+                &v,
+                crate::Knobs::for_faction(Faction::Germany),
+                Faction::Germany,
+                1,
+            );
+            p.difficulty = difficulty;
+            p.decisions =
+                crate::DecisionParams::builtin_for_difficulty(Faction::Germany, difficulty);
+            p.decisions.midgame_economy_priority = gene;
+            p.item_base_value(0, &v.cities[0], &make_opt(building), &tally)
+        };
+        for (b, min_delta) in [
+            (BuildingKind::Forge, 600),
+            (BuildingKind::Mill, 500),
+            (BuildingKind::Bank, 450),
+        ] {
+            let on = score(AiDifficulty::Hard, 1, b);
+            let off = score(AiDifficulty::Hard, 0, b);
+            let norm = score(AiDifficulty::Normal, 1, b);
+            assert!(
+                on - off >= min_delta,
+                "Hard {b:?} should gain at least +{min_delta} in safe city (on={on}, off={off})"
+            );
+            assert_eq!(
+                norm,
+                score(AiDifficulty::Normal, 0, b),
+                "Normal {b:?} must remain unchanged"
+            );
+        }
     }
 }
 
