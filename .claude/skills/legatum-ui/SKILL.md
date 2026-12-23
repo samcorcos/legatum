@@ -460,7 +460,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
 - **A score game (Blitz) shows score and rank wherever a standard game shows VP (2026-12-18):** the leader ribbon, the Rivals popover, the phone's race chip and race page, and both end screens, all sorted by score; the phone HUD adds an "n/40" turn counter and the desktop "of 40" turns red in the last five turns. Rules from its UI review:
   - A mode that adds a ranking changes the existing table's sort and column. It never stacks a second list of the same empires above it (the first cut did, and at 1000x600 the popover showed one row of four). Check the popover at 1000x600 with a city alarm in This Turn, its shortest state.
   - "Score" means the Blitz score only: in a score game the VP sheet is the "VP ledger" (`score.ts::ledgerName`).
-  - An end screen always shows the viewer's own total, whatever the podium cuts.
+  - An end screen always shows the viewer's own total, whatever the podium cuts, and shows each total once: the parts under the standings repeat no total that stands above them (issue 2749).
   - A part of a score is written "count thing: points" ("4 cities: 400"); zero parts are dropped; a part never breaks across lines.
   - A label built from a table of words ("19 population") is player text: test the built strings against the glossary, not only the literals (`score.test.ts`).
 - **A disclosure looks like a control, not a field label** (UI review, 2026-11-26): sentence case, accent colour, a drawn chevron that turns when open, a hover state. A section that opens itself for an error stays open until the error is fixed; then only the player closes it. A fold whose contents are all read-only for the viewer (a guest) is hidden.
