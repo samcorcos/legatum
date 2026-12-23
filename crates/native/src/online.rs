@@ -490,8 +490,12 @@ fn shown_name(s: &SeatStatus) -> String {
 /// One line on who is away and what that means for their empires this turn (`awayLine(…, 'turn')`).
 fn away_line(view: &PlayerView, away: &[&SeatStatus]) -> Option<String> {
     let empire = |s: &SeatStatus| {
-        if view.players.iter().any(|p| p.id.0 == s.player) {
-            legatum_client::founding::empire_of_player(view, legatum_core::PlayerId(s.player))
+        if let Some(p) = view.players.iter().find(|p| p.id.0 == s.player) {
+            if legatum_client::diplomacy::unmet_team(view, p.team) {
+                format!("{}'s empire", shown_name(s))
+            } else {
+                legatum_client::founding::empire_of_player(view, p.id)
+            }
         } else {
             s.faction.clone()
         }
@@ -2649,5 +2653,18 @@ mod tests {
             let encoded = serde_json::to_value(&status.seats[idx]).unwrap();
             assert!(encoded.get("people_adjective").is_none());
         }
+        // An unmet disconnected seat's away line never names its empire, with or without AI stand-in.
+        r.conn = Conn::Open;
+        r.seats[2].connected = false;
+        r.seats[2].stand_in = false;
+        assert_eq!(
+            r.status(&view).away.as_deref(),
+            Some("Unmet is not connected, so Unmet's empire gets no orders this turn.")
+        );
+        r.seats[2].stand_in = true;
+        assert_eq!(
+            r.status(&view).away.as_deref(),
+            Some("Unmet is not connected, so a Hard AI plays Unmet's empire this turn.")
+        );
     }
 }
