@@ -359,11 +359,17 @@ test('drags a route from the unit, adds a stop with Shift, and pans from the key
   expect(await orderOf(page, unit)).toBeNull();
   await page.mouse.up();
   await expect.poll(() => orderOf(page, unit)).toMatchObject({ unit, to });
+  // The game moves on to the next unit shortly after an order (commands.ts `issue`), and the map with it. Wait for that,
+  // then come back to this unit.
+  await expect.poll(() => page.evaluate(() => (window as unknown as MapWindow).legatum.getState().selection?.id)).not.toBe(unit);
   // Shift+right-click: a stop, kept as an exact route.
-  await page.evaluate((unit) => {
+  await page.evaluate(({ unit, from }) => {
     const s = (window as unknown as MapWindow).legatum.getState();
     s.editOrders((o) => o.filter((x) => !('unit' in x && x.unit === unit)));
-  }, unit);
+    s.select({ kind: 'unit', id: unit });
+    s.jumpTo(from);
+  }, { unit, from });
+  await expect.poll(async () => { const p = await at(from); return Math.hypot(p.x - here.x, p.y - here.y); }).toBeLessThan(1);
   await page.keyboard.down('Shift');
   await page.mouse.click(there.x, there.y, { button: 'right' });
   await page.keyboard.up('Shift');

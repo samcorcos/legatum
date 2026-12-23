@@ -63,6 +63,9 @@ export default function MobileShell() {
     useGame.getState().select(null); useGame.getState().set(focus ? { citiesOpen: false, reportOpen: false } : { citiesOpen: false });
     setMenuOpen(false); setTurnFocus(focus); setTurnOpen(true);
   }, []);
+  // Someone watching AI empires gets the latest report, whichever turn they last stepped back to. Playback pauses, so it
+  // holds still while they read (the sheet covers Pause).
+  const openReport = useCallback(() => { useGame.getState().observerPause(); useGame.getState().set({ reportOpen: true, reportTurn: null, reportFocus: undefined }); openTurn(); }, [openTurn]);
   const openPlayers = useCallback(() => openTurn('players'), [openTurn]);
   // The menu takes the bottom surface: whatever was selected, This turn and the report are put away first.
   const openMenu = useCallback(() => {
@@ -174,7 +177,7 @@ export default function MobileShell() {
   return (
     <div ref={root} className="m-shell" data-bottom={bottom}>
       <Hud menu={<MenuMedallion open={menuOpen} onOpen={menuOpen ? closeMenu : openMenu} />} extras={<><RailReadouts view={view} /><AwayPlaque onOpen={openPlayers} /></>} />
-      {bottom === 'command' && (watching ? <PlaybackBar onOpenTurn={() => openTurn()} /> : <CommandCluster onOpenTurn={() => { if (fightsHoldTurn) useGame.getState().skipFights(); openTurn(); }} />)}
+      {bottom === 'command' && (watching ? <PlaybackBar onOpenTurn={openReport} /> : <CommandCluster onOpenTurn={() => { if (fightsHoldTurn) useGame.getState().skipFights(); openTurn(); }} />)}
       {bottom === 'tray' && unit && <UnitTray key={unit.id} unit={unit} view={view} onMore={() => setMore(true)} />}
       {bottom === 'promote' && unit && <PromotionTray key={unit.id} unit={unit} view={view} />}
       {bottom === 'promote' && plane && <PromotionTray key={plane.id} unit={plane} view={view} air />}
@@ -184,7 +187,7 @@ export default function MobileShell() {
       {bottom === 'city' && ownCity && <CitySurface key={ownCity.id} city={ownCity} view={view} />}
       {bottom === 'look' && city && <CityLookTray key={city.id} city={city} view={view} />}
       {bottom === 'turn' && !waiting && <ThisTurnSheet onClose={closeTurn} focus={turnFocus} />}
-      {bottom === 'race' && <RaceLayer view={view} under={menuOpen ? 'Menu' : listOpen ? 'Cities' : turnOpen ? 'This turn' : undefined} />}
+      {bottom === 'race' && <RaceLayer view={view} under={menuOpen ? 'Menu' : listOpen ? 'Cities' : turnOpen ? (watching ? 'Turn report' : 'This turn') : undefined} />}
       {bottom === 'menu' && <MenuSheet onClose={closeMenu} onDialog={openMenuDialog} />}
       {bottom === 'list' && <EmpireListPage view={view} onClose={closeList} />}
       {/* Research is a page over everything (pages/research/ResearchPage.tsx); the desktop research screen is not mounted. */}

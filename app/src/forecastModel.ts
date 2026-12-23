@@ -239,6 +239,8 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const defAfter = intercept ? f.defender_hp
     : !city && combined ? combined.hp_after
     : assault && city && !defUnit?.military ? assault.city_hp_after
+    // A city on 0 health: the garrison takes every queued attack directly, so its column pools them too (#2682).
+    : assault?.garrison && assault.garrison.unit === defUnit?.id ? assault.garrison.hp_after
     : Math.max(0, f.defender_hp - hpDealt);
   const combinedDefDelta = !city && combined && !intercept && f.defender_hp > combined.hp_after
     ? `−${f.defender_hp - combined.hp_after} combined`
@@ -281,8 +283,8 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
           ? `This attack deals ${dealt} damage; you lose no health.`
           : `This attack deals ${dealt} damage; you lose ${youLose} health.`
     : null;
-  // The city's Walls and health bars pool every attack queued on it this turn: the words say so (#2114 review).
-  const pooledCity = !!assault && !!city && !defUnit?.military && assault.attacks > 1;
+  // The defender's column (the city, or a fallen city's garrison) pools every attack queued on it this turn: the words say so (#2114 review).
+  const pooledCity = !!assault && !!city && assault.attacks > 1 && (!defUnit?.military || assault.garrison?.unit === defUnit.id);
   // What a strike that a teammate's may shield does if it lands: this strike alone, so not with other attacks on the same target.
   const throughWalls = city && !defUnit?.military ? f.walls?.expected_damage ?? 0 : 0;
   const through = intercept && f.air_defence_teammate && !pooledCity && !combined
@@ -366,14 +368,13 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
             ? attackers > 1 || preContactDamage > 0
               ? `${preContactDamage > 0 ? `Enemy city fire deals −${preContactDamage} health before contact. ` : ''}This unit makes first contact alone and takes the full counterattack (${Math.min(combinedMe.damage_to_attacker, hpBeforeReply)} health).`
               : null
-            : `${preContactDamage > 0 ? `Enemy city fire deals −${preContactDamage} health before contact. ` : ''}${combinedReplyingCount - 1} other unit${combinedReplyingCount - 1 === 1 ? '' : 's'} also make${combinedReplyingCount - 1 === 1 ? 's' : ''} contact in this round, so you share the counterattack. ${combinedMe.damage_to_attacker >= fullCounter ? `You lose ${Math.min(combinedMe.damage_to_attacker, hpBeforeReply)} health to it.` : `You lose ${Math.min(combinedMe.damage_to_attacker, hpBeforeReply)} health, not ${fullCounter}.`}`
+            : `${preContactDamage > 0 ? `Enemy city fire deals −${preContactDamage} health before contact. ` : ''}${combinedReplyingCount - 1} other unit${combinedReplyingCount - 1 === 1 ? '' : 's'} also make${combinedReplyingCount - 1 === 1 ? 's' : ''} contact in this round, so you share the counterattack: ${Math.min(combinedMe.damage_to_attacker, hpBeforeReply)} health${combinedMe.damage_to_attacker >= fullCounter ? '' : `, not ${fullCounter}`}.`
     : attackers === 1 ? null
       // None of the counterattack reaches you: no line, or "you lose 0 health" reads against a headline loss from city fire (#2114 review).
       : sharedCounter === 0 ? null
-      : `${mates.length} other unit${mates.length === 1 ? '' : 's'} also attack${mates.length === 1 ? 's' : ''}, so you share the counterattack. ${sharedCounter === null
-        ? 'Until your share is known, this card shows this attack alone.'
-        : sharedCounter >= fullCounter ? `You lose ${Math.min(sharedCounter, f.attacker_hp)} health to it.`
-        : `You lose ${Math.min(sharedCounter, f.attacker_hp)} health, not ${fullCounter}.`}`;
+      : `${mates.length} other unit${mates.length === 1 ? '' : 's'} also attack${mates.length === 1 ? 's' : ''}, so you share the counterattack${sharedCounter === null
+        ? '. Until your share is known, this card shows this attack alone.'
+        : `: ${Math.min(sharedCounter, f.attacker_hp)} health${sharedCounter >= fullCounter ? '' : `, not ${fullCounter}`}.`}`;
   // The two strengths that fight: a strike an Air Defence stops is its duel with the Air Defence, never with the target.
   const strengths = intercept
     ? { you: { total: intercept.striker_strength, parts: intercept.striker_parts ?? [] }, them: { total: intercept.interceptor_strength, parts: intercept.interceptor_parts ?? [] } }
@@ -382,7 +383,6 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     strengths, intercepted: !!intercept,
     city, defUnit, defOwner, defName, unitLabel, fire, win, winLabel, loss, taken, dealt, verdict, tone: headline.tone, strike,
     preContactDamage,
-    combinedReply: combinedMe?.damage_to_attacker ?? 0,
     // The whole-fight block earns its room when a garrison stands under the city or other attacks are pooled; a lone attack on an empty city is already the card above.
     assault: city && assault && (assault.garrison || assault.attacks > 1) ? assault : null,
     counterText,
@@ -424,8 +424,10 @@ export function assaultText(m: ReturnType<typeof forecastModel>, view: PlayerVie
   if (!m.city || !m.assault) return null;
   const g = m.assault.garrison;
   const garrisonName = g ? itemName({ kind: 'Unit', unit: g.kind }, view.players.find((p) => p.id === g.owner)?.faction) : null;
-  // The city's own column has its health already, unless it shows a strike an Air Defence stops while other attacks land.
-  return assaultSummary(m.assault, m.city.name, garrisonName, home, m.sacked, m.defAfter === m.assault.city_hp_after);
+  // The defender's column has its health already, unless it shows a strike an Air Defence stops while other attacks land.
+  const summary = assaultSummary(m.assault, m.city.name, garrisonName, home, m.sacked, m.defAfter === m.assault.city_hp_after);
+  // A fallen city's garrison is that column itself, so it gets no second row (#2682).
+  return g && m.defUnit?.id === g.unit && m.defAfter === g.hp_after ? { ...summary, rows: summary.rows.filter((r) => r.key !== 'garrison') } : summary;
 }
 
 /** Whether core's pooled assault takes the city this turn: a homecoming then rides in the capture line (#2105 review). */

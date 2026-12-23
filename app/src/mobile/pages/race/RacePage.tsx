@@ -12,7 +12,7 @@ import { empireTitle, unmetTeam } from '../../../empires';
 import { feel } from '../../../feel';
 import { incomingCalls, incomingOffers, sameDiplomaticAction, treatyLabel } from '../../../diplomacy';
 import { TRADE_TREATIES, type TradeRow } from '../../../quickTrade';
-import { holdHeadline, holdWords, rowRelation } from '../../../raceView';
+import { holdHeadline, holdWhen, holdWords, rowIsPlural, rowRelation } from '../../../raceView';
 import { coalitionLine, coalitionTarget } from '../../../rivalWin';
 import { isReadOnlyObserver, useGame } from '../../../store';
 import type { PlayerView, TeamId, TreatyKind } from '../../../types';
@@ -101,7 +101,7 @@ function RaceList({ view, model, onLedger }: { view: PlayerView; model: VpModel;
         <Portrait faction={lead.faction} unmet={row.unmet} size={40} />
         <span className="m-vr-who">
           <span className="m-vr-name">{name}{rel && !row.unmet && <> <RelationTag kind={rel.kind} text={rel.text} /></>}</span>
-          {holding ? <small className="m-vr-hold" data-testid="race-hold">Holding {row.vp} VP · {row.isMine ? holdHeadline(row) : `${holdWords(row, { short: true })}${row.hold!.left === 0 ? '' : row.hold!.left === 1 ? ' turn' : ' turns'}`}</small>
+          {holding ? <small className="m-vr-hold" data-testid="race-hold">Holding {row.vp} VP · <span className="m-vr-when">{row.isMine ? holdHeadline(row) : `${rowIsPlural(row) ? 'win' : 'wins'} ${holdWhen(row.hold!.left)}`}</span></small>
             : sc ? <small className="m-vr-parts" data-testid={`race-score-${row.team}`}>
               <span className="m-vr-rank">{sc.alive ? ordinal(sc.rank) : 'Eliminated'}</span>
               {sc.alive && (row.isMine || sc.rank === 1) && sc.lines.some((l) => l.count > 0) && <> · <ScoreParts lines={sc.lines} /></>}

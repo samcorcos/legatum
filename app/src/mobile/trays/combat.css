@@ -9,6 +9,7 @@
 .m-why-detail.good, .m-why-result.good { color: var(--good); }
 .m-why-detail.bad, .m-why-result.bad { color: var(--bad); }
 .m-why-sec { margin-top: 6px; }
+.m-why-sec > .m-sec { text-wrap: balance; }
 .m-why-total { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
 .m-why-total b { font: 700 18px/1 var(--sans); color: var(--ink); }
 .m-why-terms { list-style: none; margin: 0; padding: 0; }
@@ -28,9 +29,11 @@
 .m-why-notes > li { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; font: 500 13px/1.35 var(--sans); color: var(--ink); }
 .m-why-notes > li + li { border-top: 1px solid var(--rule); }
 .m-why-notes .m-row-art { width: 28px; height: 28px; }
-.m-why-notes > li.bad > span:last-child { color: var(--bad); }
-.m-why-notes > li.good > span:last-child { color: var(--good); }
-.m-why-notes > li.vp .m-emblem { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); }
+.m-why-notes > li.note-bad > span:last-child { color: var(--bad); }
+.m-why-notes > li.note-good > span:last-child { color: var(--good); }
+.m-why-notes > li.note-vp .m-emblem { box-shadow: inset 0 0 0 2px var(--gilt); color: color-mix(in srgb, var(--gilt) 70%, var(--ink)); }
+.m-why-lead { margin: 0 0 6px; padding: 0 8px; border-top: 0; background: color-mix(in srgb, var(--gilt) 10%, transparent); }
+.m-why-lead > li { align-items: center; font-weight: 700; color: color-mix(in srgb, var(--gilt) 70%, var(--ink)); }
 .m-why-rules { margin: 8px 0 4px; padding-top: 6px; border-top: 1px solid var(--rule); }
 .m-why-rules p { margin: 0 0 6px; font-size: 12px; line-height: 1.35; color: var(--ink-2); }
 

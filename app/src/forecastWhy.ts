@@ -7,7 +7,7 @@
 import { CITY_HEAL, outriderBlocks, siegeTier } from './combat';
 import { attacksInMelee, itemName, RULES, unitClass, unitIconName } from './data';
 import {
-  airDefenceSpentText, assaultText, capturedNow, capturePointFor, combinedSummary, laterAttackText, laterAttackTitle, tradeMark, type forecastModel,
+  airDefenceSpentText, assaultText, capturedNow, capturePointFor, combinedSummary, healthSplit, laterAttackText, laterAttackTitle, tradeMark, type forecastModel,
 } from './forecastModel';
 import { goalCityCaptureLine, goalCityCaptures, GOAL_CITY_ICON } from './goalCities';
 import { distance } from './hex';
@@ -104,7 +104,10 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   // The city's Walls under its owner's name ("Bern's Alpine Redoubt. This hit breaks it."; #2183).
   const cityWalls = city ? itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city.owner)?.faction) : 'Walls';
   const walls = city && !f.air_defence ? wallsLine(f, city.name, m.unitLabel, siegeTier(view.research.known), m.dealt, cityWalls) : null;
-  if (walls) note('walls', walls.text, walls.tone === 'good' ? 'good' : 'plain', 'ui-siege');
+  // Your attacks break the Walls together: "halve this hit" beside "100 → 0" reads as a contradiction (#2682).
+  // Every plain Walls line goes then; the full-damage Siege line stays.
+  const breakTogether = m.pooledCity && m.wallsLoss > 0 && m.wallsLoss >= (f.walls?.hp ?? 0) && (f.walls?.break_chance ?? 0) < 100;
+  if (walls && !(breakTogether && walls.tone === 'plain')) note('walls', walls.text, walls.tone === 'good' ? 'good' : 'plain', 'ui-siege');
   if (city && city.hp > 0 && city.hp < city.max_hp && m.dealt > 0) note('city-heal', `Damaging ${city.name} stops its +${CITY_HEAL} health end-of-turn heal this turn.`, 'good', 'mark-heal');
   notes.push(...airDefenceNote(f));
   note('counter', m.counterText, 'plain', 'fortify');
@@ -172,21 +175,26 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
 
   // Health on each side; a city's Walls first, which take the hit before its health (rules 62).
   const lost = m.headline.kind === 'loss';
-  const youSplit = m.fire ? [{ label: 'City fire', value: m.fire.fire }, ...(m.fire.attack ? [{ label: 'Counterattack', value: m.fire.attack }] : [])]
-    : m.preContactDamage > 0 ? [{ label: 'City fire', value: m.preContactDamage }, ...(m.combinedReply ? [{ label: 'Counterattack', value: m.combinedReply }] : [])] : [];
+  // The parts sum to the loss above them, as on the desktop card: the counterattack is your share of it (#2682).
+  const split = healthSplit(f, m);
+  const youSplit = split ? [{ label: 'City fire', value: split.fire }, { label: 'Counterattack', value: split.attack }].filter((s) => s.value > 0) : [];
   const health: WhyHealth[] = [{ label: `Your ${m.unitLabel}`, hp: f.attacker_hp, after: lost ? null : m.hpAfter, max: 100, split: youSplit }];
   const cityHeld = !!city && !(m.defUnit && m.defUnit.military);
-  if (cityHeld && f.walls && (f.walls.max_hp ?? 0) > 0) health.push({ label: `${city!.name} ${itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city!.owner)?.faction)}`, hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0, split: [] });
-  if (!m.interceptedWithCombined) health.push({ label: m.defName, hp: f.defender_hp, after: !cityHeld && m.win >= 100 ? null : m.defAfter, max: m.defMax, split: [] });
+  const wallsHit = cityHeld && !!f.walls && (f.walls.max_hp ?? 0) > 0 && m.wallsLoss > 0;
+  if (wallsHit && f.walls) health.push({ label: `${city!.name} ${itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city!.owner)?.faction)}`, hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0, split: [] });
+  // Walls that take the whole hit leave the city's own health as it was: that row says nothing (#2696).
+  const wallsTakeAll = wallsHit && m.defAfter === f.defender_hp;
+  if (!m.interceptedWithCombined && !wallsTakeAll) health.push({ label: city && !cityHeld ? `${m.defName} garrison` : m.defName, hp: f.defender_hp, after: !cityHeld && m.win >= 100 ? null : m.defAfter, max: m.defMax, split: [] });
 
   const blocks: WhyBlock[] = [];
   let result: ForecastWhy['result'] = null;
+  const changed = (r: { hp: number; after: number }) => r.hp !== r.after;
   const a = city && m.assault ? assaultText(m, view, homecoming(city, unit, o.ranged)) : null;
   // Only this attack on the city: Health already has the city, so its garrison joins Health and the result sits under
   // it. Other attacks share the target: the whole fight is its own block.
-  if (a && m.assault!.attacks > 1) blocks.push({ key: 'assault', title: a.title, rows: a.rows.map((r) => ({ key: r.key, label: r.label, value: `${r.hp} → ${r.after}`, note: r.note })), result: a.capture, tone: a.captureTone });
+  if (a && m.assault!.attacks > 1) blocks.push({ key: 'assault', title: a.title, rows: a.rows.filter((r) => changed(r) || r.note).map((r) => ({ key: r.key, label: r.label, value: `${r.hp} → ${r.after}`, note: r.note })), result: a.capture, tone: a.captureTone });
   else if (a) {
-    for (const r of a.rows) if (r.key !== 'city') health.push({ label: r.label, hp: r.hp, after: r.after <= 0 ? null : r.after, max: 100, split: [] });
+    for (const r of a.rows) if (r.key !== 'city' && changed(r)) health.push({ label: r.label, hp: r.hp, after: r.after <= 0 ? null : r.after, max: 100, split: [] });
     result = { text: a.capture, tone: a.captureTone };
   }
   if (!city && o.combined) {
@@ -194,9 +202,15 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
     blocks.push({ key: 'combined', title: `${c.title}: health ${o.combined.defender_hp} → ${o.combined.hp_after}`, rows: c.rows.map((r) => ({ key: r.key, label: r.label, value: r.detail, note: r.note })), result: c.outcome, tone: c.tone === 'good' ? 'good' : 'plain' });
   }
 
+  // The city's shot has the totals of the tables above: say the rule, not the same terms again (#2696).
+  const shot = f.city_strike;
+  const sameTerms = !!m.fire && !!shot && shot.city_strength.total === m.strengths.them.total && shot.attacker_defense.total === m.strengths.you.total;
+  const shown = !sameTerms ? rules : rules.map((r) => (r.key !== 'city-fire-how' ? r
+    : { ...r, text: `A city fires at the unit with the least health in range, before anyone moves.${o.ranged ? '' : ' Your attack then fights at the reduced health.'}` }));
+
   return {
     title: m.headline.title, tone: m.tone, detail: `${tradeMark(m.headline.tradeTone)}${m.headline.detail}`, detailTone: m.headline.tradeTone,
     strength: { you: { total: m.strengths.you.total, terms: terms(m.strengths.you, unit.kind as UnitKind, faction) }, them: { who: m.intercepted ? 'Air Defence' : 'Their', total: m.strengths.them.total, terms: terms(m.strengths.them, m.intercepted ? 'JetFighter' : cityHeld ? null : (m.defUnit?.kind as UnitKind | undefined) ?? null, defFaction) } },
-    health, result, blocks, notes, rules,
+    health, result, blocks, notes, rules: shown,
   };
 }

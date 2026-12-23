@@ -113,8 +113,11 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
       <UnitBadge unit={{ kind: plane.kind, owner: plane.owner, military: true }} faction={faction} />
       <div className="up-title">
         <div className="up-kind-row"><div className="up-kind" title={name}>{name}</div><PromotionLine unit={plane} faction={faction} inline /></div>
-        <div className="up-owner"><PlayerBadge id={plane.owner} /> {ownerName(view, plane.owner)} · {slot}{city.name}</div>
-        {(planeName || canRename) && <VeteranNameRow unitId={plane.id} name={planeName} canRename={canRename} />}
+        {planeName && <VeteranNameRow unitId={plane.id} name={planeName} canRename={canRename} />}
+        <div className="up-line">
+          <div className="up-owner"><PlayerBadge id={plane.owner} /> {ownerName(view, plane.owner)} · {slot}{city.name}</div>
+          {!planeName && canRename && <VeteranNameRow unitId={plane.id} canRename />}
+        </div>
         {(plane.promotions?.length ?? 0) > 0 && <div className="up-perks" data-testid="air-veteran-perks">
           {plane.promotions!.map((perk) => <Tip key={perk} as="span" className="up-perk-pill" content={`${perkName(perk)}: ${perkSummary(perk)}. Kept when it upgrades.`}>
             <Star size={9} /> {perkName(perk)}

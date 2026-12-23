@@ -84,7 +84,7 @@ export function AccountDialog({
                 </button>
               </div>
               <p className="account-save-sub" style={{ marginTop: 10 }}>
-                Your email is only used for sign-in and synced saves.{' '}
+                Your email is only used for sign-in and synced games.{' '}
                 <a href={PRIVACY_URL} target="_blank" rel="noreferrer">Privacy</a>
               </p>
             </form>
@@ -197,7 +197,7 @@ export function AccountDialog({
                   Turn {importable.turn} on this device
                 </span>
                 <span className="account-save-sub">
-                  {cloudPeoplesLabel(importable)} · not synced yet
+                  {cloudPeoplesLabel(importable)} · not synced
                 </span>
               </div>
               <button

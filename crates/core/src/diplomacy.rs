@@ -631,19 +631,35 @@ impl DiplomacyState {
     }
 
     /// Why an Alliance between `a` and `b` is refused: it would make some empire fight beside a
-    /// team it is at war with.
-    pub fn alliance_conflict(&self, state: &GameState, a: TeamId, b: TeamId) -> Option<String> {
+    /// team it is at war with. `reader` is the team that reads the reason, which calls it "you";
+    /// `None` for a report line that both sides read.
+    pub fn alliance_conflict(
+        &self,
+        state: &GameState,
+        a: TeamId,
+        b: TeamId,
+        reader: Option<TeamId>,
+    ) -> Option<String> {
         let (sa, sb) = (self.side(a), self.side(b));
         sa.iter().find_map(|&x| {
             sb.iter().find(|&&y| self.at_war(x, y)).map(|&y| {
-                // Both the proposer and the recipient read this reason, so a team either of
-                // them hasn't met stays unnamed (first-contact rule).
-                let seen = |t| empire_label_seen(state, self, &[a, b], t);
+                // A team either side hasn't met stays unnamed (first-contact rule).
+                let seen = |t| {
+                    if reader == Some(t) {
+                        "you".to_string()
+                    } else {
+                        empire_label_seen(state, self, &[a, b], t)
+                    }
+                };
                 let first = seen(x);
                 format!(
                     "{} {} at War with {}: end that War before this Alliance",
                     capitalized(&first),
-                    if plural_name(&first) { "are" } else { "is" },
+                    if reader == Some(x) || plural_name(&first) {
+                        "are"
+                    } else {
+                        "is"
+                    },
                     seen(y)
                 )
             })
@@ -1092,7 +1108,7 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
                 check_resource_terms_propose(state, d, player, other, resources)?;
             }
             if *kind == TreatyKind::Alliance {
-                check_alliance(d, state, team, other, state.turn)?;
+                check_alliance(d, state, team, other, state.turn, Some(team))?;
                 if let Some(b) = d.refusal(team, other, effective) {
                     return Err(refusal_reason(state, b));
                 }
@@ -1138,7 +1154,7 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
             check_kind_in(d, rp, p.kind)?;
             let accept = matches!(order, Order::RespondToProposal { accept: true, .. });
             if accept && p.kind == TreatyKind::Alliance {
-                check_alliance(d, state, p.from, p.to, state.turn)?;
+                check_alliance(d, state, p.from, p.to, state.turn, Some(team))?;
             }
             if accept
                 && (p.kind == TreatyKind::OpenBorders || p.kind == TreatyKind::Trade)
@@ -1252,13 +1268,14 @@ fn check_call_answer(
 
 /// The rules an Alliance between `a` and `b` must meet: they have met, nobody on one side is at
 /// war with anybody on the other, and no team it would carry into a war holds a guaranteed
-/// peace with the new enemy.
+/// peace with the new enemy. `reader`: see `alliance_conflict`.
 fn check_alliance(
     d: &DiplomacyState,
     state: &GameState,
     a: TeamId,
     b: TeamId,
     effective: u32,
+    reader: Option<TeamId>,
 ) -> Result<(), String> {
     if !d.met(a, b) {
         return Err(NOT_MET.into());
@@ -1266,7 +1283,7 @@ fn check_alliance(
     if d.side(a).contains(&b) {
         return Err("You are already on the same side through an ally".into());
     }
-    if let Some(reason) = d.alliance_conflict(state, a, b) {
+    if let Some(reason) = d.alliance_conflict(state, a, b, reader) {
         return Err(reason);
     }
     let (wars, _) = d.alliance_wars(|t| state.team_alive(t), a, b);
@@ -2538,7 +2555,7 @@ pub fn resolve_boundary(
                 } else if !after.player(p.proposer).alive {
                     Some(format!("{} was eliminated", after.player(p.proposer).name))
                 } else if p.kind == TreatyKind::Alliance {
-                    check_alliance(&d, after, p.from, p.to, effective_turn).err()
+                    check_alliance(&d, after, p.from, p.to, effective_turn, None).err()
                 } else if p.kind == TreatyKind::OpenBorders || p.kind == TreatyKind::Trade {
                     check_kind_in(&d, r, p.kind).err()
                 } else {
@@ -2859,7 +2876,7 @@ pub fn resolve_boundary(
             // An Alliance offer that this turn made impossible (say the proposer just signed a
             // guaranteed Peace with the receiver's enemy) is withdrawn now, with the reason the
             // accept would give, so nobody is shown an offer they cannot take.
-            check_alliance(&d, after, p.from, p.to, effective_turn).err()
+            check_alliance(&d, after, p.from, p.to, effective_turn, None).err()
         } else {
             None
         };

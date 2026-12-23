@@ -198,7 +198,8 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     }, { intervals: [500, 1000, 1000, 2000], timeout: 40_000 }).toBe(true);
     await expect(page.getByTestId('forecast-outcome')).toContainText("Thessalonica's Spearman garrison");
     // One name for the garrison down the card, and no "Health 0 → 0" row for the fallen city (#2180).
-    await expect(page.locator('[data-testid="forecast-assault-garrison"] .forecast-assault-name')).toHaveText('Spearman garrison');
+    // The garrison is the right-hand column itself, so the block gives it no second row (#2682).
+    await expect(page.getByTestId('forecast-assault-garrison')).toHaveCount(0);
     await expect(page.getByTestId('forecast-assault-capture')).toContainText('its Spearman garrison survives');
     await expect(page.getByTestId('forecast-assault-city')).toHaveCount(0);
     await expect(page.getByTestId('forecast-outcome')).not.toContainText('Thessalonica loses');
@@ -208,5 +209,14 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     expect(box.y + box.height).toBeLessThanOrEqual(height);
     expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight), 'px of the card cut off').toBeLessThanOrEqual(1);
     await page.screenshot({ path: path.join(shots, `assault-fallen-${width}.png`) });
+    // A second attack on it: the column takes both (#2682: it kept one attack's figure while the block had the total).
+    const after = async () => Number((await page.getByTestId('forecast-defender-hp').innerText()).match(/→\s*(\d+)/)![1]);
+    const alone = await after();
+    await page.evaluate(({ unit, to }) => (window as unknown as GameWindow).legatum.getState().editOrders((o) => [...o, { type: 'MoveUnit', unit, to }]), { unit: c.second, to: c.pos });
+    await expect(page.getByTestId('forecast-assault')).toContainText('2 attacks this turn');
+    await expect.poll(after).toBeLessThan(alone);
+    await expect(page.getByTestId('forecast-assault-capture')).toContainText(`survives with ${await after()} health`);
+    await expect(page.getByTestId('forecast-assault-garrison')).toHaveCount(0);
+    await page.screenshot({ path: path.join(shots, `assault-fallen-pooled-${width}.png`) });
   });
 }

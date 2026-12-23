@@ -95,6 +95,8 @@
   .research-chip b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   /* The turn cell is 44px tall here: centre its row of words, still lined up by baseline. */
   .topbar .turn { display: inline-grid; grid-auto-flow: column; align-content: center; }
+  /* The treasury warning is 44px tall here too. */
+  .topbar .gold-warning { display: inline-grid; align-content: center; }
   .left-dock { width: min(320px, calc(100vw - 32px)); display: flex; flex-direction: column; align-items: stretch; }
   .left-dock > .selection-close { flex: none; align-self: flex-start; margin-bottom: 8px; background: var(--panel); border-color: var(--rule); }
   .left-dock > .panel { min-height: 0; overflow: auto; }
