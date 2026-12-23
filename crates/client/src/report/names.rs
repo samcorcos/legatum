@@ -144,31 +144,6 @@ pub fn building_item(building: BuildingKind, faction: Option<Faction>) -> String
     item_name(&ProductionItem::Building { building }, faction)
 }
 
-/// TS `fixClause`: how to get more of a resource.
-pub fn fix_clause(r: Resource, any: bool, faction: Option<Faction>) -> String {
-    let name = resources::name(r);
-    let works = legatum_core::improvements::name(legatum_core::improvements::kind_for(r), false);
-    let works = if works.ends_with('s') {
-        works.to_string()
-    } else {
-        with_article(works)
-    };
-    let supply = resources::SUPPLY_PER_MINE
-        * if faction == Some(Faction::Germany) {
-            2
-        } else {
-            1
-        };
-    let deposit = if any {
-        format!("another {name}")
-    } else {
-        with_article(name)
-    };
-    format!(
-        "Bring {deposit} deposit inside your borders, or build {works} on one for +{supply} {name}."
-    )
-}
-
 impl Ctx<'_> {
     /// One player's empire, "Barbarians", or an unknown empire (TS `ctx.empireOf`).
     pub fn empire_of(&self, p: PlayerId) -> String {
