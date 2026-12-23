@@ -2,7 +2,7 @@
    sheet (alarm.css); only the ink, the sub-headline and the countdown are its own. */
 .alarm-screen.hold { --alarm-ink: var(--bad); }
 .alarm-screen.hold-self { --alarm-ink: var(--good); }
-.alarm-screen.hold-ally { --alarm-ink: var(--ink); }
+.alarm-screen.hold-ally, .alarm-screen.hold-ended { --alarm-ink: var(--ink); }
 .alarm-screen.hold-rival {
   background:
     radial-gradient(ellipse at 50% 42%, color-mix(in srgb, var(--bad) 30%, transparent), transparent 70%),
@@ -10,7 +10,7 @@
 }
 .alarm-screen.hold-self { background: radial-gradient(ellipse at 50% 42%, rgba(217, 172, 64, 0.28), transparent 70%), var(--scrim); }
 .alarm-screen.hold .alarm-sheet { width: min(900px, 100%); }
-.alarm-screen.hold-self .alarm-primary, .alarm-screen.hold-ally .alarm-primary { color: var(--spend-ink); background: var(--alarm-ink); border-color: var(--alarm-ink); }
+.alarm-screen.hold-self .alarm-primary, .alarm-screen.hold-ally .alarm-primary, .alarm-screen.hold-ended .alarm-primary { color: var(--spend-ink); background: var(--alarm-ink); border-color: var(--alarm-ink); }
 .alarm-screen.hold-ally .alarm-rays { background: repeating-conic-gradient(from 6deg, #d9ac4055 0deg 5deg, transparent 5deg 20deg); }
 .alarm-screen.hold-self .alarm-rays { background: repeating-conic-gradient(from 6deg, #d9ac4066 0deg 5deg, transparent 5deg 20deg); }
 
@@ -38,7 +38,6 @@
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--panel) 70%, transparent);
 }
 .hold-pips i.on { background: var(--alarm-ink); border-color: var(--alarm-ink); }
-.hold-meter.ended .hold-pips i { border-style: dashed; opacity: .6; }
 
 @media (max-height: 680px) and (min-width: 701px) {
   .alarm-hold-sub { font-size: 17px; margin-top: 4px; }

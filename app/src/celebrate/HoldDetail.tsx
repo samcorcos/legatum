@@ -23,22 +23,22 @@ export function AlarmToneMark({ tone }: { tone: Tone }) {
   </span>;
 }
 
-/** The countdown: one pip per turn to hold, filled for each held. */
+/** The countdown: one pip per turn to hold, filled for each held. Once the hold has ended only the VP are left: the count it reached is in the report. */
 function HoldMeter({ held, needed, vp, target }: { held: number; needed: number; vp: number; target: number }) {
   const ended = held === 0;
-  return <div className={`hold-meter${ended ? ' ended' : ''}`}>
+  return <div className="hold-meter">
     <div className="hold-vp">
       <RingMedallion icon="vp" tone={ended ? 'hollow' : 'gilt'} size={40} />
       <span className="hold-vp-text"><b><Amounts text={`${vp} VP`} /></b><small>target {target}</small></span>
     </div>
-    <div className="hold-count" data-testid="hold-count">
+    {!ended && <><div className="hold-count" data-testid="hold-count">
       <b>{held}</b><span> of {needed}</span>
-      <small>{ended ? 'turns held' : `turns held · ${needed - held} to go`}</small>
+      <small>{`turns held · ${needed - held} to go`}</small>
     </div>
     <div className="hold-pips" role="meter" aria-label="Turns held" aria-valuemin={0} aria-valuemax={needed} aria-valuenow={held}
       aria-valuetext={`${held} of ${needed} turns held`} style={{ ['--n' as string]: needed }}>
       {Array.from({ length: needed }, (_, i) => <i key={i} className={i < held ? 'on' : ''} />)}
-    </div>
+    </div></>}
   </div>;
 }
 
@@ -51,7 +51,7 @@ export function HoldDetail({ alarm: a, view, named }: { alarm: Alarm; view: Play
     </>}
     <div className="alarm-cols hold-cols">
       <div>
-        <h3>What it means now</h3>
+        {h.held > 0 && <h3>What it means now</h3>}
         <ul className="alarm-facts">{holdFacts(a).map((f, i) => <li key={i} className={`alarm-fact ${f.tone}${f.strong ? ' strong' : ''}`}>
           <AlarmToneMark tone={f.tone} /><span><Amounts text={f.text} /></span></li>)}</ul>
       </div>

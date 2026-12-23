@@ -65,7 +65,7 @@ export interface AlarmPrimary {
 
 /**
  * The alarm's one primary. Against a rival close to winning: Declare War and join when others already fight it and you may
- * ally with them, else Declare War when it is legal (the war plate confirms it), else the race, as once its hold has ended. Otherwise Continue when
+ * ally with them, else Declare War when it is legal (the war plate confirms it), else the race (always, once its hold has ended). Otherwise Continue when
  * more alarms wait, Show the lost city, or Show on map for a war on you.
  */
 export function useAlarmPrimary(view: PlayerView | null, alarms: readonly Alarm[], pendingCount: number): AlarmPrimary | null {

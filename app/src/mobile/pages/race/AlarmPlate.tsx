@@ -87,8 +87,8 @@ function AlarmPlate({ view, alarms, pendingCount, primary }: { view: PlayerView;
       {second && <button type="button" className="m-btn grow" data-testid="alarm-second" onClick={() => { feel.select(); second.act(); }}>{second.label}</button>}
       <button ref={go} type="button" className={`m-btn pri grow${primary.hostile ? ' m-war-go' : ''}`} data-testid="alarm-primary" onClick={() => { feel.select(); primary.act(); }}>{primary.label}</button>
     </>}>
-    {hold && <div className="m-alarm-hold" data-testid="alarm-hold">
-      {holdSubline(top) && <p>{holdSubline(top)}</p>}
+    {hold && hold.held > 0 && <div className="m-alarm-hold" data-testid="alarm-hold">
+      <p>{holdSubline(top)}</p>
       <span className="m-alarm-count"><VpTrack vp={hold.held} target={hold.needed} mine={hold.stance === 'self'} ink={hold.stance === 'rival' ? 'var(--bad)' : undefined} />
         <b>{hold.held} of {hold.needed}</b> turns held</span>
     </div>}

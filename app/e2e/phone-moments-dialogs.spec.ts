@@ -309,7 +309,7 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
       await expect(plate.locator('h1')).toHaveText(unmet ? /^An unknown empire reached 10\sVP$/ : /^(?!The ).+ reached 10\sVP$/);
       await expect(plate.locator('.m-war-kicker')).toHaveText('Hold ended');
       await expect(plate).toContainText('Their VP fell below 10.');
-      await expect(plate).not.toContainText('hold it for');
+      await expect(plate).not.toContainText(/hold it for|turns held/);
       await check(page, plate, size, `alarm-ended-${name}`);
       await tapClear(page, plate.getByTestId('plate-later'));
       await expect(plate).toHaveCount(0);
