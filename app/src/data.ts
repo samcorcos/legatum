@@ -1083,8 +1083,9 @@ function buildingSatisfies(built: BuildingKind, required: BuildingKind): boolean
 export function hasBuilding(buildings: readonly BuildingKind[], required: BuildingKind): boolean {
   return buildings.some((built) => buildingSatisfies(built, required));
 }
+/** The first building of its line. An old save's queue can still name a retired building, which is its own line. */
 export function buildingFamily(building: BuildingKind): BuildingKind {
-  const previous = BUILDING_STATS[building].predecessor;
+  const previous = BUILDING_STATS[building]?.predecessor;
   return previous ? buildingFamily(previous) : building;
 }
 /** Walls, their upgrades and the Walls of Constantinople: held back while the city is under attack (core `rules::cities::walls_work_blocked`). */

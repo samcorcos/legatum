@@ -118,6 +118,8 @@ describe('unit lines, queueing behind a prerequisite, rates and Walls names', ()
       expect(waitReason(queued.city, walls)).toBe('under attack');
       const first = show(true, walls, [granary]).now;
       expect([first.status, first.rows[0]!.note], walls.building).toEqual(['Under attack', '15 turns once started']);
+      // An old save's queue can name a building the game no longer has.
+      expect(show(true, spearman, [{ kind: 'Building', building: 'College' } as unknown as ProductionItem]).now.rows).toHaveLength(1);
       // Clear of the attack, the turns are back.
       expect(show(false, spearman, [walls, granary]).now.rows.map((r) => r.note), walls.building).toEqual(['Done in 21 turns', 'Done in 36 turns']);
     }
