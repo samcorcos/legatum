@@ -289,7 +289,7 @@ struct SetupView: View {
                     Text(game.busy ? "Starting…" : setup.page?.isWatching == true ? "Watch AI vs AI" : "Start game")
                     if let page = setup.page {
                         Text("\(page.isBlitz ? "Blitz · " : "")\(page.empires) empires · \(page.mapLabel.lowercased()) map")
-                            .font(.system(size: 12))
+                            .font(Atlas.body(12))
                             .minimumScaleFactor(1)
                             .fixedSize(horizontal: false, vertical: true)
                             .opacity(0.8)

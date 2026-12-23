@@ -152,7 +152,7 @@ struct SupplyRail: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(RowStyle())
-                .plaque(corner: 22, edge: coin.alert ? Atlas.bad : Atlas.ink.opacity(0.85))
+                .plaque(corner: 22, edge: coin.alert ? Atlas.bad : Atlas.ink)
                 .coversMap()
                 .accessibilityLabel(coin.spoken)
                 .accessibilityHint("Shows its supply")

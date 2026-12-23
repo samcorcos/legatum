@@ -47,7 +47,7 @@ use crate::noise::{HEX_SIZE, center_x, center_y, neighbor_index};
 use crate::pieces::layout;
 
 pub use labels::Fonts;
-pub(crate) use labels::sfnt_from_woff;
+pub use labels::sfnt_from_woff;
 
 /// Icons tinted ink, by name and device size.
 type Tinted = HashMap<(String, u32), Option<Arc<Sprite>>>;
