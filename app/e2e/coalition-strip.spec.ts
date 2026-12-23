@@ -241,7 +241,8 @@ for (const waived of [true, false]) test(`the Alliance card shows its whole upke
   // Twelve cities: the longest price.
   const mine = v.cities.find((c) => c.owner === v.me)!;
   v.cities = [...v.cities.filter((c) => c.owner !== v.me), ...Array.from({ length: 12 }, () => mine)];
-  const other = v.standings.map((s) => s.team).find((t) => t !== v.team)!;
+  // The longest name that must fit on one line.
+  const other = v.players.find((p) => p.faction === 'Switzerland')!.team;
   if (waived) v.diplomacy.upkeep_waivers = [[other, v.standings.map((s) => s.team).find((t) => t !== v.team && t !== other)!]];
   const events: Event[] = [{ type: 'ProposalAccepted', effective_turn: v.turn, proposal: { id: 3, from: v.team, to: other, proposer: v.me, kind: 'Alliance', created_turn: v.turn - 2, respond_by: v.turn - 1, relation_version: 0 } }];
   const moments = momentsForTurn(events, v.me, null, v);
