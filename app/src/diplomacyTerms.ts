@@ -6,7 +6,7 @@ import { pendingDecisions } from './turnFlow';
 import { useGame } from './store';
 import { callEnding, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, treatyLabel, offerLabel } from './diplomacy';
 import { bordersOpen, goldForViewer, GPT_DEAL_TURNS, gptForViewer, incomingOfferHeadline, RESOURCE_DEAL_TURNS, resourcesForViewer } from './deals';
-import { empireTitle, unitsNearOurs, upkeepPrice, upkeepWaiver } from './empires';
+import { empireTitle, UNKNOWN_EMPIRE, unitsNearOurs, unmetTeam, upkeepPrice, upkeepWaiver } from './empires';
 import { possessiveName } from './plural';
 import { allianceTerms, TREATY_TERMS } from './treaties';
 import { isNoGoldPlayer } from './data';
@@ -58,7 +58,13 @@ export function betrayalLines(action: DiplomaticAction, view: PlayerView): ForYo
   return lines;
 }
 
-export const names = (view: PlayerView, teams: TeamId[]) => [...new Set(teams)].map((t) => empireTitle(view, t)).join(' and ');
+/** Empires in a sentence. The ones this seat has not met go last, unnamed: "Rome and an unknown empire", "2 unknown empires". */
+export const names = (view: PlayerView, teams: TeamId[]): string => {
+  const all = [...new Set(teams)], met = all.filter((t) => !unmetTeam(view, t)), hidden = all.length - met.length;
+  return [...met.map((t) => empireTitle(view, t)), ...(hidden ? [hidden === 1 ? UNKNOWN_EMPIRE : `${hidden} unknown empires`] : [])].join(' and ');
+};
+/** The same at the start of a sentence: "An unknown empire". */
+export const leadNames = (view: PlayerView, teams: TeamId[]): string => names(view, teams).replace(/^an /, 'An ');
 
 /**
  * The wars an action starts besides the one it names, from the viewer's side: the allies who
@@ -70,14 +76,16 @@ export function warLines(action: DiplomaticAction, view: PlayerView, withJoin = 
   const o = action.order;
   const target = o.type === 'DeclareWar' ? o.against : null;
   const lines: ForYou[] = [];
+  // "an ally of Rome", but "an ally of theirs" when Rome is not met yet: the title already calls it an unknown empire.
+  const whose = target === null ? 'them' : unmetTeam(view, target) ? 'theirs' : empireTitle(view, target);
   const you = wars.filter((w) => w.team === view.team).map((w) => w.enemy);
   const againstYou = wars.filter((w) => w.enemy === view.team).map((w) => w.team);
   const helpers = wars.filter((w) => w.team !== view.team && w.enemy !== view.team);
   if (you.length && withJoin) lines.push({ tone: 'cost', icon: 'unit-spearman', text: `You would join the war against ${names(view, you)}, which attacked your new ally` });
   if (againstYou.length) lines.push({ tone: 'cost', icon: 'unit-spearman', text: o.type === 'DeclareWar'
-    ? `${names(view, againstYou)}, ${againstYou.length > 1 ? 'allies' : 'an ally'} of ${target === null ? 'them' : empireTitle(view, target)}, would defend them and be at War with you at once`
-    : `${names(view, againstYou)}, ${againstYou.length > 1 ? 'allies' : 'an ally'} of ${target === null ? 'them' : empireTitle(view, target)}, would also be at War with you at once` });
-  if (helpers.length) lines.push({ tone: 'gain', icon: 'unit-spearman', text: `${names(view, helpers.map((w) => w.team))} would join your war against ${names(view, helpers.map((w) => w.enemy))}` });
+    ? `${leadNames(view, againstYou)}, ${againstYou.length > 1 ? 'allies' : 'an ally'} of ${whose}, would defend them and be at War with you at once`
+    : `${leadNames(view, againstYou)}, ${againstYou.length > 1 ? 'allies' : 'an ally'} of ${whose}, would also be at War with you at once` });
+  if (helpers.length) lines.push({ tone: 'gain', icon: 'unit-spearman', text: `${leadNames(view, helpers.map((w) => w.team))} would join your war against ${names(view, helpers.map((w) => w.enemy))}` });
   const askedMe = calls.filter((c) => c.team === view.team), asked = calls.filter((c) => c.team !== view.team);
   if (askedMe.length) lines.push({ tone: 'note', text: `You would be asked to join the war on ${names(view, askedMe.map((c) => c.enemy))}. You may decline` });
   if (asked.length) lines.push({ tone: 'note', text: o.type === 'DeclareWar'

@@ -12,7 +12,7 @@ PR 2558 (issue 2375), the map drawn by Rust behind `?rustmap=1`.
   map). `input.ts::turnOf` leaves anything else out.
 - A confirmed move queues the route the preview drew (`map_tap::confirmed_order`, the iPhone's `confirm` too). The
   ordinary map's `moveSelected` plans its own route on the page (`path.ts`, which also avoids known enemy reach), so
-  calling it after a Rust preview could order a different route from the one drawn. Moves go through
+  calling it after a Rust preview could order a different route from the one drawn. (Since #2687 both planners avoid it; a War declared this turn can still make them differ.) Moves go through
   `commands.ts::issueMapMove` instead: the same refusals, the route as given. Shots still go through
   `rangedSelected`, which has the ranged refusals and the War question.
 - `crates/render` (which already depended on `legatum-client`) now re-exports `Route`, `RouteStep` and `PendingLine`

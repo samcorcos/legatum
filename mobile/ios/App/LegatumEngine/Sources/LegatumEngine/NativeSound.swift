@@ -1,9 +1,10 @@
 import AVFoundation
 import Combine
 import Foundation
+import QuartzCore
 import UIKit
 
-// Sound on the native screens: the web's effects and music (app/src/feel/sound.ts), from the same files and the same
+// Sound on the native screens: the web's effects, battle and land sounds, and music (app/src/feel/sound.ts), from the same files and the same
 // manifest (public/audio/manifest.json, bundled with the app), at the volumes Settings keeps
 // (`NativeSettingsStore`). Feel calls `play` with the event name each haptic stands for, as the web's haptics.ts
 // calls playSound. Main thread only.
@@ -49,8 +50,21 @@ final class NativeSound {
     /// Event name to file, for the one-shots (`SOUND_FILES`).
     private let effectFiles: [String: String]
     private let music: [SoundManifestEntry]
-    /// Players for each effect file; a busy one is never cut off, a second voice is made (at most four).
-    private var voices: [String: [AVAudioPlayer]] = [:]
+    /// The one-shots playing, oldest first: at most `maxVoices`, and a new one takes the oldest one's place.
+    private var voices: [(file: String, player: AVAudioPlayer)] = []
+    /// Players that have finished, ready to play their file again.
+    private var idle: [String: [AVAudioPlayer]] = [:]
+    /// The turn's battle sounds, playing or still to come, each with its own level.
+    private var battle: [(gain: Float, player: AVAudioPlayer)] = []
+    /// Which fights `battle` is for: sounds made ready for older ones are dropped.
+    private var battleTurn = 0
+    private let battleQueue = DispatchQueue(label: "battle sounds", qos: .userInitiated)
+    /// The land or sea loop the map asks for ("" for none), and the one playing.
+    private var landWanted = ""
+    private var land: (file: String, player: AVAudioPlayer)?
+    /// A film has the sound: the music fades out under it.
+    private var film = false
+    private var effectsGain = NativeSettingsStore.shared.effectsGain
     /// The music the screens ask for; `playing` follows it, once two tracks have finished crossing.
     private var wanted: MusicChoice?
     private var playing: MusicPlaying?
@@ -72,6 +86,12 @@ final class NativeSound {
     /// The web's fade between tracks and silence after one, in seconds (`MUSIC_FADE_S`, `MUSIC_GAP_MS`).
     private static let fade: TimeInterval = 3
     private static let silence: TimeInterval = 4
+    /// `MAX_VOICES` and `STEAL_FADE_S`.
+    private static let maxVoices = 4
+    private static let stealFade: TimeInterval = 0.015
+    /// `AMBIENCE_FADE_S` and `AMBIENCE_LEVEL`.
+    private static let landFade: TimeInterval = 2
+    private static let landLevel: Float = 0.5
 
     /// The player's own audio (a podcast, their music) is playing: the game's music yields to it.
     private var yields: Bool { AVAudioSession.sharedInstance().secondaryAudioShouldBeSilencedHint }
@@ -111,6 +131,7 @@ final class NativeSound {
             case .end?: self?.resumeMusic()
             default: break
             }
+            self?.followLand()
         })
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification,
                                             object: session, queue: .main) { [weak self] note in
@@ -123,15 +144,18 @@ final class NativeSound {
                 guard reason != AVAudioSession.InterruptionReason.appWasSuspended.rawValue else { return }
                 self?.interrupted = true
                 self?.pauseMusic()
+                self?.hush()
             case .ended?:
                 self?.interrupted = false
                 self?.resumeMusic()
+                self?.followLand()
             default: break
             }
         })
         observers.append(center.addObserver(forName: UIApplication.didEnterBackgroundNotification,
                                             object: nil, queue: .main) { [weak self] _ in
             self?.pauseMusic()
+            self?.hush()
         })
         observers.append(center.addObserver(forName: UIApplication.didBecomeActiveNotification,
                                             object: nil, queue: .main) { [weak self] _ in
@@ -144,29 +168,111 @@ final class NativeSound {
     func takeSession() {
         try? AVAudioSession.sharedInstance().setCategory(.ambient)
         resumeMusic()
+        followLand()
     }
 
     // MARK: Effects
 
-    /// Play the effect for a feel event ("select", "commit", "turnResolved"...), if sound is on.
+    /// Play the effect for a feel event ("select", "commit", "sting.major"...), if sound is on.
     func play(_ event: String) {
+        // Read afresh: Settings plays one as its slider is let go, before `volumeChanged` has run.
         let gain = NativeSettingsStore.shared.effectsGain
         guard gain > 0, let file = effectFiles[event], let url = root?.appendingPathComponent(file) else { return }
-        var players = voices[file] ?? []
-        let player: AVAudioPlayer
-        if let idle = players.first(where: { !$0.isPlaying }) {
-            player = idle
-        } else if players.count < 4, let made = try? AVAudioPlayer(contentsOf: url) {
-            made.prepareToPlay()
-            players.append(made)
-            voices[file] = players
-            player = made
-        } else {
-            return
+        for voice in voices where !voice.player.isPlaying { idle[voice.file, default: []].append(voice.player) }
+        voices.removeAll { !$0.player.isPlaying }
+        guard let player = idle[file]?.popLast() ?? (try? AVAudioPlayer(contentsOf: url)) else { return }
+        while voices.count >= Self.maxVoices {
+            // A short fade, not a click.
+            let oldest = voices.removeFirst().player
+            oldest.setVolume(0, fadeDuration: Self.stealFade)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2 * Self.stealFade) { oldest.stop() }
         }
+        voices.append((file, player))
         player.volume = gain
         player.currentTime = 0
         player.play()
+    }
+
+    // MARK: The map
+
+    // Which sounds, and when, is the engine's choice (crates/native/src/sound.rs); this only plays them.
+
+    /// What the map asks to hear, asked at time `asked`.
+    func hear(_ sounds: MapSounds, asked: CFTimeInterval) {
+        if let battle = sounds.battle { playBattle(battle, asked: asked) }
+        if let land = sounds.land {
+            landWanted = land
+            followLand()
+        }
+    }
+
+    /// The game on the map was let go: its fights and its land fall silent.
+    func stopMap() {
+        stopBattle()
+        landWanted = ""
+        followLand()
+    }
+
+    /// Schedule the fights' sounds. The players are made off the main thread: a turn has up to ten.
+    private func playBattle(_ sounds: [BattleSound], asked: CFTimeInterval) {
+        stopBattle()
+        guard effectsGain > 0, !interrupted, !sounds.isEmpty, let root,
+              UIApplication.shared.applicationState != .background else { return }
+        let turn = battleTurn
+        battleQueue.async {
+            let made = sounds.compactMap { sound -> (BattleSound, AVAudioPlayer)? in
+                guard let player = try? AVAudioPlayer(contentsOf: root.appendingPathComponent(sound.file)) else { return nil }
+                if sound.rate != 1 {
+                    player.enableRate = true
+                    player.rate = Float(sound.rate)
+                }
+                player.prepareToPlay()
+                return (sound, player)
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.battleTurn == turn else { return }
+                let late = CACurrentMediaTime() - asked
+                for (sound, player) in made {
+                    let gain = Float(sound.gain)
+                    player.volume = min(1, gain * self.effectsGain)
+                    let wait = sound.delay - late
+                    if wait > 0 { player.play(atTime: player.deviceCurrentTime + wait) } else { player.play() }
+                    self.battle.append((gain, player))
+                }
+            }
+        }
+    }
+
+    private func stopBattle() {
+        battleTurn += 1
+        for sound in battle { sound.player.stop() }
+        battle = []
+    }
+
+    /// Off screen or interrupted: the fights are not picked up again, the land is.
+    private func hush() {
+        stopBattle()
+        followLand()
+    }
+
+    /// The land loop follows what the map asks for, one crossing into the next. Like the music, it yields to the
+    /// player's own audio.
+    private func followLand() {
+        let heard = effectsGain > 0 && !interrupted && !yields && UIApplication.shared.applicationState != .background
+        let want = heard ? landWanted : ""
+        guard want != land?.file ?? "" else { return }
+        if let old = land?.player {
+            land = nil
+            old.setVolume(0, fadeDuration: Self.landFade)
+            DispatchQueue.main.asyncAfter(deadline: .now() + Self.landFade) { old.stop() }
+        }
+        guard !want.isEmpty, let url = root?.appendingPathComponent(want),
+              let player = try? AVAudioPlayer(contentsOf: url) else { return }
+        player.numberOfLoops = -1
+        player.volume = 0
+        player.play()
+        player.setVolume(effectsGain * Self.landLevel, fadeDuration: Self.landFade)
+        land = (want, player)
     }
 
     // MARK: Music
@@ -197,6 +303,25 @@ final class NativeSound {
         playing = nil
     }
 
+    /// A film owns the sound: the music fades out while it plays, and back in after. Asking twice changes nothing.
+    func filmPlaying(_ on: Bool) {
+        guard film != on else { return }
+        film = on
+        guard on else {
+            if let track, track.isPlaying {
+                track.setVolume(musicGain, fadeDuration: Self.fade) // Skipped before it had faded out.
+            } else {
+                resumeMusic()
+            }
+            return
+        }
+        track?.setVolume(0, fadeDuration: 0.5)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self, self.film else { return }
+            self.pauseMusic()
+        }
+    }
+
     private func followWanted() {
         guard crossing == nil, let wanted, wanted != playing?.choice, let next = ask(wanted) else { return }
         let last = playing?.track
@@ -219,7 +344,7 @@ final class NativeSound {
 
     /// Music may be heard: it is turned up, the app is on screen and nothing else has the sound.
     private var audible: Bool {
-        musicGain > 0 && !interrupted && !yields && UIApplication.shared.applicationState != .background
+        musicGain > 0 && !film && !interrupted && !yields && UIApplication.shared.applicationState != .background
     }
 
     /// Put `file` on, crossing over from the track `last` if one plays.
@@ -309,9 +434,21 @@ final class NativeSound {
             interrupted = false
         }
         resumeMusic()
+        followLand()
     }
 
     private func volumeChanged() {
+        let effects = NativeSettingsStore.shared.effectsGain
+        if effects != effectsGain {
+            effectsGain = effects
+            if effects == 0 {
+                for voice in voices { voice.player.stop() }
+                stopBattle()
+            }
+            for sound in battle { sound.player.volume = min(1, sound.gain * effects) }
+            if effects > 0 { land?.player.setVolume(effects * Self.landLevel, fadeDuration: 0.05) }
+            followLand()
+        }
         let gain = NativeSettingsStore.shared.musicGain
         guard gain != musicGain else { return }
         musicGain = gain

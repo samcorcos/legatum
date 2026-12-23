@@ -536,6 +536,7 @@ describe('siege tip', () => {
     v.research.current = null;
     v.research.known = [...v.research.known, 'Mathematics'];
     unit.siege_offer = { price: { total: 0, parts: [] }, blocker: null };
+    v.supply = [{ resource: 'Iron', spare: 1 } as never];
     const equip = strategyTip(v, {})!;
     expect(equip).toMatchObject({ title: 'Equip Siege to break Walls', current: 0,
       why: 'Walledton has Walls II. Siege lets a unit do more damage to them, and full damage to Walls up to level I.' });
@@ -543,6 +544,19 @@ describe('siege tip', () => {
     // The panel's Improve heading hides while a promotion waits, so the step names only the button.
     expect(equip.steps.at(-1)?.instruction).toBe('Click Siege.');
     expect(strategyTip(v, {}, false, { kind: 'unit', id: unit.id })!.current).toBe(1);
+    // This turn's orders took the last spare Iron, or the Gold: the unit's card blocks Siege, so the tip doesn't name it.
+    const other = { ...unit, id: 9001, pos: { q: 0, r: 0 }, siege_offer: null, upgrade_cost: 60, upgrade_breakdown: null, upgrade_need: 'Iron' as const };
+    v.units.push(other);
+    const spent: Order[] = [{ type: 'UpgradeUnit', unit: other.id }];
+    v.economy = { ...v.economy, gold: 100 };
+    expect(strategyTip(v, {}, false, null, spent)?.title).not.toBe('Equip Siege to break Walls');
+    v.supply = [{ resource: 'Iron', spare: 2 } as never];
+    expect(strategyTip(v, {}, false, null, spent)?.title).toBe('Equip Siege to break Walls');
+    unit.siege_offer = { price: { total: 50, parts: [] }, blocker: null };
+    expect(strategyTip(v, {}, false, null, spent)?.title).not.toBe('Equip Siege to break Walls');
+    v.economy = { ...v.economy, gold: 110 };
+    expect(strategyTip(v, {}, false, null, spent)?.title).toBe('Equip Siege to break Walls');
+    v.units.pop();
     // A unit city fire destroys before anyone moves is offered no Siege (#1632).
     fire.lethal = true;
     expect(strategyTip(v, {})?.title).not.toBe('Equip Siege to break Walls');
@@ -579,6 +593,28 @@ describe('siege tip', () => {
 });
 
 describe('upgrade and buy tips follow the Hard plan', () => {
+  it("counts the Gold and Iron this turn's orders already use, as the unit's card does", async () => {
+    const v = await game(40);
+    v.players.forEach((p) => { p.army = 20; });
+    const first = v.units.find((u) => u.owner === v.me && u.military && u.kind !== 'Scout')!;
+    first.pos = mine(v).pos;
+    Object.assign(first, { kind: 'Spearman', upgrade_to: 'Phalangite', upgrade_cost: 60, upgrade_breakdown: null, upgrade_need: 'Iron', upgrade_supply_blocker: null });
+    const second = { ...first, id: 9001 };
+    v.units.push(second);
+    v.research.known = [...v.research.known, 'Mathematics'];
+    const plan: Order[] = [{ type: 'UpgradeUnit', unit: first.id }, { type: 'UpgradeUnit', unit: second.id }];
+    const tip = (gold: number, spare: number, orders: Order[]) => {
+      v.economy = { ...v.economy, gold };
+      v.supply = [iron({ spare })];
+      return strategyTip(v, {}, false, null, orders, null, {}, [], plan);
+    };
+    expect(tip(200, 2, [])?.why).toMatch(/for 60 Gold\.$/);
+    // One is ordered: the tip moves on to the other while there is Gold and Iron for it.
+    expect(tip(120, 2, [plan[0]!])).toMatchObject({ id: 'tip:upgrade', steps: [{ target: { kind: 'tile', hex: second.pos } }, {}] });
+    expect(tip(119, 2, [plan[0]!])?.id).not.toBe('tip:upgrade');
+    expect(tip(120, 1, [plan[0]!])?.id).not.toBe('tip:upgrade');
+  });
+
   it('points at a unit the Hard plan upgrades, then the Upgrade button, only when it is affordable', async () => {
     const v = await game(40);
     v.players.forEach((p) => { p.army = 20; });

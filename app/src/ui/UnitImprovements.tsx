@@ -118,13 +118,25 @@ export function UnitImprovements({ unit, view, check, primary, pending, gold, si
         </span>)}</span>
     </p>}
     {reasons.map((reason, i) => <p className="act-reason improve-reason" id={`${id}-${i}`} key={reason}>
-      {/* Each line names what it is about, so it still reads when its row is folded away (unitPanel.css, a promotion waiting). */}
-      {!/\b(upgrade|siege)\b/i.test(reason) && <b>{upgradeChecklist || reason !== upgradeWhy ? 'Siege' : reason === siegeWhy ? 'Upgrade and Siege' : 'Upgrade'}: </b>}
-      {((reason === upgradeWhy && check?.need && reason.includes(check.need)) || (reason === siegeWhy && SIEGE_USES_IRON && reason.includes('Iron')))
-        ? <ResourceReason text={reason} resource={reason === upgradeWhy && check?.need ? check.need : 'Iron'} />
-        : <Amounts text={reason} />}
+      <ImproveReason text={namedReason(reason, reason !== upgradeWhy || upgradeChecklist ? 'Siege' : reason === siegeWhy ? 'Upgrade and Siege' : 'Upgrade')}
+        resource={reason === upgradeWhy && check?.need ? check.need : reason === siegeWhy && SIEGE_USES_IRON ? 'Iron' : null} />
     </p>)}
   </section>;
+}
+
+/** The reason with what it is about in it ("Upgrade needs 60 Gold"), so it still reads when its row is folded away
+ * (unitPanel.css, a promotion waiting). */
+function namedReason(reason: string, subject: 'Upgrade' | 'Siege' | 'Upgrade and Siege'): string {
+  const needs = /^(?:Siege: )?needs /i.exec(reason);
+  if (needs) return `${subject} ${subject === 'Upgrade and Siege' ? 'need' : 'needs'} ${reason.slice(needs[0].length)}`;
+  return /\b(upgrade|siege)\b/i.test(reason) ? reason : `${subject}: ${reason}`;
+}
+
+/** A named reason: its subject in bold, then the rest, with the resource it names as a link to its supply. */
+function ImproveReason({ text, resource }: { text: string; resource: Resource | null }) {
+  const subject = /^(?:Upgrade and Siege|Upgrade|Siege)\b:?/.exec(text)?.[0] ?? '';
+  const rest = text.slice(subject.length);
+  return <>{subject && <b>{subject}</b>}{resource && rest.includes(resource) ? <ResourceReason text={rest} resource={resource} /> : <Amounts text={rest} />}</>;
 }
 
 export function ImproveRow({ label, effect, icon, cost, resource, closed, primary, active, blocked, reasonId, onClick, tip, hotkey }: {
@@ -199,6 +211,16 @@ export function upgradeCheck(unit: UnitView, view: PlayerView, gold: number, res
     : supplyBlocker
     ?? (noGold && unit.upgrade_cost === null ? UPGRADE_INCA_CITY : null);
   return { to, cost: noGold ? (unit.upgrade_cost ?? 0) : cost, needs, blocker, need };
+}
+
+/** Why Siege can't be equipped now: the core's reason, then the Gold and Iron that queued orders already use. */
+export function siegeBlocker(unit: UnitView, view: PlayerView, gold: number, reserved: ReadonlyMap<Resource, number>): string | null {
+  const offer = unit.siege_offer;
+  if (!offer) return null;
+  if (offer.blocker) return offer.blocker;
+  if (offer.price.total > 0 && gold < offer.price.total) return `Needs ${offer.price.total} Gold (${goldOnHand(gold, view)})`;
+  const spare = view.supply?.find((s) => s.resource === 'Iron')?.spare ?? 0;
+  return SIEGE_USES_IRON && (reserved.get('Iron') ?? 0) >= spare ? 'No Iron to spare after your queued orders.' : null;
 }
 
 /**

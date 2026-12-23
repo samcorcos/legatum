@@ -181,7 +181,8 @@ pub fn battle_cues(events: &[Event], view: &PlayerView) -> Vec<Cue> {
 }
 
 /// The cues as drawn `elapsed` ms after the turn's first frame. With the playback on, each waits for its blow to land:
-/// `delay` gives the ms (0 when the hex has none) and it pops in. `still` (Reduce Motion): no drift.
+/// `delay` gives the ms (0 when the hex has none) and it pops in. `still` (Reduce Motion): no drift. A cue that is not
+/// showing yet, or any more, is there at alpha 0: it keeps its place among the others (`Spots::place`).
 pub fn cues_at(
     cues: &[Cue],
     elapsed: f64,
@@ -189,17 +190,21 @@ pub fn cues_at(
     delay: Option<&dyn Fn(Hex) -> f64>,
 ) -> Vec<Cue> {
     cues.iter()
-        .filter_map(|c| {
+        .map(|c| {
             let e = elapsed - delay.map_or(0.0, |d| d(c.hex));
             if !(0.0..=CUE_HOLD_MS + CUE_FADE_MS).contains(&e) {
-                return None;
+                return Cue {
+                    alpha: 0.0,
+                    rise: 0.0,
+                    ..c.clone()
+                };
             }
             let pop = if delay.is_some() && e < 160.0 {
                 (1.0 - e / 160.0) * -6.0
             } else {
                 0.0
             };
-            Some(Cue {
+            Cue {
                 alpha: if e <= CUE_HOLD_MS {
                     1.0
                 } else {
@@ -211,7 +216,7 @@ pub fn cues_at(
                     (e / 60.0).min(CUE_DRIFT) + pop
                 },
                 ..c.clone()
-            })
+            }
         })
         .collect()
 }

@@ -4,6 +4,7 @@
 
 use super::{Moment, MomentFigure, MomentUnlock, era_art, roman, world_era};
 use crate::art::{Benefit, Picture, benefits, item_picture};
+use legatum_client::plan::research_chosen;
 use legatum_core::data::tech_name;
 use legatum_core::research::TechUnlock;
 use legatum_core::view::PlayerView;
@@ -21,6 +22,11 @@ pub(super) fn techs_moment(view: &PlayerView, techs: &[TechId]) -> Option<Moment
     m.kicker = String::new();
     m.title = format!("{} technologies", techs.len());
     m.unlocks = shown.iter().map(|t| row(view, *t, faction)).collect();
+    // What stands on it is in the first row: never something this people can no longer build.
+    m.figure = buildable(view, *first, faction)
+        .iter()
+        .find_map(|b| b.unlock)
+        .and_then(|u| MomentFigure::of(&u.item, faction));
     m.lines = research_line(view).into_iter().collect();
     let more = techs.len() - shown.len();
     if more > 0 {
@@ -46,13 +52,18 @@ pub(super) fn techs_moment(view: &PlayerView, techs: &[TechId]) -> Option<Moment
     Some(m)
 }
 
+/// What `tech` gives this people, without what they cannot build.
+fn buildable(view: &PlayerView, tech: TechId, faction: Faction) -> Vec<Benefit<'_>> {
+    benefits(&view.research.unlocks, tech, faction)
+        .into_iter()
+        .filter(|b| b.unlock.is_none_or(|u| u.locked_note.is_none()))
+        .collect()
+}
+
 /// One technology of several: its first benefit in the Research page's words, and how many more there are. What this
 /// people cannot build is left out of both.
 fn row(view: &PlayerView, tech: TechId, faction: Faction) -> MomentUnlock {
-    let gives: Vec<Benefit> = benefits(&view.research.unlocks, tech, faction)
-        .into_iter()
-        .filter(|b| b.unlock.is_none_or(|u| u.locked_note.is_none()))
-        .collect();
+    let gives = buildable(view, tech, faction);
     MomentUnlock {
         picture: gives.first().map_or_else(
             || Picture {
@@ -81,14 +92,22 @@ fn picture(b: &Benefit, faction: Faction) -> Picture {
 
 /// Nothing is being researched, and something could be.
 fn idle(view: &PlayerView) -> bool {
-    view.research.current.is_none() && !view.research.available.is_empty()
+    view.research.current.is_none()
+        && !research_chosen(view, &[])
+        && !view.research.available.is_empty()
 }
 
 /// What research carries on with, or that nothing is set.
 fn research_line(view: &PlayerView) -> Option<String> {
     let r = &view.research;
     let Some(next) = r.current else {
-        return idle(view).then(|| "No research is set.".into());
+        if idle(view) {
+            return Some("No research is set.".into());
+        }
+        // The goal fills the empty queue as the turn ends.
+        return r
+            .goal
+            .map(|goal| format!("Heading for {}.", tech_name(goal)));
     };
     let turns = r.schedule.iter().find(|s| s.tech == next);
     let turns = match turns.and_then(|s| s.turns) {

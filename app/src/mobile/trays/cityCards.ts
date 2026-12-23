@@ -11,6 +11,7 @@ import { tombOnAfterOrders } from '../../goalCities';
 import { tileIndex } from '../../hex';
 import { improvementName, improvementShortTitle, improvementSites, improvementWhere, isTerrainImprovement } from '../../improvements';
 import { effectiveProduction, productionQueue } from '../../orders';
+import { nileYields } from '../../resources';
 import type { CityView, Faction, ImprovementKind, Order, PlayerView, ProductionItem, ProductionOption, UnavailableOption } from '../../types';
 import { hallStands } from '../../ui/goalText';
 import { isPermanentlyUnavailable, unavailableText, unitLines, upgradeChain } from '../../ui/productionChoices';
@@ -415,7 +416,8 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView): 
     if (cls !== 'Air') tiles.push({ key: 'moves', icon: 'mark-move', value: String(stats.moves), word: 'moves', tip: `${stats.moves} moves a turn.` });
   } else if (item.kind === 'Improvement') {
     classLine = `Tile improvement · ${improvementWhere(item, city.pos).replace(/ /g, ' ')}`;
-    const gain = o?.improvement?.gain;
+    // The Nile's Food counted, as the tile's own text does (`tileAimText.ts`).
+    const gain = o?.improvement && nileYields(faction, o.improvement.gain);
     for (const k of ['food', 'production', 'gold', 'science'] as const) if (gain?.[k]) tiles.push({ key: k, icon: k, yieldIcon: k, value: `+${gain[k]}`, word: k.charAt(0).toUpperCase() + k.slice(1), tip: `+${gain[k]} ${k.charAt(0).toUpperCase() + k.slice(1)} on this tile when built.` });
   } else if (item.kind === 'Wonder') {
     classLine = isGreatWork(item.building) ? 'World wonder · one in the world' : 'Built on a tile';

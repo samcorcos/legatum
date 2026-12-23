@@ -16,7 +16,7 @@ import { techCardUnlocks, techUnlockSummary } from './ui/techCardUnlocks';
 import { eraName } from './ui/eraResearch';
 import { cardName, nextPriceLine } from './ageCards';
 import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR_PER_TURN, cityCanFire } from './combat';
-import { ageName, BUILDING_NAME, unitIconName, FACTION_GOAL, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalTarget, UNIT_NAME, itemName, pluralUnit, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer } from './data';
+import { ageName, BUILDING_NAME, UNIT_STATS, unitIconName, FACTION_GOAL, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalTarget, UNIT_NAME, itemName, pluralUnit, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer } from './data';
 import { newlyPayable, priceForVp } from './eraObjectives';
 import { unseated } from './capitalMark';
 import { bearing, empireNameOf, empireOfPlayer, empireTitle, headNameIfMet, placeName, UNKNOWN_EMPIRE, unmetPlayer, unmetTeam } from './empires';
@@ -318,7 +318,11 @@ const at = (ctx: ReportContext, hex: Hex) => {
   const place = ctx.place?.(hex);
   return place ? (place.includes(' of ') ? place : `at ${place}`) : 'at this tile';
 };
-const location = (ctx: ReportContext, hex: Hex) => ctx.place?.(hex) ?? 'this tile';
+/** The tile itself, as something to enter: "Bern", "the tile 2 tiles W of Bern". */
+const location = (ctx: ReportContext, hex: Hex) => {
+  const place = ctx.place?.(hex) ?? 'this tile';
+  return place.includes(' of ') ? `the tile ${place}` : place;
+};
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /** Core writes unit owners by player name ("blocked by AI 3's Scout"); say "your" or the empire instead. */
@@ -582,7 +586,8 @@ export function cityHealStatus(city: CityView): { blocked: boolean; text: string
  * city panel, tile card and attack forecast.
  */
 export function cityFireStatus(view: PlayerView, city: CityView): { fires: boolean; text: string } {
-  const faction = view.players.find((p) => p.id === city.owner)?.faction;
+  // Before you meet its owner, the city's Walls go by their plain name and its people's own rule stays unsaid.
+  const faction = unmetPlayer(view, city.owner) ? undefined : view.players.find((p) => p.id === city.owner)?.faction;
   const wall = itemName({ kind: 'Building', building: 'Walls' }, faction);
   // Core `data::never_walls`: a Mongol city never has Walls, so the status names the rule, not a fix.
   if (!city.walls) return { fires: false, text: faction === 'Mongols' ? "Can't fire: Mongols never build Walls" : `No ${wall}: can't fire` };
@@ -799,7 +804,7 @@ function battleLine(e: Battle, ctx: ReportContext, mine: Mine): ReportLine {
     const events = ctx.events ?? [];
     const reached = events.slice(events.indexOf(e) + 1)
       .flatMap((x) => (x.type === 'UnitMoved' && x.unit === d.unit && x.to ? [x.to] : [])).at(-1) ?? null;
-    const place = reached ? (ctx.place?.(reached) ?? 'this tile') : null;
+    const place = reached ? location(ctx, reached) : null;
     const advanced = events.slice(events.indexOf(e) + 1)
       .some((x) => x.type === 'UnitMoved' && x.unit === e.attacker && x.to?.q === e.at.q && x.to?.r === e.at.r);
     details.push(reached
@@ -1419,9 +1424,11 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         const isCity = e.reason === PEACE_CITY_REASON;
         const atPeace = `${e.owner === ctx.me ? "you're" : "they're"} at Peace`;
         const why = isCity ? `${atPeace} with its owner` : `${rename(e.reason.slice(PEACE_BLOCK_PREFIX.length))} is there and ${atPeace}`;
+        const kind = ctx.unitKind(e.unit);
         return line('orders', `${unitLabel(ctx, e.unit, e.owner)} couldn't enter ${e.toward ? location(ctx, e.toward) : 'the tile'}: ${why}`, {
           at: e.at, players: [e.owner], weight: 2, tone: 'neutral',
-          details: [`A move never attacks a ${isCity ? 'city' : 'unit'} of a team at Peace. To attack it, target it and confirm Declare War; or give this unit a new order.`],
+          details: e.owner !== ctx.me ? [] : [kind && !UNIT_STATS[kind].military ? 'Give this unit a new order.'
+            : 'A move never attacks at Peace. Declare War to attack, or give this unit a new order.'],
         });
       }
       // Units of teams not at War stepped onto one tile: the stronger moved in, nobody fought.

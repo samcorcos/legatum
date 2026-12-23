@@ -493,6 +493,10 @@ it('words the whole fight at a city from core numbers: city, garrison, capture, 
   const shot = assaultSummary({ ...a, can_capture: false, attacks: 1, garrison: null, city_hp_after: 12 }, 'Lugano', null);
   expect(shot.capture).toBe('A shot cannot capture a city. After this turn Lugano keeps 12 health.');
   expect(shot.rows.map((r) => r.key)).toEqual(['city']);
+  // A garrison nothing reaches is not said to "survive" (#2696).
+  const safe = { ...a, garrison: { ...a.garrison, hp_after: 100 } };
+  expect(assaultSummary(safe, 'Lugano', 'Spearman').capture).toBe('Lugano is not captured this turn: its Spearman garrison takes no damage.');
+  expect(assaultSummary({ ...safe, can_capture: false }, 'Lugano', 'Spearman').capture).toBe("A shot cannot capture a city. Lugano's Spearman garrison takes no damage.");
 });
 
 it('knows which captures are Celtic sacks: not a city the Celts founded, not an original capital (#2180)', () => {

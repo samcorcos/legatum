@@ -1,6 +1,6 @@
 import type { CityView, Event, Faction, Hex, Order, OrderError, PeaceProposal, PlayerView, ProductionItem } from './types';
 import { goldForViewer } from './deals';
-import { effectiveResearchQueue, pendingPromoteOrder, pendingUnitOrder, productionQueue, productionRefusal, shortRefusal, unitOrPlaneHex, unitsNeedingOrders } from './orders';
+import { pendingPromoteOrder, pendingUnitOrder, productionQueue, productionRefusal, researchChosen, shortRefusal, unitOrPlaneHex, unitsNeedingOrders } from './orders';
 import { nearest, sweepNext, sweepOrder } from './sweep';
 import type { ReleasedUnit } from './releasedGarrison';
 import { idleCitiesNeedingProduction, queueHeadBlock } from './ui/forecastWarnings';
@@ -195,7 +195,7 @@ export function pendingDecisions(view: PlayerView, orders: Order[], errors: Orde
           : `${found} within ${strikeRange(plane.kind)} tiles, strike or ${stay}` };
     }),
     ...(view.turn === 1 ? [] : idleCityDecisions),
-    ...(!effectiveResearchQueue(valid, view.research).length && view.research.available.length
+    ...(!researchChosen(valid, view.research) && view.research.available.length
       ? [{ kind: 'research' as const, label: 'Choose research: the queue is empty' }] : []),
   ];
 }

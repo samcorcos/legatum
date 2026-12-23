@@ -1,13 +1,14 @@
 import { armyRows, warAction, warFacts, warPlateTerms } from '../warPlate';
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { queueDiplomacy, withLocalDiplomacy } from '../diplomacy';
-import { empireMembers, empireTitle, headNameIfMet } from '../empires';
+import { empireMembers, empireTitle, headNameIfMet, UNKNOWN_EMPIRE, unmetTeam } from '../empires';
 import { useGame } from '../store';
 import { verbFor } from '../plural';
 import type { DiplomaticAction, PeaceProposal, PlayerView, TeamId } from '../types';
 import { goldTerm, offerForecast, offerHeadline, respondToOffer } from '../ui/DiplomacyPanel';
 import { PortraitFrame } from '../ui/premium';
 import { ToneIcon } from '../ui/bits';
+import { EmpireCrest } from '../ui/vpParts';
 import { closeTips } from '../ui/Tip';
 import { peaceScope } from '../peaceScope';
 import { useCelebration } from './MomentLane';
@@ -37,7 +38,9 @@ export function armyLine(view: PlayerView, team: TeamId, extras: TeamId[] = []):
 
 export function Plate({ view, team, mode, children, onClose }: { view: PlayerView; team: TeamId; mode: 'offer' | 'deal' | 'war'; children: ReactNode; onClose(): void }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const lead = empireMembers(view, team)[0];
+  const unmet = unmetTeam(view, team);
+  // An empire not met yet stays hidden: its people's music would name it too.
+  const lead = unmet ? undefined : empireMembers(view, team)[0];
   const mine = view.players.find((p) => p.id === view.me);
   const art = eraArt((mine?.era ?? 1) - 1);
   useLayoutEffect(() => {
@@ -90,7 +93,7 @@ export function Plate({ view, team, mode, children, onClose }: { view: PlayerVie
     return () => window.removeEventListener('keydown', key, true);
   }, [onClose]);
   return <dialog ref={dialog} className={`era-takeover peace-talks ${mode}`}
-    aria-label={mode === 'war' ? `Declare War on ${empireTitle(view, team)}?` : mode === 'deal' ? `Deal with ${empireTitle(view, team)}` : `Peace talks with ${empireTitle(view, team)}`}
+    aria-label={mode === 'war' ? `Declare War on ${unmet ? UNKNOWN_EMPIRE : empireTitle(view, team)}?` : mode === 'deal' ? `Deal with ${empireTitle(view, team)}` : `Peace talks with ${empireTitle(view, team)}`}
     data-testid={mode === 'war' ? 'war-takeover' : mode === 'deal' ? 'deal-table' : 'peace-talks'} data-game-overlay
     onCancel={(e) => { e.preventDefault(); onClose(); }}>
     <div className="et-art" aria-hidden="true">{art && <img src={art.small} srcSet={`${art.small} 1280w, ${art.large} 1920w`} sizes="100vw" alt="" />}</div>
@@ -102,6 +105,10 @@ export function Plate({ view, team, mode, children, onClose }: { view: PlayerVie
 export function People({ view, team, own = false }: { view: PlayerView; team: TeamId; own?: boolean }) {
   const members = own ? view.players.filter((p) => p.id === view.me) : empireMembers(view, team).slice(0, 2);
   if (!members.length) return null;
+  if (!own && unmetTeam(view, team)) return <div className="pt-people">
+    <span className="pt-unknown"><EmpireCrest e={{ faction: members[0]!.faction, ink: '', unmet: true }} size={120} /></span>
+    <span className="pt-banner">Unknown empire</span>
+  </div>;
   return <div className="pt-people">
     <div className="pt-portraits">{members.map((member) => <PortraitFrame key={member.id} faction={member.faction} className="pt-portrait" crestSize={36} />)}</div>
     <span className="pt-banner">{empireTitle(view, team)}{own ? ' · You' : ''}</span>
@@ -175,9 +182,10 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
     window.addEventListener('keydown', key, true);
     return () => window.removeEventListener('keydown', key, true);
   }, [onClose]);
-  const lead = empireMembers(view, team)[0];
+  const unmet = unmetTeam(view, team);
+  const lead = unmet ? undefined : empireMembers(view, team)[0];
   const armies = armyLine(view, team, armyTeams);
-  const title = keepNameTogether(empireTitle(view, team));
+  const title = unmet ? UNKNOWN_EMPIRE : keepNameTogether(empireTitle(view, team));
   const cut = title.search(/\s·\s/);
   const actions = <div className="pt-actions">{action && !action.blocked_reason && <button className="btn primary" onClick={onConfirm}>{confirmLabel}</button>}
     <button ref={keep} className="btn quiet" onClick={onClose}>Keep the Peace</button></div>;
