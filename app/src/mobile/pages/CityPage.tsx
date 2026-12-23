@@ -135,7 +135,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
     <ItemPicture item={c.item} faction={faction} size={40} className="m-row-art" />
     <span className="m-row-text"><span className="m-row-line"><b>{c.name}</b>{c.state === 'active' ? ' · building' : c.queued ? ' · queued' : ''}</span>
       <small>{c.state === 'notyet' ? (c.queueable ? c.why : `Not yet · ${c.why}`) : c.state === 'blocked' ? c.why
-        : c.rate ?? <span className="m-figs"><YieldIcon k={c.costUnit === 'Food' ? 'food' : 'production'} size={13} />{c.cost}{c.turns !== null && <><LineIcon name="turns" size={13} />{c.turns}</>}
+        : c.rate ?? <span className="m-figs"><YieldIcon k={c.costUnit === 'Food' ? 'food' : 'production'} size={13} />{c.cost}{c.noOutput ? ' · No output' : c.turns !== null && <><LineIcon name="turns" size={13} />{c.turns}</>}
           {c.note ? ` · ${c.note}` : ''}{c.where ? ` · ${c.where}` : ''}{c.tiles > 1 ? ` · ${c.tiles} tiles to choose from` : ''}</span>}</small></span>
     <Chev />
   </button></li>;

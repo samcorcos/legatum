@@ -125,6 +125,13 @@ describe('unit lines, queueing behind a prerequisite, rates and Walls names', ()
     }
   });
 
+  it('a build that would never finish is marked, except while the Royal Tomb stops the city (#2650)', () => {
+    const city = cityWith({ options: [opt(granary, 60, -1), opt(spearman, 40, 10), opt(gold, 0, 0)] });
+    const marks = (tomb: boolean) => buildCards({ view: viewWith(city), city, orders: tomb ? [{ type: 'Action', action: { action: 'Tomb', build: true } }] : [] }, null).map((c) => [c.key, c.turns, c.noOutput]);
+    expect(marks(false)).toEqual(expect.arrayContaining([['b:Granary', null, true], ['u:Spearman', 10, false], ['p:Gold', null, false]]));
+    expect(marks(true)).toContainEqual(['b:Granary', null, false]);
+  });
+
   it('queues an upgrade after its building: with the building when that can be built, alone once it is queued', () => {
     const mill = { kind: 'Building', building: 'Mill' } as const;
     const city = cityWith({ options: [opt(granary, 60, 15)], unavailable: [{ ...notYet(mill, 'Requires Granary'), prerequisite_building: 'Granary' }] });

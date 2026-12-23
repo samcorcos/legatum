@@ -37,6 +37,8 @@ export interface BuildCard {
   cost: number | null;
   costUnit: 'Production' | 'Food';
   turns: number | null;
+  /** It can start, but would never finish at today's yields (not the Royal Tomb, which says so itself). */
+  noOutput?: boolean;
   /** A project's per-turn result instead of a cost, in words ("+3 Gold a turn", "Grows in 4 turns"). */
   rate: string | null;
   /** The same result as an icon and a number, for a card ("+3" with the Gold icon, "4" with the growth mark). */
@@ -175,6 +177,7 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
     for (const o of line.older) lineRole.set(itemKey(o.item), { olderOf: lead, betterOf: null });
   }
   const cityName = city.name;
+  const tomb = city.owner === view.me && tombOnAfterOrders(view, orders);
   const cards: BuildCard[] = [];
   const positions = (item: ProductionItem) => queue.filter((q) => sameItem(q, item)).length;
   for (const o of d.options) {
@@ -207,6 +210,7 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
       where: imp ? `${bearing(city.pos, imp.tile)} of ${cityName}` : o.item.kind === 'Wonder' && placedSite(o) ? bearing(city.pos, o.item.tile) : null,
       cost: o.item.kind === 'Project' ? null : costInFactionYield(faction ?? 'India', o.cost), costUnit: unit,
       turns: o.item.kind === 'Project' || o.turns <= 0 || stopped ? null : o.turns,
+      noOutput: o.item.kind !== 'Project' && o.turns <= 0 && !stopped && !tomb,
       rate: rate?.text ?? null, fig: rate?.fig ?? null, note: walls?.note ?? null, tiles: terrainList?.length ?? (imp ? 1 : 0),
       kept: !active && o.production_banked > 0 ? costInFactionYield(faction ?? 'India', o.production_stored) : 0,
       olderOf: role?.olderOf ?? null, betterOf: role?.betterOf ?? null, queueable: false,
