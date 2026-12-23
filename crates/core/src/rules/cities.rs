@@ -2815,9 +2815,11 @@ pub fn process_research(state: &mut GameState, events: &mut Vec<Event>) {
         if player.techs.contains(&tech) {
             player.research_queue.retain(|t| !player.techs.contains(t));
             player.researching = player.research_queue.first().copied();
+            // A goal refills an empty queue before the report says what comes next.
+            follow_research_goal(state, id);
             events.push(Event::ResearchQueueAdvanced {
                 player: id,
-                next: player.researching,
+                next: state.player(id).researching,
             });
         }
     }
