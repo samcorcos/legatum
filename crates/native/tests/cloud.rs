@@ -418,6 +418,7 @@ fn a_game_goes_only_to_its_own_account_and_only_when_asked() {
         json!([{"campaign": s.campaign(), "turn": 2, "name": "Egypt"}])
     );
     assert_eq!(page["status"], "1 game not synced");
+    assert_eq!(page["settings"], "1 game not synced");
     // The player's Sync sends it.
     let campaign = phone.ok(json!({"m": "sync_local"}))["campaign"].clone();
     let synced = json!({"m": "local_synced", "campaign": campaign});

@@ -497,7 +497,7 @@ export function cityStrengthRule(city: Pick<CityView, 'walls'>, faction?: Factio
   const at = (design: number) => eraScaled(design, era);
   // The owner's own name for its Walls in every sentence ("+ 10 Castrum", "the Castrum bonus"; #2183).
   const walls = itemName({ kind: 'Building', building: 'Walls' }, faction);
-  return `City strength: ${at(10)} + ${at(2)} × population${city.walls ? ` + ${at(wallsStrength(faction))} ${walls}` : ''}, less damage. The city's strength, population bonus and ${walls} bonus depend on its owner's era. Hits land one at a time. The hit that empties the city's health carries over to the garrison with the part of its damage the city did not absorb. Later hits strike the garrison in full.`;
+  return `City strength: ${at(10)} + ${at(2)} × population${city.walls ? ` + ${at(wallsStrength(faction))} ${walls}` : ''}, less damage. These numbers grow with its owner's era.`;
 }
 /** The design-era strength a city's Walls add: Switzerland's Alpine Redoubt 15, every other Walls 10. */
 const wallsStrength = (faction?: Faction): number => (faction === 'Switzerland' ? 15 : 10);

@@ -5,10 +5,11 @@ import { IDBFactory } from 'fake-indexeddb';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { resetAccountStateForTest, setAccountsUrlForTest } from '../../platform/accounts';
+import { findImportableLocalSave, importLocalSaveToAccount, resetAccountStateForTest, setAccountsUrlForTest } from '../../platform/accounts';
 import { resetAutosaveStoreForTests, writeAutosave } from '../../platform/autosaveStore';
 import { settled } from '../../test/settled';
 import { AccountPage } from './AccountPage';
+import { SettingsPage } from './SettingsPage';
 
 let root: Root, host: HTMLDivElement;
 const original = globalThis.fetch;
@@ -134,4 +135,20 @@ it('names the peoples of a game only this phone has, and says when the list of s
   // The game waiting to sync says enough: no "none yet" over it.
   expect(host.textContent).not.toContain('No synced games yet');
   expect(host.querySelector('[data-testid="import-local-save"]')).toBeTruthy();
+});
+
+it('says on Settings that a game only this phone has is not synced, until it is', async () => {
+  localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'c'.repeat(64), account: { id: 'acc-1', email: 'player@example.com' } }));
+  resetAccountStateForTest();
+  vi.stubGlobal('indexedDB', new IDBFactory());
+  resetAutosaveStoreForTests();
+  await writeAutosave({ campaign: 'camp-local', turn: 7, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Rome', text: '{}' });
+  const save = { campaignId: 'camp-local', revision: 1, turn: 7, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Rome', rulesVersion: 148, sizeBytes: 2, updatedAt: 1 };
+  globalThis.fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) =>
+    Response.json(init?.method === 'PUT' ? { save } : { saves: [] })) as unknown as typeof fetch;
+  await act(async () => root.render(<SettingsPage onClose={vi.fn()} onAccount={vi.fn()} />));
+  const line = () => host.querySelector('[data-testid="settings-account"] small')?.textContent;
+  await settled(() => expect(line()).toBe('1 game not synced'));
+  await act(async () => { await importLocalSaveToAccount((await findImportableLocalSave())!); });
+  await settled(() => expect(line()).toBe('Your games are kept across devices'));
 });
