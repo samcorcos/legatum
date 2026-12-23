@@ -357,7 +357,7 @@ attack on this city tile damage" for AI scoring. Client display uses `app/src/co
 the win line says what a win does (`forecastWinLabel`), and the Guide's combat entry explains it.
 Split counterattack and overflow in the UI (`app/src/forecastModel.ts::forecastModel`): with
 other friendly melee orders on the same defender this turn, the forecast says "2 other units also
-attack, so you share the counterattack. You lose 7 health, not 21." (or "You lose N health to it." when the pooled share is not smaller) and counts the share in HP, loss and risk.
+attack, so you share the counterattack: 7 health, not 21." (or ": N health." when the pooled share is not smaller) and counts the share in HP, loss and risk.
 A queued partner shares the counterattack, and counts in the whole-fight block, only when it reaches the target
 on the coming turn using its refreshed movement budget (`max_moves`, including applicable road/Railways or Coast
 start-of-turn bonuses and queued movement promotions, matching `rules::units::reset_turn`, rather than stale
