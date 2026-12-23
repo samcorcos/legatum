@@ -55,7 +55,7 @@ struct LinePiece: Decodable {
 /// reads the words.
 struct PieceLine: View {
     let pieces: [LinePiece]
-    /// What the line is, for VoiceOver only ("Price: "): its mark is hidden there.
+    /// What the line is, for VoiceOver only ("Weakness: "): its mark is hidden there.
     let kind: String
     /// Shown first, in bold ("The Reserve").
     let lead: String?
@@ -388,7 +388,7 @@ struct PeopleCardPage: View {
                 row(GameIcon(name: "ui-trend-up", size: 20), Atlas.good, PieceLine(pieces: strength, kind: "Strength: "))
             }
             if let price = people.price {
-                row(GameIcon(name: "ui-trend-down", size: 20), Atlas.bad, PieceLine(pieces: price, kind: "Price: "))
+                row(GameIcon(name: "ui-trend-down", size: 20), Atlas.bad, PieceLine(pieces: price, kind: "Weakness: "))
             }
             if let goal = people.goal {
                 row(GameIcon(name: "vp", size: 20), Atlas.vp, PieceLine(pieces: goal.terms, kind: "Goal: ", lead: goal.name))

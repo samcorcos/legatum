@@ -648,12 +648,13 @@ impl ClientSession {
                 Some("This route ends in an attack. Tap Done, then give a new move.".into());
             return Ok(());
         }
-        if peaceful_team_at(&self.view, hex).is_some() {
+        if peaceful_team_at(&self.planning_view(), hex).is_some() {
             self.notice = Some("You are at Peace with them, so the route can't stop there.".into());
             return Ok(());
         }
         // The first stop is planned as a move is, later legs as `addWaypointSelected` plans them (`route_leg`).
-        let Some(leg) = route_leg(&self.view, &self.plan.orders, unit, &base, hex) else {
+        let Some(leg) = route_leg(&self.planning_view(), &self.plan.orders, unit, &base, hex)
+        else {
             self.notice = Some(format!(
                 "{} can't get there.",
                 unit_name(&self.view, unit.owner, unit.kind)

@@ -657,9 +657,9 @@ impl ClientSession {
     }
 
     /// Whom a move to `at` attacks (TS `attackTargetName`): a soldier's, onto a city or unit in sight whose owner it is
-    /// at War with. Any other move only goes there.
+    /// at War with, one of a War declared this turn too. Any other move only goes there.
     fn attacked(&self, mover: UnitId, at: Hex) -> Option<String> {
-        let view = &self.view;
+        let view = &*self.planning_view();
         self.own_unit(mover).filter(|u| u.military)?;
         let foe = |owner| legatum_client::rel::at_war(view, owner);
         let city = view

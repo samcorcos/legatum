@@ -223,3 +223,43 @@ fn an_aimed_attack_is_what_the_map_keeps_in_sight() {
     call(&mut s, json!({"m": "deselect"}));
     assert!(tiles(&s).is_empty());
 }
+
+/// This turn says "Attacks", not "Moves to", for an attack that goes with its War: on a city, and on a unit.
+#[test]
+fn an_attack_with_its_declaration_is_listed_as_an_attack() {
+    let said = |s: &mut ClientSession, at: Hex| {
+        let snap = call(s, json!({"m": "tap", "hex": {"q": at.q, "r": at.r}}));
+        let snap = call(s, press(&snap, "declare_war"));
+        let kinds: Vec<&Value> = snap["orders"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|o| &o["type"])
+            .collect();
+        assert_eq!(kinds, ["DeclareWar", "MoveUnit"]);
+        let list = call(s, json!({"m": "open_this_turn"}));
+        let rows = list["turn_list"]["page"]["orders"]
+            .as_array()
+            .unwrap()
+            .clone();
+        let row = rows.iter().find(|r| r["title"] == "Spearman").unwrap();
+        let line = row["line"].as_str().unwrap().to_string();
+        assert_eq!(row["cancel_label"], format!("Cancel: Spearman, {line}"));
+        line
+    };
+    let (mut s, _, city) = staged(false, at_first(), |state| {
+        let theirs = state.cities.values_mut().find(|c| c.owner == FOE);
+        theirs.unwrap().name = "Sardica".into();
+    });
+    assert_eq!(said(&mut s, city), "Attacks Sardica");
+
+    let beside = Hex::from_offset(9, 6);
+    let (mut s, ..) = staged(false, at_first(), |state| {
+        spawn_unit(state, FOE, UnitKind::Spearman, beside);
+    });
+    let line = said(&mut s, beside);
+    assert!(
+        line.starts_with("Attacks ") && line.ends_with("Spearman"),
+        "{line}"
+    );
+}
