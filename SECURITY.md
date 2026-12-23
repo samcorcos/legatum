@@ -19,4 +19,15 @@ Legatum is a static web app (served by Cloudflare Pages) with the Rust engine co
 
 On your computer, the game keeps data only in your browser: autosaves, game histories and, if you sign in, your sign-in (IndexedDB and local storage), and the files you choose to download (saves and exported game histories). Clearing site data removes them. Nothing is written elsewhere on your computer. If you sign in, synced saves are also stored on the server until you delete them or your account; later turns overwrite them, and only the 10 most recently synced games are kept.
 
+## Data kept on your iPhone
+
+The iPhone app has two sets of screens. The classic screens are the website inside the app, and keep what a browser keeps, sign-in included, in the app's own web storage. The new game screens (`mobile/ios/`) keep:
+
+- **Your sign-in, in the iOS Keychain:** the session token, your account id and your email address. It can be read only while the phone is unlocked, never syncs to iCloud Keychain, and does not work from a backup restored to another phone. Signing out, deleting your account, or the server ending the session removes it. Deleting the app does not, but the next install clears it when the new screens first start.
+- **Files in the app's own folder:** autosaves (with the players' names and any live feedback text; the classic screens' autosaves are copied here too, even if you never turn on the new screens), game records waiting to be uploaded, the random upload keys of the newest 200 games uploaded, and which games are synced to which account id, with any synced save still being sent. A waiting record is deleted once the server has it or refuses it for good.
+- **App preferences:** your settings and advisor progress, your consent to live feedback, your online player name and, once you have played in an online game someone else hosts, its room, your seat number, name and reconnect token. That seat stays after you leave or the game ends, until you play in another such game or the app learns the host removed you. Anyone with that token can take the seat while the game is hosted. It is not the account sign-in.
+- **A temporary file:** the last save you made with Save to file, until your next one or until iOS clears temporary files.
+
+Phone backups include the files in the app's folder and the preferences. Signing out leaves them. Deleting your account from these screens also removes the record of which games were synced to it, and leaves the games on the phone. Deleting the app removes all of these files and preferences.
+
 In scope: the relay, upload and accounts Workers' request handling (including sign-in, sessions and one account reaching another's saves), the host's handling of guest messages, and save loading (malformed files must fail cleanly and never overwrite a good save). Out of scope: attacks that need control of the player's browser or machine.

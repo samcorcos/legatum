@@ -142,7 +142,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
     - An empty list says "none yet" only after it has loaded.
     - A native Continue never replaces a game the player can't reach another way.
     - A "not synced" state names the game on its row and gives the next step.
-    - A synced game removed on another device stops syncing here. While it is this device's newest game, or holds a turn that was never sent, it is kept and the Account page offers to sync it on its "not synced yet" row: one game at a time, an unclaimed newest game first.
+    - A synced game removed on another device stops syncing here. While it is this device's newest game, or holds a turn that was never sent, it is kept and the Account page offers to sync it on its "not synced" row: one game at a time, an unclaimed newest game first.
     - A "synced" line in a game's menu is about that game: it checks that the open game belongs to the signed-in account, not only that the last sync worked.
     - An error that tells the player to do something has a control for it on that page.
     - A wait on the network can always be left.
@@ -350,6 +350,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
 - The map lens bar is one row: Default, Settle (exclusive lenses) and a Yields overlay; Movement, Threat, Discovery, Resources and Borders were removed because the move preview, fog, always-on resource icons, border lines and tile hover already show them (2026-11-27). The Settle lens shows every legal site on an absolute scale in shades of one green, with a plain one-sentence hover, and never depends on a Settler.
 - The map never moves under a mouse that is aiming (user, 2026-11-11). Clicks never shift content under the pointer (user, 2026-10-06).
 - Judge native map work at the zoom the app opens at, on 320 and 390 pt screens (UI review, PR 2381: the fights passed zoomed in, and drew only as dots at the phone's opening zoom).
+- A map zoom limit counts points, not device pixels, and is pictured at both ends. Anything dropped by a fixed margin is checked at the closest zoom (UI review of #2573).
 - An overlay that finds map tiles through `[data-game-map]` (the advisor's ring, focus calls, key handling) must find it on every map renderer. A new map surface carries `data-game-map` on its wrapper and is checked with a guided step that rings a tile (UI review of PR 2558: the Rust map behind `?rustmap=1` showed no advisor ring).
 - Any element carrying `data-game-map` must also match the map's hairline focus rule and carry the map's aria-label (`map/mapLabel.ts`): `[data-game-map]` is the contract for the advisor ring, focus return and gameplay keys, so a new map surface opts into all of it at once (UI review of PR 2558).
 - "In sight" on a phone means the part of the map not covered by the top bar, summary or tray (UI review, PR 2381).

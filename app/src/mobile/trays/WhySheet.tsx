@@ -61,11 +61,11 @@ export function WhySheet({ why, onClose }: { why: ForecastWhy; onClose: () => vo
         </div>}
         {why.blocks.map((b) => <section key={b.key} className="m-why-sec" data-testid={`why-${b.key}`} aria-label={b.title}>
           <h3 className="m-sec">{b.title}</h3>
-          <ul className="m-why-terms">{b.rows.map((r) => <li key={r.key}><span className="m-why-label">{r.label}</span><b className="m-num">{r.value}</b>{r.note && <small className="m-mut">{r.note}</small>}</li>)}</ul>
+          {b.rows.length > 0 && <ul className="m-why-terms">{b.rows.map((r) => <li key={r.key}><span className="m-why-label">{r.label}</span><b className="m-num">{r.value}</b>{r.note && <small className="m-mut">{r.note}</small>}</li>)}</ul>}
           <p className={`m-line m-why-result ${b.tone}`}>{b.result}</p>
         </section>)}
         {why.notes.length > 0 && <ul className="m-why-notes" aria-label="What changes the decision">
-          {why.notes.map((n) => <li key={n.key} className={n.tone} data-testid={`why-note-${n.key}`}>
+          {why.notes.map((n) => <li key={n.key} className={`note-${n.tone}`} data-testid={`why-note-${n.key}`}>
             <span className={`m-row-art m-emblem${n.tone === 'bad' ? ' bad' : ''}`}><Icon name={n.icon} size={16} /></span><span>{n.text}</span>
           </li>)}
         </ul>}

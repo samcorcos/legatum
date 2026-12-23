@@ -7,7 +7,7 @@
 import { CITY_HEAL, outriderBlocks, siegeTier } from './combat';
 import { attacksInMelee, itemName, RULES, unitClass, unitIconName } from './data';
 import {
-  airDefenceSpentText, assaultText, capturedNow, capturePointFor, combinedSummary, laterAttackText, laterAttackTitle, tradeMark, type forecastModel,
+  airDefenceSpentText, assaultText, capturedNow, capturePointFor, combinedSummary, healthSplit, laterAttackText, laterAttackTitle, tradeMark, type forecastModel,
 } from './forecastModel';
 import { goalCityCaptureLine, goalCityCaptures, GOAL_CITY_ICON } from './goalCities';
 import { distance } from './hex';
@@ -104,7 +104,10 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   // The city's Walls under its owner's name ("Bern's Alpine Redoubt. This hit breaks it."; #2183).
   const cityWalls = city ? itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city.owner)?.faction) : 'Walls';
   const walls = city && !f.air_defence ? wallsLine(f, city.name, m.unitLabel, siegeTier(view.research.known), m.dealt, cityWalls) : null;
-  if (walls) note('walls', walls.text, walls.tone === 'good' ? 'good' : 'plain', 'ui-siege');
+  // Your attacks break the Walls together: "halve this hit" beside "100 → 0" reads as a contradiction (#2682).
+  // Every plain Walls line goes then; the full-damage Siege line stays.
+  const breakTogether = m.pooledCity && m.wallsLoss > 0 && m.wallsLoss >= (f.walls?.hp ?? 0) && (f.walls?.break_chance ?? 0) < 100;
+  if (walls && !(breakTogether && walls.tone === 'plain')) note('walls', walls.text, walls.tone === 'good' ? 'good' : 'plain', 'ui-siege');
   if (city && city.hp > 0 && city.hp < city.max_hp && m.dealt > 0) note('city-heal', `Damaging ${city.name} stops its +${CITY_HEAL} health end-of-turn heal this turn.`, 'good', 'mark-heal');
   notes.push(...airDefenceNote(f));
   note('counter', m.counterText, 'plain', 'fortify');
@@ -172,12 +175,13 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
 
   // Health on each side; a city's Walls first, which take the hit before its health (rules 62).
   const lost = m.headline.kind === 'loss';
-  const youSplit = m.fire ? [{ label: 'City fire', value: m.fire.fire }, ...(m.fire.attack ? [{ label: 'Counterattack', value: m.fire.attack }] : [])]
-    : m.preContactDamage > 0 ? [{ label: 'City fire', value: m.preContactDamage }, ...(m.combinedReply ? [{ label: 'Counterattack', value: m.combinedReply }] : [])] : [];
+  // The parts sum to the loss above them, as on the desktop card: the counterattack is your share of it (#2682).
+  const split = healthSplit(f, m);
+  const youSplit = split ? [{ label: 'City fire', value: split.fire }, { label: 'Counterattack', value: split.attack }].filter((s) => s.value > 0) : [];
   const health: WhyHealth[] = [{ label: `Your ${m.unitLabel}`, hp: f.attacker_hp, after: lost ? null : m.hpAfter, max: 100, split: youSplit }];
   const cityHeld = !!city && !(m.defUnit && m.defUnit.military);
   if (cityHeld && f.walls && (f.walls.max_hp ?? 0) > 0) health.push({ label: `${city!.name} ${itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city!.owner)?.faction)}`, hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0, split: [] });
-  if (!m.interceptedWithCombined) health.push({ label: m.defName, hp: f.defender_hp, after: !cityHeld && m.win >= 100 ? null : m.defAfter, max: m.defMax, split: [] });
+  if (!m.interceptedWithCombined) health.push({ label: city && !cityHeld ? `${m.defName} garrison` : m.defName, hp: f.defender_hp, after: !cityHeld && m.win >= 100 ? null : m.defAfter, max: m.defMax, split: [] });
 
   const blocks: WhyBlock[] = [];
   let result: ForecastWhy['result'] = null;
