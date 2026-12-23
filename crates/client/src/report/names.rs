@@ -6,7 +6,6 @@ use crate::founding::empire_of_player;
 use crate::pickers::item_name;
 use legatum_core::data::{MAX_WALL_UPGRADES, WALL_UPGRADE_BONUS_PERCENT};
 pub use legatum_core::diplomacy::possessive_of;
-use legatum_core::resources::{self, Resource};
 use legatum_core::{
     BuildingKind, CityId, Faction, Hex, PlayerId, ProductionItem, TeamId, UnitId, UnitKind,
 };
