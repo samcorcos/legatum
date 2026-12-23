@@ -1067,23 +1067,22 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "peace_credibility", 450),
     (Faction::India, "production_building_percent", 125),
     (Faction::India, "production_military_percent", 110),
-    (Faction::India, "production_settler_percent", 130),
-    (Faction::India, "recover_hp", 45),
+    (Faction::India, "recover_hp", 55),
     (Faction::India, "research_economy_percent", 115),
     (Faction::India, "research_science_percent", 135),
     (Faction::India, "scribe_bias", 120),
-    (Faction::India, "second_front_temperament", -50),
+    (Faction::India, "second_front_temperament", -60),
     (Faction::India, "settler_chain_priority", 1200),
-    (Faction::India, "settler_max_site_distance", 8),
+    (Faction::India, "settler_max_site_distance", 7),
     (Faction::India, "settler_min_site_score", 40),
-    (Faction::India, "settler_open_cities", 7),
+    (Faction::India, "settler_open_cities", 6),
     (Faction::India, "settler_travel_penalty", 8),
     (Faction::India, "storm_forecast", 2),
     (Faction::India, "surplus_purchase_percent", 280),
     (Faction::India, "unit_preservation", 135),
     (Faction::India, "veteran_value_percent", 35),
     (Faction::India, "walled_prize", 1),
-    (Faction::India, "walls_near_enemy_bonus", 220),
+    (Faction::India, "walls_near_enemy_bonus", 260),
     (Faction::India, "war_siege", 240),
 ];
 
@@ -2894,10 +2893,10 @@ mod tests {
         assert_eq!(hd.army_war_extra, 3);
         assert_eq!(hd.scribe_bias, 120);
         assert_eq!(hd.war_siege, 240);
-        assert_eq!(hd.walls_near_enemy_bonus, 220);
-        assert_eq!(hd.settler_max_site_distance, 8);
+        assert_eq!(hd.walls_near_enemy_bonus, 260);
+        assert_eq!(hd.settler_max_site_distance, 7);
         assert_eq!(hd.settler_min_site_score, 40);
-        assert_eq!(hd.settler_open_cities, 7);
+        assert_eq!(hd.settler_open_cities, 6);
         assert_eq!(hd.storm_forecast, 2);
         assert_eq!(hd.campaign_contain_only, 0);
 
@@ -2908,7 +2907,7 @@ mod tests {
         let over = params.decisions_for(Faction::India, AiDifficulty::Hard);
         assert_eq!(over.india_diwan_commit, 0);
         assert_eq!(over.currency_bias, 0);
-        assert_eq!(over.walls_near_enemy_bonus, 220);
+        assert_eq!(over.walls_near_enemy_bonus, 260);
     }
 
     #[test]
