@@ -1981,6 +1981,7 @@ fn a_kept_autosave_with_other_players_is_hosted_from_the_title() {
         faction: None,
         humans: None,
         orders: false,
+        finished: false,
     };
     legatum_native::saves::keep(&dir, &meta, &file).unwrap();
     assert_eq!(legatum_native::saves::latest(&dir).unwrap().humans, Some(2));

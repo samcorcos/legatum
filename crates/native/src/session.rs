@@ -1760,6 +1760,7 @@ impl ClientSession {
             faction: (!faction.is_empty()).then_some(faction),
             humans: None,
             orders: false,
+            finished: self.view.finished,
         };
         crate::saves::keep(dir, &meta, &text)
     }
@@ -4522,6 +4523,14 @@ mod tests {
         let campaign = s.campaign().to_string();
         let meta = crate::saves::latest(&dir).unwrap();
         assert_eq!((meta.turn, meta.faction.as_deref()), (2, Some("Egypt")));
+        // New game asks before it takes this one's place; once the game is over it does not (`NativeGame.newGame`).
+        assert!(!meta.finished);
+        let mut over = session();
+        over.view.finished = true;
+        let ended = dir.join("ended");
+        over.autosave(&ended, 2_000).unwrap();
+        let record = serde_json::to_value(crate::saves::latest(&ended).unwrap()).unwrap();
+        assert_eq!(record["finished"], true);
         drop(s);
 
         let mut c = ClientSession::continue_newest(&dir).unwrap();
@@ -4543,6 +4552,7 @@ mod tests {
             faction: Some("Egypt".into()),
             humans: None,
             orders: false,
+            finished: false,
         };
         crate::saves::keep(&dir, &record, &text).unwrap();
         let w = ClientSession::continue_newest(&dir).unwrap();

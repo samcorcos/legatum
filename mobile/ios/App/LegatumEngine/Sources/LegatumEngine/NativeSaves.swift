@@ -12,6 +12,8 @@ struct SaveRecord: Decodable, Equatable {
     let faction: String?
     /// Human seats in the game. The native screens play only a game with one.
     let humans: Int?
+    /// The game is over, unless its player went on after the end. Absent when not, or from the classic screens.
+    let finished: Bool?
 
     var hasOtherPlayers: Bool { (humans ?? 1) > 1 }
 }

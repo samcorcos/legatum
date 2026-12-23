@@ -133,7 +133,7 @@ int32_t legatum_client_seal(LegatumClient *client, const char *terrain_dir, uint
 // drawn, else 0. It touches no game, so any thread may call it.
 int32_t legatum_icon(const char *terrain_dir, const char *name, uint32_t px, uint8_t *rgba);
 // These two touch no game, so any thread may call them. The newest save's record as JSON ({"campaign",
-// "turn","savedAt","label","faction","humans"}), or NULL if there is none; free it with legatum_engine_free.
+// "turn","savedAt","label","faction","humans","finished"}), or NULL if there is none; free it with legatum_engine_free.
 char *legatum_saves_latest(const char *dir);
 // Keep a save the classic screens made: meta_json is its record less the text, text its len bytes. 1 if kept.
 int32_t legatum_saves_keep(const char *dir, const char *meta_json, const uint8_t *text, size_t len);

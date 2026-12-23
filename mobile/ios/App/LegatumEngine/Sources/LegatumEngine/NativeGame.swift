@@ -49,6 +49,9 @@ final class NativeGame: ObservableObject {
     @Published var problem: String?
     /// The newest saved game, for Continue on the title (`NativeSaves`).
     @Published private(set) var saved: SaveRecord?
+    /// The saved game Start game asks about before a new one takes its place (`mayReplaceSave`).
+    @Published private(set) var replacing: SaveRecord?
+    private var askedToReplaceAt = Date.distantPast
     /// Continue was pressed and the game is opening.
     @Published private(set) var continuing = false
     /// The last Continue failed: starting a new game is the way forward.
@@ -226,11 +229,51 @@ final class NativeGame: ObservableObject {
 
     func closeSetup() {
         guard !busy else { return }
+        replacing = nil
         problem = nil
         screen = .title
     }
 
-    /// Start the game the New game page describes: played, or watched when every empire is AI.
+    /// The saved game a new one would leave with nothing on the title to open it, as the title opens only the newest: an
+    /// unfinished one the Account page can't open again either (`strands`).
+    private var lostToNewGame: SaveRecord? {
+        guard let saved, saved.finished != true else { return nil }
+        if !saved.hasOtherPlayers, let account = NativeAccount.shared.state, account.strands == nil { return nil }
+        return saved
+    }
+
+    /// Ask for a second tap within 5 seconds, as the web's phone setup does; one within a double tap's reach does nothing.
+    /// True once the player may start.
+    private func mayReplaceSave() -> Bool {
+        if replacing != nil {
+            guard Date().timeIntervalSince(askedToReplaceAt) > TapGuard.seconds else { return false }
+            replacing = nil
+            return true
+        }
+        guard let save = lostToNewGame else { return true }
+        Feel.select()
+        let now = Date()
+        (replacing, askedToReplaceAt) = (save, now)
+        UIAccessibility.post(notification: .announcement,
+                             argument: "Tap again to replace the saved game: \(describe(save))")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            if self?.askedToReplaceAt == now { self?.replacing = nil }
+        }
+        return false
+    }
+
+    /// A saved game's peoples (or its players' names) and turn: "Switzerland, turn 40".
+    func describe(_ save: SaveRecord) -> String {
+        "\(who(save)), turn \(save.turn)"
+    }
+
+    func who(_ save: SaveRecord) -> String {
+        let peoples = save.faction?.components(separatedBy: " & ").map(name(of:)).joined(separator: " & ")
+        return (peoples?.isEmpty == false ? peoples : nil) ?? save.label
+    }
+
+    /// Start the game the New game page describes: played, or watched when every empire is AI. A watched game is not
+    /// saved, so it replaces nothing.
     func newGame() {
         guard !busy else { return }
         switch setup.setupJSON() {
@@ -239,6 +282,7 @@ final class NativeGame: ObservableObject {
                 startWatching(setup: json)
                 return
             }
+            guard mayReplaceSave() else { return }
             launch { $0.startGame(setup: json) }
         case .failure(let error):
             // The page already says what blocks Start game; anything else is the rules' own reason.

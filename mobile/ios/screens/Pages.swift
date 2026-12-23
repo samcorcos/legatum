@@ -14,6 +14,13 @@ let tourPages: [TourPage] = [
     TourPage("title", save: nil, open: { _ in }, shown: { $0.screen == .title && !$0.refreshing }),
     TourPage("title-continue", open: { $0.backToTitle() }, shown: { $0.screen == .title && $0.saved != nil }),
     TourPage("setup", save: nil, open: { $0.openSetup() }, shown: { $0.screen == .setup && $0.setup.page != nil }),
+    // Start game tapped once over a saved game: the question stands for 5 seconds.
+    TourPage("setup-replace", open: { game in
+        game.backToTitle()
+        await game.wait { !game.refreshing }
+        game.openSetup()
+        game.newGame()
+    }, shown: { $0.replacing != nil }),
     TourPage("settings", save: nil, open: { $0.openSettings() }, shown: { $0.sidePage == .settings }),
     TourPage("unit", map: true, open: { _ in }, shown: { $0.snapshot?.selected?.isUnit == true }),
     TourPage("production", map: true, open: { $0.openProduction($0.firstCity) }, shown: { $0.snapshot?.productionPage != nil }),
