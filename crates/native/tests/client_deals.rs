@@ -47,8 +47,12 @@ fn what_would_it_take_fills_their_price_and_the_offer_is_queued_with_a_trace() {
     let deal = &d["deal"];
     assert_eq!(deal["name"], "the Indians");
     assert_eq!(deal["title"], "Deal with the Indians");
-    assert_eq!(deal["you_give"]["faction"], "Sparta", "your own portrait");
-    assert_eq!(deal["they_give"]["faction"], "India", "theirs");
+    assert_eq!(
+        deal["you_give"]["factions"],
+        json!(["Sparta"]),
+        "your own portrait"
+    );
+    assert_eq!(deal["they_give"]["factions"], json!(["India"]), "theirs");
     let on: Vec<&Value> = deal["kinds"]
         .as_array()
         .unwrap()
