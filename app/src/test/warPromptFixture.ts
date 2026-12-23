@@ -1,6 +1,6 @@
 import { fromOffset, neighbors, within } from '../hex';
 import { coreFixture } from './coreFixture';
-import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
+import { createState, makeStandardSetup, meetAll, spawnUnit } from './fixtureEngine';
 import { idxOf, refreshVision } from './fixtureEngine';
 
 /** Playtest G2: the human's Spearman stands next to an AI Scout of a team still at Peace. */
@@ -30,6 +30,8 @@ export function warPromptCoreSave(war = false, ranged = false) {
   spawnUnit(s, 1, 'Scout', at.scout, false);
   if (!ranged) spawnUnit(s, 1, 'Spearman', s.cities[1].pos, false);
   refreshVision(s);
+  // The two have met: the prompt names the Swiss. The plate for an empire not met yet is in PeaceTalks.test.tsx.
+  meetAll(s);
   return coreFixture(s);
 }
 

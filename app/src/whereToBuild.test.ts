@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { itemName } from './data';
 import type { CityView, Order, PlayerView, ProductionItem, ProductionOption, TechUnlock, UnavailableOption } from './types';
-import { COSTLY_LISTED_COST, fastestSite, plainReason, showsWhereToBuild, sortSites, whereOrders, whereSummary, whereToBuild, type BuildSite } from './whereToBuild';
+import { COSTLY_LISTED_COST, fastestSite, plainReason, showsWhereToBuild, siteOffers, sortSites, whereOrders, whereSummary, whereToBuild, type BuildSite } from './whereToBuild';
 
 const GL: ProductionItem = { kind: 'Building', building: 'GreatLibrary' };
 const MARKET: ProductionItem = { kind: 'Building', building: 'Market' };
@@ -85,6 +85,34 @@ describe('where to build', () => {
     expect(whereSummary(started).text).toBe('Queued in Memphis; waits for the tomb');
     expect(whereSummary(started, 1).text).toBe('Queued here; waits for the tomb');
     expect(started.sites.find((s) => s.name === 'Basel')!.reason).toBe('Already queued in Memphis; one per empire');
+  });
+
+  it('leaves a city short of the resource out of the fastest pick, and offers it Queue only behind another build', () => {
+    const short = (o: ProductionOption): ProductionOption => ({ ...o, supply_need: 'Oil', resource_blocker: 'Needs 1 Oil: you have none yet.' });
+    const idle = city({ id: 1, name: 'Bern', options: [short(option(FACTORY, 400, 0, 5))] });
+    const busy = city({ id: 2, name: 'Zurich', options: [short(option(FACTORY, 400, 50, 8))], producing: MARKET });
+    const waiting = city({ id: 3, name: 'Basel', options: [short(option(FACTORY, 400, 0, 9))], producing: MARKET, queue: [FACTORY] });
+    const factory = unlock(FACTORY, 'Electricity', 400, { 1: {}, 2: {}, 3: {} });
+    const w = whereToBuild(view([idle, busy, waiting], [factory]), FACTORY, []);
+    const site = (name: string) => w.sites.find((s) => s.name === name)!;
+    expect(w.fastest).toBeNull();
+    expect(whereSummary(w).text).toBe('No city can build it now: needs Oil');
+    expect(site('Bern')).toMatchObject({ state: 'blocked', reason: 'Needs Oil', turns: null });
+    expect(site('Zurich')).toMatchObject({ state: 'blocked', reason: 'Needs Oil', turns: null, replaces: null });
+    expect(site('Basel')).toMatchObject({ state: 'queued', position: 2, reason: 'Needs Oil', turns: null });
+    expect(['Bern', 'Zurich', 'Basel'].map((n) => siteOffers(w, site(n)))).toEqual([{ build: false, queue: false }, { build: false, queue: true }, { build: false, queue: false }]);
+    // The city already making it holds the supply: it is the answer, and the others say what they lack.
+    const making = city({ id: 4, name: 'Chur', options: [option(FACTORY, 400, 200, 4)], producing: FACTORY, turnsToComplete: 4 });
+    const m = whereToBuild(view([idle, making], [factory]), FACTORY, []);
+    expect(m.fastest?.name).toBe('Chur');
+    expect(whereSummary(m, 1).text).toBe('Best city for this: Chur, done in 4 turns. Not here yet: needs Oil.');
+    expect(whereSummary(m, 1, false).text).toBe('Best city for this: Chur, done in 4 turns.');
+    // An idle Forge stops a Factory too, for want of Iron, though the Factory itself uses Oil here.
+    const idleForge = city({ id: 5, name: 'Sion', options: [{ ...option(FACTORY, 400, 0, 5), supply_need: 'Oil', resource_blocker: "This city's Forge is idle (no Iron). A Factory needs a working Forge" }] });
+    expect(whereToBuild(view([idleForge, making], [factory]), FACTORY, []).sites.find((s) => s.name === 'Sion')).toMatchObject({ state: 'blocked', reason: 'Its Forge is idle (no Iron)', turns: null });
+    // The tomb's work ends by itself; the shortage doesn't, so the row keeps naming the resource.
+    const tomb = whereToBuild({ ...view([idle, waiting], [factory]), actions: { tomb: { working: true } } } as unknown as PlayerView, FACTORY, []);
+    expect(tomb.sites.map((s) => [s.reason, !!s.waits])).toEqual([['Needs Oil', false], ['Needs Oil', false]]);
   });
 
   it('says where the one allowed Great Work is already being built, and the summary follows it', () => {

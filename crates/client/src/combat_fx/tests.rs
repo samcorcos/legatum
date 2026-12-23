@@ -185,9 +185,10 @@ fn damage_cues_wait_for_their_blow_and_fade() {
     let delay = |hex| plan.cue_delay.get(&hex).copied().unwrap_or(0.0);
     let at = delay(h(5, 3));
     let shown = |t| cues_at(&cues, t, false, Some(&delay));
-    assert!(shown(at - 1.0).is_empty());
+    // Not showing: still there, unseen, so that it holds its place.
+    assert_eq!(shown(at - 1.0)[0].alpha, 0.0);
     assert_eq!(shown(at + 500.0)[0].alpha, 1.0);
-    assert!(shown(at + CUE_HOLD_MS + CUE_FADE_MS + 1.0).is_empty());
+    assert_eq!(shown(at + CUE_HOLD_MS + CUE_FADE_MS + 1.0)[0].alpha, 0.0);
     // Reduce Motion: at once, and it does not drift.
     let still = cues_at(&cues, 0.0, true, None);
     assert_eq!((still[0].alpha, still[0].rise), (1.0, 0.0));

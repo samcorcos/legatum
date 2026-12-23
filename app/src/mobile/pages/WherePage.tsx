@@ -8,12 +8,13 @@ import { feel } from '../../feel';
 import { useGame } from '../../store';
 import type { PlayerView, ProductionItem } from '../../types';
 import { Icon } from '../../ui/index';
-import { turnsWord, whereNeedsTile, whereOrders, whereSummary, whereToBuild, type BuildSite } from '../../whereToBuild';
+import { siteOffers, turnsWord, whereNeedsTile, whereOrders, whereSummary, whereToBuild, type BuildSite } from '../../whereToBuild';
 import { LineIcon } from '../kit/lineIcons';
 
 /** A site's second line, short: its turns and state, or why not. */
 function siteLine(s: BuildSite, cost: number): string {
   if (s.state === 'blocked' || s.state === 'elsewhere') return s.reason ?? 'Not here';
+  if (s.short) return `${s.reason} · queued #${s.position}`;
   if (s.waits) return `Waits for the tomb${s.position ? ` · queued #${s.position}` : s.stored > 0 ? ` · ${s.stored} of ${cost} made` : ''}`;
   const turns = s.turns === null ? 'No output' : turnsWord(s.turns);
   const state = s.state === 'later' ? 'once researched' : s.state === 'building' ? (s.pending ? 'chosen, starts at turn end' : 'building it now')
@@ -54,7 +55,8 @@ export function WherePage({ item, here, view, onClose }: { item: ProductionItem;
       <div className="m-sheet-body">
         <ul className="m-rows" aria-label={`Where to build ${name}`}>
           {w.sites.map((s) => {
-            const can = w.researched && !view.finished && (s.state === 'ready' || (s.state === 'queued' && !s.waits));
+            const offers = siteOffers(w, s);
+            const can = !view.finished && (offers.build || offers.queue);
             return <li key={s.cityId} data-testid="where-row" data-city={s.cityId} data-state={s.state}><div className={`m-row${can ? '' : ' quiet'}`}>
               <button type="button" className="m-where-city" aria-label={`Go to ${s.name}`} onClick={() => goTo(s)}>
                 <span className="m-row-art m-emblem"><Icon name="city" size={18} /></span>
@@ -63,8 +65,8 @@ export function WherePage({ item, here, view, onClose }: { item: ProductionItem;
               {can && (tile
                 ? <button type="button" className="m-btn" aria-label={`Choose the tile in ${s.name}`} onClick={() => goTo(s)}>Tile</button>
                 : <>
-                  {s.state === 'ready' && <button type="button" className="m-btn" aria-label={`Queue ${name} in ${s.name}`} data-testid="where-queue" onClick={() => order(s, 'queue')}>Queue</button>}
-                  {!s.waits && <button type="button" className="m-btn" aria-label={`Build ${name} in ${s.name}`} data-testid="where-build" onClick={() => order(s, 'build')}>Build</button>}
+                  {offers.queue && <button type="button" className="m-btn" aria-label={`Queue ${name} in ${s.name}`} data-testid="where-queue" onClick={() => order(s, 'queue')}>Queue</button>}
+                  {offers.build && <button type="button" className="m-btn" aria-label={`Build ${name} in ${s.name}`} data-testid="where-build" onClick={() => order(s, 'build')}>Build</button>}
                 </>)}
             </div></li>;
           })}
