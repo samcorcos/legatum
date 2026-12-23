@@ -288,7 +288,8 @@ export interface CityNow {
   rows: QueueRow[];
   /** Walls work under attack: it can't finish, so its bar is grey. */
   underAttack: boolean;
-  /** What the build in progress brings the Walls to ("To +10% health"), when the queue holds more upgrades. */
+  /** What the build in progress brings the Walls to ("To +10% health"), when the queue holds more upgrades. The city page
+   * shows it in place of "90 of 240", which the bar beside it already says: both would not fit on one line. */
   level: string;
   /** Egypt's Royal Tomb work: none of its cities builds; the queue waits. */
   tomb: boolean;
