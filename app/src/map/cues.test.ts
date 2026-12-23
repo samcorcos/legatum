@@ -104,7 +104,7 @@ it('a figure keeps its place when its neighbour appears or fades', () => {
     const spots = spreadCues(now.map((c, i) => ({ text: c.text, spot: { x: 100 + i * 5, y: 50, down: false, under: null } })), 14, []);
     return { alphas: now.map((c) => c.alpha), spots };
   };
-  const [before, both, after] = [1000, 3000, 6000].map(at);
+  const [before, both, after] = [1000, 3000, 5400].map(at);
   expect(before.alphas).toEqual([0, 1]);
   expect(both.alphas).toEqual([1, 1]);
   expect(after.alphas).toEqual([1, 0]);
