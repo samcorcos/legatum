@@ -140,6 +140,57 @@ fn a_banner_stays_up_while_its_changes_paint() {
     show(&view, false, "a new turn's population");
 }
 
+/// So does a piece whose owner, Walls, rank or posture changed: the same city or unit as it last looked.
+#[test]
+fn a_captured_city_and_a_promoted_unit_stay_up_while_they_repaint() {
+    let (w, h) = (1200.0, 800.0);
+    // Banners and miniatures, then seals and roundels.
+    for zoom in [1.2, 0.4] {
+        let cam = Camera::on_tile(20, 23, zoom);
+        let mut view = common::view("p892-sea-rect-t141");
+        view.cities.iter_mut().for_each(|c| c.walls = false);
+        for u in &mut view.units {
+            (u.level, u.fortify) = (0, 0);
+        }
+        let mut pieces = Pieces::new(common::art(), 1.0, true);
+        let mut last: Vec<Piece> = Vec::new();
+        let mut show = |view: &legatum_core::view::PlayerView, what: &str| {
+            pieces.update(view);
+            let all: Vec<Piece> = pieces
+                .placed(&cam, w, h)
+                .into_iter()
+                .map(|p| p.piece)
+                .collect();
+            let shown = pieces.visible(&cam, w, h).len();
+            if !last.is_empty() {
+                assert_ne!(all, last, "{what} at {zoom}: nothing changed");
+                assert_eq!(shown, all.len(), "{what} at {zoom}: a piece is missing");
+            }
+            last = all;
+            while !pieces.settled() {
+                std::thread::sleep(Duration::from_millis(5));
+                pieces.visible(&cam, w, h);
+            }
+        };
+        show(&view, "first paint");
+        view.cities.iter_mut().for_each(|c| c.population += 1);
+        show(&view, "a new turn's population");
+        for c in &mut view.cities {
+            (c.walls, c.walls_level) = (true, 1);
+        }
+        show(&view, "new Walls");
+        let taker = view.players.iter().find(|p| p.id != view.me).unwrap().id;
+        view.cities.iter_mut().for_each(|c| c.owner = taker);
+        show(&view, "a capture");
+        view.units.iter_mut().for_each(|u| u.level = 1);
+        show(&view, "a promotion");
+        if zoom > 1.0 {
+            view.units.iter_mut().for_each(|u| u.fortify = 1);
+            show(&view, "digging in");
+        }
+    }
+}
+
 /// Units and banners never wait for the land: with every thread that paints it busy, they still come. The map tells
 /// its first units are in only once a frame has shown them all.
 #[test]

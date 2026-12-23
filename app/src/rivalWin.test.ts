@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { contextFromViews, victoryNearLine, type HoldCard } from './format';
 import { FixtureClient } from './test/fixtureEngine';
 import { headNameIfMet } from './empires';
 import type { DiplomaticAction, PlayerView } from './types';
@@ -30,6 +31,16 @@ describe('rivalWin', () => {
     expect(rivalLine(at(1, 10), rivalWin(at(1, 10), 1)!)).toMatch(/ have 10 VP and are holding it\.$/);
     // Past its target, the line names the VP it has, not the target.
     expect(rivalLine(at(1, 12), rivalWin(at(1, 12), 1)!)).toMatch(/ have 12 VP and are holding it\.$/);
+  });
+
+  it('says which empire when another team plays the same people', () => {
+    const v = at(1, 10);
+    const rival = v.players.find((p) => p.team === 1)!, other = v.players.find((p) => p.team === 2)!;
+    const twins = { ...v, players: v.players.map((p) => (p === other ? { ...p, faction: rival.faction } : p)) };
+    expect(joinButtonLabel(v, 1, [], [])).not.toContain('·');
+    expect(joinButtonLabel(twins, 1, [], [])).toBe(`${joinButtonLabel(v, 1, [], [])} · ${rival.name}`);
+    expect(rivalLine(twins, rivalWin(twins, 1)!)).toContain(` · ${rival.name} have 10 VP and are holding it.`);
+    expect(victoryNearLine({ team: 1, vp: 8, target: 10 } as HoldCard, contextFromViews(null, twins)).text).toContain(` · ${rival.name} are 2 VP from victory`);
   });
 
   it('names who is at war with them, you first, and omits the line when nobody is', () => {
