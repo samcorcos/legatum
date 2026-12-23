@@ -300,6 +300,14 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
         await tapClear(page, plate.getByTestId('plate-later'));
         await expect(plate).toHaveCount(0);
       }
+      // Reopened from the report once the hold has ended (#2806): what happened, and nothing about holding on.
+      await page.evaluate((team) => (window as unknown as GameWindow).legatum.getState().set({ holdReopen: { team, vp: 10, target: 10, turnsNeeded: 10 } }), rival);
+      await expect(plate.locator('h1')).toHaveText(unmet ? /^An unknown empire reached 10\sVP$/ : /^(?!The ).+ reached 10\sVP$/);
+      await expect(plate).toContainText('This hold has ended');
+      await expect(plate).not.toContainText('hold it for');
+      await check(page, plate, size, `alarm-ended-${name}`);
+      await tapClear(page, plate.getByTestId('plate-later'));
+      await expect(plate).toHaveCount(0);
     }
   });
 

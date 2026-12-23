@@ -16,7 +16,7 @@ import { closeTips } from '../ui/Tip';
 import { useCoarsePointer } from '../ui/useCoarsePointer';
 import { useReducedMotion } from '../ui/useReducedMotion';
 import { useCombatFx } from '../feel';
-import { alarmFacts, alarmFocus, alarmHeadline, alarmKicker, holdSubline, threatFrom, type Alarm } from './alarms';
+import { alarmFacts, alarmFocus, alarmHeadline, alarmKicker, holdSubline, keepWhole, threatFrom, type Alarm } from './alarms';
 import { alarmDiplomacyTeam, closeAlarm, dismissAllAlarms, useAlarmPrimary, useAlarmQueue } from '../alarmFlow';
 import { AlarmToneMark, HoldDetail, NearDetail } from './HoldDetail';
 import './alarm.css';
@@ -149,7 +149,7 @@ export function AlarmScreen() {
       </div>
       <div className="alarm-title">
         <Ribbon tone={variant === 'war' || variant === 'loss' ? 'red' : 'gilt'} className="alarm-ribbon">{alarmKicker(top)}</Ribbon>
-        <h1 id={title}>{alarmHeadline(view, lead)}</h1>
+        <h1 id={title}>{keepWhole(alarmHeadline(view, lead))}</h1>
         {/* The full empire name only where it adds to the headline (a player's name, a shared faction). */}
         {!hidden && leadTeams.some((t) => empireTitle(view, t) !== empireMembers(view, t).map((p) => factionName(p.faction)).join(' & ')) &&
           <p className="alarm-empire">{leadTeams.map((t) => empireTitle(view, t)).join(' · ')}</p>}

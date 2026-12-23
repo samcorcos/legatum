@@ -79,13 +79,14 @@ function alliedWith(views: readonly (PlayerView | null)[], me: TeamId, team: Tea
 
 /**
  * The alarm for a team that reached its VP target. From this turn's event (`events` set) the count
- * is at least 1; reopened from a report line it is the live count, 0 once the hold has ended.
+ * is at least 1; reopened from a report line it is the live count, 0 once the hold has ended, with the VP they have now.
  */
 export function holdAlarm(view: PlayerView, card: HoldCard, line: ReportLine, events: number[] = [], before: PlayerView | null = null): Alarm {
   const live = holdOf(view, card.team);
+  const now = events.length ? undefined : view.standings.find((s) => s.team === card.team)?.vp;
   const stance: HoldStance = card.team === view.team ? 'self' : alliedWith([before, view], view.team, card.team) ? 'ally' : 'rival';
   return { kind: 'victoryHold', team: card.team, events, line,
-    hold: { stance, vp: live?.vp ?? card.vp, target: card.target, needed: card.turnsNeeded, held: live?.held ?? (events.length ? 1 : 0) } };
+    hold: { stance, vp: live?.vp ?? now ?? card.vp, target: card.target, needed: card.turnsNeeded, held: live?.held ?? (events.length ? 1 : 0) } };
 }
 
 /** The VP lines this turn's events scored for a team (its members' VP), for the near-victory card. */
@@ -236,6 +237,9 @@ export function alarmsForTurn(events: readonly Event[], before: PlayerView | nul
 }
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** A headline's "10 VP" and "· AI 2" never break across lines. */
+export const keepWhole = (title: string) => title.replace(/(\d+) VP/g, '$1\u00a0VP').replace(/ · AI (\d+)/g, '\u00a0·\u00a0AI\u00a0$1');
 
 /**
  * How a headline names an empire. The desktop names peoples ("the Swiss", always a plural verb); the phone names an
