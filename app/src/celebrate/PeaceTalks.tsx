@@ -1,7 +1,7 @@
 import { armyRows, warAction, warFacts, warPlateTerms } from '../warPlate';
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { queueDiplomacy, withLocalDiplomacy } from '../diplomacy';
-import { empireMembers, empireTitle } from '../empires';
+import { empireMembers, empireTitle, headNameIfMet } from '../empires';
 import { useGame } from '../store';
 import { verbFor } from '../plural';
 import type { DiplomaticAction, PeaceProposal, PlayerView, TeamId } from '../types';
@@ -30,8 +30,9 @@ export { armyRows, warFacts };
 export function armyLine(view: PlayerView, team: TeamId, extras: TeamId[] = []): string | null {
   const rows = armyRows(view, team, extras);
   if (!rows) return null;
-  const [ours, theirs, ...more] = rows;
-  return `Army points: you ${ours!.points}, ${theirs!.name} ${theirs!.points}${more.length ? `, ${more.map((r) => `${r.name} ${r.points}`).join(', ')}` : ''}`;
+  const [ours, ...others] = rows;
+  // The figure comes first: "Switzerland · AI 2 20" would read as one number.
+  return `Army points: ${[`${ours!.points} for you`, ...others.map((r) => `${r.points} for ${headNameIfMet(view, r.team)}`)].join(', ')}`;
 }
 
 export function Plate({ view, team, mode, children, onClose }: { view: PlayerView; team: TeamId; mode: 'offer' | 'deal' | 'war'; children: ReactNode; onClose(): void }) {

@@ -7,7 +7,7 @@ use super::{
     Moment, MomentArmy, MomentFact, cap, empire_army, era_art, teams_named, unmet, world_era,
 };
 use legatum_client::city::bearing;
-use legatum_client::diplomacy::{empire_name, verb_for};
+use legatum_client::diplomacy::{empire_name, plural_name, verb_for};
 use legatum_client::pickers::unit_name;
 use legatum_client::report::{ReportLine, format_events, plural_unit};
 use legatum_core::diplomacy::RelationState;
@@ -286,10 +286,12 @@ fn war_alarm<'a>(
     let allied_first = first.joined.is_some() && told.contains(" allied with ");
     let teams: Vec<TeamId> = wars.iter().map(|w| w.team).collect();
     let title = if wars.len() > 1 && wars[1..].iter().all(|w| w.joined.is_some()) {
-        let with = teams_named(after, &teams[1..]);
+        let joined = teams_named(after, &teams[1..]);
+        let one = teams.len() == 2 && !plural_name(&joined);
         format!(
-            "{who} {} war on you, with {with}",
-            verb_for(&who, "declare")
+            "{who} {} war on you, and {joined} {} them",
+            verb_for(&who, "declare"),
+            if one { "joins" } else { "join" }
         )
     } else if wars.len() > 1 {
         format!(

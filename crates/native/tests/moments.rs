@@ -47,9 +47,10 @@ fn play_until(
                 m.lines.len() <= 3,
                 "a plate says at most three lines: {m:?}"
             );
-            // The raid film has only its title.
+            // Several technologies on one plate need no kicker over "3 technologies"; the raid film has only its title.
+            assert!(!m.title.is_empty(), "{m:?}");
             assert!(
-                !m.title.is_empty() && (m.kind == "raid" || !m.kicker.is_empty()),
+                !m.kicker.is_empty() || matches!(m.kind, "tech" | "raid"),
                 "{m:?}"
             );
             seen.push(m.clone());
@@ -172,8 +173,12 @@ fn a_city_lost_and_the_end_fire_when_a_neighbour_takes_everything() {
         .unwrap_or_else(|| panic!("a city lost: {seen:?}"));
     assert_eq!(lost.tone, "bad");
     assert!(lost.lines[0].starts_with("Taken by "), "{lost:?}");
-    // The next plate would cover the map, so there is no Show on map: Continue goes on.
-    assert_eq!((lost.primary.as_str(), lost.at), ("Continue", None));
+    // The end waits behind it: Continue goes on, and leaves the map where the city stood.
+    assert_eq!(
+        (lost.primary.as_str(), lost.action),
+        ("Continue", Some("show"))
+    );
+    assert!(lost.at.is_some());
     let end = seen
         .iter()
         .find(|m| matches!(m.kind, "fallen" | "defeat"))

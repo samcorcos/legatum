@@ -153,6 +153,15 @@ it('says the territory rule once when it blocks both Upgrade and Siege', async (
   expect(lines).toEqual(['Upgrade and Siege: only in your territory']);
 });
 
+it('names both when the same reason blocks Upgrade and Siege', async () => {
+  const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 59 });
+  unit.siege_offer = { price: { total: 60, parts: [] }, blocker: 'Needs 60 Gold (you have 59)' } as unknown as UnitView['siege_offer'];
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  const lines = [...container.querySelectorAll('.improve-reason')].map((p) => p.textContent);
+  expect(lines).toEqual(['Upgrade and Siege: Needs 60 Gold (you have 59)']);
+});
+
 it('names Siege once beside an upgrade that lists its needs', async () => {
   const { view, unit, client } = await spearman({ tech: false, owned: false, gold: 500, spare: 0 });
   unit.siege_offer = { price: { total: 30, parts: [] }, blocker: 'Siege is equipped only in your own territory' } as unknown as UnitView['siege_offer'];

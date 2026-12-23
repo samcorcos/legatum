@@ -60,6 +60,46 @@ for (const size of SIZES) test.describe(`egypt-grow ${size.name}`, () => {
   });
 });
 
+// A Royal Tomb order given this turn: the panel, the Cities overview and the map banner forecast growth with it.
+for (const size of SIZES) test.describe(`egypt-grow tomb order ${size.name}`, () => {
+  test.use({ viewport: { width: size.width, height: size.height } });
+  test('e05-egypt-tomb-ordered', async ({ page }) => {
+    test.setTimeout(120_000);
+    const g = city('Egypt', null);
+    await loadFixture(page, coreFixture(g.s), 12);
+    await selectThing(page, 'city', g.city.id);
+    const growth = page.getByTestId('city-growth').first();
+    await expect(growth).not.toContainText('Paused');
+    await park(page);
+    await shot(page, size, 'e05-before');
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().editOrders((o) => [...o, { type: 'Action', action: { action: 'Tomb', build: true } }]));
+    await expect(growth).toContainText('Paused');
+    await shot(page, size, 'e05-ordered');
+    await growth.scrollIntoViewIfNeeded(); await growth.hover(); await page.waitForTimeout(700);
+    await shot(page, size, 'e05-ordered-growth-tip');
+    await growth.click(); await page.waitForTimeout(500);
+    await shot(page, size, 'e05-ordered-breakdown');
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ citiesOpen: true }));
+    await expect(page.getByTestId('cities-overview')).toContainText('Paused');
+    await shot(page, size, 'e05-ordered-overview');
+  });
+  test('e06-egypt-pause-ordered', async ({ page }) => {
+    test.setTimeout(120_000);
+    const g = city('Egypt', { kind: 'Building', building: 'Granary' } as ProductionItem);
+    Object.assign(g.s.players[0], { tombWork: true, tombTurns: 6 });
+    await loadFixture(page, coreFixture(g.s), 12);
+    await selectThing(page, 'city', g.city.id);
+    await expect(page.getByTestId('city-tomb-work')).toBeVisible();
+    await park(page);
+    await shot(page, size, 'e06-working');
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().editOrders((o) => [...o, { type: 'Action', action: { action: 'Tomb', build: false } }]));
+    await expect(page.getByTestId('city-tomb-work')).toHaveCount(0);
+    await expect(page.locator('.cp-now-turns').first()).toContainText('from Food/turn');
+    await shot(page, size, 'e06-pause-ordered');
+  });
+});
+
 // The Nile on the map (2026-11-22): Egypt sees double Food and no Production on the Yields overlay and the tile card,
 // Stone says a Quarry gives it nothing, and its build list offers no Quarry. India is the control.
 const MAP_CASES: { name: string; faction: 'Egypt' | 'India' }[] = [

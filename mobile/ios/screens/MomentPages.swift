@@ -39,7 +39,8 @@ private extension NativeGame {
     }
 }
 
-/// Plates that no saved game reaches within a few turns, drawn from the words the session would send.
+/// Plates that no saved game reaches within a few turns, drawn from the words the session would send
+/// (`crates/native/src/moments/plate_tests.rs` holds the coalition, the technologies and Switzerland to them).
 let momentSamplePages: [TourPage] = [
     TourPage("moment-vp", open: { await $0.showSample("""
         {"id": 9001, "kind": "vp", "kicker": "VP scored", "title": "Tribute", "tone": "good",
@@ -67,7 +68,7 @@ let momentSamplePages: [TourPage] = [
     // Four empires on one plate, the longest a war gets.
     TourPage("moment-coalition", open: { await $0.showSample("""
         {"id": 9004, "kind": "war", "kicker": "Declaration of war", "tone": "bad",
-         "title": "The coalition declares War on you: Rome, the Mongols, Switzerland and Byzantium",
+         "title": "The coalition declares War on you: Rome, Mongols, Switzerland and Byzantium",
          "people": "Rome", "at": {"q": 4, "r": 4}, "lines": [], "standings": [], "unlocks": [],
          "facts": [{"icon": "ui-alert", "tone": "bad", "text": "War is in effect now."},
                    {"icon": "unit-spearman", "tone": "bad", "text": "5 Pikemen, 1 Scout · Nearest: Pikeman, 3 tiles NE of Bern"}],
@@ -76,6 +77,33 @@ let momentSamplePages: [TourPage] = [
                   {"name": "Switzerland", "points": 1115, "mine": false},
                   {"name": "Byzantium", "points": 860, "mine": false}],
          "primary": "Show on map", "action": "show", "later": "Diplomacy", "later_action": "diplomacy"}
+        """) }, shown: { $0.snapshot != nil }),
+    // First contact with the people whose words run longest.
+    TourPage("moment-meeting-switzerland", open: { await $0.showSample("""
+        {"id": 9006, "kind": "meeting", "kicker": "First contact · at Peace", "title": "Switzerland",
+         "tone": "neutral", "art": "terrain/eras/ancient-1920.jpg", "people": "Switzerland",
+         "at": {"q": 4, "r": 4}, "standings": [], "unlocks": [], "army": [],
+         "lines": ["The Confederates greet you. Come as a guest and the passes are open. Come as an army and they are not."],
+         "facts": [{"icon": "yield-gold", "tone": "good", "label": "Strength",
+                    "text": "Each city earns +1 Gold for every 2 population. Every 100 Gold in their treasury earns +1 Gold a turn in interest."},
+                   {"icon": "unit-spearman", "tone": "bad", "label": "Weakness",
+                    "text": "Military unit upkeep is triple: 3 Gold a turn instead of 1."},
+                   {"icon": "mark-move", "tone": "neutral", "text": "Their city Bern lies 6 tiles north-east of Memphis."}],
+         "primary": "Continue", "action": "show"}
+        """) }, shown: { $0.snapshot != nil }),
+    TourPage("moment-technologies", open: { await $0.showSample("""
+        {"id": 9007, "kind": "tech", "kicker": "", "title": "4 technologies", "tone": "good",
+         "art": "terrain/eras/ancient-1920.jpg", "figure": {"art": "unlocks/building-maribdam-256.png", "unit": false},
+         "standings": [], "facts": [], "army": [],
+         "unlocks": [
+             {"name": "Masonry", "text": "Unlocks Marib Dam · 1 more",
+              "picture": {"art": "unlocks/building-maribdam-128.png", "icon": "building-maribdam"}},
+             {"name": "Sailing", "text": "Units can embark onto Coast",
+              "picture": {"art": "unlocks/effect-sailing-128.png", "icon": "effect-insight"}},
+             {"name": "Currency", "text": "Unlocks Market",
+              "picture": {"art": "unlocks/building-market-128.png", "icon": "building-market"}}],
+         "lines": ["No research is set.", "1 more technology in the turn report."],
+         "primary": "Choose research", "action": "research", "later": "Later"}
         """) }, shown: { $0.snapshot != nil }),
     TourPage("moment-alliance-ended", open: { await $0.showSample("""
         {"id": 9005, "kind": "alliance_ended", "kicker": "Alliance ended", "title": "Alliance ended with Rome",

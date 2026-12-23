@@ -190,7 +190,8 @@
    promotion waits. A longer label ("Cancel targeting", "Stop auto-explore") sends the last button to a row of its own. */
 .game .refined-unit-panel .actions:has(> .unit-promote) > .unit-movement-actions:has(> :nth-child(3)) { display: flex; flex-wrap: wrap; gap: 4px; }
 .game .refined-unit-panel .unit-movement-actions:has(> :nth-child(3)) > .act-wrap { flex: 1 1 auto; }
-.game .refined-unit-panel .unit-movement-actions:has(> :nth-child(3)) .act { width: 100%; white-space: nowrap; padding-left: 6px; padding-right: 6px; gap: 4px; }
+.game .refined-unit-panel .unit-movement-actions:has(> :nth-child(3)) > .act-wrap > .tip-trigger { flex: 1; }
+.game .refined-unit-panel .unit-movement-actions:has(> :nth-child(3)) .act { width: 100%; justify-content: center; white-space: nowrap; padding-left: 6px; padding-right: 6px; gap: 4px; }
 @media (max-height: 700px) {
   .game .refined-unit-panel .unit-promote { padding: 3px 6px 4px; gap: 2px; }
   .game .refined-unit-panel .promote-choice { padding: 3px 6px; gap: 0; }
@@ -199,6 +200,9 @@
   .game .refined-unit-panel .actions:has(> .unit-promote) { gap: 2px; }
   /* The rows name themselves ("Upgrade to…", "Siege"), so the heading gives its line to them. */
   .game .refined-unit-panel .actions:has(> .unit-promote) .unit-improve h3 { display: none; }
+  /* What can't be done now folds to its reason, which names it: a blocked Upgrade, Siege or Retire comes back once the promotion is chosen. */
+  .game .refined-unit-panel:not([data-testid='air-wing']) .actions:has(> .unit-promote) :is(.improve-row.blocked, .unit-retire > .blocked > .tip-trigger) { display: none; }
+  .game .refined-unit-panel .actions:has(> .unit-promote) > .unit-retire .act-reason { margin: 2px 0 0; line-height: 1.3; }
   .game .refined-unit-panel .unit-panel-body:has(.unit-promote) > .up-hints { margin-top: 2px; }
   /* As small as a promotion's effect: "Full damage to Walls up to level III" stays on one line. */
   .game .refined-unit-panel .improve-copy small { font-size: 10.5px; }

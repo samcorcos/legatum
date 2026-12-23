@@ -25,8 +25,8 @@ function unlocksAt(d: CityDetail, population: number): ProductionItem[] {
 }
 
 /**
- * `preview` lets the city panel pass its forecast for a not-yet-submitted build (which changes
- * the worked tiles); otherwise the core's `turns_to_grow` and `turns_to_starve` are used.
+ * `preview` lets the city panel pass its forecast once this turn's orders apply (a chosen build
+ * changes the worked tiles, a Raze pauses growth); otherwise the core's `turns_to_grow` and `turns_to_starve` are used.
  */
 export function growthProgress(city: CityView, preview?: { turnsToGrow: number | null; surplus: number; razing?: boolean }): GrowthProgress | null {
   const d = city.detail;

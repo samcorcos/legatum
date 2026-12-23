@@ -1,4 +1,5 @@
 // The unit action panel's five common states, served from the real build and core view.
+import type { Locator } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { showMapOptions } from '../overlayHelpers';
 import { coreFixture } from '../../src/test/coreFixture';
@@ -15,8 +16,7 @@ const LADDERS: Record<string, VeteranPerk[]> = {
   Spearman: ['Bulwark', 'HoldTheLine'], Archer: ['Volley', 'Overwatch'], Horseman: ['Charge', 'HeavyArmour'], Fighter: ['Dogfighter', 'PrecisionBombing'],
 };
 const TIER_XP = [16, 46, 90];
-/** Taller than a 600 px window still (#2675): Sparta's Retire at tier 3. */
-const stillScrolls = (size: { height: number }, kind: string, tier: number) => size.height === 600 && tier === 3 && kind !== 'Fighter';
+const overflow = (panel: Locator) => panel.locator('.unit-panel-body').evaluate((body) => body.scrollHeight - body.clientHeight);
 const baseline = process.env.UNIT_PANEL_BASELINE === '1';
 for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
   test.use({ viewport: { width: size.width, height: size.height } });
@@ -221,18 +221,20 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
         await panel.locator('.unit-movement-actions .act', { hasText: label }).click();
         await page.mouse.move(20, 25);
         expect.soft(await crowded(), `the Move row after ${label}`).toEqual([]);
+        expect.soft(await overflow(panel), `the panel fits after ${label}`).toBeLessThanOrEqual(1);
+        await shot(page, size, `promotion-archer-1-${label.split(' ')[0].toLowerCase()}`);
         if (label !== 'Auto-explore') await page.keyboard.press('Escape');
       }
-      for (const over of ['body', 'head', 'width'] as const) if (over !== 'body' || !stillScrolls(size, kind, tier)) expect.soft(fit[over], `${kind} tier ${tier} ${over} fits (${JSON.stringify(fit)})`).toBeLessThanOrEqual(1);
+      for (const over of ['body', 'head', 'width'] as const) expect.soft(fit[over], `${kind} tier ${tier} ${over} fits (${JSON.stringify(fit)})`).toBeLessThanOrEqual(1);
     }
   });
   // A damaged unit adds Heal: in a short window its three idle orders share one row.
-  test('promotion waiting: damaged', async ({ page }) => {
+  for (const kind of ['Spearman', 'Archer'] as const) test(`promotion waiting: damaged ${kind}`, async ({ page }) => {
     const s = improvementCity({ techs: ['Mathematics', 'IronWorking'] });
     s.players[0].faction = 'Sparta';
     s.units = s.units.filter((u) => u.owner !== 0);
     const at = ring(s.cities[0].pos, 1);
-    const unit = Object.assign(spawnUnit(s, 0, 'Spearman', at[1], false), { hp: 60, xp: TIER_XP[0] });
+    const unit = Object.assign(spawnUnit(s, 0, kind, at[1], false), { hp: 60, xp: TIER_XP[0] });
     for (const pos of [at[2], at[4]]) spawnUnit(s, 0, 'Phalangite', pos, false);
     refreshVision(s);
     await loadFixture(page, coreFixture(s), s.turn);
@@ -242,7 +244,7 @@ for (const size of SIZES) test.describe(`unit panel ${size.name}`, () => {
     await expect(panel.getByRole('button', { name: 'Heal' })).toBeVisible();
     await expectReasonsFit(page);
     await page.mouse.move(20, 25);
-    await shot(page, size, 'promotion-damaged');
+    await shot(page, size, `promotion-damaged-${kind.toLowerCase()}`);
     const fit = await panel.evaluate((el) => {
       const body = el.querySelector('.unit-panel-body')!;
       const orders = [...el.querySelectorAll<HTMLElement>('.unit-orders .act-pair .act')];

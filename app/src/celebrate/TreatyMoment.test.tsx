@@ -9,7 +9,7 @@ import { treatyCelebrationFixture } from '../test/celebrationFixture';
 import { useGame } from '../store';
 import { cancelFeedback } from '../feel';
 import { feedbackForTurn } from '../feel/turnFeedback';
-import { momentsForTurn, planMoments, treatyMoment } from './moments';
+import { momentsForTurn, planMoments, treatyMoment, treatyUpkeep } from './moments';
 import { soundHooksForMoments } from './feedback';
 import { empireTitle } from '../empires';
 import type { Event, PeaceProposal } from '../types';
@@ -77,6 +77,7 @@ it('Gold we paid shows as a payment and lowers the counter; a Peace names its gu
   expect(card.kicker).toBeUndefined();
   expect(card.tier).toBe('notable');
   expect(card.treaty!.upkeep).toBeUndefined();
+  expect(treatyUpkeep(card.treaty)).toBeNull();
   expect(card.title).toBe(`Peace with ${empireTitle(after, 1)}`);
   expect(card.effect).toBe(`No War between you through turn ${after.turn + 9}.`);
   expect(card.treaty!.gold).toEqual({ amount: 60, received: false, text: `−60 Gold to ${empireTitle(after, 1)}` });
