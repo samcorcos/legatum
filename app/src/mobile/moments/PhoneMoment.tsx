@@ -17,6 +17,7 @@ import { eraCinematic, eraFilmPlayed, markEraFilmPlayed } from '../../celebrate/
 import type { EraUpCard } from '../../celebrate/eraUp';
 import { filmUrl } from '../../celebrate/filmManifest';
 import { GREETING } from '../../celebrate/greetings';
+import { keepNameTogether } from '../../ui/nameWrap';
 import { treatyUpkeep, type Moment } from '../../celebrate/moments';
 import type { NamingCard } from '../../celebrate/naming';
 import type { ScoreCheckCard } from '../../celebrate/scoreCheckCards';
@@ -87,7 +88,7 @@ function MomentStrip({ card, dismiss, more }: { card: Moment; dismiss(): void; m
   const people = card.treaty?.theirs.faction ?? card.frame ?? null;
   const portrait = people ? leaderPortraitUrl(people, true) : null;
   // A treaty's terms (its deal Gold and the upkeep that starts now) are what the strip says; both and the effect would be cut at 320 px.
-  const terms = [card.treaty?.gold?.text, card.treaty?.upkeep ? treatyUpkeep(card.treaty) : null].filter(Boolean).join(' · ');
+  const terms = [card.treaty?.gold?.text, card.treaty?.upkeep ? treatyUpkeep(card.treaty) : null].filter(Boolean).join('. ');
   const line = card.gains?.length ? card.gains.map((g) => g.text).join(' · ') : terms || card.effect;
   const go = () => { feel.select(); primary.act(); dismiss(); };
   // Under a title too long to share its row the count wraps onto a row of its own: its target then grows downward only,
@@ -120,7 +121,7 @@ function MomentStrip({ card, dismiss, more }: { card: Moment; dismiss(): void; m
           <b aria-hidden="true">{card.title}</b>
           {more && more.count > 0 && <button type="button" className="m-ms-more" data-testid="moment-more" data-wrapped={wrapped || undefined} onClick={() => { feel.select(); more.open(); }} aria-label={`See ${more.count} more in the turn report`}>{more.count} more</button>}
         </span>
-        <small className={card.loss ? 'm-neg' : undefined} aria-hidden="true"><Amounts text={line} /></small>
+        <small className={card.loss ? 'm-neg' : undefined} aria-hidden="true"><Amounts text={keepNameTogether(line)} /></small>
       </span>
     </span>
     <button type="button" className="m-x m-note-x" aria-label="Dismiss" onClick={() => { feel.select(); dismiss(); }}><Icon name="ui-cross" size={14} /></button>

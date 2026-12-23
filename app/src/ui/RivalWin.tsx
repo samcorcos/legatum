@@ -37,7 +37,7 @@ export function RivalWin({ view, rival }: { view: PlayerView; rival: Rival }) {
   return <div className="rival-win" data-testid="rival-win">
     {at && <p className="rival-win-line muted">{at}</p>}
     {pledged && !view.finished && <p className="rival-win-line muted" data-testid="rival-pledge-queued">You join the coalition next turn.</p>}
-    {blocked && <p className="rival-win-line muted" data-testid="rival-declare-blocked">You cannot declare war on {people} now: <Amounts text={blocked} /></p>}
+    {blocked && <p className="rival-win-line muted" data-testid="rival-declare-blocked">You cannot declare War on {people} now: <Amounts text={blocked} /></p>}
     <div className="rival-win-actions">
       {rival.offers.map(({ team, action }) => {
         const queued = orders.some((o) => o.type === 'ProposeTreaty' && o.to === team && o.kind === 'Alliance');
