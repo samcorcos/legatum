@@ -6,10 +6,12 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { awayLine, awayPlayers } from './awayPlayers';
 import { capitalLine, unseated, type CapitalMark } from './capitalMark';
+import { captureBounty } from './foreignCity';
 import { blockerText } from './map/settleAdvice';
 import { seatLine } from './mobile/sheets/TurnExtras';
 import { CityLookTray } from './mobile/trays/CityLookTray';
 import { seatRows } from './onlineSeats';
+import { foundCityBlocker, registerLiveView } from './settlement';
 import { useGame, type NetState, type State } from './store';
 import type { CityView, PlayerView } from './types';
 import { ForeignCityActions } from './ui/ForeignCityActions';
@@ -61,9 +63,10 @@ it('the tile card keeps a resource, a wonder and an ally-spotted unit unnamed', 
     v.units = [{ id: 1, owner: 1, kind: 'Scout', pos: hex, military: true, hp: 100, strength: 5, fortify: 0 }] as unknown as PlayerView['units'];
     return <TileCard view={v} hex={hex} />;
   };
-  for (const tile of [{ resource: 'Iron' }, { wonder: 'MountFuji' }, { landmark: { building: 'GrandCanal' } }]) {
+  for (const tile of [{ resource: 'Iron' }, { resource: 'Wheat' }, { wonder: 'MountFuji' }, { landmark: { building: 'GrandCanal' } }]) {
     const unmet = await shown(at(tile, []));
     expect(unmet).toMatch(/an unknown empire/i);
+    if ('resource' in tile && tile.resource === 'Wheat') expect(unmet).toContain("In an unknown empire's territory");
     expect(unmet).toContain('Rival Scout');
     expect(unmet).not.toMatch(NAMES);
     const met = await shown(at(tile, [1]));
@@ -88,9 +91,38 @@ it('the city card, desktop and phone, names the owner only once you have met it'
   }
 });
 
+it('a city an ally shows you hides the rules only its people have', async () => {
+  const seen = { ...city, visible: true, hp: 200, max_hp: 200, strength: 10, walls_hp: 100, walls_max_hp: 100, capture_bounty: 60 } as CityView;
+  const texts = async (met: number[], faction: string, c: CityView) => {
+    const v = view(met, { cities: [c] });
+    v.players = v.players.map((p) => (p.id === 1 ? { ...p, faction } : p)) as PlayerView['players'];
+    return `${await shown(<TileCard view={v} hex={hex} />)} ${await shown(<CityLookTray city={c} view={v} />)} bounty ${captureBounty(v, c)}`;
+  };
+  const swiss = await texts([], 'Switzerland', seen);
+  expect(swiss).toContain('Walls: fires at units within 2 tiles');
+  expect(swiss).not.toMatch(NAMES);
+  expect(swiss).not.toMatch(/Capture bounty/);
+  expect(swiss).toContain('bounty null');
+  const met = await texts([1], 'Switzerland', seen);
+  for (const line of ['Alpine Redoubt: fires at units within 2 tiles', 'Capture bounty', 'bounty 60']) expect(met).toContain(line);
+  const bare = { ...seen, walls: false, walls_level: 0, walls_hp: 0, walls_max_hp: 0, capture_bounty: null } as unknown as CityView;
+  const mongol = await texts([], 'Mongols', bare);
+  expect(mongol).toContain("No Walls: can't fire");
+  expect(mongol).not.toContain('Mongol');
+  expect(await texts([1], 'Mongols', bare)).toContain('Mongols never build Walls');
+});
+
 it('a refused city site and an original capital leave the empire unnamed', () => {
   expect(blockerText(view([]), { Foreign: 1 })).toBe('Foreign territory (an unknown empire)');
   expect(blockerText(view([1]), { Foreign: 1 })).toBe('Foreign territory (Switzerland)');
+  const refusal = (met: number[]) => {
+    const v = view(met);
+    const engine = { player_site_blockers: () => JSON.stringify(Array(16).fill({ Foreign: 1 })) };
+    registerLiveView(v, 0, engine as unknown as Parameters<typeof registerLiveView>[2], () => true);
+    return foundCityBlocker(v, hex, true);
+  };
+  expect(refusal([])).toBe('This tile belongs to an unknown empire');
+  expect(refusal([1])).toBe('This tile belongs to Switzerland');
   const mark = { founder: 1, own: false, teammate: false, scored: null } as unknown as CapitalMark;
   expect(capitalLine(view([]), mark)).toBe("An unknown empire's original capital. Hold it to score 1 VP.");
   expect(capitalLine(view([1]), mark)).toBe("Switzerland's original capital. Hold it to score 1 VP.");
