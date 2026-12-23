@@ -1,11 +1,17 @@
 //! The native screens' game moments (`plans/native-client.md` Phase 2b): the big events the web game shows as
 //! held plates or films (`app/src/mobile/moments/`, `app/src/celebrate/moments.ts`), found here from a resolved
-//! turn's events so they are testable on Linux. Your own new era, a new Age's score check, a world wonder you
-//! finished or lost (built first elsewhere, or taken with its city), a city you lost, any team reaching its victory
-//! target, your empire's fall, and the end of the game. The session queues them; the screens show the first, and its filled button puts it away.
+//! turn's events so they are testable on Linux. A war declared on you and a broken treaty (`alarms.rs`), a city you
+//! lost, your own new era, a new Age's score check, an empire met (`meetings.rs`), a world wonder you finished or lost
+//! (built first elsewhere, or taken with its city), a technology you finished (`unlocks.rs`), any team reaching its
+//! victory target, your empire's fall, and the end of the game. The session queues them; the screens show the first,
+//! and its filled button puts it away.
 //!
 //! Each plate is a kicker, a title and at most three lines, in the web plates' words, with the era painting and a
-//! film when the web has one. Smaller events (a city founded, a technology) stay in the turn report.
+//! film when the web has one. Smaller events (a city founded) stay in the turn report.
+
+mod alarms;
+mod meetings;
+mod unlocks;
 
 use legatum_client::diplomacy::{plural_name, verb_for};
 use legatum_client::pickers::item_name;
@@ -24,7 +30,8 @@ use std::sync::OnceLock;
 pub struct Moment {
     /// Its place in the session's queue (set when queued): a new id is a new moment.
     pub id: u32,
-    /// "era", "age", "wonder", "wonder_lost", "city_lost", "hold", "fallen", "victory", "defeat" or "draw".
+    /// "war", "ally_war", "breach", "alliance_ended", "era", "age", "meeting", "tech", "wonder", "wonder_lost",
+    /// "city_lost", "hold", "fallen", "victory", "defeat" or "draw".
     pub kind: &'static str,
     pub kicker: String,
     pub title: String,
@@ -44,11 +51,23 @@ pub struct Moment {
     pub card: Option<MomentCard>,
     /// The end of the game: the first three, the winner first.
     pub standings: Vec<MomentStanding>,
+    /// The people it is about ("Rome"): their leader's painting takes the plate, over the era's.
+    pub people: Option<String>,
+    /// The empire the quiet button's "diplomacy" opens.
+    pub team: Option<TeamId>,
+    /// First contact: how its people greet you, in their language.
+    pub greeting: Option<MomentGreeting>,
+    /// Icon rows under the lines: an alarm's facts, a people's strength and price.
+    pub facts: Vec<MomentFact>,
+    /// A technology's first unlocks, a row each.
+    pub unlocks: Vec<MomentUnlock>,
+    /// A war's armies, yours first.
+    pub army: Vec<MomentArmy>,
     /// The filled button's words.
     pub primary: String,
     /// What the filled button does after putting the moment away: "research" opens the research picker,
     /// "production" the city's production picker, "race" the victory race, "pay" pays the Age's card this turn,
-    /// "choose_veterans" opens a Triumph's Pay page, "title" leaves the game.
+    /// "choose_veterans" opens a Triumph's Pay page, "show" takes the map to `at`, "title" leaves the game.
     /// None: just put it away.
     pub action: Option<&'static str>,
     /// The city `action` "production" is for.
@@ -57,7 +76,8 @@ pub struct Moment {
     pub era: Option<u8>,
     /// The quiet button beside the filled one ("Later", "Not now", "Back to title").
     pub later: Option<&'static str>,
-    /// What the quiet button does after putting the moment away: "title" leaves the game. None: nothing more.
+    /// What the quiet button does after putting the moment away: "title" leaves the game, "diplomacy" opens `team`'s
+    /// page. None: nothing more.
     pub later_action: Option<&'static str>,
     /// Shown again from the dock's Final standings button: no arrival haptic and no film.
     pub replay: bool,
@@ -98,6 +118,49 @@ pub struct MomentStanding {
     pub alive: bool,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct MomentGreeting {
+    /// "Salvete."
+    pub native: String,
+    /// "Greetings."
+    pub meaning: String,
+}
+
+/// One icon row (`Row` in `WarPeacePlate.tsx`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct MomentFact {
+    /// The icon's web name ("unit-spearman").
+    pub icon: String,
+    /// "good", "bad" or "neutral".
+    pub tone: &'static str,
+    pub text: String,
+}
+
+impl MomentFact {
+    fn new(icon: &str, tone: &'static str, text: String) -> MomentFact {
+        MomentFact {
+            icon: icon.into(),
+            tone,
+            text,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct MomentUnlock {
+    /// "Workshop", "+1 Food in every city".
+    pub name: String,
+    /// "80 Production · 4 turns in Memphis", or why this empire cannot build it. None for a rule: its name says it.
+    pub text: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct MomentArmy {
+    pub name: String,
+    pub points: i32,
+    pub mine: bool,
+}
+
 impl Moment {
     pub(crate) fn new(
         kind: &'static str,
@@ -118,6 +181,12 @@ impl Moment {
             vp: None,
             card: None,
             standings: Vec::new(),
+            people: None,
+            team: None,
+            greeting: None,
+            facts: Vec::new(),
+            unlocks: Vec::new(),
+            army: Vec::new(),
             primary: "Continue".into(),
             action: None,
             city: None,
@@ -415,11 +484,44 @@ fn ranked_by(
         .collect()
 }
 
+/// A team's public army points.
+fn empire_army(view: &PlayerView, team: TeamId) -> i32 {
+    view.players
+        .iter()
+        .filter(|p| p.team == team && p.alive)
+        .map(|p| p.army)
+        .sum()
+}
+
 fn you(view: &PlayerView) -> &'static str {
     if view.players.iter().filter(|p| p.team == view.team).count() > 1 {
         "Your team"
     } else {
         "You"
+    }
+}
+
+/// The plates one turn may stack up beside its alarms, new era, Age and meetings (`planOthers`), one fewer with a new
+/// Age; the turn report has the rest.
+const STORY: usize = 3;
+
+/// When a moment plays (`alarms.ts` `RANK`, then `planMoments`): what was done to you, your new era and the Age, the
+/// empires you met, the rest of the turn's story, then a rival's countdown, which leads to the race page, and the end.
+fn place(kind: &str) -> u8 {
+    match kind {
+        "war" => 0,
+        "ally_war" => 1,
+        "city_lost" => 2,
+        "breach" => 3,
+        "alliance_ended" => 4,
+        "era" | "age" => 5,
+        "meeting" => 6,
+        "wonder" => 7,
+        "wonder_lost" => 8,
+        "tech" => 9,
+        "fallen" => 10,
+        "hold" => 11,
+        _ => 12,
     }
 }
 
@@ -456,15 +558,19 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
     };
     let faction = after.faction_of(me);
     let alive = after.players.iter().any(|p| p.id == me && p.alive);
-    let mut out = Vec::new();
-    // Shown after the rest, so nothing waiting covers the race page that See the race opens.
-    let mut holds = Vec::new();
+    let mut out = alarms::alarms(before, after, events);
+    if alive && !after.finished {
+        out.append(&mut meetings::meetings(before, after));
+    }
     for (i, e) in events.iter().enumerate() {
         match e {
             Event::EraEntered { player, era, first } if *player == me => {
                 out.push(era_moment(after, *era, *first));
             }
             Event::AgeBegan { era, .. } => out.push(age_moment(after, *era)),
+            Event::TechResearched { player, tech } if *player == me && alive && !after.finished => {
+                out.push(unlocks::tech_moment(after, *tech));
+            }
             Event::ProductionCompleted {
                 city,
                 owner,
@@ -735,7 +841,7 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                 turns_needed,
                 ..
             } if !after.finished && alive => {
-                holds.push(hold_moment(before, after, *team, *target, *turns_needed));
+                out.push(hold_moment(before, after, *team, *target, *turns_needed));
             }
             Event::PlayerEliminated { player, .. } if *player == me && !after.finished => {
                 let mut m = fallen_moment(after);
@@ -754,7 +860,22 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
             _ => {}
         }
     }
-    out.append(&mut holds);
+    out.sort_by_key(|m| place(m.kind));
+    // A technology gives way when the turn's story is full: its line stays in the report.
+    let story = |m: &Moment| matches!(m.kind, "wonder" | "wonder_lost" | "tech");
+    let room = STORY - usize::from(out.iter().any(|m| m.kind == "age"));
+    let mut told = 0;
+    out.retain(|m| {
+        told += usize::from(story(m));
+        m.kind != "tech" || told <= room
+    });
+    // Another moment would cover the map a war's button shows.
+    if let Some((_, waiting)) = out.split_last_mut() {
+        for m in waiting.iter_mut().filter(|m| m.kind == "war") {
+            m.primary = "Continue".into();
+            m.action = None;
+        }
+    }
     if after.finished && !before.finished {
         let won = events.iter().find_map(|e| match e {
             Event::GameWon { reason, .. } => Some(reason.as_str()),
@@ -1335,12 +1456,15 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
 }
 
 #[cfg(test)]
+mod plate_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use legatum_core::{Faction, GameSetup, PlayerId};
 
     /// A real view of a new two-empire game, the player first, both met.
-    fn views() -> (PlayerView, PlayerId, PlayerId) {
+    pub(super) fn views() -> (PlayerView, PlayerId, PlayerId) {
         let mut setup = GameSetup::standard(11, [Faction::Egypt, Faction::Rome]);
         setup.players[1].team = legatum_core::TeamId(1);
         setup.players[1].is_human = false;

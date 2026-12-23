@@ -318,10 +318,12 @@ pub enum Request {
         team: TeamId,
     },
     /// Put the moment on screen away (`moment` in the snapshot). With `act`, also do what its filled button says:
-    /// open the research picker, or the production picker of its city.
+    /// open the research picker, or the production picker of its city. With `later`, what its quiet button says.
     DismissMoment {
         #[serde(default)]
         act: bool,
+        #[serde(default)]
+        later: bool,
     },
     /// Show the end of a finished game again (the dock's Final standings button).
     ShowEnd,
@@ -1910,7 +1912,7 @@ impl ClientSession {
             Request::CancelCoalition { part, team } => {
                 crate::deal::cancel_part(&mut self.plan.orders, &part, team);
             }
-            Request::DismissMoment { act } => self.dismiss_moment(act)?,
+            Request::DismissMoment { act, later } => self.dismiss_moment(act, later)?,
             Request::ShowEnd => {
                 if self.page == Some(Page::GameReport) {
                     self.page = None;
@@ -2150,10 +2152,16 @@ impl ClientSession {
         }
     }
 
-    fn dismiss_moment(&mut self, act: bool) -> Result<(), String> {
+    fn dismiss_moment(&mut self, act: bool, later: bool) -> Result<(), String> {
         let Some(m) = self.moments.pop_front() else {
             return Ok(());
         };
+        if let (true, Some("diplomacy"), Some(team)) = (later, m.later_action, m.team) {
+            self.close_page();
+            self.page = Some(Page::Empire(team));
+            self.picker = None;
+            self.tap = None;
+        }
         if !act {
             return Ok(());
         }
@@ -4780,6 +4788,19 @@ mod tests {
         s.queue_moments(vec![hold]);
         let snap = s.call(r#"{"m":"dismiss_moment","act":true}"#).unwrap();
         assert!(snap.moment.is_none() && snap.rivals.is_some());
+        // A war's Diplomacy opens the declarer's page; a plain dismissal opens nothing.
+        let rival = s.view.players.iter().find(|p| p.team != s.view.team);
+        let rival = rival.unwrap().team;
+        s.view.diplomacy.met.push(rival);
+        let mut war = Moment::new("war", "Declaration of war".into(), "Rome".into(), "bad");
+        war.team = Some(rival);
+        war.later_action = Some("diplomacy");
+        s.page = None;
+        s.queue_moments(vec![war.clone(), war]);
+        let snap = s.call(r#"{"m":"dismiss_moment"}"#).unwrap();
+        assert!(snap.empire.is_none());
+        let snap = s.call(r#"{"m":"dismiss_moment","later":true}"#).unwrap();
+        assert_eq!(snap.empire.map(|e| e.team), Some(rival));
         // Nothing to put away: nothing happens.
         assert!(
             s.call(r#"{"m":"dismiss_moment","act":true}"#)

@@ -3,8 +3,8 @@ import Combine
 import SwiftUI
 import UIKit
 
-// The game's big moments (plans/native-client.md, Phase 2b): your new era, a new Age's score check, a world wonder
-// finished or lost, a city lost, a team reaching its victory target, your empire's fall, and the end of the game. The session finds them in the turn's
+// The game's big moments (plans/native-client.md, Phase 2b): a war declared on you, a treaty broken, your new era, a new
+// Age's score check, an empire met, a technology discovered, a world wonder finished or lost, a city lost, a team reaching its victory target, your empire's fall, and the end of the game. The session finds them in the turn's
 // events and queues them (crates/native/src/moments.rs); the snapshot's `moment` is the one on screen. Each is a
 // simple full-screen plate over everything, its film first when it has one, closed only by its own buttons: the
 // filled one bottom right, a quiet one beside it.
@@ -13,7 +13,8 @@ import UIKit
 struct MomentInfo: Decodable, Equatable {
     /// Its place in this session's queue: a new id is a new moment.
     let id: Int
-    /// "era", "age", "wonder", "wonder_lost", "city_lost", "hold", "fallen", "victory", "defeat" or "draw".
+    /// "war", "ally_war", "breach", "alliance_ended", "era", "age", "meeting", "tech", "wonder", "wonder_lost",
+    /// "city_lost", "hold", "fallen", "victory", "defeat" or "draw".
     let kind: String
     let kicker: String
     let title: String
@@ -28,23 +29,64 @@ struct MomentInfo: Decodable, Equatable {
     let vp: MomentVpInfo?
     let card: MomentCardInfo?
     let standings: [MomentStandingInfo]
+    /// The people it is about ("Rome"): their leader's painting takes the plate, over the era's.
+    let people: String?
+    /// First contact: how its people greet you.
+    let greeting: MomentGreetingInfo?
+    /// Icon rows: an alarm's facts, a people's strength and price.
+    let facts: [MomentFactInfo]
+    /// A technology's first unlocks.
+    let unlocks: [MomentUnlockInfo]
+    /// A war's armies, yours first.
+    let army: [MomentArmyInfo]
     /// The filled button's words.
     let primary: String
-    /// "research", "production", "race", "pay" (queue the Age card's payment), "game_report" or "title"; nil puts the
-    /// moment away.
+    /// "research", "production", "race", "pay" (queue the Age card's payment), "show" (the map, where it happened),
+    /// "game_report" or "title"; nil puts the moment away.
     let action: String?
     /// The quiet button beside it.
     let later: String?
-    /// "title" when the quiet button leaves for the title screen; nil when it only puts the moment away.
+    /// "title" when the quiet button leaves for the title screen, "diplomacy" when it opens the empire's page; nil when
+    /// it only puts the moment away.
     let laterAction: String?
     /// Shown again from the dock's Final standings button: no arrival haptic and no film.
     let replay: Bool?
 
     var isLoss: Bool { tone == "bad" }
-    /// A loss drains its painting. A rival at its target is only a warning, so that one keeps its color.
-    var losesColor: Bool { isLoss && kind != "hold" }
+    /// A loss drains its painting; a warning (a war, a rival at its target) keeps its color.
+    var losesColor: Bool { ["city_lost", "wonder_lost", "fallen", "defeat"].contains(kind) }
     /// Some quiet button shows beside the filled one.
     var hasQuiet: Bool { later != nil || at != nil }
+}
+
+struct MomentGreetingInfo: Decodable, Equatable {
+    /// "Salvete."
+    let native: String
+    /// "Greetings."
+    let meaning: String
+}
+
+struct MomentFactInfo: Decodable, Equatable {
+    /// The icon's web name.
+    let icon: String
+    /// "good", "bad" or "neutral".
+    let tone: String
+    let text: String
+
+    var color: Color { tone == "good" ? Atlas.good : tone == "bad" ? Atlas.bad : Atlas.ink }
+}
+
+struct MomentUnlockInfo: Decodable, Equatable {
+    let picture: PictureInfo
+    let name: String
+    /// Its price and where it is built soonest, or why it can't be; nil for a rule, whose name says it.
+    let text: String?
+}
+
+struct MomentArmyInfo: Decodable, Equatable {
+    let name: String
+    let points: Int
+    let mine: Bool
 }
 
 struct MomentVpInfo: Decodable, Equatable {
@@ -86,6 +128,8 @@ extension NativeGame {
         case "pay":
             momentToMap()
             send(["m": "dismiss_moment", "act": true])
+        case "show":
+            if let at = moment.at { momentShow(at) }
         default:
             momentToMap()
             Feel.select()
@@ -101,13 +145,14 @@ extension NativeGame {
         sideProblem = nil
     }
 
-    /// The quiet button: leave for the title, or only put the moment away.
+    /// The quiet button: leave for the title, open the empire's page, or only put the moment away.
     func momentLater(_ moment: MomentInfo) {
         if moment.laterAction == "title" {
             backToTitle()
         } else {
+            if moment.laterAction != nil { momentToMap() }
             Feel.select()
-            send(["m": "dismiss_moment"])
+            send(["m": "dismiss_moment", "later": true])
         }
     }
 
@@ -119,14 +164,10 @@ extension NativeGame {
         focus(at)
     }
 
-    /// Escape (VoiceOver's two-finger scrub): the quiet button unless it leaves the game, else Continue.
+    /// Escape (VoiceOver's two-finger scrub): only put the moment away, as Later and Continue do.
     func momentEscape(_ moment: MomentInfo) {
-        if moment.later != nil, moment.laterAction != "title" {
-            momentLater(moment)
-        } else {
-            Feel.select()
-            send(["m": "dismiss_moment"])
-        }
+        Feel.select()
+        send(["m": "dismiss_moment"])
     }
 
     /// The end again, from the dock's Final standings button once the game is over.
@@ -153,8 +194,13 @@ extension NativeGame {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.ready() }
         case "city_lost":
             Feel.notify(.error)
-        case "wonder_lost":
+        case "wonder_lost", "breach":
             Feel.notify(.warning)
+        case "alliance_ended":
+            if moment.isLoss { Feel.notify(.warning) } else { Feel.commit() }
+        case "war", "ally_war":
+            Feel.notify(.error)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.ready() }
         case "hold":
             // Your own target reached is a triumph (greatWork); anyone else's is the alarm of a war on you (warDeclared).
             Feel.notify(moment.tone == "good" ? .success : .error)
@@ -172,7 +218,7 @@ private func momentBundled(_ path: String?) -> URL? {
     return FileManager.default.fileExists(atPath: url.path) ? url : nil
 }
 
-/// The era paintings, decoded once each (never in a view's body).
+/// The era and leader paintings, decoded once each (never in a view's body).
 enum MomentPaintingCache {
     private static var kept: [String: UIImage] = [:]
 
@@ -380,7 +426,7 @@ struct MomentTextHeight: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
-/// The plate: the era painting filling the free height up to the top edge, faded into the paper (greyed for a
+/// The plate: the leader's or the era's painting filling the free height up to the top edge, faded into the paper (greyed for a
 /// loss); at the bottom the kicker, the title, at most three lines, the score check's boxes and card or the end's
 /// first three; then the quiet button and the filled one bottom right.
 struct MomentPlate: View {
@@ -412,8 +458,14 @@ struct MomentPlate: View {
         .overlay(MomentClock(game: game), alignment: .topTrailing)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
-        .onAppear { painting = MomentPaintingCache.image(moment.art) }
-        .onChange(of: moment.art) { painting = MomentPaintingCache.image($0) }
+        .onAppear { painting = Self.painting(of: moment) }
+        .onChange(of: moment) { painting = Self.painting(of: $0) }
+    }
+
+    /// The leader's painting (`people/rome.jpg`), else the era's.
+    private static func painting(of moment: MomentInfo) -> UIImage? {
+        MomentPaintingCache.image(moment.people.map { "people/\($0.lowercased()).jpg" })
+            ?? MomentPaintingCache.image(moment.art)
     }
 
     /// The painting takes the plate's width exactly: a filled image is as wide as its height asks, and a flexible frame
@@ -423,7 +475,8 @@ struct MomentPlate: View {
             Image(uiImage: painting)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
-                .frame(width: width, height: height)
+                // A leader's face is in the upper half: what does not fit is cut at the foot.
+                .frame(width: width, height: height, alignment: moment.people == nil ? .center : .top)
                 .clipped()
                 .grayscale(moment.losesColor ? 1 : 0)
                 .overlay(
@@ -450,11 +503,32 @@ struct MomentPlate: View {
             if let vp = moment.vp {
                 MomentBoxes(vp: vp)
             }
+            if let greeting = moment.greeting {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(greeting.native)
+                        .font(Atlas.title(20))
+                        .foregroundColor(Atlas.ink)
+                    Text(greeting.meaning)
+                        .font(Atlas.body(14))
+                        .foregroundColor(Atlas.muted)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .combine)
+            }
+            if !moment.unlocks.isEmpty {
+                MomentUnlocks(unlocks: moment.unlocks)
+            }
             ForEach(Array(moment.lines.enumerated()), id: \.offset) { _, line in
                 Text(line)
                     .font(Atlas.body(16))
                     .foregroundColor(Atlas.ink)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            if !moment.facts.isEmpty {
+                MomentFacts(facts: moment.facts)
+            }
+            if !moment.army.isEmpty {
+                MomentArmies(army: moment.army)
             }
             if let card = moment.card {
                 MomentCardRow(card: card)
@@ -485,8 +559,11 @@ struct MomentPlate: View {
                 game.momentPrimary(moment)
             } label: {
                 VStack(spacing: 0) {
+                    // A long unlock ("Show Highland Park Ford Plant") takes a second line on a small phone.
                     Text(moment.primary)
-                    if waiting > 0, moment.action == nil {
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                    if waiting > 0, moment.action == nil || moment.action == "show" {
                         Text("\(waiting) more")
                             .font(Atlas.body(12))
                     }
@@ -609,6 +686,78 @@ struct MomentPodium: View {
                 }
             }
             .modifier(MomentFramed())
+        }
+    }
+}
+
+/// An alarm's facts, or a met people's strength and price: an icon and a line each.
+struct MomentFacts: View {
+    let facts: [MomentFactInfo]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(facts.enumerated()), id: \.offset) { _, fact in
+                HStack(alignment: .top, spacing: 10) {
+                    GameIcon(name: fact.icon, size: 20)
+                        .foregroundColor(fact.color)
+                    Text(fact.text)
+                        .font(Atlas.body(16))
+                        .foregroundColor(Atlas.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+}
+
+/// What a technology unlocks: each one's painting, its name, and its price where it is built soonest.
+struct MomentUnlocks: View {
+    let unlocks: [MomentUnlockInfo]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(Array(unlocks.enumerated()), id: \.offset) { _, unlock in
+                HStack(spacing: 12) {
+                    GamePicture(unlock.picture, size: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(unlock.name)
+                            .font(Atlas.title(17))
+                            .foregroundColor(Atlas.ink)
+                        if let text = unlock.text {
+                            Text(text)
+                                .font(Atlas.body(14))
+                                .foregroundColor(Atlas.muted)
+                        }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+}
+
+/// Each side's army points in a war, yours first.
+struct MomentArmies: View {
+    let army: [MomentArmyInfo]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Army points")
+                .font(Atlas.body(14))
+                .foregroundColor(Atlas.muted)
+            ForEach(Array(army.enumerated()), id: \.offset) { _, side in
+                HStack(alignment: .firstTextBaseline) {
+                    Text(side.name)
+                        .font(Atlas.body(16))
+                    Spacer(minLength: 8)
+                    Text(side.points.formatted())
+                        .font(Atlas.number(16))
+                }
+                .foregroundColor(Atlas.ink)
+                .accessibilityElement(children: .combine)
+            }
         }
     }
 }
