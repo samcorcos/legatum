@@ -30,7 +30,7 @@ export function useSettleInspector({ phone, hex, open, inspectorRef, wrapRef, to
     // Desktop: beside the inspected hex (over it or its units only as a last resort), in a band clear of the
     // story above and the command dock below. Only when neither side fits (a cramped iPad
     // layout), fall back to the centred slot between the story and the dock, or, when that is too
-    // short as well (a 1000x600 laptop with the advisor card up), to the tallest clear band.
+    // short (a 1000x600 laptop with the advisor card up) or covers the hex, to the tallest clear band.
     const chrome = [...document.querySelectorAll('.topbar, .d-strip')];
     const below = [...document.querySelectorAll('.unit-panel, .up-hints, .seatbar, .d-console, .minimap, .minimap .lens-legend, .map-lenses')];
     const sides = [...document.querySelectorAll('.game .panel, .game .report, .vp')];
@@ -70,12 +70,16 @@ export function useSettleInspector({ phone, hex, open, inspectorRef, wrapRef, to
       const inColumn = (el: Element) => { const b = el.getBoundingClientRect(); return shown(el) && b.left < right && b.right > left; };
       const top = Math.max(area.top + 8, ...above.filter(inColumn).map((el) => el.getBoundingClientRect().bottom + 12));
       const bottom = Math.min(area.bottom - 16, ...below.filter(inColumn).map((el) => el.getBoundingClientRect().top - 12));
-      if (bottom - top < MIN_CARD_BAND) {
+      // The centre slot sits at the foot of its column, so on a tablet it can land on the tile it describes.
+      const hexBox = { left: hx - r, right: hx + r, top: hy - r, bottom: hy + r };
+      const short = bottom - top < MIN_CARD_BAND;
+      const overHex = hexBox.left < right && hexBox.right > left && hexBox.top < bottom && hexBox.bottom > Math.max(top, bottom - inspector.scrollHeight);
+      if (short || overHex) {
         // The centre column is blocked too (a short laptop window: the advisor card and the Settle
-        // legend fill it). Use the tallest clear band anywhere on the map, off the hex if one fits;
-        // otherwise over the hex (its tint stays), which beats a card too short to show its button.
-        const hexBox = { left: hx - r, right: hx + r, top: hy - r, bottom: hy + r };
-        const band = clearBand(area, width, [...obstacles, hexBox], hx) ?? clearBand(area, width, obstacles, hx);
+        // legend fill it), or it covers the hex. Use the tallest clear band anywhere on the map, off
+        // the hex if one fits; otherwise the centre slot, or, when that is too short to show its
+        // button, a band over the hex (its tint stays).
+        const band = clearBand(area, width, [...obstacles, hexBox], hx) ?? (short ? clearBand(area, width, obstacles, hx) : null);
         if (band) {
           const height = Math.min(inspector.scrollHeight, band.bottom - band.top);
           const y = Math.max(band.top, Math.min(band.bottom - height, hy - height / 2));
