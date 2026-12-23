@@ -659,16 +659,31 @@ As built:
   each running campaign's target wears the iPhone's ring. The iPhone shares the order lines and campaign targets (`legatum_client::air::air_order_line`,
   `campaigns::campaign_targets`); the web's rings and picker tiles come from `air::{air_overlay, picker_tiles}`, and the
   iPhone keeps its own `air_marks`.
+- What stands around the map (#2684): the ordinary map's minimap, lens bar and compass rose, and the Settle lens's
+  site card (placed beside the hex as on MapCanvas, `map/settleInspector.ts`) and blocked-site note on hover. Both maps
+  build them from one place (`map/MapLensBar.tsx`). The minimap reads and moves the Rust map's camera through
+  `map/camera.ts`, as MapCanvas's. The page scores the Settle lens's sites as before (`useMapLens`, for the bar's top
+  three and the card) and hands them to the worker as `SettleMark`s, which `crates/render` washes and badges as it does
+  on the iPhone. The Yields overlay's icons are `crates/render/src/yields.rs` (`yieldIcons.ts`), over the tiles of
+  `legatum_client::lens::yield_tiles` (`buildOverlayTiles`), which the iPhone can take up. The advisor's tile ring
+  counts only the map's own surface as the map (`Advisor.tsx` `onMapSurface`), so it no longer lands on a card standing
+  in the Rust map's wrapper; its "Lens, then Yields" finds the bar.
 - Checked by hand with `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers, on WebGL2 (it covers the
   hover and forecast cards, the touch card on a first tap, long press, double tap, a dragged route, a Shift stop and
-  keyboard focus; `LEGATUM_SHOTS=<folder>` also saves the cards on both maps at 1000x600 and 1440x900); the current code
+  keyboard focus, the lens bar with Settle and Yields, the Settle site card and blocked-site note, and the minimap's
+  click and drag; `LEGATUM_SHOTS=<folder>` also saves the cards, and the minimap, lens bar and lenses, on both maps at
+  1000x600 and 1440x900, the lenses also in the phone shell at 390x844); the current code
   is not proven on WebGPU. `tools/perf/rustmap-frames.cjs` times it against the TypeScript map on a Mac; there are no
   valid frame times yet.
 
 Not yet:
 
-- Map inputs still the ordinary map's only: the Settle lens's site card, the armed Ping's ghost ring, and a Safari
-  trackpad pinch (`gesturestart`).
+- Map inputs still the ordinary map's only: the armed Ping's ghost ring, and a Safari trackpad pinch (`gesturestart`).
+- The lenses, not yet as the ordinary map: Settle does not fade the terrain art (`artFadeFor`), and its badges do not
+  keep clear of the panels (`lensAvoid`), the yield icons or the units. A yield cluster does not step aside for a
+  neighbouring town or banner (`clusterOffset`), draws over the resource medallions and the route lines rather than under
+  them, and a natural wonder's "+25%" never folds into it (its pill always shows). The compass keeps clear of the panels
+  but not of the map's names, which the worker draws. The iPhone draws no yields yet.
 - The cards' words come from the TypeScript planner (`path.ts`): where it and `legatum_client::route` differ (enemy
   reach, below), the card's turn count can disagree with the route drawn. Hover cards do not yet step around city
   banners, which the worker draws.
