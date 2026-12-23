@@ -1812,16 +1812,22 @@ pub(crate) fn process_cities_recorded(
     events: &mut Vec<Event>,
 ) -> BTreeMap<PlayerId, i32> {
     crate::diplomacy::cancel_lapsed_gpt_deals(state);
+    let wonders = economy::map_wonders(state);
+    let yields: BTreeMap<CityId, Yields> = state
+        .cities
+        .values()
+        .map(|c| (c.id, economy::city_totals_with_wonders(state, c, &wonders)))
+        .collect();
     let incomes: Vec<(PlayerId, PlayerIncome)> = state
         .players
         .iter()
         .filter(|p| p.alive)
-        .map(|p| (p.id, economy::base_player_income(state, p.id)))
-        .collect();
-    let yields: BTreeMap<CityId, Yields> = state
-        .cities
-        .values()
-        .map(|c| (c.id, economy::city_totals(state, c)))
+        .map(|p| {
+            (
+                p.id,
+                economy::base_player_income_with_yields(state, p.id, &yields),
+            )
+        })
         .collect();
     let mut production: BTreeMap<PlayerId, i32> = BTreeMap::new();
     for (id, y) in &yields {

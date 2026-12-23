@@ -93,8 +93,13 @@
   font: var(--display-weight) 28px/1 var(--display);
 }
 .join-rule {
+  display: grid;
+  gap: 4px;
   font-size: 14px;
   color: var(--ink-2);
+}
+.join-rule b {
+  color: var(--ink);
 }
 .join-status {
   font-size: 13px;
@@ -116,9 +121,13 @@
   background: var(--ink);
   border: none;
 }
-.join-seat.taken .join-cta {
+/* A seat that can't be chosen says why in plain words, never in the look of an action. */
+.join-seat:disabled:not(.mine) .join-cta {
+  font: 400 13px/1.3 var(--sans);
+  letter-spacing: 0;
+  text-transform: none;
   color: var(--muted);
-  border-color: var(--muted);
+  border-color: transparent;
 }
 div.seat {
   cursor: default;

@@ -778,18 +778,26 @@ impl Planner<'_> {
 
     /// Potential fire at an arrival, without assuming another unit will absorb the shot.
     pub(crate) fn city_damage_at(&self, u: &UnitView, pos: Hex) -> i32 {
+        if !u.military {
+            return 0;
+        }
         self.ctx
             .enemy_cities
             .iter()
+            .filter(|c| (1..=2).contains(&c.pos.distance(pos)) && legatum_core::city_fires(c))
             .filter_map(|c| forecast_city_strike(self.view(), c, u, pos))
             .map(|s| s.expected_damage(u.hp))
             .sum()
     }
 
     pub(crate) fn max_city_damage_at(&self, u: &UnitView, pos: Hex) -> i32 {
+        if !u.military {
+            return 0;
+        }
         self.ctx
             .enemy_cities
             .iter()
+            .filter(|c| (1..=2).contains(&c.pos.distance(pos)) && legatum_core::city_fires(c))
             .filter_map(|c| forecast_city_strike(self.view(), c, u, pos))
             .map(|s| s.damage_at_roll(combat::ROLL_MAX))
             .sum()
@@ -800,12 +808,12 @@ impl Planner<'_> {
     pub(crate) fn safe_scout_tile(&self, u: &UnitView, pos: Hex) -> bool {
         self.enemy_exposure_key(pos).0 == 0
             && self.outside_remembered_reach(pos)
-            && self.max_city_damage_at(u, pos) < u.hp
             && self
                 .ctx
                 .enemy_cities
                 .iter()
                 .all(|c| !legatum_core::city_fires(c) || pos.distance(c.pos) >= 2)
+            && self.max_city_damage_at(u, pos) < u.hp
     }
 
     /// Damage before this turn's movement. All cities choose from the same snapshot.

@@ -1546,6 +1546,7 @@ impl PlayerView {
             .map_or(0, |q| q.economy)
     }
 
+    #[inline]
     pub fn team_of(&self, player: PlayerId) -> TeamId {
         if player.is_barbarian() {
             return TeamId::BARBARIAN;
@@ -1555,6 +1556,7 @@ impl PlayerView {
 
     /// The public record of `player` (ids are unique). Players are listed by id, so the record
     /// is usually at index `player`; hand-built views may differ, so fall back to a search.
+    #[inline]
     fn player_public(&self, player: PlayerId) -> Option<&PlayerPublic> {
         match self.players.get(player.0 as usize) {
             Some(p) if p.id == player => Some(p),
@@ -1562,10 +1564,12 @@ impl PlayerView {
         }
     }
 
+    #[inline]
     pub fn same_team(&self, a: PlayerId, b: PlayerId) -> bool {
         self.team_of(a) == self.team_of(b)
     }
 
+    #[inline]
     pub fn at_war(&self, a: PlayerId, b: PlayerId) -> bool {
         self.teams_at_war(self.team_of(a), self.team_of(b))
     }
@@ -1591,6 +1595,7 @@ impl PlayerView {
             })
     }
 
+    #[inline]
     pub fn teams_at_war(&self, a: TeamId, b: TeamId) -> bool {
         if a == TeamId::BARBARIAN || b == TeamId::BARBARIAN {
             return a != b;
@@ -1650,13 +1655,72 @@ impl PlayerView {
         !self.diplomacy.relations.is_empty() && self.teams_allied(self.team_of(a), self.team_of(b))
     }
 
+    #[inline]
     fn teams_allied(&self, a: TeamId, b: TeamId) -> bool {
         self.relation(a, b)
             .is_some_and(|r| r.state == crate::diplomacy::RelationState::Alliance)
     }
 
+    #[inline]
     fn relation(&self, a: TeamId, b: TeamId) -> Option<&crate::diplomacy::Relation> {
         crate::diplomacy::relation_between(&self.diplomacy.relations, a, b)
+    }
+
+    /// Lightweight clone for combat-only simulations (`forecast_siege_rounds`, assault rollouts):
+    /// keeps O(1) `Shared` handles for map/diplomacy/players/research/economy/units/cities,
+    /// clones only `aircraft` and `courier_halls`, and drops all unshared UI/planning collections
+    /// (`city_gap_blocked`, `failed_city_sites`, `supply`, `campaigns`, `observed_threats`,
+    /// `barbarian_camps` — ranged shots at empty camps are not simulated here, etc.).
+    pub fn clone_for_combat_sim(&self) -> Self {
+        Self {
+            added_city_upkeep: self.added_city_upkeep,
+            rule_experiments: self.rule_experiments,
+            ai_alliances: self.ai_alliances,
+            diplomacy: self.diplomacy.clone(),
+            turn: self.turn,
+            turn_limit: self.turn_limit,
+            me: self.me,
+            team: self.team,
+            width: self.width,
+            height: self.height,
+            tiles: self.tiles.clone(),
+            units: self.units.clone(),
+            cities: self.cities.clone(),
+            failed_city_sites: BTreeSet::new(),
+            campaigns: Vec::new(),
+            city_gap_blocked: BTreeSet::new(),
+            observed_threats: Vec::new(),
+            barbarian_camps: Vec::new(),
+            players: self.players.clone(),
+            economy: self.economy.clone(),
+            supply: Vec::new(),
+            research: self.research.clone(),
+            army_breakdown: Vec::new(),
+            eras: self.eras.clone(),
+            objective_progress: Vec::new(),
+            objective_accounting: Vec::new(),
+            development: None,
+            faction_goal: None,
+            actions: Default::default(),
+            courier_halls: self.courier_halls.clone(),
+            imperial_diwans: Vec::new(),
+            colonias: Vec::new(),
+            royal_tombs: Vec::new(),
+            tomb_sites: Vec::new(),
+            aircraft: self.aircraft.clone(),
+            air_sightings: Vec::new(),
+            air_contacts: Vec::new(),
+            city_buys: Vec::new(),
+            cities_bought: self.cities_bought,
+            byzantine_capitals: Vec::new(),
+            great_works: Vec::new(),
+            standings: self.standings.clone(),
+            winner: self.winner,
+            finished: self.finished,
+            continued_after_victory: self.continued_after_victory,
+            history: None,
+            replay_terrain: Vec::new(),
+        }
     }
 
     pub fn shares_vision(&self, a: PlayerId, b: PlayerId) -> bool {
@@ -1754,18 +1818,68 @@ impl PlayerView {
         let exits = (!open_from).then(|| {
             self.exit_distances_for(map, entry.player, |h| self.index(h).is_some_and(open_idx))
         });
-        let exits_ref = exits.as_deref();
+        if open_from {
+            crate::path::find_path_by_index(map, from, to, |ai, bi| {
+                if !open_idx(bi) {
+                    return None;
+                }
+                if can_embark && map.tiles[bi].terrain == Terrain::Coast {
+                    return Some(1);
+                }
+                if map.tiles[ai].terrain == Terrain::Coast {
+                    let _ = map.move_cost_at(bi)?;
+                    return Some(1);
+                }
+                map.step_cost_at(ai, bi)
+            })
+        } else {
+            let exits_ref = exits.as_deref();
+            crate::path::find_path_by_index(map, from, to, |ai, bi| {
+                let border_ok =
+                    open_idx(bi) || (!open_idx(ai) && exits_ref.is_some_and(|d| d[bi] < d[ai]));
+                if !border_ok {
+                    return None;
+                }
+                if can_embark && map.tiles[bi].terrain == Terrain::Coast {
+                    return Some(1);
+                }
+                if map.tiles[ai].terrain == Terrain::Coast {
+                    let _ = map.move_cost_at(bi)?;
+                    return Some(1);
+                }
+                map.step_cost_at(ai, bi)
+            })
+        }
+    }
+
+    /// Fast path for `movement_path_with` when the caller already built connected-component
+    /// `regions` under `entry.can_enter && passable` and `regions[from_idx] == region_id != 0`.
+    /// Because `from` is open, no egress step can occur and every reachable enterable tile has
+    /// `regions[i] == region_id`, avoiding `TileView` and `EntryTable` lookups inside A*.
+    pub fn movement_path_with_region(
+        &self,
+        regions: &[u32],
+        region_id: u32,
+        can_embark: bool,
+        from: Hex,
+        to: Hex,
+    ) -> Option<Vec<Hex>> {
+        if from == to {
+            return Some(Vec::new());
+        }
+        let to_idx = self.index(to)?;
+        if regions.get(to_idx).copied() != Some(region_id) {
+            return None;
+        }
+        let map = self.tiles.terrain_map(self.width, self.height);
         crate::path::find_path_by_index(map, from, to, |ai, bi| {
-            let border_ok =
-                open_idx(bi) || (!open_idx(ai) && exits_ref.is_some_and(|d| d[bi] < d[ai]));
-            if !border_ok {
+            if regions[bi] != region_id {
                 return None;
             }
             if can_embark && map.tiles[bi].terrain == Terrain::Coast {
                 return Some(1);
             }
             if map.tiles[ai].terrain == Terrain::Coast {
-                let _ = map.move_cost_at(bi)?;
                 return Some(1);
             }
             map.step_cost_at(ai, bi)
@@ -1798,22 +1912,37 @@ impl PlayerView {
     }
 
     /// True if `a` and `b` are adjacent hexes separated by a known river edge.
+    #[inline]
     pub fn has_river_between(&self, a: Hex, b: Hex) -> bool {
+        let ta = self.tile(a);
+        let tb = self.tile(b);
+        if ta.map_or(0, |t| t.river) == 0 && tb.map_or(0, |t| t.river) == 0 {
+            return false;
+        }
         let Some(dir) = a.direction_to(b) else {
             return false;
         };
         let opp = (dir + 3) % 6;
-        self.tile(a).is_some_and(|t| t.has_river_edge(dir))
-            || self.tile(b).is_some_and(|t| t.has_river_edge(opp))
+        ta.is_some_and(|t| t.has_river_edge(dir)) || tb.is_some_and(|t| t.has_river_edge(opp))
     }
 
     /// True if `a` and `b` are separated by a known river edge without roads bridging both sides.
+    #[inline]
     pub fn has_unbridged_river(&self, a: Hex, b: Hex) -> bool {
-        if !self.has_river_between(a, b) {
+        let ta = self.tile(a);
+        let tb = self.tile(b);
+        if ta.map_or(0, |t| t.river) == 0 && tb.map_or(0, |t| t.river) == 0 {
             return false;
         }
-        let bridged =
-            self.tile(a).is_some_and(|t| t.road != 0) && self.tile(b).is_some_and(|t| t.road != 0);
+        let Some(dir) = a.direction_to(b) else {
+            return false;
+        };
+        let opp = (dir + 3) % 6;
+        if !(ta.is_some_and(|t| t.has_river_edge(dir)) || tb.is_some_and(|t| t.has_river_edge(opp)))
+        {
+            return false;
+        }
+        let bridged = ta.is_some_and(|t| t.road != 0) && tb.is_some_and(|t| t.road != 0);
         !bridged
     }
 
@@ -1822,44 +1951,52 @@ impl PlayerView {
     /// have roads), or `None` when impassable or unexplored. Shore transitions (Coast embarkation
     /// and disembarkation) cost 1 move.
     pub fn unit_step_cost_from(&self, u: &UnitView, from: Hex, to: Hex) -> Option<i32> {
-        let base = self.tile_move_cost_for(u.owner, to)?;
-        if self
-            .tile(from)
-            .is_some_and(|t| t.terrain == Some(Terrain::Coast))
-            || self
-                .tile(to)
-                .is_some_and(|t| t.terrain == Some(Terrain::Coast))
+        let t_to = self.tile(to)?;
+        let base = if t_to.terrain == Some(Terrain::Coast) && self.can_embark_coast(u.owner) {
+            1
+        } else {
+            t_to.move_cost()?
+        };
+        let t_from = self.tile(from);
+        if t_to.terrain == Some(Terrain::Coast)
+            || t_from.is_some_and(|t| t.terrain == Some(Terrain::Coast))
         {
             return Some(1);
         }
-        let river = i32::from(self.has_unbridged_river(from, to));
-        let is_chariot = !u.owner.is_barbarian()
-            && crate::data::is_chariot_archer_rules(
-                self.rule_experiments.faction_rules_off,
-                self.made_by(u),
-                u.kind,
-            );
-        let ignores_rough = !u.owner.is_barbarian()
-            && crate::data::ignores_rough_terrain_rules(
-                self.rule_experiments.faction_rules_off,
-                self.faction_of(u.owner),
-                u.kind,
-            );
-        Some(if is_chariot {
-            crate::data::chariot_step_cost(base, u.max_moves) + river
-        } else if ignores_rough
-            && self
-                .tile(to)
-                .and_then(|t| t.terrain)
+        let river = if (t_to.river | t_from.map_or(0, |t| t.river)) != 0 {
+            match from.direction_to(to) {
+                Some(dir)
+                    if (t_from.is_some_and(|t| t.has_river_edge(dir))
+                        || t_to.has_river_edge((dir + 3) % 6))
+                        && !(t_from.is_some_and(|t| t.road != 0) && t_to.road != 0) =>
+                {
+                    1
+                }
+                _ => 0,
+            }
+        } else {
+            0
+        };
+        if u.owner.is_barbarian() {
+            return Some(base + river);
+        }
+        let faction = self.faction_of(u.owner);
+        let off = self.rule_experiments.faction_rules_off;
+        if crate::data::is_chariot_archer_rules(off, faction, u.kind) {
+            Some(crate::data::chariot_step_cost(base, u.max_moves) + river)
+        } else if crate::data::ignores_rough_terrain_rules(off, faction, u.kind)
+            && t_to
+                .terrain
                 .is_some_and(|t| matches!(t, Terrain::Hills | Terrain::Forest))
         {
-            1 + river
+            Some(1 + river)
         } else {
-            base + river
-        })
+            Some(base + river)
+        }
     }
 
     /// Factions are public information, including the owners of remembered cities.
+    #[inline]
     pub fn faction_of(&self, owner: PlayerId) -> Faction {
         if owner.is_barbarian() {
             return Faction::India;
@@ -1868,12 +2005,14 @@ impl PlayerView {
     }
 
     /// The faction whose version of `u` it is: its owner's (`GameState::made_by`).
+    #[inline]
     pub fn made_by(&self, u: &UnitView) -> Faction {
         self.faction_of(u.owner)
     }
 
     /// Barbarians never attack the Celts (`rules::barbarians::spares`): true when the viewer is
     /// the Celts, whose units, cities and civilians barbarians leave alone. Public rule.
+    #[inline]
     pub fn barbarians_spare_me(&self) -> bool {
         self.faction_of(self.me) == Faction::Celts
             && !self
@@ -1884,6 +2023,7 @@ impl PlayerView {
     /// Whether `other` is a threat to `observer` (`rules::is_threat`): at War, except barbarians
     /// toward the Celts, who are spared. Automatic fire, wake-ups, alarms and warnings ask this;
     /// attack orders ask `at_war`. Public rules only.
+    #[inline]
     pub fn is_threat(&self, observer: PlayerId, other: PlayerId) -> bool {
         self.at_war(observer, other)
             && !(other.is_barbarian()
@@ -1894,6 +2034,7 @@ impl PlayerView {
     }
 
     /// An empire's era, 0-based (0 Ancient). Public. Barbarians are in the first era.
+    #[inline]
     pub fn era_of(&self, owner: PlayerId) -> u8 {
         if owner.is_barbarian() {
             return crate::eras::FIRST_ERA;
@@ -1902,6 +2043,7 @@ impl PlayerView {
             .map_or(crate::eras::FIRST_ERA, |p| p.era.saturating_sub(1))
     }
 
+    #[inline]
     pub fn index(&self, h: Hex) -> Option<usize> {
         let (c, r) = h.to_offset();
         if c < 0 || r < 0 || c >= self.width || r >= self.height {
@@ -1911,6 +2053,7 @@ impl PlayerView {
         }
     }
 
+    #[inline]
     pub fn tile(&self, h: Hex) -> Option<&TileView> {
         self.index(h).map(|i| &self.tiles[i])
     }
@@ -3486,12 +3629,11 @@ fn city_detail(
         .chain(
             BuildingKind::ALL
                 .into_iter()
-                .filter(|b| crate::landmarks::is_landmark(*b))
-                .flat_map(|b| crate::landmarks::candidates(state, c, b))
-                .filter(|item| {
-                    economy::production_check_at_era::<economy::Blocked>(state, c, *item, true, era)
-                        .is_none()
-                }),
+                .filter(|b| {
+                    crate::landmarks::is_landmark(*b)
+                        && economy::wonder_building_allowed_at_era(state, c, *b, true, era)
+                })
+                .flat_map(|b| crate::landmarks::candidates(state, c, b)),
         )
         .map(|item| {
             let cost = economy::city_production_cost(state, c, item);

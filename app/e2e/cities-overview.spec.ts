@@ -262,6 +262,26 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
     await shot(page, size, '11-tomb-technology-detail');
   });
 
+  test('the technology detail says what its city figures mean once, and words a missing building as Where to build does', async ({ page }) => {
+    // Bern and Zurich stand at 8 population with a Market and a Bank. Only Basel has the Granary a Mill replaces.
+    await load(page, (f) => { bankCities(f); for (const c of f.cities) if (c.name === 'Basel') { c.buildings.push('Granary'); c.population = 5; } });
+    await page.keyboard.press('t');
+    const d = page.locator('dialog.tech-modal');
+    for (const tech of ['Feudalism', 'Banking', 'Guilds']) {
+      await d.locator(`.tree-node[data-tech="${tech}"]`).click();
+      const forecasts = d.locator('.research-detail');
+      if (await forecasts.getAttribute('open') === null) await forecasts.locator('summary').first().click();
+      const cities = d.locator('.research-unlock details:not(.wtb)').filter({ hasText: 'City forecasts' }).first();
+      await cities.locator('summary').click();
+      await expect(cities).not.toContainText(/Requires|\b1 turns|\b0 turns/);
+      expect((await cities.innerText()).split('once this is built').length).toBeLessThanOrEqual(2);
+      // Said by Where to build (the Grand Canal has it) or by the forecast, never both.
+      expect((await forecasts.innerText()).split('No city can build it').length).toBeLessThanOrEqual(2);
+      await cities.locator('li').last().scrollIntoViewIfNeeded();
+      await shot(page, size, `13-forecasts-${tech}`);
+    }
+  });
+
   test('short of Oil, no city is named the best, and the city already building it is the answer', async ({ page }) => {
     // Bern and Zurich could build a Stock Exchange, but the empire has no Oil: the greyed card says so, once.
     await load(page, bankCities);
