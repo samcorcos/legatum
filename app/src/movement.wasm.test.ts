@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { WasmClient } from './wasmClient';
 import { previewPath } from './path';
 import { tileIndex } from './hex';
-import { addWaypointSelected, routeStops, moveSelected, waypointRoute } from './commands';
+import { addWaypointSelected, enemyAt, routeStops, moveSelected, waypointRoute } from './commands';
 import { useGame } from './store';
 import type { Hex, Order } from './types';
 
@@ -12,10 +12,10 @@ const available = existsSync(fileURLToPath(new URL('./wasm-pkg/legatum.js', impo
 let makeCore: () => WasmClient;
 const middle = { q: 4, r: 4 };
 
-async function fixture(city = false, holding = false) {
+async function fixture(city = false, holding = false, mates = false) {
   const client = makeCore();
   const setup = await client.standardSetup('42', 'Switzerland', 'Switzerland', 'A', 'B');
-  setup.players = setup.players.slice(0, 2).map((p, i) => ({ ...p, team: i, is_human: true }));
+  setup.players = setup.players.slice(0, 2).map((p, i) => ({ ...p, team: mates ? 0 : i, is_human: true }));
   setup.width = setup.height = 20;
   await client.newGame(setup);
   // Fixture construction only: replace all u64 bitsets with zeros before serializing.
@@ -149,6 +149,49 @@ describe.skipIf(!available)('F8/F12 real WASM scenarios', () => {
       expect(client.validate(0, [order])).toEqual([]);
       // Without the unit's tile a one-tile move is no route to extend (routeStops' use).
       expect(waypointRoute([{ type: 'MoveUnit', unit: 1, to: first }], 1)).toBeNull();
+    } finally {
+      useGame.setState(useGame.getInitialState(), true);
+    }
+  });
+
+  it('a one-tile attack on a War declared this turn takes no stop: the attack is kept', async () => {
+    // Player 1's Spearman stands next to the Pikeman.
+    const client = await fixture(true);
+    const peace = JSON.parse(client.save());
+    peace.diplomacy.relations.forEach((r: { state: string; guarantee_until: number }) => { r.state = 'Peace'; r.guarantee_until = 0; });
+    delete peace.archive; // Constructed, as in `fixture`.
+    client.load(JSON.stringify(peace));
+    const view = client.view(0);
+    try {
+      useGame.setState(useGame.getInitialState(), true);
+      const theirs = { q: 4, r: 5 };
+      const team = view.players.find((p) => p.id === 1)!.team;
+      const queued: Order[] = [{ type: 'DeclareWar', against: team, breach: false }, { type: 'MoveUnit', unit: 1, to: theirs }];
+      useGame.setState({ client, humans: [0, 1], views: [view, client.view(1)], orders: [queued, []], seat: 0, selection: { kind: 'unit', id: 1 } });
+      // The War is only queued: the view still says Peace, but the move is an attack.
+      expect(enemyAt(view, theirs)).toBeNull();
+      expect(waypointRoute(queued, 1, { q: 5, r: 4 })).toEqual([theirs]);
+      addWaypointSelected({ q: 6, r: 4 });
+      expect(useGame.getState().error).toMatch(/^This route already ends in an attack\./);
+      expect(useGame.getState().orders[0]).toEqual(queued);
+    } finally {
+      useGame.setState(useGame.getInitialState(), true);
+    }
+  });
+
+  it("a stop added to a one-tile move onto a teammate's tile keeps that tile", async () => {
+    // Player 1, whose Spearman stands next to the Pikeman, is your teammate.
+    const client = await fixture(true, false, true);
+    const view = client.view(0);
+    try {
+      useGame.setState(useGame.getInitialState(), true);
+      const mate = { q: 4, r: 5 };
+      const queued: Order[] = [{ type: 'MoveUnit', unit: 1, to: mate }];
+      useGame.setState({ client, humans: [0, 1], views: [view, client.view(1)], orders: [queued, []], seat: 0, selection: { kind: 'unit', id: 1 } });
+      addWaypointSelected({ q: 3, r: 5 });
+      expect(useGame.getState().error).toBeFalsy();
+      const order = useGame.getState().orders[0].find((o) => o.type === 'MoveUnitPath');
+      expect(order && order.type === 'MoveUnitPath' && order.path[0]).toEqual(mate);
     } finally {
       useGame.setState(useGame.getInitialState(), true);
     }

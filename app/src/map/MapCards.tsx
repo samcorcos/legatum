@@ -103,7 +103,9 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
     window.addEventListener('blur', clear);
     return () => { window.removeEventListener('keydown', key); window.removeEventListener('keyup', key); window.removeEventListener('blur', clear); };
   }, []);
-  const waypointBase = shiftHeld && ownSel && orders ? waypointRoute(orders, ownSel.id, ownSel.pos) : null;
+  // A route that ends in an attack (a War declared this turn counts) takes no stop (`addWaypointSelected` refuses it).
+  const shiftBase = shiftHeld && ownSel && orders ? waypointRoute(orders, ownSel.id, ownSel.pos) : null;
+  const waypointBase = shiftBase?.length && warView && !enemyAt(warView, shiftBase[shiftBase.length - 1]) ? shiftBase : null;
   const reachFrom = useMemo(() => (view && ownSel && waypointBase?.length
     ? { pos: waypointBase[waypointBase.length - 1], moves: routeMovesLeft(view, ownSel, waypointBase) }
     : null), [view, ownSel, waypointBase]);

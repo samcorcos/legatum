@@ -19,9 +19,13 @@ Issue 2687. `legatum_client::route` now takes every option of `path.ts::previewR
   the route so far and decides.
 - A one-tile move is queued as `MoveUnit`, not `MoveUnitPath` (`moveSelected` and `map_tap::confirmed_order` queue a
   path only for more than one step). `waypointRoute` used to see only `MoveUnitPath`, so Shift+right-click after a
-  one-tile move silently dropped that tile and started a new route, against the Guide ("a stop is added to the move
-  you gave"). Now a queued `MoveUnit` to a neighbouring tile counts as a route of that tile on the web, the Rust map
-  and the iPhone, and becomes the route's first stop pip; a route that then ends in an attack is refused as before.
+  one-tile move silently dropped that tile and started a new route, against the Guide ("After you give a move, tap Add
+  a stop in its tray"). Now a queued `MoveUnit` to a neighbouring tile counts as a route of that tile on the web, the
+  Rust map and the iPhone, and on the ordinary web map it becomes the route's first stop pip; a route that then ends
+  in an attack is refused as before. That refusal must count a War declared this turn: the attack it queues is a
+  one-tile `MoveUnit` onto a team the view still shows at Peace, so `enemyAt` alone let a stop turn it into a route the
+  core halts as blocked (no attack, no move, no warning). The web checks `enemyAt` on `withQueuedWars`; Rust, with no
+  queued-War view, refuses on any unit or city of a team neither yours nor allied (`route_ends_in_attack`).
 - `clears` in Rust runs the core's `forecast_attack_mode` on the view. The web's forecast runs on the engine's
   forecast view, where the viewer's units are out of their campaigns (`prepared = false`), so
   `route::forecast_view` clears that flag too, once per preview and only when a friend is attacking.

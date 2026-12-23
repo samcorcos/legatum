@@ -511,8 +511,8 @@ fn shift_plans_the_next_stop_from_the_end_of_the_queued_route() {
     assert_eq!(loose.route.unwrap().steps.last().map(|s| s.hex), Some(next));
 }
 
-/// A one-tile move is queued as `MoveUnit`; a stop added to it keeps that tile (the Guide: a stop is added to the move
-/// you gave). Shift draws the route through it, and `route_leg` joined on it queues both tiles in order.
+/// A one-tile move is queued as `MoveUnit`; a stop added to it keeps that tile (the Guide: "After you give a move, tap
+/// Add a stop in its tray"). Shift draws the route through it, and `route_leg` joined on it queues both tiles in order.
 #[test]
 fn a_stop_added_to_a_one_tile_move_keeps_that_tile() {
     let b = board();
@@ -548,6 +548,71 @@ fn a_stop_added_to_a_one_tile_move_keeps_that_tile() {
         to: next,
     }];
     assert_eq!(crate::unit_orders::waypoint_route(&far, u), None);
+}
+
+/// A one-tile attack on a team you declared War on this turn is queued as `MoveUnit` while the view still says Peace:
+/// a stop is refused on it (it ends in an attack), and Shift draws no route on from it. A unit or a city counts. A
+/// one-tile move onto a teammate's tile still takes a stop.
+#[test]
+fn a_one_tile_attack_on_a_war_declared_this_turn_takes_no_stop() {
+    use crate::intent::enemy_at;
+    use crate::unit_orders::{route_ends_in_attack, waypoint_route};
+    for city_target in [false, true] {
+        let mut s = game_with(&[0, 1, 0], &[], RelationState::Peace);
+        let at = hex(4, 5);
+        let me = unit(&mut s, 0, UnitKind::Spearman, at);
+        let theirs = at.neighbor(0);
+        if city_target {
+            city(&mut s, 1, theirs);
+        } else {
+            unit(&mut s, 1, UnitKind::Spearman, theirs);
+        }
+        let mate = at.neighbor(3);
+        unit(&mut s, 2, UnitKind::Settler, mate);
+        let view = view_of(s, 0);
+        let u = unit_view(&view, me);
+        let orders = vec![
+            Order::DeclareWar {
+                against: TeamId(1),
+                breach: false,
+            },
+            Order::MoveUnit {
+                unit: me,
+                to: theirs,
+            },
+        ];
+        assert_eq!(waypoint_route(&orders, u), Some(vec![theirs]));
+        // The old check missed it: the War is only queued.
+        assert!(!enemy_at(&view, theirs));
+        assert!(route_ends_in_attack(&view, theirs), "city {city_target}");
+        let held = Pointer {
+            hover: Some(at.neighbor(2)),
+            stops: true,
+            ..pointer(Some(Picked::Unit(me)))
+        };
+        let marks = turn_marks(&view, &orders, &held, |_| None);
+        assert_eq!(marks.reach_from, Some(at));
+        assert!(
+            !marks
+                .route
+                .is_some_and(|r| r.steps.first().map(|s| s.hex) == Some(theirs)),
+            "no route on from the attack"
+        );
+        // A teammate's tile is no attack: a stop joins on it.
+        assert!(!route_ends_in_attack(&view, mate));
+        let onto_mate = vec![Order::MoveUnit { unit: me, to: mate }];
+        assert_eq!(waypoint_route(&onto_mate, u), Some(vec![mate]));
+        let marks = turn_marks(
+            &view,
+            &onto_mate,
+            &Pointer {
+                hover: Some(mate.neighbor(3)),
+                ..held
+            },
+            |_| None,
+        );
+        assert_eq!(marks.reach_from, Some(mate));
+    }
 }
 
 /// Your Bomber in its hangar at (3, 5), another city of yours at (9, 5), an enemy Spearman at War at (5, 5) and one of

@@ -12,7 +12,9 @@ use crate::plan::{pending_unit_order, unit_action};
 use crate::reach::reach_tiles;
 use crate::rel::at_war;
 use crate::route::{RouteOptions, RoutePreview, preview_route_with};
-use crate::unit_orders::{is_exploring, join_route, route_leg, shoots_on_tap, waypoint_route};
+use crate::unit_orders::{
+    is_exploring, join_route, route_ends_in_attack, route_leg, shoots_on_tap, waypoint_route,
+};
 use legatum_core::view::{PlayerView, UnitView};
 use legatum_core::{CityId, Faction, Hex, Order, Terrain, UnitId};
 use serde::{Deserialize, Serialize};
@@ -245,7 +247,10 @@ pub fn turn_marks_with(
     let base = unit
         .filter(|_| pointer.stops)
         .and_then(|u| waypoint_route(orders, u))
-        .filter(|b| !b.is_empty());
+        .filter(|b| {
+            b.last()
+                .is_some_and(|end| !route_ends_in_attack(view, *end))
+        });
     let reach_start = moving.map(|u| match (base, unit) {
         (Some(b), Some(u)) => {
             let end = *b.last().unwrap();
@@ -555,11 +560,15 @@ fn unit_route(
     if to == u.pos {
         return None;
     }
-    // Shift held: the next stop's leg, planned from the end of the queued route round units (`route_leg`, as
+    // Shift held: the next stop's leg (never after a route that ends in an attack, which a stop is refused on), planned
+    // from the end of the queued route round units (`route_leg`, as
     // commands.ts::addWaypointSelected orders it) and joined on. The joined route is then checked as an exact route,
     // as MapCards.tsx does for the card, so friends it crosses are not counted as turn ends.
     if pointer.stops
-        && let Some(base) = waypoint_route(orders, u).filter(|b| !b.is_empty())
+        && let Some(base) = waypoint_route(orders, u).filter(|b| {
+            b.last()
+                .is_some_and(|end| !route_ends_in_attack(view, *end))
+        })
     {
         let end = *base.last().unwrap();
         let leg = if end == to {

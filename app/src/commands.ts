@@ -277,7 +277,8 @@ export function addWaypointSelected(to: Hex) {
     return;
   }
   if (hexEq(end, to)) return;
-  if (enemyAt(view, end)) {
+  // A War declared this turn is only queued: its target's units and cities are attacked all the same (#2099).
+  if (enemyAt(withQueuedWars(view, queuedWarTeams(view, mine)), end)) {
     st().set({ error: 'This route already ends in an attack. Right-click without Shift to start a new route.' });
     feel.invalid();
     return;
