@@ -13,7 +13,6 @@
 //! played without it (`crates/native/tests/client_turn_loop.rs` checks the saves match byte for byte).
 
 use crate::GAMES;
-use crate::art::{RowArt, production_art};
 use crate::playback::{self, Playback};
 use crate::sound;
 use legatum_client::advisor::{
@@ -36,6 +35,9 @@ pub mod economy;
 #[path = "fight.rs"]
 mod fight;
 pub use fight::ForecastSummary;
+/// The Production page and its queue (`crates/native/src/production_page.rs`).
+#[path = "production_page.rs"]
+pub mod production_page;
 /// The Research page and its queue (`crates/native/src/research_page.rs`).
 #[path = "research_page.rs"]
 pub mod research_page;
@@ -52,7 +54,7 @@ use legatum_client::founding::{found_blocker_text, is_founder_candidate};
 use legatum_client::intent::{TapAction, TapMode, TapOrder, tap_order};
 use legatum_client::map_tap::{MapTap, confirmed_order, map_tap};
 use legatum_client::marks::Picked;
-use legatum_client::pickers::{PickerRow, item_name, production_rows, unit_name};
+use legatum_client::pickers::{item_name, unit_name};
 use legatum_client::plan::{Decision, next_unit_needing_orders, unit_action};
 use legatum_client::route::{RouteDanger, RoutePreview, RouteRisk};
 use legatum_client::{
@@ -167,7 +169,7 @@ pub enum Request {
         #[serde(default)]
         unit: Option<UnitId>,
     },
-    /// Open the production picker for a city, or the Research page.
+    /// Open the Production page of a city, or the Research page.
     OpenProduction {
         city: CityId,
     },
@@ -378,7 +380,7 @@ pub enum Request {
         team: TeamId,
     },
     /// Put the moment on screen away (`moment` in the snapshot). With `act`, also do what its filled button says:
-    /// open the Research page, or the production picker of its city. With `later`, what its quiet button says.
+    /// open the Research page, or the Production page of its city. With `later`, what its quiet button says.
     /// `id` names the plate that was read: once it is gone, a second tap does nothing to the next one. With `rest`,
     /// the ones behind it go too, except those that must be read (`Moment::must_be_read`).
     DismissMoment {
@@ -496,7 +498,8 @@ pub struct Snapshot {
     /// What still needs a decision before End turn ("Next" while any are left).
     pub decisions: Vec<Decision>,
     pub can_end_turn: bool,
-    pub picker: Option<PickerSnapshot>,
+    /// The Production page, when open.
+    pub production_page: Option<production_page::ProductionPage>,
     /// The Research page, when open.
     pub research_page: Option<research_page::ResearchPage>,
     /// This turn's pending orders, as they will be submitted.
@@ -662,19 +665,6 @@ pub struct Preview {
     pub working: bool,
 }
 
-#[derive(Debug, Serialize)]
-#[serde(tag = "kind", rename_all = "lowercase")]
-pub enum PickerSnapshot {
-    Production {
-        city: CityId,
-        rows: Vec<PickerRow<ProductionItem>>,
-        /// The row the city builds now (the plan's head), if it is listed.
-        current: Option<usize>,
-        /// Each row's painting and cost, in the rows' order.
-        art: Vec<RowArt>,
-    },
-}
-
 /// A local game played on the native screens.
 pub struct ClientSession {
     /// The supply whose page is open (`supply.rs`).
@@ -693,6 +683,8 @@ pub struct ClientSession {
     picker: Option<Picker>,
     /// The technology whose details the Research page shows.
     tech_open: Vec<TechId>,
+    /// The build whose details the Production page shows.
+    build_open: Option<ProductionItem>,
     notice: Option<String>,
     last_turn: Option<Value>,
     /// The last resolved turn's report, for the report page.
@@ -1053,6 +1045,7 @@ impl ClientSession {
             settling: false,
             picker: None,
             tech_open: Vec::new(),
+            build_open: None,
             notice: None,
             last_turn: None,
             report: None,
@@ -1129,6 +1122,7 @@ impl ClientSession {
             settling: false,
             picker: None,
             tech_open: Vec::new(),
+            build_open: None,
             notice: None,
             last_turn: None,
             report: None,
@@ -1830,7 +1824,10 @@ impl ClientSession {
         if self.supply_call(request) || self.this_turn_call(request) {
             return Ok(());
         }
-        let mut handled = self.research_call(request);
+        let mut handled = self.production_call(request);
+        if handled == Ok(false) {
+            handled = self.research_call(request);
+        }
         if handled == Ok(false) {
             handled = self.turn_list_call(request);
         }
@@ -1950,6 +1947,7 @@ impl ClientSession {
                         self.select(Some(Selection::City(city)));
                     }
                     self.picker = Some(Picker::Production(city));
+                    self.build_open = None;
                     self.tap = None;
                 } else {
                     self.notice = Some("That city is not yours.".into());
@@ -3163,58 +3161,11 @@ impl ClientSession {
                 }) => Some(value.clone()),
                 _ => None,
             });
-        let picker = self.picker.and_then(|p| match p {
-            Picker::Research => None,
-            Picker::Production(city) => {
-                let head = self.plan.production_queue(view, city).first().copied();
-                // As the web phone's cards (`cityCards.ts`): of the rows it cannot build, none that
-                // already stands somewhere ("The Yam Relay Station already stands in …") and none this
-                // people can never build. A row it can build is always listed.
-                let mut rows: Vec<_> = production_rows(view, city)
-                    .into_iter()
-                    .filter(|r| match r.blocked.as_deref() {
-                        None => true,
-                        Some(reason) => {
-                            !reason.contains(" already stands in ")
-                                && legatum_core::data::available_to_faction(faction, r.item)
-                        }
-                    })
-                    .collect();
-                // The build in hand shows the tile it stands on, not the row's own suggestion.
-                let current = head.and_then(|head| {
-                    let at = rows.iter().position(|r| r.covers(head))?;
-                    rows[at].show(head);
-                    Some(at)
-                });
-                // The row the advisor says to tap builds on the tile it planned.
-                if let Some(item) = advised
-                    .clone()
-                    .and_then(|v| serde_json::from_value::<ProductionItem>(v).ok())
-                    && let Some(at) = rows.iter().position(|r| r.covers(item))
-                    && Some(at) != current
-                {
-                    rows[at].show(item);
-                }
-                rows.iter_mut().for_each(PickerRow::merge_alike);
-                let art = rows
-                    .iter()
-                    .map(|r| production_art(&r.item, r.cost, faction))
-                    .collect();
-                Some(PickerSnapshot::Production {
-                    city,
-                    rows,
-                    current,
-                    art,
-                })
-            }
-        });
-        let picker_rows: Vec<Value> = match &picker {
-            Some(PickerSnapshot::Production { rows, .. }) => rows
-                .iter()
-                .map(|r| serde_json::to_value(r.item).unwrap_or(Value::Null))
-                .collect(),
-            None => Vec::new(),
-        };
+        let production = self.production_snapshot(
+            advised
+                .clone()
+                .and_then(|v| serde_json::from_value::<ProductionItem>(v).ok()),
+        );
         let campaign_offer = self.campaign_offer();
         let tray = match &selected {
             Some(Selected::Unit { orders, .. }) => Some(orders),
@@ -3236,8 +3187,8 @@ impl ClientSession {
                     })
                     .collect::<Vec<_>>(),
                 (self.moments.front().map(|m| m.id), self.picker),
-                // A technology's details, over the Research page.
-                self.tech_open.last(),
+                // A technology's or a build's details, over its page.
+                (self.tech_open.last(), self.build_open),
                 (self.tap, self.unit_orders.war_place(), self.air_place()),
                 (self.selected, tray.map(|t| t.place())),
                 campaign_offer.as_ref().map(|o| o.city),
@@ -3302,7 +3253,6 @@ impl ClientSession {
             top: self.top_snapshot(&decisions),
             turn_list: self.turn_list_snapshot(&decisions),
             decisions,
-            picker,
             research_page: self.research_snapshot(
                 advised
                     .clone()
@@ -3336,11 +3286,14 @@ impl ClientSession {
                 _ => None,
             },
             advisor: advice.map(|suggestion| AdvisorCard {
-                row: advised
-                    .as_ref()
-                    .and_then(|value| picker_rows.iter().position(|item| item == value)),
+                row: production.as_ref().and_then(|p| {
+                    p.rows
+                        .iter()
+                        .position(|r| serde_json::to_value(r.item).ok() == advised)
+                }),
                 suggestion,
             }),
+            production_page: production,
             advisor_pending: matches!(self.advice, Advice::Running(_)),
             advisor_memory: self.online.is_none().then(|| self.advisor.clone()),
             game_report: match self.page {
@@ -3423,6 +3376,7 @@ impl ClientSession {
             },
             research_picker: self.picker == Some(Picker::Research),
             tech_open: self.tech_open.last().copied(),
+            build_open: self.build_open,
             report_open: self.page == Some(Page::Report),
             rivals_open: matches!(self.page, Some(Page::Rivals | Page::Empire(_))),
             war_prompt: self.unit_orders.war_prompt_open(),
@@ -4272,6 +4226,7 @@ fn name_orbs_under_more(
 
 #[cfg(test)]
 mod tests {
+    use super::production_page::ProductionPage;
     use super::*;
 
     /// A wonder is one row for all its tiles (#2538): the advisor's ring finds that row, and tapping it builds on
@@ -4283,8 +4238,8 @@ mod tests {
         s.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
         let city = s.view.cities[0].id;
         let open = json!({ "m": "open_production", "city": city }).to_string();
-        let rows = |snap: &Snapshot| match &snap.picker {
-            Some(PickerSnapshot::Production { rows, .. }) => rows.clone(),
+        let rows = |snap: &Snapshot| match &snap.production_page {
+            Some(ProductionPage { rows, .. }) => rows.clone(),
             _ => panic!("the city's picker opens"),
         };
         let mut planned = None;
@@ -4869,7 +4824,7 @@ mod tests {
                     Some(Decision::City { id, .. }) => {
                         let id = *id;
                         let snap = s.call(r#"{"m":"next_decision"}"#).unwrap();
-                        let Some(PickerSnapshot::Production { rows, .. }) = snap.picker else {
+                        let Some(ProductionPage { rows, .. }) = snap.production_page else {
                             panic!("the city's picker opens");
                         };
                         let row = rows.iter().find(|r| r.blocked.is_none()).unwrap();
@@ -5177,7 +5132,7 @@ mod tests {
         ] {
             let snap = s.call(&request.to_string()).unwrap();
             assert!(
-                snap.picker.is_none()
+                snap.production_page.is_none()
                     && snap.research_page.is_none()
                     && s.page.is_none()
                     && s.economy.page.is_none(),

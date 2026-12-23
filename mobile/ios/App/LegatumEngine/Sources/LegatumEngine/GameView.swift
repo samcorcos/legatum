@@ -21,7 +21,8 @@ struct GameView: View {
 
     /// A page of the session's own is open.
     private static func hasPage(_ s: Snapshot) -> Bool {
-        if s.cityPage != nil || s.researchPage != nil || s.unitPage != nil || s.airPage != nil || s.warPrompt != nil { return true }
+        if s.cityPage != nil || s.researchPage != nil || s.productionPage != nil { return true }
+        if s.unitPage != nil || s.airPage != nil || s.warPrompt != nil { return true }
         if s.report != nil || s.gameReport != nil { return true }
         if s.rivals != nil || s.empire != nil || s.deal != nil || s.ledger != nil { return true }
         if s.citiesPage != nil || s.armyPage != nil || s.turnList?.page != nil { return true }
@@ -116,7 +117,14 @@ struct GameView: View {
             // turn. Your city's dock carries the advisor's tip above its call to action (`PageFrame`).
             Group { page }
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
-            .accessibilityHidden(momentOpen)
+            .accessibilityHidden(momentOpen || game.snapshot?.productionPage != nil)
+            if let snapshot = game.snapshot, let page = snapshot.productionPage {
+                // What a city builds and its queue (NativeProduction.swift), over the city's page when it opened from there.
+                ProductionPageView(page: page, snapshot: snapshot, game: game)
+                    .environment(\.advisorPageTip, advice.map { AnyView(AdvisorTipLine(card: $0, game: game)) })
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    .accessibilityHidden(momentOpen)
+            }
             if let snapshot = game.snapshot, let page = snapshot.researchPage {
                 // Every technology and the queue (NativeResearch.swift).
                 ResearchPageView(page: page, snapshot: snapshot, game: game)
@@ -143,6 +151,7 @@ struct GameView: View {
         // Text that names no font of its own is still in the game's.
         .font(Atlas.body(17))
         .animation(.easeOut(duration: 0.22), value: pageOpen)
+        .animation(.easeOut(duration: 0.22), value: game.snapshot?.productionPage != nil)
         .animation(.easeOut(duration: 0.22), value: game.guideOpen)
         .animation(.easeOut(duration: 0.22), value: momentOpen ? game.snapshot?.moment?.id : nil)
         // The world map sheet comes and goes with a fade; a page over the map (a moment counts) puts the map tools away.

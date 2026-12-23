@@ -34,8 +34,8 @@ struct Snapshot: Decodable {
     /// What still needs a decision this turn, in the web's order: the turn button leads to the first.
     let decisions: [Decision]
     let canEndTurn: Bool
-    /// The production picker, when it is open.
-    let picker: PickerSnapshot?
+    /// The Production page, when it is open (NativeProduction.swift).
+    let productionPage: ProductionPageInfo?
     /// The Research page, when it is open (NativeResearch.swift).
     let researchPage: ResearchPageInfo?
     let cities: [CitySummary]
@@ -110,21 +110,15 @@ struct CitySummary: Decodable {
     let pos: HexPos
 }
 
-/// A row of a picker (`PickerRow`): `item` goes back to the session unchanged when chosen.
+/// A row of the Production page (`PickerRow`): `item` goes back to the session unchanged when chosen.
 struct PickerRow: Decodable {
     let item: JSONValue
     let name: String
     let turns: Int?
     let cost: Int
     let blocked: String?
-    /// The tiles it can stand on, the one `item` names first; empty for a build that takes no tile.
+    /// The tiles it can stand on, best first, the one `item` names among them; empty for a build that takes no tile.
     let sites: [BuildSite]
-
-    /// A project (Grow, Gold, Science...) runs until changed: it has no turns to finish.
-    var isProject: Bool {
-        if case .object(let o) = item, case .string("Project")? = o["kind"] { return true }
-        return false
-    }
 }
 
 /// One tile a wonder or an improvement can stand on (`Site`); its `item` builds it there.
@@ -135,19 +129,6 @@ struct BuildSite: Decodable {
     /// "Gives up 2 Food", "Adds 1 Production".
     let note: String
     let turns: Int?
-}
-
-/// The open picker (`PickerSnapshot`, tagged by `kind`): a city's production, or research.
-struct PickerSnapshot: Decodable {
-    let kind: String
-    let city: UInt32?
-    let rows: [PickerRow]
-    /// The row chosen now (the city's build or the research), if listed.
-    let current: Int?
-    /// Each row's painting and cost, in the rows' order (PickerList.swift).
-    let art: [PickerRowArt]?
-
-    var isResearch: Bool { kind == "research" }
 }
 
 /// Any JSON value, kept to send back as it came (a production item or a technology). Its keys are single words,

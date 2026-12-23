@@ -32,14 +32,12 @@ pub struct Price {
     pub unit: &'static str,
 }
 
-/// What a picker row draws beside its name.
+/// What a build draws beside its name.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct RowArt {
     pub picture: Picture,
     /// None for a project, which runs until changed.
     pub price: Option<Price>,
-    /// A technology's headline: "Unlocks Granary", "Cities see 1 tile farther".
-    pub line: Option<String>,
 }
 
 fn lower(kind: impl std::fmt::Debug) -> String {
@@ -164,7 +162,6 @@ pub fn production_art(item: &ProductionItem, cost: i32, faction: Faction) -> Row
         picture: item_picture(item, faction),
         price: (!matches!(item, ProductionItem::Project { .. }))
             .then(|| build_price(cost, faction)),
-        line: None,
     }
 }
 
@@ -448,7 +445,8 @@ pub fn tech_art(view: &PlayerView, tech: TechId) -> (Picture, Option<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::session::{ClientSession, PickerSnapshot, solo_setup};
+    use crate::session::production_page::ProductionPage;
+    use crate::session::{ClientSession, solo_setup};
     use serde_json::{Value, json};
     use std::path::{Path, PathBuf};
 
@@ -623,14 +621,16 @@ mod tests {
     }
 
     /// `app-dist.sh` leaves out the improvement, project and effect paintings that no item and no line of any
-    /// technology's card shows, for any people, and the 256 px ones that lead no technology's details; only those.
+    /// technology's card shows, for any people, and the 256 px ones that lead no details page; only those.
     #[test]
     fn the_app_carries_no_painting_nothing_draws() {
         let mut drawn: std::collections::BTreeSet<String> = answers()["items"]
             .as_array()
             .unwrap()
             .iter()
-            .filter_map(|row| row["is"]["art"].as_str().map(String::from))
+            .filter_map(|row| row["is"]["art"].as_str())
+            // Small in the list, large in a build's details.
+            .flat_map(|art| [art.to_string(), art.replace("-128.png", "-256.png")])
             .collect();
         for faction in Faction::ALL {
             let s = session(faction);
@@ -680,15 +680,15 @@ mod tests {
             let snap = s
                 .call(&json!({ "m": "open_production", "city": city }).to_string())
                 .unwrap();
-            let Some(PickerSnapshot::Production { rows, art, .. }) = snap.picker else {
+            let Some(ProductionPage { rows, cards, .. }) = snap.production_page else {
                 panic!("the production picker is open");
             };
-            assert_eq!(rows.len(), art.len());
+            assert_eq!(rows.len(), cards.len());
             let unit = rows
                 .iter()
                 .position(|r| r.blocked.is_none() && matches!(r.item, ProductionItem::Unit { .. }))
                 .expect("a unit it can build");
-            let price = art[unit].price.as_ref().unwrap();
+            let price = cards[unit].art.price.as_ref().unwrap();
             if faction == Faction::Egypt {
                 assert_eq!(price.unit, "food");
                 assert!(price.amount >= rows[unit].cost);
@@ -699,7 +699,7 @@ mod tests {
                 .call(&json!({ "m": "build", "city": city, "item": rows[unit].item }).to_string())
                 .unwrap();
             let making = snap.city_page.unwrap().making.unwrap();
-            assert_eq!(making.picture, art[unit].picture);
+            assert_eq!(making.picture, cards[unit].art.picture);
             // "12 of 60 Food" on Egypt's city page: the picker's price, in the picker's yield.
             assert_eq!((making.unit, making.cost), (price.unit, Some(price.amount)));
             let snap = s.call(r#"{"m":"open_research_goal"}"#).unwrap();

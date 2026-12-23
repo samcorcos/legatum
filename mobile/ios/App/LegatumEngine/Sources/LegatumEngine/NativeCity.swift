@@ -114,35 +114,14 @@ struct CityPageView: View {
         _game = ObservedObject(wrappedValue: game)
     }
 
-    /// The production picker for this city, open: a page pushed over the city's.
-    private var picker: PickerSnapshot? {
-        guard let picker = snapshot.picker, !picker.isResearch, picker.city == page.id else { return nil }
-        return picker
-    }
-
     private var notice: String? { snapshot.notice ?? game.problem }
-
-    @Environment(\.accessibilityReduceMotion) var reduceMotion
-
-    var body: some View {
-        ZStack {
-            if let picker {
-                choose(picker)
-                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
-            } else {
-                city
-                    .transition(.opacity)
-            }
-        }
-        .animation(.easeOut(duration: 0.22), value: picker != nil)
-    }
 
     /// The raze control, when this page's city is one you captured.
     private var raze: UnitOrderRaze? {
         snapshot.raze.flatMap { $0.city == page.id ? $0 : nil }
     }
 
-    private var city: some View {
+    var body: some View {
         PageFrame(
             title: page.name,
             kicker: "\(page.capital ? "Your capital" : "Your city") · \(page.population) population",
@@ -182,24 +161,6 @@ struct CityPageView: View {
                 .buttonStyle(AtlasButtonStyle(filled: true))
                 .advisorRing(game.ringed == "changeProduction")
                 .disabled(game.busy || snapshot.finished)
-            }
-        }
-    }
-
-    /// The production picker as a page of its own: back returns to the city, a choice builds and returns.
-    private func choose(_ picker: PickerSnapshot) -> some View {
-        AdvisedRowReveal(game: game) {
-            PageFrame(title: "Choose what \(page.name) builds", onBack: { game.closePicker() }) {
-                if let notice {
-                    Text(notice)
-                        .font(Atlas.body(14))
-                        .foregroundColor(Atlas.bad)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                PickerList(picker: picker, game: game)
-                    .rowGroup()
-            } dock: {
-                EmptyView()
             }
         }
     }

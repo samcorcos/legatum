@@ -113,15 +113,13 @@ Pull requests, each shipped and tested on its own:
    at the bottom left opens, whose badge counts the decisions left (#2730, #2731; armed by a first tap, as the spec says; the session
    chooses where the button goes (`next_decision`: with a waiting unit in hand it sweeps on, so it reaches every
    waiting unit); when the unit it names is the only one left and already in hand, the button re-centres the map
-   on it); the picker takes the tray's place and the turn row's (the rows and their refusals come from
-   `crates/client/src/pickers.rs`, less the rows it cannot build that already stand somewhere or that this people never builds, with the
-   current choice marked and its turns beside "Building now"), a refused choice is said under its title and the picker stays open, and a map tap
-   while it is open only puts it away; the city page's Change production opens it (phase 2b; step 5 had a city tray), the research medallion on the top bar opens research,
-   and a city's picker glides the map to the city. Turn counts follow the plan's choice, not the turn's start.
-   Picker items go back to the session as the JSON it sent. A wonder or an improvement is one row, not one per tile
-   (#2530): the row names the tile it goes on (kept progress first; then a wonder takes a tile off a resource that gives up
-   least, and an improvement takes a resource tile first, then the one that adds most; the row the advisor points at shows the planned tile first), "Another tile" under it is a menu of
-   the rest, and the city page names the tile being built on. The web places wonders on the map instead.
+   on it); the city page's Change production and the top bar's research medallion open the Production and Research
+   pages (both below, 2026-12-23), which replaced step 5's pickers. A map tap while one is open only puts it away. Turn
+   counts follow the plan's choice, not the turn's start. A wonder or an improvement is one row, not one per tile
+   (#2530): the row stands on the best tile, an improvement's on the best one not queued yet (kept progress first; then a
+   wonder takes a tile off a resource that gives up least, and an improvement takes a resource tile first, then the one
+   that adds most; the advised row shows the planned tile), its details list every tile in that order with the chosen one
+   marked, and the city page names the tile being built on. The web places wonders on the map instead.
 6. Saves and Continue: native rolling autosaves, and the web-to-native autosave mirror. As built: the store is in
    Rust (`crates/native/src/saves.rs`, tested on Linux), files in Application Support/Autosaves, each save the
    web's envelope text plus a small record (the web's `AutosaveRecord` less its text), written to a temporary
@@ -210,7 +208,7 @@ As built:
 As built: the city page and the turn report (`crates/native/src/city.rs`, `report.rs`; `NativeCity.swift`,
 `NativeReport.swift`). Tapping your city opens its page (no city tray): yields with their sources on a tap
 (`crates/client/src/city.rs`, after `cityStats`), growth, the build and its plan with Change production in the
-bottom-right slot (the picker is a pushed page), tile buying as a list with each tile's yields, defence and buildings.
+bottom-right slot (it opens the Production page, below), tile buying as a list with each tile's yields, defence and buildings.
 The report is built in Rust from the turn's events with every event line `format.ts` writes
 (`crates/client/src/report/`, one arm per event with no catch-all; parity `app/src/report.wasm.test.ts`, on the fixture
 saves' real turns and constructed events of every type, and it fails when `format.ts` gains a case Rust lacks).
@@ -245,8 +243,8 @@ The Guide has one source: `GuideContent.tsx` rendered with the phone and touch w
 test fails when the file drifts from the TSX. The advisor's next tip is decided in Rust from the web's
 `advisorSuggestion` (the lessons, the build and research tips, unit moves, Found, Sleep, End turn, and practice
 for three turns), worded for taps and pointing at native controls: a gilt ring on the map tile, on the dock button,
-the research button, the turn number, on the advised production row, and on the advised technology's card on the
-Research page, then its Research button. The Hard AI plan it follows runs on a
+the research button, the turn number, on the advised build and then its Build button, and on the
+advised technology's card on the Research page and then its Research button. The Hard AI plan it follows runs on a
 background thread. Since #2360 it teaches the tray's orders by their labels (Fortify or Sleep, Skip turn, Heal,
 Upgrade, Explore, Ranged Attack). Not ported yet: strategy tips, discovery lessons, the new-era card and the economy
 orders (`docs/design/advisor-discovery.md`, Native screens). The tip is spec §6's one line with
@@ -513,15 +511,24 @@ conversion. Byzantium taps a rival city to see its price and buy it. Not yet: bu
 build (the web's catalogue Buy).
 
 As built (2026-12-23, #2705): the web phone's paintings on the city page and the pickers (`crates/native/src/art.rs`,
-`NativeArt.swift`, `PickerList.swift`). A production row shows its unit, building, improvement, wonder or project and
+`NativeArt.swift`). A production row shows its unit, building, improvement, wonder or project and
 its cost with the yield's icon; the research goal's and the free technologies' lists show the painting and headline,
 without the cost. The city page pictures the build in hand, the builds after it and the buildings standing, and writes
 its yields, its tiles' yields and its Gold prices as figures with icons. Rust names every file;
 `crates/native/tests/fixtures/native-art.json` holds the answers for every people and is checked from both sides
 (`art.rs`, `app/src/nativeArt.test.ts`). The effect, improvement and project paintings are copied at 128 px, those
-something draws, and at 256 px for a technology's details. `GamePicture` is the view for any painting by its path. Not yet (city page and
-pickers, against the web phone): a build's detail (its big painting, what it does, its strength and upkeep) before
-choosing it; several builds queued in a city; builds grouped by kind; the natural wonders a city holds.
+something draws, and at 256 px for a technology's details. `GamePicture` is the view for any painting by its path. Not yet (city page,
+against the web phone): the natural wonders a city holds.
+
+As built (2026-12-23): the Production page (`crates/native/src/production_page.rs`, `NativeProduction.swift`), after the
+web phone's city tray and build detail; it replaces the picker everywhere. What the city makes with its bar, the queue
+after it (an arrow moves a build up, × removes it), then every build by kind with its cost and turns, or why it can't
+start. A tap opens a build over the list: its painting, cost, turns, strength, upkeep, what it does and its tiles, with
+Build filled while no build has started (idle, or a queue that has not started), or + Queue filled beside a quiet Build now. What a build does comes from the web's
+words (`build_lines.json`, checked by `app/src/nativeBuilds.test.ts`). Every button offered is one the core takes: the
+page checks each queue against its rules first (`Ctx::fits`). Not yet, against the web phone: Buy in a build's details,
+choosing a tile on the map, comparing cities, builds kept for later, Undo, the web's short reasons, Queue all (every free
+tile of an improvement, every Walls upgrade), older and newer units folded under their line, and a locked captured city's queue, which is hidden here.
 
 As built (2026-12-23): the Research page (`crates/native/src/research_page.rs`, `NativeResearch.swift`), after the web
 phone's. It replaces the research picker wherever that opened. The technology in progress with its bar (or, with nothing
@@ -647,7 +654,7 @@ never an SF Symbol, for anything the web has an icon for.
 
 As built (2026-12-21): map lenses, the world map and city alarms (`NativeMapTools.swift`; `crates/client/src/lens.rs`,
 `alarms.rs`; `crates/native/src/lens.rs`, `worldmap.rs`; `crates/render/src/minimap.rs`). Two medallions on the right
-edge above the turn button, hidden while a surface is at the foot (`Foot.hasSurface`: the picker, the forecast strip
+edge above the turn button, hidden while a surface is at the foot (`Foot.hasSurface`: the forecast strip
 or a unit's tray; the goal strip is not one, so the tools stay above it): the Lens (marked while Settle is on) and the
 world map (a dot while a city of yours is under attack, red, or only has an army closing, amber, counted in its VoiceOver
 value). Once the game is over the tools go and the lens is Default, so a Settle lens left on goes too. The Lens opens a short sheet in the foot's place with Default and Settle as radio rows; a

@@ -942,26 +942,18 @@ fn a_build_that_takes_a_tile_is_one_row_with_its_tiles() {
     assert_eq!(dam.item, wonder(desert), "the tile that gives up least");
     assert_eq!(dam.sites[0].note, "Gives up 1 Gold");
     assert_eq!(dam.sites[1].note, "Gives up 2 Food");
-    // The tile in hand leads, and the rest keep their order.
+    // The row can stand for another tile; the tiles keep their order.
     let other = dam.sites[2].item;
-    let rest: Vec<_> = dam
-        .sites
-        .iter()
-        .map(|x| x.item)
-        .filter(|x| *x != other)
-        .collect();
+    let order: Vec<_> = dam.sites.iter().map(|x| x.item).collect();
     assert!(dam.covers(other));
     dam.show(other);
     assert_eq!(dam.item, other);
-    assert_eq!(dam.sites[0].item, other);
-    assert_eq!(
-        dam.sites[1..].iter().map(|x| x.item).collect::<Vec<_>>(),
-        rest
-    );
-    // Two tiles that read the same are one choice, and the tile in hand is the one that stays.
+    assert_eq!(dam.sites.iter().map(|x| x.item).collect::<Vec<_>>(), order);
+    // Two tiles that read the same are one choice, and the row's own tile is the one that stays.
     let mut twins = dam.clone();
-    twins.sites[1].place = twins.sites[0].place.clone();
-    twins.sites[1].note = twins.sites[0].note.clone();
+    twins.sites[2].place = twins.sites[0].place.clone();
+    twins.sites[2].note = twins.sites[0].note.clone();
+    twins.sites[2].turns = twins.sites[0].turns;
     twins.merge_alike();
     assert_eq!(twins.sites.len(), dam.sites.len() - 1);
     assert_eq!(twins.sites[0].item, other);

@@ -16,13 +16,13 @@ struct AdvisorCard: Decodable, Equatable {
     let steps: [AdvisorStepTag]
     let current: Int
     let acknowledge: Bool
-    /// The picker row the current step rings, when that picker is open.
+    /// The Production page's row the current step rings, when that page is open.
     let row: Int?
 
     var step: AdvisorStepTag? { steps.indices.contains(current) ? steps[current] : nil }
 
     /// The control the current step rings ("turn", "thisTurn", "research", "changeProduction", "found", "sleep",
-    /// "confirm", "startResearch"; "build" rings `row`, "tech" its card on the Research page).
+    /// "confirm", "startResearch", "startBuild"; "build" rings `row`, "tech" its card on the Research page).
     var ringed: String? {
         guard let target = step?.target, target.kind == "control" else { return nil }
         return target.name
@@ -34,9 +34,9 @@ struct AdvisorCard: Decodable, Equatable {
     /// Why, and how the rule works: read by VoiceOver, or shown when the line is tapped.
     var reason: String { [why, detail].compactMap { $0 }.joined(separator: " ") }
 
-    /// The controls at the foot of the screen (the turn button, the tray's buttons, the open picker's rows): a tip
+    /// The controls at the foot of the screen (the turn button, the tray's buttons): a tip
     /// pointing at one sits under the top bar instead of above the foot.
-    static let lowControls: Set<String> = ["turn", "thisTurn", "found", "sleep", "explore", "heal", "upgrade", "aim", "confirm", "build", "tech", "startResearch", "changeProduction"]
+    static let lowControls: Set<String> = ["turn", "thisTurn", "found", "sleep", "explore", "heal", "upgrade", "aim", "confirm", "build", "tech", "startResearch", "startBuild", "changeProduction"]
 }
 
 struct AdvisorStepTag: Decodable, Equatable {
@@ -94,9 +94,9 @@ extension NativeGame {
     }
 
     /// The tip sits under the top bar, not above the foot: its target is in the lower third of the screen, or a tray
-    /// (a unit, a picker, a forecast) fills the foot and a tip above it would stack two surfaces over the map.
+    /// (a unit, a forecast) fills the foot and a tip above it would stack two surfaces over the map.
     func adviceUp(_ card: AdvisorCard) -> Bool {
-        if let snapshot, snapshot.picker != nil || snapshot.preview != nil || snapshot.selected?.isUnit == true {
+        if let snapshot, snapshot.preview != nil || snapshot.selected?.isUnit == true {
             return true
         }
         if let name = card.ringed { return AdvisorCard.lowControls.contains(name) }

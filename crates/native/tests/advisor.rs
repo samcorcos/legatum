@@ -71,10 +71,15 @@ fn follow(s: &mut ClientSession, snap: &Value) {
         (Some("control"), Some("build")) => {
             // The ring is on the open picker's row for that item.
             let row = card["row"].as_u64().expect("the ringed row") as usize;
-            let item = &snap["picker"]["rows"][row]["item"];
+            let item = &snap["production_page"]["rows"][row]["item"];
             assert_eq!(item, &target["value"], "{card}");
-            let city = snap["picker"]["city"].clone();
-            call(s, json!({"m": "build", "city": city, "item": item}));
+            call(s, json!({"m": "open_build", "item": item}));
+        }
+        (Some("control"), Some("startBuild")) => {
+            let page = &snap["production_page"];
+            assert_eq!(page["open"]["build"], "Build", "{card}");
+            let item = &page["open"]["item"];
+            call(s, json!({"m": "build", "city": page["city"], "item": item}));
         }
         (
             Some("control"),
@@ -184,7 +189,7 @@ fn a_new_player_follows_the_advisor_for_twelve_turns() {
                 } else if let Some(city) = id.strip_prefix("city:") {
                     let city: u64 = city.parse().unwrap();
                     let open = call(&mut s, json!({"m": "open_production", "city": city}));
-                    let item = open["picker"]["rows"][0]["item"].clone();
+                    let item = open["production_page"]["rows"][0]["item"].clone();
                     call(&mut s, json!({"m": "build", "city": city, "item": item}));
                 } else {
                     let open = call(&mut s, json!({"m": "open_research"}));

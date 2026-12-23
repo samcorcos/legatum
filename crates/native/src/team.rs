@@ -677,7 +677,8 @@ mod tests {
             .unwrap()
             .id;
         let snap = call(&mut s, json!({ "m": "open_production", "city": city }));
-        let Some(super::super::PickerSnapshot::Production { rows, .. }) = snap.picker else {
+        let Some(super::super::production_page::ProductionPage { rows, .. }) = snap.production_page
+        else {
             panic!("the production picker");
         };
         let item = rows

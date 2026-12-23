@@ -322,7 +322,8 @@ mod tests {
         let snap = s
             .call(&json!({ "m": "open_production", "city": page.id }).to_string())
             .unwrap();
-        let Some(crate::session::PickerSnapshot::Production { rows, current, .. }) = snap.picker
+        let Some(crate::session::production_page::ProductionPage { rows, current, .. }) =
+            snap.production_page
         else {
             panic!("the production picker is open");
         };
@@ -336,7 +337,7 @@ mod tests {
         let snap = s
             .call(&json!({ "m": "build", "city": page.id, "item": pick.item }).to_string())
             .unwrap();
-        assert!(snap.picker.is_none());
+        assert!(snap.production_page.is_none());
         let after = snap.city_page.expect("the page is still open");
         let making = after.making.expect("a build");
         assert_eq!(making.name, pick.name);
@@ -364,7 +365,9 @@ mod tests {
             let snap = s
                 .call(&json!({ "m": "open_production", "city": page.id }).to_string())
                 .unwrap();
-            let Some(crate::session::PickerSnapshot::Production { rows, .. }) = snap.picker else {
+            let Some(crate::session::production_page::ProductionPage { rows, .. }) =
+                snap.production_page
+            else {
                 panic!("the production picker is open");
             };
             let unit = rows
@@ -486,7 +489,7 @@ mod tests {
     /// page then show that one.
     #[test]
     fn a_wonder_is_one_row_and_its_tile_can_be_changed() {
-        use crate::session::PickerSnapshot;
+        use crate::session::production_page::ProductionPage;
         use legatum_client::pickers::PickerRow;
         use legatum_core::{BuildingKind, ProductionItem};
         fn picker(
@@ -494,8 +497,8 @@ mod tests {
             city: legatum_core::CityId,
         ) -> (Vec<PickerRow<ProductionItem>>, Option<usize>) {
             let open = json!({ "m": "open_production", "city": city }).to_string();
-            match s.call(&open).unwrap().picker {
-                Some(PickerSnapshot::Production { rows, current, .. }) => (rows, current),
+            match s.call(&open).unwrap().production_page {
+                Some(ProductionPage { rows, current, .. }) => (rows, current),
                 _ => panic!("the city's picker opens"),
             }
         }

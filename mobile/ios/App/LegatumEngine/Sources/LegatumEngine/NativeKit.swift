@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The native page kit (legatum-ui, "Native page kit"): one frame for every page over the map or the title, its
-// section heading, the outlined group tappable rows sit in, and a meter. The picker's rows are PickerList.swift.
+// section heading, the outlined group tappable rows sit in, and a meter.
 
 /// How a page is left: back to the page under it (a chevron), or closed back to the map (×).
 enum PageDismiss {
@@ -186,31 +186,10 @@ struct Meter: View {
 }
 
 extension NativeGame {
-    /// The picker row the advisor points at (its step's "build" or "tech").
+    /// The Production page's row the advisor points at (its step's "build").
     var advisedRow: Int? {
-        guard let card = snapshot?.advisor, card.ringed == "build" || card.ringed == "tech" else { return nil }
+        guard let card = snapshot?.advisor, card.ringed == "build" else { return nil }
         return card.row
-    }
-}
-
-/// Scrolls a `PickerList`'s advised row into view, when the list opens and when the advice comes later. It goes around
-/// the scroll view that holds the list: a reader inside it finds no scroll view to move.
-struct AdvisedRowReveal<Content: View>: View {
-    let game: NativeGame
-    @ViewBuilder let content: () -> Content
-
-    var body: some View {
-        ScrollViewReader { proxy in
-            content()
-                .onAppear { reveal(proxy) }
-                .onChange(of: game.advisedRow) { _ in reveal(proxy) }
-        }
-    }
-
-    private func reveal(_ proxy: ScrollViewProxy) {
-        guard let row = game.advisedRow else { return }
-        let glide: Animation? = UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.2)
-        DispatchQueue.main.async { withAnimation(glide) { proxy.scrollTo(row, anchor: .center) } }
     }
 }
 

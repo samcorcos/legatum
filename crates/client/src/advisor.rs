@@ -15,7 +15,7 @@
 //! `advisor_orders` does), so this stays a pure function of what is on screen.
 
 use crate::pickers::{item_name, unit_name};
-use crate::plan::{Decision, pending_decisions, research_chosen, unit_action};
+use crate::plan::{Decision, pending_decisions, research_chosen, unit_action, wonder_elsewhere};
 use crate::rel::team_of;
 use legatum_core::data::{attacks_in_melee, building_stats_for, tech_name};
 use legatum_core::view::{CityView, PlayerView, UnitView};
@@ -105,7 +105,9 @@ pub enum Control {
     Tech,
     /// The Research button of the technology whose details are open.
     StartResearch,
-    /// A production picker row (`value`: the item).
+    /// Build, in a build's details on the Production page.
+    StartBuild,
+    /// A row of the Production page (`value`: the item).
     Build,
     /// The city page's Choose production / Change production, bottom right.
     ChangeProduction,
@@ -167,11 +169,13 @@ pub struct Screen {
     pub selected_unit: Option<UnitId>,
     /// Your city's page is open.
     pub city_page: Option<CityId>,
-    /// A production picker is open for this city.
+    /// The Production page is open for this city.
     pub production_picker: Option<CityId>,
     pub research_picker: bool,
     /// The technology whose details the Research page shows.
     pub tech_open: Option<TechId>,
+    /// The build whose details the Production page shows.
+    pub build_open: Option<ProductionItem>,
     pub report_open: bool,
     /// The victory race or a rival's page is open: none of the advisor's steps can be done there.
     pub rivals_open: bool,
@@ -179,6 +183,16 @@ pub struct Screen {
     pub war_prompt: bool,
     /// A previewed move or attack, waiting for a second tap or its button.
     pub preview: Option<(UnitId, Hex)>,
+}
+
+/// The same build, on any tile: the player may move the advised one to another.
+fn same_build(a: ProductionItem, b: ProductionItem) -> bool {
+    use ProductionItem::{Improvement, Wonder};
+    match (a, b) {
+        (Wonder { building: a, .. }, Wonder { building: b, .. }) => a == b,
+        (Improvement { improvement: a, .. }, Improvement { improvement: b, .. }) => a == b,
+        _ => a == b,
+    }
 }
 
 impl Screen {
@@ -502,7 +516,7 @@ pub fn research_why(view: &PlayerView, tech: TechId) -> String {
 /// TS `advisorWhy` for a production choice.
 pub fn production_why(view: &PlayerView, city: &CityView, item: Option<&ProductionItem>) -> String {
     let Some(item) = item else {
-        return format!("{} needs a build to use its Production.", city.name);
+        return format!("{} needs something to build.", city.name);
     };
     let f = faction(view);
     match *item {
@@ -758,6 +772,13 @@ fn city_suggestion(
             0,
         )
     };
+    let (mut steps, mut current) = (steps, current);
+    if item.is_some() {
+        steps.push(step("Tap Build.", control(Control::StartBuild)));
+        if screen.production_picker == Some(city.id) && screen.build_open.is_some() {
+            current = steps.len() - 1;
+        }
+    }
     let title = match (&name, grow) {
         (_, true) => format!("Grow {}", city.name),
         (Some(n), _) => format!("{verb} {n} in {}", city.name),
@@ -1197,6 +1218,19 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
                         _ => None,
                     })
                 });
+                // One world wonder at a time: with another city's queued, the planned one can't be built.
+                let item = item.filter(|i| {
+                    !legatum_core::data::is_great_work_item(*i)
+                        || !wonder_elsewhere(view, orders, *id)
+                });
+                // Reading about another build: nothing on that page is the step to take.
+                if screen.production_picker == Some(*id)
+                    && screen
+                        .build_open
+                        .is_some_and(|b| !item.is_some_and(|i| same_build(b, i)))
+                {
+                    continue;
+                }
                 return Some(pan_hint(city_suggestion(
                     input,
                     &decisions,

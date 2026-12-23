@@ -165,7 +165,7 @@ const validOrders = (ctx: AdvisorContext) => ctx.orders.filter((_, i) => !ctx.er
 export function advisorWhy(order: Order, view: PlayerView, city?: CityView, unit?: UnitView, forecast?: AdvisorContext['forecast'], queuedOrders?: readonly Order[]): string {
   if ((order.type === 'SetProduction' || order.type === 'SetProductionQueue') && city) {
     const item = order.type === 'SetProduction' ? order.item : order.queue[0];
-    if (!item) return `${city.name} needs a build to use its Production.`;
+    if (!item) return `${city.name} needs something to build.`;
     if (item.kind === 'Project' && item.project === 'Grow') return `${city.name} uses its surplus Food to grow.`;
     if (item.kind === 'Unit' && item.unit === 'Settler') return 'A Settler founds a new city, and more cities grow your empire.';
     if (item.kind === 'Unit' && item.unit === 'Scout') return 'A Scout can find city sites, ruins and rivals.';
@@ -306,7 +306,7 @@ function citySuggestion(ctx: AdvisorContext, city: CityView, order?: Extract<Ord
     ...aim.steps,
   ];
   return { id: `city:${city.id}`, title: grow ? `Grow ${city.name}` : name ? `${verb} ${name} in ${city.name}` : `Choose a build in ${city.name}`,
-    why: order ? advisorWhy(order, ctx.view, city) : `${city.name} needs a build to use its Production.`,
+    why: order ? advisorWhy(order, ctx.view, city) : `${city.name} needs something to build.`,
     current: aim.previewed ? 3 : aim.placing ? 2 : selected(ctx, 'city', city.id) ? 1 : 0,
     steps };
 }

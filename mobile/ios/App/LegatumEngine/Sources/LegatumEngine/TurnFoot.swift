@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The tray (picker, forecast strip, unit or city) and the turn button. Only one control is ink-filled: the
+/// The tray (forecast strip, unit or city) and the turn button. Only one control is ink-filled: the
 /// tray's lead when it has one (Move or Attack, Found city where it can), else the turn button. While decisions are
 /// left the turn button leads to the first of them (the web's Next); End turn anyway is in the list the turn's number opens.
 struct Foot: View {
@@ -10,7 +10,7 @@ struct Foot: View {
     private var trayLeads: Bool {
         // Once the game is over, Final standings leads.
         if snapshot.finished { return false }
-        if snapshot.picker != nil || snapshot.preview != nil { return true }
+        if snapshot.preview != nil { return true }
         if snapshot.airAim?.target != nil || snapshot.campaignOffer != nil { return true }
         // The unit tray's filled orb (Found city, Ranged Attack) leads.
         if let selected = snapshot.selected, selected.isUnit, selected.actions?.contains(where: { $0.primary }) == true {
@@ -21,20 +21,18 @@ struct Foot: View {
         return false
     }
 
-    /// Whether the foot shows a bottom surface: the picker, a previewed move or attack, an aim, a campaign offer or
+    /// Whether the foot shows a bottom surface: a previewed move or attack, an aim, a campaign offer or
     /// a selected unit's tray (`surface`'s chain). The goal strip is left out on purpose: the map tools stay above
     /// it. Anything that shows or hides by "nothing at the foot" (NativeMapTools.swift) asks this.
     static func hasSurface(_ s: Snapshot) -> Bool {
-        if s.picker != nil || s.preview != nil || s.airAim != nil || s.campaignOffer != nil { return true }
+        if s.preview != nil || s.airAim != nil || s.campaignOffer != nil { return true }
         if let selected = s.selected, selected.isUnit { return true }
         return false
     }
 
     /// The one bottom surface, in `hasSurface`'s order.
     @ViewBuilder private var surface: some View {
-        if let picker = snapshot.picker {
-            PickerSheet(picker: picker, snapshot: snapshot, game: game)
-        } else if let preview = snapshot.preview {
+        if let preview = snapshot.preview {
             ForecastStrip(preview: preview, game: game)
         } else if let aim = snapshot.airAim {
             AirAimBar(aim: aim, game: game)
@@ -69,8 +67,7 @@ struct Foot: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            // A refusal inside the open picker is said there, under its title.
-            if snapshot.picker == nil, let line = snapshot.notice ?? game.problem {
+            if let line = snapshot.notice ?? game.problem {
                 NoticeLine(text: line)
             }
             // One bottom surface: an offer that asks a question takes the tray's place, never stacks above it.
@@ -80,10 +77,7 @@ struct Foot: View {
                 // The faction goal's action, over the turn button (NativeEconomy.swift).
                 GoalStrip(row: row, game: game)
             }
-            // The open picker is the decision: no turn row under it (its × puts it away).
-            if snapshot.picker == nil {
-                turnRow
-            }
+            turnRow
         }
         .onChange(of: snapshot.turn) { _ in confirmingAway = false }
     }

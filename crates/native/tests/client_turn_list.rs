@@ -77,7 +77,8 @@ fn next_closes_the_list_whatever_it_opens() {
         let snap = call(s, json!({ "m": "next_decision" }));
         assert!(snap["turn_list"]["page"].is_null(), "{kind}");
         let shown = match kind.as_str() {
-            "city" | "research" => !snap["picker"].is_null(),
+            "city" => !snap["production_page"].is_null(),
+            "research" => !snap["research_page"].is_null(),
             "unit" => snap["selected"]["kind"] == "unit",
             "free_techs" => !snap["economy"]["free_techs"].is_null(),
             "diplomacy" => !snap["empire"].is_null(),
@@ -113,15 +114,18 @@ fn next_closes_the_list_whatever_it_opens() {
             }
             kind @ ("city" | "research") => {
                 let snap = call(&mut s, json!({ "m": "snapshot" }));
-                let rows = snap["picker"]["rows"].as_array().unwrap();
-                let row = rows.iter().find(|r| r["blocked"].is_null()).unwrap();
                 if kind == "city" {
+                    let rows = snap["production_page"]["rows"].as_array().unwrap();
+                    let row = rows.iter().find(|r| r["blocked"].is_null()).unwrap();
                     call(
                         &mut s,
                         json!({ "m": "build", "city": first["id"], "item": row["item"] }),
                     );
                 } else {
-                    call(&mut s, json!({ "m": "research", "tech": row["item"] }));
+                    let eras = snap["research_page"]["eras"].as_array().unwrap();
+                    let mut techs = eras.iter().flat_map(|e| e["techs"].as_array().unwrap());
+                    let tech = techs.find(|t| t["state"] == "open").unwrap();
+                    call(&mut s, json!({ "m": "research", "tech": tech["tech"] }));
                 }
             }
             _ => break,

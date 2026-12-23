@@ -9,7 +9,7 @@ let artPages: [TourPage] = [
     TourPage("production-egypt", save: nil, open: { game in
         await game.playAsEgypt()
         game.openProduction(game.firstCity)
-    }, shown: { $0.snapshot?.picker?.art?.contains { $0.price?.unit == "food" } == true }),
+    }, shown: { $0.snapshot?.productionPage?.cards.contains { $0.price?.unit == "food" } == true }),
     TourPage("city-buildings", save: "p892-sea-rect-t141.current.legatum", open: { game in
         game.openCity(game.firstCity)
         await game.wait { game.snapshot?.cityPage != nil }
@@ -27,11 +27,11 @@ private extension NativeGame {
         await wait { self.screen == .game && !self.busy }
         await wait { self.snapshot?.cities.isEmpty == false }
         openProduction(firstCity)
-        await wait { self.snapshot?.picker != nil }
-        guard let picker = snapshot?.picker,
-              let row = picker.rows.first(where: { $0.blocked == nil && !$0.isProject }) else { return }
-        choose(row, in: picker)
-        await wait { self.snapshot?.picker == nil }
+        await wait { self.snapshot?.productionPage != nil }
+        guard let page = snapshot?.productionPage,
+              let at = page.cards.firstIndex(where: { $0.state == .ready && $0.price != nil }) else { return }
+        build(page.rows[at].item, in: page.city)
+        await wait { self.snapshot?.productionPage == nil }
         await playTurn()
         openCity(firstCity)
         await wait { self.snapshot?.cityPage != nil }
