@@ -13,7 +13,8 @@ const W = 44;
 const H = 28;
 
 let world: PlayerView | null = null;
-function backdropView(): PlayerView {
+/** Not a game: only what the land painter reads. A field it starts to read must be added here (the cast hides it). */
+export function backdropView(): PlayerView {
   if (world) return world;
   const setup = JSON.parse(Game.standard_setup('771934', 'India', 'India', 'P0', 'P1'));
   setup.width = W; setup.height = H;
@@ -36,7 +37,7 @@ function backdropView(): PlayerView {
     }
     cities.push({ id: owner, owner, name: '', pos, population: 4 + (owner % 3), hp: 200, max_hp: 200, strength: 20, is_capital: true, walls: false, great_works: [], visible: true, detail: null });
   });
-  world = { width: W, height: H, tiles, cities, units: [], me: 0 } as unknown as PlayerView;
+  world = { width: W, height: H, tiles, cities, units: [], players: [], me: 0 } as unknown as PlayerView;
   return world;
 }
 

@@ -198,7 +198,7 @@ export function GuideContent({ section, phone = false, native = false }: { secti
       <h3>Map key</h3>
       <dl className="guide-definitions guide-map-key" aria-label="Map key">
         {!native && <div><dt><span className="guide-map-mark claimed-only" aria-hidden="true" /> Blue stripes</dt><dd>Yours, beyond a city’s {WORK_RADIUS}-tile working range: it blocks rivals but yields nothing.</dd></div>}
-        {!native && <div><dt><span className="guide-map-mark dashed-border" aria-hidden="true" /> Dashed borders</dt><dd>A grey dashed border is an empire you haven’t met. A dashed outline marks the selected city’s territory.</dd></div>}
+        {!native && <div><dt><span className="guide-map-mark dashed-border" aria-hidden="true" /> Dashed borders</dt><dd>A grey dashed border and a “?” on its cities mark an empire you haven’t met. A dashed outline marks the selected city’s territory.</dd></div>}
         {!native && <div><dt><span className="guide-map-mark war-border" aria-hidden="true" /> Red border</dt><dd>An empire you are at War with.</dd></div>}
         {native
           ? <><div><dt><span className="guide-map-mark siege-ring" aria-hidden="true" /> Red ring</dt><dd>This city is under attack. The ring shows on the map and the World map.</dd></div><div><dt><span className="guide-map-mark approach-ring" aria-hidden="true" /> Amber dashed ring</dt><dd>On the World map, an enemy army closing on a city of your team.</dd></div></>
