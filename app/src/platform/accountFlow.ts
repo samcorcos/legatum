@@ -47,8 +47,16 @@ export function savedDay(iso: string, now: Date = new Date()): string {
   return at.toLocaleDateString('en-GB', at.getFullYear() === now.getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+/** What a label outside the Account page says about syncing: 'refused' when syncing stopped because the server
+ *  answered with an error, since "Offline" would then be false. */
+export type ShownSync = SyncState | 'refused';
+export function shownSync({ lastList, syncState }: Pick<AccountSnapshot, 'lastList' | 'syncState'>): ShownSync {
+  return syncState === 'offline' && lastList === 'refused' ? 'refused' : syncState;
+}
+
 /** How syncing is going. `waiting`: a game on this device is in no account yet, so "Synced" would be false. */
-export function syncStatusLabel(sync: SyncState, waiting = false): string {
+export function syncStatusLabel(sync: ShownSync, waiting = false): string {
+  if (sync === 'refused') return 'Could not refresh';
   if (sync === 'offline') return 'Offline';
   // Idle is the moment before the first answer: nothing is known to be synced yet.
   if (sync !== 'synced') return 'Syncing…';
@@ -56,7 +64,7 @@ export function syncStatusLabel(sync: SyncState, waiting = false): string {
 }
 
 /** The same on Settings' Account row, where a game that is kept says so in words. */
-export function settingsSyncLine(sync: SyncState, waiting: boolean): string {
+export function settingsSyncLine(sync: ShownSync, waiting: boolean): string {
   const status = syncStatusLabel(sync === 'idle' ? 'synced' : sync, waiting);
   return status === 'Synced' ? 'Your games are kept across devices' : status;
 }
@@ -66,6 +74,11 @@ export function accountStatusLabel(account: Pick<AccountSnapshot, 'lastList' | '
   if (account.loadingSaves) return 'Syncing…';
   const offline = account.lastList === 'unreached' && account.syncState === 'offline';
   return refreshFailed(account) && !offline ? 'Could not refresh' : syncStatusLabel(account.syncState, waiting);
+}
+
+/** Whether that label is bad news, and so red: the words and the colour follow the same state. */
+export function accountStatusBad(account: Pick<AccountSnapshot, 'lastList' | 'loadingSaves' | 'syncState'>): boolean {
+  return !account.loadingSaves && (account.syncState === 'offline' || refreshFailed(account));
 }
 
 function refreshFailed({ lastList }: Pick<AccountSnapshot, 'lastList'>): boolean {

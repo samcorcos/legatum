@@ -9,6 +9,7 @@
 
 // The Machine Age's city sprites are sepia-tinted Industrial ones until its own art (increment 2). `modern` is the World War
 // era's; the Modern era (`contemporary`) has no sprites yet and falls back to the nearest finished era, the World War one.
+import { unmetSeats } from '../empires';
 import type { CityView, PlayerView } from '../types';
 import { sitesOf } from './constructionSites';
 import { HEX_SIZE, neighborIndex } from './grid';
@@ -160,7 +161,7 @@ export function resolveWallRing(era: number, bastion: boolean, constantinople: b
 /** The wall ring a city's town stands in on the map (finished Walls, else footings while Walls are built), as the terrain cache draws it. */
 export function cityRing(view: PlayerView, c: CityView, tierOverride?: CityTier): string | null {
   const owner = view.players.find((p) => p.id === c.owner);
-  const bastion = owner?.faction === 'Switzerland';
+  const bastion = owner?.faction === 'Switzerland' && !unmetSeats(view).has(c.owner);
   const tier = tierOverride ?? cityTier(c.population);
   if (c.visible && c.walls) return resolveWallRing(ringEraOf(c.walls_level ?? 1), bastion, Boolean(c.constantinople_walls), false, tier);
   const wallSite = sitesOf(view).find((s) => s.walls && s.city === c.id);

@@ -5,7 +5,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { TECH_NAME, effectiveTurnLimit } from '../../../data';
 import { feel } from '../../../feel';
-import { effectiveResearchQueue, researchGoal, setResearchQueue } from '../../../orders';
+import { effectiveResearchQueue, researchGoal, setResearchGoal, setResearchQueue } from '../../../orders';
 import { firstScienceForecast } from '../../../research';
 import { isReadOnlyObserver, useGame } from '../../../store';
 import type { Faction, PlayerView, TechId } from '../../../types';
@@ -209,6 +209,10 @@ function Page({ view }: { view: PlayerView }) {
     </button> : <div className="m-rp-now-card empty">
       <span className="m-rp-art m-rp-art-none" style={{ width: 56, height: 56 }}><YieldIcon k="science" size={26} /></span>
       <span className="m-tc-text"><small>{goal ? 'Heading for' : 'Researching now'}</small><b>{goal ? TECH_NAME[goal] : 'Nothing'}</b><small>{goal ? pause ? 'Waits for your Treatise' : 'Starts when the turn ends' : 'Tap a technology to choose'}</small></span>
+      {goal && !locked && <button type="button" className="m-btn m-rp-clear" data-testid="clear-goal" onClick={() => {
+        editOrders((o) => setResearchGoal(o, null, r), 'queue');
+        page.current?.focus({ preventScroll: true });
+      }}>Clear goal</button>}
     </div>}
     {pause && <p className="m-rp-note">{treatiseNotice(forecastView)}</p>}
     {noScience && <p className="m-rp-note"><Amounts text={noScience} /></p>}

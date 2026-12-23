@@ -6,6 +6,7 @@ import { SettingsDialog } from './SettingsDialog';
 import { AccountDialog } from './AccountDialog';
 import { accountRow, keptLine } from '../mobile/sheets/menuRows';
 import { accountsEnabled, getCampaignOwner, useAccount } from '../platform/accounts';
+import { shownSync } from '../platform/accountFlow';
 import { loadFromFile, saveToFile } from '../platform/files';
 import { checkSaveText } from '../platform/saveLimits';
 import { hostedRoomId } from '../net/hosting';
@@ -81,7 +82,9 @@ export function GameMenu() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [earlier, setEarlier] = useState(false);
-  const { session, syncState } = useAccount();
+  const accountNow = useAccount();
+  const { session } = accountNow;
+  const syncState = shownSync(accountNow);
   const signedIn = !!session && accountsEnabled();
   // The phone's menu says the same (mobile/sheets/MenuSheet.tsx).
   const owned = getCampaignOwner(currentCampaign()) === session?.account.id;

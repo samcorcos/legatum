@@ -219,6 +219,11 @@ export function allyWarLabel(view: PlayerView, team: TeamId, allies: number): st
   return allies > 1 ? 'Declare War and offer Alliances' : 'Declare War and offer an Alliance';
 }
 
+/** The hover text of the strip's Declare War button when it also offers Alliances: what one click does, in short sentences. */
+export function declareWithAlliesHint(people: string, allies: readonly string[], joins: boolean): string {
+  return `Declare War on ${people} and offer ${allies.length > 1 ? 'Alliances' : 'an Alliance'} to ${andList(allies)}.${joins ? ' You also join the coalition.' : ''}`;
+}
+
 /** "the Celts", "the Celts and the Mongols", "the Celts, the Mongols and the Swiss". A team of two is already
  * "the Swiss and the Indians", so a list with one takes a comma before its own "and": "the Swiss and the Indians, and the Celts". */
 export function andList(names: readonly string[]): string {

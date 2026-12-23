@@ -191,3 +191,29 @@ for (const size of SIZES) {
     await shot(page, size, '06-long-names-queued');
   });
 }
+
+for (const size of SIZES) {
+  test(`Clear goal keeps the keyboard on the selected technology at ${size.width}x${size.height} (#2807)`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await load(page, []);
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().editOrders((o) => [...o, { type: 'SetResearchGoal', tech: 'Gunpowder' }], 'queue'));
+    const goal = page.getByTestId('tree-goal');
+    await goal.scrollIntoViewIfNeeded();
+    await shot(page, size, 'goal');
+    const selected = await page.locator('.tree-inspector').getAttribute('data-tech');
+    // Return presses a control reached with Tab (gameplayKeys.ts), so get there as a keyboard player does.
+    const clear = goal.getByRole('button', { name: 'Clear goal' });
+    for (let i = 0; i < 30 && !(await clear.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('Tab');
+    await expect(clear).toBeFocused();
+    // Browsing another era first: the technology that gets the focus must come back into view.
+    const node = page.locator(`.tree-node[data-tech="${selected}"]`);
+    await node.evaluate((el) => { for (let a = el.parentElement; a; a = a.parentElement) a.scrollLeft = 3000; });
+    await expect(node).not.toBeInViewport();
+    await page.keyboard.press('Enter');
+    await expect(goal).toHaveCount(0);
+    expect((await plan(page)).goal ?? null).toBeNull();
+    await expect(node).toBeFocused();
+    await expect(node).toBeInViewport();
+    await shot(page, size, 'goal-cleared');
+  });
+}

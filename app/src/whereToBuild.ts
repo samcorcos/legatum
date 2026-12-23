@@ -213,7 +213,11 @@ export function whereSummary(w: WhereToBuild, here?: number, why = true): WhereS
     if (w.sites.some((s) => s.waits)) return { kind: 'none', text: 'Your cities build nothing while you work on the Royal Tomb' };
     // One city's reason is the answer only when every city shares it.
     const reasons = [...new Set(w.sites.map((s) => s.reason))];
-    return { kind: 'none', text: `No city can build it now${reasons.length === 1 && reasons[0] ? `: ${reasons[0].charAt(0).toLowerCase()}${reasons[0].slice(1)}` : ''}` };
+    const shared = reasons.length === 1 ? reasons[0] : null;
+    if (!shared) return { kind: 'none', text: 'No city can build it now' };
+    // "Its Forge is idle" sits in a city's own row; this line speaks for them all.
+    const why = shared.startsWith('Its ') ? shared.replace(/^Its/, 'every') : `${shared.charAt(0).toLowerCase()}${shared.slice(1)}`;
+    return { kind: 'none', text: `No city can build it now: ${why}` };
   }
   const mine = here === undefined ? undefined : w.sites.find((s) => s.cityId === here);
   const when = best.turns === null ? '' : `, done in ${turnsWord(best.turns)}`;

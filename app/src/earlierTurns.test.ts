@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { earlierTurnForecast, leavingTurn, NO_EARLIER_TURN, savedAgo } from './earlierTurns';
-import { cloudPeoplesLabel, cloudSaveFaction, savedDay, settingsSyncLine, signInCode, syncStatusLabel } from './platform/accountFlow';
+import { cloudPeoplesLabel, cloudSaveFaction, savedDay, settingsSyncLine, shownSync, signInCode, syncStatusLabel } from './platform/accountFlow';
 import type { PlayerView } from './types';
 
 it('says which turns are played again and that what was done in them is lost', () => {
@@ -33,6 +33,13 @@ it('reads a sign-in code, a sync state and a synced game the same way on both la
   expect(settingsSyncLine('synced', true)).toBe('1 game not synced');
   expect(settingsSyncLine('syncing', true)).toBe('Syncing…');
   expect(settingsSyncLine('offline', true)).toBe('Offline');
+  // "Offline" only when the server was not reached. When it answered with an error, the labels say what the Account page says.
+  expect(shownSync({ syncState: 'offline', lastList: 'unreached' })).toBe('offline');
+  expect(shownSync({ syncState: 'offline', lastList: 'loaded' })).toBe('offline');
+  expect(shownSync({ syncState: 'offline', lastList: 'refused' })).toBe('refused');
+  expect(shownSync({ syncState: 'synced', lastList: 'refused' })).toBe('synced');
+  expect(syncStatusLabel('refused')).toBe('Could not refresh');
+  expect(settingsSyncLine('refused', true)).toBe('Could not refresh');
   expect(cloudPeoplesLabel({ faction: 'Rome & Egypt', label: 'x' })).toBe('Rome & Egypt');
   expect(cloudPeoplesLabel({ faction: 'Rome & Egypt & India & Celts', label: 'x' })).toBe('Rome, Egypt +2');
   expect(cloudPeoplesLabel({ faction: undefined, label: '' })).toBe('Saved game');
