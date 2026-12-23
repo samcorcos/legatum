@@ -396,9 +396,11 @@ struct UnitOrderWarPage: View {
                         Button {
                             game.unitOrder("declare_war")
                         } label: {
+                            // "Declare War" keeps to one line at 320 pt; only the longer label of an attack takes two.
                             Text(prompt.confirm)
-                                .lineLimit(2)
+                                .lineLimit(prompt.attacks ? 2 : 1)
                                 .multilineTextAlignment(.center)
+                                .padding(.vertical, 4)
                         }
                         .buttonStyle(AtlasButtonStyle(filled: true))
                         .disabled(game.busy)
