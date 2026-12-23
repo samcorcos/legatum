@@ -742,7 +742,10 @@ fn decisions_list_units_then_idle_cities_then_research() {
 
 #[test]
 fn a_research_goal_answers_the_empty_queue() {
-    let s = game(&[0]);
+    let mut s = game(&[0, 1]);
+    // Both empires hold a city, so neither is eliminated before research resolves.
+    city(&mut s, 0, hex(3, 3));
+    city(&mut s, 1, hex(9, 8));
     let me = PlayerId(0);
     let asks = |s: &GameState, orders: &[Order]| {
         pending_decisions(&view_of(s.clone(), 0), orders)
