@@ -20,13 +20,13 @@ import { useMapLens } from '../map/useMapLens';
 import { MapLensBar, useSettleCard } from '../map/MapLensBar';
 import { useSettleInspector } from '../map/settleInspector';
 import { deskShellOn } from '../desktop/flag';
+import { observeHudLayout } from '../map/hudObserver';
 import { MAP_ARIA_LABEL } from '../map/mapLabel';
 import { setMapProjector } from '../map/screenPos';
 import { retapsPreview, sameOrderContext, tapOrder, type PreviewTap, type TapOrder } from '../map/tapOrders';
 import { pointerIntent } from '../map/intent';
 import { MapCards, useHoverReady, useMapPreview, useTouchDismiss } from '../map/MapCards';
 import { clearTouch, setTapPreview, setTouchInfo, useMapTouch } from '../map/mapTouch';
-import { observeHudLayout } from '../map/hudObserver';
 import { useAirPicker, usePlacePicker } from '../map/tilePickers';
 import type { CardAnchor } from '../ui/usePlacedCard';
 import { gameplayFocusAllowed, gameplayKeyAllowed } from '../gameplayKeys';
@@ -40,6 +40,8 @@ import type { FromMap, ToMap } from './rustmap.worker';
 type Camera = { x: number; y: number; zoom: number };
 type Box = { left: number; top: number; right: number; bottom: number };
 
+type Rect = { x: number; y: number; w: number; h: number };
+
 /** Before the first whole picture, this long without a word from the worker counts as stuck. */
 const STUCK_MS = 20_000;
 /** The same while the program downloads: 1.3 to 1.8 MB, and nothing is heard until all of it is here. */
@@ -49,7 +51,6 @@ const GHOST_CLICK_MS = 600;
 const GHOST_CLICK_PX = 24;
 /** The panels a hover card keeps clear of (MapCanvas samples the same). */
 const PANELS = '.game .panel, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome, .m-top, .m-shell .m-fl';
-const NONE: never[] = [];
 
 /** The panels that can cover a tile, relative to the map (MapCanvas `hudObstacles`). */
 function hudObstacles(box: HTMLElement, game: Element, phone: boolean): Box[] {
@@ -83,6 +84,8 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
   // while the store's tap keeps the player's mode, as MapCanvas's `tapOrder` does.
   const rustTap = useRef<TapOrder | null>(null);
   const tell = useRef<() => void>(() => {});
+  // The city banners as the worker last drew them (CSS px), which the hover cards keep clear of.
+  const bannerRects = useRef<Rect[]>([]);
   const gestureContacts = useRef(0);
   const view = useGame((s) => s.views?.[s.seat] ?? null);
   const seen = useRef(view);
@@ -174,6 +177,10 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
       if (data.type === 'tapped') {
         asked.get(data.id)?.(data.answer ? (JSON.parse(data.answer) as MapTap) : null);
         asked.delete(data.id);
+        return;
+      }
+      if (data.type === 'banners') {
+        bannerRects.current = JSON.parse(data.json) as Rect[];
         return;
       }
       patience = data.type === 'downloading' ? DOWNLOAD_MS : STUCK_MS;
@@ -283,12 +290,14 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
   const improve = useGame((s) => s.improve);
   const place = useGame((s) => s.place);
   const air = useGame((s) => s.air);
+  const airHeld = useGame((s) => s.airHeld);
   useEffect(() => {
     tell.current = () => send.current({ type: 'turn', json: JSON.stringify(turnOf(useGame.getState(), {
       tap: workerTap(useMapTouch.getState().tapPreview), hover: hovered.current, touch: touch.current, drag: dragTarget, stops: shiftHeld,
     })) });
     tell.current();
-  }, [view, orders, selection, mode, pingMode, tapPreview, hover, dragTarget, shiftHeld, improve, place, air, orderErrors, client, seat, eyes, webgl, onFail]); // eslint-disable-line react-hooks/exhaustive-deps
+    sendPanels();
+  }, [view, orders, selection, mode, pingMode, tapPreview, hover, dragTarget, shiftHeld, improve, place, air, orderErrors, airHeld, client, seat, eyes, webgl, onFail]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!focus) return;
@@ -311,6 +320,10 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
     if (el.style.transform !== transform) el.style.transform = transform;
     if (el.classList.contains('covered') !== covered) el.classList.toggle('covered', covered);
   };
+  // The worker keeps the air rings' labels clear of them too.
+  const sendPanels = () => send.current({ type: 'avoid', json: JSON.stringify(panels.current
+    .filter((b) => b.right > b.left && b.bottom > b.top)
+    .map((b) => ({ x: b.left, y: b.top, w: b.right - b.left, h: b.bottom - b.top }))) });
   useEffect(() => {
     const box = wrap.current;
     if (!box) return;
@@ -319,9 +332,10 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
       const found = [...document.querySelectorAll(PANELS)].map((e) => ({ e, r: e.getBoundingClientRect() }));
       panels.current = found.map(({ r }) => ({ left: r.left - o.left, top: r.top - o.top, right: r.right - o.left, bottom: r.bottom - o.top }));
       compassPanels.current = found.map(({ e, r }) => ({ x: r.left - o.left, y: r.top - o.top, w: r.width, h: r.height, climb: e.matches('.m-turn, .m-notes > *') }));
+      sendPanels();
       placeCompass.current();
     });
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => placeCompass.current(), [view]);
 
   // On a phone the tapped tile's card stands at the foot; the map glides once so the tapped tile stays in view above it.
@@ -692,8 +706,7 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
     };
   }, [shell]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Cards sit beside the hovered hex, clear of the selected unit and the docked panels (MapCanvas `cardAnchor`; the
-  // city banners are the worker's, so a card does not yet step around them).
+  // Cards sit beside the hovered hex, clear of the selected unit, the docked panels and the city banners the worker last drew (MapCanvas `cardAnchor`).
   const cardAnchor: CardAnchor | null = hover ? (() => {
     const p = toScreen(hover.hex);
     const r = HEX_SIZE * camera.current.zoom;
@@ -704,7 +717,8 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
       from: toScreen(ownSel.pos),
       tiles: steps.slice(0, -1).map((s) => { const q = toScreen(s.hex); return { left: q.x - r, top: q.y - r, right: q.x + r, bottom: q.y + r }; }),
     } : undefined;
-    return { x: p.x, y: p.y, r, avoid: panels.current, banners: NONE, unit, route };
+    const banners = bannerRects.current.map((b) => ({ left: b.x, top: b.y, right: b.x + b.w, bottom: b.y + b.h }));
+    return { x: p.x, y: p.y, r, avoid: panels.current, banners, unit, route };
   })() : null;
 
   return (

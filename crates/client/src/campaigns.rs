@@ -132,13 +132,40 @@ pub fn campaigns_of<'v>(view: &'v PlayerView, orders: &[Order]) -> Vec<Campaign<
     out
 }
 
-/// Each running campaign's target city, by city id: the map rings each (the iPhone's and the web's Rust map). A
-/// campaign every member has left draws none.
+/// Each running campaign's target city, by city id: the iPhone's map rings each (the web's Rust map draws
+/// [`campaign_arrows`]). A campaign every member has left draws none.
 pub fn campaign_targets(view: &PlayerView, orders: &[Order]) -> Vec<Hex> {
     campaigns_of(view, orders)
         .into_iter()
         .filter(|c| !c.members.is_empty())
         .filter_map(|c| c.target.map(|t| t.pos))
+        .collect()
+}
+
+/// A campaign as the web's map draws it (TS `CampaignArrow`): its army's tiles, its city, its name and its stage.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+pub struct CampaignArrow {
+    pub from: Vec<Hex>,
+    pub to: Hex,
+    /// "Campaign against Surat".
+    pub label: String,
+    /// TS `phaseLabel`: "Marching", "Gathering · 2 of 3 in place", "Assault", "Needs a melee unit".
+    pub tag: String,
+}
+
+/// TS `campaignArrowsFor`: each campaign with a known target city, as an arrow.
+pub fn campaign_arrows(view: &PlayerView, orders: &[Order]) -> Vec<CampaignArrow> {
+    campaigns_of(view, orders)
+        .into_iter()
+        .filter_map(|c| {
+            let target = c.target?;
+            Some(CampaignArrow {
+                from: c.members.iter().map(|u| u.pos).collect(),
+                to: target.pos,
+                label: format!("Campaign against {}", target.name),
+                tag: c.label(),
+            })
+        })
         .collect()
 }
 

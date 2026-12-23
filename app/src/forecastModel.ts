@@ -424,7 +424,8 @@ export function assaultText(m: ReturnType<typeof forecastModel>, view: PlayerVie
   if (!m.city || !m.assault) return null;
   const g = m.assault.garrison;
   const garrisonName = g ? itemName({ kind: 'Unit', unit: g.kind }, view.players.find((p) => p.id === g.owner)?.faction) : null;
-  return assaultSummary(m.assault, m.city.name, garrisonName, home, m.sacked);
+  // The city's own column has its health already, unless it shows a strike an Air Defence stops while other attacks land.
+  return assaultSummary(m.assault, m.city.name, garrisonName, home, m.sacked, m.defAfter === m.assault.city_hp_after);
 }
 
 /** Whether core's pooled assault takes the city this turn: a homecoming then rides in the capture line (#2105 review). */

@@ -184,7 +184,7 @@ for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`
       const { useGame } = await import('/src/store.ts' as string) as typeof import('../src/store');
       useGame.getState().select({ kind: 'city', id }, true);
     }, city);
-    const reason = 'Needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders, or build a Mine on one for +1 Iron.';
+    const reason = 'Needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders.';
     // A unit line leads with the newest unit the city can start; the newer one short of Iron is one quiet line beneath it
     // ("Pikeman needs Iron"), never a full card of its own, and the city never shows it as buildable.
     const better = page.locator('.city-panel .unit-better').filter({ hasText: /needs Iron/ });

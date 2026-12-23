@@ -323,3 +323,11 @@ it('tells the worker the lens: the Settle sites it should wash and whether Yield
   expect(lastLens()).toMatchObject({ yields: true });
   setOverlay('yields', false);
 });
+
+it('tells the worker the panels over the map, and takes the banners it drew', () => {
+  show();
+  expect(FakeWorker.last.sent.some((m) => m.type === 'avoid')).toBe(true);
+  FakeWorker.last.say({ type: 'banners', json: JSON.stringify([{ x: 10, y: 20, w: 80, h: 30 }]) });
+  vi.advanceTimersByTime(1_000);
+  expect(onFail).not.toHaveBeenCalled();
+});

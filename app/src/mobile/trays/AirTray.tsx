@@ -132,7 +132,7 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
               onClick={() => { if (a.id !== plane.id) { useGame.getState().select({ kind: 'air', id: a.id }, true); feel.select(); } }}>
               {art ? <img className="m-row-art" src={art} alt="" width={40} height={40} draggable={false} /> : <span className="m-row-art" />}
               <span className="m-row-text">
-                <span className="m-row-line"><b>{a.name ?? itemName({ kind: 'Unit', unit: a.kind }, faction)}</b>{i === 0 && <span className="m-mut"> · {city.name}</span>}</span>
+                <span className="m-row-line"><b>{a.name ?? itemName({ kind: 'Unit', unit: a.kind }, faction)}</b>{i === 0 && <> <span className="m-mut">· {city.name}</span></>}</span>
                 <small className={ac.refused || ac.stopped ? 'm-neg' : undefined}>{ac.state.kind === 'ready' && !ac.refused ? 'Ready' : free ? rowStatus(ac.status) : ac.status}</small>
               </span>
               <span className="m-plane-stats">

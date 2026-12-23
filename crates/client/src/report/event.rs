@@ -2,12 +2,13 @@
 //! catch-all, so a new core event does not compile until it has a line or is said to have none.
 
 use super::names::{
-    age_name, building_item, cap, count, fix_clause, goal_name, list, lower, possessive_of,
-    the_name, thousands, turns, unit_item, with_article, with_the,
+    age_name, building_item, cap, count, goal_name, list, lower, possessive_of, the_name,
+    thousands, turns, unit_item, with_article, with_the,
 };
 use super::reasons::{city_production_failure, quarry_escaped, true_minus, victory_suffix};
 use super::{Block, Category, Ctx, ReportLine, Step, Target, Tone, battle, line};
 use crate::diplomacy::{plural_name, plural_people, treaty_name, verb_for};
+use crate::supply::fix_clause;
 use legatum_core::campaigns::STALL_TURNS;
 use legatum_core::data::{
     self, GERMANY_GOAL_CITIES, PROMOTION_STRENGTH_PERCENT, VP_HOLD_TURNS, building_name,
@@ -2097,11 +2098,10 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                     let tech = resources::stats(*resource)
                         .revealed_by
                         .map_or("Research", tech_name);
-                    let fix = fix_clause(*resource, false, ctx.faction(*player));
                     line(
                         Discoveries,
                         format!(
-                            "{tech} reveals {name}: you have no {name} deposit inside your borders yet. {fix}"
+                            "{tech} reveals {name}: you have no {name} deposit inside your borders yet. Bring one inside to get {name}."
                         ),
                     )
                     .weight(u8::from(mine(*player)))
