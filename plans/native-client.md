@@ -745,16 +745,38 @@ As built:
   units (`air::aircraft_as_unit`, `Pieces::set_air`). The hover and forecast cards keep clear of the city banners as
   the worker last drew them (its `banners` message), and a lit picker tile or air target, where a click picks, gets no
   select ring (`Marks::picks`).
+- What stands around the map (#2684): the ordinary map's minimap, lens bar and compass rose, and the Settle lens's
+  site card (placed beside the hex as on MapCanvas, `map/settleInspector.ts`) and blocked-site note on hover. Both maps
+  take the lens bar and the card's words from one place (`map/MapLensBar.tsx`), and place the compass with
+  `map/compass.ts`. The minimap reads and moves the Rust map's camera through
+  `map/camera.ts`, as MapCanvas's. The page scores the Settle lens's sites as before (`useMapLens`, for the bar's top
+  three and the card) and hands them to the worker as `SettleMark`s, which `crates/render` washes and badges as it does
+  on the iPhone. The Yields overlay's icons are `crates/render/src/yields.rs` (`yieldIcons.ts`), over the tiles of
+  `legatum_client::lens::yield_tiles` (`buildOverlayTiles`), which the iPhone can take up. The advisor's tile ring
+  counts only the map's own surface as the map (`Advisor.tsx` `onMapSurface`), so it no longer lands on a card standing
+  in the Rust map's wrapper; its "Lens, then Yields" finds the bar.
 - Checked by hand with `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers, on WebGL2 (it covers the
   hover and forecast cards, the touch card on a first tap, long press, double tap, a dragged route, a Shift stop and
-  keyboard focus; `LEGATUM_SHOTS=<folder>` also saves the cards on both maps at 1000x600 and 1440x900); the current code
+  keyboard focus, the lens bar with Settle and Yields, the Settle site card and blocked-site note, and the minimap's
+  click and drag; `LEGATUM_SHOTS=<folder>` also saves the cards, and the minimap, lens bar and lenses, on both maps at
+  1000x600 and 1440x900, the lenses also in the phone shell at 390x844); the current code
   is not proven on WebGPU. `tools/perf/rustmap-frames.cjs` times it against the TypeScript map on a Mac; there are no
   valid frame times yet.
 
 Not yet:
 
-- Map inputs still the ordinary map's only: the Settle lens's site card, the armed Ping's ghost ring, and a Safari
-  trackpad pinch (`gesturestart`).
+- Map inputs still the ordinary map's only: the armed Ping's ghost ring, and a Safari trackpad pinch (`gesturestart`).
+- The lenses, not yet as the ordinary map: neither Settle nor Yields fades the terrain art (`artFadeFor`), and Settle's
+  badges do not
+  keep clear of the panels (`lensAvoid`), the yield icons or the units. A yield cluster does not step aside for a
+  neighbouring town or banner (`clusterOffset`), draws over the resource medallions and the route lines rather than under
+  them, and a natural wonder's "+25%" never folds into it (its pill always shows). The compass keeps clear of the panels
+  but not of the map's names, which the worker draws. The iPhone draws no yields yet.
+- More from the UI and advisor reviews of #2685: the Rust map's opening camera at 1000x600 sits about 68 px west of
+  the ordinary map's; the
+  forecast card does not step clear of `.minimap`; the inspected Settle hex has no outline on either map; and the
+  advisor's "Click Lens, then turn on Yields." names a Lens button that is not there when the bar is docked on the
+  minimap (both maps).
 - The cards' words come from the TypeScript planner (`path.ts`): where it and `legatum_client::route` differ (enemy
   reach, below), the card's turn count can disagree with the route drawn.
 - A Shift stop's preview weighs terrain only, while Shift+right-click orders the leg the TypeScript planner picks, which
@@ -766,16 +788,11 @@ Not yet:
 - A hovered rebase city off the screen gets no plate at its edge; buying a tile does not dim beyond the map's edge.
   Rebase targets and the web Rust map's strike and recon reticles do not yet leave out orders the engine refused.
 - From the UI and advisor reviews of #2614, before the default flips:
-  - The selected-unit panel is shorter on the Rust map, so Auto-explore and Sleep are pushed below its scroll.
-  - The advisor's ring can land on a touch or hover card (`Advisor.tsx` finds the map by `closest('[data-game-map]')`,
-    and the cards stand inside the wrapper): put `data-game-map` on the canvas, or leave the cards out.
-  - The advisor's "Click Lens" has no Lens button to click.
   - The card's turn count comes from `path.ts` and can disagree with the route drawn (above).
 - The route planner is the iPhone's (`legatum_client::route`): it does not yet steer clear of known enemy reach or
   plan through friends sure to clear their tile, as the ordinary map's does, and a War declared this turn does not
   yet open the way for the preview.
-- Animation (the iPhone's combat and capture effects, #2381, are not played here yet); the minimap, the lens buttons
-  and the compass rose.
+- Animation (the iPhone's combat and capture effects, #2381, are not played here yet).
 - What the native map also lacks: the marks still to port under Phase 1c.
 - What the ordinary map draws for a selected unit that this one does not yet: ranged mode's wash on the tiles it can
   shoot, the pips at a route's Shift stops, the mark on a tile no route reaches, the route's risk mark, and the faded

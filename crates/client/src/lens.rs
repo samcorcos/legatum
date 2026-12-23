@@ -1,9 +1,11 @@
 //! The map's lens and the Settle lens's sites. Mirrors `app/src/map/lenses.ts` (`LENSES`, `resolveLens`),
 //! `app/src/map/useMapLens.ts` (which unit the sites are scored for), `app/src/settlement.ts`
 //! (`reservedSettlements`) and `app/src/map/settleAdvice.ts` (`withProxySettler`). The scoring itself is the core's
-//! (`settlement::settlement_scores`), as on the web.
+//! (`settlement::settlement_scores`), as on the web. The Yields overlay's tiles mirror `app/src/map/overlays.ts`
+//! (`buildOverlayTiles`).
 
 use legatum_core::settlement::{SettlementScore, settlement_scores};
+use legatum_core::types::Yields;
 use legatum_core::view::{PlayerView, UnitView};
 use legatum_core::{Faction, Hex, Order, UnitId, UnitKind};
 use serde::{Deserialize, Serialize};
@@ -162,4 +164,46 @@ pub fn selected_founder(view: &PlayerView, selected: Option<UnitId>) -> Option<U
         .iter()
         .find(|u| u.id == id && u.owner == view.me)?;
     is_ready_founder(view, u).then_some(id)
+}
+
+/// One tile of the Yields overlay: what it gives the viewer, icons for each point (TS `LensTile` with `yields`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct YieldTile {
+    pub hex: Hex,
+    /// Food, Production, Gold and Science, as `resources.ts::tileYields` gives them (the improvement counted).
+    pub yields: Yields,
+    /// Out of sight now: drawn fainter.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub faded: bool,
+}
+
+/// TS `buildOverlayTiles`: every explored tile that is not a town's, with what it yields the viewer's faction, in
+/// tile order. A tile that yields nothing is left out. (The web also lists a natural wonder's tile for its bonus pill
+/// to fold into the icons; the Rust map always draws that pill, so it needs no entry here.)
+pub fn yield_tiles(view: &PlayerView) -> Vec<YieldTile> {
+    let faction = view
+        .players
+        .iter()
+        .find(|p| p.id == view.me)
+        .map_or(Faction::Switzerland, |p| p.faction);
+    let towns: std::collections::HashSet<Hex> = view.cities.iter().map(|c| c.pos).collect();
+    let mut out = Vec::new();
+    for row in 0..view.height {
+        for col in 0..view.width {
+            let hex = Hex::from_offset(col, row);
+            let Some(tile) = view.tile(hex) else { continue };
+            if !tile.explored || tile.terrain.is_none() || towns.contains(&hex) {
+                continue;
+            }
+            let yields = crate::city::tile_yields(view, faction, hex);
+            if yields.food > 0 || yields.production > 0 || yields.gold > 0 || yields.science > 0 {
+                out.push(YieldTile {
+                    hex,
+                    yields,
+                    faded: !tile.visible,
+                });
+            }
+        }
+    }
+    out
 }

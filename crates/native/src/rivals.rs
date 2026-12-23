@@ -480,9 +480,11 @@ fn price_with_upkeep(gold: i32, upkeep: i32) -> (String, &'static str) {
     }
 }
 
-/// The upkeep line beside a Gold price, or none (with no Gold either way the upkeep is the price).
-fn upkeep_note(gold: i32, upkeep: i32) -> Option<String> {
-    (gold != 0 && upkeep > 0).then(|| format!("You pay {} Gold a turn.", gold_text(upkeep)))
+/// The upkeep line beside a Gold price, or none (with no Gold either way the upkeep is the price). `waiver`: why
+/// none is due this turn (`coalition::upkeep_waiver`).
+fn upkeep_note(gold: i32, upkeep: i32, waiver: Option<&str>) -> Option<String> {
+    let none = waiver.map_or(String::new(), |w| format!(" ({w})"));
+    (gold != 0 && upkeep > 0).then(|| format!("You pay {} Gold a turn{none}.", gold_text(upkeep)))
 }
 
 /// The core action for offering `kind` to `team`.
@@ -541,6 +543,10 @@ pub fn offer_row(
     let upkeep = propose_action(view, team, kind)
         .filter(|_| kind == TreatyKind::Alliance && uses_gold(view))
         .map_or(0, |a| a.upkeep.max(0));
+    let waiver = (upkeep > 0)
+        .then(|| legatum_client::coalition::upkeep_waiver(view, team))
+        .flatten();
+    let waiver = waiver.as_deref();
     if let Some(Order::ProposeTreaty { gold, .. }) = orders.iter().find(
         |o| matches!(o, Order::ProposeTreaty { to, kind: k, .. } if *to == team && *k == kind),
     ) {
@@ -549,7 +555,7 @@ pub fn offer_row(
             Some(price_with_upkeep(*gold, upkeep)),
             Some("Offered when you end the turn".into()),
         );
-        queued.upkeep = upkeep_note(*gold, upkeep);
+        queued.upkeep = upkeep_note(*gold, upkeep, waiver);
         return Some((queued, None));
     }
     let action = propose_action(view, team, kind)?;
@@ -641,11 +647,21 @@ pub fn offer_row(
                 gold_text(have)
             )),
         );
-        short.upkeep = upkeep_note(gold, upkeep);
+        short.upkeep = upkeep_note(gold, upkeep, waiver);
         return Some((short, None));
     }
+    // With the upkeep as the price there is no upkeep line, so the waiver joins the note.
+    let note = match waiver.filter(|_| gold == 0) {
+        Some(w) => Some(
+            note.into_iter()
+                .chain([format!("{}.", w.replacen('n', "N", 1))])
+                .collect::<Vec<_>>()
+                .join(" "),
+        ),
+        None => note,
+    };
     let mut willing = row("willing", Some(price_with_upkeep(gold, upkeep)), note);
-    willing.upkeep = upkeep_note(gold, upkeep);
+    willing.upkeep = upkeep_note(gold, upkeep, waiver);
     willing.gold = gold;
     Some((willing, Some(order(gold))))
 }
@@ -670,12 +686,14 @@ fn relation_lines(view: &PlayerView, team: TeamId) -> Vec<String> {
             });
         }
         RelationState::Alliance => {
-            lines.push(if uses_gold(view) {
-                "Allies: shared sight, open borders, and each defends the other. You pay 1 Gold a turn for each of your cities."
-                    .into()
-            } else {
-                "Allies: shared sight, open borders, and each defends the other.".into()
-            });
+            let upkeep = match legatum_client::coalition::upkeep_waiver(view, team) {
+                _ if !uses_gold(view) => String::new(),
+                Some(w) => format!(" {}.", w.replacen("none", "No upkeep", 1)),
+                None => " You pay 1 Gold a turn for each of your cities.".into(),
+            };
+            lines.push(format!(
+                "Allies: shared sight, open borders, and each defends the other.{upkeep}"
+            ));
         }
     }
     if borders_open(view, team) && r.state != RelationState::Alliance {

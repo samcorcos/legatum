@@ -123,6 +123,8 @@ export interface NetState {
   seats: SeatStatus[];
   turnSecondsLeft?: number | null;
   conn: ConnState;
+  /** Why a running game's connection is over (`conn` closed): the banner's reason, apart from any later notice. */
+  closedReason?: string | null;
   /** The last join was refused; only an explicit loopback action may replace its token. */
   credentialRejected?: boolean;
   /** A guest: the host wants a join code for a seat (the lobby row said Locked, or the host refused a claim). */
@@ -1570,7 +1572,10 @@ export const useGame = create<State>((set, get) => {
         if (!live()) return;
         if (conn !== 'open') pendingPurchase = null;
         if (conn !== 'open') stopResolving();
-        setNet({ conn, ...(conn === 'open' ? { credentialRejected: false } : {}) });
+        // In a running game the reason moves into the banner that offers Rejoin; the Join screen keeps its notice.
+        const over = conn === 'closed' && get().screen === 'game';
+        setNet({ conn, closedReason: over ? get().error : null, ...(conn === 'open' ? { credentialRejected: false } : {}) });
+        if (over) set({ error: null });
         if (conn === 'open') readyObserver();
       },
       // In online play this browser has exactly one local seat (index 0).

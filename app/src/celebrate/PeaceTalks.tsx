@@ -188,6 +188,7 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
       <section className="pt-war-box"><h2>What happens</h2>{lines.map((line) => <p key={line}>{line}</p>)}
         {launch && <p className="pt-war-bad" data-testid="war-coalition-launch"><ToneIcon tone="bad" size={11} /> {launch}</p>}
         {terms.offers.map((l) => <p key={l.text} data-testid="war-alliance-offer">{l.text}{l.cost ? <>: <span className="pt-cost">{l.cost}</span>.</> : '.'}</p>)}
+        {terms.offersWaiver && <p data-testid="war-alliance-waiver">{terms.offersWaiver}</p>}
         {terms.pledge && <p data-testid="war-coalition-pledge">{terms.pledge}</p>}
         {armies && <p className="pt-army">{armies}</p>}
       </section>

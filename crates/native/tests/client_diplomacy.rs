@@ -396,6 +396,32 @@ fn an_offer_goes_at_the_price_the_ai_named() {
     assert_eq!(row.upkeep, None);
     assert!(!row.note.as_deref().unwrap_or("").contains("Upkeep"));
     assert_eq!(gold_of(&order), 0);
+    // At War with an empire close to winning, the upkeep is waived: the row says so beside either price.
+    let mut fighting = view.clone();
+    let winner = TeamId(3);
+    fighting.diplomacy.upkeep_waivers = vec![(sparta, winner)];
+    let none = format!(
+        "none for now: one of you is at War with {}",
+        legatum_client::coalition::head_name_if_met(&fighting, winner)
+    );
+    let offer = |gold| {
+        offer_row(&fighting, &[], sparta, TreatyKind::Alliance, &mut |_, _| {
+            Some(quote(gold))
+        })
+        .unwrap()
+        .0
+    };
+    assert_eq!(
+        offer(-30).upkeep,
+        Some(format!("You pay {upkeep} Gold a turn ({none})."))
+    );
+    let free = offer(0);
+    assert_eq!(free.price.as_deref(), Some(per_turn.as_str()));
+    assert!(
+        free.note
+            .unwrap()
+            .ends_with(&format!("{}.", none.replacen('n', "N", 1)))
+    );
     // Queued at no Gold, it still reads as its upkeep.
     let (row, _) = offer_row(
         &view,

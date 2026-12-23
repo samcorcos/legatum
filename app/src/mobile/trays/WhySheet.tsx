@@ -26,7 +26,7 @@ function Health({ h }: { h: WhyHealth }) {
   const after = h.after ?? 0;
   const loss = h.hp - after;
   return <li data-testid="why-health">
-    <span className="m-why-hp-name"><Icon name={/Walls$/.test(h.label) ? 'ui-siege' : 'mark-heal'} size={16} /><span className="m-why-label">{h.label}</span>
+    <span className="m-why-hp-name"><Icon name={h.walls ? 'ui-siege' : 'mark-heal'} size={16} /><span className="m-why-label">{h.label}</span>
       <span className="m-num">{h.hp} → {h.after === null ? <b>lost</b> : <b>{after}</b>}</span>{h.after !== null && loss > 0 && <b className="m-num m-neg">−{loss}</b>}</span>
     {h.split.length > 0 && <small className="m-why-split">{h.split.map((s) => `${s.label} −${s.value}`).join(' · ')}</small>}
   </li>;

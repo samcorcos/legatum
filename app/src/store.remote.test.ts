@@ -1,4 +1,5 @@
 import { onlineUnitIntros } from './celebrate/unitIntroModel';
+import { MSG_TOO_MANY_WINDOWS } from './remote';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from './store';
 import { FixtureClient } from './test/fixtureEngine';
@@ -158,4 +159,19 @@ it("clears my order errors and Ready when the next turn's view arrives", () => {
   expect(useGame.getState().ready).toEqual([false]);
   expect(useGame.getState().errors).toEqual([[]]);
   expect(useGame.getState().orders).toEqual([[]]);
+});
+
+it('keeps why a running game was disconnected apart from later notices, until the player rejoins', () => {
+  useGame.getState().joinSeat(0, 'Ana');
+  const socket = Socket.instances[0];
+  socket.open();
+  socket.push({ type: 'welcome', seat: 0, game_id: 'g1', orders: [] });
+  socket.push({ type: 'view', view });
+  (socket as unknown as { onclose(ev: { code: number; reason: string }): void }).onclose({ code: 1013, reason: 'too many connections from one address' });
+  expect(useGame.getState().net).toMatchObject({ conn: 'closed', closedReason: MSG_TOO_MANY_WINDOWS });
+  expect(useGame.getState().error).toBeNull();
+  useGame.setState({ error: 'No route to that tile.' });
+  expect(useGame.getState().net?.closedReason).toBe(MSG_TOO_MANY_WINDOWS);
+  useGame.getState().rejoinOnline();
+  expect(useGame.getState().net).toMatchObject({ conn: 'connecting', closedReason: null });
 });
