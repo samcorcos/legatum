@@ -180,9 +180,11 @@ extension NativeGame {
     }
 
     /// The ×: put this one and the rest away, for the turn report to tell; an alarm not read yet, and the end, stay.
+    /// An alarm still leaves the map on the danger.
     func momentCloseAll(_ moment: MomentInfo) {
         Feel.select()
         send(["m": "dismiss_moment", "id": moment.id, "rest": true])
+        if moment.kind != "meeting", moment.action == "show", let at = moment.at { focus(at) }
     }
 
     /// Escape (VoiceOver's two-finger scrub): only put the moment away, as Later and Continue do.
@@ -274,11 +276,6 @@ struct MomentView: View {
 
     var body: some View {
         ZStack {
-            // Until the plate takes taps, nothing under it does either.
-            Color.clear
-                .contentShape(Rectangle())
-                .onTapGesture {}
-                .accessibilityHidden(true)
             if let film = filmURL {
                 // During a film, escape only ends the film (MomentFilmView).
                 MomentFilmView(url: film, kicker: moment.kicker, title: moment.title, game: game) {
@@ -321,6 +318,34 @@ struct MomentView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
             if wave == mine { readyFor = id }
         }
+    }
+}
+
+/// The clear layer under the plates. It stays 0.4 s after the last one goes, so the second tap of a double tap never
+/// reaches End turn. It stops taps only: VoiceOver moves on to the map at once.
+struct MomentTapGuard: View {
+    let open: Bool
+    @State private var held = false
+    @State private var wave = 0
+
+    var body: some View {
+        Color.clear
+            .contentShape(Rectangle())
+            .onTapGesture {}
+            .allowsHitTesting(open || held)
+            .accessibilityHidden(true)
+            .onAppear { held = open }
+            .onChange(of: open) { now in
+                wave += 1
+                let mine = wave
+                if now {
+                    held = true
+                } else {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                        if wave == mine { held = false }
+                    }
+                }
+            }
     }
 }
 
@@ -545,7 +570,7 @@ struct MomentPlate: View {
             .padding(.top, 8)
             .padding(.leading, 12)
             .accessibilityLabel("Close all")
-            .accessibilityHint("Unread alarms and the end of the game still open.")
+            .accessibilityHint("Unread warnings, your empire’s fall and the end of the game still open.")
         }
     }
 

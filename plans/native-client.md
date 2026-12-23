@@ -355,8 +355,8 @@ One turn shows the alarms first (a War on you, then a team at its victory target
 wonders and the technologies. A new alarm goes ahead of plates left from an earlier turn, behind the one on screen. Every
 wonder won or lost shows; the technologies' plate gives way when they fill the turn, and the turn report has them. While
 more wait, the filled button counts them and opens nothing under the next one (it reads Continue, with no Diplomacy
-or Later beside it; a War or a lost city still leaves the map on the danger, and a first contact behind it does not move it), and a × puts the rest away except alarms and the end. A dismissal names its plate, and a plate takes
-no taps for 0.4 s after it appears, so a double tap never puts away one nobody has read. Plates are not saved: one still
+or Later beside it; a War, a lost city or a captured wonder, which lead with Show on map when alone, still leaves the map on the danger, and a first contact behind it does not move it), and a × puts the rest away except alarms and the end. A dismissal names its plate, and a plate takes
+no taps for 0.4 s after it appears, nor does the game for 0.4 s after the last one goes, so a double tap never puts away one nobody has read. Plates are not saved: one still
 waiting when iOS closes the app is only in the turn report.
 Not ported yet: a first unit, a veteran's name, natural wonders, a VP scored, the raid film, a wonder's history and Read
 more, One more turn, the technology plate's Research link, the web's alarms for a team close to victory, a War you

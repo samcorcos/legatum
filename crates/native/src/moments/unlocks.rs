@@ -21,6 +21,11 @@ pub(super) fn techs_moment(view: &PlayerView, techs: &[TechId]) -> Option<Moment
     m.kicker = String::new();
     m.title = format!("{} technologies", techs.len());
     m.unlocks = shown.iter().map(|t| row(view, *t, faction)).collect();
+    // What stands on it is in the first row: never something this people can no longer build.
+    m.figure = buildable(view, *first, faction)
+        .iter()
+        .find_map(|b| b.unlock)
+        .and_then(|u| MomentFigure::of(&u.item, faction));
     m.lines = research_line(view).into_iter().collect();
     let more = techs.len() - shown.len();
     if more > 0 {
@@ -46,13 +51,18 @@ pub(super) fn techs_moment(view: &PlayerView, techs: &[TechId]) -> Option<Moment
     Some(m)
 }
 
+/// What `tech` gives this people, without what they cannot build.
+fn buildable(view: &PlayerView, tech: TechId, faction: Faction) -> Vec<Benefit<'_>> {
+    benefits(&view.research.unlocks, tech, faction)
+        .into_iter()
+        .filter(|b| b.unlock.is_none_or(|u| u.locked_note.is_none()))
+        .collect()
+}
+
 /// One technology of several: its first benefit in the Research page's words, and how many more there are. What this
 /// people cannot build is left out of both.
 fn row(view: &PlayerView, tech: TechId, faction: Faction) -> MomentUnlock {
-    let gives: Vec<Benefit> = benefits(&view.research.unlocks, tech, faction)
-        .into_iter()
-        .filter(|b| b.unlock.is_none_or(|u| u.locked_note.is_none()))
-        .collect();
+    let gives = buildable(view, tech, faction);
     MomentUnlock {
         picture: gives.first().map_or_else(
             || Picture {

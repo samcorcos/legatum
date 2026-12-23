@@ -953,6 +953,14 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
         }
     }
     out.extend(unlocks::techs_moment(after, &techs));
+    // What fell leads to the map, as a War does.
+    for m in &mut out {
+        if (m.kind == "city_lost" || m.captured) && m.at.is_some() {
+            m.primary = "Show on map".into();
+            m.action = Some("show");
+            m.later = Some("Continue");
+        }
+    }
     out.sort_by_key(|m| place(if m.captured { "city_lost" } else { m.kind }));
     // A technology gives way when the turn's story is full: its line stays in the report.
     let story = |m: &Moment| matches!(m.kind, "wonder" | "wonder_lost" | "tech");
@@ -1837,6 +1845,10 @@ mod tests {
         );
         assert_eq!(out[0].lines[0], "Taken by Rome.");
         assert_eq!(out[0].at, Some(pos));
+        assert_eq!(
+            (out[0].primary.as_str(), out[0].action, out[0].later),
+            ("Show on map", Some("show"), Some("Continue"))
+        );
         let razed = Event::CityRazed {
             city,
             from: me,
@@ -1890,6 +1902,13 @@ mod tests {
         let out = moments(&view, &view, &[taken, gone]);
         assert_eq!((out.len(), out[0].kind), (1, "wonder_lost"), "{out:?}");
         assert!(out[0].alarm() && out[0].must_be_read());
+        assert_eq!(out[0].figure, MomentFigure::wonder(building));
+        let art = &out[0].figure.as_ref().unwrap().art;
+        assert_eq!(art, "unlocks/building-greatlibrary-256.png");
+        assert_eq!(
+            (out[0].primary.as_str(), out[0].action),
+            ("Show on map", Some("show"))
+        );
         let behind = out[0].clone().with_more_behind();
         assert_eq!((behind.action, behind.at), (Some("show"), Some(pos)));
         let race = Event::WonderRaceLost {
