@@ -123,7 +123,8 @@ fn tile_picture(picture: TilePicture) -> Picture {
             let slug = format!("{r:?}").to_lowercase();
             Picture {
                 art: Some(format!("resources/{slug}-256.png")),
-                icon: format!("resource-{slug}"),
+                // Never seen: every resource is painted, and its engraved glyph is retired (`NativeIcons.swift`).
+                icon: "improvement-quarry".into(),
             }
         }
         // The web's own files, beside `terrain/` (`app/public/wonders`).
@@ -369,5 +370,26 @@ impl ClientSession {
             None => {}
         }
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_resource_and_natural_wonder_has_its_painting() {
+        let app = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app");
+        let resources = legatum_core::resources::Resource::ALL.map(TilePicture::Resource);
+        let wonders = legatum_core::wonders::Wonder::ALL.map(TilePicture::Wonder);
+        for picture in resources.into_iter().chain(wonders) {
+            let art = tile_picture(picture).art.unwrap();
+            // `terrain/` is filled from the assets (tools/release/app-dist.sh); `wonders/` is public as it is.
+            let file = match art.strip_prefix("../") {
+                Some(public) => app.join("public").join(public),
+                None => app.join("src/assets").join(&art),
+            };
+            assert!(file.is_file(), "{art} is not painted");
+        }
     }
 }
