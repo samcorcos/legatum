@@ -598,6 +598,8 @@ function AccountButton({ onHostSave }: { onHostSave: (save: SaveFile) => void })
   const accountNow = useAccount();
   const { session } = accountNow;
   const sync = shownSync(accountNow);
+  // Only bad news is said here. A long email takes the ellipsis; the status is never cut.
+  const status = session && (sync === 'offline' || sync === 'refused') ? syncStatusLabel(sync) : null;
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const close = () => {
@@ -613,8 +615,10 @@ function AccountButton({ onHostSave }: { onHostSave: (save: SaveFile) => void })
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         aria-expanded={open}
+        title={session && status ? `${session.account.email} · ${status}` : undefined}
       >
-        <span>{session ? (sync === 'offline' || sync === 'refused' ? `${session.account.email} · ${syncStatusLabel(sync)}` : session.account.email) : 'Sign in'}</span>
+        <span>{session ? session.account.email : 'Sign in'}</span>
+        {status && <span className="title-account-status">· {status}</span>}
       </button>
       {open && <AccountDialog onClose={close} onHostSave={onHostSave} />}
     </>

@@ -145,6 +145,7 @@ This file holds the current rules, one line each. The user's words, dates, as-bu
     - On a phone a bare × in a row may only cancel something you can redo (an order); deleting a save or a seat is always two taps.
     - A two-tap action never completes from a double tap. Ignore a second tap within about 350 ms of arming, whether the control was armed in place (`mobile/kit/useTwoTap.ts`) or the surface opened already armed (400 ms: This turn opened by a review). When an armed state adds a line to a sheet's foot, keep the row it is about in view.
     - Say "Offline" only when the server could not be reached; a refused upload says "not synced".
+    - When a fixed-width control joins a name and a status ("email · Could not refresh"), the name takes the ellipsis and the status is never cut; the full text is the control's `title` (the title screen's account button, #2459).
     - An empty list says "none yet" only when the last try to load it worked; after a failed refresh it says it could not load, and a list still showing says it may be out of date, until that same list loads.
     - A native Continue never replaces a game the player can't reach another way.
     - A "not synced" state names the game on its row and gives the next step.
