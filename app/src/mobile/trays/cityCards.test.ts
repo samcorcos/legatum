@@ -145,6 +145,13 @@ describe('unit lines, queueing behind a prerequisite, rates and Walls names', ()
     };
     expect([head([up]).level, head([up]).rows.map((r) => r.note.split(' · ')[0])]).toEqual(['To +20% health', ['To +30% health']]);
     expect(head([]).level).toBe('');
+    // Under attack is said once: on the upgrade being built, else on the first one queued.
+    const attacked = (producing: ProductionItem) => {
+      const city = cityWith({ walls_blocked: true, producing, production_queue: [up, up], production_cost: 40, turns_to_complete: 8, options: [opt(spearman, 40, 10), opt(up, 80, 13)] });
+      return cityNow({ view: viewWith(city), city: { ...city, walls_level: 1, walls_upgrades: 1 }, orders: [] });
+    };
+    expect(attacked(spearman).rows.map((r) => r.note)).toEqual(['To +20% health · Under attack', 'To +30% health']);
+    expect([attacked(up).status, ...attacked(up).rows.map((r) => r.note)]).toEqual(['Under attack', 'To +30% health', 'To +40% health']);
   });
 
   it('a build that would never finish is marked, except while the Royal Tomb stops the city (#2650)', () => {

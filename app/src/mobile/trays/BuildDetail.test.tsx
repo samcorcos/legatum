@@ -39,13 +39,13 @@ it('Walls work under attack can be built or queued, and says it cannot finish ye
   };
   const button = (id: string) => container.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
   show();
-  expect(container.querySelector('[data-testid="build-why"]')!.textContent).toContain("Can't finish while under attack");
+  expect(container.querySelector('[data-testid="build-why"]')!.textContent).toContain("Can't finish under attack");
   expect([button('build-now').disabled, button('build-queue').disabled]).toEqual([false, false]);
   act(() => button('build-now').click());
   expect(build).toHaveBeenCalledWith(walls);
 
   // The reason is red on the one being built too, as it is before it starts.
-  const why = () => { const p = container.querySelector('[data-testid="build-why"]')!; return [p.textContent!.includes("Can't finish while under attack"), p.classList.contains('bad')]; };
+  const why = () => { const p = container.querySelector('[data-testid="build-why"]')!; return [p.textContent!.includes("Can't finish under attack"), p.classList.contains('bad')]; };
   expect(why()).toEqual([true, true]);
   d.producing = walls;
   show();

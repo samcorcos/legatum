@@ -327,6 +327,8 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
   const rows0 = new Set<string>();
   // A queued item is done after everything before it: the turns add up (at today's yields).
   let done = waiting || walls ? null : item?.kind === 'Project' ? null : turns && turns > 0 ? turns : null;
+  // "Under attack" is said once, where the first Walls work is: an upgrade after it keeps only its level.
+  let attackSaid = walls && !tomb;
   const rows: QueueRow[] = queue.flatMap((q, i) => {
     if (isUpgradeWalls(q)) walled++;
     if (i === 0) return [];
@@ -334,8 +336,9 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
     // Walls can't finish under attack, so nothing from them on has a turn to give.
     const underAttack = !!d.walls_blocked && isWallsWork(q);
     done = done !== null && o && o.turns > 0 && !o.resource_blocker && !underAttack && q.kind !== 'Project' ? done + o.turns : null;
-    const when = o?.resource_blocker ? shortReason(o.resource_blocker, o.supply_need) : underAttack ? 'Under attack' : isGrow(q) ? (i < queue.length - 1 ? 'Grow once' : 'Keeps growing')
+    const when = o?.resource_blocker ? shortReason(o.resource_blocker, o.supply_need) : underAttack ? (attackSaid && isUpgradeWalls(q) && manyWalls ? '' : 'Under attack') : isGrow(q) ? (i < queue.length - 1 ? 'Grow once' : 'Keeps growing')
       : done !== null ? `Done in ${done} turns` : o && o.turns > 0 ? `${o.turns} turn${o.turns === 1 ? '' : 's'} once started` : '';
+    if (when === 'Under attack') attackSaid = true;
     const bank = (d.production_banked ?? []).find((b) => sameItem(b.item, q));
     const kept = bank && o && !rows0.has(itemKey(q)) ? `${costInFactionYield(faction ?? 'India', bank.progress)} of ${costInFactionYield(faction ?? 'India', o.cost)} kept` : '';
     rows0.add(itemKey(q));
