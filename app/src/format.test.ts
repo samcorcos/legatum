@@ -211,10 +211,11 @@ describe('Alliance reports', () => {
     expect(report.details).toEqual([
       'Allies defend each other at once, and each ally chooses whether to join the other’s wars. They share sight and can cross each other’s borders.',
       'Each empire pays 1 Gold a turn for every city it owns, and never less than 1 Gold.',
+      'Neither pays while either ally is at War with an empire close to winning.',
       'Protected until turn 13: leaving before then costs 120 Gold and is a betrayal.',
     ]);
     // The fixed Standard breach cost is 120 Gold.
-    expect(report.details[2]).toContain('costs 120 Gold');
+    expect(report.details[3]).toContain('costs 120 Gold');
   });
 
   it('reports Gold payments as a cost for the payer', () => {

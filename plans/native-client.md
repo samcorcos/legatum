@@ -374,7 +374,7 @@ War. It queues through the diplomacy path (`war_declaration`, `queue_diplomacy`)
 the attack goes with it only when War starts this turn. A captured city's page has a Raze row, asked first (above
 Defence when taken this turn; none for an original capital). Every refusal is the core's (`validate`), and exploring
 units take their `explore_step` at End turn. Follow-ups: the web's painted orb icons (`app/src/assets/icons/*.svg`)
-in place of the SF Symbols ink glyphs (iOS 15 cannot draw SVG; they need converting to PDF or PNG assets).
+in place of the SF Symbols ink glyphs (`GameIcon`, `NativeIcons.swift`, draws them by their web names).
 - A queued Upgrade, Siege, Disband, Pillage, Heal, Explore or Auto-fire has a row over the turn button
   (`economy.rs::unit_trace`): a tap selects the unit, its × cancels the order; so do a promotion and a name
   (`veteran_trace`). The unit's counter also wears the web's order badge (#2618,
@@ -529,6 +529,11 @@ paintings, never emblems, so these rows have none. Not yet: portraits on the onl
 the end's podium and on the moments' plates that name a people (they can use `PeoplePortrait`), the web's emblem on the race chip, and the web's portraits on the game menu, the faction
 goal's plate and the free technologies page, and the web's short identity line ("Alpine stewards of coin") under each name in the
 people picker: those lines are only in `app/src/factionSheets.ts` today.
+
+As built (2026-12-23): the web's icons (`crates/native/src/icons.rs`, `NativeIcons.swift`). `GameIcon(name:size:)` shows an
+icon of `app/src/assets/icons`, or a people's glyph, by its web name in the text's colour. iOS 15 can't draw an SVG, so
+the map's rasteriser draws the file the app already carries for the map; nothing ships twice. New native pages use it,
+never an SF Symbol, for anything the web has an icon for.
 
 As built (2026-12-21): map lenses, the world map and city alarms (`NativeMapTools.swift`; `crates/client/src/lens.rs`,
 `alarms.rs`; `crates/native/src/lens.rs`, `worldmap.rs`; `crates/render/src/minimap.rs`). Two medallions on the right

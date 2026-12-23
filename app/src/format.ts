@@ -19,7 +19,7 @@ import { CITY_HEAL, CITY_HP, CONSTANTINOPLE_WALLS_RECOVERY_PERCENT, WALLS_REPAIR
 import { ageName, BUILDING_NAME, unitIconName, FACTION_GOAL, RULES, TECH_NAME, CAPTURE_RESISTANCE_TURNS, eraScaled, factionGoalTarget, UNIT_NAME, itemName, pluralUnit, wallsUpgradeName, WALL_UPGRADE_BONUS_PERCENT, MAX_WALL_UPGRADES, wallLevelLabel, theName, isNoGoldPlayer } from './data';
 import { newlyPayable, priceForVp } from './eraObjectives';
 import { unseated } from './capitalMark';
-import { bearing, empireNameOf, empireOfPlayer, empireTitle, PEOPLE_NAME, placeName, UNKNOWN_EMPIRE, unmetPlayer, unmetTeam } from './empires';
+import { bearing, empireNameOf, empireOfPlayer, empireTitle, headNameIfMet, placeName, UNKNOWN_EMPIRE, unmetPlayer, unmetTeam } from './empires';
 import { CAMP_CLEAR_GOLD, isBarbarian } from './barbarians';
 import { STRENGTH_PERCENT, perkName, perkSummary } from './promotion';
 import { distance, hexEq } from './hex';
@@ -138,6 +138,8 @@ export interface ReportContext {
   teamPlayers?(team: number): PlayerId[];
   /** The empire's name as everywhere else in the UI (`empireTitle`). */
   empireName?(team: number): string;
+  /** The empire's people, plural, as the alarms name it: "the Swiss", or "the Swiss · AI 2" beside another Swiss team. */
+  empirePeople?(team: number): string;
   /** One player's empire as everywhere else in the UI (`empireOfPlayer`); falls back to `playerName`. */
   empireOf?(id: PlayerId): string;
   /** Rewrites raw player names inside core's text ("AI 3's Scout") the same way. */
@@ -226,6 +228,7 @@ export function contextFromViews(before: PlayerView | null, after: PlayerView): 
     teamPlayers: (team) => after.players.filter((p) => p.team === team).map((p) => p.id),
     // An empire this seat has not met is "an unknown empire" in every line, as in Civ (`unmetTeam`).
     empireName: (team) => (unmetTeam(after, team) ? UNKNOWN_EMPIRE : empireTitle(after, team)),
+    empirePeople: (team) => headNameIfMet(after, team),
     treatyKind: (id) => treaties.get(id) ?? null,
     ownCityAt: (hex) => after.cities.find((c) => c.owner === after.me && hexEq(c.pos, hex))?.name ?? null,
     allied: (t) => [before, after].some((v) => v?.diplomacy?.relations.some((r) =>
@@ -1040,8 +1043,7 @@ function empireLabel(ctx: ReportContext, team: number): string {
 /** A team two VP short of its target: the turn report's line for the near-victory alarm (UI only; no event stands behind it). Red for rivals, green for your own team, neutral for allies. */
 export function victoryNearLine(near: HoldCard, ctx: ReportContext): ReportLine {
   const own = near.team === ctx.teamId, ally = !own && !!ctx.allied?.(near.team);
-  const peoples = (ctx.teamPlayers?.(near.team) ?? []).map((id) => ctx.playerFaction?.(id)).filter((f): f is Faction => !!f).map((f) => `the ${PEOPLE_NAME[f]}`);
-  const named = peoples.length ? peoples.join(' and ') : empireLabel(ctx, near.team);
+  const named = ctx.empirePeople?.(near.team) ?? empireLabel(ctx, near.team);
   const unknown = named === UNKNOWN_EMPIRE;
   const subject = own ? ((ctx.teamPlayers?.(near.team).length ?? 1) > 1 ? 'Your team is' : 'You are') : `${named.charAt(0).toUpperCase()}${named.slice(1)} ${unknown ? 'is' : 'are'}`;
   return line('victory', `${subject} ${near.target - near.vp} VP from victory: ${near.vp} of ${near.target}`, {
@@ -1184,7 +1186,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const until = r.security?.protected_until;
       const upkeep = terms ? `${terms.upkeep} Gold a turn for every city it owns, and never less than ${terms.upkeep} Gold` : 'Gold for each owned city every turn';
       return diplomacyLine(`Alliance ${between(r.a, r.b)} signed · begins turn ${r.effective_turn}`, { weight: 2,
-        details: [ALLIANCE_SHARES, `Each empire pays ${upkeep}.`,
+        details: [ALLIANCE_SHARES, `Each empire pays ${upkeep}.`, 'Neither pays while either ally is at War with an empire close to winning.',
           ...(until ? [`Protected until turn ${until}: leaving before then costs ${terms ? `${terms.breachCost} Gold` : 'Gold'} and is a betrayal.`] : [])] });
     }
     // Deals: Open Borders let each side's units enter the other's land at Peace.
@@ -2020,7 +2022,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     }
     case 'UnitSpecialized': {
-      return line('combat', `${unitLabel(ctx, e.unit, e.owner, e.unit_kind)} specialized in ${perkName(e.perk)} (${perkSummary(e.perk)})`, {
+      // The player's choice, not a fight: filed under Orders (the phone's Empire section), never War.
+      return line('orders', `${unitLabel(ctx, e.unit, e.owner, e.unit_kind)} specialized in ${perkName(e.perk)} (${perkSummary(e.perk)})`, {
         at: e.at,
         players: [e.owner],
         weight: 1,

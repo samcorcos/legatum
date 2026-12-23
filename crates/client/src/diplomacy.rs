@@ -61,15 +61,20 @@ pub fn verb_for(name: &str, verb: &str) -> String {
 /// same people.
 pub fn player_name(view: &PlayerView, p: &PlayerPublic) -> String {
     let people = legatum_core::data::faction_name(p.faction);
+    match twin_seat(view, p) {
+        Some(seat) => format!("{people} · {seat}"),
+        None => people.to_string(),
+    }
+}
+
+/// The seat name that tells an empire from another team's of the same people ("AI 2"), or none when no other team
+/// plays it (TS `twinSeat`).
+pub fn twin_seat<'a>(view: &PlayerView, p: &'a PlayerPublic) -> Option<&'a str> {
     let twin = view
         .players
         .iter()
         .any(|o| o.id != p.id && o.team != p.team && o.faction == p.faction);
-    if twin && p.name != people {
-        format!("{people} · {}", p.name)
-    } else {
-        people.to_string()
-    }
+    (twin && p.name != legatum_core::data::faction_name(p.faction)).then_some(p.name.as_str())
 }
 
 /// The relation between the viewer's team and `team`, if any (TS `relationWith`).
