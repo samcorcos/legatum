@@ -314,7 +314,7 @@ export function GameScreen({ phone }: { phone: boolean }) {
       {!mobile && <BusyOverlay />}
       {credentialRejected ? (
         <div className="conn-banner">
-          Your saved seat credential is no longer valid.
+          You no longer hold your seat.
           <ReclaimSeatButton />
           <button className="btn quiet" onClick={() => useGame.getState().leaveOnline()}>Leave</button>
         </div>

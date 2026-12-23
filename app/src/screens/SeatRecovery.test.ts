@@ -67,8 +67,8 @@ it.each([true, false])('offers explicit reclaim after an invalid saved credentia
   sockets[0].push({ type: 'error', code: 'invalid_seat_credential', message: 'Invalid seat credential.' });
   expect(useGame.getState().screen).toBe('join');
   await act(async () => root.render(createElement(JoinScreen)));
-  // The Join screen's status refresh must not forget the rejection.
-  expect(useGame.getState().net?.credentialRejected).toBe(true);
+  // The Join screen's status refresh must not forget the host's rejection; a guest has nothing to reclaim.
+  expect(useGame.getState().net?.credentialRejected).toBe(isLocal);
   expect(!!button('Reclaim my seat')).toBe(isLocal);
 
   if (!isLocal) {
@@ -78,7 +78,7 @@ it.each([true, false])('offers explicit reclaim after an invalid saved credentia
     expect(sockets).toHaveLength(1);
     expect(rememberedSeat()).toBeNull();
     expect(container.textContent).not.toMatch(/Your seat|Rejoin/);
-    expect(container.textContent).toContain('Invalid seat credential.');
+    expect(container.textContent).toContain('You no longer hold your seat. Pick an open one, or ask the host to open one.');
     return;
   }
   await act(async () => {
@@ -101,6 +101,30 @@ it.each([true, false])('offers explicit reclaim after an invalid saved credentia
   expect(rememberedSeat()).toEqual({ seat: 0, name: 'Host', gameId: 'restarted', token: 'fresh-token', room: isLocal ? '' : 'https://relay.playlegatum.com/rooms/r' });
   expect(useGame.getState()).toMatchObject({ screen: 'game', busy: null, error: null, net: { conn: 'open', credentialRejected: false } });
   expect(button('Reclaim my seat')).toBeUndefined();
+});
+
+it.each([true, false])('a seat lost during a game sends a guest to Choose your seat and leaves the host its banner (local=%s)', async (isLocal) => {
+  const room = isLocal ? '' : 'https://relay.playlegatum.com/rooms/r';
+  rememberSeat({ seat: 0, name: 'Host', gameId: 'game', token: 'token', room });
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, text: async () => JSON.stringify({ ...status, is_local: isLocal }) }));
+  if (isLocal) hostThisTab(); else joinedFromThisTab(room);
+  await useGame.getState().boot();
+  sockets[0].open();
+  sockets[0].push({ type: 'welcome', seat: 0, game_id: 'game', orders: [] });
+  sockets[0].push({ type: 'view', view: { turn: 5, me: 0, team: 0, units: [], cities: [], players: [], finished: false } as unknown as PlayerView });
+  expect(useGame.getState().screen).toBe('game');
+  // The connection drops, and by the time it returns the seat is gone.
+  sockets[0].drop();
+  vi.advanceTimersByTime(500);
+  sockets[1].open();
+  sockets[1].push({ type: 'error', code: 'invalid_seat_credential', message: 'Invalid seat credential.' });
+  if (isLocal) {
+    expect(useGame.getState()).toMatchObject({ screen: 'game', error: null, net: { credentialRejected: true } });
+    return;
+  }
+  expect(useGame.getState()).toMatchObject({ screen: 'join', client: null, views: null, busy: null, error: 'You no longer hold your seat. Pick an open one, or ask the host to open one.' });
+  await act(async () => vi.advanceTimersByTime(60_000));
+  expect(sockets).toHaveLength(2);
 });
 
 it('does not offer reclaim for an unrelated error or an ordinary explicit Join', async () => {
