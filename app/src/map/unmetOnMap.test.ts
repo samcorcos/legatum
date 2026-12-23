@@ -1,0 +1,64 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { unmetSeats } from '../empires';
+import { fromOffset } from '../hex';
+import { playerColor, playerInk, setSeatFactions } from '../theme';
+import type { PlayerView } from '../types';
+import { cityBanners } from './render';
+import { mapBorderColor, mapPlayerColor, MAP_STYLES } from './style';
+import { TerrainCache } from './terrain';
+
+const GREY = '#888888';
+const W = 8, H = 8;
+
+/** Seat 0 (India) sees a walled Swiss city, seat 1's, on its own land. */
+function view(met: number[], extra: Partial<PlayerView> = {}): PlayerView {
+  const player = (id: number, faction: string) => ({ id, team: id, name: faction, faction, is_human: id === 0, alive: true, era: 1 });
+  return {
+    me: 0, team: 0, turn: 1, width: W, height: H, finished: false,
+    players: [player(0, 'India'), player(1, 'Switzerland')],
+    diplomacy: { met, relations: [], proposals: [] },
+    tiles: Array.from({ length: W * H }, (_, i) => ({ explored: true, visible: false, terrain: 'Grassland', ruin: false, owner: i === 27 ? 1 : null, resource: null, improvement: null })),
+    cities: [{ id: 7, owner: 1, name: 'Bern', pos: fromOffset(3, 3), population: 1, hp: 100, max_hp: 100, walls: true, walls_level: 1, visible: false, is_capital: false, detail: null }],
+    units: [], ...extra,
+  } as unknown as PlayerView;
+}
+const show = (v: PlayerView) => setSeatFactions(v.players.map((p) => p.faction), unmetSeats(v));
+
+afterEach(() => setSeatFactions([]));
+
+describe('an empire not met yet on the map', () => {
+  it('wears grey everywhere, and its own colour once met', () => {
+    show(view([]));
+    for (const color of [mapPlayerColor(1), mapBorderColor(1)]) expect(color).toBe(GREY);
+    expect([playerColor(1), playerInk(1)]).toEqual(['#888', '#888']);
+    expect(mapPlayerColor(0)).not.toBe(GREY);
+    show(view([1]));
+    for (const color of [mapPlayerColor(1), mapBorderColor(1), playerColor(1)]) expect(color).not.toMatch(/^#888/);
+  });
+
+  it('is shown once at War with you, and when the game is over', () => {
+    const war = { met: [], proposals: [], relations: [{ a: 0, b: 1, state: 'War', guarantee_until: 0 }] } as unknown as PlayerView['diplomacy'];
+    expect([...unmetSeats(view([], { diplomacy: war }))]).toEqual([]);
+    expect([...unmetSeats(view([], { finished: true }))]).toEqual([]);
+    expect([...unmetSeats(view([]))]).toEqual([1]);
+  });
+
+  it('has no emblem on its city banner until met', () => {
+    // Far out, so the banner is a seal and nothing needs measuring.
+    const glyph = (v: PlayerView) => {
+      show(v);
+      const [banner] = cityBanners(v, { x: 0, y: 0, zoom: 1 }, 1000, 600, 1, 'atlas', null, new Map(), () => null);
+      return banner.spec.glyph;
+    };
+    expect(glyph(view([]))).toBeNull();
+    expect(glyph(view([1]))).toBe('glyph-switzerland');
+  });
+
+  it('repaints its land and shows its Alpine Redoubt only once met', () => {
+    const marks = new TerrainCache(view([]), MAP_STYLES.atlas, 1, undefined, true) as unknown as { wallAt: Map<number, { bastion: boolean }>; update(v: PlayerView): void };
+    const bastion = () => [...marks.wallAt.values()].map((w) => w.bastion);
+    expect(bastion()).toEqual([false]);
+    marks.update(view([1]));
+    expect(bastion()).toEqual([true]);
+  });
+});

@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 
 use legatum_client::combat_fx::{CUE_DRIFT, Cue, Pt, world};
+use legatum_client::diplomacy::people_hidden;
 use legatum_core::data::unit_era_tier;
 use legatum_core::hex::Hex;
 use legatum_core::types::{
@@ -423,7 +424,7 @@ fn walls_name(view: &PlayerView, c: &CityView) -> String {
     let faction = view
         .players
         .iter()
-        .find(|p| p.id == c.owner)
+        .find(|p| p.id == c.owner && !people_hidden(view, p))
         .map_or(Faction::India, |p| p.faction);
     legatum_core::data::building_name_for(faction, BuildingKind::Walls).to_string()
 }

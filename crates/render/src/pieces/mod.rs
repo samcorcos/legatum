@@ -26,6 +26,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, mpsc};
 
 use legatum_client::combat_fx::{CombatPlan, Cue};
+use legatum_client::diplomacy::people_hidden;
 use legatum_core::types::{Faction, PlayerId};
 use legatum_core::view::PlayerView;
 use tiny_skia::Pixmap;
@@ -87,10 +88,13 @@ impl Seats {
             };
             wears.insert(id, f);
         }
-        Seats {
-            plays: players.into_iter().collect(),
-            wears,
+        let mut plays: HashMap<u8, Faction> = players.into_iter().collect();
+        // An empire not met yet has no people on the map: grey, no emblem, generic figures.
+        for p in view.players.iter().filter(|p| people_hidden(view, p)) {
+            plays.remove(&p.id.0);
+            wears.remove(&p.id.0);
         }
+        Seats { plays, wears }
     }
 
     pub fn player_faction(&self, p: PlayerId) -> Option<Faction> {

@@ -14,6 +14,7 @@ import { itemIcon, itemName, sameItem } from '../data';
 import { isFighter } from '../airText';
 import { capitalStar } from '../capitalMark';
 import { hexEq, hexToPixel, neighbors, tileIndex } from '../hex';
+import { unmetSeats } from '../empires';
 import { healthColor, playerInk, rgba } from '../theme';
 import { GOAL_CITY_ICON, goalCities, goalSealFor, isColoniaFounder, tombChip, tombStatus, type GoalCityKind, type TombStatus } from '../goalCities';
 import type { PathStep } from '../path';
@@ -500,11 +501,17 @@ interface ViewRenderCache {
 
 const viewRenderCache = new WeakMap<PlayerView, ViewRenderCache>();
 
+/** Each player's people as the map shows them. An empire not met yet has none: generic figures, no emblem. */
+function factionsOnMap(view: PlayerView): Map<number, Faction> {
+  const unmet = unmetSeats(view);
+  return new Map(view.players.filter((pl) => !unmet.has(pl.id)).map((pl) => [pl.id, pl.faction]));
+}
+
 function viewCacheOf(view: PlayerView): ViewRenderCache {
   const hit = viewRenderCache.get(view);
   if (hit) return hit;
   const W = view.width, H = view.height;
-  const factionOf = new Map<number, Faction>(view.players.map((pl) => [pl.id, pl.faction]));
+  const factionOf = factionsOnMap(view);
   const townTiles = new Set<number>();
   const cityHexes = new Set<string>();
   const besideImprovement = new Set<number>();
@@ -1856,12 +1863,13 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
   // The viewer's own Royal Tomb work, public on its player row: while it is on, every own banner shows its count.
   const own = view.players.find((pl) => pl.id === view.me);
   const myTomb = tombStatus({ tomb_turns: own?.tomb_turns, tomb_work: tombOrder ?? own?.tomb_work });
+  const factions = factionsOnMap(view);
   const items = view.cities.flatMap((c) => {
     const p = worldToScreen(cam, w, h, hexToPixel(c.pos, HEX_SIZE).x, hexToPixel(c.pos, HEX_SIZE).y);
     const townScale = cityDrawScale(cityStem(Math.max(0, (view.players.find((pl) => pl.id === c.owner)?.era ?? 1) - 1), cityTier(c.population)));
     if (bannerOffScreen(p, w, h, hexPx, townScale)) return [];
     const mine = c.owner === view.me;
-    const faction = view.players.find((pl) => pl.id === c.owner)?.faction;
+    const faction = factions.get(c.owner);
     // Every named banner needs a shape for ownership, including the smallest named hexes.
     const glyph = faction ? `glyph-${faction.toLowerCase()}` : null;
     // A capital taken this turn keeps its filled star until the VP seal lands (momentFx.ts), then goes hollow.
@@ -1960,9 +1968,10 @@ export function referenceBannerCovers(view: PlayerView, look: LookId, siege: Rea
   if (hit && hit.look === look && hit.siege === siege) return hit.covers;
   const hexPx = HEX_SIZE * LANDMARK_REF_ZOOM;
   const fs = Math.round(Math.max(11, Math.min(16, hexPx * 0.42)) * 2) / 2;
+  const factions = factionsOnMap(view);
   const covers = view.cities.map((c) => {
     const world = hexToPixel(c.pos, HEX_SIZE);
-    const faction = view.players.find((pl) => pl.id === c.owner)?.faction;
+    const faction = factions.get(c.owner);
     const spec = bannerSpec(view, c, faction ? `glyph-${faction.toLowerCase()}` : null, false);
     const meters = c.owner === view.me && c.visible ? bannerMeters(c, faction) : [];
     const at = { x: world.x * LANDMARK_REF_ZOOM, y: world.y * LANDMARK_REF_ZOOM };

@@ -70,6 +70,11 @@ export function unmetPlayer(view: Pick<PlayerView, 'team' | 'diplomacy' | 'playe
   return !!p && unmetTeam(view, p.team);
 }
 
+/** The players whose people and colours the map hides: not met yet, while the game goes on. */
+export function unmetSeats(view: Pick<PlayerView, 'team' | 'diplomacy' | 'players' | 'finished'>): ReadonlySet<number> {
+  return new Set(view.finished ? [] : view.players.filter((p) => unmetTeam(view, p.team)).map((p) => p.id));
+}
+
 /** `empireOfPlayer` in a sentence, or "an unknown empire" when this seat has not met it. */
 export function empireIfMet(view: Pick<PlayerView, 'team' | 'diplomacy' | 'players'>, id: number): string {
   return unmetPlayer(view, id) ? UNKNOWN_EMPIRE : empireOfPlayer(view, id);

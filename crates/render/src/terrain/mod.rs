@@ -33,6 +33,7 @@ pub mod towns;
 
 use std::sync::Arc;
 
+use legatum_client::diplomacy::people_hidden;
 use legatum_core::types::{Faction, ImprovementKind, PlayerId, Terrain};
 use legatum_core::view::PlayerView;
 use rayon::prelude::*;
@@ -497,7 +498,8 @@ impl TerrainPainter {
     pub fn update(&mut self, view: &PlayerView) -> Vec<WorldRect> {
         let (w, h) = (self.land.w, self.land.h);
         let n = (w * h) as usize;
-        self.border = border_colors(view);
+        // A tile whose owner's border colour changed repaints too: an empire met for the first time.
+        let was = std::mem::replace(&mut self.border, border_colors(view));
         let kind_at = |i: usize| {
             let t = &view.tiles[i];
             if t.explored {
@@ -532,7 +534,10 @@ impl TerrainPainter {
                 | (t.visible as u64) << 20
                 | (t.owner.map_or(0, |o| o.0 as u64 + 1)) << 21
                 | (imp_code(t) as u64) << 30;
-            if s == self.sig[i] {
+            let recoloured = t
+                .owner
+                .is_some_and(|o| was.get(o.0 as usize) != self.border.get(o.0 as usize));
+            if s == self.sig[i] && !recoloured {
                 continue;
             }
             const LAND: u64 = (1 << 20) - 1;
@@ -1956,7 +1961,9 @@ fn towns_of(view: &PlayerView) -> Vec<Option<towns::Town>> {
             continue;
         }
         let owner = player(c.owner);
-        let bastion = owner.is_some_and(|p| p.faction == Faction::Switzerland);
+        // The Swiss Alpine Redoubt says whose city it is, so before contact it is drawn as ordinary Walls.
+        let bastion =
+            owner.is_some_and(|p| p.faction == Faction::Switzerland && !people_hidden(view, p));
         let producing = c.detail.as_ref().and_then(|d| d.producing.as_ref());
         let builds_constantinople = c.constantinople_walls_stage > 0
             || (c.owner == view.me
@@ -2024,6 +2031,9 @@ fn border_colors(view: &PlayerView) -> Vec<Rgba> {
     let mut out = vec![Rgba::hex(style::NO_SEAT_BORDER); 256];
     for (k, f) in seats.into_iter().enumerate() {
         out[k] = Rgba::hex(style::seat_border(f));
+    }
+    for p in view.players.iter().filter(|p| people_hidden(view, p)) {
+        out[p.id.0 as usize] = Rgba::hex(style::NO_SEAT_BORDER);
     }
     out
 }

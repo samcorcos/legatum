@@ -10,6 +10,7 @@ import type { CityView, PlayerView, Terrain } from '../types';
 import { PLAYER_BORDER_DASH, hexToRgb, rgba } from '../theme';
 import { CITY_CANVAS, CITY_ERAS, CITY_GROUND, CITY_WORLD, WALLED_TOWN_SCALE, blockedCityDirs, townOval, cityArtArrivals, cityDrawDrop, drawCityCanvas, cityArtEpoch, cityImage, cityStem, cityTier, isBuildingConstantinopleWalls, placeCity, resolveWallRing, walledTown, markStem, ringEraOf, spriteSize, traceCityArt, wallDrawScale, wallImage, type CityTier } from './cityArt';
 import { sitesOf } from './constructionSites';
+import { unmetSeats } from '../empires';
 import { mapBorderColor, mapPlayerColor, type BorderSpec, type MapStyle } from './style';
 import { getBorderVariant, type BorderVariant } from './borderVariant';
 import { MAX_CACHED_LEVELS, MAX_CHUNKS, cacheLimit, evictionPlan, fallbackLevels, showLanded, stageFits, gestureLevel, affectedChunkKeys } from './chunkCache';
@@ -357,6 +358,8 @@ export class TerrainCache {
   private wallAt = new Map<number, Wall>();
   /** Each empire's current era, 0-based (public): a city is painted in its owner's era. */
   private ownerEra = new Map<number, number>();
+  /** Empires not met yet: grey borders and plain Walls until contact. */
+  private unmet: ReadonlySet<number> = new Set();
   /** Per-tile improvement ground code (0=none, 1=farm, 2=irrigated-farm, 3=pasture, 4=lumber-mill) baked into chunks. */
   private impGround: Uint8Array;
   private artEpoch = 0;
@@ -482,6 +485,9 @@ export class TerrainCache {
     const n = this.w * this.h;
     // `era` is 1-based in the view; a legacy game without eras paints everything Ancient.
     const ownerEra = new Map((view.players ?? []).map((p) => [p.id, Math.max(0, (p.era ?? 1) - 1)] as const));
+    const unmet = unmetSeats(view);
+    // The Swiss Alpine Redoubt says whose city it is, so before contact it is drawn as ordinary Walls.
+    const bastionOf = (id: number) => !unmet.has(id) && view.players.find((p) => p.id === id)?.faction === 'Switzerland';
     const cityAt = new Map<number, CityView>();
     const wallAt = new Map<number, Wall>();
     for (const c of view.cities) {
@@ -489,17 +495,15 @@ export class TerrainCache {
       if (i < 0) continue;
       cityAt.set(i, c);
       if (c.walls) {
-        const bastion = view.players.find((p) => p.id === c.owner)?.faction === 'Switzerland';
-        wallAt.set(i, { bastion, constantinople: Boolean(c.constantinople_walls), building: false, ring: ringEraOf(c.walls_level ?? 1) });
+        wallAt.set(i, { bastion: bastionOf(c.owner), constantinople: Boolean(c.constantinople_walls), building: false, ring: ringEraOf(c.walls_level ?? 1) });
       }
     }
     for (const site of sitesOf(view)) {
       if (!site.walls || wallAt.has(site.tile)) continue;
-      const bastion = view.players.find((p) => p.id === site.owner)?.faction === 'Switzerland';
       const city = cityAt.get(site.tile);
       const constantinople = Boolean(city && isBuildingConstantinopleWalls(view, city));
       // Walls being built become level I: their footings are the Ancient ring's (or Constantinople's).
-      wallAt.set(site.tile, { bastion, constantinople, building: true, ring: ringEraOf(1) });
+      wallAt.set(site.tile, { bastion: bastionOf(site.owner), constantinople, building: true, ring: ringEraOf(1) });
     }
     if (this.marksOnly) {
       this.tiles = view.tiles;
@@ -537,7 +541,8 @@ export class TerrainCache {
       const constantinople = Boolean(nextWall?.constantinople);
       const imp = improvementGroundCode(t);
       const prevImp = this.impGround ? this.impGround[i] : 0;
-      if (s === this.sig[i] && ring === (prevWall?.ring ?? -1) && constantinople === Boolean(prevWall?.constantinople) && imp === prevImp) continue;
+      const recoloured = t.owner !== null && unmet.has(t.owner) !== this.unmet.has(t.owner);
+      if (s === this.sig[i] && ring === (prevWall?.ring ?? -1) && constantinople === Boolean(prevWall?.constantinople) && imp === prevImp && !recoloured) continue;
       if (landChanged(this.sig[i], s)) land = true;
       this.sig[i] = s;
       if (this.impGround) this.impGround[i] = imp;
@@ -584,6 +589,7 @@ export class TerrainCache {
     this.cityAt = cityAt;
     this.wallAt = wallAt;
     this.ownerEra = ownerEra;
+    this.unmet = unmet;
     if (!dirty) return;
     this.cancelJob();
     if (regions && land) {

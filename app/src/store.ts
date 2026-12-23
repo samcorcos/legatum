@@ -84,6 +84,7 @@ import { mapViewport } from './map/camera';
 import { cancelTurnFeedback, feel, feedbackForTurn, playTurnFeedback } from './feel';
 import { MAX_LIVE_FEEDBACK, sanitizeLiveFeedback, speechRecognitionSupported, type LiveFeedbackEntry } from './liveFeedback';
 import { TrainingDriver, reportLine as trainingReportLine, trainingCapMs, writeTrainingLog, type TrainingEngine, type TrainingProgress, type TrainingUi } from './training';
+import { unmetSeats } from './empires';
 import { setSeatFactions } from './theme';
 import { PING_MIN_GAP_MS, pingAvailable, withPing, type TeamPing } from './teamPing';
 import {
@@ -3176,8 +3177,8 @@ export const pendingAlarms = (s: Pick<State, 'report' | 'seat' | 'alarmSeen' | '
 
 // Empire colours follow the faction: tell the colour helpers who is who before any component renders the new views.
 useGame.subscribe((state, previous) => {
-  const players = state.views?.[0]?.players;
-  if (players && state.views !== previous.views) setSeatFactions(players.map((p) => p.faction));
+  const view = state.views?.[state.seat] ?? state.views?.[0];
+  if (view?.players && (state.views !== previous.views || state.seat !== previous.seat)) setSeatFactions(view.players.map((p) => p.faction), unmetSeats(view));
 });
 
 useGame.subscribe((state, previous) => {
