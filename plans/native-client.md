@@ -669,11 +669,12 @@ Not yet:
 
 - Map inputs still the ordinary map's only: the Settle lens's site card, the armed Ping's ghost ring, and a Safari
   trackpad pinch (`gesturestart`).
-- The cards' words come from the TypeScript planner (`path.ts`): where it and `legatum_client::route` differ (enemy
-  reach, below), the card's turn count can disagree with the route drawn. Hover cards do not yet step around city
-  banners, which the worker draws.
-- A Shift stop's preview weighs terrain only, while Shift+right-click orders the leg the TypeScript planner picks, which
-  goes round units, so the two can differ.
+- The cards' words still come from the TypeScript planner (`path.ts`), which now plans exactly as
+  `legatum_client::route` does (#2687: enemy reach, friends sure to clear, exact routes and Shift legs; proven on the
+  fixture saves by `app/src/client.wasm.test.ts`). Two inputs still differ, so the card's turn count can disagree with
+  the route drawn in those cases only: a War declared this turn (the card plans on the view with it in force, the
+  worker and the order on the plain view, as `commands.ts::moveSelected` does), and a queued promotion's extra move
+  (the card splits turns with `turnMaxMoves`). Hover cards do not yet step around city banners, which the worker draws.
 - The pickers' marks are one layer under the units and banners: the ordinary map draws the hovered or clicked tile,
   the prices, the confirm mark, the air picker's targets and the strike and recon reticles over the unit standing there. A ring's label sits at its
   first bearing (the widest ring's up and right, the next one's up and left) and does not yet move clear of the base, the banners, the panels or the screen's edge;
@@ -694,10 +695,11 @@ Not yet:
   - The advisor's ring can land on a touch or hover card (`Advisor.tsx` finds the map by `closest('[data-game-map]')`,
     and the cards stand inside the wrapper): put `data-game-map` on the canvas, or leave the cards out.
   - The advisor's "Click Lens" has no Lens button to click.
-  - The card's turn count comes from `path.ts` and can disagree with the route drawn (above).
-- The route planner is the iPhone's (`legatum_client::route`): it does not yet steer clear of known enemy reach or
-  plan through friends sure to clear their tile, as the ordinary map's does, and a War declared this turn does not
-  yet open the way for the preview.
+  - The card's turn count comes from `path.ts` and can disagree with the route drawn after a War declared this turn
+    or with a promotion queued (above).
+- The route planner is one (#2687): the Rust map and the iPhone plan with `legatum_client::route` and the web's
+  options (`RouteOptions::player()`, `RouteOptions::leg`), and `path.ts` is kept as its TypeScript twin under the parity
+  test until the ordinary map is deleted. A War declared this turn does not yet open the way for the Rust preview.
 - Animation (the iPhone's combat and capture effects, #2381, are not played here yet); the minimap, the lens buttons
   and the compass rose.
 - A faded banner fades as one picture: the ordinary map keeps a besieged city's health bar at least 78% opaque.

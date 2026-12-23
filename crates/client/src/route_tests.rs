@@ -78,10 +78,7 @@ fn takes_a_clear_first_step_when_a_same_length_route_has_one() {
     assert_ne!(safe_path[0], plain_path[0], "{plain_path:?} {safe_path:?}");
     assert_eq!(safe.danger, None);
     assert_eq!(safe_path.len(), plain_path.len());
-    assert_eq!(
-        turns(&view, me, &safe_path),
-        turns(&view, me, &plain_path)
-    );
+    assert_eq!(turns(&view, me, &safe_path), turns(&view, me, &plain_path));
     assert_eq!(safe_path.last(), Some(&TO()));
 }
 
@@ -102,7 +99,10 @@ fn keeps_the_plain_route_with_no_warning_when_nothing_threatens_it() {
     assert_eq!(safe.path, plain.path);
     assert_eq!(safe.danger, None);
     let (quiet, _) = scene(None);
-    assert!(!EnemyReach::new(&quiet).any(), "counts only units in the view");
+    assert!(
+        !EnemyReach::new(&quiet).any(),
+        "counts only units in the view"
+    );
 }
 
 #[test]
@@ -277,4 +277,3 @@ fn an_exact_route_is_kept_and_checked() {
         preview_route_with(&view, &[], me, TO(), &RouteOptions::player())
     );
 }
-

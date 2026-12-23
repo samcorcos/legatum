@@ -1,0 +1,23 @@
+# 2026-12-23: one route planner, in Rust, with `path.ts` as its checked twin
+
+Issue 2687. `legatum_client::route` now takes every option of `path.ts::previewRoute` (`RouteOptions`: `from`,
+`avoid_enemy_reach`, `clears`, `exact`), and `crates/client/src/enemy_reach.rs` mirrors `enemyReach.ts`.
+
+- The web keeps `path.ts` rather than calling the Rust planner through the wasm. Its callers (`MapCards.tsx`'s hover
+  card, `commands.ts`) run on the page, where the only Rust entry is `client_call`, which parses the whole view JSON
+  for each question: too slow for a card that is replanned on every hover. So `app/src/client.wasm.test.ts` compares
+  the two planners with the player's options, exact routes and Shift legs on every fixture save, per unit, with the
+  unit's own order left out as `commands.ts` does (one `orders` list for every move would let the unit's own order
+  change its routes).
+- `clears` in Rust runs the core's `forecast_attack_mode` on the view. The web's forecast runs on the engine's
+  forecast view, where the viewer's units are out of their campaigns (`prepared = false`), so
+  `route::forecast_view` clears that flag too, once per preview and only when a friend is attacking.
+- In the Rust tests a hand-built game shows enemy units only within sight (`reveal_all_to_team` explores the map but
+  sees nothing), so an enemy three tiles off is not in the view and an enemy-reach test passes for the wrong reason.
+  `route_tests.rs::seen` adds every unit as its owner sees it, as the TS `arenaView` makes every tile visible.
+- The Rust map's marks plan with every order when nothing is tapped or dragged (so a queued route is drawn as
+  queued, as `MapCards.tsx` shows it), and with the unit's own order left out while a tap or drag is in hand (what
+  confirming orders, `map_tap::confirmed_order`). Before, they always left it out and could redraw a queued route
+  differently from the order.
+- The iPhone has no danger line of its own yet: the session appends `routeDangerText` to the preview's `risk_text`,
+  so the Swift card shows it without a change.

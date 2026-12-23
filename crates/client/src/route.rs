@@ -550,7 +550,7 @@ pub fn preview_route_with(
             view,
             to,
             path,
-            replan.then_some(&plan as &dyn Fn(&BTreeSet<Hex>) -> Option<Vec<Hex>>),
+            replan.then_some(&plan as &Replan),
             &|p: &[Hex]| {
                 path_turns(
                     p,
@@ -585,6 +585,9 @@ pub fn preview_route_with(
     }
 }
 
+/// Plan again with these tiles walled off (TS `saferRoute`'s `replan`).
+type Replan<'a> = dyn Fn(&BTreeSet<Hex>) -> Option<Vec<Hex>> + 'a;
+
 /// What `safer_route` settled on: a different route (`None` keeps the one given) and the danger
 /// left on it.
 struct Safer {
@@ -600,7 +603,7 @@ fn safer_route(
     view: &PlayerView,
     to: Hex,
     path: Vec<Hex>,
-    replan: Option<&dyn Fn(&BTreeSet<Hex>) -> Option<Vec<Hex>>>,
+    replan: Option<&Replan>,
     turns: &dyn Fn(&[Hex]) -> Vec<PathStep>,
 ) -> Safer {
     let reach = EnemyReach::new(view);
