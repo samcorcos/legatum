@@ -188,7 +188,7 @@ export function tombBlockerPhrase(blocker: string): string {
 export function foodTakenBy(city: string, by: { tomb: boolean; tribute: boolean; build: boolean }): { word: string; why: string } | null {
   if (by.tomb) return { word: 'Paused', why: tombCityNote(false) };
   if (by.tribute) return { word: 'Tribute', why: `Until the Tribute is paid, ${city} doesn't grow. Any surplus Food goes to the Tribute.` };
-  if (by.build) return { word: 'Food builds instead', why: `While ${city} is building, its surplus Food goes into the build and the city doesn't grow. Choose Grow to grow it instead.` };
+  if (by.build) return { word: 'Food builds instead', why: `While ${city} is building, its surplus Food goes into the build and the city doesn't grow. Choose Grow to grow the city.` };
   return null;
 }
 

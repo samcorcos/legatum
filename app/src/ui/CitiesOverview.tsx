@@ -11,7 +11,7 @@ import { YieldIcon, Icon, signed } from './bits';
 import { ItemArt } from './ItemArt';
 import { closeTips, Tip } from './Tip';
 import type { CityBuildFocus, Faction } from '../types';
-import { isNoGoldPlayer } from '../data';
+import { costYield, isNoGoldPlayer } from '../data';
 import { setCityAutomation } from '../automation';
 import { cityRows, DEFAULT_CITY_SORT, nextSort, sortRows, type CityRow, type CitySort, type CitySortKey } from '../citiesOverview';
 import { growThenText } from '../cityProgress';
@@ -78,7 +78,7 @@ function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Faction; to
         {b.pending && <span className="co-pending">pending</span>}
       </span>
       <span className="co-bar" role="progressbar" aria-label={`${b.name} progress`} aria-valuemin={0} aria-valuemax={b.cost} aria-valuenow={b.stored}><i style={{ width: `${f * 100}%` }} /></span>
-      <span className="co-sub">{b.stored}/{b.cost} {faction === 'Egypt' ? 'Food' : 'Production'}</span>
+      <span className="co-sub">{b.stored}/{b.cost} {faction ? costYield(faction) : 'Production'}</span>
     </span>
   );
 }

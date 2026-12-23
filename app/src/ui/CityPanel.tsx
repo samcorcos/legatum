@@ -483,7 +483,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   // `tributeTaking`: it also takes Food this turn (the transfer rows).
   const tributeHolds = payingTribute && !effectiveRazing && d.resistance === 0 && growth?.state !== 'starving' && growth?.state !== 'shortage';
   const tributeTaking = tributeHolds && surplus > 0;
-  const foodTaken = foodTakenBy(city.name, { tomb: tombStopped, tribute: tributeHolds, build: nileSurplus > 0 });
+  const foodTaken = foodTakenBy(city.name, { tomb: tombStopped && growth?.state !== 'shortage', tribute: tributeHolds, build: nileSurplus > 0 });
   const growthTurns = effectiveRazing && d.resistance === 0 ? 'Paused'
     : growth?.state === 'resisting' ? 'Paused'
     : growth?.state === 'starving' ? `−1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}`

@@ -9,14 +9,15 @@ import { cityAutomationFocus } from '../../automation';
 import { BOMBARD_RULE, cityExposedLine } from '../../bombard';
 import { capitalFallLine, publicCityBuy } from '../../buyCity';
 import { capitalLine, capitalMark } from '../../capitalMark';
-import { claimSummary, growthProgress, nileBuildFood, territoryCounts } from '../../cityProgress';
+import { plannedGrowth } from '../../citiesOverview';
+import { claimSummary, territoryCounts } from '../../cityProgress';
 import { tileBuyState } from '../../cityTileBuy';
-import { isGrow, isNoGoldPlayer, itemName, RULES, sameItem } from '../../data';
+import { isGrow, isNoGoldPlayer, itemName, RULES } from '../../data';
 import { empireOfPlayer } from '../../empires';
 import { feel } from '../../feel';
 import { cityDefenceTip, cityFireStatus, cityHealStatus } from '../../format';
 import { WALLS_STONE } from '../../map/siegeMark';
-import { foodTakenBy, GOAL_CITY_ICON, goalCitiesAt, goalCityLine, tombCityNote, tombWorking } from '../../goalCities';
+import { GOAL_CITY_ICON, goalCitiesAt, goalCityLine, tombCityNote, tombWorking } from '../../goalCities';
 import { errorsWhere, isProductionOrder, orderCity, refusalLine, toggleBuyTile } from '../../orders';
 import { projectedPopulationForRaze, razeLossLines, razeLosses } from '../../razeLosses';
 import { captureBounty } from '../../foreignCity';
@@ -67,7 +68,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const buying = orders.find((o): o is Extract<Order, { type: 'BuyItem' }> => o.type === 'BuyItem' && o.city === city.id);
   const buyingPrice = buying ? [...purchases.options.values()].find((p) => p.selected)?.cost ?? null : null;
   const tile = tileBuyState(city, view, orders, errors);
-  const growth = growthProgress(city);
+  const { growth, taken: foodTaken } = plannedGrowth(view, city, orders);
   const claim = claimSummary(city, view);
   const counts = territoryCounts(d);
   const mark = capitalMark(view, city);
@@ -79,9 +80,6 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const based = (view.aircraft ?? []).filter((a) => a.city === city.id);
   const idle = d.idle_buildings ?? [];
   const egyptBuilding = faction === 'Egypt' && !!act.producing && !isGrow(act.producing);
-  // What takes the surplus Food, under the build chosen now, so the growth row says why the city isn't growing.
-  const building = egyptBuilding ? d.options.find((o) => sameItem(o.item, act.producing!))?.yields ?? d.yields : null;
-  const foodTaken = foodTakenBy(city.name, { tomb: tombWorking(view), tribute: !!owner?.food_tribute, build: !!building && nileBuildFood(building) > 0 });
   // Offered only while there is surplus Food to grow on instead.
   const growOption = egyptBuilding ? d.options.find((o) => isGrow(o.item) && (!o.yields || o.yields.total.food > 2 * city.population)) : undefined;
   // The catalogue by kind, each folded to its best few (units by upgrade line; an older unit only in the open list,
@@ -244,9 +242,9 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
 
         <h3 className="m-sec">Growth and defence</h3>
         <ul className="m-rows" data-testid="city-page-city">
-          {growth && <li><Tip as="div" className="m-row" content={growth.state === 'growing' ? `Grows at ${d.growth_threshold} Food; ${d.food_stored} stored. Each growth claims one more tile.` : growth.state === 'stagnant' && !city.razing && foodTaken ? foodTaken.why : 'A city grows when it has Food left after its people eat.'}>
+          {growth && <li><Tip as="div" className="m-row" content={growth.state === 'growing' ? `Grows at ${d.growth_threshold} Food; ${d.food_stored} stored. Each growth claims one more tile.` : foodTaken ? foodTaken.why : 'A city grows when it has Food left after its people eat.'}>
             <span className="m-row-art m-emblem"><LineIcon name="grow" size={20} /></span>
-            <span className="m-row-text"><span className="m-row-line"><b>{growth.state === 'growing' && growth.turns !== null ? `Grows to ${city.population + 1} in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}` : growth.state === 'starving' ? 'Starving' : growth.state === 'resisting' ? 'Not growing while it resists' : growth.state === 'stagnant' && !city.razing && foodTaken ? foodTaken.word : 'Not growing'}</b></span>
+            <span className="m-row-text"><span className="m-row-line"><b>{growth.state === 'growing' && growth.turns !== null ? `Grows to ${city.population + 1} in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}` : growth.state === 'starving' ? 'Starving' : growth.state === 'resisting' ? 'Not growing while it resists' : foodTaken ? foodTaken.word : growth.state === 'shortage' ? 'Short of Food' : 'Not growing'}</b></span>
               <small>{growth.state === 'starving' && growth.turns !== null ? `Loses 1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}` : claim ? `Next tile ${claim.place}` : `${d.food_stored} of ${d.growth_threshold} Food`}</small></span>
             {meter(d.food_stored, d.growth_threshold, growth.state === 'starving' ? 'var(--bad)' : 'var(--y-food)')}
           </Tip></li>}
