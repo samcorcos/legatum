@@ -51,6 +51,50 @@ test.describe.configure({ mode: 'parallel' });
 for (const size of SIZES) test.describe(`Turn and menu leftovers at ${size.width}×${size.height}`, () => {
   test.use({ viewport: size, hasTouch: true, isMobile: true });
 
+  test('watching AI empires, the turn number opens the Turn report alone: nothing asks for orders', async ({ page }) => {
+    test.setTimeout(180_000);
+    await page.goto('/?client=wasm');
+    await page.getByRole('button', { name: /^(Single Player|New game)/ }).tap();
+    await setMapSeed(page, '424242');
+    const watch = page.getByRole('radio', { name: 'Watch', exact: true });
+    if (!await watch.isVisible()) await page.getByRole('button', { name: /^More options/ }).tap();
+    await watch.tap();
+    await page.getByRole('button', { name: 'Watch AI vs AI' }).tap();
+    await expect(page.getByTestId('playback-bar')).toBeVisible({ timeout: 60_000 });
+    const sheet = page.getByTestId('this-turn-sheet');
+    const onlyReport = async (shot: string) => {
+      await page.locator('.m-turn').tap();
+      await expect(sheet.getByRole('heading', { name: 'Turn report' })).toBeVisible();
+      await expect(sheet.locator('[role=tablist], footer, [data-testid=goal-row], .m-orders')).toHaveCount(0);
+      await expect(sheet).not.toContainText(/needs? (you|orders)|Ready|End turn|Next:/);
+      await noSideways(page);
+      if (SHOTS) await page.screenshot({ path: `${SHOTS}/watch-report-${shot}-${size.width}.png` });
+      await sheet.getByRole('button', { name: 'Close Turn report' }).tap();
+      await expect(sheet).toHaveCount(0);
+    };
+    await onlyReport('start');
+    const step = async (turn: number) => {
+      await page.getByTestId('playback-forward').tap();
+      await expect.poll(async () => (await state(page)).turn, { timeout: 90_000 }).toBe(turn);
+      await expect(page.locator('.m-turn')).toBeVisible({ timeout: 30_000 });
+    };
+    await step(2);
+    await onlyReport('one');
+    await step(3);
+    await onlyReport('god');
+    // Following one empire, too.
+    await page.getByTestId('playback-perspective').tap();
+    await page.getByTestId('perspective-sheet').getByRole('radio').nth(1).tap();
+    await onlyReport('empire');
+    // Closed on an older turn, it opens again on the latest.
+    await page.locator('.m-turn').tap();
+    await sheet.getByRole('button', { name: /^Previous turn/ }).tap();
+    await expect(sheet.locator('[data-report-turn="1"]')).toBeVisible();
+    await sheet.getByRole('button', { name: 'Close Turn report' }).tap();
+    await page.locator('.m-turn').tap();
+    await expect(sheet.locator('[data-report-turn="2"]')).toBeVisible();
+  });
+
   test('Load an earlier turn is a page: the turns played again are named and the chosen turn is marked in ink', async ({ page }) => {
     test.setTimeout(180_000);
     await startGame(page);

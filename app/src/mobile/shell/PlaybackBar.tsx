@@ -89,7 +89,7 @@ export function PlaybackBar({ onOpenTurn }: { onOpenTurn: () => void }) {
   const atEnd = view.finished && observer.cursor >= observer.history.length - 1;
   const nextSpeed = OBSERVER_SPEEDS[(OBSERVER_SPEEDS.indexOf(observer.speed) + 1) % OBSERVER_SPEEDS.length]!;
   return <div data-overlay-slot="turn-dock" style={{ display: 'contents' }}>
-    <button type="button" className="m-fl m-turn" aria-label={`This Turn: turn ${endTurn(view)}`} aria-haspopup="dialog" onClick={() => { onOpenTurn(); feel.select(); }}>
+    <button type="button" className="m-fl m-turn" aria-label={`Turn report: turn ${endTurn(view)}`} aria-haspopup="dialog" onClick={() => { onOpenTurn(); feel.select(); }}>
       <span><small>Turn</small><b data-testid="turn-number">{endTurn(view)}</b></span>
     </button>
     <div className="m-fl m-play" role="toolbar" aria-label="Playback" data-testid="playback-bar">
