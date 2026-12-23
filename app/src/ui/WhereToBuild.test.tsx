@@ -75,7 +75,7 @@ it('while the Royal Tomb stops every city, a row waits for it and only offers Qu
   view.actions = { ...view.actions, tomb: { working: true } } as unknown as PlayerView['actions'];
   for (const city of view.cities) for (const o of city.detail?.options ?? []) if (sameItemForTest(o.item, item)) o.turns = -1;
   const list = render(view, item);
-  expect(list.querySelector('[data-testid="where-line"]')!.textContent).toBe('No city builds while the Royal Tomb is being worked on');
+  expect(list.querySelector('[data-testid="where-line"]')!.textContent).toBe('Your cities build nothing while you work on the Royal Tomb');
   for (const row of rows(list)) {
     expect(turns(row)).toBe('Waits for the tomb');
     expect(row.textContent).not.toContain('pauses');

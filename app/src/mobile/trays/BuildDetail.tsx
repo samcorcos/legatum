@@ -50,8 +50,9 @@ export function BuildDetail({ card, city, view, act, onBack, onWhere }: { card: 
   const canQueue = !done && (card.state !== 'notyet' || card.queueable) && !card.duplicate && !act.full && !(card.state === 'blocked' && headOnly)
     && act.queue.length + card.chain.length <= QUEUE_MAX;
   // The city is making something else: queueing behind it is the safe default.
-  // While the Royal Tomb stops the city nothing is built now, so queueing is the one offer (legatum-ui).
-  const tomb = city.owner === view.me && tombOnAfterOrders(view, orders);
+  // While the Royal Tomb stops the city nothing is built now, so queueing is the one offer (legatum-ui). A build whose
+  // progress already covers its cost still finishes, so it has turns and keeps its buttons.
+  const tomb = city.owner === view.me && tombOnAfterOrders(view, orders) && !((card.option?.turns ?? -1) > 0);
   const busy = tomb || (!!act.producing && !active);
   const buildFilled = canBuild && !busy;
   const queueFilled = canQueue && (busy || card.state === 'notyet');

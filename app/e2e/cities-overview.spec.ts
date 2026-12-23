@@ -232,7 +232,7 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
     await select(page, bern.id);
     const card = page.locator('.production-choice[data-item="b:Forge"]');
     await card.scrollIntoViewIfNeeded();
-    await expect(card.getByTestId('where-line')).toHaveText('No city builds while the Royal Tomb is being worked on');
+    await expect(card.getByTestId('where-line')).toHaveText('Your cities build nothing while you work on the Royal Tomb');
     await card.locator('[data-testid="where-to-build"] > summary').click();
     await expect(card.getByRole('button', { name: /^Build here/ })).toHaveCount(0);
     await expect(card.getByRole('button', { name: /^Queue here/ }).first()).toBeVisible();

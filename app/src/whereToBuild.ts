@@ -111,7 +111,7 @@ function siteFor(view: PlayerView, city: CityView, item: ProductionItem, orders:
   if (elsewhere) {
     const active = sameBuild(productionQueue(orders, elsewhere.id, elsewhere.detail!.producing, elsewhere.detail!.production_queue)[0] ?? null, item);
     // A choice made this turn keeps the turns the core quoted, so the list holds its order when you click.
-    return { ...base, state: 'elsewhere', turns: option && option.turns > 0 ? option.turns : null, stored: option?.production_stored ?? 0, cost, reason: `${active ? 'Already building' : 'Already queued'} in ${elsewhere.name}; one per empire`, replaces: null, pending: false, position: null };
+    return { ...base, state: 'elsewhere', turns: option && option.turns > 0 ? option.turns : null, stored: option?.production_stored ?? 0, cost, reason: `${active && !tombOnAfterOrders(view, orders) ? 'Already building' : 'Already queued'} in ${elsewhere.name}; one per empire`, replaces: null, pending: false, position: null };
   }
   if (!known) {
     const blocker = quote?.blocker ? plainReason(quote.blocker) : null;
@@ -185,14 +185,14 @@ export function whereSummary(w: WhereToBuild, here?: number): WhereSummary {
   if (once && building) {
     const verb = building.state === 'building' ? 'Building' : 'Queued';
     const where = building.cityId === here ? 'here' : `in ${building.name}`;
-    if (building.waits) return { kind: 'building', text: `Waiting ${where} for the Royal Tomb` };
+    if (building.waits) return { kind: 'building', text: `Queued ${where}; waits for the tomb` };
     return { kind: 'building', text: `${verb} ${where}${building.turns ? `; ${turnsWord(building.turns)} left` : ''}` };
   }
   // A tie goes to the city whose panel it is: it is as fast as any.
   const tied = here === undefined ? undefined : w.sites.find((s) => s.cityId === here && CAN.includes(s.state) && s.turns !== null && s.turns === w.fastest?.turns);
   const best = tied ?? w.fastest;
   if (!best) {
-    if (w.sites.some((s) => s.waits)) return { kind: 'none', text: 'No city builds while the Royal Tomb is being worked on' };
+    if (w.sites.some((s) => s.waits)) return { kind: 'none', text: 'Your cities build nothing while you work on the Royal Tomb' };
     // One city's reason is the answer only when every city shares it.
     const reasons = [...new Set(w.sites.map((s) => s.reason))];
     return { kind: 'none', text: `No city can build it now${reasons.length === 1 && reasons[0] ? `: ${reasons[0].charAt(0).toLowerCase()}${reasons[0].slice(1)}` : ''}` };
