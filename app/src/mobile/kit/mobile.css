@@ -442,6 +442,8 @@ div.m-row { cursor: default; }
 .m-shell[data-bottom='command'] > .m-notes { right: 60px; }
 .m-notes > * { pointer-events: auto; }
 .m-notes > .m-fl { position: relative; }
+/* The loss notice (celebrate/LossesCard.tsx) takes the column's shape, its edge red as a loss strip's. */
+.m-notes > .losses-toast { border-left-width: 1px; border-radius: 16px; box-shadow: var(--m-float); }
 /* No room above the surface for the whole stack (MobileShell publish): the newest notice alone (#2131). */
 .m-notes[data-newest-only] > :not([data-newest]) { display: none; }
 .m-note { min-height: 38px; border-radius: 19px; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; padding: 2px 3px 2px 12px; font-weight: 600; font-size: 13px; line-height: 1.3; }

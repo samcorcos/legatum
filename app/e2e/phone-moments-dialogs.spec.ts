@@ -474,7 +474,19 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     // A tap on the map ends the strips and keeps the map: the report stays away.
     await stage(page, { moments, reportOpen: true });
     await expect(strip).toContainText('Story 0');
-    await page.touchscreen.tap(size.width / 2, size.height * 0.42);
+    // An empty tile: a unit or a city would be selected, which puts the report away by itself.
+    const spot = await page.evaluate(() => {
+      const w = window as unknown as GameWindow, s = w.legatum.getState(), v = s.views![s.seat]!;
+      const map = document.querySelector('[data-game-map]')!, b = map.getBoundingClientRect();
+      const held = [...v.units, ...v.cities].map((x) => w.legatumMap.toScreen(x.pos));
+      for (let y = 150; y < innerHeight - 180; y += 12) for (let x = 70; x < innerWidth - 70; x += 12) {
+        const top = document.elementFromPoint(x, y);
+        if ((top === map || map.contains(top)) && held.every((h) => Math.hypot(h.x + b.left - x, h.y + b.top - y) > 70)) return { x, y };
+      }
+      return null;
+    });
+    expect(spot, 'an empty tile on screen').not.toBeNull();
+    await page.touchscreen.tap(spot!.x, spot!.y);
     await expect(strip).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().reportOpen)).toBe(false);
     await expect(sheet).toHaveCount(0);
