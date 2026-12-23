@@ -452,7 +452,13 @@ export function drawPromotion(ctx: CanvasRenderingContext2D, _look: LookId, leve
   drawRankInsignia(ctx, rank, x - w - width / 2, bottom - height, width);
 }
 
-/** The SVG uses these exact paths, colours and weights. At far zoom the badge stays screen-sized. */
+/** Zoomed out, where a rank badge goes beside a roundel of half-width `half` at the origin: off its upper right, over the rim and clear of the people's emblem. */
+export function farRankRect(half: number): Rect {
+  const w = 13, h = w * 34 / 24;
+  return { x: half * 0.7, y: half * 0.25 - h, w, h };
+}
+
+/** The SVG uses these exact paths, colours and weights. */
 const rankPaths = new Map<string, Path2D>();
 export function drawRankInsignia(ctx: CanvasRenderingContext2D, rank: RankLevel, left: number, top: number, width = 18) {
   const pathOf = (d: string) => {

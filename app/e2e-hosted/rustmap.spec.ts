@@ -584,6 +584,145 @@ for (const [w, h] of [[1000, 600], [1440, 900]]) {
   }
 }
 
+/** Open the tile purchase on a city of yours with tiles the treasury can pay, centred on screen: its lit tiles. */
+async function aPurchase(page: Page) {
+  const pick = await page.evaluate(() => {
+    const game = (window as unknown as MapWindow).legatum;
+    const s = game.getState();
+    const v = s.views![s.seat];
+    const gold = v.economy.gold;
+    let best: { city: number; pos: Hex; tiles: Hex[] } | null = null;
+    for (const c of v.cities) {
+      const tiles = c.owner === v.me ? (c.detail?.buyable_tiles ?? []).filter((b) => b.price <= gold).map((b) => b.tile) : [];
+      if (tiles.length > (best?.tiles.length ?? 2)) best = { city: c.id, pos: c.pos, tiles };
+    }
+    if (!best) return null;
+    s.select({ kind: 'city', id: best.city });
+    game.setState({ place: { city: best.city, building: null, intent: 'tile', pick: null } });
+    s.jumpTo(best.pos);
+    return best;
+  });
+  expect(pick, 'the save has a city with three tiles to buy').not.toBeNull();
+  await page.waitForTimeout(1_500);
+  return pick!;
+}
+
+/** The hover card over `hovered`: how far it stands from its tile (edge to edge, CSS px), and how many of the other
+ * `tiles` have their middle under it. */
+async function cardOver(page: Page, tiles: Hex[], hovered: Hex) {
+  const card = (await page.locator('.map-wrap .tilecard').boundingBox())!;
+  const own = await onPage(page, hovered);
+  const zoom = await page.evaluate(() => (window as unknown as MapWindow).legatumRustMap!.camera.zoom);
+  const r = 36 * zoom;
+  const gap = Math.hypot(Math.max(0, card.x - (own.x + r), own.x - r - (card.x + card.width)), Math.max(0, card.y - (own.y + r), own.y - r - (card.y + card.height)));
+  let under = 0;
+  for (const t of tiles) {
+    if (t.q === hovered.q && t.r === hovered.r) continue;
+    const p = await onPage(page, t);
+    if (p.x > card.x && p.x < card.x + card.width && p.y > card.y && p.y < card.y + card.height) under++;
+  }
+  return { gap: Math.round(gap), under };
+}
+
+for (const [w, h] of [[1000, 600], [1440, 900]]) {
+  test.describe(`buying a tile at ${w}x${h}`, () => {
+    test.use({ viewport: { width: w, height: h } });
+    test(`the hover card stands by its tile and keeps off the other lit tiles at ${w}x${h}`, async ({ page }) => {
+      test.skip(!built, 'scripts/build-rustmap.sh has not made the package');
+      const errors = await playable(page, '&rustmap=webgl2');
+      const { tiles } = await aPurchase(page);
+      await settled(page);
+      // Every lit tile on the free map in turn (one under a panel shows no card).
+      const seen: { tile: Hex; gap: number; under: number }[] = [];
+      for (const hovered of tiles) {
+        const p = await onPage(page, hovered);
+        const free = await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-rust-map]') != null, p);
+        if (!free) continue;
+        await page.mouse.move(p.x + 2, p.y + 2);
+        await page.mouse.move(p.x, p.y);
+        await expect(page.locator('.map-wrap .tilecard')).toBeVisible();
+        await page.waitForTimeout(150);
+        seen.push({ tile: hovered, ...(await cardOver(page, tiles, hovered)) });
+        await page.mouse.move(w - 2, h / 2);
+        await expect(page.locator('.map-wrap .tilecard')).toHaveCount(0);
+      }
+      console.log(`${w}x${h} lit tiles: ${JSON.stringify(seen)}`);
+      expect(seen.length).toBeGreaterThan(3);
+      // Beside its tile: within about 100 px at 1440x900. At 1000x600 the panels round the city (the purchase panel,
+      // the ribbon, This Turn, the minimap's lens bar) leave no room beside many of its tiles, and the card goes where it
+      // covers no panel: never across the whole map.
+      if (w >= 1200) expect(seen.filter((s) => s.gap > 100), JSON.stringify(seen)).toEqual([]);
+      expect(Math.max(...seen.map((s) => s.gap))).toBeLessThanOrEqual(300);
+      // Off the other lit tiles where there is room; beside its tile a card may cover two where they ring the city closely.
+      expect(Math.max(...seen.map((s) => s.under)), JSON.stringify(seen)).toBeLessThanOrEqual(w >= 1200 ? 2 : 3);
+      expect(errors).toEqual([]);
+    });
+  });
+}
+
+// Shots for the polish lane (touch known up front, ring labels by their ring, hover cards off lit tiles), on both maps:
+// LEGATUM_SHOTS=<folder>.
+for (const [w, h] of [[1000, 600], [1440, 900], [390, 844]]) {
+  const phone = w < 500;
+  for (const [name, query] of [['rust', '&rustmap=webgl2'], ['ordinary', '']]) {
+    test.describe(`polish shots ${name} ${w}x${h}`, () => {
+      test.use({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone });
+      test(`the polish scenes on the ${name} map at ${w}x${h}`, async ({ page }) => {
+        test.skip(!shots || (name === 'rust' && !built), 'LEGATUM_SHOTS names no folder');
+        await playable(page, query);
+        // The first frame, before any touch: a unit beside a city, its banner whole on a phone.
+        await page.evaluate(() => {
+          const s = (window as unknown as MapWindow).legatum.getState();
+          const v = s.views![s.seat];
+          s.select(null);
+          const c = v.cities.find((x) => x.owner === v.me && v.units.some((u) => u.owner === v.me && Math.abs(u.pos.q - x.pos.q) + Math.abs(u.pos.r - x.pos.r) <= 1));
+          s.jumpTo((c ?? v.cities[0]).pos);
+        });
+        await page.waitForTimeout(2_000);
+        await page.screenshot({ path: `${shots}/${name}-${w}x${h}-first-frame.png` });
+        // A purchase open, a lit tile hovered (a mouse only).
+        const { tiles } = await aPurchase(page);
+        if (!phone) {
+          const p = await onPage(page, tiles[0]);
+          await page.mouse.move(p.x + 2, p.y + 2);
+          await page.mouse.move(p.x, p.y);
+          await page.waitForTimeout(1_200);
+        }
+        await page.screenshot({ path: `${shots}/${name}-${w}x${h}-buy-hover.png` });
+        // Off the map, onto the city panel: no hover card over the rings.
+        if (!phone) await page.mouse.move(100, h / 2);
+        // An airbase near the top of the screen, a Bomber and a Fighter in it: their rings' labels.
+        await page.evaluate(() => {
+          const game = (window as unknown as MapWindow).legatum;
+          const s = game.getState();
+          s.editOrders((o) => o.filter((x) => x.type !== 'BuyTile'));
+          game.setState({ place: null });
+          const v = s.views![s.seat];
+          const c = v.cities.find((x) => x.owner === v.me)!;
+          const plane = (id: number, kind: string) => ({ id, owner: v.me, kind, city: c.id, hp: 100, level: 0, xp: 0 });
+          const views = s.views!.map((x, i) => (i === s.seat ? { ...x, aircraft: [...(x.aircraft ?? []), plane(990001, 'Bomber'), plane(990002, 'Fighter')] } : x));
+          game.setState({ views: views as never });
+          s.select({ kind: 'city', id: c.id });
+          s.jumpTo(c.pos);
+        });
+        await page.waitForTimeout(1_500);
+        // Put the base near the top of the map, clear of the city panel: most of its rings run off the screen.
+        const base = await page.evaluate(() => {
+          const s = (window as unknown as MapWindow).legatum.getState();
+          return s.views![s.seat].cities.find((x) => x.owner === s.views![s.seat].me)!.pos;
+        });
+        const [p0, p1] = [await onPage(page, base), await onPage(page, { q: base.q + 1, r: base.r })];
+        const tile = p1.x - p0.x;
+        const dr = Math.round((h / 2 - 150) / (tile * 0.866));
+        const dq = Math.round((w / 2 - w * 0.55) / tile - dr / 2);
+        await page.evaluate((to) => (window as unknown as MapWindow).legatum.getState().jumpTo(to), { q: base.q + dq, r: base.r + dr });
+        await page.waitForTimeout(2_000);
+        await page.screenshot({ path: `${shots}/${name}-${w}x${h}-air-rings.png` });
+      });
+    });
+  }
+}
+
 // Screenshots of what stands around the map (minimap, lens bar, compass) and the lenses, on both maps, for the UI
 // review: LEGATUM_SHOTS=<folder>. The phone shell's Lens sheet too.
 for (const [w, h, phone] of [[1000, 600, false], [1440, 900, false], [390, 844, true]] as const) {

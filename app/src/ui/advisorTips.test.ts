@@ -1,3 +1,4 @@
+import { headNameIfMet } from '../empires';
 import { describe, expect, it, vi } from 'vitest';
 // Lethal walled-city fire comes from the WASM core (cityFireRoute.wasm.test.ts); a switch stands in for it here.
 const fire = vi.hoisted(() => ({ lethal: false, saves: false }));
@@ -410,7 +411,7 @@ describe('situational tips', () => {
     v.cities.push({ ...city, id: 7001, owner: r.id, name: 'Rival town', pos: neighbors(neighbors(city.pos)[0])[0] });
     const tip = strategyTip(v, {});
     expect(tip).toMatchObject({ id: 'tip:army', title: 'Build up your army', acknowledge: true, tip: true });
-    expect(tip!.why).toMatch(/^Army points: .+ 40, you 12\./);
+    expect(tip!.why).toContain(`Army points: 40 for ${headNameIfMet(v, r.team)}, 12 for you.`);
     expect(tip!.why).not.toContain('AI ');
     // An ally's army counts as yours, so a strong team gets no warning.
     const ally = v.players.find((p) => p.id !== v.me && p.team === v.team);
@@ -648,7 +649,7 @@ describe('diplomacy tips from the Hard plan', () => {
     expect(tip).toMatchObject({ id: `tip:peace:${enemy}`, steps: [{ instruction: expect.stringMatching(/^Click .+ in the rivals list, then click Make a deal and pick Peace\.$/), target: { kind: 'control', name: 'rivalRow', value: String(enemy) } }] });
     expect(tip.steps).toHaveLength(1);
     expect(tip.title).toMatch(/^Make Peace with /);
-    expect(tip.why).toMatch(/^Army points: .+ 40, you \d+\. They can't attack you at Peace, so you can rebuild\.$/);
+    expect(tip.why).toMatch(/^Army points: 40 for .+, \d+ for you\. They can't attack you at Peace, so you can rebuild\.$/);
     // Already offered, or no longer at War: no tip.
     expect(strategyTip(v, {}, false, null, plan, null, {}, [], plan)?.id).not.toBe(`tip:peace:${enemy}`);
     setRelation(v, enemy, 'Peace');

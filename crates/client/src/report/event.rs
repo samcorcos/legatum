@@ -70,6 +70,28 @@ pub fn step_line(ctx: &Ctx, s: &Step, steps: usize) -> ReportLine {
         .players([s.owner])
 }
 
+/// What core names after `PEACE_BLOCK_PREFIX` when a city, not a unit, holds the tile.
+const PEACE_CITY: &str = "foreign city occupied";
+
+/// Core ends a stopped move's reason with map coordinates ("blocked at 32,18"): the tile by the nearest city instead,
+/// or no place when no city is known.
+fn name_tile(ctx: &Ctx, why: &str, toward: Option<Hex>) -> String {
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    match why.rsplit_once(" at ") {
+        Some((start, tile))
+            if tile
+                .split_once(',')
+                .is_some_and(|(c, r)| digits(c) && digits(r)) =>
+        {
+            match toward.filter(|h| ctx.place(*h).is_some()) {
+                Some(h) => format!("{start} {}", ctx.at(h)),
+                None => start.into(),
+            }
+        }
+        _ => why.into(),
+    }
+}
+
 /// A step that did not happen: news when the unit now needs orders, else routine movement.
 pub fn blocked_line(ctx: &Ctx, b: &Block) -> ReportLine {
     let mine = ctx.mine(b.owner);
@@ -110,7 +132,7 @@ pub fn blocked_line(ctx: &Ctx, b: &Block) -> ReportLine {
         }
     }
     if let Some(why) = stopped {
-        let why = ctx.rename(why);
+        let why = name_tile(ctx, &ctx.rename(why), b.toward);
         return make(
             orders,
             format!("{unit} stopped and needs orders: {why}"),
@@ -128,11 +150,12 @@ pub fn blocked_line(ctx: &Ctx, b: &Block) -> ReportLine {
         } else {
             "they're"
         };
-        let text = format!(
-            "{unit} couldn't enter {}: {} is there and {who} at Peace",
-            tile(),
-            ctx.rename(blocker)
-        );
+        let why = if blocker == PEACE_CITY {
+            format!("{who} at Peace with its owner")
+        } else {
+            format!("{} is there and {who} at Peace", ctx.rename(blocker))
+        };
+        let text = format!("{unit} couldn't enter {}: {why}", tile());
         return make(orders, text, 2, Tone::Neutral);
     }
     if let Some(why) = b.reason.strip_prefix(OUTMATCHED_PREFIX) {
@@ -768,8 +791,8 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             });
             let label = ctx.unit(*unit, *owner, Some(*unit_kind));
             let subject = match unit_name {
-                Some(name) => format!("{name} ({}) fell", lower(label)),
-                None => format!("{label} was destroyed"),
+                Some(name) => format!("{name} ({})", lower(label)),
+                None => label,
             };
             // The battle's tile, so its line and this one give the same place.
             let at = fight.map_or(*at, |b| b.at);
@@ -782,7 +805,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             };
             line(
                 if mine(*owner) { Losses } else { Combat },
-                format!("{subject} {}{by}", ctx.at(at)),
+                format!("{subject} was destroyed {}{by}", ctx.at(at)),
             )
             .at(at)
             .players([*owner])
@@ -927,10 +950,10 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             reason,
         } => line(
             Orders,
-            format!(
-                "{} was disbanded: {reason}",
-                ctx.unit(*unit, *owner, None)
-            ),
+            match reason.as_str() {
+                "Disbanded by order" => format!("{} was disbanded", ctx.unit(*unit, *owner, None)),
+                _ => format!("{} was disbanded: {reason}", ctx.unit(*unit, *owner, None)),
+            },
         )
         .players([*owner])
         .tone(ctx.tone_for(*owner, false)),
@@ -2072,7 +2095,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             perk,
             at,
         } => line(
-            Combat,
+            Orders,
             format!(
                 "{} specialized in {} ({})",
                 ctx.unit(*unit, *owner, Some(*unit_kind)),

@@ -302,6 +302,29 @@ it('tells the worker the hovered tile, a tile at a time', () => {
   expect(lastTurn(worker).hover).toBeNull();
 });
 
+it('knows a touch screen before its first touch: the first turn it tells the worker is a finger\'s', () => {
+  const coarse = (yes: boolean) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: yes && q === '(pointer: coarse)', addEventListener() {}, removeEventListener() {} }));
+  coarse(true);
+  show();
+  expect(lastTurn(FakeWorker.last).touch).toBe(true);
+  // A mouse then says otherwise.
+  act(() => { document.querySelector('canvas.map-canvas')!.dispatchEvent(pointer('pointerdown', { x: 0, y: 0 }, { pointerType: 'mouse' })); });
+  act(() => { document.querySelector('canvas.map-canvas')!.dispatchEvent(pointer('pointerup', { x: 0, y: 0 }, { pointerType: 'mouse' })); });
+  act(() => useGame.setState({ mode: 'move' }));
+  expect(lastTurn(FakeWorker.last).touch).toBe(false);
+  act(() => root.render(null));
+  coarse(false);
+  show();
+  expect(lastTurn(FakeWorker.last).touch).toBe(false);
+});
+
+it('takes the tiles where a click picks from the worker', () => {
+  show();
+  FakeWorker.last.say({ type: 'picks', json: JSON.stringify([{ q: 1, r: 2 }]) });
+  vi.advanceTimersByTime(1_000);
+  expect(onFail).not.toHaveBeenCalled();
+});
+
 it('stands the ordinary map\'s minimap, lens bar and compass beside it, and the minimap moves it', () => {
   const { worker } = onBoard();
   expect(document.querySelector('.minimap [data-testid="minimap-canvas"]')).not.toBeNull();

@@ -184,11 +184,11 @@ export function tombBlockerPhrase(blocker: string): string {
 }
 
 /** What keeps a city's surplus Food from growing it (the tomb, the Inca's Tribute, Egypt's build): the growth slot's
- *  word and its reason, on every surface that shows growth. Null when nothing takes it. */
-export function foodTakenBy(city: string, by: { tomb: boolean; tribute: boolean; build: boolean }): { word: string; why: string } | null {
-  if (by.tomb) return { word: 'Paused', why: tombCityNote(false) };
-  if (by.tribute) return { word: 'Tribute', why: `Until the Tribute is paid, ${city} doesn't grow. Any surplus Food goes to the Tribute.` };
-  if (by.build) return { word: 'Food builds instead', why: `While ${city} is building, its surplus Food goes into the build and the city doesn't grow. Choose Grow to grow the city.` };
+ *  word, its reason (`why`) and that reason in a few words (`short`, for a card). Null when nothing takes it. */
+export function foodTakenBy(city: string, by: { tomb: boolean; tribute: boolean; build: boolean }): { word: string; why: string; short: string } | null {
+  if (by.tomb) return { word: 'Paused', why: tombCityNote(false), short: 'the Royal Tomb takes its Food' };
+  if (by.tribute) return { word: 'Tribute', why: `Until the Tribute is paid, ${city} doesn't grow. Any surplus Food goes to the Tribute.`, short: 'the Tribute takes its Food' };
+  if (by.build) return { word: 'Food builds instead', why: `While ${city} is building, its surplus Food goes into the build and the city doesn't grow. Choose Grow to grow the city.`, short: 'choose Grow to grow it' };
   return null;
 }
 

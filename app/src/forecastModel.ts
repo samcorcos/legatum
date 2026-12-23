@@ -429,7 +429,9 @@ export function assaultText(m: ReturnType<typeof forecastModel>, view: PlayerVie
   // The defender's column has its health already, unless it shows a strike an Air Defence stops while other attacks land.
   const summary = assaultSummary(m.assault, m.city.name, garrisonName, home, m.sacked, m.defAfter === m.assault.city_hp_after);
   // A fallen city's garrison is that column itself, so it gets no second row (#2682).
-  return g && m.defUnit?.id === g.unit && m.defAfter === g.hp_after ? { ...summary, rows: summary.rows.filter((r) => r.key !== 'garrison') } : summary;
+  const own = !!g && m.defUnit?.id === g.unit && m.defAfter === g.hp_after;
+  // A row whose health does not change says nothing: the capture line already says what the garrison keeps (#2696).
+  return { ...summary, rows: summary.rows.filter((r) => r.hp !== r.after && !(own && r.key === 'garrison')) };
 }
 
 /** Whether core's pooled assault takes the city this turn: a homecoming then rides in the capture line (#2105 review). */
