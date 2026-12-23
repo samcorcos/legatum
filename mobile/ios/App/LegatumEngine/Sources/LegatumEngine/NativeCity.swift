@@ -48,6 +48,8 @@ struct CityGrowth: Decodable {
 struct CityMaking: Decodable {
     let name: String
     let picture: PictureInfo?
+    /// The yield its people build with: "production", or "food" for Egypt.
+    let unit: String
     /// The tile a wonder or an improvement goes on, "Hills (Iron), 2 tiles NE".
     let place: String?
     let stored: Int
@@ -295,8 +297,8 @@ struct CityPageView: View {
         VStack(alignment: .leading, spacing: 6) {
             SectionHeading(title: "Production")
             if let making = page.making {
-                HStack(alignment: .center, spacing: 12) {
-                    GamePicture(making.picture, size: 56)
+                HStack(alignment: .center, spacing: 10) {
+                    GamePicture(making.picture)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(making.name)
                             .font(.system(size: 16, weight: .semibold))
@@ -311,7 +313,7 @@ struct CityPageView: View {
                     }
                 }
                 if let cost = making.cost {
-                    Meter(value: making.stored, max: cost, colour: Atlas.ink)
+                    Meter(value: making.stored, max: cost, colour: Atlas.yield(making.unit))
                     Text(progress(making, cost: cost))
                         .font(Atlas.body(13))
                         .foregroundColor(Atlas.muted)
@@ -343,7 +345,7 @@ struct CityPageView: View {
     }
 
     private func progress(_ making: CityMaking, cost: Int) -> String {
-        let done = "\(making.stored) of \(cost) Production"
+        let done = "\(making.stored) of \(cost) \(making.unit.capitalized)"
         guard let turns = making.turns else { return "\(done) · will not finish at this rate" }
         return "\(done) · \(turns) \(turns == 1 ? "turn" : "turns") left"
     }
