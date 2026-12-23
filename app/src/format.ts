@@ -2022,7 +2022,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     }
     case 'UnitSpecialized': {
-      return line('combat', `${unitLabel(ctx, e.unit, e.owner, e.unit_kind)} specialized in ${perkName(e.perk)} (${perkSummary(e.perk)})`, {
+      // The player's choice, not a fight: filed under Orders (the phone's Empire section), never War.
+      return line('orders', `${unitLabel(ctx, e.unit, e.owner, e.unit_kind)} specialized in ${perkName(e.perk)} (${perkSummary(e.perk)})`, {
         at: e.at,
         players: [e.owner],
         weight: 1,

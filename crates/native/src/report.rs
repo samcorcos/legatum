@@ -355,6 +355,7 @@ mod tests {
                 { "type": "SupplyShortage", "player": 1, "resource": "Iron", "idle": 2, "supplied": 0, "used": 2 },
                 { "type": "CityFounded", "city": 900, "owner": 1, "name": "Turin", "at": { "q": 1, "r": 1 } },
                 { "type": "EraEntered", "player": 1, "era": 2, "first": false },
+                { "type": "UnitSpecialized", "unit": 7, "owner": 0, "unit_kind": "Spearman", "perk": "Shock", "at": { "q": 1, "r": 1 } },
                 { "type": "WarDeclared", "relation": relation(2, 3) },
                 { "type": "WarDeclared", "relation": relation(0, 1) },
             ]),
@@ -363,11 +364,21 @@ mod tests {
         let counts: Vec<(&str, usize)> = got.iter().map(|(t, rows)| (*t, rows.len())).collect();
         assert_eq!(
             counts,
-            [("War", 1), ("Your empire", 2), ("The world", 1)],
+            [("War", 1), ("Your empire", 3), ("The world", 1)],
+            "{got:?}"
+        );
+        assert!(
+            got[1].1.iter().any(|l| l.contains("specialized in Shock")),
             "{got:?}"
         );
         assert!(got[1].1[0].contains("Iron"), "the shortage leads: {got:?}");
-        assert!(got[1].1[1].starts_with("You researched Masonry"), "{got:?}");
+        assert!(
+            got[1]
+                .1
+                .iter()
+                .any(|l| l.starts_with("You researched Masonry")),
+            "{got:?}"
+        );
         assert!(got[2].1.iter().any(|l| l.contains("Turin")), "{got:?}");
     }
 
