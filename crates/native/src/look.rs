@@ -335,7 +335,7 @@ impl ClientSession {
     pub(super) fn look_ring(&self) -> Option<Hex> {
         let in_hand = self.selected.is_some();
         match self.look.at? {
-            LookAt::Tile(hex) => Some(hex).filter(|_| !in_hand),
+            LookAt::Tile(hex) => (!in_hand).then_some(hex),
             LookAt::Unit(id) => self.view.units.iter().find(|u| u.id == id).map(|u| u.pos),
             LookAt::City(id) => {
                 let city = self.view.cities.iter().find(|c| c.id == id);

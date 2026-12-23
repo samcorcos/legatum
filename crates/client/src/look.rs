@@ -1480,13 +1480,13 @@ fn pressing_line(
     if let Some((_, text)) = celts {
         return say(line(Tone::Plain, text.clone()));
     }
-    if let Some(b) = buy {
-        if b.never {
-            return say(line(
-                Tone::Muted,
-                format!("Not for sale: {} is a capital", city.name),
-            ));
-        }
+    if let Some(b) = buy
+        && b.never
+    {
+        return say(line(
+            Tone::Muted,
+            format!("Not for sale: {} is a capital", city.name),
+        ));
     }
     if let Some((l, why)) = no_war {
         return (Some(l), Some(why));
