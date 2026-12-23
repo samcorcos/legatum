@@ -4,7 +4,7 @@ import { openDeclareWar, openJoinCoalition, useCoalitionAllies } from '../warPro
 /** Moved to `warPrompt.ts` (shared with the phone's Race page). */
 export { openDeclareWar, openJoinCoalition, useCoalitionAllies };
 import { queueDiplomacy } from '../diplomacy';
-import { empireTitle, headNameIfMet } from '../empires';
+import { empireTitle, headNameIfMet, headNamesIfMet } from '../empires';
 import { allianceCost, andList, atWarLine, coalitionLine, DECLARE_AND_JOIN, declareWithAlliesHint, joinButtonLabel, pactAgainst, pactBreakdown, pactLine, pactReachRule, pactRule, waiverNote, type CoalitionTarget as Coalition, type RivalWin as Rival } from '../rivalWin';
 import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
 import { BreakdownTable, Icon } from './bits';
@@ -70,7 +70,7 @@ export function CoalitionStrip({ view, rival }: { view: PlayerView; rival: Coali
   const allies = useCoalitionAllies(view, rival);
   const others = rival.atWar.filter((t) => t !== view.team);
   const firstOther = others[0];
-  const atWar = firstOther !== undefined ? `${andList(others.map((t) => headNameIfMet(view, t))).replace(/^the /, 'The ')} ${others.length > 1 || !/^an? /i.test(headNameIfMet(view, firstOther)) ? 'are' : 'is'} already at War with them.` : 'Nobody is at War with them yet.';
+  const atWar = firstOther !== undefined ? `${andList(headNamesIfMet(view, others)).replace(/^[a-z]/, (c) => c.toUpperCase())} ${others.length > 1 || !/^an? /i.test(headNameIfMet(view, firstOther)) ? 'are' : 'is'} already at War with them.` : 'Nobody is at War with them yet.';
   const declared = orders.some((o) => o.type === 'DeclareWar' && o.against === rival.team);
   const offered = (team: number) => orders.some((o) => o.type === 'ProposeTreaty' && o.to === team && o.kind === 'Alliance');
   const justJoined = useJustQueued(declared);

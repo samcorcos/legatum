@@ -528,27 +528,21 @@ pub fn offer_row(
     }
     // What comes with it, said under it: the wars an Alliance joins you to (its upkeep is the price or its own line).
     let mut notes: Vec<String> = Vec::new();
-    let joins: Vec<TeamId> = action
+    let mut joins: Vec<TeamId> = Vec::new();
+    for enemy in action
         .new_wars
         .iter()
         .filter(|w| w.team == view.team)
         .map(|w| w.enemy)
-        .collect();
+    {
+        if !joins.contains(&enemy) {
+            joins.push(enemy);
+        }
+    }
     if !joins.is_empty() {
         notes.push(format!(
             "Joins you to the war against {}.",
-            joins
-                .iter()
-                .fold(Vec::<TeamId>::new(), |mut seen, t| {
-                    if !seen.contains(t) {
-                        seen.push(*t);
-                    }
-                    seen
-                })
-                .iter()
-                .map(|t| legatum_client::coalition::head_name_if_met(view, *t))
-                .collect::<Vec<_>>()
-                .join(" and ")
+            legatum_client::coalition::head_names_if_met(view, &joins).join(" and ")
         ));
     }
     let note = (!notes.is_empty()).then(|| notes.join(" "));
