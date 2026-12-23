@@ -455,6 +455,22 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     await expect(strip).toHaveCount(0);
     await page.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
+    // The filled button does its own job on the first tap: it opens its decision, not the report.
+    await stage(page, { moments, reportOpen: true });
+    await expect(strip).toContainText('Story 0');
+    const foot = (await page.locator('.m-next').boundingBox())!;
+    await page.touchscreen.tap(foot.x + foot.width / 2, foot.y + foot.height / 2);
+    await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection?.kind)).toBe('city');
+    await expect(sheet).toHaveCount(0);
+    // The turn medallion opens the report that is due.
+    await stage(page, { moments, reportOpen: true });
+    await expect(strip).toContainText('Story 0');
+    const coin = (await page.locator('.m-turn').boundingBox())!;
+    await page.touchscreen.tap(coin.x + coin.width / 2, coin.y + coin.height / 2);
+    await expect(sheet).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().reportOpen)).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
     // Asked for from the loss notice, the report opens at once: the strips still to play end.
     const lost = blank(v, { tier: 'major', title: 'Lost a Scout', losses: [{ text: 'Scout', at: far.pos }], eventIndex: 9 });
     await stage(page, { moments: [...moments, lost] });
