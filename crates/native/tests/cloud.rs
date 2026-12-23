@@ -770,7 +770,7 @@ fn unsent_progress_survives_a_delete_that_found_the_session_over() {
                 let says = match (lost, next) {
                     (Some(_), _) => MAYBE_DELETED,
                     (None, "listed") => "You were signed out. Sign in again.",
-                    _ => "Your session expired. Sign in again to delete your account.",
+                    _ => "You were signed out. Sign in again to delete your account.",
                 };
                 assert_eq!(over["error"], says);
                 assert_eq!(phone.page()["email"], Value::Null);

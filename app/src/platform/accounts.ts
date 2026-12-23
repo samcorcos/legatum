@@ -603,7 +603,7 @@ export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error
     }
     if (!still) return { ok: false, error: 'Your session changed.' };
     if (resp.status === 401) {
-      const error = deleteInDoubt ? MAYBE_DELETED : 'Your session expired. Sign in again to delete your account.';
+      const error = deleteInDoubt ? MAYBE_DELETED : 'You were signed out. Sign in again to delete your account.';
       setSession(null);
       return { ok: false, error };
     }
