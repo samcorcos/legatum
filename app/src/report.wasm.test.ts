@@ -173,7 +173,7 @@ const MOVE_REASONS = (p: Chooser): string[] => {
   return [
     `blocked by ${seat}'s Scout`, 'Ranged units can\'t capture cities; move a melee unit in', `blocked by ${seat}'s Archer, which stayed put`, 'blocked by your Scout, which is fortified',
     `move stopped after 2 blocked turns: blocked by ${seat}'s Scout`, 'move stopped after 2 blocked turns: no route',
-    'another of your units holds the city', 'enemies block the way to its target', `at Peace: ${seat}'s Pikeman`,
+    'another of your units holds the city', 'enemies block the way to its target', `at Peace: ${seat}'s Pikeman`, 'at Peace: foreign city occupied',
     `outmatched: ${seat}'s Knight took the tile (27 against your -3, -2 wounded)`, `${seat}'s Horseman rode away before your Spearman reached it.`,
     `${seat}'s Scout took shelter in a city before your Archer reached it.`, 'hidden movement', '',
   ];
@@ -466,7 +466,7 @@ describe.skipIf(!available)('the Rust turn report says what format.ts says', () 
         for (const events of turns) {
           for (const l of turnLines(events, before, after, true)) {
             expect([l.tone, ...(l.hp ?? []).map((m) => m.tone)].every((t) => t === 'neutral'), l.text).toBe(true);
-            for (const text of [l.text, ...l.details]) if (/\b(you(r|rs)?|teammate|needs orders|order it|choose next|move a|clear the camp|kill it|retake (it|its|the))\b|^at Peace: /i.test(text)) you.set(text.replace(/^.*?(?=\b(your?s?|teammate|needs orders|order it|choose next|move a|clear the camp)\b)/i, ''), `${events.map((e) => e.type)}: ${text}`);
+            for (const text of [l.text, ...l.details]) if (/\b(you(r|rs)?|teammate|needs orders|order it|choose next|move a|clear the camp|kill it|capture it|retake (it|its|the))\b|^at Peace: |foreign city occupied/i.test(text)) you.set(text.replace(/^.*?(?=\b(your?s?|teammate|needs orders|order it|choose next|move a|clear the camp)\b)/i, ''), `${events.map((e) => e.type)}: ${text}`);
           }
         }
       }
