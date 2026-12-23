@@ -243,8 +243,8 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
         <ul className="m-rows" data-testid="city-page-city">
           {growth && <li><Tip as="div" className="m-row" content={growth.state === 'growing' ? `Grows at ${d.growth_threshold} Food; ${d.food_stored} stored. Each growth claims one more tile.` : 'A city grows when it has Food left after its people eat.'}>
             <span className="m-row-art m-emblem"><LineIcon name="grow" size={20} /></span>
-            <span className="m-row-text"><span className="m-row-line"><b>{growth.state === 'growing' && growth.turns !== null ? `Grows to ${city.population + 1} in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}` : growth.state === 'starving' && growth.turns !== null ? `Starving: loses 1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}` : growth.state === 'resisting' ? 'Not growing while it resists' : 'Not growing'}</b></span>
-              <small>{claim ? `Next tile ${claim.place}` : `${d.food_stored} of ${d.growth_threshold} Food`}</small></span>
+            <span className="m-row-text"><span className="m-row-line"><b>{growth.state === 'growing' && growth.turns !== null ? `Grows to ${city.population + 1} in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}` : growth.state === 'starving' ? 'Starving' : growth.state === 'resisting' ? 'Not growing while it resists' : 'Not growing'}</b></span>
+              <small>{growth.state === 'starving' && growth.turns !== null ? `Loses 1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}` : claim ? `Next tile ${claim.place}` : `${d.food_stored} of ${d.growth_threshold} Food`}</small></span>
             {meter(d.food_stored, d.growth_threshold, growth.state === 'starving' ? 'var(--bad)' : 'var(--y-food)')}
           </Tip></li>}
           {d.resistance > 0 && <Row tone="alarm" art={<Emblem tone="alarm"><Icon name="mark-lock" size={18} /></Emblem>} line={<b>Resisting</b>} sub={`${d.resistance} turn${d.resistance === 1 ? '' : 's'} left: no Food, Production or growth`} />}

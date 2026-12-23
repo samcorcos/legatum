@@ -50,5 +50,7 @@ it('counts the turns until a starving city loses population', async () => {
   const { city, show } = await egypt();
   Object.assign(city.detail!, { turns_to_grow: null, turns_to_starve: 3 });
   show();
-  expect(container.querySelector('[data-testid="city-page-city"]')!.textContent).toContain('Starving: loses 1 population in 3 turns');
+  const text = container.querySelector('[data-testid="city-page-city"]')!.textContent;
+  expect(text).toContain('StarvingLoses 1 population in 3 turns');
+  expect(text).not.toContain('Next tile');
 });
