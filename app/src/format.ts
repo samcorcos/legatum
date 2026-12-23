@@ -1405,8 +1405,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       }
       // Core's stop after repeated blocked turns: the unit needs orders, so it is news, not movement.
       if (e.reason.startsWith(MOVE_STOPPED_PREFIX)) {
-        // Core gives the blocked tile as map coordinates: name it by the nearest city.
-        const why = rename(e.reason.slice(MOVE_STOPPED_PREFIX.length)).replace(/ at \d+,\d+$/, () => (e.toward ? ` ${at(ctx, e.toward)}` : ''));
+        // Core gives the blocked tile as map coordinates: name it by the nearest city, or not at all when none is known.
+        const why = rename(e.reason.slice(MOVE_STOPPED_PREFIX.length)).replace(/ at \d+,\d+$/, () => (e.toward && ctx.place?.(e.toward) ? ` ${at(ctx, e.toward)}` : ''));
         return line('orders', `${unitLabel(ctx, e.unit, e.owner)} stopped and needs orders: ${why}`, {
           at: e.at,
           players: [e.owner],
@@ -2456,7 +2456,7 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
       const text = d.kind === 'City'
         ? `${d.owner === ctx.me ? 'Your city ' : ''}${ctx.cityName(d.city)} ${hpAfter <= 0 ? 'fell to 0 health under' : `held${cityLeft} against`} a combined assault by ${force}; ${split}`
         : fallenName
-          ? `${fallenName} (${unitLabel(ctx, d.unit, d.owner, d.unit_kind).replace(/^Your /, 'your ')}) fell ${at(ctx, e.at)} in a combined assault by ${force}; ${split}`
+          ? `${fallenName} (${unitLabel(ctx, d.unit, d.owner, d.unit_kind).replace(/^Your /, 'your ')}) was destroyed ${at(ctx, e.at)} in a combined assault by ${force}; ${split}`
           : `${cap(unitLabel(ctx, d.unit, d.owner, d.unit_kind))} ${hpAfter <= 0 ? 'was destroyed' : 'held'} ${at(ctx, e.at)} ${hpAfter <= 0 ? 'in' : `(${hpAfter} health left) against`} a combined assault by ${force}; ${split}`;
       const assaultLoss = d.kind === 'Unit' && hpAfter <= 0 && mine(d.owner) && group.some((b) => !mine(b.attacker_owner));
       out.push(line(assaultLoss ? 'losses' : 'combat', text, {

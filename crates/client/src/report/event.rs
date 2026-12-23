@@ -73,7 +73,8 @@ pub fn step_line(ctx: &Ctx, s: &Step, steps: usize) -> ReportLine {
 /// What core names after `PEACE_BLOCK_PREFIX` when a city, not a unit, holds the tile.
 const PEACE_CITY: &str = "foreign city occupied";
 
-/// Core ends a stopped move's reason with map coordinates ("blocked at 32,18"): the tile by the nearest city instead.
+/// Core ends a stopped move's reason with map coordinates ("blocked at 32,18"): the tile by the nearest city instead,
+/// or no place when no city is known.
 fn name_tile(ctx: &Ctx, why: &str, toward: Option<Hex>) -> String {
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
     match why.rsplit_once(" at ") {
@@ -82,7 +83,10 @@ fn name_tile(ctx: &Ctx, why: &str, toward: Option<Hex>) -> String {
                 .split_once(',')
                 .is_some_and(|(c, r)| digits(c) && digits(r)) =>
         {
-            toward.map_or_else(|| start.into(), |h| format!("{start} {}", ctx.at(h)))
+            match toward.filter(|h| ctx.place(*h).is_some()) {
+                Some(h) => format!("{start} {}", ctx.at(h)),
+                None => start.into(),
+            }
         }
         _ => why.into(),
     }

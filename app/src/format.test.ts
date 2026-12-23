@@ -384,7 +384,7 @@ describe('event formatting', () => {
   it('headlines a stopped move under Orders with what blocks it; ordinary blocks stay movement detail', () => {
     const stopped = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 },
       reason: `${MOVE_STOPPED_PREFIX}blocked by Saint Veyra's Scout at 2,1` }, ctx);
-    expect(stopped).toMatchObject({ category: 'orders', text: "Your Spearman stopped and needs orders: blocked by Saint Veyra's Scout at this tile", tone: 'bad' });
+    expect(stopped).toMatchObject({ category: 'orders', text: "Your Spearman stopped and needs orders: blocked by Saint Veyra's Scout", tone: 'bad' });
     expect(stopped.weight).toBeGreaterThan(0);
     // Core's map coordinates never reach the player: the tile is named by the nearest city.
     const nobody = { type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason: `${MOVE_STOPPED_PREFIX}blocked at 32,18` } as const;
@@ -1166,7 +1166,7 @@ it('preserves a fallen veteran name as a single literal loss line during a combi
   const combat = lines.filter((l) => l.category === 'combat');
   expect(combat).toHaveLength(1);
   expect(combat[0].literalPrefix).toBe('1 Gold');
-  expect(combat[0].text).toContain('1 Gold (your Spearman) fell');
+  expect(combat[0].text).toContain('1 Gold (your Spearman) was destroyed');
   expect(combat[0].text).toContain('combined assault');
   expect(lineSegments(combat[0])[0]).toEqual({ text: '1 Gold', literal: true });
 
