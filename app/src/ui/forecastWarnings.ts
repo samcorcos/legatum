@@ -1,4 +1,5 @@
 import type { AssaultShare, BattleForecast, BombardForecast, CityAssaultForecast, CityDetail, CityView, Faction, Hex, Order, PlayerId, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
+import { verbFor } from '../plural';
 import { damage } from '../combat';
 import { attacksInMelee, isGreatWork, itemName, pluralUnit, sameItem, wallLevelLabel } from '../data';
 import { wonderLostDecision, wonderRaceWarning } from '../wonderRace';
@@ -101,7 +102,8 @@ export function occupationLead(view: PlayerView, unit: UnitView): string | null 
 /** The muted line under the lead: the reason, and what the lock costs. */
 export function occupationNote(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
-  return `${occupiedCityName(view, unit)}'s people will not accept your rule while ${ownerName(view, unit.occupation_lock)} still fights. This unit cannot leave, shoot, or disband.`;
+  const by = ownerName(view, unit.occupation_lock);
+  return `${occupiedCityName(view, unit)}'s people will not accept your rule while ${by} still ${verbFor(by, 'fight')}. This unit cannot leave, shoot, or disband.`;
 }
 
 /** The tile card's line for a held unit, yours or a rival's (the lock follows from public facts, #2104). */
@@ -215,17 +217,24 @@ export interface AssaultRow { key: 'city' | 'garrison'; label: string; hp: numbe
 /**
  * The whole fight at an enemy city, in words (user, 2026-10-19, T187 Lugano): the city, the garrison under it and whether the
  * city is captured this turn, all from core's pooled forecast. Your unit's own HP result (city fire and counterattack included)
- * is the left side of the same card.
+ * is the left side of the same card. `cityShown`: the right side already has the city's health with these figures, so it gets no
+ * row here (#2539: one card said it twice).
  */
-export function assaultSummary(a: CityAssaultForecast, cityName: string, garrisonName: string | null, homecoming = false, sacked = false): { title: string; rows: AssaultRow[]; capture: string; captureTone: 'good' | 'bad' | 'plain' } {
-  // The carried hit rides on the city's own row: its HP before and after say what it absorbed, the note what reaches the garrison (core `AssaultGarrison::carried`).
+export function assaultSummary(a: CityAssaultForecast, cityName: string, garrisonName: string | null, homecoming = false, sacked = false, cityShown = false): { title: string; rows: AssaultRow[]; capture: string; captureTone: 'good' | 'bad' | 'plain' } {
   const g = a.garrison;
   // A city already at 0 health has no row: "Health 0 → 0" says nothing, and the fight is with its garrison (#2180).
-  const rows: AssaultRow[] = a.city_hp > 0 ? [{ key: 'city', label: cityName, hp: a.city_hp, after: a.city_hp_after, ...(g?.carried && g.carried > 0 ? { note: `carries −${g.carried} to the garrison` } : {}) }] : [];
+  const rows: AssaultRow[] = a.city_hp > 0 && !cityShown ? [{ key: 'city', label: cityName, hp: a.city_hp, after: a.city_hp_after }] : [];
   // One name for the garrison on the card: the row, this sentence and the note above all say "Spearman garrison" (#2180).
   const garrison = garrisonName ? `${garrisonName} garrison` : null;
   if (g) {
-    rows.push({ key: 'garrison', label: garrison ?? 'Garrison', hp: g.hp, after: g.hp_after, ...(g.destroyed_chance > 0 ? { note: g.destroyed_chance >= 100 ? 'destroyed' : `${g.destroyed_chance}% destroyed` } : {}) });
+    // The part of the hit that emptied the city and reached the garrison (core `AssaultGarrison::carried`); later hits are not in it.
+    // A number beside "before → after" reads as the whole loss, so a part of it says it is one.
+    const lost = g.hp - g.hp_after;
+    const notes = [
+      g.carried && g.carried > 0 ? g.carried < lost ? `−${lost}, ${g.carried} of it carried over` : `−${g.carried} carried over` : null,
+      g.destroyed_chance >= 100 ? 'destroyed' : g.destroyed_chance > 0 ? `${g.destroyed_chance}% destroyed` : null,
+    ].filter((n) => n !== null);
+    rows.push({ key: 'garrison', label: garrison ?? 'Garrison', hp: g.hp, after: g.hp_after, ...(notes.length ? { note: notes.join(', ') } : {}) });
   }
   // A Celtic capture burns the city: the block says "sacked", as the headline above it does (#2180).
   const taken = sacked ? 'sacked' : 'captured';
@@ -311,22 +320,26 @@ export function wallsLine(f: BattleForecast, cityName: string, _unitLabel: strin
   if (!w) return null;
   // `walls` is the owner's name for them ("Alpine Redoubt"); Walls are plural, a faction's single fort is not.
   const plural = walls === 'Walls';
+  const them = plural ? 'them' : 'it';
   const level = wallLevelLabel(w.tier);
   const damage = w.percent >= 100 ? 'full damage' : `${w.percent}% damage`;
   // Bought Siege still short of these Walls: name the tech that covers the next level.
   const nextTech = !w.built_in && w.covered < w.tier ? NEXT_SIEGE_TECH[w.covered] : undefined;
-  const next = nextTech ? ` ${nextTech} reaches level ${wallLevelLabel(w.covered + 1)}.` : '';
   // The Walls bar (breakable Walls): what this hit takes off it, and the chance it breaks them.
   // The before → after sits in the defender's Walls row; this line says only whether the hit breaks them.
   // Combat is exact (rules 103), so the hit either breaks them or not.
-  const bar = (w.max_hp ?? 0) > 0 && (w.break_chance ?? 0) >= 100 ? ` This hit breaks ${plural ? 'them' : 'it'}.` : '';
+  const bar = (w.max_hp ?? 0) > 0 && (w.break_chance ?? 0) >= 100 ? ` This hit breaks ${them}.` : '';
+  // No tech hint once this hit breaks them: it would be a third sentence about Walls that are gone.
+  const next = nextTech && !bar ? ` ${nextTech} reaches level ${wallLevelLabel(w.covered + 1)}.` : '';
   const siege = `${w.built_in ? 'built-in ' : ''}Siege`;
   if (w.covered > 0) return { text: w.percent >= 100
-    ? `${walls} ${level}: ${siege} does full damage to ${cityName}'s ${walls}.${bar}`
-    : `${walls} ${level}: ${siege} does full damage only up to level ${wallLevelLabel(w.covered)}, so ${damage} to ${cityName}'s ${walls}.${bar}${next}`, tone: w.percent >= 100 ? 'good' : 'plain' };
+    ? `Level ${level} ${walls}: ${siege} does full damage to ${them}.${bar}`
+    : `Level ${level} ${walls}: ${siege} does full damage only up to level ${wallLevelLabel(w.covered)}, so ${damage} to ${them}.${bar}${next}`, tone: w.percent >= 100 ? 'good' : 'plain' };
+  // Aircraft carry no Siege, yet Walls never halve a strike (core `combat::wall_damage_percent`). A Biplane's own half damage is separate.
+  if (w.percent >= 100) return { text: `${cityName}'s ${walls} ${plural ? "don't" : "doesn't"} halve air strikes.${bar}`, tone: 'plain' };
   const withSiege = w.percent > 0 && w.percent < 100 && dealt > 0 ? Math.round((dealt * 100) / w.percent) : 0;
   return {
-    text: `${walls} ${level} ${plural ? 'take' : 'takes'} this hit at half damage${siegeTier > 0 && withSiege > 0 ? `: ${dealt} damage, or ${withSiege} with Siege` : ''}.${bar}`,
+    text: `Level ${level} ${walls} ${plural ? 'halve' : 'halves'} this hit${siegeTier > 0 && withSiege > 0 ? `: ${dealt} damage, or ${withSiege} with Siege` : ''}.${bar}`,
     tone: 'plain',
   };
 }

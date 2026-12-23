@@ -106,11 +106,13 @@ describe('an air strike on a walled city', () => {
     };
     const met = (loss_chance: number): BattleForecast => ({ ...strike, air_defence_teammate: true,
       air_defence: { interceptor_strength: 50, striker_strength: 40, expected_damage_to_attacker: 18, loss_chance } });
-    const survives = 'If Air Defence stops it, your Bomber loses 18 health and Nicaea takes no damage.';
+    // Both outcomes, the good one from the same strike without the Air Defence.
+    const lands = " If not, Nicaea's Alpine Redoubt loses 40 health and the city loses 20 health.";
+    const survives = `If Air Defence stops it, you lose 18 health.${lands}`;
     expect(says(met(0))).toEqual(['Air Defence may stop the strike', survives, survives, 'Stopped?']);
     expect(forecastWhy(met(0), forecastModel(met(0), true, v, bomber, city.pos, []), v, bomber, city.pos, { ranged: true }).notes)
       .toContainEqual(expect.objectContaining({ key: 'air-defence', text: "A teammate's strike may meet the Air Defence first." }));
-    const dies = 'Air Defence may stop the strike. If it does, Nicaea takes no damage.';
+    const dies = `If Air Defence stops the strike, Nicaea takes no damage.${lands}`;
     expect(says(met(100))).toEqual(['Your Bomber may be destroyed', dies, dies, 'Stopped?']);
     expect(says({ ...strike, air_defence_spent: true, air_defence_teammate: true })[2]).toBe('Air Defence stops another strike, not this one.');
   });

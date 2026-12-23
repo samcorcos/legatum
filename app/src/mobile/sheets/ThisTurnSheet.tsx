@@ -92,7 +92,10 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   // Ending early, or with a player away, is a second tap on the same button; a double tap never completes it (kit/useTwoTap.ts).
   const two = useTwoTap();
   const armed = two.armed !== null;
-  const [everyone, setEveryone] = useState(false);
+  const [pickedEveryone, setEveryone] = useState(false);
+  // Someone watching AI empires has no team: the playback bar picks whose news this is.
+  const watching = useGame((s) => s.observer.active);
+  const everyone = watching || pickedEveryone;
   const [ordersOpen, setOrdersOpen] = useState(false);
   useEffect(() => { setEveryone(godView); }, [godView, report?.turn]);
   const ctx = useMemo(() => (view ? contextFromViews(null, view) : null), [view]);
@@ -244,7 +247,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
           {rows.map((r, i) => <li key={r.key} data-goal-decision={decisions[r.decision]?.kind === 'goal' ? '' : undefined}>
             <button type="button" className={`m-row${r.alarm ? ' alarm' : ''}`} disabled={busy || ready} onClick={() => go(i)}>
               <Art row={r} />
-              <span className="m-row-text"><span className="m-row-line"><b>{r.subject}</b>{r.rest ? ` ${r.rest}` : ''}</span>{r.sub && <small><Amounts text={r.sub} /></small>}</span>
+              <span className="m-row-text"><span className="m-row-line"><b>{r.subject}</b>{r.rest ? ` ${r.rest}` : ''}</span>{r.sub && <small><Amounts text={keepTurns(r.sub)} /></small>}</span>
               <Icon name="ui-chevron-down" size={14} className="m-chev" />
             </button>
           </li>)}
@@ -301,7 +304,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
           <ul className="m-rows">{s.rows.map((r, i) => <ReportRowView key={`${s.section}-${i}`} line={r.line} icon={r.icon} place={r.where} onGo={() => goLine(r.line)} />)}</ul>
         </section>)}
         {othersCount > 0 && <button type="button" className="m-link m-more" onClick={() => setEveryone(true)}>{othersCount} more from other empires</button>}
-        {everyone && !godView && <button type="button" className="m-link m-more" onClick={() => setEveryone(false)}>Only your team's news</button>}
+        {everyone && !godView && !watching && <button type="button" className="m-link m-more" onClick={() => setEveryone(false)}>Only your team's news</button>}
       </div>}
 
       {foot && <footer className="m-sheet-foot">{why && <p className="m-foot-why" role="status" data-testid="end-turn-why">{why}</p>}{whyVp && <p className="m-foot-why m-why-ink" role="status" data-testid="end-turn-why-vp">{whyVp}</p>}{foot}</footer>}

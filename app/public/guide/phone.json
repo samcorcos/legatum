@@ -31,6 +31,10 @@
      "t": "Multiplayer on the title lists the games being hosted, the website’s included. Host a game runs the game on your phone, so play online only with people you know. Keep the app open while you play: if it closes, the game stops for everyone. Friends join from the list, type its private code if it has one, and take a seat. In the game the turn button reads Ready, and the turn ends when every human seat is Ready. Watching as an observer is in the classic screens (Menu → Classic screens). In an online game, Classic screens is only on the title."
     },
     {
+     "k": "p",
+     "t": "To carry on a saved game, choose Host a saved game, then Host this save. You get the first seat, and friends take their old seats from the list."
+    },
+    {
      "k": "h",
      "t": "Make the lobby yours"
     },
@@ -154,7 +158,7 @@
     },
     {
      "k": "p",
-     "t": "You cannot attack a rival you are at Peace with. Declaring War while at Peace is a surprise war. It takes effect at once, so an attack ordered with it resolves the same turn. Attacking an empire you are at Peace with asks first: Declare War, or Keep the Peace. Signing Peace after War starts a 10-turn truce between the two teams. Neither may declare War on the other or be pulled back into that war by an ally until the shown end turn has passed. Permanent teammates share vision and victory. Giving Gold to a teammate is in the classic screens (Menu → Classic screens). It arrives next turn, after this turn's purchases, and you can give at most the Gold you had at the start of the turn. Alliances with other teams do not combine victory scores."
+     "t": "You cannot attack a rival you are at Peace with. Declaring War while at Peace is a surprise war. It takes effect at once, so an attack ordered with it resolves the same turn. Attacking an empire you are at Peace with asks first: Declare War, or Keep the Peace. Signing Peace after War starts a 10-turn truce between the two teams. Neither may declare War on the other or be pulled back into that war by an ally until the shown end turn has passed. Permanent teammates share vision and victory. To give Gold to a teammate, tap them under Your team in the Victory race. It arrives next turn, after this turn's purchases, and you can give at most the Gold you had at the start of the turn. A Gold Age card is also paid before gifts. Alliances with other teams do not combine victory scores."
     },
     {
      "k": "p",
@@ -312,7 +316,7 @@
     },
     {
      "k": "p",
-     "t": "Egypt has no Food project: Grow does that job. Grow keeps growing until you pick something else. Egypt has no Production, so its Gold and Science projects use the city’s Food-made build progress. Surplus Food builds ordinary buildings; unassigned progress goes to units, Settlers, improvements and wonders, never to an ordinary building."
+     "t": "Egypt has no Food project: Grow does that job. Grow keeps growing until you pick something else. Egypt has no Production, so its Gold and Science projects use the city’s Food-made build progress. Surplus Food goes into whatever the city is building. A city that is building stores no new Food, but it can still grow on Food it stored earlier."
     },
     {
      "k": "p",
@@ -456,7 +460,7 @@
     },
     {
      "k": "p",
-     "t": "A building or unit uses its supply for as long as it exists, and a build in progress holds its supply until it finishes. A new building or unit can start, be bought or be upgraded to only while supply is spare. If you don’t have any to spare, the production list says so and how to get more."
+     "t": "Each building or unit that needs a resource uses 1 supply for as long as it exists, and a build in progress holds its supply until it finishes. A new building or unit can start, be bought or be upgraded to only while supply is spare. If you don’t have any to spare, the production list says so and how to get more."
     },
     {
      "k": "p",
@@ -464,7 +468,7 @@
     },
     {
      "k": "p",
-     "t": "Each strategic resource has a supply, such as Iron 1 / 6: spare supply over total supply. Supply is in the classic screens (Menu → Classic screens)."
+     "t": "Each revealed strategic resource has a coin under the top bar showing its spare supply. A red mark means it is short or missing. Tap a coin to see what uses that supply, and tap a row to see it on the map. If something of yours needs a resource you have none of, its page names who holds the deposits you have seen. Show on map then goes to the nearest one you could take."
     },
     {
      "k": "p",
@@ -730,7 +734,7 @@
     },
     {
      "k": "p",
-     "t": "One unit does both jobs: the Mongol Keshig, a Cataphract with a bow. It replaces the Cataphract from Horsemanship (in the Ancient era the Mongols ride ordinary Horsemen). Each turn it either charges or shoots, never both. Tap an enemy to charge it: it rides onto it, and a charge can take a city. Its shot is in the classic screens (Menu → Classic screens). It fires at a target within 2 tiles: 17 ranged from where it stands, with no return fire. A shot never moves it or takes a city. A shot fights as a ranged unit and a charge as a mounted one, so neither the melee line nor a mounted target gets a bonus against its arrows. Its next upgrade is a Knight, which loses the bow."
+     "t": "One unit does both jobs: the Mongol Keshig, a Cataphract with a bow. It replaces the Cataphract from Horsemanship (in the Ancient era the Mongols ride ordinary Horsemen). Each turn it either charges or shoots, never both. Tap an enemy to charge it: it rides onto it, and a charge can take a city. To shoot, tap Ranged Attack, pick a target, then tap Ranged Attack again. It fires at a target within 2 tiles: 17 ranged from where it stands, with no return fire. A shot never moves it or takes a city. A shot fights as a ranged unit and a charge as a mounted one, so neither the melee line nor a mounted target gets a bonus against its arrows. Its next upgrade is a Knight, which loses the bow."
     },
     {
      "k": "h",
@@ -798,11 +802,31 @@
     },
     {
      "k": "p",
-     "t": "Every military unit on land belongs to one of three classes. The **melee line** (Spearman, Phalangite, Pikeman, Musketman, Rifleman, Trench Infantry, Infantry, Mechanised Infantry, Hunter-Killer) counters **mounted** units. **Mounted** units (Horseman, Cataphract, Knight, Cuirassier, Cavalry, Early Tank, Tank, Main Battle Tank, Autonomous Armour) counter **ranged** units. They get 4 moves, except Early Tank (3), Tank and Main Battle Tank (5), and Autonomous Armour (6). **Ranged** units (Archer, Composite Archer, Crossbowman, Arquebusier, Field Cannon, Howitzer, Artillery, Rocket Artillery, Combat Drone) strike the melee line from where it cannot answer. Each class has one unit per era, oldest first as listed. The strength step between eras grows: 20%, 20%, 20%, 20%, 20%, 20%, 20%, 20%. Cities and Walls grow with their owner's era. Siege equipment lets a unit do full damage to Walls up to a set level, and aircraft strike from the air."
+     "t": "Every military unit on land belongs to one of three classes. Each class has one unit per era, listed here oldest first."
+    },
+    {
+     "k": "li",
+     "t": "**Melee line** units counter mounted units: Spearman, Phalangite, Pikeman, Musketman, Rifleman, Trench Infantry, Infantry, Mechanised Infantry, Hunter-Killer."
+    },
+    {
+     "k": "li",
+     "t": "**Mounted** units counter ranged units: Horseman, Cataphract, Knight, Cuirassier, Cavalry, Early Tank, Tank, Main Battle Tank, Autonomous Armour. They get 4 moves, except Early Tank (3), Tank and Main Battle Tank (5), and Autonomous Armour (6)."
+    },
+    {
+     "k": "li",
+     "t": "**Ranged** units strike the melee line from where it cannot answer: Archer, Composite Archer, Crossbowman, Arquebusier, Field Cannon, Howitzer, Artillery, Rocket Artillery, Combat Drone."
     },
     {
      "k": "p",
-     "t": "The matchup is a number, never hidden. While both units are from before the World War era, the melee line gets +40% of its strength before bonuses against mounted. Mounted gets the same bonus charging ranged units, but none when they shoot at it. The growing era steps can outweigh a counter's bonus; a counter one era behind is reliable only in the early eras. Ranged has no class bonus: its range is its edge. A horse (Horseman to Cavalry) is stronger than its era's melee line, and it costs more. Charging a city costs a horse 33% of its strength before bonuses; armour, from the Early Tank on, pays nothing. Units upgrade along their line as research opens each era."
+     "t": "The melee line grows about 20% stronger each era. Cities and Walls grow with their owner's era. Siege equipment lets a unit do full damage to Walls up to a set level, and aircraft strike from the air."
+    },
+    {
+     "k": "p",
+     "t": "The matchup is a number, never hidden. While both units are from before the World War era, the melee line gets +40% of its strength before bonuses against mounted. Mounted gets the same bonus charging ranged units, but none when they shoot at it. A newer unit can outweigh a counter's bonus, so keep your counter units up to date. Ranged has no class bonus: its range is its edge. A horse (Horseman to Cavalry) is stronger than its era's melee line, and it costs more. Charging a city costs a horse 33% of its strength before bonuses; armour, from the Early Tank on, pays nothing. Units upgrade along their line as research opens each era."
+    },
+    {
+     "k": "p",
+     "t": "From the World War era on, there are no class bonuses, for or against. Units differ by strength, moves, range and cost."
     },
     {
      "k": "p",
@@ -842,11 +866,11 @@
     },
     {
      "k": "p",
-     "t": "**Disband.** Disbanding an aircraft is in the classic screens (Menu → Classic screens). You can cancel before ending the turn. The aircraft leaves when the turn ends. You can buy or move another aircraft into its slot that turn. Any Oil or Silicon it used goes back to your supply."
+     "t": "**Disband.** Open the aircraft from its city’s page and tap Disband, then Disband again to confirm. If it already has an order this turn, tap Cancel order first. To keep it after all, tap Cancel order before you end the turn. The aircraft leaves when the turn ends. You can buy or move another aircraft into its slot that turn. Any Oil or Silicon it used goes back to your supply."
     },
     {
      "k": "p",
-     "t": "**Biplane.** Your team sees every tile within 4 tiles of its city, terrain or not, so your Howitzers can fire at what it spots. Each turn you may order it to strike a visible enemy unit or city within 3 tiles of its city, and the target can't hit back. Against a city's health it does 50% of the damage. Otherwise it stays on guard and intercepts enemy air strikes within 3 tiles of its city, like a Fighter. Once you know Air Power, choose for each Biplane: upgrade it to a Fighter or to a Bomber."
+     "t": "**Biplane.** Your team sees every tile within 4 tiles of its city, terrain or not, so your Howitzers can fire at what it spots. Each turn you may order it to strike a visible enemy unit or city within 3 tiles of its city, and the target can't hit back. Against a city’s Walls and health it does 50% of the damage. Otherwise it stays on guard and intercepts enemy air strikes within 3 tiles of its city, like a Fighter. Once you know Air Power, choose for each Biplane: upgrade it to a Fighter or to a Bomber."
     },
     {
      "k": "p",
@@ -862,7 +886,7 @@
     },
     {
      "k": "p",
-     "t": "**Air Defence.** Guided Missiles unlocks this city building. It meets one air strike a turn on its own city. The strike fails and the aircraft trades damage with a Jet Fighter. The Air Defence takes none and uses no hangar slot. A Stealth Bomber passes it, as it passes every Fighter but a Stealth Fighter. If several aircraft strike that city, it stops the one built first, whoever owns it. The strike forecast says when Air Defence will stop your strike. It counts your own strikes, but not a teammate’s. Once you order a strike, your aircraft says “Air Defence may stop it” if a teammate’s aircraft built before yours can reach that city."
+     "t": "**Air Defence.** Guided Missiles unlocks this city building. It meets one air strike a turn on its own city. The strike fails and the aircraft trades damage with a Jet Fighter. The Air Defence takes none and uses no hangar slot. A Stealth Bomber passes it, as it passes every Fighter but a Stealth Fighter. If several aircraft strike that city, it stops the one built first, whoever owns it. The strike forecast says when Air Defence will stop your strike, counting your own strikes. If a teammate’s aircraft built before yours can reach that city, it says Air Defence may stop your strike."
     },
     {
      "k": "p",
@@ -902,6 +926,14 @@
     },
     {
      "k": "h",
+     "t": "Coast"
+    },
+    {
+     "k": "p",
+     "t": "Once you know Sailing, your land units can enter Coast tiles, but not Ocean. Moving onto or off the Coast costs 1 move. A unit that starts its turn on the Coast has +1 move that turn. A unit there can’t make ranged attacks or fortify, and gets no defence bonus from the tile. Settlers can’t found cities there."
+    },
+    {
+     "k": "h",
      "t": "The Celts"
     },
     {
@@ -934,7 +966,7 @@
     },
     {
      "k": "p",
-     "t": "Military units that survive a fight earn experience. They earn more for melee than for ranged fire, more for attacking, and more against stronger enemies. A kill earns extra experience. Fighting barbarians earns full experience until the first promotion, at 16 experience, and half experience after that. A unit gains promotion levels automatically at 16, 46, 90, 150, 226 experience, up to level 5, healing up to 20 health on each level-up before the next turn starts. Each level adds 10% of its starting strength to its melee and ranged strength. At levels 1, 2 and 3, land military units also unlock a permanent veteran promotion. Choose one of two perks as a free action: the unit still acts this turn. It replaces the unit’s tray. Golden enlisted insignia show the level: one, two, then three chevrons at levels 1–3; levels 4 and 5 add one and two rockers below them. Spartan military units start at level 1, earn experience 50% faster, and are the only ones to reach level 6, Spartan Veteran, with three rockers and a gilt Λ. Upgrades keep promotions and perks. Every land and sea military unit keeps a battle record: battles fought, enemies destroyed and cities taken. Its page (More) shows the record and its promotions. The third perk names the unit from its record; renaming it is in the classic screens (Menu → Classic screens). A unit you have already named keeps its name. The name stays with the unit through upgrades."
+     "t": "Military units that survive a fight earn experience. They earn more for melee than for ranged fire, more for attacking, and more against stronger enemies. A kill earns extra experience. Fighting barbarians earns full experience until the first promotion, at 16 experience, and half experience after that. A unit gains promotion levels automatically at 16, 46, 90, 150, 226 experience, up to level 5, healing up to 20 health on each level-up before the next turn starts. Each level adds 10% of its starting strength to its melee and ranged strength. At levels 1, 2 and 3, land military units also unlock a permanent veteran promotion. Choose one of two perks as a free action: the unit still acts this turn. It replaces the unit’s tray. Golden enlisted insignia show the level: one, two, then three chevrons at levels 1–3; levels 4 and 5 add one and two rockers below them. Spartan military units start at level 1, earn experience 50% faster, and are the only ones to reach level 6, Spartan Veteran, with three rockers and a gilt Λ. Upgrades keep promotions and perks. Every land and sea military unit keeps a battle record: battles fought, enemies destroyed and cities taken. Its page (More) shows the record and its promotions. The third perk names the unit from its record. To rename it, tap Rename on its page, type the name and tap Save. A unit you have already named keeps its name. The name stays with the unit through upgrades."
     },
     {
      "k": "p",
@@ -942,7 +974,7 @@
     },
     {
      "k": "p",
-     "t": "**Air promotions.** At levels 1, 2 and 3, an aircraft also picks one of two air perks, as a free action. The pairs are Dogfighter or Dive Bomber, then Precision Bombing or Ground Crew, then Ace or Pathfinder. Dogfighter and Ace make it stronger in interceptions, when a Fighter or an Air Defence meets a strike. Dive Bomber, Precision Bombing and Pathfinder make its strikes stronger. Ground Crew repairs it faster in its hangar. Every aircraft keeps a battle record. Its third perk gives it a name from its people's own history, as if painted on its nose. A Biplane, Fighter or Bomber gets a propeller name; later aircraft get a jet name. Choosing its perks and renaming it are in the classic screens (Menu → Classic screens). The perks and the name stay through upgrades."
+     "t": "**Air promotions.** At levels 1, 2 and 3, an aircraft also picks one of two air perks, as a free action. The pairs are Dogfighter or Dive Bomber, then Precision Bombing or Ground Crew, then Ace or Pathfinder. Dogfighter and Ace make it stronger in interceptions, when a Fighter or an Air Defence meets a strike. Dive Bomber, Precision Bombing and Pathfinder make its strikes stronger. Ground Crew repairs it faster in its hangar. Every aircraft keeps a battle record. Its third perk gives it a name from its people's own history, as if painted on its nose. A Biplane, Fighter or Bomber gets a propeller name; later aircraft get a jet name. Open the aircraft’s page, tap a perk, then tap Choose. A veteran aircraft can be named there too. The perks and the name stay through upgrades."
     },
     {
      "k": "p",
@@ -970,7 +1002,7 @@
     },
     {
      "k": "p",
-     "t": "Attacks on a walled city hit the Walls first and do half damage to them, from melee and ranged units alike. The part of a hit that breaks the Walls carries on into the city’s health in full. When the Walls reach 0 they are destroyed: the city stops firing, loses its Walls strength, and every later attack hits its health in full. Air strikes ignore Walls."
+     "t": "Attacks on a walled city hit the Walls first and do half damage to them, from melee and ranged units alike. The part of a hit that breaks the Walls carries on into the city’s health in full. When the Walls reach 0 they are destroyed: the city stops firing, loses its Walls strength, and every later attack hits its health in full. Air strikes hit the Walls first too, but Walls don’t halve them."
     },
     {
      "k": "p",
@@ -1184,7 +1216,7 @@
     },
     {
      "k": "p",
-     "t": "**Pay.** When a new Age opens, its score check offers to pay the card: tap the price. A Triumph, or a card you pay later, is paid in the classic screens (Menu → Classic screens). The payment happens when the turn ends. You can pay one Age card per turn."
+     "t": "**Pay.** A new Age’s score check offers to pay its card. Later, tap **Age card** under your row in the Victory race. Payment happens when the turn ends. You can pay one Age card per turn."
     },
     {
      "k": "p",
@@ -2130,7 +2162,7 @@
     },
     {
      "k": "p",
-     "t": "Goal: The Imperial Granaries: Have a total surplus of 100 Food a turn across all your cities, after feeding your people and army (+2 VP while held)."
+     "t": "Goal: The Imperial Granaries: Make at least 100 surplus Food a turn across your cities, after feeding your people and army (+2 VP while held)."
     }
    ]
   },
@@ -2179,16 +2211,28 @@
      "t": "Tap World map on the right edge to see the whole map; tap a place to go there. A red dot on it means a city of yours is under attack; an amber dot, that an army is closing on one. The World map’s key names each ring."
     },
     {
+     "k": "dt",
+     "t": "AI vs AI observer"
+    },
+    {
+     "k": "dd",
+     "t": "Open More options on New game and set First empire to Watch. With the bar at the bottom you can step back or forward, change the speed, pick whose view you see (one empire’s, or God view), and play or pause. A watched game is not saved."
+    },
+    {
      "k": "h",
      "t": "Save and resume"
     },
     {
      "k": "p",
-     "t": "Games autosave after every turn. Continue on the title carries on your last game, with the orders you gave this turn. If you are signed in and played a synced game on another device since you last played here, Continue offers that game. Menu → Save to file keeps a copy as a file; Open a saved file on the title opens one, and replaces your last game."
+     "t": "Games autosave after every turn. Continue on the title carries on your last game, with the orders you gave this turn. If you are signed in and played a synced game on another device since you last played here, Continue offers that game. Menu → Save to file keeps a copy as a file; Open a saved file on the title opens one, and replaces your last game. A saved game with other players is hosted online, not opened. Tap Host online on the title, Open a saved file, or Host turn N on Account. Multiplayer opens with that game ready; then tap Host this save."
     },
     {
      "k": "p",
      "t": "To undo a mistake, choose Menu → Load an earlier turn and pick a turn. The game opens at the start of that turn, and you lose the turns after it. Online games cannot go back."
+    },
+    {
+     "k": "p",
+     "t": "In an online game, the host’s phone keeps the game, and it stops if the app closes. To carry on later, the host chooses Save to file in the menu, then Host a saved game on Multiplayer. Players join the newly hosted game from the game list and take their former seats."
     },
     {
      "k": "h",

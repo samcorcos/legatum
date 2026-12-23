@@ -11,7 +11,7 @@ updates:
       default-days: 7
   # One pull request a week per ecosystem, so dependency updates are one review, not many.
   - package-ecosystem: "npm"
-    directories: ["/app", "/infra/relay", "/infra/games", "/mobile"]
+    directories: ["/app", "/infra/relay", "/infra/games", "/infra/accounts", "/mobile", "/desktop"]
     schedule:
       interval: "weekly"
     cooldown:

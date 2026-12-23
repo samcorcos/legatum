@@ -499,6 +499,7 @@ impl Pen {
             .collect();
         let Some(shader) = RadialGradient::new(
             Point::from_xy(0.0, 0.0),
+            0.0,
             Point::from_xy(0.0, 0.0),
             r as f32,
             stops,

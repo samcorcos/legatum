@@ -88,6 +88,9 @@ void legatum_client_free(LegatumClient *client);
 // Open a save file the player chose (len bytes, the web's Save to file format): a new game, or NULL with the
 // player's line saying why not in *error (not a save, damaged, older rules, other players).
 LegatumClient *legatum_client_open_file(const uint8_t *text, size_t len, char **error);
+// The human seats in a save file's len bytes, 0 when it is not a save. Any thread. A file with more than one is
+// hosted online (legatum_online_choose_save), not opened.
+uint32_t legatum_save_humans(const uint8_t *text, size_t len);
 
 // The app's autosaves (crates/native/src/saves.rs): files in folder `dir`, the newest game's newest turns and
 // the game before it. legatum_client_autosave keeps this moment (this turn's orders included), 1 if kept.
@@ -118,6 +121,10 @@ char *legatum_client_last_note(LegatumClient *client);
 // Write your people's seal as a PNG of px device pixels to out_path (white, its shape in the alpha), from the
 // art beside terrain_dir (the web build's terrain/ folder). 1 if written, else 0.
 int32_t legatum_client_seal(LegatumClient *client, const char *terrain_dir, uint32_t px, const char *out_path);
+// Draw an icon of the web's set ("yield-food", "mark-heal", "faction-rome") into rgba, px x px premultiplied RGBA
+// (white, its shape in the alpha; room for px * px * 4 bytes, px at most 1024), from the art beside terrain_dir. 1 if
+// drawn, else 0. It touches no game, so any thread may call it.
+int32_t legatum_icon(const char *terrain_dir, const char *name, uint32_t px, uint8_t *rgba);
 // These two touch no game, so any thread may call them. The newest save's record as JSON ({"campaign",
 // "turn","savedAt","label","faction","humans"}), or NULL if there is none; free it with legatum_engine_free.
 char *legatum_saves_latest(const char *dir);
@@ -152,6 +159,25 @@ void legatum_online_free_bytes(uint8_t *bytes, size_t len);
 // The game screen's session once the game started, else NULL. The online object owns it: use it with
 // legatum_client_call and the other session calls, never legatum_client_free.
 LegatumClient *legatum_online_client(LegatumOnline *online);
+// Multiplayer's Host a saved game: choose a save file's len bytes (a picked file or a downloaded synced game) to host,
+// answered as legatum_online_call; one that cannot be hosted is the view's "notice". An autosave is chosen with the
+// request {"m":"choose_autosave","dir","campaign","turn"}, and {"m":"host"} then hosts the chosen save.
+char *legatum_online_choose_save(LegatumOnline *online, const uint8_t *text, size_t len, double now_ms);
+// The host's Save to file: the hosted game as a save file's text, stamped saved_at_ms, or NULL with the reason in
+// *error (free both with legatum_engine_free).
+char *legatum_online_save(LegatumOnline *online, int64_t saved_at_ms, char **error);
 void legatum_online_free(LegatumOnline *online);
+
+// Watching a game in which every empire is AI (crates/native/src/observer.rs): a session with no seat and no orders.
+// Same thread as the engine calls. Its view is shown by legatum_map_show(map, LEGATUM_CLIENT_OWNER); show it again
+// when a snapshot's "map" changes (a new perspective).
+typedef struct LegatumObserver LegatumObserver;
+// Start from GameSetup JSON with no human seat. NULL on failure, with the reason in *error (free it with
+// legatum_engine_free).
+LegatumObserver *legatum_observer_new(const char *setup_json, char **error);
+// One request ({"m":"step"}, {"m":"play","on":true}, {"m":"perspective","who":2}, ...), answered
+// {"ok":true,"v":snapshot} or {"ok":false,"e":message}. Free the answer with legatum_engine_free.
+char *legatum_observer_call(LegatumObserver *observer, const char *request);
+void legatum_observer_free(LegatumObserver *observer);
 
 #endif

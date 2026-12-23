@@ -60,7 +60,8 @@ const DOWNLOAD_FAILED: &str =
 const SAVE_UNREADABLE: &str = "Your synced save could not be read.";
 const OTHER_VERSION: &str =
     "This synced game was made by a different version of Legatum and can't be loaded.";
-const OTHER_PLAYERS: &str = "This game has other players. Tap Classic screens on the title screen, then host it from Account.";
+const OTHER_PLAYERS: &str =
+    "This game has other players. Choose it on Account, then tap Host turn.";
 const REMOVE_FAILED: &str = "Could not remove this synced game. Try again in a moment.";
 const DELETE_FAILED: &str = "Could not delete your account. Try again.";
 const NOT_REFRESHED: &str = "Could not refresh";
@@ -303,8 +304,8 @@ pub struct GameRow {
     pub forecast: Option<String>,
     /// It is the newest game on this phone, so opening it takes that one's place.
     pub newest_here: bool,
-    /// Why this phone cannot open it.
-    pub blocked: Option<&'static str>,
+    /// It has other human players: it is hosted online (Multiplayer's Host a saved game), not opened.
+    pub host: bool,
     /// What its × says once tapped, on a row that tells the player to remove it: the turn the account then loses.
     pub removal: Option<String>,
 }
@@ -955,6 +956,14 @@ impl Cloud {
         let Some(sending) = game.sending.clone() else {
             return Ok(json!({}));
         };
+        // Removed on another device: as `drop_deleted`, which a full list or an older one keeps from seeing it.
+        if status == 409 && reply["reason"] == "deleted" {
+            self.offline = false;
+            self.off_server(campaign);
+            self.list.retain(|s| s.campaign != campaign);
+            self.write()?;
+            return Ok(json!({}));
+        }
         let confirmed = save.as_ref().and_then(|s| s.revision);
         let settled = match (status, confirmed) {
             (s, Some(revision)) if ok(s) => {
@@ -1200,7 +1209,7 @@ impl Cloud {
                     }),
                 }),
                 newest_here: newest.as_ref() == Some(&s.campaign),
-                blocked: s.has_other_players().then_some(OTHER_PLAYERS),
+                host: s.has_other_players(),
                 removal: advised.then(|| {
                     format!(
                         "Tap × again. The synced game at turn {} is removed from your account.",

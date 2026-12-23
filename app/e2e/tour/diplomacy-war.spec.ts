@@ -68,7 +68,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       await expect(p3.locator('.seatbar .cta')).toHaveClass(/cta-call/);
       await p3.getByRole('button', { name: /Answer call to arms/ }).first().click();
       await expect(p3.locator('.call-card')).toBeVisible();
-      await expect(p3.locator('.call-card .offer-headline')).toContainText(/Your ally .+ calls you to war with .+/);
+      await expect(p3.locator('.call-card .offer-headline')).toContainText(/calls? you to war with .+/);
       await expect(p3.locator('.call-card .btn.primary')).toHaveCount(1);
       await expect(p3.locator('.call-card .btn.primary')).toContainText(/Join the war on/);
       const colors = await p3.locator('.seatbar .cta').evaluate((el) => ({ seat: getComputedStyle(el).backgroundColor, join: getComputedStyle(document.querySelector('.call-card .btn.primary')!).backgroundColor }));

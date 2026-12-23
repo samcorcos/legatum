@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The top-bar strategic supply chip and tooltip (pillar 5: no hidden math). "Iron 5 / 6" is in use over
+// The top-bar strategic supply chip and tooltip (pillar 5: no hidden math). "1/6" is spare over
 // supplied; a shortage is never colour alone and the tooltip names every deposit, user, held build and idle user.
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it } from 'vitest';
@@ -26,7 +26,8 @@ it('says how many buildings or units are idle when short, and never calls demand
   const html = renderToStaticMarkup(<SupplyTip s={short} />);
   expect(html).toContain('Needs 8, supplies 6');
   expect(html).toContain('Short by 2');
-  expect(html).toContain('Spare');
+  // "Short by 2" already says there is none to spare.
+  expect(html).not.toContain('Spare');
   expect(html).not.toMatch(/in use|−2/);
 });
 
@@ -42,7 +43,14 @@ it('with no deposit says to bring one inside the borders', () => {
   expect(supplySummary(none)).toBe('Iron: no deposit inside your borders yet');
   const tip = document.createElement('div');
   tip.innerHTML = renderToStaticMarkup(<SupplyTip s={none} />);
-  expect(tip.textContent).toContain('No Iron deposit inside your borders yet. Bring an Iron deposit inside your borders, or build a Mine on one for +1 Iron.');
+  // Having none is said once: no "0 of 0", no empty list of users and no Spare row. The fix names only the deposit,
+  // as a Mine adds supply only on one. The foot is the rule's first sentence: the Guide has the rest.
+  expect([...tip.querySelector('.supply-tip')!.children].map((e) => e.textContent)).toEqual([
+    'No Iron yet',
+    'No Iron deposit inside your borders yet. Bring one inside to get Iron.',
+    'Each Iron deposit inside your borders supplies 2 Iron, 3 with a Mine.',
+  ]);
+  expect(tip.querySelector('.supply-tip')!.lastElementChild!.textContent).toBe('Each Iron deposit inside your borders supplies 2 Iron, 3 with a Mine.');
 });
 
 it('an unrevealed resource says what reveals it', () => {
@@ -53,7 +61,7 @@ it('the tooltip lists deposits, what needs them, held builds and idle buildings 
   const html = renderToStaticMarkup(<SupplyTip s={iron({
     used: { total: 7, parts: [['Forge in Lugano', 1], ['Pikeman ×6', 6]] }, idle: ['Pikeman', 'Forge in Bern'], held: ['Forge in Bern'], spare: -2,
   })} />);
-  for (const text of ['Iron near Lugano, with a Mine', 'Iron near Bern', 'Forge in Lugano', 'Pikeman ×6', 'Saved for the Forge in Bern', 'Idle, newest first:', 'Short of Iron: 2 buildings or units are idle', '25% weaker', 'Short by 2', 'Spare']) {
+  for (const text of ['Iron near Lugano, with a Mine', 'Iron near Bern', 'Forge in Lugano', 'Pikeman ×6', 'Saved for the Forge in Bern', 'Idle, newest first:', 'Idle buildings yield nothing, and idle units fight 25% weaker until supply returns.', 'Short by 2']) {
     expect(html).toContain(text);
   }
   expect(html.replace(/<[^>]*>/g, '')).not.toMatch(/stockpile|stored|a turn|\busers?\b/i);
@@ -248,7 +256,7 @@ it('the missing alert names who needs it and who holds the deposits you have see
   expect(holdersText(view, 'Niter')).toBe(`One Niter deposit is unclaimed, ${place}. Byzantium and the Celts hold 3 other Niter deposits.`);
   expect(holdersText(eraView(3, [], [{ resource: 'Niter', owner: 2 }]), 'Niter')).toBe('The Celts hold 1 Niter deposit you have seen.');
   expect(holdersText(eraView(3, [], [{ resource: 'Niter', owner: 1 }]), 'Niter')).toBe('Byzantium holds 1 Niter deposit you have seen.');
-  expect(holdersText(eraView(3, [], [{ resource: 'Niter', owner: null }, { resource: 'Niter', owner: null }]), 'Niter')).toMatch(/^2 Niter deposits are unclaimed, the nearest .*Astra\.$/);
+  expect(holdersText(eraView(3, [], [{ resource: 'Niter', owner: null }, { resource: 'Niter', owner: null }]), 'Niter')).toMatch(/^2 Niter deposits are unclaimed, the nearest one .*Astra\.$/);
   expect(holdersText(eraView(3, [], [{ resource: 'Niter', owner: null }]), 'Niter')).toMatch(/^One Niter deposit is unclaimed, .*Astra\.$/);
   expect(holdersText(eraView(3, []), 'Niter')).toBe('You have seen no Niter deposit yet. Explore for one.');
   expect(listEmpires(['Celts', 'Sparta', 'Mongols'])).toBe('the Celts, Sparta and the Mongols');
@@ -274,12 +282,27 @@ it('lacked resources are the revealed ones with none supplied, or short', () => 
 it('the missing tooltip is titled "Missing Niter", not "0 of 0 Niter at work", and offers Show on map to the nearest deposit', () => {
   const s = supplyOf('Niter', { used: { total: 1, parts: [['Bank in Bern', 1]] }, idle: ['Bank in Bern'], spare: -1 });
   const html = renderToStaticMarkup(<SupplyTip s={s} missing={{ users: 'Your gunpowder units and Banks need it.', holders: 'Byzantium holds 1 Niter deposit you have seen.', target: { q: 3, r: 1 } }} />);
-  expect(html).toContain('Missing Niter');
+  expect(html).toContain('Missing Niter, 1 idle');
   expect(html).not.toMatch(/0 of 0|at work/);
+  // One red paragraph: the title counts the idle, and what idling costs comes after the numbers.
+  expect(html.match(/supply-short-note/g)).toHaveLength(1);
+  expect(html).not.toContain('Short of Niter');
+  expect(html.indexOf('25% weaker')).toBeGreaterThan(html.indexOf('Short by 1'));
   expect(html).toContain('Your gunpowder units and Banks need it.');
-  expect(html).toContain('Byzantium holds 1 Niter deposit you have seen.');
+  // Who holds the deposits is its own line, not in red.
+  expect(html).toContain('<div class="bd-note supply-missing-note">Byzantium holds 1 Niter deposit you have seen.');
   expect(html).toContain('Show on map');
-  expect(renderToStaticMarkup(<SupplyTip s={s} missing={{ users: 'x', holders: 'y', target: null }} />)).not.toContain('Show on map');
+  // It says which ones are idle, and having none is said once: who holds the deposits is the step.
+  expect(html).toContain('What needs Niter');
+  expect(html).not.toContain('Where your Niter goes');
+  expect(html).toContain('Bank in Bern');
+  expect(html).not.toContain('No Niter deposit inside your borders yet');
+  const unseen = renderToStaticMarkup(<SupplyTip s={s} missing={{ users: 'x', holders: 'You have seen no Niter deposit yet. Explore for one.', target: null }} />);
+  expect(unseen).not.toContain('Show on map');
+  // Missing only for an upgrade: nothing to list and nothing to sum.
+  const upgrade = renderToStaticMarkup(<SupplyTip s={supplyOf('Niter')} missing={{ users: 'x', holders: 'y', target: { q: 3, r: 1 } }} />);
+  expect(upgrade).toContain('Missing Niter');
+  expect(upgrade).not.toMatch(/Where your|What needs|Nothing uses|Spare/);
 });
 
 it('names occupation and pillage on the affected deposit and clears each reason when supply returns', () => {
@@ -298,7 +321,8 @@ it('deposit labels name the resource’s own works', () => {
   expect(renderToStaticMarkup(<SupplyTip s={oil} />)).toContain('with an Oil Well');
   const empty = document.createElement('div');
   empty.innerHTML = renderToStaticMarkup(<SupplyTip s={supplyOf('Oil')} />);
-  expect(empty.textContent).toContain('build an Oil Well on one for +1 Oil');
+  expect(empty.textContent).toContain('Bring one inside to get Oil.');
+  expect(empty.textContent).toContain('with an Oil Well');
 });
 
 it('the Oil shortage names aircraft and routes an idle plane to its hangar city', () => {
@@ -369,5 +393,5 @@ it('a Levy with nothing to take keeps the ordinary no-source advice', () => {
   const { s: base, view } = levied('Coal', 169);
   const s: SupplyView = { ...base, deposits: undefined, supplied: { total: 0, parts: [] } };
   expect(levyUntil(view!, s)).toBeNull();
-  expect(spareText({ ...s, idle: [] }, 6, 'Switzerland', levyUntil(view!, s))).toBe('Bring a Coal deposit inside your borders, or build a Mine on one for +1 Coal.');
+  expect(spareText({ ...s, idle: [] }, 6, 'Switzerland', levyUntil(view!, s))).toBe('Bring a Coal deposit inside your borders.');
 });

@@ -41,6 +41,12 @@ async function siege() {
 }
 
 describe('advisor: supporting a city', () => {
+  it('gives a plural people a plural verb', async () => {
+    const { v, city, enemies, plan } = await siege();
+    v.players.find((p) => p.id === enemies[0].owner)!.faction = 'Mongols';
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(new RegExp(`^Mongols.* have 3 military units near ${city.name}\\.`));
+  });
+
   it('explains support the first times Hard would support, then shortens it', async () => {
     const { v, city, supporter, plan, spearman } = await siege();
     const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;

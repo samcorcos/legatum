@@ -197,15 +197,15 @@ const mountedNote = (era: string) => `Riders of the ${era} era: +${CLASS_BONUS_P
 const UNIT_COPY: Record<UnitKind, { summary: string; blurb: string }> = {
   Scout: { summary: 'Explores quickly and finds ruins and rivals', blurb: 'Fast explorer. Finds ruins and rivals.' },
   Settler: { summary: 'Founds a city. Costs 1 population.', blurb: 'Founds a new city. A city needs 2 population to train one, and loses 1 population when it does.' },
-  Spearman: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The spear line: holds ground and takes cities. ${MELEE_NOTE}` },
-  Phalangite: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The pike phalanx of the Classical age. ${MELEE_NOTE}` },
-  Pikeman: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The pike line of the Medieval age. ${MELEE_NOTE}` },
+  Spearman: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The spear line of the Ancient era. ${MELEE_NOTE}` },
+  Phalangite: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The pike phalanx of the Classical era. ${MELEE_NOTE}` },
+  Pikeman: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The pike line of the Medieval era. ${MELEE_NOTE}` },
   Musketman: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The musket line of the Renaissance. ${MELEE_NOTE}` },
-  Rifleman: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The rifle line of the Industrial age. ${MELEE_NOTE}` },
+  Rifleman: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The rifle line of the Industrial era. ${MELEE_NOTE}` },
   TrenchInfantry: { summary: 'Holds ground and takes cities; beats mounted units', blurb: `The trench line of the Machine Age. ${MELEE_NOTE}` },
   Infantry: { summary: 'World War infantry; takes cities', blurb: 'Stronger than Trench Infantry.' },
   MechanisedInfantry: { summary: `Infantry with ${RULES.mechanisedInfantryMoves} moves, keeping pace with armour; takes cities`, blurb: 'Modern infantry in armoured carriers.' },
-  HunterKiller: { summary: 'Armed autonomous ground robot; takes cities', blurb: 'A four-legged armed autonomous robot on the melee line.' },
+  HunterKiller: { summary: 'Armed autonomous ground robot; takes cities', blurb: 'A four-legged armed autonomous robot.' },
   Archer: { summary: "Strikes from 2 tiles away, and the target can't hit back", blurb: "Strikes from 2 tiles away, and the target can't hit back." },
   CompositeArcher: { summary: "Strikes from 2 tiles away, and the target can't hit back", blurb: "Classical composite bow. Strikes from 2 tiles away, and the target can't hit back." },
   Crossbowman: { summary: "Strikes from 2 tiles away, and the target can't hit back", blurb: "Medieval crossbow line. Strikes from 2 tiles away, and the target can't hit back." },
@@ -544,7 +544,7 @@ export const swissInterestRule = (): string => `Every ${RULES.swissInterestThres
 const PIECE_TEXT: Partial<Record<Faction, Partial<Record<string, string>>>> = {
   Byzantium: { 'u:Pikeman': BYZANTIUM_LEGIONARY },
   Celts: {
-    'u:Phalangite': `Celtic charge infantry of the Classical age. Built to attack, not hold ground. ${MELEE_NOTE}`,
+    'u:Phalangite': `Celtic charge infantry of the Classical era. Built to attack, not hold ground. ${MELEE_NOTE}`,
   },
   Inca: {
     'u:Archer': `Inca slinger. Strikes from ${UNIT_STATS.Archer.range} tiles away, and the target can't hit back.`,
@@ -704,8 +704,8 @@ export const FACTION_GOAL: Record<Faction, FactionGoal> = {
   },
   Inca: {
     name: 'The Imperial Granaries', live: goalLive('Inca'), icon: 'yield-food',
-    rule: () => `Have a total surplus of ${RULES.incaGranariesNetFood} Food a turn across all your cities`,
-    detail: () => `Have a total surplus of ${RULES.incaGranariesNetFood} Food a turn across all your cities, after feeding your people and army`,
+    rule: () => `Make at least ${RULES.incaGranariesNetFood} surplus Food a turn across your cities`,
+    detail: () => `Make at least ${RULES.incaGranariesNetFood} surplus Food a turn across your cities, after feeding your people and army`,
   },
 };
 

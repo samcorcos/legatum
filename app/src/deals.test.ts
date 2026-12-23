@@ -59,6 +59,8 @@ describe('deal Gold', () => {
     const p = { from: 1, kind: 'Peace' as const };
     expect(incomingOfferHeadline('Sparta', { ...p, gold: 40 })).toBe('Sparta offers Peace and 40 Gold');
     expect(incomingOfferHeadline('Sparta', { ...p, gold: -40 })).toBe('Sparta asks 40 Gold for Peace');
+    expect(incomingOfferHeadline('Mongols', { ...p, gold: 40 })).toBe('Mongols offer Peace and 40 Gold');
+    expect(incomingOfferHeadline('Rome & Sparta', { ...p, gold: -40 })).toBe('Rome & Sparta ask 40 Gold for Peace');
     expect(incomingOfferHeadline('Sparta', { kind: 'Alliance' })).toBe('Sparta offers an Alliance');
     expect(incomingOfferHeadline('Sparta', { kind: 'OpenBorders', gold: -5 })).toBe('Sparta asks 5 Gold for Open Borders');
     expect(goldForViewer(view(0), { ...p, gold: 40 })).toBe(40);
@@ -133,7 +135,9 @@ describe('report lines', () => {
 
   it('never says "they" for both sides of an offer between two other empires', () => {
     const [line] = texts([{ type: 'ProposalCreated', proposal: { ...proposal(-40), from: 1, to: 2 } }]);
-    expect(line).toMatch(/they ask 40 Gold · answer due by turn \d+$/);
+    expect(line).toMatch(/ · Sparta asks 40 Gold · answer due by turn \d+$/);
+    const [mongols] = texts([{ type: 'ProposalCreated', proposal: { ...proposal(40), from: 2, to: 1 } }]);
+    expect(mongols).toMatch(/ offers? 40 Gold · answer due by turn \d+$/);
   });
 });
 

@@ -36,7 +36,8 @@
 .m-now-name small { font-size: 12px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Narrower at 320 px, so a long name and its waiting line stay whole ("Upgrade Alpine Redoubt", #2152). */
 .m-now .m-meter { width: clamp(20px, 100vw - 300px, 64px); }
-:root:root .m-qx { width: 30px; height: 30px; min-height: 0; margin: 0 -6px 0 0; position: relative; }
+/* Two classes, or touch.css's 44 px minimum wins; the tap area stays 44 px (`.m-x::before`). */
+:root:root .m-now .m-qx { width: 30px; height: 30px; min-width: 0; min-height: 0; margin: 0 -6px 0 0; position: relative; }
 
 /* The strip of build cards: art first, cost and turns as icon and number. About 3.6 cards show at 390 px, so the cut
    fourth says the strip scrolls; no text is ever wider than its card. */
@@ -92,7 +93,7 @@
 .m-cstats.big { gap: 16px; min-height: 44px; font-size: 16px; border-bottom: 1px solid var(--rule); flex-wrap: wrap; }
 :root:root .m-cstats.big .m-cstat { min-height: 44px; }
 .m-row-meter { flex: none; width: 56px; }
-:root:root .m-row .m-qx { width: 44px; height: 44px; margin: 0 -8px 0 0; }
+:root:root .m-row .m-qx { width: 44px; height: 44px; margin: 0 -8px 0 0; position: relative; }
 .m-row .m-qx + .m-qx { margin-left: -6px; }
 .m-row.quiet .m-row-line { color: var(--ink-2); }
 .m-row.quiet .m-pic { opacity: .55; filter: grayscale(.6); }
@@ -148,9 +149,10 @@
 /* The shell gives every button a 44 px floor; a label here is never cut, the row wraps instead. */
 :root .m-look .m-look-acts .m-btn.grow { flex: 1 1 0; min-width: max-content; padding: 0 12px; }
 .m-look-why { text-decoration: underline dotted; text-underline-offset: 3px; }
-/* A tap tip on the one line keeps the line at text height (no 44 px floor) and gets its 44 px hit area from ::after. */
-:root:root:root .m-look .m-line .tip-trigger { min-height: 0; }
-.m-look .m-look-why { position: relative; }
-.m-look .m-look-why::after { content: ''; position: absolute; inset: -14px -10px -8px; }
+/* A tap tip on the one line keeps the line at text height (no 44 px floor) and gets its hit area from ::after. */
+:root:root:root :is(.m-look, .m-unit) .m-line .tip-trigger { min-height: 0; }
+:is(.m-look, .m-unit) .m-look-why { position: relative; }
+:is(.m-look, .m-unit) .m-look-why::after { content: ''; position: absolute; inset: -14px -10px -8px; }
+.m-unit .m-look-why::after { bottom: -14px; }
 .m-look-bounty { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 3px; font: 600 13px var(--sans); color: var(--ink); }
 .m-city-page .m-city-compare { display: block; margin: -6px 0 0 auto; }

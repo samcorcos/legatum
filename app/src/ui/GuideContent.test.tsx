@@ -77,11 +77,13 @@ it('uses the generated Library, Agoge and resource-specific Deep Mine rules', ()
 
 it('teaches the exported era curve, pre-Modern class bonus, Keshig upgrade and barbarian XP cap', () => {
   const combat = renderToStaticMarkup(<GuideContent section="combat" />);
-  expect(combat).toContain(RULES.eraCurve.stepPercent.map((p) => `${p}%`).join(', '));
+  // The Guide gives one figure, so every step must be equal.
+  expect(new Set(RULES.eraCurve.stepPercent).size).toBe(1);
+  expect(combat).toContain(`The melee line grows about ${RULES.eraCurve.stepPercent[0]}% stronger each era.`);
   expect(combat).toContain(`before the ${RULES.eraNames[RULES.triangleEndsAtEraTier]} era`);
   expect(combat).toContain(`+${RULES.classBonusPercent}% of its strength`);
-  expect(combat).toContain('a counter one era behind is reliable only in the early eras');
-  expect(combat).not.toMatch(/two fights in three|class bonus is larger than one era|bites the same in every era/);
+  expect(combat).toContain('bonus, so keep your counter units up to date.');
+  expect(combat).not.toMatch(/two fights in three|class bonus is larger than one era|bites the same in every era|reliable only in the early eras/);
   expect(combat).toContain(`next upgrade is a ${UNIT_NAME[UNIT_STATS.Cataphract.upgradesTo!]}`);
   expect(combat).toContain(`first promotion, at ${RULES.promotion.xp[0]} experience, and half experience after that`);
   expect(combat).toContain('A kill earns extra experience');

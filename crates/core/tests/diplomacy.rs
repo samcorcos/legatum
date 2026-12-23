@@ -1793,7 +1793,8 @@ fn answering_a_call_does_not_delay_a_direct_declaration() {
         assert!(
             events
                 .iter()
-                .any(|e| matches!(e, Event::CallLapsed { call: c, .. } if c.id == call.id))
+                .any(|e| matches!(e, Event::CallLapsed { call: c, reason, .. }
+                    if c.id == call.id && reason.starts_with("Already at War with ")))
         );
     }
 }
@@ -2486,8 +2487,21 @@ fn alliance_refusal_never_names_an_empire_the_reader_has_not_met() {
     let recipient = d.alliance_conflict(&s, TeamId(3), TeamId(0)).unwrap();
     assert_eq!(
         recipient,
-        "Celts is at War with an unknown empire: end that War before this Alliance"
+        "Celts are at War with an unknown empire: end that War before this Alliance"
     );
+
+    // The verb agrees with the people.
+    for (faction, says) in [(Faction::Inca, "Inca are"), (Faction::Rome, "Rome is")] {
+        let mut s = s.clone();
+        s.players[0].faction = Faction::Egypt;
+        s.players[3].faction = faction;
+        let d = s.diplomacy.as_ref().unwrap();
+        let reason = d.alliance_conflict(&s, TeamId(3), TeamId(0)).unwrap();
+        assert!(
+            reason.starts_with(&format!("{says} at War with")),
+            "{reason}"
+        );
+    }
 
     // Once 0 has met 2, the reason names it.
     s.diplomacy.as_mut().unwrap().meet(TeamId(0), TeamId(2));
@@ -2602,4 +2616,28 @@ fn peace_closing_borders_wakes_damaged_healing_unit_without_claiming_full_heal_o
             .iter()
             .any(|e| matches!(e, Event::HealStopped { .. }))
     );
+}
+
+#[test]
+fn a_relation_is_found_wherever_it_is_listed() {
+    use legatum_core::diplomacy::relation_between;
+    for count in [2u8, 3, 8] {
+        let in_order = DiplomacyState::new((0..count).map(TeamId)).relations;
+        let mut backwards = in_order.clone();
+        backwards.reverse();
+        let one_missing = in_order[1..].to_vec();
+        let gaps = DiplomacyState::new((0..count).map(|t| TeamId(t * 3 + 1))).relations;
+        for list in [in_order, backwards, one_missing, gaps, Vec::new()] {
+            for a in 0..count * 3 + 2 {
+                for b in 0..count * 3 + 2 {
+                    let (a, b) = (TeamId(a), TeamId(b));
+                    assert_eq!(
+                        relation_between(&list, a, b),
+                        list.iter().find(|r| r.between(a, b)),
+                        "{a:?} {b:?} in {list:?}"
+                    );
+                }
+            }
+        }
+    }
 }

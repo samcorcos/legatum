@@ -5,7 +5,7 @@ use legatum_native::cloud::Cloud;
 use legatum_native::saves::game_turns;
 use legatum_native::session::ClientSession;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
@@ -24,6 +24,8 @@ struct Stored {
 #[derive(Default)]
 struct Server {
     saves: BTreeMap<String, Stored>,
+    /// Games removed on another device: an upload that names a revision is refused, and one that names none clears it.
+    deleted: BTreeSet<String>,
     /// How the next uploads end for the phone: no answer, with or without the server having kept them.
     lose: Vec<bool>,
 }
@@ -83,6 +85,12 @@ impl Server {
                 _ => {}
             }
             revision = old.revision + 1;
+        } else if self.deleted.contains(&campaign) {
+            if base.is_some() {
+                let body = json!({"error": "no", "reason": "deleted"});
+                return (409, body.to_string());
+            }
+            self.deleted.remove(&campaign);
         }
         let faction = headers["X-Save-Faction"].as_str().unwrap_or("").to_string();
         self.saves.insert(
@@ -647,7 +655,8 @@ fn a_downloaded_save_is_checked_like_a_chosen_file() {
     fresh.list(&server);
     let page = fresh.page();
     assert_eq!(page["offer"], Value::Null);
-    assert!(page["games"][0]["blocked"].is_string());
+    // It is hosted online instead (Account's Host): the downloaded file is chosen on Multiplayer.
+    assert_eq!(page["games"][0]["host"], json!(true));
     // Only a listed game is ever asked for.
     assert!(
         fresh
@@ -957,6 +966,36 @@ fn a_game_removed_on_another_device_does_not_come_back() {
     phone.list(&server);
     assert_eq!(phone.push(&mut server), 1);
     assert!(server.saves.contains_key(other.campaign()));
+}
+
+/// The account is at its limit of games, so the list cannot show that one was removed: the server's refusal does.
+#[test]
+fn a_game_the_server_says_was_removed_stops_syncing_until_asked() {
+    let (mut phone, mut server) = (Phone::new("refused-as-removed"), Server::default());
+    phone.sign_in("acc-1");
+    let mut s = game();
+    phone.keep(&mut s, 1_000, &mut server);
+    let campaign = s.campaign().to_string();
+    // Removed after this phone read its list.
+    server.saves.clear();
+    server.deleted.insert(campaign.clone());
+    end_turn(&mut s);
+    phone.keep(&mut s, 2_000, &mut server);
+    assert!(server.saves.is_empty());
+    let page = phone.page();
+    assert_eq!(page["games"].as_array().unwrap().len(), 0);
+    assert_eq!(page["local"][0]["turn"], 2);
+    assert_eq!(page["status"], "1 game not synced");
+    // Neither the next turn nor opening the app again sends it.
+    end_turn(&mut s);
+    phone.keep(&mut s, 3_000, &mut server);
+    phone.restart("acc-1");
+    assert_eq!(phone.push(&mut server), 0);
+    // The player's Sync does, as a new game.
+    phone.ok(json!({"m": "sync_local"}));
+    phone.push(&mut server);
+    assert_eq!(server.saves[&campaign].turn, 3);
+    assert_eq!(phone.page()["status"], "Synced");
 }
 
 /// A list that could not be read says nothing about what was removed: the turn stays unsent and goes up after the next.

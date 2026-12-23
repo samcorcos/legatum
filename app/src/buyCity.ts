@@ -2,6 +2,7 @@
 // numbers every surface shares (city panel, tile card, turn report, advisor).
 // The core owns every rule and number; this file only reads `PlayerView.city_buys` and
 // `byzantine_capitals` and says them in the player's terms.
+import { isUnseated } from './capitalMark';
 import { RULES } from './data';
 import { freeGold } from './deals';
 import { empireOfPlayer } from './empires';
@@ -57,6 +58,7 @@ export function capitalFallOf(view: Partial<Pick<PlayerView, 'byzantine_capitals
 export function capitalFallLine(view: Pick<PlayerView, 'me' | 'players' | 'cities'> & Partial<Pick<PlayerView, 'byzantine_capitals'>>, city: CityView | number): string | null {
   const fall = capitalFallOf(view, typeof city === 'number' ? city : city.id);
   if (!fall) return null;
+  if (isUnseated(view)) return 'Whoever takes it takes every Byzantine city.';
   return fall.player === view.me ? 'Lose this city and you lose every city.' : 'Take it and you take every Byzantine city.';
 }
 

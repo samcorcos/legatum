@@ -57,6 +57,7 @@ describe('the fall of Constantinople', () => {
     const fall = { byzantine_capitals: [{ player: 0, capital: 1 }] };
     expect(capitalFallLine(view(1, fall), 1)).toBe('Take it and you take every Byzantine city.');
     expect(capitalFallLine(view(0, fall), 1)).toBe('Lose this city and you lose every city.');
+    expect(capitalFallLine(view(-1, fall), 1)).toBe('Whoever takes it takes every Byzantine city.');
     expect(capitalFallLine(view(1, fall), 2)).toBeNull();
   });
 });

@@ -72,7 +72,7 @@ export function eraBrings(card: EraUpCard): string | null {
 export const eraTitle = (name: string): string => `The ${eraWords(name).replace(/ era$/, ' Era')}`;
 
 const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
-/** "the Industrial age" in a unit's description is the Industrial Era; "the Machine age" is the Machine Age. */
+/** "the Industrial era" in a unit's description is the Industrial Era; "the Machine age" is the Machine Age. */
 const eraNamed = (text: string) => ERA_NAMES.reduce((t, name) => t.replace(new RegExp(`\\b${name.replace(/ Age$/, '')} (?:age|era)\\b`, 'g'), /\bAge$/.test(name) ? name : `${name} Era`), text);
 
 /**

@@ -33,11 +33,12 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   classic screens open with a short notice; the title and the game's menu have a "Classic screens" row that turns
   the switch off. What the native screens cover so far, in `ios/App/LegatumEngine/Sources/LegatumEngine/`:
   - the title (`NativeGameRoot.swift`): Continue the newest saved game (or, signed in, a newer
-    synced game), or New game;
+    synced game; Host online when it has other players), or New game;
   - New game (`NativeSetup.swift`): your people, Standard or Blitz, the opponents (count, people, teams), the AI
     level, the map size and the map seed, with Start game bottom right. The rules are the web's, ported to Rust
     (`crates/client/src/lobby.rs`, called through the engine's `lobby_call`) and kept in step with
-    `app/src/lobby.ts` by `app/src/lobby.wasm.test.ts`; watching an all-AI game is not offered yet;
+    `app/src/lobby.ts` by `app/src/lobby.wasm.test.ts`. Under More options, First empire is Play or Watch;
+  - watching an all-AI game (`NativeObserver.swift`, `crates/native/src/observer.rs`, `crates/client/src/observer.rs`): the map with the turn and the four empires with the most VP on top, and a playback bar (step back and forward, speed ½× to 8×, Seen by Everything or one empire, Play or Pause). A watched game is not saved;
   - saves (`NativeSaves.swift`, `crates/native/src/saves.rs`): files in Application Support/Autosaves, written
     after a game starts, after each turn, when the app goes to the background and on Back to title (this
     turn's orders included); the classic screens' autosaves are copied there too (`app/src/platform/appSaves.ts`
@@ -59,6 +60,8 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     it makes with its turns and the rest of its plan, buying a tile (each with its yields; a tap queues it, a
     second cancels), defence and buildings; Change production in the bottom-right corner pushes the production
     picker as a page of its own (back returns to the city). Every page shares one frame (`NativeKit.swift`);
+  - supply (`NativeSupply.swift`, `crates/native/src/supply.rs`): a coin under the top bar for each revealed
+    strategic resource, and its page;
   - aircraft (`NativeAir.swift`, `crates/client/src/air.rs`, `crates/native/src/air.rs`): the city page lists its
     aircraft; one opens its air wing page with the targets in reach and each strike's result, Scout, Move to another
     city, Upgrade (the Biplane's Fighter or Bomber choice) and Stay on guard / Wait; the best target is pre-chosen
@@ -118,7 +121,9 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     the title lists the relay's games, joins one, or hosts one on the phone (the website's host engine runs in the
     app). The relay and the build label the lobby compares come from `public/app-config.json` (`relayUrl`,
     `buildLabel`, written by `tools/release/app-dist.sh` as `scripts/build-web.sh` works them out), so the app and
-    the website of one build play together. A hosted game stops when the app leaves the screen;
+    the website of one build play together. A hosted game stops when the app leaves the screen. Host a saved game
+    hosts a save with its other human seats open for friends: a picked file, the title's newest save with other
+    players (Host online), or a synced game's Host on Account; the host's menu has Save to file to host it again later;
   - Settings (`NativeSettings.swift`, from the title and the game menu): Sound, Effects and Music volumes, Vibration,
     Show the advisor and Show every step again, and the version line (the web build's Playtest label from `buildLabel` in `public/app-config.json` when the app carries one, else the app version); Settings has the filled Back button in its dock; the native screens play the web's sounds and
     music from the bundled `public/audio` (`NativeSound.swift`; the music follows War and Peace, your people and your era (`crates/client/src/music.rs` names the track), yields to the player's own audio and resumes after interruptions; this playback has not yet been run or heard);
@@ -130,8 +135,8 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     worked in an iPhone simulator against a local server, and has not been tried on an iPhone;
   - saves to and from files (`NativeSaveFiles.swift`, `crates/client/src/savefile.rs`): Load an earlier turn (this
     game's kept turns, "Go back to turn N"), Save to file (the web's `legatum-turn-N.legatum.json`, to the share
-    sheet; neither in an online game) and Open a saved file (the title only, since it replaces a game; the document picker; a file that is not a save, is damaged, has older rules or has
-    other human players is refused in the web's words). Fields of a web save the phone does not use ride through
+    sheet; in an online game only the host's Save to file) and Open a saved file (the title only, since it replaces a game; the document picker; a file that is not a save, is damaged or has older rules
+    is refused in the web's words, and one with other human players opens Multiplayer to host it). Fields of a web save the phone does not use ride through
     its saves unchanged;
   - How to Play and the advisor (`NativeGuide.swift`, `NativeAdvisor.swift`, `crates/client/src/advisor.rs`): How to
     Play is on the title and in the game menu and reads `guide/phone.json`, the web Guide rendered by
@@ -152,7 +157,7 @@ the game changed, or by hand from `master`. Setup and steps are in `docs/ops/rel
 
 ## Run it on a Mac
 
-Needs Xcode and Node (the version in `.nvmrc`).
+Needs Xcode and Node (the version in `.nvmrc`, 22.12 or later).
 
 ```sh
 scripts/build-web.sh                 # from the repository root: builds app/dist

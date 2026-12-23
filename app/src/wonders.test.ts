@@ -23,6 +23,7 @@ describe('wonder bonus text', () => {
     expect(wonderRewardText('MountFuji')).toBe('50 Science');
     expect(wonderRewardText('Uluru')).toBe('80 Gold');
     expect(wonderDiscoveryLine('Uluru', false)).toBe('Earn 80 Gold if your unit or city sees it first.');
+    expect(wonderDiscoveryLine('Uluru', false, false, true)).toBe('The first empire to see it earns 80 Gold.');
     expect(wonderDiscoveryLine('Uluru', true)).toContain('already paid');
     expect(wonderRewardText('Uluru', true)).toBe('50 Science');
     expect(wonderDiscoveryLine('VictoriaFalls', false, true)).toBe('Earn 50 Science if your unit or city sees it first.');

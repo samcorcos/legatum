@@ -59,6 +59,8 @@ export function forecastHeadline(p: {
   intercepted?: boolean;
   /** A teammate's strike could meet that Air Defence first (`air_defence_teammate`): the words say "may". */
   mayPass?: boolean;
+  /** With `mayPass`: what this strike takes off the Walls and the health if it lands. Omitted when that is not known. */
+  through?: { walls: number; health: number };
   /** A Celtic capture: the city burns for Gold (the core sends `sack_gold`). */
   sacked?: boolean;
   /** The Walls and health figures are the whole pooled assault on the city, not this attack alone (#2114 review). */
@@ -78,8 +80,13 @@ export function forecastHeadline(p: {
   // A walled city's loss names its Walls as the thing that loses health: "Berlin's Walls lose 9 health" (and the city's own
   // health, once a hit gets past them). "Berea loses 14 Alpine Redoubt" read as if the city lost a building (#2539).
   const wallsName = p.wallsName ?? 'Walls';
-  const theirs = walls > 0 ? `${p.cityName ?? target}'s ${wallsName} ${wallsName === 'Walls' ? 'lose' : 'loses'} ${walls} health${p.theyLose > 0 ? ` and the city loses ${p.theyLose} health` : ''}` : null;
-  const pooledTake = [walls > 0 ? `${walls} ${wallsName}` : null, p.theyLose > 0 ? `${p.theyLose} city health` : null].filter(Boolean).join(' and ');
+  const wallsHit = (hit: number, health: number) => `${p.cityName ?? target}'s ${wallsName} ${wallsName === 'Walls' ? 'lose' : 'loses'} ${hit} health${health > 0 ? ` and the city loses ${health} health` : ''}`;
+  const theirs = walls > 0 ? wallsHit(walls, p.theyLose) : null;
+  // "Your attacks take 32 health from the Walls and 9 from the city" (#2539: "take 32 Alpine Redoubt" read as taking a building).
+  // The card already names the city, and its name here cost the tallest card a line.
+  const pooledTake = walls > 0
+    ? `${walls} health from the ${wallsName}${p.theyLose > 0 ? ` and ${p.theyLose} from the city` : ''}`
+    : p.theyLose > 0 ? `${p.theyLose} health from ${target}` : '';
   const detail = p.pooled && pooledTake
     // Your unit's own loss is in its column and the city-fire line: the headline says what the whole assault does (#2114 review).
     ? `Your attacks take ${pooledTake}.`
@@ -96,9 +103,12 @@ export function forecastHeadline(p: {
         : `An even trade: you each lose ${p.youLose} health.`;
   // Combat has no roll (rules 103): each chance is 0 or 100, so the outcome is certain.
   if (p.intercepted && p.mayPass) {
+    // Both outcomes: only the bad one made a strike that may well land read as pointless (#2539).
+    const t = p.through;
+    const lands = !t || t.walls + t.health <= 0 ? '' : ` If not, ${t.walls > 0 ? wallsHit(t.walls, t.health) : `${target} loses ${t.health} health`}.`;
     return p.loss >= 100
-      ? { kind: 'loss', tone: 'bad', tradeTone: 'bad', detail: `Air Defence may stop the strike. If it does, ${target} takes no damage.`, title: `Your ${p.unitLabel} may be destroyed` }
-      : { kind: 'survive', tone: 'bad', tradeTone: 'bad', detail: `If Air Defence stops it, your ${p.unitLabel} loses ${p.youLose} health and ${target} takes no damage.`, title: 'Air Defence may stop the strike' };
+      ? { kind: 'loss', tone: 'bad', tradeTone: 'bad', detail: `If Air Defence stops the strike, ${target} takes no damage.${lands}`, title: `Your ${p.unitLabel} may be destroyed` }
+      : { kind: 'survive', tone: 'bad', tradeTone: 'bad', detail: lands ? `If Air Defence stops it, you lose ${p.youLose} health.${lands}` : `If Air Defence stops it, your ${p.unitLabel} loses ${p.youLose} health and ${target} takes no damage.`, title: 'Air Defence may stop the strike' };
   }
   if (p.intercepted) {
     return p.loss >= 100
@@ -273,10 +283,15 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     : null;
   // The city's Walls and health bars pool every attack queued on it this turn: the words say so (#2114 review).
   const pooledCity = !!assault && !!city && !defUnit?.military && assault.attacks > 1;
+  // What a strike that a teammate's may shield does if it lands: this strike alone, so not with other attacks on the same target.
+  const throughWalls = city && !defUnit?.military ? f.walls?.expected_damage ?? 0 : 0;
+  const through = intercept && f.air_defence_teammate && !pooledCity && !combined
+    ? { walls: throughWalls, health: Math.min(f.defender_hp, Math.max(0, f.expected_damage_to_defender - throughWalls)) }
+    : undefined;
   const baseHeadline = forecastHeadline({
     win, loss, winLabel, unitLabel, defName, cityName: city?.name ?? null,
     youLose, theyLose: !city && combined ? ownDefLoss : f.defender_hp - defAfter, ranged,
-    wallsLose: wallsLoss, intercepted: !!intercept, mayPass: f.air_defence_teammate, sacked: f.sack_gold != null,
+    wallsLose: wallsLoss, intercepted: !!intercept, mayPass: f.air_defence_teammate, through, sacked: f.sack_gold != null,
     pooled: pooledCity, garrisonHit: !!city && !!defUnit?.military,
     wallsName: city ? itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city.owner)?.faction) : undefined,
   });
@@ -409,7 +424,8 @@ export function assaultText(m: ReturnType<typeof forecastModel>, view: PlayerVie
   if (!m.city || !m.assault) return null;
   const g = m.assault.garrison;
   const garrisonName = g ? itemName({ kind: 'Unit', unit: g.kind }, view.players.find((p) => p.id === g.owner)?.faction) : null;
-  return assaultSummary(m.assault, m.city.name, garrisonName, home, m.sacked);
+  // The city's own column has its health already, unless it shows a strike an Air Defence stops while other attacks land.
+  return assaultSummary(m.assault, m.city.name, garrisonName, home, m.sacked, m.defAfter === m.assault.city_hp_after);
 }
 
 /** Whether core's pooled assault takes the city this turn: a homecoming then rides in the capture line (#2105 review). */

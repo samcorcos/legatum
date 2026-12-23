@@ -6,10 +6,11 @@
 // (foreignCity.ts, buyCity.ts).
 import { cityExposedLine } from '../../bombard';
 import { buyChoice, capitalFallLine, renameSeats, withBuy, withoutBuy } from '../../buyCity';
-import { capitalLine, capitalMark, replacementKickerLine, type CapitalMark } from '../../capitalMark';
+import { capitalLine, capitalMark, replacementKickerLine, unseated, type CapitalMark } from '../../capitalMark';
 import { moveSelected, promptWar, rangedSelected } from '../../commands';
 import { itemName, wallLevelLabel } from '../../data';
 import { empireOfPlayer, empireTitle } from '../../empires';
+import { verbFor } from '../../plural';
 import { captureBounty, celticCapture, foreignCityChoice } from '../../foreignCity';
 import { feel } from '../../feel';
 import { GOAL_CITY_ICON, goalCitiesAt, goalCityLine } from '../../goalCities';
@@ -23,7 +24,8 @@ import { Portrait, RelationTag } from '../pages/race/parts';
 import './city.css';
 
 /** An original capital's scoring rule in a few words; the full sentence (capitalLine) is a tap away. */
-function capitalShort(mark: CapitalMark): string {
+function capitalShort(mark: CapitalMark, watching: boolean): string {
+  if (watching) return 'Original capital: 1 VP to a rival who holds it';
   if (mark.own) return 'Your original capital: a rival scores 1 VP holding it';
   if (mark.teammate) return "Your teammate's original capital";
   if (mark.scored === 'you') return 'Original capital: you score 1 VP holding it';
@@ -35,14 +37,16 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
   const attacker = useGame((s) => s.attacker);
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const watching = useGame(isReadOnlyObserver);
+  // Someone who only watches owns nothing: every line names the empire, never "your".
+  const reader = watching ? unseated(view) : view;
   const owner = view.players.find((p) => p.id === city.owner);
   const choice = watching ? null : foreignCityChoice(view, city, attacker, orders);
-  const teammate = !!owner && owner.team === view.team && city.owner !== view.me;
+  const teammate = !!owner && owner.team === reader.team && city.owner !== reader.me;
   const buy = watching ? null : buyChoice(view, city, orders);
   const celts = watching ? null : celticCapture(view, city);
   const fire = city.visible ? cityFireStatus(view, city) : null;
   const close = () => useGame.getState().select(null);
-  const whose = city.owner === view.me ? `Your ${city.is_capital ? 'capital' : 'city'}`
+  const whose = city.owner === reader.me ? `Your ${city.is_capital ? 'capital' : 'city'}`
     : teammate ? `${city.is_capital ? 'Capital' : 'City'} of ${owner?.name ?? 'your teammate'}`
     : owner ? empireOfPlayer(view, owner.id) : 'Unknown';
   const relation = choice ? (choice.declared ? { kind: 'war' as const, text: 'War declared' }
@@ -74,11 +78,11 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
   // War on this city's owner can happen: already at War, declared this turn, or a declaration on offer. A line never
   // suggests an order the relation forbids (an ally, a treaty that blocks War).
   const warOpen = !!choice && (choice.atWar || choice.declared || 'action' in choice.war);
-  const mark = capitalMark(view, city);
-  const fall = capitalFallLine(view, city);
+  const mark = capitalMark(reader, city);
+  const fall = capitalFallLine(reader, city);
   const goal = goalCitiesAt(view, city.id)[0];
   const replaced = replacementKickerLine(view, city);
-  const exposed = city.visible ? cityExposedLine(view, city) : null;
+  const exposed = city.visible ? cityExposedLine(reader, city) : null;
   // Core's reason is a sentence: the line says it short, and the reason is a tap away.
   const noWar = asks && !('action' in choice!.war) ? <p className="m-line" data-testid="look-no-war">{choice!.state === 'Alliance' ? "You can't declare War on an ally." : "You can't declare War yet."}
     {' '}<Tip content={choice!.war.blocked} summary="Why no War"><span className="m-look-why">Why ›</span></Tip></p> : null;
@@ -93,11 +97,11 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
     : noWar && !buy ? noWar
     : exposed ? <p className="m-line warn" data-testid="look-exposed">{exposed}</p>
     : fall ? <p className="m-line" data-testid="look-fall"><Icon name="capital" size={14} /> {fall}</p>
-    : goal ? <p className="m-line" data-testid={`look-goal-${goal.kind}`}><Icon name={GOAL_CITY_ICON[goal.kind]} size={14} /> {goalCityLine(view, goal)}</p>
-    : mark ? <p className="m-line" data-testid="look-capital"><Tip content={capitalLine(view, mark)} summary={capitalShort(mark)}><span className="m-look-why">{capitalShort(mark)}</span></Tip></p>
+    : goal ? <p className="m-line" data-testid={`look-goal-${goal.kind}`}><Icon name={GOAL_CITY_ICON[goal.kind]} size={14} /> {goalCityLine(reader, goal)}</p>
+    : mark ? <p className="m-line" data-testid="look-capital"><Tip content={capitalLine(reader, mark)} summary={capitalShort(mark, watching)}><span className="m-look-why">{capitalShort(mark, watching)}</span></Tip></p>
     : replaced ? <p className="m-line" data-testid="look-replaced"><Tip content={replaced} summary="Capturing it scores no VP"><span className="m-look-why">Not the original capital: no VP for taking it</span></Tip></p>
     : teammate ? <p className="m-line">Managed by {owner?.name}</p>
-    : city.greece_captive_tech ? <p className="m-line">Take it: +1 free technology</p>
+    : city.greece_captive_tech ? <p className="m-line">{watching ? `${empireOfPlayer(view, view.me)} ${verbFor(empireOfPlayer(view, view.me), 'get')} 1 free technology for taking it` : 'Take it: +1 free technology'}</p>
     : city.greece_captive_at_risk ? <p className="m-line warn">If a rival takes it, they get a free technology</p>
     : celts ? <p className="m-line" data-testid="look-celts">{celts.line}</p>
     : buy && buy.never ? <p className="m-line">Not for sale: {renameSeats(view, `${city.name} is a capital`)}</p>
