@@ -366,9 +366,6 @@ struct UnitOrderWarPage: View {
                     .foregroundColor(Atlas.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let forecast = prompt.forecast {
-                ForecastRows(forecast: forecast)
-            }
             ForEach(prompt.lines, id: \.self) { line in
                 Text(line)
                     .font(Atlas.body(15))
@@ -380,6 +377,9 @@ struct UnitOrderWarPage: View {
                     .font(Atlas.body(15))
                     .foregroundColor(Atlas.bad)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            if let forecast = prompt.forecast {
+                ForecastRows(forecast: forecast)
             }
         } dock: {
             VStack(alignment: .trailing, spacing: 8) {
@@ -403,9 +403,9 @@ struct UnitOrderWarPage: View {
                         Button {
                             game.unitOrder("declare_war")
                         } label: {
-                            // "Declare War" keeps to one line at 320 pt; only the longer label of an attack takes two.
+                            // "Declare War" alone keeps to one line at 320 pt; "Declare War and attack" takes two.
                             Text(prompt.confirm)
-                                .lineLimit(prompt.attacks ? 2 : 1)
+                                .lineLimit(prompt.confirm == "Declare War" ? 1 : 2)
                                 .multilineTextAlignment(.center)
                                 .padding(.vertical, 4)
                         }
