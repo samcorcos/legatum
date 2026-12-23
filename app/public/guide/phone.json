@@ -28,11 +28,19 @@
     },
     {
      "k": "p",
-     "t": "Multiplayer on the title lists the games being hosted, the website’s included. Host a game runs the game on your phone, so play online only with people you know. Keep the app open while you play: if it closes, the game stops for everyone. Friends join from the list, type its private code if it has one, and take a seat. In the game the turn button reads Ready, and the turn ends when every human seat is Ready. Watching as an observer is in the classic screens (Menu → Classic screens). In an online game, Classic screens is only on the title."
+     "t": "Multiplayer on the title lists the games being hosted, the website’s included. Host a game runs the game on your phone, so play online only with people you know. Keep the app open while you play: if it closes, the game stops for everyone. Friends join from the list, type its private code if it has one, and take a seat."
     },
     {
      "k": "p",
-     "t": "To carry on a saved game, choose Host a saved game, then Host this save. You get the first seat, and friends take their old seats from the list."
+     "t": "In the game the turn button reads Ready, and the turn ends when every human seat is Ready. In an online game, Classic screens is only on the title."
+    },
+    {
+     "k": "p",
+     "t": "To carry on a saved game, choose Host a saved game, then Host this save. You get the first seat, and friends take their former seats from the list."
+    },
+    {
+     "k": "p",
+     "t": "If your empire falls, choose Watch the rest of the game. You give no more orders. Once your whole team is out, the button at the bottom left chooses whose view you see: God view (the whole map) or one empire’s. When every human empire has fallen, the host moves the game on (in the app, with Next turn or Play). A host who is watching finds Save to file in the menu at the top right."
     },
     {
      "k": "h",
@@ -292,7 +300,7 @@
     },
     {
      "k": "dd",
-     "t": "On the World map, a city of yours under attack."
+     "t": "This city is under attack. The ring shows on the map and the World map."
     },
     {
      "k": "dt",
@@ -300,7 +308,7 @@
     },
     {
      "k": "dd",
-     "t": "On the World map, an enemy army closing on a city of yours."
+     "t": "On the World map, an enemy army closing on a city of your team."
     },
     {
      "k": "dt",
@@ -734,6 +742,14 @@
     },
     {
      "k": "p",
+     "t": "With one of your units selected, a tag over an enemy shows what an attack would do. −31 is the health it would lose. ✕ means it would be destroyed. ▼ means you would lose your unit. Walls −28 means the hit stays on the Walls. Tap the target for the full forecast."
+    },
+    {
+     "k": "p",
+     "t": "In online games there are no tags. Instead, a red ▲ with a number means the enemy is that much stronger in that fight. A green ▼ means it is weaker. Zoomed out, you see only the ▲ or ▼."
+    },
+    {
+     "k": "p",
      "t": "One unit does both jobs: the Mongol Keshig, a Cataphract with a bow. It replaces the Cataphract from Horsemanship (in the Ancient era the Mongols ride ordinary Horsemen). Each turn it either charges or shoots, never both. Tap an enemy to charge it: it rides onto it, and a charge can take a city. To shoot, tap Ranged Attack, pick a target, then tap Ranged Attack again. It fires at a target within 2 tiles: 17 ranged from where it stands, with no return fire. A shot never moves it or takes a city. A shot fights as a ranged unit and a charge as a mounted one, so neither the melee line nor a mounted target gets a bonus against its arrows. Its next upgrade is a Knight, which loses the bow."
     },
     {
@@ -1066,7 +1082,7 @@
     },
     {
      "k": "p",
-     "t": "**Occupation lock.** A conquered city will not accept your rule while its old empire still fights. The unit that captures it stays as the garrison holding it down: it cannot move, shoot, or disband, and it fortifies by itself. Even ranged units cannot shoot out while occupying a city. Another unit that steps into the city later is held too. The city itself is frozen: it builds nothing and buys nothing, though its Food, Gold and Science carry on. Both end as soon as you make Peace with the empire you took the city from, or that empire is eliminated."
+     "t": "**Occupation lock.** A conquered city will not accept your rule while its old empire still fights. The unit that captures it stays as the garrison holding it down: it cannot move, shoot, or disband, and it fortifies by itself. Even ranged units cannot shoot out while occupying a city. Another unit that steps into the city later is held too. The city itself is frozen: it builds nothing and buys nothing, though its Food, Gold and Science carry on. Both end as soon as you make Peace with the empire you took the city from, or that empire is eliminated. The same rule holds rivals: a padlock marks any unit, yours or theirs, held in a city it took."
     },
     {
      "k": "h",
@@ -2208,7 +2224,7 @@
     },
     {
      "k": "dd",
-     "t": "Tap World map on the right edge to see the whole map; tap a place to go there. A red dot on it means a city of yours is under attack; an amber dot, that an army is closing on one. The World map’s key names each ring."
+     "t": "Tap World map on the right edge to see the whole map; tap a place to go there. A red dot on it means a city of your team is under attack; an amber dot, that an army is closing on one. The World map’s key names each ring."
     },
     {
      "k": "dt",

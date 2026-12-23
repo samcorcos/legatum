@@ -31,6 +31,9 @@ final class NativeGame: ObservableObject {
     @Published var watchPerspectivesOpen = false
     /// While the watched game plays: its next turn, asked for when the turn on screen has had its time.
     private var watchTimer: DispatchWorkItem?
+    /// Watching an online game this phone moves on, playing: Ready once the turn on screen has had its time, and the
+    /// turn it is for.
+    private var onlineWatchStep: (turn: Int, work: DispatchWorkItem)?
     /// A turn is resolving, or a game is starting: buttons wait. When it clears, Settings' queued advisor changes
     /// reach the game (after the answer that cleared it is drawn).
     @Published private(set) var busy = false {
@@ -463,6 +466,7 @@ final class NativeGame: ObservableObject {
     func leaveOnlineGame() {
         problem = nil
         onlineSeatsOpen = false
+        watchPerspectivesOpen = false
         onlineAsk = nil
         sidePage = nil
         sideProblem = nil
@@ -522,6 +526,7 @@ final class NativeGame: ObservableObject {
                     self.snapshot = nil
                     self.summary = []
                     self.onlineSeatsOpen = false
+                    self.watchPerspectivesOpen = false
                     self.onlineAsk = nil
                     self.sidePage = nil
                     self.sideProblem = nil
@@ -815,6 +820,7 @@ final class NativeGame: ObservableObject {
             showSummary(of: next)
             adviseAfter(next)
             trackAdvisor(next)
+            scheduleOnlineWatchStep(next)
         case .failure(let error):
             // A background answer (the advisor's poll, a Settings change) that failed changes nothing on screen.
             if keepsProblem { return }
@@ -822,6 +828,25 @@ final class NativeGame: ObservableObject {
             Feel.invalid()
             problem = error.message
         }
+    }
+
+    /// Watching an online game this phone moves on, playing: the turn on screen stays its time (its fights, or the
+    /// observer's 1x interval), then Ready goes, once a turn.
+    private func scheduleOnlineWatchStep(_ next: Snapshot) {
+        guard let ms = next.online?.watch?.nextInMs else {
+            onlineWatchStep?.work.cancel()
+            onlineWatchStep = nil
+            return
+        }
+        guard onlineWatchStep?.turn != next.turn else { return }
+        onlineWatchStep?.work.cancel()
+        let turn = next.turn
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.snapshot?.turn == turn, self.snapshot?.online?.watch?.nextInMs != nil else { return }
+            self.send(["m": "end_turn"])
+        }
+        onlineWatchStep = (turn, work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + Double(ms) / 1000, execute: work)
     }
 
     /// The turn's lines stay 4 seconds, counted from when no game moment covers them.
@@ -871,6 +896,8 @@ final class EngineSide: NSObject {
     private var watcher: OpaquePointer?
     /// The handle of the watched game's view the map shows: a new perspective is shown again.
     private var watchMap: UInt32?
+    /// The same for an online game this seat is out of (`online.watch.map`).
+    private var onlineWatchMap: UInt32?
     /// An online game's session, which the online object keeps (and may drop): asked for at each use.
     private var lent: (() -> OpaquePointer?)?
     /// Run after each session call of an online game: its orders and Ready go to the host.
@@ -1128,6 +1155,7 @@ final class EngineSide: NSObject {
         if let watcher { legatum_observer_free(watcher) }
         watcher = nil
         watchMap = nil
+        onlineWatchMap = nil
         lent = nil
         afterCall = nil
         selectedUnit = nil
@@ -1181,6 +1209,11 @@ final class EngineSide: NSObject {
     /// Centre the map on a unit the session selected by itself (Next unit, the next unit after an order, a new
     /// turn), not on one the player just tapped where it stands.
     private func follow(_ snapshot: Snapshot, tapped: HexPos?) {
+        // Watching an online game through other eyes: the map shows the new view, on that empire's capital.
+        if let shown = snapshot.online?.watch?.map {
+            if let before = onlineWatchMap, before != shown { showGame() }
+            onlineWatchMap = shown
+        }
         // A city's production picker opened (from the turn button, say): show the city it is for.
         let city = snapshot.picker.flatMap { $0.isResearch ? nil : $0.city }
         if let id = city, id != pickerCity, let pos = snapshot.cities.first(where: { $0.id == id })?.pos {

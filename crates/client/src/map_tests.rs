@@ -3,7 +3,10 @@
 use crate::PointerIntent;
 use crate::intent::{TapMode, TapOrder};
 use crate::map_tap::{MapTap, confirmed_order, map_tap};
-use crate::marks::{PendingLine, Picked, Pointer, preview_destination, turn_marks};
+use crate::marks::{
+    OrderMark, PendingLine, Picked, Pointer, TagTone, UnitMark, preview_destination,
+    strength_marks, target_tag, turn_marks, turn_marks_with,
+};
 use crate::tests::{city, game_with, hex, terrain, unit, unit_view, view_of};
 use legatum_core::diplomacy::RelationState;
 use legatum_core::view::PlayerView;
@@ -276,6 +279,147 @@ fn an_archer_shoots_what_it_can_hit() {
         ..pointer(Some(Picked::Unit(archer)))
     };
     assert_eq!(turn_marks(&v, &[], &aiming, |_| None).route, None);
+}
+
+#[test]
+fn a_failing_order_draws_no_line_and_its_unit_says_so() {
+    let b = board();
+    let v = &b.view;
+    let orders = vec![
+        Order::MoveUnit {
+            unit: b.settler,
+            to: hex(2, 4),
+        },
+        Order::SkipUnit { unit: b.soldier },
+    ];
+    let marks = turn_marks_with(v, &orders, &[0], &pointer(None), |_| None);
+    assert!(marks.pending.is_empty());
+    assert_eq!(
+        marks.badges,
+        vec![
+            UnitMark {
+                unit: b.settler,
+                mark: OrderMark::Invalid
+            },
+            UnitMark {
+                unit: b.soldier,
+                mark: OrderMark::Skip
+            },
+        ]
+    );
+    // Accepted, the move is a line and a move badge.
+    let marks = turn_marks_with(v, &orders, &[], &pointer(None), |_| None);
+    assert_eq!(marks.pending.len(), 1);
+    assert_eq!(marks.badges[0].mark, OrderMark::Move);
+}
+
+#[test]
+fn a_standing_destination_draws_a_line_until_the_unit_is_given_an_order() {
+    let mut s = game_with(&[0, 1], &[], RelationState::War);
+    let settler = unit(&mut s, 0, UnitKind::Settler, hex(2, 2));
+    let to = hex(2, 6);
+    s.units.get_mut(&settler).unwrap().goto = Some(to);
+    let v = view_of(s, 0);
+    let line = PendingLine {
+        from: hex(2, 2),
+        to,
+        attack: false,
+    };
+    assert_eq!(
+        turn_marks(&v, &[], &pointer(None), |_| None).pending,
+        vec![line]
+    );
+    // Selected, its destination is its route, not a line.
+    let picked = turn_marks(&v, &[], &pointer(Some(Picked::Unit(settler))), |_| None);
+    assert!(picked.pending.is_empty() && picked.route.is_some());
+    // Told to skip, it goes nowhere this turn.
+    let skip = [Order::SkipUnit { unit: settler }];
+    assert!(
+        turn_marks(&v, &skip, &pointer(None), |_| None)
+            .pending
+            .is_empty()
+    );
+}
+
+#[test]
+fn a_selected_archers_queued_shot_outlines_its_target_and_wears_its_bow() {
+    let mut s = game_with(&[0, 1], &[], RelationState::War);
+    let at = hex(5, 5);
+    let archer = unit(&mut s, 0, UnitKind::Archer, at);
+    let target = at.neighbor(0).neighbor(0);
+    unit(&mut s, 1, UnitKind::Spearman, target);
+    let v = view_of(s, 0);
+    let shot = [Order::RangedAttack {
+        unit: archer,
+        target,
+    }];
+    let picked = turn_marks(&v, &shot, &pointer(Some(Picked::Unit(archer))), |_| None);
+    assert_eq!(picked.shot, Some(target));
+    assert!(picked.pending.is_empty() && picked.route.is_none());
+    assert_eq!(picked.badges[0].mark, OrderMark::Ranged);
+    // Not selected, the shot is a line in attack ink; one that will fail draws nothing.
+    let other = turn_marks(&v, &shot, &pointer(None), |_| None);
+    assert_eq!((other.shot, other.pending.len()), (None, 1));
+    assert!(other.pending[0].attack);
+    let failing = turn_marks_with(
+        &v,
+        &shot,
+        &[0],
+        &pointer(Some(Picked::Unit(archer))),
+        |_| None,
+    );
+    assert_eq!(failing.shot, None);
+}
+
+#[test]
+fn the_strength_cue_marks_the_enemies_the_selected_unit_can_attack() {
+    let b = board();
+    let v = &b.view;
+    let soldier = unit_view(v, b.soldier);
+    let marks = strength_marks(v, soldier);
+    // The enemy beside it, not the unit of the team at Peace.
+    assert_eq!(marks.len(), 1);
+    let m = marks[0];
+    assert_eq!(unit_view(v, m.unit).pos, b.foe);
+    // Two Spearmen at full health: as strong as each other.
+    assert_eq!(m.theirs, m.yours);
+    assert!(!m.neutral);
+    // A civilian has no cue; nor does the selection's marks when target tags take its place.
+    assert!(strength_marks(v, unit_view(v, b.settler)).is_empty());
+    let marks = turn_marks(v, &[], &pointer(Some(Picked::Unit(b.soldier))), |_| None);
+    assert_eq!(marks.strength.len(), 1);
+    let tag = tag_on(b.foe);
+    assert!(marks.with_tags(vec![tag]).strength.is_empty());
+}
+
+fn tag_on(hex: Hex) -> crate::marks::TargetTag {
+    crate::marks::TargetTag {
+        hex,
+        text: "−12".into(),
+        tone: TagTone::Hit,
+    }
+}
+
+#[test]
+fn a_target_tag_reads_like_the_forecast_strip() {
+    let f: legatum_core::forecast::BattleForecast = serde_json::from_value(serde_json::json!({
+        "attacker_strength": {"total": 20, "parts": []},
+        "defender_strength": {"total": 20, "parts": []},
+        "win_chance": 0, "loss_chance": 0,
+        "expected_damage_to_attacker": 10, "expected_damage_to_defender": 24,
+        "attacker_hp": 100, "defender_hp": 100, "ranged": false
+    }))
+    .expect("a forecast");
+    let at = hex(1, 1);
+    let text = |win, loss, dealt, walls| {
+        let t = target_tag(at, &f, win, loss, dealt, walls);
+        (t.text, t.tone)
+    };
+    assert_eq!(text(0, 0, 24, 0), ("−24".into(), TagTone::Hit));
+    assert_eq!(text(100, 0, 40, 0), ("−40 ✕".into(), TagTone::Kill));
+    assert_eq!(text(0, 100, 8, 0), ("−8".into(), TagTone::Loss));
+    assert_eq!(text(0, 0, 10, 12), ("Walls −12".into(), TagTone::Hit));
+    assert_eq!(text(0, 0, 30, 12), ("−18".into(), TagTone::Hit));
 }
 
 #[test]
