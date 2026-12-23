@@ -144,3 +144,32 @@ it("lists this device's own seat first, and only that seat says Rejoin", () => {
   // Every people keeps its own colour when its card moves.
   expect(cards().map((c) => c.style.getPropertyValue('--pc'))).toEqual([colours[2], colours[0], colours[1]]);
 });
+
+it("says when this device's own seat is in use, and asks for no code to take it back", () => {
+  const seats = FACTIONS.slice(0, 2).map((faction, seat) => ({ seat, player: seat, name: `P${seat}`, faction, connected: seat === 1, reserved: seat === 1, ready: false, orders: 0 }));
+  rememberSeat({ seat: 1, name: 'P1', gameId: null, token: 'mine', room: serverBase() });
+  act(() => useGame.setState((s) => ({ net: { ...s.net!, locked: true, status: { ...s.net!.status, seats }, seats } })));
+  const mine = host.querySelector<HTMLButtonElement>('.join-seat')!;
+  expect(mine.querySelector('.join-status')!.textContent).toBe('Your seat, in use right now');
+  expect(mine.disabled).toBe(false);
+  expect(host.querySelector('.setup-lede')!.textContent).toMatch(/^Take over your seat to play here\. Turn/);
+  // The code is only for another seat, so its box doesn't take the keyboard.
+  expect(host.querySelector('#join-code-hint')!.textContent).toBe('Only needed for a different seat.');
+  expect(document.activeElement).not.toBe(host.querySelector('#join-code-input'));
+});
+
+it('asks for the private code when the host has opened this device\'s own seat', () => {
+  const seats = [{ seat: 0, player: 0, name: 'P0', faction: FACTIONS[0], connected: true, reserved: true, ready: false, orders: 0 },
+    { seat: 1, player: 1, name: 'P1', faction: FACTIONS[1], connected: false, reserved: false, ready: false, orders: 0 }];
+  rememberSeat({ seat: 1, name: 'P1', gameId: null, token: 'mine', room: serverBase() });
+  act(() => useGame.setState((s) => ({ net: { ...s.net!, locked: true, status: { ...s.net!.status, seats }, seats } })));
+  expect(host.querySelector('#join-code-hint')!.textContent).toBe('Type the code the host gave you, then pick a seat.');
+  expect(document.activeElement).toBe(host.querySelector('#join-code-input'));
+  const own = host.querySelector<HTMLButtonElement>('.join-seat')!;
+  expect(own.textContent).toContain('Rejoin as P1');
+  expect(own.disabled).toBe(true);
+  expect(own.classList.contains('mine')).toBe(false); // no button look while it waits for the code
+  act(() => useGame.getState().setJoinCodeText('WOLF41'));
+  expect(own.disabled).toBe(false);
+  expect(own.classList.contains('mine')).toBe(true);
+});

@@ -97,7 +97,7 @@ test.describe('online lobby', () => {
     await expectNoClipping(page);
     await snap(page, 'empty');
     await page.getByRole('button', { name: 'Host a game' }).click();
-    await expect(page.getByRole('button', { name: /^Host Game/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Host Game/ })).toHaveClass(/primary/);
     await snap(page, 'empty-host');
   });
 
@@ -113,9 +113,9 @@ test.describe('online lobby', () => {
     await expect(page.locator('.online-room')).toHaveCount(1, { timeout: 8000 });
   });
 
-  test('Back returns to the title', async ({ page }) => {
+  test('Back returns to the Multiplayer menu', async ({ page }) => {
     await openLobby(page, relay);
     await page.getByRole('button', { name: /Back/ }).click();
-    await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Host Game/ })).toBeVisible();
   });
 });

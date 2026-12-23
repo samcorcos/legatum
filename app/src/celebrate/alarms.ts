@@ -238,8 +238,8 @@ export function alarmsForTurn(events: readonly Event[], before: PlayerView | nul
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** A headline's "10 VP" and "· AI 2" never break across lines. */
-export const keepWhole = (title: string) => title.replace(/(\d+) VP/g, '$1\u00a0VP').replace(/ · AI (\d+)/g, '\u00a0·\u00a0AI\u00a0$1');
+/** "10 VP", "8 of 10" and "· AI 2" never break across lines. */
+export const keepWhole = (title: string) => title.replace(/(\d+) VP/g, '$1\u00a0VP').replace(/(\d+) of (\d+)/g, '$1\u00a0of\u00a0$2').replace(/ · AI (\d+)/g, '\u00a0·\u00a0AI\u00a0$1');
 
 /**
  * How a headline names an empire. The desktop names peoples ("the Swiss", always a plural verb); the phone names an
@@ -417,9 +417,10 @@ export function holdFacts(a: Alarm): AlarmFact[] {
   const h = a.hold!;
   const who = h.stance === 'self' ? 'You' : 'They';
   const facts: AlarmFact[] = [];
-  if (h.held === 0) facts.push({ tone: 'neutral', strong: true, text: `This hold has ended: ${h.stance === 'self' ? 'your' : 'their'} VP fell below ${h.target}.` });
+  // The count's rules are left out: nothing is counting. A holder still at the target was eliminated.
+  if (h.held === 0) return [{ tone: 'neutral', strong: true, text: h.vp >= h.target ? 'This hold has ended.' : `${h.stance === 'self' ? 'Your' : 'Their'} VP fell below ${h.target}.` }];
   // The win line says again what the plate's subline says; the count's mechanics are rules.
-  else facts.push({ tone: h.stance === 'rival' ? 'bad' : 'good', strong: true, restates: true, text: `${who} win the game when the count reaches ${turnsWord(h.needed)}.` });
+  facts.push({ tone: h.stance === 'rival' ? 'bad' : 'good', strong: true, restates: true, text: `${who} win the game when the count reaches ${turnsWord(h.needed)}.` });
   facts.push({ tone: 'neutral', rule: true, text: `Each turn end at or above ${h.target} VP adds one turn to the count. The turn the target was reached is the first.` });
   facts.push({ tone: 'neutral', rule: true, text: `Below ${h.target} VP at any turn end, the count goes back to zero.` });
   return facts;
@@ -528,6 +529,7 @@ export function phoneAlarmFacts(view: PlayerView, top: Alarm, cap = 3): AlarmFac
 /** An alarm's kicker: what happened, in a few words ("Declaration of war", "A rival reached the VP target"). */
 export function alarmKicker(a: Alarm): string {
   const race = a.hold ?? a.near;
+  if (a.hold?.held === 0) return 'Hold ended';
   if (a.kind === 'victoryHold') return { self: 'You reached the VP target', ally: 'An ally reached the VP target', rival: 'A rival reached the VP target' }[race!.stance];
   if (a.kind === 'victoryNear') return { self: 'You are close to victory', ally: 'An ally is close to victory', rival: 'A rival is close to victory' }[race!.stance];
   return ALARM_KICKER[a.kind];

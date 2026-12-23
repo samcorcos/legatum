@@ -281,7 +281,7 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
         }, after);
         await stage(page, { events: [...events], alarms: alarmsForTurn([...events], at(base, 7), after) });
         await expect(plate.locator('.m-war-kicker')).toHaveText(kind === 'near' ? 'A rival is close to victory' : 'A rival reached the VP target');
-        await expect(plate.locator('h1')).toHaveText(unmet ? /^An unknown empire (is 2\sVP from victory: 8 of 10|has 10\sVP)$/ : /^(?!The ).+ ((is|are) 2\sVP from victory: 8 of 10|(has|have) 10\sVP)$/);
+        await expect(plate.locator('h1')).toHaveText(unmet ? /^An unknown empire (is 2\sVP from victory: 8\sof\s10|has 10\sVP)$/ : /^(?!The ).+ ((is|are) 2\sVP from victory: 8\sof\s10|(has|have) 10\sVP)$/);
         await check(page, plate, size, `alarm-${kind}-${name}`);
         // At most two lines, and none ends on a number cut off from its "VP".
         const lines = await plate.locator('h1').evaluate((h1) => {
@@ -301,10 +301,15 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
         await expect(plate).toHaveCount(0);
       }
       // Reopened from the report once the hold has ended (#2806): what happened, and nothing about holding on.
+      await page.evaluate((after) => {
+        const g = (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum, st = g.getState();
+        g.setState({ views: st.views!.map((x, i) => (i === st.seat ? after : x)) });
+      }, at(base, 8));
       await page.evaluate((team) => (window as unknown as GameWindow).legatum.getState().set({ holdReopen: { team, vp: 10, target: 10, turnsNeeded: 10 } }), rival);
       await expect(plate.locator('h1')).toHaveText(unmet ? /^An unknown empire reached 10\sVP$/ : /^(?!The ).+ reached 10\sVP$/);
-      await expect(plate).toContainText('This hold has ended');
-      await expect(plate).not.toContainText('hold it for');
+      await expect(plate.locator('.m-war-kicker')).toHaveText('Hold ended');
+      await expect(plate).toContainText('Their VP fell below 10.');
+      await expect(plate).not.toContainText(/hold it for|turns held/);
       await check(page, plate, size, `alarm-ended-${name}`);
       await tapClear(page, plate.getByTestId('plate-later'));
       await expect(plate).toHaveCount(0);

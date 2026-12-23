@@ -157,9 +157,14 @@ it('opens on the Multiplayer menu when Hosted games asks for it, once', async ()
     act(() => root.render(<TitleScreen />));
     await flush();
   };
-  act(() => useGame.getState().openMultiplayer());
+  act(() => useGame.getState().openMultiplayer('multi'));
   await reopen();
-  expect(button(/^Host Game/)).toBeTruthy();
+  expect(button(/^Host Game/)!.classList.contains('primary')).toBe(false);
+  // After "Host a game", Host Game leads.
+  act(() => useGame.getState().openMultiplayer('host'));
+  await reopen();
+  expect(button(/^Host Game/)!.classList.contains('primary')).toBe(true);
+  expect(button(/^Join Game/)!.classList.contains('primary')).toBe(false);
   await reopen();
   expect(button(/^Host Game/)).toBeFalsy();
   expect(button(/^Multiplayer/)).toBeTruthy();

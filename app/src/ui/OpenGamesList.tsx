@@ -10,7 +10,7 @@ import { useGame } from '../store';
  */
 export function OpenGamesList({ limit, onCount }: { limit?: number; onCount?: (n: number | null) => void }) {
   const { online, relay, load, rowFor, join, joining } = useOpenGames();
-  const openHostDoor = useGame((s) => s.openMultiplayer);
+  const openMultiplayer = useGame((s) => s.openMultiplayer);
   const compact = limit !== undefined;
   const count = load.kind === 'ready' ? load.rooms.length : null;
   useEffect(() => { onCount?.(count); }, [count, onCount]);
@@ -38,7 +38,7 @@ export function OpenGamesList({ limit, onCount }: { limit?: number; onCount?: (n
         <div className="online-empty" data-state="empty">
           <p>No games are being hosted right now.</p>
           <p className="online-empty-sub">Host one, or ask a friend to.</p>
-          {!compact && <button className="btn primary" onClick={openHostDoor}>Host a game</button>}
+          {!compact && <button className="btn primary" onClick={() => openMultiplayer('host')}>Host a game</button>}
         </div>
       )}
       {load.kind === 'ready' && load.rooms.length > 0 && (

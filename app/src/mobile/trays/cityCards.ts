@@ -4,7 +4,7 @@
 // city panel (ui/CityPanel.tsx), which the old phone layout still shows.
 import { isAircraft } from '../../airText';
 import { bearing } from '../../empires';
-import { CLASS_NAME, isNoGoldPlayer, costInFactionYield, costYield, buildingFamily, hasUnlimitedAirRange, isGreatWork, isGrow, itemKey, itemName, itemSummary, MAX_WALL_UPGRADES, sameItem, siegeBonusOf, unitClass, unitStatsFor, WALL_UPGRADE_BONUS_PERCENT, wallsRepairing, wallsUpgradeName } from '../../data';
+import { CLASS_NAME, isNoGoldPlayer, costInFactionYield, costYield, isWallsWork, hasUnlimitedAirRange, isGreatWork, isGrow, itemKey, itemName, itemSummary, MAX_WALL_UPGRADES, sameItem, siegeBonusOf, unitClass, unitStatsFor, WALL_UPGRADE_BONUS_PERCENT, wallsRepairing, wallsUpgradeName } from '../../data';
 import { plannedGrowth } from '../../citiesOverview';
 import { cityAfterTombOrder } from '../../tombForecast';
 import { projectRate } from '../../cityProgress';
@@ -37,6 +37,8 @@ export interface BuildCard {
   cost: number | null;
   costUnit: 'Production' | 'Food';
   turns: number | null;
+  /** It can start, but would never finish at today's yields (not the Royal Tomb, which says so itself). */
+  noOutput?: boolean;
   /** A project's per-turn result instead of a cost, in words ("+3 Gold a turn", "Grows in 4 turns"). */
   rate: string | null;
   /** The same result as an icon and a number, for a card ("+3" with the Gold icon, "4" with the growth mark). */
@@ -175,6 +177,7 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
     for (const o of line.older) lineRole.set(itemKey(o.item), { olderOf: lead, betterOf: null });
   }
   const cityName = city.name;
+  const tomb = city.owner === view.me && tombOnAfterOrders(view, orders);
   const cards: BuildCard[] = [];
   const positions = (item: ProductionItem) => queue.filter((q) => sameItem(q, item)).length;
   for (const o of d.options) {
@@ -183,7 +186,7 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
     if (o.item.kind === 'Improvement' && o.improvement && !o.improvement.resource && !o.improvement.repair && terrainList?.[0] !== o) continue;
     const active = sameItem(o.item, producing);
     const blocked = !!o.resource_blocker && !active;
-    const wallsUnderAttack = !!d.walls_blocked && o.item.kind === 'Building' && (isUpgradeWalls(o.item) || o.item.building === 'WallsOfConstantinople' || buildingFamily(o.item.building) === 'Walls');
+    const wallsUnderAttack = !!d.walls_blocked && isWallsWork(o.item);
     // A build that can't start has no turns to give: its reason stands in their place.
     const stopped = !active && (blocked || wallsUnderAttack);
     const imp = o.item.kind === 'Improvement' ? o.item : null;
@@ -207,6 +210,7 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
       where: imp ? `${bearing(city.pos, imp.tile)} of ${cityName}` : o.item.kind === 'Wonder' && placedSite(o) ? bearing(city.pos, o.item.tile) : null,
       cost: o.item.kind === 'Project' ? null : costInFactionYield(faction ?? 'India', o.cost), costUnit: unit,
       turns: o.item.kind === 'Project' || o.turns <= 0 || stopped ? null : o.turns,
+      noOutput: o.item.kind !== 'Project' && o.turns <= 0 && !stopped && !tomb,
       rate: rate?.text ?? null, fig: rate?.fig ?? null, note: walls?.note ?? null, tiles: terrainList?.length ?? (imp ? 1 : 0),
       kept: !active && o.production_banked > 0 ? costInFactionYield(faction ?? 'India', o.production_stored) : 0,
       olderOf: role?.olderOf ?? null, betterOf: role?.betterOf ?? null, queueable: false,
@@ -299,7 +303,7 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
   const waiting = !producing && queue.length > 0;
   const item = producing ?? queue[0] ?? null;
   const tomb = city.owner === view.me && tombOnAfterOrders(view, orders);
-  const walls = !!d.walls_blocked && producing?.kind === 'Building' && (isUpgradeWalls(producing) || producing.building === 'WallsOfConstantinople' || buildingFamily(producing.building) === 'Walls');
+  const walls = !!d.walls_blocked && isWallsWork(producing);
   const status = !item ? '' : tomb ? 'Waits for the tomb' : walls ? 'Under attack' : waiting ? `Waiting: ${waitReason(city, item)}`
     : item.kind === 'Project' ? rateParts(projectRate(item.project, yields, faction, city.population, d)).text
     : !changed && d.production_stall ? 'Stalled'
@@ -310,13 +314,15 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
   // Banked progress is said once, on an item's first queued copy.
   const rows0 = new Set<string>();
   // A queued item is done after everything before it: the turns add up (at today's yields).
-  let done = waiting ? null : item?.kind === 'Project' ? null : turns && turns > 0 ? turns : null;
+  let done = waiting || walls ? null : item?.kind === 'Project' ? null : turns && turns > 0 ? turns : null;
   const rows: QueueRow[] = queue.flatMap((q, i) => {
     if (isUpgradeWalls(q)) walled++;
     if (i === 0) return [];
     const o = d.options.find((x) => sameItem(x.item, q));
-    done = done !== null && o && o.turns > 0 && !o.resource_blocker && q.kind !== 'Project' ? done + o.turns : null;
-    const when = o?.resource_blocker ? shortReason(o.resource_blocker, o.supply_need) : isGrow(q) ? (i < queue.length - 1 ? 'Grow once' : 'Keeps growing')
+    // Walls can't finish under attack, so nothing from them on has a turn to give.
+    const underAttack = !!d.walls_blocked && isWallsWork(q);
+    done = done !== null && o && o.turns > 0 && !o.resource_blocker && !underAttack && q.kind !== 'Project' ? done + o.turns : null;
+    const when = o?.resource_blocker ? shortReason(o.resource_blocker, o.supply_need) : underAttack ? 'Under attack' : isGrow(q) ? (i < queue.length - 1 ? 'Grow once' : 'Keeps growing')
       : done !== null ? `Done in ${done} turns` : o && o.turns > 0 ? `${o.turns} turn${o.turns === 1 ? '' : 's'} once started` : '';
     const bank = (d.production_banked ?? []).find((b) => sameItem(b.item, q));
     const kept = bank && o && !rows0.has(itemKey(q)) ? `${costInFactionYield(faction ?? 'India', bank.progress)} of ${costInFactionYield(faction ?? 'India', o.cost)} kept` : '';
@@ -359,7 +365,7 @@ export function waitReason(city: CityView, item: ProductionItem): string {
   const d = city.detail!;
   const o = d.options.find((x) => sameItem(x.item, item));
   if (o?.resource_blocker) { const w = shortReason(o.resource_blocker, o.supply_need); return w.charAt(0).toLowerCase() + w.slice(1); }
-  if (d.walls_blocked && item.kind === 'Building' && (isUpgradeWalls(item) || buildingFamily(item.building) === 'Walls')) return 'under attack';
+  if (d.walls_blocked && isWallsWork(item)) return 'under attack';
   const u = (d.unavailable ?? []).find((x) => sameItem(x.item, item));
   if (u) { const w = shortWhy(u.reason); return w.charAt(0).toLowerCase() + w.slice(1); }
   if (!o) return "can't be built here";

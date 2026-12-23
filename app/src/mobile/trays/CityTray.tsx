@@ -37,11 +37,11 @@ export function ItemPicture({ item, faction, size, className = '' }: { item: Pro
     : <span className={`m-pic m-pic-icon ${className}`} style={{ width: size, height: size }}><Icon name={pictureIcon(item, faction)} size={Math.round(size * 0.55)} /></span>;
 }
 
-/** A card's figure: a project's rate, else its cost and turns, each as an icon and a number. */
+/** A card's figure: a project's rate, else its cost and turns, each as an icon and a number; no turns while the Royal Tomb stops the city. */
 export function CardFig({ card, size = 13 }: { card: BuildCard; size?: number }) {
   if (card.fig) return <span className="m-bcard-fig">{card.fig.icon === 'grow' ? <LineIcon name="grow" size={size} /> : <YieldIcon k={card.fig.icon} size={size} />}{card.fig.value}</span>;
   if (card.rate) return <span className="m-bcard-fig">{card.rate}</span>;
-  return <span className="m-bcard-fig"><YieldIcon k={card.costUnit === 'Food' ? 'food' : 'production'} size={size} />{card.cost}<LineIcon name="turns" size={size} />{card.turns ?? '—'}</span>;
+  return <span className="m-bcard-fig"><YieldIcon k={card.costUnit === 'Food' ? 'food' : 'production'} size={size} />{card.cost}{(card.turns !== null || card.noOutput) && <><LineIcon name="turns" size={size} />{card.turns ?? '—'}</>}</span>;
 }
 
 /** The advisor's pick for this idle city (the plan loads with the engine; until then nothing is ringed). */
@@ -81,7 +81,7 @@ function CardButton({ card, faction, onOpen }: { card: BuildCard; faction?: Fact
   const no = card.state === 'notyet' || card.state === 'blocked';
   return (
     <button type="button" className={`m-bcard ${card.state}${card.pick ? ' pick' : ''}${card.name.length > WIDE_NAME ? ' wide' : ''}`} data-testid="build-card" data-advisor-build="" data-item={card.key} data-name={card.name} data-unavailable={card.state === 'notyet' || undefined}
-      aria-label={`${card.name}: ${card.state === 'notyet' ? `not yet, ${card.why}` : card.why ?? (card.rate ?? `${card.cost} ${card.costUnit}, ${card.turns ?? 'no'} turns`)}`} aria-current={card.state === 'active' || undefined}
+      aria-label={`${card.name}: ${card.state === 'notyet' ? `not yet, ${card.why}` : card.why ?? (card.rate ?? `${card.cost} ${card.costUnit}${card.noOutput ? ', no output' : card.turns === null ? '' : `, ${card.turns} turn${card.turns === 1 ? '' : 's'}`}`)}`} aria-current={card.state === 'active' || undefined}
       onClick={() => { onOpen(); feel.select(); }}>
       <ItemPicture item={card.item} faction={faction} size={36} />
       <b>{card.name}</b>
