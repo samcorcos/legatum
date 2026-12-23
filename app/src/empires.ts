@@ -21,6 +21,12 @@ export function isTeamAlive(view: Pick<PlayerView, 'players'>, team: TeamId): bo
 
 type Named = Pick<PlayerPublic, 'id' | 'name' | 'faction' | 'team'>;
 
+/** The seat name that tells an empire from another team's of the same people ("AI 2"), or null when no other team plays it. */
+function twinSeat(p: Named, everyone: Named[]): string | null {
+  const twin = everyone.some((o) => o.id !== p.id && o.team !== p.team && o.faction === p.faction);
+  return twin && p.name !== factionName(p.faction) ? p.name : null;
+}
+
 /**
  * The one way an empire is named in text: its faction ("Switzerland"), plus " · name" only when
  * another team plays the same faction.
@@ -28,8 +34,8 @@ type Named = Pick<PlayerPublic, 'id' | 'name' | 'faction' | 'team'>;
  */
 export function empireNameOf(members: Named[], everyone: Named[] = members): string {
   return members.map((p) => {
-    const twin = everyone.some((o) => o.id !== p.id && o.team !== p.team && o.faction === p.faction);
-    return twin && p.name !== factionName(p.faction) ? `${factionName(p.faction)} · ${p.name}` : factionName(p.faction);
+    const seat = twinSeat(p, everyone);
+    return seat ? `${factionName(p.faction)} · ${seat}` : factionName(p.faction);
   }).join(' & ');
 }
 
@@ -172,8 +178,11 @@ export const PEOPLE_NAME: Record<Faction, string> = {
   Aztecs: 'Aztecs', India: 'Indians', Byzantium: 'Byzantines', Celts: 'Celts', Athens: 'Athenians', Egypt: 'Egyptians', Rome: 'Romans', Russia: 'Russians', Inca: 'Inca',
 };
 
-/** A people's plural name in a headline, such as "the Swiss and the Indians". */
+/** A people's plural name in a headline, such as "the Swiss and the Indians"; "the Swiss · AI 2" when another team plays them too. */
 export function empireHeadName(view: PlayerView, team: TeamId): string {
-  const names = empireMembers(view, team).map((p) => `the ${PEOPLE_NAME[p.faction]}`);
+  const names = empireMembers(view, team).map((p) => {
+    const seat = twinSeat(p, view.players);
+    return `the ${PEOPLE_NAME[p.faction]}${seat ? ` · ${seat}` : ''}`;
+  });
   return names.length ? names.join(' and ') : `Team ${team}`;
 }
