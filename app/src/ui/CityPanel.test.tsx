@@ -1034,6 +1034,16 @@ it('says an Egyptian city grows on Food it stored earlier, even while it builds,
   }
 });
 
+it('says when a starving Egyptian city loses population, though it is building', async () => {
+  const { city, view } = await renderCity('Egypt', undefined, 2);
+  city.detail!.producing = { kind: 'Building', building: 'Granary' };
+  Object.assign(city.detail!, { turns_to_grow: null, turns_to_starve: 3 });
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  const bar = container.querySelector('[data-testid="city-growth"]')!.textContent!;
+  expect(bar).toContain('−1 population in 3');
+  expect(bar).not.toContain('Food builds instead');
+});
+
 it('lists the Improvements group by tile and lights the hovered tile on the map', async () => {
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', 'Switzerland', 'India', 'Ada', 'Bo'));
