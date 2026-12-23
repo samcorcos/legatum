@@ -575,9 +575,9 @@ fn landmark_line(owner: Option<Faction>, landmark: &Landmark) -> String {
     let city = if gives.is_empty() {
         String::new()
     } else {
-        format!(" and its city gets {gives}")
+        format!(", and its city gets {gives}")
     };
-    format!("Its builder scores +{vp} VP{city}. The tile itself gives nothing.")
+    format!("Its builder scores +{vp} VP while holding it{city}. The tile itself gives nothing.")
 }
 
 /// "Costs 2 moves · +3 defence" (TS `tilecard-row`).
@@ -1574,7 +1574,7 @@ pub fn unit_look(view: &PlayerView, unit: UnitId) -> Option<UnitLook> {
             "mark-lock",
             Tone::Plain,
             format!(
-                "Holds {city} down until Peace with {}.",
+                "Stays as {city}'s garrison until Peace with {}.",
                 empire(view, against)
             ),
         ));

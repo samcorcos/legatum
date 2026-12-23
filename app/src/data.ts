@@ -1156,7 +1156,7 @@ export const GREAT_WORK_VP = 1;
 /** A built world wonder's tile card: who scores it and what its city gets. */
 export function wonderTileText(building: BuildingKind, faction?: Faction): string {
   const gives = Object.entries(faction ? buildingCardStats(faction, building).yields : BUILDING_STATS[building].yields).filter(([, n]) => n).map(([k, n]) => `+${n} ${k[0].toUpperCase()}${k.slice(1)}`);
-  return `Its builder scores +${GREAT_WORK_VP} VP${gives.length ? ` and its city gets ${gives.join(', ')}` : ''}. The tile itself gives nothing.`;
+  return `Its builder scores +${GREAT_WORK_VP} VP while holding it${gives.length ? `, and its city gets ${gives.join(', ')}` : ''}. The tile itself gives nothing.`;
 }
 /** The nine world wonders, one per era in era order (core `data::GREAT_WORKS`). */
 export const GREAT_WORKS = ['MaribDam', 'GreatLibrary', 'GrandCanal', 'VenetianArsenal', 'SuezCanal', 'HighlandParkFordPlant', 'BletchleyPark', 'KennedySpaceCenter', 'Fab18'] as const;
