@@ -96,6 +96,6 @@ function AlarmPlate({ view, alarms, pendingCount, primary }: { view: PlayerView;
       {facts.map((f, i) => <Row key={i} icon={race && f.tone === 'neutral' ? 'vp' : FACT_ICON[f.tone]} bad={f.tone === 'bad'}>{f.strong ? <b><Amounts text={f.text} /></b> : <Amounts text={f.text} />}</Row>)}
       {threat?.summary && <Row icon="unit-spearman" bad={war}>{threat.summary}{threat.nearest ? ` · ${threat.nearest.text}` : ''}</Row>}
     </ul>
-    {rest.length > 0 && <p className="m-vr-why" data-testid="alarm-next">Next: {rest.map((a) => keepWhole(a.line.text)).slice(0, 2).join(' · ')}{rest.length > 2 ? ` and ${rest.length - 2} more` : ''}</p>}
+    {rest.length > 0 && <p className="m-vr-why" data-testid="alarm-next">Next: {rest.map((a) => keepWhole(a.line.text)).slice(0, 2).join(' · ')}{rest.length > 2 ? ` · ${rest.length - 2} more` : ''}</p>}
   </Plate>;
 }

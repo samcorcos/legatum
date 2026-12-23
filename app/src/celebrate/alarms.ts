@@ -6,7 +6,7 @@
 import { itemName, pluralUnit } from '../data';
 import { bearing, empireHeadName, empireMembers, empireTitle, isTeamAlive, unmetTeam } from '../empires';
 import { andList, NEAR_VP } from '../rivalWin';
-import { contextFromViews, formatEvent, NEAR_RULE, victoryNearLine, type HoldCard, type ReportLine } from '../format';
+import { contextFromViews, formatEvent, nearRule, victoryNearLine, type HoldCard, type ReportLine } from '../format';
 import { distance } from '../hex';
 import type { Event, Hex, PlayerId, PlayerView, TeamId } from '../types';
 import { HOLD_TURNS, holdOf, turnsWord } from '../victoryHold';
@@ -451,7 +451,7 @@ export function nearFacts(a: Alarm, view: PlayerView): AlarmFact[] {
     const text = [...kinds].filter(([, vp]) => vp > 0).map(([k, vp]) => `${vp} from ${names[k] ?? k}`).join(', ');
     if (text) facts.push({ tone: 'neutral', text: `${own ? 'Your' : 'Their'} VP: ${text}.` });
   }
-  facts.push({ tone: 'neutral', act: true, text: NEAR_RULE });
+  facts.push({ tone: 'neutral', act: true, text: nearRule(n.stance) });
   return facts;
 }
 

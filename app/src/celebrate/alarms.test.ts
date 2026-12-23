@@ -3,7 +3,7 @@ import { FixtureClient } from '../test/fixtureEngine';
 import type { Event, PeaceProposal, PlayerView, Relation, TreatyKind } from '../types';
 import { alarmFacts, alarmFocus, alarmHeadline, alarmKicker, alarmsForTurn, holdAlarm, holdSubline, peaceOfferFacts, phoneAlarmFacts, RACE_LABELS, threatFrom, type Alarm } from './alarms';
 import { FACTIONS } from '../data';
-import { NEAR_RULE, victoryNearLine } from '../format';
+import { nearRule, victoryNearLine } from '../format';
 import { empireTitle } from '../empires';
 import { holdFacts, nearFacts } from './HoldDetail';
 import { formatEvent, contextFromViews } from '../format';
@@ -274,6 +274,13 @@ describe('near-victory alarm', () => {
     const allied = at(2, 8);
     allied.diplomacy!.relations = allied.diplomacy!.relations.map((r) => (r.a === 0 && r.b === 2) || (r.a === 2 && r.b === 0) ? { ...r, state: 'Alliance' } : r);
     expect(near(at(2, 7), allied)[0].near!.stance).toBe('ally');
+    // Only a rival's VP are yours to take: the card and the report's details say so for a rival alone.
+    const advice = (after: PlayerView, alarm: Alarm) => [nearFacts(alarm, after).at(-1)!.text, ...alarm.line.details];
+    const own = 'If you lose a city that holds VP, you lose that VP.';
+    const ally = 'If they lose a city that holds VP, they lose that VP.';
+    expect(advice(at(0, 9), near(at(0, 6), at(0, 9))[0])).toEqual([own, own]);
+    expect(advice(allied, near(at(2, 7), allied)[0])).toEqual([ally, ally]);
+    expect(advice(at(1, 8), rival[0])).toEqual([nearRule('rival'), nearRule('rival')]);
   });
 
   it('does not repeat while it stays at 8 or 9, and fires again after dropping below and coming back', () => {
@@ -503,7 +510,7 @@ describe('phoneAlarmFacts', () => {
       near: { stance: 'rival', vp: 8, target: 10, scored: [{ text: 'Gain 4 cities: scored.' }, { text: 'Library of Alexandria built.' }] as never } };
     const shown = texts(view, near);
     expect(shown).toHaveLength(3);
-    expect(shown).toContain(NEAR_RULE);
+    expect(shown).toContain(nearRule('rival'));
     expect(shown[1]).toBe('Gain 4 cities: scored.');
   });
 
