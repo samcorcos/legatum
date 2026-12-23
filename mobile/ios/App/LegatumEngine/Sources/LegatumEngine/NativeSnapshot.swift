@@ -276,6 +276,9 @@ struct LastTurn: Decodable {
     let finished: Bool?
     /// A few lines about what happened to the player.
     let lines: [SummaryLine]?
+    /// Its small news with a picture, and how much more of it the turn report has (NativeStrips.swift).
+    let strips: [StripInfo]?
+    let stripsMore: Int?
     /// What the turn sounds and feels like, in order.
     let feel: [TurnSound]?
     /// Where the engine's End turn time went (milliseconds).

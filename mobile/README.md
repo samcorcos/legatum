@@ -102,8 +102,8 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     your ally, a broken treaty, an Alliance that ended, a team reaching its victory target, a city taken or razed, your
     new era, a new Age's score check with Pay the price, first contact with an empire, the turn's technologies, a world
     wonder built, a wonder race lost, a wonder taken or razed, your empire's fall and the end of the game. One plate at
-    a time over the game, with the film where the web plays one. Smaller moments (a city founded, a treaty signed) stay
-    in the turn report;
+    a time over the game, with the film where the web plays one. Smaller news (a city founded, a treaty signed, a
+    camp cleared) is a short strip under the top bar (`NativeStrips.swift`);
   - the game report (`NativeGameReport.swift`, `crates/client/src/postgame.rs`), from the end plate's Game report:
     Summary (final standings and your story), Over time (one measure at a time, a line per empire) and Battles; its
     dock holds View the map and Back to title (Leave game online);

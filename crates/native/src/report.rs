@@ -50,6 +50,9 @@ pub struct Row {
     /// A victory hold, its end or the game's end.
     #[serde(skip)]
     race: bool,
+    /// The event it tells, by its place in the turn's events.
+    #[serde(skip)]
+    event: Option<usize>,
 }
 
 /// A line of the end-of-turn summary: a row's text and its mark.
@@ -117,6 +120,7 @@ pub fn report(
             _ => !(siege(l) && l.at.is_some_and(|at| captured.contains(&at))),
         })
         .filter_map(|l| {
+            let index = l.event;
             let event = event(l);
             let part = part(view, l, event)?;
             let (text, more) = l.short();
@@ -146,6 +150,7 @@ pub fn report(
                 tone: l.tone,
                 icon: l.icon.clone(),
                 at: l.at,
+                event: index,
             };
             Some((part, row))
         })
@@ -175,8 +180,15 @@ const ROW_CHARS: usize = 34;
 /// end, then the report's other major news in its sections' order, then its routine news. Each is its row's text,
 /// never cut, so the ones that would cover too much of the map are left to the report; the first, a second city
 /// about to fall, and a hold or the game's end always show (pillar 4: the race is always visible).
+#[cfg(test)]
 pub fn summary(report: &Report, most: usize) -> Vec<SummaryLine> {
+    summary_beside(report, most, &[])
+}
+
+/// `summary`, without the events a strip beside it already shows (`moments/strips.rs`).
+pub fn summary_beside(report: &Report, most: usize, told: &[usize]) -> Vec<SummaryLine> {
     let mut news: Vec<&Row> = report.sections.iter().flat_map(|s| &s.rows).collect();
+    news.retain(|r| r.falling || r.race || !r.event.is_some_and(|e| told.contains(&e)));
     news.sort_by_key(|r| (!r.falling, !r.race, r.weight < 2));
     let mut rows = 0;
     news.into_iter()
@@ -394,6 +406,7 @@ mod tests {
                 text: "a".repeat(*n),
                 more: None,
                 tone: Tone::Neutral,
+                event: None,
                 at: None,
                 weight: 0,
                 falling: false,
@@ -528,6 +541,7 @@ mod tests {
             text: text.repeat(110),
             more: None,
             tone: Tone::Bad,
+            event: None,
             at: None,
             weight: if falling { 3 } else { 2 },
             falling,

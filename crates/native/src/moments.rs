@@ -11,7 +11,10 @@
 
 mod alarms;
 mod meetings;
+mod strips;
 mod unlocks;
+
+pub use strips::strips;
 
 use legatum_client::diplomacy::{empire_name, plural_name, verb_for};
 use legatum_client::pickers::item_name;
@@ -1551,6 +1554,8 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
 
 #[cfg(test)]
 mod plate_tests;
+#[cfg(test)]
+mod strip_tests;
 
 #[cfg(test)]
 mod tests {

@@ -1305,6 +1305,8 @@ impl ClientSession {
             // The seat's own view as it planned the turn that ended; none if this phone missed that turn.
             let planned = Some(&before).filter(|b| same_game && result["turn"] == b.turn);
             let report = turn_report(planned, &self.view, &result, &events);
+            // Another game's turn says nothing of what is new in this one: everyone would look newly met.
+            let known = if same_game { &before } else { &self.view };
             let moments = if was_out {
                 // Watching: the view can be any empire's, and only the end is the player's.
                 let won = parse_events::<legatum_core::Event>(&events)
@@ -1318,8 +1320,6 @@ impl ClientSession {
                     .into_iter()
                     .collect()
             } else {
-                // Another game's turn says nothing of what is new in this one: everyone would look newly met.
-                let known = if same_game { &before } else { &self.view };
                 crate::moments::moments(known, &self.view, &parse_events(&events))
             };
             let feel = if was_out {
@@ -1328,16 +1328,26 @@ impl ClientSession {
                 let before = same_game.then_some(&before);
                 sound::turn_sounds(&parse_events(&events), before, &self.view, &moments)
             };
-            // Should a turn's result arrive twice, its plates are told once.
+            // Should a turn's result arrive twice, its plates and strips are told once.
             let told = result["turn"].as_u64();
-            if !same_game || told.is_none() || self.told_turn != told {
+            let again = same_game && told.is_some() && self.told_turn == told;
+            self.told_turn = told;
+            // Whoever watches has no city of their own to hear from.
+            let strips = match was_out || again {
+                true => Default::default(),
+                false => {
+                    crate::moments::strips(known, &self.view, &parse_events(&events), &moments)
+                }
+            };
+            if !again {
                 self.queue_moments(moments);
             }
-            self.told_turn = told;
-            let lines = crate::report::summary(&report, TURN_LINES);
+            let lines = crate::report::summary_beside(&report, TURN_LINES, &strips.told());
             self.report = Some(report);
             self.last_turn = Some(json!({
                 "lines": lines,
+                "strips": strips.shown,
+                "strips_more": strips.more,
                 "turn": result["turn"],
                 "hash": result["hash"],
                 "finished": result["finished"],
@@ -2844,11 +2854,14 @@ impl ClientSession {
         let seen = parse_events(&events);
         let moments = crate::moments::moments(&before, &self.view, &seen);
         let feel = sound::turn_sounds(&seen, Some(&before), &self.view, &moments);
+        let strips = crate::moments::strips(&before, &self.view, &parse_events(&events), &moments);
         self.queue_moments(moments);
-        let lines = crate::report::summary(&report, TURN_LINES);
+        let lines = crate::report::summary_beside(&report, TURN_LINES, &strips.told());
         self.report = Some(report);
         self.last_turn = Some(json!({
             "lines": lines,
+            "strips": strips.shown,
+            "strips_more": strips.more,
             "turn": result["turn"],
             "hash": result["hash"],
             "finished": result["finished"],
@@ -5020,8 +5033,8 @@ mod tests {
         assert_eq!(alpha(), 1.0, "let go again");
     }
 
-    /// End turn's summary names what happened to the player in the web report's words ("Bern grew to 2
-    /// population"), a few lines at most.
+    /// End turn's summary names what happened to the player in the web report's words ("Bern grew to 3
+    /// population"), a few lines at most. Growth that unlocks something is a strip instead ("Bern grew to 2").
     #[test]
     fn the_turn_summary_says_what_happened() {
         let setup = solo_setup(7, Faction::Switzerland);
@@ -5036,10 +5049,12 @@ mod tests {
             .name
             .clone();
         let mut seen = Vec::new();
+        let mut strips = Vec::new();
         for _ in 0..15 {
             let snap = s.call(r#"{"m":"end_turn"}"#).unwrap();
-            let lines = snap.last_turn.expect("a resolved turn")["lines"].clone();
-            let lines = lines.as_array().unwrap();
+            let turn = snap.last_turn.expect("a resolved turn");
+            strips.extend(turn["strips"].as_array().unwrap().clone());
+            let lines = turn["lines"].as_array().unwrap();
             assert!(lines.len() <= TURN_LINES);
             seen.extend(
                 lines
@@ -5049,8 +5064,14 @@ mod tests {
         }
         assert!(
             seen.iter()
-                .any(|l| l.starts_with(&format!("{capital} grew to 2 population"))),
+                .any(|l| l.starts_with(&format!("{capital} grew to 3 population"))),
             "{seen:?}"
+        );
+        assert!(
+            strips
+                .iter()
+                .any(|s| s["title"] == format!("{capital} grew to 2")),
+            "{strips:?}"
         );
     }
 

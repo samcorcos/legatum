@@ -93,4 +93,7 @@ tools/release/native-portraits.sh app/dist
 # app/src/celebrate/eraArt.ts imports the same files under hashed names).
 mkdir -p app/dist/terrain/eras
 cp app/src/assets/eras/*-1280.jpg app/dist/terrain/eras/
+# ...and the small paintings of its strips, a city founded or a camp cleared (crates/native/src/moments/strips.rs).
+mkdir -p app/dist/terrain/celebrations
+cp app/src/assets/art/celebrations/moment-*-104.png app/dist/terrain/celebrations/
 echo "App build ready: $(du -sh app/dist | cut -f1) in app/dist"

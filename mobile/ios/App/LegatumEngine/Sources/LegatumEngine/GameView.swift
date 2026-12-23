@@ -34,7 +34,7 @@ struct GameView: View {
     /// The advisor's tip, unless How to Play or a game moment covers the game. It waits while the turn's summary shows, so the two
     /// never stack under the top bar.
     private var advice: AdvisorCard? {
-        if game.guideOpen || momentOpen || !game.summary.isEmpty { return nil }
+        if game.guideOpen || momentOpen || !game.summary.isEmpty || game.strip != nil { return nil }
         // The turn's fights play first, then its summary: the tip comes after both.
         if game.fighting { return nil }
         // The Lens sheet and the world map are tools the player opened: the tip waits until they close.
@@ -67,6 +67,11 @@ struct GameView: View {
                         let bar = OnlineSeatBar(status: online, open: game.openOnlineSeats)
                         if bar.shown { bar.coversMap() }
                     }
+                    if let strip = game.strip, !pageOpen, !game.fighting {
+                        MomentStrip(strip: strip, more: game.stripsMore, game: game)
+                            .coversMap()
+                            .transition(.opacity)
+                    }
                     if !game.summary.isEmpty {
                         TurnSummary(lines: game.summary) {
                             game.dismissSummary()
@@ -97,6 +102,7 @@ struct GameView: View {
                 .padding(.horizontal, 8)
                 .padding(.bottom, 4)
                 .animation(.easeOut(duration: 0.18), value: game.summary)
+                .animation(.easeOut(duration: 0.18), value: game.stripsAt)
                 .animation(.easeOut(duration: 0.18), value: advice)
                 .animation(.easeOut(duration: 0.18), value: game.advisorTileLow)
                 .onPreferenceChange(MapCoverKey.self) { game.mapCovered($0) }

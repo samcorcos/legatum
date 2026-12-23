@@ -383,8 +383,14 @@ no taps for 0.4 s after it appears, nor does the game for 0.4 s after the last o
 waiting when iOS closes the app is only in the turn report.
 Not ported yet: a first unit, a veteran's name, natural wonders, a VP scored, the raid film, a wonder's history and Read
 more, One more turn, the technology plate's Research link, the web's alarms for a team close to victory, a War you
-declared, a call to arms answered, an Alliance formed, Peace signed, refused or running out, and its short strips (a city
-founded, a treaty signed, a camp cleared, a city's growth).
+declared, a call to arms answered, and Peace refused or running out.
+
+As built (#2710): the short strips (`moments/strips.rs`, `NativeStrips.swift`), the turn's small news with a picture under the top
+bar: a city founded, taken, bought, sold or grown into something new, a camp cleared, a ruin explored, a treaty signed, a
+resource revealed, a tile another empire got first, and a teammate's technology. One at a time for 3.5 or 5 seconds; a tap
+shows the place, × puts it away, and nothing waits for them but the advisor's tip. Plates and strips together tell
+three things a turn (two beside a new Age) and the last strip says how many more the turn report has. The turn's lines
+leave out what a strip tells. Not yet: the web's amounts that fly to the counters.
 
 As built (2026-12-22, #2369): the game report (`crates/client/src/postgame.rs`, `NativeGameReport.swift`), the web
 phone's Game report as a native page. The end plate's filled button is Game report, with View the map beside it; Back
