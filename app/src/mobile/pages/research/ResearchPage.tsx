@@ -208,7 +208,7 @@ function Page({ view }: { view: PlayerView }) {
       </span>
     </button> : <div className="m-rp-now-card empty">
       <span className="m-rp-art m-rp-art-none" style={{ width: 56, height: 56 }}><YieldIcon k="science" size={26} /></span>
-      <span className="m-tc-text"><small>{goal ? 'Heading for' : 'Researching now'}</small><b>{goal ? TECH_NAME[goal] : 'Nothing'}</b><small>{goal ? pause ? 'Waits for your Treatise' : 'Research starts when the turn ends' : 'Tap a technology to choose'}</small></span>
+      <span className="m-tc-text"><small>{goal ? 'Heading for' : 'Researching now'}</small><b>{goal ? TECH_NAME[goal] : 'Nothing'}</b><small>{goal ? pause ? 'Waits for your Treatise' : 'Starts when the turn ends' : 'Tap a technology to choose'}</small></span>
     </div>}
     {pause && <p className="m-rp-note">{treatiseNotice(forecastView)}</p>}
     {noScience && <p className="m-rp-note"><Amounts text={noScience} /></p>}
