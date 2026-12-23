@@ -1,11 +1,13 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import { largePortraitUrl } from '../brand/ornaments';
 import { ageView } from '../celebrate/ageCardFixture';
 import { useGame } from '../store';
 import { AlarmLayer } from '../mobile/pages/race/AlarmPlate';
+import { Icon } from '../ui/bits';
 
 // Either race alarm can be about an empire you haven't met: its headline hides the name, so the picture must too.
 it.each([[true, true], [true, false], [false, true], [false, false]])('shows the leader only of an empire you have met (near: %s, met: %s)', (near, met) => {
@@ -26,6 +28,10 @@ it.each([[true, true], [true, false], [false, true], [false, false]])('shows the
     expect(pictures).toEqual(met ? [largePortraitUrl('Athens')] : []);
     expect(hero.querySelector('.m-vr-unknown')?.textContent).toBe(met ? undefined : '?');
     if (!met) expect(host.textContent).not.toContain('Athen');
+    // A race alarm's plain rows carry the VP laurel, never the war plate's shield.
+    const icons = [...host.querySelectorAll('[data-testid="alarm-facts"] .m-emblem:not(.bad)')].map((e) => e.innerHTML);
+    expect(icons.length).toBeGreaterThan(0);
+    expect(new Set(icons)).toEqual(new Set([renderToStaticMarkup(<Icon name="vp" size={18} />)]));
   } finally {
     act(() => root.unmount());
     host.remove();

@@ -76,7 +76,7 @@ export function Plate({ view, team, label, title, testId, children, dock, onLate
       {children}
       {rows && <dl className="m-war-army" aria-label="Army points">
         <dt><Icon name="title-strongest-army" size={16} /> Army points</dt>
-        {rows.map((r) => <dd key={r.team} className={r.you ? 'you' : undefined}><span>{r.name}</span><b>{r.points.toLocaleString('en-US')}</b></dd>)}
+        {rows.map((r) => <dd key={r.team} className={r.you ? 'you' : undefined}><span>{keepWhole(r.name)}</span><b>{r.points.toLocaleString('en-US')}</b></dd>)}
       </dl>}
     </div>
     <footer className="m-vr-dock"><div className="m-vr-dock-row">{dock}</div></footer>

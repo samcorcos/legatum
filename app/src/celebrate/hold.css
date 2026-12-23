@@ -19,8 +19,6 @@
 
 .hold-cols { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; }
 .hold-side { display: grid; gap: 10px; justify-items: stretch; }
-.hold-ribbon { justify-self: start; }
-.hold-ribbon .rb-text { display: inline-flex; align-items: center; gap: 6px; }
 .hold-sd { margin-top: 10px; }
 
 .hold-meter { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; align-items: center; }

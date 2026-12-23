@@ -72,6 +72,8 @@ for (const size of SIZES) {
       await expect(screen.locator('.hold-pips i')).toHaveCount(10);
       await expect(screen.locator('.hold-pips i.on')).toHaveCount(1);
       await expect(screen.getByTestId('hold-count')).toContainText('9 to go');
+      // The meter and the sentence say the length; no ribbon repeats it beside them.
+      await expect(screen.locator('.hold-ribbon')).toHaveCount(0);
       await expect(screen).toContainText('Below 10 VP at any turn end, the count goes back to zero.');
       await expect(screen).not.toContainText(/fastest|best way|should (attack|declare)/i);
       // Against a rival the one primary is Declare war while it is legal (rules 27, 2026-11-11); Return opens its confirmation.

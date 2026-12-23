@@ -227,5 +227,9 @@ div.m-vr-row { cursor: default; }
 /* The alarm plate's painting is a little shorter than the war plate's, so a war's facts, the threat and the army points fit
    a 320 px phone whole (e2e/phone-moments-dialogs.spec.ts checks the body does not scroll). */
 .m-alarm-plate .m-war-hero { height: max(168px, 28vh); }
+/* A race alarm has few rows: its painting grows into the room they leave. An unmet empire has no painting to grow. */
+.m-alarm-race .m-ep-body { display: flex; flex-direction: column; }
+.m-alarm-race .m-war-hero { flex: 0 0 auto; }
+.m-alarm-race .m-war-hero:has(img) { flex: 1 0 max(168px, 28vh); max-height: 56vh; }
 /* An unmet empire's "?" disc stands on the close control's row, clear of the headline. */
 .m-war-hero .m-ep-art.blank { place-items: start center; padding-top: calc(env(safe-area-inset-top, 0px) + 8px); box-sizing: border-box; }

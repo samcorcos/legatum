@@ -82,7 +82,7 @@ function AlarmPlate({ view, alarms, pendingCount, primary }: { view: PlayerView;
     : null;
   const headline = alarmHeadline(view, lead, RACE_LABELS);
   return <Plate view={view} team={top.team} label={headline} title={headline} testId="alarm-plate" kicker={<span className={war || top.kind === 'cityLost' || top.kind === 'breach' || (race && hold?.held !== 0 && (top.hold ?? top.near)?.stance === 'rival') ? 'm-neg' : 'm-alarm-kick'}>{alarmKicker(top)}</span>}
-    className="m-alarm-plate" plain={!fighting} armyTeams={allies} onLater={later} laterLabel={rest.length ? 'Close every alarm' : 'Close'}
+    className={`m-alarm-plate${race ? ' m-alarm-race' : ''}`} plain={!fighting} armyTeams={allies} onLater={later} laterLabel={rest.length ? 'Close every alarm' : 'Close'}
     dock={<>
       {second && <button type="button" className="m-btn grow" data-testid="alarm-second" onClick={() => { feel.select(); second.act(); }}>{second.label}</button>}
       <button ref={go} type="button" className={`m-btn pri grow${primary.hostile ? ' m-war-go' : ''}`} data-testid="alarm-primary" onClick={() => { feel.select(); primary.act(); }}>{primary.label}</button>
@@ -93,7 +93,7 @@ function AlarmPlate({ view, alarms, pendingCount, primary }: { view: PlayerView;
         <b>{hold.held} of {hold.needed}</b> turns held</span>
     </div>}
     <ul className="m-war-rows" aria-label="What it means now" data-testid="alarm-facts">
-      {facts.map((f, i) => <Row key={i} icon={FACT_ICON[f.tone]} bad={f.tone === 'bad'}>{f.strong ? <b><Amounts text={f.text} /></b> : <Amounts text={f.text} />}</Row>)}
+      {facts.map((f, i) => <Row key={i} icon={race && f.tone === 'neutral' ? 'vp' : FACT_ICON[f.tone]} bad={f.tone === 'bad'}>{f.strong ? <b><Amounts text={f.text} /></b> : <Amounts text={f.text} />}</Row>)}
       {threat?.summary && <Row icon="unit-spearman" bad={war}>{threat.summary}{threat.nearest ? ` · ${threat.nearest.text}` : ''}</Row>}
     </ul>
     {rest.length > 0 && <p className="m-vr-why" data-testid="alarm-next">Next: {rest.map((a) => keepWhole(a.line.text)).slice(0, 2).join(' · ')}{rest.length > 2 ? ` and ${rest.length - 2} more` : ''}</p>}
