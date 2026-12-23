@@ -101,8 +101,8 @@ private struct OnlineWatchTop: View {
 
 /// The foot: whose eyes (once the whole team is out), the next turn while this phone moves the game on, and the one
 /// filled button: Play or Pause then, Final standings once the game is over. Otherwise the line says who the turn
-/// waits for. Next turn is hidden while it cannot act (Ready, playing, offline or busy); Play stays, greyed, while
-/// offline, where the seat bar's connection line says why.
+/// waits for. Next turn is hidden while it cannot act (Ready, playing or offline) and greyed for the moment a call is
+/// busy, so the foot does not jump; Play stays, greyed, while offline, where the seat bar's connection line says why.
 private struct OnlineWatchBar: View {
     let watch: OnlineWatchStatus
     let snapshot: Snapshot
@@ -132,7 +132,7 @@ private struct OnlineWatchBar: View {
                 }
                 .accessibilityLabel("Seen by: \(seen.name)")
             }
-            if watch.paces, !watch.playing, !watch.ready, !snapshot.finished, !offline, !game.busy {
+            if watch.paces, !watch.playing, !watch.ready, !snapshot.finished, !offline {
                 Button {
                     Feel.select()
                     game.send(["m": "end_turn"])
@@ -144,6 +144,7 @@ private struct OnlineWatchBar: View {
                         .contentShape(Rectangle())
                 }
                 .accessibilityLabel("Next turn")
+                .disabled(game.busy)
             }
             if let line = watch.line {
                 Text(line)

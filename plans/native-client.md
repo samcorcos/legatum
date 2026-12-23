@@ -591,7 +591,7 @@ empire's view, published under a new map handle (the map opens on its capital). 
 (a tap does nothing), the plan is empty, and only the game's end is told as a moment (read as the seat's own, whoever's
 eyes). Ready goes by itself (the web's `readyObserver`) unless this phone moves the game on: once every human empire
 has fallen, the first connected seat (`observerController`) has Next turn and Play or Pause, the one filled button;
-playing, Ready goes once a turn has had the observer's 1x time or its fights. Once the game is over the filled button
+playing, Ready goes once a turn has had the observer's 1x time or its fights. After One more turn past a victory nobody paces: every seat is Ready by itself, as on the web. Once the game is over the filled button
 is Final standings. Headless in `crates/native/tests/online.rs`: a guest whose team is out watching through a rival's
 eyes and back, a fallen guest whose teammate plays on (no choice of eyes), and every human out with the host moving
 the game on. Not yet: the turn report and game moments while watching (the web's report follows the perspective),
