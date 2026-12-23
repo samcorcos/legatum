@@ -1749,6 +1749,18 @@ fn when_every_human_has_fallen_the_first_seat_moves_the_game_on() {
     }
     let host = w.snapshot(0)["online"].clone();
     assert_eq!(host["watch"]["paces"], true, "{host}");
+    // The watch screen replaces the top bar: its menu still offers the host's Save to file, which works while watching.
+    assert_eq!(host["host"], true);
+    let saved = w.phones[0]
+        .online
+        .hosted_save(9_000)
+        .expect("the host saves while watching");
+    assert_eq!(
+        legatum_client::savefile::parse_save_file(&saved)
+            .unwrap()
+            .turn,
+        2
+    );
     assert!(host["watch"]["line"].is_null());
     assert_eq!(host["ready"], false, "the host moves it on");
     let guest = w.snapshot(1)["online"].clone();

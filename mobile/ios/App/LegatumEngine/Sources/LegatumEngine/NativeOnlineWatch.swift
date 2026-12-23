@@ -4,7 +4,8 @@ import SwiftUI
 // "Watch the rest of the game", `ObserverBar`, `SeatBar`'s Observing). The session stays the online game's
 // (crates/native/src/session.rs); its snapshot's `online.watch` (`OnlineWatch` in crates/native/src/online.rs) says
 // what to draw. The map is only looked at. On top: leave, the turn (or how the game ended) and the empires with the
-// most VP, and the players (or, while it shows, the seat bar's timer and connection line, which opens them). At the
+// most VP, and the menu (the host's Save to file, the Guide, Settings, Players, the way out), with the seat bar's
+// timer and connection line under it while it shows. At the
 // foot: whose eyes the map is seen through, once the whole team is out; who the turn waits for; and, when this phone
 // moves the game on (every human has fallen), the next turn and Play or Pause as the one filled button. A foot with
 // nothing to show is hidden. The AI-only observer (NativeObserver.swift) lends its leader grid and Seen by page.
@@ -29,8 +30,10 @@ struct OnlineWatchHUD: View {
     var body: some View {
         let bar = seatBar
         VStack(spacing: 8) {
-            OnlineWatchTop(watch: watch, players: bar == nil, game: game)
-                .coversMap()
+            if let online = snapshot.online {
+                OnlineWatchTop(watch: watch, online: online, game: game)
+                    .coversMap()
+            }
             if let bar { bar.coversMap() }
             Spacer(minLength: 0)
             VStack(spacing: 8) {
@@ -50,10 +53,11 @@ struct OnlineWatchHUD: View {
 }
 
 /// The top plaque: leave (a host is asked first: its leaving ends the game for everyone), the turn or how the game
-/// ended, the leaders, and the players page while the seat bar (which opens it too) is hidden.
+/// ended, the leaders, and the menu. It replaces the TopBar, so its menu keeps what the TopBar's offers a seat that
+/// is out of the game: the host's Save to file, How to Play, Settings, feedback, Players and the way out.
 private struct OnlineWatchTop: View {
     let watch: OnlineWatchStatus
-    let players: Bool
+    let online: OnlineTurnStatus
     @ObservedObject var game: NativeGame
 
     var body: some View {
@@ -81,18 +85,30 @@ private struct OnlineWatchTop: View {
             .padding(.vertical, 6)
             .accessibilityElement(children: .combine)
             Spacer(minLength: 0)
-            if players {
-                Button {
-                    game.openOnlineSeats()
-                } label: {
-                    Image(systemName: "person.2")
-                        .font(.system(size: 17, weight: .regular))
-                        .foregroundColor(Atlas.ink)
-                        .frame(width: 44, height: 44)
-                        .contentShape(Rectangle())
+            FeedbackIndicator(feedback: game.feedback)
+            Menu {
+                if online.host {
+                    // The host keeps an online game: its file is hosted again later (Multiplayer's Host a saved game).
+                    Section {
+                        Button("Save to file") { game.saveHostedGameToFile() }
+                    }
                 }
-                .accessibilityLabel("Players")
+                Section {
+                    Button("How to Play") { game.openGuide() }
+                    Button("Settings") { game.openSettings() }
+                    FeedbackMenuItems(feedback: game.feedback)
+                }
+                Section {
+                    OnlineMenuItems(status: online, game: game)
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundColor(Atlas.ink)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
+            .accessibilityLabel("Menu")
         }
         .padding(.horizontal, 2)
         .plaque(corner: 22)

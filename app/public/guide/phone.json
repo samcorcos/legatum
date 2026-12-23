@@ -28,7 +28,11 @@
     },
     {
      "k": "p",
-     "t": "Multiplayer on the title lists the games being hosted, the website’s included. Host a game runs the game on your phone, so play online only with people you know. Keep the app open while you play: if it closes, the game stops for everyone. Friends join from the list, type its private code if it has one, and take a seat. In the game the turn button reads Ready, and the turn ends when every human seat is Ready. In an online game, Classic screens is only on the title."
+     "t": "Multiplayer on the title lists the games being hosted, the website’s included. Host a game runs the game on your phone, so play online only with people you know. Keep the app open while you play: if it closes, the game stops for everyone. Friends join from the list, type its private code if it has one, and take a seat."
+    },
+    {
+     "k": "p",
+     "t": "In the game the turn button reads Ready, and the turn ends when every human seat is Ready. In an online game, Classic screens is only on the title."
     },
     {
      "k": "p",
@@ -36,7 +40,7 @@
     },
     {
      "k": "p",
-     "t": "If your empire falls, choose Watch the rest of the game. You give no more orders. Once your whole team is out, the button at the bottom left chooses whose view you see: God view (the whole map) or one empire’s. When every human empire has fallen, the host moves the game on (in the app, with Next turn or Play). A host who is watching finds Save to file under Players."
+     "t": "If your empire falls, choose Watch the rest of the game. You give no more orders. Once your whole team is out, the button at the bottom left chooses whose view you see: God view (the whole map) or one empire’s. When every human empire has fallen, the host moves the game on (in the app, with Next turn or Play). A host who is watching finds Save to file in the menu at the top right."
     },
     {
      "k": "h",

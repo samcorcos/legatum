@@ -124,7 +124,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     `buildLabel`, written by `tools/release/app-dist.sh` as `scripts/build-web.sh` works them out), so the app and
     the website of one build play together. A hosted game stops when the app leaves the screen. Host a saved game
     hosts a save with its other human seats open for friends: a picked file, the title's newest save with other
-    players (Host online), or a synced game's Host on Account; the host's menu has Save to file to host it again later (on the Players page once the host only watches);
+    players (Host online), or a synced game's Host on Account; the host's menu has Save to file to host it again later, the watch screen's menu too;
   - Settings (`NativeSettings.swift`, from the title and the game menu): Sound, Effects and Music volumes, Vibration,
     Show the advisor and Show every step again, and the version line (the web build's Playtest label from `buildLabel` in `public/app-config.json` when the app carries one, else the app version); Settings has the filled Back button in its dock; the native screens play the web's sounds and
     music from the bundled `public/audio` (`NativeSound.swift`; the music follows War and Peace, your people and your era (`crates/client/src/music.rs` names the track), yields to the player's own audio and resumes after interruptions; this playback has not yet been run or heard);
