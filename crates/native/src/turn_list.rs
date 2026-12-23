@@ -42,8 +42,9 @@ enum TurnListRequest {
     OpenThisTurn,
     /// A row that needs you: what Next would open for it.
     OpenDecision { index: usize },
-    /// The × of an order given. The order itself, so a list that moved under the finger never cancels another.
-    CancelGiven { order: Order },
+    /// The × of an order given. The order itself, so a list that moved under the finger never cancels another; as JSON
+    /// text, because the app rewrites the keys of an object it sends back (`stop_on_block`).
+    CancelGiven { order: String },
     /// Take back the last order (its notice's id).
     Undo { id: u64 },
 }
@@ -124,6 +125,7 @@ impl ClientSession {
                 }
             }
             TurnListRequest::CancelGiven { order } => {
+                let order: Order = serde_json::from_str(&order).map_err(|e| e.to_string())?;
                 self.edit_plan(|plan, _| plan.orders.retain(|o| *o != order))?;
             }
             TurnListRequest::Undo { id } => {
@@ -270,7 +272,11 @@ impl ClientSession {
         };
         Some(match decision {
             Decision::Diplomacy {
-                id, empire, what, ..
+                id,
+                team,
+                empire,
+                what,
+                ..
             } => {
                 let by = view
                     .diplomacy
@@ -289,7 +295,12 @@ impl ClientSession {
                     Some(turn) => format!("{what} · answer by turn {turn}"),
                     None => what.clone(),
                 };
-                row(icon("treaty-offer"), empire.clone(), "", Some(sub))
+                row(
+                    super::this_turn::seal(view, *team),
+                    empire.clone(),
+                    "",
+                    Some(sub),
+                )
             }
             Decision::Unit { id, .. } => {
                 let u = view.units.iter().find(|u| u.id == *id)?;
@@ -453,7 +464,9 @@ impl ClientSession {
                     vp: None,
                     queued: true,
                     open: told.open,
-                    cancel: Some(json!({ "m": "cancel_given", "order": order })),
+                    cancel: Some(
+                        json!({ "m": "cancel_given", "order": serde_json::to_string(order).unwrap_or_default() }),
+                    ),
                     orders: 1,
                 },
             });

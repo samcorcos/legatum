@@ -85,6 +85,8 @@ fn an_order_is_listed_undone_and_cancelled() {
         list(&snap, "orders").len(),
         snap["orders"].as_array().unwrap().len()
     );
+    // The app rewrites snake_case keys of what it sends back, so the order goes as text.
+    assert!(row["cancel"]["order"].is_string());
     let snap = call(&mut s, row["cancel"].clone());
     assert_eq!(snap["orders"], given);
     assert_eq!(
