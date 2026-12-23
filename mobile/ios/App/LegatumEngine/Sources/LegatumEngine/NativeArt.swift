@@ -15,6 +15,26 @@ struct PictureInfo: Decodable, Equatable {
     let icon: String
 }
 
+/// A cost and the yield it is paid in (`Price` in crates/native/src/art.rs): "food", "production", "gold" or "science".
+struct PriceInfo: Decodable, Equatable {
+    let amount: Int
+    let unit: String
+
+    var icon: String { "yield-\(unit)" }
+}
+
+extension Atlas {
+    /// A yield's ink, for its figure and its icon.
+    static func yield(_ key: String) -> Color {
+        switch key {
+        case "food": return food
+        case "gold": return gold
+        case "science": return science
+        default: return ink
+        }
+    }
+}
+
 /// The paintings in the app, scaled down for their place on screen and kept in memory.
 enum GameArt {
     private static let folder = Bundle.main.url(forResource: "public", withExtension: nil)?
@@ -57,24 +77,31 @@ enum PictureFrame {
     case plain
 }
 
-/// One painting, `size` points square, named by its path under `public/terrain` ("units/spearman-256.png"). It keeps
-/// its place while it loads and when the app has no such file, so a list's words stay in line.
+/// One painting, `size` points square, named by its path under `public/terrain` ("units/spearman-256.png"), or by what the
+/// session sent. It keeps its place while it loads and when the app has no such file (its icon stands in, if it names
+/// one), so a list's words stay in line.
 struct GamePicture: View {
     let art: String?
+    let icon: String?
     let size: CGFloat
     let frame: PictureFrame
     /// Greyed, for something that can't be chosen yet.
     let dimmed: Bool
 
-    init(art: String?, size: CGFloat = 40, frame: PictureFrame = .round, dimmed: Bool = false) {
+    init(_ picture: PictureInfo?, size: CGFloat = 40, frame: PictureFrame = .round, dimmed: Bool = false) {
+        self.init(art: picture?.art, icon: picture?.icon, size: size, frame: frame, dimmed: dimmed)
+    }
+
+    init(art: String?, icon: String? = nil, size: CGFloat = 40, frame: PictureFrame = .round, dimmed: Bool = false) {
         self.art = art
+        self.icon = icon
         self.size = size
         self.frame = frame
         self.dimmed = dimmed
     }
 
     var body: some View {
-        GamePainting(art: art, size: size, frame: frame)
+        GamePainting(art: art, icon: icon, size: size, frame: frame)
             // A new painting starts afresh: the last one never shows under another name.
             .id(art)
             .grayscale(dimmed ? 0.7 : 0)
@@ -85,15 +112,18 @@ struct GamePicture: View {
 
 private struct GamePainting: View {
     let art: String?
+    let icon: String?
     let size: CGFloat
     let frame: PictureFrame
     /// A unit's miniature in a small disc: its top three quarters, as the web's `-card.png` cut.
     private let zoom: CGFloat
     private let pixels: Int
     @State private var image: UIImage?
+    @State private var missing: Bool
 
-    init(art: String?, size: CGFloat, frame: PictureFrame) {
+    init(art: String?, icon: String?, size: CGFloat, frame: PictureFrame) {
         self.art = art
+        self.icon = icon
         self.size = size
         self.frame = frame
         let close = frame == .round && size <= 48 && art?.hasPrefix("units/") == true
@@ -102,6 +132,7 @@ private struct GamePainting: View {
         zoom = scaled
         pixels = wanted
         _image = State(initialValue: art.flatMap { GameArt.cached($0, pixels: wanted) })
+        _missing = State(initialValue: art == nil)
     }
 
     var body: some View {
@@ -109,6 +140,7 @@ private struct GamePainting: View {
             .task {
                 guard image == nil, let art else { return }
                 image = await GameArt.load(art, pixels: pixels)
+                missing = image == nil
             }
     }
 
@@ -121,6 +153,13 @@ private struct GamePainting: View {
         }
     }
 
+    @ViewBuilder private var standIn: some View {
+        if missing, let icon {
+            GameIcon(name: icon, size: (size * 0.55).rounded())
+                .foregroundColor(Atlas.ink)
+        }
+    }
+
     @ViewBuilder private var framed: some View {
         switch frame {
         case .round:
@@ -128,12 +167,67 @@ private struct GamePainting: View {
                 .fill(Atlas.rule.opacity(0.3))
                 .frame(width: size, height: size)
                 .overlay(alignment: .top) { painting }
+                .overlay { standIn }
                 .clipShape(Circle())
                 .overlay(Circle().strokeBorder(Atlas.rule, lineWidth: 1))
         case .plain:
             Color.clear
                 .frame(width: size, height: size)
                 .overlay { painting }
+                .overlay { standIn }
+        }
+    }
+}
+
+/// A figure and its yield's icon, in the yield's ink ("146 [gold]"), as the web writes every amount (`Amount`,
+/// app/src/ui/Amounts.tsx). VoiceOver reads the word.
+struct YieldFigure: View {
+    let figure: String
+    let unit: String
+    var size: CGFloat = 14
+    /// The ink, when it is not the yield's own.
+    var ink: Color? = nil
+
+    var body: some View {
+        HStack(spacing: 3) {
+            Text(figure)
+                .font(Atlas.number(size))
+            GameIcon(name: "yield-\(unit)", size: size + 1)
+        }
+        .foregroundColor(ink ?? Atlas.yield(unit))
+        .fixedSize()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(figure) \(unit.capitalized)")
+    }
+}
+
+/// A tile's yields in the session's words ("2 Production · 1 Food") as figures and icons; any other words as they are.
+struct YieldFigures: View {
+    let words: String
+
+    /// Each amount and its yield; nil when a part is not one.
+    private var parts: [(figure: String, unit: String)]? {
+        var out: [(figure: String, unit: String)] = []
+        for part in words.components(separatedBy: " · ") {
+            let pair = part.split(separator: " ")
+            guard pair.count == 2, Int(pair[0]) != nil,
+                  ["Food", "Production", "Gold", "Science"].contains(String(pair[1])) else { return nil }
+            out.append((String(pair[0]), pair[1].lowercased()))
+        }
+        return out
+    }
+
+    var body: some View {
+        if let parts {
+            HStack(spacing: 10) {
+                ForEach(Array(parts.enumerated()), id: \.offset) { _, part in
+                    YieldFigure(figure: part.figure, unit: part.unit, size: 13)
+                }
+            }
+        } else {
+            Text(words)
+                .font(Atlas.body(12))
+                .foregroundColor(Atlas.muted)
         }
     }
 }
