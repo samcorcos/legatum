@@ -20,6 +20,7 @@ use super::*;
 #[path = "unit_page.rs"]
 pub mod unit_page;
 use legatum_client::doomed::{city_fire_is_lethal, upgrade_saves};
+use legatum_client::report::with_the;
 use legatum_client::unit_orders::{
     RazeOffer, RazeStep, exploring_units, heal_blocker, heal_forecast, is_exploring, join_route,
     may_shoot, pending_promotion, pillage_gain, plain_reason, promotion_note, raze_offered,
@@ -256,7 +257,7 @@ pub struct WarPrompt {
     pub unit: Option<UnitId>,
     pub target: Hex,
     pub team: TeamId,
-    /// The empire, as the race names it ("Rome").
+    /// The empire, as a sentence names it ("Rome", "the Celts").
     pub empire: String,
     /// What happens to the attack ("War starts now. Your Archer fires on their Warrior this turn."). Only an attack
     /// that Declare War queues is promised.
@@ -1102,7 +1103,7 @@ impl ClientSession {
     pub(crate) fn unit_order_snapshot(&self) -> UnitOrderSnapshot {
         let view = &self.view;
         let war_prompt = self.unit_orders.war.map(|ask| {
-            let empire = empire_of_team(view, ask.team);
+            let empire = with_the(&empire_of_team(view, ask.team));
             let unit = ask
                 .unit
                 .and_then(|u| self.own_unit(u))

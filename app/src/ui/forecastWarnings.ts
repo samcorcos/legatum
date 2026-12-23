@@ -10,6 +10,7 @@ import { atWar, barbariansSpareMe, isThreat } from '../diplomacy';
 import { distance, hexEq, hexToPixel } from '../hex';
 import { formatBreakdown } from '../format';
 import { ownerName } from '../barbarians';
+import { withThe } from '../resources';
 import { UNKNOWN_EMPIRE, unmetPlayer } from '../empires';
 import { productionStallText } from '../cityProgress';
 import { AUTOMATION_NO_CHOICE, cityAutomationFocus, cityAutomationPreview } from '../automation';
@@ -60,7 +61,7 @@ export function lastCityWarning(view: PlayerView, city: CityView | undefined): s
   const owner = view.players.find((p) => p.id === city.owner);
   if (!owner || owner.cities !== 1) return null;
   const fate = barbariansSpareMe(view) ? 'turns barbarian, but leaves the Celts alone' : 'turns barbarian and raids the cities taken from them';
-  return `Taking ${city.name} eliminates ${ownerName(view, owner.id)}. Their army ${fate}.`;
+  return `Taking ${city.name} eliminates ${withThe(ownerName(view, owner.id))}. Their army ${fate}.`;
 }
 
 /** Occupation lock: an own city frozen until Peace, in the words core refuses its purchases with (`occupation::city_refusal`). Null when the city builds and buys. */

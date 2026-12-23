@@ -13,6 +13,7 @@ import { offerForecast, offerHeadline, type ForYou } from '../../../diplomacyTer
 import { empireMembers, empireTitle, UNKNOWN_EMPIRE, unmetTeam } from '../../../empires';
 import { feel } from '../../../feel';
 import { peaceScope } from '../../../peaceScope';
+import { withThe } from '../../../resources';
 import { useGame } from '../../../store';
 import type { Order, PeaceProposal, PlayerView, TeamId } from '../../../types';
 import { armyRows, warFacts, warPlateTerms } from '../../../warPlate';
@@ -90,7 +91,7 @@ export function WarPeacePlate({ view, team, attackText, confirmLabel = 'Declare 
   const keep = useRef<HTMLButtonElement>(null);
   useEffect(() => { keep.current?.focus({ preventScroll: true }); feel.sheet(); }, [team]);
   const t = warPlateTerms(view, team, { attackText, allies, orders });
-  const name = unmetTeam(view, team) ? UNKNOWN_EMPIRE : empireTitle(view, team);
+  const name = unmetTeam(view, team) ? UNKNOWN_EMPIRE : withThe(empireTitle(view, team));
   const atWar = relationWith(view, team)?.state === 'War';
   const ok = !!t.action && !t.action.blocked_reason;
   const unavailable = atWar ? `You are already at War with ${name}.` : t.action?.blocked_reason ?? 'War is unavailable now.';

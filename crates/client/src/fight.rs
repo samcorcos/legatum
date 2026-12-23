@@ -16,6 +16,7 @@ use crate::marks::own_unit;
 use crate::path::PathStep;
 use crate::pickers::unit_name;
 use crate::rel::team_of;
+use crate::report::with_the;
 use crate::route::preview_route;
 use crate::unit_orders::route_steps;
 use legatum_core::combat::{self, CityTileDefender, city_tile_defender};
@@ -453,7 +454,7 @@ fn last_city_line(view: &PlayerView, city: &CityView) -> Option<String> {
     Some(format!(
         "Taking {} eliminates {}. Their army {fate}.",
         city.name,
-        owner_name(view, owner.id)
+        with_the(&owner_name(view, owner.id))
     ))
 }
 
