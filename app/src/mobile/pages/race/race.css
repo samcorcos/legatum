@@ -67,8 +67,10 @@ div.m-vr-row { cursor: default; }
 .m-vr-meter i { display: block; height: 100%; background: var(--ink); }
 .m-vr-plus { flex: none; font: 700 16px var(--sans); color: var(--good); font-variant-numeric: lining-nums tabular-nums; }
 .m-vr-gold { display: flex; align-items: center; gap: 4px; margin: 10px 0 0; font-size: 13px; color: var(--ink-2); }
-.m-vr-strip { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px; margin-top: 14px; }
-:root .m-vr-strip button { width: 38px; min-height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; display: grid; place-items: center; cursor: pointer; }
+/* One row at every size: eight portraits share the width of a 320 px screen, and the chosen one keeps its own. */
+.m-vr-strip { display: flex; justify-content: center; align-items: center; margin-top: 14px; }
+:root:root:root .m-vr-strip button { flex: 0 1 44px; min-width: 0; min-height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; display: grid; place-items: center; cursor: pointer; }
+:root:root:root .m-vr-strip button.on { flex-shrink: 0; }
 .m-vr-strip button:not(.on) .m-vr-portrait { opacity: .75; }
 .m-vr-strip button.on .m-vr-portrait { box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--ink); }
 .m-vr-hint { margin: 6px 0 0; text-align: center; font-size: 12px; color: var(--ink-2); }

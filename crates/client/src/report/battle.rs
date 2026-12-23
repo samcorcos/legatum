@@ -966,7 +966,7 @@ pub fn assault_line(ctx: &Ctx, group: &[Battle]) -> ReportLine {
             let place = ctx.at(b.at);
             match fallen_name(ctx, unit).filter(|_| hp_after <= 0) {
                 Some(veteran) => format!(
-                    "{veteran} ({}) fell {place} in a combined assault by {force}; {split}",
+                    "{veteran} ({}) was destroyed {place} in a combined assault by {force}; {split}",
                     lower(name)
                 ),
                 None if hp_after <= 0 => format!(

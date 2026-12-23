@@ -271,7 +271,8 @@ fn effect_painting(tech: TechId, label: &str, faction: Faction) -> Option<String
 /// One benefit on a technology's card: its rank there, its words and its painting.
 pub(crate) struct Benefit<'a> {
     rank: u8,
-    line: String,
+    /// Its short headline: "Unlocks Library", "Reveals Iron".
+    pub(crate) line: String,
     pub(crate) art: Option<String>,
     /// Its full wording, where there is room (`moments/unlocks.rs`): "Library", "Reveals Iron on the map".
     pub(crate) label: String,

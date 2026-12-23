@@ -127,9 +127,18 @@
 :root:root .m-pay-pick .m-row { min-height: 44px; padding: 4px 0; border-top: 1px solid var(--rule); }
 
 /* The end plate: the podium and a wide button over the quiet ways out. */
-.m-plate.end .m-plate-body { text-align: center; }
+/* A long result (two-line title, both reasons, two score lines) takes more of the painting; its lines are never squeezed. */
+.m-plate.end .m-plate-art { min-height: 14%; }
+.m-plate.end .m-plate-body { text-align: center; max-height: calc(86% + 44px); }
+.m-plate.end .m-plate-lines { flex: none; }
 .m-plate.end h1 { font-size: 46px; }
-.m-plate.end .m-plate-lines.one { color: var(--ink); }
+.m-plate.end.team h1 { font-size: 34px; }
+.m-plate.end .m-plate-lines.one { color: var(--ink); text-wrap: balance; }
+/* A seat's own line under its empire (the dot stays in the text, for copying and for readers, but is never drawn). */
+.m-seat-line { display: block; }
+/* One empire of a team's name: a line breaks between empires first. */
+.m-seat-of { display: inline-block; max-width: 100%; }
+.m-seat-dot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .m-podium { list-style: none; display: flex; justify-content: center; align-items: flex-end; gap: 18px; margin: 6px 0 4px; padding: 0; }
 .m-podium li { display: grid; justify-items: center; gap: 2px; font-variant-numeric: lining-nums tabular-nums; }
 .m-podium img, .m-podium-blank { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; object-position: top; border: 1px solid var(--ink); box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--rule-2); background: var(--panel-3); }
@@ -148,6 +157,7 @@
 @container (max-width: 330px) {
   .m-plate h1 { font-size: 30px; }
   .m-plate.end h1 { font-size: 38px; }
+  .m-plate.end.team h1 { font-size: 28px; }
   .m-plate-fig.building { width: 112px; }
   .m-plate-fig.unit { width: min(120px, 38%); }
   .m-podium small { max-width: 76px; }

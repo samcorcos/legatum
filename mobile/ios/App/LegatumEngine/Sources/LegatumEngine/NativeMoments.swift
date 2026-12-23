@@ -545,7 +545,7 @@ struct MomentPlate: View {
             .padding(.top, 8)
             .padding(.leading, 12)
             .accessibilityLabel("Close all")
-            .accessibilityHint("The turn report keeps the rest. An alarm you have not read still opens.")
+            .accessibilityHint("Unread alarms and the end of the game still open.")
         }
     }
 
@@ -596,9 +596,11 @@ struct MomentPlate: View {
     private var words: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(moment.kicker)
-                    .font(Atlas.body(14))
-                    .foregroundColor(moment.isLoss ? Atlas.bad : Atlas.muted)
+                if !moment.kicker.isEmpty {
+                    Text(moment.kicker)
+                        .font(Atlas.body(14))
+                        .foregroundColor(moment.isLoss ? Atlas.bad : Atlas.muted)
+                }
                 Text(moment.title)
                     .font(Atlas.title(30))
                     .foregroundColor(Atlas.ink)

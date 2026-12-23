@@ -16,7 +16,7 @@ mod unlocks;
 
 pub use strips::strips;
 
-use legatum_client::diplomacy::{plural_name, verb_for};
+use legatum_client::diplomacy::{empire_name, plural_name, verb_for};
 use legatum_client::pickers::item_name;
 use legatum_client::report::cap;
 use legatum_core::history::Chronicle;
@@ -87,6 +87,9 @@ pub struct Moment {
     pub later_action: Option<&'static str>,
     /// Shown again from the dock's Final standings button: no arrival haptic and no film.
     pub replay: bool,
+    /// A wonder taken with its city: an alarm, as the city's own loss is; a wonder race lost is only news.
+    #[serde(skip)]
+    pub captured: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -204,10 +207,11 @@ impl Moment {
     /// What was done to you, or is about to be: it goes ahead of plates left from an earlier turn, and is never put
     /// away unread.
     pub fn alarm(&self) -> bool {
-        matches!(
-            self.kind,
-            "war" | "hold" | "ally_war" | "city_lost" | "breach" | "alliance_ended"
-        )
+        self.captured
+            || matches!(
+                self.kind,
+                "war" | "hold" | "ally_war" | "city_lost" | "breach" | "alliance_ended"
+            )
     }
 
     /// Kept when the rest are put away at once: an alarm, or the end.
@@ -216,7 +220,7 @@ impl Moment {
     }
 
     /// The plate while another waits behind it: a button that would open something under that one reads Continue, and
-    /// goes on. A war's still leaves the map on the danger.
+    /// goes on. A war's, or a lost city's, still leaves the map on the danger.
     pub fn with_more_behind(mut self) -> Moment {
         let opens = [
             "research",
@@ -226,7 +230,10 @@ impl Moment {
             "choose_veterans",
             "game_report",
         ];
-        if self.action.is_some_and(|a| opens.contains(&a)) {
+        if self.alarm() && self.at.is_some() {
+            self.primary = "Continue".into();
+            self.action = Some("show");
+        } else if self.action.is_some_and(|a| opens.contains(&a)) {
             self.primary = "Continue".into();
             self.action = self.action.filter(|a| *a == "show");
         }
@@ -274,6 +281,7 @@ impl Moment {
             later: None,
             later_action: None,
             replay: false,
+            captured: false,
         }
     }
 }
@@ -444,7 +452,7 @@ fn teams_named(view: &PlayerView, teams: &[TeamId]) -> String {
     let mut names: Vec<String> = teams
         .iter()
         .filter(|t| !unmet(view, **t))
-        .map(|t| team_label(view, *t))
+        .map(|t| empire_name(view, *t))
         .collect();
     match teams.iter().filter(|t| unmet(view, **t)).count() {
         0 => {}
@@ -585,8 +593,9 @@ fn you(view: &PlayerView) -> &'static str {
 /// one plate of the turn's technologies gives way when they fill it; its lines stay in the turn report.
 const STORY: usize = 3;
 
-/// When a moment plays (`alarms.ts` `RANK`, then `planMoments`): what was done to you, your new era and the Age, the
-/// empires you met, the rest of the turn's story, then a rival's countdown, which leads to the race page, and the end.
+/// When a moment plays (`alarms.ts` `RANK`, then `planMoments`): a War on you, a team at its victory target, what else
+/// was done to you, your new era and the Age, the empires you met, the rest of the turn's story, then your fall. The
+/// end comes last.
 fn place(kind: &str) -> u8 {
     match kind {
         "war" => 0,
@@ -818,6 +827,7 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                     );
                     m.lines.push(format!("−{vp} VP · taken by {taker}."));
                     m.lines.push(format!("Retake {place} to win the VP back."));
+                    m.captured = true;
                     m.figure = lost.first().and_then(|(b, _)| MomentFigure::wonder(*b));
                     m
                 };
@@ -946,7 +956,7 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
         }
     }
     out.extend(unlocks::techs_moment(after, &techs));
-    out.sort_by_key(|m| place(m.kind));
+    out.sort_by_key(|m| place(if m.captured { "city_lost" } else { m.kind }));
     // A technology gives way when the turn's story is full: its line stays in the report.
     let story = |m: &Moment| matches!(m.kind, "wonder" | "wonder_lost" | "tech");
     let room = STORY - usize::from(out.iter().any(|m| m.kind == "age"));
@@ -1855,6 +1865,50 @@ mod tests {
             walled: false,
         };
         assert!(moments(&view, &view, &[mine]).is_empty());
+    }
+
+    /// A world wonder taken with its city is an alarm, as the city would be; a wonder race lost is only news.
+    #[test]
+    fn a_captured_wonder_is_an_alarm() {
+        let (mut view, me, rival) = views();
+        let (city, pos, _) = capital(&view, me);
+        let building = BuildingKind::GreatLibrary;
+        let tile = &mut view.tiles[0];
+        tile.landmark = Some(legatum_core::landmarks::Landmark {
+            building,
+            city,
+            of: me,
+        });
+        let taken = Event::CityCaptured {
+            city,
+            from: me,
+            to: rival,
+            bounty: None,
+            walled: false,
+        };
+        let gone = Event::GreatWorkLost {
+            player: me,
+            of: me,
+            building,
+            vp: 1,
+        };
+        let out = moments(&view, &view, &[taken, gone]);
+        assert_eq!((out.len(), out[0].kind), (1, "wonder_lost"), "{out:?}");
+        assert!(out[0].alarm() && out[0].must_be_read());
+        let behind = out[0].clone().with_more_behind();
+        assert_eq!((behind.action, behind.at), (Some("show"), Some(pos)));
+        let race = Event::WonderRaceLost {
+            city,
+            owner: me,
+            winner: rival,
+            building,
+            production: 120,
+            gold: 60,
+            active: false,
+        };
+        let out = moments(&view, &view, &[race]);
+        assert_eq!(out[0].kind, "wonder_lost");
+        assert!(!out[0].alarm());
     }
 
     /// An empire you have not met is never named: "an unknown empire".
