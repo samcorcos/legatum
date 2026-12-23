@@ -3,6 +3,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { finishMomentFilm } from '../../celebrate/momentFilms';
 import { coopVsAiSetup } from '../../gameSetup';
 import { useGame } from '../../store';
 import { FixtureClient } from '../../test/fixtureEngine';
@@ -12,6 +13,7 @@ import EndGamePlate from './EndGamePlate';
 let host: HTMLElement, root: Root, view: PlayerView;
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  finishMomentFilm('victory'); finishMomentFilm('defeat');
   useGame.setState(useGame.getInitialState(), true);
   const client = new FixtureClient();
   await client.newGame(coopVsAiSetup('42', [{ name: 'Ada', faction: 'India' }]));
