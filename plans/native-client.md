@@ -113,15 +113,13 @@ Pull requests, each shipped and tested on its own:
    spec says, disarming after 4 s unless a later tap re-armed it, and on a new turn or when no decision is left; the session
    chooses where the button goes (`next_decision`: with a waiting unit in hand it sweeps on, so it reaches every
    waiting unit); when the unit it names is the only one left and already in hand, the button re-centres the map
-   on it); the picker takes the tray's place and the turn row's (the rows and their refusals come from
-   `crates/client/src/pickers.rs`, less the rows it cannot build that already stand somewhere or that this people never builds, with the
-   current choice marked and its turns beside "Building now"), a refused choice is said under its title and the picker stays open, and a map tap
-   while it is open only puts it away; the city page's Change production opens it (phase 2b; step 5 had a city tray), the research line on the top bar opens research,
-   and a city's picker glides the map to the city. Turn counts follow the plan's choice, not the turn's start.
-   Picker items go back to the session as the JSON it sent. A wonder or an improvement is one row, not one per tile
-   (#2530): the row names the tile it goes on (kept progress first; then a wonder takes a tile off a resource that gives up
-   least, and an improvement takes a resource tile first, then the one that adds most; the row the advisor points at shows the planned tile first), "Another tile" under it is a menu of
-   the rest, and the city page names the tile being built on. The web places wonders on the map instead.
+   on it); the city page's Change production and the top bar's research line open the Production and Research
+   pages (both below, 2026-12-23), which replaced step 5's pickers. A map tap while one is open only puts it away. Turn
+   counts follow the plan's choice, not the turn's start. A wonder or an improvement is one row, not one per tile
+   (#2530): the row stands on the best tile, an improvement's on the best one not queued yet (kept progress first; then a
+   wonder takes a tile off a resource that gives up least, and an improvement takes a resource tile first, then the one
+   that adds most; the advised row shows the planned tile), its details list every tile in that order with the chosen one
+   marked, and the city page names the tile being built on. The web places wonders on the map instead.
 6. Saves and Continue: native rolling autosaves, and the web-to-native autosave mirror. As built: the store is in
    Rust (`crates/native/src/saves.rs`, tested on Linux), files in Application Support/Autosaves, each save the
    web's envelope text plus a small record (the web's `AutosaveRecord` less its text), written to a temporary
@@ -200,7 +198,7 @@ As built:
 As built: the city page and the turn report (`crates/native/src/city.rs`, `report.rs`; `NativeCity.swift`,
 `NativeReport.swift`). Tapping your city opens its page (no city tray): yields with their sources on a tap
 (`crates/client/src/city.rs`, after `cityStats`), growth, the build and its plan with Change production in the
-bottom-right slot (the picker is a pushed page), tile buying as a list with each tile's yields, defence and buildings.
+bottom-right slot (it opens the Production page, below), tile buying as a list with each tile's yields, defence and buildings.
 The report is built in Rust from the turn's events with every event line `format.ts` writes
 (`crates/client/src/report/`, one arm per event with no catch-all; parity `app/src/report.wasm.test.ts`, on the fixture
 saves' real turns and constructed events of every type, and it fails when `format.ts` gains a case Rust lacks).
@@ -449,8 +447,10 @@ web phone's city tray and build detail; it replaces the picker everywhere. What 
 after it (an arrow moves a build up, × removes it), then every build by kind with its cost and turns, or why it can't
 start. A tap opens a build over the list: its painting, cost, turns, strength, upkeep, what it does and its tiles, with
 Build filled while the city is idle, or + Queue filled beside a quiet Build now. What a build does comes from the web's
-words (`build_lines.json`, checked by `app/src/nativeBuilds.test.ts`). Not yet, against the web phone: Queue all (every
-free tile of an improvement, every Walls upgrade), and older units folded under their line.
+words (`build_lines.json`, checked by `app/src/nativeBuilds.test.ts`). Every button offered is one the core takes: the
+page checks each queue against its rules first (`Ctx::fits`). Not yet, against the web phone: Buy in a build's details,
+choosing a tile on the map, comparing cities, builds kept for later, Undo, the web's short reasons, Queue all (every free
+tile of an improvement, every Walls upgrade), and older and newer units folded under their line.
 
 As built (2026-12-23): the Research page (`crates/native/src/research_page.rs`, `NativeResearch.swift`), after the web
 phone's. It replaces the research picker wherever that opened. The technology in progress with its bar (or, with nothing

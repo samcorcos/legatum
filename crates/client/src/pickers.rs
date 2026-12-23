@@ -64,7 +64,7 @@ pub struct PickerRow<T> {
     /// Why it can't be chosen now; None for a row that can.
     pub blocked: Option<String>,
     /// Where it can stand, for a build that takes a tile (a world wonder, a terrain improvement): the
-    /// tile `item` names first, then the others from best to worst. Empty for everything else.
+    /// tiles from best to worst, the one `item` names among them. Empty for everything else.
     pub sites: Vec<Site<T>>,
 }
 
@@ -87,21 +87,28 @@ impl PickerRow<ProductionItem> {
         self.item == item || self.sites.iter().any(|s| s.item == item)
     }
 
-    /// Put `item`'s tile first, so the row shows the tile the city already builds on, or the advisor's plan chose.
+    /// Stand for `item`'s tile, the one the city already builds on or the advisor's plan chose. The tiles keep their order.
     pub fn show(&mut self, item: ProductionItem) {
-        if let Some(at) = self.sites.iter().position(|s| s.item == item) {
-            self.sites[..=at].rotate_right(1);
-            let site = &self.sites[0];
+        if let Some(site) = self.sites.iter().find(|s| s.item == item) {
             (self.item, self.turns, self.cost) = (site.item, site.turns, site.cost);
         }
     }
 
-    /// Keep one of any tiles that read the same ("Hills, 2 tiles SE" twice), the first: in a list of
-    /// words a player can't tell them apart.
+    /// Keep one of any tiles that read the same ("Hills, 2 tiles SE" twice), the row's own or else the first: in a
+    /// list of words a player can't tell them apart.
     pub fn merge_alike(&mut self) {
-        let mut read = std::collections::BTreeSet::new();
-        self.sites
-            .retain(|s| read.insert((s.place.clone(), s.note.clone(), s.turns)));
+        let mut kept: Vec<Site<ProductionItem>> = Vec::new();
+        for s in std::mem::take(&mut self.sites) {
+            let alike = |k: &&mut Site<ProductionItem>| {
+                (&k.place, &k.note, k.turns) == (&s.place, &s.note, s.turns)
+            };
+            match kept.iter_mut().find(alike) {
+                Some(k) if s.item == self.item => *k = s,
+                Some(_) => {}
+                None => kept.push(s),
+            }
+        }
+        self.sites = kept;
     }
 }
 

@@ -94,6 +94,31 @@ fn turn_one_teaches_the_capitals_build_through_the_turn_button() {
     assert_eq!(card.current, 1);
     assert_eq!(card.detail, None);
 
+    // With the build's details open, the step is their Build button; another build's details have no step.
+    let reading = |item| Screen {
+        production_picker: Some(c),
+        build_open: Some(item),
+        ..Default::default()
+    };
+    let card = ask(&view, &[], Some(&plan), reading(spearman()), &memory).unwrap();
+    assert_eq!(card.steps[card.current].instruction, "Tap Build.");
+    assert_eq!(control_of(&card, card.current), Some(Control::StartBuild));
+    let scout = ProductionItem::Unit {
+        unit: UnitKind::Scout,
+    };
+    assert!(ask(&view, &[], Some(&plan), reading(scout), &memory).is_none());
+    // The advised improvement on another tile is still the advised one.
+    let farm = |tile| ProductionItem::Improvement {
+        improvement: ImprovementKind::Farm,
+        tile,
+    };
+    let farms = [Order::SetProduction {
+        city: c,
+        item: farm(hex(3, 4)),
+    }];
+    let card = ask(&view, &[], Some(&farms), reading(farm(hex(4, 3))), &memory).unwrap();
+    assert_eq!(control_of(&card, card.current), Some(Control::StartBuild));
+
     // While the plan is being worked out, the card still asks for a build.
     let card = ask(&view, &[], None, Screen::default(), &memory).unwrap();
     assert_eq!(card.title, "Choose a build in City 1");

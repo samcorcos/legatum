@@ -107,7 +107,7 @@ pub enum Control {
     StartResearch,
     /// Build, in a build's details on the Production page.
     StartBuild,
-    /// A production picker row (`value`: the item).
+    /// A row of the Production page (`value`: the item).
     Build,
     /// The city page's Choose production / Change production, bottom right.
     ChangeProduction,
@@ -169,7 +169,7 @@ pub struct Screen {
     pub selected_unit: Option<UnitId>,
     /// Your city's page is open.
     pub city_page: Option<CityId>,
-    /// A production picker is open for this city.
+    /// The Production page is open for this city.
     pub production_picker: Option<CityId>,
     pub research_picker: bool,
     /// The technology whose details the Research page shows.
@@ -183,6 +183,16 @@ pub struct Screen {
     pub war_prompt: bool,
     /// A previewed move or attack, waiting for a second tap or its button.
     pub preview: Option<(UnitId, Hex)>,
+}
+
+/// The same build, on any tile: the player may move the advised one to another.
+fn same_build(a: ProductionItem, b: ProductionItem) -> bool {
+    use ProductionItem::{Improvement, Wonder};
+    match (a, b) {
+        (Wonder { building: a, .. }, Wonder { building: b, .. }) => a == b,
+        (Improvement { improvement: a, .. }, Improvement { improvement: b, .. }) => a == b,
+        _ => a == b,
+    }
 }
 
 impl Screen {
@@ -1210,7 +1220,9 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
                 });
                 // Reading about another build: nothing on that page is the step to take.
                 if screen.production_picker == Some(*id)
-                    && screen.build_open.is_some_and(|b| Some(b) != item)
+                    && screen
+                        .build_open
+                        .is_some_and(|b| !item.is_some_and(|i| same_build(b, i)))
                 {
                     continue;
                 }

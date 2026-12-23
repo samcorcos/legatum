@@ -1,5 +1,5 @@
 // The one line the native Production page says about each build (`crates/native/src/build_lines.json`, read by
-// `production_page.rs`) is the web phone's (`detailFacts` in `mobile/trays/cityCards.ts`). BUILDS_WRITE=1 refreshes it.
+// `production_page.rs`) is the web's (`itemSummary` in `data.ts`). BUILDS_WRITE=1 refreshes it.
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, it } from 'vitest';

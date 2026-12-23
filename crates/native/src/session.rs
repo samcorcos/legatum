@@ -128,7 +128,7 @@ pub enum Request {
         #[serde(default)]
         unit: Option<UnitId>,
     },
-    /// Open the production picker for a city, or the Research page.
+    /// Open the Production page of a city, or the Research page.
     OpenProduction {
         city: CityId,
     },
@@ -328,7 +328,7 @@ pub enum Request {
         team: TeamId,
     },
     /// Put the moment on screen away (`moment` in the snapshot). With `act`, also do what its filled button says:
-    /// open the Research page, or the production picker of its city.
+    /// open the Research page, or the Production page of its city.
     DismissMoment {
         #[serde(default)]
         act: bool,

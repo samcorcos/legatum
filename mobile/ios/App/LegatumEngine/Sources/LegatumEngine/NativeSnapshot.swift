@@ -110,7 +110,7 @@ struct PickerRow: Decodable {
     let turns: Int?
     let cost: Int
     let blocked: String?
-    /// The tiles it can stand on, the one `item` names first; empty for a build that takes no tile.
+    /// The tiles it can stand on, best first, the one `item` names among them; empty for a build that takes no tile.
     let sites: [BuildSite]
 }
 

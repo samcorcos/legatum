@@ -57,7 +57,7 @@ fn turns_words(n: i32) -> String {
 }
 
 /// TS `tombOnAfterOrders`: whether Egypt's Royal Tomb work stops every city at this turn's end.
-fn tomb_on(view: &PlayerView, orders: &[Order]) -> bool {
+pub fn tomb_on(view: &PlayerView, orders: &[Order]) -> bool {
     orders
         .iter()
         .rev()

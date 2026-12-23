@@ -27,7 +27,14 @@ struct BuildCardInfo: Decodable {
     /// None for a project, which runs until changed.
     let price: PriceInfo?
     let state: BuildState
+    /// "3 turns".
     let when: String?
+    /// What a project makes a turn.
+    let makes: PriceInfo?
+    /// Why it would never be finished.
+    let stuck: String?
+    /// The tile it goes on: "Hills (Iron), 2 tiles NE".
+    let place: String?
     /// How many copies the queue holds, the one being made included.
     let queued: Int
 }
@@ -53,6 +60,7 @@ struct BuildNowInfo: Decodable {
     let head: String
     let line: String
     let stored: Int
+    let canRemove: Bool
 }
 
 struct BuildIdleInfo: Decodable {
@@ -62,8 +70,11 @@ struct BuildIdleInfo: Decodable {
 
 struct QueuedBuildInfo: Decodable {
     let index: Int
+    let item: JSONValue
     let name: String
     let note: String
+    let canRaise: Bool
+    let canRemove: Bool
 
     /// Its row's id: a number would be taken for a build's row when the page scrolls to the advised one.
     var key: String { "queue \(index)" }
@@ -79,6 +90,8 @@ struct BuildFact: Decodable {
 struct BuildDetailInfo: Decodable {
     let item: JSONValue
     let row: Int
+    /// The row's tile it goes on.
+    let site: Int?
     let art: BuildArtInfo
     let classLine: String
     let facts: [BuildFact]
@@ -86,7 +99,8 @@ struct BuildDetailInfo: Decodable {
     let notes: [String]
     /// "Build", or "Build now" over a build in hand; nil when it can't start.
     let build: String?
-    let canQueue: Bool
+    /// "+ Queue", "+ Queue after Granary"; nil when it can't be queued.
+    let queue: String?
 }
 
 extension NativeGame {
@@ -98,8 +112,9 @@ extension NativeGame {
     /// Make it now: it goes first and the page closes.
     func build(_ item: JSONValue, in city: UInt32) { send(["m": "build", "city": Int(city), "item": item.any]) }
     func queueBuild(_ item: JSONValue) { send(["m": "queue_build", "item": item.any]) }
-    func raiseBuild(_ index: Int) { send(["m": "raise_build", "index": index]) }
-    func removeBuild(_ index: Int) { send(["m": "remove_build", "index": index]) }
+    /// Both name the build the player saw there, so a tap that comes late never moves another.
+    func raiseBuild(_ index: Int, _ item: JSONValue) { send(["m": "raise_build", "index": index, "item": item.any]) }
+    func removeBuild(_ index: Int, _ item: JSONValue) { send(["m": "remove_build", "index": index, "item": item.any]) }
 }
 
 /// The page: the list, with a build's details sliding over it. The list stays underneath, so Back returns to the place
@@ -123,10 +138,10 @@ struct ProductionPageView: View {
     var body: some View {
         ZStack {
             ProductionList(page: page, notice: page.open == nil ? notice : nil, closed: closed,
-                           back: snapshot.cityPage == nil ? "Back to the map" : "Back to the city", game: game)
+                           overCity: snapshot.cityPage != nil, game: game)
                 .accessibilityHidden(page.open != nil)
             if let build = page.open, page.rows.indices.contains(build.row) {
-                BuildDetailView(build: build, row: page.rows[build.row], when: page.cards[build.row].when,
+                BuildDetailView(build: build, row: page.rows[build.row], card: page.cards[build.row],
                                 city: page.city, cityName: page.name, notice: notice, game: game)
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing))
                     .zIndex(1)
@@ -156,7 +171,7 @@ private struct ProductionNotice: View {
     }
 }
 
-/// "3 turns" beside a clock.
+/// "3 turns" beside an hourglass.
 private struct TurnsLabel: View {
     let text: String
     var size: CGFloat = 13
@@ -174,18 +189,50 @@ private struct TurnsLabel: View {
     }
 }
 
+/// What a build costs, and when it is done, what it makes, or why it never would be.
+private struct BuildFigures: View {
+    let price: PriceInfo?
+    let card: BuildCardInfo
+    var size: CGFloat = 13
+
+    var body: some View {
+        if let price { YieldFigure(figure: "\(price.amount)", unit: price.unit, size: size) }
+        if let makes = card.makes {
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                YieldFigure(figure: "+\(makes.amount)", unit: makes.unit, size: size)
+                Text("a turn")
+                    .font(Atlas.body(max(size - 2, 13)))
+                    .foregroundColor(Atlas.muted)
+            }
+        }
+        if let when = card.when { TurnsLabel(text: when, size: min(size, 15)) }
+        if let stuck = card.stuck {
+            Text(stuck)
+                .font(Atlas.body(min(size, 15)))
+                .foregroundColor(Atlas.bad)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
 // MARK: The list
+
+/// How many queued builds show before the rest fold away.
+private let shownInQueue = 3
 
 private struct ProductionList: View {
     let page: ProductionPageInfo
     let notice: String?
     /// When a build's details last closed: their + Queue lay where this page's Done is.
     let closed: Date
-    /// Where this page was opened from, on its button while nothing is queued.
-    let back: String
+    /// It opened from the city's page, and goes back to it.
+    let overCity: Bool
     @ObservedObject var game: NativeGame
     /// The advisor's row the list last scrolled to.
     @State private var revealed: Int?
+    @State private var wholeQueue = false
+    /// When the queue was last moved or cut from here.
+    @State private var edited = Date.distantPast
 
     /// Bring the row the advisor names into view, once for each pick: the advice stops while details are open and comes
     /// back with the list, which stays where the player left it.
@@ -198,13 +245,13 @@ private struct ProductionList: View {
 
     private var summary: String {
         let count = page.queue.count + (page.now == nil ? 0 : 1)
-        return count == 0 ? page.idle?.head ?? "" : "\(count) in the queue"
+        return count == 0 ? "" : "\(count) in the queue"
     }
 
     var body: some View {
         // Around the page, whose scroll view it moves: a reader inside a scroll view finds none.
         ScrollViewReader { proxy in
-            PageFrame(title: "Production", kicker: "\(page.name) · \(page.rate)", dismiss: .close,
+            PageFrame(title: "Production", kicker: "\(page.name) · \(page.rate)", dismiss: overCity ? .back : .close,
                       onBack: { game.closePicker() }) {
                 now
                 if !page.queue.isEmpty { queue }
@@ -236,7 +283,7 @@ private struct ProductionList: View {
                             Feel.select()
                             game.closePicker()
                         } label: {
-                            Text(page.idle == nil ? "Done" : back).frame(minWidth: 132)
+                            Text(page.idle == nil ? "Done" : overCity ? "Back to the city" : "Back to the map").frame(minWidth: 132)
                         }
                         .buttonStyle(AtlasButtonStyle(filled: true))
                     }
@@ -247,8 +294,15 @@ private struct ProductionList: View {
         }
     }
 
+    /// Move or cut the queue once a tap: after a change the next row lies under the finger.
+    private func edit(_ act: () -> Void) {
+        guard Date().timeIntervalSince(edited) > 0.35 else { return }
+        edited = Date()
+        act()
+    }
+
     private func iconButton(_ symbol: String, _ label: String, _ act: @escaping () -> Void) -> some View {
-        Button(action: act) {
+        Button { edit(act) } label: {
             Image(systemName: symbol)
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundColor(Atlas.ink)
@@ -256,7 +310,6 @@ private struct ProductionList: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(RowStyle())
-        .disabled(game.busy)
         .accessibilityLabel(label)
     }
 
@@ -265,7 +318,7 @@ private struct ProductionList: View {
             HStack(spacing: 0) {
                 Button { game.openBuild(now.item) } label: {
                     HStack(spacing: 12) {
-                        GamePicture(now.art.picture, size: 56)
+                        GamePicture(now.art.picture, size: 56, frame: .plain)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(now.head)
                                 .font(Atlas.body(13))
@@ -293,7 +346,11 @@ private struct ProductionList: View {
                 .buttonStyle(RowStyle())
                 .accessibilityElement(children: .combine)
                 .accessibilityHint("Shows its details")
-                iconButton("xmark", "Stop building \(now.name)") { game.removeBuild(0) }
+                if now.canRemove {
+                    iconButton("xmark", now.head == "Waiting" ? "Remove \(now.name) from the queue" : "Stop building \(now.name)") {
+                        game.removeBuild(0, now.item)
+                    }
+                }
             }
             .background(RoundedRectangle(cornerRadius: 12).fill(Atlas.vellum))
             .clipShape(RoundedRectangle(cornerRadius: 12))
@@ -306,6 +363,7 @@ private struct ProductionList: View {
                 Text(idle.line)
                     .font(Atlas.body(13))
                     .foregroundColor(Atlas.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -318,7 +376,7 @@ private struct ProductionList: View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeading(title: "Next")
             VStack(spacing: 0) {
-                ForEach(page.queue, id: \.key) { build in
+                ForEach(wholeQueue ? page.queue : Array(page.queue.prefix(shownInQueue)), id: \.key) { build in
                     if build.index != page.queue.first?.index { RowSeparator() }
                     HStack(spacing: 0) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -337,9 +395,37 @@ private struct ProductionList: View {
                         .padding(.leading, 12)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityElement(children: .combine)
-                        iconButton("arrow.up", "Move \(build.name) up") { game.raiseBuild(build.index) }
-                        iconButton("xmark", "Remove \(build.name) from the queue") { game.removeBuild(build.index) }
+                        if build.canRaise {
+                            iconButton("arrow.up", "Move \(build.name) up") { game.raiseBuild(build.index, build.item) }
+                        }
+                        if build.canRemove {
+                            iconButton("xmark", "Remove \(build.name) from the queue") {
+                                game.removeBuild(build.index, build.item)
+                            }
+                        }
                     }
+                }
+                if !wholeQueue, page.queue.count > shownInQueue {
+                    RowSeparator()
+                    Button {
+                        Feel.select()
+                        wholeQueue = true
+                    } label: {
+                        HStack(spacing: 6) {
+                            Text("+\(page.queue.count - shownInQueue) more")
+                                .font(Atlas.body(15))
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 12, weight: .semibold))
+                                .accessibilityHidden(true)
+                            Spacer(minLength: 0)
+                        }
+                        .foregroundColor(Atlas.ink)
+                        .padding(.horizontal, 12)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(RowStyle())
+                    .accessibilityLabel("Show \(page.queue.count - shownInQueue) more in the queue")
                 }
             }
             .rowGroup()
@@ -380,11 +466,12 @@ private struct BuildRow: View {
                             .foregroundColor(Atlas.muted)
                             .fixedSize(horizontal: false, vertical: true)
                     } else {
-                        HStack(spacing: 10) {
-                            if let price = card.price {
-                                YieldFigure(figure: "\(price.amount)", unit: price.unit, size: 13)
-                            }
-                            if let when = card.when { TurnsLabel(text: when) }
+                        HStack(spacing: 10) { BuildFigures(price: card.price, card: card) }
+                        if let place = card.place {
+                            Text("On \(place)")
+                                .font(Atlas.body(13))
+                                .foregroundColor(Atlas.muted)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
                     }
                 }
@@ -413,28 +500,31 @@ private struct BuildRow: View {
 private struct BuildDetailView: View {
     let build: BuildDetailInfo
     let row: PickerRow
-    let when: String?
+    let card: BuildCardInfo
     let city: UInt32
     let cityName: String
     let notice: String?
     @ObservedObject var game: NativeGame
 
-    /// Over a build in hand, adding to the queue is the safe choice, so it is the filled one.
-    private var queueFilled: Bool { build.canQueue }
+    /// Over a build in hand, adding to the queue is the safe choice, so it is the filled one. While the city makes
+    /// nothing, Build is.
+    private var queueFilled: Bool { build.queue != nil && build.build != "Build" }
 
     var body: some View {
         PageFrame(title: row.name, kicker: cityName, part: row.name, onBack: { game.closeBuild() }) {
             HStack(alignment: .center, spacing: 14) {
-                GamePicture(build.art.picture, size: 84)
+                GamePicture(build.art.picture, size: 84, frame: .plain)
                 VStack(alignment: .leading, spacing: 6) {
                     Text(build.classLine)
                         .font(Atlas.body(14))
                         .foregroundColor(Atlas.muted)
                         .fixedSize(horizontal: false, vertical: true)
-                    if let price = build.art.price {
-                        YieldFigure(figure: "\(price.amount)", unit: price.unit, size: 20)
+                    BuildFigures(price: build.art.price, card: card, size: 20)
+                    if card.state == .active {
+                        Text("Building now")
+                            .font(Atlas.body(14))
+                            .foregroundColor(Atlas.good)
                     }
-                    if let when { TurnsLabel(text: when, size: 15) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -448,7 +538,8 @@ private struct BuildDetailView: View {
             if let reason = row.blocked {
                 Text(reason)
                     .font(Atlas.body(15))
-                    .foregroundColor(Atlas.bad)
+                    // Red only for what stops the player: a build that can wait in the queue does not.
+                    .foregroundColor(build.queue == nil ? Atlas.bad : Atlas.ink)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !row.sites.isEmpty { sites }
@@ -471,18 +562,20 @@ private struct BuildDetailView: View {
             Text(title).frame(minWidth: filled ? 132 : 0)
         }
         .buttonStyle(AtlasButtonStyle(filled: filled))
-        .disabled(game.busy)
     }
 
     @ViewBuilder private var buttons: some View {
+        if let word = build.queue, !queueFilled {
+            button(word, filled: false) { game.queueBuild(build.item) }
+        }
         if let word = build.build {
             // "Build now" sets the work in hand aside, so it is never the filled one.
             let quiet = queueFilled || word != "Build"
             button(word, filled: !quiet) { game.build(build.item, in: city) }
                 .advisorRing(game.ringed == "startBuild")
         }
-        if queueFilled {
-            button("+ Queue", filled: true) { game.queueBuild(build.item) }
+        if let word = build.queue, queueFilled {
+            button(word, filled: true) { game.queueBuild(build.item) }
         } else if build.build != "Build" {
             button("All builds", filled: true) {
                 Feel.select()
@@ -491,13 +584,18 @@ private struct BuildDetailView: View {
         }
     }
 
+    /// A yield's icon keeps its yield's colour; only a figure that costs you is red.
+    private func ink(_ icon: String) -> Color {
+        icon.hasPrefix("yield-") ? Atlas.yield(String(icon.dropFirst(6))) : Atlas.ink
+    }
+
     private var facts: some View {
         VStack(spacing: 0) {
             ForEach(Array(build.facts.enumerated()), id: \.offset) { index, fact in
                 if index > 0 { RowSeparator() }
                 HStack(spacing: 10) {
                     GameIcon(name: fact.icon, size: 18)
-                        .foregroundColor(fact.bad ? Atlas.bad : Atlas.ink)
+                        .foregroundColor(ink(fact.icon))
                         .frame(width: 24)
                     Text(fact.value)
                         .font(Atlas.number(16))
@@ -516,12 +614,14 @@ private struct BuildDetailView: View {
         .rowGroup()
     }
 
-    /// Where it stands: one tile is a line; several are a choice, the first of them the one Build uses.
+    /// Where it stands, from the best tile down; the marked one is what Build and + Queue use. They keep their order when
+    /// the player picks another.
     private var sites: some View {
         VStack(alignment: .leading, spacing: 8) {
             SectionHeading(title: "Tile")
             VStack(spacing: 0) {
                 ForEach(Array(row.sites.enumerated()), id: \.offset) { index, site in
+                    let chosen = index == build.site
                     if index > 0 { RowSeparator() }
                     Button { game.openBuild(site.item) } label: {
                         HStack(spacing: 10) {
@@ -534,11 +634,12 @@ private struct BuildDetailView: View {
                                     .font(Atlas.body(13))
                                     .foregroundColor(Atlas.muted)
                                     .fixedSize(horizontal: false, vertical: true)
+                                if let turns = site.turns { TurnsLabel(text: turns == 1 ? "1 turn" : "\(turns) turns") }
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            if index == 0 {
+                            if chosen {
                                 GameIcon(name: "ui-check", size: 16)
-                                    .foregroundColor(Atlas.good)
+                                    .foregroundColor(Atlas.ink)
                             }
                         }
                         .padding(.vertical, 8)
@@ -547,9 +648,13 @@ private struct BuildDetailView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(RowStyle())
-                    .disabled(index == 0)
+                    .disabled(chosen)
+                    // Inside the row's own edge: the group clips anything outside it.
+                    .overlay(chosen && row.sites.count > 1 ? RoundedRectangle(cornerRadius: 10)
+                        .strokeBorder(Atlas.ink, lineWidth: 1.5).padding(3)
+                        .allowsHitTesting(false).accessibilityHidden(true) : nil)
                     .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(index == 0 ? .isSelected : [])
+                    .accessibilityAddTraits(chosen ? .isSelected : [])
                 }
             }
             .rowGroup()
