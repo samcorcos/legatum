@@ -267,10 +267,12 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     const v = await view(page);
     const rival = v.players.find((p) => p.team !== v.team && p.alive && (v.diplomacy.met ?? []).includes(p.team))!.team;
     const at = (base: PlayerView, vp: number): PlayerView => ({ ...base, standings: base.standings.map((s) => (s.team === rival ? { ...s, vp, target: 10, victory_hold: null } : s)) });
-    const hidden: PlayerView = { ...v, diplomacy: { ...v.diplomacy, met: [], relations: [] } };
+    // No treaties, so it is a rival; the unmet case hides who it is.
+    const met: PlayerView = { ...v, diplomacy: { ...v.diplomacy, relations: [] } };
+    const hidden: PlayerView = { ...met, diplomacy: { ...met.diplomacy, met: [] } };
     const start: Event = { type: 'VictoryHoldStarted', team: rival, vp: 10, target: 10, turns_needed: 10 };
     const plate = page.getByTestId('alarm-plate');
-    for (const [name, base, unmet] of [['met', v, false], ['unmet', hidden, true]] as const) {
+    for (const [name, base, unmet] of [['met', met, false], ['unmet', hidden, true]] as const) {
       for (const [kind, vp, events] of [['near', 8, []], ['hold', 10, [start]]] as const) {
         const after = at(base, vp);
         await page.evaluate((after) => {
