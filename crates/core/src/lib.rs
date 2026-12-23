@@ -181,8 +181,9 @@ pub use forecast::{
     AlongsideAttack, AssaultGarrison, AssaultShare, AttackMode, BattleForecast, BombardForecast,
     CityAssaultForecast, CombinedAttackInput, CombinedAttackKind, CombinedAttacker,
     CombinedCityFire, CombinedUnitForecast, GarrisonForecast, PendingPromotion, city_attack_target,
-    city_fires, city_strike_target, forecast_attack, forecast_attack_mode, forecast_city_assault,
-    forecast_city_strike, forecast_combined_attack, forecast_combined_attack_with_departing,
+    city_fires, city_strike_target, forecast_attack, forecast_attack_mode,
+    forecast_attack_mode_quiet, forecast_city_assault, forecast_city_strike,
+    forecast_city_strike_quiet, forecast_combined_attack, forecast_combined_attack_with_departing,
     project_promotions_on_view, project_wars_on_view,
 };
 pub use game::{new_game, try_new_game};

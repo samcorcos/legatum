@@ -21,62 +21,124 @@ pub(crate) fn declaration_arrival_turns(
 ) -> Option<u32> {
     use std::cmp::Reverse;
     use std::collections::BinaryHeap;
-    if u.pos.distance(to) > u.max_moves.max(1) * horizon as i32 {
+    let dist = u.pos.distance(to);
+    if dist > u.max_moves.max(1) * horizon as i32 {
         return None;
     }
-    let entry = v.entry_table(u.owner, u.kind);
-    let mut best = vec![(u32::MAX, -1); v.tiles.len()];
     let start = v.index(u.pos)?;
-    best[start] = (1, u.max_moves);
-    let mut queue = BinaryHeap::from([Reverse((1u32, -u.max_moves, u.pos))]);
-    while let Some(Reverse((turn, neg_moves, pos))) = queue.pop() {
-        let moves = -neg_moves;
-        let Some(index) = v.index(pos) else { continue };
-        if best[index] != (turn, moves) {
-            continue;
-        }
-        if pos == to {
-            return Some(turn);
-        }
-        for next in pos.neighbors() {
-            let Some(i) = v.index(next) else { continue };
-            let tile = &v.tiles[i];
-            let cost = if tile.terrain.is_none() {
-                Some(1)
-            } else {
-                tile.move_cost()
-            };
-            let Some(cost) = cost else { continue };
-            if !tile.owner.is_some_and(|owner| v.team_of(owner) == v.team)
-                && !entry.can_enter(v, tile.owner)
-            {
-                continue;
-            }
-            let next_turn = if can_step(moves, u.max_moves, cost) {
-                turn
-            } else {
-                turn + 1
-            };
-            if next_turn > horizon {
-                continue;
-            }
-            let allowance = if next_turn == turn {
-                moves
-            } else {
-                u.max_moves
-            };
-            let left = (allowance - cost).max(0);
-            // Every step costs at least 1: from here it could no longer arrive in time.
-            if next.distance(to) > left + u.max_moves * (horizon - next_turn) as i32 {
-                continue;
-            }
-            if (next_turn, -left) < (best[i].0, -best[i].1) {
-                best[i] = (next_turn, left);
-                queue.push(Reverse((next_turn, -left, next)));
-            }
-        }
+    if dist == 0 {
+        return Some(1);
     }
-    None
+    let goal = v.index(to)?;
+    let entry = v.entry_table(u.owner, u.kind);
+    let mut enterable = [false; 256];
+    for p in &v.players {
+        enterable[p.id.0 as usize] = p.team == v.team || entry.can_enter(v, Some(p.id));
+    }
+    let bar = legatum_core::PlayerId::BARBARIAN.0 as usize;
+    enterable[bar] = entry.can_enter(v, Some(legatum_core::PlayerId::BARBARIAN));
+    let can_enter_tile = |owner: Option<legatum_core::PlayerId>| match owner {
+        None => true,
+        Some(o) => enterable[o.0 as usize],
+    };
+    if dist == 1 {
+        let tile = &v.tiles[goal];
+        let cost = if tile.terrain.is_none() {
+            Some(1)
+        } else {
+            tile.move_cost()
+        }?;
+        if !can_enter_tile(tile.owner) || !can_step(u.max_moves, u.max_moves, cost) {
+            return None;
+        }
+        return Some(1);
+    }
+    struct ArrivalScratch {
+        epoch: u32,
+        stamps: Vec<u32>,
+        best: Vec<(u32, i32)>,
+        queue: BinaryHeap<Reverse<(u32, i32, usize)>>,
+    }
+    thread_local! {
+        static SCRATCH: std::cell::RefCell<ArrivalScratch> = const {
+            std::cell::RefCell::new(ArrivalScratch {
+                epoch: 0,
+                stamps: Vec::new(),
+                best: Vec::new(),
+                queue: BinaryHeap::new(),
+            })
+        };
+    }
+    let table = crate::analysis::neighbor_table(v.width, v.height);
+    let w = v.width;
+    let n = v.tiles.len();
+    SCRATCH.with(|cell| {
+        let mut s = cell.borrow_mut();
+        if s.stamps.len() < n {
+            s.stamps.resize(n, 0);
+            s.best.resize(n, (u32::MAX, -1));
+        }
+        s.epoch = s.epoch.wrapping_add(1);
+        if s.epoch == 0 {
+            s.stamps.fill(0);
+            s.epoch = 1;
+        }
+        let epoch = s.epoch;
+        s.queue.clear();
+        s.stamps[start] = epoch;
+        s.best[start] = (1, u.max_moves);
+        s.queue.push(Reverse((1u32, -u.max_moves, start)));
+        while let Some(Reverse((turn, neg_moves, index))) = s.queue.pop() {
+            let moves = -neg_moves;
+            if s.best[index] != (turn, moves) {
+                continue;
+            }
+            if index == goal {
+                return Some(turn);
+            }
+            for &ni in &table[index] {
+                let i = ni as usize;
+                if i == crate::analysis::OFF_MAP {
+                    continue;
+                }
+                let tile = &v.tiles[i];
+                let cost = if tile.terrain.is_none() {
+                    Some(1)
+                } else {
+                    tile.move_cost()
+                };
+                let Some(cost) = cost else { continue };
+                if !can_enter_tile(tile.owner) {
+                    continue;
+                }
+                let next_turn = if can_step(moves, u.max_moves, cost) {
+                    turn
+                } else {
+                    turn + 1
+                };
+                if next_turn > horizon {
+                    continue;
+                }
+                let allowance = if next_turn == turn {
+                    moves
+                } else {
+                    u.max_moves
+                };
+                let left = (allowance - cost).max(0);
+                let next = legatum_core::Hex::from_offset((i as i32) % w, (i as i32) / w);
+                // Every step costs at least 1: from here it could no longer arrive in time.
+                if next.distance(to) > left + u.max_moves * (horizon - next_turn) as i32 {
+                    continue;
+                }
+                if s.stamps[i] != epoch || (next_turn, -left) < (s.best[i].0, -s.best[i].1) {
+                    s.stamps[i] = epoch;
+                    s.best[i] = (next_turn, left);
+                    s.queue.push(Reverse((next_turn, -left, i)));
+                }
+            }
+        }
+        None
+    })
 }
 
 // Ordinary Peace does not let our pathfinder cross the rival's border. Readiness
@@ -595,7 +657,7 @@ impl Planner<'_> {
                                     .iter()
                                     .any(|e| e.pos == to && self.view().at_war(u.owner, e.owner))
                                     .then(|| {
-                                        legatum_core::forecast_attack_mode(
+                                        legatum_core::forecast_attack_mode_quiet(
                                             self.view(),
                                             u.id,
                                             to,

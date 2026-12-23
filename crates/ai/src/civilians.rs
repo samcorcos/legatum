@@ -69,9 +69,26 @@ pub(crate) fn trace_settler<R>(
 /// empty land, impassable known terrain and spacing from known cities still rule centers out.
 pub(crate) fn unexplained_border_risks(view: &legatum_core::PlayerView) -> Vec<bool> {
     use legatum_core::data::CITY_WORK_RADIUS;
+    let n = view.tiles.len();
+    let has_foreign = view
+        .tiles
+        .iter()
+        .any(|t| t.visible && t.owner.is_some_and(|o| o != view.me));
+    if !has_foreign {
+        return vec![false; n];
+    }
     let gap = view.rule_experiments.min_city_gap(view.faction_of(view.me));
     let hex_at = |i: usize| Hex::from_offset(i as i32 % view.width, i as i32 / view.width);
-    let mut centers = vec![false; view.tiles.len()];
+    let mut near_city = vec![false; n];
+    for c in &view.cities {
+        for h in c.pos.within_iter(gap) {
+            if let Some(j) = view.index(h) {
+                near_city[j] = true;
+            }
+        }
+    }
+    let mut centers = vec![false; n];
+    let mut any_center = false;
     for (i, tile) in view.tiles.iter().enumerate() {
         let Some(owner) = tile.owner.filter(|&o| tile.visible && o != view.me) else {
             continue;
@@ -88,7 +105,7 @@ pub(crate) fn unexplained_border_risks(view: &legatum_core::PlayerView) -> Vec<b
             let Some(j) = view.index(center) else {
                 continue;
             };
-            if centers[j] {
+            if centers[j] || near_city[j] {
                 continue;
             }
             let possible = &view.tiles[j];
@@ -96,13 +113,16 @@ pub(crate) fn unexplained_border_risks(view: &legatum_core::PlayerView) -> Vec<b
                 && possible
                     .terrain
                     .is_none_or(|t| t.is_land() && t.move_cost().is_some())
-                && view.cities.iter().all(|c| c.pos.distance(center) > gap)
             {
                 centers[j] = true;
+                any_center = true;
             }
         }
     }
-    let mut risks = vec![false; view.tiles.len()];
+    let mut risks = vec![false; n];
+    if !any_center {
+        return risks;
+    }
     for (i, possible) in centers.into_iter().enumerate() {
         if possible {
             for site in hex_at(i).within_iter(gap) {

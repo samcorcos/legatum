@@ -1375,6 +1375,84 @@ pub fn city_defense_vs(
     b
 }
 
+/// `city_defense_vs(..).total`, without building the labelled breakdown lines.
+pub fn city_defense_vs_total(
+    rules: crate::experiments::RuleExperiments,
+    faction: Faction,
+    population: i32,
+    wall_tier: u8,
+    covered: u8,
+    hp: i32,
+    era: u8,
+) -> i32 {
+    let mut total = data::era_scaled(CITY_BASE_STRENGTH, era)
+        + data::era_scaled(CITY_STRENGTH_PER_POP * population, era);
+    if wall_tier >= 1 && covered < 1 {
+        total += data::era_scaled(
+            data::building_stats_for_rules(rules.faction_rules_off, faction, BuildingKind::Walls)
+                .city_strength,
+            era,
+        );
+    }
+    total -= (CITY_HP - hp) / 20;
+    if rules.frontier_cities && wall_tier == 0 {
+        total -= 4 * (4 - population).max(0);
+    }
+    if rules.wall_masonry && wall_tier >= 1 && covered < 1 {
+        total += 8;
+    }
+    debug_assert_eq!(
+        total,
+        city_defense_vs(rules, faction, population, wall_tier, covered, hp, era).total
+    );
+    total
+}
+
+/// `attack_strength_rules(..).total`, without building the labelled breakdown lines.
+#[allow(clippy::too_many_arguments)]
+pub fn attack_strength_total_rules(
+    off: FactionRuleSet,
+    faction: Faction,
+    made_by: Faction,
+    kind: UnitKind,
+    hp: i32,
+    level: u8,
+    ranged: bool,
+    meeting: bool,
+    phalanx: bool,
+    unsupplied: Option<crate::resources::Resource>,
+    city: bool,
+) -> i32 {
+    let mut total = if ranged {
+        unit_ranged_total_rules(off, faction, made_by, kind, hp, level)
+    } else {
+        let _ = meeting;
+        unit_attack_total_rules(off, faction, made_by, kind, hp, level)
+    };
+    if phalanx && data::is_hoplite_rules(off, made_by, kind) {
+        total += data::HOPLITE_PHALANX_STRENGTH;
+    }
+    if unsupplied.is_some() {
+        let stats = data::unit_stats_for(made_by, kind);
+        let base = if ranged { stats.ranged } else { stats.strength };
+        total -= crate::resources::unsupplied_penalty(base);
+    }
+    if city {
+        if ranged {
+            total += data::siege_city_bonus(kind);
+        }
+        total -= mounted_city_penalty_rules(off, made_by, kind, ranged);
+    }
+    debug_assert_eq!(
+        total,
+        attack_strength_rules(
+            off, faction, made_by, kind, hp, level, ranged, meeting, phalanx, unsupplied, city
+        )
+        .total
+    );
+    total
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

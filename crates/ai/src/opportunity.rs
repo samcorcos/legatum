@@ -18,7 +18,8 @@ use legatum_core::diplomacy::RelationState;
 use legatum_core::rules::movement::can_step;
 use legatum_core::view::{CityView, PlayerView, UnitView};
 use legatum_core::{
-    AttackMode, CityId, Faction, Hex, Order, TeamId, UnitId, UnitKind, forecast_attack_mode,
+    AttackMode, CityId, Faction, Hex, Order, PlayerId, TeamId, UnitId, UnitKind,
+    forecast_attack_mode_quiet, forecast_city_strike_quiet,
 };
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -571,21 +572,47 @@ impl Planner<'_> {
                         continue;
                     }
                     let Some(from_idx) = u_idx else { continue };
+                    let max_turns = tile.map_or(approach, |(bt, _, _, _)| bt.min(approach));
                     let cache_key = (target_team, at_war, from_idx, hi, u.max_moves);
                     let cached = self.assault_walk_turns.borrow().get(&cache_key).copied();
                     let found = match cached {
-                        Some(res) => res,
-                        None => {
-                            let path = if u_region != 0 {
-                                prospective.movement_path_with_region(
-                                    &regions, u_region, can_embark, u.pos, h,
-                                )
+                        Some(crate::scripted::WalkTurnEntry::Exact(res)) => res,
+                        Some(crate::scripted::WalkTurnEntry::Beyond(limit))
+                            if limit >= max_turns =>
+                        {
+                            None
+                        }
+                        _ => {
+                            if u_region != 0 {
+                                let max_cost = max_turns.saturating_mul((2 * moves).max(3));
+                                let path = prospective.movement_path_with_region_within(
+                                    &regions, u_region, can_embark, u.pos, h, max_cost,
+                                );
+                                match path {
+                                    Some(path) => {
+                                        let res = walk_turns(v, u, &path);
+                                        self.assault_walk_turns.borrow_mut().insert(
+                                            cache_key,
+                                            crate::scripted::WalkTurnEntry::Exact(res),
+                                        );
+                                        res
+                                    }
+                                    None => {
+                                        self.assault_walk_turns.borrow_mut().insert(
+                                            cache_key,
+                                            crate::scripted::WalkTurnEntry::Beyond(max_turns),
+                                        );
+                                        None
+                                    }
+                                }
                             } else {
-                                prospective.movement_path_with(&entry, u.pos, h)
-                            };
-                            let res = path.and_then(|path| walk_turns(v, u, &path));
-                            self.assault_walk_turns.borrow_mut().insert(cache_key, res);
-                            res
+                                let path = prospective.movement_path_with(&entry, u.pos, h);
+                                let res = path.and_then(|path| walk_turns(v, u, &path));
+                                self.assault_walk_turns
+                                    .borrow_mut()
+                                    .insert(cache_key, crate::scripted::WalkTurnEntry::Exact(res));
+                                res
+                            }
                         }
                     };
                     match found {
@@ -774,7 +801,7 @@ impl Planner<'_> {
                                 .is_some_and(|t| sim.passage_allowed(u.owner, u.kind, t.owner))
                     })
                     .filter_map(|u| {
-                        legatum_core::forecast::forecast_city_strike(&sim, c, u, u.pos)
+                        forecast_city_strike_quiet(&sim, c, u, u.pos)
                             .map(|s| (u.hp, u.id, s.expected_damage(u.hp)))
                     })
                     .min_by_key(|(hp, id, _)| (*hp, *id));
@@ -785,7 +812,16 @@ impl Planner<'_> {
             // On a surprise declaration the defender chose this turn's orders at
             // Peace. Its standing city shot still resolves, but its units cannot
             // retroactively order attacks against a war they had not seen.
-            let enemies: Vec<UnitView> =
+            #[derive(Clone, Copy)]
+            struct SiegeEnemy {
+                id: UnitId,
+                owner: PlayerId,
+                pos: Hex,
+                kind: UnitKind,
+                ranged: i32,
+                max_moves: i32,
+            }
+            let enemies: Vec<SiegeEnemy> =
                 if round == 1 && !self.view().teams_at_war(my_team, sim.team_of(city.owner)) {
                     Vec::new()
                 } else {
@@ -793,9 +829,25 @@ impl Planner<'_> {
                         .iter()
                         .filter(|e| e.military && e.id != PHANTOM && sim.at_war(me, e.owner))
                         .filter(|e| e.kind != UnitKind::Scout)
-                        .cloned()
+                        .map(|e| SiegeEnemy {
+                            id: e.id,
+                            owner: e.owner,
+                            pos: e.pos,
+                            kind: e.kind,
+                            ranged: e.ranged,
+                            max_moves: e.max_moves,
+                        })
                         .collect()
                 };
+            // Gene `forecast_garrison_holds`: the besieged city's garrison holds it and
+            // only shoots (combat lab, 2026-11-08: Hard garrisons charged out 0 times in
+            // 403 siege turns; the forecast had them hitting the weakest attacker every round).
+            // 1: only in the siege stance's storm test; 2: in every siege forecast.
+            let holds = match self.decisions.forecast_garrison_holds {
+                1 => self.stance_forecast.get(),
+                2 => true,
+                _ => false,
+            };
             for enemy in &enemies {
                 sim.me = enemy.owner;
                 sim.team = sim.team_of(enemy.owner);
@@ -809,15 +861,6 @@ impl Planner<'_> {
                     &[AttackMode::Ranged, AttackMode::Melee]
                 } else {
                     std::slice::from_ref(&mode)
-                };
-                // Gene `forecast_garrison_holds`: the besieged city's garrison holds it and
-                // only shoots (combat lab, 2026-11-08: Hard garrisons charged out 0 times in
-                // 403 siege turns; the forecast had them hitting the weakest attacker every round).
-                // 1: only in the siege stance's storm test; 2: in every siege forecast.
-                let holds = match self.decisions.forecast_garrison_holds {
-                    1 => self.stance_forecast.get(),
-                    2 => true,
-                    _ => false,
                 };
                 let modes: &[AttackMode] = if holds && enemy.pos == city.pos {
                     if enemy.ranged > 0 {
@@ -838,7 +881,7 @@ impl Planner<'_> {
                             || u.pos.distance(enemy.pos) <= enemy.max_moves.max(1)
                     })
                     .filter_map(|(u, mode)| {
-                        forecast_attack_mode(&sim, enemy.id, u.pos, mode)
+                        forecast_attack_mode_quiet(&sim, enemy.id, u.pos, mode)
                             .map(|f| (f.expected_damage_to_defender, std::cmp::Reverse(u.id)))
                     })
                     .max();
@@ -861,14 +904,16 @@ impl Planner<'_> {
                         && crate::composition::shooter_only(u.kind, u.ranged)
                         && ready(&u.id, round)
                 })
-                .filter_map(|u| forecast_attack_mode(&sim, u.id, city.pos, AttackMode::Ranged))
+                .filter_map(|u| {
+                    forecast_attack_mode_quiet(&sim, u.id, city.pos, AttackMode::Ranged)
+                })
                 .map(|f| f.expected_damage_to_defender)
                 .sum::<i32>()
                 + planes
                     .iter()
                     .filter(|(_, arrives)| *arrives < round)
                     .filter_map(|(plane, _)| {
-                        forecast_attack_mode(&sim, plane.id, city.pos, AttackMode::Ranged)
+                        forecast_attack_mode_quiet(&sim, plane.id, city.pos, AttackMode::Ranged)
                     })
                     .map(|f| f.expected_damage_to_defender)
                     .sum::<i32>();
@@ -911,13 +956,15 @@ impl Planner<'_> {
                 let strongest = melee
                     .iter()
                     .filter_map(|(_, id)| {
-                        forecast_attack_mode(&sim, *id, city.pos, AttackMode::Melee).map(|f| {
-                            (
-                                *id,
-                                f.attacker_strength.total,
-                                f.expected_damage_to_attacker,
-                            )
-                        })
+                        forecast_attack_mode_quiet(&sim, *id, city.pos, AttackMode::Melee).map(
+                            |f| {
+                                (
+                                    *id,
+                                    f.attacker_strength.total,
+                                    f.expected_damage_to_attacker,
+                                )
+                            },
+                        )
                     })
                     .max_by_key(|(id, strength, _)| (*strength, std::cmp::Reverse(*id)));
                 let mut shares = BTreeMap::new();
@@ -946,7 +993,8 @@ impl Planner<'_> {
                         build_delay,
                     ));
                 }
-                let Some(f) = forecast_attack_mode(&sim, id, city.pos, AttackMode::Melee) else {
+                let Some(f) = forecast_attack_mode_quiet(&sim, id, city.pos, AttackMode::Melee)
+                else {
                     continue;
                 };
                 let hp = sim.units.iter().find(|u| u.id == id).map_or(0, |u| u.hp);

@@ -208,22 +208,34 @@ impl WinFacts {
         }
         // Population and land are facts of cities and tiles. Charge unseen cities a modest
         // population rather than treating them as zero.
-        for team in &mut teams {
-            let known: Vec<_> = view
-                .cities
-                .iter()
-                .filter(|c| view.team_of(c.owner) == team.team)
-                .collect();
-            let unseen = (team.cities - known.len() as i32).max(0);
-            team.population = known.iter().map(|c| c.population.max(1)).sum::<i32>() + unseen * 3;
-            team.territory = view
-                .tiles
-                .iter()
-                .filter(|tile| {
-                    tile.owner
-                        .is_some_and(|owner| view.team_of(owner) == team.team)
-                })
-                .count() as i32;
+        let mut player_slot = [u8::MAX; 256];
+        for p in &view.players {
+            if let Some(slot) = teams.iter().position(|t| t.team == p.team)
+                && slot < u8::MAX as usize
+            {
+                player_slot[p.id.0 as usize] = slot as u8;
+            }
+        }
+        let mut known_cities = vec![0i32; teams.len()];
+        for c in &view.cities {
+            let slot = player_slot[c.owner.0 as usize];
+            if slot != u8::MAX {
+                let s = slot as usize;
+                known_cities[s] += 1;
+                teams[s].population += c.population.max(1);
+            }
+        }
+        for (team, known) in teams.iter_mut().zip(known_cities) {
+            let unseen = (team.cities - known).max(0);
+            team.population += unseen * 3;
+        }
+        for tile in view.tiles.iter() {
+            if let Some(owner) = tile.owner {
+                let slot = player_slot[owner.0 as usize];
+                if slot != u8::MAX {
+                    teams[slot as usize].territory += 1;
+                }
+            }
         }
         let floor = 4;
         let e = &view.economy;

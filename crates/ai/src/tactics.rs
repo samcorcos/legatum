@@ -5,10 +5,10 @@ use crate::analysis::threat_power;
 use crate::composition;
 use crate::scripted::Planner;
 use legatum_core::los;
-use legatum_core::path::find_path;
+use legatum_core::path::find_path_by_index_within;
 use legatum_core::rules::movement::can_step;
 use legatum_core::view::UnitView;
-use legatum_core::{Hex, Order, Terrain, city_strike_target, forecast_city_strike};
+use legatum_core::{Hex, Order, Terrain, city_strike_target, forecast_city_strike_quiet};
 use legatum_core::{combat, data};
 
 /// Exact mean of the engine's damage rolls, capped at the target's current HP.
@@ -523,7 +523,7 @@ impl Planner<'_> {
             }
         }
         for city in &self.ctx.enemy_cities {
-            if let Some(shot) = forecast_city_strike(self.view(), city, u, pos) {
+            if let Some(shot) = forecast_city_strike_quiet(self.view(), city, u, pos) {
                 incoming += shot.expected_damage(u.hp);
                 let worst = shot.damage_at_roll(combat::ROLL_MAX);
                 worst_incoming += worst;
@@ -648,7 +648,7 @@ impl Planner<'_> {
         }
         for city in &self.ctx.enemy_cities {
             if city_strike_target(self.view(), city) == Some(u.id)
-                && let Some(shot) = forecast_city_strike(self.view(), city, u, u.pos)
+                && let Some(shot) = forecast_city_strike_quiet(self.view(), city, u, u.pos)
             {
                 certain += shot.damage_at_roll(combat::ROLL_MIN);
             }
@@ -660,21 +660,41 @@ impl Planner<'_> {
     /// hex distance alone. Unknown terrain is conservatively cheap; do not rely on
     /// other units staying put to block a threat during simultaneous movement.
     pub(crate) fn threat_reaches_this_turn(&self, e: &UnitView, to: Hex) -> bool {
-        if e.pos.distance(to) > e.max_moves.max(1) {
+        let dist = e.pos.distance(to);
+        if dist > e.max_moves.max(1) {
             return false;
         }
-        // find_path reads only the map's geometry.
+        if dist == 0 {
+            return true;
+        }
+        let view = self.view();
+        if dist == 1 {
+            if view.index(e.pos).is_none() {
+                return false;
+            }
+            let Some(cost) = view
+                .tile(to)
+                .and_then(|t| t.terrain.map_or(Some(1), |_| t.move_cost()))
+            else {
+                return false;
+            };
+            return can_step(e.max_moves, e.max_moves, cost);
+        }
+        // find_path_by_index_within reads only the map's geometry.
         let map = self.movement_map();
-        let cost = |h| {
-            let t = self.view().tile(h)?;
+        let Some(path) = find_path_by_index_within(map, e.pos, to, e.max_moves, |_, bi| {
+            let t = &view.tiles[bi];
             t.terrain.map_or(Some(1), |_| t.move_cost())
-        };
-        let Some(path) = find_path(map, e.pos, to, cost) else {
+        }) else {
             return false;
         };
         let mut moves = e.max_moves;
         for h in path {
-            let cost = cost(h).expect("path is passable");
+            let t = view.tile(h).expect("path is on map");
+            let cost = t
+                .terrain
+                .map_or(Some(1), |_| t.move_cost())
+                .expect("path is passable");
             if !can_step(moves, e.max_moves, cost) {
                 return false;
             }
@@ -714,16 +734,15 @@ impl Planner<'_> {
             .fold((0, 0), |(power, depth), c| {
                 let remaining = (3 - c.pos.distance(pos)).max(0);
                 if legatum_core::city_fires(c) && remaining > 0 {
-                    let strength = combat::city_defense_for_rules(
+                    let strength = combat::city_defense_vs_total(
                         self.view().rule_experiments,
                         self.view().faction_of(c.owner),
                         c.population,
-                        c.walls,
-                        c.fort_tier(),
+                        u8::from(c.walls) + c.fort_tier(),
+                        0,
                         c.hp,
                         self.view().era_of(c.owner),
-                    )
-                    .total;
+                    );
                     (power + strength, depth + remaining)
                 } else {
                     (power, depth)
@@ -785,7 +804,7 @@ impl Planner<'_> {
             .enemy_cities
             .iter()
             .filter(|c| (1..=2).contains(&c.pos.distance(pos)) && legatum_core::city_fires(c))
-            .filter_map(|c| forecast_city_strike(self.view(), c, u, pos))
+            .filter_map(|c| forecast_city_strike_quiet(self.view(), c, u, pos))
             .map(|s| s.expected_damage(u.hp))
             .sum()
     }
@@ -798,7 +817,7 @@ impl Planner<'_> {
             .enemy_cities
             .iter()
             .filter(|c| (1..=2).contains(&c.pos.distance(pos)) && legatum_core::city_fires(c))
-            .filter_map(|c| forecast_city_strike(self.view(), c, u, pos))
+            .filter_map(|c| forecast_city_strike_quiet(self.view(), c, u, pos))
             .map(|s| s.damage_at_roll(combat::ROLL_MAX))
             .sum()
     }
@@ -822,7 +841,7 @@ impl Planner<'_> {
             .enemy_cities
             .iter()
             .filter(|c| city_strike_target(self.view(), c) == Some(u.id))
-            .filter_map(|c| forecast_city_strike(self.view(), c, u, u.pos))
+            .filter_map(|c| forecast_city_strike_quiet(self.view(), c, u, u.pos))
             .map(|s| s.expected_damage(u.hp))
             .sum()
     }
@@ -845,7 +864,7 @@ impl Planner<'_> {
                     forecast_shot.is_none_or(|s| s.city != c.id)
                         && city_strike_target(self.view(), c) == Some(u.id)
                 })
-                .filter_map(|c| forecast_city_strike(self.view(), c, u, u.pos))
+                .filter_map(|c| forecast_city_strike_quiet(self.view(), c, u, u.pos))
                 .map(|s| s.expected_damage(u.hp))
                 .sum::<i32>()
     }
@@ -857,17 +876,35 @@ impl Planner<'_> {
     }
 
     pub(crate) fn known_path_this_turn(&self, u: &UnitView, to: Hex) -> Option<Vec<Hex>> {
-        if u.pos.distance(to) > u.max_moves.max(1) {
+        let dist = u.pos.distance(to);
+        if dist > u.max_moves.max(1) {
             return None;
         }
+        if dist == 0 {
+            return Some(Vec::new());
+        }
+        let view = self.view();
+        if dist == 1 {
+            view.index(u.pos)?;
+            let goal_idx = view.index(to)?;
+            let cost = self.ctx.move_costs[goal_idx]?;
+            if (u.military && self.mil_dest.contains(&to)) || self.friendly_blocks(u, to) {
+                return None;
+            }
+            return can_step(u.max_moves, u.max_moves, cost).then(|| vec![to]);
+        }
+        let goal_idx = view.index(to)?;
+        let map = self.movement_map();
         // Only the shape is needed: the cost closure supplies fogged terrain/occupancy.
-        // find_path reads only the map's geometry.
-        let path = find_path(self.movement_map(), u.pos, to, |h| {
-            let i = self.view().index(h)?;
-            self.ctx.move_cost(h).filter(|_| {
-                !(u.military && self.mil_dest.contains(&h))
-                    && !self.friendly_blocks(u, h)
-                    && (h == to || !self.ctx.hostile_at[i])
+        // find_path_by_index_within reads only the map's geometry.
+        let path = find_path_by_index_within(map, u.pos, to, u.max_moves, |_, bi| {
+            self.ctx.move_costs[bi].filter(|_| {
+                (bi == goal_idx || !self.ctx.hostile_at[bi])
+                    && if u.military {
+                        !self.ctx.friendly_military_at[bi] && !self.mil_dest.contains_index(bi)
+                    } else {
+                        !self.friendly_blocks(u, map.hex_at(bi))
+                    }
             })
         })?;
         // Resolution replenishes moves before orders; moves_left describes last turn.
@@ -884,13 +921,31 @@ impl Planner<'_> {
 
     /// A friendly garrison is a legal destination for a supporter during an assault.
     pub(crate) fn support_path_this_turn(&self, u: &UnitView, to: Hex) -> Option<Vec<Hex>> {
-        if u.pos.distance(to) > u.max_moves.max(1) {
+        let dist = u.pos.distance(to);
+        if dist > u.max_moves.max(1) {
             return None;
         }
-        let path = find_path(self.movement_map(), u.pos, to, |h| {
-            let i = self.view().index(h)?;
-            self.ctx.move_cost(h).filter(|_| {
-                (h == to || !self.friendly_blocks(u, h)) && (h == to || !self.ctx.hostile_at[i])
+        if dist == 0 {
+            return Some(Vec::new());
+        }
+        let view = self.view();
+        if dist == 1 {
+            view.index(u.pos)?;
+            let goal_idx = view.index(to)?;
+            let cost = self.ctx.move_costs[goal_idx]?;
+            return can_step(u.max_moves, u.max_moves, cost).then(|| vec![to]);
+        }
+        let goal_idx = view.index(to)?;
+        let map = self.movement_map();
+        let path = find_path_by_index_within(map, u.pos, to, u.max_moves, |_, bi| {
+            self.ctx.move_costs[bi].filter(|_| {
+                bi == goal_idx
+                    || (!self.ctx.hostile_at[bi]
+                        && if u.military {
+                            !self.ctx.friendly_military_at[bi]
+                        } else {
+                            !self.friendly_blocks(u, map.hex_at(bi))
+                        })
             })
         })?;
         let mut moves = u.max_moves;

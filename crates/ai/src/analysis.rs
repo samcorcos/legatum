@@ -159,7 +159,7 @@ impl<'a> Ctx<'a> {
 
     fn build(view: &'a PlayerView, city_fire: bool, parent: Option<&Ctx<'_>>) -> Self {
         let me = view.me;
-        let mut hostile = vec![true; 256];
+        let mut hostile = [true; 256];
         for p in &view.players {
             hostile[p.id.0 as usize] = view.at_war(me, p.id);
         }
@@ -316,8 +316,8 @@ impl<'a> Ctx<'a> {
             settler_danger: vec![false; n],
             frontier: Vec::new(),
             site_score: LazySites::new(view),
-            land_region: vec![None; n],
-            move_region: vec![None; n],
+            land_region: Vec::new(),
+            move_region: Vec::new(),
             move_costs: Vec::new(),
             landmarks,
             entry: view.entry_table(me, legatum_core::UnitKind::Spearman),
@@ -382,14 +382,16 @@ impl<'a> Ctx<'a> {
         // includes Coast (cost 1) once this empire knows Currency.
         let n = self.view.tiles.len();
         let can_embark = self.view.can_embark_coast(self.view.me);
-        let land_passable: Vec<bool> = self
-            .view
-            .tiles
-            .iter()
-            .map(|t| {
-                self.entry.can_enter(self.view, t.owner) && t.explored && t.move_cost().is_some()
-            })
-            .collect();
+        if let Some(p) = parent
+            && std::ptr::eq(self.view.tiles.as_ptr(), p.view.tiles.as_ptr())
+            && self.entry == p.entry
+            && can_embark == p.view.can_embark_coast(p.view.me)
+        {
+            self.land_region = p.land_region.clone();
+            self.move_region = p.move_region.clone();
+            self.move_costs = p.move_costs.clone();
+            return;
+        }
         let move_costs: Vec<Option<i32>> = self
             .view
             .tiles
@@ -413,6 +415,16 @@ impl<'a> Ctx<'a> {
             self.move_costs = move_costs;
             return;
         }
+        let land_passable: Vec<bool> = self
+            .view
+            .tiles
+            .iter()
+            .map(|t| {
+                self.entry.can_enter(self.view, t.owner) && t.explored && t.move_cost().is_some()
+            })
+            .collect();
+        self.land_region = vec![None; n];
+        self.move_region = vec![None; n];
         let table = neighbor_table(self.view.width, self.view.height);
         let mut stack = Vec::new();
         for start in 0..n {
@@ -812,6 +824,11 @@ impl HexSet {
         }
     }
 
+    #[inline]
+    pub fn contains_index(&self, i: usize) -> bool {
+        self.bits.get(i).copied().unwrap_or(false)
+    }
+
     #[cfg(test)]
     pub fn is_empty(&self) -> bool {
         self.set.is_empty()
@@ -826,15 +843,26 @@ pub(crate) const OFF_MAP: usize = u32::MAX as usize;
 type NeighborTable = std::rc::Rc<Vec<[u32; 6]>>;
 
 pub(crate) fn neighbor_table(width: i32, height: i32) -> NeighborTable {
+    type NeighborSlot = Option<((i32, i32), NeighborTable)>;
     thread_local! {
-        static TABLE: std::cell::RefCell<Option<((i32, i32), NeighborTable)>> =
-            const { std::cell::RefCell::new(None) };
+        static TABLE: std::cell::RefCell<[NeighborSlot; 2]> =
+            const { std::cell::RefCell::new([None, None]) };
     }
     TABLE.with(|cell| {
-        if let Some((dims, t)) = cell.borrow().as_ref()
-            && *dims == (width, height)
         {
-            return t.clone();
+            let mut slots = cell.borrow_mut();
+            if let Some((dims, t)) = slots[0].as_ref()
+                && *dims == (width, height)
+            {
+                return t.clone();
+            }
+            if let Some((dims, t)) = slots[1].as_ref()
+                && *dims == (width, height)
+            {
+                let hit = t.clone();
+                slots.swap(0, 1);
+                return hit;
+            }
         }
         let index = |h: Hex| -> u32 {
             let (c, r) = h.to_offset();
@@ -852,7 +880,9 @@ pub(crate) fn neighbor_table(width: i32, height: i32) -> NeighborTable {
             })
             .collect();
         let t = std::rc::Rc::new(t);
-        *cell.borrow_mut() = Some(((width, height), t.clone()));
+        let mut slots = cell.borrow_mut();
+        slots.swap(0, 1);
+        slots[0] = Some(((width, height), t.clone()));
         t
     })
 }

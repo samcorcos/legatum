@@ -32,7 +32,7 @@ use crate::tactics::CityShield;
 use legatum_core::view::{CityView, UnitView};
 use legatum_core::{
     AttackMode, BuildingKind, CityId, Hex, Order, ProductionItem, UnitKind, army, data,
-    forecast_attack_mode,
+    forecast_attack_mode_quiet,
 };
 
 /// Turns of march within which a visible enemy unit threatens a city.
@@ -699,7 +699,12 @@ impl Planner<'_> {
                     && self.ranged_unit_clear(u, u.pos, e.pos)
             })
             .filter_map(|u| {
-                let f = forecast_attack_mode(&self.attack_view(), u.id, e.pos, AttackMode::Ranged)?;
+                let f = forecast_attack_mode_quiet(
+                    &self.attack_view(),
+                    u.id,
+                    e.pos,
+                    AttackMode::Ranged,
+                )?;
                 (f.expected_damage_to_defender > 0).then_some((f.expected_damage_to_defender, u))
             })
             .collect();

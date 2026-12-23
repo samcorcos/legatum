@@ -10,9 +10,11 @@ use legatum_core::data;
 use legatum_core::path::find_path;
 use legatum_core::view::{CityView, UnitView};
 use legatum_core::{
-    AttackMode, Faction, Hex, Order, TeamId, Terrain, UnitKind, forecast_attack_mode,
-    forecast_city_strike,
+    AttackMode, Faction, Hex, Order, TeamId, Terrain, UnitKind, forecast_attack_mode_quiet,
+    forecast_city_strike_quiet,
 };
+#[cfg(test)]
+use legatum_core::{forecast_attack_mode, forecast_city_strike};
 
 /// Army units this far from a threatened city are called back to defend it.
 pub(crate) const DEFEND_RADIUS: i32 = 6;
@@ -1925,7 +1927,7 @@ impl Planner<'_> {
             let Some(city) = self.ctx.enemy_cities.iter().copied().find(|c| {
                 !fighting.contains(&v.team_of(c.owner))
                     && c.hp * 2 > c.max_hp
-                    && forecast_city_strike(v, c, u, u.pos).is_some()
+                    && forecast_city_strike_quiet(v, c, u, u.pos).is_some()
             }) else {
                 continue;
             };
@@ -1945,7 +1947,7 @@ impl Planner<'_> {
                 .enemy_cities
                 .iter()
                 .copied()
-                .find(|c| forecast_city_strike(self.view(), c, u, u.pos).is_some());
+                .find(|c| forecast_city_strike_quiet(self.view(), c, u, u.pos).is_some());
             let threatened = city.is_some() && {
                 let first = self.city_damage_now(u);
                 let mut after = u.clone();
@@ -2093,7 +2095,7 @@ impl Planner<'_> {
             && city_hp > 0;
         let volley: i32 = near.iter().filter_map(|u| {
             self.orders.iter().any(|o| matches!(o, Order::RangedAttack { unit, target } if *unit == u.id && *target == pos))
-                .then(|| forecast_attack_mode(&self.attack_view(), u.id, pos, AttackMode::Ranged))
+                .then(|| forecast_attack_mode_quiet(&self.attack_view(), u.id, pos, AttackMode::Ranged))
                 .flatten().map(|f| f.expected_damage_to_defender)
         }).sum();
         for u in self.free(&near) {
@@ -2421,9 +2423,12 @@ impl Planner<'_> {
                         continue;
                     }
                 }
-                if let Some(f) =
-                    forecast_attack_mode(&self.attack_view(), u.id, target, AttackMode::Ranged)
-                {
+                if let Some(f) = forecast_attack_mode_quiet(
+                    &self.attack_view(),
+                    u.id,
+                    target,
+                    AttackMode::Ranged,
+                ) {
                     *committed.entry(target).or_default() += f.expected_damage_to_defender;
                 }
                 self.mil_dest.insert(u.pos);
@@ -2433,7 +2438,8 @@ impl Planner<'_> {
     }
 
     fn ranged_action_value(&self, u: &UnitView, target: Hex) -> i32 {
-        let Some(f) = forecast_attack_mode(self.view(), u.id, target, AttackMode::Ranged) else {
+        let Some(f) = forecast_attack_mode_quiet(self.view(), u.id, target, AttackMode::Ranged)
+        else {
             return 0;
         };
         if let Some(e) = self.ctx.enemy_units.iter().find(|e| e.pos == target)
@@ -2547,7 +2553,7 @@ impl Planner<'_> {
                 continue;
             }
             if let Some(f) =
-                forecast_attack_mode(&self.attack_view(), u.id, target, AttackMode::Ranged)
+                forecast_attack_mode_quiet(&self.attack_view(), u.id, target, AttackMode::Ranged)
             {
                 *committed.entry(target).or_default() += f.expected_damage_to_defender;
             }
@@ -2560,8 +2566,12 @@ impl Planner<'_> {
         let mut committed = std::collections::BTreeMap::<Hex, i32>::new();
         for o in &self.orders {
             if let Order::RangedAttack { unit, target } = *o
-                && let Some(f) =
-                    forecast_attack_mode(&self.attack_view(), unit, target, AttackMode::Ranged)
+                && let Some(f) = forecast_attack_mode_quiet(
+                    &self.attack_view(),
+                    unit,
+                    target,
+                    AttackMode::Ranged,
+                )
             {
                 *committed.entry(target).or_default() += f.expected_damage_to_defender;
             }
@@ -2627,7 +2637,7 @@ impl Planner<'_> {
                 continue;
             }
             let Some(f) =
-                forecast_attack_mode(&self.attack_view(), u.id, e.pos, AttackMode::Ranged)
+                forecast_attack_mode_quiet(&self.attack_view(), u.id, e.pos, AttackMode::Ranged)
             else {
                 continue;
             };
@@ -2686,8 +2696,12 @@ impl Planner<'_> {
             if c.hp <= 0 {
                 // A garrison's standing auto-fire never bombards: only an explicit or planned shot.
                 if !automatic
-                    && let Some(f) =
-                        forecast_attack_mode(&self.attack_view(), u.id, c.pos, AttackMode::Ranged)
+                    && let Some(f) = forecast_attack_mode_quiet(
+                        &self.attack_view(),
+                        u.id,
+                        c.pos,
+                        AttackMode::Ranged,
+                    )
                     && let Some(b) = &f.bombard
                 {
                     let denial = i64::from(self.hold_denial_city(c));
@@ -2706,7 +2720,7 @@ impl Planner<'_> {
                 continue;
             }
             let Some(f) =
-                forecast_attack_mode(&self.attack_view(), u.id, c.pos, AttackMode::Ranged)
+                forecast_attack_mode_quiet(&self.attack_view(), u.id, c.pos, AttackMode::Ranged)
             else {
                 continue;
             };
@@ -3803,7 +3817,9 @@ impl Planner<'_> {
                 .iter()
                 .filter_map(|(u, _)| projected.units.iter().find(|v| v.id == u.id))
                 .filter(|u| u.hp > 0)
-                .filter_map(|u| forecast_city_strike(&projected, city, u, u.pos).map(|s| (u, s)))
+                .filter_map(|u| {
+                    forecast_city_strike_quiet(&projected, city, u, u.pos).map(|s| (u, s))
+                })
                 .min_by_key(|(u, _)| (u.hp, u.id));
             if let Some((u, shot)) = target {
                 *city_damage.entry(u.id).or_default() += shot.expected_damage(u.hp);
@@ -3832,7 +3848,8 @@ impl Planner<'_> {
                     {
                         continue;
                     }
-                    let Some(f) = forecast_attack_mode(&projected, enemy.id, *to, mode) else {
+                    let Some(f) = forecast_attack_mode_quiet(&projected, enemy.id, *to, mode)
+                    else {
                         continue;
                     };
                     let mut damaged = arrival.clone();
@@ -3877,7 +3894,8 @@ impl Planner<'_> {
         u: &UnitView,
         target: Hex,
     ) -> Option<legatum_core::BattleForecast> {
-        let forecast = forecast_attack_mode(&self.attack_view(), u.id, target, AttackMode::Melee)?;
+        let forecast =
+            forecast_attack_mode_quiet(&self.attack_view(), u.id, target, AttackMode::Melee)?;
         let damage = self.attack_city_damage(u, &forecast);
         // Volleys share the original snapshot. Credit only the low-roll damage; excess
         // city-scale damage reaches a garrison through damage_tile_defender.
@@ -3891,8 +3909,12 @@ impl Planner<'_> {
                 if *at != target {
                     return None;
                 }
-                let shot =
-                    forecast_attack_mode(&self.attack_view(), *unit, target, AttackMode::Ranged)?;
+                let shot = forecast_attack_mode_quiet(
+                    &self.attack_view(),
+                    *unit,
+                    target,
+                    AttackMode::Ranged,
+                )?;
                 Some(legatum_core::combat::damage(
                     shot.attacker_strength.total,
                     shot.defender_strength.total,
@@ -3909,7 +3931,7 @@ impl Planner<'_> {
         let mut projected = self.view().clone_for_combat_sim();
         projected.units.iter_mut().find(|v| v.id == u.id)?.hp -= damage;
         crate::analysis::damage_tile_defender(&mut projected, target, volley);
-        let mut after = forecast_attack_mode(&projected, u.id, target, AttackMode::Melee)?;
+        let mut after = forecast_attack_mode_quiet(&projected, u.id, target, AttackMode::Melee)?;
         after.city_strike = forecast.city_strike;
         Some(self.queued_split_forecast(u, target, after))
     }
@@ -4051,7 +4073,8 @@ impl Planner<'_> {
             && d <= u.range
             && visible
             && self.ranged_unit_clear(u, u.pos, target)
-            && forecast_attack_mode(&self.attack_view(), u.id, target, AttackMode::Ranged).is_some()
+            && forecast_attack_mode_quiet(&self.attack_view(), u.id, target, AttackMode::Ranged)
+                .is_some()
         {
             self.mil_dest.insert(u.pos);
             self.unit_order(u.id, Order::RangedAttack { unit: u.id, target });

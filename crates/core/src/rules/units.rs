@@ -99,6 +99,7 @@ fn explicit_attack_target(
     state: &GameState,
     player: PlayerId,
     kind: UnitKind,
+    from: Hex,
     to: Hex,
     declared: &BTreeSet<(TeamId, TeamId)>,
     vision: &mut Option<crate::bitset::BitSet>,
@@ -121,8 +122,11 @@ fn explicit_attack_target(
                 || declared.contains(&(state.team_of(player), state.team_of(u.owner)))
         })
         .min_by_key(|u| (!is_military(u.kind), u.id))?;
-    let seen = vision
-        .get_or_insert_with(|| crate::visibility::visible_tiles(state, state.team_of(player)));
+    let team = state.team_of(player);
+    if vision.is_none() && crate::visibility::quick_unit_sees(state, Some(from), team, to) {
+        return Some(target.id);
+    }
+    let seen = vision.get_or_insert_with(|| crate::visibility::visible_tiles(state, team));
     state
         .map
         .index(to)
@@ -922,7 +926,19 @@ fn check_move(state: &GameState, owner: PlayerId, from: Hex, to: Hex) -> Result<
     if state.tile_move_cost_for(owner, to).is_none() {
         return Err("destination is impassable".into());
     }
-    if path::find_path(&state.map, from, to, |h| state.tile_move_cost_for(owner, h)).is_none() {
+    if from == to || (from.distance(to) == 1 && state.map.contains(from)) {
+        return Ok(());
+    }
+    let can_embark = state.can_embark_coast(owner);
+    if path::find_path_by_index(&state.map, from, to, |_, bi| {
+        if can_embark && state.map.tiles[bi].terrain == Terrain::Coast {
+            Some(1)
+        } else {
+            state.map.move_cost_at(bi)
+        }
+    })
+    .is_none()
+    {
         return Err("destination cannot be reached".into());
     }
     Ok(())
@@ -1209,6 +1225,7 @@ pub fn apply_unit_orders(
                                 state,
                                 player,
                                 kind,
+                                pos,
                                 *to,
                                 &declared,
                                 &mut vision,
@@ -1262,6 +1279,7 @@ pub fn apply_unit_orders(
                             state,
                             player,
                             kind,
+                            pos,
                             *to,
                             &declared,
                             &mut vision,

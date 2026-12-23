@@ -1727,7 +1727,13 @@ pub(crate) type StrikeMemo = RefCell<BTreeMap<StrikeKey, Rc<Vec<(UnitId, Hex, i3
 pub(crate) type StrikeKey = (legatum_core::CityId, i32, bool);
 /// (target team, at war with it, from tile index, to tile index, unit max moves).
 pub(crate) type WalkTurnKey = (legatum_core::TeamId, bool, usize, usize, i32);
-pub(crate) type WalkTurnMemo = RefCell<BTreeMap<WalkTurnKey, Option<i32>>>;
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum WalkTurnEntry {
+    Exact(Option<i32>),
+    Beyond(i32),
+}
+
+pub(crate) type WalkTurnMemo = RefCell<BTreeMap<WalkTurnKey, WalkTurnEntry>>;
 
 pub(crate) struct Planner<'a> {
     pub conquest_city: std::cell::OnceCell<Option<legatum_core::CityId>>,

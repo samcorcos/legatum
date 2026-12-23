@@ -411,9 +411,9 @@ pub fn effective_resource_transfers(
     if d.resource_deals.is_empty() {
         return Vec::new();
     }
+    let mut active_indices = Vec::with_capacity(d.resource_deals.len());
     let mut remaining: BTreeMap<(PlayerId, Resource), i32> = BTreeMap::new();
-    let mut out = Vec::with_capacity(d.resource_deals.len());
-    for deal in &d.resource_deals {
+    for (idx, deal) in d.resource_deals.iter().enumerate() {
         if deal.turns_left == 0 || deal.amount <= 0 || !is_strategic(deal.resource) {
             continue;
         }
@@ -428,9 +428,45 @@ pub fn effective_resource_transfers(
         {
             continue;
         }
+        active_indices.push(idx);
+        remaining.entry((deal.from, deal.resource)).or_insert(0);
+    }
+    if active_indices.is_empty() {
+        return Vec::new();
+    }
+    // Single pass over map tiles for every active deal sender/resource pair.
+    let faction_rules_off = state.setup.rule_experiments.faction_rules_off;
+    for (i, t) in state.map.tiles.iter().enumerate() {
+        let Some(resource) = t.resource else {
+            continue;
+        };
+        let Some(owner) = t.owner else {
+            continue;
+        };
+        let Some(avail) = remaining.get_mut(&(owner, resource)) else {
+            continue;
+        };
+        let at = state.map.hex_at(i);
+        let centre = t
+            .city
+            .and_then(|c| state.cities.get(&c))
+            .is_some_and(|c| c.pos == at);
+        if !centre && tile_occupied_by_enemy(state, owner, at) {
+            continue;
+        }
+        let res_imp = crate::improvements::has_resource_improvement(t, resource);
+        *avail += deposit_supply(
+            state.player(owner).faction,
+            faction_rules_off,
+            (res_imp && !t.pillaged) || centre,
+        );
+    }
+    let mut out = Vec::with_capacity(active_indices.len());
+    for idx in active_indices {
+        let deal = &d.resource_deals[idx];
         let avail = remaining
-            .entry((deal.from, deal.resource))
-            .or_insert_with(|| supplied_ignoring_levy(state, deal.from, deal.resource));
+            .get_mut(&(deal.from, deal.resource))
+            .expect("active deal sender");
         let delivered = deal.amount.min(*avail);
         if delivered > 0 {
             *avail -= delivered;
@@ -1309,16 +1345,37 @@ pub type SourceCounts = BTreeMap<(PlayerId, Resource, Option<CityId>), (u32, i32
 
 pub fn source_counts(state: &GameState) -> SourceCounts {
     let mut counts = SourceCounts::new();
-    for p in state.players.iter().filter(|p| p.alive) {
-        for d in deposits(state, p.id) {
-            let e = counts.entry((p.id, d.resource, d.city)).or_default();
-            e.0 += 1;
-            e.1 += deposit_supply(
-                p.faction,
-                state.setup.rule_experiments.faction_rules_off,
-                d.mined,
-            );
+    let mut alive = [false; 256];
+    for p in &state.players {
+        if p.alive {
+            alive[p.id.0 as usize] = true;
         }
+    }
+    let faction_rules_off = state.setup.rule_experiments.faction_rules_off;
+    for (i, t) in state.map.tiles.iter().enumerate() {
+        let Some(r) = t.resource.filter(|r| is_strategic(*r)) else {
+            continue;
+        };
+        let Some(owner) = t.owner else {
+            continue;
+        };
+        if !alive[owner.0 as usize] {
+            continue;
+        }
+        let player = state.player(owner);
+        if !known_to(r, &player.techs) {
+            continue;
+        }
+        let at = state.map.hex_at(i);
+        let centre = t
+            .city
+            .and_then(|c| state.cities.get(&c))
+            .is_some_and(|c| c.pos == at);
+        let res_imp = crate::improvements::has_resource_improvement(t, r);
+        let mined = (res_imp && !t.pillaged) || centre;
+        let e = counts.entry((owner, r, t.city)).or_default();
+        e.0 += 1;
+        e.1 += deposit_supply(player.faction, faction_rules_off, mined);
     }
     counts
 }

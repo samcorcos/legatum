@@ -475,7 +475,7 @@ impl Planner<'_> {
             .chain(cities)
             .filter(|(pos, _)| pos.distance(home.pos) <= range)
             .filter_map(|(pos, worth)| {
-                legatum_core::forecast_attack_mode(
+                legatum_core::forecast_attack_mode_quiet(
                     &sim,
                     BOUGHT_PLANE,
                     pos,
