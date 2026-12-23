@@ -22,7 +22,7 @@ import { Icon } from '../ui/bits';
 import { Amounts } from '../ui/Amounts';
 import { PeaceHint, peaceHintText } from '../ui/PeaceHint';
 import { defenderAt } from '../combat';
-import { possessiveName } from '../offerStatus';
+import { possessiveName } from '../plural';
 import { empireTitle, placeName } from '../empires';
 import { TileCard } from '../ui/TileCard';
 import { turnMaxMoves, useBattlePreview } from './battlePreview';

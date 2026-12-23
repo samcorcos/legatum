@@ -1711,6 +1711,8 @@ export interface BattleForecast {
   air_defence_spent?: true;
   /** Set by the app beside either of the two above: a teammate's older aircraft in reach could meet the Air Defence first, and the view never shows their orders. */
   air_defence_teammate?: true;
+  /** Client-side (`warForecast`): what a strike a teammate's may shield does to a fallen city's people if it lands. */
+  landed?: Pick<BattleForecast, 'bombard' | 'spill'>;
   /** Rules 141 (core `forecast::BombardForecast`): a shot or strike on a hostile city at 0 health with nobody in it kills population; on an empty barbarian camp it destroys the camp. */
   bombard?: BombardForecast;
   /** Rules 147: this air strike kills the city's fallen garrison with damage to spare, so it also kills population (core `BattleForecast::spill`). */

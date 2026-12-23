@@ -44,6 +44,8 @@ describe('words for someone who only watches', () => {
   const tiles: [string, PlayerView][] = [
     ['an unclaimed wonder', view({ wonder: 'Uluru' })],
     ['a wonder in a city', view({ wonder: 'Uluru', owner: 0 }, { cities: [city({ detail: { territory: [hex], yields: { sources: [] } } } as unknown as Partial<CityView>)] })],
+    ['an unclaimed deposit', view({ resource: 'Iron' }, { research: { known: [] } })],
+    ['a deposit an empire holds', view({ resource: 'Iron', owner: 0 }, { research: { known: [] } })],
     ['a camp', view({}, { barbarian_camps: [{ pos: hex, visible: true }] })],
     ['an original capital', view({ owner: 0 }, { cities: [city()] })],
   ];
@@ -68,6 +70,6 @@ describe('words for someone who only watches', () => {
 
   it('a goal city names its holder', () => {
     const g = { kind: 'colonia' as const, of: 1, holder: 0, city: 1, name: 'Ostia', at: hex };
-    expect(goalCityLine(unseated(view({})), g as never)).toBe("Rome's Colonia Victrix: Celts scores 2 VP while holding it.");
+    expect(goalCityLine(unseated(view({})), g as never)).toBe("Rome's Colonia Victrix: Celts score 2 VP while holding it.");
   });
 });
