@@ -39,7 +39,8 @@ it('the race names every empire, with no relation tag and no Quick deals; a row 
   for (const team of view.standings.map((s) => s.team)) {
     const row = $(`race-row-${team}`)!, name = row.querySelector('.m-vr-name')!.textContent;
     act(() => row.click());
-    expect($('ledger-head')!.querySelector('.m-vr-name')!.textContent).toBe(name);
+    // A team's row opens on its first member.
+    expect($('ledger-head')!.querySelector('.m-vr-name')!.textContent).toBe(name!.split(' & ')[0]);
     expect($('empire-page')).toBeNull();
     act(() => $('race-tab-race')!.click());
   }
@@ -59,6 +60,6 @@ it('the end of a watched game says who won, never Defeat or You', () => {
   const over: PlayerView = { ...view, finished: true, winner: view.standings[0]!.team };
   act(() => { useGame.setState({ views: [over] }); root.render(<EndGamePlate />); });
   const plate = $('end-plate')!;
-  expect(plate.textContent).toMatch(/India wins/);
+  expect(plate.textContent).toMatch(/India & Byzantium win/);
   expect(plate.textContent).not.toMatch(/\byou\b|\byour\b|Defeat|Victory|One more turn/i);
 });
