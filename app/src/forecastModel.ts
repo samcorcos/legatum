@@ -251,7 +251,7 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const wallsLoss = city && !(defUnit && defUnit.military) && !intercept
     ? pooledWalls && assault ? Math.max(0, (assault.walls_hp ?? 0) - (assault.walls_hp_after ?? 0)) : Math.min(f.walls?.hp ?? 0, ownWalls)
     : 0;
-  // Walls that take the whole hit leave the city's own health as it was: no "200 → 200" anywhere (#2696).
+  // Walls that take the whole hit leave the city's own health as it was: no "200 → 200" on the card or the touch summary (#2696).
   const wallsTakeAll = wallsLoss > 0 && defAfter === f.defender_hp;
   const combinedInfo = !city && combined ? combinedSummary(combined) : null;
   const youLose = f.attacker_hp - hpAfter;
