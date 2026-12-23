@@ -77,8 +77,6 @@ pub struct BuildCard {
     pub makes: Option<Price>,
     /// Why it would never be finished: "This city makes no Production".
     pub stuck: Option<String>,
-    /// The player should fix that: it is drawn in red.
-    pub stuck_bad: bool,
     /// The tile it goes on: "Hills (Iron), 2 tiles NE".
     pub place: Option<String>,
     /// How many copies the queue holds, the one being made included.
@@ -444,8 +442,7 @@ impl<'a> Ctx<'a> {
         } else {
             match (&self.d.production_stall, turns) {
                 (Some(ProductionStall::Population { required, .. }), _) if unchanged => {
-                    let why = format!("Needs {required} population");
-                    Some(if self.stale(0) { remove(&why) } else { why })
+                    Some(format!("Needs {required} population"))
                 }
                 _ if self.stale(0) => Some(self.wait_reason(0)),
                 (Some(ProductionStall::SpawnBlocked), _) if unchanged => {
@@ -521,13 +518,10 @@ impl<'a> Ctx<'a> {
             })
     }
 
-    /// Whether the build in hand, which this city could not start again, can still go on.
+    /// Whether the build in hand, which this city could not start again, can still go on. A unit it could not start is
+    /// short of people, and the core refuses that one in hand too.
     fn goes_on(&self, item: &ProductionItem) -> bool {
-        let short = matches!(
-            self.d.production_stall,
-            Some(ProductionStall::Population { .. })
-        );
-        !short && available_to_faction(self.faction, *item)
+        !matches!(item, ProductionItem::Unit { .. }) && available_to_faction(self.faction, *item)
     }
 
     /// The building `item` needs that this city has not built.
@@ -774,7 +768,23 @@ impl<'a> Ctx<'a> {
                 "It picks a build when the turn ends.".into(),
             )
         } else {
-            say("Nothing is being built", "Tap a build to choose.".into())
+            // What stops every build is said here once.
+            let mut builds = self
+                .d
+                .options
+                .iter()
+                .filter(|o| !matches!(o.item, ProductionItem::Project { .. }))
+                .peekable();
+            let stuck = builds.peek().is_some() && builds.all(|o| o.turns <= 0);
+            let why = if stuck {
+                format!("{}. ", self.never())
+            } else {
+                String::new()
+            };
+            say(
+                "Nothing is being built",
+                format!("{why}Tap a build to choose."),
+            )
         }
     }
 
@@ -833,7 +843,8 @@ impl<'a> Ctx<'a> {
         let ready = state == BuildState::Ready && !self.view.finished;
         let starts = ready && self.starts(r.item);
         if ready && queue.is_none() && self.one_wonder(&r.item) {
-            notes.push(ONE_WONDER.into());
+            // Build now replaces the one in hand.
+            notes.push("Your empire can queue only one world wonder.".into());
         } else if ready
             && !starts
             && let Some(at) = (0..self.queue.len()).find(|i| self.stale(*i))
@@ -1051,12 +1062,6 @@ fn production_page(
             r.blocked = Some(ONE_WONDER.into());
         }
     }
-    // The player can do nothing about the tomb or resistance here, and a warning on every row is no warning.
-    let every = |why: &str| {
-        let mut open = rows.iter().filter(|r| r.blocked.is_none());
-        why == NO_FOOD && open.all(|r| r.turns.is_none())
-    };
-    let calm = |why: &str| [TOMB, RESISTING].contains(&why) || every(why);
     let cards = rows
         .iter()
         .map(|r| {
@@ -1076,7 +1081,6 @@ fn production_page(
                     .filter(|_| makes.is_none() && !hungry)
                     .or_else(|| r.turns.map(turns_text)),
                 makes,
-                stuck_bad: stuck.is_some_and(|why| !calm(why)),
                 stuck: stuck.map(Into::into),
                 place: r
                     .sites
@@ -1488,7 +1492,13 @@ mod tests {
                             },
                             "{name}"
                         );
-                        assert!(said || open.notes.iter().any(|n| n == ONE_WONDER), "{name}");
+                        assert!(
+                            said || open
+                                .notes
+                                .iter()
+                                .any(|n| ONE_WONDER.starts_with(n.as_str())),
+                            "{name}"
+                        );
                         seen += 1;
                     }
                 }

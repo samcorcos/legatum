@@ -33,8 +33,6 @@ struct BuildCardInfo: Decodable {
     let makes: PriceInfo?
     /// Why it would never be finished.
     let stuck: String?
-    /// The player should fix that.
-    let stuckBad: Bool
     /// The tile it goes on: "Hills (Iron), 2 tiles NE".
     let place: String?
     /// How many copies the queue holds, the one being made included.
@@ -147,7 +145,7 @@ struct ProductionPageView: View {
                 .accessibilityHidden(page.open != nil)
             if let build = page.open, page.rows.indices.contains(build.row) {
                 BuildDetailView(build: build, row: page.rows[build.row], card: page.cards[build.row],
-                                city: page.city, cityName: page.name, notice: notice, game: game)
+                                held: page.now?.line, city: page.city, cityName: page.name, notice: notice, game: game)
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing))
                     .zIndex(1)
             }
@@ -199,8 +197,7 @@ private struct BuildFigures: View {
     let price: PriceInfo?
     let card: BuildCardInfo
     var size: CGFloat = 13
-    /// For a reason the player can't fix here.
-    var calm = Atlas.muted
+    var reason = Atlas.muted
 
     var body: some View {
         if let price { YieldFigure(figure: "\(price.amount)", unit: price.unit, size: size) }
@@ -216,7 +213,7 @@ private struct BuildFigures: View {
         if let stuck = card.stuck {
             Text(stuck)
                 .font(Atlas.body(min(size, 15)))
-                .foregroundColor(card.stuckBad ? Atlas.bad : calm)
+                .foregroundColor(reason)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -511,6 +508,8 @@ private struct BuildDetailView: View {
     let build: BuildDetailInfo
     let row: PickerRow
     let card: BuildCardInfo
+    /// The top card's line: why the build in hand gets nothing, when this is it.
+    let held: String?
     let city: UInt32
     let cityName: String
     let notice: String?
@@ -529,11 +528,16 @@ private struct BuildDetailView: View {
                         .font(Atlas.body(14))
                         .foregroundColor(Atlas.muted)
                         .fixedSize(horizontal: false, vertical: true)
-                    BuildFigures(price: build.art.price, card: card, size: 20, calm: Atlas.ink)
+                    BuildFigures(price: build.art.price, card: card, size: 20, reason: Atlas.ink)
                     if card.state == .active {
                         Text("Building now")
                             .font(Atlas.body(14))
                             .foregroundColor(Atlas.good)
+                    } else if card.state == .held, let held, held != card.stuck {
+                        Text(held)
+                            .font(Atlas.body(14))
+                            .foregroundColor(Atlas.ink)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

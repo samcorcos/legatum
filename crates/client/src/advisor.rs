@@ -518,7 +518,7 @@ pub fn research_why(view: &PlayerView, tech: TechId) -> String {
 /// TS `advisorWhy` for a production choice.
 pub fn production_why(view: &PlayerView, city: &CityView, item: Option<&ProductionItem>) -> String {
     let Some(item) = item else {
-        return format!("{} needs a build to use its Production.", city.name);
+        return format!("{} needs something to build.", city.name);
     };
     let f = faction(view);
     match *item {
