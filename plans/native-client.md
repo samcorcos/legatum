@@ -658,9 +658,9 @@ nearest one. Nothing here is an order, so online it reads the seat's own view th
 when a file is missing. Sizes stay fixed, and the Bold Text setting takes each face but the italic a weight heavier.
 Plaques, trays and buttons take the web phone's surfaces, hairline and shadow. Not yet, still in Apple's font: the saved
 game's line under the title's Continue buttons and the old map test screen (after #2622); the city page's growth line, its
-build's name, "Building nothing", Walls, Health and each breakdown's total (`NativeCity.swift`), and the names of the
-goal, free-technology and Buy rows (`NativeEconomy.swift`), all after #2706; and the system's own menus and dialogs,
-which always use it.
+build's name, "Building nothing", Walls, Health and each breakdown's total (`NativeCity.swift`), and the names on
+the goal's action row and queued-order rows, the goal plate's city rows and the Buy rows (`NativeEconomy.swift`), all
+after #2706; and the system's own menus and dialogs, which always use it.
 
 ## Phase 3. Web and desktop use the Rust map
 
