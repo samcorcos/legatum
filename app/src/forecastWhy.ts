@@ -188,8 +188,8 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
   const blocks: WhyBlock[] = [];
   let result: ForecastWhy['result'] = null;
   const a = city && m.assault ? assaultText(m, view, homecoming(city, unit, o.ranged)) : null;
-  // Only this attack on the city: Health already has the city, so its garrison joins Health and the result sits under
-  // it. Other attacks share the target: the whole fight is its own block.
+  // Only this attack on the city: Health already has the city, so a garrison whose health changes joins Health and
+  // the result sits under it. Other attacks share the target: the whole fight is its own block.
   if (a && m.assault!.attacks > 1) blocks.push({ key: 'assault', title: a.title, rows: a.rows.map((r) => ({ key: r.key, label: r.label, value: `${r.hp} → ${r.after}`, note: r.note })), result: a.capture, tone: a.captureTone });
   else if (a) {
     for (const r of a.rows) if (r.key !== 'city') health.push({ label: r.label, hp: r.hp, after: r.after <= 0 ? null : r.after, max: 100, split: [] });
