@@ -36,8 +36,9 @@ struct Snapshot: Decodable {
     let orders: [OrderTag]
     let notice: String?
     let lastTurn: LastTurn?
-    /// The victory race in one line, the Rivals page and a rival's page when open (NativeRivals.swift).
-    let race: RaceStrip?
+    /// The top bar's figures and what the turn button is about (TopBar.swift).
+    let top: TopSnapshot?
+    /// The Rivals page and a rival's page when open (NativeRivals.swift).
     let rivals: RivalsPage?
     let empire: EmpirePage?
     /// The deal table and the Score ledger when open (NativeDeals.swift).

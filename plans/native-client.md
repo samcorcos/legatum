@@ -109,14 +109,14 @@ Pull requests, each shipped and tested on its own:
    turn that ended; the test screen keeps its own map view controller.
 5. City and research pickers and the decision flow ("Next" / "End turn anyway"), with inline refusals. As built:
    the turn button names the first decision left in the web's words ("Choose production" with the city, "Choose
-   research", "2 units need orders") and goes to it, with End turn anyway beside it (armed by a first tap, as the
-   spec says, disarming after 4 s unless a later tap re-armed it, and on a new turn or when no decision is left; the session
+   research", the unit by name) with its picture and goes to it; End turn anyway is in the menu of the turn number at the
+   bottom left, whose badge counts the decisions left (#2730; it was a button armed by a first tap; the session
    chooses where the button goes (`next_decision`: with a waiting unit in hand it sweeps on, so it reaches every
    waiting unit); when the unit it names is the only one left and already in hand, the button re-centres the map
    on it); the picker takes the tray's place and the turn row's (the rows and their refusals come from
    `crates/client/src/pickers.rs`, less the rows it cannot build that already stand somewhere or that this people never builds, with the
    current choice marked and its turns beside "Building now"), a refused choice is said under its title and the picker stays open, and a map tap
-   while it is open only puts it away; the city page's Change production opens it (phase 2b; step 5 had a city tray), the research line on the top bar opens research,
+   while it is open only puts it away; the city page's Change production opens it (phase 2b; step 5 had a city tray), the research medallion on the top bar opens research,
    and a city's picker glides the map to the city. Turn counts follow the plan's choice, not the turn's start.
    Picker items go back to the session as the JSON it sent. A wonder or an improvement is one row, not one per tile
    (#2530): the row names the tile it goes on (kept progress first; then a wonder takes a tile off a resource that gives up
@@ -169,6 +169,11 @@ As built:
   page, and a met rival's page with offers to answer (the turn button's first decision), Peace, Alliance and Open
   Borders at the AI's price now, Give Gold, treaty endings and Declare War (two taps), each queued order with ×;
   headless in `crates/native/tests/client_diplomacy.rs`.
+- The top bar and turn button (#2730; `crates/native/src/this_turn.rs`, `TopBar.swift`, `TurnFoot.swift`, `NativeGold.swift`;
+  headless in the module and `crates/native/tests/client_top_bar.rs`): Gold with its change a turn, the race with the rival's
+  seal, the research medallion and the city-under-attack chip, laid out for 320 pt; a tap on Gold opens its sums, upkeep and
+  the bankruptcy warning. Not yet: the This turn list and Undo (#2731), and a queued Treatise payment in the
+  research forecast.
 - Your team and Age cards paid later (#2556; `crates/native/src/team.rs`, `NativeTeam.swift`; the rules in
   `crates/client/src/age_cards.rs` and `diplomacy::{gift_teammates, gift_forecast}`, parity in
   `app/src/client.wasm.test.ts`, headless in `crates/native/tests/client_team.rs` and `online.rs`): the Rivals page

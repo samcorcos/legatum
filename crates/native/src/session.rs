@@ -34,6 +34,9 @@ pub use air::Aim;
 pub mod economy;
 #[path = "team.rs"]
 pub mod team;
+/// The top bar's figures and the turn button's picture (`crates/native/src/this_turn.rs`).
+#[path = "this_turn.rs"]
+pub mod this_turn;
 use legatum_client::envelope::{EnvelopeInfo, SaveEnvelope, build_envelope, parse_envelope};
 use legatum_client::founding::{found_blocker_text, is_founder_candidate};
 use legatum_client::intent::{TapAction, TapMode, TapOrder, tap_order};
@@ -385,6 +388,8 @@ enum Page {
     Deal(TeamId),
     /// The Score ledger.
     Ledger,
+    /// Where the Gold comes from (`this_turn.rs`).
+    Gold,
     /// The finished game's report, from the end's filled button.
     GameReport,
     /// A teammate's page, and an Age card's Pay page (`team.rs`).
@@ -442,8 +447,6 @@ pub struct Snapshot {
     pub last_turn: Option<Value>,
     /// "off", "idle", "running" or "ready": the AI's orders for this turn, planned in the background.
     pub plan_ahead: &'static str,
-    /// The victory race in one line (always shown).
-    pub race: crate::rivals::RaceStrip,
     /// The Rivals page, when open.
     pub rivals: Option<crate::rivals::RivalsPage>,
     /// A met rival's page, when open.
@@ -500,6 +503,8 @@ pub struct Snapshot {
     pub music: legatum_client::music::MusicChoice,
     /// The supply coins and the open supply's page (`supply.rs`).
     pub supply: supply::SupplySnapshot,
+    /// The top bar's figures and what the turn button is about (`this_turn.rs`).
+    pub top: this_turn::TopSnapshot,
 }
 
 /// The advisor's suggestion, with the picker row its current step rings when that picker is open.
@@ -1671,7 +1676,7 @@ impl ClientSession {
         if !self.moments.is_empty() && opens_a_page(request) {
             return self.snapshot();
         }
-        if self.supply_call(request) {
+        if self.supply_call(request) || self.this_turn_call(request) {
             return self.snapshot();
         }
         let handled = self.economy_call(request);
@@ -2984,21 +2989,7 @@ impl ClientSession {
                         name: legatum_core::data::tech_name(t).into(),
                     })
                     .collect(),
-                turns_left: self
-                    .plan
-                    .research_queue(&view.research)
-                    .first()
-                    .and_then(|head| {
-                        if view.research.current == Some(*head) {
-                            view.research.turns_left
-                        } else {
-                            view.research
-                                .available
-                                .iter()
-                                .find(|t| t.tech == *head)
-                                .and_then(|t| t.turns)
-                        }
-                    }),
+                turns_left: self.research_turns_left(),
             },
             cities: {
                 let mut cities: Vec<CitySummary> = view
@@ -3029,13 +3020,13 @@ impl ClientSession {
                 .map(|u| u.id)
                 .collect(),
             can_end_turn: decisions.is_empty() && !view.finished,
+            top: self.top_snapshot(&decisions),
             decisions,
             picker,
             orders: orders.clone(),
             notice: self.notice.clone(),
             last_turn: self.last_turn.clone(),
             plan_ahead: self.plan_ahead_state(),
-            race: crate::rivals::strip(view),
             rivals: (self.page == Some(Page::Rivals))
                 .then(|| crate::rivals::rivals_page(view, orders)),
             empire: match self.page {
@@ -3105,6 +3096,20 @@ impl ClientSession {
             music: legatum_client::music::music_for_view(view),
             supply: self.supply_snapshot(),
         })
+    }
+
+    /// Turns until the technology researched after this turn's edits is known.
+    fn research_turns_left(&self) -> Option<i32> {
+        let research = &self.view.research;
+        let head = *self.plan.research_queue(research).first()?;
+        if research.current == Some(head) {
+            return research.turns_left;
+        }
+        research
+            .available
+            .iter()
+            .find(|t| t.tech == head)
+            .and_then(|t| t.turns)
     }
 
     /// What is in the player's hand, for the advisor.

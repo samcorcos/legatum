@@ -287,12 +287,12 @@ fn research_goes_through_the_turn_button_or_the_research_line() {
         1
     );
 
-    // Behind another decision, the research line at the top opens it.
+    // Behind another decision, the research button at the top opens it.
     let card = ask(&view, &[], Some(&plan), open, &schooled()).unwrap();
     assert_eq!(card.id, "research", "the open picker is in hand");
     assert_eq!(
         card.steps[0].instruction,
-        "Tap the research line at the top."
+        "Tap the round research button at the top."
     );
     assert_eq!(control_of(&card, 0), Some(Control::Research));
 }

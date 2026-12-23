@@ -15,7 +15,7 @@ struct GameView: View {
             || game.snapshot?.empire != nil || game.snapshot?.airPage != nil
             || game.snapshot?.deal != nil || game.snapshot?.ledger != nil
             || game.sidePage != nil || game.snapshot?.economy?.pageOpen == true
-            || game.snapshot?.supply?.page != nil
+            || game.snapshot?.supply?.page != nil || game.snapshot?.top?.goldPage != nil
             || game.snapshot?.citiesPage != nil || game.snapshot?.armyPage != nil
             || (game.onlineSeatsOpen && game.snapshot?.online != nil)
             || game.snapshot?.warPrompt != nil || game.snapshot?.unitPage != nil
@@ -146,6 +146,9 @@ struct GameView: View {
                     UnitOrderWarPage(prompt: prompt, snapshot: snapshot, game: game)
                 } else if let page = game.snapshot?.supply?.page {
                     SupplyPageView(page: page, game: game)
+                } else if let page = game.snapshot?.top?.goldPage {
+                    // Where the Gold comes from (NativeGold.swift).
+                    GoldPageView(page: page, game: game)
                 } else if let snapshot = game.snapshot, let page = snapshot.airPage {
                     AirWingPageView(page: page, snapshot: snapshot, game: game)
                 } else if let snapshot = game.snapshot, let team = snapshot.team, team.pageOpen {
