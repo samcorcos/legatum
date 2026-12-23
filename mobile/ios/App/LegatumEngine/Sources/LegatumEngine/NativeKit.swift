@@ -16,6 +16,8 @@ enum PageDismiss {
 struct PageFrame<Content: View, Dock: View>: View {
     let title: String
     let kicker: String?
+    /// The painting of the one thing the page is about, beside its name (`GamePicture`'s path).
+    let art: String?
     let dismiss: PageDismiss
     let showsDock: Bool
     /// Controls under the title that stay put while the body scrolls.
@@ -28,11 +30,12 @@ struct PageFrame<Content: View, Dock: View>: View {
     /// The advisor's tip, set by the game over its pages: it sits in the dock, above the call to action.
     @Environment(\.advisorPageTip) private var tip
 
-    init(title: String, kicker: String? = nil, dismiss: PageDismiss = .back, showsDock: Bool = true,
+    init(title: String, kicker: String? = nil, art: String? = nil, dismiss: PageDismiss = .back, showsDock: Bool = true,
          pinned: AnyView? = nil, part: String = "", onBack: @escaping () -> Void,
          @ViewBuilder content: @escaping () -> Content, @ViewBuilder dock: @escaping () -> Dock) {
         self.title = title
         self.kicker = kicker
+        self.art = art
         self.dismiss = dismiss
         self.showsDock = showsDock
         self.pinned = pinned
@@ -56,6 +59,10 @@ struct PageFrame<Content: View, Dock: View>: View {
                 }
                 .foregroundColor(Atlas.ink)
                 .accessibilityLabel(dismiss == .back ? "Back" : "Close")
+                if let art {
+                    GamePicture(art: art, size: 60, frame: .plain)
+                        .padding(.trailing, 6)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(Atlas.title(22))

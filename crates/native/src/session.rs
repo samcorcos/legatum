@@ -530,6 +530,8 @@ pub enum Selected {
         id: UnitId,
         name: String,
         unit: legatum_core::UnitKind,
+        /// Its painting ("units/spearman-256.png"), under the app's `terrain/` folder.
+        art: Option<String>,
         pos: Hex,
         hp: i32,
         moves_left: i32,
@@ -2616,6 +2618,7 @@ impl ClientSession {
                 id: u.id,
                 name: unit_name(view, u.owner, u.kind).into(),
                 unit: u.kind,
+                art: unit_orders::unit_art(view, u.owner, u.kind),
                 pos: u.pos,
                 hp: u.hp,
                 moves_left: u.moves_left,
@@ -3935,6 +3938,7 @@ mod tests {
         use legatum_client::advisor::AdvisorStep;
         let orb = |key: &'static str, label: &str| unit_orders::UnitAction {
             key,
+            icon: "ui-cross",
             label: label.into(),
             sub: None,
             why: None,

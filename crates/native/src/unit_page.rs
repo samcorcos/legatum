@@ -96,6 +96,8 @@ pub struct UnitPageCity {
 pub struct UnitPage {
     /// Its earned name, else its kind.
     pub name: String,
+    /// Its painting ("units/spearman-256.png"), under the app's `terrain/` folder.
+    pub art: Option<String>,
     /// Its kind (under an earned name), class and era.
     pub kicker: String,
     /// What it was told this turn, or stands doing; None while it waits for orders.
@@ -187,6 +189,7 @@ impl ClientSession {
                 None => facts.class_words.clone(),
             },
             name: named.unwrap_or(kind_name).to_string(),
+            art: unit_art(view, unit.owner, unit.kind),
             status: status_line(
                 view,
                 unit,

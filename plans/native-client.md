@@ -371,9 +371,10 @@ now, what else the declaration brings (`rivals::action_lines`) and what it repla
 War. It queues through the diplomacy path (`war_declaration`, `queue_diplomacy`), so the race shows "Declaring War";
 the attack goes with it only when War starts this turn. A captured city's page has a Raze row, asked first (above
 Defence when taken this turn; none for an original capital). Every refusal is the core's (`validate`), and exploring
-units take their `explore_step` at End turn. Follow-ups: the web's painted orb icons (`app/src/assets/icons/*.svg`)
-in place of the SF Symbols ink glyphs (iOS 15 cannot draw SVG; they need converting to PDF or PNG assets), and the
-web's target tags with damage on the map for a ranged unit.
+units take their `explore_step` at End turn. The orbs show the web's own icons (`UnitAction::icon`, after
+`trays/unitOrbs.ts`; #2469), and the tray and the promotion choice open with the unit's miniature, inside the tray
+where the web's stands half out of its top, so it covers nothing above. Follow-up: the web's target tags with damage on
+the map for a ranged unit.
 
 Not yet (unit orders, UI review of #2360):
 - A queued Upgrade, Siege, Disband, Pillage, Heal, Explore or Auto-fire has a row over the turn button
@@ -394,8 +395,9 @@ dock does not answer and a Found city it cannot give yet. The dock's button is C
 on the page's two perk cards, as in the tray), else Upgrade with its price, else Back to the map. An order given from the page is the tray's own
 (`unit_order`) and puts the page away: Upgrade, Siege, Pillage and Disband show pressed in the tray; Heal, Explore and
 Auto-fire move on to the next unit waiting; each keeps its row over the turn button once no unit is selected. The
-figures' rules, the class, the level, the record and the notes are the web's words, checked against its TypeScript for
-every unit in sight but barbarians on the fixture saves (`app/src/client.wasm.test.ts`). The upgrade says the health a
+figures' rules, the class, the level, the record and the notes are the web's words, checked against its TypeScript for every unit in sight but barbarians on the fixture saves (`app/src/client.wasm.test.ts`). Its miniature stands
+beside its name (`unit_orders::unit_art`: its people's own figure, by kind and owner, never by a veteran's name), and
+each figure, order row and its city's row has the web's icon (#2469). The upgrade says the health a
 Roman unit's Castrum restores (`unit_facts::upgrade_after`). Why an upgrade or Siege is refused is the core's reason
 said under that order's name (`plain_reason`: "Needs Mathematics."), not compared with the web, whose phone page puts it
 in a sentence naming the order ("Upgrades to Phalangite: needs Mathematics."). Native also words its own for Gold
@@ -415,7 +417,7 @@ decision. A queued promotion, name or aircraft Disband has its row over the turn
 the filled orb, since a tap on an enemy charges); once it aims, a tap on another target in reach moves the aim and a
 second tap fires.
 
-Not yet (unit page): the unit's painting, its one-line description, the tally marks beside
+Not yet (unit page): its one-line description, the tally marks beside
 the record, "No battles yet", a campaign member's section (#2362), Sparta's Retire reason, the occupation-lock line, the
 open-road (Yam Relay Station) and Colonia Victrix lines, the resting-heal forecast, the sentence that a unit short of
 supply fights weaker (the strength figure's tip and parts say what it loses), the Iron that a bought Siege frees on an
