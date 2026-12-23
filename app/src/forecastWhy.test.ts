@@ -134,15 +134,22 @@ describe("Why? on the phone's forecast strip: every number with its breakdown (i
     const none = fight({ defender_hp: 200, expected_damage_to_defender: 0, walls: { ...f.walls!, expected_damage: 0 } });
     expect(forecastWhy(none, forecastModel(none, true, v, spear, city.pos, []), v, spear, city.pos, { ranged: true }).health.map((h) => h.label)).toEqual(['Your Spearman', 'Geneva']);
     const how = (x: BattleForecast) => why(x).rules.find((r) => r.key === 'city-fire-how')!.text;
-    expect(how(f)).toBe('A city fires at the unit with the least health in range, before units move. Your attack then fights at the reduced health.');
+    expect(how(f)).toBe('A city fires at the unit with the least health in range, before anyone moves. Your attack then fights at the reduced health.');
     // Fought at another strength (this unit defends at 25, not 48): stated in plain English, not a formula (#2696).
-    expect(how({ ...f, city_strike: strike(25) })).toBe("Geneva fires at the unit with the least health in range, before units move. Its strength is 30 against your Spearman's 25. Your attack then fights at the reduced health.");
+    expect(how({ ...f, city_strike: strike(25) })).toBe("Geneva fires at the unit with the least health in range, before anyone moves. Its strength is 30 against your Spearman's 25. Your attack then fights at the reduced health.");
     // Ranged attack on a city: says once that a shot cannot capture (#2696).
     const archer = addUnit(v, 0, 'Archer', { q: 5, r: 4 });
     const rangedAssault = { ...a, can_capture: false } as CityAssaultForecast;
     const rw = forecastWhy(f, forecastModel(f, true, v, archer, city.pos, [], rangedAssault), v, archer, city.pos, { ranged: true });
     expect(rw.result?.text ?? '').not.toContain('A shot cannot capture a city');
     expect(rw.rules.find((r) => r.key === 'capture')?.text).toBe("Ranged units can't capture cities; move a melee unit in to take it.");
+    // When a weaker unit of yours is in range, the city's shot goes there: keep only the rule, with no strengths for this unit.
+    archer.hp = 40;
+    const cityTeam = v.players.find((p) => p.id === city.owner)!.team;
+    v.relations.push({ a: v.team, b: cityTeam, state: 'War', effective_turn: 1 });
+    const elsewhere = why({ ...f, city_strike: strike(25) });
+    expect(elsewhere.notes.find((n) => n.key === 'city-fire-elsewhere')?.text).toContain('likely your Archer (40 health), not this Spearman');
+    expect(elsewhere.rules.find((r) => r.key === 'city-fire-how')?.text).toBe('A city fires at the unit with the least health in range, before anyone moves.');
   });
 
   it('a later attack and a bombardment carry no fight numbers', async () => {

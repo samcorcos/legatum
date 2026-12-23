@@ -205,16 +205,16 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
   }
 
   // The city's shot has the totals of the tables above: say the rule, not the same terms again; when it fights at
-  // different strengths, state them in plain English rather than a formula (#2696).
+  // different strengths, state them in plain English rather than a formula. When the shot goes to another unit
+  // (!m.fire), keep only the rule so it never states a shot at this unit (#2696).
   const shot = f.city_strike;
   const sameTerms = !!m.fire && !!shot && shot.city_strength.total === m.strengths.them.total && shot.attacker_defense.total === m.strengths.you.total;
   const shown = !shot || !city ? rules : rules.map((r) => {
     if (r.key !== 'city-fire-how') return r;
-    if (sameTerms) return { ...r, text: `A city fires at the unit with the least health in range, before units move.${o.ranged ? '' : ' Your attack then fights at the reduced health.'}` };
+    if (!m.fire) return { ...r, text: 'A city fires at the unit with the least health in range, before anyone moves.' };
+    if (sameTerms) return { ...r, text: `A city fires at the unit with the least health in range, before anyone moves.${o.ranged ? '' : ' Your attack then fights at the reduced health.'}` };
     const strengths = `Its strength is ${shot.city_strength.total} against your ${m.unitLabel}'s ${shot.attacker_defense.total}.`;
-    return m.fire
-      ? { ...r, text: `${city.name} fires at the unit with the least health in range, before units move. ${strengths}${o.ranged ? '' : ' Your attack then fights at the reduced health.'}` }
-      : { ...r, text: `${city.name} fires before units move. ${strengths}` };
+    return { ...r, text: `${city.name} fires at the unit with the least health in range, before anyone moves. ${strengths}${o.ranged ? '' : ' Your attack then fights at the reduced health.'}` };
   });
 
   return {
