@@ -94,14 +94,16 @@ export const aWorks = (r: Resource): string => {
 
 /**
  * The fix for a shortage, said the same way everywhere (core `fix_clause`): "Bring another Iron deposit
- * inside your borders, or build a Mine on one for +1 Iron" (an Oil Well for Oil). `any` says "another" (you already have one).
+ * inside your borders, or build a Mine on one for +1 Iron" (an Oil Well for Oil). `any` says "another" (you already have one);
+ * with none yet the deposit is the only step, because a Mine adds supply only on one.
  */
 export const supplyPerDeposit = (faction?: string): number => SUPPLY_PER_DEPOSIT * (faction === 'Germany' ? 2 : 1);
 export const supplyPerMine = (faction?: string): number => SUPPLY_PER_MINE * (faction === 'Germany' ? 2 : 1);
 
 export function fixClause(r: Resource, any: boolean, faction?: string): string {
   const name = RESOURCE_INFO[r].name;
-  return `Bring ${any ? `another ${name} deposit` : `${withArticle(name)} deposit`} inside your borders, or build ${aWorks(r)} on one for +${supplyPerMine(faction)} ${name}.`;
+  if (!any) return `Bring ${withArticle(name)} deposit inside your borders.`;
+  return `Bring another ${name} deposit inside your borders, or build ${aWorks(r)} on one for +${supplyPerMine(faction)} ${name}.`;
 }
 
 /**
