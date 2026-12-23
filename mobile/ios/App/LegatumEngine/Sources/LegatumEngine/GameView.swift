@@ -200,9 +200,11 @@ struct GameView: View {
                 EconomyCityBuyPage(offer: offer, snapshot: snapshot, game: game)
             }
         } else if let snapshot = game.snapshot, let page = snapshot.cityPage {
-            // Only the city page (with its picker) carries the tip: its steps name that page's controls.
+            // Only the city page (with its picker) carries the tip: its steps name that page's controls. One about the
+            // map under it ("Tap your Scout.") waits until the page closes.
+            let tip = advice.flatMap { $0.step?.target?.kind == "tile" ? nil : $0 }
             CityPageView(page: page, snapshot: snapshot, game: game)
-                .environment(\.advisorPageTip, advice.map { AnyView(AdvisorTipLine(card: $0, game: game)) })
+                .environment(\.advisorPageTip, tip.map { AnyView(AdvisorTipLine(card: $0, game: game)) })
         } else if let snapshot = game.snapshot, let page = snapshot.unitPage {
             // What the unit tray's More opens (NativeUnitPage.swift).
             UnitPageView(page: page, snapshot: snapshot, game: game)

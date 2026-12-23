@@ -130,8 +130,8 @@ extension NativeGame {
     }
 }
 
-/// The advisor's tip (spec §6): your seal, the step in one line of 38 points, and × (44 points). VoiceOver reads why
-/// as the hint.
+/// The advisor's tip (spec §6): your seal, the step in one line of 38 points (two when a small phone would cut it), and
+/// × (44 points). VoiceOver reads why as the hint.
 struct AdvisorTipLine: View {
     let card: AdvisorCard
     @ObservedObject var game: NativeGame
@@ -143,8 +143,9 @@ struct AdvisorTipLine: View {
                 Text(card.line)
                     .font(Atlas.strong(15))
                     .foregroundColor(Atlas.ink)
-                    .lineLimit(1)
+                    .lineLimit(2)
                     .minimumScaleFactor(0.8)
+                    .padding(.vertical, 6)
                 Spacer(minLength: 0)
             }
             .accessibilityElement(children: .ignore)
@@ -164,7 +165,7 @@ struct AdvisorTipLine: View {
             .padding(.vertical, -3)
             .accessibilityLabel(card.acknowledge ? "Got it" : "Not now")
         }
-        .frame(height: 38)
+        .frame(minHeight: 38)
         .padding(.leading, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .plaque(corner: 12)

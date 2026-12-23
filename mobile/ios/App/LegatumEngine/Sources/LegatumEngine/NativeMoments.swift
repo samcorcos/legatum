@@ -576,7 +576,9 @@ struct MomentPlate: View {
                                 Color.clear.preference(key: MomentTextHeight.self, value: inner.size.height)
                             })
                     }
+                    .scrolledContent()
                 }
+                .showsMoreBelow()
                 .ignoresSafeArea(edges: .top)
             }
             .onPreferenceChange(MomentTextHeight.self) { textHeight = $0 }

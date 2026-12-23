@@ -98,8 +98,10 @@ struct PageFrame<Content: View, Dock: View>: View {
                 }
                 .padding(16)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .scrolledContent()
             }
             .id(part)
+            .showsMoreBelow()
             let docked = dock()
             let hasDock = showsDock && !(docked is EmptyView)
             if hasDock || tip != nil {
@@ -132,6 +134,47 @@ struct PageFrame<Content: View, Dock: View>: View {
         let mine = appearance
         DispatchQueue.main.asyncAfter(deadline: .now() + TapGuard.seconds) {
             if appearance == mine { fresh = false }
+        }
+    }
+}
+
+/// Where a scrolling body's content ends on the screen.
+private struct ContentBottom: PreferenceKey {
+    static let defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
+}
+
+extension View {
+    /// The whole content of a scroll view that `showsMoreBelow`.
+    func scrolledContent() -> some View {
+        background(GeometryReader { geo in
+            Color.clear.preference(key: ContentBottom.self, value: geo.frame(in: .global).maxY)
+        })
+    }
+
+    /// A short fade with a chevron at a scroll view's foot while its content (`scrolledContent`) goes on below: rows can
+    /// end exactly at the dock, and then nothing else says there are more. It goes away at the end, whose last 16 points
+    /// are the content's own margin.
+    func showsMoreBelow() -> some View {
+        overlayPreferenceValue(ContentBottom.self) { bottom in
+            GeometryReader { geo in
+                if bottom > geo.frame(in: .global).maxY + 17 {
+                    LinearGradient(colors: [Atlas.paper.opacity(0), Atlas.paper], startPoint: .top, endPoint: .bottom)
+                        .overlay(
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundColor(Atlas.ink2)
+                                .padding(.bottom, 4),
+                            alignment: .bottom
+                        )
+                        .frame(height: 36)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                }
+            }
+            // With no dock the content runs on to the screen's edge, and so does the fade.
+            .ignoresSafeArea(.container, edges: .bottom)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
         }
     }
 }
