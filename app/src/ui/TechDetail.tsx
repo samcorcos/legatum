@@ -1,7 +1,10 @@
+import { useMemo } from 'react';
 import type { PlayerView, TechUnlock } from '../types';
 import { effectiveTurnLimit, factionItemName, INDIA_CAPITAL_RADIUS, INDIA_NETWORK_RADIUS, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_YIELD_PERCENT_PER_HEX, greatWorkRules, itemDescription, isGreatWork, isNoGoldPlayer, itemName } from '../data';
 import { hasUnlimitedAirRange, isAircraft } from '../airText';
 import { firstBuildForecast } from '../research';
+import { useGame } from '../store';
+import { unlockAfterTombOrder } from '../tombForecast';
 import { arrivalText } from './eraResearch';
 import { BreakdownTable, Tip, YieldSourceTable } from './index';
 import { YIELD_KEYS, YIELD_LABEL } from './bits';
@@ -15,7 +18,10 @@ export function IndiaForecastNote({ unlocks }: { unlocks: TechUnlock[] }) {
   return <p className="research-faction-note">India: each other Indian city within {INDIA_NETWORK_RADIUS} tiles adds {INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production. Corruption cuts city yields by {INDIA_YIELD_PERCENT_PER_HEX}% per tile beyond {INDIA_CAPITAL_RADIUS} from the capital, up to 100%. The city forecasts below include both.</p>;
 }
 
-export function UnlockDetail({ view, unlock, turns }: { view: PlayerView; unlock: TechUnlock; turns: number | null }) {
+export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerView; unlock: TechUnlock; turns: number | null }) {
+  // A Royal Tomb order given this turn changes what every city can put into a build.
+  const orders = useGame((s) => s.orders[s.seat]);
+  const unlock = useMemo(() => unlockAfterTombOrder(view, orders ?? [], standing), [view, orders, standing]);
   const build = firstBuildForecast(view, unlock, turns);
   const ready = build ? view.turn + build.totalTurns - 1 : 0;
   const late = ready > effectiveTurnLimit(view.turn_limit);
