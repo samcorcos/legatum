@@ -103,22 +103,6 @@ fn walk_turns(v: &PlayerView, u: &UnitView, path: &[Hex]) -> Option<i32> {
     Some(turns)
 }
 
-/// Units of other teams at War with the owner of `city` that already stand within 3 tiles of it
-/// (military, no Scouts or barbarians): the genes `joint_siege` and `joint_target` count them.
-pub(crate) fn joint_besiegers(v: &PlayerView, city: &CityView) -> Vec<UnitId> {
-    let target = v.team_of(city.owner);
-    v.units
-        .iter()
-        .filter(|u| u.military && u.kind != UnitKind::Scout && !u.owner.is_barbarian())
-        .filter(|u| {
-            let t = v.team_of(u.owner);
-            t != v.team && t != target && v.teams_at_war(t, target)
-        })
-        .filter(|u| u.pos != city.pos && u.pos.distance(city.pos) <= 3)
-        .map(|u| u.id)
-        .collect()
-}
-
 impl Planner<'_> {
     /// Capture clock for an existing, visible wartime objective. The same combat rollout
     /// used for a new strike determines whether waiting past the treasury deadline works.
@@ -649,8 +633,18 @@ impl Planner<'_> {
         // the force, in place from the first round; their losses are not ours.
         let mut joined: Vec<UnitId> = Vec::new();
         if self.decisions.joint_siege > 0 && self.hard_defense() {
-            let me = sim.me;
-            let theirs = joint_besiegers(&sim, city);
+            let (me, team, target) = (sim.me, sim.team, sim.team_of(city.owner));
+            let theirs: Vec<UnitId> = sim
+                .units
+                .iter()
+                .filter(|u| u.military && u.kind != UnitKind::Scout && !u.owner.is_barbarian())
+                .filter(|u| {
+                    let t = sim.team_of(u.owner);
+                    t != team && t != target && sim.teams_at_war(t, target)
+                })
+                .filter(|u| u.pos != city.pos && u.pos.distance(city.pos) <= 3)
+                .map(|u| u.id)
+                .collect();
             for u in sim.units.iter_mut().filter(|u| theirs.contains(&u.id)) {
                 u.owner = me;
             }
@@ -1073,67 +1067,6 @@ mod sparta_wound_tests {
             alone.is_none_or(|t| joint < t),
             "the other empire's two Spearmen must shorten the siege: {alone:?} vs {joint}"
         );
-    }
-
-    #[test]
-    fn a_march_prefers_the_city_another_empire_is_besieging() {
-        // Two equal enemy cities, the northern one nearer; a third empire's units stand
-        // beside the southern one.
-        let (near, besieged) = (off(10, 3), off(11, 9));
-        let mut v = ViewBuilder::new(24, 14)
-            .faction(Faction::India)
-            .city(1, ME, off(4, 5), 3)
-            .city(2, crate::fixture::ENEMY, near, 3)
-            .city(3, crate::fixture::ENEMY, besieged, 3)
-            .unit(1, ME, UnitKind::Spearman, off(6, 5))
-            .unit(2, ME, UnitKind::Spearman, off(6, 6))
-            .unit(3, ME, UnitKind::Spearman, off(6, 7))
-            .unit(
-                11,
-                legatum_core::PlayerId(3),
-                UnitKind::Spearman,
-                off(12, 9),
-            )
-            .unit(
-                12,
-                legatum_core::PlayerId(3),
-                UnitKind::Spearman,
-                off(11, 10),
-            )
-            .build();
-        v.turn = 60;
-        // At War with their owner, as the third empire is; at Peace with the third empire.
-        let third = legatum_core::PlayerId(3);
-        let (me, enemy, third) = (v.team, v.team_of(crate::fixture::ENEMY), v.team_of(third));
-        v.diplomacy.legacy = false;
-        v.diplomacy.relations = [
-            (me, enemy, RelationState::War),
-            (enemy, third, RelationState::War),
-            (me, third, RelationState::Peace),
-        ]
-        .map(|(a, b, state)| legatum_core::diplomacy::Relation {
-            a,
-            b,
-            state,
-            effective_turn: 0,
-            guarantee_until: 0,
-            version: 1,
-            security: None,
-            war_id: (state == RelationState::War).then_some(1),
-            declarers: Vec::new(),
-        })
-        .to_vec();
-        let pick = |v: &PlayerView, gene: i32| {
-            let mut p = crate::fixture::planner(v, 7);
-            p.difficulty = legatum_core::AiDifficulty::Hard;
-            p.decisions.joint_target = gene;
-            let army: Vec<_> = v.units.iter().filter(|u| u.owner == ME).collect();
-            p.campaign_target(&army)
-        };
-        assert_eq!(pick(&v, 0), Some(near));
-        assert_eq!(pick(&v, 100), Some(besieged));
-        v.units.retain(|u| u.owner == ME);
-        assert_eq!(pick(&v, 100), Some(near), "nobody else is there");
     }
 
     #[test]

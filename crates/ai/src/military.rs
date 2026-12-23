@@ -4704,14 +4704,6 @@ impl Planner<'_> {
                             .iter()
                             .filter(|u| u.military && u.pos.distance(city.pos) <= 2)
                             .count() as i32;
-                // Gene `joint_target`: a city another empire is already besieging is worth more.
-                let priority = priority
-                    + if self.decisions.joint_target > 0 && self.hard_defense() {
-                        let joined = crate::opportunity::joint_besiegers(self.view(), city).len();
-                        self.decisions.joint_target * joined.min(4) as i32
-                    } else {
-                        0
-                    };
                 // Walled cities fire back every turn of the siege: prefer unwalled ones.
                 let fire = if legatum_core::city_fires(city) { 3 } else { 2 };
                 let range = self.decisions.campaign_range
