@@ -118,11 +118,22 @@ describe('unit lines, queueing behind a prerequisite, rates and Walls names', ()
       expect(waitReason(queued.city, walls)).toBe('under attack');
       const first = show(true, walls, [granary]).now;
       expect([first.status, first.rows[0]!.note], walls.building).toEqual(['Under attack', '15 turns once started']);
+      expect([queued.card.underAttack, queued.now.underAttack, show(true, walls, []).now.underAttack, show(false, walls, []).now.underAttack], walls.building).toEqual([true, false, true, false]);
       // An old save's queue can name a building the game no longer has.
       expect(show(true, spearman, [{ kind: 'Building', building: 'College' } as unknown as ProductionItem]).now.rows).toHaveLength(1);
       // Clear of the attack, the turns are back.
       expect(show(false, spearman, [walls, granary]).now.rows.map((r) => r.note), walls.building).toEqual(['Done in 21 turns', 'Done in 36 turns']);
     }
+  });
+
+  it('several Walls upgrades in one queue each say what they bring the Walls to (#2650)', () => {
+    const up = { kind: 'Building', building: 'UpgradeWalls' } as const;
+    const notes = (queue: ProductionItem[]) => {
+      const city = cityWith({ producing: spearman, production_queue: queue, production_cost: 40, turns_to_complete: 8, options: [opt(spearman, 40, 10), opt(up, 80, 13)] });
+      return cityNow({ view: viewWith(city), city: { ...city, walls_level: 1, walls_upgrades: 1 }, orders: [] }).rows.map((r) => r.note.split(' · ')[0]);
+    };
+    expect(notes([up, up])).toEqual(['Health to +20%', 'Health to +30%']);
+    expect(notes([up])).toEqual(['Done in 21 turns']);
   });
 
   it('a build that would never finish is marked, except while the Royal Tomb stops the city (#2650)', () => {

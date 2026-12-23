@@ -37,7 +37,9 @@ export function BuildDetail({ card, city, view, act, onBack, onWhere }: { card: 
   const compare = !!where && showsWhereToBuild(where);
 
   // Build: an item not ready says why in its place; a tile-placed build asks for its tile first.
-  const canBuild = !done && !active && card.state === 'ready';
+  // Walls work under attack starts and collects Production; it only can't finish yet.
+  const startable = card.state === 'ready' || !!card.underAttack;
+  const canBuild = !done && !active && startable;
   const build = () => {
     if (!canBuild) return;
     if (site && card.unplaced) { act.place(site, 'build'); return; }
@@ -47,7 +49,7 @@ export function BuildDetail({ card, city, view, act, onBack, onWhere }: { card: 
     onBack();
   };
   // + Queue: a build short of supply can wait behind other work, never at the head of an empty queue.
-  const canQueue = !done && (card.state !== 'notyet' || card.queueable) && !card.duplicate && !act.full && !(card.state === 'blocked' && headOnly)
+  const canQueue = !done && (card.state !== 'notyet' || card.queueable) && !card.duplicate && !act.full && !(card.state === 'blocked' && !startable && headOnly)
     && act.queue.length + card.chain.length <= QUEUE_MAX;
   // The city is making something else: queueing behind it is the safe default.
   // While the Royal Tomb stops the city nothing is built now, so queueing is the one offer (legatum-ui). A build whose
@@ -83,7 +85,8 @@ export function BuildDetail({ card, city, view, act, onBack, onWhere }: { card: 
   };
 
   // The one line under the buttons: why it cannot start, else what buying leaves in the treasury.
-  const why = card.state === 'notyet' || card.state === 'blocked' ? card.why
+  const why = card.underAttack && !active && !tomb ? `It can't finish while ${city.name} is under attack.`
+    : card.state === 'notyet' || card.state === 'blocked' ? card.why
     : active ? tomb ? 'Waits for the tomb' : `${city.name} is building it`
     : buyable && buyWhy ? buyWhy.replace(/^Need (\d+) more Gold$/, 'You need $1 more Gold to buy it.')
     : aim ? `${card.tiles} tiles to choose from on the map`
@@ -117,7 +120,7 @@ export function BuildDetail({ card, city, view, act, onBack, onWhere }: { card: 
       </div>
       <div className="m-build-acts" data-advisor-actions="">
         {!notYet && !tomb && <button type="button" className={`m-btn${buildFilled ? ' pri' : ''} grow`} data-primary-action={buildFilled || undefined} data-advisor-action="build" data-testid="build-now"
-          aria-label={`${replacing ? 'Build now' : 'Build'} ${card.name}`} disabled={!canBuild} onClick={build}>{active ? 'Building' : replacing && card.state === 'ready' ? 'Build now' : 'Build'}</button>}
+          aria-label={`${replacing ? 'Build now' : 'Build'} ${card.name}`} disabled={!canBuild} onClick={build}>{active ? 'Building' : replacing && startable ? 'Build now' : 'Build'}</button>}
         {(!notYet || card.queueable) && <button type="button" className={`m-btn${queueFilled ? ' pri' : ''} grow`} data-primary-action={queueFilled || undefined} data-advisor-action="queueBuild" data-testid="build-queue" aria-label={card.chain.length > 1 && card.after ? `Queue ${card.name} after ${card.after}` : `Queue ${card.name}`} disabled={!canQueue} onClick={queue}>
           {flash ?? (card.duplicate ? 'Queued' : act.full ? 'Queue full' : queueWord)}
         </button>}

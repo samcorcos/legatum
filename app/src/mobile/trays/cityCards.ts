@@ -60,6 +60,8 @@ export interface BuildCard {
   state: 'ready' | 'active' | 'blocked' | 'notyet';
   /** Why it cannot start, in two to four words. */
   why: string | null;
+  /** Walls work under attack: it can start and collect Production, but can't finish until the attack ends. */
+  underAttack?: boolean;
   /** The advisor's pick for an idle city: shown first and ringed. */
   pick: boolean;
   /** How many times the queue holds it. */
@@ -216,6 +218,7 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
       olderOf: role?.olderOf ?? null, betterOf: role?.betterOf ?? null, queueable: false,
       state: active ? 'active' : stopped ? 'blocked' : 'ready',
       why: wallsUnderAttack ? 'Under attack' : blocked ? shortReason(o.resource_blocker!, o.supply_need) : null,
+      underAttack: wallsUnderAttack && !blocked,
       pick: false, queued: n,
       duplicate: !terrainList && (o.item.kind === 'Building' || o.item.kind === 'Improvement' || o.item.kind === 'Wonder') && n >= (isUpgradeWalls(o.item) ? wallsLeft : 1),
       all: all.length > 1 ? all : [],
@@ -283,6 +286,8 @@ export interface CityNow {
   /** The whole queue, the head included, as the orders hold it. */
   queue: ProductionItem[];
   rows: QueueRow[];
+  /** Walls work under attack: it can't finish, so its bar is grey. */
+  underAttack: boolean;
   /** Egypt's Royal Tomb work: none of its cities builds; the queue waits. */
   tomb: boolean;
   /** Progress kept for builds that are neither being made nor queued (the old panel's Banked line), and why one waits. */
@@ -311,6 +316,8 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
   const stored = changed ? option?.production_stored ?? 0 : d.production_stored;
   const cost = item?.kind === 'Project' ? null : changed ? option?.cost ?? null : d.production_cost ?? option?.cost ?? d.options.find((o) => sameItem(o.item, item))?.cost ?? null;
   let walled = 0;
+  // Several Walls upgrades in one queue share a name, so each says what it brings the Walls to.
+  const manyWalls = queue.filter(isUpgradeWalls).length > 1;
   // Banked progress is said once, on an item's first queued copy.
   const rows0 = new Set<string>();
   // A queued item is done after everything before it: the turns add up (at today's yields).
@@ -327,7 +334,8 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
     const bank = (d.production_banked ?? []).find((b) => sameItem(b.item, q));
     const kept = bank && o && !rows0.has(itemKey(q)) ? `${costInFactionYield(faction ?? 'India', bank.progress)} of ${costInFactionYield(faction ?? 'India', o.cost)} kept` : '';
     rows0.add(itemKey(q));
-    const note = [kept, when].filter(Boolean).join(' · ');
+    const health = manyWalls && isUpgradeWalls(q) ? `Health to +${Math.min(MAX_WALL_UPGRADES, (city.walls_upgrades ?? 0) + walled) * WALL_UPGRADE_BONUS_PERCENT}%` : '';
+    const note = [health, kept, when].filter(Boolean).join(' · ');
     return [{ index: i, item: q, key: `${i}-${itemKey(q)}`, name: itemLabel(view, city, q, isUpgradeWalls(q) ? walled : 1), note }];
   });
   const occupied = city.occupation_lock != null;
@@ -345,7 +353,7 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
     ? { name: itemLabel(view, city, old), progress: costInFactionYield(faction ?? 'India', d.production_stored) } : null;
   return {
     item, name: item ? itemLabel(view, city, item) : '', next, stored, cost: cost === null ? null : costInFactionYield(faction ?? 'India', cost), status, waiting, changed,
-    choose: city.owner === view.me && !item && !automated && !occupied, queue, rows, tomb, banked, setAside,
+    choose: city.owner === view.me && !item && !automated && !occupied, queue, rows, tomb, underAttack: walls && !tomb, banked, setAside,
   };
 }
 

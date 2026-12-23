@@ -541,9 +541,14 @@ pub fn production_why(view: &PlayerView, city: &CityView, item: Option<&Producti
                 Some(f),
             );
             let blocked = city.detail.as_ref().is_some_and(|d| d.walls_blocked);
-            if matches!(building, BuildingKind::Walls | BuildingKind::UpgradeWalls) && blocked {
+            let work = match building {
+                BuildingKind::Walls | BuildingKind::UpgradeWalls => Some(walls.clone()),
+                BuildingKind::WallsOfConstantinople => Some(item_name(item, Some(f))),
+                _ => None,
+            };
+            if let Some(work) = work.filter(|_| blocked) {
                 return format!(
-                    "No {walls} work can finish while {} is under attack. Production waits.",
+                    "No {work} work can finish while {} is under attack. Production waits.",
                     city.name
                 );
             }
