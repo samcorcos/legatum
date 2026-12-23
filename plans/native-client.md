@@ -625,6 +625,14 @@ As built:
   wear their dashed hex, and a city's banner fades over a unit behind it
   (`bannerUnitOverlapAlpha`, now in `crates/render`). On the iPhone, as on any touch screen, it fades only over the
   selected unit: the session publishes what is in hand beside its marks (`session::focus`).
+- It takes the ordinary map's other inputs (issue 2613): the tile under the mouse is outlined (ringed in the player's
+  colour where a click selects) with MapCanvas's cursors, and hovering shows the tile card or, with a unit in hand, the
+  forecast card over an enemy; a long press opens the tile's card, a double tap zooms, a route dragged from the unit is drawn and
+  ordered on release, Shift+right-click adds a stop and holding Shift plans from the end of the route (the marks come
+  from `legatum_client::marks`, `Pointer::drag` and `Pointer::stops`), and the arrow keys and WASD pan. A first tap
+  opens the touch card. The cards are MapCanvas's own (`app/src/map/MapCards.tsx`, shared by both maps), and the
+  waiting tap and open card live in one store (`app/src/map/mapTouch.ts`). The wrapper takes keyboard focus
+  (`tabIndex={0}`, `role="application"`), so the game's keys work on it.
 - Tile pickers, aircraft and campaigns (#2616). A tap or click takes a picker's pick first (`tilePickers.ts`
   `pickerClick`, as the ordinary map's `clickHex`): a wonder's site, a terrain improvement's tile, a tile to buy, a
   selected city's improvable tile, an aircraft's strike, recon or rebase target. The page works the pickers' tiles out
@@ -636,15 +644,21 @@ As built:
   each running campaign's target wears the iPhone's ring. The iPhone shares the order lines and campaign targets (`legatum_client::air::air_order_line`,
   `campaigns::campaign_targets`); the web's rings and picker tiles come from `air::{air_overlay, picker_tiles}`, and the
   iPhone keeps its own `air_marks`.
-- Checked by hand with `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers, on WebGL2; the current code
+- Checked by hand with `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers, on WebGL2 (it covers the
+  hover and forecast cards, the touch card on a first tap, long press, double tap, a dragged route, a Shift stop and
+  keyboard focus; `LEGATUM_SHOTS=<folder>` also saves the cards on both maps at 1000x600 and 1440x900); the current code
   is not proven on WebGPU. `tools/perf/rustmap-frames.cjs` times it against the TypeScript map on a Mac; there are no
   valid frame times yet.
 
 Not yet:
 
-- Map inputs still the ordinary map's only: hovering for the tile card and the forecast card (a hovered strike
-  target's forecast, a placement's words), a long press's tile card, a double tap's zoom, dragging a route from the
-  unit, Shift's stops on a route, keyboard shortcuts on the map.
+- Map inputs still the ordinary map's only: the Settle lens's site card, the armed Ping's ghost ring, and a Safari
+  trackpad pinch (`gesturestart`).
+- The cards' words come from the TypeScript planner (`path.ts`): where it and `legatum_client::route` differ (enemy
+  reach, below), the card's turn count can disagree with the route drawn. Hover cards do not yet step around city
+  banners, which the worker draws.
+- A Shift stop's preview weighs terrain only, while Shift+right-click orders the leg the TypeScript planner picks, which
+  goes round units, so the two can differ.
 - The pickers' marks are one layer under the units and banners: the ordinary map draws the hovered or clicked tile,
   the prices, the confirm mark, the air picker's targets and the strike and recon reticles over the unit standing there. A ring's label sits at its
   first bearing (the widest ring's up and right, the next one's up and left) and does not yet move clear of the base, the banners, the panels or the screen's edge;
@@ -655,12 +669,17 @@ Not yet:
 - From the UI review of #2617, before the default flips:
   - The picker marks (the hover wash, price chips, confirm mark, air targets and reticles) must draw above the units and
     banners: today a price can be hidden entirely.
-  - The pickers' hover tile card and forecast: the wonder's card says "Hover a highlighted tile…".
   - Ring labels must stay on screen and clear of the banners.
   - The campaign mark needs the ordinary map's arrow, name and stage.
   - No queued-order pip on the hangar's badge yet.
   - The selected aircraft is not painted on its base.
   - The phone shell's buy and wonder aim trays are not yet shot on this map.
+- From the UI and advisor reviews of #2614, before the default flips:
+  - The selected-unit panel is shorter on the Rust map, so Auto-explore and Sleep are pushed below its scroll.
+  - The advisor's ring can land on a touch or hover card (`Advisor.tsx` finds the map by `closest('[data-game-map]')`,
+    and the cards stand inside the wrapper): put `data-game-map` on the canvas, or leave the cards out.
+  - The advisor's "Click Lens" has no Lens button to click.
+  - The card's turn count comes from `path.ts` and can disagree with the route drawn (above).
 - The route planner is the iPhone's (`legatum_client::route`): it does not yet steer clear of known enemy reach or
   plan through friends sure to clear their tile, as the ordinary map's does, and a War declared this turn does not
   yet open the way for the preview.
@@ -669,10 +688,10 @@ Not yet:
 - A faded banner fades as one picture: the ordinary map keeps a besieged city's health bar at least 78% opaque.
 - What the native map also lacks: the marks listed as still to port under Phase 1c (a city under attack shows no
   alarm).
-- What the ordinary map draws for a selected unit that this one does not yet: the touch confirm card on the first tap
-  (the waiting tap lives only in `RustMap.tsx`; the fix is to keep it in the store that `MapCanvas`'s touch card
-  reads), the ▲/▼ strength marks and the −N pills on enemies, a queued shot's outline on its target tile and the order
-  badge on the shooter, and the target mark when hovering an enemy in range.
+- What the ordinary map draws for a selected unit that this one does not yet: the ▲/▼ strength marks and the −N pills
+  on enemies, a queued shot's outline on its target tile and the order badge on the shooter, ranged mode's wash on
+  the tiles it can shoot, the pips at a route's Shift stops, the mark on a tile no route reaches, the route's risk mark,
+  and the faded route and red cue of a unit city fire will destroy.
 - Order lines: no line yet to another unit's standing destination (`goto`), and an order that will fail still draws
   one; the ordinary map does the reverse on both.
 - Names and resource medallions are painted into the chunks, so between two chunk levels they shrink a little (at zoom

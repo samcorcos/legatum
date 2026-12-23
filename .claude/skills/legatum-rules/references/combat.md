@@ -190,7 +190,7 @@ function decides what an attack on a hostile city's tile damages:
   `app/src/format.ts`; a tile-card note on your own threatened, ungarrisoned city when a unit is
   selected (`app/src/ui/forecastWarnings.ts::reinforcementNote`); the garrison promise shows only
   when the planned route arrives this turn (hovering your own city draws no route, so
-  `MapCanvas.tsx::routeTurnsTo` plans one for the note), otherwise the note gives the arrival in
+  `map/MapCards.tsx::useMapPreview` (`routeTurnsTo`) plans one for the note), otherwise the note gives the arrival in
   the warning style, tilecard-warn with an alert icon ("Your <Unit> reaches <City> in N turns. Until
   then the city has no garrison."), and the advisor's Support tip skips a unit
   the city fire destroys before it moves (#1647). Tests:

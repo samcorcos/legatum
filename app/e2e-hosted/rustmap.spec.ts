@@ -1,5 +1,7 @@
 // The Rust map (crates/render in WebAssembly) behind ?rustmap=1, on the hosted build under its real security headers.
 //   scripts/build-wasm.sh && scripts/build-rustmap.sh && scripts/build-web.sh --skip-wasm
+//   (LEGATUM_WASM_NO_OPT=1 before each build where wasm-opt cannot run; LEGATUM_CHROMIUM=<path> for a local Chromium;
+//   LEGATUM_SHOTS=<folder> also saves the cards on both maps at 1000x600 and 1440x900 for the UI review.)
 //   cd app && npm run e2e:hosted -- rustmap
 // Without the package (scripts/build-rustmap.sh) only the first test applies. That the flag costs nobody else a download
 // is checked in e2e/turn-flow.spec.ts. WebGPU needs a real graphics card (LEGATUM_WEBGPU=1 also runs the map on it, on a Mac).
@@ -75,7 +77,8 @@ for (const [query, backend] of [['webgl2', 'webgl2'], ...(webgpu ? [['1', 'webgp
     // Leave only the map on screen.
     await clearOverlays(page);
     await page.addStyleTag({ content: '.game > *:not(.map-wrap) { visibility: hidden !important; }' });
-    // A pan by the pointer: the land under it moves with it.
+    // A pan by the pointer: the land under it moves with it. (A press on the selected unit would drag a route instead.)
+    await page.evaluate(() => (window as unknown as MapWindow).legatum.getState().select(null));
     const before = await camera(page);
     await page.mouse.move(500, 300);
     await page.mouse.down();
@@ -272,3 +275,192 @@ test('a lost graphics context gives way to the ordinary map', async ({ page, bro
   await expect(page.locator('canvas[data-game-map]')).toBeVisible({ timeout: 60_000 });
   await expect(page.locator('[data-rust-map]')).toHaveCount(0);
 });
+
+/** Where a tile is on the page, on whichever map is drawn. */
+const onPage = (page: Page, h: Hex) => page.evaluate((h) => {
+  const w = window as unknown as MapWindow & { legatumMap?: { toScreen(h: Hex): { x: number; y: number } } };
+  const rust = document.querySelector('[data-rust-map]');
+  const box = (rust ?? document.querySelector('canvas[data-game-map]'))!.getBoundingClientRect();
+  const p = rust ? w.legatumRustMap!.toScreen(h) : w.legatumMap!.toScreen(h);
+  return { x: box.left + p.x, y: box.top + p.y };
+}, h);
+
+/** One of your military units with moves and no order, and the nearest enemy at War you can see. */
+async function aFight(page: Page) {
+  const pick = await page.evaluate(() => {
+    const s = (window as unknown as MapWindow).legatum.getState();
+    const v = s.views![s.seat];
+    const ordered = new Set((s.orders[s.seat] ?? []).map((o) => ('unit' in o ? o.unit : -1)));
+    const teamOf = (owner: number) => v.players.find((p) => p.id === owner)?.team;
+    const war = (owner: number) => {
+      const team = teamOf(owner);
+      if (team === undefined) return owner > 200; // barbarians
+      if (team === v.team) return false;
+      return v.diplomacy?.relations.some((r) => ((r.a === v.team && r.b === team) || (r.b === v.team && r.a === team)) && r.state === 'War') ?? false;
+    };
+    const visible = (h: Hex) => { const col = h.q + (h.r - (h.r & 1)) / 2; return !!v.tiles[h.r * v.width + col]?.visible; };
+    const dist = (a: Hex, b: Hex) => (Math.abs(a.q - b.q) + Math.abs(a.r - b.r) + Math.abs(a.q + a.r - b.q - b.r)) / 2;
+    const foes = v.units.filter((u) => war(u.owner) && visible(u.pos) && !v.cities.some((c) => c.pos.q === u.pos.q && c.pos.r === u.pos.r));
+    let best: { unit: number; from: Hex; foe: Hex; d: number } | null = null;
+    for (const u of v.units) {
+      if (u.owner !== v.me || !u.military || u.ranged > 0 || ordered.has(u.id) || u.occupation_lock != null || u.moves_left < u.max_moves) continue;
+      for (const f of foes) {
+        const d = dist(u.pos, f.pos);
+        if (d >= 1 && d <= 6 && (!best || d < best.d)) best = { unit: u.id, from: u.pos, foe: f.pos, d };
+      }
+    }
+    return best;
+  });
+  return pick;
+}
+
+async function playable(page: Page, query: string) {
+  const errors = await open(page, query);
+  if (query.includes('rustmap')) await settled(page);
+  else await page.waitForTimeout(2_000);
+  await clearOverlays(page);
+  return errors;
+}
+
+test('hovering shows the tile card, and with a unit in hand the forecast card over an enemy', async ({ page }) => {
+  test.skip(!built, 'scripts/build-rustmap.sh has not made the package');
+  const errors = await playable(page, '&rustmap=webgl2');
+  await page.addStyleTag({ content: '.game > *:not(.map-wrap) { visibility: hidden !important; }' });
+  await page.evaluate(() => (window as unknown as MapWindow).legatum.getState().select(null));
+  const { to, at } = await aUnitToMove(page);
+  const tile = await at(to);
+  await page.mouse.move(tile.x, tile.y);
+  await expect(page.locator('.map-wrap .tilecard')).toBeVisible();
+  // Nothing in hand: no forecast.
+  await expect(page.locator('.map-wrap .forecast')).toHaveCount(0);
+  const fight = await aFight(page);
+  expect(fight, 'the save has a unit within reach of an enemy at War').not.toBeNull();
+  await page.evaluate(({ unit }) => (window as unknown as MapWindow).legatum.getState().select({ kind: 'unit', id: unit }), fight!);
+  await page.evaluate(({ foe }) => (window as unknown as MapWindow).legatum.getState().jumpTo(foe), fight!);
+  await page.waitForTimeout(500);
+  const foe = await onPage(page, fight!.foe);
+  await page.mouse.move(foe.x + 3, foe.y + 3);
+  await page.mouse.move(foe.x, foe.y);
+  await expect(page.locator('.map-wrap .forecast')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('drags a route from the unit, adds a stop with Shift, and pans from the keyboard', async ({ page }) => {
+  test.skip(!built, 'scripts/build-rustmap.sh has not made the package');
+  const errors = await playable(page, '&rustmap=webgl2');
+  await page.addStyleTag({ content: '.game > *:not(.map-wrap) { visibility: hidden !important; }' });
+  const { unit, from, to, at } = await aUnitToMove(page);
+  await page.evaluate((unit) => (window as unknown as MapWindow).legatum.getState().select({ kind: 'unit', id: unit }), unit);
+  const here = await at(from), there = await at(to);
+  await page.mouse.move(here.x, here.y);
+  await page.mouse.down();
+  await page.mouse.move(there.x, there.y, { steps: 6 });
+  // Nothing is ordered until the button comes up.
+  expect(await orderOf(page, unit)).toBeNull();
+  await page.mouse.up();
+  await expect.poll(() => orderOf(page, unit)).toMatchObject({ unit, to });
+  // Shift+right-click: a stop, kept as an exact route.
+  await page.evaluate((unit) => {
+    const s = (window as unknown as MapWindow).legatum.getState();
+    s.editOrders((o) => o.filter((x) => !('unit' in x && x.unit === unit)));
+  }, unit);
+  await page.keyboard.down('Shift');
+  await page.mouse.click(there.x, there.y, { button: 'right' });
+  await page.keyboard.up('Shift');
+  await expect.poll(() => orderOf(page, unit)).toMatchObject({ type: 'MoveUnitPath', unit, to, stop_on_block: true });
+  // A click puts the keys on the map; the arrows pan it.
+  await page.evaluate(() => (window as unknown as MapWindow).legatum.getState().select(null));
+  await page.mouse.click(here.x, here.y);
+  await expect(page.locator('[data-rust-map]')).toBeFocused();
+  await expect(page.locator('[data-rust-map]')).toHaveAttribute('role', 'application');
+  const before = await camera(page);
+  await page.keyboard.down('ArrowRight');
+  await page.waitForTimeout(400);
+  await page.keyboard.up('ArrowRight');
+  expect((await camera(page)).x).toBeGreaterThan(before.x + 20);
+  expect(errors).toEqual([]);
+});
+
+test.describe('on a touch screen, the cards', () => {
+  test.use({ hasTouch: true });
+  test('a first tap opens the touch card, a long press the tile actions, and a double tap zooms', async ({ page }) => {
+    test.skip(!built, 'scripts/build-rustmap.sh has not made the package');
+    const errors = await playable(page, '&rustmap=webgl2');
+    await page.addStyleTag({ content: '.game > *:not(.map-wrap) { visibility: hidden !important; }' });
+    const { unit, to, at } = await aUnitToMove(page);
+    await page.evaluate((unit) => (window as unknown as MapWindow).legatum.getState().select({ kind: 'unit', id: unit }), unit);
+    const there = await at(to);
+    await page.touchscreen.tap(there.x, there.y);
+    const card = page.locator('.map-touch-card');
+    await expect(card).toBeVisible();
+    await expect(card.getByRole('button', { name: /^Confirm/ })).toBeVisible();
+    expect(await orderOf(page, unit)).toBeNull();
+    // Its Confirm gives the order the second tap would.
+    await card.getByRole('button', { name: /^Confirm/ }).click();
+    await expect.poll(() => orderOf(page, unit)).toMatchObject({ unit, to });
+    await expect(card).toHaveCount(0);
+    // A long press: the tile's actions, nothing ordered.
+    const cdp = await page.context().newCDPSession(page);
+    const point = [{ x: there.x, y: there.y }];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point });
+    await page.waitForTimeout(800);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await expect(page.locator('[aria-label="Tile actions"]')).toBeVisible();
+    await page.locator('[aria-label="Tile actions"]').getByRole('button', { name: 'Close tile actions' }).click();
+    // A double tap with nothing in hand zooms in by half.
+    await page.evaluate(() => (window as unknown as MapWindow).legatum.getState().select(null));
+    const { zoom } = await camera(page);
+    // Where the map is now: the touch card may have glided it.
+    const box = (await page.locator('[data-rust-map]').boundingBox())!;
+    const spot = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    await page.touchscreen.tap(spot.x, spot.y);
+    await page.touchscreen.tap(spot.x, spot.y);
+    await expect.poll(async () => (await camera(page)).zoom).toBeCloseTo(Math.min(2.4, zoom * 1.5), 3);
+    expect(errors).toEqual([]);
+  });
+});
+
+// Screenshots of the cards on both maps, for the UI review: LEGATUM_SHOTS=<folder>.
+const shots = process.env.LEGATUM_SHOTS;
+for (const [w, h] of [[1000, 600], [1440, 900]]) {
+  for (const [name, query] of [['rust', '&rustmap=webgl2'], ['ordinary', '']]) {
+    test.describe(`shots ${name} ${w}x${h}`, () => {
+      test.use({ viewport: { width: w, height: h }, hasTouch: true });
+      test(`the cards on the ${name} map at ${w}x${h}`, async ({ page }) => {
+        test.skip(!shots || (name === 'rust' && !built), 'LEGATUM_SHOTS names no folder');
+        await playable(page, query);
+        await page.evaluate(() => (window as unknown as MapWindow).legatum.getState().select(null));
+        const pick = await page.evaluate(() => {
+          const s = (window as unknown as MapWindow).legatum.getState();
+          const v = s.views![s.seat];
+          const u = v.units.find((x) => x.owner === v.me && x.military && !v.cities.some((c) => c.pos.q === x.pos.q && c.pos.r === x.pos.r));
+          return u ? { id: u.id, pos: u.pos, to: { q: u.pos.q + 1, r: u.pos.r } } : null;
+        });
+        await page.evaluate((p) => (window as unknown as MapWindow).legatum.getState().jumpTo(p.pos), pick!);
+        await page.waitForTimeout(1_500);
+        const tile = await onPage(page, pick!.to);
+        await page.mouse.move(tile.x, tile.y);
+        await page.waitForTimeout(1_200);
+        await page.screenshot({ path: `${shots}/${name}-${w}x${h}-hover-tile.png` });
+        const fight = await aFight(page);
+        if (fight) {
+          await page.evaluate(({ unit }) => (window as unknown as MapWindow).legatum.getState().select({ kind: 'unit', id: unit }), fight);
+          await page.evaluate(({ foe }) => (window as unknown as MapWindow).legatum.getState().jumpTo(foe), fight);
+          await page.waitForTimeout(1_500);
+          const foe = await onPage(page, fight.foe);
+          await page.mouse.move(foe.x + 3, foe.y + 3);
+          await page.mouse.move(foe.x, foe.y);
+          await page.waitForTimeout(1_200);
+          await page.screenshot({ path: `${shots}/${name}-${w}x${h}-hover-forecast.png` });
+        }
+        await page.evaluate((p) => (window as unknown as MapWindow).legatum.getState().select({ kind: 'unit', id: p.id }), pick!);
+        await page.evaluate((p) => (window as unknown as MapWindow).legatum.getState().jumpTo(p.pos), pick!);
+        await page.waitForTimeout(1_500);
+        const there = await onPage(page, pick!.to);
+        await page.touchscreen.tap(there.x, there.y);
+        await page.waitForTimeout(1_200);
+        await page.screenshot({ path: `${shots}/${name}-${w}x${h}-touch-card.png` });
+      });
+    });
+  }
+}

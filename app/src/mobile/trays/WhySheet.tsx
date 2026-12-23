@@ -40,7 +40,7 @@ export function WhySheet({ why, onClose }: { why: ForecastWhy; onClose: () => vo
     window.addEventListener('keydown', esc, true);
     return () => window.removeEventListener('keydown', esc, true);
   }, [onClose]);
-  // data-map-aim: a tap in here keeps the aimed attack (map/MapCanvas.tsx clears it on a tap anywhere else off the map).
+  // data-map-aim: a tap in here keeps the aimed attack (map/MapCards.tsx `useTouchDismiss` clears it on a tap anywhere else off the map).
   return <div className="m-aim-host" data-map-aim>
     <div className="m-dim" aria-hidden="true" onClick={onClose} />
     <section ref={sheet} tabIndex={-1} className="m-fl m-sheet m-why-sheet" role="dialog" aria-label={`Why: ${why.title}`} data-testid="forecast-why">

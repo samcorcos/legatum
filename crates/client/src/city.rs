@@ -60,8 +60,8 @@ pub fn planned_yields(
 /// Turns until the city grows, and until it starves, with this turn's production plan (core `view.rs`'s
 /// `turns_to_grow` and `turns_to_starve`). While the build is unchanged they are the view's own; after a change they
 /// are counted the same way from the new build's yields (`planned_yields`): the Food left after eating fills the
-/// store, and Egypt's Nile turns that surplus into the build unless the head is Grow or nothing
-/// (`economy::egypt_nile_builds`). An empire paying an Inca Tribute in Food grows nothing (public on its summary).
+/// store. For a building Egyptian city those yields already leave no surplus (`economy::nile`), so it grows only on
+/// Food stored earlier. An empire paying an Inca Tribute in Food grows nothing (public on its summary).
 pub fn growth_forecast(
     view: &PlayerView,
     city: &CityView,
@@ -78,11 +78,7 @@ pub fn growth_forecast(
         .iter()
         .any(|p| p.id == city.owner && p.food_tribute.is_some());
     let surplus = planned_yields(city, edited, head)?.total.food - eat;
-    let rules = view.rule_experiments;
-    let nile = view.faction_of(city.owner) == Faction::Egypt
-        && rules.egypt_nile()
-        && legatum_core::economy::egypt_nile_builds(head);
-    let stopped = d.resistance > 0 || city.razing || held || nile;
+    let stopped = d.resistance > 0 || city.razing || held;
     let grow = if stopped {
         None
     } else if d.food_stored + surplus >= d.growth_threshold {
@@ -310,6 +306,34 @@ pub fn yields_words(y: Yields) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An Egyptian city switched to a build grows only on Food it stored earlier, as the engine grows it.
+    #[test]
+    fn a_building_egyptian_city_grows_only_on_stored_food() {
+        use legatum_core::state::Map;
+        use legatum_core::{BuildingKind, GameSetup, PlayerId, Terrain, UnitKind, game};
+        let me = PlayerId(0);
+        let setup = GameSetup::standard(1, [Faction::Egypt, Faction::Byzantium]);
+        let mut state = game::blank_game(&setup, Map::new(12, 10, Terrain::Grassland));
+        let settler = game::spawn_unit(&mut state, me, UnitKind::Settler, Hex::from_offset(4, 4));
+        let id = legatum_core::rules::cities::found_city(&mut state, settler, &mut Vec::new())
+            .expect("a city");
+        let granary = ProductionItem::Building {
+            building: BuildingKind::Granary,
+        };
+        let needed = legatum_core::data::growth_threshold(1);
+        for (stored, grows) in [(needed, true), (needed - 1, false)] {
+            state.cities.get_mut(&id).unwrap().food_stored = stored;
+            let view = legatum_core::view::player_view(&state, me);
+            let city = view.cities.iter().find(|c| c.id == id).unwrap();
+            let (grow, _) = growth_forecast(&view, city, true, Some(granary)).unwrap();
+            assert_eq!(grow, grows.then_some(1), "{stored} stored");
+            let mut next = state.clone();
+            next.cities.get_mut(&id).unwrap().producing = Some(granary);
+            legatum_core::rules::cities::process_cities(&mut next, &mut Vec::new());
+            assert_eq!(next.cities[&id].population, 1 + i32::from(grows));
+        }
+    }
 
     #[test]
     fn yields_read_largest_first() {
