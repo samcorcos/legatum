@@ -9,6 +9,8 @@ export type ToMap =
   | { type: 'camera'; x: number; y: number; zoom: number }
   /** What the player has in hand (`Turn` in input.ts, as JSON): the marks and the banners' fade follow it. */
   | { type: 'turn'; json: string }
+  /** The lens and overlays (`Lens` in `crates/painted-map-web`, as JSON: the Settle lens's sites, Yields on or off). */
+  | { type: 'lens'; json: string }
   /** What a tap does (`TapAsk` in input.ts, as JSON); answered with `tapped` and the same id. */
   | { type: 'tap'; id: number; json: string };
 export type FromMap =
@@ -26,6 +28,7 @@ interface RustMap {
   paint(): boolean;
   backend(): string;
   turn(json: string): void;
+  lens(json: string): void;
   tap(json: string): string;
 }
 interface Package {
@@ -105,6 +108,7 @@ async function handle(m: ToMap) {
   } else if (m.type === 'view') map?.show(m.json);
   else if (m.type === 'size') map?.resize(m.width, m.height);
   else if (m.type === 'turn') map?.turn(m.json);
+  else if (m.type === 'lens') map?.lens(m.json);
   else if (m.type === 'tap') {
     page.postMessage({ type: 'tapped', id: m.id, answer: map ? map.tap(m.json) : null });
     return;

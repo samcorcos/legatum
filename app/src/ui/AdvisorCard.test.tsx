@@ -7,7 +7,7 @@ import { itemKey, TECH_NAME } from '../data';
 import { useGame } from '../store';
 import type { Event, PlayerView, UnitView, VeteranPerk } from '../types';
 import { buildCombatPlan } from '../map/combatFx';
-import { Advisor, AdvisorRing, expandForAdvisor, cardCovers, cardEdgePosition, garrisonCardCity, shellMoveStep, stepInstruction, targetElement, tileCardBlocker, tileCardTops, tileJump } from './Advisor';
+import { Advisor, AdvisorRing, expandForAdvisor, cardCovers, cardEdgePosition, garrisonCardCity, onMapSurface, shellMoveStep, stepInstruction, targetElement, tileCardBlocker, tileCardTops, tileJump } from './Advisor';
 import { readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { setOverlay } from '../map/overlays';
 import { CitiesButton } from './CitiesOverview';
@@ -918,4 +918,15 @@ it('the shell city page rings Egypt\'s Grow instead while the city builds someth
   shellCity(v);
   act(() => { expandForAdvisor(); });
   expect(targetElement({ kind: 'control', name: 'egyptGrow' })?.dataset.advisorTarget).toBe('egyptGrow');
+});
+
+it('rings a tile only where the map itself is on top, not a card standing in the Rust map\'s wrapper', () => {
+  document.body.innerHTML = '<canvas id="ts" data-game-map></canvas><div id="rust" data-game-map><canvas id="rc" class="map-canvas"></canvas><div class="map-touch-card"><button id="b">Move</button></div></div>';
+  const at = (id: string) => document.getElementById(id);
+  expect(onMapSurface(at('ts'))).toBe(true);
+  expect(onMapSurface(at('rust'))).toBe(true);
+  expect(onMapSurface(at('rc'))).toBe(true);
+  expect(onMapSurface(at('b'))).toBe(false);
+  expect(onMapSurface(null)).toBe(false);
+  document.body.innerHTML = '';
 });
