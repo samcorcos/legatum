@@ -125,6 +125,9 @@ const sizes = [
   { width: 1000, height: 600, touch: false },
   { width: 1280, height: 800, touch: false },
   { width: 1024, height: 768, touch: false },
+  // Touch tablets, whose buttons are at least 44 px wide.
+  { width: 768, height: 1024, touch: true },
+  { width: 820, height: 1180, touch: true },
 ];
 for (const size of sizes) for (const look of ['atlas'] as const) test.describe(`${look} ${size.width}x${size.height}`, () => {
   test.use({ viewport: { width: size.width, height: size.height }, hasTouch: size.touch, isMobile: size.touch });
