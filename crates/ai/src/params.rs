@@ -1114,8 +1114,9 @@ const BUILTIN_HARD_SWITZERLAND_DECISIONS: &[(&str, i32)] = &[
 /// `BUILTIN_FACTION_DECISIONS` + 21 Hard undo overrides with the 19 effective non-default
 /// rules-grounded genes (Easy/Normal unchanged, Hard Sparta behavior bit-identical).
 const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
-    ("air_tech", 350),
+    ("air_tech", 400),
     ("approach_scout", 1),
+    ("army_hard_extra", 4),
     ("army_military_bonus", 0),
     ("army_war_extra", 3),
     ("campaign_march_patience", 12),
@@ -1127,6 +1128,7 @@ const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
     ("contain_stack_weight", 35),
     ("early_campaign_muster", 1),
     ("engaged_assault_keep", 1),
+    ("era_entry_percent", 45),
     ("escort_home_distance", 0),
     ("feudalism_bias", 140),
     ("industry_tech_bonus", 140),
@@ -1134,23 +1136,23 @@ const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
     ("open_followup", 1),
     ("peace_credibility", 450),
     ("planned_stage", 1),
-    ("production_building_percent", 135),
-    ("production_settler_percent", 105),
+    ("production_building_percent", 120),
+    ("production_settler_percent", 65),
     ("research_economy_percent", 120),
-    ("research_science_percent", 135),
+    ("research_science_percent", 125),
     ("second_front_temperament", -50),
-    ("settler_open_cities", 4),
+    ("settler_open_cities", 2),
     ("sparta_conquest_bundle", 0),
     ("sparta_march_min_hp", 50),
     ("storm_forecast", 2),
-    ("surplus_purchase_percent", 240),
+    ("surplus_purchase_percent", 280),
     ("target_wall_cost", 180),
     ("unit_preservation", 135),
     ("veteran_value_percent", 70),
     ("walled_prize", 1),
-    ("walls_near_enemy_bonus", 200),
+    ("walls_near_enemy_bonus", 240),
     ("war_shrine_drive", 1),
-    ("war_siege", 180),
+    ("war_siege", 240),
 ];
 
 /// Hard Germany replacement table (replaces 47 legacy entries; Easy/Normal stay bit-identical).
@@ -2624,7 +2626,7 @@ mod tests {
         .planner_decisions();
         assert_eq!(sd.sparta_march_min_hp, 50);
         assert_eq!(sd.recover_hp, 50);
-        assert_eq!(sd.army_hard_extra, 2);
+        assert_eq!(sd.army_hard_extra, 4);
         let rd =
             ScriptedBrain::with_params(Faction::Rome, 1, PlayerId(0), AiDifficulty::Hard, &legacy)
                 .planner_decisions();
