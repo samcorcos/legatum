@@ -1,3 +1,4 @@
+import { chooseMap, useMapDisplay } from '../platform/mapDisplay';
 import { setMapProjector } from './screenPos';
 import { retirePreview, swarmPreview, wildPreview } from '../goalActions';
 import { useCelebration } from '../celebrate/MomentLane';
@@ -272,17 +273,17 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const view: PlayerView | null = views ? views[seat] : null;
   // Internal opt-in only. The match, camera, animation clock and event targets
   // belong to this map for the lifetime of both surfaces.
-  const [requested3d, request3d] = useState(() => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('map3d') === '1');
-  const [retry, setRetry] = useState(0);
+  const requested3d = useMapDisplay(s => s.enabled) && !shell;
+  const failed = useMapDisplay(s => s.failed);
+  useLayoutEffect(() => {
+    useMapDisplay.setState({ desktop: !shell });
+    return () => { useMapDisplay.setState({ desktop: false }); };
+  }, [shell]);
   const surface = useRef<((input: RenderInput) => boolean | 'defer') | null>(null);
   useEffect(() => {
     const toggle = (e: Event) => {
       const mode = (e as CustomEvent<unknown>).detail;
-      if (mode === '3d') {
-        if (canvasRef.current?.dataset.mapStatus === 'failed') setRetry(n => n + 1);
-        request3d(true);
-      }
-      if (mode === '2d') request3d(false);
+      if (mode === '3d' || mode === '2d') chooseMap(mode, false);
     };
     window.addEventListener('legatum-map-mode', toggle);
     return () => window.removeEventListener('legatum-map-mode', toggle);
@@ -296,7 +297,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   useLayoutEffect(() => {
     const canvas = canvasRef.current!;
     canvas.dataset.mapMode = '2d';
-    canvas.dataset.mapStatus = 'off';
+    canvas.dataset.mapStatus = failed ? 'failed' : 'off';
     if (!requested3d || viewer == null) return;
 
     // A fresh canvas per request prevents a late device callback from painting
@@ -304,11 +305,13 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const layer = document.createElement('canvas');
     layer.setAttribute('aria-hidden', 'true');
     layer.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+    const activation = new AbortController();
     let disposed = false;
     let renderer: import('./mapSurface').MapSurface | undefined;
     function retire(status: 'off' | 'failed') {
       if (disposed) return;
       disposed = true;
+      activation.abort();
       clearTimeout(timer);
       surface.current = null;
       releaseSurfaceMarks();
@@ -319,14 +322,18 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       dirty.current = true;
       renderer?.dispose();
     }
-    const lost = () => retire('failed');
+    const lost = () => {
+      if (disposed) return;
+      retire('failed');
+      chooseMap('failed');
+    };
     let timer = window.setTimeout(lost, 15000);
     canvas.dataset.mapStatus = 'loading';
     layer.width = canvas.width;
     layer.height = canvas.height;
     void import('./mapSurface').then(async ({ createMapSurface }) => {
       if (disposed) return;
-      renderer = await createMapSurface(layer, lost);
+      renderer = await createMapSurface(layer, lost, activation.signal);
       if (disposed) { renderer.dispose(); return; }
       const active = renderer;
       surface.current = (input) => {
@@ -376,7 +383,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       canvas.removeEventListener('legatum-map-recording', recordingChanged);
       retire('off');
     };
-  }, [requested3d, client, seat, viewer, perspective, retry]);
+  }, [requested3d, client, seat, viewer, perspective, failed]);
 
   // Renderer switches preserve hit targets. Only a change of authority
   // invalidates them before the next draw.

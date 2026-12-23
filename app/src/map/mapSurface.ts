@@ -15,25 +15,50 @@ interface WebMap {
   free(): void;
 }
 interface RendererModule {
-  default(): Promise<unknown>;
+  default(options: { module_or_path: Request }): Promise<unknown>;
   open_map(canvas: HTMLCanvasElement, lost: () => void): Promise<WebMap>;
 }
 
-export async function createMapSurface(canvas: HTMLCanvasElement, lost: () => void): Promise<MapSurface> {
+// wasm-bindgen shares an in-flight initialization. Let a retired request settle
+// before retrying with a new owner's signal. Device acquisition stays independent.
+let wasmQueue = Promise.resolve();
+
+export async function createMapSurface(
+  canvas: HTMLCanvasElement, lost: () => void, owner: AbortSignal,
+  load: (url: URL) => Promise<RendererModule> = url => import(/* @vite-ignore */ url.href),
+): Promise<MapSurface> {
+  owner.throwIfAborted();
   if (!('gpu' in navigator)) throw new Error('WebGPU unavailable');
   const url = new URL('./map-gpu/legatum_map.js', document.baseURI);
-  const renderer: RendererModule = await import(/* @vite-ignore */ url.href);
-  await renderer.default();
+  const renderer = await load(url);
+  owner.throwIfAborted();
+  const init = wasmQueue.then(async () => {
+    owner.throwIfAborted();
+    // Pass a Request so the loader can still skip fetching an initialized module.
+    const wasm = new Request(new URL('legatum_map_bg.wasm', url), {
+      mode: 'same-origin', redirect: 'error', signal: owner,
+    });
+    await renderer.default({ module_or_path: wasm });
+  });
+  wasmQueue = init.catch(() => {});
+  await init;
+  owner.throwIfAborted();
   let disposed = false;
   const map = await renderer.open_map(canvas, () => {
-    if (!disposed) lost();
+    if (!disposed && !owner.aborted) lost();
   });
+  // An outstanding device request cannot be canceled. Until the handle is
+  // returned, its release belongs here, even if the canvas has been retired.
+  if (owner.aborted) {
+    map.free();
+    owner.throwIfAborted();
+  }
   let uploaded: RenderInput['view'] | undefined;
   let blockedSince: number | undefined;
   let width = 0, height = 0;
   return {
     draw({view, cam, dpr, time, reducedMotion}) {
-      if (disposed) return false;
+      if (disposed || owner.aborted) return false;
       if (map.busy()) {
         const now = performance.now();
         blockedSince ??= now;

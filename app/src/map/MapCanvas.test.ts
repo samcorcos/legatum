@@ -8,6 +8,7 @@ import { tileOnScreen } from './screenPos';
 import { clearPerspectiveTerrain, draw, HEX_SIZE, type Camera } from './render';
 import { hexEq, hexToPixel, neighbors, tileIndex } from '../hex';
 import { useGame } from '../store';
+import { useMapDisplay } from '../platform/mapDisplay';
 import * as cityFire from '../cityFire';
 import { FixtureClient, spawnUnit } from '../test/fixtureEngine';
 import { CelebrationProvider, MomentLane } from '../celebrate/MomentLane';
@@ -42,6 +43,9 @@ beforeEach(async () => {
   useCombatFx.getState().update({ enabled: true });
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   vi.clearAllMocks();
+  // Display preference outlives a canvas. Each test starts with a fresh session and surface queue.
+  useMapDisplay.setState(useMapDisplay.getInitialState(), true);
+  vi.mocked(createMapSurface).mockReset();
   document.body.innerHTML = '';
   frames = new Map();
   frameId = 0;
@@ -92,7 +96,8 @@ it('presents only ready frames and returns to the same game on device loss', asy
   expect(map.dataset.mapMode).toBe('3d');
   expect(gpu.draw.mock.lastCall![0]).toBe(vi.mocked(draw).mock.lastCall![1]);
   expect(document.querySelector('[data-map-surface]')).toBe(open.mock.calls[0][0]);
-  open.mock.calls[0][1]();
+  act(() => { open.mock.calls[0][1](); });
+  expect(useMapDisplay.getState()).toMatchObject({ enabled: false, failed: true });
   frame(performance.now());
   expect(gpu.dispose).toHaveBeenCalledTimes(1);
   expect(document.querySelector('[data-map-surface]')).toBeNull();
@@ -104,6 +109,7 @@ it('presents only ready frames and returns to the same game on device loss', asy
   open.mockResolvedValueOnce(gpu);
   mapMode('3d');
   await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+  expect(useMapDisplay.getState()).toMatchObject({ enabled: true, failed: false });
   frame(performance.now());
   expect(map.dataset.mapMode).toBe('3d');
   expect(open.mock.calls[1][0]).not.toBe(open.mock.calls[0][0]);

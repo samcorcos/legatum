@@ -1,4 +1,5 @@
 // Run against dist under the hosted headers. Set LEGATUM_MAP_GPU=1 to require the optional build.
+// Pass VITE_LEGATUM_MAP_PREVIEW=1 to both the build and this test runner for the Settings preview.
 import { existsSync } from 'node:fs';
 import { test, expect, type Page } from '@playwright/test';
 import { skipPeopleIntro } from '../e2e/fixtures';
@@ -27,6 +28,7 @@ test.use({
 });
 const modulePath = '/map-gpu/legatum_map.js';
 const built = existsSync(new URL('../dist' + modulePath, import.meta.url));
+const preview = process.env.VITE_LEGATUM_MAP_PREVIEW === '1';
 const map = (page: Page) => page.locator('canvas.map-canvas');
 const surface = (page: Page) => page.locator('canvas[data-map-surface="3d"]');
 const requestMode = (page: Page, mode: '2d' | '3d') =>
@@ -73,6 +75,14 @@ async function generated(page: Page, enabled: boolean) {
   await clearOverlays(page);
 }
 
+async function mapSettings(page: Page) {
+  await page.getByRole('button', { name: 'Menu', exact: true }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
+  await expect(dialog).toBeVisible();
+  return dialog.getByRole('group', { name: 'Map view' });
+}
+
 async function zoom(page: Page) {
   const scale = () => page.evaluate(() => (window as unknown as Host).legatumMap.camera.zoom);
   const initial = await scale();
@@ -97,6 +107,7 @@ for (const scenario of ['generated', 'continued']) {
     else { await openLateRace(page); await clearOverlays(page); }
     await expect(map(page)).toBeVisible();
     await zoom(page);
+    if (!preview && scenario === 'generated') await expect(await mapSettings(page)).toHaveCount(0);
     await expect(surface(page)).toHaveCount(0);
     expect(requests).toEqual([]);
     expect(errors).toEqual([]);
@@ -107,6 +118,32 @@ test.describe('optional Rust map surface', () => {
   test.beforeEach(({ browserName }) => {
     if (process.env.LEGATUM_MAP_GPU === '1') expect(built, 'Missing dist' + modulePath).toBe(true);
     test.skip(!built || browserName !== 'chromium', 'Requires the optional GPU build and Chromium');
+  });
+
+  test('Settings switches the live map to 3D, remembers it and returns to 2D', async ({ page, baseURL }) => {
+    test.skip(!preview, 'Requires the Settings preview build');
+    const { requests, errors } = await watch(page, baseURL!);
+    for (const target of ['3d', '2d'] as const) {
+      // Continue the same save in a fresh document to exercise the saved choice on the second pass.
+      await openLateRace(page);
+      await clearOverlays(page);
+      const current = target === '3d' ? '2d' : '3d';
+      await mode(page, current);
+      const before = await snapshot(page);
+      const group = await mapSettings(page);
+      await expect(group.getByRole('button', { name: current.toUpperCase() })).toHaveAttribute('aria-pressed', 'true');
+      if (current === '2d') expect(requests).toEqual([]);
+      const choice = group.getByRole('button', { name: target.toUpperCase() });
+      await choice.click();
+      await expect(choice).toHaveAttribute('aria-pressed', 'true');
+      await page.getByRole('button', { name: 'Close settings' }).click();
+      await mode(page, target);
+      expect(await snapshot(page)).toEqual(before);
+    }
+    expect(requests).toContain(modulePath);
+    await expect(surface(page)).toHaveCount(0);
+    await zoom(page);
+    expect(errors).toEqual([]);
   });
 
   test('the query flag starts the generated map and device loss preserves play', async ({ page, baseURL }) => {
