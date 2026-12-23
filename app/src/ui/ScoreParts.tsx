@@ -1,11 +1,17 @@
-// A team's score as a line: the total first (when given), then each part that scored, "1 city: 100 · 19 population: 190".
-// Each piece never breaks inside itself, so a narrow line wraps only between pieces. Parts with none are left out.
-import type { CSSProperties } from 'react';
-import { partText, thousands, type ScoreLine } from '../score';
+// A team's score as a line: the lead (its rank, or its name and total), then each part that scored,
+// "1st · 1 city: 100 · 19 population: 190". A piece never breaks inside itself, and a line never starts or ends on a
+// dot: each dot sits in the space before its piece, and the first piece of every line has that space clipped away.
+// Parts with none are left out.
+import type { CSSProperties, ReactNode } from 'react';
+import { partText, type ScoreLine } from '../score';
 
-const KEEP: CSSProperties = { whiteSpace: 'nowrap' };
+const DOT = '1em';
+const CLIP: CSSProperties = { display: 'block', overflow: 'hidden' };
+const LINE: CSSProperties = { display: 'flex', flexWrap: 'wrap', marginLeft: `-${DOT}` };
+const PIECE: CSSProperties = { whiteSpace: 'nowrap' };
+const GAP: CSSProperties = { display: 'inline-block', width: DOT, textAlign: 'center' };
 
-export function ScoreParts({ lines, total }: { lines: ScoreLine[]; total?: number }) {
-  const pieces = [...(total === undefined ? [] : [thousands(total)]), ...lines.filter((l) => l.count > 0).map(partText)];
-  return <>{pieces.map((p, i) => <span key={i}>{i > 0 && ' · '}<span style={KEEP}>{p}</span></span>)}</>;
+export function ScoreParts({ lead, lines }: { lead: ReactNode; lines: ScoreLine[] }) {
+  const pieces: ReactNode[] = [lead, ...lines.filter((l) => l.count > 0).map(partText)];
+  return <span style={CLIP}><span style={LINE}>{pieces.map((p, i) => <span key={i} style={PIECE}><span style={GAP}>{i > 0 && ' · '}</span>{p}</span>)}</span></span>;
 }

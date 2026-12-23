@@ -129,7 +129,10 @@
 /* The end plate: the podium and a wide button over the quiet ways out. */
 .m-plate.end .m-plate-body { text-align: center; }
 .m-plate.end h1 { font-size: 46px; }
-.m-plate.end .m-plate-lines.one { color: var(--ink); }
+.m-plate.end .m-plate-lines.one { color: var(--ink); text-wrap: balance; }
+/* A seat's own line under its empire (the dot stays in the text, for copying and for readers, but is never drawn). */
+.m-seat-line { display: block; }
+.m-seat-dot { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .m-podium { list-style: none; display: flex; justify-content: center; align-items: flex-end; gap: 18px; margin: 6px 0 4px; padding: 0; }
 .m-podium li { display: grid; justify-items: center; gap: 2px; font-variant-numeric: lining-nums tabular-nums; }
 .m-podium img, .m-podium-blank { width: 52px; height: 52px; border-radius: 50%; object-fit: cover; object-position: top; border: 1px solid var(--ink); box-shadow: 0 0 0 2px var(--panel), 0 0 0 3px var(--rule-2); background: var(--panel-3); }
