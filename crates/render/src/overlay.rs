@@ -11,7 +11,8 @@
 //!
 //! The web draws most of these between its land and its units, and the native map does the same (over the painted chunks and
 //! their static layers, under units and banners), so a selected unit stands on its mark.
-//! The web draws some picker and air-order marks above its units; here they are under them too (`plans/native-client.md`).
+//! On the web a picker's pointed tile, its prices and confirm mark, queued purchases, and the air targets and reticles
+//! are drawn over the units and banners ([`Overlay::top`]), and the air rings' labels are placed each frame.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -770,8 +771,8 @@ impl Overlay {
     }
 
     /// The air rings' labels for `camera` on a `w` x `h` device-px target (`airLabelLayout`): each on its ring at the
-    /// first bearing on screen clear of the base's tile, the `avoid` rects (CSS px: the banners) and the labels before
-    /// it, else at the nearest clear spot on screen; none where there is none. Placed in screen space, so they follow
+    /// first bearing on screen clear of the base's tile, the `avoid` rects (CSS px: the banners and the page's panels) and
+    /// the labels before it, else at the nearest clear spot on screen; none where there is none. Placed in screen space, so they follow
     /// the camera every frame.
     pub fn ring_labels(
         &mut self,

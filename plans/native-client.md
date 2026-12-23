@@ -641,8 +641,8 @@ As built:
   Gold prices while buying, purchases queued, and the phone's confirm mark. A selected city or aircraft draws its
   hangar's rings with their labels and the open picker's targets, the aircraft's selection mark on its base, and
   queued strikes, recons and rebases a line from the base, strikes and recons also a reticle or ring on the target;
-  each running campaign's target wears the iPhone's ring. The iPhone shares the order lines and campaign targets (`legatum_client::air::air_order_line`,
-  `campaigns::campaign_targets`); the web's rings and picker tiles come from `air::{air_overlay, picker_tiles}`, and the
+  each running campaign shows as an arrow (below). The iPhone shares the order lines (`legatum_client::air::air_order_line`)
+  and rings each campaign's target (`campaigns::campaign_targets`); the web's rings and picker tiles come from `air::{air_overlay, picker_tiles}`, and the
   iPhone keeps its own `air_marks`.
 - Marks over the pieces (#2671). The renderer has a second overlay layer drawn after the units and banners and before
   the fights (`Overlay::top`, `MapRenderer::set_top_mesh` and `set_top_sprites`): the hovered improvement or placement
@@ -671,6 +671,10 @@ Not yet:
   reach, below), the card's turn count can disagree with the route drawn.
 - A Shift stop's preview weighs terrain only, while Shift+right-click orders the leg the TypeScript planner picks, which
   goes round units, so the two can differ.
+- A ring's label with no clear bearing on screen is clamped toward the screen's corner, which can be far from its
+  ring; it should take the nearest clear spot along the ring.
+- Hover cards do not yet keep clear of lit picker tiles.
+- On the phone, banners are faded before the first touch and whole after it: the touch focus arms late.
 - A hovered rebase city off the screen gets no plate at its edge; buying a tile does not dim beyond the map's edge. A
   campaign's members still draw their own order lines. Rebase targets and air order lines do not yet leave out orders
   the engine refused.

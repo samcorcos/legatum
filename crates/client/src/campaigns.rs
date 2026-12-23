@@ -132,8 +132,8 @@ pub fn campaigns_of<'v>(view: &'v PlayerView, orders: &[Order]) -> Vec<Campaign<
     out
 }
 
-/// Each running campaign's target city, by city id: the map rings each (the iPhone's and the web's Rust map). A
-/// campaign every member has left draws none.
+/// Each running campaign's target city, by city id: the iPhone's map rings each (the web's Rust map draws
+/// [`campaign_arrows`]). A campaign every member has left draws none.
 pub fn campaign_targets(view: &PlayerView, orders: &[Order]) -> Vec<Hex> {
     campaigns_of(view, orders)
         .into_iter()

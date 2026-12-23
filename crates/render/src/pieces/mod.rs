@@ -10,7 +10,7 @@
 //!
 //! Selection, reach, routes and pending orders are `crate::overlay`'s. Not drawn yet: every attack preview;
 //! plain moves and idle animation; siege rings and bars; veteran name ribbons; the strength cue; occupation
-//! padlocks; air wings over banners; Rome's Colonia and Egypt's tomb seals; the Yam station badge. A zoomed-in banner
+//! padlocks; Rome's Colonia and Egypt's tomb seals; the Yam station badge. A zoomed-in banner
 //! fades over a unit behind it by what is in hand ([`Focus`], `bannerUnitOverlapAlpha`): on a touch screen only over the
 //! selected unit; with a mouse to 42%, further over the selected or hovered one.
 

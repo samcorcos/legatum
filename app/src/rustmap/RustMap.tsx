@@ -627,8 +627,7 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
     };
   }, [shell]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Cards sit beside the hovered hex, clear of the selected unit and the docked panels (MapCanvas `cardAnchor`; the
-  // city banners are the worker's, so a card does not yet step around them).
+  // Cards sit beside the hovered hex, clear of the selected unit, the docked panels and the city banners the worker last drew (MapCanvas `cardAnchor`).
   const cardAnchor: CardAnchor | null = hover ? (() => {
     const p = toScreen(hover.hex);
     const r = HEX_SIZE * camera.current.zoom;
