@@ -66,12 +66,7 @@ impl PieceArt {
     /// bundle's `<terrain>/units`, `<terrain>/icons` and `<terrain>/heraldry`, as `tools/release/app-dist.sh` lays
     /// them out. The faces: `<terrain>/fonts` (`app/public/terrain/fonts`, so the checkout and every build alike).
     pub fn locate(terrain: &Path) -> PieceArt {
-        let repo = terrain.join("../../src/assets");
-        let base = if files::is_dir(&repo.join("units")) {
-            repo
-        } else {
-            terrain.to_path_buf()
-        };
+        let base = assets(terrain);
         let mut miniatures = HashMap::new();
         let mut roundels = HashMap::new();
         for (name, path) in files::list(&base.join("units")) {
@@ -268,6 +263,39 @@ pub fn unit_icon(kind: UnitKind, faction: Option<Faction>) -> String {
 /// A faction's name as the art files spell it (`athens`, `switzerland`).
 pub fn faction_slug(f: Faction) -> String {
     format!("{f:?}").to_lowercase()
+}
+
+/// The art folder beside a `terrain/` folder: the checkout's `app/src/assets`, else the app's own `terrain/`
+/// (see [`PieceArt::locate`]).
+fn assets(terrain: &Path) -> PathBuf {
+    let repo = terrain.join("../../src/assets");
+    if files::is_dir(&repo.join("units")) {
+        repo
+    } else {
+        terrain.to_path_buf()
+    }
+}
+
+/// An icon of the web's set by its web name (`icons.ts`: "yield-food", "mark-heal", "faction-rome") at `px` device
+/// pixels square, for the native screens to tint: white, its shape in the alpha, premultiplied, so all four bytes of a
+/// pixel are its alpha. None when there is no such icon. It reads one file and touches no shared state, so any thread
+/// may call it. `terrain` as for [`PieceArt::locate`].
+pub fn icon_rgba(terrain: &Path, name: &str, px: u32) -> Option<Vec<u8>> {
+    let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
+    if !name.bytes().all(plain) {
+        return None;
+    }
+    let base = assets(terrain);
+    let glyph = name
+        .strip_prefix("faction-")
+        .or_else(|| name.strip_prefix("glyph-"))
+        .and_then(|f| files::read(&base.join(format!("heraldry/glyph-{f}.svg"))).ok());
+    let svg = match glyph {
+        Some(svg) => svg,
+        None => files::read(&base.join(format!("icons/{name}.svg"))).ok()?,
+    };
+    let pm = rasterise(&svg, px.clamp(1, 1024))?;
+    Some(pm.data().chunks_exact(4).flat_map(|p| [p[3]; 4]).collect())
 }
 
 /// A faction's seal (`heraldry/glyph-<faction>.svg`, the web's `faction-<faction>` icon) as a PNG of
