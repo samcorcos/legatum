@@ -1,4 +1,5 @@
 // Painted surfaces for open ground (Grassland, Plains, Desert).
+import { counted } from './artWait';
 import { rnd } from './noise';
 
 export type GroundKind = 'Grassland' | 'Plains' | 'Desert';
@@ -34,12 +35,12 @@ export function groundFeature(kind: GroundKind, c: number, r: number): GroundFea
 }
 
 function load(url: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
+  return counted(new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
     img.onerror = () => reject(new Error(`ground art failed: ${url}`));
     img.src = url;
-  });
+  }));
 }
 
 /** Called beside the feature sprite loader, before the first map draw. Water and tundra load on demand. */

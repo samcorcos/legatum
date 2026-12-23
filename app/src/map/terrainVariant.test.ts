@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TERRAIN_VARIANTS, getTerrainVariant, isOrganic, setTerrainVariant } from './terrainVariant';
 import { ATLAS } from './style';
+import { ART_WAIT_MS } from './artWait';
 import { miniatureGeometry } from './sprites';
 
 describe('terrain variant', () => {
@@ -33,5 +34,59 @@ describe('miniature geometry', () => {
     const g = miniatureGeometry(14);
     expect(g.baseDy).toBeGreaterThan(g.bodyDy);
     expect(g.halo).toBeGreaterThanOrEqual(g.S * 0.5);
+  });
+});
+
+describe('waiting for the terrain art', () => {
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.resetModules(); });
+  async function start(stalled: (url: string) => boolean, delay = () => 0) {
+    vi.useFakeTimers();
+    vi.stubGlobal('Image', class {
+      naturalWidth = 64; naturalHeight = 64; onload?: () => void;
+      set src(url: string) {
+        if (stalled(url)) return;
+        const ms = delay();
+        if (ms) setTimeout(() => this.onload?.(), ms);
+        else queueMicrotask(() => this.onload?.());
+      }
+    });
+    vi.resetModules();
+    const art = await import('./terrainVariant');
+    const ready = vi.fn();
+    void art.terrainSpritesReady().then(ready);
+    await vi.advanceTimersByTimeAsync(0);
+    return { art, ready };
+  }
+
+  it('is ready as soon as every picture has loaded', async () => {
+    const { art, ready } = await start(() => false);
+    expect(ready).toHaveBeenCalledOnce();
+    expect(art.isOrganic()).toBe(true);
+  });
+
+  it('keeps waiting for the painted forests while pictures still trickle in', async () => {
+    let n = 0;
+    const { art, ready } = await start(() => false, () => 20_000 * Math.ceil(++n / 20));
+    await vi.advanceTimersByTimeAsync(ART_WAIT_MS * 3);
+    expect(ready).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(ART_WAIT_MS * 20);
+    expect(ready).toHaveBeenCalledOnce();
+    expect(art.isOrganic()).toBe(true);
+  });
+
+  it('stops waiting for a picture whose request never answers, and draws the glyph forests', async () => {
+    const { art, ready } = await start((url) => url.endsWith('/conifer-01.png') && !url.includes('/128/'));
+    await vi.advanceTimersByTimeAsync(ART_WAIT_MS - 1);
+    expect(ready).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ready).toHaveBeenCalledOnce();
+    expect(art.isOrganic()).toBe(false);
+  });
+
+  it('keeps the painted forests when only another picture stalls', async () => {
+    const { art, ready } = await start((url) => url.includes('/rock/'));
+    await vi.advanceTimersByTimeAsync(ART_WAIT_MS);
+    expect(ready).toHaveBeenCalledOnce();
+    expect(art.isOrganic()).toBe(true);
   });
 });

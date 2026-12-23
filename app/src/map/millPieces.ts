@@ -1,5 +1,6 @@
 // A Lumber Mill drawn into the map's own forest: a sawmill among the trees and some trees felled into log
 // stacks, painted in the tree library's style (terrain/library/mill, cut by tools/art/mill_assets.py).
+import { counted } from './artWait';
 import { HEX_SIZE } from './grid';
 import { treesReady } from './forest';
 import { rnd } from './noise';
@@ -24,12 +25,12 @@ const logs: MillPiece[] = [];
 const sawmills: MillPiece[] = [];
 
 function load(url: string, width: number): Promise<MillPiece | null> {
-  return new Promise((resolve) => {
+  return counted(new Promise((resolve) => {
     const img = new Image();
     img.onload = () => resolve({ img, w: width, h: (width * img.naturalHeight) / img.naturalWidth });
     img.onerror = () => resolve(null);
     img.src = url;
-  });
+  }));
 }
 
 /** Called beside the tree library, before the first map draw. */

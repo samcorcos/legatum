@@ -2,6 +2,7 @@
 // continuous wood rather than a sprite per hex. Points sit on a jittered world grid, so a forest crosses
 // hex edges without seams. Each wood is one forest type chosen by its climate (forestType), and trees are sized
 // against the town art (a tree stands about twice a house).
+import { counted } from './artWait';
 import type { Terrain } from '../types';
 import { HEX_SIZE, centerX, centerY, nearestTile, neighborIndex } from './grid';
 import { rnd } from './noise';
@@ -28,12 +29,12 @@ export interface ForestInput {
 }
 
 function load(url: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
+  return counted(new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
     img.onerror = () => reject(new Error(`tree art failed: ${url}`));
     img.src = url;
-  });
+  }));
 }
 
 let rock: HTMLImageElement | null = null;

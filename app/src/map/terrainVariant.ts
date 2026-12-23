@@ -8,6 +8,7 @@
 // old one-sprite-per-hex S2 art (public/terrain/forests, hills, mountains and far, with `?organic=0`) was deleted on
 // 2026-12-20; an old `?organic=0` link now shows the default look.
 import { K } from './grid';
+import { untilStalled } from './artWait';
 import { loadGroundArt } from './groundTerrain';
 import { loadTerrainLibrary, treesReady } from './forest';
 import { loadMillPieces } from './millPieces';
@@ -46,7 +47,8 @@ export function terrainSpritesReady(): Promise<void> {
 
 /** Load the terrain art; await it before the first map draw. */
 async function loadTerrainSprites(): Promise<void> {
-  await Promise.all([loadGroundArt(), loadTerrainLibrary(), loadMillPieces(), loadMinePieces(), loadQuarryPieces(), loadPasturePieces(), loadSaltpetrePieces(), loadOilPieces(), loadQuartzPieces()]);
+  await untilStalled(Promise.all([loadGroundArt(), loadTerrainLibrary(), loadMillPieces(), loadMinePieces(), loadQuarryPieces(), loadPasturePieces(), loadSaltpetrePieces(), loadOilPieces(), loadQuartzPieces()]));
+  // Decided once: trees that arrive later must not change the look of chunks already drawn.
   treesLoaded = treesReady();
 }
 
