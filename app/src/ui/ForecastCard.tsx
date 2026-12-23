@@ -457,7 +457,7 @@ function Side({
           <div className="hp-lost" style={{ width: `${(walls.loss / walls.max) * 100}%` }} />
         </div>
         <div className="fside-hp" data-testid="forecast-defender-walls">
-          <span className="fside-hp-word">{itemName({ kind: 'Building', building: 'Walls' }, faction)}</span> {walls.hp} → <b>{walls.hp - walls.loss}</b>
+          <span className="fside-hp-word">{itemName({ kind: 'Building', building: 'Walls' }, faction)}</span> <span className="fside-hp-num">{walls.hp} → <b>{walls.hp - walls.loss}</b></span>
         </div>
         {walls.loss > 0 && <div className="fside-lost fside-delta">−{walls.loss} {itemName({ kind: 'Building', building: 'Walls' }, faction)}</div>}
       </>}

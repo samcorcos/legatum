@@ -125,6 +125,9 @@ describe.skipIf(!available)('move preview city fire', () => {
     expect(view.cities.some((c) => c.name === 'Agra')).toBe(true);
     expect(routeCityFireText(view, me, [step(night, 1, true), step(beyond, 2, true)])).toBe("Ends this turn within range of Agra's Walls.");
     expect(routeCityFireText(view, me, [step(night, 1, true), step(away(middle, 2, 2), 2, true), step(beyond, 3, true)])).toBe("Ends turns I and II within range of Agra's Walls.");
+    // The owner's own name for its Walls (#2183).
+    const swiss = { ...view, players: view.players.map((p) => ({ ...p, faction: 'Switzerland' as const })) };
+    expect(routeCityFireText(swiss, me, [step(night, 1, true), step(beyond, 2, true)])).toBe("Ends this turn within range of Agra's Alpine Redoubt.");
     expect(routeCityFireText(view, me, [step(night, 1, true)])).toBeNull();
     expect(routeCityFireText(view, me, [step(away(middle, 0, 4), 1, true), step(night, 2, true)])).toBeNull();
   });

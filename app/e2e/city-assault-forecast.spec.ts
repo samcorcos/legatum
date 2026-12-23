@@ -88,9 +88,13 @@ for (const [kind, c] of [['unwalled', fx.open], ['walled', fx.walled]] as const)
       if (kind === 'walled') await expect(page.getByTestId('forecast-defender-hp')).toHaveText(`Health ${c.hp}`);
       else await expect(page.getByTestId('forecast-defender-hp')).toContainText(`${c.hp} →`);
       await expect(page.getByTestId('forecast-assault-city')).toHaveCount(0);
-      await expect(page.getByTestId('forecast-assault-garrison')).toContainText('garrison');
+      await expect(page.getByTestId('forecast-assault-capture')).toContainText('garrison survives with');
+      // The garrison has a row only when its health changes; the capture line always says what it keeps (#2696).
+      const garrison = page.getByTestId('forecast-assault-garrison');
+      const keeps = async () => (await page.getByTestId('forecast-assault-capture').innerText()).match(/survives with (\d+) health/)?.[1] ?? '0';
+      await expect(garrison).toHaveCount(kind === 'walled' ? 0 : 1);
       await expect(page.getByTestId('forecast-attacker-hp')).toContainText('→');
-      const alone = (await page.getByTestId('forecast-assault-garrison').innerText()).match(/→\s*(\d+)/)![1];
+      const alone = await keeps();
       const wallsAlone = kind === 'walled' ? (await page.getByTestId('forecast-defender-walls').innerText()).match(/→\s*(\d+)/)![1] : null;
       await expect(block).toContainText('The whole fight at');
       await page.screenshot({ path: path.join(shots, `assault-${kind}-alone-${width}.png`) });
@@ -100,7 +104,7 @@ for (const [kind, c] of [['unwalled', fx.open], ['walled', fx.walled]] as const)
         (window as unknown as GameWindow).legatum.getState().editOrders((o) => [...o, { type: 'MoveUnit', unit, to }]);
       }, { unit: c.second, to: c.pos });
       await expect(block).toContainText('2 attacks this turn');
-      const pooled = (await page.getByTestId('forecast-assault-garrison').innerText()).match(/→\s*(\d+)/)![1];
+      const pooled = await keeps();
       if (kind === 'walled') {
         const wallsPooled = (await page.getByTestId('forecast-defender-walls').innerText()).match(/→\s*(\d+)/)![1];
         expect(Number(wallsPooled)).toBeLessThan(Number(wallsAlone));
@@ -252,5 +256,16 @@ test.describe('touch', () => {
     expect(Math.abs(stuck.gap)).toBeLessThanOrEqual(2);
     expect(stuck.background).toMatch(/^rgb\(/);
     expect(stuck.onTop, 'the foot covers what scrolls under it').toBe(true);
+    // Read to the end of the card: Confirm waits at its top, in view and ready to tap.
+    await card.evaluate((el) => { el.scrollTop = el.scrollHeight; });
+    await page.waitForTimeout(100);
+    const read = await card.evaluate((el) => {
+      const a = el.getBoundingClientRect(), b = el.querySelector('.touch-card-foot')!.getBoundingClientRect(), c = el.querySelector('.confirm-order')!.getBoundingClientRect();
+      return { scrolled: el.scrollTop, gap: b.top - a.top, hit: !!document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2)?.closest('.confirm-order') };
+    });
+    expect(read.scrolled).toBeGreaterThan(50);
+    expect(Math.abs(read.gap)).toBeLessThanOrEqual(2);
+    expect(read.hit, 'Confirm can still be tapped').toBe(true);
+    await page.screenshot({ path: path.join(shots, `assault-touch-1024x${height}-read.png`) });
   });
 });
