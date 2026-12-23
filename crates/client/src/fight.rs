@@ -1103,7 +1103,10 @@ pub fn fight_card(
             let note = (!said.is_empty()).then(|| said.join("; "));
             rows.push((name.clone(), g.hp, g.hp_after, note));
         }
+        let untouched = g.is_some_and(|g| g.hp_after > 0 && g.hp_after == g.hp);
         let left = match (g, &garrison) {
+            // "Survives with 100 health" reads as if something had hit it.
+            (Some(_), Some(name)) if untouched => Some(format!("its {name} takes no damage")),
             (Some(g), Some(name)) if g.hp_after > 0 => {
                 Some(format!("its {name} survives with {} health", g.hp_after))
             }
@@ -1116,9 +1119,13 @@ pub fn fight_card(
         let ends = if !a.can_capture {
             // That a shot takes no city is among the rules below.
             Said {
-                text: left
-                    .map(|l| format!("After this turn {l}."))
-                    .unwrap_or_default(),
+                text: match (left, &garrison) {
+                    (Some(_), Some(name)) if untouched => {
+                        format!("{}'s {name} takes no damage.", c.name)
+                    }
+                    (Some(l), _) => format!("After this turn {l}."),
+                    (None, _) => String::new(),
+                },
                 tone: Tone::Plain,
             }
         } else if a.capture_chance >= 100 {
