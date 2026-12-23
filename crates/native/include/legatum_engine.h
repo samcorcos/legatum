@@ -121,6 +121,10 @@ char *legatum_client_last_note(LegatumClient *client);
 // Write your people's seal as a PNG of px device pixels to out_path (white, its shape in the alpha), from the
 // art beside terrain_dir (the web build's terrain/ folder). 1 if written, else 0.
 int32_t legatum_client_seal(LegatumClient *client, const char *terrain_dir, uint32_t px, const char *out_path);
+// Draw an icon of the web's set ("yield-food", "mark-heal", "faction-rome") into rgba, px x px premultiplied RGBA
+// (white, its shape in the alpha; room for px * px * 4 bytes, px at most 1024), from the art beside terrain_dir. 1 if
+// drawn, else 0. It touches no game, so any thread may call it.
+int32_t legatum_icon(const char *terrain_dir, const char *name, uint32_t px, uint8_t *rgba);
 // These two touch no game, so any thread may call them. The newest save's record as JSON ({"campaign",
 // "turn","savedAt","label","faction","humans"}), or NULL if there is none; free it with legatum_engine_free.
 char *legatum_saves_latest(const char *dir);
