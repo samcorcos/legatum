@@ -123,11 +123,11 @@ describe.skipIf(!available)('move preview city fire', () => {
     const me = view.units.find((x) => x.id === u.id)!;
     const night = away(middle, 0, 2), beyond = away(middle, 3, 3);
     expect(view.cities.some((c) => c.name === 'Agra')).toBe(true);
-    expect(routeCityFireText(view, me, [step(night, 1, true), step(beyond, 2, true)])).toBe("Ends this turn within range of Agra's Walls.");
-    expect(routeCityFireText(view, me, [step(night, 1, true), step(away(middle, 2, 2), 2, true), step(beyond, 3, true)])).toBe("Ends turns I and II within range of Agra's Walls.");
-    // The owner's own name for its Walls (#2183).
-    const swiss = { ...view, players: view.players.map((p) => ({ ...p, faction: 'Switzerland' as const })) };
-    expect(routeCityFireText(swiss, me, [step(night, 1, true), step(beyond, 2, true)])).toBe("Ends this turn within range of Agra's Alpine Redoubt.");
+    expect(routeCityFireText(view, me, [step(night, 1, true), step(beyond, 2, true)])).toBe("Ends this turn within range of Agra's Alpine Redoubt.");
+    expect(routeCityFireText(view, me, [step(night, 1, true), step(away(middle, 2, 2), 2, true), step(beyond, 3, true)])).toBe("Ends turns I and II within range of Agra's Alpine Redoubt.");
+    // Agra is Swiss: its Walls go by the owner's name (#2183), and by "Walls" where the owner has no name of its own.
+    const plain = { ...view, players: view.players.map((p) => ({ ...p, faction: 'Athens' as const })) };
+    expect(routeCityFireText(plain, me, [step(night, 1, true), step(beyond, 2, true)])).toBe("Ends this turn within range of Agra's Walls.");
     expect(routeCityFireText(view, me, [step(night, 1, true)])).toBeNull();
     expect(routeCityFireText(view, me, [step(away(middle, 0, 4), 1, true), step(night, 2, true)])).toBeNull();
   });
