@@ -61,6 +61,14 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 /* Blitz adds the turn counter: at 375 the Reserve's /5k gives way so the score never covers the treasury. */
 @container (max-width: 380px) {
   .m-top:has(.m-limit) .m-treasury .m-of { display: none; }
+  /* The score and rank say what the pill is: they never squeeze, and the laurel gives them its room. */
+  .m-top:has(.m-limit) .m-race { flex-shrink: 0; }
+  .m-top:has(.m-limit) .m-race:not(.hold) > .icon { display: none; }
+  .m-top:has(.m-limit) .m-grow { margin-left: -6px; }
+  .m-top:has(.m-limit) .m-plq:not(.hold) { padding: 0 8px; }
+}
+@container (max-width: 365px) {
+  .m-top:has(.m-limit) .m-treasury .m-inc { display: none; }
 }
 @container (max-width: 330px) {
   .m-plq { padding: 0 8px; }
@@ -68,9 +76,16 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
   .m-race { flex-shrink: 0; }
   .m-race.hold { gap: 4px; padding: 0 8px 0 5px; font-size: 13px; }
   .m-race.hold .m-seal { width: 20px; height: 20px; }
+  .m-top:has(.m-limit) :is(.m-race:not(.hold), .m-limit) { padding: 0 7px; font-size: 13px; }
   .m-treasury { gap: 4px; }
   .m-treasury .m-inc, .m-full { display: none; }
   .m-tiny { display: inline; }
+}
+/* Blitz at 320 px: the five instruments stand 4 px apart, and none loses a figure. */
+@container (max-width: 310px) {
+  .m-top:has(.m-limit) > :is(.m-race, .m-limit, .m-research, .m-menu-slot) { margin-left: -2px; }
+  .m-top:has(.m-limit) :is(.m-race:not(.hold), .m-limit) { padding: 0 6px; }
+  .m-top:has(.m-limit) .m-treasury { gap: 3px; padding: 0 7px; }
 }
 
 /* The menu medallion opens the menu sheet (mobile/sheets/MenuSheet.tsx). */

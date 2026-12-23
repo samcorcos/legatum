@@ -7,6 +7,7 @@ import type { Page } from '@playwright/test';
 import { Game, initSync } from '../src/wasm-pkg/legatum.js';
 import { buildSetup, newLobby, setBlitz } from '../src/lobby';
 import { test, expect } from './fixtures';
+import type { GameWindow } from './tour/helpers';
 
 const SHOTS = process.env.LEGATUM_SHOTS;
 const shot = async (page: Page, name: string) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}.png` }); };
@@ -100,6 +101,26 @@ for (const vp of VIEWPORTS) {
 
       if (vp.phone) {
         await expect(page.getByRole('img', { name: 'Turn 36 of 40' })).toBeVisible({ timeout: 30_000 });
+        // The fullest top row: a four-digit score, Gold in the thousands, a real income. Nothing is cut or runs off the edge.
+        const real = await page.evaluate(() => {
+          const s = (window as unknown as GameWindow).legatum.getState(), before = s.views!;
+          s.set({ views: before.map((v) => ({ ...v, economy: { ...v.economy, gold: 9870, gold_per_turn: { ...v.economy.gold_per_turn, total: 114 } },
+            players: v.players.map((p) => (p.id === v.me ? { ...p, score: [['Cities', 28, 2810]] as typeof p.score } : p)) })) });
+          return before;
+        });
+        await expect(page.getByTestId('score-chip')).toHaveText('2,810 · 1st');
+        for (const width of [390, 375, 360, 344, 320]) {
+          await page.setViewportSize({ width, height: 664 });
+          await shot(page, `blitz-top-row-${width}`);
+          const bad = await page.locator('.m-top > :not(.m-grow)').evaluateAll((els) => els.flatMap((el, i) => {
+            const r = el.getBoundingClientRect(), next = els[i + 1]?.getBoundingClientRect();
+            const cut = el.matches('.m-plq') && [...el.querySelectorAll('b, .m-inc')].some((b) => b.getBoundingClientRect().right > r.right - 4);
+            return cut || r.right > innerWidth - 7 || (next && r.right > next.left) ? [el.className] : [];
+          }));
+          expect(bad, `the top row fits at ${width}`).toEqual([]);
+        }
+        await page.evaluate((views) => (window as unknown as GameWindow).legatum.getState().set({ views }), real);
+        await page.setViewportSize({ width: vp.width, height: vp.height });
         await page.locator('.m-race').click();
         const race = page.getByTestId('race-page');
         await expect(race).toBeVisible();

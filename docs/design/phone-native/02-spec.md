@@ -63,7 +63,7 @@ Measured from the prototype. "Clear map" is the share of the screen under no chr
 
 Heights as measured in the prototype at 390: top row 36 px at y 8; supply rail 32 px coins from y 54; command cluster 54 px at bottom 10; toast 38 px; aim strip 68 px; unit tray 156 px (170 px when orbs carry a second line); forecast strip 180 px; promotion tray 192 px; build detail 237 px; city tray 252 px (the built city tray, measured 2026-12-16, is 205 to 245 px with the advisor's line and the detail 237 to 250 px). These are ceilings: a tray that grows past its figure fails the clear-map check.
 
-Top row width at 390: treasury 109 + race 132 + research 40 + menu 40 + three 6 px gaps = 339 of 374 (hold state: 96 + 145 + 80 + 18 = 339). At 320: treasury drops income and shortens Gold to `1.2k` (64) + race 120 + 80 + gaps = 279 of 304. The tomb readout and other faction readouts join the supply rail, not the top row.
+Top row width at 390: treasury 109 + race 132 + research 40 + menu 40 + three 6 px gaps = 339 of 374 (hold state: 96 + 145 + 80 + 18 = 339). At 320: treasury drops income and shortens Gold to `1.2k` (64) + race 120 + 80 + gaps = 279 of 304. Blitz adds the turn counter, so its race pill drops the laurel up to 390, the income goes at 375 and below, and the score and turn are 13 px at 320 to 344. The tomb readout and other faction readouts join the supply rail, not the top row.
 
 ## 5. The map and its instruments
 
