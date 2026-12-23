@@ -121,11 +121,17 @@ async function crawlKeptBuilds(base, prior) {
   const failed = [];
   let carried = 0;
 
-  const enqueueRefs = (text, ext, dir) => {
+  const oldLinks = new Map();
+  const enqueueRefs = (text, ext, dir, source) => {
     for (const raw of refsIn(text, ext)) {
       if (/^(?:[a-z][a-z0-9+.-]*:|\/\/|#|%)/i.test(raw)) continue;
       const ref = resolveRef(raw, dir);
-      if (!ok(ref) || seen.has(ref)) continue;
+      if (!ok(ref)) continue;
+      if (source) {
+        if (!oldLinks.has(ref)) oldLinks.set(ref, new Set());
+        oldLinks.get(ref).add(source);
+      }
+      if (seen.has(ref)) continue;
       seen.add(ref);
       if (/\.(m?js|css)$/.test(ref)) codeQueue.push(ref);
       else assetQueue.add(ref);
@@ -154,7 +160,7 @@ async function crawlKeptBuilds(base, prior) {
       text = got.buffer.toString('utf8');
     }
     if (!history.has(ref)) history.set(ref, prior?.[ref] ?? today);
-    enqueueRefs(text, extname(ref), 'assets/');
+    enqueueRefs(text, extname(ref), 'assets/', ownFiles.includes(ref.slice(7)) ? null : ref);
   }
 
   const dl = await download(base, assetQueue);
@@ -164,6 +170,11 @@ async function crawlKeptBuilds(base, prior) {
   for (const ref of assetQueue) {
     if (!failedSet.has(ref) && !history.has(ref)) history.set(ref, prior?.[ref] ?? today);
   }
+  // An earlier deployment may already have dropped a dependency. Record only
+  // failed fetches and their older referrers, never a blanket filename exception.
+  for (const ref of failed) {
+    for (const source of oldLinks.get(ref) ?? []) unavailable.push([source, ref]);
+  }
   return { carried, referenced: seen.size, failed };
 }
 
@@ -171,6 +182,7 @@ mkdirSync(join(dist, 'assets'), { recursive: true });
 const ownFiles = readdirSync(join(dist, 'assets'));
 /** assets/<file> -> the last day a deployed build used it. */
 const history = new Map();
+const unavailable = [];
 
 if (from) {
   const base = site(from);
@@ -233,5 +245,5 @@ const files = Object.fromEntries([...history].filter(([n]) => existsSync(join(di
 // Cloudflare Pages takes at most 20,000 files a deployment.
 const total = Object.keys(files).length;
 if (total > 18_000) { console.error(`carry-assets: ${total} files is near Cloudflare Pages' 20,000 limit; deploy with a smaller --keep-days`); process.exit(1); }
-writeFileSync(join(dist, 'asset-history.json'), JSON.stringify({ note: 'Written by tools/release/carry-assets.mjs: every file this site serves under assets/ and the last day a deployed build used it.', files }, null, 1) + '\n');
+writeFileSync(join(dist, 'asset-history.json'), JSON.stringify({ note: 'Written by tools/release/carry-assets.mjs: every file this site serves under assets/ and the last day a deployed build used it.', files, unavailable }, null, 1) + '\n');
 console.log(`carry-assets: ${Object.keys(files).length} files in asset-history.json`);

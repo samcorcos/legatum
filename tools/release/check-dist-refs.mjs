@@ -3,7 +3,7 @@
 // Usage: node tools/release/check-dist-refs.mjs [app/dist]
 //
 // It reads every .js, .css and .html file under the folder and resolves, relative to that file:
-//   - JS:   new URL(`name`, import.meta.url), import("./x.js") / from "./x.js", and "assets/x" (Vite's preload list)
+//   - JS:   new URL(`name`, import.meta.url), import("./x.js") / from "./x.js", and Vite preload lists (relative or root-based)
 //   - CSS:  url(name)
 //   - HTML: src="..." and href="..." (local paths only)
 // A reference that names no file exits 1 with the list. Run by scripts/build-web.sh after the web build (so the
@@ -28,6 +28,10 @@ function* walk(dir) {
 
 const isLocal = (ref) => ref && !/^(?:[a-z][a-z0-9+.-]*:|\/\/|#|%)/i.test(ref);
 
+// Only carry-assets can identify a failed fetch on a retained dependency.
+const history = join(root, 'asset-history.json');
+const unavailable = existsSync(history) ? JSON.parse(readFileSync(history, 'utf8')).unavailable ?? [] : [];
+let warned = 0;
 let checked = 0;
 const missing = [];
 for (const file of walk(root)) {
@@ -49,7 +53,12 @@ for (const file of walk(root)) {
     checked++;
     // A folder is a page when it has an index.html (404.html's link home, a kept build's v/<id>/).
     const page = existsSync(target) && statSync(target).isDirectory() ? join(target, 'index.html') : target;
-    if (!existsSync(page) || statSync(page).isDirectory()) missing.push(`${relative(root, file)} -> ${raw}`);
+    if (existsSync(page) && !statSync(page).isDirectory()) continue;
+    const source = relative(root, file);
+    if (unavailable.some(([old, ref]) => old === source && ref === relative(root, target))) {
+      warned++;
+      console.warn(`check-dist-refs: already missing on previous site: ${source} -> ${raw}`);
+    } else missing.push(`${source} -> ${raw}`);
   }
 }
 
@@ -63,4 +72,5 @@ if (checked === 0) {
   console.error(`check-dist-refs: found no references in ${root}; the patterns no longer match the build`);
   process.exit(1);
 }
-console.log(`check-dist-refs: all ${checked} references in ${relative(process.cwd(), root) || '.'} resolve`);
+if (warned) console.warn(`check-dist-refs: ${warned} previously unavailable references in retained builds`);
+else console.log(`check-dist-refs: all ${checked} references in ${relative(process.cwd(), root) || '.'} resolve`);
