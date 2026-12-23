@@ -638,6 +638,17 @@ div.seat {
   transform: none;
   font-size: 15px;
 }
+/* The connection is over: why, then the way back in, over the open map. */
+.conn-banner.closed-banner { flex-wrap: wrap; width: max-content; max-width: min(560px, calc(100% - 24px)); }
+.closed-acts { display: flex; flex: none; gap: 12px; }
+.closed-why { flex: 1 1 220px; }
+.closed-why p { margin: 6px 0 0; font: 500 14px/1.35 var(--sans); }
+@media (min-width: 961px) {
+  .conn-banner.closed-banner {
+    left: calc(var(--story-left, 16px) + (100% - var(--story-left, 16px) - var(--story-right, 16px)) / 2);
+    max-width: min(560px, calc(100% - var(--story-left, 16px) - var(--story-right, 16px) - 16px));
+  }
+}
 .seat-ready.away {
   color: var(--muted);
   border-style: dashed;

@@ -140,6 +140,21 @@ const MemoFreeTechsPrompt = memo(FreeTechsPrompt);
 const MemoPromotionModal = memo(PromotionModal);
 const MemoAdvisor = memo(Advisor);
 const MemoObserverBar = memo(ObserverBar);
+/** The connection is over and nothing retries (too many windows, or too many messages): why, and the way back in.
+ *  The phone shell shows the reason in its own notice. */
+export function ClosedBanner({ mobile }: { mobile: boolean }) {
+  const error = useGame((s) => s.error);
+  return (
+    <div className="conn-banner closed-banner" role="status" data-testid="closed-banner">
+      <div className="closed-why">You are disconnected from the game.{error && !mobile && <p>{plainOrderError(error)}</p>}</div>
+      <div className="closed-acts">
+        <button className="btn" onClick={() => useGame.getState().rejoinOnline()}>Rejoin</button>
+        <button className="btn quiet" onClick={() => useGame.getState().leaveOnline()}>Leave</button>
+      </div>
+    </div>
+  );
+}
+
 const MemoGameErrorToast = memo(GameErrorToast);
 
 const RightSidebar = memo(function RightSidebar() {
@@ -315,12 +330,7 @@ export function GameScreen({ phone }: { phone: boolean }) {
           </button>
         </div>
       ) : conn === 'closed' ? (
-        // Nothing retries now (too many windows, or too many messages): the notice says why, this says how to get back.
-        <div className="conn-banner" role="status" data-testid="closed-banner">
-          You are disconnected from the game.
-          <button className="btn" onClick={() => useGame.getState().rejoinOnline()}>Rejoin</button>
-          <button className="btn quiet" onClick={() => useGame.getState().leaveOnline()}>Leave</button>
-        </div>
+        <ClosedBanner mobile={mobile} />
       ) : conn === 'open' && away && !mobile ? (
         // The phone shell says who is away on its supply rail (mobile/sheets/TurnExtras.tsx::AwayPlaque).
         <div className="conn-banner away-banner" role="status" data-testid="away-banner">
@@ -334,7 +344,7 @@ export function GameScreen({ phone }: { phone: boolean }) {
           </div>
         )
       )}
-      {conn !== 'taken' && !mobile && <MemoGameErrorToast />}
+      {conn !== 'taken' && conn !== 'closed' && !mobile && <MemoGameErrorToast />}
     </div></CelebrationProvider>
   );
 }
