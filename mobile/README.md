@@ -155,6 +155,46 @@ Test builds are cut on GitHub, not here, by the **iPhone test build** workflow
 (`.github/workflows/ios-testflight.yml`): on a merge that changes this folder or `app/src/mobile/`, nightly when
 the game changed, or by hand from `master`. Setup and steps are in `docs/ops/releasing.md`.
 
+## Screenshots of the native screens
+
+`mobile/ios/screens/run.sh` opens the native pages listed in `Pages.swift` and the page files beside it from a saved game in the iOS Simulator and saves one PNG per page at
+320x568 and 390x844 points (`mobile/ios/screens/out/`, not in Git). On a pull request that changes this folder or the
+native Rust, the job "Screenshots of the native screens" does the same and keeps the PNGs for a week:
+
+```sh
+gh run list --workflow ios-testflight.yml --branch <branch> --limit 1   # the run's id
+gh run download <run id> --name native-screens --dir <folder>           # race-320.png, race-390.png, ...
+```
+
+A branch that does not have the job yet is photographed by running the workflow by hand on one that has it (not `master`),
+which merges the other branch in for that run only and builds nothing to sign or upload. That branch brings its new pages in
+a file of its own beside `Pages.swift`:
+
+```sh
+gh workflow run ios-testflight.yml --ref <branch with the job> -f screens_of=<branch>
+```
+
+On an Apple-silicon Mac with Xcode and Rust, `mobile/ios/screens/run.sh race city` takes only those pages, and
+`--size 320` only that width.
+
+- **A new page is one line in `mobile/ios/screens/Pages.swift`**: its name, how to open it, and what is true once it is
+  on screen. A page that never gets there fails the job, with the game's own notice. `open` can call anything on
+  `NativeGame`; `save:` picks another file of `crates/wasm/tests/fixtures/saves` (the default is a turn 20 game), and
+  `save: nil` stays on the title; `map: true` waits for the map's paintings;
+  `keeps: true` starts from what the page before it left. Pages that need a server on the Mac bring a `<name>-server.sh`
+  (`run.sh` says when it is read). Helpers such as `playTurn()` are in `ScreenTour.swift`.
+- After a change to Swift alone, skip the Rust build:
+  `LEGATUM_ENGINE_LIB=$PWD/target/aarch64-apple-ios-sim/release/liblegatum_native.a mobile/ios/screens/run.sh race`.
+- The two simulators, `legatum-screens-320` and `legatum-screens-390`, are made on the first run (slow), then kept shut
+  down and shared by every checkout on the Mac; runs wait for each other through a lock. `--clean` deletes them.
+- The tool is an app of its own: the `LegatumEngine` package's Swift files compiled together with those in
+  `mobile/ios/screens/`, so it opens pages directly and the shipped app needs no test hook. Art is laid
+  out by `mobile/ios/screens/art.sh`: `app/public` without the sound, so it is silent, plus what
+  `tools/release/app-dist.sh --art-only` copies.
+- No iPhone on a current iOS is 320 points wide, so those pictures are the screens laid out at 320x568 in the corner of
+  an iPhone SE (3rd generation), cut to size (less one pixel on each side). Layout, 2x pixels and the status bar's height are right; the status bar
+  loses its battery, and a system sheet or alert would be placed for the bigger screen.
+
 ## Run it on a Mac
 
 Needs Xcode and Node (the version in `.nvmrc`, 22.12 or later).

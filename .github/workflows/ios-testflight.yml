@@ -12,9 +12,12 @@ name: iPhone test build
 #                  Rust cache saved from master (no secrets)
 #   archive        wraps the web build and that engine in the shell and builds an unsigned archive on a Mac
 #                  runner (no secrets); it no longer waits for `native-engine`, which still gates the upload
+#   screens        opens the tour's native pages in the iOS Simulator on that engine and keeps the pictures for
+#                  reviewers (mobile/ios/screens; pull requests, or by hand for another branch with `screens_of`, while
+#                  the repository is public; no secrets)
 #   upload         signs that archive and sends it to TestFlight (the only job that reads the key)
 #
-# All of them run, from master only, when:
+# All of them but `screens` run, from master only, when:
 #   - a merge changes the phone interface (app/src/mobile/), the shell (mobile/) or the Rust the app links
 #     (crates/native/, and the renderer, client and engine crates it builds on);
 #   - the nightly run finds the game changed in the last day (`changed` below), so phone work that lives
@@ -29,6 +32,10 @@ on:
     inputs:
       version:
         description: 'Version shown in TestFlight (default: the version in app/package.json)'
+        required: false
+        type: string
+      screens_of:
+        description: 'Only take pictures of the native screens of this branch (merged into the one chosen above, never master)'
         required: false
         type: string
   push:
@@ -65,7 +72,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ios-testflight-${{ github.ref }}
+  group: ios-testflight-${{ github.ref }}-${{ inputs.screens_of }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -75,14 +82,38 @@ jobs:
     timeout-minutes: 5
     outputs:
       build: ${{ steps.check.outputs.build }}
+      screens_sha: ${{ steps.check.outputs.screens_sha }}
     steps:
-      # Only the nightly run can be skipped: every other trigger is already a reason to build.
-      - name: Skip the nightly run when the game has not changed in the last day
+      # Only the nightly run, and a `screens_of` run in a private repository, can be skipped.
+      - name: Skip a run with nothing to build
         id: check
         env:
           GH_TOKEN: ${{ github.token }}
+          SCREENS_OF: ${{ inputs.screens_of }}
+          PRIVATE: ${{ github.event.repository.private }}
         run: |
           set -euo pipefail
+          # Another branch's code never runs on master, where the caches of the signed build are saved.
+          if [ -n "$SCREENS_OF" ] && [ "$GITHUB_REF" = "refs/heads/master" ]; then
+            echo "::error title=Native screens::Choose a branch other than master to run screens_of."
+            exit 1
+          fi
+          # GitHub would look up "a" for "a#b".
+          if [ -n "$SCREENS_OF" ] && { ! git check-ref-format "refs/heads/$SCREENS_OF" || [[ $SCREENS_OF == *[#%]* ]]; }; then
+            echo "::error title=Native screens::screens_of must be a plain branch name."
+            exit 1
+          fi
+          # Mac runners cost money in a private repository, and `screens` does nothing there: build nothing for it either.
+          if [ -n "$SCREENS_OF" ] && [ "$PRIVATE" = "true" ]; then
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Native screens::No screenshots are taken in a private repository."
+            exit 0
+          fi
+          # Its commit now, so the engine and the screens come from the same one. refs/heads/ rules out a fork's pull request.
+          if [ -n "$SCREENS_OF" ]; then
+            sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$SCREENS_OF" --jq .object.sha)
+            echo "screens_sha=$sha" >> "$GITHUB_OUTPUT"
+          fi
           if [ "$GITHUB_EVENT_NAME" != "schedule" ]; then
             echo "build=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -102,7 +133,8 @@ jobs:
   web:
     name: Build the web version
     needs: changed
-    if: needs.changed.outputs.build == 'true'
+    # Without this job, `native-engine`, `archive` and `upload` do not run either.
+    if: needs.changed.outputs.build == 'true' && !inputs.screens_of
     # Shared with the desktop app (app-dist.yml): the website build, less the website-only files, films packed in.
     uses: ./.github/workflows/app-dist.yml
 
@@ -158,6 +190,13 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           persist-credentials: false
+
+      - name: Merge in the branch to photograph
+        if: inputs.screens_of
+        env:
+          SCREENS_OF: ${{ inputs.screens_of }}
+          SCREENS_SHA: ${{ needs.changed.outputs.screens_sha }}
+        run: mobile/ios/screens/merge-branch.sh "$SCREENS_OF" "$SCREENS_SHA"
 
       - name: Install pinned Rust toolchain
         run: rustup show
@@ -268,6 +307,48 @@ jobs:
           retention-days: 1
           if-no-files-found: error
           compression-level: 0
+
+  screens:
+    name: Screenshots of the native screens
+    # For reviewers, so on pull requests (or by hand, for `screens_of`) only. Mac runners cost nothing only while the
+    # repository is public: this job does nothing in a private one.
+    if: (github.event_name == 'pull_request' || inputs.screens_of) && !github.event.repository.private
+    needs: [changed, ios-engine]
+    runs-on: macos-26
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Merge in the branch to photograph
+        if: inputs.screens_of
+        env:
+          SCREENS_OF: ${{ inputs.screens_of }}
+          SCREENS_SHA: ${{ needs.changed.outputs.screens_sha }}
+        run: mobile/ios/screens/merge-branch.sh "$SCREENS_OF" "$SCREENS_SHA"
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ios-engine
+          path: ${{ runner.temp }}/engine
+
+      - name: Take the pictures at 320x568 and 390x844
+        # Shorter than the job's limit, so the pictures taken so far are still uploaded.
+        timeout-minutes: 55
+        run: |
+          LEGATUM_ENGINE_LIB="$(find "$RUNNER_TEMP/engine" -path '*simulator*' -name liblegatum_native.a)"
+          export LEGATUM_ENGINE_LIB
+          mobile/ios/screens/run.sh --out "$RUNNER_TEMP/native-screens"
+
+      # Also when a page failed to open: the others are still worth looking at.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: ${{ always() }}
+        with:
+          name: native-screens
+          path: ${{ runner.temp }}/native-screens
+          retention-days: 7
+          if-no-files-found: error
 
   upload:
     name: Sign and upload to TestFlight
