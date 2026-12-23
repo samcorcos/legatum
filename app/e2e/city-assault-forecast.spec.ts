@@ -18,7 +18,7 @@ const big = assaultFixture(true);
 const BOMBERS = [900, 901];
 const bigSave = coreFixture(big.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":901')
   .replace(/^\{/, `{"aircraft":${JSON.stringify(BOMBERS.map((id) => ({ id, kind: 'Bomber', city: big.own, hp: 100 })))},`);
-// A long city name (#2167) must stay whole at the head of its column, and so must the garrison's beside its "carried over" note. The same city at 0 health
+// A long city name (#2167) must stay whole at the head of its column, and so must the garrison's beside its "from the hit that emptied the city" note. The same city at 0 health
 // is the fight against its garrison alone.
 const long = assaultFixture();
 long.fixture.cities.find((c) => c.id === long.open.city)!.name = 'Thessalonica';
@@ -179,7 +179,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
       s.select({ kind: 'unit', id: c.first }, true);
     }, { c });
     await hoverAssault(page, c);
-    await expect(page.getByTestId('forecast-assault-note')).toContainText('carried over');
+    await expect(page.getByTestId('forecast-assault-note')).toContainText('from the hit that emptied the city');
     const city = page.locator('.fside.right .fside-name'), garrison = page.locator('[data-testid="forecast-assault-garrison"] .forecast-assault-name');
     await expect(city).toHaveText('Thessalonica');
     // A title on two lines breaks evenly, so "turn" is never alone on the second (#2696).

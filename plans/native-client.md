@@ -429,9 +429,11 @@ other attacks share a city, the lines that change the decision, and the rules. T
 card, the walled city's shot included. All of it is the core's forecast in one Rust module, which Rust tests add up
 line by line and `app/src/fight.wasm.test.ts` compares with the web phone's on the fixture saves. A charge that arrives
 on a later turn claims no fight. Not yet: your other attacks on a unit in the field counted together (a line says the
-numbers are for this attack alone; online, at a city too), what waits on the tile after a win, the points a goal city or
-a broken victory hold is worth, a mounted archer's shot beside its charge, and a forecast before an attack on an empire
-you already declared War on this turn (the tap orders it at once). Air strikes keep their own page.
+numbers are for this attack alone; online, at a city too), what waits on the tile after a win, what a capture does to a
+rival's victory hold, and a mounted archer's shot beside its charge. Air strikes keep their own page. A War declared this
+turn counts at once for taps, routes, shots and target tags (`ClientSession::planning_view`). Online, "Working out the
+fight…" holds the attack until the host answers. When an aimed attack's unit or target is hidden, the map glides to them
+(`ClientSession::subject`, `NativeMap::show_subject`). A target at Peace that the unit can't reach offers War alone.
 
 As built (2026-12-21): the economy and empire orders (`crates/native/src/economy.rs`, `crates/client/src/goals.rs`
 and `purchase.rs`, `NativeEconomy.swift`). The city page has Buy beside the build (its price, or why not: the

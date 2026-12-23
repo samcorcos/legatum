@@ -149,18 +149,23 @@ struct ForecastWhyButton: View {
                     Text("Strength \(you.total) vs \(them.total)")
                         .font(Atlas.number(13))
                         .foregroundColor(Atlas.muted)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.93)
                 }
             }
             .frame(minWidth: 44, minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RowStyle())
         .fullScreenCover(isPresented: Binding(
             get: { state.open == forecast },
             set: { if !$0 { state.open = nil } }
         )) {
             ForecastWhyPage(forecast: forecast) { state.open = nil }
         }
+        // A forecast that changes, or goes away with its strip, takes its page with it.
+        .onChange(of: forecast) { _ in state.open = nil }
+        .onDisappear { state.open = nil }
     }
 }
 
@@ -172,10 +177,11 @@ struct ForecastWhyPage: View {
     private var why: ForecastWhy { forecast.why }
 
     var body: some View {
-        PageFrame(title: forecast.title, kicker: "Why?", dismiss: .close, onBack: close) {
+        PageFrame(title: forecast.title, onBack: close) {
             // What a capture scores can decide the attack: first.
             notes(why.notes.filter { $0.tone == .vp })
-            said(why.detail)
+            // Who takes more damage: Health says it with the figures, when there are any.
+            if why.health.isEmpty { said(why.detail) }
             if !why.health.isEmpty {
                 section("Health") {
                     ForEach(Array(why.health.enumerated()), id: \.offset) { i, row in
@@ -204,7 +210,13 @@ struct ForecastWhyPage: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         } dock: {
-            EmptyView()
+            Button {
+                Feel.select()
+                close()
+            } label: {
+                Text("Back").frame(minWidth: 116)
+            }
+            .buttonStyle(AtlasButtonStyle(filled: true))
         }
     }
 
@@ -262,7 +274,7 @@ struct ForecastWhyPage: View {
                 GameIcon(name: row.icon, size: 18)
                     .foregroundColor(Atlas.muted)
                 words(row.label)
-                Text(row.after.map { "\(row.hp) → \($0)" } ?? "\(row.hp) → lost")
+                Text(forecastFigures(row.hp, row.after))
                     .font(Atlas.number(15))
                     .foregroundColor(Atlas.ink)
                 if let after = row.after, after < row.hp {
@@ -279,6 +291,20 @@ struct ForecastWhyPage: View {
             }
         }
         .modifier(WhyRow())
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(spoken(row))
+    }
+
+    /// "Your Archer, health 100 to 63, loses 37. City fire takes 27 health, counterattack takes 10".
+    private func spoken(_ row: ForecastHealth) -> String {
+        let walls = row.icon == "ui-siege"
+        var words = walls ? "\(row.label) \(row.hp) to \(row.after ?? 0) health"
+            : row.label + ", " + forecastSpoken("health", row.hp, row.after)
+        let parts = row.split.enumerated().map { i, part in
+            i == 0 ? "\(part.label) takes \(part.value) health" : "\(part.label.lowercased()) takes \(part.value)"
+        }
+        if !parts.isEmpty { words += ". " + parts.joined(separator: ", ") }
+        return words
     }
 
     private func line(_ label: String, _ value: String, note: String?) -> some View {

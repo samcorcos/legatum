@@ -192,6 +192,10 @@ fn other_attacks_on_a_unit_are_said_to_be_left_out() {
     unit(&mut s, 1, UnitKind::Spearman, to);
     let orders = [Order::MoveUnit { unit: mate, to }];
     let (c, ..) = card(&s, soldier, to, AttackMode::Melee, &orders);
+    assert_eq!(
+        c.warn.as_deref(),
+        Some("These numbers are for this attack alone.")
+    );
     assert!(
         note(&c, "alone")
             .unwrap()
@@ -212,7 +216,36 @@ fn a_shot_takes_no_counterattack_and_an_attack_next_turn_claims_no_fight() {
     let view = view_of(s, 0);
     let u = view.units.iter().find(|u| u.id == archer).unwrap();
     let later = later_card(&view, u, to, 2);
-    assert_eq!((later.mark, later.verb), (Mark::Later, "Confirm"));
+    assert_eq!((later.mark, later.verb), (Mark::Later, "Move"));
     assert!(later.you.is_none() && later.why.you.is_none() && later.why.health.is_empty());
     assert!(later.line.unwrap().contains(" next turn and attacks then."));
+}
+
+/// A goal that lives in the city is the first thing "Why?" says of a charge that could take it; a shot takes nothing.
+#[test]
+fn a_goal_city_says_the_points_a_capture_takes() {
+    let (s, soldier, to) = siege(false);
+    let mut view = view_of(s, 0);
+    let town = view.cities.iter().find(|c| c.pos == to).unwrap().clone();
+    view.royal_tombs.push(legatum_core::view::GoalCityView {
+        of: town.owner,
+        holder: town.owner,
+        city: town.id,
+        at: to,
+        name: town.name.clone(),
+    });
+    let u = view.units.iter().find(|u| u.id == soldier).unwrap();
+    let said = |mode| {
+        let f = forecast_attack_mode(&view, soldier, to, mode).expect("a forecast");
+        let c = fight_card(&view, u, to, &f, None, 0);
+        c.why.notes.into_iter().find(|n| n.key == "goal-tomb")
+    };
+    let goal = said(AttackMode::Melee).expect("the goal's points");
+    let start = format!(
+        "+{} VP while you hold {}: ",
+        crate::goals::goal_vp(Faction::Egypt),
+        town.name
+    );
+    assert!(goal.text.starts_with(&start) && goal.text.ends_with(" Royal Tomb"));
+    assert_eq!(goal.tone, Tone::Vp);
 }

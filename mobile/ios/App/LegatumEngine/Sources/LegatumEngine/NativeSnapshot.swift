@@ -257,6 +257,8 @@ struct Preview: Decodable {
     let riskCalm: Bool?
     /// A ranged shot: the unit stays and fires.
     let ranged: Bool?
+    /// Online, the host is still working out the fight: the attack waits for its forecast.
+    let working: Bool?
 }
 
 struct LastTurn: Decodable {

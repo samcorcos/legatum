@@ -143,9 +143,7 @@ fn order_unit(c: &Client, unit: &Value, rec: &mut Record) {
         for n in pos.neighbors() {
             let p = c.call(json!({ "m": "tap", "hex": n }));
             let preview = &p["preview"];
-            if preview["attack"] == true
-                && preview["forecast"]["win_chance"].as_u64().unwrap_or(0) >= 60
-            {
+            if preview["attack"] == true && preview["forecast"]["mark"] == "win" {
                 // A second tap on the target confirms.
                 let after = c.call(json!({ "m": "tap", "hex": n }));
                 if after["notice"].is_null() {

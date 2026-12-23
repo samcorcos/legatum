@@ -107,9 +107,9 @@ export function outclasses(defKind: UnitKind, defFaction: Faction | undefined, m
     && unitStatsFor(defFaction ?? 'India', defKind).strength > unitStatsFor(myFaction ?? 'India', myKind).strength;
 }
 
-/** The forecast's warning line when the defender outclasses you: "Phalangite, one era newer: 26 vs your 22. It outclasses you." */
+/** The forecast's warning line when the defender outclasses you: "Phalangite is one era newer: strength 26 against your 22." */
 export function forecastEraHeadline(defKind: UnitKind, defFaction: Faction | undefined, myKind: UnitKind, theirs: number, mine: number): string {
-  return `${itemName({ kind: 'Unit', unit: defKind }, defFaction)}, ${eraDeltaWords(defKind, myKind)}: ${theirs} vs your ${mine}. It outclasses you.`;
+  return `${itemName({ kind: 'Unit', unit: defKind }, defFaction)} is ${eraDeltaWords(defKind, myKind)}: strength ${theirs} against your ${mine}.`;
 }
 
 const ink = () => ATLAS.tone.ink;

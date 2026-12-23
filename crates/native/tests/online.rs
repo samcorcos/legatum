@@ -827,15 +827,26 @@ fn a_guests_ranged_shot_gets_the_hosts_forecast() {
         spawn_unit(state, FOE, UnitKind::Spearman, Hex::from_offset(8, 6));
     });
     w.play(1, json!({ "m": "select_unit", "unit": archer.0 }));
-    let snap = w.play(1, json!({ "m": "tap", "hex": at(8, 6) }));
-    assert_eq!(snap["preview"]["ranged"], true, "{snap}");
-    // The phone holds no game: the host answers, and the next look shows the odds.
+    // The phone holds no game: the host answers, and the next look shows the odds. Until then the attack waits, on a
+    // second tap as on its button.
+    let session = w.phones[1].online.session().expect("a game on screen");
+    let tap = json!({ "m": "tap", "hex": at(8, 6) }).to_string();
+    for request in [tap.as_str(), tap.as_str(), r#"{"m":"confirm"}"#] {
+        let snap = serde_json::to_value(session.call(request).unwrap()).unwrap();
+        assert_eq!(snap["preview"]["ranged"], true, "{snap}");
+        assert_eq!(snap["preview"]["working"], true, "{snap}");
+        assert_eq!(snap["orders"], json!([]), "{snap}");
+    }
+    w.call(1, json!({ "m": "pump" }));
     let snap = w.snapshot(1);
+    assert_eq!(snap["preview"]["working"], false, "{snap}");
     assert!(
         snap["preview"]["forecast"].is_object(),
         "{}",
         snap["preview"]
     );
+    let snap = w.play(1, json!({ "m": "confirm" }));
+    assert_eq!(snap["orders"][0]["type"], "RangedAttack", "{snap}");
 }
 
 /// A phone holds no game online, so the report must come from the finished view the host sends.

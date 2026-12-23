@@ -6,10 +6,12 @@
 //! Mirrors `app/src/forecastModel.ts` (`forecastModel`, `forecastHeadline`, `forecastStrip`), `app/src/forecastWhy.ts`
 //! and `app/src/ui/forecastWarnings.ts` for a land unit; `app/src/fight.wasm.test.ts` compares them on real saves.
 //! Not here yet: a fight your other units share with this one against a unit in the field (`CombinedUnitForecast`;
-//! a line says how many are left out), what waits on the tile after a win (`aftermath.ts`), and the points a goal city
-//! or a broken victory hold is worth.
+//! a line says how many are left out), what waits on the tile after a win (`aftermath.ts`), and what a capture does to a
+//! victory hold (`holdSources.ts`).
 
 use crate::air::owner_name;
+use crate::founding::empire_of_player;
+use crate::goals::goal_vp;
 use crate::marks::own_unit;
 use crate::path::PathStep;
 use crate::pickers::unit_name;
@@ -402,7 +404,7 @@ fn upkeep_line(view: &PlayerView) -> Option<String> {
         _ => "th",
     };
     Some(format!(
-        "If you take it: −{added} Gold a turn city upkeep ({n}{suffix} city)"
+        "If you take it, upkeep rises {added} Gold a turn (your {n}{suffix} city)."
     ))
 }
 
@@ -413,6 +415,46 @@ fn capture_scores(view: &PlayerView, city: &CityView) -> bool {
         && founder != view.me
         && city.owner != view.me
         && team_of(view, founder) != Some(view.team)
+}
+
+/// TS `goalCityCaptures` and `goalCityCaptureLine`: the points of the goals that live in this city, which a capture takes.
+fn goal_lines(view: &PlayerView, city: &CityView) -> Vec<(&'static str, &'static str, String)> {
+    let mut out = Vec::new();
+    for (goals, key, icon, title, faction) in [
+        (
+            &view.colonias,
+            "goal-colonia",
+            "goal-colonia",
+            "Colonia Victrix",
+            Faction::Rome,
+        ),
+        (
+            &view.royal_tombs,
+            "goal-tomb",
+            "goal-royal-tomb",
+            "Royal Tomb",
+            Faction::Egypt,
+        ),
+    ] {
+        for g in goals
+            .iter()
+            .filter(|g| g.city == city.id && team_of(view, g.holder) != Some(view.team))
+        {
+            let whose = if g.of == view.me {
+                "your".to_string()
+            } else {
+                let name = empire_of_player(view, g.of);
+                format!("{name}{}", if name.ends_with('s') { "'" } else { "'s" })
+            };
+            let vp = goal_vp(faction);
+            out.push((
+                key,
+                icon,
+                format!("+{vp} VP while you hold {}: {whose} {title}", g.name),
+            ));
+        }
+    }
+    out
 }
 
 /// TS `lastCityWarning`: taking an empire's last city eliminates it, and its army turns barbarian.
@@ -770,6 +812,17 @@ fn quiet_card(
 /// The card for a melee attack whose route reaches `target` only on the `turns`th turn (TS `laterAttackText`, issue
 /// 1551): this turn the unit only moves, so the card claims no fight.
 pub fn later_card(view: &PlayerView, unit: &UnitView, target: Hex, turns: i32) -> FightCard {
+    quiet_card(
+        Mark::Later,
+        "No attack this turn".into(),
+        Tone::Even,
+        later_line(view, unit, target, turns),
+        "Move",
+    )
+}
+
+/// "Your Spearman reaches Bern next turn and attacks then. This turn it only moves."
+pub fn later_line(view: &PlayerView, unit: &UnitView, target: Hex, turns: i32) -> String {
     let who = match (
         view.cities.iter().find(|c| c.pos == target),
         view.units
@@ -785,15 +838,9 @@ pub fn later_card(view: &PlayerView, unit: &UnitView, target: Hex, turns: i32) -
         2 => "next turn".to_string(),
         n => format!("in {n} turns"),
     };
-    quiet_card(
-        Mark::Later,
-        "No attack this turn".into(),
-        Tone::Even,
-        format!(
-            "Your {} reaches {who} {when} and attacks then. This turn it only moves.",
-            unit_name(view, unit.owner, unit.kind)
-        ),
-        "Confirm",
+    format!(
+        "Your {} reaches {who} {when} and attacks then. This turn it only moves.",
+        unit_name(view, unit.owner, unit.kind)
     )
 }
 
@@ -963,7 +1010,8 @@ pub fn fight_card(
                 )
             })
         })
-        .or_else(|| risk.clone());
+        .or_else(|| risk.clone())
+        .or_else(|| (others > 0).then(|| "These numbers are for this attack alone.".into()));
 
     let homecoming = !ranged
         && charges
@@ -1059,15 +1107,18 @@ pub fn fight_card(
             let mut said = Vec::new();
             if g.carried > 0 {
                 said.push(if g.carried < gone {
-                    format!("−{gone}, {} of it carried over", g.carried)
+                    format!(
+                        "−{gone} health, {} of it from the hit that emptied the city",
+                        g.carried
+                    )
                 } else {
-                    format!("−{} carried over", g.carried)
+                    format!("−{} health, from the hit that emptied the city", g.carried)
                 });
             }
             if g.destroyed_chance >= 100 {
                 said.push("destroyed".into());
             }
-            let note = (!said.is_empty()).then(|| said.join(", "));
+            let note = (!said.is_empty()).then(|| said.join("; "));
             rows.push((name.clone(), g.hp, g.hp_after, note));
         }
         let left = match (g, &garrison) {
@@ -1118,7 +1169,11 @@ pub fn fight_card(
                     .filter(|(_, hp, after, note)| hp != after || note.is_some())
                     .map(|(label, hp, after, note)| BlockRow {
                         label,
-                        value: format!("{hp} → {after}"),
+                        value: if hp == after {
+                            hp.to_string()
+                        } else {
+                            format!("{hp} → {after}")
+                        },
                         note,
                     })
                     .collect(),
@@ -1159,15 +1214,20 @@ pub fn fight_card(
                 "vp",
             );
         }
+        let burns = my_faction == Some(Faction::Celts)
+            && c.founder != Some(unit.owner)
+            && !c.original_capital;
+        if !ranged && !burns {
+            for (key, icon, text) in goal_lines(view, c) {
+                note(key, text, Tone::Vp, icon);
+            }
+        }
         if let Some(text) = home_line
             .clone()
             .filter(|_| !(whole.is_some_and(|a| a.can_capture && a.capture_chance >= 100)))
         {
             note("homecoming", text, Tone::Good, "city");
         }
-        let burns = my_faction == Some(Faction::Celts)
-            && c.founder != Some(unit.owner)
-            && !c.original_capital;
         if captures
             && c.owner != unit.owner
             && !burns
@@ -1179,7 +1239,7 @@ pub fn fight_card(
             let each = legatum_core::economy::celts_sack_gold(1);
             note(
                 "sack",
-                format!("Sack: +{gold} Gold ({each} per population)"),
+                format!("It burns: +{gold} Gold ({each} for each population)."),
                 Tone::Good,
                 "yield-gold",
             );
@@ -1203,7 +1263,7 @@ pub fn fight_card(
         note(
             "era",
             format!(
-                "{def_name}, {}: {theirs} vs your {mine}. It outclasses you.",
+                "{def_name} is {}: strength {theirs} against your {mine}.",
                 eras_newer(them.0, unit.kind)
             ),
             Tone::Bad,
@@ -1332,7 +1392,7 @@ pub fn fight_card(
                 let reduced = if ranged {
                     ""
                 } else {
-                    " Your attack then fights at the reduced health."
+                    " Your unit then attacks with the health it has left."
                 };
                 rules.push(
                     if shot.city_strength.total == theirs && shot.attacker_defense.total == mine {
@@ -1361,7 +1421,6 @@ pub fn fight_card(
                         "city",
                     );
                 }
-                rules.push(format!("City fire: {}", shot_words(shot)));
             }
             (None, _) if !c.walls => note(
                 "no-city-fire",
@@ -1397,14 +1456,16 @@ pub fn fight_card(
         } else {
             let follows = if city.is_none() && defender.is_some() {
                 format!(
-                    " It targets the {def_name}, not its tile. If the {def_name} moves, your {label} follows it and attacks where it stops, if it can reach it."
+                    " If the {def_name} moves, your {label} follows if it can."
                 )
             } else {
                 String::new()
             };
-            format!("One attack this turn, then your {label} needs orders.{follows}")
+            format!("Your {label} attacks once, then needs orders.{follows}")
         });
-        rules.push("Based on visible positions. Incoming units can change the defender, and fight without terrain or Fortified bonuses.".into());
+        rules.push(
+            "A unit that moves in may defend instead. It gets no terrain or Fortify bonus.".into(),
+        );
     }
 
     let sign = match head.trade {
@@ -1466,7 +1527,7 @@ pub fn fight_card(
 /// The shot's two strengths in words (TS `cityStrikeWarning`'s `details`).
 fn shot_words(shot: &legatum_core::forecast::CityStrikeForecast) -> String {
     format!(
-        "City {} vs your defence {}; before movement, separate from the attack above.",
+        "The city fires with {} against your {}. It fires before anyone moves.",
         breakdown_words(&shot.city_strength),
         breakdown_words(&shot.attacker_defense)
     )

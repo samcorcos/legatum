@@ -10,7 +10,7 @@ function upkeepForecast(view: PlayerView, capture: boolean): string | null {
   const added = view.added_city_upkeep ?? 0;
   if (added <= 0) return null;
   const number = view.cities.filter((city) => city.owner === view.me).length + 1;
-  return capture ? `If you take it: −${added} Gold a turn city upkeep (${ordinal(number)} city)`
+  return capture ? `If you take it, upkeep rises ${added} Gold a turn (your ${ordinal(number)} city).`
     : `City upkeep: −${added} Gold a turn (${ordinal(number)} city)`;
 }
 

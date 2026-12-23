@@ -227,7 +227,7 @@ describe('city strike forecast', () => {
   it('says the city fires back, how hard, and at whom, with both breakdowns', () => {
     const w = cityStrikeWarning(f, 'Redoubt', 'Spearman')!;
     expect(w.text).toBe('Redoubt will fire back: −21 health to your Spearman. It fires at the unit with the least health in range.');
-    expect(w.details).toContain('City 16 (City 10, Population +6) vs your defence 16 (Spearman 20, Wounded −4)');
+    expect(w.details).toContain('The city fires with 16 (City 10, Population +6) against your 16 (Spearman 20, Wounded −4).');
     expect(w.deadly).toBe(false);
   });
   it('warns when the shot could destroy the attacker, and is silent without a shot', () => {
@@ -718,10 +718,10 @@ describe('the carried hit at a city', () => {
       garrison: { unit: 7, owner: 1, kind: 'Spearman' as const, hp: 100, hp_after: 69, destroyed_chance: 0, carried: 31 } };
     const rows = assaultSummary(a, 'Lugano', 'Spearman').rows;
     expect(rows[0]).toEqual({ key: 'city', label: 'Lugano', hp: 12, after: 0 });
-    expect(rows[1].note).toBe('−31 carried over');
+    expect(rows[1].note).toBe('−31 health, from the hit that emptied the city');
     // Later hits took the rest: the whole loss comes first, never the part alone.
-    expect(assaultSummary({ ...a, garrison: { ...a.garrison, carried: 4 } }, 'Lugano', 'Spearman').rows[1].note).toBe('−31, 4 of it carried over');
-    expect(assaultSummary({ ...a, garrison: { ...a.garrison, hp: 31, hp_after: 0, destroyed_chance: 100 } }, 'Lugano', 'Spearman').rows[1].note).toBe('−31 carried over, destroyed');
+    expect(assaultSummary({ ...a, garrison: { ...a.garrison, carried: 4 } }, 'Lugano', 'Spearman').rows[1].note).toBe('−31 health, 4 of it from the hit that emptied the city');
+    expect(assaultSummary({ ...a, garrison: { ...a.garrison, hp: 31, hp_after: 0, destroyed_chance: 100 } }, 'Lugano', 'Spearman').rows[1].note).toBe('−31 health, from the hit that emptied the city; destroyed');
     expect(assaultSummary({ ...a, garrison: { ...a.garrison, carried: 0 } }, 'Lugano', 'Spearman').rows[1].note).toBeUndefined();
   });
   it('leaves out the city when the column above already has its health (#2539)', () => {

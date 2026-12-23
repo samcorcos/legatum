@@ -73,8 +73,8 @@ pub const CLIENT_OWNER: u32 = u32::MAX;
 thread_local! {
     /// What each session's map overlay shows, by game handle, with a version bumped on every change: the map reads it
     /// each frame for the game it shows (`map.rs`), so a tap needs no call of its own to redraw the marks.
-    /// The selection goes with them, for the city banners' fade.
-    static MARKS: RefCell<HashMap<u32, (u64, Marks, Focus)>> = RefCell::new(HashMap::new());
+    /// The selection goes with them, for the city banners' fade, and the tiles the map keeps in sight (`subject`).
+    static MARKS: RefCell<HashMap<u32, (u64, Marks, Focus, Vec<Hex>)>> = RefCell::new(HashMap::new());
 }
 
 /// The version of the marks for game `handle`, if a session plays it.
@@ -84,12 +84,19 @@ pub fn marks_version(handle: u32) -> Option<u64> {
 
 /// The marks for game `handle` and their version, if a session plays it.
 pub fn marks(handle: u32) -> Option<(u64, Marks)> {
-    MARKS.with(|m| m.borrow().get(&handle).map(|(v, m, _)| (*v, m.clone())))
+    MARKS.with(|m| m.borrow().get(&handle).map(|(v, m, ..)| (*v, m.clone())))
 }
 
 /// What the player has in hand in game `handle`, with the marks drawn on its units, if a session plays it: its version is the marks'.
 pub fn focus(handle: u32) -> Option<Focus> {
-    MARKS.with(|m| m.borrow().get(&handle).map(|(.., f)| f.clone()))
+    MARKS.with(|m| m.borrow().get(&handle).map(|(_, _, f, _)| f.clone()))
+}
+
+/// The tiles game `handle`'s player is being asked about, for the map to keep in sight; their version is the marks'.
+pub fn subject(handle: u32) -> Vec<Hex> {
+    MARKS
+        .with(|m| m.borrow().get(&handle).map(|(.., s)| s.clone()))
+        .unwrap_or_default()
 }
 
 /// One request from the native screens (`{"m": "tap", "hex": {"q": 3, "r": 4}}`).
@@ -586,6 +593,8 @@ pub struct Preview {
     pub risk_calm: bool,
     /// A ranged shot: the unit stays and fires.
     pub ranged: bool,
+    /// Online, the host is still working out the fight: the attack waits for its forecast.
+    pub working: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -2375,10 +2384,10 @@ impl ClientSession {
             self.select_at(hex);
             return Ok(());
         };
-        let id = unit.id;
-        let intent = pointer_intent(&self.view, Some(unit), hex, TapMode::Normal);
+        let view = self.planning_view();
+        let intent = pointer_intent(&view, Some(unit), hex, TapMode::Normal);
         let tap = map_tap(
-            &self.view,
+            &view,
             &self.plan.orders,
             Some(unit),
             self.tap.as_ref(),
@@ -2396,7 +2405,8 @@ impl ClientSession {
                 self.select_at(hex);
             }
             MapTap::Preview { order } => self.tap = Some(order),
-            MapTap::Order { order } => self.give(id, order)?,
+            // The second tap on the previewed tile.
+            MapTap::Order { .. } => self.confirm()?,
             MapTap::Unreachable => {
                 self.tap = None;
                 self.notice = Some("It can't get there.".into());
@@ -2421,7 +2431,30 @@ impl ClientSession {
             .filter(|o| unit_action(o) != Some(unit))
             .cloned()
             .collect();
-        player_route(&self.view, &others, unit, to)
+        player_route(&self.planning_view(), &others, unit, to)
+    }
+
+    /// Whether the previewed tap is an attack: a shot, or a move onto an enemy, one of a War declared this turn too.
+    fn is_attack(&self, tap: &TapOrder) -> bool {
+        tap.mode == TapMode::Ranged
+            || legatum_client::unit_orders::route_ends_in_attack(
+                &self.view,
+                &self.plan.orders,
+                tap.target,
+            )
+    }
+
+    /// The tiles the player is being asked about, which the map keeps in sight (`map.rs` `show_subject`): a previewed
+    /// move's destination, or an attack's unit and then its target. The last one matters most.
+    fn subject(&self) -> Vec<Hex> {
+        let Some(tap) = self.tap else {
+            return Vec::new();
+        };
+        let unit = self.own_unit(tap.unit).filter(|_| self.is_attack(&tap));
+        unit.map(|u| u.pos)
+            .into_iter()
+            .chain([tap.target])
+            .collect()
     }
 
     fn confirm(&mut self) -> Result<(), String> {
@@ -2429,7 +2462,16 @@ impl ClientSession {
             self.notice = Some("Tap where it should go first.".into());
             return Ok(());
         };
-        let Some(order) = confirmed_order(&self.view, &self.plan.orders, &tap) else {
+        let ranged = tap.mode == TapMode::Ranged;
+        // The strip says "Working out the fight…": no attack goes in before its forecast has been seen.
+        if self.is_attack(&tap)
+            && self.working_out(tap.unit, tap.target, ranged, None)
+            && (ranged || self.route(tap.unit, tap.target).turns <= 1)
+        {
+            return Ok(());
+        }
+        let order = confirmed_order(&self.planning_view(), &self.plan.orders, &tap);
+        let Some(order) = order else {
             self.tap = None;
             self.notice = Some("It can't get there.".into());
             return Ok(());
@@ -2647,7 +2689,7 @@ impl ClientSession {
             .map(|e| e.index)
             .collect();
         let turn = legatum_client::marks::turn_marks_with(
-            &self.view,
+            &self.planning_view(),
             &self.plan.orders,
             &errors,
             &pointer,
@@ -2684,17 +2726,32 @@ impl ClientSession {
         let Some(u) = self.selected_unit().filter(|_| self.online.is_none()) else {
             return Vec::new();
         };
-        legatum_client::marks::land_targets(&self.view, u)
+        let view = self.planning_view();
+        let wars = legatum_client::diplomacy::queued_war_teams(&self.view, &self.plan.orders);
+        let Ok(wars) = serde_json::to_string(&wars) else {
+            return Vec::new();
+        };
+        legatum_client::marks::land_targets(&view, u)
             .into_iter()
             .filter_map(|(to, ranged)| {
                 let mode = if ranged { "Ranged" } else { "Melee" };
                 let answer = self
-                    .with_game(|g| g.forecast_json(self.me, u.id.0, to.q, to.r, mode))
+                    .with_game(|g| {
+                        g.forecast_json_with_promotions(
+                            self.me,
+                            u.id.0,
+                            to.q,
+                            to.r,
+                            mode,
+                            None,
+                            Some(&wars),
+                        )
+                    })
                     .ok()?;
                 let f = serde_json::from_str::<Option<BattleForecast>>(&answer)
                     .ok()
                     .flatten()?;
-                let n = legatum_client::fight::fight_card(&self.view, u, to, &f, None, 0).numbers;
+                let n = legatum_client::fight::fight_card(&view, u, to, &f, None, 0).numbers;
                 Some(legatum_client::marks::target_tag(
                     to, &f, n.win, n.loss, n.dealt, n.walls,
                 ))
@@ -2705,6 +2762,7 @@ impl ClientSession {
     /// Publish the marks for the map, bumping their version if they changed.
     fn publish_marks(&self) {
         let marks = self.marks();
+        let subject = self.subject();
         let focus = Focus {
             selected_unit: match self.selected {
                 Some(Selection::Unit(id)) => Some(id),
@@ -2721,14 +2779,16 @@ impl ClientSession {
         MARKS.with(|m| {
             let mut all = m.borrow_mut();
             match all.get_mut(&self.handle) {
-                Some((_, old, held)) if *old == marks && *held == focus => {}
-                Some((v, old, held)) => {
+                Some((_, old, held, about))
+                    if *old == marks && *held == focus && *about == subject => {}
+                Some((v, old, held, about)) => {
                     *v += 1;
                     *old = marks;
                     *held = focus;
+                    *about = subject;
                 }
                 None => {
-                    all.insert(self.handle, (1, marks, focus));
+                    all.insert(self.handle, (1, marks, focus, subject));
                 }
             }
         });
@@ -2820,6 +2880,7 @@ impl ClientSession {
                     risk_text: None,
                     risk_calm: false,
                     ranged: true,
+                    working: self.working_out(tap.unit, tap.target, true, None),
                 };
             }
             let route = self.route(tap.unit, tap.target);
@@ -2841,6 +2902,9 @@ impl ClientSession {
             Preview {
                 unit: tap.unit,
                 to: tap.target,
+                working: route.attack
+                    && route.turns <= 1
+                    && self.working_out(tap.unit, tap.target, false, None),
                 route,
                 forecast,
                 risk_calm: risk.as_ref().is_some_and(|(_, calm)| *calm),

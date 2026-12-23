@@ -32,7 +32,7 @@ type Card = {
 };
 
 /** Lines the iPhone does not say yet (the head of fight.rs), and its own line on what a lone forecast leaves out. */
-const own = (key: string) => key === 'aftermath' || key === 'hold' || key.startsWith('goal-');
+const own = (key: string) => key === 'aftermath' || key === 'hold';
 
 function web(f: BattleForecast, ranged: boolean, view: PlayerView, unit: UnitView, to: Hex, assault: CityAssaultForecast | null, partners: PartnerForecast[]) {
   const m = forecastModel(f, ranged, view, unit, to, [], assault, partners);
@@ -46,7 +46,7 @@ function web(f: BattleForecast, ranged: boolean, view: PlayerView, unit: UnitVie
     warn: s.mark === 'bombard' ? null : m.rebelWarning ?? lock ?? m.risk ?? null,
     detail: w.detail, health: w.health.map(({ label, walls, hp, after, split }) => ({ label, icon: walls ? 'ui-siege' : 'mark-heal', hp, after, split })), result: w.result, strengths: [strength(w.strength?.you) ?? null, strength(w.strength?.them) ?? null],
     blocks: w.blocks.map((b) => ({ title: b.title, rows: b.rows.map((r) => ({ label: r.label, value: r.value, note: r.note ?? null })), result: { text: b.result, tone: b.tone } })),
-    notes: w.notes.filter((n) => !own(n.key)), rules: w.rules.map((r) => (r.lead ? `${r.lead}: ${r.text}` : r.text)),
+    notes: w.notes.filter((n) => !own(n.key)), rules: w.rules.map((r) => r.text),
   };
 }
 

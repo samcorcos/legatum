@@ -12,15 +12,10 @@ struct ForecastStrip: View {
 
     private var forecast: Forecast? { preview.forecast }
 
-    /// A charge that arrives on a later turn says when in the forecast's own line.
+    /// When a move arrives. An attack this turn needs no line, and one that arrives later says when in the forecast's own.
     private var when: String? {
-        if forecast?.mark == .later { return nil }
-        let again = preview.attack ? "tap the target again" : "tap the tile again"
-        if preview.ranged == true { return "Fires this turn · \(again)" }
-        if preview.turns <= 1 {
-            return "\(preview.attack ? "Attacks" : "Arrives") this turn · \(again)"
-        }
-        return "\(preview.attack ? "Reaches it in" : "Takes") \(preview.turns) turns · \(again)"
+        if preview.attack || preview.ranged == true { return nil }
+        return preview.turns <= 1 ? "Arrives this turn · tap the tile again" : "Takes \(preview.turns) turns · tap the tile again"
     }
 
     private var verb: String {
@@ -34,7 +29,8 @@ struct ForecastStrip: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        // The strip stays low, so that the fight it is about can be seen above it: at most 180 pt with one-line words.
+        VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 6) {
                 if let forecast {
                     ForecastHeadline(forecast: forecast)
@@ -46,9 +42,14 @@ struct ForecastStrip: View {
                 Spacer(minLength: 0)
                 CloseButton { game.deselect() }
             }
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 if let forecast {
                     ForecastSides(forecast: forecast)
+                }
+                if preview.working == true {
+                    Text("Working out the fight…")
+                        .font(Atlas.body(14))
+                        .foregroundColor(Atlas.muted)
                 }
                 if let when {
                     Text(when)
@@ -68,13 +69,15 @@ struct ForecastStrip: View {
                     if let forecast, forecast.hasWhy {
                         ForecastWhyButton(forecast: forecast)
                     }
-                    Spacer(minLength: 0)
+                    Spacer(minLength: 8)
                     Button {
                         game.confirm()
                     } label: {
                         Text(verb).frame(minWidth: 116)
                     }
                     .buttonStyle(AtlasButtonStyle(filled: true))
+                    .disabled(preview.working == true)
+                    .layoutPriority(1)
                     .advisorRing(game.ringed == "confirm")
                 }
             }
@@ -82,7 +85,7 @@ struct ForecastStrip: View {
         }
         .padding(.leading, 14)
         .padding(.trailing, 4)
-        .padding(.bottom, 12)
+        .padding(.bottom, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .plaque()
     }
@@ -150,57 +153,89 @@ private struct ForecastSides: View {
         }
         if let you = forecast.you, let them = forecast.them {
             HStack(alignment: .top, spacing: 14) {
-                ForecastSideView(side: you, picture: forecast.youPicture, whose: "Your")
-                ForecastSideView(side: them, picture: forecast.themPicture, whose: "Their")
+                ForecastSideView(side: you, picture: forecast.youPicture, yours: true)
+                ForecastSideView(side: them, picture: forecast.themPicture, yours: false)
             }
         }
     }
 }
 
-/// One side: its picture and name, a city's Walls bar, then its health, each with the expected loss.
+/// "150 → 100", "37 → lost", or "150" alone for a figure the attack leaves as it is.
+func forecastFigures(_ hp: Int, _ after: Int?) -> String {
+    guard let after else { return "\(hp) → lost" }
+    return hp == after ? "\(hp)" : "\(hp) → \(after)"
+}
+
+/// The same, as VoiceOver says it: "health 100 to 63, loses 37", "health 37, destroyed", "health 150".
+func forecastSpoken(_ name: String, _ hp: Int, _ after: Int?) -> String {
+    guard let after else { return "\(name) \(hp), destroyed" }
+    return hp == after ? "\(name) \(hp)" : "\(name) \(hp) to \(after), loses \(hp - after)"
+}
+
+/// One side: whose it is and its name, a unit's picture, a city's Walls bar, then its health, each with the expected
+/// loss. A city has no picture: its name takes the room.
 private struct ForecastSideView: View {
     let side: ForecastSide
     let picture: PictureInfo?
-    let whose: String
+    let yours: Bool
 
     private var spoken: String {
-        var words = "\(whose) \(side.name)"
-        if let walls = side.walls { words += ", \(walls.name) \(walls.hp) to \(walls.after)" }
-        words += ", health \(side.hp) to \(side.lost ? "lost" : String(side.after))"
-        return words
+        var words = "\(yours ? "Your" : "Their") \(side.name)"
+        if let walls = side.walls {
+            words += walls.hp == walls.after ? ", \(walls.name) \(walls.hp) health" : ", \(walls.name) \(walls.hp) to \(walls.after) health"
+        }
+        return words + ", " + forecastSpoken("health", side.hp, side.lost ? nil : side.after)
+    }
+
+    private var whose: some View {
+        Text(yours ? "Yours" : "Theirs")
+            .font(Atlas.body(12))
+            .foregroundColor(Atlas.muted)
+            .fixedSize()
+    }
+
+    /// A name never breaks inside a word: one word stays on one line and shrinks a little if it must.
+    private var name: some View {
+        Text(side.name)
+            .font(Atlas.title(15))
+            .foregroundColor(Atlas.ink)
+            .lineLimit(side.name.contains(" ") ? 2 : 1)
+            .minimumScaleFactor(0.8)
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                GamePicture(picture, size: 36)
-                Text(side.name)
-                    .font(Atlas.title(15))
-                    .foregroundColor(Atlas.ink)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.85)
-                    .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 4) {
+            if picture?.art == nil {
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    whose
+                    name
+                }
+            } else {
+                HStack(spacing: 8) {
+                    GamePicture(picture, size: 28)
+                    VStack(alignment: .leading, spacing: 0) {
+                        whose
+                        name
+                    }
+                }
             }
             if let walls = side.walls {
-                bar(walls.name, walls.hp, walls.after, walls.max, lost: false, stone: true)
+                bar("ui-siege", walls.hp, walls.after, walls.max, lost: false, stone: true)
             }
-            bar(side.walls == nil ? nil : "Health", side.hp, side.after, side.max, lost: side.lost, stone: false)
+            bar("mark-heal", side.hp, side.after, side.max, lost: side.lost, stone: false)
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spoken)
     }
 
-    private func bar(_ name: String?, _ hp: Int, _ after: Int, _ max: Int, lost: Bool, stone: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            if let name {
-                Text(name)
-                    .font(Atlas.body(12))
-                    .foregroundColor(Atlas.muted)
-            }
+    private func bar(_ icon: String, _ hp: Int, _ after: Int, _ max: Int, lost: Bool, stone: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
             LossBar(hp: hp, after: lost ? 0 : after, max: max, stone: stone)
-            HStack(spacing: 6) {
-                Text(lost ? "\(hp) → lost" : "\(hp) → \(after)")
+            HStack(spacing: 5) {
+                GameIcon(name: icon, size: 13)
+                    .foregroundColor(Atlas.muted)
+                Text(forecastFigures(hp, lost ? nil : after))
                     .foregroundColor(Atlas.ink)
                 if !lost, after < hp {
                     Text("−\(hp - after)")
@@ -208,6 +243,8 @@ private struct ForecastSideView: View {
                 }
             }
             .font(Atlas.number(13))
+            .lineLimit(1)
+            .minimumScaleFactor(0.93)
         }
     }
 }
@@ -237,6 +274,6 @@ private struct LossBar: View {
             .background(Atlas.rule.opacity(0.4))
             .clipShape(Capsule())
         }
-        .frame(height: 8)
+        .frame(height: 6)
     }
 }

@@ -23,6 +23,10 @@ fn at_their_city(war: bool) -> (ClientSession, UnitId, Hex) {
 }
 
 fn near_their_city(war: bool, from: Hex) -> (ClientSession, UnitId, Hex) {
+    staged(war, from, |_| {})
+}
+
+fn staged(war: bool, from: Hex, more: impl FnOnce(&mut GameState)) -> (ClientSession, UnitId, Hex) {
     let mut setup = GameSetup::standard(1, [Faction::Switzerland, Faction::Byzantium]);
     setup.players[1].is_human = false;
     (setup.width, setup.height) = (24, 16);
@@ -42,6 +46,7 @@ fn near_their_city(war: bool, from: Hex) -> (ClientSession, UnitId, Hex) {
     let town = state.cities.get_mut(&town).unwrap();
     town.buildings.insert(BuildingKind::Walls);
     let unit = spawn_unit(&mut state, ME, UnitKind::Spearman, from);
+    more(&mut state);
     legatum_core::visibility::update_explored(&mut state);
     legatum_core::visibility::reveal_all_to_team(&mut state, ME);
     let mut save = serde_json::to_value(&state).unwrap();
@@ -91,6 +96,7 @@ fn attacking_a_city_at_peace_offers_war_with_the_fight_it_would_be() {
     let prompt = &snap["war_prompt"];
     assert_eq!(prompt["confirm"], "Declare War and attack", "{prompt}");
     assert_eq!(prompt["forecast"], at_war);
+    assert_eq!(prompt["attack"], "War starts now.");
     let parts = &prompt["forecast"]["why"]["health"][0]["split"];
     assert_eq!(parts[0]["label"], "City fire", "{parts}");
 
@@ -114,7 +120,7 @@ fn an_attack_from_far_away_says_when_it_arrives_and_shows_no_fight() {
     let f = &snap["preview"]["forecast"];
     assert_eq!(
         (&f["mark"], &f["verb"]),
-        (&json!("later"), &json!("Confirm")),
+        (&json!("later"), &json!("Move")),
         "{f}"
     );
     assert!(f["you"].is_null() && f["why"]["you"].is_null());
@@ -122,6 +128,9 @@ fn an_attack_from_far_away_says_when_it_arrives_and_shows_no_fight() {
     let snap = call(&mut s, json!({"m": "tap", "hex": hex}));
     let prompt = &snap["war_prompt"];
     assert!(prompt["forecast"].is_null(), "{prompt}");
+    // The button promises the move alone, and it is not an attack's haptic.
+    assert_eq!(prompt["confirm"], "Declare War and move");
+    assert_eq!(prompt["attacks"], false);
     let attack = prompt["attack"].as_str().unwrap();
     assert!(
         attack.starts_with("War starts now. Your Spearman reaches "),
@@ -131,4 +140,83 @@ fn an_attack_from_far_away_says_when_it_arrives_and_shows_no_fight() {
         attack.ends_with("attacks then. This turn it only moves."),
         "{attack}"
     );
+}
+
+/// Once War is declared, its enemies are aimed at like any others: the first tap previews, the second orders, and a
+/// double tap never sends a second unit.
+#[test]
+fn after_a_declaration_the_first_tap_on_the_enemy_only_previews() {
+    let to = Hex::from_offset(11, 6);
+    for kind in [UnitKind::Spearman, UnitKind::Archer] {
+        let mut second = UnitId(0);
+        let beside = to
+            .neighbors()
+            .into_iter()
+            .find(|h| h.distance(at_first()) > 1);
+        let (mut s, first, _) = staged(false, at_first(), |state| {
+            second = spawn_unit(state, ME, kind, beside.unwrap());
+        });
+        let tap = json!({"m": "tap", "hex": {"q": to.q, "r": to.r}});
+        call(&mut s, tap.clone());
+        let snap = call(&mut s, json!({"m": "unit_order", "do": "declare_war"}));
+        let ordered = |snap: &Value| {
+            let orders = snap["orders"].as_array().unwrap().clone();
+            let unit = |o: &Value| o["unit"].as_u64().map(|u| UnitId(u as u32));
+            orders.iter().filter_map(unit).collect::<Vec<_>>()
+        };
+        assert_eq!(ordered(&snap), [first], "{}", snap["orders"]);
+
+        call(&mut s, json!({"m": "select_unit", "unit": second.0}));
+        let snap = call(&mut s, tap.clone());
+        assert_eq!(ordered(&snap), [first], "one tap orders nothing");
+        assert!(snap["war_prompt"].is_null());
+        let f = &snap["preview"]["forecast"];
+        assert!(
+            f["you"].is_object() && f["them"].is_object(),
+            "{} {}",
+            snap["preview"],
+            snap["notice"]
+        );
+        let snap = call(&mut s, tap);
+        assert_eq!(ordered(&snap), [first, second], "{}", snap["orders"]);
+        assert!(snap["notice"].is_null(), "{}", snap["notice"]);
+    }
+}
+
+fn at_first() -> Hex {
+    Hex::from_offset(10, 6)
+}
+
+/// A target at Peace that no route leads to: the page says so, and Declare War declares War and nothing else.
+#[test]
+fn a_target_the_unit_cannot_reach_offers_war_alone() {
+    let from = Hex::from_offset(8, 6);
+    let (mut s, _, to) = staged(false, from, |state| {
+        for h in from.neighbors() {
+            state.map.get_mut(h).unwrap().terrain = Terrain::Mountains;
+        }
+    });
+    let snap = call(&mut s, json!({"m": "tap", "hex": {"q": to.q, "r": to.r}}));
+    let prompt = &snap["war_prompt"];
+    assert_eq!(prompt["attack"], "Your Spearman can't get there.", "{snap}");
+    assert_eq!(prompt["confirm"], "Declare War");
+    assert_eq!(prompt["attacks"], false);
+    assert!(prompt["forecast"].is_null());
+    let snap = call(&mut s, json!({"m": "unit_order", "do": "declare_war"}));
+    let orders = snap["orders"].as_array().unwrap();
+    assert_eq!(orders.len(), 1, "{orders:?}");
+    assert_eq!(orders[0]["type"], "DeclareWar");
+    assert!(snap["notice"].is_null(), "{}", snap["notice"]);
+}
+
+/// The map keeps an aimed attack's unit and target in sight, and nothing once the preview is gone.
+#[test]
+fn an_aimed_attack_is_what_the_map_keeps_in_sight() {
+    let (mut s, _, to) = at_their_city(true);
+    let tiles = |s: &ClientSession| legatum_native::session::subject(s.handle());
+    assert!(tiles(&s).is_empty());
+    call(&mut s, json!({"m": "tap", "hex": {"q": to.q, "r": to.r}}));
+    assert_eq!(tiles(&s), [at_first(), to]);
+    call(&mut s, json!({"m": "deselect"}));
+    assert!(tiles(&s).is_empty());
 }

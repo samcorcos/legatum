@@ -5,9 +5,10 @@
 
 use super::ClientSession;
 use crate::art::Picture;
+use crate::online::ForecastAsk;
+use legatum_client::diplomacy::{queued_war_teams, with_queued_wars};
 use legatum_client::fight::{FightCard, alongside, fight_card, later_card};
 use legatum_client::preview_route;
-use legatum_core::diplomacy::DiplomaticAction;
 use legatum_core::forecast::{
     BattleForecast, CityAssaultForecast, PendingPromotion, project_wars_on_view,
 };
@@ -22,8 +23,6 @@ use std::borrow::Cow;
 pub struct ForecastSummary {
     #[serde(flatten)]
     pub card: FightCard,
-    pub win_chance: u32,
-    pub loss_chance: u32,
     pub you_picture: Option<Picture>,
     pub them_picture: Option<Picture>,
 }
@@ -48,8 +47,6 @@ impl From<FightCard> for ForecastSummary {
             })
         };
         Self {
-            win_chance: card.numbers.win,
-            loss_chance: card.numbers.loss,
             you_picture: side(&card.you),
             them_picture: side(&card.them),
             card,
@@ -57,40 +54,78 @@ impl From<FightCard> for ForecastSummary {
     }
 }
 
-/// The teams `action` puts at War with yours: its target and the allies who defend it.
-fn enemies_of(view: &PlayerView, team: TeamId, action: &DiplomaticAction) -> Vec<TeamId> {
-    let mut teams = vec![team];
-    for w in &action.new_wars {
-        if w.enemy == view.team && !teams.contains(&w.team) {
-            teams.push(w.team);
-        }
-    }
-    teams
-}
-
-/// The teams the declarations in `orders` put at War with yours this turn (TS `queuedWarTeams`).
-fn declared(view: &PlayerView, orders: &[Order]) -> Vec<TeamId> {
-    let mut out = Vec::new();
-    for order in orders {
-        let Order::DeclareWar { against, .. } = order else {
-            continue;
-        };
-        out.extend(war_on(view, *against));
-    }
-    out.sort_unstable();
-    out.dedup();
-    out
-}
-
 /// The teams a War declared on `team` this turn would open at once; none when it starts later or cannot be declared.
 fn war_on(view: &PlayerView, team: TeamId) -> Vec<TeamId> {
     match legatum_client::diplomacy::war_declaration(view, team) {
-        Ok(action) if action.effective_turn == view.turn => enemies_of(view, team, action),
+        Ok(action) if action.effective_turn == view.turn => std::iter::once(team)
+            .chain(
+                action
+                    .new_wars
+                    .iter()
+                    .filter(|w| w.enemy == view.team)
+                    .map(|w| w.team),
+            )
+            .collect(),
         _ => Vec::new(),
     }
 }
 
 impl ClientSession {
+    /// The view orders are planned in: a War declared this turn opens before anything moves, so its enemies can be
+    /// aimed at, reached and forecast like any others (the web's `warView`).
+    pub(super) fn planning_view(&self) -> Cow<'_, PlayerView> {
+        with_queued_wars(&self.view, &self.plan.orders)
+            .map_or(Cow::Borrowed(&self.view), Cow::Owned)
+    }
+
+    /// The teams at War with yours by the time an attack resolves, `war` declared with it.
+    fn wars(&self, war: Option<TeamId>) -> Vec<TeamId> {
+        let mut wars = queued_war_teams(&self.view, &self.plan.orders);
+        for team in war.into_iter().flat_map(|t| war_on(&self.view, t)) {
+            if !wars.contains(&team) {
+                wars.push(team);
+            }
+        }
+        wars.sort_unstable();
+        wars
+    }
+
+    /// The view with `wars` in force.
+    fn view_at(&self, wars: &[TeamId]) -> Cow<'_, PlayerView> {
+        let mut view = Cow::Borrowed(&self.view);
+        if !wars.is_empty() {
+            project_wars_on_view(view.to_mut(), wars);
+        }
+        view
+    }
+
+    /// How many turns `unit`'s charge on `to` takes to arrive once War on `war` is declared (it opens their border);
+    /// None when no route leads there.
+    pub(super) fn turns_to_charge(&self, unit: UnitId, to: Hex, war: TeamId) -> Option<i32> {
+        let view = self.view_at(&self.wars(Some(war)));
+        let rest = legatum_client::marks::others(&self.plan.orders, unit);
+        let route = preview_route(&view, &rest, unit, to);
+        route.path.is_some().then_some(route.turns)
+    }
+
+    /// Online, the host has not answered for this attack yet: its button waits for the forecast.
+    pub(super) fn working_out(
+        &self,
+        unit: UnitId,
+        to: Hex,
+        ranged: bool,
+        war: Option<TeamId>,
+    ) -> bool {
+        self.online.as_ref().is_some_and(|r| {
+            r.forecast_pending(&ForecastAsk {
+                unit,
+                target: to,
+                ranged,
+                wars: self.wars(war),
+            })
+        })
+    }
+
     /// The forecast of `unit`'s attack on `to`, a shot or a charge, with this turn's orders counted: queued
     /// declarations and promotions, and your other attacks on the same city. `war`: a War the attack would declare.
     pub(super) fn fight(
@@ -101,29 +136,13 @@ impl ClientSession {
         war: Option<TeamId>,
     ) -> Option<ForecastSummary> {
         let orders = &self.plan.orders;
-        let mut wars = declared(&self.view, orders);
-        for team in war.into_iter().flat_map(|t| war_on(&self.view, t)) {
-            if !wars.contains(&team) {
-                wars.push(team);
-            }
-        }
-        let mut view = Cow::Borrowed(&self.view);
-        if !wars.is_empty() {
-            project_wars_on_view(view.to_mut(), &wars);
-        }
+        let wars = self.wars(war);
+        let view = self.view_at(&wars);
         let others = alongside(&view, orders, unit, to);
         let u = self.own_unit(unit)?;
-        if war.is_some() && !ranged {
-            // The War opens their border: the way there is the one the order takes once it is declared.
-            let rest = legatum_client::marks::others(orders, unit);
-            let turns = preview_route(&view, &rest, unit, to).turns;
-            if turns > 1 {
-                return Some(later_card(&view, u, to, turns).into());
-            }
-        }
         if let Some(remote) = &self.online {
             // Online, the host forecasts this attack alone (an online seat holds no game).
-            let f = remote.forecast(crate::online::ForecastAsk {
+            let f = remote.forecast(ForecastAsk {
                 unit,
                 target: to,
                 ranged,

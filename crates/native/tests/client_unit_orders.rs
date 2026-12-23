@@ -806,10 +806,7 @@ fn attacking_an_empire_at_peace_asks_to_declare_war() {
     }
     // War starts now: the attack goes with the declaration, and the page shows the fight.
     assert_eq!(prompt["confirm"], "Declare War and attack");
-    assert_eq!(
-        prompt["attack"],
-        "War starts now. Your Spearman attacks their Spearman this turn."
-    );
+    assert_eq!(prompt["attack"], "War starts now.");
     assert!(prompt["forecast"].is_object(), "{prompt}");
     assert!(prompt["lines"].is_array());
     assert!(prompt["replaces"].is_null());
@@ -836,10 +833,11 @@ fn attacking_an_empire_at_peace_asks_to_declare_war() {
         race["rivals"]
     );
     call(&mut s, json!({"m": "close_rivals"}));
-    // With War queued, a tap on them attacks with no second prompt.
+    // With War queued, a tap on them previews the attack, with no second prompt.
     select(&mut s, unit);
     let snap = call(&mut s, json!({"m": "tap", "hex": hex(target)}));
     assert!(snap["war_prompt"].is_null());
+    assert!(snap["preview"]["forecast"]["you"].is_object(), "{snap}");
 }
 
 #[test]
