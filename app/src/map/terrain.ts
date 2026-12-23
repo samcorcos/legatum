@@ -25,7 +25,7 @@ import { quartzLayout, quartzPiecesReady } from './quartzPieces';
 import { BANNER_SHIFT, millLogs, millPiecesReady, millSawmill, millTreePick, millTreeRole, type MillPiece } from './millPieces';
 import { encodeTerrain, reliefPending, requestRelief, takeRelief } from './reliefJobs';
 import { ROCK_DETAIL_TEXELS, highlands, reliefSig, rockDetailTile, type ReliefPatch } from './relief';
-import { ORGANIC_REACH, SMALL_REGION, computeRegions, organicKind, organicSig, planOrganic, type Plan, type Regions } from './organicTerrain';
+import { ORGANIC_REACH, SMALL_REGION, computeRegions, organicKind, organicSig, type Regions } from './organicTerrain';
 import { buildRiverNetwork, changedRiverRects, drawRivers, type RiverNetwork } from './riverArt';
 import {
   CORNERS,
@@ -136,20 +136,6 @@ const TERRAIN_IDX: Record<Terrain, number> = {
 const isWater = (t: Terrain | null) => t === 'Ocean' || t === 'Coast';
 /** Organic underlay under a range: a cool stone grey, so a massif reads as rock rather than a brown shadow. */
 const ROCK = '#a39c8c';
-
-/** Mountains and Hills are drawn as shaded relief (relief.ts): only forests keep organic sprites, and the relief covers the rest. */
-function forestsOnly(plan: Plan, terrainAt: (i: number) => Terrain | null): Plan {
-  const elems = plan.elems.filter((e) => e.kind === 'Forest');
-  const byTile = new Map<number, number[]>();
-  elems.forEach((e, k) => {
-    const l = byTile.get(e.tile);
-    if (l) l.push(k);
-    else byTile.set(e.tile, [k]);
-  });
-  const covered = plan.covered.slice();
-  for (let i = 0; i < covered.length; i++) { const t = terrainAt(i); if (t === 'Mountains' || t === 'Hills') covered[i] = 1; }
-  return { elems, byTile, covered };
-}
 
 /** A chunk waiting to be painted, in the order the last draw wants it. */
 interface Queued {
@@ -342,10 +328,9 @@ export class TerrainCache {
   readonly dpr: number;
   private rivers: RiverNetwork | null = null;
   private tiles: PlayerView['tiles'] = [];
-  /** Organic modifier: regions from explored tiles and the sprite plans for near and far zoom. */
+  /** Organic modifier: regions from explored tiles. */
   private organic = isOrganic();
   private regions: Regions | null = null;
-  private plans: { near: Plan; far: Plan } | null = null;
   /** Shaded relief of each explored highland (relief.ts), keyed by its signature so an unchanged range is not rebuilt. */
   private relief = new Map<string, { patch: ReliefPatch; canvas: AnyCanvas; rock: AnyCanvas }>();
   private rockDetail: AnyCanvas | null = null;
@@ -588,10 +573,8 @@ export class TerrainCache {
     this.cancelJob();
     if (regions && land) {
       const isCity = (i: number) => cityAt.has(i);
-      const tundraNear = (i: number) => [0, 1, 2, 3, 4, 5].some((e) => { const j = neighborIndex(i, e, this.w, this.h); return j >= 0 && view.tiles[j].explored && view.tiles[j].terrain === 'Tundra'; });
       this.regions = regions;
       const terrainAt = (i: number) => view.tiles[i].explored ? view.tiles[i].terrain : null;
-      this.plans = { near: forestsOnly(planOrganic({ regions, isCity, tundraNear, terrainAt, far: false, town: TOWN_OVAL }), terrainAt), far: forestsOnly(planOrganic({ regions, isCity, tundraNear, terrainAt, far: true }), terrainAt) };
       this.forest = treesReady() ? buildForest({ w: this.w, h: this.h, terrainAt, isCity }) : null;
     }
     if (land) {
@@ -1926,10 +1909,10 @@ export class TerrainCache {
       world(g);
       // 7. Grid: each shared edge once, land edges darker than sea edges. Organic terrain draws it over
       // its art instead (a faint overlay, now the only grid line), so tiles still read inside a wood.
-      if (!this.plans) this.drawGrid(g, tiles, px);
+      if (!this.regions) this.drawGrid(g, tiles, px);
       // 8-9. Glyphs, rivers and towns.
       this.drawGlyphs(g, tiles);
-      if (this.plans) {
+      if (this.regions) {
         this.drawOrganic(g, tiles, s);
         this.drawGrid(g, tiles, px);
       }
@@ -2265,7 +2248,7 @@ export class TerrainCache {
         const x0 = cx + a[0] * HEX_SIZE, y0 = cy + a[1] * HEX_SIZE, x1 = cx + b[0] * HEX_SIZE, y1 = cy + b[1] * HEX_SIZE;
         p.moveTo(x0, y0);
         p.lineTo(x1, y1);
-        if (this.plans && this.casedEdge(i, nb)) { art.moveTo(x0, y0); art.lineTo(x1, y1); }
+        if (this.regions && this.casedEdge(i, nb)) { art.moveTo(x0, y0); art.lineTo(x1, y1); }
       }
     }
     g.lineWidth = px;
@@ -2273,7 +2256,7 @@ export class TerrainCache {
     g.stroke(water);
     g.strokeStyle = this.style.grid;
     g.stroke(land);
-    if (this.plans) {
+    if (this.regions) {
       const a = this.style.gridArt;
       g.lineCap = 'round';
       g.lineWidth = px * a.casing;
@@ -2303,7 +2286,8 @@ export class TerrainCache {
     for (const i of tiles) {
       const t = this.tiles[i];
       if (!t.explored || !t.terrain || this.cityAt.has(i)) continue;
-      if (this.plans?.near.covered[i]) continue;
+      // Every explored forest, hill and mountain belongs to a region: trees and relief are painted there, not glyphs.
+      if (this.regions && this.regions.id[i] >= 0) continue;
       const c = i % this.w;
       const r = (i - c) / this.w;
       const rr = (k: number) => rnd(c, r, k);
@@ -2548,7 +2532,7 @@ export class TerrainCache {
    */
   private drawLoosePieces(g: Ctx2D, tiles: number[], sight: boolean) {
     // Only the organic terrain draws loose improvement pieces; elsewhere the disc stays (improvementArt.ts::fieldsOnly).
-    if (!this.plans || !bakesFields(this.chunkZoom)) return;
+    if (!this.regions || !bakesFields(this.chunkZoom)) return;
     const spots: { x: number; y: number; spot: MineSpot }[] = [];
     for (const i of tiles) {
       if (this.tiles[i].visible !== sight) continue;
