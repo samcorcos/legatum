@@ -71,7 +71,7 @@ test('a Spearman aimed at a Spearman: the forecast leaves most of the unit card 
   expect(seen.some((s) => s.width === 300)).toBe(true);
 });
 
-// The Swiss name for Walls is the longest: in the narrow card it goes above its figures, so the card still fits there.
+// The Swiss name for Walls is the longest: its figures don't fit the narrow card, which cut them off at the edge.
 for (const [kind, faction] of [['Spearman', undefined], ['Spearman', 'Switzerland'], ['Archer', 'Switzerland']] as const) test(`${kind} aimed at a walled, garrisoned city${faction ? ' of the Swiss' : ''}: the forecast is never cut to fit`, async ({ page }) => {
   const setup = siegeFixture({ approach: true });
   const f = setup.fixture;
@@ -91,5 +91,4 @@ for (const [kind, faction] of [['Spearman', undefined], ['Spearman', 'Switzerlan
     expect(s.cut, `target at x ${s.x}, ${s.width} px wide`).toBe(false);
     expect(s.spill).toEqual([]);
   }
-  if (faction) expect(seen.some((s) => s.width === 300)).toBe(true);
 });

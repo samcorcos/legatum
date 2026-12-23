@@ -3336,12 +3336,6 @@ dialog.settings-modal {
    side against the card's edge (#2539). The card takes the wider measure, as it does for a hold. A hover card takes 300 px instead only
    where nothing is cut off (`usePlacedCard.ts`). */
 .forecast:has(.fside-walls-bar) { width: 368px; }
-/* In the 300 px card and the tablet's preview card, a long Walls name goes above its figures; "Walls 100 → 88" stays on one line. */
-.forecast { container-type: inline-size; }
-@container (max-width: 310px) {
-  .fside-hp:has(.fside-hp-num) { white-space: normal; }
-  .fside-hp :is(.fside-hp-word, .fside-hp-num) { display: inline-block; white-space: nowrap; }
-}
 /* A hold adds a second VP line. Make room for it and keep the strength modifiers visible. */
 .forecast:has([data-testid="forecast-hold"]) { width: 368px; }
 @media (max-height: 760px) {
