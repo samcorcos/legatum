@@ -835,6 +835,34 @@ fn founding_blockers_cover_sites_and_romes_veterans() {
     assert_eq!(b(&view, legion), None);
 }
 
+// ---- the city list ----
+
+/// A queued unit needs room only when every tile it could stand on is taken; otherwise it starts by itself (#2799).
+#[test]
+fn a_waiting_unit_needs_room_only_when_there_is_none() {
+    let at = hex(4, 4);
+    let doing = |crowded: bool| {
+        let mut s = game(&[0]);
+        let c = city(&mut s, 0, at);
+        s.cities.get_mut(&c).unwrap().production_queue = vec![ProductionItem::Unit {
+            unit: UnitKind::Spearman,
+        }];
+        if crowded {
+            for h in at.within(1) {
+                unit(&mut s, 0, UnitKind::Spearman, h);
+            }
+        }
+        let view = view_of(s, 0);
+        let rows = crate::empire_lists::city_list(&view, &Plan::default(), &[]);
+        (rows[0].doing.clone(), rows[0].bad)
+    };
+    assert_eq!(
+        doing(false),
+        ("Spearman · starts at turn end".into(), false)
+    );
+    assert_eq!(doing(true), ("Spearman · needs room nearby".into(), true));
+}
+
 // ---- pickers ----
 
 #[test]

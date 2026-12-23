@@ -162,6 +162,20 @@ describe('the Now row and the queue', () => {
     expect(waitReason(city, { kind: 'Building', building: 'Bank' })).toBe("can't be built here");
   });
 
+  it('a waiting unit needs room only when the engine finds none, and starts by itself otherwise (#2799)', () => {
+    const bomber = { kind: 'Unit', unit: 'Bomber' } as const;
+    const waits = (item: ProductionItem, extra: Partial<ProductionOption> = {}) =>
+      cityNow({ view: viewWith(city), city: cityWith({ options: [opt(item, 40, 10, extra)], production_queue: [item] }), orders: [] }).status;
+    const city = cityWith({});
+    expect(waits(spearman)).toBe('Waiting: starts at turn end');
+    expect(waits(spearman, { buy_block: 'not_enough_gold' })).toBe('Waiting: starts at turn end');
+    expect(waits(spearman, { buy_block: 'no_spawn_tile' })).toBe('Waiting: needs room nearby');
+    expect(waits(bomber)).toBe('Waiting: starts at turn end');
+    expect(waits(bomber, { buy_block: 'no_spawn_tile' })).toBe('Waiting: hangar full');
+    // Supply comes first: room can't help until the Iron is there.
+    expect(waits(spearman, { buy_block: 'no_spawn_tile', resource_blocker: 'Needs 1 Iron to start', supply_need: 'Iron' })).toBe('Waiting: needs Iron');
+  });
+
   it('a build changed this turn reads from its own option', () => {
     const city = cityWith({ options: [opt(spearman, 40, 10), opt(granary, 60, 15, { production_stored: 5 })], producing: spearman, production_cost: 40, turns_to_complete: 8 });
     const now = cityNow({ view: viewWith(city), city, orders: [{ type: 'SetProduction', city: 10, item: granary }] });

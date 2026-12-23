@@ -7,8 +7,8 @@ use crate::city::{bearing, planned_yields, yield_lines};
 use crate::pickers::{item_name, unit_name};
 use crate::plan::{Decision, Plan, pending_unit_order};
 use crate::purchase::city_automated;
-use legatum_core::data::{FOOD_PER_POP, building_family};
-use legatum_core::economy::CityYields;
+use legatum_core::data::{FOOD_PER_POP, building_family, is_aircraft};
+use legatum_core::economy::{BuyBlock, CityYields};
 use legatum_core::orders::Action;
 use legatum_core::view::{CityDetail, CityView, PlayerView, UnitView};
 use legatum_core::{
@@ -179,7 +179,16 @@ fn wait_reason(d: &CityDetail, item: ProductionItem) -> Option<String> {
     }
     match (option, item) {
         (None, _) => Some("can't be built here".into()),
-        (_, ProductionItem::Unit { .. }) => Some("needs room nearby".into()),
+        (Some(o), ProductionItem::Unit { unit }) if o.buy_block == Some(BuyBlock::NoSpawnTile) => {
+            Some(
+                if is_aircraft(unit) {
+                    "hangar full"
+                } else {
+                    "needs room nearby"
+                }
+                .into(),
+            )
+        }
         _ => None,
     }
 }
