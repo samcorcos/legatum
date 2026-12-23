@@ -929,6 +929,8 @@ pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(80, 58, 85, 100, 20);
 pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(85, 55, 95, 100, 30);
 /// Hard Russia base knobs (#1885/#2023; Easy/Normal keep stock knobs).
 pub const HARD_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(90, 76, 98, 100, 65);
+/// Hard Inca base knobs (#2886/#1160; Easy/Normal keep stock knobs).
+pub const HARD_INCA_BASE_KNOBS: Knobs = Knobs::new(88, 70, 96, 100, 48);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
@@ -941,6 +943,7 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
         (Faction::Switzerland, AiDifficulty::Hard) => HARD_SWITZERLAND_BASE_KNOBS,
         (Faction::Celts, AiDifficulty::Hard) => HARD_CELTS_BASE_KNOBS,
         (Faction::Russia, AiDifficulty::Hard) => HARD_RUSSIA_BASE_KNOBS,
+        (Faction::Inca, AiDifficulty::Hard) => HARD_INCA_BASE_KNOBS,
         _ => Knobs::for_faction_difficulty(faction, difficulty),
     }
 }
@@ -993,21 +996,29 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Russia, "chain_press", 1),
     (Faction::Russia, "open_followup", 1),
     (Faction::Russia, "walled_prize", 1),
-    // Hard Inca (#1490, #2063, #2068): preserve field units (no Gold rush-buy), fortify frontiers,
-    // avoid 2nd fronts, and add modern Hard siege/close-out, science, and wide-expansion genes.
+    // Hard Inca (#1490, #2063, #2068, #2886): preserve field units (no Gold rush-buy), fortify
+    // frontiers, avoid 2nd fronts, and add modern Hard army depth, siege/closeout & production.
     (Faction::Inca, "unit_preservation", 135),
-    (Faction::Inca, "walls_near_enemy_bonus", 150),
+    (Faction::Inca, "veteran_value_percent", 35),
+    (Faction::Inca, "walls_near_enemy_bonus", 220),
     (Faction::Inca, "second_front_temperament", -50),
+    (Faction::Inca, "army_hard_extra", 4),
+    (Faction::Inca, "army_war_extra", 3),
     (Faction::Inca, "storm_forecast", 2),
-    (Faction::Inca, "war_siege", 180),
+    (Faction::Inca, "war_siege", 230),
+    (Faction::Inca, "campaign_march_patience", 12),
+    (Faction::Inca, "engaged_assault_keep", 1),
+    (Faction::Inca, "peace_credibility", 450),
     (Faction::Inca, "chain_press", 1),
     (Faction::Inca, "open_followup", 1),
     (Faction::Inca, "walled_prize", 1),
-    (Faction::Inca, "recover_hp", 45),
-    (Faction::Inca, "production_building_percent", 115),
+    (Faction::Inca, "recover_hp", 50),
+    (Faction::Inca, "production_building_percent", 130),
     (Faction::Inca, "production_military_percent", 110),
     (Faction::Inca, "research_science_percent", 140),
     (Faction::Inca, "research_economy_percent", 110),
+    (Faction::Inca, "industry_tech_bonus", 140),
+    (Faction::Inca, "feudalism_bias", 140),
     (Faction::Inca, "scribe_bias", 120),
     (Faction::Inca, "era_entry_percent", 45),
     (Faction::Inca, "settler_open_cities", 6),
@@ -2914,15 +2925,15 @@ mod tests {
         let easy = DecisionParams::builtin_for_difficulty(Faction::Inca, AiDifficulty::Easy);
 
         assert_eq!(hard.unit_preservation, 135);
-        assert_eq!(hard.walls_near_enemy_bonus, 150);
+        assert_eq!(hard.walls_near_enemy_bonus, 220);
         assert_eq!(hard.second_front_temperament, -50);
         assert_eq!(hard.storm_forecast, 2);
-        assert_eq!(hard.war_siege, 180);
+        assert_eq!(hard.war_siege, 230);
         assert_eq!(hard.chain_press, 1);
         assert_eq!(hard.open_followup, 1);
         assert_eq!(hard.walled_prize, 1);
-        assert_eq!(hard.recover_hp, 45);
-        assert_eq!(hard.production_building_percent, 115);
+        assert_eq!(hard.recover_hp, 50);
+        assert_eq!(hard.production_building_percent, 130);
         assert_eq!(hard.production_military_percent, 110);
         assert_eq!(hard.research_science_percent, 140);
         assert_eq!(hard.research_economy_percent, 110);
