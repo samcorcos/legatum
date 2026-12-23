@@ -25,7 +25,7 @@ type Strength = { total: number; terms: { icon: string; label: string; value: nu
 type Card = {
   mark: string; title: string; tone: string; line: string | null; warn: string | null; verb: string; you: Side | null; them: Side | null;
   why: {
-    detail: { text: string; tone: string }; health: { label: string; hp: number; after: number | null; split: object[] }[]; result: object | null;
+    detail: { text: string; tone: string }; health: { icon: string; label: string; hp: number; after: number | null; split: object[] }[]; result: object | null;
     you: Strength | null; them: Strength | null; block: { title: string; rows: object[]; result: object } | null;
     notes: { key: string; text: string; tone: string; icon: string }[]; rules: string[];
   };
@@ -44,7 +44,7 @@ function web(f: BattleForecast, ranged: boolean, view: PlayerView, unit: UnitVie
   return {
     title: s.title, tone: s.tone, mark: s.mark, line: s.line, verb: s.verb, you: s.you, them: s.them,
     warn: s.mark === 'bombard' ? null : m.rebelWarning ?? lock ?? m.risk ?? null,
-    detail: w.detail, health: w.health.map(({ max: _, ...h }) => h), result: w.result, strengths: [strength(w.strength?.you) ?? null, strength(w.strength?.them) ?? null],
+    detail: w.detail, health: w.health.map(({ label, walls, hp, after, split }) => ({ label, icon: walls ? 'ui-siege' : 'mark-heal', hp, after, split })), result: w.result, strengths: [strength(w.strength?.you) ?? null, strength(w.strength?.them) ?? null],
     blocks: w.blocks.map((b) => ({ title: b.title, rows: b.rows.map((r) => ({ label: r.label, value: r.value, note: r.note ?? null })), result: { text: b.result, tone: b.tone } })),
     notes: w.notes.filter((n) => !own(n.key)), rules: w.rules.map((r) => (r.lead ? `${r.lead}: ${r.text}` : r.text)),
   };
@@ -54,7 +54,7 @@ function phone(c: Card) {
   const side = (s: Side | null) => s && { ...s, walls: s.walls && { hp: s.walls.hp, after: s.walls.after, max: s.walls.max } };
   return {
     title: c.title, tone: c.tone, mark: c.mark, line: c.line, verb: c.verb, you: side(c.you), them: side(c.them), warn: c.warn,
-    detail: c.why.detail.text, health: c.why.health.map(({ label, hp, after, split }) => ({ label, hp, after, split })), result: c.why.result,
+    detail: c.why.detail.text, health: c.why.health, result: c.why.result,
     strengths: [c.why.you, c.why.them], blocks: c.why.block ? [c.why.block] : [], notes: c.why.notes, rules: c.why.rules,
   };
 }
