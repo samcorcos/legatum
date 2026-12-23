@@ -195,3 +195,17 @@ struct AdvisedRowReveal<Content: View>: View {
         DispatchQueue.main.async { withAnimation(glide) { proxy.scrollTo(row, anchor: .center) } }
     }
 }
+
+/// The house star (the web's `Star`, app/src/brand/ornaments.tsx), four points in the colour around it: a capital, a
+/// treaty. Never Apple's five-pointed star.
+struct HouseStar: Shape {
+    func path(in rect: CGRect) -> Path {
+        let unit = min(rect.width, rect.height) / 10
+        let points: [(CGFloat, CGFloat)] = [(0, -5), (0.95, -0.95), (5, 0), (0.95, 0.95), (0, 5), (-0.95, 0.95),
+                                            (-5, 0), (-0.95, -0.95)]
+        return Path { path in
+            path.addLines(points.map { CGPoint(x: rect.midX + $0.0 * unit, y: rect.midY + $0.1 * unit) })
+            path.closeSubpath()
+        }
+    }
+}
