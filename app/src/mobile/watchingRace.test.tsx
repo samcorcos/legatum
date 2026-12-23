@@ -9,6 +9,7 @@ import { teamScores, thousands } from '../score';
 import { useGame } from '../store';
 import { FixtureClient, meetAll } from '../test/fixtureEngine';
 import type { PlayerView, ScorePart } from '../types';
+import { buildVpModel } from '../vpModel';
 import EndGamePlate from './moments/EndGamePlate';
 import { RaceLayer } from './pages/race/RaceLayer';
 import { Hud } from './shell/Hud';
@@ -53,7 +54,7 @@ it('the race pill is the leader alone', () => {
   led.standings.forEach((s, i) => { s.vp = i === 1 ? 4 : 2; });
   act(() => { useGame.setState({ views: [led] }); root.render(<Hud menu={null} />); });
   const pill = host.querySelector('.m-race')!;
-  expect(pill.getAttribute('aria-label')).toBe(`Victory race: leader 4 of ${led.standings[1]!.target} VP`);
+  expect(pill.getAttribute('aria-label')).toBe(`Victory race: leader ${buildVpModel(led, { neutral: true }).rows[0]!.label}, 4 of ${led.standings[1]!.target} VP`);
   expect(pill.textContent).toBe('4');
   expect(pill.querySelector('.m-sep')).toBeNull();
 });
@@ -68,12 +69,13 @@ it('a watched Blitz game: the pill is the best score and its empire, and the rac
   const top = teamScores(blitz, { neutral: true })[0]!;
   expect(top.team).toBe(best);
   expect($('score-chip')!.textContent).toBe(thousands(top.score));
-  expect(host.querySelector('.m-race')!.getAttribute('aria-label')).toBe(`Score: leader ${thousands(top.score)}`);
+  expect(host.querySelector('.m-race')!.getAttribute('aria-label')).toBe(`Score: leader ${top.label}, ${thousands(top.score)}`);
   expect(host.querySelector('.m-race .m-seal .icon')).not.toBeNull();
   // Following an empire that has not met the leader, its crest stays unknown.
   const unmet: PlayerView = { ...blitz, diplomacy: { ...blitz.diplomacy, met: [], relations: [] } };
   act(() => { useGame.setState({ views: [unmet] }); root.render(<><Hud menu={null} /><RaceLayer view={blitz} /></>); });
   expect(host.querySelector('.m-race .m-seal')!.textContent).toBe('?');
+  expect(host.querySelector('.m-race')!.getAttribute('aria-label')).toContain('leader Unknown empire, ');
   expect($('race-page')!.textContent).toContain('to an empire’s score.');
   expect($('race-page')!.textContent).not.toMatch(/\byou\b|\byour\b/i);
 });

@@ -298,6 +298,52 @@ fn research_goes_through_the_turn_button_or_the_research_line() {
 }
 
 #[test]
+fn an_open_picker_silences_tips_for_what_it_covers() {
+    let mut s = game(&[0, 1]);
+    let c = city(&mut s, 0, hex(3, 3));
+    let u = unit(&mut s, 0, UnitKind::Spearman, hex(8, 8));
+    let view = view_of(s, 0);
+    let tech = view.research.available[0].tech;
+    let build = Order::SetProduction {
+        city: c,
+        item: spearman(),
+    };
+    let research = Order::SetResearch { tech };
+    let skip = Order::SkipUnit { unit: u };
+    let plan = [build.clone(), research.clone()];
+    let screen = Screen {
+        selected_unit: Some(u),
+        research_picker: true,
+        ..Default::default()
+    };
+    let tip = |orders: &[Order], screen| ask(&view, orders, Some(&plan), screen, &schooled());
+
+    // The list stands where the waiting unit's tray was: the tip is about the list.
+    let card = tip(&[], screen).unwrap();
+    assert_eq!((card.id.as_str(), card.current), ("research", 1));
+    // Once it is settled, nothing on screen is left to name, neither the unit nor End turn.
+    assert_eq!(tip(&[build.clone(), research.clone()], screen), None);
+    assert_eq!(tip(&[build.clone(), research.clone(), skip], screen), None);
+    // A city's list is the same.
+    let builds = Screen {
+        selected_unit: Some(u),
+        production_picker: Some(c),
+        ..Default::default()
+    };
+    assert_eq!(tip(&[], builds).unwrap().id, format!("city:{}", c.0));
+    assert_eq!(tip(std::slice::from_ref(&build), builds), None);
+    // The list closed, the unit in hand is taught again.
+    let closed = Screen {
+        selected_unit: Some(u),
+        ..Default::default()
+    };
+    assert_eq!(
+        tip(&[build, research], closed).unwrap().id,
+        format!("unit:{}", u.0)
+    );
+}
+
+#[test]
 fn lessons_come_first_and_end_turn_last() {
     let mut s = game(&[0, 1]);
     let c = city(&mut s, 0, hex(3, 3));

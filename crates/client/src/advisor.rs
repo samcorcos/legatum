@@ -1147,19 +1147,21 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
         }
         s
     };
-    // Follow the screen: the open picker, page or selected unit is the decision in hand.
+    // Follow the screen: the open picker, page or selected unit is the decision in hand. An open picker covers the
+    // rest, so nothing else is in hand, or taught, until it closes.
+    let picker_open = screen.picker_open();
     let in_hand = |d: &Decision| match d {
         Decision::Research { .. } => screen.research_picker,
         Decision::City { id, .. } => {
-            screen.production_picker == Some(*id) || screen.city_page == Some(*id)
+            screen.production_picker == Some(*id) || (!picker_open && screen.city_page == Some(*id))
         }
-        Decision::Unit { id, .. } => screen.selected_unit == Some(*id),
+        Decision::Unit { id, .. } => !picker_open && screen.selected_unit == Some(*id),
         Decision::Diplomacy { .. } | Decision::FreeTechs { .. } | Decision::Air { .. } => false,
     };
     let ordered = decisions
         .iter()
         .filter(|d| in_hand(d))
-        .chain(decisions.iter().filter(|d| !in_hand(d)));
+        .chain(decisions.iter().filter(|d| !picker_open && !in_hand(d)));
     for d in ordered {
         match d {
             Decision::City { id, .. } => {
@@ -1234,7 +1236,7 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
             Decision::Air { .. } => continue,
         }
     }
-    if !decisions.is_empty() || memory.learned(Some(PracticeKind::EndTurn)) {
+    if picker_open || !decisions.is_empty() || memory.learned(Some(PracticeKind::EndTurn)) {
         return None;
     }
     Some(Suggestion {
