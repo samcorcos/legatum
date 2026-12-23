@@ -77,9 +77,9 @@ Each phase ships on its own and is tested before the next starts.
 
 ### Phase 2a. The turn loop on the native map
 
-Decision: `docs/design/decisions/2026-12/21-native-2a-turn-loop.md`. Behind the iOS Settings switch "Native game
-screens (test)", default off. Rust owns the UI state (`crates/client`, then a native session); SwiftUI renders JSON
-snapshots; native autosaves are files in the web's `legatum-save` envelope, mirrored from the web UI.
+Decision: `docs/design/decisions/2026-12/21-native-2a-turn-loop.md`. Built behind an iOS Settings switch, "Native game
+screens (test)", default off, which went at the Phase 2b exit. Rust owns the UI state (`crates/client`, then a native session); SwiftUI renders JSON
+snapshots; native autosaves are files in the web's `legatum-save` envelope, mirrored from the web UI until that exit.
 
 Pull requests, each shipped and tested on its own:
 
@@ -128,20 +128,19 @@ Pull requests, each shipped and tested on its own:
    name and renamed; it keeps the newest game's newest 3 turns, none after a turn written again, and the game
    before it (so one side's game is never deleted by the other's). The native screens save after a game starts,
    after each End turn (once the new turn is on screen), when the app goes to the background and on Back to the
-   title, this turn's orders included; the classic screens post each autosave to the app's `legatumAutosave`
-   handler (`app/src/platform/appSaves.ts`), kept on a queue of its own. Continue, the title's primary when
+   title, this turn's orders included; until the Phase 2b exit the classic screens posted each autosave to the app
+   (`app/src/platform/appSaves.ts`, removed; their saves now come across once, below). Continue, the title's primary when
    there is a save, opens the newest game's newest turn that loads, under its own campaign id, and says so when
    that is an older turn than it named; New game opens the setup page; a game with other
    human players is not continued but hosted online (the title's Host online, #2643); a failed Continue gives the primary to
    New game with one plain line; a turn that could not be saved says so once per game. Native to classic
-   (the classic title seeing a game played natively) is left for when the classic screens are retired or a player
-   needs it.
+   was never built: the classic screens are gone.
 7. Turn transitions under 1 s on the maintainer's phone, measured and recorded; then 2a is done. As built so far:
-   the game menu shows "Turn times" (the latest End turn and the slowest this game, from the tap until the
-   map's first frame drawn from the new turn is shown, at that frame's display refresh, and the panels have it, with
-   the engine's part), and each turn is logged. Ground the turn changed and a unit seen for the first time are
-   painted off the drawing thread, units first, so they can follow a frame or two later. It is a diagnostic: when these screens become the
-   default, it moves behind an explicit opt-in or goes. Headless on a 4-core Linux machine
+   the game menu showed "Turn times" until the Phase 2b exit (the latest End turn and the slowest this game, from the tap until the
+   map's first frame drawn from the new turn is shown, at that frame's display refresh, and the panels had it, with
+   the engine's part), and each turn was logged. Ground the turn changed and a unit seen for the first time are
+   painted off the drawing thread, units first, so they can follow a frame or two later. It was a diagnostic, and it went when these screens
+   became the only ones. Headless on a 4-core Linux machine
    (`crates/native/tests/client_turn_loop.rs`): End turn about 7 ms early (40 turns) and about 33 ms at turn 141 with
    the AI planned ahead (120 to 140 ms without); the AI's plan still running 0 to about 100 ms after the player's
    orders at turn 141; a save (each autosave) about 14 ms and 1 MB there (runs vary by a few ms; two runs on
@@ -641,8 +640,8 @@ nearest one. Nothing here is an order, so online it reads the seat's own view th
 
 ### Phase 2b exit: the native screens are the only ones
 
-Decision: `docs/design/decisions/2026-12/22-native-screens-default.md` (issue 2611). As built (2026-12-22, Draft
-until the maintainer checks a TestFlight build):
+Decision: `docs/design/decisions/2026-12/22-native-screens-default.md` (issue 2611). As built (2026-12-22; the maintainer checks the
+TestFlight build after the merge, since builds only come from `master`):
 - `SceneDelegate.swift` opens `NativeScreens.makeRoot()` straight away; with no Metal device or no engine answer the
   app shows a page that says why (`StartProblemView`), and a map that cannot start sends an offline game back to the
   title, kept, with the reason. The Capacitor web view (`AppViewController`), the web view's engine bridge

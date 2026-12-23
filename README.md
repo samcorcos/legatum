@@ -190,7 +190,7 @@ Legatum is built largely with AI coding agents (Claude, ChatGPT/Codex and Gemini
 
 ## Status
 
-Pre-release and moving fast. Rules, content and balance change often, and a save from an older rules version is never migrated: the hosted site opens it in the earlier build that made it (kept for 30 days), and a build refuses it with a clear message when none is kept. The website is the only released way to play; the iPhone app is in TestFlight testing and the desktop app is not yet published. It is played through a short game in Chromium before every deploy; other browsers and the Rust crates on other systems should work but are not routinely tested.
+Pre-release and moving fast. Rules, content and balance change often, and a save from an older rules version is never migrated: the hosted site opens it in the earlier build that made it (kept for 30 days), and a build refuses it with a clear message when none is kept. The website is the only released way to play; the iPhone app is in TestFlight testing and the desktop app is not yet published. The website is played through a short game in Chromium before every deploy; other browsers and the Rust crates on other systems should work but are not routinely tested.
 
 ## Privacy
 
