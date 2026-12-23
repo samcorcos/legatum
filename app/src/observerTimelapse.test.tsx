@@ -279,7 +279,7 @@ describe('Observer timelapse state & hotkeys', () => {
     const anim = { start: 1_000, duration: 500, rate: 4, plan: { total: 1600 } };
 
     // Just before scaled impact (199ms wall = 796ms anim): cue has not popped yet.
-    expect(cuesAt(cues, observerAnimElapsedMs(anim, 1_199), false, delay)).toEqual([]);
+    expect(cuesAt(cues, observerAnimElapsedMs(anim, 1_199), false, delay).map((c) => c.alpha)).toEqual([0]);
     // Exactly at scaled impact (200ms wall = 800ms anim): cue appears at full opacity.
     const onImpact = cuesAt(cues, observerAnimElapsedMs(anim, 1_200), false, delay);
     expect(onImpact).toHaveLength(1);
@@ -312,14 +312,14 @@ describe('Observer timelapse state & hotkeys', () => {
       const prevAnim = useGame.getState().anim!;
       const elapsedAt4x = observerAnimElapsedMs(prevAnim, now);
       expect(elapsedAt4x).toBeGreaterThan(CUE_HOLD_MS + CUE_FADE_MS);
-      expect(cuesAt(cues, elapsedAt4x, false)).toEqual([]);
+      expect(cuesAt(cues, elapsedAt4x, false).map((c) => c.alpha)).toEqual([0]);
 
       // Switching to 8x while paused clears `anim`, so MapCanvas rebases `cues.start` before falling back to wall time.
       useGame.getState().observerSetSpeed(8);
       expect(useGame.getState().anim).toBeNull();
       const rebasedStart = rebaseCueStart(cueStart, prevAnim, now);
-      expect(cuesAt(cues, now - rebasedStart, false)).toEqual([]);
-      expect(cuesAt(cues, now + 500 - rebasedStart, false)).toEqual([]);
+      expect(cuesAt(cues, now - rebasedStart, false).map((c) => c.alpha)).toEqual([0]);
+      expect(cuesAt(cues, now + 500 - rebasedStart, false).map((c) => c.alpha)).toEqual([0]);
     } finally {
       useGame.setState({ anim: null });
     }

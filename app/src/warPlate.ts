@@ -8,11 +8,11 @@ import { cityTileDefender, outriderBlocks } from './combat';
 import { itemName } from './data';
 import { queuedWarTeams, relationWith, warDeclaration, withQueuedWars } from './diplomacy';
 import { warLines } from './diplomacyTerms';
-import { empireMembers, empireTitle, headNameIfMet } from './empires';
+import { empireMembers, empireTitle, headNameIfMet, titleIfMet, unmetTeam } from './empires';
 import { forecastModel, forecastStrip } from './forecastModel';
 import { distance, hexEq } from './hex';
 import { pluralPeople } from './plural';
-import { allianceCost, allyWarLabel, pactLaunchLine, pactLaunchTeams, pledgesWithWar, sharedWaiver } from './rivalWin';
+import { allianceCost, allyWarLabel, pactLaunchLine, pactLaunchTeams, pledgesWithWar, waiverNote } from './rivalWin';
 import type { useGame } from './store';
 import { allianceTerms } from './treaties';
 import type { DiplomaticAction, Order, PlayerView, TeamId } from './types';
@@ -23,8 +23,9 @@ export function warFacts(view: PlayerView, team: TeamId): string[] {
   const owns = (id: number, t: number) => view.players.find((p) => p.id === id)?.team === t;
   const held = view.cities.filter((c) => c.visible && c.founder !== undefined && owns(c.owner, view.team) && owns(c.founder, team));
   const lost = view.cities.filter((c) => c.visible && c.founder !== undefined && owns(c.owner, team) && owns(c.founder, view.team));
-  const them = empireTitle(view, team);
-  const plural = empireMembers(view, team).length > 1 || pluralPeople(them);
+  const unmet = unmetTeam(view, team);
+  const them = unmet ? 'An unknown empire' : empireTitle(view, team);
+  const plural = !unmet && (empireMembers(view, team).length > 1 || pluralPeople(them));
   return [
     ...(relation?.state === 'War' ? [`At War since turn ${relation.effective_turn}`] : []),
     ...held.map((c) => `You hold ${c.name}, once theirs`),
@@ -44,21 +45,21 @@ export function armyRows(view: PlayerView, team: TeamId, extras: TeamId[] = []):
   if (ours === null || theirs === null) return null;
   const more = [...new Set(extras)].filter((t) => t !== view.team && t !== team).flatMap((t) => {
     const points = army(t);
-    return points !== null && view.standings.some((s) => s.team === t) ? [{ team: t, name: empireTitle(view, t), points, you: false }] : [];
+    return points !== null && view.standings.some((s) => s.team === t) ? [{ team: t, name: titleIfMet(view, t), points, you: false }] : [];
   });
-  return [{ team: view.team, name: 'You', points: ours, you: true }, { team, name: empireTitle(view, team), points: theirs, you: false }, ...more];
+  return [{ team: view.team, name: 'You', points: ours, you: true }, { team, name: titleIfMet(view, team), points: theirs, you: false }, ...more];
 }
 
 /**
  * "You also offer the Indians an Alliance: 60 Gold now and 1 Gold a turn." One line per ally offered with the declaration.
- * When two or more would owe no upkeep for the same War, `waiver` says so once, with the later price, and the lines leave the upkeep out.
+ * When one War waives the upkeep of every offer, `waiver` says so once, with the later price, and the lines leave the upkeep out.
  */
 export function allianceOfferLines(view: PlayerView, allies: TeamId[]): { offers: { text: string; cost: string }[]; waiver: string | null } {
   const found = allies.flatMap((t) => {
     const action = view.diplomacy.actions.find((x) => x.order.type === 'ProposeTreaty' && x.order.kind === 'Alliance' && x.order.to === t && !x.blocked_reason);
     return action ? [{ team: t, action }] : [];
   });
-  const waiver = sharedWaiver(view, found);
+  const waiver = waiverNote(view, found);
   return { waiver, offers: found.map(({ team, action }) => ({ text: `You also offer ${headNameIfMet(view, team)} an Alliance`, cost: allianceCost(action, view, !waiver) })) };
 }
 
@@ -148,7 +149,7 @@ export function warPromptTerms(prompt: WarPrompt, outcome?: string | null): { at
   const city = prompt.target ? view.cities.find((c) => hexEq(c.pos, prompt.target!)) : undefined;
   const targetUnit = prompt.target && !(city && cityTileDefender(city.hp, true) === 'City')
     ? view.units.find((u) => hexEq(u.pos, prompt.target!) && u.owner !== view.me && (!prompt.ranged || u.military)) : undefined;
-  const targetName = targetUnit ? itemName({ kind: 'Unit', unit: targetUnit.kind }, faction(targetUnit.owner)) : city?.name ?? 'target';
+  const targetName = targetUnit ? itemName({ kind: 'Unit', unit: targetUnit.kind }, unmetTeam(view, prompt.team) ? undefined : faction(targetUnit.owner)) : city?.name ?? 'target';
   const pursuit = unit && targetUnit && !prompt.ranged
     ? outriderBlocks(unit.kind, targetUnit.kind, distance(unit.pos, targetUnit.pos))
       ? ` If the ${targetName} moves, it gets away.` : ` If the ${targetName} moves, your ${unitName} pursues it.`

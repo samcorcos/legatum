@@ -127,9 +127,12 @@ for (const size of SIZES) test.describe(`tech unlock ${size.width}x${size.height
     await page.keyboard.press('Escape');
     await expect(card(page)).toHaveCount(0);
     expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().selection)).toEqual({ kind: 'unit', id: settler });
-    await expect(legend).toBeVisible();
-    // The new turn's report is open too, so the legend sits under it; closed, the legend is back on top.
+    // The new turn's report is open too: up to 1411 px wide it hides the legend, wider the legend sits under it.
+    if (size.width > 1411) await expect(legend).toBeVisible();
+    else await expect(legend).toBeHidden();
+    // Closed, the legend is back on top.
     await page.getByRole('button', { name: 'Close report' }).click();
+    await expect(legend).toBeVisible();
     expect(Number(await page.locator('.minimap:has(.lens-legend), .map-lenses:has(.lens-legend)').first().evaluate((el) => getComputedStyle(el).zIndex))).toBe(67);
     await page.screenshot({ path: `test-results/settle-legend-after-unlock-${size.width}x${size.height}.png`, animations: 'disabled' });
   });
@@ -146,11 +149,11 @@ for (const size of SIZES) test.describe(`tech unlock ${size.width}x${size.height
       s.select({ kind: 'unit', id });
     });
     const legend = page.locator('.lens-legend');
-    await expect(legend).toBeVisible();
-    // The new turn's report opens by itself after the card.
+    // The new turn's report opens by itself after the card. Up to 1411 px wide it hides the legend (minimap.css).
     const report = page.getByRole('complementary', { name: 'Turn report' });
     await expect(report).toBeVisible();
-    await expect(legend).toBeVisible();
+    if (size.width > 1411) await expect(legend).toBeVisible();
+    else await expect(legend).toBeHidden();
     await page.mouse.move(size.width - 2, size.height - 2);
     // Where the report and the legend overlap, the report's rows take the pointer.
     const covered = await report.evaluate((el) => {

@@ -5,7 +5,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { useGame } from '../store';
 import { isGreatWork, itemKey, itemName } from '../data';
-import { showsWhereToBuild, turnsWord, whereOrders, whereSummary, whereToBuild, type BuildSite, type WhereToBuild as Where } from '../whereToBuild';
+import { showsWhereToBuild, siteOffers, turnsWord, whereOrders, whereSummary, whereToBuild, type BuildSite, type WhereToBuild as Where } from '../whereToBuild';
 import type { ProductionItem } from '../types';
 import { feel } from '../feel';
 import './whereToBuild.css';
@@ -20,6 +20,7 @@ function useWhereToBuild(item: ProductionItem): Where | null {
 
 function siteNote(s: BuildSite, cost: number): ReactNode {
   if (s.state === 'blocked' || s.state === 'elsewhere') return <span className="wtb-reason">{s.reason}</span>;
+  if (s.short) return <><span className="wtb-bit wtb-reason">{s.reason}</span><span className="wtb-bit wtb-sub">queued #{s.position}</span></>;
   const parts: ReactNode[] = [];
   parts.push(s.waits ? <span key="t" className="wtb-turns none">Waits for the tomb</span> : s.turns === null ? <span key="t" className="wtb-turns none">No output</span> : <b key="t" className="wtb-turns">{turnsWord(s.turns)}</b>);
   if (s.state === 'later') parts.push(<span key="s" className="wtb-sub">once researched</span>);
@@ -43,9 +44,11 @@ export function WhereToBuild({ item, here, preview = false, onEdit, open, hideNo
   const finished = useGame((s) => !!s.views?.[s.seat]?.finished);
   const faction = useGame((s) => { const v = s.views?.[s.seat]; return v?.players.find((p) => p.id === v.me)?.faction; });
   if (!w || !showsWhereToBuild(w)) return null;
-  const summary = whereSummary(w, here);
+  // Short of its resource, the card above is greyed and already says why.
+  const short = w.sites.some((s) => s.cityId === here && s.short);
+  const summary = whereSummary(w, here, !short);
   // A greyed card already says why; "no city can build it" under it adds nothing.
-  if (hideNone && summary.kind === 'none') return null;
+  if ((hideNone || short) && summary.kind === 'none') return null;
   const name = itemName(item, faction);
   const needsTile = (item.kind === 'Building' || item.kind === 'Wonder') && (isGreatWork(item.building) || item.building === 'YamRelayStation');
   const edit = (site: BuildSite, mode: 'build' | 'queue', from: Element) => {
@@ -64,7 +67,8 @@ export function WhereToBuild({ item, here, preview = false, onEdit, open, hideNo
       </summary>
       <ul className="wtb-list" aria-label={`Where to build ${name}`}>
         {w.sites.map((s) => {
-          const canAct = !preview && w.researched && !finished && (s.state === 'ready' || (s.state === 'queued' && !s.waits));
+          const offers = siteOffers(w, s);
+          const canAct = !preview && !finished && (offers.build || offers.queue);
           return (
             <li key={s.cityId} className={`wtb-row ${s.state}`} data-testid="wtb-row" data-city={s.cityId} data-state={s.state}>
               <span className="wtb-who">
@@ -76,8 +80,8 @@ export function WhereToBuild({ item, here, preview = false, onEdit, open, hideNo
                 {needsTile ? (
                   <button type="button" className="wtb-act" aria-label={`Choose tile in ${s.name}: ${name}`} onClick={() => goTo(s)}>Choose tile in {s.name}</button>
                 ) : <>
-                  {!s.waits && <button type="button" className="wtb-act" aria-label={`Build here in ${s.name}: ${name}`} onClick={(e) => edit(s, 'build', e.currentTarget)}>Build here</button>}
-                  {s.state === 'ready' && <button type="button" className="wtb-act" aria-label={`Queue here in ${s.name}: ${name}`} onClick={(e) => edit(s, 'queue', e.currentTarget)}>Queue here</button>}
+                  {offers.build && <button type="button" className="wtb-act" aria-label={`Build here in ${s.name}: ${name}`} onClick={(e) => edit(s, 'build', e.currentTarget)}>Build here</button>}
+                  {offers.queue && <button type="button" className="wtb-act" aria-label={`Queue here in ${s.name}: ${name}`} onClick={(e) => edit(s, 'queue', e.currentTarget)}>Queue here</button>}
                 </>}
               </span>}
             </li>

@@ -1266,7 +1266,7 @@ dialog.settings-modal {
   transition: width 0.3s ease;
 }
 .research-chip b {
-  font: var(--display-weight) 18px/1 var(--display);
+  font: var(--display-weight) 18px/1.25 var(--display);
   white-space: nowrap;
 }
 .research-chip .muted {
@@ -2639,6 +2639,7 @@ dialog.settings-modal {
   .game .seatbar .ph-sub:not(:has(.last-turn)) { display: none; }
   .game .seatbar .seat { min-height: 40px; padding: 4px 12px; column-gap: 8px; grid-template-columns: 24px minmax(0, 1fr) auto auto; }
   .game .seatbar .seat > .medallion { width: 24px !important; height: 24px !important; }
+  .game .seatbar .seat > .vh-unknown { --us: 24px !important; }
   .game .seatbar .seat .medallion > .faction-mark { width: 16px !important; height: 16px !important; }
   .game .seatbar .seat-name { font-size: 17px; }
   .game .seatbar .seat-meta { margin-top: 1px; }
@@ -2664,6 +2665,7 @@ dialog.settings-modal {
   border-bottom: 1px solid var(--rule);
 }
 .seat > .medallion,
+.seat > .vh-unknown,
 .seat > .faction-mark {
   grid-row: 1 / 3;
 }
