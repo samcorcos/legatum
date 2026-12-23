@@ -308,8 +308,8 @@ it('knows a touch screen before its first touch: the first turn it tells the wor
   show();
   expect(lastTurn(FakeWorker.last).touch).toBe(true);
   // A mouse then says otherwise.
-  act(() => { document.querySelector('canvas')!.dispatchEvent(pointer('pointerdown', { x: 0, y: 0 }, { pointerType: 'mouse' })); });
-  act(() => { document.querySelector('canvas')!.dispatchEvent(pointer('pointerup', { x: 0, y: 0 }, { pointerType: 'mouse' })); });
+  act(() => { document.querySelector('canvas.map-canvas')!.dispatchEvent(pointer('pointerdown', { x: 0, y: 0 }, { pointerType: 'mouse' })); });
+  act(() => { document.querySelector('canvas.map-canvas')!.dispatchEvent(pointer('pointerup', { x: 0, y: 0 }, { pointerType: 'mouse' })); });
   act(() => useGame.setState({ mode: 'move' }));
   expect(lastTurn(FakeWorker.last).touch).toBe(false);
   act(() => root.render(null));
