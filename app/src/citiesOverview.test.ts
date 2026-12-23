@@ -173,5 +173,8 @@ it('says what a building Egyptian city does with its surplus Food, as its panel 
   expect(text()).toBe('Food builds instead');
   // The Royal Tomb takes the Food, not the build.
   client.debugState().players[0].tombWork = true;
-  expect(text()).toBe('Not growing');
+  expect(text()).toBe('Paused');
+  // A Pause ordered this turn gives the Food back to the build.
+  const row = cityRows(client.view(0), [{ type: 'Action', action: { action: 'Tomb', build: false } }]).find((r) => r.id === city.id)!;
+  expect(row.growthText).toBe('Food builds instead');
 });

@@ -59,6 +59,10 @@ pub struct Marks {
     /// The Settle lens: one per scored site, in tile order (row by row), as `buildLensTiles` lists them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub settle: Vec<SettleMark>,
+    /// The Yields overlay: one per explored tile that yields something (`legatum_client::lens::yield_tiles`). The
+    /// web's Rust map only, for now.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub yields: Vec<YieldTile>,
     /// The target of the selected unit's queued shot: outlined in attack ink.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shot: Option<Hex>,
@@ -248,6 +252,7 @@ pub struct SettleMark {
 }
 
 pub use legatum_client::campaigns::CampaignArrow;
+pub use legatum_client::lens::YieldTile;
 pub use legatum_client::marks::{PendingLine, Route, RouteStep, StrengthMark, TargetTag, UnitMark};
 
 impl Marks {
@@ -360,6 +365,9 @@ pub struct Overlay {
     roundels: HashMap<(i32, bool, bool), Arc<Painted>>,
     /// The Settle badges by (rank, Colonia, compact, where the badge sits from its hex in CSS px).
     badges: HashMap<(u8, bool, bool, i32, i32), Arc<Painted>>,
+    /// The Yields overlay's clusters by (yields, Settle's heavier rim), for the zoom in `yields_zoom`.
+    yield_clusters: HashMap<([i32; 4], bool), Option<Arc<Painted>>>,
+    yields_zoom: u32,
 }
 
 struct Painted {
@@ -386,6 +394,8 @@ impl Overlay {
             top: None,
             roundels: HashMap::new(),
             badges: HashMap::new(),
+            yield_clusters: HashMap::new(),
+            yields_zoom: 0,
         }
     }
 
@@ -438,6 +448,9 @@ impl Overlay {
         for site in &marks.settle {
             settle_site(&mut m, site, k, hex_px as f32);
         }
+
+        // The Yields overlay's icons, over the Settle tint and under every other painted mark (`drawYieldIcons`).
+        self.yield_quads(&marks, hex_px, zoom, &mut quads);
 
         // Movement reach: a wash plus a dotted edge.
         let reached = !marks.reach.is_empty();
@@ -801,6 +814,40 @@ impl Overlay {
         }
         self.top = Some((t, tq));
         (m, quads)
+    }
+
+    /// One quad per tile of the Yields overlay, its cluster painted once per zoom for each set of yields.
+    fn yield_quads(&mut self, marks: &Marks, hex_px: f64, zoom: f32, quads: &mut Vec<SpriteQuad>) {
+        let Some(art) = self.art.clone() else { return };
+        if marks.yields.is_empty() || crate::yields::detail(hex_px) == crate::yields::Detail::None {
+            return;
+        }
+        let key = (hex_px as f32).to_bits();
+        if self.yields_zoom != key {
+            self.yields_zoom = key;
+            self.yield_clusters.clear();
+        }
+        // A deep Settle green is close to the food ink: the parchment rim is heavier there.
+        let heavy = !marks.settle.is_empty();
+        let dpr = self.dpr;
+        for t in &marks.yields {
+            let values = crate::yields::values(t);
+            let painted = self
+                .yield_clusters
+                .entry((values, heavy))
+                .or_insert_with(|| {
+                    crate::yields::paint(&art.pieces, values, hex_px, heavy, dpr)
+                        .map(|(pixels, origin)| Arc::new(Painted { pixels, origin }))
+                })
+                .clone();
+            if let Some(p) = painted {
+                let mut q = quad(&p, geom::hex_center(t.hex), zoom);
+                if t.faded {
+                    q.alpha = 0.7;
+                }
+                quads.push(q);
+            }
+        }
     }
 
     /// The air rings' labels for `camera` on a `w` x `h` device-px target (`airLabelLayout`): each on its ring at the

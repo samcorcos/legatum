@@ -40,31 +40,33 @@ export default function EndGamePlate() {
   const client = useGame((s) => s.client);
   const net = useGame((s) => s.client?.kind === 'remote' ? s.net : null);
   const disconnected = useGame((s) => s.client?.kind === 'remote' && s.net?.conn !== 'open');
+  // Someone watching AI empires has no side: no defeat, no film of one, and nobody is "You" (as on the desktop, GameOver.tsx).
+  const watching = useGame((s) => s.observer.active);
   const { reduced } = useCelebration();
   // One film token per showing: dismissing the plate and coming back to it never replays the film.
   const [filmId] = useState(() => ({}));
   const myId = view ? seatPlayerId(view, spectator) : null;
-  const defeated = !!view && !view.finished && isSeatEliminated(view, spectator);
+  const defeated = !watching && !!view && !view.finished && isSeatEliminated(view, spectator);
   const visible = !!view && (view.finished ? !dismissed : defeated && myId !== null && !defeatDismissed.includes(myId));
-  const pg = useMemo(() => (view?.finished ? postGame(view) : null), [view]);
+  const pg = useMemo(() => (view?.finished ? postGame(view, { neutral: watching }) : null), [view, watching]);
   if (!visible || !view) return null;
   const s = useGame.getState();
   const leave = client?.kind === 'remote' ? 'Leave game' : 'Back to title';
   if (view.finished && pg && stage === 'report') return <GameReportPage view={view} pg={pg} leave={leave} onBack={() => s.set({ outcomeStage: 'reveal' })} onTitle={() => s.exitToTitle()} onMap={() => s.set({ outcomeDismissed: true })} />;
 
-  const tracks = buildTracks(view);
-  const scores = isScoreGame(view) ? teamScores(view, { tracks }) : null;
+  const tracks = buildTracks(view, { neutral: watching });
+  const scores = isScoreGame(view) ? teamScores(view, { neutral: watching, tracks }) : null;
   const o = outcomeFor(view, tracks, {
-    myId, defeated, observer: false, holdTurns: HOLD_TURNS, gameWon: gameWonReason(view, reportWon),
+    myId, defeated, observer: watching, holdTurns: HOLD_TURNS, gameWon: gameWonReason(view, reportWon),
     eliminationTurn: myId !== null ? eliminationTurns[myId] : undefined, eliminationRank: myId !== null ? eliminationRanks[myId] : undefined, scores,
   });
-  const filmKind: MomentFilm | null = defeated ? 'defeat' : view.winner !== null ? (o.won ? 'victory' : 'defeat') : null;
+  const filmKind: MomentFilm | null = watching ? null : defeated ? 'defeat' : view.winner !== null ? (o.won ? 'victory' : 'defeat') : null;
   const film = !reduced && filmKind ? momentFilm(filmKind) : null;
-  const canContinue = canKeepPlaying(view, client, { observer: false, won: o.won, eliminated: isSeatEliminated(view, spectator), hosting: client?.kind === 'remote' && hostingHere() });
+  const canContinue = canKeepPlaying(view, client, { observer: watching, won: o.won, eliminated: isSeatEliminated(view, spectator), hosting: client?.kind === 'remote' && hostingHere() });
   // One name per empire: the race's own label ("Switzerland · AI 5"), never the people's name, which two empires can share.
   const winnerName = o.winner?.label ?? null;
-  // The winner is the title of a loss (spec section 15); a fallen empire's plate says Defeat.
-  const title = o.tone === 'lost' && winnerName ? `${winnerName} ${o.winner!.members.length > 1 || pluralPeople(winnerName) ? 'win' : 'wins'}` : o.title;
+  // The winner is the title of a loss (spec section 15) and of a watched game; a fallen empire's plate says Defeat.
+  const title = (watching || o.tone === 'lost') && winnerName ? `${winnerName} ${o.winner!.members.length > 1 || pluralPeople(winnerName) ? 'win' : 'wins'}` : o.title;
   // The world's era, as every phone plate paints it (the core's own era lags: `worldEra`).
   const art = eraArt(worldEra(view, Math.max(1, ...o.hero.map((m) => m.era ?? 1))));
   // The winner stands first even on a tie (the race sorts you first among equals), then the rest by the race.

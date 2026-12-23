@@ -6,7 +6,7 @@ import { pendingDecisions } from './turnFlow';
 import { useGame } from './store';
 import { callEnding, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, treatyLabel, offerLabel } from './diplomacy';
 import { bordersOpen, goldForViewer, GPT_DEAL_TURNS, gptForViewer, incomingOfferHeadline, RESOURCE_DEAL_TURNS, resourcesForViewer } from './deals';
-import { empireTitle, unitsNearOurs } from './empires';
+import { empireTitle, unitsNearOurs, upkeepPrice, upkeepWaiver } from './empires';
 import { possessiveName } from './plural';
 import { allianceTerms, TREATY_TERMS } from './treaties';
 import { isNoGoldPlayer } from './data';
@@ -44,7 +44,7 @@ export function allianceCosts(action: DiplomaticAction | undefined, view: Player
   if (isNoGoldPlayer(view)) return [];
   const terms = allianceTerms(view.cities.filter((c) => c.owner === view.me).length);
   const upkeep = action?.upkeep ?? terms.upkeep;
-  return [{ tone: 'cost', text: `Upkeep ${upkeep} Gold a turn`, icon: 'yield-gold' }];
+  return [{ tone: 'cost', text: `Upkeep ${upkeepPrice(upkeep, action && upkeepWaiver(view, otherTeam(view, action.order)))}`, icon: 'yield-gold' }];
 }
 
 /** Betraying an ally: what it costs and who stops allying with you, in red. */
@@ -178,7 +178,8 @@ export function relationText(relation: Relation, view: PlayerView, { security = 
   const other = relation.a === view.team ? relation.b : relation.a;
   const { breachCost } = allianceTerms(view.cities.filter((c) => c.owner === view.me).length);
   const s = relation.security;
-  const upkeep = noGold ? '.' : '; you pay 1 Gold a turn for each of your own cities.';
+  const waiver = upkeepWaiver(view, other);
+  const upkeep = noGold ? '.' : waiver ? `. ${waiver.replace(/^none/, 'No upkeep')}.` : '; you pay 1 Gold a turn for each of your own cities.';
   const lines = [`Shared sight, open borders and mutual defence${upkeep}`];
   if (s && security) {
     // Leaving costs Gold while the exit (next turn) would land before protected_until.
