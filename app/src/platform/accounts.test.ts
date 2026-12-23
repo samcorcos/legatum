@@ -1637,6 +1637,32 @@ describe('platform/accounts', () => {
     });
   });
 
+  it('unties the games here when the account is deleted, even if a refresh was signed out before the answer came', async () => {
+    globalThis.localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'e'.repeat(64), account: { id: 'acc-1', email: 'a@example.com' } }));
+    resetAccountStateForTest();
+    setCampaignOwner('mine', 'acc-1');
+    setCampaignOwner('theirs', 'acc-2');
+    let answer!: () => void;
+    const deleted = new Promise<void>((r) => { answer = r; });
+    globalThis.fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method !== 'DELETE') return Response.json({ error: 'unauthorized' }, { status: 401 });
+      await deleted;
+      return Response.json({ ok: true });
+    }) as unknown as typeof fetch;
+    const deletion = deleteAccount();
+    await refreshCloudSaves();
+    expect(getAccountSnapshot().session).toBeNull();
+    expect(getCampaignOwner('mine')).toBe('acc-1');
+    // Signed in as someone else by then: that session stays.
+    globalThis.localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'f'.repeat(64), account: { id: 'acc-2', email: 'b@example.com' } }));
+    resetAccountStateForTest();
+    answer();
+    expect(await deletion).toEqual({ ok: true });
+    expect(getCampaignOwner('mine')).toBeNull();
+    expect(getCampaignOwner('theirs')).toBe('acc-2');
+    expect(getAccountSnapshot().session?.account.id).toBe('acc-2');
+  });
+
   it('drops the game uploaded longest ago past ten, as the server does, not the one played longest ago', async () => {
     globalThis.localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'e'.repeat(64), account: { id: 'acc-1', email: 'a@example.com' } }));
     resetAccountStateForTest();

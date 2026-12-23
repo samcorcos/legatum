@@ -77,8 +77,9 @@ it('static and disabled tooltip triggers are focusable, described, and dismiss w
   expect((container.firstElementChild as HTMLElement).tabIndex).toBe(0);
 });
 
+// A mouse that enters an element always moves over it too; a key before that would otherwise read as a resting pointer.
 const hover = (el: Element, type: 'pointerover' | 'pointerout') =>
-  act(() => { el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'mouse', relatedTarget: document.body })); });
+  act(() => { for (const t of type === 'pointerover' ? [type, 'pointermove'] : [type]) el.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerType: 'mouse', relatedTarget: document.body })); });
 
 it('tooltips describe the existing button without another tab stop, wait before showing, never take the pointer and hide on leave', () => {
   vi.useFakeTimers();
@@ -272,7 +273,7 @@ it('only one tooltip is open at a time, whether opened by hover or focus', () =>
   focus(one);
   expect(open()).toEqual(['First']);
   // With one already open, the next shows at once (no second delay) and replaces it.
-  act(() => { two.parentElement!.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse', relatedTarget: document.body })); });
+  hover(two.parentElement!, 'pointerover');
   expect(open()).toEqual(['Second']);
   focus(three);
   expect(open()).toEqual(['Third']);
