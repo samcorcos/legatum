@@ -429,7 +429,7 @@ fn automated(view: &PlayerView, city: CityId, orders: &[Order]) -> bool {
 }
 
 /// The native subset of TS `pendingDecisions`: offers and calls to arms to answer, free technologies to
-/// choose, units needing orders, idle cities and an empty research queue, in the TS order (offers first; on
+/// choose, units needing orders, idle cities and an empty research queue with no goal to fill it, in the TS order (offers first; on
 /// turn 1 the capital's build comes before the units). Not yet here: sieges, goals, promotions, the treasury,
 /// aircraft, released garrisons, refused builds and blocked queue heads, the Royal Tomb and
 /// final-turn razes, and automation previews.

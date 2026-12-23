@@ -64,3 +64,15 @@ it('a date after the last turn says only "after the game ends", with no length a
     expect(line).not.toMatch(/turns?\b/);
   }
 });
+
+it('with a goal and nothing queued, names the goal and fills Done instead of asking (#2777)', () => {
+  const now = () => document.querySelector('.m-rp-now-card')!.textContent;
+  const done = () => document.querySelector('[data-testid="research-done"]')!.classList.contains('pri');
+  act(() => { useGame.setState({ orders: [[]] }); });
+  render(<ResearchPage />);
+  expect(now()).toContain('Tap a technology to choose');
+  expect(done()).toBe(false);
+  act(() => { useGame.setState({ orders: [[{ type: 'SetResearchGoal', tech: 'Gunpowder' }]] }); });
+  expect(now()).toMatch(/Heading for Gunpowder.*Starts when you end the turn/);
+  expect(done()).toBe(true);
+});

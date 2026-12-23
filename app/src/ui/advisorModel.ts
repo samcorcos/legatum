@@ -10,7 +10,7 @@ import { isThreat, peacefulAt } from '../diplomacy';
 import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
 import { cityExposed } from '../bombard';
-import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue, researchChosen } from '../orders';
+import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue, researchChosen, researchGoal } from '../orders';
 import { revealedByTech } from '../resources';
 import { pendingDecisions } from '../turnFlow';
 import { tileCycle } from '../map/tileCycle';
@@ -422,7 +422,7 @@ function newEraSuggestion(ctx: AdvisorContext, plan: Order[] | null): Suggestion
   const otherNames = names.filter((name) => name !== buildName);
   const researchNames = tech ? techUnlocks.filter((name) => otherNames.includes(name)).slice(0, buildName ? 2 : 3) : [];
   const extraNames = otherNames.filter((name) => !researchNames.includes(name));
-  const queuedTech = v.research.queue?.[0] ?? v.research.current;
+  const queuedTech = v.research.queue?.[0] ?? v.research.current ?? researchGoal(validOrders(ctx), v.research);
   const why = buildName && city
     ? researchNames.length && extraNames.length ? `This era brings ${joinNames(names)}.`
       : `You can now build ${buildName} in ${city.name}.${researchNames.length ? ` Research ${TECH_NAME[tech!]} for ${joinNames(researchNames)}.` : tech && effect ? ` Research ${TECH_NAME[tech]}: ${effect}.` : extraNames.length ? ` This era also brings ${joinNames(extraNames)}.` : ''}`
@@ -489,11 +489,12 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   }
   // Research is chosen but its panel is still open: closing it is the next step, since the rest of the turn is behind it.
   // Only after a choice made this turn, so opening Research later to browse isn't nagged; "Not now" dismisses it.
-  const chosen = pendingResearchQueue(orders);
-  const firstChosen = chosen?.[0];
-  if (ctx.techOpen && firstChosen && !skipped.includes('closeResearch') && !learned(practice, 'closeResearch')) {
-    const tech = TECH_NAME[firstChosen];
-    return { id: 'closeResearch', title: 'Close Research', why: tech ? `${tech} is chosen. Your other decisions are on the map.` : 'Your research is chosen. Your other decisions are on the map.',
+  // A goal answers an empty queue too, so choosing one (or clearing the queue under one) also leaves only the closing.
+  const firstChosen = pendingResearchQueue(orders)?.[0];
+  const heading = !queue.length && orders.some((o) => o.type === 'SetResearchGoal' || o.type === 'SetResearchQueue') ? researchGoal(orders, v.research) : null;
+  if (ctx.techOpen && (firstChosen || heading) && !skipped.includes('closeResearch') && !learned(practice, 'closeResearch')) {
+    const tech = firstChosen && TECH_NAME[firstChosen];
+    return { id: 'closeResearch', title: 'Close Research', why: heading ? `You are heading for ${TECH_NAME[heading]}. Your other decisions are on the map.` : tech ? `${tech} is chosen. Your other decisions are on the map.` : 'Your research is chosen. Your other decisions are on the map.',
       steps: [{ instruction: ctx.phone ? 'Tap Done.' : `${ctx.touch ? 'Tap' : 'Click'} Close.`, key: ctx.touch ? undefined : 'Esc', target: control('closeResearch') }], current: 0 };
   }
   // A city alarm is answered on the map: when the Hard plan supports the city, that order comes before the alarm.

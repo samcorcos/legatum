@@ -186,7 +186,7 @@ export function TopBar() {
         </Tip>
         <div className="research-slot">
           <button className={`research-chip ${researching || goal ? '' : 'needs'}`}
-            title={notice ?? undefined} onClick={() => set({ techOpen: true })}>
+            title={notice ?? (!researching && goal ? `Heading for ${TECH_NAME[goal]}` : undefined)} onClick={() => set({ techOpen: true })}>
             <span className="research-label">Research</span>
             {researching ? <span className="research-chip-plan">
               {pause && <span className="research-chip-pause" data-testid="research-chip-pause">Treatise <small>{pause.resumes === null ? noScience ? 'No Science yet' : 'Needs Science' : `until T${pause.resumes}`}</small></span>}
