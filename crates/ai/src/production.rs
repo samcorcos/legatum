@@ -3526,13 +3526,7 @@ impl Planner<'_> {
                             && u.pos.distance(c.pos) <= if self.mongol_horde() { 2 } else { 1 }
                     })
                     .count()
-                    < if self.mongol_horde()
-                        && (self.ctx.threat[ci] > 0 || self.threat_exposure(c) >= 1)
-                    {
-                        3
-                    } else {
-                        2
-                    }
+                    < if self.mongol_horde() { 3 } else { 2 }
                 && let Some(item) = {
                     let pick = |ladder: &[UnitKind]| {
                         ladder

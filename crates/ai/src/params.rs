@@ -1084,6 +1084,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     // Hard Mongols (#2662, #1160): unwalled rush defense, lean economy/buildings,
     // and modern siege/air conversion while preserving mongol_horde invariants.
     (Faction::Mongols, "air_tech", 400),
+    (Faction::Mongols, "army_war_extra", 2),
     (Faction::Mongols, "campaign_march_patience", 12),
     (Faction::Mongols, "chain_press", 1),
     (Faction::Mongols, "defend_margin_percent", 240),
