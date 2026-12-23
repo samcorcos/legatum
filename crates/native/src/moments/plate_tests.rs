@@ -328,6 +328,12 @@ fn a_technology_shows_what_it_unlocks() {
         ("Choose research", Some("research"))
     );
     assert_eq!(m.lines.last().unwrap(), "No research is set.");
+    // A goal fills the empty queue by itself: nothing to choose.
+    view.research.goal = Some(TechId::Gunpowder);
+    let headed = moments(&before, &view, &[found(view.me)]).remove(0);
+    assert_ne!(headed.action, Some("research"));
+    assert_eq!(headed.lines.last().unwrap(), "Heading for Gunpowder.");
+    view.research.goal = None;
     // A rival's technology is not your moment.
     let rival = view.players.iter().find(|p| p.id != view.me).unwrap().id;
     assert!(moments(&before, &view, &[found(rival)]).is_empty());

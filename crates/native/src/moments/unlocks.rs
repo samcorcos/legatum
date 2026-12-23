@@ -4,6 +4,7 @@
 
 use super::{Moment, MomentFigure, MomentUnlock, era_art, roman, world_era};
 use crate::art::{Benefit, Picture, benefits, item_picture};
+use legatum_client::plan::research_chosen;
 use legatum_core::data::tech_name;
 use legatum_core::research::TechUnlock;
 use legatum_core::view::PlayerView;
@@ -91,14 +92,22 @@ fn picture(b: &Benefit, faction: Faction) -> Picture {
 
 /// Nothing is being researched, and something could be.
 fn idle(view: &PlayerView) -> bool {
-    view.research.current.is_none() && !view.research.available.is_empty()
+    view.research.current.is_none()
+        && !research_chosen(view, &[])
+        && !view.research.available.is_empty()
 }
 
 /// What research carries on with, or that nothing is set.
 fn research_line(view: &PlayerView) -> Option<String> {
     let r = &view.research;
     let Some(next) = r.current else {
-        return idle(view).then(|| "No research is set.".into());
+        if idle(view) {
+            return Some("No research is set.".into());
+        }
+        // The goal fills the empty queue as the turn ends.
+        return r
+            .goal
+            .map(|goal| format!("Heading for {}.", tech_name(goal)));
     };
     let turns = r.schedule.iter().find(|s| s.tech == next);
     let turns = match turns.and_then(|s| s.turns) {

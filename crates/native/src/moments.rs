@@ -1136,7 +1136,7 @@ fn era_moment(view: &PlayerView, era: u8, first: bool) -> Moment {
     });
     m.art = Some(era_art(usize::from(zero)));
     m.film = ERA_SLUGS.get(usize::from(zero)).and_then(|slug| film(slug));
-    if r.queue.is_empty() {
+    if !legatum_client::plan::research_chosen(view, &[]) {
         m.primary = "Choose research".into();
         m.action = Some("research");
         m.later = Some("Later");
