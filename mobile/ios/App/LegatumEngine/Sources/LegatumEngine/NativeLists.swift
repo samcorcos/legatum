@@ -161,9 +161,9 @@ struct ListsLayer: View {
                         .foregroundColor(Atlas.ink)
                         .fixedSize(horizontal: false, vertical: true)
                     if row.capital {
-                        Image(systemName: "star.fill")
-                            .font(.system(size: 12))
-                            .foregroundColor(Atlas.gold)
+                        HouseStar()
+                            .fill(Atlas.gold)
+                            .frame(width: 14, height: 14)
                     }
                 }
                 Text(doing(row))
