@@ -3,6 +3,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { JoinScreen } from './JoinScreen';
+import { FACTIONS } from '../data';
 import { useGame } from '../store';
 import { FakeSocket } from '../test/fakeSocket';
 import type { PlayerView } from '../types';
@@ -112,9 +113,15 @@ it('focuses the join code box on a locked game and marks a refused code in the b
   expect(host.querySelector('#join-code-hint')!.textContent).toBe('Now pick a seat.');
 });
 
-it('gives Strength, Price and Goal a line each, and never says which device a player uses', () => {
-  const lines = [...host.querySelector('.join-seat')!.querySelectorAll('.join-rule > div')].map((l) => l.textContent!.split(':')[0]);
-  expect(lines).toEqual(['Strength', 'Price', 'Goal']);
-  expect(host.querySelector('.join-rule > div:last-child')!.textContent).toMatch(/^Goal: [^·]+ · \+\d+ VP [^.]+$/);
+it('gives every people a Strength, a Price and a short Goal on lines of their own', () => {
+  const seats = FACTIONS.map((faction, seat) => ({ seat, player: seat, name: faction, faction, connected: false, reserved: false, ready: false, orders: 0 }));
+  const { net } = useGame.getState();
+  act(() => useGame.setState({ net: { ...net!, status: { ...net!.status, seats }, seats } }));
+  const cards = [...host.querySelectorAll('.join-seat')];
+  expect(cards).toHaveLength(FACTIONS.length);
+  for (const card of cards) {
+    const lines = [...card.querySelectorAll('.join-rule > div')].map((l) => l.textContent!);
+    expect(lines, card.textContent!).toEqual([expect.stringMatching(/^Strength: \S/), expect.stringMatching(/^Price: \S/), expect.stringMatching(/^Goal: [^·]+ · \+\d+ VP [^.]+$/)]);
+  }
   expect(host.querySelector('.setup-lede')!.textContent).toMatch(/^Pick an open seat to command that empire\. Turn \d+ is being planned\.$/);
 });

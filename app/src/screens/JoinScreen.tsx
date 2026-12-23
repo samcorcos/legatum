@@ -54,7 +54,7 @@ export function JoinScreen() {
         <div className="join-seats">
           {seats.map((s, i) => {
             const info = FACTION_INFO[s.faction];
-            const lead = FACTION_SHEETS[s.faction].pairs[0];
+            const { pairs } = FACTION_SHEETS[s.faction];
             // The goal in the people picker's short form: its name and what it pays. The full rule is in the game.
             const goal = factionGoalVp(s.faction) > 0 && `${FACTION_GOAL[s.faction].name} · ${factionGoalTerms(s.faction)}`;
             const wasMine = mine?.seat === s.seat && !!mine.token && !mine.roomId;
@@ -78,7 +78,7 @@ export function JoinScreen() {
                   </div>
                 </div>
                 <div className="join-rule">
-                  {([['Strength', lead?.strength], ['Price', lead?.price], ['Goal', goal]] as const).map(([label, text]) =>
+                  {([['Strength', pairs.find((p) => p.strength)?.strength], ['Price', pairs.find((p) => p.price)?.price], ['Goal', goal]] as const).map(([label, text]) =>
                     text && <div key={label}><b>{label}:</b> {text}</div>)}
                 </div>
                 <div className="join-status">
