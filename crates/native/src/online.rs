@@ -280,19 +280,27 @@ impl RemoteTurn {
                 .find(|p| p.id.0 == player)
                 .is_none_or(|p| p.alive)
         };
+        let player_of = |s: &SeatStatus| view.players.iter().find(|p| p.id.0 == s.player);
+        let unmet = |s: &SeatStatus| {
+            player_of(s).is_some_and(|p| legatum_client::diplomacy::unmet_team(view, p.team))
+        };
         let people = |s: &SeatStatus| {
-            view.players
-                .iter()
-                .find(|p| p.id.0 == s.player)
+            if unmet(s) {
+                return "Not met yet".into();
+            }
+            player_of(s)
                 .map(|p| legatum_core::data::faction_name(p.faction).to_string())
                 .unwrap_or_else(|| people_name(&s.faction))
         };
         let adjective = |s: &SeatStatus| {
-            view.players
-                .iter()
-                .find(|p| p.id.0 == s.player)
-                .map(|p| legatum_core::data::faction_adjective(p.faction).to_string())
-                .unwrap_or_else(|| people_adjective(&s.faction))
+            if unmet(s) {
+                return None;
+            }
+            Some(
+                player_of(s)
+                    .map(|p| legatum_core::data::faction_adjective(p.faction).to_string())
+                    .unwrap_or_else(|| people_adjective(&s.faction)),
+            )
         };
         let others = || self.others_alive(view);
         let away: Vec<&SeatStatus> = if self.conn == Conn::Open {
@@ -546,8 +554,9 @@ pub struct SeatLine {
     pub seat: usize,
     pub name: String,
     pub people: String,
-    /// "Mongol", "Swiss": names the empire ("the Mongol empire"); `people` is plural.
-    pub people_adjective: String,
+    /// "Mongol", "Swiss": names the empire ("the Mongol empire"); `people` is plural. None while unmet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub people_adjective: Option<String>,
     pub me: bool,
     pub ready: bool,
     pub connected: bool,
@@ -2585,5 +2594,60 @@ mod tests {
             names_list(vec!["Ada".into(), shown_name(&seat("")), "Cy".into()]),
             "Ada, A player and Cy"
         );
+    }
+
+    #[test]
+    fn online_players_status_hides_unmet_and_random_seats() {
+        let mut view = legatum_core::player_view(
+            &legatum_core::new_game(&crate::session::solo_setup(7, Faction::Switzerland)),
+            PlayerId(0),
+        );
+        // Only seat 0 (self) and seat 1 are met; seats 2 and 3 are unmet (seat 3 picked Random in lobby).
+        view.diplomacy.met = vec![view.players[0].team, view.players[1].team];
+        let mut r = RemoteTurn::new("g".into(), 0, true);
+        let mk = |seat: usize, name: &str, faction: &str| SeatStatus {
+            seat,
+            player: seat as u8,
+            name: name.into(),
+            faction: faction.into(),
+            connected: true,
+            reserved: true,
+            ready: false,
+            orders: 0,
+            stand_in: false,
+        };
+        r.seats = vec![
+            mk(0, "Host", "Switzerland"),
+            mk(
+                1,
+                "Met",
+                legatum_core::data::faction_name(view.players[1].faction),
+            ),
+            mk(
+                2,
+                "Unmet",
+                legatum_core::data::faction_name(view.players[2].faction),
+            ),
+            mk(3, "Mystery", "Random"),
+        ];
+        let status = r.status(&view);
+        assert_eq!(status.seats[0].people, "Switzerland");
+        assert_eq!(status.seats[0].people_adjective.as_deref(), Some("Swiss"));
+        assert_eq!(
+            status.seats[1].people,
+            legatum_core::data::faction_name(view.players[1].faction)
+        );
+        assert_eq!(
+            status.seats[1].people_adjective.as_deref(),
+            Some(legatum_core::data::faction_adjective(
+                view.players[1].faction
+            ))
+        );
+        for idx in [2, 3] {
+            assert_eq!(status.seats[idx].people, "Not met yet");
+            assert_eq!(status.seats[idx].people_adjective, None);
+            let encoded = serde_json::to_value(&status.seats[idx]).unwrap();
+            assert!(encoded.get("people_adjective").is_none());
+        }
     }
 }

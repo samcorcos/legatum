@@ -166,8 +166,8 @@ struct OnlineSeatLine: Decodable, Identifiable {
     let seat: Int
     let name: String
     let people: String
-    /// "Mongol", "Swiss": names the empire ("The Mongol empire gets no orders").
-    let peopleAdjective: String
+    /// "Mongol", "Swiss": names the empire ("The Mongol empire gets no orders"); nil while unmet.
+    let peopleAdjective: String?
     let me: Bool
     let ready: Bool
     let connected: Bool
