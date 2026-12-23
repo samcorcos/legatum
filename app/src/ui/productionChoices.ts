@@ -140,9 +140,10 @@ const turnsText = (n: number) => `${n} turn${n === 1 ? '' : 's'}`;
 
 /**
  * Why an item can't be chosen here yet, in plain words with what fixes it. `short` fits the card;
- * `growth` is the forecast for population gates (null otherwise); `full` is the tooltip.
+ * `growth` is the forecast for population gates (null otherwise); `taken` is what takes the city's surplus Food, when
+ * something does; `full` is the tooltip.
  */
-export function unavailableText(u: UnavailableOption, cityName: string, population: number, growth: Pick<GrowthProgress, 'state' | 'turns'> | null, name: string) {
+export function unavailableText(u: UnavailableOption, cityName: string, population: number, growth: Pick<GrowthProgress, 'state' | 'turns'> | null, name: string, taken?: string) {
   const pop = /population (\d+) \(currently (\d+)\)/.exec(u.reason);
   if (pop) {
     const required = Number(pop[1]);
@@ -150,6 +151,7 @@ export function unavailableText(u: UnavailableOption, cityName: string, populati
     const growthText = turns === null
       ? growth?.state === 'resisting' ? `${cityName} can't grow during resistance`
         : growth?.state === 'starving' ? `${cityName} is starving: work more Food first`
+        : taken ? taken.replace(/\.$/, '')
         : `${cityName} is not growing: work more Food or build something else first`
       : required === population + 1 ? `${cityName} grows to ${required} in ${turnsText(turns)}`
         : `${cityName} has ${population}; next growth in ${turnsText(turns)}`;

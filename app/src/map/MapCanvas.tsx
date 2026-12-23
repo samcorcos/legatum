@@ -39,7 +39,7 @@ import { mapPlayerColor } from './style';
 import { shotBlockReason } from '../los';
 import { useMapLens } from './useMapLens';
 import { pickerClick, pickerOpen, useAirPicker, useImproveOverlay, usePlacePicker, useQueuedBuys } from './tilePickers';
-import { airOrderLines, campaignArrowsFor, cityBuildsFor, cityFocusesFor, pendingMarksFor, wingMarksFor } from './orderMarks';
+import { airOrderLines, campaignArrowsFor, cityBuildsFor, cityFocusesFor, cityGrowthFor, pendingMarksFor, wingMarksFor } from './orderMarks';
 import { campaignOf } from '../campaigns';
 import { CompassRose } from './CompassRose';
 import { COMPASS_CLIMB, placeCompass as compassPlace, type CompassObstacle, type Rect } from './compass';
@@ -556,6 +556,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const stops = useMemo(() => (ownSel && orders ? routeStops(orders, ownSel.id) : []), [ownSel, orders]);
   const cityFocuses = useMemo(() => cityFocusesFor(view, orders), [view, orders]);
   const cityBuilds = useMemo(() => cityBuildsFor(view, orders), [view, orders]);
+  const cityGrowth = useMemo(() => cityGrowthFor(view, orders), [view, orders]);
 
   const rangedTiles = useMemo(() => {
     if (mode !== 'ranged' || !ownSel || !view || !client) return null;
@@ -633,7 +634,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     campaigns,
     stops: [] as Hex[],
     cityFocuses,
-    cityBuilds,
+    cityBuilds, cityGrowth,
     rangedTiles,
     reachFrom: null as { pos: Hex; moves: number } | null,
     territoryOverlay,
@@ -1325,6 +1326,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         routeStops: f.stops,
         cityFocuses: f.cityFocuses,
         cityBuilds: f.cityBuilds,
+        cityGrowth: f.cityGrowth,
         cues: f.cues ? cuesAt(plan?.intercepts?.length ? f.cues.list.filter((c) => !c.air) : f.cues.list, cueElapsed, still, cueDelay) : [],
         pings: pingMarks,
         ribbonUnfurl,

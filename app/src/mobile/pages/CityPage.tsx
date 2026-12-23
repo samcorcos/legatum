@@ -17,7 +17,7 @@ import { empireOfPlayer } from '../../empires';
 import { feel } from '../../feel';
 import { cityDefenceTip, cityFireStatus, cityHealStatus } from '../../format';
 import { WALLS_STONE } from '../../map/siegeMark';
-import { GOAL_CITY_ICON, goalCitiesAt, goalCityLine, tombCityNote, tombWorking } from '../../goalCities';
+import { GOAL_CITY_ICON, goalCitiesAt, goalCityLine, tombCityNote, tombOnAfterOrders } from '../../goalCities';
 import { errorsWhere, isProductionOrder, orderCity, refusalLine, toggleBuyTile } from '../../orders';
 import { projectedPopulationForRaze, razeLossLines, razeLosses } from '../../razeLosses';
 import { captureBounty } from '../../foreignCity';
@@ -120,7 +120,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   // Raze (rules 151 and 160): only a city you captured, never an original capital.
   const raze = razeOffered(city);
   const step = razeStep(city, orders);
-  const razePop = projectedPopulationForRaze(city, orders, tombWorking(view), view);
+  const razePop = projectedPopulationForRaze(city, orders, tombOnAfterOrders(view, orders), view);
   const razeTurns = Math.max(1, razePop);
   const razeLeft = `${razeTurns} turn${razeTurns === 1 ? '' : 's'}`;
   const goldPerPop = RULES.razeGoldPerPopulation;

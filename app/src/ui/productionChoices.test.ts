@@ -89,3 +89,8 @@ it('leads a unit line with the newest unit the city can start, the one short of 
   // A supplied line is unchanged.
   expect(unitLines([option('Spearman'), option('Phalangite')], 'India')[0]).toMatchObject({ main: { item: option('Phalangite').item }, better: undefined });
 });
+
+it('names what takes the Food instead of telling a city to work more of it', () => {
+  expect(unavailableText(settler, 'Thebes', 1, { state: 'stagnant', turns: null }, 'Settler', 'Working on the Royal Tomb: this city does not build or grow.').line)
+    .toBe('Needs 2 population · Working on the Royal Tomb: this city does not build or grow');
+});

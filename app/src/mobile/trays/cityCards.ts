@@ -6,7 +6,7 @@ import { bearing } from '../../empires';
 import { CLASS_NAME, isNoGoldPlayer, costInFactionYield, costYield, buildingFamily, hasUnlimitedAirRange, isGreatWork, isGrow, itemKey, itemName, itemSummary, MAX_WALL_UPGRADES, sameItem, siegeBonusOf, unitClass, unitStatsFor, WALL_UPGRADE_BONUS_PERCENT, wallsRepairing, wallsUpgradeName } from '../../data';
 import { plannedGrowth } from '../../citiesOverview';
 import { projectRate } from '../../cityProgress';
-import { tombWorking } from '../../goalCities';
+import { tombOnAfterOrders } from '../../goalCities';
 import { tileIndex } from '../../hex';
 import { improvementName, improvementShortTitle, improvementSites, improvementWhere, isTerrainImprovement } from '../../improvements';
 import { effectiveProduction, productionQueue } from '../../orders';
@@ -288,16 +288,12 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
   const faction = factionOf(view, city.owner);
   const list = [...orders];
   const queue = productionQueue(list, city.id, d.producing, d.production_queue);
-  const producing = effectiveProduction(list, city.id, d.producing);
-  const pending = list.some((o) => (o.type === 'SetProductionQueue' || o.type === 'SetProduction') && o.city === city.id);
-  const changed = pending && !(sameItem(producing, d.producing) || (!producing && !d.producing));
-  const option = producing ? d.options.find((o) => sameItem(o.item, producing)) : undefined;
+  // The build, and the Royal Tomb's Build or Pause, as ordered this turn.
+  const { producing, changed, option, planned: yields, turns } = plannedGrowth(view, city, orders);
   const waiting = !producing && queue.length > 0;
   const item = producing ?? queue[0] ?? null;
-  const tomb = city.owner === view.me && tombWorking(view);
+  const tomb = city.owner === view.me && tombOnAfterOrders(view, orders);
   const walls = !!d.walls_blocked && producing?.kind === 'Building' && (isUpgradeWalls(producing) || producing.building === 'WallsOfConstantinople' || buildingFamily(producing.building) === 'Walls');
-  const turns = changed ? option?.turns : d.turns_to_complete;
-  const yields = changed && option ? option.yields : d.yields;
   const status = !item ? '' : tomb ? 'Waits for the tomb' : walls ? 'Under attack' : waiting ? `Waiting: ${waitReason(city, item)}`
     : item.kind === 'Project' ? rateParts(projectRate(item.project, yields, faction, city.population, d)).text
     : !changed && d.production_stall ? 'Stalled'

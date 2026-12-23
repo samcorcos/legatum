@@ -35,7 +35,8 @@ import { capitalLine, capitalMark, replacementKickerLine, unseated } from '../ca
 import { hallCardText, hallStands } from './goalText';
 import { lockedWonders, otherWonderSite, yamRelayHint } from '../wonderLocks';
 import { captureBounty } from '../foreignCity';
-import { foodTakenBy, GOAL_CITY_ICON, goalCitiesAt, goalCityLine, tombCityNote, tombWorking } from '../goalCities';
+import { foodTakenBy, GOAL_CITY_ICON, goalCitiesAt, goalCityLine, tombCityNote, tombOnAfterOrders } from '../goalCities';
+import { plannedGrowth } from '../citiesOverview';
 import { ClassLabel, classSentence, classWord } from './ClassLabel';
 import './CityPanel.css';
 import { isPermanentlyUnavailable, missingForQueue, nestBuildingUpgrades, progressText, unavailableText, unitLines, withUnavailable, type BuildingLineNode } from './productionChoices';
@@ -52,7 +53,7 @@ import { capitalFallLine } from '../buyCity';
 import { CityBorders } from './CityBorders';
 import { airHeadline, airState } from '../airWing';
 import { ProgressBar } from './ProgressBar';
-import { claimSummary, growthProgress, nileBuildFood, tombFood, projectRate as projectRateText, terrainYieldChange, territoryCounts, yieldsText } from '../cityProgress';
+import { claimSummary, nileBuildFood, tombFood, projectRate as projectRateText, terrainYieldChange, territoryCounts, yieldsText } from '../cityProgress';
 import { revealBelowStickyHead, revealIdleProductionPicker } from './cityPanelScroll';
 import { WhereToBuild, WhereToBuildLine } from './WhereToBuild';
 import { TILE_RELEASE_RULE } from './cityTerritoryText';
@@ -296,7 +297,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   const head = headWith();
 
   // Egypt's Royal Tomb work: none of its cities builds or grows (core `economy`), and every panel says so.
-  const tombStopped = city.owner === view.me && tombWorking(view);
+  const tombStopped = city.owner === view.me && tombOnAfterOrders(view, orders);
   const fallLine = capitalFallLine(reader, city);
   const queuedRaze = city.owner === view.me ? queuedRazeOrder(orders, city.id) : undefined;
   const effectiveRazing = queuedRaze ? queuedRaze.razing !== false : Boolean(city.razing);
@@ -314,7 +315,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
       {goalCitiesAt(view, city.id).map((g) => <div key={g.kind} className="cp-capital cp-goal-city" data-testid={`city-goal-${g.kind}`}>
         <Icon name={GOAL_CITY_ICON[g.kind]} size={16} /><span>{goalCityLine(reader, g)}</span>
       </div>)}
-      {tombStopped && <div className="cp-capital cp-goal-city cp-tomb-work" data-testid="city-tomb-work"><Icon name="goal-royal-tomb" size={16} /><span>{tombCityNote(growthProgress(city)?.state === 'growing')}</span></div>}
+      {tombStopped && <div className="cp-capital cp-goal-city cp-tomb-work" data-testid="city-tomb-work"><Icon name="goal-royal-tomb" size={16} /><span>{tombCityNote(!!city.detail && plannedGrowth(view, city, orders).growth?.state === 'growing')}</span></div>}
       {/* The fall of Constantinople: a Byzantine capital says what taking it does, to everyone. */}
       {fallLine && <div className="cp-capital cp-goal-city" data-testid="city-capital-fall"><Icon name="capital" size={16} /><span>{fallLine}</span></div>}
       {/* Your own city: an offer running on it, or what a Byzantium would pay for it now. */}
@@ -423,8 +424,8 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   const buildChanged = pendingQueue && !(sameItem(producing, d.producing) || (!producing && !d.producing));
   const pendingItem = buildChanged ? producing : null;
   const option = producing ? d.options.find((o) => sameItem(o.item, producing)) : null;
-  const yields = buildChanged ? producing ? option?.yields ?? d.yields : d.idle_yields ?? d.yields : d.yields;
-  const surplus = yields.total.food - 2 * city.population;
+  // The build, a Raze and the Royal Tomb as ordered this turn: the forecast every surface shows.
+  const { planned: yields, surplus, growth, turns: buildTurns } = plannedGrowth(view, city, orders);
   // The Nile (core `economy::nile`): while an Egyptian city builds anything but Grow, its surplus Food is already
   // converted in the yields, so the Production total is the progress from Food and the converted Food is on its own line.
   // Food stored earlier can still cover the next growth (a trained Settler lowers the threshold), so it can grow then.
@@ -433,23 +434,17 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   /** A project's per-turn result: Germany's Gold or Science, or how soon Grow grows the city. */
   const projectRate = (item: ProductionItem & { kind: 'Project' }, y: typeof yields): string => projectRateText(item.project, y, owner?.faction, city.population, d);
   const growOption = owner?.faction === 'Egypt' ? d.options.find((o) => isGrow(o.item)) ?? null : null;
-  // The Royal Tomb also takes it with nothing queued, or on Grow.
-  const nileSurplus = (egyptBuilding ? nileBuildFood(yields) : 0) + (tombStopped ? tombFood(yields) : 0);
+  // The Royal Tomb also takes it with nothing queued, or on Grow. Its work already on is in the yields; work ordered now is not.
+  const alreadyTaken = (egyptBuilding ? nileBuildFood(yields) : 0) + tombFood(yields);
+  const nileSurplus = alreadyTaken + (tombStopped ? Math.max(0, surplus) : 0);
   // The Inca's Food Tribute: no city grows while it runs (core `rules::cities::process_cities`).
   const payingTribute = city.owner === view.me && !!view.players.find((p) => p.id === view.me)?.food_tribute;
-  const razeChanged = effectiveRazing !== !!city.razing;
-  const turnsToGrow = buildChanged || razeChanged
-    ? effectiveRazing || d.resistance > 0 || payingTribute ? null
-      : d.food_stored + surplus >= d.growth_threshold ? 1
-      : surplus > 0 ? Math.max(1, Math.ceil((d.growth_threshold - d.food_stored) / surplus)) : null
-    : d.turns_to_grow;
   const storedProduction = pendingItem ? option?.production_stored ?? 0 : d.production_stored;
   const productionWarning = cityProductionWarning(city, orders, owner?.faction, view);
   // A queued build that nothing blocks is not a warning: it is drawn neutral, not red (#2051).
   const headStarts = waitingQueue && !raceLost && !!d.production_queue?.[0] && !queueHeadBlock(d, d.production_queue[0]);
   // Occupation lock: a frozen city's build list is replaced by this note.
   const occupiedLine = cityOccupiedLine(view, city);
-  const growth = growthProgress(city, buildChanged || razeChanged ? { turnsToGrow, surplus, razing: effectiveRazing } : undefined);
   const unlockItems = growth?.unlocks ?? [];
   const unlockNames = unlockItems.map((item) => itemName(item, owner?.faction)).join(', ');
   // One rule, one wording (legatum-ui): "Grows to N · unlocks X" everywhere this is shown
@@ -506,11 +501,11 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   const growthTip = (
     <div className="bd">
       <div className="bd-title">Growth</div>
-      <div className="bd-row"><span>Food per turn</span><span>{yields.total.food + nileSurplus}</span></div>
+      <div className="bd-row"><span>Food per turn</span><span>{yields.total.food + alreadyTaken}</span></div>
       <div className="bd-row"><span>Eaten (2 per population)</span><span className="neg">−{2 * city.population}</span></div>
-      <div className="bd-row bd-total"><span>Surplus</span><span>{surplus + nileSurplus}</span></div>
+      <div className="bd-row bd-total"><span>Surplus</span><span>{surplus + alreadyTaken}</span></div>
       {nileSurplus > 0 && <div className="bd-row"><span>Goes into the {tombStopped ? 'Royal Tomb' : itemName(producing!, owner?.faction)}</span><span>−{nileSurplus} Food{tombStopped ? '' : `, +${egyptProgress} progress`}</span></div>}
-      {nileSurplus > 0 && <div className="bd-row bd-total"><span>Left to grow</span><span>{surplus}</span></div>}
+      {nileSurplus > 0 && <div className="bd-row bd-total"><span>Left to grow</span><span>{surplus + alreadyTaken - nileSurplus}</span></div>}
       {tributeTaking && <div className="bd-row"><span>Goes to the Tribute</span><span className="neg">−{surplus} Food</span></div>}
       {tributeTaking && <div className="bd-row bd-total"><span>Left to grow</span><span>0</span></div>}
       <div className="bd-row"><span>Stored</span><span><Amount n={`${d.food_stored}/${d.growth_threshold}`} unit="Food" /></span></div>
@@ -543,7 +538,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   const carryTo = (next: ProductionOption | null | undefined) => d.producing?.kind === 'Unit' && next?.item.kind === 'Unit' && !sameItem(d.producing, next.item)
     ? Math.max(0, next.production_stored - next.production_banked) : 0;
   const pendingCarry = buildChanged ? carryTo(option) : 0;
-  const whyUnavailable = (u: UnavailableOption) => unavailableText(u, city.name, city.population, growth, itemName(u.item, faction));
+  const whyUnavailable = (u: UnavailableOption) => unavailableText(u, city.name, city.population, growth, itemName(u.item, faction), foodTaken?.why);
   const changeQueue = (items: ProductionItem[]) => editOrders((o) => setProductionQueue(o, city.id, items), 'queue');
   const append = (item: ProductionItem, from?: Element | null) => {
     const next = [...queue, item];
@@ -1131,11 +1126,11 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
             {producing && pendingQueue && <><span className="pending-dot" aria-hidden="true" /><span className="pending-label" title="Pending until Ready">pending</span>{' '}</>}
             {buildChanged
               ? !producing ? '—' : producing.kind === 'Project' ? projectRate(producing, yields) : option
-                ? <>{option.production_stored}/{option.cost} stored · {egyptBuilding ? `+${egyptProgress} from Food` : <Amount sign="+" n={yields.total.production} unit="Production" />}/turn · {wallsBlocked ? 'Blocked' : option.turns > 0 ? `${option.turns} turn${option.turns === 1 ? '' : 's'}` : '—'}</>
+                ? <>{option.production_stored}/{option.cost} stored · {egyptBuilding ? `+${egyptProgress} from Food` : <Amount sign="+" n={yields.total.production} unit="Production" />}/turn · {wallsBlocked ? 'Blocked' : buildTurns ? `${buildTurns} turn${buildTurns === 1 ? '' : 's'}` : '—'}</>
                 : '—'
               : d.producing?.kind === 'Project' ? projectRate(d.producing, yields)
               : d.producing
-                ? <>{d.production_stored}/{d.production_cost} stored · {egyptBuilding ? `+${egyptProgress} from Food` : <Amount sign="+" n={yields.total.production} unit="Production" />}/turn · {wallsBlocked ? 'Blocked' : d.production_stall ? 'Stalled' : `${d.turns_to_complete ?? '—'} turn${d.turns_to_complete === 1 ? '' : 's'}`}</>
+                ? <>{d.production_stored}/{d.production_cost} stored · {egyptBuilding ? `+${egyptProgress} from Food` : <Amount sign="+" n={yields.total.production} unit="Production" />}/turn · {wallsBlocked ? 'Blocked' : d.production_stall ? 'Stalled' : `${buildTurns ?? '—'} turn${buildTurns === 1 ? '' : 's'}`}</>
                 : raceLost ? (d.production_stored > 0 ? `Stopped · ${d.production_stored} Production held for the next build` : 'Stopped · choose a new build')
                 : waitingCap !== null ? `${d.production_stored}/${waitingCap} held` : `${d.production_stored}/${d.idle_production_cap} stored`}
             </>}

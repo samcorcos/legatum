@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, it } from 'vitest';
 import { claimSummary, growthProgress, productionProgress, terrainYieldChange, territoryCounts } from './cityProgress';
+import { cityGrowthFor } from './map/orderMarks';
 import { bannerMeters } from './map/render';
 import { FixtureClient } from './test/fixtureEngine';
 import { progressFixture } from './test/progressFixture';
@@ -187,3 +188,17 @@ it('formats bare-terrain improvement before → after yields, including Egypt Ni
   expect(terrainYieldChange('Rome', 'Grassland', z)).toBeNull();
 });
 
+
+it('a build chosen this turn moves the banner growth number with it, as the city panel does', () => {
+  const { view, capital } = fixtureView();
+  expect(cityGrowthFor(view, []).size).toBe(0);
+  const option = capital.detail!.options.find((o) => o.item.kind === 'Unit' && !o.resource_blocker)!;
+  // A build whose tiles feed the city less than it eats.
+  option.yields = { ...option.yields, total: { ...option.yields.total, food: 0 } };
+  capital.detail!.food_stored = 0;
+  const growth = cityGrowthFor(view, [{ type: 'SetProduction', city: capital.id, item: option.item }]).get(capital.id);
+  const meter = bannerMeters(capital, undefined, null, option.item, null, growth)[0];
+  expect(growth?.state).not.toBe('growing');
+  expect(meter.text).toBe(growth!.turns === null ? '–' : String(growth!.turns));
+  expect(bannerMeters(capital)[0]).toMatchObject({ text: '1', bad: false });
+});

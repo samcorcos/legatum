@@ -60,6 +60,14 @@ export const nileBuildFood = (y: CityYields): number => foodTakenOn(y, 'The Nile
 /** The surplus Food the Royal Tomb takes from a city with nothing in production, or on Grow; a build's is on the Nile's line. */
 export const tombFood = (y: CityYields): number => foodTakenOn(y, 'The Royal Tomb:');
 
+/** The yields once the Royal Tomb is paused: what it took comes back. */
+export function withoutTomb(y: CityYields): CityYields {
+  const taken = y.sources.find((s) => s.label.startsWith('The Royal Tomb:'))?.yields;
+  if (!taken) return y;
+  const { food, production } = y.total;
+  return { ...y, total: { ...y.total, food: food - taken.food, production: production - taken.production }, sources: y.sources.filter((s) => s.yields !== taken) };
+}
+
 export interface ClaimSummary {
   tile: Hex;
   /** Worked by the claiming city as soon as it is claimed. */

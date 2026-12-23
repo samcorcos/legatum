@@ -1,4 +1,6 @@
 // What the map marks on units and city banners from the player's queued orders.
+import { plannedGrowth } from '../citiesOverview';
+import type { GrowthProgress } from '../cityProgress';
 import type { CityBuildFocus, Hex, Order, OrderError, PlayerView, ProductionItem } from '../types';
 import { isExploring, cityAutomationFocus, cityAutomationPreview } from '../automation';
 import { campaignOf, campaignsOf, phaseLabel } from '../campaigns';
@@ -48,6 +50,17 @@ export function cityBuildsFor(view: PlayerView | null, orders: readonly Order[])
   for (const c of view?.cities ?? []) {
     const item = c.owner === view?.me ? pendingProduction(orders as Order[], c.id) : null;
     if (item) m.set(c.id, item);
+  }
+  return m;
+}
+
+/** Own cities whose growth this turn's orders change (a build, a Raze, the Royal Tomb): the forecast their banners show. */
+export function cityGrowthFor(view: PlayerView | null, orders: readonly Order[]): Map<number, GrowthProgress> {
+  const m = new Map<number, GrowthProgress>();
+  for (const c of view?.cities ?? []) {
+    if (c.owner !== view!.me || !c.detail) continue;
+    const { growth, reforecast } = plannedGrowth(view!, c, orders);
+    if (growth && reforecast) m.set(c.id, growth);
   }
   return m;
 }
