@@ -184,4 +184,8 @@ LegatumObserver *legatum_observer_new(const char *setup_json, char **error);
 char *legatum_observer_call(LegatumObserver *observer, const char *request);
 void legatum_observer_free(LegatumObserver *observer);
 
+// The game's own faces (crates/native/src/fonts.rs): a .woff file's len bytes as the OpenType font it packs, *out_len
+// bytes, or NULL when it is not one. Free it with legatum_online_free_bytes. Any thread.
+uint8_t *legatum_font_unpack(const uint8_t *woff, size_t len, size_t *out_len);
+
 #endif

@@ -64,7 +64,7 @@ struct PageFrame<Content: View, Dock: View>: View {
                 .accessibilityLabel(dismiss == .back ? "Back" : "Close")
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(Atlas.title(22))
+                        .font(Atlas.title(26))
                         .foregroundColor(Atlas.ink)
                         .lineLimit(2)
                         .minimumScaleFactor(0.85)
@@ -72,7 +72,7 @@ struct PageFrame<Content: View, Dock: View>: View {
                     if let kicker {
                         Text(kicker)
                             .font(Atlas.body(14))
-                            .foregroundColor(Atlas.muted)
+                            .foregroundColor(Atlas.ink2)
                     }
                 }
                 .padding(.vertical, 4)
@@ -111,6 +111,7 @@ struct PageFrame<Content: View, Dock: View>: View {
                 .allowsHitTesting(!fresh)
             }
         }
+        .font(Atlas.body(17))
         .background(Atlas.paper.ignoresSafeArea())
         .onAppear(perform: appeared)
         .onChange(of: [title, part]) { _ in appeared() }

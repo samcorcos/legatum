@@ -289,10 +289,9 @@ struct SetupView: View {
                     Text(game.busy ? "Starting…" : setup.page?.isWatching == true ? "Watch AI vs AI" : "Start game")
                     if let page = setup.page {
                         Text("\(page.isBlitz ? "Blitz · " : "")\(page.empires) empires · \(page.mapLabel.lowercased()) map")
-                            .font(.system(size: 12))
+                            .font(Atlas.body(12))
                             .minimumScaleFactor(1)
                             .fixedSize(horizontal: false, vertical: true)
-                            .opacity(0.8)
                     }
                 }
                 .padding(.vertical, 4)
@@ -368,7 +367,7 @@ struct OpponentsView: View {
                     PeoplePortrait(faction: slot.faction == "Random" ? nil : slot.faction)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(slot.faction == "Random" ? "Random people" : game.name(of: slot.faction))
-                            .font(Atlas.body(17).weight(.semibold)).foregroundColor(Atlas.ink)
+                            .font(Atlas.strong(17)).foregroundColor(Atlas.ink)
                             .lineLimit(1)
                             .minimumScaleFactor(0.8)
                         HStack(spacing: 4) {
@@ -404,7 +403,7 @@ struct OpponentsView: View {
                         Text("Team \(page.seats[i].teamLabel)")
                         Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold))
                     }
-                    .font(Atlas.body(14).weight(.semibold))
+                    .font(Atlas.strong(14))
                     .foregroundColor(Atlas.ink)
                     .padding(.horizontal, 12)
                     .frame(minHeight: 36)
@@ -513,7 +512,7 @@ private struct Segments: View {
                     onPick(option.id)
                 } label: {
                     VStack(spacing: 2) {
-                        Text(option.id).font(Atlas.body(15).weight(.semibold))
+                        Text(option.id).font(Atlas.strong(15))
                         Text(option.line).font(Atlas.body(12)).multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -547,7 +546,7 @@ private struct RadioRow: View {
         } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(Atlas.body(16).weight(.semibold)).foregroundColor(Atlas.ink)
+                    Text(title).font(Atlas.strong(16)).foregroundColor(Atlas.ink)
                     Text(line).font(Atlas.body(13)).foregroundColor(Atlas.muted)
                         .fixedSize(horizontal: false, vertical: true)
                 }

@@ -630,7 +630,7 @@ struct MomentPodium: View {
                     if index > 0 { Rectangle().fill(Atlas.rule).frame(height: 1) }
                     HStack {
                         Text("\(row.rank). \(row.name)")
-                            .font(Atlas.body(16).weight(row.mine ? .semibold : .regular))
+                            .font(row.mine ? Atlas.strong(16) : Atlas.body(16))
                             .foregroundColor(row.alive ? Atlas.ink : Atlas.muted)
                         Spacer(minLength: 8)
                         if let score = row.score {

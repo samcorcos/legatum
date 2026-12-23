@@ -173,7 +173,7 @@ private struct UnitOrderPressed: View {
 
 /// One orb: a 48 pt round button with its glyph, in a column of at most 64 pt, its 12 pt label under it,
 /// then what it costs (quiet) or why it cannot be given (red, never dimmed). The filled orb is ink; an order given this
-/// turn has an ink ring twice as heavy; one that cannot be given has a dashed ring and a dimmed label.
+/// turn has an ink ring twice as heavy; one that cannot be given has a dashed grey ring, no fill and a muted label.
 struct UnitOrderOrb: View {
     let key: String
     let label: String
@@ -208,23 +208,20 @@ struct UnitOrderOrb: View {
     }
 
     var body: some View {
-        let dim = isEnabled ? 1.0 : 0.5
         VStack(spacing: 3) {
             ZStack {
-                Circle().fill(primary ? Atlas.ink : Atlas.vellum)
+                Circle().fill(!isEnabled ? Color.clear : primary ? Atlas.ink : Atlas.vellum)
                 Circle()
-                    .strokeBorder(Atlas.ink, style: StrokeStyle(lineWidth: on ? 2 : 1, dash: isEnabled ? [] : [4, 3]))
-                    .opacity(dim)
+                    .strokeBorder(isEnabled ? Atlas.ink : Atlas.rule2,
+                                  style: StrokeStyle(lineWidth: on ? 2 : 1, dash: isEnabled ? [] : [4, 3]))
                 Image(systemName: glyph)
                     .font(.system(size: 19, weight: .semibold))
-                    .foregroundColor(primary ? Atlas.paper : Atlas.ink)
-                    .opacity(dim)
+                    .foregroundColor(!isEnabled ? Atlas.rule2 : primary ? Atlas.paper : Atlas.ink)
             }
             .frame(width: 48, height: 48)
             Text(label)
-                .font(.system(size: 12, weight: on ? .bold : .semibold))
-                .foregroundColor(Atlas.ink)
-                .opacity(dim)
+                .font(Atlas.strong(12))
+                .foregroundColor(isEnabled ? Atlas.ink : Atlas.muted)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
@@ -315,7 +312,7 @@ struct PerkCards: View {
                     VStack(alignment: .leading, spacing: 4) {
                         // "Precision Bombing" wraps at 320 pt rather than shrink.
                         Text(choice.name)
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(Atlas.strong(16))
                             .foregroundColor(Atlas.ink)
                             .lineLimit(2)
                             .fixedSize(horizontal: false, vertical: true)
@@ -394,25 +391,29 @@ struct UnitOrderWarPage: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 HStack(spacing: 8) {
-                    Spacer(minLength: 0)
                     Button {
                         game.unitOrder("keep_peace")
                     } label: {
                         Text("Keep the Peace").frame(minWidth: prompt.blocked != nil ? 132 : nil)
                     }
                     .buttonStyle(AtlasButtonStyle(filled: prompt.blocked != nil))
+                    .layoutPriority(1)
                     if prompt.blocked == nil {
+                        // On a 320 pt screen the longer labels take two lines beside Keep the Peace.
                         Button {
                             game.unitOrder("declare_war", unit: prompt.unit, [
                                 "target": ["q": Int(prompt.target.q), "r": Int(prompt.target.r)], "team": prompt.team,
                             ])
                         } label: {
-                            Text(prompt.confirm).frame(minWidth: 132)
+                            Text(prompt.confirm)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.center)
                         }
                         .buttonStyle(AtlasButtonStyle(filled: true))
                         .disabled(game.busy)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
     }

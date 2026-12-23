@@ -177,6 +177,8 @@ struct GameView: View {
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom))
             }
         }
+        // Text that names no font of its own is still in the game's.
+        .font(Atlas.body(17))
         .animation(.easeOut(duration: 0.22), value: pageOpen)
         .animation(.easeOut(duration: 0.22), value: game.guideOpen)
         .animation(.easeOut(duration: 0.22), value: momentOpen ? game.snapshot?.moment?.id : nil)

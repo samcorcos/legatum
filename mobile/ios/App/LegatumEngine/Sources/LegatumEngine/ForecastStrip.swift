@@ -102,7 +102,7 @@ struct ForecastRows: View {
         let f = forecast
         VStack(alignment: .leading, spacing: 6) {
             Text(headline.text)
-                .font(.system(size: 16, weight: .semibold))
+                .font(Atlas.strong(16))
                 .foregroundColor(headline.colour)
             health(f.cityFire > 0 ? "Your unit (city fire included)" : "Your unit", f.attackerHp, f.attackerHpAfter)
                 .padding(.trailing, 10)

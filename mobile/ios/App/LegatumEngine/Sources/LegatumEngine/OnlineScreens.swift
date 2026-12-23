@@ -799,8 +799,7 @@ struct OnlineSeatBar: View {
             .foregroundColor(Atlas.ink)
             .padding(.horizontal, 12)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12).fill(Atlas.paper))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Atlas.rule, lineWidth: 1))
+            .plaque(corner: 12)
             .contentShape(Rectangle())
         }
         .buttonStyle(RowStyle())

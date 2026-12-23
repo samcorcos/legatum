@@ -419,7 +419,7 @@ pub(super) fn compute(view: &PlayerView) -> Vec<Label> {
 }
 
 /// A WOFF 1.0 file as the sfnt (TrueType or OpenType) it packs.
-pub(crate) fn sfnt_from_woff(woff: &[u8]) -> Option<Vec<u8>> {
+pub fn sfnt_from_woff(woff: &[u8]) -> Option<Vec<u8>> {
     let u32_at = |o: usize| Some(u32::from_be_bytes(woff.get(o..o + 4)?.try_into().ok()?));
     let u16_at = |o: usize| Some(u16::from_be_bytes(woff.get(o..o + 2)?.try_into().ok()?));
     if woff.get(0..4)? != b"wOFF" {

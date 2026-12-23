@@ -149,7 +149,7 @@ struct GameReportPage: View {
             part = this
         } label: {
             Text(this.rawValue)
-                .font(Atlas.body(15).weight(.semibold))
+                .font(Atlas.strong(15))
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
                 .foregroundColor(on ? Atlas.ink : Atlas.muted)
@@ -170,7 +170,7 @@ struct GameReportPage: View {
                 // Only the figure is gold, as in the rows below.
                 (Text(total.name + ": ").foregroundColor(Atlas.ink)
                     + Text(total.value).foregroundColor(report.standings.contains { $0.score } ? Atlas.ink : Atlas.vp))
-                    .font(Atlas.body(16).weight(.semibold))
+                    .font(Atlas.strong(16))
                     .fixedSize(horizontal: false, vertical: true)
             }
             VStack(spacing: 0) {
@@ -225,7 +225,7 @@ struct GameReportPage: View {
     private func named(_ name: String, under: String?, mine: Bool, muted: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(name)
-                .font(Atlas.body(16).weight(mine ? .semibold : .regular))
+                .font(mine ? Atlas.strong(16) : Atlas.body(16))
                 .foregroundColor(muted ? Atlas.muted : Atlas.ink)
             if let under {
                 Text(under)
@@ -244,7 +244,7 @@ struct GameReportPage: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     ToneMark(tone: row.mark)
                     Text(row.text)
-                        .font(Atlas.body(15).weight(row.tone == "neutral" ? .regular : .semibold))
+                        .font(row.tone == "neutral" ? Atlas.body(15) : Atlas.strong(15))
                         .foregroundColor(Atlas.ink)
                         .accessibilityLabel(ToneMark.said(row.mark, row.text))
                         .fixedSize(horizontal: false, vertical: true)
@@ -334,7 +334,7 @@ private struct GameReportOverTime: View {
                         Text("Turn \(measure.lastTurn)").fixedSize()
                     }
                 }
-                .font(Atlas.body(12).monospacedDigit())
+                .font(Atlas.body(12))
                 .foregroundColor(Atlas.muted)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(measure.spoken)
@@ -372,7 +372,7 @@ private struct GameReportOverTime: View {
                 .frame(width: 36, height: 12)
                 .accessibilityHidden(true)
                 Text(line.name)
-                    .font(Atlas.body(16).weight(line.mine ? .semibold : .regular))
+                    .font(line.mine ? Atlas.strong(16) : Atlas.body(16))
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 if on {

@@ -241,7 +241,7 @@ struct DealNote: View {
     }
 }
 
-/// A filled dock button's label: the same minimum width on every page.
+/// A filled dock button's label: the same minimum width on every page where it stands alone.
 private struct DealDockLabel: View {
     let text: String
 
@@ -434,7 +434,7 @@ struct DealPageView: View {
                 DealNote(text: notice, colour: Atlas.bad)
             }
             if let verdict = page.verdict {
-                (Text(verdict.strong.map { "\($0) " } ?? "").bold() + Text(verdict.text))
+                (Text(verdict.strong.map { "\($0) " } ?? "").font(Atlas.strong(14)) + Text(verdict.text))
                     .font(Atlas.body(14))
                     .foregroundColor(toneColour(verdict.tone))
                     .lineLimit(3)
@@ -477,7 +477,8 @@ struct DealPageView: View {
             guard Date().timeIntervalSince(takenAt) > 0.4 else { return }
             game.offerDeal()
         } label: {
-            if filled { DealDockLabel(text: "Offer deal") } else { Text("Offer deal") }
+            // Beside Use their price the minimum width would not fit a 320 pt screen.
+            if filled && !page.usePrice { DealDockLabel(text: "Offer deal") } else { Text("Offer deal") }
         }
         .buttonStyle(AtlasButtonStyle(filled: filled))
         .disabled(!page.offerEnabled)

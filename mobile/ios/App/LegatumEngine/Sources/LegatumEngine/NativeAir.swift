@@ -322,7 +322,7 @@ struct AirWingPageView: View {
     private var status: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(page.status)
-                .font(.system(size: 16, weight: .semibold))
+                .font(Atlas.strong(16))
                 .foregroundColor(Atlas.ink)
                 .fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
@@ -353,7 +353,7 @@ struct AirWingPageView: View {
     private func promotionCard(_ promotion: AirPromotion) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Ready for a promotion")
-                .font(.system(size: 16, weight: .semibold))
+                .font(Atlas.strong(16))
                 .foregroundColor(Atlas.ink)
             PerkCards(choices: promotion.choices, picked: Binding(
                 get: { perkPicked },

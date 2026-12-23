@@ -156,13 +156,15 @@ struct Foot: View {
                 }
             } label: {
                 HStack(spacing: 8) {
-                    if game.busy { ProgressView().tint(trayLeads ? Atlas.ink : Atlas.paper) }
+                    if game.busy { ProgressView().tint(Atlas.ink2) }
                     VStack(spacing: 0) {
                         Text(turnLabel.title)
                         if let sub = turnLabel.sub {
                             Text(sub)
                                 .font(Atlas.body(12))
                                 .lineLimit(1)
+                                // The button's own shrinking would take it under 12 pt.
+                                .minimumScaleFactor(1)
                         }
                     }
                 }
