@@ -211,8 +211,8 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
       key: itemKey(o.item), item: o.item, option: o, unavailable: null, kind: kindOf(o.item), name,
       where: imp ? `${bearing(city.pos, imp.tile)} of ${cityName}` : o.item.kind === 'Wonder' && placedSite(o) ? bearing(city.pos, o.item.tile) : null,
       cost: o.item.kind === 'Project' ? null : costInFactionYield(faction ?? 'India', o.cost), costUnit: unit,
-      turns: o.item.kind === 'Project' || o.turns <= 0 || stopped ? null : o.turns,
-      noOutput: o.item.kind !== 'Project' && o.turns <= 0 && !stopped && !tomb,
+      turns: o.item.kind === 'Project' || o.turns <= 0 || stopped || wallsUnderAttack ? null : o.turns,
+      noOutput: o.item.kind !== 'Project' && o.turns <= 0 && !stopped && !wallsUnderAttack && !tomb,
       rate: rate?.text ?? null, fig: rate?.fig ?? null, note: walls?.note ?? null, tiles: terrainList?.length ?? (imp ? 1 : 0),
       kept: !active && o.production_banked > 0 ? costInFactionYield(faction ?? 'India', o.production_stored) : 0,
       olderOf: role?.olderOf ?? null, betterOf: role?.betterOf ?? null, queueable: false,
@@ -334,7 +334,7 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
     const bank = (d.production_banked ?? []).find((b) => sameItem(b.item, q));
     const kept = bank && o && !rows0.has(itemKey(q)) ? `${costInFactionYield(faction ?? 'India', bank.progress)} of ${costInFactionYield(faction ?? 'India', o.cost)} kept` : '';
     rows0.add(itemKey(q));
-    const health = manyWalls && isUpgradeWalls(q) ? `Health to +${Math.min(MAX_WALL_UPGRADES, (city.walls_upgrades ?? 0) + walled) * WALL_UPGRADE_BONUS_PERCENT}%` : '';
+    const health = manyWalls && isUpgradeWalls(q) ? `+${Math.min(MAX_WALL_UPGRADES, (city.walls_upgrades ?? 0) + walled) * WALL_UPGRADE_BONUS_PERCENT}% health` : '';
     const note = [health, kept, when].filter(Boolean).join(' · ');
     return [{ index: i, item: q, key: `${i}-${itemKey(q)}`, name: itemLabel(view, city, q, isUpgradeWalls(q) ? walled : 1), note }];
   });

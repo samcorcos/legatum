@@ -119,6 +119,10 @@ describe('unit lines, queueing behind a prerequisite, rates and Walls names', ()
       const first = show(true, walls, [granary]).now;
       expect([first.status, first.rows[0]!.note], walls.building).toEqual(['Under attack', '15 turns once started']);
       expect([queued.card.underAttack, queued.now.underAttack, show(true, walls, []).now.underAttack, show(false, walls, []).now.underAttack], walls.building).toEqual([true, false, true, false]);
+      // The one being built gives no turns either, on its card or its detail.
+      const city = show(true, walls, []).city, active = show(true, walls, []).card;
+      expect(active, walls.building).toMatchObject({ state: 'active', underAttack: true, turns: null });
+      expect(detailFacts(active, viewWith(city), city).tiles.map((t) => t.key)).not.toContain('turns');
       // An old save's queue can name a building the game no longer has.
       expect(show(true, spearman, [{ kind: 'Building', building: 'College' } as unknown as ProductionItem]).now.rows).toHaveLength(1);
       // Clear of the attack, the turns are back.
@@ -132,7 +136,7 @@ describe('unit lines, queueing behind a prerequisite, rates and Walls names', ()
       const city = cityWith({ producing: spearman, production_queue: queue, production_cost: 40, turns_to_complete: 8, options: [opt(spearman, 40, 10), opt(up, 80, 13)] });
       return cityNow({ view: viewWith(city), city: { ...city, walls_level: 1, walls_upgrades: 1 }, orders: [] }).rows.map((r) => r.note.split(' · ')[0]);
     };
-    expect(notes([up, up])).toEqual(['Health to +20%', 'Health to +30%']);
+    expect(notes([up, up])).toEqual(['+20% health', '+30% health']);
     expect(notes([up])).toEqual(['Done in 21 turns']);
   });
 
