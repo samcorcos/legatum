@@ -3,7 +3,7 @@
 // one sentence, a podium of the first three with their VP, Game report as the one filled button and the quiet ways
 // out under it. An empire that falls while the game goes on gets the same plate with Watch the rest of the game.
 // The words are the desktop reveal's own (`gameOutcome.ts`).
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { leaderPortraitUrl } from '../../brand/ornaments';
 import { eraArt, worldEra } from '../../celebrate/eraArt';
 import { finishMomentFilm, momentFilm, type MomentFilm } from '../../celebrate/momentFilms';
@@ -22,6 +22,17 @@ import { ScoreParts } from '../../ui/ScoreParts';
 import { GameReportPage } from './GameReportPage';
 import { Plate, PlateButton, PlateFilm, PlateLink } from './Plate';
 import './moments.css';
+
+/** An empire two teams play carries its seat ("Switzerland · AI 2"): the seat stands on its own line, so no line ends on
+ * the dot and a number is never left alone. A team's name ("Switzerland · AI 2 & Mongols") breaks between its empires;
+ * `stack` (the podium's narrow column) gives each empire its own lines too. */
+function SeatLines({ name, stack }: { name: string; stack?: boolean }) {
+  const empires = name.replace(/ (\d+)/g, '\u00a0$1').split(' & ');
+  if (empires.length > 1) return <>{empires.map((e, i) => <Fragment key={i}>{i > 0 && ' '}<span className="m-seat-of">{i > 0 && '& '}{stack ? <SeatLines name={e} /> : e}</span></Fragment>)}</>;
+  const [empire, seat] = empires[0]!.split(' · ');
+  if (!seat) return <>{empire}</>;
+  return <>{empire}<span className="m-seat-dot"> · </span><span className="m-seat-line">{seat}</span></>;
+}
 
 export default function EndGamePlate() {
   const view = useGame((s) => (s.views ? s.views[s.seat] : null));
@@ -78,14 +89,16 @@ export default function EndGamePlate() {
   const order = podium.length === 3 ? [podium[1]!, podium[0]!, podium[2]!] : podium;
   // A score game ranks by score: the winner first, then the rest as the score table has them; the number is the score.
   const scoreOf = (t: { team: number }): ScoreRow | undefined => scores?.find((r) => r.team === t.team);
-  const breakdown = (scores ?? []).filter((r) => r.team === o.winner?.team || r.isMine);
+  // The podium shows its totals, so a line under it repeats none: only a score it cuts (you, 4th or lower) keeps its own.
+  const onPodium = (r: ScoreRow) => order.length > 1 && podium.some((t) => t.team === r.team);
+  const breakdown = (scores ?? []).filter((r) => (r.team === o.winner?.team || r.isMine) && !(onPodium(r) && r.score === 0));
   const kicker = o.kicker.startsWith('Turn ') ? `${o.kicker} · ${calendarLabel(endTurn(view))}` : o.kicker;
   const toTitle = () => s.exitToTitle();
   const go = (act: () => void) => () => { feel.select(); act(); };
   return <PlateFilm id={filmId} url={film} title={o.title} kicker={o.kicker} testId={`${filmKind ?? 'end'}-cinematic`} onStart={() => filmKind && finishMomentFilm(filmKind)}>
-    <Plate testId="end-plate" label={title} reduced={reduced} grey={o.tone === 'lost' || o.tone === 'fallen'} className={`end ${o.tone}`}
+    <Plate testId="end-plate" label={title} reduced={reduced} grey={o.tone === 'lost' || o.tone === 'fallen'} className={`end ${o.tone}${title.includes(' & ') ? ' team' : ''}`}
       art={art ? { src: art.small, x2: art.large, wide: true } : null}
-      kicker={kicker} title={title}
+      kicker={kicker} title={<SeatLines name={title} />}
       actions={defeated ? <div className="m-end-acts">
         <PlateButton testId="end-watch" onClick={go(() => s.watchAsSpectator())}>Watch the rest of the game</PlateButton>
         <div className="m-end-links">
@@ -109,12 +122,12 @@ export default function EndGamePlate() {
           const small = leaderPortraitUrl(lead.faction, true), big = leaderPortraitUrl(lead.faction);
           return <li key={t.team} className={`${t === top ? 'first' : ''}${t.isMine ? ' mine' : ''}${t.alive ? '' : ' fallen'}`} aria-label={scoreOf(t) ? `${t.label}: score ${thousands(scoreOf(t)!.score)}, ${['first', 'second', 'third'][ranked.indexOf(t)] ?? ''}` : `${t.label}: ${t.vp} VP${t.rank ? `, ${t.rank === 1 ? 'first' : t.rank === 2 ? 'second' : 'third'}` : ''}`}>
             {small ? <img src={small} srcSet={big && big !== small ? `${small} 1x, ${big} 2x` : undefined} alt="" loading="eager" draggable={false} /> : <span className="m-podium-blank" />}
-            <b>{scoreOf(t) ? thousands(scoreOf(t)!.score) : t.vp}</b><small>{t.isMine ? 'You' : t.label.replace(/ (\d+)$/, '\u00a0$1')}</small>
+            <b>{scoreOf(t) ? thousands(scoreOf(t)!.score) : t.vp}</b><small>{t.isMine ? 'You' : <SeatLines name={t.label} stack />}</small>
           </li>;
         })}
       </ol>}
       {!defeated && scores && breakdown.length > 0 && <ul className="m-end-parts" aria-label="Score by part" data-testid="score-breakdown">
-        {breakdown.map((r) => <li key={r.team}><b>{r.isMine ? (r.members.length > 1 ? 'Your team' : 'You') : r.label}</b> <ScoreParts total={r.score} lines={r.lines} /></li>)}
+        {breakdown.map((r) => <li key={r.team}><ScoreParts lead={<><b>{r.isMine ? (r.members.length > 1 ? 'Your team' : 'You') : r.label}</b>{!onPodium(r) && <> {thousands(r.score)}</>}</>} lines={r.lines} /></li>)}
       </ul>}
     </Plate>
   </PlateFilm>;

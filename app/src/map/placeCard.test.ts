@@ -181,3 +181,43 @@ it('at 1000x600 covers as little as it can of the selected unit’s card when no
   // The unit is between its card and the target: flush against the unit, never over it.
   expect(at(640, 588).left).toBe(588 - 30 - 10 - card.width);
 });
+
+it('with lit picker tiles all round the hex, covers a few beside it rather than sliding far off to cover none', () => {
+  // Three rows of three lit tiles, 60 px apart, the hovered one in the middle: every spot beside it covers some, a
+  // spot slid to the map's top covers none but stands 166 px off. Distance counts, so the card stays beside the hex.
+  const hex = { x: 640, y: 420, r: 30 };
+  const tile = (x: number, y: number) => ({ left: x - 30, top: y - 30, right: x + 30, bottom: y + 30 });
+  const picks = [];
+  for (const y of [360, 420, 480]) for (const x of [580, 640, 700]) if (x !== 640 || y !== 420) picks.push(tile(x, y));
+  const p = placeCard(hex, size, area, [], { picks });
+  const gap = Math.hypot(Math.max(0, p.left - (hex.x + hex.r), hex.x - hex.r - (p.left + size.width)), Math.max(0, p.top - (hex.y + hex.r), hex.y - hex.r - (p.top + size.height)));
+  expect(gap).toBeLessThanOrEqual(20);
+  expect(picks.filter((b) => hits(p, b)).length).toBeLessThanOrEqual(3);
+  // Fewer lit tiles to its right: it goes there, off all of them.
+  const left = picks.filter((b) => b.left < hex.x - 30);
+  const q = placeCard(hex, size, area, [], { picks: left });
+  expect(left.some((b) => hits(q, b))).toBe(false);
+  expect(q.left).toBeGreaterThan(hex.x);
+});
+
+it('without lit picker tiles, places the card as before: distance costs nothing', () => {
+  const hex = { x: 640, y: 420, r: 30 };
+  const banners = [{ left: 680, top: 300, right: 1000, bottom: 560 }, { left: 300, top: 300, right: 600, bottom: 560 }];
+  expect(placeCard(hex, size, area, [], { banners })).toEqual(placeCard(hex, size, area, [], { banners, picks: [] }));
+});
+
+it('counts a panel inside another panel once, so a narrow forecast stays beside the unit', () => {
+  // Measured at 1000x600, a Spearman aimed at a walled city one tile east (#2539). The framed button row at the bottom
+  // counted as two panels, which outweighed most of the unit's card: the 300 px forecast went over that card.
+  const box = (left: number, top: number, right: number, bottom: number) => ({ left, top, right, bottom });
+  const unit = box(580, 268, 645, 332), card = box(10, 68, 340, 431);
+  const avoid = [box(348, 439, 592, 584), box(354, 444, 541, 470), box(0, 0, 1000, 52), box(704, 62, 984, 590), box(747, 62, 984, 160), box(16, 72, 336, 427)];
+  const p = placeCard({ x: 668, y: 300, r: 32.4 }, { width: 300, height: 469 }, box(0, 56, 1000, 600), avoid, {
+    unit,
+    controls: [card],
+    banners: [box(258, 279, 461, 331), box(562, 247, 774, 282), box(838, 398, 1004, 423)],
+    soft: [box(741, 58, 988, 130), box(730, 497, 988, 594)],
+    route: { from: { x: 612, y: 300 }, tiles: [] },
+  });
+  expect(p.left).toBe(unit.left - 10 - 300);
+});

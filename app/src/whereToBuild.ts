@@ -6,6 +6,7 @@
 import { isGreatWork, itemName, sameItem } from './data';
 import { effectiveProduction, isProductionOrder, productionQueue, queueAfterBuild, setProductionQueue } from './orders';
 import { vowelSound } from './plural';
+import { cityAfterTombOrder, unlockAfterTombOrder } from './tombForecast';
 import type { CityView, Order, PlayerView, ProductionItem } from './types';
 
 /**
@@ -73,12 +74,13 @@ export function plainReason(reason: string): string {
   return reason;
 }
 
-/** Your own cities that have a city panel (own cities carry detail). */
-const ownCities = (view: PlayerView): CityView[] => view.cities.filter((c) => c.owner === view.me && c.detail);
+/** Your own cities that have a city panel (own cities carry detail), as a Royal Tomb order given this turn leaves them. */
+const ownCities = (view: PlayerView, orders: Order[]): CityView[] => view.cities.filter((c) => c.owner === view.me && c.detail).map((c) => cityAfterTombOrder(view, c, orders));
 
 function siteFor(view: PlayerView, city: CityView, item: ProductionItem, orders: Order[], others: CityView[]): BuildSite {
   const d = city.detail!;
-  const unlock = view.research.unlocks.find((u) => sameItem(u.item, item));
+  const standing = view.research.unlocks.find((u) => sameItem(u.item, item));
+  const unlock = standing && unlockAfterTombOrder(view, orders, standing);
   const quote = unlock?.cities?.find((c) => c.city === city.id);
   const option = d.options.filter((o) => sameBuild(o.item, item)).sort((a, b) => a.turns - b.turns || b.production_stored - a.production_stored)[0];
   const unavailable = d.unavailable?.find((u) => sameItem(u.item, item));
@@ -137,7 +139,7 @@ export function fastestSite(sites: BuildSite[]): BuildSite | null {
 }
 
 export function whereToBuild(view: PlayerView, item: ProductionItem, orders: Order[]): WhereToBuild {
-  const cities = ownCities(view);
+  const cities = ownCities(view, orders);
   const sites = sortSites(cities.map((c) => siteFor(view, c, item, orders, cities)));
   const unlock = view.research.unlocks.find((u) => sameItem(u.item, item));
   return {

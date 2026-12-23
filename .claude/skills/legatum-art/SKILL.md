@@ -41,6 +41,7 @@ Don't copy those rules here; extend them there and keep this skill to direction 
   - **Every faction ships a `people-<faction>` pair portrait in the same change that adds the faction; there is no single-leader fallback (user, 2026-11-01, after India showed Akbar alone).** India's pair is a Mughal court official (diwan) and a noblewoman of his household, c. 1600. The `leader-*` art and the loader fallback are deleted, and `src/portraits.test.ts` fails if a playable faction lacks its `people-<faction>` files.
 - **Celebrations** are the one place for gold glow and particles (see presentation-variants).
 - **Zoom tiers:** every map element defines what it shows at each zoom. Detail (hatching, small figures) at normal zoom; a simple, high-contrast mark when zoomed out. Nothing turns into noise or vanishes without a replacement.
+  - *A mark beside a zoomed-out unit is narrower than its roundel (#2484, 2026-12-23):* a rank badge or strength mark may cover the roundel's rim, never the people's emblem, and a unit shows one of them at a time, at its upper right. It must also clear the mark of the unit in the next hex. Check it on a tight group of veterans, on both maps.
 
 
 ## Who decides
@@ -102,6 +103,7 @@ Don't copy those rules here; extend them there and keep this skill to direction 
 - **A native-only target mark stays legible on every seat colour's territory and clear of far-zoom seals and names (same review).** Check it on a red seat's land (attack ink on red), give it a pale under-stroke and a heavy enough line, and at far zoom, where a city is a seal with its name beside it, size it to hug the seal rather than cross the name.
 - **A third-party asset added to the repository updates the licence files in the same change (art review of PR 2321, 2026-12-21).** A font, sound or image someone else made, stored here, gets its line in the third-party sections of `LICENSE-ART` and `THIRD_PARTY_NOTICES.md` (both say what the repository holds), with its licence text beside the file when its licence asks for that.
 - **Deleting a superseded art set (art review of PR 2319, 2026-12-20).** First look for runtime gates that wait for that set to load (the organic look waited on the old S2 sprites through `isOrganic()`), re-gate them on the art that replaced it, and render the default map before and after: it must be pixel-identical apart from run-to-run noise.
+- **Native pages (art review of #2707, 2026-12-23):** a native page picks art the way the web's `Icon` and `FactionMark` do: resources are painted medallions, never the retired `resource-*` glyphs; a people's mark is the glyph under 40 pt and the crest from 40 pt; the wordmark is never drawn as a square icon.
 
 ## Decided and rejected
 

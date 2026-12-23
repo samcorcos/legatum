@@ -159,6 +159,19 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     expect(await page.locator('[data-testid^="ledger-line-"]').count()).toBeGreaterThanOrEqual(2);
     expect(await sideways(page)).toBe(false);
     await shot(page, `ledger-${size.width}`);
+    // Eight portraits stand on one row at every size (this save has met all but one empire: meet it for the picture).
+    const met = await page.evaluate(() => {
+      const s = (window as unknown as GameWindow).legatum.getState(), before = s.views!;
+      s.set({ views: before.map((v) => ({ ...v, diplomacy: { ...v.diplomacy, met: v.standings.map((t) => t.team) } })) });
+      return before.map((v) => v.diplomacy.met);
+    });
+    await expect(race.locator('.m-vr-strip button')).toHaveCount(8);
+    await shot(page, `ledger8-${size.width}`);
+    const picks = await race.locator('.m-vr-strip button').evaluateAll((bs) => bs.map((b) => { const r = b.getBoundingClientRect(); return { mid: Math.round(r.top + r.height / 2), left: r.left, right: r.right }; }));
+    expect(new Set(picks.map((p) => p.mid)).size, 'one row').toBe(1);
+    expect(Math.min(...picks.map((p) => p.left))).toBeGreaterThanOrEqual(0);
+    expect(Math.max(...picks.map((p) => p.right))).toBeLessThanOrEqual(size.width);
+    await page.evaluate((met) => { const s = (window as unknown as GameWindow).legatum.getState(); s.set({ views: s.views!.map((v, i) => ({ ...v, diplomacy: { ...v.diplomacy, met: met[i] } })) }); }, met);
     const ledger = page.getByTestId('race-ledger');
     const box = (await ledger.boundingBox())!;
     await page.mouse.move(box.x + box.width - 20, box.y + 60);

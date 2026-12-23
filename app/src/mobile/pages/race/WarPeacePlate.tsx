@@ -9,7 +9,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { largePortraitUrl } from '../../../brand/ornaments';
 import { queueDiplomacy, relationWith, withLocalDiplomacy } from '../../../diplomacy';
 import { offerForecast, offerHeadline, type ForYou } from '../../../diplomacyTerms';
-import { empireMembers, empireTitle } from '../../../empires';
+import { empireMembers, empireTitle, unmetTeam } from '../../../empires';
 import { feel } from '../../../feel';
 import { peaceScope } from '../../../peaceScope';
 import { useGame } from '../../../store';
@@ -52,7 +52,9 @@ export function Plate({ view, team, label, title, testId, children, dock, onLate
   const later = useRef<HTMLButtonElement>(null);
   useEffect(() => { later.current?.focus({ preventScroll: true }); }, []);
   const lead = empireMembers(view, team)[0];
-  const art = lead ? largePortraitUrl(lead.faction) : null;
+  // An empire you haven't met (only a race alarm can be about one) is the "?" disc, never its leader.
+  const unmet = unmetTeam(view, team);
+  const art = lead && !unmet ? largePortraitUrl(lead.faction) : null;
   const rows = plain ? null : armyRows(view, team, armyTeams);
   const kicker = kickerText ?? since(view, team);
   const facts = plain ? [] : extraFacts(view, team);
@@ -62,7 +64,7 @@ export function Plate({ view, team, label, title, testId, children, dock, onLate
     </button>}
     <div className="m-vr-body m-ep-body">
       <header className="m-ep-hero m-war-hero">
-        {art ? <img className="m-ep-art" src={art} alt="" draggable={false} /> : <span className="m-ep-art blank"><Portrait faction={lead?.faction} size={96} /></span>}
+        {art ? <img className="m-ep-art" src={art} alt="" draggable={false} /> : <span className="m-ep-art blank"><Portrait faction={lead?.faction} unmet={unmet} size={48} /></span>}
         <div className="m-ep-title">
           {kicker && <p className="m-war-kicker">{kicker}</p>}
           <h1>{title}</h1>
@@ -100,6 +102,7 @@ export function WarPeacePlate({ view, team, attackText, confirmLabel = 'Declare 
       {t.lines.map((line, i) => <Row key={line} icon={i === 0 ? 'unit-spearman' : /Gold/.test(line) ? 'yield-gold' : 'ui-alert'} bad={!/no Gold/.test(line)}>{line}</Row>)}
       {t.launch && <Row icon="ui-alert" bad testId="war-coalition-launch">{t.launch}</Row>}
       {t.offers.map((o) => <Row key={o.text} icon="ui-check" testId="war-alliance-offer">{o.text}{o.cost ? <>: <b className="m-neg">{o.cost}</b>.</> : '.'}</Row>)}
+      {t.offersWaiver && <Row icon="yield-gold" testId="war-alliance-waiver">{t.offersWaiver}</Row>}
       {t.pledge && <Row icon="ui-check" testId="war-coalition-pledge">{t.pledge}</Row>}
     </ul>
     {!ok && <p className="m-vr-why" data-testid="war-blocked">{unavailable}</p>}

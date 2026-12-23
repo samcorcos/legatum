@@ -38,13 +38,13 @@ export type ForYou = { tone: 'cost' | 'gain' | 'note'; text: string; icon?: stri
 
 
 /**
- * What an Alliance costs the viewer: its upkeep, stated once as the cost.
+ * What an Alliance with `partner` costs the viewer: its upkeep, stated once as the cost.
  */
-export function allianceCosts(action: DiplomaticAction | undefined, view: PlayerView): ForYou[] {
+export function allianceCosts(action: DiplomaticAction | undefined, view: PlayerView, partner: TeamId | null = action ? otherTeam(view, action.order) : null): ForYou[] {
   if (isNoGoldPlayer(view)) return [];
   const terms = allianceTerms(view.cities.filter((c) => c.owner === view.me).length);
   const upkeep = action?.upkeep ?? terms.upkeep;
-  return [{ tone: 'cost', text: `Upkeep ${upkeepPrice(upkeep, action && upkeepWaiver(view, otherTeam(view, action.order)))}`, icon: 'yield-gold' }];
+  return [{ tone: 'cost', text: `Upkeep ${upkeepPrice(upkeep, upkeepWaiver(view, partner))}`, icon: 'yield-gold' }];
 }
 
 /** Betraying an ally: what it costs and who stops allying with you, in red. */

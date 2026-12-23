@@ -374,7 +374,7 @@ War. It queues through the diplomacy path (`war_declaration`, `queue_diplomacy`)
 the attack goes with it only when War starts this turn. A captured city's page has a Raze row, asked first (above
 Defence when taken this turn; none for an original capital). Every refusal is the core's (`validate`), and exploring
 units take their `explore_step` at End turn. Follow-ups: the web's painted orb icons (`app/src/assets/icons/*.svg`)
-in place of the SF Symbols ink glyphs (iOS 15 cannot draw SVG; they need converting to PDF or PNG assets).
+in place of the SF Symbols ink glyphs (`GameIcon`, `NativeIcons.swift`, draws them by their web names).
 - A queued Upgrade, Siege, Disband, Pillage, Heal, Explore or Auto-fire has a row over the turn button
   (`economy.rs::unit_trace`): a tap selects the unit, its × cancels the order; so do a promotion and a name
   (`veteran_trace`). The unit's counter also wears the web's order badge (#2618,
@@ -728,13 +728,20 @@ As built:
   picker's targets (`AirMarks::raised`; the iPhone draws its own under). The rings' labels are placed on screen each
   frame (`Overlay::ring_labels`, after `airLabelLayout`): the first bearing on screen clear of the base and the banners
   just drawn (`Pieces::banner_covers`) and the page's panels (the worker's `avoid` message, sampled as `MapCanvas`
-  samples them), else the nearest clear spot. A campaign is the ordinary map's hatched arrow from
+  samples them, but with the seat bar by its drawn children), else the nearest clear spot. A campaign is the ordinary map's hatched arrow from
   its army to its city, named, with its stage on a tag (`campaigns::campaign_arrows`, `drawCampaignArrow`); the iPhone
   keeps its ring. The hangar's badge wears the wing's answer this turn, as the ordinary map's does (`wingMarksFor`
   works it out on the page, the worker paints its icon); the selected aircraft stands on its base among the tile's
   units (`air::aircraft_as_unit`, `Pieces::set_air`). The hover and forecast cards keep clear of the city banners as
   the worker last drew them (its `banners` message), and a lit picker tile or air target, where a click picks, gets no
   select ring (`Marks::picks`).
+- Polish (#2702). The map knows a touch screen before its first touch (`(pointer: coarse)`, as the ordinary map's
+  banners do), so the first frame on a phone fades a banner only over the selected unit. A ring's label with no clear
+  bearing tries every 15 degrees, on the ring and a half or whole tile inside and outside it, then takes the clear spot
+  on screen nearest the ring, never a far corner (`label_spot`). The hover and tile cards keep off the tiles where a
+  click picks (the worker's `picks` message, `Marks::pick_tiles`; `placeCard`'s `picks`, each weighing less than a
+  banner, and with them the card's distance from its tile counts, so it stays by its tile; at 1000x600, where panels leave no room beside a tile, it can stand 130 to 270 px off). The panels the
+  cards and labels keep clear of take the seat bar by its drawn children, not its whole column.
 - What stands around the map (#2684): the ordinary map's minimap, lens bar and compass rose, and the Settle lens's
   site card (placed beside the hex as on MapCanvas, `map/settleInspector.ts`) and blocked-site note on hover. Both maps
   take the lens bar and the card's words from one place (`map/MapLensBar.tsx`), and place the compass with
@@ -755,6 +762,8 @@ As built:
 
 Not yet:
 
+- The pips at a route's Shift stops, first: the Rust map draws none, and a stop kept on a one-tile move (#2687) is
+  hard to see without them.
 - Map inputs still the ordinary map's only: the armed Ping's ghost ring, and a Safari trackpad pinch (`gesturestart`).
 - The lenses, not yet as the ordinary map: neither Settle nor Yields fades the terrain art (`artFadeFor`), and Settle's
   badges do not
@@ -767,25 +776,25 @@ Not yet:
   forecast card does not step clear of `.minimap`; the inspected Settle hex has no outline on either map; and the
   advisor's "Click Lens, then turn on Yields." names a Lens button that is not there when the bar is docked on the
   minimap (both maps).
-- The cards' words come from the TypeScript planner (`path.ts`): where it and `legatum_client::route` differ (enemy
-  reach, below), the card's turn count can disagree with the route drawn.
-- A Shift stop's preview weighs terrain only, while Shift+right-click orders the leg the TypeScript planner picks, which
-  goes round units, so the two can differ.
-- A ring's label with no clear bearing on screen is clamped toward the screen's corner, which can be far from its
-  ring; it should take the nearest clear spot along the ring.
-- Hover cards do not yet keep clear of lit picker tiles.
-- On the phone, banners are faded before the first touch and whole after it: the touch focus arms late.
+- The cards' words still come from the TypeScript planner (`path.ts`), which now plans exactly as
+  `legatum_client::route` does (#2687: enemy reach, friends sure to clear, exact routes and Shift legs; proven on the
+  fixture saves by `app/src/client.wasm.test.ts`; a stop added to a one-tile move keeps that tile everywhere). Three
+  inputs still differ, so the card can disagree with the route drawn: a War declared this turn (the card plans on the
+  view with it in force, the worker and the order on the plain view, as `commands.ts::moveSelected` does), a queued
+  promotion's extra move (the card splits turns with `turnMaxMoves`), and a tap or drag on a queued route's own
+  destination (the card shows the queued tiles; the map draws what confirming would order).
 - A hovered rebase city off the screen gets no plate at its edge; buying a tile does not dim beyond the map's edge.
   Rebase targets and the web Rust map's strike and recon reticles do not yet leave out orders the engine refused.
 - From the UI and advisor reviews of #2614, before the default flips:
-  - The card's turn count comes from `path.ts` and can disagree with the route drawn (above).
-- The route planner is the iPhone's (`legatum_client::route`): it does not yet steer clear of known enemy reach or
-  plan through friends sure to clear their tile, as the ordinary map's does, and a War declared this turn does not
-  yet open the way for the preview.
+  - The card's turn count comes from `path.ts` and can disagree with the route drawn in the cases above.
+- The route planner is one (#2687): the Rust map and the iPhone plan with `legatum_client::route` and the web's
+  options (`RouteOptions::player()`, `RouteOptions::leg`), and `path.ts` is kept as its TypeScript twin under the parity
+  test until the ordinary map is deleted. A War declared this turn does not yet open the way for the Rust preview, so
+  the Rust map draws nothing for an attack on that War (#2779).
 - Animation (the iPhone's combat and capture effects, #2381, are not played here yet).
 - What the native map also lacks: the marks still to port under Phase 1c.
 - What the ordinary map draws for a selected unit that this one does not yet: ranged mode's wash on the tiles it can
-  shoot, the pips at a route's Shift stops, the mark on a tile no route reaches, the route's risk mark, and the faded
+  shoot, the mark on a tile no route reaches, the route's risk mark, and the faded
   route and red cue of a unit city fire will destroy. The target tags keep clear of city banners but not yet of the
   phone shell's floating chrome (`tagKeepOut`).
 - The selection ring is not lifted with a unit drawn raised behind a banner: the token rises, its ring stays on the

@@ -594,7 +594,7 @@ describe('the Losses card (#2097)', () => {
     expect(card()?.textContent).toContain('The buried hoard');
   });
 
-  it('is a one-line notice in the phone shell that opens the turn report on its losses', async () => {
+  it('is a 40 px notice in the phone shell that opens the turn report on its losses', async () => {
     const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
     await lossesCelebrationFixture();
     act(() => root.render(<StrictMode><CelebrationProvider><MomentLane phone={{ draws: () => false, Plate: () => null }} /></CelebrationProvider></StrictMode>));
@@ -602,12 +602,13 @@ describe('the Losses card (#2097)', () => {
     expect(losses()).toBeNull();
     const toast = host.querySelector('[data-testid="losses-toast"]')!;
     expect(toast.textContent).toContain('Lost ');
-    // One line: the title is its own classed element, and that class never wraps (ellipsis, not span:first-of-type).
+    // Its own classed element (not span:first-of-type), cut only after the two lines that fit the notice's 40 px (#2454).
     const title = toast.querySelector('.losses-toast-title')!;
     expect(title.textContent).toMatch(/^Lost /);
     const css = readFileSync(join(__dirname, 'celebrate.css'), 'utf8');
     const rule = css.match(/\.losses-toast-title \{([^}]*)\}/)?.[1] ?? '';
-    expect(rule).toContain('white-space: nowrap'); expect(rule).toContain('text-overflow: ellipsis'); expect(rule).toContain('overflow: hidden');
+    expect(rule).toContain('white-space: normal'); expect(rule).toContain('-webkit-line-clamp: 2'); expect(rule).toContain('overflow: hidden');
+    expect(css).toMatch(/\.losses-toast \{[^}]*height: 40px/);
     expect(css).not.toMatch(/losses-toast-open > span:first-of-type/);
     click('.losses-toast-open');
     expect(useGame.getState()).toMatchObject({ reportOpen: true, reportFocus: 'losses' });

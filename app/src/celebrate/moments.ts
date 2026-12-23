@@ -109,6 +109,10 @@ export interface TreatyCard {
   upkeep?: number;
 }
 
+/** An Alliance's upkeep on its signing card and strip; null for the other treaties. */
+export const treatyUpkeep = (t: TreatyCard | undefined): string | null =>
+  t?.upkeep === undefined ? null : t.upkeep ? `Upkeep −${t.upkeep} Gold a turn` : 'No upkeep for now';
+
 /**
  * An offer between the viewer's team and another that was accepted at `index` (core `ProposalAccepted`,
  * then `GoldGiven` when its deal moved Gold, then the treaty's own event): one small card, never a takeover.
