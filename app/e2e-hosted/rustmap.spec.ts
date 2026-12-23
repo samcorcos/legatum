@@ -359,11 +359,17 @@ test('drags a route from the unit, adds a stop with Shift, and pans from the key
   expect(await orderOf(page, unit)).toBeNull();
   await page.mouse.up();
   await expect.poll(() => orderOf(page, unit)).toMatchObject({ unit, to });
+  // The game moves on to the next unit shortly after an order (commands.ts `issue`), and the map with it. Wait for that,
+  // then come back to this unit.
+  await expect.poll(() => page.evaluate(() => (window as unknown as MapWindow).legatum.getState().selection?.id)).not.toBe(unit);
   // Shift+right-click: a stop, kept as an exact route.
-  await page.evaluate((unit) => {
+  await page.evaluate(({ unit, from }) => {
     const s = (window as unknown as MapWindow).legatum.getState();
     s.editOrders((o) => o.filter((x) => !('unit' in x && x.unit === unit)));
-  }, unit);
+    s.select({ kind: 'unit', id: unit });
+    s.jumpTo(from);
+  }, { unit, from });
+  await expect.poll(async () => { const p = await at(from); return Math.hypot(p.x - here.x, p.y - here.y); }).toBeLessThan(1);
   await page.keyboard.down('Shift');
   await page.mouse.click(there.x, there.y, { button: 'right' });
   await page.keyboard.up('Shift');
@@ -420,6 +426,119 @@ test.describe('on a touch screen, the cards', () => {
   });
 });
 
+/** The share of pixels that differ between two screenshots of the same size. */
+async function changed(page: Page, a: Buffer, b: Buffer): Promise<number> {
+  return page.evaluate(async ([x, y]) => {
+    const pixels = async (b64: string) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64}`;
+      await img.decode();
+      const c = document.createElement('canvas');
+      [c.width, c.height] = [img.width, img.height];
+      const g = c.getContext('2d')!;
+      g.drawImage(img, 0, 0);
+      return g.getImageData(0, 0, img.width, img.height).data;
+    };
+    const [p, q] = [await pixels(x), await pixels(y)];
+    let n = 0;
+    for (let i = 0; i < p.length; i += 4) if (Math.abs(p[i] - q[i]) + Math.abs(p[i + 1] - q[i + 1]) + Math.abs(p[i + 2] - q[i + 2]) > 24) n++;
+    return n / (p.length / 4);
+  }, [a.toString('base64'), b.toString('base64')]);
+}
+
+/** The map's own pixels, once the worker has drawn what it was last told. */
+async function mapShot(page: Page): Promise<Buffer> {
+  await page.waitForTimeout(800);
+  await settled(page);
+  return page.locator('[data-rust-map] canvas.map-canvas').screenshot({ animations: 'disabled' });
+}
+
+test('the lens bar: Settle washes the sites with its key, a recommended site opens its card, and Yields draws icons', async ({ page }) => {
+  test.skip(!built, 'scripts/build-rustmap.sh has not made the package');
+  const errors = await playable(page, '&rustmap=webgl2');
+  await page.addStyleTag({ content: '.game > *:not(.map-wrap) { visibility: hidden !important; }' });
+  await page.evaluate(() => (window as unknown as MapWindow).legatum.getState().select(null));
+  const bar = page.locator('.minimap .map-lenses');
+  await expect(bar).toBeVisible();
+  // The advisor's "Lens, then Yields" finds its target (Advisor.tsx `mapYields`).
+  await expect(bar.locator('[data-overlay="yields"]')).toBeVisible();
+  // Hide the cards, so only the map's own drawing changes.
+  await page.addStyleTag({ content: '.minimap, .map-compass { visibility: hidden !important; }' });
+  const plain = await mapShot(page);
+  await page.evaluate(() => {
+    const radio = [...document.querySelectorAll<HTMLButtonElement>('.map-lenses [role="radio"]')].find((b) => b.textContent === 'Settle');
+    radio!.click();
+  });
+  await expect(page.locator('.map-lenses .settle-legend')).toHaveCount(1);
+  const settle = await mapShot(page);
+  expect(await changed(page, plain, settle)).toBeGreaterThan(0.02);
+  await page.evaluate(() => document.querySelector<HTMLButtonElement>('.map-lenses [data-overlay="yields"]')!.click());
+  await expect(page.locator('.map-lenses [data-overlay="yields"]')).toHaveAttribute('aria-checked', 'true');
+  const yields = await mapShot(page);
+  expect(await changed(page, settle, yields)).toBeGreaterThan(0.005);
+  // The best site's button jumps there and opens its card.
+  await page.evaluate(() => document.querySelector<HTMLButtonElement>('.settle-recommendations button[data-settle-rank="1"]')!.click());
+  await expect(page.locator('.map-touch-card[data-settlement="true"]')).toBeVisible();
+  await expect(page.locator('.map-touch-card .settlement-details')).toBeVisible();
+  // Off again, the map is as it was.
+  await page.evaluate(() => {
+    document.querySelector<HTMLButtonElement>('.map-lenses [data-overlay="yields"]')!.click();
+    [...document.querySelectorAll<HTMLButtonElement>('.map-lenses [role="radio"]')].find((b) => b.textContent === 'Default')!.click();
+  });
+  expect(errors).toEqual([]);
+});
+
+test('under the Settle lens, land that is not a site says why on hover', async ({ page }) => {
+  test.skip(!built, 'scripts/build-rustmap.sh has not made the package');
+  const errors = await playable(page, '&rustmap=webgl2');
+  await page.addStyleTag({ content: '.game > *:not(.map-wrap) { visibility: hidden !important; } .minimap { visibility: hidden !important; }' });
+  await page.evaluate(() => (window as unknown as MapWindow).legatum.getState().select(null));
+  await page.evaluate(() => [...document.querySelectorAll<HTMLButtonElement>('.map-lenses [role="radio"]')].find((b) => b.textContent === 'Settle')!.click());
+  // A land tile beside your capital: too close to found a city.
+  const near = await page.evaluate(() => {
+    const s = (window as unknown as MapWindow).legatum.getState();
+    const v = s.views![s.seat];
+    const home = v.cities.find((c) => c.owner === v.me && c.is_capital) ?? v.cities.find((c) => c.owner === v.me)!;
+    for (const [dq, dr] of [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]]) {
+      const h = { q: home.pos.q + dq, r: home.pos.r + dr };
+      const col = h.q + (h.r - (h.r & 1)) / 2;
+      const t = v.tiles[h.r * v.width + col];
+      if (t?.explored && t.terrain && !['Coast', 'Ocean', 'Lake'].includes(t.terrain) && !v.units.some((u) => u.pos.q === h.q && u.pos.r === h.r)) return { home: home.pos, h };
+    }
+    return null;
+  });
+  expect(near).not.toBeNull();
+  await page.evaluate(({ home }) => (window as unknown as MapWindow).legatum.getState().jumpTo(home), near!);
+  await page.waitForTimeout(800);
+  const at = await onPage(page, near!.h);
+  await page.mouse.move(at.x + 2, at.y + 2);
+  await page.mouse.move(at.x, at.y);
+  await expect(page.locator('[data-testid="tile-note"]')).toBeVisible({ timeout: 5_000 });
+  expect(errors).toEqual([]);
+});
+
+test('the minimap shows where the map looks, and a click or a drag on it moves the map', async ({ page }) => {
+  test.skip(!built, 'scripts/build-rustmap.sh has not made the package');
+  const errors = await playable(page, '&rustmap=webgl2');
+  await page.addStyleTag({ content: '.game > *:not(.map-wrap) { visibility: hidden !important; }' });
+  const mini = page.locator('.minimap [data-testid="minimap-canvas"]');
+  await expect(mini).toBeVisible();
+  const box = (await mini.boundingBox())!;
+  const before = await camera(page);
+  await page.mouse.click(box.x + 6, box.y + 6);
+  await expect.poll(async () => (await camera(page)).x).toBeLessThan(before.x);
+  const clicked = await camera(page);
+  // A drag across the minimap follows the pointer.
+  await page.mouse.move(box.x + 8, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 8, box.y + box.height / 2, { steps: 6 });
+  await page.mouse.up();
+  await expect.poll(async () => (await camera(page)).x).toBeGreaterThan(clicked.x + 50);
+  // The map keeps the keyboard afterwards.
+  await expect(page.locator('[data-rust-map]')).toBeFocused();
+  expect(errors).toEqual([]);
+});
+
 // Screenshots of the cards on both maps, for the UI review: LEGATUM_SHOTS=<folder>.
 const shots = process.env.LEGATUM_SHOTS;
 for (const [w, h] of [[1000, 600], [1440, 900]]) {
@@ -460,6 +579,52 @@ for (const [w, h] of [[1000, 600], [1440, 900]]) {
         await page.touchscreen.tap(there.x, there.y);
         await page.waitForTimeout(1_200);
         await page.screenshot({ path: `${shots}/${name}-${w}x${h}-touch-card.png` });
+      });
+    });
+  }
+}
+
+// Screenshots of what stands around the map (minimap, lens bar, compass) and the lenses, on both maps, for the UI
+// review: LEGATUM_SHOTS=<folder>. The phone shell's Lens sheet too.
+for (const [w, h, phone] of [[1000, 600, false], [1440, 900, false], [390, 844, true]] as const) {
+  for (const [name, query] of [['rust', '&rustmap=webgl2'], ['ordinary', '']]) {
+    test.describe(`lens shots ${name} ${w}x${h}`, () => {
+      test.use({ viewport: { width: w, height: h }, ...(phone ? { hasTouch: true, isMobile: true } : {}) });
+      test(`the minimap, lens bar and lenses on the ${name} map at ${w}x${h}`, async ({ page }) => {
+        test.skip(!shots || (name === 'rust' && !built), 'LEGATUM_SHOTS names no folder');
+        await playable(page, query);
+        await page.evaluate(() => (window as unknown as MapWindow).legatum.getState().select(null));
+        await page.waitForTimeout(1_500);
+        await page.screenshot({ path: `${shots}/lens-${name}-${w}x${h}-default.png` });
+        const chooseLens = (lens: string) => page.evaluate((lens) => {
+          document.querySelector<HTMLButtonElement>('.map-lenses .lens-toggle')?.click();
+          [...document.querySelectorAll<HTMLButtonElement>('.map-lenses [role="radio"]')].find((b) => b.textContent === lens)?.click();
+        }, lens);
+        await chooseLens('Settle');
+        await page.waitForTimeout(1_500);
+        await page.screenshot({ path: `${shots}/lens-${name}-${w}x${h}-settle.png` });
+        await page.evaluate(() => document.querySelector<HTMLButtonElement>('.settle-recommendations button[data-settle-rank="1"]')?.click());
+        await page.waitForTimeout(1_500);
+        await page.screenshot({ path: `${shots}/lens-${name}-${w}x${h}-settle-site.png` });
+        await page.evaluate(() => {
+          document.querySelector<HTMLButtonElement>('.map-touch-card [aria-label^="Close"]')?.click();
+          document.querySelector<HTMLButtonElement>('.map-lenses .lens-toggle')?.click();
+          document.querySelector<HTMLButtonElement>('.map-lenses [data-overlay="yields"]')?.click();
+        });
+        await chooseLens('Default');
+        await page.waitForTimeout(1_500);
+        await page.screenshot({ path: `${shots}/lens-${name}-${w}x${h}-yields.png` });
+        // A unit in hand: the selected-unit panel beside the lens bar.
+        const unit = await page.evaluate(() => {
+          const s = (window as unknown as MapWindow).legatum.getState();
+          const v = s.views![s.seat];
+          return v.units.find((u) => u.owner === v.me && u.military)?.id ?? null;
+        });
+        if (unit !== null) {
+          await page.evaluate((id) => { const s = (window as unknown as MapWindow).legatum.getState(); s.select({ kind: 'unit', id }); }, unit);
+          await page.waitForTimeout(1_200);
+          await page.screenshot({ path: `${shots}/lens-${name}-${w}x${h}-unit.png` });
+        }
       });
     });
   }

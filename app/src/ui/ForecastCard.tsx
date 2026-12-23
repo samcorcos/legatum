@@ -8,10 +8,9 @@ import { VpSeal } from './vpParts';
 import { captureHoldLine } from '../holdSources';
 import { playerColor } from '../theme';
 import { useGame } from '../store';
-import { siegeTier } from '../combat';
 import { WALLS_STONE } from '../map/siegeMark';
 import { teammateMayMeetDefence } from '../airWing';
-import { assaultShareLines, bombardText, compassFrom, garrisonHeadline, homecoming, homecomingLine, wallsLine } from './forecastWarnings';
+import { assaultShareLines, bombardText, compassFrom, garrisonHeadline, homecoming, homecomingLine } from './forecastWarnings';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 import { unitEra } from '../map/unitEra';
 import { EraTab } from './EraTab';
@@ -278,7 +277,7 @@ export function ForecastCard({
           max={m.defMax}
           after={m.defAfter}
           deltaText={m.combinedDefDelta}
-          omitEndingHealth={m.interceptedWithCombined}
+          omitEndingHealth={m.interceptedWithCombined || m.wallsTakeAll}
           walls={city && !(m.defUnit && m.defUnit.military) && f.walls && (f.walls.max_hp ?? 0) > 0
             ? { hp: f.walls.hp ?? 0, max: f.walls.max_hp ?? 0, loss: m.wallsLoss } : undefined}
           right
@@ -346,6 +345,8 @@ export function ForecastSummary({ forecast: f, ranged, view, unit, target, assau
       </div>
     );
   }
+  // The same line as the card and the phone's Why?, which leave it out when your attacks break the Walls together.
+  const wallsNote = f.walls && f.walls.covered > 0 ? forecastLines(f, m, view, unit, target, { ranged }).notes.find((x) => x.key === 'walls') : undefined;
   const combinedText = !m.city && combined ? combinedSummary(combined) : null;
   return (
     <div className="forecast-summary" data-testid="forecast-summary" data-verdict={m.verdict}>
@@ -353,7 +354,7 @@ export function ForecastSummary({ forecast: f, ranged, view, unit, target, assau
         <b className={`forecast-summary-verdict ${m.tone}`}>{m.headline.title}</b>
         <span>Your <RankMark level={unit.level ?? 0} faction={view.players.find((p) => p.id === unit.owner)?.faction} compact /> {m.unitLabel}: health <b>{f.attacker_hp} → {m.headline.kind === 'loss' ? 'lost' : m.hpAfter}</b></span>
         {!m.interceptedWithCombined && (
-          <span><RankMark level={m.defUnit?.level ?? 0} faction={view.players.find((p) => p.id === m.defOwner)?.faction} compact />{m.defName}: health <b>{f.defender_hp} → {m.defAfter}</b></span>
+          <span><RankMark level={m.defUnit?.level ?? 0} faction={view.players.find((p) => p.id === m.defOwner)?.faction} compact />{m.defName}: health <b>{m.wallsTakeAll ? f.defender_hp : `${f.defender_hp} → ${m.defAfter}`}</b></span>
         )}
       </div>
       {/* This turn's cost to your unit, before the capture and occupation lines (UI review of #2114: it fell below the fold). */}
@@ -370,7 +371,7 @@ export function ForecastSummary({ forecast: f, ranged, view, unit, target, assau
       {m.rebelWarning && <div className="forecast-summary-shield" data-testid="forecast-last-city">{m.rebelWarning}</div>}
       {m.city && !m.assault && f.garrison && <div className="forecast-summary-shield">{garrisonHeadline(f, view, m.city.name, ranged, unitClass(unit.kind as UnitKind) === 'Air')}</div>}
       {/* The touch card has no room to spare: it names the walls only when Siege changes the fight; the numbers above already show the halving. */}
-      {m.city && !f.air_defence && f.walls && f.walls.covered > 0 && <div className="forecast-summary-shield" data-testid="forecast-walls">{wallsLine(f, m.city.name, m.unitLabel, siegeTier(view.research.known), 0, itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === m.city!.owner)?.faction))!.text}</div>}
+      {wallsNote && <div className="forecast-summary-shield" data-testid="forecast-walls">{wallsNote.text}</div>}
       {m.counterText && <div className="forecast-summary-shield">{m.counterText}</div>}
     </div>
   );
@@ -428,7 +429,7 @@ function Side({
   after: number;
   /** Optional override for the health-loss delta label (e.g. "−58 combined"). */
   deltaText?: string;
-  /** When true (e.g. intercepted air strike with other queued attacks), show current health only and leave ending health to the conditional combined forecast. */
+  /** Show current health only: the Walls take the whole hit, or an intercepted strike leaves the ending health to the conditional combined forecast. */
   omitEndingHealth?: boolean;
   /** The city's shot, when it is folded into this side's result. */
   fire?: number;

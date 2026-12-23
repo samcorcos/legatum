@@ -1200,3 +1200,37 @@ fn a_city_in_reach_is_under_attack_and_an_army_closing_in_raises_the_warning() {
     let got: Vec<(CityId, AlarmKind)> = alarms.iter().map(|a| (a.city, a.kind)).collect();
     assert_eq!(got, vec![(a, AlarmKind::Attack), (b, AlarmKind::Approach)]);
 }
+
+// ---- the Yields overlay ----
+
+#[test]
+fn yield_tiles_list_explored_land_but_not_towns() {
+    let mut s = game(&[0]);
+    let town = hex(5, 5);
+    city(&mut s, 0, town);
+    terrain(&mut s, hex(7, 5), Terrain::Grassland);
+    let view = view_of(s, 0);
+    let tiles = crate::lens::yield_tiles(&view);
+    assert!(
+        tiles.iter().all(|t| t.hex != town),
+        "a town's tile has its banner, not icons"
+    );
+    let grass = tiles
+        .iter()
+        .find(|t| t.hex == hex(7, 5))
+        .expect("grassland yields");
+    let faction = view
+        .players
+        .iter()
+        .find(|p| p.id == view.me)
+        .unwrap()
+        .faction;
+    assert_eq!(
+        grass.yields,
+        crate::city::tile_yields(&view, faction, hex(7, 5))
+    );
+    assert!(grass.yields.food > 0);
+    // Tile order, row by row, as `buildOverlayTiles` lists them.
+    let order: Vec<usize> = tiles.iter().map(|t| view.index(t.hex).unwrap()).collect();
+    assert!(order.windows(2).all(|w| w[0] < w[1]));
+}

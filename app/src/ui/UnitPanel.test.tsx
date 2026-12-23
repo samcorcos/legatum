@@ -213,6 +213,16 @@ it('names Siege once when only Siege is short of Iron', async () => {
   expect(lines).toContain('Siege needs 1 Iron. You have no Iron: bring an Iron deposit inside your borders.');
 });
 
+it('names Siege once when the reason from the engine already starts with it', async () => {
+  const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 500, spare: 2 });
+  unit.siege_offer = { price: { total: 160, parts: [] }, blocker: 'Siege: needs 160 Gold' };
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  const lines = [...container.querySelectorAll('.improve-reason')].map((p) => p.textContent);
+  expect(lines).toContain('Siege: needs 160 Gold');
+  expect(lines.join(' ')).not.toContain('Siege: Siege');
+});
+
 it('shares one Iron reason between Upgrade and Siege and links both disabled controls to it', async () => {
   const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 500, spare: 0 });
   unit.siege_offer = { price: { total: 160, parts: [] }, blocker: `Siege: ${NO_IRON[0].toLowerCase()}${NO_IRON.slice(1)}` };

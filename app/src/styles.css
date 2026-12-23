@@ -1097,6 +1097,9 @@ dialog.settings-modal {
   .topbar[data-compact~='erachip'] .turn-year { font-size: 19px; }
   .topbar[data-compact~='tight'] .brand { padding: 0 16px; }
   .topbar[data-compact~='brand'] .brand { display: none; }
+  /* The connection's coloured mark is enough: its tooltip says the state, and a screen reader still gets the word. */
+  .topbar[data-compact~='online'] .net-word { font-size: 0; letter-spacing: 0; }
+  .topbar[data-compact~='online'] .net .conn-dot { margin-right: 0; }
   /* The Switzerland' hoard readout is also in the race row and the Gold tooltip. */
   .topbar[data-compact~='hoard'] .gold-hoard-readout { display: none; }
   /* Keep painted art legible; narrow chips shed figures before art. */
@@ -1119,8 +1122,10 @@ dialog.settings-modal {
   /* With "of 40" gone, a score game's last turns redden the number itself. */
   .topbar[data-compact~='words'] .turn-number:has(+ .turn-of.last) { color: var(--bad); }
   .topbar[data-compact~='words'] .turn { gap: 6px; }
+  .topbar[data-compact~='words'] .menu { padding-inline: 6px; }
+  /* The prompt is already red: its "!" gives the words room. */
+  .topbar[data-compact~='words'] .research-chip.needs::after { display: none; }
   .topbar[data-compact~='words'] .turn-meta { gap: 0; }
-  .topbar[data-compact~='words'] .research-chip.needs::after { flex: none; }
   /* The city glyph is 15px wide; 4px gutters plus the border keep a 24px hit area. */
   .topbar[data-compact~='cities'] .tb-nav-cities { padding-inline: 4px; letter-spacing: 0; }
   .topbar[data-compact~='cities'] .tb-nav-cities .tb-label { display: none; }
@@ -1273,6 +1278,7 @@ dialog.settings-modal {
 }
 .research-chip.needs::after {
   content: '!';
+  flex: none;
   display: inline-grid;
   place-items: center;
   width: 14px;
@@ -3177,7 +3183,7 @@ dialog.settings-modal {
 /* The whole fight at a city (core CityAssaultForecast): the city, the garrison under it, your unit, and whether it is captured this turn.
    Each row is a label and its HP before and after; the capture sentence is coloured and also says it in words. */
 .forecast-assault { margin: 0 16px 8px; padding: 6px 8px; border-left: 3px solid var(--rule-2); background: var(--paper-2, transparent); }
-.forecast-assault-title { font: 600 12px/1.25 var(--sans); color: var(--ink-2); margin-bottom: 4px; }
+.forecast-assault-title { font: 600 12px/1.25 var(--sans); color: var(--ink-2); margin-bottom: 4px; text-wrap: balance; }
 /* A long name beside a long note ("Spearman garrison" and "−32 carried over") may not fit one line: the health drops to the
    next line, right-aligned, and the name is never broken mid-word (#2167). */
 .forecast-assault-row { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 8px; font-size: 13px; line-height: 1.4; }
@@ -4607,14 +4613,15 @@ dialog.gameover::backdrop {
 .cp-wonder img { flex: none; object-fit: contain; }
 .tilecard-benefits .yield-icon { margin-left: 4px; vertical-align: -2px; }
 
-.tb-nav-cities { display: inline-flex; align-items: center; gap: 6px; padding-inline: 14px; }
+.tb-nav-cities { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding-inline: 14px; }
 
 .rival-win { display: grid; gap: 6px; }
 .rival-win-line { margin: 0; font: 600 13px/1.35 var(--sans); }
 .rival-win-line.muted { font-weight: 500; color: var(--muted); }
 .rival-win-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 2px; }
 .rival-offer { display: inline-flex; flex-direction: column; gap: 2px; }
-.rival-cost { color: var(--bad); font-weight: 600; }
+.rival-cost { color: var(--bad); font-size: 12px; font-weight: 600; }
+.rival-waiver { flex-basis: 100%; color: var(--muted); font-size: 12px; font-weight: 500; }
 .alarm-block .rival-win, .hold-block .rival-win { margin-bottom: 14px; }
 .fside-walls-bar { margin-bottom: 2px; }
 .fside-walls-bar + .fside-hp + .fside-delta, .fside-walls-bar + .fside-hp { margin-bottom: 6px; }

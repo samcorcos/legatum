@@ -9,7 +9,7 @@ import { expect, test, type APIRequestContext, type Page } from '@playwright/tes
 import { setMapSeed } from '../e2e/mapSeed';
 import filmManifest from '../src/assets/cinematics/manifest.json' with { type: 'json' };
 const filmUrls = new Set(Object.values(filmManifest.films).map((film) => film.url));
-import { endPlanning } from '../e2e/turnActions';
+import { endPlanning, skipOpeningFilm } from '../e2e/turnActions';
 import { clearOverlays } from './clearOverlays';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
@@ -306,9 +306,7 @@ test('a visitor plays: title, a people, turns, a second city, save and load, wit
   await expect(page.getByTestId('turn-number')).toHaveText('1', { timeout: 60_000 });
   // A new game opens on the people's introduction; Begin starts the first turn.
   const intro = page.getByTestId('people-intro');
-  const opening = page.getByTestId('opening-cinematic');
-  await expect(opening.or(intro)).toBeVisible();
-  if (await opening.isVisible()) await opening.getByRole('button', { name: /^Skip/ }).click();
+  await skipOpeningFilm(page);
   await expect(intro.getByRole('heading', { name: 'Athens', exact: true })).toBeVisible();
   await intro.getByRole('button', { name: /^Begin/ }).click();
   await expect(intro).toHaveCount(0);
