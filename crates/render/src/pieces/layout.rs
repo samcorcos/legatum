@@ -358,7 +358,10 @@ fn spec(view: &PlayerView, seats: &Seats, c: &CityView) -> Spec {
         color: seats.color(c.owner).rgb,
         tint: seats.tint(c.owner, 0.3).rgb,
         capital: star,
-        glyph: faction.map(|f| format!("glyph-{}", faction_slug(f))),
+        // The "?" every screen shows for an empire not met yet.
+        glyph: Some(faction.map_or("mark-invalid".into(), |f| {
+            format!("glyph-{}", faction_slug(f))
+        })),
         wall_tier,
         wall_upgrades: if wall_tier > 0 {
             c.walls_upgrades.min(MAX_WALL_UPGRADES)

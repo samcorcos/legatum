@@ -89,7 +89,7 @@ impl Seats {
             wears.insert(id, f);
         }
         let mut plays: HashMap<u8, Faction> = players.into_iter().collect();
-        // An empire not met yet has no people on the map: grey, no emblem, generic figures.
+        // An empire not met yet has no people on the map: grey, a "?" for its emblem, generic figures.
         for p in view.players.iter().filter(|p| people_hidden(view, p)) {
             plays.remove(&p.id.0);
             wears.remove(&p.id.0);

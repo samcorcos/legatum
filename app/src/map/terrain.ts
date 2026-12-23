@@ -358,7 +358,7 @@ export class TerrainCache {
   private wallAt = new Map<number, Wall>();
   /** Each empire's current era, 0-based (public): a city is painted in its owner's era. */
   private ownerEra = new Map<number, number>();
-  /** Empires not met yet: grey borders and plain Walls until contact. */
+  /** Empires not met yet: grey dashed borders and plain Walls until contact. */
   private unmet: ReadonlySet<number> = new Set();
   /** Per-tile improvement ground code (0=none, 1=farm, 2=irrigated-farm, 3=pasture, 4=lumber-mill) baked into chunks. */
   private impGround: Uint8Array;
@@ -2839,6 +2839,8 @@ export class TerrainCache {
     const floor = (world: number, minPx: number) => (world > 0 ? Math.max(world, minPx * px) : 0);
     const ink = rgba(S.tone.ink, spec.inkAlpha);
     for (const [owner, idx] of owners) {
+      // Grey alone reads as Germany's steel, so an empire not met yet has a dashed line, like its "?" disc.
+      const dashed = this.unmet.has(owner);
       const col = mapBorderColor(owner);
       const area = new Path2D();
       for (const i of idx) hexPath(area, centerX(i, this.w), centerY(i, this.w), HEX_SIZE + 0.4 * K);
@@ -2884,7 +2886,9 @@ export class TerrainCache {
         const lineW = floor(spec.line, spec.lineMin);
         g.strokeStyle = col;
         g.lineWidth = 2 * (inkW + outerW + lineW);
+        if (dashed) { g.lineCap = 'butt'; g.setLineDash(UNMET_DASH); g.lineDashOffset = UNMET_DASH[0] / 2; }
         g.stroke(path);
+        if (dashed) { g.lineCap = 'round'; g.setLineDash([]); }
         if (outerW) {
           g.strokeStyle = outerCol;
           g.lineWidth = 2 * (inkW + outerW);
@@ -3013,3 +3017,5 @@ function wobblyHex(g: Ctx2D | Path2D, cx: number, cy: number, size: number) {
   }
   g.closePath();
 }
+/** The border dash of an empire not met yet, in world units: two periods to a hex edge, so dashes join at every corner. */
+const UNMET_DASH = [HEX_SIZE / 4, HEX_SIZE / 4];

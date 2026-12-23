@@ -3,7 +3,7 @@ import { unmetSeats } from '../empires';
 import { fromOffset } from '../hex';
 import { playerColor, playerInk, setSeatFactions } from '../theme';
 import type { PlayerView } from '../types';
-import { factionsOnMap } from './render';
+import { factionsOnMap, ownerGlyph } from './render';
 import { mapBorderColor, mapPlayerColor, MAP_STYLES } from './style';
 import { TerrainCache } from './terrain';
 
@@ -47,6 +47,8 @@ describe('an empire not met yet on the map', () => {
     expect(factionsOnMap(view([])).get(1)).toBeUndefined();
     expect(factionsOnMap(view([])).get(0)).toBe('India');
     expect(factionsOnMap(view([1])).get(1)).toBe('Switzerland');
+    expect(ownerGlyph(factionsOnMap(view([])).get(1))).toBe('mark-invalid');
+    expect(ownerGlyph('Switzerland')).toBe('glyph-switzerland');
   });
 
   it('shows its Alpine Redoubt only once met', () => {

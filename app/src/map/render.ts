@@ -501,7 +501,10 @@ interface ViewRenderCache {
 
 const viewRenderCache = new WeakMap<PlayerView, ViewRenderCache>();
 
-/** Each player's people as the map shows them. An empire not met yet has none: generic figures, no emblem. */
+/** A city banner's emblem: its owner's, or the "?" every screen shows for an empire not met yet. */
+export const ownerGlyph = (faction: Faction | undefined): string => faction ? `glyph-${faction.toLowerCase()}` : 'mark-invalid';
+
+/** Each player's people as the map shows them. An empire not met yet has none: generic figures, a "?" for its emblem. */
 export function factionsOnMap(view: PlayerView): Map<number, Faction> {
   const unmet = unmetSeats(view);
   return new Map(view.players.filter((pl) => !unmet.has(pl.id)).map((pl) => [pl.id, pl.faction]));
@@ -1871,7 +1874,7 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
     const mine = c.owner === view.me;
     const faction = factions.get(c.owner);
     // Every named banner needs a shape for ownership, including the smallest named hexes.
-    const glyph = faction ? `glyph-${faction.toLowerCase()}` : null;
+    const glyph = ownerGlyph(faction);
     // A capital taken this turn keeps its filled star until the VP seal lands (momentFx.ts), then goes hollow.
     const marked = bannerSpec(view, c, glyph, c.id === selectedCity);
     const spec = marked.capital?.scored && unscored?.has(c.id) ? { ...marked, capital: { ...marked.capital, scored: false } } : marked;
@@ -1972,7 +1975,7 @@ export function referenceBannerCovers(view: PlayerView, look: LookId, siege: Rea
   const covers = view.cities.map((c) => {
     const world = hexToPixel(c.pos, HEX_SIZE);
     const faction = factions.get(c.owner);
-    const spec = bannerSpec(view, c, faction ? `glyph-${faction.toLowerCase()}` : null, false);
+    const spec = bannerSpec(view, c, ownerGlyph(faction), false);
     const meters = c.owner === view.me && c.visible ? bannerMeters(c, faction) : [];
     const at = { x: world.x * LANDMARK_REF_ZOOM, y: world.y * LANDMARK_REF_ZOOM };
     const tile = tileIndex(c.pos, view.width, view.height);

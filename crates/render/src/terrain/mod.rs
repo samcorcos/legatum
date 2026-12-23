@@ -399,6 +399,8 @@ pub struct TerrainPainter {
     relief: Vec<Relief>,
     /// Border colour per player id (`mapBorderColor`).
     border: Vec<Rgba>,
+    /// Player ids not met yet: their borders are dashed (`UNMET_DASH`).
+    unmet: Vec<u8>,
     /// Every tree on the map, back to front (`buildForest`), and each tile's trees (indices, ascending).
     trees: Vec<crate::forest::Tree>,
     trees_by_tile: Vec<Vec<u32>>,
@@ -452,6 +454,7 @@ impl TerrainPainter {
             relief_cache: ReliefCache::default(),
             relief: Vec::new(),
             border: Vec::new(),
+            unmet: Vec::new(),
             trees: Vec::new(),
             trees_by_tile: vec![Vec::new(); n],
             rivers: Vec::new(),
@@ -500,6 +503,12 @@ impl TerrainPainter {
         let n = (w * h) as usize;
         // A tile whose owner's border colour changed repaints too: an empire met for the first time.
         let was = std::mem::replace(&mut self.border, border_colors(view));
+        self.unmet = view
+            .players
+            .iter()
+            .filter(|p| people_hidden(view, p))
+            .map(|p| p.id.0)
+            .collect();
         let kind_at = |i: usize| {
             let t = &view.tiles[i];
             if t.explored {
@@ -1254,6 +1263,14 @@ impl TerrainPainter {
                 }
             }
             let cov = |d: f32, r: f32| (r - d + 0.5).clamp(0.0, 1.0);
+            // Grey alone reads as Germany's steel, so an empire not met yet has a dashed line, like its "?" disc.
+            let dashes = self.unmet.contains(&owner).then(|| {
+                let on = |segs: &[[(f32, f32); 2]], r: f32| dash_cover(segs, r, box_);
+                (
+                    on(&free.segs, ink_w + line_w),
+                    on(&shared.segs, ink_w * spec.shared as f32 + line_w),
+                )
+            });
             let band_col = col.with_alpha(spec.band_alpha / steps as f32);
             let pre = |c: Rgba| [c.r * c.a, c.g * c.a, c.b * c.a, c.a];
             let (band_p, col_p, ink_p) = (pre(band_col), pre(col), pre(ink));
@@ -1274,15 +1291,22 @@ impl TerrainPainter {
                             p = over(p, scale(band_p, a));
                         }
                     }
-                    for (d, mul) in [(d_free[k], 1.0), (d_shared[k], spec.shared as f32)] {
+                    for (d, mul, dash) in [
+                        (d_free[k], 1.0, dashes.as_ref().map(|d| d.0[k])),
+                        (
+                            d_shared[k],
+                            spec.shared as f32,
+                            dashes.as_ref().map(|d| d.1[k]),
+                        ),
+                    ] {
                         let iw = ink_w * mul;
-                        let a = cov(d, iw + line_w) * cl;
+                        let a = dash.unwrap_or_else(|| cov(d, iw + line_w)) * cl;
                         if a > 0.0 {
                             p = over(p, scale(col_p, a));
-                            let a = cov(d, iw) * cl;
-                            if a > 0.0 {
-                                p = over(p, scale(ink_p, a));
-                            }
+                        }
+                        let a = cov(d, iw) * cl;
+                        if a > 0.0 {
+                            p = over(p, scale(ink_p, a));
                         }
                     }
                     store(rows, k, p);
@@ -1821,6 +1845,54 @@ fn distance_to(
             }
         }
     }
+}
+
+/// How much of each pixel a dashed stroke of half-width `r` covers (`UNMET_DASH`): every segment is one hex edge, two
+/// periods long, starting and ending half way through a dash, with butt ends.
+fn dash_cover(
+    segs: &[[(f32, f32); 2]],
+    r: f32,
+    (bx0, bx1, by0, by1): (usize, usize, usize, usize),
+) -> Vec<f32> {
+    let mut out = vec![0.0f32; CHUNK * CHUNK];
+    for &[a, b] in segs {
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        let len = (dx * dx + dy * dy).sqrt().max(1e-6);
+        let (ux, uy) = (dx / len, dy / len);
+        let lo = |v: f32, min: usize, max: usize| (v.floor().max(min as f32) as usize).min(max);
+        let hi = |v: f32, max: usize| (v.ceil().max(0.0) as usize).min(max);
+        let reach = r + 1.0;
+        for y in lo(a.1.min(b.1) - reach, by0, by1)..hi(a.1.max(b.1) + reach, by1) {
+            for x in lo(a.0.min(b.0) - reach, bx0, bx1)..hi(a.0.max(b.0) + reach, bx1) {
+                let (px, py) = (x as f32 + 0.5 - a.0, y as f32 + 0.5 - a.1);
+                let (t, off) = (px * ux + py * uy, (px * uy - py * ux).abs());
+                let across = (r - off + 0.5).clamp(0.0, 1.0);
+                if across == 0.0 {
+                    continue;
+                }
+                let along = [(0.0, 0.125), (0.375, 0.625), (0.875, 1.0)]
+                    .iter()
+                    .map(|&(s, e): &(f32, f32)| {
+                        (t - s * len + 0.5).clamp(0.0, 1.0) * (e * len - t + 0.5).clamp(0.0, 1.0)
+                    })
+                    .fold(0.0, f32::max);
+                let k = y * CHUNK + x;
+                out[k] = out[k].max(across * along);
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+#[test]
+fn an_unmet_border_is_dashed_and_joins_at_its_corners() {
+    // One 80 px edge along y = 40: a dash at each end and one in the middle.
+    let cover = dash_cover(&[[(20.0, 40.0), (100.0, 40.0)]], 3.0, (0, CHUNK, 0, CHUNK));
+    let at = |x: usize| cover[40 * CHUNK + x];
+    assert_eq!([at(22), at(60), at(97)], [1.0; 3]);
+    assert_eq!([at(18), at(40), at(80), at(102)], [0.0; 4]);
+    assert_eq!(cover[46 * CHUNK + 60], 0.0);
 }
 
 /// Run `f` over row bands of a chunk's pixels in parallel; every sprite pass clips to its band, so the bands
