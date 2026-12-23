@@ -71,7 +71,7 @@ it('lists the fastest city first for the item', async () => {
 });
 
 it('while the Royal Tomb stops every city, a row waits for it and only offers Queue', async () => {
-  const { view, item } = await fixture();
+  const { view, item, cityIds } = await fixture();
   view.actions = { ...view.actions, tomb: { working: true } } as unknown as PlayerView['actions'];
   for (const city of view.cities) for (const o of city.detail?.options ?? []) if (sameItemForTest(o.item, item)) o.turns = -1;
   const list = render(view, item);
@@ -81,6 +81,12 @@ it('while the Royal Tomb stops every city, a row waits for it and only offers Qu
     expect(row.textContent).not.toContain('pauses');
     expect([...row.querySelectorAll('.wtb-act')].map((b) => b.textContent)).toEqual(['Queue here']);
   }
+  // Queueing in an idle city says so in its row, though the choice sits at the head of the queue.
+  const target = rows(list).find((row) => row.dataset.city === String(cityIds[1]))!;
+  act(() => target.querySelector<HTMLButtonElement>('.wtb-act')!.click());
+  const after = rows(list).find((row) => row.dataset.city === String(cityIds[1]))!;
+  expect(after.textContent).toContain('queued #1');
+  expect(after.querySelector('.wtb-act')).toBeNull();
 });
 
 it('shows a blocked city with a readable reason', async () => {

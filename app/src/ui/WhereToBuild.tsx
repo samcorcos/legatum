@@ -24,7 +24,8 @@ function siteNote(s: BuildSite, cost: number): ReactNode {
   parts.push(s.waits ? <span key="t" className="wtb-turns none">Waits for the tomb</span> : s.turns === null ? <span key="t" className="wtb-turns none">No output</span> : <b key="t" className="wtb-turns">{turnsWord(s.turns)}</b>);
   if (s.state === 'later') parts.push(<span key="s" className="wtb-sub">once researched</span>);
   else if (s.state === 'building' && !s.waits) parts.push(<span key="s" className="wtb-sub">{s.pending ? 'chosen, starts when the turn ends' : 'building it now'}</span>);
-  else if (s.state === 'queued') parts.push(<span key="s" className="wtb-sub">queued #{s.position}</span>);
+  // A stopped city with nothing else to make holds the choice at the head of its queue.
+  else if (s.state === 'queued' || (s.waits && s.position)) parts.push(<span key="s" className="wtb-sub">queued #{s.position}</span>);
   else if (s.stored > 0) parts.push(<span key="s" className="wtb-sub">{s.stored}/{cost} already made</span>);
   if (s.replaces) parts.push(<span key="r" className="wtb-sub" title={`${s.replaces} stops for now. Its progress stays banked in this city and resumes when you build it again.`}>pauses {s.replaces}, progress kept</span>);
   else if (s.idle && s.state === 'ready' && !s.waits) parts.push(<span key="i" className="wtb-sub">city is idle</span>);

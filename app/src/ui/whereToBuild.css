@@ -43,6 +43,9 @@
 :is(.research-detail, .city-panel) .wtb > summary { flex-wrap: wrap; row-gap: 4px; }
 :is(.research-detail, .city-panel) .wtb-line { flex-basis: calc(100% - 20px); }
 :is(.research-detail, .city-panel) .wtb-toggle { margin-left: 13px; }
+/* In the city panel the forecast wraps under the item's name: no dot between them, and it lines up with the name. */
+.city-panel .wtb[open] > summary .wtb-item::after { content: none; }
+.city-panel .wtb[open] .wtb-line { margin-left: 13px; flex-basis: calc(100% - 33px); }
 /* The unlock's name is already just above the box. */
 .research-detail .wtb[open] > summary .wtb-item { display: none; }
 
