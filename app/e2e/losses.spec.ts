@@ -300,7 +300,7 @@ test('1000: in an 8-empire game the fight strip stays above the rivals panel', a
   await page.screenshot({ path: `${art}/1000x600-8-empires-strip.png` });
 });
 
-// A 320 px phone (UI review of #2116): the one-line notice and its close button stay inside the window.
+// A 320 px phone (UI review of #2116): the loss notice and its close button stay inside the window.
 test('320: the phone notice and its × fit the window', async ({ page }) => {
   test.setTimeout(180_000);
   await page.setViewportSize({ width: 320, height: 568 });
@@ -324,8 +324,10 @@ test('320: the phone notice and its × fit the window', async ({ page }) => {
   await page.screenshot({ path: `${art}/320x568-toast.png` });
   // The longest usual line, an empire that shares its people, wraps inside the 40 px instead of losing who did it (#2454).
   const title = toast.locator('.losses-toast-title');
-  await title.evaluate((el) => { el.textContent = 'Lost 2 Tanks to air strikes from the Germans · AI 2'; });
-  expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight), 'the line is whole').toBe(true);
+  for (const line of ['Lost 2 Tanks to air strikes from the Germans · AI 2', 'Lost 2 Rocket Artillery and 2 Tanks to Byzantium · AI 2']) {
+    await title.evaluate((el, line) => { el.textContent = line; }, line);
+    expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight), `whole: ${line}`).toBe(true);
+  }
   expect((await toast.boundingBox())!.height).toBeLessThanOrEqual(40);
 });
 

@@ -879,6 +879,10 @@ describe('the Losses card (#2097)', () => {
     const a = { q: 4, r: 4 }, b = { q: 5, r: 4 };
     const [card] = momentsForTurn([strike(31, rival.id, a), destroyed(31, 'Tank', a), strike(32, rival.id, b), destroyed(32, 'Tank', b)], 0, twins, twins).filter((m) => m.losses);
     expect(card.title).toBe(`Lost 2 ${pluralUnit(name('Tank'))} to air strikes from ${who}`);
+    // Two kinds lost: the empire alone, never nobody, so the phone's two lines still hold it.
+    const [two] = momentsForTurn([strike(31, rival.id, a), destroyed(31, 'Tank', a), strike(32, rival.id, a), destroyed(32, 'Tank', a),
+      strike(33, rival.id, b), destroyed(33, 'RocketArtillery', b), strike(34, rival.id, b), destroyed(34, 'RocketArtillery', b)], 0, twins, twins).filter((m) => m.losses);
+    expect(two.title).toBe(`Lost 2 ${pluralUnit(name('Tank'))} and 2 ${pluralUnit(name('RocketArtillery'))} to ${empireOfPlayer(twins, rival.id)}`);
     expect(fightLabel([strike(31, rival.id, a)], 0, twins, twins)).toBe(`Hit by an air strike from ${who}`);
     const fire = { ...strike(31, rival.id, a), attacker: { City: 9 }, air_strike: false } as unknown as Event;
     expect(fightLabel([fire], 0, twins, twins)).toBe(`Hit by city fire from ${who}`);

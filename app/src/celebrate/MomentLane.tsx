@@ -249,7 +249,7 @@ export function CounterDelta({ counter }: { counter: Counter }) {
 }
 
 /** The phone shell's plates (mobile/moments/): which held cards it draws, and the plate that draws them. With the phone
- * shell on, the Losses card is a one-line notice. */
+ * shell on, the Losses card is a 40 px notice. */
 export interface PhoneMoments { draws(card: Moment): boolean; Plate: ComponentType<{ card: Moment; dismiss(): void; reduced: boolean; more?: { count: number; open(): void } }> }
 
 export function MomentLane({ phone }: { phone?: PhoneMoments }) {

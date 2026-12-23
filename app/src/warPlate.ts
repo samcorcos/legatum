@@ -33,7 +33,7 @@ export function warFacts(view: PlayerView, team: TeamId): string[] {
 }
 
 /** Each side's army points, you first. */
-export function armyRows(view: PlayerView, team: TeamId, extras: TeamId[] = []): { name: string; points: number; you: boolean }[] | null {
+export function armyRows(view: PlayerView, team: TeamId, extras: TeamId[] = []): { team: TeamId; name: string; points: number; you: boolean }[] | null {
   const army = (t: TeamId) => {
     const members = view.players.filter((p) => p.team === t && p.alive);
     return members.length && members.every((p) => p.army !== undefined)
@@ -44,9 +44,9 @@ export function armyRows(view: PlayerView, team: TeamId, extras: TeamId[] = []):
   if (ours === null || theirs === null) return null;
   const more = [...new Set(extras)].filter((t) => t !== view.team && t !== team).flatMap((t) => {
     const points = army(t);
-    return points !== null && view.standings.some((s) => s.team === t) ? [{ name: empireTitle(view, t), points, you: false }] : [];
+    return points !== null && view.standings.some((s) => s.team === t) ? [{ team: t, name: empireTitle(view, t), points, you: false }] : [];
   });
-  return [{ name: 'You', points: ours, you: true }, { name: empireTitle(view, team), points: theirs, you: false }, ...more];
+  return [{ team: view.team, name: 'You', points: ours, you: true }, { team, name: empireTitle(view, team), points: theirs, you: false }, ...more];
 }
 
 /**

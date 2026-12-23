@@ -1,7 +1,7 @@
 import { armyRows, warAction, warFacts, warPlateTerms } from '../warPlate';
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { queueDiplomacy, withLocalDiplomacy } from '../diplomacy';
-import { empireMembers, empireTitle } from '../empires';
+import { empireMembers, empireTitle, headNameIfMet } from '../empires';
 import { useGame } from '../store';
 import { verbFor } from '../plural';
 import type { DiplomaticAction, PeaceProposal, PlayerView, TeamId } from '../types';
@@ -32,7 +32,7 @@ export function armyLine(view: PlayerView, team: TeamId, extras: TeamId[] = []):
   if (!rows) return null;
   const [ours, ...others] = rows;
   // The figure comes first: "Switzerland · AI 2 20" would read as one number.
-  return `Army points: ${[`${ours!.points} for you`, ...others.map((r) => `${r.points} for ${r.name}`)].join(', ')}`;
+  return `Army points: ${[`${ours!.points} for you`, ...others.map((r) => `${r.points} for ${headNameIfMet(view, r.team)}`)].join(', ')}`;
 }
 
 export function Plate({ view, team, mode, children, onClose }: { view: PlayerView; team: TeamId; mode: 'offer' | 'deal' | 'war'; children: ReactNode; onClose(): void }) {
