@@ -35,22 +35,10 @@ struct SummaryLine: Decodable, Equatable {
 }
 
 /// One icon by the web's name for a line of news: a plain icon or a reward emblem, and what the web's `Glyph` draws
-/// itself: a treaty's four-point star, an era's numeral and a natural wonder's painting.
+/// itself: a treaty's star, an era's numeral, a resource's medallion and a natural wonder's painting.
 struct NewsGlyph: View {
     let name: String
     let size: CGFloat
-
-    private struct Star: Shape {
-        func path(in rect: CGRect) -> Path {
-            let unit = rect.width / 10
-            let points: [(CGFloat, CGFloat)] = [(0, -5), (0.95, -0.95), (5, 0), (0.95, 0.95), (0, 5), (-0.95, 0.95),
-                                                (-5, 0), (-0.95, -0.95)]
-            return Path { path in
-                path.addLines(points.map { CGPoint(x: rect.midX + $0.0 * unit, y: rect.midY + $0.1 * unit) })
-                path.closeSubpath()
-            }
-        }
-    }
 
     /// "wonder:MountFuji" is `wonders/mount-fuji-b-128.png`, beside the map's `terrain/`.
     private var wonder: String? {
@@ -72,7 +60,9 @@ struct NewsGlyph: View {
             } else if let wonder {
                 GamePicture(art: wonder, icon: "ruin", size: size, frame: .plain)
             } else if name.hasPrefix("treaty-") {
-                Star().frame(width: size * 0.8, height: size * 0.8)
+                HouseStar().frame(width: size * 0.8, height: size * 0.8)
+            } else if name.hasPrefix("resource-") {
+                ResourceMark(resource: String(name.dropFirst(9)), size: size + 6)
             } else {
                 GameIcon(name: name, size: size)
             }

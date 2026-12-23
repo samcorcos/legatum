@@ -9,6 +9,8 @@ import SwiftUI
 
 struct UnitPageSnapshot: Decodable {
     let name: String
+    /// Its painting, for `GamePicture`.
+    let art: String?
     let kicker: String
     /// What it was told this turn, or stands doing.
     let status: String?
@@ -34,6 +36,8 @@ struct UnitPageSnapshot: Decodable {
 /// One figure (`StatTile` in crates/client/src/unit_facts.rs); `parts` is empty when it has one source.
 struct UnitPageTile: Decodable {
     let key: String
+    /// The web's icon, for `GameIcon`.
+    let icon: String
     let value: String
     let word: String
     let tip: String
@@ -210,7 +214,7 @@ struct UnitPageView: View {
     private var notice: String? { snapshot.notice ?? game.problem }
 
     var body: some View {
-        PageFrame(title: page.name, kicker: page.kicker, dismiss: .close, onBack: { game.closePage() }) {
+        PageFrame(title: page.name, kicker: page.kicker, art: page.art, dismiss: .close, onBack: { game.closePage() }) {
             if let status = page.status {
                 line(status)
             }
@@ -346,9 +350,16 @@ struct UnitPageView: View {
             open = selected ? nil : tile.key
         } label: {
             VStack(spacing: 2) {
-                Text(tile.value)
-                    .font(Atlas.number(20))
-                    .foregroundColor(tile.bad ? Atlas.bad : Atlas.ink)
+                // Five of these fit 288 pt with the icon: "100" beside it is 46 pt of a tile's 52.
+                HStack(spacing: 2) {
+                    GameIcon(name: tile.icon, size: 14)
+                        .foregroundColor(Atlas.ink)
+                    Text(tile.value)
+                        .font(Atlas.number(17))
+                        .foregroundColor(tile.bad ? Atlas.bad : Atlas.ink)
+                        .lineLimit(1)
+                        .fixedSize()
+                }
                 // Five of these fit 288 pt at 12 pt ("strength" is the widest).
                 Text(tile.word)
                     .font(Atlas.body(12))
@@ -450,7 +461,9 @@ struct UnitPageView: View {
         Button {
             game.openCity(city.id)
         } label: {
-            HStack(spacing: 8) {
+            HStack(spacing: 10) {
+                GameIcon(name: "city", size: 20)
+                    .foregroundColor(Atlas.ink)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("In \(city.name)")
                         .font(Atlas.body(16))
@@ -499,12 +512,17 @@ struct UnitPageView: View {
                 game.runUnitOrder(action)
             }
         } label: {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(action.label)
-                    .font(Atlas.body(16))
-                    // Red: asked first, because it can't be undone.
-                    .foregroundColor(refused ? Atlas.muted : action.confirm != nil ? Atlas.bad : Atlas.ink)
-                ForEach(details, id: \.self) { note($0) }
+            HStack(spacing: 10) {
+                // Red: asked first, because it can't be undone.
+                let ink = refused ? Atlas.muted : action.confirm != nil ? Atlas.bad : Atlas.ink
+                GameIcon(name: action.icon, size: 20)
+                    .foregroundColor(ink)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(action.label)
+                        .font(Atlas.body(16))
+                        .foregroundColor(ink)
+                    ForEach(details, id: \.self) { note($0) }
+                }
             }
             .padding(.vertical, 10)
             .padding(.horizontal, 12)

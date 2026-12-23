@@ -204,6 +204,8 @@ fn a_veteran_at_level_3_is_named_from_its_page() {
     );
     let page = &snap["unit_page"];
     assert_eq!(page["name"], "The Iron Wall", "{page}");
+    // A name of its own never loses it its picture.
+    assert_eq!(page["art"], "units/spearman-256.png");
     assert!(
         page["kicker"].as_str().unwrap().starts_with("Spearman · "),
         "{page}"

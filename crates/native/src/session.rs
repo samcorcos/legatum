@@ -539,6 +539,8 @@ pub enum Selected {
         id: UnitId,
         name: String,
         unit: legatum_core::UnitKind,
+        /// Its painting ("units/spearman-256.png"), under the app's `terrain/` folder.
+        art: Option<String>,
         pos: Hex,
         hp: i32,
         moves_left: i32,
@@ -550,7 +552,7 @@ pub enum Selected {
         found: Option<FoundState>,
         /// Its other orders, its promotion and what it was told (`unit_orders.rs`).
         #[serde(flatten)]
-        orders: unit_orders::UnitOrders,
+        orders: Box<unit_orders::UnitOrders>,
     },
     City {
         id: CityId,
@@ -2793,13 +2795,14 @@ impl ClientSession {
                 id: u.id,
                 name: unit_name(view, u.owner, u.kind).into(),
                 unit: u.kind,
+                art: unit_orders::unit_art(view, u.owner, u.kind),
                 pos: u.pos,
                 hp: u.hp,
                 moves_left: u.moves_left,
                 max_moves: u.max_moves,
                 military: u.military,
                 order: self.plan.pending_unit_order(u.id).cloned(),
-                orders: self.unit_orders_of(u),
+                orders: Box::new(self.unit_orders_of(u)),
                 found: is_founder_candidate(view, u).then(|| {
                     let blocker = found_city_blocker(view, u);
                     FoundState {
@@ -4126,6 +4129,7 @@ mod tests {
         use legatum_client::advisor::AdvisorStep;
         let orb = |key: &'static str, label: &str| unit_orders::UnitAction {
             key,
+            icon: "ui-cross",
             label: label.into(),
             sub: None,
             why: None,

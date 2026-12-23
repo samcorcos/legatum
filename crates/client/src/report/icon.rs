@@ -1,6 +1,6 @@
 //! The icon beside each line (TS `reportIcons.ts::eventIcon` and `CATEGORY_ICON`, with the icons `format.ts` gives a line
 //! itself). Beside the plain icons there are the reward emblems (`emblem-*`), the treaty star (`treaty-*`), an era's
-//! numeral (`era-numeral:III`) and a natural wonder's painting (`wonder:MountFuji`), as in the web's `Glyph`.
+//! numeral (`era-numeral:III`), a resource's medallion (`resource-iron`) and a natural wonder's painting (`wonder:MountFuji`), as in the web's `Glyph`.
 
 use super::{Category, Ctx};
 use crate::icons::{building_icon, item_icon, unit_icon};

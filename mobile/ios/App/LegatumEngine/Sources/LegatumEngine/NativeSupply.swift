@@ -98,7 +98,7 @@ enum ResourceArt {
 }
 
 /// The painting, or the resource's first letter when the app has none.
-private struct ResourceMark: View {
+struct ResourceMark: View {
     let resource: String
     let size: CGFloat
 
@@ -135,8 +135,7 @@ struct SupplyRail: View {
                         ResourceMark(resource: coin.resource, size: 24)
                             .overlay(alignment: .bottomTrailing) {
                                 if coin.alert {
-                                    Image(systemName: "exclamationmark.triangle.fill")
-                                        .font(.system(size: 12, weight: .semibold))
+                                    GameIcon(name: "ui-alert", size: 13)
                                         .foregroundColor(Atlas.bad)
                                         .background(Circle().fill(Atlas.paper).padding(-1))
                                         .offset(x: 4, y: 4)
