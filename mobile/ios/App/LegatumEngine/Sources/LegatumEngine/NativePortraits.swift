@@ -17,7 +17,7 @@ enum PeopleArt {
     private static let random: URL? = {
         guard let assets = Bundle.main.url(forResource: "public", withExtension: nil)?.appendingPathComponent("assets"),
               let names = try? FileManager.default.contentsOfDirectory(atPath: assets.path) else { return nil }
-        return names.first { $0.hasPrefix("random-choice-360") }.map { assets.appendingPathComponent($0) }
+        return names.first { $0.hasPrefix("random-choice-360-") }.map { assets.appendingPathComponent($0) }
     }()
 
     /// "Switzerland" is `people/switzerland.jpg`.

@@ -30,6 +30,12 @@ GAMES_URL="${games_url%/}" ACCOUNTS_URL="${accounts_url%/}" RELAY_URL="${relay_u
   }) + "\n");
 ' > app/dist/app-config.json
 node tools/release/bundle-films.mjs app/dist
+# The iPhone app finds Random's painting in the web build by the start of its name (NativePortraits.swift).
+random="$(find app/dist/assets -name 'random-choice-360-*.jpg' | wc -l)"
+if [ "$random" -ne 1 ]; then
+  echo "app/dist/assets must hold exactly one random-choice-360-*.jpg; it holds $random" >&2
+  exit 1
+fi
 fi
 # The native map (crates/render, the iPhone app) paints towns from the same city art the web map imports
 # (app/src/map/cityArt.ts); Vite renames those files, so the apps also carry them under their own names.

@@ -141,7 +141,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     ratings: { aggression: 3, economy: 5, complexity: 4 },
     pairs: [
       { strength: `Mit'a: free unit upgrades, and 0 Gold upkeep for armies, cities, and Alliances.`, strengthDetail: `Unit upgrades cost 0 Gold, and armies, cities, and Alliances pay no Gold upkeep.`, price: `No Gold at all; each military unit past two costs ${RULES.incaMitaArmyFoodUpkeep} Food/turn from your cities.`, strengthIcon: 'yield-production', priceIcon: 'yield-food' },
-      { strength: `Start with a Warak'aq instead of a Spearman. All Inca units spend 1 move to enter Hills or Forest (river crossings still add 1).`, strengthIcon: 'mark-move' },
+      { strength: `Start with a Warak'aq. Your units cross Hills and Forest for 1 move.`, strengthDetail: `Start with a Warak'aq instead of a Spearman. All Inca units spend 1 move to enter Hills or Forest (river crossings still add 1).`, strengthIcon: 'mark-move' },
       { strength: `Tambos replaces Roadworks (${RULES.tambosCost} Production, ${RULES.tambosRange}/${RULES.railwaysTambosRange} tile range, +1 Food, +${RULES.tambosHealBonus} health heal).`, strengthIcon: 'building-roadworks', onCard: true },
       specialRow('Inca', 'unit-archer'),
     ],
@@ -152,7 +152,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     identity: 'War feeds cities',
     lore: 'From Tenochtitlan, a city of canals and causeways, the Mexica fought to take captives. At the New Fire ceremony, torches carried a renewed flame to the cities.',
     ratings: { aggression: 5, economy: 3, complexity: 2 },
-    pairs: [{ strength: 'Flower Wars: when your melee units kill an enemy military unit, your nearest city gains +1 population.', strengthDetail: FLOWER_WARS, price: AZTEC_NO_HORSES + '.', strengthIcon: 'milestone-twenty-population', priceIcon: 'unit-horseman' }, specialRow('Aztecs', 'unit-eaglewarrior')],
+    pairs: [{ strength: 'Flower Wars: when your melee units kill an enemy military unit, your nearest city gains +1 population.', strengthDetail: FLOWER_WARS, price: `You can't train horse-mounted units.`, priceDetail: AZTEC_NO_HORSES + '.', strengthIcon: 'milestone-twenty-population', priceIcon: 'unit-horseman' }, specialRow('Aztecs', 'unit-eaglewarrior')],
     lose: 'Ranged armies and Walls deny you the melee victories that grow your cities.',
     counteredBy: 'Keep your soldiers alive; contest the smaller cities after the rite.',
   },

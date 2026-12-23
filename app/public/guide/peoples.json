@@ -6,12 +6,12 @@
   {
    "id": "Random",
    "name": "Random people",
-   "identity": "Decided by the map seed",
-   "motto": "Decided by the map seed",
+   "identity": "A surprise",
+   "motto": null,
    "beta": false,
    "note": [
     {
-     "t": "Any people but a beta one, chosen when the game begins."
+     "t": "You get any people except a beta one, chosen when the game begins."
     }
    ],
    "strengths": [],
@@ -295,7 +295,7 @@
    ],
    "price": [
     {
-     "t": "The Aztecs cannot train horse-mounted units; Early Tanks, Tanks and later armour are allowed."
+     "t": "You can't train horse-mounted units."
     }
    ],
    "goal": {
@@ -575,7 +575,7 @@
     ],
     [
      {
-      "t": "Start with a Warak'aq instead of a Spearman. All Inca units spend 1 move to enter Hills or Forest (river crossings still add 1)."
+      "t": "Start with a Warak'aq. Your units cross Hills and Forest for 1 move."
      }
     ]
    ],

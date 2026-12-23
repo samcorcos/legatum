@@ -13,10 +13,12 @@ it('Aztecs use the existing portrait and teach Flower Wars, armour and the New F
   expect(FACTION_GOAL.Aztecs.icon).toBe('goal-new-fire');
   const sheet = renderToStaticMarkup(<FactionSheetView faction="Aztecs" sheetId="aztecs" />);
   expect(sheet).toContain('Flower Wars');
-  expect(sheet).toContain('Early Tanks, Tanks and later armour are allowed');
+  expect(sheet).toContain('train horse-mounted units.');
   expect(sheet).toContain('Offer 30 population');
   expect(FACTION_INFO.Aztecs.rule).not.toContain('Unique piece:');
-  expect(renderToStaticMarkup(<GuideContent section="factions" />)).toContain('Flower Wars');
+  const guide = renderToStaticMarkup(<GuideContent section="factions" />);
+  expect(guide).toContain('Flower Wars');
+  expect(guide).toContain('Early Tanks, Tanks and later armour are allowed');
 });
 
 it('Aztecs exclude all five horse units and permit both armour eras', () => {

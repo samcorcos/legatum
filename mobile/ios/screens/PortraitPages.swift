@@ -5,6 +5,9 @@ let portraitPages: [TourPage] = [
     TourPage("opponents-teams", save: nil, open: { $0.showOpponents() }, shown: { $0.setup.teamsOn && $0.setup.page != nil }),
     TourPage("people-picker", save: nil, open: { $0.showPeoplePicker() }, shown: { !$0.factions.isEmpty }),
     TourPage("people-card", save: nil, open: { $0.showPeopleCard("Rome", own: true) }, shown: { !$0.factions.isEmpty }),
+    TourPage("people-card-inca", save: nil, open: { $0.showPeopleCard("Inca", own: true) }, shown: { !$0.factions.isEmpty }),
+    TourPage("people-card-chosen", save: nil, open: { $0.showPeopleCard("Switzerland", own: true) }, shown: { !$0.factions.isEmpty }),
+    TourPage("setup-random", save: nil, open: { $0.showRandomSetup() }, shown: { $0.setup.page?.lobby.slots.first?.faction == "Random" }),
     TourPage("people-card-random", save: nil, open: { $0.showPeopleCard("Random", own: false) }, shown: { !$0.factions.isEmpty }),
     TourPage("rival-offer", open: { await $0.openRival { $0.waiting == true } }, shown: { $0.snapshot?.empire?.waiting != nil }),
     TourPage("rival-answered", open: { await $0.acceptOffer() }, shown: { $0.snapshot?.empire?.answers.first?.answered == true }),
@@ -22,18 +25,25 @@ extension NativeGame {
         ScreenTourScene.show(OpponentsView(game: self, setup: setup, picking: .constant(nil), onDone: {}))
     }
 
-    /// The people picker for an opponent, so Random people is in it.
+    /// The people picker, as for an opponent.
     @MainActor
     func showPeoplePicker() {
         ScreenTourScene.show(PeoplePicker(game: self, title: "Choose an opponent", chosen: "Random",
                                           onPick: { _ in }, onClose: {}))
     }
 
-    /// A people's card (Rome has the longest lines).
+    /// A people's card (Rome has one of the longest lines); Switzerland is the people chosen.
     @MainActor
     func showPeopleCard(_ people: String, own: Bool) {
         ScreenTourScene.show(PeoplePicker(game: self, title: own ? "Your people" : "Choose an opponent", chosen: "Switzerland",
                                           own: own, viewing: people, onPick: { _ in }, onClose: {}))
+    }
+
+    /// New game with Random people for you.
+    @MainActor
+    func showRandomSetup() {
+        openSetup()
+        setup.change(["m": "set_slot", "seat": 0, "patch": ["faction": "Random"]])
     }
 
     /// The page of the first rival whose race row `fits`.

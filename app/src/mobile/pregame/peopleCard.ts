@@ -20,8 +20,8 @@ export interface PeopleCard {
   name: string;
   /** Three words on the tile. */
   identity: string;
-  /** The line under the name, in its quotation marks. */
-  motto: string;
+  /** The line under the name, in its quotation marks; none for Random. */
+  motto: string | null;
   beta: boolean;
   /** Random's one line, in place of strengths. */
   note: string | null;
@@ -37,8 +37,8 @@ export interface PeopleCard {
 export function peopleCard(f: FactionChoice): PeopleCard {
   if (f === 'Random') {
     return {
-      id: f, name: 'Random people', identity: 'Decided by the map seed', motto: 'Decided by the map seed', beta: false,
-      note: 'Any people but a beta one, chosen when the game begins.', strengths: [], price: null, goal: null,
+      id: f, name: 'Random people', identity: 'A surprise', motto: null, beta: false,
+      note: 'You get any people except a beta one, chosen when the game begins.', strengths: [], price: null, goal: null,
       play: 'Play a random people', choose: 'Choose a random people',
     };
   }

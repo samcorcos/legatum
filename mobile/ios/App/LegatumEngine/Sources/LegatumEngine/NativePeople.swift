@@ -31,7 +31,8 @@ struct PeopleWords: Decodable, Identifiable {
     let id: String
     let name: String
     let identity: String
-    let motto: String
+    /// None for Random.
+    let motto: String?
     let beta: Bool
     /// Random's one line.
     let note: [LinePiece]?
@@ -54,15 +55,18 @@ struct LinePiece: Decodable {
 /// reads the words.
 struct PieceLine: View {
     let pieces: [LinePiece]
-    /// Said first, in bold ("The Reserve · ").
+    /// What the line is, for VoiceOver only ("Price: "): its mark is hidden there.
+    let kind: String
+    /// Shown first, in bold ("The Reserve").
     let lead: String?
     @State private var icons: [String: UIImage]
 
     private static let side: CGFloat = 14
     private static var pixels: Int { Int((side * UIScreen.main.scale).rounded(.up)) }
 
-    init(pieces: [LinePiece], lead: String? = nil) {
+    init(pieces: [LinePiece], kind: String = "", lead: String? = nil) {
         self.pieces = pieces
+        self.kind = kind
         self.lead = lead
         var ready: [String: UIImage] = [:]
         for name in pieces.compactMap(\.icon) { ready[name] = Self.sized(IconArt.cached(name, pixels: Self.pixels)) }
@@ -93,10 +97,10 @@ struct PieceLine: View {
         }
     }
 
-    private var words: String { (lead ?? "") + pieces.map(\.t).joined() }
+    private var words: String { kind + (lead.map { $0 + ". " } ?? "") + pieces.map(\.t).joined() }
 
     private var line: Text {
-        var out = Text(verbatim: lead ?? "").font(Atlas.number(15))
+        var out = Text(verbatim: lead.map { $0 + " · " } ?? "").font(Atlas.number(15))
         for piece in pieces {
             if let n = piece.n, let name = piece.icon, let icon = icons[name] {
                 let mark = Text(Image(uiImage: icon)).foregroundColor(Self.colour(name)).baselineOffset(-2)
@@ -122,6 +126,36 @@ struct PieceLine: View {
     }
 }
 
+/// The mark on the people you have now.
+private struct ChosenMark: View {
+    var body: some View {
+        Image(systemName: "checkmark")
+            .font(.system(size: 12, weight: .bold))
+            .foregroundColor(Atlas.accent)
+            .frame(width: 22, height: 22)
+            .background(Circle().fill(Atlas.vellum))
+            .overlay(Circle().stroke(Atlas.rule, lineWidth: 1))
+    }
+}
+
+/// A page that stays under the one opened from it. It takes no touches while covered, nor for a moment after, so a
+/// double tap on Back goes back once.
+private struct Under: ViewModifier {
+    let covered: Bool
+    @State private var settling = false
+
+    func body(content: Content) -> some View {
+        content
+            .allowsHitTesting(!covered && !settling)
+            .accessibilityHidden(covered)
+            .onChange(of: covered) { now in
+                guard !now else { return }
+                settling = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { settling = false }
+            }
+    }
+}
+
 /// Choosing a people: every people at once (Random first), and a tile opens that people's card, whose one button
 /// chooses. The grid stays under the card, so Back returns to the same place in it.
 struct PeoplePicker: View {
@@ -141,9 +175,9 @@ struct PeoplePicker: View {
     var body: some View {
         ZStack {
             roster
-                .accessibilityHidden(viewing != nil)
+                .modifier(Under(covered: viewing != nil))
             if let open = viewing, let book = PeopleBook.bundled, book.peoples.contains(where: { $0.id == open }) {
-                PeopleCardPage(book: book, title: title, own: own, viewing: open, open: { viewing = $0 },
+                PeopleCardPage(book: book, title: title, own: own, chosen: chosen, viewing: open, open: { viewing = $0 },
                                onPick: onPick, onBack: { viewing = nil })
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing))
             }
@@ -188,15 +222,20 @@ struct PeoplePicker: View {
             onTap()
         } label: {
             VStack(spacing: 2) {
-                PeoplePortrait(faction: id == "Random" ? nil : id, size: 64)
+                PeoplePortrait(faction: id == "Random" ? nil : id, size: 56)
                     .overlay(alignment: .bottomTrailing) {
-                        if on {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 12, weight: .bold))
-                                .foregroundColor(Atlas.accent)
-                                .frame(width: 22, height: 22)
-                                .background(Circle().fill(Atlas.vellum))
-                                .overlay(Circle().stroke(Atlas.rule, lineWidth: 1))
+                        if on { ChosenMark() }
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if beta {
+                            Text("Beta")
+                                .font(Atlas.body(12))
+                                .foregroundColor(Atlas.muted)
+                                .fixedSize()
+                                .padding(.horizontal, 5)
+                                .background(Capsule().fill(Atlas.vellum))
+                                .overlay(Capsule().stroke(Atlas.rule, lineWidth: 1))
+                                .offset(x: 18, y: -2)
                         }
                     }
                     .padding(.bottom, 4)
@@ -208,15 +247,10 @@ struct PeoplePicker: View {
                         .font(Atlas.body(12))
                         .foregroundColor(Atlas.muted)
                 }
-                if beta {
-                    Text("Beta")
-                        .font(Atlas.body(12))
-                        .foregroundColor(Atlas.muted)
-                }
             }
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.vertical, 10)
+            .padding(.vertical, 5)
             .padding(.horizontal, 4)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background(RoundedRectangle(cornerRadius: 14).fill(Atlas.vellum))
@@ -224,17 +258,18 @@ struct PeoplePicker: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
+        .accessibilityLabel([name, identity, beta ? "Beta" : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
 /// A people's card: the large painting, name, motto, two strengths, the price, the goal with its VP and the way to the
-/// full rules. A swipe looks at the next people; only the button chooses.
+/// full rules. A swipe on the painting or the name looks at the next people; only the button chooses.
 struct PeopleCardPage: View {
     let book: PeopleBook
     let title: String
     let own: Bool
+    let chosen: String
     let viewing: String
     let open: (String) -> Void
     let onPick: (String) -> Void
@@ -249,8 +284,8 @@ struct PeopleCardPage: View {
 
     var body: some View {
         ZStack {
-            card
-                .accessibilityHidden(reading)
+            GeometryReader { screen in card(short: screen.size.height < 600) }
+                .modifier(Under(covered: reading))
             if reading {
                 GuideView(close: { reading = false }, opensAt: "factions", heading: people.name)
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom))
@@ -271,15 +306,23 @@ struct PeopleCardPage: View {
         open(book.peoples[(at + step + book.peoples.count) % book.peoples.count].id)
     }
 
-    private var card: some View {
+    /// `short`: a small phone, or one on its side. The painting and the motto make room for the lines.
+    private func card(short: Bool) -> some View {
         PageFrame(title: title, part: viewing, onBack: onBack) {
-            SlideIn(from: reduceMotion ? 0 : way) {
-                PeopleBanner(faction: people.id, fades: true, ratio: 1.25)
+            VStack(alignment: .leading, spacing: 0) {
+                SlideIn(from: reduceMotion ? 0 : way) {
+                    PeopleBanner(faction: people.id, fades: true, ratio: short ? 2 : 1.25)
+                }
+                // The name sits in the painting's fade.
+                .padding(.bottom, -14)
+                heading(short: short)
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
             }
+            // Never over the lines or the filled button, and beside the page's own scrolling.
+            .contentShape(Rectangle())
+            .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { swiped($0) })
             .padding([.horizontal, .top], -16)
-            // The name sits in the painting's fade.
-            .padding(.bottom, -32)
-            heading
             lines
         } dock: {
             Button {
@@ -290,14 +333,21 @@ struct PeopleCardPage: View {
             }
             .buttonStyle(AtlasButtonStyle(filled: true))
         }
-        // Beside the page's own scrolling, and only for a mostly sideways drag, as on the web.
-        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { drag in
-            let dx = drag.translation.width
-            if abs(dx) > 48, abs(dx) > abs(drag.translation.height) * 1.5 { go(dx < 0 ? 1 : -1) }
-        })
     }
 
-    private var heading: some View {
+    /// Only a mostly sideways drag counts, as on the web. From the screen's left edge it is iOS's own Back.
+    private func swiped(_ drag: DragGesture.Value) {
+        let dx = drag.translation.width
+        guard abs(dx) > 48, abs(dx) > abs(drag.translation.height) * 1.5 else { return }
+        if drag.startLocation.x >= 24 {
+            go(dx < 0 ? 1 : -1)
+        } else if dx > 0 {
+            Feel.select()
+            onBack()
+        }
+    }
+
+    private func heading(short: Bool) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(people.name)
@@ -312,15 +362,20 @@ struct PeopleCardPage: View {
                         .padding(.vertical, 3)
                         .overlay(Capsule().stroke(Atlas.rule, lineWidth: 1))
                 }
+                if people.id == chosen {
+                    ChosenMark().accessibilityHidden(true)
+                }
             }
             .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
+            .accessibilityAddTraits(people.id == chosen ? [.isHeader, .isSelected] : .isHeader)
             .accessibilityAction(named: "Next people") { go(1) }
             .accessibilityAction(named: "Previous people") { go(-1) }
-            Text(people.motto)
-                .font(Atlas.title(20))
-                .foregroundColor(Atlas.muted)
-                .fixedSize(horizontal: false, vertical: true)
+            if let motto = people.motto {
+                Text(motto)
+                    .font(Atlas.title(short ? 17 : 20))
+                    .foregroundColor(Atlas.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -330,13 +385,13 @@ struct PeopleCardPage: View {
                 row(GameIcon(name: "ui-random", size: 20), Atlas.ink, PieceLine(pieces: note))
             }
             ForEach(Array(people.strengths.enumerated()), id: \.offset) { _, strength in
-                row(GameIcon(name: "ui-trend-up", size: 20), Atlas.good, PieceLine(pieces: strength))
+                row(GameIcon(name: "ui-trend-up", size: 20), Atlas.good, PieceLine(pieces: strength, kind: "Strength: "))
             }
             if let price = people.price {
-                row(GameIcon(name: "ui-trend-down", size: 20), Atlas.bad, PieceLine(pieces: price))
+                row(GameIcon(name: "ui-trend-down", size: 20), Atlas.bad, PieceLine(pieces: price, kind: "Price: "))
             }
             if let goal = people.goal {
-                row(GameIcon(name: "vp", size: 20), Atlas.vp, PieceLine(pieces: goal.terms, lead: "\(goal.name) · "))
+                row(GameIcon(name: "vp", size: 20), Atlas.vp, PieceLine(pieces: goal.terms, kind: "Goal: ", lead: goal.name))
             }
             if people.id != "Random" {
                 RowSeparator()

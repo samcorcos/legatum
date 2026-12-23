@@ -407,17 +407,25 @@ struct OnlineRoomPage: View {
     }
 
     var body: some View {
-        if pickingPeople {
-            PeoplePicker(game: game, title: "Your people", chosen: room.myPeople ?? "Random", own: true) { faction in
-                online.send(["m": "room_people", "faction": faction])
-                pickingPeople = false
-            } onClose: {
-                pickingPeople = false
+        Group {
+            if pickingPeople, canPickPeople {
+                PeoplePicker(game: game, title: "Your people", chosen: room.myPeople ?? "Random", own: true) { faction in
+                    online.send(["m": "room_people", "faction": faction])
+                    pickingPeople = false
+                } onClose: {
+                    pickingPeople = false
+                }
+            } else {
+                page
             }
-        } else {
-            page
+        }
+        .onChange(of: canPickPeople) { can in
+            if !can { pickingPeople = false }
         }
     }
+
+    /// Your people can change until you are Ready (from any of your devices) or leave your seat.
+    private var canPickPeople: Bool { room.mySeat != nil && !room.myReady }
 
     private func back() {
         if room.host, hasGuests {

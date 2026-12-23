@@ -519,7 +519,7 @@ the web's timings and in its order (moves and other teams' fights first, then yo
   borders, victory points), the capture celebration (`celebrate/mapEffect.ts`) and the Map animations setting.
 
 As built: the peoples' paintings (`NativePortraits.swift`). `PeoplePortrait` is the web phone's round portrait (40 pt in
-a row, 64 pt in the people picker, a dashed "?" for an empire not met or a random people); `PeopleBanner` is the wide
+a row, 56 pt in the people picker, a dashed "?" for an empire not met or a random people); `PeopleBanner` is the wide
 strip over the New game page's "You play" card and a rival's page (the painting's top half, at most 430 pt wide,
 or 260 on a phone on its side, where the web cuts 18% down, so both faces are whole in every painting). The race rows show the portrait where the rank was, and the rank moves
 under the name ("2nd · War"). The pictures are the repository's 512 px paintings as JPEGs, copied by
@@ -537,11 +537,6 @@ Sparta, or Choose Sparta) chooses. The New game page's hero card carries the ide
 `app/src/mobile/pregame/peopleCard.ts` serves both web screens, and `peopleCardExport.test.ts` writes it to
 `app/public/guide/peoples.json`, which the app reads (refresh with `PEOPLES_WRITE=1`). Not yet: seen on a phone or
 simulator; the paid lock (paid peoples are switched off everywhere today).
-
-As built (2026-12-23): the web's icons (`crates/native/src/icons.rs`, `NativeIcons.swift`). `GameIcon(name:size:)` shows an
-icon of `app/src/assets/icons`, or a people's glyph, by its web name in the text's colour. iOS 15 can't draw an SVG, so
-the map's rasteriser draws the file the app already carries for the map; nothing ships twice. New native pages use it,
-never an SF Symbol, for anything the web has an icon for.
 
 As built (2026-12-23): the web's icons (`crates/native/src/icons.rs`, `NativeIcons.swift`). `GameIcon(name:size:)` shows an
 icon of `app/src/assets/icons`, or a people's glyph, by its web name in the text's colour. iOS 15 can't draw an SVG, so

@@ -69,7 +69,7 @@ export function FactionPager({ value, choices = ROSTER_CHOICES, seat, onPick, on
       <section className="m-pager-sheet" aria-live="polite" aria-labelledby="m-pager-name">
         <div className="m-pager-read">
           <h1 id="m-pager-name">{card.name}{card.beta && <span className="m-tag">Beta</span>}</h1>
-          <p className="m-pager-motto">{card.motto}</p>
+          {card.motto && <p className="m-pager-motto">{card.motto}</p>}
           <ul className="m-pager-lines">
             {card.note && <li><Icon name="ui-random" size={20} /><span>{card.note}</span></li>}
             {card.strengths.map((text, i) => <li key={`s${i}`}><Icon name="ui-trend-up" size={20} className="m-good" /><span><Amounts text={text} /></span></li>)}

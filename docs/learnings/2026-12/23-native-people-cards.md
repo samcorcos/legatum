@@ -8,3 +8,6 @@ refreshed (`PEOPLES_WRITE=1 npx vitest run src/mobile/pregame/peopleCardExport.t
 
 An icon inside SwiftUI text (`Text(Image(uiImage:))`) is drawn at the image's own size: give the `UIImage` the screen's
 scale, or a 14 pt icon comes out three times too big.
+
+A page kept under another in a `ZStack` never appears again, so nothing that starts on `onAppear` sees the return to it: a
+double tap on Back went back twice. `Under` (`NativePeople.swift`) takes no touches while covered, nor for 0.4 s after.
