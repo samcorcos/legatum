@@ -45,6 +45,7 @@ extension NativeGame {
     /// End the turn and wait for the next one.
     func playTurn() async {
         guard let turn = snapshot?.turn else { return }
+        await wait { !self.isSettling }
         endTurn()
         await wait { !self.busy && (self.snapshot?.turn ?? 0) > turn }
         // The new turn is kept in the autosaves after it is shown.
