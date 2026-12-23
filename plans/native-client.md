@@ -473,7 +473,7 @@ web save the phone does not use (rewinds, unit intros, live feedback) ride throu
 switch and Turn times stay until native is the default.
 
 As built (2026-12-21): screenshots of the native screens (issue 2374). `mobile/ios/screens/run.sh` opens each page of `Pages.swift` and the page files beside it from a saved game in the iOS Simulator, at 320x568 and 390x844, on a Mac and in the "Screenshots of the
-native screens" job of a pull request; UI reviewers judge those pictures (`mobile/README.md`). Every new native page
+native screens" job of a pull request labelled `screens` (every pull request until 2026-12-23); UI reviewers judge those pictures (`mobile/README.md`). Every new native page
 adds its line there. Not yet: the game menu, content below the fold, larger text sizes, the deal
 table, the Score ledger, the goal and free technologies pages, other pages without a `TourPage` line, and pages the
 saved games cannot reach.

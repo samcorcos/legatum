@@ -157,7 +157,7 @@ also be run by hand to photograph another branch (`screens_of`); such a run is r
 `ios-engine` and `screens`, and builds no app to sign or upload. It reads no secrets, and does nothing if the repository is private, where Mac runners cost money (a by-hand run then builds nothing at all).
 
 Apple processes an upload for a few minutes before it shows in TestFlight. A pull request that changes `mobile/`,
-the workflow, `app-dist.yml`, `tools/release/app-dist.sh`, `tools/release/bundle-films.mjs` or the native engine runs jobs 1 to 4 and `screens` only, as a build check. Without the secrets below the upload is skipped with a
+the workflow, `app-dist.yml`, `tools/release/app-dist.sh`, `tools/release/bundle-films.mjs` or the native engine runs jobs 1 to 4, as a build check (and `screens` too if the pull request is labelled `screens`). Without the secrets below the upload is skipped with a
 notice.
 
 ### One-time setup

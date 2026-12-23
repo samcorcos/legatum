@@ -159,7 +159,8 @@ the game changed, or by hand from `master`. Setup and steps are in `docs/ops/rel
 ## Screenshots of the native screens
 
 `mobile/ios/screens/run.sh` opens the native pages listed in `Pages.swift` and the page files beside it from a saved game in the iOS Simulator and saves one PNG per page at
-320x568 and 390x844 points (`mobile/ios/screens/out/`, not in Git). On a pull request labelled `screens`, the
+320x568 and 390x844 points (`mobile/ios/screens/out/`, not in Git). On a pull request labelled
+`screens` that changes a file in the workflow's `pull_request` paths (`mobile/` and the native Rust among them), the
 job "Screenshots of the native screens" does the same and keeps the PNGs for a week. It holds a Mac runner for most of an
 hour, so add the label just before the push a reviewer will look at, and take it off afterwards. A label added after the push
 counts from the next one; to photograph a pushed branch, run the workflow by hand with that branch as both `--ref` and

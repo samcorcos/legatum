@@ -23,9 +23,10 @@ name: iPhone test build
 #   - the nightly run finds the game changed in the last day (`changed` below), so phone work that lives
 #     elsewhere in app/ still reaches testers within a day;
 #   - someone runs the workflow by hand.
-# A pull request that touches the shell runs every job but `upload`, so a broken shell is caught before merge
-# and code from a fork never runs next to the key. A repository without the key (a fork, or this one before it
-# is added) skips the upload with a notice instead of failing.
+# A pull request that touches the shell runs every job but `upload` (and `screens`, unless it is labelled
+# `screens`), so a broken shell is caught before merge and code from a fork never runs next to the key. A
+# repository without the key (a fork, or this one before it is added) skips the upload with a notice instead
+# of failing.
 
 on:
   workflow_dispatch:
