@@ -578,7 +578,7 @@ impl ClientSession {
             self.unit_orders.stops = None;
             return Ok(());
         }
-        if legatum_client::unit_orders::route_ends_in_attack(&self.view, end) {
+        if legatum_client::unit_orders::route_ends_in_attack(&self.view, &self.plan.orders, end) {
             self.notice = Some("This route already ends in an attack.".into());
             return Ok(());
         }

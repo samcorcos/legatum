@@ -584,7 +584,10 @@ fn a_one_tile_attack_on_a_war_declared_this_turn_takes_no_stop() {
         assert_eq!(waypoint_route(&orders, u), Some(vec![theirs]));
         // The old check missed it: the War is only queued.
         assert!(!enemy_at(&view, theirs));
-        assert!(route_ends_in_attack(&view, theirs), "city {city_target}");
+        assert!(
+            route_ends_in_attack(&view, &orders, theirs),
+            "city {city_target}"
+        );
         let held = Pointer {
             hover: Some(at.neighbor(2)),
             stops: true,
@@ -599,8 +602,8 @@ fn a_one_tile_attack_on_a_war_declared_this_turn_takes_no_stop() {
             "no route on from the attack"
         );
         // A teammate's tile is no attack: a stop joins on it.
-        assert!(!route_ends_in_attack(&view, mate));
         let onto_mate = vec![Order::MoveUnit { unit: me, to: mate }];
+        assert!(!route_ends_in_attack(&view, &onto_mate, mate));
         assert_eq!(waypoint_route(&onto_mate, u), Some(vec![mate]));
         let marks = turn_marks(
             &view,
@@ -613,6 +616,38 @@ fn a_one_tile_attack_on_a_war_declared_this_turn_takes_no_stop() {
         );
         assert_eq!(marks.reach_from, Some(mate));
     }
+}
+
+/// A Settler's one-tile move onto a unit of a team at Peace is no attack (a civilian never attacks, and no War is
+/// queued): a stop joins on it and the Shift route starts from that tile, as on the web.
+#[test]
+fn a_settlers_one_tile_move_onto_a_unit_at_peace_takes_a_stop() {
+    use crate::unit_orders::{route_ends_in_attack, waypoint_route};
+    let mut s = game_with(&[0, 1], &[], RelationState::Peace);
+    let at = hex(4, 5);
+    let me = unit(&mut s, 0, UnitKind::Settler, at);
+    let theirs = at.neighbor(0);
+    unit(&mut s, 1, UnitKind::Spearman, theirs);
+    let view = view_of(s, 0);
+    let u = unit_view(&view, me);
+    let orders = vec![Order::MoveUnit {
+        unit: me,
+        to: theirs,
+    }];
+    assert_eq!(waypoint_route(&orders, u), Some(vec![theirs]));
+    assert!(!route_ends_in_attack(&view, &orders, theirs));
+    let held = Pointer {
+        hover: Some(theirs.neighbor(0)),
+        stops: true,
+        ..pointer(Some(Picked::Unit(me)))
+    };
+    let marks = turn_marks(&view, &orders, &held, |_| None);
+    assert_eq!(marks.reach_from, Some(theirs));
+    assert_eq!(
+        marks.route.and_then(|r| r.steps.first().map(|s| s.hex)),
+        Some(theirs),
+        "the Shift route starts from the queued tile"
+    );
 }
 
 /// Your Bomber in its hangar at (3, 5), another city of yours at (9, 5), an enemy Spearman at War at (5, 5) and one of

@@ -249,7 +249,7 @@ pub fn turn_marks_with(
         .and_then(|u| waypoint_route(orders, u))
         .filter(|b| {
             b.last()
-                .is_some_and(|end| !route_ends_in_attack(view, *end))
+                .is_some_and(|end| !route_ends_in_attack(view, orders, *end))
         });
     let reach_start = moving.map(|u| match (base, unit) {
         (Some(b), Some(u)) => {
@@ -567,7 +567,7 @@ fn unit_route(
     if pointer.stops
         && let Some(base) = waypoint_route(orders, u).filter(|b| {
             b.last()
-                .is_some_and(|end| !route_ends_in_attack(view, *end))
+                .is_some_and(|end| !route_ends_in_attack(view, orders, *end))
         })
     {
         let end = *base.last().unwrap();

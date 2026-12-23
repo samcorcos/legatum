@@ -179,6 +179,28 @@ describe.skipIf(!available)('F8/F12 real WASM scenarios', () => {
     }
   });
 
+  it("a Settler's one-tile move onto a unit at Peace takes a stop: a civilian never attacks", async () => {
+    const client = await fixture(true);
+    const peace = JSON.parse(client.save());
+    peace.diplomacy.relations.forEach((r: { state: string; guarantee_until: number }) => { r.state = 'Peace'; r.guarantee_until = 0; });
+    peace.units[1].kind = 'Settler';
+    delete peace.archive; // Constructed, as in `fixture`.
+    client.load(JSON.stringify(peace));
+    const view = client.view(0);
+    try {
+      useGame.setState(useGame.getInitialState(), true);
+      const theirs = { q: 4, r: 5 };
+      const queued: Order[] = [{ type: 'MoveUnit', unit: 1, to: theirs }];
+      useGame.setState({ client, humans: [0, 1], views: [view, client.view(1)], orders: [queued, []], seat: 0, selection: { kind: 'unit', id: 1 } });
+      addWaypointSelected({ q: 3, r: 5 });
+      expect(useGame.getState().error ?? '').not.toMatch(/ends in an attack/);
+      const order = useGame.getState().orders[0].find((o) => o.type === 'MoveUnitPath');
+      expect(order && order.type === 'MoveUnitPath' && order.path[0]).toEqual(theirs);
+    } finally {
+      useGame.setState(useGame.getInitialState(), true);
+    }
+  });
+
   it("a stop added to a one-tile move onto a teammate's tile keeps that tile", async () => {
     // Player 1, whose Spearman stands next to the Pikeman, is your teammate.
     const client = await fixture(true, false, true);

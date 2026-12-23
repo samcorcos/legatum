@@ -10,7 +10,7 @@
 use crate::doomed::{can_shoot, shot_clear};
 use crate::path::{PathStep, TurnStart, ViewCost, path_turns};
 use crate::plan::pending_unit_order;
-use crate::rel::{allied_owner, at_war, team_of};
+use crate::rel::at_war;
 use crate::route::{RouteOptions, preview_route_with};
 use legatum_core::view::{AircraftView, CityView, PlayerView, UnitView};
 use legatum_core::{Automation, CityId, Hex, Order, UnitId, VeteranPerk};
@@ -267,16 +267,14 @@ pub fn waypoint_route(orders: &[Order], unit: &UnitView) -> Option<Vec<Hex>> {
     })
 }
 
-/// A route of stops ending on `end` ends in an attack, so no stop is added to it: an enemy there, or a unit or city of a
-/// team that is neither yours nor allied (a War declared this turn is only queued, so the view still says Peace; TS
-/// `enemyAt` on the view with the queued Wars in force). A teammate's or an ally's tile is no attack.
-pub fn route_ends_in_attack(view: &PlayerView, end: Hex) -> bool {
-    let foreign = |owner| {
-        at_war(view, owner)
-            || (team_of(view, owner).is_some_and(|t| t != view.team) && !allied_owner(view, owner))
-    };
-    view.units.iter().any(|u| u.pos == end && foreign(u.owner))
-        || view.cities.iter().any(|c| c.pos == end && foreign(c.owner))
+/// A route of stops ending on `end` ends in an attack, so no stop is added to it (TS `addWaypointSelected`): an enemy
+/// there, counting a War declared this turn, which is only queued while the view still says Peace (TS `enemyAt` on
+/// `withQueuedWars`). A teammate's, an ally's or a team at Peace's tile is no attack.
+pub fn route_ends_in_attack(view: &PlayerView, orders: &[Order], end: Hex) -> bool {
+    match crate::diplomacy::with_queued_wars(view, orders) {
+        Some(v) => crate::intent::enemy_at(&v, end),
+        None => crate::intent::enemy_at(view, end),
+    }
 }
 
 /// TS `joinRoute`: `route` then `leg`, cut back wherever it comes back to a tile it already

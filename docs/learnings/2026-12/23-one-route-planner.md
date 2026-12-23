@@ -24,8 +24,11 @@ Issue 2687. `legatum_client::route` now takes every option of `path.ts::previewR
   Rust map and the iPhone, and on the ordinary web map it becomes the route's first stop pip; a route that then ends
   in an attack is refused as before. That refusal must count a War declared this turn: the attack it queues is a
   one-tile `MoveUnit` onto a team the view still shows at Peace, so `enemyAt` alone let a stop turn it into a route the
-  core halts as blocked (no attack, no move, no warning). The web checks `enemyAt` on `withQueuedWars`; Rust, with no
-  queued-War view, refuses on any unit or city of a team neither yours nor allied (`route_ends_in_attack`).
+  core halts as blocked (no attack, no move, no warning). Both now check the end on the view with this turn's queued
+  Wars in force: TS `enemyAt` on `withQueuedWars`, Rust `route_ends_in_attack` on `diplomacy::with_queued_wars` (a
+  port of `queuedWarTeams`, then core `project_wars_on_view`). A first Rust fix that refused any unit of an unallied
+  team was wrong: a Settler's move onto a unit at Peace is no attack, and a military move left behind after its War
+  was dropped from the plan (`RivalWin.tsx`, or another order in the same diplomacy slot) is none either.
 - `clears` in Rust runs the core's `forecast_attack_mode` on the view. The web's forecast runs on the engine's
   forecast view, where the viewer's units are out of their campaigns (`prepared = false`), so
   `route::forecast_view` clears that flag too, once per preview and only when a friend is attacking.
