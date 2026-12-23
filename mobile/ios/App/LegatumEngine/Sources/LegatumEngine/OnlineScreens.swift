@@ -713,12 +713,14 @@ struct OnlineRoomPage: View {
                             PeoplePortrait(faction: seat.faction)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(seat.people).font(Atlas.body(16)).foregroundColor(Atlas.ink)
+                                    .lineLimit(1).minimumScaleFactor(0.8)
                                 Text(seat.name).font(Atlas.body(13)).foregroundColor(Atlas.muted)
                             }
                             .accessibilityElement(children: .combine)
-                            Spacer()
+                            Spacer(minLength: 0)
                             Button("Take seat") { takeGameSeat(seat) }
                                 .buttonStyle(AtlasButtonStyle())
+                                .fixedSize()
                                 .overlay(Capsule().stroke(index == 0 && !(room.needCode && code.isEmpty) ? Atlas.accent : Color.clear, lineWidth: 2))
                                 .disabled(room.needCode && code.isEmpty)
                         }
@@ -835,6 +837,7 @@ struct OnlineSeatsPage: View {
                         PeoplePortrait(faction: seat.faction)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(seat.me ? "You" : seat.name).font(Atlas.body(16)).foregroundColor(Atlas.ink)
+                                .lineLimit(2).minimumScaleFactor(0.8)
                             Text("\(seat.people) · \(seat.status)").font(Atlas.body(13))
                                 .foregroundColor(seat.connected ? Atlas.muted : Atlas.accent)
                         }

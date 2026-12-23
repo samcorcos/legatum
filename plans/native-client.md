@@ -223,8 +223,8 @@ without a place can't be tapped; what each attacker lost to the city's defence, 
 turns' reports; and the phone sheet's lines that come from no event (where a Settler could go, a garrison free to leave,
 an objective or victory close).
 
-As built (2026-12-23): each row of the turn report has the web's emblem for its news in a ring, red or green with ▼ or ▲
-on its edge for a loss or a gain (`NewsEmblem` in `NativeReport.swift`; the end-of-turn lines keep the plain mark). The
+As built (2026-12-23): each row of the turn report has the web's emblem for its news in a plain ring, with a red ▼ or a
+green ▲ on its edge for a loss or a gain (`NewsEmblem` in `NativeReport.swift`; the end-of-turn lines keep the plain mark). The
 line carries the icon's web name (`crates/client/src/report/icon.rs`, after `reportIcons.ts`, in the same parity test),
 and `NewsGlyph` draws the names that are not files: a treaty's star, an era's numeral, a resource's medallion, a natural wonder's painting. The
 reward emblems (`app/src/assets/rewards`) ship beside the icons.
@@ -362,7 +362,7 @@ desktop report's extras (map replay, eras, the statistics table). The plate says
 (#2466).
 After an online game the report opens the same way, from the finished view the host sends; its dock says Leave game, and
 a host is asked before that closes the game, because the other players lose the result and the report.
-Since 2026-12-23 (#2480) the standings and tallies have each people's portrait, a VP figure its seal (a score has none),
+Since 2026-12-23 (#2480) the standings and tallies have each people's portrait,
 the story and the battles the web's emblems, and the chosen measure its icon. The rows carry the people, since an empire
 that fought no war has no tally and a row's place says nothing. The measure menu's own list is the system's, words only.
 

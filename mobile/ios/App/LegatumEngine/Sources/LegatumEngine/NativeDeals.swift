@@ -51,7 +51,7 @@ struct DealKindChip: Decodable {
 
 struct DealSide: Decodable {
     let title: String
-    let faction: String?
+    let factions: [String]
     let terms: [DealTerm]
     let note: String?
     let add: [DealAddChip]
@@ -333,7 +333,8 @@ struct DealPageView: View {
     private func sideView(_ side: DealSide, mine: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                PeoplePortrait(faction: side.faction, size: 28)
+                // By place: two empires of a team can be the same people.
+                ForEach(Array(side.factions.enumerated()), id: \.offset) { PeoplePortrait(faction: $0.element, size: 28) }
                 SectionHeading(title: side.title)
             }
             VStack(spacing: 0) {

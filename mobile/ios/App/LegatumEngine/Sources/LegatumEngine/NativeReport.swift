@@ -72,21 +72,18 @@ struct NewsGlyph: View {
     }
 }
 
-/// What a line of news is about, in a ring: red for a loss and green for a gain, with ▼ or ▲ on its edge, so the colour
-/// never says it alone.
+/// What a line of news is about, in a plain ring, with a red ▼ for a loss or a green ▲ for a gain on its edge.
 struct NewsEmblem: View {
     let icon: String
     /// "good", "bad" or anything else.
     let tone: String
 
-    private var ink: Color { tone == "good" ? Atlas.good : tone == "bad" ? Atlas.bad : Atlas.ink }
-
     var body: some View {
         NewsGlyph(name: icon, size: 18)
-            .foregroundColor(ink)
+            .foregroundColor(Atlas.ink)
             .frame(width: 30, height: 30)
             .background(Circle().fill(Atlas.paper))
-            .overlay(Circle().strokeBorder(tone == "good" || tone == "bad" ? ink : Atlas.rule, lineWidth: 1))
+            .overlay(Circle().strokeBorder(Atlas.rule, lineWidth: 1))
             .overlay(alignment: .bottomTrailing) {
                 if tone == "good" || tone == "bad" {
                     ToneMark(tone: tone)

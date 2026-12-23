@@ -3,7 +3,7 @@ import SwiftUI
 // The peoples' portraits on the deal table, the Score ledger and the online seats, with the longest names, for the
 // screenshot tour (Pages.swift says what each line holds). The seats are made up here: the tour has no online game.
 let seatPages: [TourPage] = [
-    TourPage("deal", save: nil, open: { await $0.showDeal(6) }, shown: { $0.snapshot?.deal?.theyGive?.faction == "Switzerland" }),
+    TourPage("deal", save: nil, open: { await $0.showDeal(6) }, shown: { $0.snapshot?.deal?.theyGive?.factions == ["Switzerland"] }),
     TourPage("ledger-you", open: { $0.openLedger() }, shown: { $0.snapshot?.ledger != nil }),
     TourPage("ledger-rival", save: "p892-blue-rects-t117.current.legatum", open: { await $0.showLedgerRival() },
              shown: { $0.snapshot?.ledger != nil }),

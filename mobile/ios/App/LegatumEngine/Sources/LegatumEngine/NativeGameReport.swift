@@ -187,13 +187,11 @@ struct GameReportPage: View {
                             .opacity(row.alive ? 1 : 0.6)
                         named(row.name, under: row.fate, mine: row.mine, muted: !row.alive)
                         Spacer(minLength: 4)
-                        // VP is gold with its seal, as on the end plate; a score is ink, and has none.
-                        HStack(spacing: 4) {
-                            if !row.score { GameIcon(name: "vp", size: 16) }
-                            Text(row.value).font(Atlas.number(15))
-                        }
-                        .foregroundColor(row.score ? Atlas.ink : Atlas.vp)
-                        .fixedSize()
+                        // VP is gold, as on the end plate; a score is ink.
+                        Text(row.value)
+                            .font(Atlas.number(15))
+                            .foregroundColor(row.score ? Atlas.ink : Atlas.vp)
+                            .fixedSize()
                     }
                     .modifier(GameReportRow())
                 }
@@ -258,16 +256,16 @@ struct GameReportPage: View {
                 if index > 0 { RowSeparator() }
                 HStack(alignment: .center, spacing: 10) {
                     NewsEmblem(icon: row.icon, tone: row.mark)
-                    Text(row.text)
-                        .font(row.tone == "neutral" ? Atlas.body(15) : Atlas.strong(15))
-                        .foregroundColor(Atlas.ink)
-                        .accessibilityLabel(ToneMark.said(row.mark, row.text))
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 8)
-                    Text("Turn \(row.turn)")
-                        .font(Atlas.body(13))
-                        .foregroundColor(Atlas.muted)
-                        .fixedSize()
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(row.text)
+                            .font(row.tone == "neutral" ? Atlas.body(15) : Atlas.strong(15))
+                            .foregroundColor(Atlas.ink)
+                            .accessibilityLabel(ToneMark.said(row.mark, row.text))
+                            .fixedSize(horizontal: false, vertical: true)
+                        Text("Turn \(row.turn)")
+                            .font(Atlas.body(13))
+                            .foregroundColor(Atlas.muted)
+                    }
                 }
                 .modifier(GameReportRow())
             }

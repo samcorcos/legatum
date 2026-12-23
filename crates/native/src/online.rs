@@ -556,7 +556,8 @@ pub struct SeatLine {
     pub people: String,
     /// "Mongol", "Swiss": names the empire ("the Mongol empire"); `people` is plural.
     pub people_adjective: String,
-    /// Whose portrait the row shows; none for a random people.
+    /// Whose portrait the row shows: the people it plays in this game, or its seat's choice for an empire not met; none
+    /// when that choice is Random.
     pub faction: Option<String>,
     pub me: bool,
     pub ready: bool,

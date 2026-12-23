@@ -127,8 +127,8 @@ pub struct AddChip {
 #[derive(Debug, Serialize)]
 pub struct Side {
     pub title: String,
-    /// Whose portrait stands beside the title: you, or their first empire.
-    pub faction: Option<Faction>,
+    /// Whose portraits stand beside the title: you, or each empire of their team.
+    pub factions: Vec<Faction>,
     pub terms: Vec<Term>,
     pub note: Option<String>,
     pub add: Vec<AddChip>,
@@ -580,17 +580,18 @@ fn sides(
             } else {
                 format!("{they} give")
             },
-            faction: view
+            factions: view
                 .players
                 .iter()
-                .find(|p| {
+                .filter(|p| {
                     if mine {
                         p.id == view.me
                     } else {
-                        p.team == d.team
+                        p.team == d.team && p.alive
                     }
                 })
-                .map(|p| p.faction),
+                .map(|p| p.faction)
+                .collect(),
             terms,
             note: (mine && gold_both).then(|| {
                 format!(
