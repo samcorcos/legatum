@@ -50,9 +50,9 @@ export function JoinScreen() {
           <div />
         </div>
         <p className="setup-lede">
-          {own && !own.connected ? 'Rejoin your seat to keep playing.' : 'Pick an open seat to command that empire.'} Turn {net.status.turn} is being planned.
+          {own ? own.connected ? 'Your seat is in use right now. Take it over to play here.' : 'Rejoin your seat to keep playing.' : 'Pick an open seat to command that empire.'} Turn {net.status.turn} is being planned.
         </p>
-        {net.locked && <JoinCodeField />}
+        {net.locked && <JoinCodeField optional={!!own} />}
         {error && <div className="toast bad inline" role="alert">{error}</div>}
         <div className="join-seats">
           {listed.map((s) => {
@@ -86,7 +86,7 @@ export function JoinScreen() {
                 </div>
                 <div className="join-status">
                   <span className={`conn-dot ${s.connected ? 'on' : ''}`} />
-                  {host ? 'Host' : s.connected ? 'In use: someone is playing this seat right now' : reserved ? 'Reserved' : wasMine ? 'Your seat' : 'Open'}
+                  {host ? 'Host' : s.connected ? wasMine ? 'Your seat, in use right now' : 'In use: someone is playing this seat right now' : reserved ? 'Reserved' : wasMine ? 'Your seat' : 'Open'}
                 </div>
                 {!host && <div className="join-cta">{reserved ? 'Ask the host to open this seat' : s.connected ? 'Take over' : `${wasMine ? 'Rejoin' : 'Play'} as ${s.name}`}</div>}
               </button>
