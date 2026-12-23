@@ -68,6 +68,20 @@ pub fn head_name_if_met(view: &PlayerView, team: TeamId) -> String {
     }
 }
 
+/// "none while at War with the Romans": why an Alliance with `team` would cost no upkeep this turn, or none
+/// (TS `upkeepWaiver`).
+pub fn upkeep_waiver(view: &PlayerView, team: TeamId) -> Option<String> {
+    let (_, winner) = view
+        .diplomacy
+        .upkeep_waivers
+        .iter()
+        .find(|(partner, _)| *partner == team)?;
+    Some(format!(
+        "none while at War with {}",
+        head_name_if_met(view, *winner)
+    ))
+}
+
 /// "the Swiss" to start a sentence: "The Swiss".
 pub fn capitalised(s: &str) -> String {
     s.strip_prefix("the ")

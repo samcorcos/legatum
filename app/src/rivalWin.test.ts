@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FixtureClient } from './test/fixtureEngine';
-import type { PlayerView } from './types';
-import { atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBreakdown, pactLaunchLine, pactLine, pactRule, pactTwoNote, rivalLine, rivalWin } from './rivalWin';
+import { headNameIfMet } from './empires';
+import type { DiplomaticAction, PlayerView } from './types';
+import { allianceCost, atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBreakdown, pactLaunchLine, pactLine, pactRule, pactTwoNote, rivalLine, rivalWin } from './rivalWin';
 import { meetEveryone } from './test/meetEveryone';
 
 let view: PlayerView;
@@ -47,6 +48,15 @@ describe('rivalWin', () => {
     const warring = structuredClone(v);
     warring.diplomacy.relations = warring.diplomacy.relations.map((x) => ((x.a === 0 && x.b === 1) || (x.a === 1 && x.b === 0) ? { ...x, state: 'War' as const } : x));
     expect(rivalWin(warring, 1)!.declare).toBeNull();
+  });
+
+  it('prices an Alliance against them, and says when its upkeep is waived', () => {
+    const offer: DiplomaticAction = { order: { type: 'ProposeTreaty', to: 2, kind: 'Alliance' }, effective_turn: 3, cost: 60, upkeep: 3, blocked_reason: null };
+    expect(allianceCost(offer, view)).toBe('60 Gold now and 3 Gold a turn');
+    const waived = (partner: number): PlayerView => ({ ...view, diplomacy: { ...view.diplomacy, upkeep_waivers: [[partner, 1]] } });
+    expect(allianceCost(offer, waived(2))).toBe(`60 Gold now and 3 Gold a turn (none while at War with ${headNameIfMet(view, 1)})`);
+    // Another partner's waiver says nothing about this one.
+    expect(allianceCost(offer, waived(3))).toBe('60 Gold now and 3 Gold a turn');
   });
 
   it('picks the leading rival within two VP of its target', () => {

@@ -1067,6 +1067,12 @@ fn alliance_upkeep_is_waived_while_at_war_with_a_team_close_to_winning() {
     assert!(!scoring::near_victory(&s, TeamId(2)));
     assert_eq!(economy::upkeep(&s, PlayerId(0)), 1);
     assert_eq!(diplomacy::upkeep_waived_by(&s, TeamId(0), TeamId(1)), None);
+    assert!(
+        player_view(&s, PlayerId(0))
+            .diplomacy
+            .upkeep_waivers
+            .is_empty()
+    );
     // Within 2 VP of its target: the Alliance pays nothing, for both allies, and the Gold
     // breakdown shows the waiver as its own line.
     s.setup.rule_experiments.vp_target = Some(scoring::NEAR_VICTORY_VP as u8);
@@ -1077,6 +1083,15 @@ fn alliance_upkeep_is_waived_while_at_war_with_a_team_close_to_winning() {
     );
     assert_eq!(economy::upkeep(&s, PlayerId(0)), 0);
     assert_eq!(economy::upkeep(&s, PlayerId(1)), 0);
+    // Every price of the Alliance can say so, for both allies.
+    let waivers = |p| {
+        player_view(&s, PlayerId(p))
+            .diplomacy
+            .upkeep_waivers
+            .clone()
+    };
+    assert!(waivers(0).contains(&(TeamId(1), TeamId(2))));
+    assert!(waivers(1).contains(&(TeamId(0), TeamId(2))));
     let gold = economy::player_income(&s, PlayerId(0)).gold;
     assert!(gold.parts.iter().any(|(label, n)| *n == 1
         && label.starts_with("Treaty upkeep: Alliance with")

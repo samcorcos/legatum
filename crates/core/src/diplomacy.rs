@@ -1469,6 +1469,10 @@ pub struct DiplomacyView {
     /// Public: every betrayal still refusing Alliances, for every team's row.
     #[serde(default)]
     pub betrayals: Vec<Betrayal>,
+    /// The teams an Alliance with this one would cost no upkeep this turn, each with the team close
+    /// to winning that waives it (`upkeep_waived_by`). `DiplomaticAction::upkeep` stays the ordinary price.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub upkeep_waivers: Vec<(TeamId, TeamId)>,
     pub queued: Vec<QueuedDiplomaticOrder>,
     pub legacy: bool,
     pub relations: Vec<Relation>,
@@ -1532,6 +1536,7 @@ pub fn view(state: &GameState, me: PlayerId) -> DiplomacyView {
             pact: None,
             exploration: coalition::exploration(state, me),
             betrayals: Vec::new(),
+            upkeep_waivers: Vec::new(),
             queued: Vec::new(),
             legacy: true,
             relations: Vec::new(),
@@ -1685,6 +1690,12 @@ pub fn view(state: &GameState, me: PlayerId) -> DiplomacyView {
             .iter()
             .filter(|b| effective < b.until)
             .cloned()
+            .collect(),
+        upkeep_waivers: state
+            .teams()
+            .into_iter()
+            .filter(|&t| t != team && state.team_alive(t))
+            .filter_map(|t| Some((t, upkeep_waived_by(state, team, t)?)))
             .collect(),
         queued: Vec::new(),
         legacy: false,

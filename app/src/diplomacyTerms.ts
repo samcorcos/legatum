@@ -6,7 +6,7 @@ import { pendingDecisions } from './turnFlow';
 import { useGame } from './store';
 import { callEnding, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, treatyLabel, offerLabel } from './diplomacy';
 import { bordersOpen, goldForViewer, GPT_DEAL_TURNS, gptForViewer, incomingOfferHeadline, RESOURCE_DEAL_TURNS, resourcesForViewer } from './deals';
-import { empireTitle, unitsNearOurs } from './empires';
+import { empireTitle, unitsNearOurs, upkeepPrice, upkeepWaiver } from './empires';
 import { possessiveName } from './plural';
 import { allianceTerms, TREATY_TERMS } from './treaties';
 import { isNoGoldPlayer } from './data';
@@ -44,7 +44,7 @@ export function allianceCosts(action: DiplomaticAction | undefined, view: Player
   if (isNoGoldPlayer(view)) return [];
   const terms = allianceTerms(view.cities.filter((c) => c.owner === view.me).length);
   const upkeep = action?.upkeep ?? terms.upkeep;
-  return [{ tone: 'cost', text: `Upkeep ${upkeep} Gold a turn`, icon: 'yield-gold' }];
+  return [{ tone: 'cost', text: `Upkeep ${upkeepPrice(upkeep, action && upkeepWaiver(view, otherTeam(view, action.order)))}`, icon: 'yield-gold' }];
 }
 
 /** Betraying an ally: what it costs and who stops allying with you, in red. */
