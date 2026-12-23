@@ -20,6 +20,8 @@ struct CityListRow: Decodable {
     let capital: Bool
     /// What it makes, or why it waits ("Granary", "Granary · No output", "Idle").
     let doing: String
+    /// What it makes, painted; nil when it makes nothing.
+    let picture: PictureInfo?
     let turns: Int?
     /// It needs you.
     let bad: Bool
@@ -38,6 +40,7 @@ struct ArmyPage: Decodable {
 
 struct ArmyListRow: Decodable {
     let id: UInt32
+    let picture: PictureInfo?
     let name: String
     /// A veteran's own name.
     let named: String?
@@ -131,8 +134,26 @@ struct ListsLayer: View {
             + "\(row.production) Production"
     }
 
+    /// A city that makes nothing has no painting: a red alert when it needs you, else the city's icon.
+    @ViewBuilder private func cityPicture(_ row: CityListRow) -> some View {
+        if let picture = row.picture {
+            GamePicture(picture)
+        } else {
+            Circle()
+                .fill((row.bad ? Atlas.bad : Atlas.rule).opacity(row.bad ? 0.12 : 0.3))
+                .frame(width: 40, height: 40)
+                .overlay {
+                    GameIcon(name: row.bad ? "ui-alert" : "city", size: 18)
+                        .foregroundColor(row.bad ? Atlas.bad : Atlas.ink)
+                }
+                .overlay(Circle().strokeBorder(row.bad ? Atlas.bad : Atlas.rule, lineWidth: 1))
+                .accessibilityHidden(true)
+        }
+    }
+
     private func cityRow(_ row: CityListRow) -> some View {
         HStack(alignment: .center, spacing: 8) {
+            cityPicture(row)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(alignment: .firstTextBaseline, spacing: 5) {
                     Text(row.name)
@@ -151,15 +172,7 @@ struct ListsLayer: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
-            VStack(alignment: .trailing, spacing: 0) {
-                Text("\(row.production)")
-                    .font(Atlas.number(16))
-                    .foregroundColor(Atlas.ink)
-                Text("Production")
-                    .font(Atlas.body(12))
-                    .foregroundColor(Atlas.muted)
-            }
-            .fixedSize()
+            YieldFigure(figure: "\(row.production)", unit: "production", size: 16)
             opens("chevron.right")
         }
         .listRow()
@@ -227,6 +240,7 @@ struct ListsLayer: View {
 
     private func unitRow(_ row: ArmyListRow) -> some View {
         HStack(alignment: .center, spacing: 8) {
+            GamePicture(row.picture)
             VStack(alignment: .leading, spacing: 2) {
                 (Text(row.name).foregroundColor(Atlas.ink)
                     + Text(row.named.map { "  \($0)" } ?? "").foregroundColor(Atlas.muted))
@@ -239,11 +253,14 @@ struct ListsLayer: View {
             }
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 3) {
-                Text("Health \(row.hp)")
-                    .font(Atlas.number(13))
-                    .foregroundColor(Atlas.ink)
+                HStack(spacing: 3) {
+                    GameIcon(name: "mark-heal", size: 13)
+                    Text("\(row.hp)")
+                        .font(Atlas.number(13))
+                }
+                .foregroundColor(Atlas.ink)
                 Meter(value: row.hp, max: 100, colour: Atlas.health(Double(row.hp) / 100))
-                    .frame(width: 72)
+                    .frame(width: 52)
             }
             .fixedSize()
             opens("map")

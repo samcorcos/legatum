@@ -253,7 +253,13 @@ outline on it, else Back to the map. With some units waiting and some not, the a
 "The rest". Not yet: the web's other sorts, a city's other numbers (they are on its page),
 the upgrades (the "1 can upgrade" count, the row's "To" line, its Upgrade button and a queued upgrade's × Cancel;
 Upgrade is in the unit's tray, one tap away) and aircraft in the army list (the page says they are on their city's
-page, where they open). Also not yet: pictures on the rows (#2442).
+page, where they open).
+
+As built (2026-12-23): pictures on those rows (#2442), after the web's `ItemPicture`: the build a city makes or the unit,
+painted as your people make it, 40 pt round. The client's rows carry the build and the unit's kind (in the same parity
+test) and `crates/native/src/lists.rs` names the painting through `art.rs`. A city that makes nothing shows the web's
+emblem, an alert when it needs you and the city's icon otherwise; a city that lost a wonder race shows the alert. The
+numbers are the web's icons and figures, which leaves the words about 130 pt at 320 pt.
 
 As built (2026-12-21): game uploads and live game feedback. Native games are uploaded like the web's, at the same
 checkpoints and to the same server (`legatum_client_queue_upload`, `NativeUploads.swift`; pending files retried

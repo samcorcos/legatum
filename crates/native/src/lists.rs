@@ -4,17 +4,34 @@
 //! always the first. The rows are `legatum_client::empire_lists`; the session sends a list in the snapshot while its page is open, and Swift draws
 //! it (`NativeLists.swift`).
 
+use crate::art::{Picture, item_picture, unit_picture};
 use legatum_client::empire_lists::{ArmyRow, CityRow, army_list, city_list};
 use legatum_client::{Decision, Plan, pending_decisions};
 use legatum_core::view::PlayerView;
 use legatum_core::{CityId, Order, ProductionItem, UnitId};
 use serde::Serialize;
 
+/// A list's row with its picture.
+#[derive(Debug, Serialize)]
+pub struct Pictured<R> {
+    #[serde(flatten)]
+    row: R,
+    /// The build or the unit, as your people make it; None for a city that makes nothing (Swift draws its emblem).
+    pub picture: Option<Picture>,
+}
+
+impl<R> std::ops::Deref for Pictured<R> {
+    type Target = R;
+    fn deref(&self) -> &R {
+        &self.row
+    }
+}
+
 #[derive(Debug, Serialize)]
 pub struct CitiesPage {
     /// "6 cities · 2 need you"; None with no cities.
     pub summary: Option<String>,
-    pub rows: Vec<CityRow>,
+    pub rows: Vec<Pictured<CityRow>>,
     /// The first city, when its build is left to choose: the dock goes to it.
     pub next: Option<CityId>,
     /// The city whose page was just closed, so the list shows its row again; None when it was waiting when opened
@@ -26,7 +43,7 @@ pub struct CitiesPage {
 pub struct ArmyPage {
     /// "23 units · 4 need orders", the turn button's count; None with no units.
     pub summary: Option<String>,
-    pub rows: Vec<ArmyRow>,
+    pub rows: Vec<Pictured<ArmyRow>>,
     /// You have aircraft, which this list leaves out: the page says where they are.
     pub aircraft: bool,
     /// The first unit, when it needs orders: the dock goes to it.
@@ -56,6 +73,7 @@ pub fn cities_page(view: &PlayerView, plan: &Plan, at: Option<CityId>) -> Cities
                 legatum_client::pickers::item_name(&build, None),
                 legatum_client::founding::empire_of_player(view, lost.winner)
             );
+            row.item = None;
             row.turns = None;
             row.bad = true;
         }
@@ -74,7 +92,15 @@ pub fn cities_page(view: &PlayerView, plan: &Plan, at: Option<CityId>) -> Cities
         summary: (!rows.is_empty()).then_some(summary),
         next: rows.first().filter(|r| r.waits).map(|r| r.id),
         at,
-        rows,
+        rows: rows
+            .into_iter()
+            .map(|row| Pictured {
+                picture: row
+                    .item
+                    .map(|item| item_picture(&item, view.faction_of(view.me))),
+                row,
+            })
+            .collect(),
     }
 }
 
@@ -94,7 +120,13 @@ pub fn army_page(view: &PlayerView, orders: &[Order]) -> ArmyPage {
         summary: (!rows.is_empty()).then_some(summary),
         next: rows.first().filter(|r| r.waits).map(|r| r.id),
         aircraft: view.aircraft.iter().any(|a| a.owner == view.me),
-        rows,
+        rows: rows
+            .into_iter()
+            .map(|row| Pictured {
+                picture: Some(unit_picture(row.kind, view.faction_of(view.me))),
+                row,
+            })
+            .collect(),
     }
 }
 
@@ -148,6 +180,7 @@ mod tests {
             (row.doing.as_str(), row.bad, row.waits),
             ("Idle", true, true)
         );
+        assert_eq!(row.picture, None);
         assert_eq!(page.summary.as_deref(), Some("1 city · 1 needs you"));
         let id = page.next.expect("the idle city");
         assert_eq!(id, row.id);
@@ -164,6 +197,8 @@ mod tests {
             (&row.doing, row.turns, row.bad),
             (&pick.name, pick.turns, false)
         );
+        let art = row.picture.as_ref().unwrap().art.as_deref().unwrap();
+        assert!(art.starts_with("unlocks/") || art.starts_with("units/"));
         assert_eq!((page.next, page.summary.as_deref()), (None, Some("1 city")));
 
         // A row opens the city's page, whose Production is the row's.
@@ -237,7 +272,7 @@ mod tests {
             (row.name.as_str(), row.doing.as_str(), row.turns),
             ("Kyoto", "Library of Alexandria lost to Germany", None)
         );
-        assert!(row.bad && row.waits);
+        assert!(row.bad && row.waits && row.picture.is_none());
         assert_eq!(page.next, Some(row.id));
         assert_eq!(page.summary.as_deref(), Some("8 cities · 3 need you"));
 
@@ -269,6 +304,13 @@ mod tests {
             Some(format!("45 units · {asked} need orders"))
         );
         assert!(page.rows[..asked].iter().all(|r| r.waits));
+        assert!(page.rows.iter().all(|r| {
+            r.picture.as_ref().is_some_and(|p| {
+                p.art
+                    .as_deref()
+                    .is_some_and(|art| art.starts_with("units/"))
+            })
+        }));
         assert!(page.rows[asked..].iter().all(|r| !r.waits));
 
         let first = page.next.expect("a unit that needs orders");
