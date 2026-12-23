@@ -1,6 +1,7 @@
 // The plain facts and actions a view can offer against a team close to winning: how far it is from the target, who is already at
 // War with it, whether you can declare War on it, and which Alliance offers to its enemies you may make. Read from the viewer's
 // own PlayerView only; every sentence about a rule comes from the diplomacy actions the engine already validated.
+import { isNoGoldPlayer } from './data';
 import { headNameIfMet, isTeamAlive, unmetTeam, upkeepPrice, upkeepWaiver } from './empires';
 import { otherTeam, relationWith, warDeclaration } from './diplomacy';
 import type { DiplomaticAction, Order, PactPart, PactView, PlayerView, TeamId } from './types';
@@ -66,13 +67,15 @@ function raceLead(view: PlayerView): { team: TeamId; lead: number } | null {
 }
 
 /** An Alliance offer's Gold: "60 Gold now and 1 Gold a turn" (empty when free). One wording for the strip, the War plate and the alarm.
- * `upkeep` off leaves the upkeep out, for a caller that says it once for several offers (`sharedWaiver`). */
+ * `upkeep` off leaves the upkeep out, for a caller that says it once for several offers (`sharedWaiver`).
+ * The Inca use no Gold, so they never owe any. */
 export function allianceCost(action: DiplomaticAction, view: PlayerView, upkeep = true): string {
-  return [action.cost > 0 ? `${action.cost} Gold now` : '', upkeep && (action.upkeep ?? 0) > 0 ? upkeepPrice(action.upkeep!, upkeepWaiver(view, otherTeam(view, action.order))) : ''].filter(Boolean).join(' and ');
+  return [action.cost > 0 ? `${action.cost} Gold now` : '', upkeep && !isNoGoldPlayer(view) && (action.upkeep ?? 0) > 0 ? upkeepPrice(action.upkeep!, upkeepWaiver(view, otherTeam(view, action.order))) : ''].filter(Boolean).join(' and ');
 }
 
 /** Why none of these Alliance offers costs upkeep now, and what each costs later, when there are two or more and one War covers them all; else null. */
 export function sharedWaiver(view: PlayerView, offers: readonly { team: TeamId; action: DiplomaticAction }[]): string | null {
+  if (isNoGoldPlayer(view)) return null;
   const enemies = offers.map(({ team, action }) => ((action.upkeep ?? 0) > 0 ? view.diplomacy.upkeep_waivers?.find(([partner]) => partner === team)?.[1] : undefined));
   const enemy = enemies[0];
   if (enemy === undefined || enemies.length < 2 || enemies.some((e) => e !== enemy)) return null;

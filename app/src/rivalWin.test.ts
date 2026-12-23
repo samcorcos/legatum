@@ -3,7 +3,7 @@ import { contextFromViews, victoryNearLine, type HoldCard } from './format';
 import { FixtureClient } from './test/fixtureEngine';
 import { headNameIfMet } from './empires';
 import type { DiplomaticAction, PlayerView } from './types';
-import { allianceCost, atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBreakdown, pactLaunchLine, pactLine, pactRule, pactTwoNote, rivalLine, rivalWin } from './rivalWin';
+import { allianceCost, atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBreakdown, pactLaunchLine, pactLine, pactRule, pactTwoNote, rivalLine, rivalWin, sharedWaiver } from './rivalWin';
 import { meetEveryone } from './test/meetEveryone';
 
 let view: PlayerView;
@@ -68,6 +68,13 @@ describe('rivalWin', () => {
     expect(allianceCost(offer, waived(2))).toBe(`60 Gold now and 3 Gold a turn (none for now: one of you is at War with ${headNameIfMet(view, 1)})`);
     // Another partner's waiver says nothing about this one.
     expect(allianceCost(offer, waived(3))).toBe('60 Gold now and 3 Gold a turn');
+    // The Inca use no Gold, so no upkeep is due now or later.
+    const inca: PlayerView = { ...view, players: view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : p)),
+      diplomacy: { ...view.diplomacy, upkeep_waivers: [[2, 1], [3, 1]] } };
+    const free = { ...offer, cost: 0 };
+    expect(allianceCost(free, inca)).toBe('');
+    expect(sharedWaiver(inca, [{ team: 2, action: free }, { team: 3, action: free }])).toBeNull();
+    expect(sharedWaiver({ ...inca, players: view.players }, [{ team: 2, action: free }, { team: 3, action: free }])).toMatch(/Later, each Alliance costs 3 Gold a turn\.$/);
   });
 
   it('picks the leading rival within two VP of its target', () => {
