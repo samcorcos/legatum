@@ -30,6 +30,7 @@ pub mod report;
 pub mod rivals;
 pub mod saves;
 pub mod session;
+pub mod sound;
 pub mod worldmap;
 
 use legatum_wasm::Game;

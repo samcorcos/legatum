@@ -99,3 +99,16 @@ At most 10 battle sounds a turn, chosen by consequence in the order collapse, de
 Music follows the listener's era as well as its people: tracks marked `eras` in the manifest play only then (the 0 A.D. music in eras 1 to 3, the FreeCol and Unknown Horizons music in eras 4 and 5, the Musopen and Peabody orchestral recordings in eras 6 and 7, the Warzone 2100 music in eras 8 and 9), except a people's opening track, which stays in rotation all game. A new era never cuts the track that is playing.
 
 The land and sea loop is one hook, `map/useLandSound.ts`. Battle sound is scheduled by the map against its battle animation clock (`playBattleSounds(battleSoundCues(plan), elapsed)`).
+
+## The native iPhone screens
+
+They play the web's events from the same files, at the same levels and battle-sound limits, except as listed below. `crates/native/src/sound.rs` decides and `Feel.swift` and `NativeSound.swift` only play: `turn_sounds` (the turn's beats and their stings), `heard` (battle sounds on the map's own fight clock, sent again after a skip), `order_feel` (what a request did to the plan) and `LandSound`. A rule changed in `app/src/feel/turnFeedback.ts`, `battleSound.ts`, `app/src/celebrate/feedback.ts` or `app/src/map/useLandSound.ts` changes there too. What differs:
+
+- A beat that a game moment tells keeps its sound and leaves the buzz to the moment, which gives it as it comes on screen.
+- The land and sea loop yields to the player's own music or podcast, as the game's music does. Effects and battle sounds do not.
+- A battle sound with one take varies in tempo, not pitch (`AVAudioPlayer.rate` keeps the pitch).
+- Buttons on the title, New game and online pages play `select` and `commit` with their sound; the web's are haptic only.
+- `longPress` is not played yet.
+- `sheet` plays only as the deal table opens. The web phone also plays it for the campaign, offer, War and Peace talks plates.
+- Watch AI vs AI plays the fights and the land, but no turn beats (`turnResolved` and the rest).
+- There are no team pings yet. `snap`, `partnerReady`, `allReady` and `seatTaken` are not played on the web phone either.

@@ -63,7 +63,7 @@ for (const size of SIZES) {
       await expect(alarm(page)).toHaveAttribute('data-alarm', 'victoryHold');
       await expect(alarm(page)).toHaveAttribute('data-armed', '');
       await expect(screen).toContainText('They must hold it for 10 turns unless someone stops them.');
-      await expect(screen).toContainText('A rival nears victory');
+      await expect(screen).toContainText('A rival reached the VP target');
       // The holder's engraved portrait, the countdown as a meter and a plain statement of the rule.
       const portrait = screen.locator('.alarm-leader .pf > img');
       await expect(portrait).toHaveCount(1);

@@ -7,6 +7,7 @@
 use crate::GAMES;
 use crate::playback::{Look, Moment, Stage};
 use crate::session::{self, CLIENT_OWNER};
+use crate::sound::{LandSound, MapSounds};
 use legatum_client::combat_fx::{Pt, world};
 use legatum_render::camera::ZoomLimits;
 use legatum_render::effects::FxFrame;
@@ -53,6 +54,10 @@ pub struct NativeMap {
     presented: u64,
     /// The last readout `legatum_map_frame` handed out, kept alive until the next one.
     report: CString,
+    /// The land or sea heard under the middle of the view.
+    land_sound: LandSound,
+    /// The last answer of `legatum_map_sounds`, kept alive until the next one.
+    sounds: CString,
     /// The world map of the shown view (`crate::worldmap`).
     pub(crate) world: crate::worldmap::WorldMap,
 }
@@ -146,6 +151,8 @@ impl NativeMap {
             glide: None,
             presented: 0,
             report: CString::default(),
+            land_sound: LandSound::default(),
+            sounds: CString::default(),
             world: Default::default(),
         })
     }
@@ -165,6 +172,8 @@ impl NativeMap {
         };
         self.shown = Some((owner, handle, player, u64::MAX));
         self.land = Land::None;
+        // Swift falls silent as it lets a game go: this one says its land afresh.
+        self.land_sound = LandSound::default();
         self.refresh(true)
     }
 
@@ -356,6 +365,20 @@ impl NativeMap {
     fn session(&self) -> Option<u32> {
         let (owner, handle, ..) = self.shown?;
         (owner == CLIENT_OWNER).then_some(handle)
+    }
+
+    /// What the map asks to hear since the last frame (`legatum_map_sounds`); None when nothing changed.
+    fn sounds(&mut self) -> Option<MapSounds> {
+        let now = self.clock.elapsed().as_secs_f64();
+        let battle = self.stage.sounds(now);
+        let handle = self.session()?;
+        let (w, h) = (self.config.width as f32, self.config.height as f32);
+        let middle = self.camera.hex_at(w / 2.0, h / 2.0, w, h);
+        let land = self
+            .world
+            .view()
+            .and_then(|view| self.land_sound.listen(now, handle, view, middle));
+        (battle.is_some() || land.is_some()).then_some(MapSounds { battle, land })
     }
 
     /// Glide to where the playback wants the camera, if anywhere: the middle of the part of the map no panel covers.
@@ -896,6 +919,23 @@ pub extern "C" fn legatum_map_frame(map: *mut NativeMap, now: f64) -> *const c_c
             Some(report) => {
                 m.report = CString::new(report.text(m.triangles)).unwrap_or_default();
                 m.report.as_ptr()
+            }
+            None => std::ptr::null(),
+        }
+    })
+}
+
+/// Call after each frame: what the map asks to hear, as JSON (`sound::MapSounds`; valid until the next call), or null
+/// when nothing changed. `battle` replaces every battle sound still playing or to come; `land` is the land or sea loop
+/// from now on ("" for none).
+#[unsafe(no_mangle)]
+pub extern "C" fn legatum_map_sounds(map: *mut NativeMap) -> *const c_char {
+    with_map(map, |m| {
+        let told = m.sounds().and_then(|s| serde_json::to_string(&s).ok());
+        match told.and_then(|json| CString::new(json).ok()) {
+            Some(json) => {
+                m.sounds = json;
+                m.sounds.as_ptr()
             }
             None => std::ptr::null(),
         }

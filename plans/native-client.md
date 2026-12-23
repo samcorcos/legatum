@@ -463,7 +463,7 @@ campaigns and map animations: Sound, Effects and Music volumes, Vibration, Show 
 again, in the one `NativeSettingsStore` (UserDefaults; the advisor rows act on the advisor's own memory,
 `legatum.native.advisor.v1`, and tell an open game through `onAdvisor` / `onAdvisorReset`); the version line at the
 foot. The native screens now play the web's sounds and music from the bundled `public/audio` and its manifest
-(effects through `Feel`; the music is described below). Load an earlier turn lists this game's kept turns (radio rows, the forecast and "Go back to turn N" in the
+(effects through `Feel`, battle and land sounds from `sound.rs`; the music is described below). Load an earlier turn lists this game's kept turns (radio rows, the forecast and "Go back to turn N" in the
 dock); going back opens that turn on the same campaign, so its autosave drops the turns after it, and records the
 rewind in the save as the web does. Save to file writes the web's envelope as `legatum-turn-N.legatum.json` to the
 share sheet; Open a saved file (the title only: it replaces a game) takes a `.json` or `.legatum` file from the document picker,
@@ -509,12 +509,14 @@ the web's timings and in its order (moves and other teams' fights first, then yo
   per world pixel, so on a 3x phone the closest zoom stretches them by half, as the web does there.
 - The map can't be dragged off the screen: each frame keeps the camera on it, by the web's rule
   (`Camera::keep_on_map`), whatever moved it. An edge tile can still be brought to the middle of the clear part.
-- The battle haptics (`battleWon`, `battleLost`) and their sounds come 0.12 s apart after the new turn's.
+- The turn's haptics and sounds (at most four, 0.12 s apart), its battle sounds on the fights' own clock, each order's
+  sound and the land or sea under the map come from `crates/native/src/sound.rs`; `docs/design/haptics.md` has the
+  events and what differs from the web. None of it has been heard on an iPhone yet.
 - Different from the web on purpose: Cormorant 700 for the "Intercepted" slip (the web's 600 and 500) and "Razed",
   Libre Franklin 700 for looted Gold (the web uses the browser's serif for both); a draining health bar moves in steps
   of 4, since each is a painted sprite.
 - Not yet: moves on a turn with no fight in it (units stand where they ended, as before), the strip that names your
-  losses with "n of m" and Skip (`FightStrip.tsx`), replaying a fight from the turn report, battle sounds, the painted
+  losses with "n of m" and Skip (`FightStrip.tsx`), replaying a fight from the turn report, the painted
   attack and march sprite sheets, march dust, a siege's idle smoke, the moments between fights (founding, growth,
   borders, victory points), the capture celebration (`celebrate/mapEffect.ts`) and the Map animations setting.
 

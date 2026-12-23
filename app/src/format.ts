@@ -586,7 +586,8 @@ export function cityHealStatus(city: CityView): { blocked: boolean; text: string
  * city panel, tile card and attack forecast.
  */
 export function cityFireStatus(view: PlayerView, city: CityView): { fires: boolean; text: string } {
-  const faction = view.players.find((p) => p.id === city.owner)?.faction;
+  // Before you meet its owner, the city's Walls go by their plain name and its people's own rule stays unsaid.
+  const faction = unmetPlayer(view, city.owner) ? undefined : view.players.find((p) => p.id === city.owner)?.faction;
   const wall = itemName({ kind: 'Building', building: 'Walls' }, faction);
   // Core `data::never_walls`: a Mongol city never has Walls, so the status names the rule, not a fix.
   if (!city.walls) return { fires: false, text: faction === 'Mongols' ? "Can't fire: Mongols never build Walls" : `No ${wall}: can't fire` };
@@ -1426,8 +1427,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         const kind = ctx.unitKind(e.unit);
         return line('orders', `${unitLabel(ctx, e.unit, e.owner)} couldn't enter ${e.toward ? location(ctx, e.toward) : 'the tile'}: ${why}`, {
           at: e.at, players: [e.owner], weight: 2, tone: 'neutral',
-          details: [kind && !UNIT_STATS[kind].military ? 'Give this unit a new order.'
-            : `A move never attacks a ${isCity ? 'city' : 'unit'} of a team at Peace. To attack it, target it and confirm Declare War; or give this unit a new order.`],
+          details: e.owner !== ctx.me ? [] : [kind && !UNIT_STATS[kind].military ? 'Give this unit a new order.'
+            : 'A move never attacks at Peace. Declare War to attack, or give this unit a new order.'],
         });
       }
       // Units of teams not at War stepped onto one tile: the stronger moved in, nobody fought.

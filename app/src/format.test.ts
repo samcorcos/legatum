@@ -433,7 +433,14 @@ describe('event formatting', () => {
     const l = formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason: PEACE_CITY_REASON },
       { ...ctx, place: () => 'Lyon' });
     expect(l).toMatchObject({ category: 'orders', weight: 2, text: "Your Spearman couldn't enter Lyon: you're at Peace with its owner" });
-    expect(l.details[0]).toContain('never attacks a city of a team at Peace');
+    expect(l.details).toEqual(['A move never attacks at Peace. Declare War to attack, or give this unit a new order.']);
+  });
+
+  it("a teammate's unit kept out by Peace carries no advice, since you can't order it", () => {
+    const l = formatEvent({ type: 'MoveBlocked', unit: 8, owner: 1, at: { q: 1, r: 1 }, toward: { q: 2, r: 1 }, reason: PEACE_CITY_REASON },
+      { ...ctx, place: () => 'Lyon' });
+    expect(l.text).toContain("couldn't enter Lyon: they're at Peace with its owner");
+    expect(l.details).toEqual([]);
   });
 
   it('a civilian kept out by Peace is not told to attack', () => {
