@@ -348,8 +348,14 @@ words come from the web's own files through `app/src/nativeMeetings.test.ts`) an
 research). One turn shows the alarms first, then the Age, the empires met, the wonders and the technologies; of wonders and
 technologies at most three, two beside a new Age, and the turn report has the rest. Not ported yet: a first unit, a
 veteran's name, natural wonders, a VP scored, the raid film, a wonder's history and Read more, One more turn, the web's
-alarms for a War you declared, a call to arms answered, Peace refused or running out, and its short strips (a city founded, a
-treaty signed, a camp cleared, a city's growth).
+alarms for a War you declared, a call to arms answered, and Peace refused or running out.
+
+As built (#2710): the short strips (`moments/strips.rs`, `NativeStrips.swift`), the turn's small news with a picture under the top
+bar: a city founded, taken, bought, sold or grown into something new, a camp cleared, a ruin explored, a treaty signed, a
+resource revealed, a tile another empire got first, and a teammate's technology. One at a time for 3.5 or 5 seconds; a tap
+shows the place, × puts it away, and nothing waits for them but the advisor's tip. Plates and strips together tell
+three things a turn (two beside a new Age) and the last strip says how many more the turn report has. The turn's lines
+leave out what a strip tells. Not yet: the web's amounts that fly to the counters.
 
 As built (2026-12-22, #2369): the game report (`crates/client/src/postgame.rs`, `NativeGameReport.swift`), the web
 phone's Game report as a native page. The end plate's filled button is Game report, with View the map beside it; Back

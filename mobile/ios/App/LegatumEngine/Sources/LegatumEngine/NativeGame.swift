@@ -43,6 +43,8 @@ final class NativeGame: ObservableObject {
     }
     /// The last resolved turn's lines, shown for a moment.
     @Published private(set) var summary: [SummaryLine] = []
+    /// The turn whose pictured news is playing, and how far it is (NativeStrips.swift).
+    @Published var stripsAt: StripPlace?
     /// Why starting a game failed, on the title.
     @Published var problem: String?
     /// The newest saved game, for Continue on the title (`NativeSaves`).
@@ -855,6 +857,7 @@ final class NativeGame: ObservableObject {
         if let last = snapshot.lastTurn, last.turn != summaryTurn {
             summaryTurn = last.turn
             summary = last.lines ?? []
+            stripsAt = last.turn.map { StripPlace(turn: $0, next: 0) }
             summaryHide?.cancel()
             summaryHide = nil
         }
