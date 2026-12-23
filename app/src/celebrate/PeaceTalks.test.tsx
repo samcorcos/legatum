@@ -286,9 +286,9 @@ it('keeps an empire you have not met unnamed on the War plate: no people, leader
   const met = client.view(0);
   const show = (view: PlayerView) => act(() => root.render(<WarPlate view={view} team={1} onConfirm={() => {}} onClose={() => {}} />));
   show(met);
-  expect(host.querySelector('h1')?.textContent).toBe('Declare War on Byzantium?');
+  expect(host.querySelector('h1')?.textContent).toBe('Declare War on Athens?');
   expect(host.querySelector('blockquote')).not.toBeNull();
-  expect(useGame.getState().meetingPeople).toBe('Byzantium');
+  expect(useGame.getState().meetingPeople).toBe('Athens');
   act(() => root.render(null));
 
   show({ ...met, diplomacy: { ...met.diplomacy, met: [] } });
@@ -297,7 +297,7 @@ it('keeps an empire you have not met unnamed on the War plate: no people, leader
   expect(plate.getAttribute('aria-label')).toBe('Declare War on an unknown empire?');
   expect(plate.textContent).toContain('Unknown empire');
   expect(plate.textContent).toMatch(/Army points: .* for an unknown empire/);
-  expect(plate.outerHTML).not.toMatch(/Byzanti/i);
+  expect(plate.outerHTML).not.toMatch(/Athen/i);
   expect(plate.querySelector('blockquote, .pt-portrait')).toBeNull();
   expect(useGame.getState().meetingPeople).toBeNull();
   expect([...plate.querySelectorAll('button')].map((b) => b.textContent)).toContain('Keep the Peace');
