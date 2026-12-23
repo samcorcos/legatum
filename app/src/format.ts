@@ -996,6 +996,7 @@ function buyCityLine(e: ByzantineEvent, ctx: ReportContext, mine: (p: PlayerId) 
 const plainFor = (text: string) => text
   .replace('declaring war on an empire you owe Gold a turn to is', 'declaring war on an empire while paying it Gold each turn is')
   .replace(' Order it again to attack next turn.', '').replace('; move a melee unit in', '')
+  .replace(/: retake its city to score again$/, ': nobody scores until its city is retaken')
   .replace('Kill it before it reaches its camp, or raiders will follow.', 'If it reaches its camp, raiders will follow.')
   .replace(/Destroy its guard, then move a military unit onto the camp for (.+?)\. /, 'A military unit that moves onto the camp after its guard falls earns $1. ')
   .replace('Clear the camp to stop future raids.', 'Clearing the camp stops future raids.')

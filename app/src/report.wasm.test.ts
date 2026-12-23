@@ -466,7 +466,7 @@ describe.skipIf(!available)('the Rust turn report says what format.ts says', () 
         for (const events of turns) {
           for (const l of turnLines(events, before, after, true)) {
             expect([l.tone, ...(l.hp ?? []).map((m) => m.tone)].every((t) => t === 'neutral'), l.text).toBe(true);
-            for (const text of [l.text, ...l.details]) if (/\b(you(r|rs)?|teammate|needs orders|order it|choose next|move a|clear the camp|kill it)\b|^at Peace: /i.test(text)) you.set(text.replace(/^.*?(?=\b(your?s?|teammate|needs orders|order it|choose next|move a|clear the camp)\b)/i, ''), `${events.map((e) => e.type)}: ${text}`);
+            for (const text of [l.text, ...l.details]) if (/\b(you(r|rs)?|teammate|needs orders|order it|choose next|move a|clear the camp|kill it|retake (it|its|the))\b|^at Peace: /i.test(text)) you.set(text.replace(/^.*?(?=\b(your?s?|teammate|needs orders|order it|choose next|move a|clear the camp)\b)/i, ''), `${events.map((e) => e.type)}: ${text}`);
           }
         }
       }
