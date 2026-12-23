@@ -1,0 +1,53 @@
+// @vitest-environment happy-dom
+import { act, cleanup, render } from '@testing-library/react';
+import { useRef } from 'react';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { useSettleInspector } from './settleInspector';
+
+const rect = (x: number, y: number, w: number, h: number) => new DOMRect(x, y, w, h);
+/** Where each element stands, by class: happy-dom has no layout. */
+let boxes: Record<string, DOMRect>;
+let frames: FrameRequestCallback[];
+const nextFrame = () => act(() => { const due = frames; frames = []; due.forEach((f) => f(0)); });
+
+function Map() {
+  const wrapRef = useRef<HTMLDivElement>(null), inspectorRef = useRef<HTMLElement>(null);
+  useSettleInspector({ phone: false, hex: { q: 0, r: 0 }, open: true, inspectorRef, wrapRef, toScreen: () => ({ x: 600, y: 450 }), zoom: () => 1 });
+  return <div className="wrap" ref={wrapRef}><section className="card" ref={inspectorRef} /></div>;
+}
+const card = () => {
+  const s = document.querySelector<HTMLElement>('.card')!.style;
+  const left = parseFloat(s.getPropertyValue('--settle-inspector-left')), top = parseFloat(s.getPropertyValue('--settle-inspector-top'));
+  return rect(left, top, 300, 240);
+};
+const overlap = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+
+beforeEach(() => {
+  frames = [];
+  boxes = { wrap: rect(0, 0, 1440, 900), card: rect(0, 0, 300, 240) };
+  vi.stubGlobal('requestAnimationFrame', (f: FrameRequestCallback) => frames.push(f));
+  vi.stubGlobal('cancelAnimationFrame', () => { frames = []; });
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) { return boxes[this.classList[0]] ?? rect(0, 0, 0, 0); });
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(300);
+  vi.spyOn(Element.prototype, 'scrollHeight', 'get').mockReturnValue(240);
+});
+afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+test('the site card makes way when the advisor card moves without changing size', () => {
+  boxes['advisor-card'] = rect(20, 76, 340, 180);
+  render(<><aside className="advisor-card" /><Map /></>);
+  boxes['advisor-card'] = rect(650, 240, 340, 180);
+  expect(overlap(card(), boxes['advisor-card'])).toBe(true);
+  nextFrame();
+  expect(overlap(card(), boxes['advisor-card'])).toBe(false);
+});
+
+test('the site card makes way for an advisor card that appears after it', () => {
+  const { rerender } = render(<><Map />{null}</>);
+  boxes['advisor-card'] = rect(650, 240, 340, 180);
+  rerender(<><Map /><aside className="advisor-card" /></>);
+  expect(overlap(card(), boxes['advisor-card'])).toBe(true);
+  nextFrame();
+  expect(overlap(card(), boxes['advisor-card'])).toBe(false);
+});
