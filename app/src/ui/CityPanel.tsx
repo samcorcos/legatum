@@ -427,6 +427,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   const surplus = yields.total.food - 2 * city.population;
   // The Nile (core `economy::nile`): while an Egyptian city builds anything but Grow, its surplus Food is already
   // converted in the yields, so the Production total is the progress from Food and the converted Food is on its own line.
+  // Food stored earlier can still cover the next growth (a trained Settler lowers the threshold), so it can grow then.
   const egyptBuilding = owner?.faction === 'Egypt' && !!producing && !isGrow(producing);
   const egyptProgress = Math.max(0, yields.total.production);
   /** A project's per-turn result: Germany's Gold or Science, or how soon Grow grows the city. */
@@ -437,7 +438,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   const payingTribute = city.owner === view.me && !!view.players.find((p) => p.id === view.me)?.food_tribute;
   const razeChanged = effectiveRazing !== !!city.razing;
   const turnsToGrow = buildChanged || razeChanged
-    ? effectiveRazing || d.resistance > 0 || egyptBuilding || payingTribute ? null
+    ? effectiveRazing || d.resistance > 0 || payingTribute ? null
       : d.food_stored + surplus >= d.growth_threshold ? 1
       : surplus > 0 ? Math.max(1, Math.ceil((d.growth_threshold - d.food_stored) / surplus)) : null
     : d.turns_to_grow;
@@ -484,11 +485,11 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
   const growthTurns = effectiveRazing && d.resistance === 0 ? 'Paused'
     : tombStopped && d.resistance === 0 ? 'Paused'
     : tributeHolds ? 'Tribute'
-    : egyptBuilding && d.resistance === 0 ? 'Food builds instead'
     : growth?.state === 'resisting' ? 'Paused'
     : growth?.state === 'starving' ? `−1 population in ${growth.turns}`
     : growth?.state === 'growing' ? `${growth.turns} turn${growth.turns === 1 ? '' : 's'}`
-    : growth?.state === 'shortage' ? 'Short of Food' : 'Not growing';
+    : growth?.state === 'shortage' ? 'Short of Food'
+    : egyptBuilding ? 'Food builds instead' : 'Not growing';
   const growthDecadence = d.growth_breakdown?.parts.find(([label]) => isDecadenceLine(label));
   // Why the city isn't growing, or null while it grows: the breakdown's note and the bar's hover line.
   const growthHeld = effectiveRazing && d.resistance === 0 ? `Growth is paused while ${city.name} is being razed.`
@@ -496,9 +497,9 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
     : growth?.state === 'resisting' ? (d.resistance === 1 ? 'No growth during resistance (1 turn).' : `No growth during resistance (${d.resistance} turns).`)
     : tombStopped ? TOMB_CITY_NOTE
     : tributeHolds ? `Until the Tribute is paid, ${city.name} doesn't grow. Any surplus Food goes to the Tribute.`
-    : egyptBuilding ? `While ${city.name} is building, its surplus Food goes into the build and the city doesn't grow. Choose Grow to grow it instead.`
-    : growth?.state !== 'growing' ? 'A city grows when it has Food left after its people eat. Build a Farm or a Granary to add Food.'
-    : null;
+    : growth?.state === 'growing' ? null
+    : egyptBuilding && growth?.state !== 'shortage' ? `While ${city.name} is building, its surplus Food goes into the build and the city doesn't grow. Choose Grow to grow it instead.`
+    : 'A city grows when it has Food left after its people eat. Build a Farm or a Granary to add Food.';
   const growthTip = (
     <div className="bd">
       <div className="bd-title">Growth</div>
@@ -1143,7 +1144,7 @@ export function CityPanel({ city, view }: { city: CityView; view: PlayerView }) 
         {productionErrs.map((m, i) => <div key={i} className="order-error production-refused" role="alert" data-testid="production-refused"><Amounts text={`${refusalLine(m)} Choose another build.`} /></div>)}
         {switchNote && <div className="production-switch" data-testid="production-switch" role="status"><Amounts text={`${switchNote}.`} /></div>}
         {pendingBuy && <div className="production-switch" data-testid="pending-purchase" role="status"><Amounts text={pendingBuyText!} />{' '}<button className="btn quiet" disabled={view.finished} onClick={() => editOrders((ord) => toggleBuy(ord, city.id, pendingBuy.item))}>Cancel</button></div>}
-        {egyptBuilding && !tombStopped && <div className="production-switch" data-testid="egypt-construction" role="status">{`${city.name}'s ${nileSurplus} surplus Food goes into the ${producing ? itemName(producing, owner?.faction) : 'build'} this turn, so ${city.name} doesn't grow.`}{growOption && <>{' '}<button className="btn quiet" data-testid="egypt-grow-instead" disabled={view.finished} onClick={() => buildNow(growOption.item)}>Grow instead →</button></>}</div>}
+        {egyptBuilding && !tombStopped && <div className="production-switch" data-testid="egypt-construction" role="status">{`${city.name}'s ${nileSurplus} surplus Food goes into the ${producing ? itemName(producing, owner?.faction) : 'build'} this turn${growth?.state === 'growing' ? '' : `, so ${city.name} doesn't grow`}.`}{growOption && <>{' '}<button className="btn quiet" data-testid="egypt-grow-instead" disabled={view.finished} onClick={() => buildNow(growOption.item)}>Grow instead →</button></>}</div>}
         {isGrow(producing) && queue[1] && !tombStopped && <div className="production-switch" data-testid="egypt-grow-queue" role="status">{`Grow once, then start the next item (${itemName(queue[1], owner?.faction)}).`}</div>}
         {parkedText && <div className="production-choose" data-testid="production-choose"><b>Choose a new build.</b> <Amounts text={parkedText} /></div>}
         {productionWarning && <Tip as="div" className={headStarts && productionWarning.endsWith('starts by itself when the turn ends.') ? 'production-switch' : 'production-warning'} content={FORECAST_ASSUMPTIONS}><Amounts text={productionWarning} /></Tip>}

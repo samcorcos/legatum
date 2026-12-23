@@ -1004,6 +1004,36 @@ it('asks for a new build when the city banked an item it can no longer make', as
   expect(container.querySelector('[data-testid="city-banked"]')).toBeNull();
 });
 
+it('says an Egyptian city grows on Food it stored earlier, even while it builds, and only then', async () => {
+  const { client, city: c } = await renderCity('Egypt', undefined, 2);
+  const granary = { kind: 'Building', building: 'Granary' } as const;
+  const grow = { kind: 'Project', project: 'Grow' } as const;
+  // Food over the threshold, as after a Settler left; then one short of it.
+  for (const [producing, over] of [[granary, 0], [granary, -1], [grow, 0], [grow, -1]] as const) {
+    const state = client.debugState().cities.find((x) => x.id === c.id)!;
+    state.producing = producing;
+    state.food_stored = c.detail!.growth_threshold + over;
+    const view = client.view(0);
+    const city = view.cities.find((x) => x.id === c.id)!;
+    expect(city.detail!.food_stored + (city.detail!.yields.total.food - 2 * city.population) >= city.detail!.growth_threshold)
+      .toBe(producing === grow || over === 0);
+    // Once with the build already running, and once planned this turn.
+    const plan = producing === grow ? [{ type: 'SetProduction', city: city.id, item: granary } as const] : [];
+    useGame.setState({ client, views: [view], orders: [plan] });
+    act(() => root.render(<CityPanel city={city} view={view} />));
+    const bar = container.querySelector('[data-testid="city-growth"]')!.textContent!;
+    const note = container.querySelector('[data-testid="egypt-construction"]')!.textContent!;
+    expect(note).toContain('surplus Food goes into the Granary this turn');
+    if (over === 0) {
+      expect(bar).toContain('1 turn');
+      expect(note).not.toContain("doesn't grow");
+    } else {
+      expect(bar).toContain('Food builds instead');
+      expect(note).toContain(`so ${city.name} doesn't grow.`);
+    }
+  }
+});
+
 it('lists the Improvements group by tile and lights the hovered tile on the map', async () => {
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', 'Switzerland', 'India', 'Ada', 'Bo'));
