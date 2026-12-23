@@ -86,7 +86,9 @@ function MomentStrip({ card, dismiss, more }: { card: Moment; dismiss(): void; m
   // Who it is about, when it has no painting: their leader for a treaty or a fallen empire, else your crest.
   const people = card.treaty?.theirs.faction ?? card.frame ?? null;
   const portrait = people ? leaderPortraitUrl(people, true) : null;
-  const line = card.gains?.length ? card.gains.map((g) => g.text).join(' · ') : [card.treaty?.gold?.text ?? card.effect, treatyUpkeep(card.treaty)].filter(Boolean).join(card.treaty?.gold ? ' · ' : ' ');
+  // A treaty's terms (its deal Gold and the upkeep that starts now) are what the strip says; both and the effect would be cut at 320 px.
+  const terms = [card.treaty?.gold?.text, card.treaty?.upkeep ? treatyUpkeep(card.treaty) : null].filter(Boolean).join(' · ');
+  const line = card.gains?.length ? card.gains.map((g) => g.text).join(' · ') : terms || card.effect;
   const go = () => { feel.select(); primary.act(); dismiss(); };
   // Under a title too long to share its row the count wraps onto a row of its own: its target then grows downward only,
   // never over the title (whose tap shows the place). Measured, since CSS cannot tell a wrapped flex item.
