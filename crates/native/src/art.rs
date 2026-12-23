@@ -1,11 +1,11 @@
 //! What the native screens draw beside a name: the painting of a production item (the web's `itemPicture.ts`,
 //! `unlockArt.ts`) and of a technology, with the line its card says (`techCardUnlocks.ts`, `ResearchPage.tsx`). The
 //! paintings are the files `tools/release/app-dist.sh` puts under `terrain/`; Swift draws them (`NativeArt.swift`).
-//! `tests/fixtures/native-art.json` holds every answer: `tests/native_art.rs` keeps it equal to these tables, and
+//! `tests/fixtures/native-art.json` holds every answer: this file's tests keep it equal to these tables, and
 //! `app/src/nativeArt.test.ts` keeps it equal to the web's.
 
 use legatum_core::data::{
-    KESHIG_KIND, building_name_for, is_great_work, tech_card_effects_for, unit_name,
+    building_name_for, is_great_work, tech_card_effects_for, unit_name, unit_name_for,
 };
 use legatum_core::experiments::EGYPT_NILE_BUILD_PERCENT;
 use legatum_core::research::TechUnlock;
@@ -143,41 +143,46 @@ pub fn item_picture(item: &ProductionItem, faction: Faction) -> Picture {
     Picture { art, icon }
 }
 
-/// A production row's picture and cost, in the yield its people build with (Egypt's surplus Food,
-/// `costInFactionYield`).
+/// Production's worth in the yield its people build with: Egypt pays in surplus Food (`costInFactionYield`).
+pub fn build_price(production: i32, faction: Faction) -> Price {
+    if faction != Faction::Egypt {
+        return Price {
+            amount: production,
+            unit: "production",
+        };
+    }
+    let percent = i32::from(EGYPT_NILE_BUILD_PERCENT).max(1);
+    Price {
+        amount: (production * 100 + percent - 1) / percent,
+        unit: "food",
+    }
+}
+
+/// A production row's picture and cost.
 pub fn production_art(item: &ProductionItem, cost: i32, faction: Faction) -> RowArt {
-    let egypt = faction == Faction::Egypt;
     RowArt {
         picture: item_picture(item, faction),
-        price: (!matches!(item, ProductionItem::Project { .. })).then_some(Price {
-            amount: if egypt {
-                let percent = i32::from(EGYPT_NILE_BUILD_PERCENT).max(1);
-                (cost * 100 + percent - 1) / percent
-            } else {
-                cost
-            },
-            unit: if egypt { "food" } else { "production" },
-        }),
+        price: (!matches!(item, ProductionItem::Project { .. }))
+            .then(|| build_price(cost, faction)),
         line: None,
     }
 }
 
-/// The unit a rule line names, one or many of them ("Musketmen", "Main Battle Tank"; "Keshigs", the Mongols' own).
-fn unit_by_word(word: &str) -> Option<UnitKind> {
-    if word == "Keshigs" {
-        return Some(KESHIG_KIND);
-    }
+/// The unit a rule line names, one or many of them ("Musketmen", "Main Battle Tank"), by its common name or its
+/// people's own ("Keshigs", the Mongols' Cataphracts).
+fn unit_by_word(word: &str, faction: Faction) -> Option<UnitKind> {
     UnitKind::ALL.into_iter().find(|k| {
-        let name = unit_name(*k);
-        word == name || word == legatum_client::report::plural_unit(name)
+        [unit_name(*k), unit_name_for(faction, *k)]
+            .into_iter()
+            .any(|name| word == name || word == legatum_client::report::plural_unit(name))
     })
 }
 
 /// The unit an upgrade line leads to ("Howitzers can upgrade to Artillery").
-fn upgrade_target(label: &str) -> Option<UnitKind> {
+fn upgrade_target(label: &str, faction: Faction) -> Option<UnitKind> {
     let (_, to) = label.split_once(" can upgrade to ")?;
     let to = to.strip_suffix(" and lose the bow").unwrap_or(to);
-    unit_by_word(to.split_once(": ").map_or(to, |(unit, _)| unit))
+    unit_by_word(to.split_once(": ").map_or(to, |(unit, _)| unit), faction)
 }
 
 /// `effectArtUrl`: the painting of one rule on a technology's card; None while it is unpainted.
@@ -185,7 +190,7 @@ fn effect_painting(tech: TechId, label: &str, faction: Faction) -> Option<String
     use BuildingKind as B;
     use ImprovementKind as I;
     use TechId as T;
-    if let Some(unit) = upgrade_target(label) {
+    if let Some(unit) = upgrade_target(label, faction) {
         return unit_picture(unit, faction).art;
     }
     let improvement = |i, upgraded| unlock(improvement_slug(i, upgraded));
@@ -375,7 +380,7 @@ pub(crate) fn benefits(unlocks: &[TechUnlock], tech: TechId, faction: Faction) -
         .collect();
     for label in tech_card_effects_for(faction, tech) {
         let label = &card_words(label, faction);
-        let upgrade = upgrade_target(label).map(|unit| ProductionItem::Unit { unit });
+        let upgrade = upgrade_target(label, faction).map(|unit| ProductionItem::Unit { unit });
         if upgrade.is_some() && items.iter().any(|u| Some(u.item) == upgrade) {
             continue;
         }
@@ -416,7 +421,8 @@ pub fn tech_art(view: &PlayerView, tech: TechId) -> (Picture, Option<String>) {
     let list = benefits(&view.research.unlocks, tech, view.faction_of(view.me));
     let picture = Picture {
         art: list.iter().find_map(|b| b.art.clone()),
-        icon: "effect-insight".into(),
+        // The web's mark for a technology with nothing painted.
+        icon: "milestone-six-techs".into(),
     };
     (picture, list.into_iter().next().map(|b| b.line))
 }
@@ -510,10 +516,14 @@ mod tests {
                     .filter(|u| u.tech == tech)
                     .map(|u| json!({ "item": u.item, "name": u.name }))
                     .collect();
+                let rows: Vec<Value> = benefits(&view.research.unlocks, tech, faction)
+                    .into_iter()
+                    .map(|b| json!([b.line, b.art]))
+                    .collect();
                 add(
                     &mut tech_rows,
                     faction,
-                    json!({ "tech": tech, "unlocks": unlocks, "art": picture.art, "line": line }),
+                    json!({ "tech": tech, "unlocks": unlocks, "art": picture.art, "icon": picture.icon, "line": line, "rows": rows }),
                 );
             }
         }
@@ -580,6 +590,57 @@ mod tests {
             }
         }
         assert!(seen > 100);
+        // So is every line of every technology's card, less the three rules still owed a painting.
+        for row in answers["techs"].as_array().unwrap() {
+            for line in row["is"]["rows"].as_array().unwrap() {
+                if let Some(art) = line[1].as_str() {
+                    let file = repo().join("app/src/assets").join(art);
+                    assert!(file.is_file(), "{art} is not painted: {row}");
+                } else {
+                    let owed = ["ReplaceableParts", "Flight", "MassMobilisation"];
+                    assert!(owed.contains(&row["is"]["tech"].as_str().unwrap()), "{row}");
+                }
+            }
+        }
+    }
+
+    /// `app-dist.sh` leaves out the improvement, project and effect paintings that no item and no line of any
+    /// technology's card shows, for any people, and only those.
+    #[test]
+    fn the_app_carries_no_painting_nothing_draws() {
+        let mut drawn: std::collections::BTreeSet<String> = answers()["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|row| row["is"]["art"].as_str().map(String::from))
+            .collect();
+        for faction in Faction::ALL {
+            let s = session(faction);
+            for tech in TechId::ALL {
+                drawn.extend(
+                    benefits(&s.player_view().research.unlocks, tech, faction)
+                        .into_iter()
+                        .filter_map(|b| b.art),
+                );
+            }
+        }
+        let script = std::fs::read_to_string(repo().join("tools/release/app-dist.sh")).unwrap();
+        let mut unused = Vec::new();
+        for file in std::fs::read_dir(repo().join("app/src/assets/unlocks")).unwrap() {
+            let name = file.unwrap().file_name().into_string().unwrap();
+            let kind = ["improvement-", "project-", "effect-"]
+                .iter()
+                .any(|k| name.starts_with(k));
+            if kind && name.ends_with("-128.png") && !drawn.contains(&format!("unlocks/{name}")) {
+                unused.push(name);
+            }
+        }
+        unused.sort();
+        let left_out: Vec<&str> = script
+            .lines()
+            .filter_map(|l| l.trim().strip_prefix("rm app/dist/terrain/unlocks/"))
+            .collect();
+        assert_eq!(left_out, unused);
     }
 
     /// The pickers send one picture and price a row, in the rows' order; the city page pictures its builds.
@@ -617,13 +678,12 @@ mod tests {
                 .unwrap();
             let making = snap.city_page.unwrap().making.unwrap();
             assert_eq!(making.picture, art[unit].picture);
+            // "12 of 60 Food" on Egypt's city page: the picker's price, in the picker's yield.
+            assert_eq!((making.unit, making.cost), (price.unit, Some(price.amount)));
             let snap = s.call(r#"{"m":"open_research_goal"}"#).unwrap();
             for t in snap.economy.goal_techs.unwrap() {
-                assert!(
-                    snap.economy.tech_art[&format!("{:?}", t.tech)]
-                        .art
-                        .is_some()
-                );
+                let art = &snap.economy.tech_art[&format!("{:?}", t.tech)];
+                assert!(art.picture.art.is_some() && art.line.is_some());
             }
         }
     }

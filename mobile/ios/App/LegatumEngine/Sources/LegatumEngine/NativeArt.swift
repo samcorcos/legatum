@@ -3,7 +3,7 @@ import SwiftUI
 
 // The game's paintings beside the words that name them: units, buildings, improvements, projects, technology effects
 // and resources (the web's `ItemPicture`, app/src/mobile/trays/CityTray.tsx, and `Art`, pages/research/ResearchPage.tsx).
-// The files are the map's own, under `public/terrain` (tools/release/app-dist.sh), named by the session
+// The files are under `public/terrain` (tools/release/app-dist.sh), named by the session
 // (crates/native/src/art.rs): "unlocks/building-granary-128.png". They are decoration beside a name, so VoiceOver skips
 // them. The peoples' portraits are NativePortraits.swift.
 
@@ -24,10 +24,14 @@ struct PriceInfo: Decodable, Equatable {
 }
 
 extension Atlas {
+    /// Production (the web's `--y-production`).
+    static let production = Color(red: 0x96 / 255, green: 0x50 / 255, blue: 0x20 / 255)
+
     /// A yield's ink, for its figure and its icon.
     static func yield(_ key: String) -> Color {
         switch key {
         case "food": return food
+        case "production": return production
         case "gold": return gold
         case "science": return science
         default: return ink
@@ -171,7 +175,9 @@ private struct GamePainting: View {
                 .clipShape(Circle())
                 .overlay(Circle().strokeBorder(Atlas.rule, lineWidth: 1))
         case .plain:
-            Color.clear
+            // With nothing painted, the icon stands on a disc.
+            Circle()
+                .fill(missing && icon != nil ? Atlas.rule.opacity(0.3) : Color.clear)
                 .frame(width: size, height: size)
                 .overlay { painting }
                 .overlay { standIn }

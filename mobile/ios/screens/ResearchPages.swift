@@ -1,5 +1,5 @@
 // The Research page for the screenshot tour (Pages.swift says what each line holds): a new game with nothing chosen, a
-// queue in the middle of a game, and a technology that needs others first.
+// queue in the middle of a game, a technology that needs others first, and a research goal with a long name.
 private let midGame = "p894-rects-t36.current.legatum"
 
 /// The first technology of `state` on the open page.
@@ -27,4 +27,15 @@ let researchPages: [TourPage] = [
         await queueSome(game)
         if let tech = first(.locked, game) { game.openTech(tech) }
     }, shown: { $0.snapshot?.researchPage?.open?.needs.isEmpty == false }),
+    // The goal's row is the last of the page.
+    TourPage("research-goal-set", save: midGame, open: { game in
+        game.openResearch()
+        await game.wait { game.snapshot?.researchPage != nil }
+        game.openResearchGoal()
+        await game.wait { game.snapshot?.economy?.goalTechs != nil }
+        // Choosing puts the list away.
+        game.researchGoal("MilitaryEngineering")
+        await game.wait { game.snapshot?.economy?.researchGoal != nil }
+        await scrollPageToEnd()
+    }, shown: { $0.snapshot?.researchPage != nil && $0.snapshot?.economy?.researchGoal != nil }),
 ]

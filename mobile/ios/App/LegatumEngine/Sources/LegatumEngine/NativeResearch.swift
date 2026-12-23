@@ -199,7 +199,7 @@ private struct ResearchList: View {
                     section(era)
                 }
                 if !page.complete, let economy {
-                    VStack(spacing: 0) { EconomyResearchGoalRow(goal: economy.researchGoal, game: game) }
+                    VStack(spacing: 0) { EconomyResearchGoalRow(goal: economy.researchGoal, art: economy.researchGoalArt, game: game) }
                         .rowGroup()
                 }
             } dock: {
