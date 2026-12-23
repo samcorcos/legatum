@@ -128,7 +128,7 @@ it('gives every people a Strength, a Price and a short Goal on lines of their ow
 });
 
 it("lists this device's own seat first, and only that seat says Rejoin", () => {
-  const seats = (['India', 'Rome', 'Greece'] as const).map((faction, seat) => ({ seat, player: seat, name: `P${seat}`, faction, connected: false, reserved: false, ready: false, orders: 0 }));
+  const seats = FACTIONS.slice(0, 3).map((faction, seat) => ({ seat, player: seat, name: `P${seat}`, faction, connected: false, reserved: false, ready: false, orders: 0 }));
   const show = () => act(() => useGame.setState((s) => ({ net: { ...s.net!, status: { ...s.net!.status, seats }, seats } })));
   const cards = () => [...host.querySelectorAll<HTMLElement>('.join-seat')];
   const actions = () => cards().map((c) => c.querySelector('.join-cta')!.textContent);

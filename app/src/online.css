@@ -531,6 +531,9 @@ div.seat {
 .online-empty p {
   margin: 0 0 8px;
 }
+.online-empty .btn {
+  margin-top: 12px;
+}
 .online-empty-sub {
   display: flex;
   align-items: center;
