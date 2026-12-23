@@ -153,7 +153,7 @@ struct Foot: View {
                 }
             } label: {
                 HStack(spacing: 8) {
-                    if game.busy { ProgressView().tint(trayLeads ? Atlas.ink : Atlas.paper) }
+                    if game.busy { ProgressView().tint(Atlas.ink2) }
                     VStack(spacing: 0) {
                         Text(turnLabel.title)
                         if let sub = turnLabel.sub {
