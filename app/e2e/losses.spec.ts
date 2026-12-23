@@ -322,13 +322,13 @@ test('320: the phone notice and its × fit the window', async ({ page }) => {
   const box = await toast.boundingBox();
   expect(box!.x + box!.width).toBeLessThanOrEqual(320);
   await page.screenshot({ path: `${art}/320x568-toast.png` });
-  // The longest usual line, an empire that shares its people, wraps inside the 40 px instead of losing who did it (#2454).
+  // The longest usual line, an empire that shares its people, wraps instead of losing who did it (#2454).
   const title = toast.locator('.losses-toast-title');
   for (const line of ['Lost 2 Tanks to air strikes from the Germans · AI 2', 'Lost 2 Rocket Artillery to air strikes from the Germans · AI 2', 'Lost 2 Rocket Artillery and 2 Tanks to Byzantium · AI 2']) {
     await title.evaluate((el, line) => { el.textContent = line; }, line);
     expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight), `whole: ${line}`).toBe(true);
   }
-  expect((await toast.boundingBox())!.height).toBeLessThanOrEqual(40);
+  expect((await toast.boundingBox())!.height, 'three lines at most').toBeLessThanOrEqual(54);
 });
 
 // An alarm waits for your fights (#2241). On a phone the dock stays while they play, even with the turn report due to

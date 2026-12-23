@@ -127,6 +127,19 @@ it('in a short window the report waits for every card, not only the first (#2535
   expect(host.querySelector('.report')).not.toBeNull();
 });
 
+it.each([['game mobile-game', false], ['game', true]])('a press on the map under "%s" ends the cards; the due report stays: %s (#2535)', (shell, stays) => {
+  useGame.setState({ reportOpen: true });
+  render();
+  const game = document.body.appendChild(document.createElement('div'));
+  game.className = shell;
+  const map = game.appendChild(document.createElement('div'));
+  map.setAttribute('data-game-map', '');
+  act(() => { map.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })); });
+  game.remove();
+  expect(card()).toBeNull();
+  expect(useGame.getState().reportOpen).toBe(stays);
+});
+
 it('Turn report pressed while a card holds the report back opens it and ends the cards (#2535)', () => {
   useGame.setState({ reportOpen: true });
   render();
@@ -659,7 +672,7 @@ describe('the Losses card (#2097)', () => {
     expect(card()?.textContent).toContain('The buried hoard');
   });
 
-  it('is a 40 px notice in the phone shell that opens the turn report on its losses', async () => {
+  it('is a short notice in the phone shell that opens the turn report on its losses', async () => {
     const { lossesCelebrationFixture } = await import('../test/celebrationFixture');
     await lossesCelebrationFixture();
     act(() => root.render(<StrictMode><CelebrationProvider><MomentLane phone={{ draws: () => false, Plate: () => null }} /></CelebrationProvider></StrictMode>));
@@ -667,13 +680,13 @@ describe('the Losses card (#2097)', () => {
     expect(losses()).toBeNull();
     const toast = host.querySelector('[data-testid="losses-toast"]')!;
     expect(toast.textContent).toContain('Lost ');
-    // Its own classed element (not span:first-of-type), cut only after the two lines that fit the notice's 40 px (#2454).
+    // Its own classed element (not span:first-of-type), cut only after three lines (#2454).
     const title = toast.querySelector('.losses-toast-title')!;
     expect(title.textContent).toMatch(/^Lost /);
     const css = readFileSync(join(__dirname, 'celebrate.css'), 'utf8');
     const rule = css.match(/\.losses-toast-title \{([^}]*)\}/)?.[1] ?? '';
-    expect(rule).toContain('white-space: normal'); expect(rule).toContain('-webkit-line-clamp: 2'); expect(rule).toContain('overflow: hidden');
-    expect(css).toMatch(/\.losses-toast \{[^}]*height: 40px/);
+    expect(rule).toContain('white-space: normal'); expect(rule).toContain('-webkit-line-clamp: 3'); expect(rule).toContain('overflow: hidden');
+    expect(css).toMatch(/\.losses-toast \{[^}]*min-height: 40px/);
     expect(css).not.toMatch(/losses-toast-open > span:first-of-type/);
     click('.losses-toast-open');
     expect(useGame.getState()).toMatchObject({ reportOpen: true, reportFocus: 'losses' });

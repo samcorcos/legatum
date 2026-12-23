@@ -471,13 +471,30 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     expect(await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().reportOpen)).toBe(true);
     await page.keyboard.press('Escape');
     await expect(sheet).toHaveCount(0);
+    // A tap on the map ends the strips and keeps the map: the report stays away.
+    await stage(page, { moments, reportOpen: true });
+    await expect(strip).toContainText('Story 0');
+    await page.touchscreen.tap(size.width / 2, size.height * 0.42);
+    await expect(strip).toHaveCount(0);
+    await expect.poll(() => page.evaluate(() => (window as unknown as GameWindow).legatum.getState().reportOpen)).toBe(false);
+    await expect(sheet).toHaveCount(0);
     // Asked for from the loss notice, the report opens at once: the strips still to play end.
     const lost = blank(v, { tier: 'major', title: 'Lost a Scout', losses: [{ text: 'Scout', at: far.pos }], eventIndex: 9 });
     await stage(page, { moments: [...moments, lost] });
     await expect(strip).toContainText('Story 0');
-    // Its right end: this save's city alarm covers the words.
-    const notice = page.locator('.losses-toast-open'), at = (await notice.boundingBox())!;
-    await notice.tap({ position: { x: at.width - 12, y: at.height / 2 }, timeout: 3_000 });
+    // This save has a city under attack: the chip that says so and the supplies stay clear of the notice.
+    const notice = page.getByTestId('losses-toast');
+    await expect(page.getByTestId('mobile-alarm')).toBeVisible();
+    const covered = await notice.evaluate((el) => {
+      const b = el.getBoundingClientRect();
+      return [...document.querySelectorAll('.m-alarm, .m-rail > *, .m-tools > *, .m-next, .m-turn, [data-testid="moment-strip"]')].filter((o) => {
+        const r = o.getBoundingClientRect();
+        return r.width && r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
+      }).map((o) => o.className);
+    });
+    expect(covered, 'nothing overlaps the loss notice').toEqual([]);
+    await page.screenshot({ path: path.join(out, `loss-notice-${size.width}.png`) });
+    await tapClear(page, notice.locator('.losses-toast-title'));
     await expect(sheet).toBeVisible({ timeout: 2_000 });
     await expect(strip).toHaveCount(0);
   });

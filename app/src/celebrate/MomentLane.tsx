@@ -217,6 +217,8 @@ export function CelebrationProvider({ children }: { children: ReactNode }) {
       // dock on pointerdown would move its button away before pointerup can deliver the click.
       if (e.type === 'pointerdown' && target?.closest('button, a, input, select, summary, [role="button"]')) return;
       if (asksForHeldReport(e)) { e.preventDefault(); e.stopPropagation(); useGame.getState().set({ reportOpen: true }); interrupt(); return; }
+      // On a phone the due report is a sheet over the map: a press on the map puts it away, as a tapped strip does (#2535).
+      if (e.type === 'pointerdown' && target?.closest('.mobile-game [data-game-map]')) useGame.getState().set({ reportOpen: false });
       interrupt();
     };
     // Escape peels one layer: skipping the story must not also cancel the report it was holding.

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { pendingAlarms, useGame, type TurnReport } from '../store';
 import { feel, useCombatFx } from '../feel';
@@ -30,8 +31,9 @@ function useLosses(): { report: TurnReport | null; card: Moment | null } {
 /**
  * Your losses this turn, never silent (#2097): a sober card beside the turn's story that stays until you close it or
  * the next turn resolves. It owns no key (Return and Esc stay with the story and the map); Show on map goes to the
- * first loss and each entry to its own, leaving the tile clear of the card. On a phone it is a 40 px notice that
- * opens the turn report on This turn's sheet.
+ * first loss and each entry to its own, leaving the tile clear of the card. On a phone it is a short line in the
+ * shell's notices column (shell/Notices.tsx), clear of the city alarm and the supplies, that opens the turn report on
+ * This turn's sheet.
  */
 /**
  * Whether the turn's combat playback still runs: the card waits for the strikes to land, so it never covers them. Worked
@@ -100,7 +102,7 @@ export function LossesCard({ phone = false }: { phone?: boolean }) {
   const show = (at: NonNullable<Moment['at']>) => { feel.select(); const s = useGame.getState(); s.jumpTo(at, true); s.replayFight(at); };
   const showAll = <button type="button" className="btn" onClick={() => card.at && show(card.at)}>Show losses on map</button>;
   if (phone) {
-    return <div className="losses-toast" role="status" data-testid="losses-toast">
+    const toast = <div className="losses-toast" role="status" data-testid="losses-toast" data-moment-lane>
       <button type="button" className="losses-toast-open" onClick={() => {
         // The report was asked for: it does not wait for the strips still to play (#2535).
         feel.select(); close(); interrupt();
@@ -108,6 +110,8 @@ export function LossesCard({ phone = false }: { phone?: boolean }) {
       }}><Icon name="ui-alert" size={14} className="ui-mark" /><span className="losses-toast-title">{keepNameTogether(card.title)}</span><span aria-hidden="true">›</span></button>
       <button type="button" className="losses-toast-x" aria-label="Dismiss losses" onClick={close}><Icon name="ui-cross" size={12} /></button>
     </div>;
+    const notes = document.querySelector<HTMLElement>('.m-shell [data-testid="phone-notices"]');
+    return notes ? createPortal(toast, notes) : toast;
   }
   // Under a timed story card it is one strip (title and its button), never a second card stacked off the window.
   if (active && active.tier !== 'minor') {
