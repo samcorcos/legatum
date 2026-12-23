@@ -375,13 +375,12 @@ div.m-row { cursor: default; }
 .m-hangar > li:first-child .m-plane { padding-right: 34px; }
 .m-plane { min-height: 52px; }
 .m-plane .m-row-text small.m-neg { color: var(--bad); }
-.m-plane .m-row-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The first row gives up room to the × too: a long name and city wrap there, never lose letters (#2539). */
+.m-plane .m-row-line .m-mut { white-space: normal; }
 .m-plane .m-row-text small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 /* A narrow tray (320) leaves the status column about 100 px: three lines, so "At Peace with Byzantium and Sparta" fits (#2131). */
 .m-hangar { container: hangar / inline-size; }
 @container hangar (max-width: 340px) { .m-plane .m-row-text small { -webkit-line-clamp: 3; } }
-/* The first row gives up room to the × too: its name and city wrap there rather than lose letters (#2539). */
-@container hangar (max-width: 340px) { .m-plane .m-row-line { white-space: normal; } }
 .m-plane-stats { flex: none; display: inline-flex; align-items: center; gap: 5px; font-size: 13px; }
 .m-plane-stats .m-meter { width: 36px; }
 .m-hangar > li.m-air-x { position: absolute; top: 8px; right: 0; border: 0; }

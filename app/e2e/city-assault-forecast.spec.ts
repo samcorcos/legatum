@@ -173,7 +173,7 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
       s.select({ kind: 'unit', id: c.first }, true);
     }, { c });
     await hoverAssault(page, c);
-    await expect(page.getByTestId('forecast-assault-note')).toContainText('carried over from the city');
+    await expect(page.getByTestId('forecast-assault-note')).toContainText('carried over');
     const city = page.locator('.fside.right .fside-name'), garrison = page.locator('[data-testid="forecast-assault-garrison"] .forecast-assault-name');
     await expect(city).toHaveText('Thessalonica');
     for (const name of [city, garrison]) {

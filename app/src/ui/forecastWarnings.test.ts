@@ -718,8 +718,8 @@ describe('the carried hit at a city', () => {
       garrison: { unit: 7, owner: 1, kind: 'Spearman' as const, hp: 100, hp_after: 69, destroyed_chance: 0, carried: 31 } };
     const rows = assaultSummary(a, 'Lugano', 'Spearman').rows;
     expect(rows[0]).toEqual({ key: 'city', label: 'Lugano', hp: 12, after: 0 });
-    expect(rows[1].note).toBe('−31 carried over from the city');
-    expect(assaultSummary({ ...a, garrison: { ...a.garrison, hp: 31, hp_after: 0, destroyed_chance: 100 } }, 'Lugano', 'Spearman').rows[1].note).toBe('−31 carried over from the city, destroyed');
+    expect(rows[1].note).toBe('−31 carried over');
+    expect(assaultSummary({ ...a, garrison: { ...a.garrison, hp: 31, hp_after: 0, destroyed_chance: 100 } }, 'Lugano', 'Spearman').rows[1].note).toBe('−31 carried over, destroyed');
     expect(assaultSummary({ ...a, garrison: { ...a.garrison, carried: 0 } }, 'Lugano', 'Spearman').rows[1].note).toBeUndefined();
   });
   it('leaves out the city when the column above already has its health (#2539)', () => {
