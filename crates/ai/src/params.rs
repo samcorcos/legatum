@@ -947,15 +947,10 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
 
 /// Hard-only built-in per-faction decision defaults applied on top of `BUILTIN_FACTION_DECISIONS`.
 const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
-    // Hard Mongols (#2662): unwalled door/margin defense, standing cavalry buffer, war discipline,
-    // Keshig preservation, and late-game conversion.
-    (Faction::Mongols, "door_defense", 160),
-    (Faction::Mongols, "defend_margin_percent", 250),
-    (Faction::Mongols, "siege_home_radius", 4),
+    // Hard Mongols (#2662): standing cavalry buffer, war discipline, and late-game conversion.
     (Faction::Mongols, "army_hard_extra", 4),
     (Faction::Mongols, "army_war_extra", 3),
     (Faction::Mongols, "strike_eagerness", -10),
-    (Faction::Mongols, "unit_preservation", 135),
     (Faction::Mongols, "peace_credibility", 450),
     (Faction::Mongols, "production_building_percent", 125),
     (Faction::Mongols, "surplus_purchase_percent", 180),
