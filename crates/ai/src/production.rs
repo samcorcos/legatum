@@ -2282,10 +2282,8 @@ impl Planner<'_> {
                     3
                 } else if cities >= 3 {
                     2
-                } else if cities >= 2 {
-                    1
                 } else {
-                    0
+                    1
                 }
             } else {
                 0
@@ -3517,9 +3515,7 @@ impl Planner<'_> {
             }
             if self.faction == Faction::Mongols
                 && shooter_here
-                && (!self.mongol_horde()
-                    || ((self.ctx.threat[ci] > 0 || self.threat_exposure(c) >= 2)
-                        && tally.army < self.desired_army()))
+                && (!self.mongol_horde() || self.ctx.threat[ci] > 0 || self.threat_exposure(c) >= 2)
                 && self
                     .ctx
                     .own_units
@@ -3567,7 +3563,6 @@ impl Planner<'_> {
             // Gene `neighbour_alarm`: prioritize a defender when a conqueror's alarm exceeds local defence.
             if self.decisions.neighbour_alarm > 0
                 && alarm > self.local_defense(c)
-                && (!self.mongol_horde() || tally.army < self.desired_army())
                 && let Some(item) = c
                     .detail
                     .as_ref()
@@ -5114,6 +5109,7 @@ impl Planner<'_> {
                     };
                     let early_defender = if self.mongol_horde() {
                         matches!(unit, UnitKind::Horseman | UnitKind::Archer)
+                            || (unit == UnitKind::Spearman && self.opening_exposed(c))
                     } else {
                         unit == UnitKind::Spearman
                     };
