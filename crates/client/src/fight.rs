@@ -1407,7 +1407,7 @@ pub fn fight_card(
                     },
                 );
             }
-            (Some(shot), None) => {
+            (Some(_), None) => {
                 if let Some(u) = elsewhere {
                     note(
                         "city-fire-elsewhere",

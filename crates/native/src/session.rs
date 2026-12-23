@@ -70,11 +70,14 @@ use std::time::Instant;
 /// The `GAMES` owner of games the native screens play (never a web view's number).
 pub const CLIENT_OWNER: u32 = u32::MAX;
 
+/// What the map reads of a session: a version, the marks, the selection, and the tiles to keep in sight.
+type Published = (u64, Marks, Focus, Vec<Hex>);
+
 thread_local! {
     /// What each session's map overlay shows, by game handle, with a version bumped on every change: the map reads it
     /// each frame for the game it shows (`map.rs`), so a tap needs no call of its own to redraw the marks.
     /// The selection goes with them, for the city banners' fade, and the tiles the map keeps in sight (`subject`).
-    static MARKS: RefCell<HashMap<u32, (u64, Marks, Focus, Vec<Hex>)>> = RefCell::new(HashMap::new());
+    static MARKS: RefCell<HashMap<u32, Published>> = RefCell::new(HashMap::new());
 }
 
 /// The version of the marks for game `handle`, if a session plays it.

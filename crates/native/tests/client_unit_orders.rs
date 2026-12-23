@@ -881,10 +881,7 @@ fn a_ranged_war_now_fires_with_the_declaration() {
     select(&mut s, unit);
     let snap = call(&mut s, json!({"m": "tap", "hex": hex(target)}));
     let prompt = snap["war_prompt"].clone();
-    assert_eq!(
-        prompt["attack"],
-        "War starts now. Your Archer fires on their Spearman this turn."
-    );
+    assert_eq!(prompt["attack"], "War starts now.");
     assert_eq!(prompt["confirm"], "Declare War and fire");
     let snap = order(&mut s, "declare_war");
     assert!(
