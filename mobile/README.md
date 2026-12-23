@@ -29,6 +29,9 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   research pickers.
 - `NativePortraits.swift`: the peoples' paintings beside their names on the native pages, from `public/people/`, which
   `tools/release/native-portraits.sh` fills from the web's art; a people without one shows its name alone.
+- `NativePeople.swift`: choosing a people, the web phone's roster grid and people's card; its words are the web's, read
+  from `public/guide/peoples.json` (`app/src/mobile/pregame/peopleCardExport.test.ts` writes it). Random's painting is
+  the web build's own file under `public/assets/`.
 - **New game screens (test)**: a switch in iOS Settings → Legatum (`App/Settings.bundle`, UserDefaults
   `nativeUI`, off by default; read when the app opens). Off, nothing changes. On, `SceneDelegate.swift` opens SwiftUI
   screens instead of the web view, which is then never created, so the game plays with Lockdown Mode on

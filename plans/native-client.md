@@ -561,8 +561,16 @@ under the name ("2nd · War"). The pictures are the repository's 512 px painting
 paintings, never emblems, so these rows have none. The portrait also stands beside the deal table's two headings, the
 Score ledger's name and every online seat (the room, a game's free seats and the Players page; #2463). Not yet: portraits on
 the end's podium and on the moments' plates that name a people (they can use `PeoplePortrait`), the web's emblem on the race chip, and the web's portraits on the game menu, the faction
-goal's plate and the free technologies page, and the web's short identity line ("Alpine stewards of coin") under each name in the
-people picker: those lines are only in `app/src/factionSheets.ts` today.
+goal's plate and the free technologies page.
+
+As built: choosing a people (#2713; `NativePeople.swift`). The picker is the web phone's roster grid (portrait, name, identity,
+three across at 390 pt and two at 320; Random first, for your own seat too), and a tile opens the people's card: the large
+painting, motto, two strengths, the price, the goal with its VP and Full rules in How to Play, which opens the peoples'
+chapter at that people and comes back to the card. A swipe looks at the next people; only the filled button (Play as
+Sparta, or Choose Sparta) chooses. The New game page's hero card carries the identity. The words are the web's:
+`app/src/mobile/pregame/peopleCard.ts` serves both web screens, and `peopleCardExport.test.ts` writes it to
+`app/public/guide/peoples.json`, which the app reads (refresh with `PEOPLES_WRITE=1`). Not yet: seen on a phone or
+simulator; the paid lock (paid peoples are switched off everywhere today).
 
 As built (2026-12-23): the web's icons (`crates/native/src/icons.rs`, `NativeIcons.swift`). `GameIcon(name:size:)` shows an
 icon of `app/src/assets/icons`, or a people's glyph, by its web name in the text's colour. iOS 15 can't draw an SVG, so
