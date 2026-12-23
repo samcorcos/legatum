@@ -1,4 +1,4 @@
-// An online game's connection in a word and in a sentence, for the top bar and the desktop frame.
+// An online game's connection in a word and in a sentence, for every screen that says how it stands.
 import { hostedRoomId } from './net/hosting';
 import { listedRoomName } from './net/roomName';
 import type { ConnState } from './remote';

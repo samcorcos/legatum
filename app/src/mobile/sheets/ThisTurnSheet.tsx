@@ -221,7 +221,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   const whyVp = asking && !disconnected ? pointsWhy : null;
 
   const clock = remote && !view.finished && net.turnSecondsLeft != null
-    ? disconnected ? 'Timer paused' : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')} left` : null;
+    ? disconnected ? 'Timer unavailable' : `${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')} left` : null;
   const needLabel = rows.length ? `${rows.length} need${rows.length === 1 ? 's' : ''} you` : 'All done';
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   return <>

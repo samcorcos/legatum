@@ -33,10 +33,10 @@ it('announces the error and clears it with the keyboard-reachable Dismiss button
 it('a closed connection says why and offers the way back in', async () => {
   const user = userEvent.setup();
   const rejoinOnline = vi.fn(), leaveOnline = vi.fn();
-  useGame.setState({ error: MSG_TOO_MANY_WINDOWS, rejoinOnline, leaveOnline });
-  render(<ClosedBanner mobile={false} />);
+  useGame.setState({ error: 'No route to that tile.', net: { conn: 'closed', closedReason: MSG_TOO_MANY_WINDOWS } as never, rejoinOnline, leaveOnline });
+  render(<ClosedBanner />);
 
-  expect(screen.getByRole('status').textContent).toContain(`You are disconnected from the game.${MSG_TOO_MANY_WINDOWS}`);
+  expect(screen.getByRole('status').textContent).toBe(`You are disconnected from the game.${MSG_TOO_MANY_WINDOWS}RejoinLeave`);
   await user.click(screen.getByRole('button', { name: 'Rejoin' }));
   expect(rejoinOnline).toHaveBeenCalledOnce();
   await user.click(screen.getByRole('button', { name: 'Leave' }));

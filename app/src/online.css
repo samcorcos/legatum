@@ -648,6 +648,8 @@ div.seat {
     left: calc(var(--story-left, 16px) + (100% - var(--story-left, 16px) - var(--story-right, 16px)) / 2);
     max-width: min(560px, calc(100% - var(--story-left, 16px) - var(--story-right, 16px) - 16px));
   }
+  /* Any later notice goes under the banner, never over its buttons. */
+  .game .closed-banner ~ .toast.game-error-toast { top: 250px; }
 }
 .seat-ready.away {
   color: var(--muted);

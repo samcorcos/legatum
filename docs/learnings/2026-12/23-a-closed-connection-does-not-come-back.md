@@ -6,5 +6,6 @@ something that would never happen, with no button to press.
 
 - The words live in `app/src/connectionWords.ts`: the word, the tooltip and the reason the turn can't end. Don't test `conn !== 'open'`
   and write "Reconnecting" beside it.
-- The game screen shows a banner with Rejoin and Leave for `closed`, as it does for a taken seat. The reason is inside the banner: as a
-  separate notice it covered the Rejoin button at 1000x600 and 1440x900 (`e2e/tour/closed-connection.spec.ts` checks that).
+- The game screen shows a banner with Rejoin and Leave for `closed`, as it does for a taken seat. The reason is inside the banner:
+  as a separate notice it covered the Rejoin button at 1000x600 and 1440x900 (`e2e/tour/closed-connection.spec.ts` checks that).
+- That reason has its own field, `net.closedReason`. Read from the shared `error`, it was replaced by the next refused order.
