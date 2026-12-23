@@ -38,6 +38,8 @@ pub struct Row {
     pub more: Option<String>,
     /// "good", "bad" or "neutral".
     pub tone: Tone,
+    /// Its emblem, by the web's name (`legatum_client::report`'s `icon`).
+    pub icon: String,
     /// Where it happened, for Show on map.
     pub at: Option<Hex>,
     #[serde(skip)]
@@ -142,6 +144,7 @@ pub fn report(
                 text: text.into(),
                 more: more.map(Into::into),
                 tone: l.tone,
+                icon: l.icon.clone(),
                 at: l.at,
             };
             Some((part, row))
@@ -376,6 +379,7 @@ mod tests {
     fn the_summary_stops_before_it_covers_the_map() {
         let lines = |lengths: &[usize]| {
             let rows = lengths.iter().map(|n| Row {
+                icon: "city".into(),
                 text: "a".repeat(*n),
                 more: None,
                 tone: Tone::Neutral,
@@ -509,6 +513,7 @@ mod tests {
     #[test]
     fn the_first_two_cities_about_to_fall_lead_the_summary() {
         let row = |text: &str, falling: bool| Row {
+            icon: "city".into(),
             text: text.repeat(110),
             more: None,
             tone: Tone::Bad,

@@ -16,14 +16,14 @@ interface Engine {
   client_call(view: string, request: string): string;
   load(save: string): { view(player: number): string };
 }
-interface Entry { turn: number; text: string; tone: string }
+interface Entry { turn: number; icon: string; text: string; tone: string }
 type Marked = Entry & { mark: string };
 interface Report {
   team_total: { name: string; value: string } | null;
-  standings: { name: string; fate: string | null; value: string; mine: boolean; alive: boolean }[];
+  standings: { faction: string; name: string; fate: string | null; value: string; mine: boolean; alive: boolean }[];
   story: Entry[];
-  measures: { label: string; note: string; first_turn: number; last_turn: number; target: number | null; high: number; spoken: string; lines: { name: string; mine: boolean; values: number[]; last: string }[] }[];
-  tallies: { name: string; text: string; mine: boolean }[];
+  measures: { label: string; icon: string; note: string; first_turn: number; last_turn: number; target: number | null; high: number; spoken: string; lines: { name: string; mine: boolean; values: number[]; last: string }[] }[];
+  tallies: { faction: string; name: string; text: string; mine: boolean }[];
   battles: Entry[];
 }
 
@@ -34,27 +34,27 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 function web(view: PlayerView): Omit<Report, 'measures' | 'team_total'> & { measures: Omit<Report['measures'][number], 'note' | 'high' | 'spoken'>[] } {
   const pg = postGame(view)!;
   const h = view.history!;
-  const entry = ({ turn, text, tone }: Entry) => ({ turn, text, tone });
+  const entry = ({ turn, icon, text, tone }: Entry) => ({ turn, icon, text, tone });
   const stat = new Map(pg.stats.map((s) => [s.empire.id, s]));
   return {
     standings: pg.empires.map((e) => ({
       // The web's page also says "Still standing".
-      name: e.label, fate: e.winner ? 'Won the game' : e.fell !== undefined ? `Fell on turn ${e.fell}` : null,
+      faction: e.faction, name: e.label, fate: e.winner ? 'Won the game' : e.fell !== undefined ? `Fell on turn ${e.fell}` : null,
       value: pg.scored ? `Score ${fmt(stat.get(e.id)!.score)}` : `${fmt(stat.get(e.id)!.vp)} VP`, mine: e.mine, alive: e.alive,
     })),
     story: storyOf(pg.timeline).map(entry),
     measures: (['vp', ...growthMetrics(h)] as Metric[]).map((m) => ({
-      label: METRICS[m].label, first_turn: pg.firstTurn, last_turn: pg.lastTurn, target: m === 'vp' ? pg.target : null,
+      label: METRICS[m].label, icon: METRICS[m].icon, first_turn: pg.firstTurn, last_turn: pg.lastTurn, target: m === 'vp' ? pg.target : null,
       lines: pg.empires.map((e) => ({ e, all: seriesOf(h, m, e.id) }))
         .sort((a, b) => (b.all.at(-1) ?? 0) - (a.all.at(-1) ?? 0))
         .map(({ e, all }) => ({ name: e.label, mine: e.mine, values: all.slice(0, drawnLength(pg, h, e.id)), last: fmt(all.at(-1) ?? 0) })),
     })),
     tallies: pg.stats.filter((s) => s.wars || s.captured || s.lost).map((s) => ({
-      name: s.empire.label, mine: s.empire.mine,
+      faction: s.empire.faction, name: s.empire.label, mine: s.empire.mine,
       text: [plural(s.wars, 'war', 'wars'), ...(s.captured ? [`${plural(s.captured, 'city', 'cities')} taken`] : []),
         ...(s.lost ? [s.captured ? `${s.lost} lost` : `${plural(s.lost, 'city', 'cities')} lost`] : [])].join(' · '),
     })),
-    battles: pg.timeline.filter((t) => ['War', 'Captured', 'Razed'].includes(t.kind)).map(entry),
+    battles: pg.timeline.filter((t) => ['War', 'Captured', 'Razed'].includes(t.kind)).map((t) => ({ ...entry(t), icon: t.kind === 'War' ? 'ui-tally-battle' : 'ui-tally-city' })),
   };
 }
 

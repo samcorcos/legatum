@@ -22,6 +22,8 @@ struct ReportRow: Decodable {
     let more: String?
     /// "good", "bad" or "neutral".
     let tone: String
+    /// Its emblem, by the web's name.
+    let icon: String
     /// Where it happened, for Show on map.
     let at: HexPos?
 }
@@ -30,6 +32,81 @@ struct ReportRow: Decodable {
 struct SummaryLine: Decodable, Equatable {
     let text: String
     let tone: String
+}
+
+/// One icon by the web's name for a line of news: a plain icon or a reward emblem, and what the web's `Glyph` draws
+/// itself: a treaty's four-point star, an era's numeral and a natural wonder's painting.
+struct NewsGlyph: View {
+    let name: String
+    let size: CGFloat
+
+    private struct Star: Shape {
+        func path(in rect: CGRect) -> Path {
+            let unit = rect.width / 10
+            let points: [(CGFloat, CGFloat)] = [(0, -5), (0.95, -0.95), (5, 0), (0.95, 0.95), (0, 5), (-0.95, 0.95),
+                                                (-5, 0), (-0.95, -0.95)]
+            return Path { path in
+                path.addLines(points.map { CGPoint(x: rect.midX + $0.0 * unit, y: rect.midY + $0.1 * unit) })
+                path.closeSubpath()
+            }
+        }
+    }
+
+    /// "wonder:MountFuji" is `wonders/mount-fuji-b-128.png`, beside the map's `terrain/`.
+    private var wonder: String? {
+        guard name.hasPrefix("wonder:") else { return nil }
+        let slug = name.dropFirst(7).reduce(into: "") { out, letter in
+            if letter.isUppercase, !out.isEmpty { out += "-" }
+            out += letter.lowercased()
+        }
+        return "../wonders/\(slug)-b-128.png"
+    }
+
+    var body: some View {
+        Group {
+            if name.hasPrefix("era-numeral:") {
+                Text(name.dropFirst(12))
+                    .font(Atlas.strong(max(12, (size * 0.7).rounded())))
+                    .lineLimit(1)
+                    .fixedSize()
+            } else if let wonder {
+                GamePicture(art: wonder, icon: "ruin", size: size, frame: .plain)
+            } else if name.hasPrefix("treaty-") {
+                Star().frame(width: size * 0.8, height: size * 0.8)
+            } else {
+                GameIcon(name: name, size: size)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// What a line of news is about, in a ring: red for a loss and green for a gain, with ▼ or ▲ on its edge, so the colour
+/// never says it alone.
+struct NewsEmblem: View {
+    let icon: String
+    /// "good", "bad" or anything else.
+    let tone: String
+
+    private var ink: Color { tone == "good" ? Atlas.good : tone == "bad" ? Atlas.bad : Atlas.ink }
+
+    var body: some View {
+        NewsGlyph(name: icon, size: 18)
+            .foregroundColor(ink)
+            .frame(width: 30, height: 30)
+            .background(Circle().fill(Atlas.paper))
+            .overlay(Circle().strokeBorder(tone == "good" || tone == "bad" ? ink : Atlas.rule, lineWidth: 1))
+            .overlay(alignment: .bottomTrailing) {
+                if tone == "good" || tone == "bad" {
+                    ToneMark(tone: tone)
+                        .padding(1)
+                        .background(Circle().fill(Atlas.vellum))
+                        .offset(x: 4, y: 4)
+                }
+            }
+            .accessibilityHidden(true)
+    }
 }
 
 /// News is marked good with ▲ and bad with ▼ (and said so to VoiceOver); the rest has a small dot.
@@ -131,8 +208,8 @@ struct ReportPage: View {
                             .buttonStyle(RowStyle())
                         }
                     }
-                    // Under the sentence: past the mark and its gap.
-                    .padding(.leading, 34)
+                    // Under the sentence: past the emblem and its gap.
+                    .padding(.leading, 52)
                     .padding(.trailing, 12)
                 }
             }
@@ -146,8 +223,8 @@ struct ReportPage: View {
     }
 
     private func label(_ row: ReportRow, glyph: String?) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            ToneMark(tone: row.tone)
+        HStack(alignment: .center, spacing: 10) {
+            NewsEmblem(icon: row.icon, tone: row.tone)
             Text(row.text)
                 .font(Atlas.body(15))
                 .foregroundColor(Atlas.ink)
@@ -159,7 +236,7 @@ struct ReportPage: View {
                     .foregroundColor(Atlas.muted)
             }
         }
-        .padding(.vertical, 10)
+        .padding(.vertical, 8)
         .padding(.horizontal, 12)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .contentShape(Rectangle())

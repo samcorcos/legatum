@@ -4,4 +4,7 @@
   PNG would ship each icon twice. `legatum_icon` (`crates/native/src/icons.rs`) draws the file the app already carries
   for the map, and `GameIcon(name:size:)` (`NativeIcons.swift`) shows it in the foreground colour, by its web name.
 - Every icon in the set is one colour (`currentColor`), so its alpha is the whole picture.
+- The reward emblems (`app/src/assets/rewards`) are not in the web's `icons` folder; the apps get them beside the icons
+  (`tools/release/app-dist.sh`). A treaty's star, an era's numeral and a wonder's painting are not icon files at all:
+  `NewsGlyph` draws them.
 - `crates/native/tests/icons.rs` fails when a Swift page names an icon that has no file.

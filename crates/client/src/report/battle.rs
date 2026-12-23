@@ -994,6 +994,11 @@ pub fn assault_line(ctx: &Ctx, group: &[Battle]) -> ReportLine {
     .at(b.at)
     .players([b.attacker_owner, owner])
     .weight(2)
+    .icon(match b.defender_unit() {
+        None if hp_after <= 0 => "emblem-captured",
+        None => "fortify",
+        Some(_) => "unit-spearman",
+    })
     .tone(group_tone(ctx, ours, !ours, owner))
     .whole(
         b.defender_unit()

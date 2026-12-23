@@ -55,7 +55,7 @@ cp app/src/assets/icons/building-*.svg app/dist/terrain/icons/
 # roundels, every icon and the faction glyphs.
 mkdir -p app/dist/terrain/units app/dist/terrain/heraldry
 cp app/src/assets/units/*-256.png app/src/assets/units/*-roundel.svg app/dist/terrain/units/
-cp app/src/assets/icons/*.svg app/dist/terrain/icons/
+cp app/src/assets/icons/*.svg app/src/assets/rewards/emblem-*.svg app/dist/terrain/icons/
 cp app/src/assets/heraldry/glyph-*.svg app/dist/terrain/heraldry/
 # ...and the aircraft that fly over the fights (crates/render/src/effects).
 mkdir -p app/dist/terrain/units/air

@@ -22,6 +22,7 @@ struct GameReportTeamTotal: Decodable {
 }
 
 struct GameReportStanding: Decodable {
+    let faction: String
     let name: String
     /// "Won the game" or "Fell on turn 140".
     let fate: String?
@@ -35,6 +36,8 @@ struct GameReportStanding: Decodable {
 
 struct GameReportEntry: Decodable {
     let turn: Int
+    /// By the web's name.
+    let icon: String
     let text: String
     /// "mine", "against" or "neutral".
     let tone: String
@@ -43,6 +46,7 @@ struct GameReportEntry: Decodable {
 }
 
 struct GameReportTally: Decodable {
+    let faction: String
     let name: String
     /// "3 wars · 2 cities taken · 1 lost".
     let text: String
@@ -52,6 +56,8 @@ struct GameReportTally: Decodable {
 /// One measure's chart, with its lines in the list's order (most at the end first).
 struct GameReportMeasure: Decodable {
     let label: String
+    /// By the web's name.
+    let icon: String
     let note: String
     let firstTurn: Int
     let lastTurn: Int
@@ -149,7 +155,7 @@ struct GameReportPage: View {
             part = this
         } label: {
             Text(this.rawValue)
-                .font(Atlas.body(15).weight(.semibold))
+                .font(Atlas.strong(15))
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
                 .foregroundColor(on ? Atlas.ink : Atlas.muted)
@@ -170,20 +176,24 @@ struct GameReportPage: View {
                 // Only the figure is gold, as in the rows below.
                 (Text(total.name + ": ").foregroundColor(Atlas.ink)
                     + Text(total.value).foregroundColor(report.standings.contains { $0.score } ? Atlas.ink : Atlas.vp))
-                    .font(Atlas.body(16).weight(.semibold))
+                    .font(Atlas.strong(16))
                     .fixedSize(horizontal: false, vertical: true)
             }
             VStack(spacing: 0) {
                 ForEach(Array(report.standings.enumerated()), id: \.offset) { index, row in
                     if index > 0 { RowSeparator() }
                     HStack(spacing: 8) {
+                        PeoplePortrait(faction: row.faction, size: 36)
+                            .opacity(row.alive ? 1 : 0.6)
                         named(row.name, under: row.fate, mine: row.mine, muted: !row.alive)
-                        Spacer(minLength: 8)
-                        Text(row.value)
-                            .font(Atlas.number(15))
-                            // VP is gold, as on the end plate; a score is ink.
-                            .foregroundColor(row.score ? Atlas.ink : Atlas.vp)
-                            .fixedSize()
+                        Spacer(minLength: 4)
+                        // VP is gold with its seal, as on the end plate; a score is ink, and has none.
+                        HStack(spacing: 4) {
+                            if !row.score { GameIcon(name: "vp", size: 16) }
+                            Text(row.value).font(Atlas.number(15))
+                        }
+                        .foregroundColor(row.score ? Atlas.ink : Atlas.vp)
+                        .fixedSize()
                     }
                     .modifier(GameReportRow())
                 }
@@ -209,8 +219,11 @@ struct GameReportPage: View {
                 VStack(spacing: 0) {
                     ForEach(Array(report.tallies.enumerated()), id: \.offset) { index, row in
                         if index > 0 { RowSeparator() }
-                        named(row.name, under: row.text, mine: row.mine, muted: false)
-                            .modifier(GameReportRow())
+                        HStack(spacing: 8) {
+                            PeoplePortrait(faction: row.faction, size: 28)
+                            named(row.name, under: row.text, mine: row.mine, muted: false)
+                        }
+                        .modifier(GameReportRow())
                     }
                 }
                 .rowGroup()
@@ -225,8 +238,10 @@ struct GameReportPage: View {
     private func named(_ name: String, under: String?, mine: Bool, muted: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(name)
-                .font(Atlas.body(16).weight(mine ? .semibold : .regular))
+                .font(mine ? Atlas.strong(16) : Atlas.body(16))
                 .foregroundColor(muted ? Atlas.muted : Atlas.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
             if let under {
                 Text(under)
                     .font(Atlas.body(13))
@@ -236,15 +251,15 @@ struct GameReportPage: View {
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// Dated lines, marked as the turn report marks its own: ▲ a gain, ▼ a loss. Yours are in semibold.
+    /// Dated lines, each with its emblem, marked as the turn report marks its own: ▲ a gain, ▼ a loss. Yours are in semibold.
     private func entries(_ rows: [GameReportEntry]) -> some View {
         LazyVStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                 if index > 0 { RowSeparator() }
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    ToneMark(tone: row.mark)
+                HStack(alignment: .center, spacing: 10) {
+                    NewsEmblem(icon: row.icon, tone: row.mark)
                     Text(row.text)
-                        .font(Atlas.body(15).weight(row.tone == "neutral" ? .regular : .semibold))
+                        .font(row.tone == "neutral" ? Atlas.body(15) : Atlas.strong(15))
                         .foregroundColor(Atlas.ink)
                         .accessibilityLabel(ToneMark.said(row.mark, row.text))
                         .fixedSize(horizontal: false, vertical: true)
@@ -288,10 +303,12 @@ private struct GameReportOverTime: View {
                 let measure = measures[chosen]
                 Menu {
                     Picker("Measure", selection: $chosen) {
+                        // The system's menu draws no picture of ours: the chosen measure's icon is on the button.
                         ForEach(measures.indices, id: \.self) { Text(measures[$0].label).tag($0) }
                     }
                 } label: {
                     HStack(spacing: 6) {
+                        GameIcon(name: measure.icon, size: 18)
                         Text(measure.label).font(Atlas.title(19))
                         Image(systemName: "chevron.down").font(.system(size: 12, weight: .semibold))
                     }
@@ -372,7 +389,7 @@ private struct GameReportOverTime: View {
                 .frame(width: 36, height: 12)
                 .accessibilityHidden(true)
                 Text(line.name)
-                    .font(Atlas.body(16).weight(line.mine ? .semibold : .regular))
+                    .font(line.mine ? Atlas.strong(16) : Atlas.body(16))
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 if on {

@@ -218,10 +218,15 @@ and goal steps that win or lose no VP, are routine): four at most (more only if 
 that), fewer when they are long, marked ▲ or ▼, for 4 seconds from when no game moment covers them. Not yet: a teammate's
 lines, which are dropped (the web's phone defaults to Team; settle this before native team or online games), except that
 a teammate's besieged city is listed and reads like yours; any sign of how many lines the summary left out; short rows
-without a place can't be tapped; what each attacker lost to the city's defence, which the web's details show; an emblem
-for each kind of news; folding routine rows; a line's detail rows and health bars; the Everyone filter and earlier
+without a place can't be tapped; what each attacker lost to the city's defence, which the web's details show; folding routine rows; a line's detail rows and health bars; the Everyone filter and earlier
 turns' reports; and the phone sheet's lines that come from no event (where a Settler could go, a garrison free to leave,
 an objective or victory close).
+
+As built (2026-12-23): each row of the turn report has the web's emblem for its news in a ring, red or green with ▼ or ▲
+on its edge for a loss or a gain (`NewsEmblem` in `NativeReport.swift`; the end-of-turn lines keep the plain mark). The
+line carries the icon's web name (`crates/client/src/report/icon.rs`, after `reportIcons.ts`, in the same parity test),
+and `NewsGlyph` draws the names that are not files: a treaty's star, an era's numeral, a natural wonder's painting. The
+reward emblems (`app/src/assets/rewards`) ship beside the icons.
 
 As built: How to Play and the advisor (`NativeGuide.swift`, `NativeAdvisor.swift`; `crates/client/src/advisor.rs`).
 The Guide has one source: `GuideContent.tsx` rendered with the phone and touch wording becomes
@@ -349,13 +354,15 @@ Battles is each empire's wars and cities taken and lost, then the list. A finish
 plate. Parity: `app/src/postgame.wasm.test.ts`, from every seat of two finished games, plus staged team, score and
 Age card cases. The target line is drawn only when every team is one empire (the web's charts too). What the web phone's
 page does otherwise: it says "Still standing" and names the target in the chart's caption, does not give a team's total,
-has no ▲ and ▼, puts no numbers beside the chart (nor its hairline at the top value) and tells battles in its chart markers' words. Not yet: tabs that stay put while the page scrolls, the
-people's portraits (#2480), the VP seal and the measures' icons, a score-by-turn chart
+has no ▲ and ▼, names the measures by icon alone, puts no numbers beside the chart (nor its hairline at the top value) and tells battles in its chart markers' words. Not yet: tabs that stay put while the page scrolls, a score-by-turn chart
 for Blitz (the history has no score series; the report gives the final scores and says the score decided it), and the
 desktop report's extras (map replay, eras, the statistics table). The plate says turn 203 where the chart ends at 202
 (#2466).
 After an online game the report opens the same way, from the finished view the host sends; its dock says Leave game, and
 a host is asked before that closes the game, because the other players lose the result and the report.
+Since 2026-12-23 (#2480) the standings and tallies have each people's portrait, a VP figure its seal (a score has none),
+the story and the battles the web's emblems, and the chosen measure its icon. The rows carry the people, since an empire
+that fought no war has no tally and a row's place says nothing. The measure menu's own list is the system's, words only.
 
 As built (2026-12-21): the unit orders beyond moving (`crates/native/src/unit_orders.rs`,
 `crates/client/src/unit_orders.rs`, `UnitOrders.swift`). The unit tray is one row of orbs (spec §4): at most four

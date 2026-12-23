@@ -7,7 +7,7 @@ use crate::deals::thousands;
 use crate::diplomacy::{empire_name, is_score_game, player_name, plural_people};
 use legatum_core::history::{Chronicle, EmpireHistory, GameHistory};
 use legatum_core::view::PlayerView;
-use legatum_core::{BuildingKind, PlayerId, TeamId};
+use legatum_core::{BuildingKind, Faction, PlayerId, TeamId};
 use serde::Serialize;
 use std::cmp::Reverse;
 use std::collections::BTreeMap;
@@ -39,6 +39,8 @@ pub struct TeamTotal {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Standing {
+    /// For its portrait.
+    pub faction: Faction,
     pub name: String,
     /// "Won the game" or "Fell on turn 140".
     pub fate: Option<String>,
@@ -55,6 +57,8 @@ pub struct Standing {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Entry {
     pub turn: u32,
+    /// Its icon, by its web name (`Glyph`'s).
+    pub icon: &'static str,
     pub text: String,
     /// "mine", "against" or "neutral".
     pub tone: &'static str,
@@ -64,6 +68,8 @@ pub struct Entry {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Tally {
+    /// For its portrait: an empire that fought no war has no tally, so a row's place says nothing.
+    pub faction: Faction,
     pub name: String,
     /// "3 wars · 2 cities taken · 1 lost".
     pub text: String,
@@ -74,6 +80,7 @@ pub struct Tally {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Measure {
     pub label: &'static str,
+    pub icon: &'static str,
     /// What the numbers are, under the chart.
     pub note: String,
     pub first_turn: u32,
@@ -107,6 +114,7 @@ pub struct Line {
 
 struct Empire {
     id: PlayerId,
+    faction: Faction,
     team: TeamId,
     label: String,
     mine: bool,
@@ -151,6 +159,7 @@ pub fn game_report(view: &PlayerView, ink: impl Fn(PlayerId) -> String) -> Optio
         standings: empires
             .iter()
             .map(|e| Standing {
+                faction: e.faction,
                 name: e.label.clone(),
                 fate: match e.fell {
                     _ if e.winner => Some("Won the game".into()),
@@ -168,7 +177,14 @@ pub fn game_report(view: &PlayerView, ink: impl Fn(PlayerId) -> String) -> Optio
         battles: timeline
             .into_iter()
             .filter(|t| t.battle)
-            .map(|t| t.entry)
+            // The page's own two marks (TS `pg.markers`): a war, or a city.
+            .map(|t| Entry {
+                icon: match t.entry.icon {
+                    "unit-spearman" => "ui-tally-battle",
+                    _ => "ui-tally-city",
+                },
+                ..t.entry
+            })
             .collect(),
     })
 }
@@ -185,6 +201,7 @@ fn empires(view: &PlayerView, h: &GameHistory, last_turn: u32, score_game: bool)
         .iter()
         .map(|p| Empire {
             id: p.id,
+            faction: p.faction,
             team: p.team,
             label: name_of(view, p.id),
             mine: p.team == view.team,
@@ -212,40 +229,58 @@ fn empires(view: &PlayerView, h: &GameHistory, last_turn: u32, score_game: bool)
     empires
 }
 
-/// Each measure's label, note and series, in the switcher's order (TS `METRICS`, `GROWTH_METRICS`).
+/// Each measure's label, icon, note and series, in the switcher's order (TS `METRICS`, `GROWTH_METRICS`).
 type Series = fn(&EmpireHistory) -> Vec<i64>;
-const MEASURES: [(&str, &str, Series); 9] = [
-    ("VP", "VP at the end of each turn", |s| ints(&s.vp)),
-    ("Cities", "Cities held at the end of each turn", |s| {
-        ints(&s.cities)
-    }),
-    ("Territory", "Tiles owned at the end of each turn", |s| {
-        ints(&s.territory)
-    }),
-    ("Population", "Population of all cities", |s| {
-        ints(&s.population)
-    }),
+const MEASURES: [(&str, &str, &str, Series); 9] = [
+    ("VP", "vp", "VP at the end of each turn", |s| ints(&s.vp)),
+    (
+        "Cities",
+        "city",
+        "Cities held at the end of each turn",
+        |s| ints(&s.cities),
+    ),
+    (
+        "Territory",
+        "improvement-pasture",
+        "Tiles owned at the end of each turn",
+        |s| ints(&s.territory),
+    ),
+    (
+        "Population",
+        "title-most-populous",
+        "Population of all cities",
+        |s| ints(&s.population),
+    ),
     (
         "Production",
+        "yield-production",
         "Production made by all cities each turn",
         |s| ints(&s.production),
     ),
-    ("Science", "Science produced each turn", |s| {
-        ints(&s.science)
-    }),
+    (
+        "Science",
+        "yield-science",
+        "Science produced each turn",
+        |s| ints(&s.science),
+    ),
     (
         "Technologies",
+        "title-most-advanced",
         "Technologies known at the end of each turn",
         |s| ints(&s.techs),
     ),
     (
         "Gold",
+        "yield-gold",
         "Gold in the treasury at the end of each turn",
         |s| ints(&s.gold),
     ),
-    ("Army points", "Army points at the end of each turn", |s| {
-        ints(&s.army)
-    }),
+    (
+        "Army points",
+        "title-strongest-army",
+        "Army points at the end of each turn",
+        |s| ints(&s.army),
+    ),
 ];
 
 fn measures(
@@ -270,7 +305,7 @@ fn measures(
     MEASURES
         .iter()
         .enumerate()
-        .filter_map(|(i, (label, note, of))| {
+        .filter_map(|(i, (label, icon, note, of))| {
             let vp = i == 0;
             // A game recorded before this series was kept has none.
             if !vp && h.empires.iter().all(|s| of(s).is_empty()) {
@@ -316,6 +351,7 @@ fn measures(
             }
             Some(Measure {
                 label,
+                icon,
                 note: if vp && on_score {
                     format!("The score decided the game. {note}")
                 } else {
@@ -395,6 +431,7 @@ fn tally(e: &Empire, h: &GameHistory) -> Option<Tally> {
         text.push_str(&format!(" · {lost} {} lost", cities(lost)));
     }
     Some(Tally {
+        faction: e.faction,
         name: e.label.clone(),
         text,
         mine: e.mine,
@@ -671,6 +708,22 @@ fn tell(c: &Chronicle, view: &PlayerView) -> Told {
     Told {
         entry: Entry {
             turn,
+            icon: match c {
+                Chronicle::Founded { .. } => "emblem-founded",
+                Chronicle::Captured { .. } => "emblem-captured",
+                Chronicle::Razed { .. } => "ui-alert",
+                Chronicle::War { .. } => "unit-spearman",
+                Chronicle::Peace { .. } => "treaty-peace",
+                Chronicle::Era { .. } => "emblem-tech",
+                Chronicle::GreatWork { .. } => "emblem-greatwork",
+                Chronicle::Wonder { .. } => "emblem-ruin",
+                Chronicle::Objective { .. }
+                | Chronicle::Goal { .. }
+                | Chronicle::Won { .. }
+                | Chronicle::Drawn { .. } => "emblem-milestone",
+                Chronicle::Eliminated { .. } => "ui-cross",
+                Chronicle::HoldStarted { .. } | Chronicle::HoldBroken { .. } => "vp",
+            },
             text,
             tone,
             mark: match tone {
