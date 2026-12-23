@@ -407,8 +407,8 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
         }
         // The lists of cities and units: the same rows in the same order, as the turn starts and with a plan. The build's
         // own name may be shorter (an improvement's direction is on the city's page), and aircraft are not listed yet.
-        type CityRow = { id: number; doing: string; turns: number | null; bad: boolean; production: number };
-        type ArmyRow = { id: number; name: string; named: string | null; hp: number; status: string; place: string | null };
+        type CityRow = { id: number; item: unknown; doing: string; turns: number | null; bad: boolean; production: number };
+        type ArmyRow = { id: number; kind: string; name: string; named: string | null; hp: number; status: string; place: string | null };
         const egypt = view.players.find((p) => p.id === view.me)?.faction === 'Egypt';
         const edits: Order[] = view.cities.filter((c) => c.owner === view.me && c.detail).map((c, i): Order => {
           const options = c.detail!.options;
@@ -418,12 +418,12 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
           const lists = call<{ cities: CityRow[]; army: ArmyRow[] }>(view, { m: 'empire_lists', orders: plan });
           const status = (text: string) => text.split(' · ').slice(1).join(' · ');
           const cities = cityList(view, plan, 'build');
-          expect(lists.cities.map((c) => ({ id: c.id, status: status(c.doing), turns: c.turns, bad: c.bad })), `cities of player ${view.me}`)
-            .toEqual(cities.map(({ row, doing }) => ({ id: row.id, status: status(doing.text), turns: doing.turns, bad: doing.bad })));
+          expect(lists.cities.map((c) => ({ id: c.id, item: c.item, status: status(c.doing), turns: c.turns, bad: c.bad })), `cities of player ${view.me}`)
+            .toEqual(cities.map(({ row, doing }) => ({ id: row.id, item: doing.item, status: status(doing.text), turns: doing.turns, bad: doing.bad })));
           // Egypt's page counts no Production while a city grows or makes nothing (`cityStats`).
           if (!egypt) expect(lists.cities.map((c) => c.production)).toEqual(cities.map(({ row }) => row.production));
-          expect(lists.army.map(({ id, name, named, hp, status, place }) => ({ id, name, named, hp, status, where: place })), `army of player ${view.me}`)
-            .toEqual(sortArmy(armyList(view, plan).filter((u) => !u.air), 'idle').map(({ id, name, named, hp, status, where }) => ({ id, name, named, hp, status, where })));
+          expect(lists.army.map(({ id, kind, name, named, hp, status, place }) => ({ id, kind, name, named, hp, status, where: place })), `army of player ${view.me}`)
+            .toEqual(sortArmy(armyList(view, plan).filter((u) => !u.air), 'idle').map(({ id, kind, name, named, hp, status, where }) => ({ id, kind, name, named, hp, status, where })));
         }
         // The race: the same teams in the same order and ranks, the same empires hidden as not met, and the same
         // people's painting on each row (RacePage.tsx: the row's first member, none for an unmet empire).

@@ -227,8 +227,12 @@ pub enum Request {
     /// Open the list of your cities, or of your units (`crate::lists`).
     OpenCities,
     OpenArmy,
-    /// Put the open page away (a city page puts its city down).
-    ClosePage,
+    /// Put the open page away (a city page puts its city down, and goes back to the list of cities when it was opened
+    /// from there). With `city`, only while that city's page is open: a second tap on Back must not close the list too.
+    ClosePage {
+        #[serde(default)]
+        city: Option<CityId>,
+    },
     /// Buy `tile` for `city` at the end of this turn, or cancel it (`on` false).
     BuyTile {
         city: CityId,
@@ -677,6 +681,11 @@ pub struct ClientSession {
     /// The last resolved turn's report, for the report page.
     report: Option<crate::report::Report>,
     page: Option<Page>,
+    /// The open city page was opened from the list of cities, so closing it goes back there; true when the city was
+    /// waiting for a decision.
+    city_from_list: Option<bool>,
+    /// The city the list of cities came back from: the list shows its row.
+    list_at: Option<CityId>,
     planner: Planner,
     /// The game's save at the start of this turn (nothing changes the game until End turn).
     turn_save: Option<String>,
@@ -1013,6 +1022,8 @@ impl ClientSession {
             last_turn: None,
             report: None,
             page: None,
+            city_from_list: None,
+            list_at: None,
             planner: Planner::Idle,
             turn_save: None,
             campaign: new_campaign(),
@@ -1082,6 +1093,8 @@ impl ClientSession {
             last_turn: None,
             report: None,
             page: None,
+            city_from_list: None,
+            list_at: None,
             planner: Planner::Off,
             turn_save: None,
             campaign: new_campaign(),
@@ -1983,7 +1996,15 @@ impl ClientSession {
             }
             Request::OpenCities => self.open_list(Page::Cities),
             Request::OpenArmy => self.open_list(Page::Army),
-            Request::ClosePage => self.close_page(),
+            Request::ClosePage { city: Some(city) } if self.page != Some(Page::City(city)) => {}
+            Request::ClosePage { .. } => match (self.page, self.city_from_list) {
+                (Some(Page::City(city)), Some(waited)) if self.economy.page.is_none() => {
+                    self.open_list(Page::Cities);
+                    // From a city that was waiting, the list opens at its top, on the next one waiting.
+                    self.list_at = (!waited).then_some(city);
+                }
+                _ => self.close_page(),
+            },
             Request::BuyTile { city, tile, on } => {
                 if self.own_city(city) {
                     self.edit_plan(|plan, _| plan.set_buy_tile(city, tile, on))?;
@@ -2298,6 +2319,7 @@ impl ClientSession {
         self.economy.page = None;
         self.close_page();
         self.page = Some(page);
+        self.list_at = None;
         self.picker = None;
         self.tap = None;
     }
@@ -2315,7 +2337,14 @@ impl ClientSession {
             }
         }
         match selection {
-            Some(Selection::City(c)) => self.page = Some(Page::City(c)),
+            Some(Selection::City(c)) => {
+                self.city_from_list = match self.page {
+                    Some(Page::Cities) => Some(crate::lists::city_waits(&self.view, &self.plan, c)),
+                    Some(Page::City(open)) if open == c => self.city_from_list,
+                    _ => None,
+                };
+                self.page = Some(Page::City(c));
+            }
             _ if matches!(
                 self.page,
                 Some(Page::City(_) | Page::Unit(_) | Page::Cities | Page::Army)
@@ -3146,7 +3175,12 @@ impl ClientSession {
             deal: self.deal_page(),
             ledger: (self.page == Some(Page::Ledger)).then(|| legatum_client::ledger::ledger(view)),
             city_page: match self.page {
-                Some(Page::City(id)) => crate::city::city_page(view, &self.plan, id),
+                Some(Page::City(id)) => {
+                    crate::city::city_page(view, &self.plan, id).map(|page| crate::city::CityPage {
+                        from_list: self.city_from_list.is_some(),
+                        ..page
+                    })
+                }
                 _ => None,
             },
             report: match self.page {
@@ -3172,7 +3206,7 @@ impl ClientSession {
                 _ => None,
             },
             cities_page: (self.page == Some(Page::Cities))
-                .then(|| crate::lists::cities_page(view, &self.plan)),
+                .then(|| crate::lists::cities_page(view, &self.plan, self.list_at)),
             army_page: (self.page == Some(Page::Army))
                 .then(|| crate::lists::army_page(view, orders)),
             air_page: self.air_page(),

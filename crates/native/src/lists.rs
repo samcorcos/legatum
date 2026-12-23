@@ -4,33 +4,60 @@
 //! always the first. The rows are `legatum_client::empire_lists`; the session sends a list in the snapshot while its page is open, and Swift draws
 //! it (`NativeLists.swift`).
 
+use crate::art::{Picture, item_picture, unit_picture};
 use legatum_client::empire_lists::{ArmyRow, CityRow, army_list, city_list};
-use legatum_client::{Plan, pending_decisions};
+use legatum_client::{Decision, Plan, pending_decisions};
 use legatum_core::view::PlayerView;
 use legatum_core::{CityId, Order, ProductionItem, UnitId};
 use serde::Serialize;
+
+/// A list's row with its picture.
+#[derive(Debug, Serialize)]
+pub struct Pictured<R> {
+    #[serde(flatten)]
+    row: R,
+    /// The build or the unit, as your people make it; None for a city that makes nothing (Swift draws its emblem).
+    pub picture: Option<Picture>,
+}
+
+impl<R> std::ops::Deref for Pictured<R> {
+    type Target = R;
+    fn deref(&self) -> &R {
+        &self.row
+    }
+}
 
 #[derive(Debug, Serialize)]
 pub struct CitiesPage {
     /// "6 cities · 2 need you"; None with no cities.
     pub summary: Option<String>,
-    pub rows: Vec<CityRow>,
+    pub rows: Vec<Pictured<CityRow>>,
     /// The first city, when its build is left to choose: the dock goes to it.
     pub next: Option<CityId>,
+    /// The city whose page was just closed, so the list shows its row again; None when it was waiting when opened
+    /// (the list then opens at its top).
+    pub at: Option<CityId>,
 }
 
 #[derive(Debug, Serialize)]
 pub struct ArmyPage {
     /// "23 units · 4 need orders", the turn button's count; None with no units.
     pub summary: Option<String>,
-    pub rows: Vec<ArmyRow>,
+    pub rows: Vec<Pictured<ArmyRow>>,
     /// You have aircraft, which this list leaves out: the page says where they are.
     pub aircraft: bool,
     /// The first unit, when it needs orders: the dock goes to it.
     pub next: Option<UnitId>,
 }
 
-pub fn cities_page(view: &PlayerView, plan: &Plan) -> CitiesPage {
+/// The city is one of this turn's decisions.
+pub fn city_waits(view: &PlayerView, plan: &Plan, city: CityId) -> bool {
+    pending_decisions(view, &plan.orders)
+        .iter()
+        .any(|d| matches!(d, Decision::City { id, .. } if *id == city))
+}
+
+pub fn cities_page(view: &PlayerView, plan: &Plan, at: Option<CityId>) -> CitiesPage {
     let mut rows = city_list(view, plan, &pending_decisions(view, &plan.orders));
     // A lost wonder race asks you to choose this turn, even with a queue waiting (it resumes at the city's next
     // production): say why the city asks.
@@ -46,6 +73,7 @@ pub fn cities_page(view: &PlayerView, plan: &Plan) -> CitiesPage {
                 legatum_client::pickers::item_name(&build, None),
                 legatum_client::founding::empire_of_player(view, lost.winner)
             );
+            row.item = None;
             row.turns = None;
             row.bad = true;
         }
@@ -63,7 +91,16 @@ pub fn cities_page(view: &PlayerView, plan: &Plan) -> CitiesPage {
     CitiesPage {
         summary: (!rows.is_empty()).then_some(summary),
         next: rows.first().filter(|r| r.waits).map(|r| r.id),
-        rows,
+        at,
+        rows: rows
+            .into_iter()
+            .map(|row| Pictured {
+                picture: row
+                    .item
+                    .map(|item| item_picture(&item, view.faction_of(view.me))),
+                row,
+            })
+            .collect(),
     }
 }
 
@@ -83,7 +120,13 @@ pub fn army_page(view: &PlayerView, orders: &[Order]) -> ArmyPage {
         summary: (!rows.is_empty()).then_some(summary),
         next: rows.first().filter(|r| r.waits).map(|r| r.id),
         aircraft: view.aircraft.iter().any(|a| a.owner == view.me),
-        rows,
+        rows: rows
+            .into_iter()
+            .map(|row| Pictured {
+                picture: Some(unit_picture(row.kind, view.faction_of(view.me))),
+                row,
+            })
+            .collect(),
     }
 }
 
@@ -137,6 +180,7 @@ mod tests {
             (row.doing.as_str(), row.bad, row.waits),
             ("Idle", true, true)
         );
+        assert_eq!(row.picture, None);
         assert_eq!(page.summary.as_deref(), Some("1 city · 1 needs you"));
         let id = page.next.expect("the idle city");
         assert_eq!(id, row.id);
@@ -153,6 +197,8 @@ mod tests {
             (&row.doing, row.turns, row.bad),
             (&pick.name, pick.turns, false)
         );
+        let art = row.picture.as_ref().unwrap().art.as_deref().unwrap();
+        assert!(art.starts_with("unlocks/") || art.starts_with("units/"));
         assert_eq!((page.next, page.summary.as_deref()), (None, Some("1 city")));
 
         // A row opens the city's page, whose Production is the row's.
@@ -162,6 +208,49 @@ mod tests {
         let city = snap.city_page.unwrap();
         let line = city.yields.iter().find(|y| y.key == "production").unwrap();
         assert_eq!(line.value, production);
+    }
+
+    /// A city opened from the list closes back to it: at its own row, or at the top when it was waiting, where the next one
+    /// waits. Opened from the map, it closes to the map.
+    #[test]
+    fn a_city_opened_from_the_list_closes_back_to_it() {
+        let mut s = ClientSession::open_file(LONG).unwrap();
+        call(&mut s, json!({ "m": "plan_ahead", "on": false }));
+        let page = call(&mut s, json!({ "m": "open_cities" }))
+            .cities_page
+            .unwrap();
+        assert_eq!(page.at, None, "from the menu, the list opens at its top");
+        let calm = page.rows.last().unwrap();
+        assert!(!calm.waits);
+
+        let snap = call(&mut s, json!({ "m": "open_city", "city": calm.id }));
+        assert!(snap.city_page.unwrap().from_list);
+        let back = json!({ "m": "close_page", "city": calm.id });
+        let snap = call(&mut s, back.clone());
+        assert!(snap.city_page.is_none() && snap.selected.is_none());
+        assert_eq!(snap.cities_page.unwrap().at, Some(calm.id));
+        let snap = call(&mut s, back);
+        assert!(snap.cities_page.is_some(), "a double tap ends on the list");
+
+        let waiting = page.next.unwrap();
+        build_first(&mut s, waiting);
+        let list = call(&mut s, json!({ "m": "close_page" }))
+            .cities_page
+            .unwrap();
+        assert_eq!(list.at, None);
+        assert_ne!(list.next, Some(waiting));
+        assert!(list.next.is_some(), "the next city waits at the top");
+
+        // The list closes to the map, and a city opened from there does too.
+        assert!(
+            call(&mut s, json!({ "m": "close_page" }))
+                .cities_page
+                .is_none()
+        );
+        let snap = call(&mut s, json!({ "m": "open_city", "city": calm.id }));
+        assert!(!snap.city_page.unwrap().from_list);
+        let snap = call(&mut s, json!({ "m": "close_page" }));
+        assert!(snap.cities_page.is_none() && snap.city_page.is_none());
     }
 
     /// A city whose wonder a rival completed asks for a build though its queue is not empty: it is red, says why, and is
@@ -186,7 +275,7 @@ mod tests {
             (row.name.as_str(), row.doing.as_str(), row.turns),
             ("Kyoto", "Library of Alexandria lost to Germany", None)
         );
-        assert!(row.bad && row.waits);
+        assert!(row.bad && row.waits && row.picture.is_none());
         assert_eq!(page.next, Some(row.id));
         assert_eq!(page.summary.as_deref(), Some("8 cities · 3 need you"));
 
@@ -218,6 +307,13 @@ mod tests {
             Some(format!("45 units · {asked} need orders"))
         );
         assert!(page.rows[..asked].iter().all(|r| r.waits));
+        assert!(page.rows.iter().all(|r| {
+            r.picture.as_ref().is_some_and(|p| {
+                p.art
+                    .as_deref()
+                    .is_some_and(|art| art.starts_with("units/"))
+            })
+        }));
         assert!(page.rows[asked..].iter().all(|r| !r.waits));
 
         let first = page.next.expect("a unit that needs orders");
@@ -271,7 +367,7 @@ mod tests {
         view.cities.clear();
         let army = super::army_page(&view, &[]);
         assert!(army.rows.is_empty() && army.next.is_none() && army.summary.is_none());
-        let cities = super::cities_page(&view, &Default::default());
+        let cities = super::cities_page(&view, &Default::default(), None);
         assert!(cities.rows.is_empty() && cities.next.is_none() && cities.summary.is_none());
     }
 }

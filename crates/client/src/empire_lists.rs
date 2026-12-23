@@ -13,7 +13,7 @@ use legatum_core::orders::Action;
 use legatum_core::view::{CityDetail, CityView, PlayerView, UnitView};
 use legatum_core::{
     BuildingKind, CityId, Faction, Hex, IndustryProject, Order, ProductionItem, StandingOrder,
-    UnitId,
+    UnitId, UnitKind,
 };
 use serde::Serialize;
 
@@ -25,6 +25,8 @@ pub struct CityRow {
     pub capital: bool,
     /// What it is doing: "Granary", "Granary · No output", "Idle", "Automated".
     pub doing: String,
+    /// The build it names, for its picture; None when it makes nothing.
+    pub item: Option<ProductionItem>,
     /// Turns until the build is done, when it has a count.
     pub turns: Option<i32>,
     /// It needs you: idle, stalled, with no output, or waiting on something only you can fix.
@@ -39,6 +41,8 @@ pub struct CityRow {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ArmyRow {
     pub id: UnitId,
+    /// For its picture: a veteran's own name says nothing of its kind.
+    pub kind: UnitKind,
     pub name: String,
     /// A veteran's own name.
     pub named: Option<String>,
@@ -185,6 +189,7 @@ fn wait_reason(d: &CityDetail, item: ProductionItem) -> Option<String> {
 }
 
 struct Doing {
+    item: Option<ProductionItem>,
     text: String,
     turns: Option<i32>,
     bad: bool,
@@ -199,6 +204,7 @@ fn doing(
     faction: Faction,
 ) -> Doing {
     let simple = |text: &str, bad| Doing {
+        item: None,
         text: text.into(),
         turns: None,
         bad,
@@ -215,6 +221,7 @@ fn doing(
     };
     let name = item_name(&item, Some(faction));
     let with = |status: &str, bad| Doing {
+        item: Some(item),
         text: format!("{name} · {status}"),
         turns: None,
         bad,
@@ -255,6 +262,7 @@ fn doing(
     };
     match turns.filter(|n| *n > 0) {
         Some(n) => Doing {
+            item: Some(item),
             text: name,
             turns: Some(n),
             bad: false,
@@ -299,6 +307,7 @@ pub fn city_list(view: &PlayerView, plan: &Plan, decisions: &[Decision]) -> Vec<
                 name: c.name.clone(),
                 capital: c.is_capital,
                 doing: now.text,
+                item: now.item,
                 turns: now.turns,
                 bad: now.bad,
                 production: yield_lines(view, c, yields, head)
@@ -362,6 +371,7 @@ pub fn army_list(view: &PlayerView, orders: &[Order], decisions: &[Decision]) ->
         .filter(|u| u.owner == view.me)
         .map(|u| ArmyRow {
             id: u.id,
+            kind: u.kind,
             name: unit_name(view, u.owner, u.kind).into(),
             named: u.name.clone(),
             hp: u.hp,

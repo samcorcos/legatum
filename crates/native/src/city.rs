@@ -17,6 +17,8 @@ use serde::Serialize;
 #[derive(Debug, Serialize)]
 pub struct CityPage {
     pub id: CityId,
+    /// Opened from the list of cities: closing the page goes back to it.
+    pub from_list: bool,
     pub name: String,
     pub capital: bool,
     pub population: i32,
@@ -141,6 +143,7 @@ pub fn city_page(view: &PlayerView, plan: &Plan, id: CityId) -> Option<CityPage>
     });
     Some(CityPage {
         id,
+        from_list: false,
         name: city.name.clone(),
         capital: city.is_capital,
         population: city.population,

@@ -247,12 +247,20 @@ As built (2026-12-21): the lists of your cities and your units (`crates/client/s
 list as two pages, opened by Cities and Army in the game menu. Both keep the web's Needs you order, with this turn's
 decisions ahead of the rest, and the army counts them ("4 need orders") where the web counts idle units. A city's row
 is its name, what it makes with its turns (red when it needs you, "Library of Alexandria lost to Sparta" included) and
-its Production, and opens the city's page; a unit's is its name, its status and place, and its health, and selects it
+its Production, and opens the city's page, which closes back to the list (at that city's row, or at the top when the
+city was waiting, where the next one waits); a unit's is its name, its status and place, and its health, and selects it
 on the map. The dock answers the top row when it is a decision (Choose production, Give orders), with the accent
-outline on it, else Back to the map. Not yet: the web's other sorts, a city's other numbers (they are on its page),
+outline on it, else Back to the map. With some units waiting and some not, the army has two headings, "Need orders" and
+"The rest". Not yet: the web's other sorts, a city's other numbers (they are on its page),
 the upgrades (the "1 can upgrade" count, the row's "To" line, its Upgrade button and a queued upgrade's × Cancel;
 Upgrade is in the unit's tray, one tap away) and aircraft in the army list (the page says they are on their city's
-page, where they open). Also not yet: pictures on the rows, and back to the list after a city (#2442).
+page, where they open).
+
+As built (2026-12-23): pictures on those rows (#2442), after the web's `ItemPicture`: the build a city makes or the unit,
+painted as your people make it, 40 pt round. The client's rows carry the build and the unit's kind (in the same parity
+test) and `crates/native/src/lists.rs` names the painting through `art.rs`. A city that makes nothing shows the web's
+emblem, an alert when it needs you and the city's icon otherwise; a city that lost a wonder race shows the alert. The
+numbers are the web's icons and figures, which leaves the words about 130 pt at 320 pt.
 
 As built (2026-12-21): game uploads and live game feedback. Native games are uploaded like the web's, at the same
 checkpoints and to the same server (`legatum_client_queue_upload`, `NativeUploads.swift`; pending files retried
