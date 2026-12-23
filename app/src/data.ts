@@ -683,6 +683,7 @@ export const FACTION_GOAL: Record<Faction, FactionGoal> = {
   Sparta: {
     name: 'Honour the Veterans', live: goalLive('Sparta'), icon: 'building-agoge', unitAction: 'Retire this veteran',
     rule: () => `Retire ${factionGoalTarget('Sparta')} veterans in a city with an Agoge`,
+    ask: () => `Retire ${factionGoalTarget('Sparta')} veterans of level ${RULES.spartaRetireLevel} or higher in a city with an Agoge`,
     detail: () => `Promote ${factionGoalTarget('Sparta')} veterans to level ${RULES.spartaRetireLevel} or higher, build an Agoge, and retire them there. Each one leaves your army for good`,
   },
   Athens: {
