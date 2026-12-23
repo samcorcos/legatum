@@ -21,5 +21,7 @@ it('the native technology plate stands the web’s first item', async () => {
     const slug = art && /((?:unlocks|units)\/[a-z0-9-]+?)-(?:64|128|256)\.png/.exec(art)?.[1];
     if (slug) (figures[faction] ??= {})[is.tech] = slug;
   }
-  await expect(`${JSON.stringify(figures, null, 1)}\n`).toMatchFileSnapshot('../../crates/native/src/moments/figures.json');
+  const sorted = <T,>(o: Record<string, T>) => Object.fromEntries(Object.entries(o).sort(([a], [b]) => a.localeCompare(b)));
+  const rows = sorted(Object.fromEntries(Object.entries(figures).map(([f, row]) => [f, sorted(row)])));
+  await expect(`${JSON.stringify(rows, null, 1)}\n`).toMatchFileSnapshot('../../crates/native/src/moments/figures.json');
 });
