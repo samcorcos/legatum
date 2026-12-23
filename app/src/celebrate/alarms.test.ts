@@ -302,6 +302,15 @@ describe('near-victory alarm', () => {
     expect(facts.at(-1)).toBe('Rival capitals and some faction goals score for whoever holds them. Capture a city to take or deny the VP it holds.');
   });
 
+  it('lists VP as yours on your own alarm and as theirs on a rival\'s, when nothing scored this turn', () => {
+    for (const [team, whose] of [[0, 'Your'], [1, 'Their']] as const) {
+      const after = at(team, 8);
+      after.players = after.players.map((p) => (p.team === team ? { ...p, vp_sources: [[{ kind: 'EraObjective' }, 5]] as unknown as typeof p.vp_sources } : p));
+      const own = nearFacts(near(at(team, 7), after)[0], after).map((f) => f.text).find((t) => t.includes(' VP: '));
+      expect(own).toMatch(new RegExp(`^${whose} VP: \\d+ from Age cards\\.$`));
+    }
+  });
+
   it('Peace signed after War with an unmet enemy treats them as met and names them instead of an unknown empire (#521)', () => {
     const truceRel: Relation = {
       a: 0,

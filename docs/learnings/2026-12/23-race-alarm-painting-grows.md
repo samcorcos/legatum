@@ -8,5 +8,7 @@ Issue: #2806.
 - **Fix:** on race alarms the body is a column and the painting grows into the room that is left, up to 56% of the screen
   height. It never goes below the old short height, so the rows still fit a 320 px phone. An unmet empire has no
   painting, so nothing grows there and its page keeps its empty half.
-- **Counts:** `keepTurns` (report lines, web and phone) keeps "8 of 10" on one line, as `keepWhole` does in headlines. A
+- **Counts:** `keepTurns` (report lines, the advisor, the end-turn list and the seat bar) keeps "8 of 10" on one line, as `keepWhole` does in headlines. A
   Playwright `hasText` regex sees the no-break space, so write `6\sof\s10`; a plain string is matched either way.
+- **Tall phones:** the 56% cap still leaves about a quarter of a 430x932 screen blank. The painting is 512 px wide, so a
+  larger crop would look soft.

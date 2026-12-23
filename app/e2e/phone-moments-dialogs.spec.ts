@@ -297,11 +297,11 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
         expect(lines[0]).not.toMatch(lines.length > 1 ? /((?<!AI)\s\d+|·|AI)$/ : /^$/);
         const body = plate.locator('.m-vr-body');
         expect(await body.evaluate((el) => el.scrollHeight - el.clientHeight), 'the plate fits whole').toBeLessThanOrEqual(1);
-        // The painting takes the room the few rows leave, so a tall phone shows no empty half; the cap stops it on a very tall one.
+        // The painting takes the room the few rows leave, up to its cap of 56% of the screen.
         if (!unmet) expect(await body.evaluate((el) => {
           const box = el.getBoundingClientRect(), hero = el.querySelector('.m-war-hero')!.getBoundingClientRect(), last = [...el.children].at(-1)!.getBoundingClientRect();
           return Math.min(box.bottom - last.bottom, innerHeight * 0.56 - hero.height);
-        }), 'no empty space under the rows').toBeLessThanOrEqual(24);
+        }), 'the painting fills the room left, or is at its cap').toBeLessThanOrEqual(24);
         await tapClear(page, plate.getByTestId('plate-later'));
         await expect(plate).toHaveCount(0);
       }
