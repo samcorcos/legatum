@@ -276,9 +276,13 @@ fn roundel(pen: &mut Pen, art: &PieceArt, look: &UnitLook, x: f64, y: f64) {
     pen.fill(ink::circle(x, y, 7.5), A::PLATE);
     pen.stroke(ink::circle(x, y, 7.5), ink_, 2.2);
     pen.stroke(ink::circle(x, y, 8.7), A::INK, A::HAIR);
-    let mark = look
-        .faction
-        .and_then(|f| art.tinted(&format!("faction-{}", faction_slug(f)), ink_, 12.0 * pen.dpr));
+    let mark = look.faction.and_then(|f| {
+        art.tinted(
+            &format!("faction-{}", faction_slug(f)),
+            ink_,
+            12.0 * pen.dpr,
+        )
+    });
     match mark {
         Some(m) => pen.image(&m, x - 6.0, y - 6.0, 12.0, 12.0, 1.0),
         None => {
