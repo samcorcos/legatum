@@ -5,7 +5,7 @@ import { itemName, projectPercent, sameItem, TERRAIN_NAME, terrainYieldsFor, WOR
 import { bearing } from './empires';
 import { distance, tileIndex } from './hex';
 import { nileYields } from './resources';
-import type { CityDetail, CityView, Faction, Hex, PlayerView, ProductionItem, ProductionStall, Terrain, Yields } from './types';
+import type { CityDetail, CityView, CityYields, Faction, Hex, PlayerView, ProductionItem, ProductionStall, Terrain, Yields } from './types';
 
 type GrowthState = 'growing' | 'starving' | 'stagnant' | 'shortage' | 'resisting';
 
@@ -53,6 +53,9 @@ export function growthProgress(city: CityView, preview?: { turnsToGrow: number |
     unlocks: unlocksAt(d, city.population + 1),
   };
 }
+
+/** The surplus Food an Egyptian city's build takes this turn (core `economy::nile`), 0 when none. */
+export const nileBuildFood = (y: CityYields): number => -(y.sources.find((s) => s.label.startsWith('The Nile: surplus Food builds'))?.yields.food ?? 0);
 
 export interface ClaimSummary {
   tile: Hex;

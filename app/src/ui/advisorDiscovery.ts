@@ -215,7 +215,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       return !ctx.selection || (ctx.selection.kind === 'city' && ctx.selection.id === c.id);
     });
     if (egyptCity) return lesson('egyptGrow', `Grow ${egyptCity.name}`,
-      'Your Egyptian cities don\'t grow while building. Switch a city to Grow when you want more population and tiles.',
+      'An Egyptian city puts its surplus Food into what it builds. Switch it to Grow when you want more population and tiles.',
       [
         { instruction: `${click} ${egyptCity.name}.`, target: { kind: 'tile', hex: egyptCity.pos } },
         { instruction: `${click} Grow instead.`, target: control('egyptGrow') },

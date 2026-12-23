@@ -1043,7 +1043,7 @@ it('says when a building Egyptian city starves, or has no surplus Food', async (
   expect(container.querySelector('[data-testid="egypt-construction"]')!.textContent).toContain('has no surplus Food to build with this turn.');
   expect(container.querySelector('[data-testid="egypt-grow-instead"]')).toBeNull();
   const bar = container.querySelector('[data-testid="city-growth"]')!.textContent!;
-  expect(bar).toContain('−1 population in 3');
+  expect(bar).toContain('−1 population in 3 turns');
   expect(bar).not.toContain('Food builds instead');
   // Food exactly at what its people eat: nothing goes into the build, so nothing says it does.
   Object.assign(city.detail!, { turns_to_starve: null });
@@ -1051,6 +1051,53 @@ it('says when a building Egyptian city starves, or has no surplus Food', async (
   act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
   expect(container.querySelector('[data-testid="city-growth"]')!.textContent).toContain('Not growing');
   expect(container.textContent).not.toContain('surplus Food goes into');
+});
+
+it('tells an Egyptian city with no surplus Food to buy the Royal Granary, not to build one', async () => {
+  const { city, view } = await renderCity('Egypt', undefined, 2);
+  city.detail!.producing = { kind: 'Unit', unit: 'Warrior' };
+  Object.assign(city.detail!, { turns_to_grow: null, turns_to_starve: null });
+  city.detail!.yields = { ...city.detail!.yields, total: { ...city.detail!.yields.total, food: 2 * city.population }, sources: city.detail!.yields.sources.filter((x) => !x.label.startsWith('The Nile: surplus')) };
+  const growthText = () => {
+    act(() => root.render(<CityPanel city={{ ...city }} view={view} />));
+    const bar = container.querySelector('[data-testid="city-growth"]')!;
+    act(() => { bar.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); bar.dispatchEvent(new FocusEvent('focusin', { bubbles: true })); });
+    return document.body.textContent!;
+  };
+  expect(growthText()).toContain(`${city.name} has no surplus Food, so it can't build or grow. Buy a Royal Granary to add Food.`);
+  expect(document.body.textContent).not.toContain('Build a Farm or a Granary');
+  expect(document.body.textContent).not.toContain('Goes into the');
+  // With the Granary built there is none to buy.
+  city.detail!.options = city.detail!.options.filter((o) => !(o.item.kind === 'Building' && o.item.building === 'Granary'));
+  expect(growthText()).not.toContain('Buy a Royal Granary');
+});
+
+it('says a city working on the Royal Tomb still grows on Food it stored, and still starves', async () => {
+  const { client, city: c } = await renderCity('Egypt', undefined, 2);
+  const show = (food: number) => {
+    const state = client.debugState();
+    state.players[0].tombWork = true;
+    state.cities.find((x) => x.id === c.id)!.food = food;
+    const view = client.view(0);
+    const city = view.cities.find((x) => x.id === c.id)!;
+    act(() => root.render(<CityPanel city={city} view={view} />));
+    return city;
+  };
+  const text = (id: string) => container.querySelector(`[data-testid="${id}"]`)!.textContent!;
+  show(c.detail!.growth_threshold - 1);
+  expect(text('city-growth')).toContain('Paused');
+  expect(text('city-tomb-work')).toBe('Working on the Royal Tomb: this city does not build or grow.');
+  const starving = show(0);
+  Object.assign(starving.detail!, { turns_to_starve: 1 });
+  act(() => root.render(<CityPanel city={{ ...starving }} view={useGame.getState().client!.view(0)} />));
+  expect(text('city-growth')).toContain('−1 population in 1 turn');
+  show(c.detail!.growth_threshold);
+  expect(text('city-growth')).toContain('1 turn');
+  expect(text('city-growth')).not.toContain('Paused');
+  expect(text('city-tomb-work')).toBe('Working on the Royal Tomb: this city does not build.');
+  // The engine agrees: it grows at the turn's end.
+  client.endTurn({});
+  expect(client.view(0).cities.find((x) => x.id === c.id)!.population).toBe(3);
 });
 
 it('lists the Improvements group by tile and lights the hovered tile on the map', async () => {
