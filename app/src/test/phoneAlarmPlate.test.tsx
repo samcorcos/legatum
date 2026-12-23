@@ -2,10 +2,10 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
-import { largePortraitUrl } from '../../../brand/ornaments';
-import { ageView } from '../../../celebrate/ageCardFixture';
-import { useGame } from '../../../store';
-import { AlarmLayer } from './AlarmPlate';
+import { largePortraitUrl } from '../brand/ornaments';
+import { ageView } from '../celebrate/ageCardFixture';
+import { useGame } from '../store';
+import { AlarmLayer } from '../mobile/pages/race/AlarmPlate';
 
 // Either race alarm can be about an empire you haven't met: its headline hides the name, so the picture must too.
 it.each([[true, true], [true, false], [false, true], [false, false]])('shows the leader only of an empire you have met (near: %s, met: %s)', (near, met) => {
