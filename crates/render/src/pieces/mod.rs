@@ -5,8 +5,8 @@
 //! Each piece is painted on the CPU once (tiny-skia, at the device pixel ratio, as the web paints its cached sprite
 //! canvases) and shown by the GPU as a textured square ([`crate::gpu::MapRenderer::set_sprites`]). Pieces keep the
 //! web's screen sizes, so they are laid out again for every camera ([`layout`]), cheaply; a piece at a new size is
-//! painted ahead of the land ([`crate::work::spawn_first`]), and until it is back the same piece at its last size
-//! stands in, scaled. The pieces around a turn's fights are asked for before the camera goes there ([`Pieces::warm`]).
+//! painted ahead of the land ([`crate::work::spawn_first`]), and until it is back its last painting stands
+//! in, scaled (`family`, else `kin`). The pieces around a turn's fights are asked for before the camera goes there ([`Pieces::warm`]).
 //!
 //! Selection, reach, routes, pending orders and a queued shot's outline are `crate::overlay`'s. Not drawn yet: the
 //! attack preview and the target mark under the pointer; plain moves and idle animation; the siege ring's
@@ -198,7 +198,8 @@ fn family(piece: &Piece) -> (Piece, f64) {
 }
 
 /// The same city, or the same kind of unit, however it looks now: what stands in when no [`family`] painting does. A
-/// captured city changes colours and emblem, new Walls redraw its banner, and a unit gains a rank or digs in.
+/// captured city changes colours and emblem, new Walls redraw its banner, a seal shows a new
+/// population, and a unit gains a rank or digs in.
 fn kin(piece: &Piece) -> Option<Piece> {
     let named = |spec: &banners::Spec| banners::Spec {
         name: spec.name.clone(),

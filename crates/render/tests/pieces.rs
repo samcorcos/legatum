@@ -173,6 +173,8 @@ fn a_captured_city_and_a_promoted_unit_stay_up_while_they_repaint() {
             }
         };
         show(&view, "first paint");
+        view.cities.iter_mut().for_each(|c| c.population += 1);
+        show(&view, "a new turn's population");
         for c in &mut view.cities {
             (c.walls, c.walls_level) = (true, 1);
         }
