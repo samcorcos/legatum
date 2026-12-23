@@ -84,7 +84,7 @@ extension NativeGame {
     @discardableResult
     func wait(_ done: () -> Bool) async -> Bool {
         for _ in 0..<600 {
-            if done() { return true }
+            if done(), !isSettling { return true }
             try? await Task.sleep(nanoseconds: 100_000_000)
         }
         return done()

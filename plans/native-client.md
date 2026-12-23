@@ -519,7 +519,7 @@ helpers in `app/src/client.wasm.test.ts`. Not yet: a Royal Tomb still being buil
 a unit's one-line description, aircraft in the taps on a tile, these trays for a seat that only watches, and a
 mark for the relation.
 
-As built (2026-12-23, #2705): the web phone's paintings on the city page and the pickers (`crates/native/src/art.rs`,
+As built (2026-12-23, #2705): the web phone's paintings on the city page and its builds (`crates/native/src/art.rs`,
 `NativeArt.swift`). A production row shows its unit, building, improvement, wonder or project and
 its cost with the yield's icon; the research goal's and the free technologies' lists show the painting and headline,
 without the cost. The city page pictures the build in hand, the builds after it and the buildings standing, and writes
