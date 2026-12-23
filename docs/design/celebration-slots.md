@@ -41,9 +41,9 @@ The animation is under 3 s and every key or the button skips it at once; reduced
 sting is the organic japan (`fanfare.legendary`) through `soundHooksForMoments`.
 
 The report's requested-open state is retained while the provider holds the story slot;
-it becomes visible after the **first** card expires or on any tap/Escape. Later cards continue
+it becomes visible after the **first** card expires, on a tap that ends it, or on a tap outside the lane or Escape. Later cards continue
 in the lane above the report. Up to 800 px tall no whole report line fits under a card, so there the
-report waits until the cards end (#2535). Tapping details or Show on map releases the report (in a window over 800 px tall) without ending
+report waits until the cards end (#2535). Tapping a card's text or Show on map ends that card and releases the report (in a window over 800 px tall) without ending
 the sequence. On a phone the report waits for every strip, and tapping a strip shows its place and puts a due report away,
 because its sheet would cover the map (#2535). Opening the report explicitly ends a sequence
 of timed cards; under a card that waits for the player, or while your fights play, those stay and the report

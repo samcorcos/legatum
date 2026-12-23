@@ -162,6 +162,14 @@ it.each(['.moment-effect', '.moment-primary', '.moment-dismiss'])('a tap on %s r
   expect(card()).not.toBeNull();
 });
 
+it('a press on the card leaves the report held until the tap lands (#2535)', () => {
+  useGame.setState({ reportOpen: true }); render();
+  act(() => void host.querySelector('.moment-primary')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true })));
+  expect(host.querySelector('.report')).toBeNull();
+  click('.moment-primary');
+  expect(host.querySelector('.report')).not.toBeNull();
+});
+
 it.each(['Escape', 'background'])('%s releases the report and interrupts the sequence', (gesture) => {
   useGame.setState({ reportOpen: true }); render();
   act(() => {

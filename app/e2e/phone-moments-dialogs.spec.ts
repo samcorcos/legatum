@@ -453,6 +453,17 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     await expect(sheet).toHaveCount(0);
     await expect(sheet).toBeVisible();
     await expect(strip).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+    // Asked for from the loss notice, the report opens at once: the strips still to play end.
+    const lost = blank(v, { tier: 'major', title: 'Lost a Scout', losses: [{ text: 'Scout', at: far.pos }], eventIndex: 9 });
+    await stage(page, { moments: [...moments, lost] });
+    await expect(strip).toContainText('Story 0');
+    // Its right end: this save's city alarm covers the words.
+    const notice = page.locator('.losses-toast-open'), at = (await notice.boundingBox())!;
+    await notice.tap({ position: { x: at.width - 12, y: at.height / 2 }, timeout: 3_000 });
+    await expect(sheet).toBeVisible({ timeout: 2_000 });
+    await expect(strip).toHaveCount(0);
   });
 
   test("a rival's point is one line that opens the race", async ({ page }) => {
