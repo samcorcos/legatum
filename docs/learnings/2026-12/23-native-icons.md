@@ -6,4 +6,5 @@
 - Every icon in the set is one colour (`currentColor`), so its alpha is the whole picture.
 - Resolve a unit's painting from its kind and its owner's people (`unit_orders::unit_art`), never from the name on the
   page: a level 3 veteran has a name of its own.
-- `crates/native/tests/icons.rs` fails when a Swift page names an icon that has no file.
+- `crates/native/tests/icons.rs` fails when a name written as a literal in Swift has no file. A name put
+  together at run time is not checked: a debug build logs one that draws nothing.
