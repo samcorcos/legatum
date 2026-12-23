@@ -182,8 +182,13 @@ On an Apple-silicon Mac with Xcode and Rust, `mobile/ios/screens/run.sh race cit
   on screen. A page that never gets there fails the job, with the game's own notice. `open` can call anything on
   `NativeGame`; `save:` picks another file of `crates/wasm/tests/fixtures/saves` (the default is a turn 20 game), and
   `save: nil` stays on the title; `map: true` waits for the map's paintings;
-  `keeps: true` starts from what the page before it left. Pages that need a server on the Mac bring a `<name>-server.sh`
+  `keeps: true` starts from what the page before it left; `once: true` takes it at 390 points only, for a picture whose
+  words and layout another page already shows at both widths; `slow: true` takes it last, with nothing else running.
+  Pages that need a server on the Mac bring a `<name>-server.sh`
   (`run.sh` says when it is read). Helpers such as `playTurn()` are in `ScreenTour.swift`.
+- Both widths are taken at the same time, each on its own simulator. The log ends with a summary: pictures taken, failed
+  and not reached at each width, and the slowest pages. A failed or unreached page fails the run. In CI no page starts
+  after 50 minutes (`LEGATUM_SCREENS_LIMIT`, in seconds), so the summary comes before the job's own limit.
 - After a change to Swift alone, skip the Rust build:
   `LEGATUM_ENGINE_LIB=$PWD/target/aarch64-apple-ios-sim/release/liblegatum_native.a mobile/ios/screens/run.sh race`.
 - The two simulators, `legatum-screens-320` and `legatum-screens-390`, are made on the first run (slow), then kept shut

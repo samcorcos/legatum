@@ -53,6 +53,12 @@ private enum Keyboard {
 private extension NativeGame {
     var account: NativeAccount { NativeAccount.shared }
 
+    /// Both sizes are toured at the same time against one server: an account each, or they would use up each other's codes
+    /// and sync each other's game.
+    static var tourEmail: String {
+        UserDefaults.standard.double(forKey: "width") == 320 ? "screens@example.org" : "screens@example.com"
+    }
+
     /// After a relaunch: when the page shows the account, and when the list behind it has loaded.
     func reopenAccount() async {
         openAccount()
@@ -71,7 +77,7 @@ private extension NativeGame {
 
     func sendCode() async {
         openAccount()
-        account.email = "screens@example.com"
+        account.email = Self.tourEmail
         account.sendCode()
         await wait { self.account.work == nil }
         ScreenTourScene.log("Code asked for: \(account.problem ?? "sent")")
@@ -100,7 +106,7 @@ private extension NativeGame {
 
     /// A code the test server gives away; the app never shows it.
     func newCode() async -> String {
-        await ask("POST", "v1/auth/request-code", ["email": "screens@example.com"])["dev_code"] as? String ?? ""
+        await ask("POST", "v1/auth/request-code", ["email": Self.tourEmail])["dev_code"] as? String ?? ""
     }
 
     func syncThisGame() async {
@@ -112,7 +118,7 @@ private extension NativeGame {
     func playOnAnotherPhone() async {
         await wait { self.account.state?.listed == true }
         guard let game = account.state?.games.first else { return }
-        let session = await ask("POST", "v1/auth/verify-code", ["email": "screens@example.com", "code": await newCode()])
+        let session = await ask("POST", "v1/auth/verify-code", ["email": Self.tourEmail, "code": await newCode()])
         let token = session["token"] as? String
         let rows = await ask("GET", "v1/saves", token: token)["saves"] as? [[String: Any]] ?? []
         guard let row = rows.first(where: { $0["campaignId"] as? String == game.campaign }),
@@ -145,7 +151,7 @@ private extension NativeGame {
         account.refresh()
         await wait { !self.account.refreshing }
         // A code works once: refused now, the app's own sign-in had used it, so the cancel did come late.
-        lateCancelTested = await ask("POST", "v1/auth/verify-code", ["email": "screens@example.com", "code": code])["token"] == nil
+        lateCancelTested = await ask("POST", "v1/auth/verify-code", ["email": Self.tourEmail, "code": code])["token"] == nil
         ScreenTourScene.log("Cancelled late: \(lateCancelTested), signed in: \(account.signedIn), Keychain \(keychainStatus)")
     }
 
