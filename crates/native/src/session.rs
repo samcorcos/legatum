@@ -3144,6 +3144,14 @@ impl ClientSession {
                 // Ready turns the same button into Keep planning.
                 self.online.as_ref().is_some_and(|r| r.ready),
                 (self.page, self.economy.place(), self.supply.page),
+                // The offers and calls still to answer: the answer buttons stay put and go on to the next one.
+                decisions
+                    .iter()
+                    .filter_map(|d| match d {
+                        Decision::Diplomacy { id, .. } => Some(*id),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>(),
                 (self.moments.front().map(|m| m.id), self.picker),
                 (self.tap, self.unit_orders.war_place(), self.air_place()),
                 (self.selected, tray.map(|t| t.place())),
@@ -5022,6 +5030,42 @@ mod tests {
                 .moment
                 .is_none()
         );
+    }
+
+    /// An offer and a call from one empire: answering the first puts the second under the same buttons, so the screen has
+    /// changed and a quick second tap must wait.
+    #[test]
+    fn answering_an_offer_with_a_call_behind_it_changes_the_place() {
+        let mut s = ClientSession::load(include_str!(
+            "../../wasm/tests/fixtures/saves/p892-alliance-loop-t20.current.legatum"
+        ))
+        .unwrap();
+        let ally = s.view.diplomacy.proposals[0].from;
+        let target = s.view.players.iter().map(|p| p.team);
+        let target = target.filter(|t| *t != ally && *t != s.view.team);
+        let call_to_arms = legatum_core::diplomacy::WarCall {
+            id: ProposalId(901),
+            team: s.view.team,
+            ally,
+            target: target.last().unwrap(),
+            created_turn: 1,
+            respond_by: 99,
+            alliance_version: 0,
+            war_version: 0,
+        };
+        s.view.diplomacy.calls.push(call_to_arms);
+        let shown = |s: &mut ClientSession, request: Value| {
+            let snap = s.call(&request.to_string()).unwrap();
+            let waiting = snap.empire.as_ref();
+            let waiting = waiting.and_then(|e| e.answers.iter().find(|a| a.answered.is_none()));
+            (snap.place.clone(), waiting.map(|w| w.id))
+        };
+        let (place, first) = shown(&mut s, json!({ "m": "open_empire", "team": ally }));
+        let first = first.expect("one waits");
+        let answer = json!({ "m": "answer", "proposal": first, "accept": false });
+        let (after, second) = shown(&mut s, answer);
+        assert!(second.is_some_and(|w| w != first), "{second:?}");
+        assert_ne!(after, place);
     }
 
     /// A route's risk is told in the web's words (`path.ts::routeRiskText`), naming whose unit is in the way.

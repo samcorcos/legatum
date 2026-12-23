@@ -9,20 +9,24 @@ struct GameView: View {
     /// The Lens or world map sheet open over the map (NativeMapTools.swift).
     @State var mapTool: MapTool? = nil
 
-    /// A page covers the map: everything under it leaves VoiceOver's reach.
+    /// A page covers the map: everything under it leaves VoiceOver's reach. (In parts, which the compiler checks fast.)
     private var pageOpen: Bool {
-        game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.rivals != nil
-            || game.snapshot?.empire != nil || game.snapshot?.airPage != nil
-            || game.snapshot?.deal != nil || game.snapshot?.ledger != nil
-            || game.sidePage != nil || game.snapshot?.economy?.pageOpen == true
-            || game.snapshot?.supply?.page != nil || game.snapshot?.top?.goldPage != nil
-            || game.snapshot?.turnList?.page != nil
-            || game.snapshot?.citiesPage != nil || game.snapshot?.armyPage != nil
-            || (game.onlineSeatsOpen && game.snapshot?.online != nil)
-            || game.snapshot?.warPrompt != nil || game.snapshot?.unitPage != nil
-            || game.snapshot?.gameReport != nil || momentOpen
-            || game.snapshot?.team?.pageOpen == true
-            || (game.watchPerspectivesOpen && game.snapshot?.online?.watch != nil)
+        game.sidePage != nil || momentOpen || onlinePageOpen || (game.snapshot.map(Self.hasPage) ?? false)
+    }
+
+    private var onlinePageOpen: Bool {
+        guard let online = game.snapshot?.online else { return false }
+        return game.onlineSeatsOpen || (game.watchPerspectivesOpen && online.watch != nil)
+    }
+
+    /// A page of the session's own is open.
+    private static func hasPage(_ s: Snapshot) -> Bool {
+        if s.cityPage != nil || s.unitPage != nil || s.airPage != nil || s.warPrompt != nil { return true }
+        if s.report != nil || s.gameReport != nil { return true }
+        if s.rivals != nil || s.empire != nil || s.deal != nil || s.ledger != nil { return true }
+        if s.citiesPage != nil || s.armyPage != nil || s.turnList?.page != nil { return true }
+        if s.supply?.page != nil || s.top?.goldPage != nil { return true }
+        return s.economy?.pageOpen == true || s.team?.pageOpen == true
     }
 
     /// A game moment covers everything, pages included (NativeMoments.swift), once the turn's fights are over.
@@ -104,71 +108,7 @@ struct GameView: View {
             }
             // A page covers the map: your city's, the turn report, the race or a rival's, Settings or Load an earlier
             // turn. Your city's dock carries the advisor's tip above its call to action (`PageFrame`).
-            Group {
-                if let side = game.sidePage {
-                    switch side {
-                    case .settings:
-                        SettingsPage(game: game, leaveLabel: "Back to the map") { game.closeSidePage() }
-                    case .earlierTurns(let list):
-                        EarlierTurnsPage(list: list, game: game)
-                    }
-                } else if let snapshot = game.snapshot, let economy = snapshot.economy, economy.pageOpen {
-                    // The goal plate, free technologies or a city to buy (NativeEconomy.swift); the research goal is
-                    // pushed from the research picker (below).
-                    if let plate = economy.goalPlate {
-                        GoalPlateView(plate: plate, snapshot: snapshot, game: game)
-                    } else if let free = economy.freeTechs {
-                        GoalFreeTechPage(free: free, snapshot: snapshot, game: game)
-                    } else if economy.goalTechs != nil {
-                        EmptyView()
-                    } else if let offer = economy.cityBuy {
-                        EconomyCityBuyPage(offer: offer, snapshot: snapshot, game: game)
-                    }
-                } else if let snapshot = game.snapshot, let page = snapshot.cityPage {
-                    // Only the city page (with its picker) carries the tip: its steps name that page's controls.
-                    CityPageView(page: page, snapshot: snapshot, game: game)
-                        .environment(\.advisorPageTip, advice.map { AnyView(AdvisorTipLine(card: $0, game: game)) })
-                } else if let snapshot = game.snapshot, let page = snapshot.unitPage {
-                    // What the unit tray's More opens (NativeUnitPage.swift).
-                    UnitPageView(page: page, snapshot: snapshot, game: game)
-                } else if let snapshot = game.snapshot, let report = snapshot.report {
-                    ReportPage(report: report, snapshot: snapshot, game: game)
-                } else if let report = game.snapshot?.gameReport {
-                    GameReportPage(report: report, game: game)
-                } else if game.onlineSeatsOpen, let online = game.snapshot?.online {
-                    OnlineSeatsPage(status: online, game: game)
-                } else if game.watchPerspectivesOpen, let watch = game.snapshot?.online?.watch {
-                    // Whose eyes the online game is watched through.
-                    PerspectivePage(rows: watch.perspectives, close: { game.watchPerspectivesOpen = false }) { who in
-                        // The whole map is a null `who`.
-                        let value: Any = who.map { $0 as Any } ?? NSNull()
-                        game.send(["m": "watch_perspective", "who": value])
-                    }
-                } else if let snapshot = game.snapshot, let prompt = snapshot.warPrompt {
-                    // Declare War, asked when a unit attacks an empire at Peace (UnitOrders.swift).
-                    UnitOrderWarPage(prompt: prompt, snapshot: snapshot, game: game)
-                } else if let page = game.snapshot?.supply?.page {
-                    SupplyPageView(page: page, game: game)
-                } else if let snapshot = game.snapshot, let page = snapshot.turnList?.page {
-                    // What needs you and the orders given (NativeTurnList.swift).
-                    TurnListPageView(page: page, snapshot: snapshot, game: game)
-                } else if let page = game.snapshot?.top?.goldPage {
-                    // Where the Gold comes from (NativeGold.swift).
-                    GoldPageView(page: page, game: game)
-                } else if let snapshot = game.snapshot, let page = snapshot.airPage {
-                    AirWingPageView(page: page, snapshot: snapshot, game: game)
-                } else if let snapshot = game.snapshot, let team = snapshot.team, team.pageOpen {
-                    // A teammate's page and an Age card's Pay page (NativeTeam.swift).
-                    TeamLayer(snapshot: snapshot, team: team, game: game)
-                } else if let snapshot = game.snapshot, snapshot.rivals != nil || snapshot.empire != nil
-                            || snapshot.deal != nil || snapshot.ledger != nil {
-                    // The race and diplomacy pages (NativeRivals.swift).
-                    RivalsLayer(snapshot: snapshot, game: game)
-                } else if let snapshot = game.snapshot, snapshot.citiesPage != nil || snapshot.armyPage != nil {
-                    // Your cities or your units (NativeLists.swift).
-                    ListsLayer(snapshot: snapshot, game: game)
-                }
-            }
+            Group { page }
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             .accessibilityHidden(momentOpen)
             if let snapshot = game.snapshot, let techs = snapshot.economy?.goalTechs {
@@ -208,6 +148,80 @@ struct GameView: View {
             if !dropped.isEmpty {
                 OnlineWords.announce("\(OnlineWords.names(dropped)) \(dropped.count == 1 ? "is" : "are") not connected.")
             }
+        }
+    }
+
+    /// The page over the map, if any.
+    @ViewBuilder private var page: some View {
+        if let side = game.sidePage {
+            switch side {
+            case .settings:
+                SettingsPage(game: game, leaveLabel: "Back to the map") { game.closeSidePage() }
+            case .earlierTurns(let list):
+                EarlierTurnsPage(list: list, game: game)
+            }
+        } else if let snapshot = game.snapshot, let economy = snapshot.economy, economy.pageOpen {
+            // The goal plate, free technologies or a city to buy (NativeEconomy.swift); the research goal is
+            // pushed from the research picker (below).
+            if let plate = economy.goalPlate {
+                GoalPlateView(plate: plate, snapshot: snapshot, game: game)
+            } else if let free = economy.freeTechs {
+                GoalFreeTechPage(free: free, snapshot: snapshot, game: game)
+            } else if economy.goalTechs != nil {
+                EmptyView()
+            } else if let offer = economy.cityBuy {
+                EconomyCityBuyPage(offer: offer, snapshot: snapshot, game: game)
+            }
+        } else if let snapshot = game.snapshot, let page = snapshot.cityPage {
+            // Only the city page (with its picker) carries the tip: its steps name that page's controls.
+            CityPageView(page: page, snapshot: snapshot, game: game)
+                .environment(\.advisorPageTip, advice.map { AnyView(AdvisorTipLine(card: $0, game: game)) })
+        } else if let snapshot = game.snapshot, let page = snapshot.unitPage {
+            // What the unit tray's More opens (NativeUnitPage.swift).
+            UnitPageView(page: page, snapshot: snapshot, game: game)
+        } else if let snapshot = game.snapshot, let report = snapshot.report {
+            ReportPage(report: report, snapshot: snapshot, game: game)
+        } else if let report = game.snapshot?.gameReport {
+            GameReportPage(report: report, game: game)
+        } else if game.onlineSeatsOpen, let online = game.snapshot?.online {
+            OnlineSeatsPage(status: online, game: game)
+        } else if game.watchPerspectivesOpen, let watch = game.snapshot?.online?.watch {
+            // Whose eyes the online game is watched through.
+            PerspectivePage(rows: watch.perspectives, close: { game.watchPerspectivesOpen = false }) { who in
+                // The whole map is a null `who`.
+                let value: Any = who.map { $0 as Any } ?? NSNull()
+                game.send(["m": "watch_perspective", "who": value])
+            }
+        } else if let snapshot = game.snapshot {
+            laterPage(snapshot)
+        }
+    }
+
+    /// The rest of the pages, on their own so that the compiler checks each half fast.
+    @ViewBuilder private func laterPage(_ snapshot: Snapshot) -> some View {
+        if let prompt = snapshot.warPrompt {
+            // Declare War, asked when a unit attacks an empire at Peace (UnitOrders.swift).
+            UnitOrderWarPage(prompt: prompt, snapshot: snapshot, game: game)
+        } else if let page = snapshot.supply?.page {
+            SupplyPageView(page: page, game: game)
+        } else if let page = snapshot.turnList?.page {
+            // What needs you and the orders given (NativeTurnList.swift).
+            TurnListPageView(page: page, snapshot: snapshot, game: game)
+        } else if let page = snapshot.top?.goldPage {
+            // Where the Gold comes from (NativeGold.swift).
+            GoldPageView(page: page, game: game)
+        } else if let page = snapshot.airPage {
+            AirWingPageView(page: page, snapshot: snapshot, game: game)
+        } else if let team = snapshot.team, team.pageOpen {
+            // A teammate's page and an Age card's Pay page (NativeTeam.swift).
+            TeamLayer(snapshot: snapshot, team: team, game: game)
+        } else if snapshot.rivals != nil || snapshot.empire != nil
+                    || snapshot.deal != nil || snapshot.ledger != nil {
+            // The race and diplomacy pages (NativeRivals.swift).
+            RivalsLayer(snapshot: snapshot, game: game)
+        } else if snapshot.citiesPage != nil || snapshot.armyPage != nil {
+            // Your cities or your units (NativeLists.swift).
+            ListsLayer(snapshot: snapshot, game: game)
         }
     }
 }

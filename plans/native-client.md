@@ -245,7 +245,7 @@ The Guide has one source: `GuideContent.tsx` rendered with the phone and touch w
 test fails when the file drifts from the TSX. The advisor's next tip is decided in Rust from the web's
 `advisorSuggestion` (the lessons, the build and research tips, unit moves, Found, Sleep, End turn, and practice
 for three turns), worded for taps and pointing at native controls: a gilt ring on the map tile, on the dock button,
-the top-bar research line or the menu, and on the advised picker row. The Hard AI plan it follows runs on a
+the research button, the turn number, and on the advised picker row. The Hard AI plan it follows runs on a
 background thread. Since #2360 it teaches the tray's orders by their labels (Fortify or Sleep, Skip turn, Heal,
 Upgrade, Explore, Ranged Attack). Not ported yet: strategy tips, discovery lessons, the new-era card and the economy
 orders (`docs/design/advisor-discovery.md`, Native screens). The tip is spec §6's one line with
@@ -466,9 +466,10 @@ As built (2026-12-21): the economy and empire orders (`crates/native/src/economy
 and `purchase.rs`, `NativeEconomy.swift`). The city page has Buy beside the build (its price, or why not: the
 city's one purchase, the Gold after the turn's other spending, the core's own reason) and an Automate switch;
 automated cities choose their builds at End turn through the web's chooser (`city_automation_orders`). The faction
-goal's action is a row over the turn button (the Aztecs' New Fire, Egypt's Royal Tomb and its pause, Athens'
+goal's action is a row over the turn button (the Aztecs' New Fire, Egypt's Royal Tomb, Athens'
 Share the Learning, Sparta's retiring veterans, the Celts' warbands, Russia's Scorched Earth, Sakoku), opening a
-plate with what it gains and costs and the one filled button; ordered, it is a row in This turn with a ×. A broadcast's free
+plate with what it gains and costs and the one filled button; ordered, it is a row in This turn with a ×. Pausing the
+tomb and reopening the country are in the game menu. A broadcast's free
 technologies are a decision ("Choose free technologies") with their own page. The research picker carries the
 research goal (a later era's technology, its own list) and, once every technology is known, the Science
 conversion. Byzantium taps a rival city to see its price and buy it. Not yet: buying items other than the current
@@ -484,8 +485,7 @@ every people and is checked from both sides (`art.rs`, `app/src/nativeArt.test.t
 project paintings are copied at 128 px only, those something draws (0.7 MB). `GamePicture` is the view for any
 painting by its path. Not yet (city page and pickers, against the web phone): a build's detail (its big painting, what
 it does, its strength and upkeep) before choosing it; a technology's card opened in place with every benefit pictured;
-the research page's eras, progress and queue; builds grouped by kind; the natural wonders a city holds; Yields icons
-in the top bar.
+the research page's eras, progress and queue; builds grouped by kind; the natural wonders a city holds.
 
 As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `campaigns.rs`; `crates/native/src/air.rs`;
 `NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: what it is
@@ -528,8 +528,7 @@ switch and Turn times stay until native is the default.
 
 As built (2026-12-21): screenshots of the native screens (issue 2374). `mobile/ios/screens/run.sh` opens each page of `Pages.swift` and the page files beside it from a saved game in the iOS Simulator, at 320x568 and 390x844, on a Mac and in the "Screenshots of the
 native screens" job of a pull request labelled `screens` (every pull request until 2026-12-23); UI reviewers judge those pictures (`mobile/README.md`). Every new native page
-adds its line there. Not yet: the game menu, content below the fold, larger text sizes, the deal
-table, the Score ledger, the goal and free technologies pages, other pages without a `TourPage` line, and pages the
+adds its line there. Not yet: the game menu, content below the fold, larger text sizes, the goal plate, other pages without a `TourPage` line, and pages the
 saved games cannot reach.
 
 As built (2026-12-21): the turn's fights on the map. After End turn the map plays them as the web does: shots,
@@ -584,7 +583,7 @@ under the name ("2nd · War"). The pictures are the repository's 512 px painting
 `crates/native/tests/people_art.rs` fails when a people has no painting or emblem in the app. The web's phone rows show
 paintings, never emblems, so these rows have none. The portrait also stands beside the deal table's two headings, the
 Score ledger's name and every online seat (the room, a game's free seats and the Players page; #2463). Not yet: portraits on
-the end's podium and on the moments' plates that name a people (they can use `PeoplePortrait`), the web's emblem on the race chip, and the web's portraits on the game menu, the faction
+the end's podium and on the moments' plates that name a people (they can use `PeoplePortrait`), and the web's portraits on the game menu, the faction
 goal's plate and the free technologies page.
 
 As built: choosing a people (#2713; `NativePeople.swift`). The picker is the web phone's roster grid (portrait, name, identity,
@@ -711,7 +710,7 @@ when a file is missing. Sizes stay fixed, and the Bold Text setting takes each f
 Plaques, trays and buttons take the web phone's surfaces, hairline and shadow. Not yet, still in Apple's font: the saved
 game's line under the title's Continue buttons and the old map test screen (after #2622); the city page's growth line, its
 build's name, "Building nothing", Walls, Health and each breakdown's total (`NativeCity.swift`), and the names on
-the goal's action row and queued-order rows, the goal plate's city rows and the Buy rows (`NativeEconomy.swift`), all
+the goal plate's city rows and the Buy rows (`NativeEconomy.swift`), all
 after #2706; and the system's own menus and dialogs, which always use it.
 
 ## Phase 3. Web and desktop use the Rust map

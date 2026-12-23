@@ -141,9 +141,9 @@ The native advisor is a port of the core of `advisorSuggestion`, drawn as spec �
 
 | What it teaches | Trigger and target | Coverage |
 | --- | --- | --- |
-| Turn report, then how to win | Turn 2+ (menu, then Turn report); turn 3+ once the report is read (a lesson, × is Got it) | `lessons_come_first_and_end_turn_last` |
+| Turn report, then how to win | Turn 2+ (the turn number, then Turn report); turn 3+ once the report is read (a lesson, × is Got it) | `lessons_come_first_and_end_turn_last` |
 | Production | A city without a build: the turn button (Choose production) when it is the turn's first decision, else the city on the map (counting the tap cycle's taps: "Tap Bern twice." with a unit in it, "Tap Bern twice more." or "Tap Bern again." from a unit on its tile), Change production on its page, then the advised row, scrolled into view and showing the tile the plan chose | `the_advised_wonder_row_shows_the_planned_tile`, `turn_one_teaches_the_capitals_build_through_the_turn_button`, `a_city_with_a_unit_in_it_counts_the_taps`, `a_city_behind_two_units_counts_down_the_taps`, the 12-turn walk |
-| Research | The turn button (Choose research), else the research line at the top, then the advised row | `research_goes_through_the_turn_button_or_the_research_line` |
+| Research | The turn button (Choose research), else the round research button at the top, then the advised row | `research_goes_through_the_turn_button_or_the_research_line` |
 | Move and attack | The unit (its taps counted on a shared tile: "Tap your Settler twice."), then its destination twice (or Move or Attack on the forecast strip) | `a_unit_is_moved_with_two_taps_then_its_button`, `an_attack_names_its_target`, `a_unit_on_a_shared_tile_counts_the_taps` |
 | A ranged shot | The unit, then the tray's Ranged Attack (it previews the nearest target; another target is tapped), then Ranged Attack on the forecast strip | `heal_upgrade_and_a_shot_use_the_trays_names` |
 | Found city, Fortify or Sleep, Skip turn, Heal, Upgrade, Explore | The unit, then the tray's orb by the label it shows (Fortify for a unit that fortifies, Sleep for a civilian, a Scout or a unit at sea: the web's `canUnitFortify`). A Roman melee unit shows Fortify beside Found city (#2438; the web's `unitOrbs.ts`, and `advisorModel.ts` rings fortify), and its Found city under More reads "Tap More, then Found city."; an orb the tray has no room for is "Tap More, then Explore." with the ring on More, which opens the unit page (#2396) where that order is listed; the tip waits while the page is open. Explore is a routine: three turns of exploring quiet it | `found_sleep_and_orders_native_screens_cannot_give`, `heal_upgrade_and_a_shot_use_the_trays_names`, `exploring_is_taught_through_its_button`, `a_scout_and_a_unit_at_sea_sleep_as_their_tray_says`, `a_roman_soldier_fortifies_and_founds_from_its_tray`, `an_orb_under_more_is_reached_through_more`; the 12-turn walk checks each line against the tray's labels |
@@ -162,7 +162,7 @@ Not on the native screens yet, each for its reason:
 - **Research goal on the web (deliberate skip)**: the web app shows and clears a goal but cannot set one, so there is nothing to teach; the advisor recommends a queue.
 - **Queues**: native production and research pick one item, with the research goal for later; no queue is taught.
 - **Buy a tile**: the city page lists tiles to buy, but the Hard plan's tile purchases are not taught.
-- **End turn anyway**: the advisor never teaches ending with decisions left; the turn button's End turn anyway explains itself.
+- **End turn anyway**: the advisor never teaches ending with decisions left; This turn's End turn anyway explains itself.
 - **Answering an offer** (`Decision::Diplomacy`): the race page shows the offer waiting; the advisor skips it.
 - **Treaty tips** (Peace, Alliance; `advisorTips.ts`, #2409): web-only for now; native has the rival page but no treaty tip.
 - **Free technologies** (`Decision::FreeTechs`): the turn button reads Choose N free technologies and opens its own page; the advisor skips it (`free_technologies_are_left_to_their_own_page`).
