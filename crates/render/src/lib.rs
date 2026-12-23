@@ -21,6 +21,7 @@ pub mod relief;
 pub mod scene;
 pub mod terrain;
 pub mod work;
+pub mod yields;
 
 pub use camera::Camera;
 pub use chunks::Chunks;

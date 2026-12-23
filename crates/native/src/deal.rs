@@ -355,7 +355,9 @@ pub fn deal_page(view: &PlayerView, orders: &[Order], d: &Draft, quote: &mut Ask
             && a.upkeep > 0
             && uses_gold(view)
         {
-            explain.push(format!("Upkeep {} Gold a turn.", a.upkeep));
+            let none =
+                coalition::upkeep_waiver(view, team).map_or(String::new(), |w| format!(" ({w})"));
+            explain.push(format!("Upkeep {} Gold a turn{none}.", a.upkeep));
         }
     }
     let replaces = action

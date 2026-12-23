@@ -1776,11 +1776,12 @@ export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFoc
   }
   const growth = growthProgress(c);
   if (!growth) return [];
-  // Egypt's Royal Tomb stops every city: growth is paused, and the production meter is the tomb's mark and count.
+  // Egypt's Royal Tomb: the production meter is the tomb's mark and count. Growth keeps its own state, because a city
+  // still grows on Food it stored, and still starves.
   const stopped = !!tomb?.working;
   const out: BannerMeter[] = [{
     kind: 'growth', fraction: q24(growth.needed > 0 ? growth.stored / growth.needed : 0),
-    text: stopped ? '–' : growth.turns !== null ? String(growth.turns) : '–', bad: !stopped && growth.state === 'starving', paused: stopped || (growth.state !== 'growing' && growth.state !== 'starving'),
+    text: growth.turns !== null ? String(growth.turns) : '–', bad: growth.state === 'starving', paused: growth.state !== 'growing' && growth.state !== 'starving',
   }];
   if (stopped) {
     out.push({ kind: 'production', fraction: q24(tomb.turns / Math.max(1, tomb.target)), text: tombChip(tomb), paused: true, icon: GOAL_CITY_ICON.tomb, inkIcon: true });
@@ -1828,6 +1829,16 @@ export function bannerSpec(view: Pick<PlayerView, 'me' | 'team' | 'players'> & P
     goal: goal ? goalSeal(goal) : null, selected, glyph, wallTier: wallTierOf(c), ...(wallTierOf(c) > 0 && (c.walls_upgrades ?? 0) > 0 ? { wallUpgrades: c.walls_upgrades } : {}), ...(c.constantinople_walls ? { constantinople: true } : {}) };
 }
 
+/**
+ * A city centred at `p` shows no part of its banner on a `w` x `h` screen. The banner rises with the zoom and the
+ * town's size, so how far below the screen its city can be grows with them; the 120 px on top is the banner's own
+ * height with its bars and meters.
+ */
+export function bannerOffScreen(p: { x: number; y: number }, w: number, h: number, hexPx: number, townScale: number): boolean {
+  const rise = cityBannerRise(townScale) * hexPx / HEX_SIZE;
+  return p.x < -200 || p.x > w + 200 || p.y < -80 || p.y > h + rise + 120;
+}
+
 /** Every on-screen city banner: its spec, anchor and the screen rect it covers (health bar included). Zoomed out, the banner is a seal and a name instead. */
 export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number, dpr: number, look: LookId, selectedCity: number | null, siege: ReadonlyMap<number, SiegeLevel>, focusOf: (c: CityView) => CityBuildFocus | null, unscored?: ReadonlySet<number>, builds?: ReadonlyMap<number, ProductionItem>) {
   const hexPx = HEX_SIZE * cam.zoom;
@@ -1837,7 +1848,8 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
   const myTomb = tombStatus(view.players.find((pl) => pl.id === view.me) ?? {});
   const items = view.cities.flatMap((c) => {
     const p = worldToScreen(cam, w, h, hexToPixel(c.pos, HEX_SIZE).x, hexToPixel(c.pos, HEX_SIZE).y);
-    if (p.x < -200 || p.x > w + 200 || p.y < -80 || p.y > h + 120) return [];
+    const townScale = cityDrawScale(cityStem(Math.max(0, (view.players.find((pl) => pl.id === c.owner)?.era ?? 1) - 1), cityTier(c.population)));
+    if (bannerOffScreen(p, w, h, hexPx, townScale)) return [];
     const mine = c.owner === view.me;
     const faction = view.players.find((pl) => pl.id === c.owner)?.faction;
     // Every named banner needs a shape for ownership, including the smallest named hexes.
@@ -1862,7 +1874,7 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
           ? [{ kind: 'production' as const, fraction: 1, text: `Raze ${c.population}t`, bad: true, icon: 'goal-new-fire' }]
           : [])
       : [];
-    const { y, cover } = bannerBlock(c, spec, meters, p, hexPx, fs, look, dpr, siege, cityDrawScale(cityStem(Math.max(0, (view.players.find((pl) => pl.id === c.owner)?.era ?? 1) - 1), cityTier(c.population))));
+    const { y, cover } = bannerBlock(c, spec, meters, p, hexPx, fs, look, dpr, siege, townScale);
     return [{ c, spec, x: p.x, y, fs, alpha, meters, cover, far: null as FarCity | null }];
   });
   // The Yam Relay Station's badge sits beside its city's seal: names keep clear of it.

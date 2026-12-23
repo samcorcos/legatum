@@ -1108,7 +1108,7 @@ it('the Royal Tomb standing wears its engraved emblem on the report line, for it
 it('city strength counts City, Population and Walls only: Walls upgrades add to the Walls bar, not strength (core city_defense_covered_rules, rules 62)', () => {
   const wallsIII = { walls: true, walls_level: 3 };
   const rule = cityStrengthRule(wallsIII, 'Rome');
-  expect(rule).toMatch(/^City strength: 10 \+ 2 × population \+ 10 Castrum, less damage\. The city's strength, population bonus and Castrum bonus/);
+  expect(rule).toMatch(/^City strength: 10 \+ 2 × population \+ 10 Castrum, less damage\. These numbers grow with its owner's era\.$/);
   expect(rule).not.toMatch(/upgrade|Walls/);
   expect(cityStrengthRule(wallsIII, 'Athens')).toMatch(/^City strength: 10 \+ 2 × population \+ 10 Walls, less damage\./);
 });
