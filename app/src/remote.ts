@@ -718,8 +718,8 @@ export class RemoteClient implements GameClient {
       case 'error': {
         this.validatingOrders = [];
         if (sock && msg.code === 'seat_taken') this.takeoverSocket = sock;
-        // The seat is no longer this guest's: the host removed them, or has opened the seat since. The host's
-        // own tab keeps its seat, which it can reclaim.
+        // The seat is no longer this guest's: the host removed them, opened the seat since, or resumed the game
+        // from a save (new credentials). The host's own tab keeps its seat, which it can reclaim.
         const seatLost = msg.code === 'removed' || (msg.code === 'invalid_seat_credential' && this.room !== '');
         if (seatLost || (msg.code && GIVE_UP_CODES.has(msg.code))) {
           // A join code the host refused, or a lost seat: waiting cannot fix it.
