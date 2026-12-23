@@ -556,7 +556,22 @@ fn unit_route(
     });
     let tapped = tap.map(|t| t.target);
     let active = tapped.or(pointer.drag);
-    let to = preview_destination(intent, hover, active, pending)?;
+    // A modifier held never draws a route the click would refuse: over a route that ends in an attack, Shift (which a
+    // stop is refused on) keeps the queued order drawn, as MapCards.tsx does.
+    let stop_refused = pointer.stops
+        && waypoint_route(orders, u).is_some_and(|b| {
+            b.last()
+                .is_some_and(|end| route_ends_in_attack(view, orders, *end))
+        });
+    let (to, active, tapped) = if stop_refused {
+        (pending?, None, None)
+    } else {
+        (
+            preview_destination(intent, hover, active, pending)?,
+            active,
+            tapped,
+        )
+    };
     if to == u.pos {
         return None;
     }

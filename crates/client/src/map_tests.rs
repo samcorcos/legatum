@@ -595,10 +595,12 @@ fn a_one_tile_attack_on_a_war_declared_this_turn_takes_no_stop() {
         };
         let marks = turn_marks(&view, &orders, &held, |_| None);
         assert_eq!(marks.reach_from, Some(at));
+        // The click would be refused, so the queued attack stays drawn, never a route to the hovered tile (the Rust
+        // preview does not yet open the way for a War declared this turn, so it may draw none).
         assert!(
-            !marks
+            marks
                 .route
-                .is_some_and(|r| r.steps.first().map(|s| s.hex) == Some(theirs)),
+                .is_none_or(|r| r.steps.last().map(|s| s.hex) == Some(theirs)),
             "no route on from the attack"
         );
         // A teammate's tile is no attack: a stop joins on it.
@@ -616,6 +618,52 @@ fn a_one_tile_attack_on_a_war_declared_this_turn_takes_no_stop() {
         );
         assert_eq!(marks.reach_from, Some(mate));
     }
+}
+
+/// Shift over a longer route that ends in an attack: a stop is refused, so the queued route stays drawn (in attack
+/// ink, to the enemy), not a route to the hovered tile, and the reach is the unit's own.
+#[test]
+fn shift_over_a_longer_route_that_ends_in_an_attack_keeps_it_drawn() {
+    use crate::unit_orders::route_ends_in_attack;
+    let mut s = game_with(&[0, 1], &[], RelationState::War);
+    let at = hex(4, 5);
+    let me = unit(&mut s, 0, UnitKind::Horseman, at);
+    let mid = at.neighbor(0);
+    let enemy = mid.neighbor(0);
+    unit(&mut s, 1, UnitKind::Spearman, enemy);
+    let view = view_of(s, 0);
+    let orders = vec![Order::MoveUnitPath {
+        unit: me,
+        to: enemy,
+        path: vec![mid, enemy],
+        stop_on_block: false,
+    }];
+    assert!(route_ends_in_attack(&view, &orders, enemy));
+    let away = at.neighbor(3);
+    let held = Pointer {
+        hover: Some(away),
+        stops: true,
+        ..pointer(Some(Picked::Unit(me)))
+    };
+    let marks = turn_marks(&view, &orders, &held, |_| None);
+    let route = marks.route.expect("the queued route stays drawn");
+    assert_eq!(route.steps.last().map(|s| s.hex), Some(enemy));
+    assert!(route.attack);
+    assert_eq!(marks.reach_from, Some(at));
+    // Without Shift the hover previews a move there as before.
+    let plain = turn_marks(
+        &view,
+        &orders,
+        &Pointer {
+            stops: false,
+            ..held
+        },
+        |_| None,
+    );
+    assert_eq!(
+        plain.route.and_then(|r| r.steps.last().map(|s| s.hex)),
+        Some(away)
+    );
 }
 
 /// A Settler's one-tile move onto a unit of a team at Peace is no attack (a civilian never attacks, and no War is

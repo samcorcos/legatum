@@ -41,3 +41,7 @@ Issue 2687. `legatum_client::route` now takes every option of `path.ts::previewR
   could redraw a queued route differently from the order.
 - The iPhone has no danger line of its own yet: the session appends `routeDangerText` to the preview's `risk_text`,
   so the Swift card shows it without a change.
+- A held modifier must not preview what its click refuses. Before #2688 both web maps, with Shift held over a queued
+  route ending in an attack, fell through to the plain hover preview and drew a normal route the Shift+right-click
+  then refused. `MapCards.tsx` now keeps `previewTarget` on the queued destination there, and `marks.rs::unit_route`
+  previews the queued order; the reach stays the unit's own on both.

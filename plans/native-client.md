@@ -726,6 +726,8 @@ As built:
 
 Not yet:
 
+- The pips at a route's Shift stops, first: the Rust map draws none, and a stop kept on a one-tile move (#2687) is
+  hard to see without them.
 - Map inputs still the ordinary map's only: the armed Ping's ghost ring, and a Safari trackpad pinch (`gesturestart`).
 - The lenses, not yet as the ordinary map: neither Settle nor Yields fades the terrain art (`artFadeFor`), and Settle's
   badges do not
@@ -759,7 +761,7 @@ Not yet:
 - Animation (the iPhone's combat and capture effects, #2381, are not played here yet).
 - What the native map also lacks: the marks still to port under Phase 1c.
 - What the ordinary map draws for a selected unit that this one does not yet: ranged mode's wash on the tiles it can
-  shoot, the pips at a route's Shift stops, the mark on a tile no route reaches, the route's risk mark, and the faded
+  shoot, the mark on a tile no route reaches, the route's risk mark, and the faded
   route and red cue of a unit city fire will destroy. The target tags keep clear of city banners but not yet of the
   phone shell's floating chrome (`tagKeepOut`).
 - The selection ring is not lifted with a unit drawn raised behind a banner: the token rises, its ring stays on the

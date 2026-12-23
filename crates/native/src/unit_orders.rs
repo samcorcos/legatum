@@ -579,7 +579,8 @@ impl ClientSession {
             return Ok(());
         }
         if legatum_client::unit_orders::route_ends_in_attack(&self.view, &self.plan.orders, end) {
-            self.notice = Some("This route already ends in an attack.".into());
+            self.notice =
+                Some("This route ends in an attack. Tap Done, then give a new move.".into());
             return Ok(());
         }
         if peaceful_team_at(&self.view, hex).is_some() {

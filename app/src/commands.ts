@@ -296,9 +296,8 @@ export function addWaypointSelected(to: Hex) {
     st().editOrders((o) => clearUnitOrder(o, u.id));
     return;
   }
-  // A one-tile move the stop is added to is the route's first stop.
-  const oneTile = mine.some((o) => o.type === 'MoveUnit' && o.unit === u.id);
-  stopsByUnit.set(u.id, [...(stopsByUnit.get(u.id) ?? (oneTile ? [end] : [])), to]);
+  // The move the stop is added to ends at the route's first stop (`routeStops` drops any mark no longer on the route).
+  stopsByUnit.set(u.id, [...(stopsByUnit.get(u.id) ?? [end]), to]);
   issue({ type: 'MoveUnitPath', unit: u.id, to: path[path.length - 1], path, stop_on_block: true }, false);
   waypointPending = true;
 }

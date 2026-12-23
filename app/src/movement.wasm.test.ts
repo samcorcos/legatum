@@ -154,6 +154,24 @@ describe.skipIf(!available)('F8/F12 real WASM scenarios', () => {
     }
   });
 
+  it("a stop added to a longer move marks that move's destination as the first stop", async () => {
+    const client = await fixture();
+    const view = client.view(0);
+    try {
+      useGame.setState(useGame.getInitialState(), true);
+      useGame.setState({ client, humans: [0, 1], views: [view, client.view(1)], orders: [[], []], seat: 0, selection: { kind: 'unit', id: 1 } });
+      const first = { q: 7, r: 4 }, stop = { q: 6, r: 5 };
+      moveSelected(first);
+      useGame.setState({ selection: { kind: 'unit', id: 1 } });
+      expect(useGame.getState().orders[0]).toContainEqual(expect.objectContaining({ type: 'MoveUnitPath', unit: 1, to: first }));
+      addWaypointSelected(stop);
+      expect(useGame.getState().error ?? null).toBeNull();
+      expect(routeStops(useGame.getState().orders[0], 1)).toEqual([first, stop]);
+    } finally {
+      useGame.setState(useGame.getInitialState(), true);
+    }
+  });
+
   it('a one-tile attack on a War declared this turn takes no stop: the attack is kept', async () => {
     // Player 1's Spearman stands next to the Pikeman.
     const client = await fixture(true);
