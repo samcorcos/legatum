@@ -215,6 +215,16 @@ pub use legatum_client::campaigns::CampaignArrow;
 pub use legatum_client::marks::{PendingLine, Route, RouteStep};
 
 impl Marks {
+    /// A click on `hex` picks (a lit improvement, placement or purchase tile, or an open air picker's target): it does
+    /// not select what stands there, so the hover gets no select ring.
+    pub fn picks(&self, hex: Hex) -> bool {
+        let lit = self.pickers.as_ref().is_some_and(|p| {
+            p.improve.as_ref().is_some_and(|i| i.candidates.contains(&hex))
+                || p.place.as_ref().is_some_and(|pl| pl.candidates.contains(&hex))
+        });
+        lit || self.air.as_ref().is_some_and(|a| a.candidates.contains(&hex))
+    }
+
     /// The marks of the turn being planned (`legatum_client::marks`), with no air, campaign or lens marks.
     pub fn of_turn(turn: legatum_client::marks::TurnMarks) -> Marks {
         Marks {
@@ -2125,6 +2135,37 @@ mod tests {
         let dir =
             std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/public/terrain");
         TerrainArt::load(&dir).expect("terrain art")
+    }
+
+    /// A lit picker tile or an air target picks on a click, so nothing there is offered for selection.
+    #[test]
+    fn a_lit_picker_tile_picks() {
+        let (lit, other) = (Hex::from_offset(3, 3), Hex::from_offset(6, 6));
+        let mut marks = Marks {
+            pickers: Some(Pickers {
+                place: Some(PlaceMarks {
+                    candidates: vec![lit],
+                    ..PlaceMarks::default()
+                }),
+                ..Pickers::default()
+            }),
+            ..Marks::default()
+        };
+        assert!(marks.picks(lit) && !marks.picks(other));
+        marks.pickers = None;
+        assert!(!marks.picks(lit));
+        marks.air = Some(AirMarks {
+            center: other,
+            size: (12, 10),
+            rings: Vec::new(),
+            labels: Vec::new(),
+            candidates: vec![lit],
+            hot: None,
+            attack: true,
+            colour: [0, 0, 0, 255],
+            raised: true,
+        });
+        assert!(marks.picks(lit) && !marks.picks(other));
     }
 
     /// The air rings' labels stay on screen and clear of the banners: one whose bearing would sit on a banner moves.

@@ -251,6 +251,21 @@ impl RustMap {
         Ok(())
     }
 
+    /// The city banners as the last frame drew them (JSON `{x, y, w, h}[]`, CSS px from the canvas's top left), for the
+    /// page's hover cards to keep clear of (MapCanvas's `banners`).
+    pub fn banners(&self) -> String {
+        let covers = self
+            .land
+            .as_ref()
+            .map(|(_, pieces)| pieces.banner_covers())
+            .unwrap_or_default();
+        let rects: Vec<serde_json::Value> = covers
+            .iter()
+            .map(|&(x, y, w, h)| serde_json::json!({ "x": x, "y": y, "w": w, "h": h }))
+            .collect();
+        serde_json::Value::Array(rects).to_string()
+    }
+
     /// The page's panels over the map (JSON `{x, y, w, h}[]`, CSS px from the canvas's top left).
     pub fn avoid(&mut self, rects: &str) -> Result<(), JsError> {
         #[derive(Deserialize)]

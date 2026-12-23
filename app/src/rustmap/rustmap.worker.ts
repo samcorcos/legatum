@@ -19,7 +19,9 @@ export type FromMap =
   | { type: 'drawn'; settled: boolean; ms: number }
   | { type: 'failed'; why: string }
   /** `legatum_client::map_tap::MapTap` as JSON, or null before the map is made. */
-  | { type: 'tapped'; id: number; answer: string | null };
+  | { type: 'tapped'; id: number; answer: string | null }
+  /** The city banners as the last frame drew them (JSON `{x, y, w, h}[]`, CSS px), sent when they move. */
+  | { type: 'banners'; json: string };
 
 interface RustMap {
   show(view: string): void;
@@ -29,6 +31,7 @@ interface RustMap {
   backend(): string;
   turn(json: string): void;
   avoid(json: string): void;
+  banners(): string;
   tap(json: string): string;
 }
 interface Package {
@@ -65,6 +68,7 @@ function readArt(root: string, path: string): Uint8Array | undefined {
 
 let camera: { x: number; y: number; zoom: number } | null = null;
 let waiting = false;
+let banners = '';
 
 function wake() {
   if (waiting || !map || !camera) return;
@@ -80,6 +84,8 @@ function frame() {
     const settled = map.draw(camera.x, camera.y, camera.zoom);
     const drawn = performance.now();
     page.postMessage({ type: 'drawn', settled, ms: drawn - start });
+    const now = map.banners();
+    if (now !== banners) page.postMessage({ type: 'banners', json: (banners = now) });
     if (settled) return;
     while (map.paint() && performance.now() - drawn < PAINT_MS);
     wake();

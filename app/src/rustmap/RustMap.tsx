@@ -17,6 +17,8 @@ import type { FromMap, ToMap } from './rustmap.worker';
 
 type Camera = { x: number; y: number; zoom: number };
 
+type Rect = { x: number; y: number; w: number; h: number };
+
 /** Before the first whole picture, this long without a word from the worker counts as stuck. */
 const STUCK_MS = 20_000;
 /** The same while the program downloads: 1.3 to 1.8 MB, and nothing is heard until all of it is here. */
@@ -34,6 +36,8 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
   const hover = useRef<Hex | null>(null);
   const touch = useRef(false);
   const tell = useRef<() => void>(() => {});
+  // The city banners as the worker last drew them (CSS px), which the hover cards keep clear of.
+  const bannerRects = useRef<Rect[]>([]);
   const phone = useRef(shell);
   phone.current = shell;
   const view = useGame((s) => s.views?.[s.seat] ?? null);
@@ -93,6 +97,10 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
       if (data.type === 'tapped') {
         asked.get(data.id)?.(data.answer ? (JSON.parse(data.answer) as MapTap) : null);
         asked.delete(data.id);
+        return;
+      }
+      if (data.type === 'banners') {
+        bannerRects.current = JSON.parse(data.json) as Rect[];
         return;
       }
       patience = data.type === 'downloading' ? DOWNLOAD_MS : STUCK_MS;
