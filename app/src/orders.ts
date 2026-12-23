@@ -17,7 +17,7 @@ import type {
 } from './types';
 import { RULES, TECH_NAME, UNIT_NAME, itemName, sameItem } from './data';
 import { hexEq, tileIndex, toOffset } from './hex';
-import { atWar, diplomaticCost, offerLabel, teamName, treatyLabel } from './diplomacy';
+import { atWar, diplomaticCost, offerLabel, queuedWarTeams, teamName, treatyLabel, withQueuedWars } from './diplomacy';
 import { defenderAt } from './combat';
 import { ownerName } from './barbarians';
 import { empireOfPlayer, headNameIfMet, placeName } from './empires';
@@ -310,8 +310,8 @@ export function attackTargetName(view: PlayerView, mover: UnitId, to: Hex): stri
   return d.name;
 }
 
-/** A short human description of an order, for the pending orders list. */
-export function describeOrder(o: Order, view: PlayerView): string {
+/** A short human description of an order, for the pending orders list. `orders`: this turn's, so an attack on a War they declare reads as one (#2813). */
+export function describeOrder(o: Order, view: PlayerView, orders: readonly Order[] = []): string {
   // A corrupted or newer server order may reach a row before the next decoded snapshot.
   if (!o || !isKnownOrderKind(o.type)) return `Unknown order (${String(o?.type ?? 'missing kind')})`;
   const faction = (owner: number | undefined) => view.players.find((p) => p.id === owner)?.faction;
@@ -373,7 +373,7 @@ export function describeOrder(o: Order, view: PlayerView): string {
     case 'SetAutoFire': return `${unit(o.unit)}: ${o.enabled ? 'auto-fire from city' : 'stop auto-fire'}`;
     case 'MoveUnitPath': case 'MoveUnit': {
       const place = view.cities.find((c) => hexEq(c.pos, o.to))?.name ?? placeName(view, o.to) ?? coord(o.to);
-      const foe = attackTargetName(view, o.unit, o.to);
+      const foe = attackTargetName(withQueuedWars(view, queuedWarTeams(view, orders)), o.unit, o.to);
       // An attack names its target and keeps the place, so it never reads like a reposition (#1597).
       return foe ? `${unit(o.unit)}: attack ${foe}${foe === place ? '' : ` (${place})`}` : `${unit(o.unit)}: move to ${place}`;
     }

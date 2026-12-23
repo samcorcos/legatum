@@ -66,7 +66,7 @@ function PendingOrderList({ orders, errors, automated, view, busy, eliminated, e
     </div>)}
     {orders.map((o, i) => {
       const err = errors.find((e) => e.index === i);
-      const description = describeOrder(o, view);
+      const description = describeOrder(o, view, orders);
       return <div key={i} className={`order-item ${err ? 'bad' : ''}`}>
         <span><Amounts text={description} /></span>
         <button className="x" disabled={view.finished || eliminated} onClick={() => editOrders((ord) => removeOrderAt(ord, i))} title="Cancel" aria-label={`Cancel ${description}`}>
