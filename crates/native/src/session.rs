@@ -2374,14 +2374,16 @@ impl ClientSession {
         let current = match self.selected {
             Some(Selection::Unit(u)) => Some(CycleEntry::Unit(u)),
             Some(Selection::City(c)) => Some(CycleEntry::City(c)),
-            None => self.look.entry(),
+            None => None,
         };
-        // A finished game selects no unit (`own_unit`): only the city on the tile.
+        // A look open over a Settler still in hand goes on from the look.
+        let current = self.look.entry().or(current);
+        // A finished game selects no unit (`own_unit`): only the city on the tile, whoever holds it.
         let next = if self.view.finished {
             self.view
                 .cities
                 .iter()
-                .find(|c| c.owner == self.view.me && c.pos == hex)
+                .find(|c| c.pos == hex)
                 .map(|c| CycleEntry::City(c.id))
         } else {
             next_in_cycle(&self.view, hex, current)
@@ -2402,7 +2404,12 @@ impl ClientSession {
 
     fn tap(&mut self, hex: Hex) -> Result<(), String> {
         self.look.close_tile();
+        let asked = self.unit_orders.war_prompt_open();
         if self.unit_order_tap(hex)? {
+            // A tap that only puts the Declare War page away leaves the tray it came from.
+            if !asked {
+                self.look = Default::default();
+            }
             return Ok(());
         }
         let Some(unit) = self.selected_unit() else {
@@ -2429,7 +2436,10 @@ impl ClientSession {
                 }
                 self.select_at(hex);
             }
-            MapTap::Preview { order } => self.tap = Some(order),
+            MapTap::Preview { order } => {
+                self.look = Default::default();
+                self.tap = Some(order);
+            }
             MapTap::Order { order } => self.give(id, order)?,
             MapTap::Unreachable => {
                 self.tap = None;
@@ -2523,6 +2533,7 @@ impl ClientSession {
         let Some(first) = decisions.first() else {
             return;
         };
+        self.look = Default::default();
         match first {
             // An offer or a call to answer opens the page of the empire it is from.
             Decision::Diplomacy { team, .. } => {

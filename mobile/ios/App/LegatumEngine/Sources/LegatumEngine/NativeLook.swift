@@ -48,6 +48,8 @@ struct LookOccupant: Decodable {
     let city: UInt32?
     let unit: UInt32?
     let own: Bool
+    /// A tap on the row opens it.
+    let opens: Bool
     let name: String
     let detail: String
 }
@@ -88,7 +90,7 @@ struct LookCity: Decodable {
         let never: Bool
         let reason: String?
 
-        /// The offer's page says what the city brings before it is ordered.
+        /// Opens the offer's page, where it is ordered.
         var words: String { "Buy: \(price.formatted(.number.locale(Locale(identifier: "en_US")))) Gold…" }
     }
 
@@ -108,12 +110,20 @@ struct LookCity: Decodable {
     let why: String?
     let garrison: [LookOccupant]
     let rows: [LookRowPicture]
+    /// The owner's colour on paper, "#rrggbb"; nil for an empire not met.
+    let ink: String?
     let bounty: String?
     let attack: String?
     let shoot: String?
     let buy: Buy?
     let declareWar: Bool
     let diplomacy: Int?
+
+    var colour: Color? {
+        guard let ink, let hex = UInt32(ink.dropFirst(), radix: 16) else { return nil }
+        return Color(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255,
+                     blue: Double(hex & 0xFF) / 255)
+    }
 
     var buyLeads: Bool {
         guard attack == nil, let buy else { return false }
@@ -137,6 +147,9 @@ struct LookUnit: Decodable {
 }
 
 extension NativeGame {
+    /// The height a card's text may take: about 28% of the window (160 pt on the smallest phone).
+    var lookRoom: CGFloat { max(90, mapView.bounds.height * 0.28) }
+
     func closeLook() { send(["m": "close_look"]) }
     func lookAttack() { send(["m": "look_attack"]) }
     func lookShoot() { send(["m": "look_shoot"]) }
@@ -185,7 +198,9 @@ struct LookTray: View {
 private struct LookTileCard: View {
     let tile: LookTile
     let preview: Preview?
-    let game: NativeGame
+    @ObservedObject var game: NativeGame
+    /// With a preview the tile is reference, so it is folded (the web's `touch-tile-details`).
+    @State private var details = false
 
     private var kicker: String? {
         let parts = [tile.kind, tile.place].compactMap { $0 }
@@ -195,38 +210,63 @@ private struct LookTileCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             LookHead(title: tile.name, kicker: kicker, relation: nil, close: { game.closeLook() }) {
-                if let picture = tile.picture { GamePicture(picture, size: 48, frame: .plain) }
+                if let picture = tile.picture { GamePicture(picture, size: preview == nil ? 48 : 36, frame: .plain) }
             }
-            LookScroll {
-                VStack(alignment: .leading, spacing: 8) {
-                    LookLines(lines: tile.about)
-                    if tile.explored {
-                        HStack(alignment: .firstTextBaseline, spacing: 10) {
-                            if let terrain = tile.terrain {
-                                Text(terrain)
-                                    .font(Atlas.title(15))
-                                    .foregroundColor(Atlas.ink)
-                            }
-                            if let yields = tile.yields {
-                                YieldFigures(words: yields)
-                            } else {
-                                Text("No yield")
-                                    .font(Atlas.body(14))
-                                    .foregroundColor(Atlas.muted)
-                            }
-                        }
+            if let preview {
+                LookPreview(preview: preview, game: game)
+                Button {
+                    Feel.select()
+                    details.toggle()
+                } label: {
+                    HStack {
+                        Text("Tile details")
+                            .font(Atlas.body(14))
+                            .foregroundColor(Atlas.ink)
+                        Spacer(minLength: 0)
+                        Image(systemName: details ? "chevron.up" : "chevron.down")
+                            .font(Atlas.body(12))
+                            .foregroundColor(Atlas.muted)
                     }
-                    if let owner = tile.owner {
-                        HStack(spacing: 8) {
-                            if let faction = owner.faction { PeoplePortrait(faction: faction, size: 24) }
-                            LookOwnerLine(owner: owner)
-                        }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .padding(.trailing, 10)
+                .accessibilityHint(details ? "Hides them" : "Shows them")
+                if details { LookScroll(most: 90) { facts } }
+            } else {
+                LookScroll(most: game.lookRoom) { facts }
+            }
+        }
+    }
+
+    private var facts: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            LookLines(lines: tile.about)
+            if tile.explored {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    if let terrain = tile.terrain {
+                        Text(terrain)
+                            .font(Atlas.title(15))
+                            .foregroundColor(Atlas.ink)
                     }
-                    LookLines(lines: tile.lines)
-                    LookRows(rows: tile.here, pictures: tile.rows, game: game)
+                    if let yields = tile.yields {
+                        YieldFigures(words: yields)
+                    } else {
+                        Text("No yield")
+                            .font(Atlas.body(14))
+                            .foregroundColor(Atlas.muted)
+                    }
                 }
             }
-            if let preview { LookPreview(preview: preview, game: game) }
+            if let owner = tile.owner {
+                HStack(spacing: 8) {
+                    if let faction = owner.faction { PeoplePortrait(faction: faction, size: 24) }
+                    LookOwnerLine(owner: owner)
+                }
+            }
+            LookLines(lines: tile.lines)
+            LookRows(rows: tile.here, pictures: tile.rows, game: game)
         }
     }
 }
@@ -234,7 +274,7 @@ private struct LookTileCard: View {
 /// What the unit in hand would do on the tile, with the button that orders it (the web's Confirm on a held tile).
 private struct LookPreview: View {
     let preview: Preview
-    let game: NativeGame
+    @ObservedObject var game: NativeGame
 
     private var when: String {
         if preview.ranged == true { return "Fires this turn" }
@@ -244,7 +284,6 @@ private struct LookPreview: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Rectangle().fill(Atlas.rule).frame(height: 1)
             if let forecast = preview.forecast { ForecastRows(forecast: forecast) }
             if let risk = preview.riskText {
                 Text(risk)
@@ -263,6 +302,7 @@ private struct LookPreview: View {
                         .frame(minWidth: 100)
                 }
                 .buttonStyle(AtlasButtonStyle(filled: true))
+                .disabled(game.busy)
             }
         }
         .padding(.trailing, 10)
@@ -271,15 +311,16 @@ private struct LookPreview: View {
 
 private struct LookCityCard: View {
     let city: LookCity
-    let game: NativeGame
+    @ObservedObject var game: NativeGame
     @State private var explained = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             LookHead(title: city.name, kicker: city.owner.text, relation: city.owner.relation, close: { game.closeLook() }) {
                 PeoplePortrait(faction: city.owner.faction, size: 44)
+                    .overlay(Circle().strokeBorder(city.colour ?? .clear, lineWidth: 3))
             }
-            LookScroll {
+            LookScroll(most: game.lookRoom) {
                 VStack(alignment: .leading, spacing: 8) {
                     if city.visible { figures }
                     if let line = city.line { pressing(line) }
@@ -297,21 +338,27 @@ private struct LookCityCard: View {
         }
     }
 
-    /// Population and strength, then the Walls and the health as bars.
+    /// Two short rows: population and strength, then the Walls and the health.
     private var figures: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 18) {
-                if let population = city.population { LookFigure(value: "\(population)", word: "population") }
-                if let strength = city.strength { LookFigure(value: "\(strength)", word: "strength") }
+                if let population = city.population {
+                    LookFigure(icon: "city", value: "\(population)", word: "population")
+                }
+                if let strength = city.strength {
+                    LookFigure(icon: "fortify", value: "\(strength)", word: "strength")
+                }
             }
-            if let walls = city.walls {
-                LookMeter(label: city.wallsName, bar: walls, colour: Atlas.stone)
-            } else if city.wallsBreached {
-                LookLines(lines: [LookLine(text: "Walls breached", tone: "plain", icon: "building-walls")])
-            }
-            if let health = city.health {
-                LookMeter(label: "Health", bar: health,
-                          colour: Atlas.health(Double(health.now) / Double(max(1, health.max))))
+            HStack(spacing: 14) {
+                if let walls = city.walls {
+                    LookMeter(icon: "building-walls", label: city.wallsName, bar: walls, colour: Atlas.stone)
+                } else if city.wallsBreached {
+                    LookLines(lines: [LookLine(text: "Walls breached", tone: "plain", icon: "building-walls")])
+                }
+                if let health = city.health {
+                    LookMeter(icon: "mark-heal", label: "Health", bar: health,
+                              colour: Atlas.health(Double(health.now) / Double(max(1, health.max))))
+                }
             }
         }
     }
@@ -340,16 +387,33 @@ private struct LookCityCard: View {
         }
     }
 
-    /// The quiet buttons two to a row, then the one that leads at the bottom right.
+    private var quietBuy: Bool { city.buy.map { !$0.never && !$0.queued } == true && !city.buyLeads }
+
+    /// The quiet buttons two to a row, then the one that leads at the bottom right. Buying has a row of its own.
     private var buttons: some View {
         VStack(alignment: .trailing, spacing: 8) {
+            if city.buy?.queued == true {
+                Button { game.buyCity(city.city) } label: { Text("Cancel buying").frame(maxWidth: .infinity) }
+                    .buttonStyle(AtlasButtonStyle())
+            }
+            if quietBuy, let buy = city.buy {
+                VStack(alignment: .leading, spacing: 4) {
+                    Button { game.openCityBuy(city.city) } label: { Text(buy.words).frame(maxWidth: .infinity) }
+                        .buttonStyle(AtlasButtonStyle())
+                        .disabled(buy.reason != nil)
+                        .accessibilityValue(buy.reason ?? "")
+                    if let reason = buy.reason {
+                        LookLines(lines: [LookLine(text: reason, tone: "muted", icon: nil)])
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
             let quiet = quietButtons
             ForEach(Array(stride(from: 0, to: quiet.count, by: 2)), id: \.self) { i in
                 HStack(spacing: 8) {
                     ForEach(quiet[i..<min(i + 2, quiet.count)], id: \.label) { button in
                         Button(action: button.act) { Text(button.label).frame(maxWidth: .infinity) }
                             .buttonStyle(AtlasButtonStyle())
-                            .disabled(!button.enabled)
                     }
                 }
             }
@@ -364,11 +428,11 @@ private struct LookCityCard: View {
             }
         }
         .padding(.trailing, 10)
+        .disabled(game.busy)
     }
 
     private struct Quiet {
         let label: String
-        var enabled = true
         let act: () -> Void
     }
 
@@ -377,15 +441,6 @@ private struct LookCityCard: View {
         if let team = city.diplomacy { out.append(Quiet(label: "Diplomacy") { game.openEmpire(team) }) }
         if city.declareWar { out.append(Quiet(label: "Declare War…") { game.lookWar() }) }
         if let shoot = city.shoot { out.append(Quiet(label: shoot) { game.lookShoot() }) }
-        if let buy = city.buy, !buy.never, !city.buyLeads {
-            if buy.queued {
-                out.append(Quiet(label: "Undo") { game.buyCity(city.city) })
-            } else {
-                out.append(Quiet(label: buy.words, enabled: buy.reason == nil) {
-                    game.openCityBuy(city.city)
-                })
-            }
-        }
         return out
     }
 }
@@ -393,6 +448,16 @@ private struct LookCityCard: View {
 private struct LookUnitCard: View {
     let unit: LookUnit
     let game: NativeGame
+    /// What its class does in a fight, a tap away.
+    @State private var explained = false
+
+    private var about: some View {
+        Text([unit.classWords, unit.rank].compactMap { $0 }.joined(separator: " · "))
+            .font(Atlas.body(14))
+            .foregroundColor(Atlas.muted)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+    }
 
     private var kicker: String { [unit.what, unit.owner.text].compactMap { $0 }.joined(separator: " · ") }
 
@@ -401,9 +466,9 @@ private struct LookUnitCard: View {
             LookHead(title: unit.name, kicker: kicker, relation: unit.owner.relation, close: { game.closeLook() }) {
                 GamePicture(unit.picture, size: 60, frame: .plain)
             }
-            LookScroll {
+            LookScroll(most: game.lookRoom) {
                 VStack(alignment: .leading, spacing: 8) {
-                    LookMeter(label: "Health", bar: LookBar(now: unit.hp, max: 100),
+                    LookMeter(icon: "mark-heal", label: "Health", bar: LookBar(now: unit.hp, max: 100),
                               colour: Atlas.health(Double(unit.hp) / 100))
                     HStack(spacing: 18) {
                         ForEach(unit.tiles.filter { $0.key != "health" }, id: \.key) { tile in
@@ -411,12 +476,26 @@ private struct LookUnitCard: View {
                                 .accessibilityLabel(tile.tip)
                         }
                     }
-                    Text([unit.classWords, unit.rank].compactMap { $0 }.joined(separator: " · "))
-                        .font(Atlas.body(14))
-                        .foregroundColor(Atlas.muted)
-                        .fixedSize(horizontal: false, vertical: true)
                     if let rule = unit.classRule {
-                        LookLines(lines: [LookLine(text: rule.rule, tone: "plain", icon: nil)])
+                        Button {
+                            Feel.select()
+                            explained.toggle()
+                        } label: {
+                            HStack(spacing: 6) {
+                                about
+                                Image(systemName: explained ? "chevron.up" : "chevron.down")
+                                    .font(Atlas.body(12))
+                                    .foregroundColor(Atlas.muted)
+                                Spacer(minLength: 0)
+                            }
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityHint(explained ? "Hides its rule" : "Says what it beats")
+                        if explained { LookLines(lines: [LookLine(text: rule.rule, tone: "plain", icon: nil)]) }
+                    } else {
+                        about
                     }
                     LookLines(lines: unit.lines)
                 }
@@ -503,12 +582,18 @@ private struct LookLines: View {
 
 /// "28 strength".
 private struct LookFigure: View {
+    var icon: String?
     let value: String
     let word: String
     var bad = false
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
+            if let icon {
+                GameIcon(name: icon, size: 14)
+                    .foregroundColor(Atlas.muted)
+                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
+            }
             Text(value)
                 .font(Atlas.number(16))
                 .foregroundColor(bad ? Atlas.bad : Atlas.ink)
@@ -521,17 +606,17 @@ private struct LookFigure: View {
     }
 }
 
+/// Its icon, a bar and the figure; VoiceOver says the word.
 private struct LookMeter: View {
+    let icon: String
     let label: String
     let bar: LookBar
     let colour: Color
 
     var body: some View {
-        HStack(spacing: 8) {
-            Text(label)
-                .font(Atlas.body(13))
+        HStack(spacing: 6) {
+            GameIcon(name: icon, size: 15)
                 .foregroundColor(Atlas.muted)
-                .fixedSize()
             Meter(value: bar.now, max: bar.max, colour: colour)
             Text(bar.now == bar.max ? "\(bar.now)" : "\(bar.now) of \(bar.max)")
                 .font(Atlas.number(13))
@@ -569,9 +654,11 @@ private struct LookRows: View {
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                             Spacer(minLength: 0)
-                            Image(systemName: "chevron.right")
-                                .font(Atlas.body(12))
-                                .foregroundColor(Atlas.muted)
+                            if row.opens {
+                                Image(systemName: "chevron.right")
+                                    .font(Atlas.body(12))
+                                    .foregroundColor(Atlas.muted)
+                            }
                         }
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
@@ -579,7 +666,9 @@ private struct LookRows: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(RowStyle())
-                    .accessibilityHint(row.own ? "Selects it" : "Shows it")
+                    .allowsHitTesting(row.opens)
+                    .accessibilityRemoveTraits(row.opens ? [] : .isButton)
+                    .accessibilityHint(!row.opens ? "" : row.own ? "Selects it" : "Shows it")
                 }
             }
             .rowGroup()
@@ -602,13 +691,12 @@ private struct LookHeightKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
-/// As tall as what is in it, up to a height that leaves the map in view; past that it scrolls.
+/// As tall as what is in it, up to `most`, which leaves the map in view and the turn row on the screen; past that it
+/// scrolls.
 private struct LookScroll<Content: View>: View {
+    let most: CGFloat
     @ViewBuilder let content: () -> Content
     @State private var height: CGFloat = 0
-    @Environment(\.verticalSizeClass) private var vertical
-
-    private var most: CGFloat { vertical == .compact ? 130 : 270 }
 
     var body: some View {
         ScrollView {

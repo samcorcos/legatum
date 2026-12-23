@@ -169,7 +169,10 @@ fn a_city_out_of_sight_shows_no_figures_and_no_garrison() {
         assert!(look[figure].is_null(), "{figure}: {look}");
     }
     assert_eq!(look["garrison"], json!([]));
-    assert_eq!(look["line"]["text"], "Out of sight: details may be old");
+    assert_eq!(
+        look["line"]["text"],
+        "Out of sight. Send a unit to see its strength."
+    );
     // A second tap finds no unit: nothing gives the garrison away.
     let snap = tap(&mut s, at(18, 10));
     assert!(snap["look"]["unit"].is_null());
@@ -381,6 +384,360 @@ fn a_teammates_city_and_unit_offer_no_war() {
     }
 }
 
+/// Byzantium at War with one empire and at Peace with the next, with a third not met: the game the card pages of the
+/// screenshot tour open (`mobile/ios/screens/LookPages.swift`), and the state behind the tests below.
+struct Showcase {
+    state: GameState,
+    mine: CityId,
+    archer: UnitId,
+    settler: UnitId,
+    /// The enemy's walled capital, two tiles from the archer, with a garrison.
+    enemy: CityId,
+    guard: UnitId,
+    /// Two towns of the empire at Peace: one Byzantium can buy, one it can't afford.
+    town: CityId,
+    dear: CityId,
+}
+
+const PEER: PlayerId = PlayerId(3);
+const STRANGER: PlayerId = PlayerId(4);
+/// Iron on a river, with an enemy on it.
+const IRON: (i32, i32) = (8, 8);
+/// Iron on a river, empty.
+const DEPOSIT: (i32, i32) = (7, 5);
+/// Low on the screen when the map stands on the capital.
+const LOW: (i32, i32) = (5, 12);
+
+fn showcase() -> Showcase {
+    let mut setup = GameSetup::standard(1, [Faction::Byzantium, Faction::Switzerland]);
+    setup.players[1].is_human = false;
+    setup.players[STRANGER.0 as usize].faction = Faction::Rome;
+    (setup.width, setup.height) = (24, 16);
+    let mut state = blank_game(&setup, Map::new(24, 16, Terrain::Grassland));
+    let mine = city(&mut state, ME, at(4, 6));
+    let enemy = city(&mut state, FOE, at(10, 6));
+    city(&mut state, PEER, at(18, 3));
+    let town = city(&mut state, PEER, at(4, 10));
+    let dear = city(&mut state, PEER, at(7, 2));
+    let far = city(&mut state, STRANGER, at(20, 13));
+    // Byzantium's land reaches both towns.
+    for (c, r) in [(4, 8), (5, 4), (6, 3)] {
+        let t = state.map.get_mut(at(c, r)).unwrap();
+        (t.owner, t.city) = (Some(ME), Some(mine));
+    }
+    let c = state.cities.get_mut(&enemy).unwrap();
+    c.buildings.insert(BuildingKind::Walls);
+    c.population = 5;
+    (c.walls_level, c.walls_damage, c.hp) = (1, 30, 150);
+    state.cities.get_mut(&dear).unwrap().population = 9;
+    state.players[0].gold = 200;
+    let known = [
+        legatum_core::TechId::IronWorking,
+        legatum_core::TechId::Masonry,
+    ];
+    state.player_mut(ME).techs.extend(known);
+    let guard = spawn_unit(&mut state, FOE, UnitKind::Spearman, at(10, 6));
+    let foe = spawn_unit(&mut state, FOE, UnitKind::Spearman, at(IRON.0, IRON.1));
+    state.units.get_mut(&foe).unwrap().hp = 70;
+    let archer = spawn_unit(&mut state, ME, UnitKind::Archer, at(8, 6));
+    let settler = spawn_unit(&mut state, ME, UnitKind::Settler, at(5, 7));
+    // Someone to see each town.
+    spawn_unit(&mut state, ME, UnitKind::Spearman, at(5, 8));
+    spawn_unit(&mut state, ME, UnitKind::Spearman, at(6, 3));
+    for (c, r) in [IRON, DEPOSIT] {
+        let h = at(c, r);
+        state.map.get_mut(h).unwrap().resource = Some(legatum_core::resources::Resource::Iron);
+        state.map.set_river_edge(h, 0);
+    }
+    state.map.get_mut(at(LOW.0, LOW.1)).unwrap().terrain = Terrain::Hills;
+    // A scout has been to the stranger's land and gone home.
+    let scout = spawn_unit(&mut state, ME, UnitKind::Scout, at(19, 13));
+    legatum_core::visibility::update_explored(&mut state);
+    state.units.get_mut(&scout).unwrap().pos = at(3, 6);
+    spawn_unit(&mut state, STRANGER, UnitKind::Spearman, at(20, 13));
+    assert_eq!(state.cities[&far].owner, STRANGER);
+    let teams = [ME, FOE, PEER, STRANGER].map(|p| state.team_of(p));
+    let d = state.diplomacy.as_mut().unwrap();
+    d.meet(teams[0], teams[1]);
+    d.meet(teams[0], teams[2]);
+    for r in &mut d.relations {
+        if r.between(teams[0], teams[1]) {
+            r.state = RelationState::War;
+        }
+    }
+    legatum_core::visibility::update_explored(&mut state);
+    Showcase {
+        state,
+        mine,
+        archer,
+        settler,
+        enemy,
+        guard,
+        town,
+        dear,
+    }
+}
+
+fn opened(state: &GameState) -> ClientSession {
+    let mut save = serde_json::to_value(state).unwrap();
+    save["save_version"] = json!(legatum_core::RULES_VERSION);
+    let mut s = ClientSession::load(&save.to_string()).unwrap();
+    call(&mut s, json!({"m": "plan_ahead", "on": false}));
+    call(&mut s, json!({"m": "deselect"}));
+    s
+}
+
+/// The tour's save (`LEGATUM_WRITE_SAVE=1` writes it, after a change of the rules version or of `showcase`).
+#[test]
+fn the_tours_save_opens_and_has_what_its_pages_show() {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../wasm/tests/fixtures/saves/look-cards.current.legatum");
+    let game = showcase();
+    if std::env::var_os("LEGATUM_WRITE_SAVE").is_some() {
+        let mut save = serde_json::to_value(&game.state).unwrap();
+        save["save_version"] = json!(legatum_core::RULES_VERSION);
+        let envelope = json!({
+            "client": "wasm", "format": "legatum-save", "game": save.to_string(), "names": ["Player 1"],
+            "savedAt": "2026-12-23T00:00:00.000Z", "turn": game.state.turn, "version": 1,
+        });
+        std::fs::write(&path, envelope.to_string()).unwrap();
+    }
+    let text = std::fs::read_to_string(&path).unwrap();
+    let envelope: Value = serde_json::from_str(&text).unwrap();
+    let mut s = ClientSession::load(envelope["game"].as_str().unwrap()).unwrap();
+    call(&mut s, json!({"m": "plan_ahead", "on": false}));
+    select(&mut s, game.archer);
+    let snap = call(&mut s, json!({"m": "look_city", "city": game.enemy.0}));
+    let look = &snap["look"]["city"];
+    assert_eq!(look["attack"], "Attack", "{look}");
+    assert!(
+        look["walls"].is_object() && look["ink"].is_string(),
+        "{look}"
+    );
+    assert_eq!(look["garrison"][0]["unit"], game.guard.0);
+    assert_eq!(look["line"]["text"], "Original capital: hold it for 1 VP");
+    // The numbers written in LookPages.swift.
+    let pages = include_str!("../../../mobile/ios/screens/LookPages.swift");
+    for (name, id) in [
+        ("enemy", game.enemy.0),
+        ("town", game.town.0),
+        ("dear", game.dear.0),
+        ("archer", game.archer.0),
+    ] {
+        assert!(
+            pages.contains(&format!("let {name} = {id}\n")),
+            "{name} = {id}"
+        );
+    }
+    for (name, (c, r)) in [
+        ("iron", IRON),
+        ("deposit", DEPOSIT),
+        ("low", LOW),
+        ("stranger", (20, 13)),
+    ] {
+        let h = at(c, r);
+        let want = format!("let {name} = [\"q\": {}, \"r\": {}]\n", h.q, h.r);
+        assert!(pages.contains(&want), "{want}");
+    }
+}
+
+#[test]
+fn an_empire_not_met_is_never_named() {
+    let mut game = showcase();
+    // Every card that names an owner: land with a deposit, a wonder, a goal city, and a unit in plain sight.
+    let stranger_land = at(21, 13);
+    game.state.map.get_mut(stranger_land).unwrap().resource =
+        Some(legatum_core::resources::Resource::Iron);
+    let near = at(6, 9);
+    let scout = spawn_unit(&mut game.state, STRANGER, UnitKind::Spearman, near);
+    let u = game.state.units.get_mut(&scout).unwrap();
+    u.name = Some("Titus of Rome".into());
+    legatum_core::visibility::update_explored(&mut game.state);
+    let teams = [ME, STRANGER].map(|p| game.state.team_of(p));
+    let contacts = &mut game.state.diplomacy.as_mut().unwrap().contacts;
+    contacts.as_mut().unwrap().remove(&(teams[0], teams[1]));
+    let far = game
+        .state
+        .cities
+        .values()
+        .find(|c| c.owner == STRANGER)
+        .unwrap()
+        .id;
+    // A city's own name stands on the map.
+    game.state.cities.get_mut(&far).unwrap().name = "Farhaven".into();
+    let mut s = opened(&game.state);
+    let mut said = String::new();
+    let snap = hold(&mut s, stranger_land);
+    let tile = &snap["look"]["tile"];
+    assert_eq!(tile["owner"]["text"], "An unknown empire", "{tile}");
+    assert!(tile["owner"]["faction"].is_null() && tile["owner"]["relation"].is_null());
+    assert!(
+        texts(&tile["about"]).contains("An unknown empire holds this deposit."),
+        "{tile}"
+    );
+    said += &tile.to_string();
+    let snap = hold(&mut s, at(20, 13));
+    assert!(snap["look"]["tile"]["rows"][0]["faction"].is_null());
+    said += &snap["look"]["tile"]["owner"].to_string();
+    let snap = call(&mut s, json!({"m": "look_city", "city": far.0}));
+    let look = &snap["look"]["city"];
+    assert_eq!(look["owner"]["text"], "An unknown empire", "{look}");
+    assert!(look["ink"].is_null() && look["diplomacy"].is_null());
+    assert!(look["buy"].is_null() && look["declare_war"] == false);
+    said += &look.to_string();
+    let snap = hold(&mut s, near);
+    let row = &snap["look"]["tile"]["here"][0];
+    assert_eq!(row["name"], "Unknown Spearman");
+    said += &snap["look"]["tile"].to_string();
+    let snap = call(&mut s, json!({"m": "look_unit", "unit": scout.0}));
+    assert_eq!(snap["look"]["unit"]["name"], "Spearman");
+    assert_eq!(snap["look"]["unit"]["owner"]["text"], "An unknown empire");
+    said += &snap["look"]["unit"].to_string();
+    for word in ["Rome", "Roman", "Titus", "AI 3"] {
+        assert!(!said.contains(word), "{word}: {said}");
+    }
+}
+
+#[test]
+fn a_settler_stays_in_hand_and_a_decision_puts_the_look_away() {
+    let game = showcase();
+    let mut s = opened(&game.state);
+    select(&mut s, game.settler);
+    let snap = tap(&mut s, at(4, 10));
+    assert_eq!(
+        snap["look"]["city"]["city"], game.town.0,
+        "{}",
+        snap["look"]
+    );
+    assert_eq!(snap["selected"]["id"], game.settler.0);
+    // A tap elsewhere is the Settler's again, and the tray makes way for its forecast.
+    let snap = tap(&mut s, at(6, 8));
+    assert!(snap["preview"].is_object() && snap["look"]["city"].is_null());
+    tap(&mut s, at(4, 10));
+    let snap = call(&mut s, json!({"m": "close_look"}));
+    assert_eq!(snap["selected"]["id"], game.settler.0);
+    tap(&mut s, at(4, 10));
+    let snap = call(&mut s, json!({"m": "next_decision"}));
+    assert_eq!(
+        snap["look"],
+        json!({"tile": null, "city": null, "unit": null})
+    );
+    assert!(
+        s.call(&json!({"m": "look_city", "city": game.mine.0}).to_string())
+            .is_ok()
+    );
+}
+
+#[test]
+fn a_shot_that_cannot_be_made_is_not_offered_and_says_why() {
+    let mut game = showcase();
+    game.state.units.get_mut(&game.archer).unwrap().moves_left = 0;
+    let mut s = opened(&game.state);
+    select(&mut s, game.archer);
+    let snap = call(&mut s, json!({"m": "look_city", "city": game.enemy.0}));
+    let look = &snap["look"]["city"];
+    assert!(look["attack"].is_null(), "{look}");
+    // The line that matters most stays the capital's; a plain town says why there is no shot.
+    assert_eq!(look["line"]["icon"], "capital");
+    game.state
+        .cities
+        .get_mut(&game.enemy)
+        .unwrap()
+        .original_capital = false;
+    game.state.cities.get_mut(&game.enemy).unwrap().is_capital = false;
+    let mut s = opened(&game.state);
+    select(&mut s, game.archer);
+    let snap = call(&mut s, json!({"m": "look_city", "city": game.enemy.0}));
+    assert_eq!(
+        snap["look"]["city"]["line"]["text"],
+        "Archer has no moves left. Fire next turn."
+    );
+}
+
+#[test]
+fn byzantiums_three_buttons() {
+    let game = showcase();
+    let mut s = opened(&game.state);
+    let look = |s: &mut ClientSession, city: CityId| {
+        call(s, json!({"m": "look_city", "city": city.0}))["look"]["city"].clone()
+    };
+    let town = look(&mut s, game.town);
+    assert!(
+        town["buy"]["reason"].is_null() && town["buy"]["never"] == false,
+        "{town}"
+    );
+    let dear = look(&mut s, game.dear);
+    let why = dear["buy"]["reason"].as_str().unwrap_or_default();
+    assert!(why.starts_with("Needs "), "{dear}");
+    assert_ne!(dear["line"]["text"], why, "said once, under the button");
+    call(&mut s, json!({"m": "buy_city", "city": game.town.0}));
+    let town = look(&mut s, game.town);
+    assert_eq!(town["buy"]["queued"], true);
+    assert!(
+        town["line"]["text"]
+            .as_str()
+            .unwrap()
+            .ends_with(" at turn end")
+    );
+}
+
+#[test]
+fn a_units_row_and_its_card_give_one_strength() {
+    let mut game = showcase();
+    game.state.units.get_mut(&game.guard).unwrap().xp = 60;
+    let mut s = opened(&game.state);
+    let snap = hold(&mut s, at(10, 6));
+    let row = snap["look"]["tile"]["here"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["unit"] == game.guard.0)
+        .cloned()
+        .unwrap();
+    let snap = call(&mut s, json!({"m": "look_unit", "unit": game.guard.0}));
+    let unit = &snap["look"]["unit"];
+    assert!(unit["rank"].is_string(), "{unit}");
+    let tiles = unit["tiles"].as_array().unwrap();
+    let strength = tiles.iter().find(|t| t["key"] == "strength").unwrap();
+    let said = format!("strength {}", strength["value"].as_str().unwrap());
+    let detail = row["detail"].as_str().unwrap();
+    assert!(
+        detail.split(" · ").any(|part| part == said),
+        "{detail}: {said}"
+    );
+}
+
+#[test]
+fn an_attack_more_than_a_turn_away_is_a_move() {
+    let mut game = showcase();
+    // Two tiles off over hills: this turn's order only brings it next to the city.
+    let spear = spawn_unit(&mut game.state, ME, UnitKind::Spearman, at(10, 4));
+    for (c, r) in [(9, 5), (10, 5), (11, 5)] {
+        game.state.map.get_mut(at(c, r)).unwrap().terrain = Terrain::Hills;
+    }
+    let mut s = opened(&game.state);
+    select(&mut s, spear);
+    let snap = call(&mut s, json!({"m": "look_city", "city": game.enemy.0}));
+    assert_eq!(snap["look"]["city"]["attack"], "Move", "{}", snap["look"]);
+    let snap = call(&mut s, json!({"m": "look_attack"}));
+    assert!(snap["preview"].is_object(), "the first tap, not the order");
+}
+
+#[test]
+fn after_the_game_a_tap_on_a_rival_city_opens_it() {
+    let mut game = showcase();
+    game.state.finished = true;
+    let mut s = opened(&game.state);
+    // The end covers the map until it is put away.
+    while call(&mut s, json!({"m": "snapshot"}))["moment"].is_object() {
+        call(&mut s, json!({"m": "dismiss_moment", "act": false}));
+    }
+    let snap = tap(&mut s, at(10, 6));
+    let look = &snap["look"]["city"];
+    assert_eq!(look["city"], game.enemy.0, "{}", snap["look"]);
+    assert!(look["attack"].is_null() && look["declare_war"] == false);
+}
+
 /// The keys a Swift struct cannot decode without: its `let` fields that are not optional.
 fn swift_needs(source: &str, name: &str) -> Vec<String> {
     let start = source
@@ -434,6 +791,7 @@ fn the_looks_have_every_key_their_swift_structs_need() {
     has("LookOwner", &tile["owner"]);
     has("LookLine", &tile["lines"][0]);
     has("LookOccupant", &tile["here"][0]);
+    assert_eq!(tile["here"][0]["opens"], true);
     let city = tap(&mut s, at(10, 6))["look"]["city"].clone();
     has("LookCity", &city);
     has("LookBar", &city["health"]);

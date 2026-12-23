@@ -11,3 +11,6 @@
   `MapTap::Preview` means a press can never confirm what an earlier tap armed.
 - **The first tap on a rival's city used to be empty**, so a feature had grown on that gap: Byzantium's offer page opened
   straight from the map. A tap now opens the city's tray and the price is its button.
+- **The view names empires you have not met.** `PlayerView` carries every player's name and people, and fogged land keeps
+  its owner, so hiding what is unseen does not hide who. A blocker from the core ("You have not met AI 3") names them
+  too, so a rival city shows no price or Declare War before you have met.

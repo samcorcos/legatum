@@ -441,8 +441,15 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
   it('the looks at a tile and a foreign city match', () => {
     let attacks = 0;
     let marks = 0;
+    // The phone's newer words for the same facts, and names only for empires met: compared with every empire met, since
+    // the web still names one that is not (the phone's own tests are in `crates/native/tests/look.rs`).
+    const metAll = (v: PlayerView): PlayerView => ({ ...v, diplomacy: { ...v.diplomacy, met: [...new Set(v.players.map((p) => p.team))] } } as PlayerView);
+    const fires = (v: PlayerView, c: PlayerView['cities'][number]) => (!c.visible || !c.walls ? null
+      : cityFireStatus(v, c).text.replace('fires at units within 2 tiles', 'fires at one enemy within 2 tiles each turn'));
+    const burns = (text: string | undefined) => text?.replace('Taking it keeps it: an original capital is never burnt', 'An original capital never burns. You keep it.') ?? null;
     for (const save of list) {
-      for (const view of views(save.text)) {
+      for (const seen of views(save.text)) {
+        const view = metAll(seen);
         const faction = view.players.find((p) => p.id === view.me)?.faction;
         const resources = [...new Set(view.tiles.flatMap((t) => (t.resource ? [t.resource] : [])))];
         const foreign = view.cities.filter((c) => c.owner !== view.me);
@@ -462,9 +469,9 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
               capital: mark && capitalLine(view, mark),
               replaced: replacementKickerLine(view, c),
               exposed: cityExposedLine(view, c),
-              fire: c.visible ? cityFireStatus(view, c).text : null,
+              fire: fires(view, c),
               goal: goal ? goalCityLine(view, goal) : null,
-              celts: celticCapture(view, c)?.line ?? null,
+              celts: burns(celticCapture(view, c)?.line),
               choice: choice && {
                 team: choice.team, relation: choice.state, declared: choice.declared,
                 no_war: !choice.atWar && !('action' in choice.war) ? choice.war.blocked : null,

@@ -7,14 +7,19 @@
 use crate::city::{nile_yields, tile_yields, yields_words};
 use crate::diplomacy::{living_rival, unmet_team, verb_for, war_declaration};
 use crate::founding::empire_of_player;
+use crate::intent::TapMode;
+use crate::map_tap::{MapTap, map_tap};
+use crate::marks::others;
 use crate::pickers::{item_name, unit_name};
 use crate::purchase::{CityBuyOffer, city_buy_offer};
 use crate::rel::{at_war, relation_with, team_of};
 use crate::report::cap;
+use crate::route::preview_route;
 use crate::supply::{
     a_works, empire_holds, place_name, resource_users, supply_per_deposit, supply_per_mine,
 };
 use crate::unit_facts::{ClassRule, StatTile, unit_facts};
+use crate::unit_orders::{may_shoot, shot_at};
 use legatum_core::diplomacy::{RelationState, possessive_of};
 use legatum_core::experiments::FactionRule;
 use legatum_core::landmarks::Landmark;
@@ -91,6 +96,8 @@ pub struct Occupant {
     pub unit: Option<UnitId>,
     /// Yours to select; anything else opens its look.
     pub own: bool,
+    /// A tap on the row opens it.
+    pub opens: bool,
     /// "Your Spearman", "Roman Legionary", "Barbarian Archer"; a city's name.
     pub name: String,
     /// "100 health · strength 20"; "3 population · strength 28"; "Out of sight".
@@ -148,7 +155,7 @@ pub struct CityLook {
     pub walls_name: String,
     /// The Walls of Constantinople are breached.
     pub walls_breached: bool,
-    /// Whether it fires at units ("Walls: fires at units within 2 tiles").
+    /// Whether it fires at units ("Walls: fires at one enemy within 2 tiles each turn").
     pub fire: Option<LookLine>,
     /// The one line that matters most now.
     pub line: Option<LookLine>,
@@ -158,11 +165,11 @@ pub struct CityLook {
     pub garrison: Vec<Occupant>,
     /// "+120 Gold if taken".
     pub bounty: Option<String>,
-    /// The attack with the unit that was in hand: "Attack", "Charge…".
+    /// The attack with the unit that was in hand: "Attack", "Charge…"; "Move" when it takes more than this turn.
     pub attack: Option<String>,
     /// Its shot, for a unit that can do both.
     pub shoot: Option<String>,
-    /// Byzantium's price.
+    /// Byzantium's price; its `reason` stands under the button.
     pub buy: Option<CityBuyOffer>,
     /// War can be declared on its empire this turn, with no attack at hand.
     pub declare_war: bool,
@@ -204,6 +211,36 @@ fn my_faction(view: &PlayerView) -> Option<Faction> {
     faction(view, view.me)
 }
 
+/// The viewer knows whose this is: its own, the barbarians', or an empire it has met.
+fn met(view: &PlayerView, id: PlayerId) -> bool {
+    id.is_barbarian() || team_of(view, id).is_none_or(|t| !unmet_team(view, t))
+}
+
+/// The empire's people, None for one not met (`people` for everything a look draws or words by people).
+pub fn met_faction(view: &PlayerView, id: PlayerId) -> Option<Faction> {
+    faction(view, id).filter(|_| met(view, id))
+}
+
+const UNMET: &str = "an unknown empire";
+
+/// The one name for an empire on these cards: its own, or "an unknown empire" until you have met it.
+fn empire(view: &PlayerView, id: PlayerId) -> String {
+    if met(view, id) {
+        empire_of_player(view, id)
+    } else {
+        UNMET.into()
+    }
+}
+
+/// The unit's name as its people call it; the plain kind for an empire not met ("Legionary" would name Rome).
+fn kind_name(view: &PlayerView, owner: PlayerId, kind: UnitKind) -> &'static str {
+    if met(view, owner) {
+        unit_name(view, owner, kind)
+    } else {
+        data::unit_name(kind)
+    }
+}
+
 /// An empire that never uses Gold is paid otherwise (TS `isNoGoldPlayer`).
 fn no_gold(view: &PlayerView) -> bool {
     !crate::diplomacy::uses_gold(view)
@@ -211,7 +248,7 @@ fn no_gold(view: &PlayerView) -> bool {
 
 /// TS `relationKindOf`: None for the viewer's own team and for barbarians.
 fn relation_of(view: &PlayerView, owner: PlayerId) -> Option<RelationTag> {
-    let team = team_of(view, owner).filter(|t| *t != view.team)?;
+    let team = team_of(view, owner).filter(|t| *t != view.team && !unmet_team(view, *t))?;
     let (kind, text) = if at_war(view, owner) {
         ("war", "War")
     } else if relation_with(view, team) == Some(RelationState::Alliance) {
@@ -228,7 +265,7 @@ fn walls_name(view: &PlayerView, owner: PlayerId) -> String {
         &ProductionItem::Building {
             building: BuildingKind::Walls,
         },
-        faction(view, owner),
+        met_faction(view, owner),
     )
 }
 
@@ -340,10 +377,7 @@ fn resource_status(view: &PlayerView, hex: Hex, tile: &TileView, r: Resource) ->
                 ),
             )
         } else {
-            line(
-                Tone::Plain,
-                format!("{name}: the resource is yielding its bonus"),
-            )
+            line(Tone::Plain, format!("{name}: the bonus is working"))
         });
     }
     let Some(owner) = tile.owner else {
@@ -357,9 +391,14 @@ fn resource_status(view: &PlayerView, hex: Hex, tile: &TileView, r: Resource) ->
         ));
     };
     if !mine {
-        let empire = empire_of_player(view, owner);
+        let empire = self::empire(view, owner);
         if !strategic {
-            return Some(line(Tone::Plain, format!("In {empire} territory")));
+            let whose = if met(view, owner) {
+                empire
+            } else {
+                possessive_of(&empire)
+            };
+            return Some(line(Tone::Plain, format!("In {whose} territory")));
         }
         let people = empire.split(" · ").next().unwrap_or(&empire).to_string();
         let lacked = view.supply.iter().any(|s| {
@@ -379,28 +418,33 @@ fn resource_status(view: &PlayerView, hex: Hex, tile: &TileView, r: Resource) ->
         ));
     }
     dormant(view, tile, r).then(|| {
-        let from = builder(view, hex).map_or("a city".to_string(), |c| c.name.clone());
-        let build = format!(
-            "build the {} from {}'s production list",
-            improvements::name(kind, false),
-            from
-        );
-        if strategic {
-            let bonus = resources::stats(r).bonus;
-            let word = [
-                (bonus.food, "Food"),
-                (bonus.production, "Production"),
-                (bonus.gold, "Gold"),
-                (bonus.science, "Science"),
-            ]
-            .iter()
-            .find(|(n, _)| *n > 0)
-            .map_or("yield", |(_, w)| *w);
-            line(Tone::Plain, format!("Its {word} bonus is dormant: {build}"))
-        } else {
-            line(Tone::Bad, format!("Dormant: {build}"))
+        let city = builder(view, hex).map_or("a city", |c| c.name.as_str());
+        let mut bonus = resources::stats(r).bonus;
+        if let Some(f) = my_faction(view) {
+            bonus = nile_yields(view, f, bonus);
         }
+        let build = format!("Build {} in {city}", a_works(r));
+        line(
+            Tone::Plain,
+            match yield_word(bonus) {
+                Some(word) => format!("{build} to get its {word} bonus."),
+                None => format!("{build}."),
+            },
+        )
     })
+}
+
+/// The first yield something gives.
+fn yield_word(y: Yields) -> Option<&'static str> {
+    [
+        (y.food, "Food"),
+        (y.production, "Production"),
+        (y.gold, "Gold"),
+        (y.science, "Science"),
+    ]
+    .iter()
+    .find(|(n, _)| *n > 0)
+    .map(|(_, w)| *w)
 }
 
 fn repair_from(view: &PlayerView, hex: Hex, mine: bool) -> String {
@@ -493,10 +537,7 @@ fn wonder_lines(view: &PlayerView, hex: Hex, tile: &TileView, wonder: Wonder) ->
                 format!("Held by your city {}{adds}.", city.name),
             )
         }
-        (Some(owner), None) => line(
-            Tone::Plain,
-            format!("Held by {}.", empire_of_player(view, owner)),
-        ),
+        (Some(owner), None) => line(Tone::Plain, format!("Held by {}.", empire(view, owner))),
     };
     let (gold, science) = wonder.discovery();
     let found = if tile.wonder_found {
@@ -519,29 +560,24 @@ fn wonder_lines(view: &PlayerView, hex: Hex, tile: &TileView, wonder: Wonder) ->
     ]
 }
 
+/// TS `wonderTileText`; `owner` None for a tile nobody holds, or an empire not met.
 fn landmark_line(owner: Option<Faction>, landmark: &Landmark) -> String {
     let building = landmark.building;
-    let first = if data::is_great_work(building) {
-        let stats = owner.map_or_else(
-            || data::building_stats(building),
-            |f| data::building_stats_for(f, building),
-        );
-        let gives = gains(stats.yields);
-        format!(
-            "Its builder scores +{} VP while holding this tile.{}",
-            legatum_core::scoring::GREAT_WORK_VP,
-            if gives.is_empty() {
-                String::new()
-            } else {
-                format!(" Its city gets {gives}.")
-            }
-        )
+    if !data::is_great_work(building) {
+        return "Whoever holds the tile gets its points. The tile itself gives nothing.".into();
+    }
+    let stats = owner.map_or_else(
+        || data::building_stats(building),
+        |f| data::building_stats_for(f, building),
+    );
+    let gives = gains(stats.yields);
+    let vp = legatum_core::scoring::GREAT_WORK_VP;
+    let city = if gives.is_empty() {
+        String::new()
     } else {
-        "This landmark follows its tile owner.".into()
+        format!(" and its city gets {gives}")
     };
-    format!(
-        "{first} The tile gives no Food, Production, Gold or Science while the landmark stands."
-    )
+    format!("Its builder scores +{vp} VP{city}. The tile itself gives nothing.")
 }
 
 /// "Costs 2 moves · +3 defence" (TS `tilecard-row`).
@@ -569,12 +605,15 @@ fn moves_line(view: &PlayerView, hex: Hex, tile: &TileView, terrain: Terrain) ->
 
 /// "Your Spearman", "Barbarian Archer", "Roman Legionary" (TS `ownedName`).
 fn owned_unit_name(view: &PlayerView, u: &UnitView) -> String {
-    let unit = unit_name(view, u.owner, u.kind);
+    let unit = kind_name(view, u.owner, u.kind);
     if u.owner.is_barbarian() {
         return format!("Barbarian {unit}");
     }
     if u.owner == view.me {
         return format!("Your {unit}");
+    }
+    if !met(view, u.owner) {
+        return format!("Unknown {unit}");
     }
     let adjective = faction(view, u.owner).map_or("Rival", data::faction_adjective);
     if unit.starts_with(&format!("{adjective} ")) {
@@ -587,17 +626,21 @@ fn owned_unit_name(view: &PlayerView, u: &UnitView) -> String {
 fn unit_row(view: &PlayerView, u: &UnitView) -> Occupant {
     let what = owned_unit_name(view, u);
     let mut detail = format!("{} health", u.hp);
-    if u.military {
-        detail += &format!(" · strength {}", u.strength);
+    // The figure its own card shows: rank and missing supply counted.
+    let facts = unit_facts(view, u);
+    if let Some(strength) = facts.tiles.iter().find(|t| t.key == "strength") {
+        detail += &format!(" · strength {}", strength.value);
     }
-    if u.fortify > 0 {
-        detail += &format!(" · resting defence +{}", u.fortify);
+    if u.military && u.fortify > 0 {
+        detail += &format!(" · fortified +{}", u.fortify);
     }
     Occupant {
         city: None,
         unit: Some(u.id),
         own: u.owner == view.me,
-        name: match &u.name {
+        // Once the game is over your units can't be picked up.
+        opens: u.owner != view.me || !view.finished,
+        name: match u.name.as_ref().filter(|_| met(view, u.owner)) {
             Some(name) => format!("{name} · {what}"),
             None => what,
         },
@@ -610,6 +653,7 @@ fn city_row(view: &PlayerView, c: &CityView) -> Occupant {
         city: Some(c.id),
         unit: None,
         own: c.owner == view.me,
+        opens: true,
         name: c.name.clone(),
         detail: if c.visible {
             format!("{} population · strength {}", c.population, c.strength)
@@ -625,8 +669,9 @@ fn city_row(view: &PlayerView, c: &CityView) -> Occupant {
     }
 }
 
-/// The tile card for `hex`; None where nothing is known of it (TS `TileCard` returns null).
-pub fn tile_look(view: &PlayerView, hex: Hex) -> Option<TileLook> {
+/// The tile card for `hex`; None where nothing is known of it (TS `TileCard` returns null). With a `preview` of a move
+/// or attack the card is about that, so the lines about the land's usual yield and about old sightings stay out.
+pub fn tile_look(view: &PlayerView, hex: Hex, preview: bool) -> Option<TileLook> {
     let tile = view.tile(hex)?;
     let goals: Vec<LookLine> = goal_cities(view)
         .filter(|g| g.1.at == hex)
@@ -682,14 +727,14 @@ pub fn tile_look(view: &PlayerView, hex: Hex) -> Option<TileLook> {
     let city = view.cities.iter().find(|c| c.pos == hex);
     let units: Vec<&UnitView> = view.units.iter().filter(|u| u.pos == hex).collect();
     let camp = view.barbarian_camps.iter().find(|c| c.pos == hex);
-    let owner_faction = tile.owner.and_then(|o| faction(view, o));
+    let owner_faction = tile.owner.and_then(|o| met_faction(view, o));
 
     let mut about = Vec::new();
     let (name, kind, picture) = if let Some(l) = &tile.landmark {
         about.push(line(Tone::Plain, landmark_line(owner_faction, l)));
         let owner = tile
             .owner
-            .map_or("unclaimed".to_string(), |o| empire_of_player(view, o));
+            .map_or("unclaimed".to_string(), |o| empire(view, o));
         (
             data::building_name(l.building).to_string(),
             Some(format!("Wonder tile · {owner}")),
@@ -727,35 +772,36 @@ pub fn tile_look(view: &PlayerView, hex: Hex) -> Option<TileLook> {
     let mut lines = vec![line(Tone::Plain, moves_line(view, hex, tile, terrain))];
     // The viewer's people read the land differently: the plain terrain beside it (TS `tile-base-yields`).
     let base = terrain.yields();
-    if tile.landmark.is_none() && nile_yields(view, me, base) != base {
-        let words = match yields_words(base) {
-            w if w == "Nothing" => "none".to_string(),
-            w => w.replace(" · ", ", "),
-        };
-        let rule = if me == Faction::Egypt {
+    if !preview && tile.landmark.is_none() && nile_yields(view, me, base) != base {
+        let rules = view.rule_experiments;
+        let text = if me == Faction::Egypt && rules.egypt_nile() {
             format!(
-                "The Nile: +{}% Food, no Production",
-                view.rule_experiments.egypt_nile_food_percent() - 100
+                "The Nile gives you +{}% Food and no Production.",
+                rules.egypt_nile_food_percent() - 100
             )
         } else {
-            format!("{} terrain rule applied", data::faction_name(me))
+            format!(
+                "{terrain:?} usually gives {}. Your people's rule changes this.",
+                yields_words(base).replace(" · ", " and ")
+            )
         };
-        lines.insert(
-            0,
-            line(Tone::Muted, format!("Base {terrain:?}: {words} · {rule}")),
-        );
+        lines.push(line(Tone::Muted, text));
     }
     if tile.has_river() {
-        let walkable = tile.landmark.is_none() && terrain.move_cost().is_some();
+        let food = if city.is_some() {
+            " +2 Food."
+        } else if tile.landmark.is_none() && terrain.move_cost().is_some() {
+            " +1 Food, +2 for a city."
+        } else {
+            ""
+        };
         lines.push(line(
             Tone::Plain,
-            if city.is_some() {
-                "River · +2 Food (fresh water) · −20% melee across"
-            } else if walkable {
-                "River · +1 Food (+2 for a city) · −20% melee across · +1 move across (roads on both sides remove the extra move)"
-            } else {
-                "River · −20% melee across · +1 move across (roads on both sides remove the extra move)"
-            },
+            format!(
+                "River:{food} Crossing costs {} more move and weakens melee attacks by {}%.",
+                legatum_core::rivers::RIVER_CROSSING_MOVE_COST,
+                legatum_core::rivers::RIVER_MELEE_PENALTY_PERCENT
+            ),
         ));
     }
     let supply = tile
@@ -804,7 +850,7 @@ pub fn tile_look(view: &PlayerView, hex: Hex) -> Option<TileLook> {
         ));
     }
     lines.extend(goals);
-    if !tile.visible {
+    if !tile.visible && !preview {
         lines.push(line(
             Tone::Muted,
             "Out of sight: owner and Walls are current; other details may be old.",
@@ -827,7 +873,7 @@ pub fn tile_look(view: &PlayerView, hex: Hex) -> Option<TileLook> {
             } else if o.is_barbarian() {
                 BARBARIANS.into()
             } else {
-                empire_of_player(view, o)
+                cap(&empire(view, o))
             },
             faction: owner_faction,
             relation: relation_of(view, o),
@@ -885,16 +931,16 @@ fn goal_city_line(view: &PlayerView, kind: GoalCity, g: &GoalCityView) -> String
     let whose = if g.of == view.me {
         "Your".to_string()
     } else {
-        possessive_of(&empire_of_player(view, g.of))
+        possessive_of(&empire(view, g.of))
     };
-    let what = format!("{whose} {}", kind.title());
+    let what = cap(&format!("{whose} {}", kind.title()));
     if g.holder == view.me {
         return format!("{what}: you score {vp} VP while you hold it.");
     }
     if team_of(view, g.holder) == Some(view.team) {
         return format!("{what}: your teammate scores {vp} VP while holding it.");
     }
-    let holder = empire_of_player(view, g.holder);
+    let holder = empire(view, g.holder);
     let take = if g.of == view.me {
         "Retake the city to score them."
     } else {
@@ -924,8 +970,8 @@ fn capital_lines(view: &PlayerView, city: &CityView) -> Option<(String, String)>
             "Your original capital. A rival scores 1 VP while it holds it.".into(),
         );
     }
-    let empire = empire_of_player(view, founder);
-    let whose = possessive_of(&empire);
+    let empire = self::empire(view, founder);
+    let whose = cap(&possessive_of(&empire));
     if team_of(view, founder) == Some(view.team) {
         return pair(
             "Your teammate's original capital",
@@ -958,7 +1004,9 @@ fn replacement_line(view: &PlayerView, city: &CityView) -> Option<String> {
     let lost = view
         .cities
         .iter()
-        .find(|c| c.original_capital && c.original_capital_of == Some(city.owner))
+        .find(|c| {
+            c.original_capital && c.original_capital_of == Some(city.owner) && met(view, city.owner)
+        })
         .map_or("the original capital was lost".to_string(), |c| {
             format!("{} fell", c.name)
         });
@@ -984,27 +1032,22 @@ fn exposed_line(view: &PlayerView, city: &CityView) -> Option<&'static str> {
     })
 }
 
-/// TS `cityFireStatus`.
-fn fire_line(view: &PlayerView, city: &CityView) -> LookLine {
-    let wall = walls_name(view, city.owner);
+/// Whether the city fires (TS `cityFireStatus`); None for one with no Walls, which never does.
+fn fire_line(view: &PlayerView, city: &CityView) -> Option<LookLine> {
     if !city.walls {
-        return line(
-            Tone::Muted,
-            if faction(view, city.owner) == Some(Faction::Mongols) {
-                "Can't fire: Mongols never build Walls".into()
-            } else {
-                format!("No {wall}: can't fire")
-            },
-        );
+        return None;
     }
     if !legatum_core::combat::city_can_fire(city.walls, city.hp) {
-        return line(Tone::Muted, "0 health: can't fire");
+        return Some(line(Tone::Muted, "0 health: can't fire"));
     }
     let rival = team_of(view, city.owner) != Some(view.team);
-    line(
+    Some(line(
         if rival { Tone::Bad } else { Tone::Plain },
-        format!("{wall}: fires at units within 2 tiles"),
-    )
+        format!(
+            "{}: fires at one enemy within 2 tiles each turn",
+            walls_name(view, city.owner)
+        ),
+    ))
 }
 
 /// The lines a city can wear, each as its web helper says it, for the parity test (`app/src/client.wasm.test.ts`):
@@ -1030,7 +1073,7 @@ pub fn city_words(view: &PlayerView, orders: &[Order], attacker: Option<UnitId>)
             capital: capital_lines(view, c).map(|(_, full)| full),
             replaced: replacement_line(view, c),
             exposed: exposed_line(view, c),
-            fire: c.visible.then(|| fire_line(view, c).text),
+            fire: fire_line(view, c).filter(|_| c.visible).map(|l| l.text),
             goal: goal_cities(view)
                 .find(|g| g.1.city == c.id)
                 .map(|(kind, g)| goal_city_line(view, kind, g)),
@@ -1130,6 +1173,91 @@ pub fn city_choice(
     Some(choice)
 }
 
+/// What the city tray's Attack would do: the first tap of the unit in hand on the city.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum FirstTap {
+    /// Nothing in hand that could, or it is too far.
+    None,
+    /// Show the attack, or ask about War.
+    Attack,
+    /// Show a route that gets there on a later turn.
+    Approach,
+    /// It can't, and why.
+    Refused(String),
+}
+
+/// "Archer can't fire at Bern from here. Move to another tile first." None when it can.
+pub fn shot_refusal(
+    view: &PlayerView,
+    unit: &UnitView,
+    city: &CityView,
+    asks: bool,
+) -> Option<String> {
+    let name = unit_name(view, unit.owner, unit.kind);
+    if unit.moves_left <= 0 {
+        return Some(format!("{name} has no moves left. Fire next turn."));
+    }
+    // At Peace there is no target yet: the Declare War page says what the shot would do.
+    let clear = asks || shot_at(view, unit, city.pos);
+    (!may_shoot(view, unit) || !clear).then(|| {
+        format!(
+            "{name} can't fire at {} from here. Move to another tile first.",
+            city.name
+        )
+    })
+}
+
+fn first_tap(
+    view: &PlayerView,
+    orders: &[Order],
+    city: &CityView,
+    choice: Option<&CityChoice>,
+) -> FirstTap {
+    let Some(choice) = choice.filter(|c| c.can_attack) else {
+        return FirstTap::None;
+    };
+    let Some(unit) = choice
+        .unit
+        .and_then(|id| view.units.iter().find(|u| u.id == id))
+    else {
+        return FirstTap::None;
+    };
+    let tap = map_tap(
+        view,
+        orders,
+        Some(unit),
+        None,
+        0,
+        TapMode::Normal,
+        city.pos,
+        false,
+    );
+    match tap {
+        MapTap::Peaceful => FirstTap::Attack,
+        MapTap::Preview { order } if order.mode == TapMode::Ranged => FirstTap::Attack,
+        // An archer that has no shot from here would walk: its card says so instead.
+        MapTap::Preview { .. } | MapTap::Unreachable | MapTap::NoShot if choice.ranged => {
+            FirstTap::Refused(
+                shot_refusal(view, unit, city, false)
+                    .unwrap_or_else(|| "It can't fire from here.".into()),
+            )
+        }
+        MapTap::Preview { .. } => {
+            if preview_route(view, &others(orders, unit.id), unit.id, city.pos).turns > 1 {
+                FirstTap::Approach
+            } else {
+                FirstTap::Attack
+            }
+        }
+        MapTap::Unreachable => FirstTap::Refused(format!(
+            "{} can't reach {} now.",
+            unit_name(view, unit.owner, unit.kind),
+            city.name
+        )),
+        _ => FirstTap::None,
+    }
+}
+
 /// What a Celtic capture does to the city: whether it burns, and the line (TS `celticCapture`).
 fn celtic_capture(view: &PlayerView, city: &CityView) -> Option<(bool, String)> {
     if my_faction(view) != Some(Faction::Celts) || city.founder == Some(view.me) {
@@ -1138,7 +1266,7 @@ fn celtic_capture(view: &PlayerView, city: &CityView) -> Option<(bool, String)> 
     Some(if city.original_capital {
         (
             false,
-            "Taking it keeps it: an original capital is never burnt".into(),
+            "An original capital never burns. You keep it.".into(),
         )
     } else {
         let gold = legatum_core::economy::SACK_GOLD_PER_POPULATION * city.population;
@@ -1161,7 +1289,9 @@ pub fn city_look(
     let owner = view.players.iter().find(|p| p.id == city.owner);
     let teammate = owner.is_some_and(|p| p.team == view.team);
     let choice = city_choice(view, orders, city, attacker);
-    let buy = city_buy_offer(view, orders, city.id).filter(|_| !view.finished);
+    // Nothing to buy from, or declare War on, before you have met: both name the empire.
+    let known = met(view, city.owner);
+    let buy = city_buy_offer(view, orders, city.id).filter(|_| known && !view.finished);
     let celts = celtic_capture(view, city);
     let walls = walls_name(view, city.owner);
     let garrison: Vec<Occupant> = view
@@ -1186,8 +1316,9 @@ pub fn city_look(
             if city.is_capital { "Capital" } else { "City" },
             p.name
         ),
-        _ => empire_of_player(view, city.owner),
+        _ => cap(&empire(view, city.owner)),
     };
+    let first = first_tap(view, orders, city, choice.as_ref());
     let war_open = choice.as_ref().is_some_and(CityChoice::war_open);
     let asks = choice.as_ref().is_some_and(CityChoice::asks);
     let (line, why) = pressing_line(
@@ -1197,6 +1328,7 @@ pub fn city_look(
         buy.as_ref(),
         celts.as_ref(),
         &walls,
+        &first,
     );
     let bounty = city
         .capture_bounty
@@ -1208,14 +1340,20 @@ pub fn city_look(
         })
         .map(|n| format!("+{} Gold if taken", crate::report::thousands(n)));
     let dots = if asks { "…" } else { "" };
-    let attacks = choice.as_ref().filter(|c| c.can_attack);
+    let bow = choice.as_ref().is_some_and(|c| c.bow);
+    let attack = match first {
+        FirstTap::Attack if bow => Some(format!("Charge{dots}")),
+        FirstTap::Attack => Some(format!("Attack{dots}")),
+        FirstTap::Approach => Some("Move".into()),
+        FirstTap::None | FirstTap::Refused(_) => None,
+    };
     let seen = |n: i32| city.visible.then_some(n);
     Some(CityLook {
         city: city.id,
         name: city.name.clone(),
         owner: Whose {
             text: whose,
-            faction: owner.map(|p| p.faction),
+            faction: met_faction(view, city.owner),
             relation,
         },
         visible: city.visible,
@@ -1231,17 +1369,17 @@ pub fn city_look(
         }),
         walls_breached: city.visible && city.walls_max_hp <= 0 && city.constantinople_walls,
         walls_name: walls,
-        fire: city.visible.then(|| fire_line(view, city)),
+        fire: fire_line(view, city).filter(|_| city.visible),
         line,
         why,
         garrison,
         bounty,
-        attack: attacks.map(|c| format!("{}{dots}", if c.bow { "Charge" } else { "Attack" })),
         shoot: choice
             .as_ref()
             .filter(|c| c.can_shoot)
             .map(|_| format!("Ranged Attack{dots}")),
-        declare_war: asks && war_open && attacks.is_none(),
+        declare_war: known && asks && war_open && attack.is_none(),
+        attack,
         diplomacy: choice
             .as_ref()
             .map(|c| c.team)
@@ -1258,6 +1396,7 @@ fn pressing_line(
     buy: Option<&CityBuyOffer>,
     celts: Option<&(bool, String)>,
     walls: &str,
+    first: &FirstTap,
 ) -> (Option<LookLine>, Option<String>) {
     let say = |l: LookLine| (Some(l), None);
     if buy.is_some_and(|b| b.queued) {
@@ -1277,13 +1416,13 @@ fn pressing_line(
     }
     if !city.visible {
         let known = if city.walls {
-            format!("{walls} {} · ", walls_level(city))
+            format!("{walls} {}. ", walls_level(city))
         } else {
             String::new()
         };
         return say(line(
             Tone::Muted,
-            format!("{known}Out of sight: details may be old"),
+            format!("{known}Out of sight. Send a unit to see its strength."),
         ));
     }
     let no_war = choice.filter(|c| c.asks()).and_then(|c| {
@@ -1304,6 +1443,7 @@ fn pressing_line(
         .byzantine_capitals
         .iter()
         .any(|f| f.capital == Some(city.id))
+        && met(view, city.owner)
     {
         return say(with_icon(
             "capital",
@@ -1347,16 +1487,16 @@ fn pressing_line(
                 format!("Not for sale: {} is a capital", city.name),
             ));
         }
-        if let Some(reason) = &b.reason {
-            return say(line(Tone::Muted, reason.clone()));
-        }
     }
     if let Some((l, why)) = no_war {
         return (Some(l), Some(why));
     }
+    if let FirstTap::Refused(why) = first {
+        return say(line(Tone::Muted, why.clone()));
+    }
     if let Some(c) = choice.filter(|c| c.war_open() && c.unit.is_some() && !c.in_range) {
         let unit = view.units.iter().find(|u| Some(u.id) == c.unit);
-        let name = unit.map_or("Your unit", |u| unit_name(view, u.owner, u.kind));
+        let name = unit.map_or("Your unit", |u| kind_name(view, u.owner, u.kind));
         return say(line(
             Tone::Muted,
             format!(
@@ -1370,10 +1510,13 @@ fn pressing_line(
         .air_sightings
         .iter()
         .filter(|a| a.city == city.id)
-        .map(|a| unit_name(view, a.owner, a.kind))
+        .map(|a| kind_name(view, a.owner, a.kind))
         .collect();
     if !hangar.is_empty() {
-        return say(line(Tone::Plain, format!("Hangar: {}", hangar.join(", "))));
+        return say(line(
+            Tone::Plain,
+            format!("Aircraft here: {}", hangar.join(", ")),
+        ));
     }
     (None, None)
 }
@@ -1388,8 +1531,23 @@ pub fn unit_look(view: &PlayerView, unit: UnitId) -> Option<UnitLook> {
         .find(|u| u.id == unit && u.owner != view.me)?;
     let owner = view.players.iter().find(|p| p.id == u.owner);
     let teammate = owner.is_some_and(|p| p.team == view.team);
-    let facts = unit_facts(view, u);
-    let what = unit_name(view, u.owner, u.kind).to_string();
+    let known = met(view, u.owner);
+    let veteran = u.name.as_ref().filter(|_| known);
+    let mut facts = unit_facts(view, u);
+    for tile in &mut facts.tiles {
+        // The figures alone: their parts would name an empire not met ("Legionary 40").
+        tile.parts.clear();
+        if tile.key == "ranged" {
+            tile.word = format!("ranged, range {}", u.range);
+        } else if tile.key == "moves" && tile.value == "1" {
+            tile.word = "move".into();
+        }
+    }
+    if !known {
+        // Only Sparta's veterans are "Spartan".
+        facts.rank = facts.rank.map(|r| r.replace("Spartan veteran", "Veteran"));
+    }
+    let what = kind_name(view, u.owner, u.kind).to_string();
     let mut lines: Vec<LookLine> = Vec::new();
     match (u.kind, teammate) {
         (_, true) => {}
@@ -1403,7 +1561,7 @@ pub fn unit_look(view: &PlayerView, unit: UnitId) -> Option<UnitLook> {
     if u.military && u.fortify > 0 {
         lines.push(line(
             Tone::Plain,
-            format!("Resting defence +{}.", u.fortify),
+            format!("Fortified: +{} defence", u.fortify),
         ));
     }
     if let Some(against) = u.occupation_lock {
@@ -1417,22 +1575,22 @@ pub fn unit_look(view: &PlayerView, unit: UnitId) -> Option<UnitLook> {
             Tone::Plain,
             format!(
                 "Holds {city} down until Peace with {}.",
-                empire_of_player(view, against)
+                empire(view, against)
             ),
         ));
     }
     Some(UnitLook {
         unit: u.id,
         kind: u.kind,
-        what: u.name.as_ref().map(|_| what.clone()),
-        name: u.name.clone().unwrap_or(what),
+        what: veteran.map(|_| what.clone()),
+        name: veteran.cloned().unwrap_or(what),
         owner: Whose {
             text: match owner {
                 Some(p) if teammate => format!("Commanded by {}", p.name),
-                Some(p) => cap(&empire_of_player(view, p.id)),
+                Some(p) => cap(&empire(view, p.id)),
                 None => BARBARIANS.into(),
             },
-            faction: owner.map(|p| p.faction),
+            faction: met_faction(view, u.owner),
             relation: relation_of(view, u.owner),
         },
         hp: u.hp,

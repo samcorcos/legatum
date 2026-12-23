@@ -12,7 +12,6 @@ use crate::art::{Picture, unit_picture};
 use legatum_client::look::{
     self as client, CityLook, Occupant, TileLook, TilePicture, UnitLook, city_choice,
 };
-use legatum_client::unit_orders::{may_shoot, shot_at};
 
 /// The look requests: `{"m": "look", "hex": {"q": 3, "r": 4}}`.
 #[derive(Clone, Copy, Debug, Deserialize)]
@@ -107,6 +106,8 @@ pub struct CityCard {
     #[serde(flatten)]
     pub look: CityLook,
     pub rows: Vec<RowPicture>,
+    /// The owner's colour round its portrait, "#rrggbb"; None for an empire not met.
+    pub ink: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -114,6 +115,14 @@ pub struct UnitCard {
     #[serde(flatten)]
     pub look: UnitLook,
     pub picture: Picture,
+}
+
+fn owner_ink(view: &PlayerView, city: CityId) -> String {
+    let owner = view.cities.iter().find(|c| c.id == city).map(|c| c.owner);
+    let [r, g, b] = legatum_render::pieces::Seats::of(view)
+        .ink(owner.unwrap_or(view.me))
+        .rgb;
+    format!("#{r:02x}{g:02x}{b:02x}")
 }
 
 /// The painting that leads the tile card, under the app's `terrain/`.
@@ -191,7 +200,7 @@ impl ClientSession {
     }
 
     fn look_at_tile(&mut self, hex: Hex) {
-        if client::tile_look(&self.view, hex).is_none() {
+        if client::tile_look(&self.view, hex, false).is_none() {
             return;
         }
         // The move or attack a tap would preview, when it would: the same rules, asked with no tap waiting, so the
@@ -234,7 +243,8 @@ impl ClientSession {
     }
 
     /// Look at a city or a unit that is not the player's; false (and nothing done) for the player's own and for what
-    /// the view does not show. The army unit in hand is kept as the one to attack a rival city with.
+    /// the view does not show. The army unit in hand is put down but kept as the one to attack a rival city with; a
+    /// Settler, a Builder or a Scout is only passing by and stays in hand.
     pub(super) fn open_look(&mut self, entry: CycleEntry) -> bool {
         let view = &self.view;
         let at = match entry {
@@ -258,7 +268,14 @@ impl ClientSession {
             .map(|u| u.id)
             .or(self.look.attacker.filter(|_| self.look.at == Some(at)))
             .filter(|_| matches!(at, LookAt::City(_)));
-        self.select(None);
+        let stays = self
+            .selected_unit()
+            .is_some_and(|u| !u.military || u.kind == legatum_core::UnitKind::Scout);
+        if stays {
+            self.tap = None;
+        } else {
+            self.select(None);
+        }
         self.look = LookUi {
             at: Some(at),
             attacker,
@@ -287,6 +304,14 @@ impl ClientSession {
         let Some(id) = choice.unit.filter(|_| able) else {
             return Ok(());
         };
+        if shoot
+            && let Some(unit) = self.own_unit(id)
+            && let Some(at) = self.view.cities.iter().find(|c| c.pos == city)
+            && let Some(why) = client::shot_refusal(&self.view, unit, at, choice.asks())
+        {
+            self.notice = Some(why);
+            return Ok(());
+        }
         self.select(Some(Selection::Unit(id)));
         self.tap = None;
         if !shoot {
@@ -294,13 +319,6 @@ impl ClientSession {
         }
         if choice.asks() {
             self.ask_war(choice.team, city, Some(id));
-            return Ok(());
-        }
-        let Some(unit) = self.own_unit(id) else {
-            return Ok(());
-        };
-        if !may_shoot(&self.view, unit) || !shot_at(&self.view, unit, city) {
-            self.notice = Some("It can't fire at the city from here this turn.".into());
             return Ok(());
         }
         self.tap = Some(TapOrder {
@@ -315,13 +333,14 @@ impl ClientSession {
 
     /// The tile the open look rings on the map (a city wears the selection's ring; a unit in hand keeps its own).
     pub(super) fn look_ring(&self) -> Option<Hex> {
-        if self.selected.is_some() {
-            return None;
-        }
+        let in_hand = self.selected.is_some();
         match self.look.at? {
-            LookAt::Tile(hex) => Some(hex),
+            LookAt::Tile(hex) => Some(hex).filter(|_| !in_hand),
             LookAt::Unit(id) => self.view.units.iter().find(|u| u.id == id).map(|u| u.pos),
-            LookAt::City(_) => None,
+            LookAt::City(id) => {
+                let city = self.view.cities.iter().find(|c| c.id == id);
+                city.filter(|_| in_hand).map(|c| c.pos)
+            }
         }
     }
 
@@ -335,8 +354,11 @@ impl ClientSession {
                         .city
                         .and_then(|id| view.cities.iter().find(|c| c.id == id));
                     RowPicture {
-                        picture: unit.map(|u| unit_picture(u.kind, view.faction_of(u.owner))),
-                        faction: city.map(|c| view.faction_of(c.owner)),
+                        picture: unit.map(|u| {
+                            let people = client::met_faction(view, u.owner);
+                            unit_picture(u.kind, people.unwrap_or(Faction::Switzerland))
+                        }),
+                        faction: city.and_then(|c| client::met_faction(view, c.owner)),
                     }
                 })
                 .collect()
@@ -344,7 +366,7 @@ impl ClientSession {
         let mut out = LookSnapshot::default();
         match self.look.at {
             Some(LookAt::Tile(hex)) => {
-                out.tile = client::tile_look(view, hex).map(|look| TileCard {
+                out.tile = client::tile_look(view, hex, self.tap.is_some()).map(|look| TileCard {
                     picture: look.picture.map(tile_picture),
                     rows: rows(&look.here),
                     look,
@@ -354,6 +376,7 @@ impl ClientSession {
                 out.city = client::city_look(view, &self.plan.orders, id, self.look.attacker).map(
                     |look| CityCard {
                         rows: rows(&look.garrison),
+                        ink: look.owner.faction.map(|_| owner_ink(view, id)),
                         look,
                     },
                 );

@@ -437,9 +437,10 @@ As built (2026-12-23, #2729): places that are not yours to order (`crates/client
 `NativeLook.swift`). A tap on a rival's or teammate's city or unit opens its tray, and the next tap on the tile goes on to
 what else stands there; a long press on any explored tile opens its card, with the move or attack the unit in hand
 would make, and never gives an order. A rival's city shows what is seen of it and its Attack, Ranged Attack, Declare War,
-Diplomacy or Byzantium's price; out of sight, only its owner and its Walls. The words are checked against the web's
+Diplomacy or Byzantium's price; out of sight, only its owner and its Walls. An empire not met is "an unknown empire". The words are checked against the web's
 helpers in `app/src/client.wasm.test.ts`. Not yet: a Royal Tomb still being built, what Byzantium is buying in public,
-a unit's one-line description, aircraft in the taps on a tile, and these trays for a seat that only watches.
+a unit's one-line description, aircraft in the taps on a tile, these trays for a seat that only watches, a mark for the
+relation, and moving the map so that a tile low on the screen stays in view above its card.
 
 As built (2026-12-23, #2705): the web phone's paintings on the city page and the pickers (`crates/native/src/art.rs`,
 `NativeArt.swift`, `PickerList.swift`). A production row shows its unit, building, improvement, wonder or project and
