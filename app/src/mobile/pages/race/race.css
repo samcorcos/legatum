@@ -188,7 +188,7 @@ div.m-vr-row { cursor: default; }
 
 /* The war plate: the rival's painting, the question, what happens as icon rows, Keep the Peace and a red Declare War. */
 .m-war-kicker { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
-.m-war .m-ep-title h1 { font-size: 30px; line-height: 1.05; }
+.m-war .m-ep-title h1 { font-size: 30px; line-height: 1.05; text-wrap: balance; }
 /* A long title at 320 lifts the kicker onto the painting: a paper wash under the words keeps a red kicker readable (#2131). The same for a long empire name. */
 .m-war .m-ep-title, .m-empire .m-ep-title { left: 0; right: 0; padding: 8px 14px 0; background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--panel) 80%, transparent) 10px); }
 /* An empire's name is one short line more often than not: a longer ramp, so the wash doesn't start as a band across the painting. */

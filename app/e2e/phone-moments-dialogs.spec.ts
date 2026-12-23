@@ -261,6 +261,34 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     await expect(plate).toHaveCount(0);
   });
 
+  test('the two race alarms name an empire by its race label, met or not', async ({ page }) => {
+    test.setTimeout(150_000);
+    await boot(page);
+    const v = await view(page);
+    const rival = v.players.find((p) => p.team !== v.team && p.alive && (v.diplomacy.met ?? []).includes(p.team))!.team;
+    const at = (base: PlayerView, vp: number): PlayerView => ({ ...base, standings: base.standings.map((s) => (s.team === rival ? { ...s, vp, target: 10, victory_hold: null } : s)) });
+    const hidden: PlayerView = { ...v, diplomacy: { ...v.diplomacy, met: [], relations: [] } };
+    const start: Event = { type: 'VictoryHoldStarted', team: rival, vp: 10, target: 10, turns_needed: 10 };
+    const plate = page.getByTestId('alarm-plate');
+    for (const [name, base, unmet] of [['met', v, false], ['unmet', hidden, true]] as const) {
+      for (const [kind, vp, events] of [['near', 8, []], ['hold', 10, [start]]] as const) {
+        const after = at(base, vp);
+        await page.evaluate((after) => {
+          const g = (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum, st = g.getState();
+          g.setState({ views: st.views!.map((x, i) => (i === st.seat ? after : x)) });
+        }, after);
+        await stage(page, { events: [...events], alarms: alarmsForTurn([...events], at(base, 7), after) });
+        await expect(plate.locator('.m-war-kicker')).toHaveText(kind === 'near' ? 'A rival is close to victory' : 'A rival reached the VP target');
+        await expect(plate.locator('h1')).toHaveText(unmet ? /^An unknown empire (is 2 VP from victory: 8 of 10|has 10 VP)$/ : /^(?!The ).+ ((is|are) 2 VP from victory: 8 of 10|(has|have) 10 VP)$/);
+        await check(page, plate, size, `alarm-${kind}-${name}`);
+        const body = plate.locator('.m-vr-body');
+        expect(await body.evaluate((el) => el.scrollHeight - el.clientHeight), 'the plate fits whole').toBeLessThanOrEqual(1);
+        await tapClear(page, plate.getByTestId('plate-later'));
+        await expect(plate).toHaveCount(0);
+      }
+    }
+  });
+
   test('a city lost to a combined assault fits the plate whole, its VP said once', async ({ page }) => {
     test.setTimeout(150_000);
     await boot(page);

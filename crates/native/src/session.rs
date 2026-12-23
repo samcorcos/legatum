@@ -4958,7 +4958,12 @@ mod tests {
         let snap = s.call(r#"{"m":"dismiss_moment"}"#).unwrap();
         assert!(snap.moment.is_none() && snap.moments_waiting == 0);
         // See the race opens the race page.
-        let mut hold = Moment::new("hold", "A rival nears victory".into(), "Rome".into(), "bad");
+        let mut hold = Moment::new(
+            "hold",
+            "A rival reached the VP target".into(),
+            "Rome".into(),
+            "bad",
+        );
         hold.action = Some("race");
         s.queue_moments(vec![hold]);
         let snap = s.call(r#"{"m":"dismiss_moment","act":true}"#).unwrap();

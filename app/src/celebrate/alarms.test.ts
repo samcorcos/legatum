@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { Event, PeaceProposal, PlayerView, Relation, TreatyKind } from '../types';
-import { alarmFacts, alarmFocus, alarmHeadline, alarmsForTurn, holdAlarm, holdSubline, peaceOfferFacts, phoneAlarmFacts, RACE_LABELS, threatFrom, type Alarm } from './alarms';
+import { alarmFacts, alarmFocus, alarmHeadline, alarmKicker, alarmsForTurn, holdAlarm, holdSubline, peaceOfferFacts, phoneAlarmFacts, RACE_LABELS, threatFrom, type Alarm } from './alarms';
 import { FACTIONS } from '../data';
 import { NEAR_RULE } from '../format';
 import { empireTitle } from '../empires';
@@ -507,6 +507,8 @@ describe('phoneAlarmFacts', () => {
   it('names an empire by the race\'s label on the phone, with the verb its people take', () => {
     const war1 = alarmsForTurn([war(0, 1, [1])], prev, view);
     const hold = alarmsForTurn([{ type: 'VictoryHoldStarted', team: 1, vp: 10, target: 10, turns_needed: 10 }], prev, view);
+    const at = (vp: number) => ({ ...view, standings: view.standings.map((s) => (s.team === 1 ? { ...s, vp, target: 10, victory_hold: null } : s)) });
+    const near = alarmsForTurn([], at(7), at(8));
     const plural = ['Mongols', 'Celts', 'Aztecs', 'Inca'];
     for (const f of FACTIONS) {
       const v = structuredClone(view);
@@ -517,6 +519,12 @@ describe('phoneAlarmFacts', () => {
       const [declare, have] = plural.includes(f) ? ['declare', 'have'] : ['declares', 'has'];
       expect(alarmHeadline(v, war1, RACE_LABELS)).toBe(`${empireTitle(v, 1)} ${declare} war on you`);
       expect(alarmHeadline(v, hold, RACE_LABELS)).toBe(`${empireTitle(v, 1)} ${have} 10 VP`);
+      expect(alarmHeadline(v, near, RACE_LABELS)).toBe(`${empireTitle(v, 1)} ${plural.includes(f) ? 'are' : 'is'} 2 VP from victory: 8 of 10`);
+      expect(alarmHeadline(v, near)).toMatch(/^The .+ are 2 VP from victory: 8 of 10$/);
     }
+    // An empire you haven't met stays unnamed, and the kickers say which race alarm it is.
+    const hidden = { ...view, diplomacy: { ...view.diplomacy!, met: [], relations: [] } };
+    expect(alarmHeadline(hidden, alarmsForTurn([], { ...hidden, standings: at(7).standings }, { ...hidden, standings: at(8).standings }), RACE_LABELS)).toBe('An unknown empire is 2 VP from victory: 8 of 10');
+    expect([near[0], hold[0]].map(alarmKicker)).toEqual(['A rival is close to victory', 'A rival reached the VP target']);
   });
 });
