@@ -1081,25 +1081,6 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "walled_prize", 1),
     (Faction::India, "walls_near_enemy_bonus", 220),
     (Faction::India, "war_siege", 220),
-    // Hard Mongols (#2662, #1160): unwalled rush defense, lean economy/buildings,
-    // and modern siege/air conversion while preserving mongol_horde invariants.
-    (Faction::Mongols, "air_tech", 400),
-    (Faction::Mongols, "army_war_extra", 2),
-    (Faction::Mongols, "campaign_march_patience", 12),
-    (Faction::Mongols, "chain_press", 1),
-    (Faction::Mongols, "defend_margin_percent", 240),
-    (Faction::Mongols, "door_defense", 160),
-    (Faction::Mongols, "era_entry_percent", 45),
-    (Faction::Mongols, "open_followup", 1),
-    (Faction::Mongols, "peace_credibility", 450),
-    (Faction::Mongols, "production_building_percent", 125),
-    (Faction::Mongols, "research_economy_percent", 120),
-    (Faction::Mongols, "research_science_percent", 125),
-    (Faction::Mongols, "storm_forecast", 2),
-    (Faction::Mongols, "surplus_purchase_percent", 260),
-    (Faction::Mongols, "unit_preservation", 140),
-    (Faction::Mongols, "walled_prize", 1),
-    (Faction::Mongols, "war_siege", 220),
 ];
 
 /// Hard Switzerland replacement table (replaces 52 legacy entries; Easy/Normal stay bit-identical).

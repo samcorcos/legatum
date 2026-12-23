@@ -3503,6 +3503,7 @@ impl Planner<'_> {
                 return self.early_choice(item, "anticipatory defense: shooter or Walls");
             }
             let horde = self.mongol_horde();
+            let early_rush = horde && self.view().turn < self.decisions.rush_prior_turn as u32;
             let near = self
                 .ctx
                 .own_units
@@ -3510,13 +3511,13 @@ impl Planner<'_> {
                 .filter(|u| u.military && u.pos.distance(c.pos) <= if horde { 2 } else { 1 })
                 .count();
             if self.faction == Faction::Mongols
-                && (shooter_here || horde)
+                && (shooter_here || early_rush)
                 && (!horde
                     || ((self.ctx.threat[ci] > 0
-                        || self.threat_exposure(c) >= 1
-                        || self.rush_walls_threat(c.pos))
+                        || self.threat_exposure(c) >= 2
+                        || (early_rush && self.rush_walls_threat(c.pos)))
                         && tally.army < self.desired_army()))
-                && near < if horde { 3 } else { 2 }
+                && near < if early_rush { 3 } else { 2 }
             {
                 let pick = |ladder: &[UnitKind]| {
                     ladder.iter().copied().find_map(|unit| {
