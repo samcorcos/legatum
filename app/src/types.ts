@@ -1067,6 +1067,8 @@ export interface DiplomacyView {
   calls?: WarCall[];
   /** Public: every betrayal still refusing Alliances. */
   betrayals?: Betrayal[];
+  /** [partner, winner]: an Alliance with `partner` costs no upkeep this turn, because one of you is at War with `winner`, a team close to winning. Omitted when none. */
+  upkeep_waivers?: [TeamId, TeamId][];
   exploration?: { native_land: number; borrowed_current: number };
   replies?: { proposal: PeaceProposal; accepted: boolean; effective_turn: number }[];
   queued: { player: PlayerId; order: Order }[];

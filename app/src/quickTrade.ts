@@ -5,7 +5,7 @@ import type { GameClient } from './client';
 import { isNoGoldPlayer } from './data';
 import { bordersOpen, clampDealGold, dealsOn, eligibleTeamRecipients, freeExportableResource, freeGold, freeGpt, MAX_DEAL_GPT, pendingOutgoingResources, spareSupplyOf, theirExportableResource } from './deals';
 import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy';
-import { empireHeadName, empireMembers, isTeamAlive } from './empires';
+import { empireHeadName, empireMembers, isTeamAlive, upkeepPrice, upkeepWaiver } from './empires';
 import { hiddenEmpire, OUTSTANDING, pendingOffer, pendingOfferReason, replacesText } from './offerStatus';
 import { STRATEGIC_RESOURCES } from './resources';
 import type { DealSuggestion, DiplomaticAction, Order, PlayerView, Relation, Resource, ResourceTerm, TeamId, TreatyKind } from './types';
@@ -52,11 +52,14 @@ export interface TradeRow {
   joinWar: string | null;
   /** Gold a turn you would pay while it lasts (an Alliance's upkeep); absent when there is none. */
   upkeep?: number;
+  /** Why none of it is due this turn (`upkeepWaiver`). */
+  waiver?: string | null;
 }
 
-/** The upkeep that comes on top of a Gold price, or null. With no Gold either way the upkeep is the price itself. */
+/** The upkeep that comes on top of a Gold price, or null. With no Gold either way the upkeep is the price itself, and only its waiver is left to say. */
 export const upkeepNote = (row: TradeRow): string | null =>
-  (row.status === 'willing' || row.status === 'unaffordable') && row.gold && row.upkeep ? `You pay ${row.upkeep} Gold a turn` : null;
+  (row.status !== 'willing' && row.status !== 'unaffordable') || !row.upkeep || row.gold === null ? null
+    : row.gold ? `You pay ${upkeepPrice(row.upkeep, row.waiver)}` : row.waiver ? row.waiver.replace(/^n/, 'N') : null;
 
 /**
  * "What would it take?": whether this client can quote an AI's deal price. Local games ask the
@@ -280,6 +283,7 @@ export function buildQuickTradeRows(
       replaces: view.finished ? null : replacesText(view, orders, action.order),
       joinWar: joinWarText(action, view),
       upkeep: action.upkeep && !isNoGoldPlayer(view) ? action.upkeep : undefined,
+      waiver: upkeepWaiver(view, team),
     };
     const aiTarget = aiDealTarget(view, team);
 

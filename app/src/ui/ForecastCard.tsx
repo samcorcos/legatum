@@ -277,7 +277,7 @@ export function ForecastCard({
           max={m.defMax}
           after={m.defAfter}
           deltaText={m.combinedDefDelta}
-          omitEndingHealth={m.interceptedWithCombined}
+          omitEndingHealth={m.interceptedWithCombined || m.wallsTakeAll}
           walls={city && !(m.defUnit && m.defUnit.military) && f.walls && (f.walls.max_hp ?? 0) > 0
             ? { hp: f.walls.hp ?? 0, max: f.walls.max_hp ?? 0, loss: m.wallsLoss } : undefined}
           right
@@ -354,7 +354,7 @@ export function ForecastSummary({ forecast: f, ranged, view, unit, target, assau
         <b className={`forecast-summary-verdict ${m.tone}`}>{m.headline.title}</b>
         <span>Your <RankMark level={unit.level ?? 0} faction={view.players.find((p) => p.id === unit.owner)?.faction} compact /> {m.unitLabel}: health <b>{f.attacker_hp} → {m.headline.kind === 'loss' ? 'lost' : m.hpAfter}</b></span>
         {!m.interceptedWithCombined && (
-          <span><RankMark level={m.defUnit?.level ?? 0} faction={view.players.find((p) => p.id === m.defOwner)?.faction} compact />{m.defName}: health <b>{f.defender_hp} → {m.defAfter}</b></span>
+          <span><RankMark level={m.defUnit?.level ?? 0} faction={view.players.find((p) => p.id === m.defOwner)?.faction} compact />{m.defName}: health <b>{m.wallsTakeAll ? f.defender_hp : `${f.defender_hp} → ${m.defAfter}`}</b></span>
         )}
       </div>
       {/* This turn's cost to your unit, before the capture and occupation lines (UI review of #2114: it fell below the fold). */}
@@ -429,7 +429,7 @@ function Side({
   after: number;
   /** Optional override for the health-loss delta label (e.g. "−58 combined"). */
   deltaText?: string;
-  /** When true (e.g. intercepted air strike with other queued attacks), show current health only and leave ending health to the conditional combined forecast. */
+  /** Show current health only: the Walls take the whole hit, or an intercepted strike leaves the ending health to the conditional combined forecast. */
   omitEndingHealth?: boolean;
   /** The city's shot, when it is folded into this side's result. */
   fire?: number;

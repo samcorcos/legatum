@@ -10,7 +10,8 @@ enum GameFonts {
         case title, quote, text, strong
     }
 
-    /// The file a role is set in. The Bold Text setting takes each a step heavier, as it does Apple's own font.
+    /// The file a role is set in. The Bold Text setting takes each a step heavier, as it does Apple's own font, except the
+    /// italic, which has no heavier file.
     private static func file(_ role: Role, bold: Bool) -> String {
         switch role {
         case .title: return bold ? "cormorant-latin-700-normal" : "cormorant-latin-600-normal"
@@ -25,6 +26,8 @@ enum GameFonts {
     /// Each file's font name once it is registered, "" when the app has no such face.
     private static var names: [String: String] = [:]
     private static var made: [String: Font] = [:]
+    /// The faces that would not load, whose text is in Apple's font: the screenshot tour fails on any.
+    private(set) static var missing: [String] = []
 
     /// The role's font at a fixed size, or Apple's font when the file is missing.
     static func font(_ role: Role, _ size: CGFloat) -> Font {
@@ -56,6 +59,12 @@ enum GameFonts {
         if let known = names[file] { return known.isEmpty ? nil : known }
         let name = register(file)
         names[file] = name ?? ""
+        if name == nil {
+            missing.append(file)
+            #if DEBUG
+            NSLog("Legatum: the font %@ did not load, so Apple's font stands in.", file)
+            #endif
+        }
         return name
     }
 

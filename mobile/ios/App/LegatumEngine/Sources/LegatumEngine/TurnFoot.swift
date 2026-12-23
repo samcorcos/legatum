@@ -160,6 +160,8 @@ struct Foot: View {
                             Text(sub)
                                 .font(Atlas.body(12))
                                 .lineLimit(1)
+                                // The button's own shrinking would take it under 12 pt.
+                                .minimumScaleFactor(1)
                         }
                     }
                 }

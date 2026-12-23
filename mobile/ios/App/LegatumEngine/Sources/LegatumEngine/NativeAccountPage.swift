@@ -440,7 +440,7 @@ private struct SyncedGamesPage: View {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(row.name) · Turn \(row.turn)")
-                            .font(Atlas.body(17).weight(.semibold))
+                            .font(Atlas.strong(17))
                             .foregroundColor(Atlas.ink)
                             .fixedSize(horizontal: false, vertical: true)
                         Text(account.work == .removing(row.campaign) ? "Removing…"
@@ -486,7 +486,7 @@ private struct SyncedGamesPage: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Turn \(local.turn) on this phone")
-                    .font(Atlas.body(17).weight(.semibold))
+                    .font(Atlas.strong(17))
                     .foregroundColor(Atlas.ink)
                 Text("\(local.name) · not synced")
                     .font(Atlas.body(13))
