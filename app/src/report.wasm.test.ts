@@ -457,7 +457,7 @@ describe.skipIf(!available)('the Rust turn report says what format.ts says', () 
   }, 600_000);
 
   it('says "you" to nobody who only watches, and takes no side', () => {
-    const you = new Set<string>();
+    const you = new Map<string, string>();
     views.forEach((real, n) => {
       for (const { before, after } of variants(real.before, real.after)) {
         const p = new Chooser(after, before ?? after, 5000 + n);
@@ -466,12 +466,12 @@ describe.skipIf(!available)('the Rust turn report says what format.ts says', () 
         for (const events of turns) {
           for (const l of turnLines(events, before, after, true)) {
             expect([l.tone, ...(l.hp ?? []).map((m) => m.tone)].every((t) => t === 'neutral'), l.text).toBe(true);
-            for (const text of [l.text, ...l.details]) if (/\b(you(r|rs)?|teammate|needs orders)\b/i.test(text)) you.add(`${events.map((e) => e.type)}: ${text}`);
+            for (const text of [l.text, ...l.details]) if (/\b(you(r|rs)?|teammate|needs orders)\b/i.test(text)) you.set(text.replace(/^.*?(?=\b(your?s?|teammate|needs orders)\b)/i, ''), `${events.map((e) => e.type)}: ${text}`);
           }
         }
       }
     });
-    expect([...you].slice(0, 40)).toEqual([]);
+    expect([...you.values()].slice(0, 40)).toEqual([]);
   }, 600_000);
 
   it('names what every technology unlocks as every faction does', () => {

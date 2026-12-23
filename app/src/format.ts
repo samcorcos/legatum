@@ -120,6 +120,8 @@ interface HpMark {
 /** Names the formatter needs; built from the views before and after the turn. */
 export interface ReportContext {
   me: PlayerId;
+  /** The reader only watches (`watcherContext`): lines written to a unit's or city's own player name that player instead. */
+  watching?: boolean;
   team: PlayerId[];
   playerName(id: PlayerId | null): string;
   playerFaction?(id: PlayerId): Faction | undefined;
@@ -281,7 +283,7 @@ export function watcherContext(before: PlayerView | null, after: PlayerView): Re
   const ctx = contextFromViews(before, after);
   const reader = unseated(after);
   return {
-    ...ctx, me: reader.me, team: [], teamId: reader.team, noGold: false, teamName: ctx.empireName,
+    ...ctx, watching: true, me: reader.me, team: [], teamId: reader.team, noGold: false, teamName: ctx.empireName,
     allied: () => false, ownCityAt: () => null,
     renamePlayers: (text) => renamePlayers(reader, text), renameSubject: (text) => renameSubject(reader, text),
   };
@@ -990,8 +992,28 @@ function buyCityLine(e: ByzantineEvent, ctx: ReportContext, mine: (p: PlayerId) 
   }
 }
 
+/** A line only its own player reads speaks to them ("You have no Iron", "Needs orders."): for a watcher it names them and asks for nothing. */
+function watcherLine(e: Event, l: ReportLine, ctx: ReportContext): ReportLine {
+  const owner = 'owner' in e ? e.owner : 'player' in e ? e.player : 'by' in e ? e.by : undefined;
+  if (typeof owner !== 'number') return { ...l, details: l.details.map((d) => d.replace('an empire you owe', 'an empire they owe')) };
+  const name = who(ctx, owner), whose = possessive(ctx, owner);
+  const plain = (text: string) => text
+    .replace(/\.? (?:Needs orders|The army awaits orders)\.?$/, '').replace(/ and needs orders(?=:|$)/, '')
+    .replace('your own rite', 'its own rite').replace('another of your units', 'another of its units').replace('enemy unit you can see', 'enemy unit in sight')
+    .replace(/\bYou got\b/, `${name} got`).replace(/\byour\b/g, whose);
+  let text = plain(l.text);
+  if (e.type === 'CampaignEnded') text = text.replace(/^Campaign of/, `${whose} campaign on`).replace('you are at Peace with its owner', "Peace with the city's owner");
+  if (e.type === 'ResourcesRevealed' && e.city === null) text = `${text.slice(0, text.indexOf(':'))}: no deposit inside ${whose} borders yet`;
+  if (e.type === 'SupplyShortage') {
+    const resource = RESOURCE_INFO[e.resource].name;
+    text = e.idle > 0 ? `${name} ${isOrAre(name)} short of ${resource}: ${idleCountText(e.idle)}`
+      : e.used > 0 ? `${whose} ${resource} supply is restored: every building and unit works again` : `${whose} buildings and units no longer use ${resource}`;
+  }
+  return { ...l, text, details: l.details.filter((d) => d !== 'Banked for your next Buy order.').map(plain) };
+}
+
 export function formatEvent(e: Event, ctx: ReportContext): ReportLine {
-  const l = formatEventLine(e, ctx);
+  const l = ctx.watching ? watcherLine(e, formatEventLine(e, ctx), ctx) : formatEventLine(e, ctx);
   return l.icon ? l : { ...l, icon: eventIcon(e, (p) => ctx.playerFaction?.(p), (p) => ctx.team.includes(p)) };
 }
 
@@ -2502,7 +2524,8 @@ export function objectiveCloseLines(before: PlayerView | null, after: PlayerView
 export function turnLines(events: Event[], before: PlayerView | null, after: PlayerView, watching: boolean): ReportLine[] {
   if (watching) {
     const plain = (hp?: HpMark[]) => hp?.map((m) => ({ ...m, tone: 'neutral' as const }));
-    return formatEvents(events, watcherContext(before ?? after, after)).map((l) => ({ ...l, tone: 'neutral', hp: plain(l.hp) }));
+    // Why an order failed is written to whoever gave it.
+    return formatEvents(events.filter((e) => e.type !== 'OrderFailed'), watcherContext(before ?? after, after)).map((l) => ({ ...l, tone: 'neutral', hp: plain(l.hp) }));
   }
   const ctx = contextFromViews(before ?? after, after);
   return [...formatEvents(events, ctx), ...releasedGarrisonLines(before, after, ctx), ...settlerSiteLines(before, after, ctx), ...objectiveCloseLines(before, after)];
