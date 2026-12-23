@@ -8,7 +8,7 @@ use legatum_client::combat_fx::{CUE_DRIFT, Cue, Pt, world};
 use legatum_client::icons::item_icon;
 use legatum_core::data::unit_era_tier;
 use legatum_core::hex::Hex;
-use legatum_core::types::{Faction, PlayerId, StandingOrder, Terrain, UnitId};
+use legatum_core::types::{BuildingKind, Faction, PlayerId, StandingOrder, Terrain, UnitId};
 use legatum_core::view::{CityView, PlayerView};
 
 use super::Seats;
