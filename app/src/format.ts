@@ -1001,8 +1001,8 @@ const plainFor = (text: string) => text
   .replace(/Destroy its guard, then move a military unit onto the camp for (.+?)\. /, 'A military unit that moves onto the camp after its guard falls earns $1. ')
   .replace('Clear the camp to stop future raids.', 'Clearing the camp stops future raids.')
   .replace(' Capture it for its 2 VP.', ' Whoever holds it scores its 2 VP.')
-  .replace(/^at Peace: foreign city occupied$/, 'A city is there, and its owner is at Peace with this unit’s empire')
-  .replace(/^at Peace: (.+)$/, '$1 is there, and the two are at Peace');
+  .replace(/^at Peace: foreign city occupied$/, 'A city is in the way, and its owner is at Peace with this unit’s empire')
+  .replace(/^at Peace: (.+)$/, '$1 is in the way, and the two are at Peace');
 
 /** Some lines speak to the player they are about ("You have no Iron", "Needs orders."): for a watcher they name that empire and ask for nothing. */
 function watcherLine(e: Event, l: ReportLine, ctx: ReportContext): ReportLine {
