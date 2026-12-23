@@ -69,7 +69,7 @@ impl Knobs {
     ///   protect Constantinople without pre-upkeep military bloat.
     pub fn for_faction_difficulty(faction: Faction, difficulty: AiDifficulty) -> Self {
         match (faction, difficulty) {
-            (Faction::Mongols, AiDifficulty::Hard) => Knobs::new(60, 70, 95, 100, 0),
+            (Faction::Mongols, AiDifficulty::Hard) => Knobs::new(75, 78, 95, 100, 40),
             (Faction::Aztecs, AiDifficulty::Hard) => Knobs::new(95, 58, 95, 100, 25),
             (Faction::Byzantium, AiDifficulty::Hard) => Knobs::new(70, 65, 95, 100, 45),
             (Faction::Switzerland, AiDifficulty::Hard) => Knobs::new(65, 55, 85, 100, 15),

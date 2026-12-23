@@ -3513,7 +3513,7 @@ impl Planner<'_> {
             if self.faction == Faction::Mongols
                 && shooter_here
                 && (!self.mongol_horde()
-                    || ((self.ctx.threat[ci] > 0 || self.threat_exposure(c) >= 2)
+                    || ((self.ctx.threat[ci] > 0 || self.threat_exposure(c) >= 1)
                         && tally.army < self.desired_army()))
                 && self
                     .ctx
@@ -3524,7 +3524,7 @@ impl Planner<'_> {
                             && u.pos.distance(c.pos) <= if self.mongol_horde() { 2 } else { 1 }
                     })
                     .count()
-                    < 2
+                    < if self.mongol_horde() { 3 } else { 2 }
                 && let Some(item) = {
                     let pick = |ladder: &[UnitKind]| {
                         ladder
