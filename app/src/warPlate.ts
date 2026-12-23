@@ -49,12 +49,22 @@ export function armyRows(view: PlayerView, team: TeamId, extras: TeamId[] = []):
   return [{ name: 'You', points: ours, you: true }, { name: empireTitle(view, team), points: theirs, you: false }, ...more];
 }
 
-/** "You also offer the Indians an Alliance: 60 Gold now and 1 Gold a turn." One line per ally offered with the declaration. */
-export function allianceOfferLines(view: PlayerView, allies: TeamId[]): { text: string; cost: string }[] {
-  return allies.flatMap((t) => {
-    const a = view.diplomacy.actions.find((x) => x.order.type === 'ProposeTreaty' && x.order.kind === 'Alliance' && x.order.to === t && !x.blocked_reason);
-    return a ? [{ text: `You also offer ${headNameIfMet(view, t)} an Alliance`, cost: allianceCost(a, view) }] : [];
+/**
+ * "You also offer the Indians an Alliance: 60 Gold now and 1 Gold a turn." One line per ally offered with the declaration.
+ * When two or more would owe no upkeep for the same War, `waiver` says so once and the lines keep the plain price.
+ */
+export function allianceOfferLines(view: PlayerView, allies: TeamId[]): { offers: { text: string; cost: string }[]; waiver: string | null } {
+  const found = allies.flatMap((t) => {
+    const action = view.diplomacy.actions.find((x) => x.order.type === 'ProposeTreaty' && x.order.kind === 'Alliance' && x.order.to === t && !x.blocked_reason);
+    return action ? [{ team: t, action }] : [];
   });
+  const enemies = found.map(({ team, action }) => ((action.upkeep ?? 0) > 0 ? view.diplomacy.upkeep_waivers?.find(([partner]) => partner === team)?.[1] : undefined));
+  const enemy = enemies[0];
+  const shared = enemy !== undefined && enemies.length > 1 && enemies.every((e) => e === enemy);
+  return {
+    offers: found.map(({ team, action }) => ({ text: `You also offer ${headNameIfMet(view, team)} an Alliance`, cost: allianceCost(action, view, !shared) })),
+    waiver: shared ? `No upkeep for these Alliances for now: you or they are at War with ${headNameIfMet(view, enemy)}.` : null,
+  };
 }
 
 /** The declaration the plate confirms: on an ally, the explicit betrayal. */
@@ -69,6 +79,8 @@ export interface WarPlateTerms {
   /** The coalition this declaration launches. */
   launch: string | null;
   offers: { text: string; cost: string }[];
+  /** Why none of those Alliances costs upkeep now, when one reason covers them all. */
+  offersWaiver: string | null;
   /** Joining the coalition with it. */
   pledge: string | null;
   /** The teams whose army points the plate compares. */
@@ -86,10 +98,10 @@ export function warPlateTerms(view: PlayerView, team: TeamId, { attackText, alli
     ...(action.betrayal ? [`Betrayal: ${empireTitle(view, team)} will refuse an Alliance for ${allianceTerms(view.cities.filter((c) => c.owner === view.me).length).betrayalTurns} turns.`] : []),
     ...(relationWith(view, team)?.state === 'Alliance' ? ['The Alliance ends: no more shared sight or open borders.'] : []),
   ] : [];
+  const { offers, waiver } = ok ? allianceOfferLines(view, allies) : { offers: [], waiver: null };
   return {
-    action, lines,
+    action, lines, offers, offersWaiver: waiver,
     launch: ok ? pactLaunchLine(view, team) : null,
-    offers: ok ? allianceOfferLines(view, allies) : [],
     pledge: ok && pledgesWithWar(view, team, allies, [...orders]) ? `You also join the coalition against ${headNameIfMet(view, team)}. It is free.` : null,
     armyTeams: [...(action?.new_wars ?? []).flatMap((w) => [w.team, w.enemy]), ...(action?.calls ?? []).flatMap((w) => [w.team, w.enemy]), ...pactLaunchTeams(view, team)],
   };

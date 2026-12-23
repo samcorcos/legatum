@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { addUnit, arenaView } from './test/arenaView';
 import type { BattleForecast, DiplomaticAction, PlayerView } from './types';
-import { warAttackOutcome, warPromptTerms } from './warPlate';
+import { headNameIfMet } from './empires';
+import { warAttackOutcome, warPlateTerms, warPromptTerms } from './warPlate';
 
 const fight = (over: Partial<BattleForecast> = {}): BattleForecast => ({
   attacker_strength: { total: 30, parts: [['Spearman', 30]] }, defender_strength: { total: 10, parts: [['Scout', 10]] }, win_chance: 100, loss_chance: 0,
@@ -44,5 +45,37 @@ describe('the war plate forecasts the attack it starts (issue 2142)', () => {
     expect(warAttackOutcome({ forecast: () => null }, { seat: 0, view: v, unit: spear.id, target: scout.pos, team }, [])).toBeNull();
     v.diplomacy!.actions.find((a) => a.order.type === 'DeclareWar' && a.order.against === team)!.effective_turn = v.turn + 1;
     expect(warAttackOutcome({ forecast: () => fight() }, { seat: 0, view: v, unit: spear.id, target: scout.pos, team }, [])).toBeNull();
+  });
+});
+
+describe('the Alliances offered with a War', () => {
+  const offered = async (waivers: [number, number][]) => {
+    const v = await arenaView('Mongols');
+    const [target, ...allies] = v.players.map((p) => p.team).filter((t, i, all) => t !== v.team && all.indexOf(t) === i);
+    declarable(v, target!);
+    const offers = allies.slice(0, 2).map((to): DiplomaticAction => ({ order: { type: 'ProposeTreaty', to, kind: 'Alliance' }, effective_turn: v.turn + 1, cost: 0, upkeep: 3, blocked_reason: null }));
+    v.diplomacy = { ...v.diplomacy!, actions: [...v.diplomacy!.actions.filter((a) => a.order.type !== 'ProposeTreaty'), ...offers],
+      upkeep_waivers: waivers.map(([ally, enemy]) => [allies[ally]!, enemy < 0 ? target! : allies[enemy]!]) };
+    return { v, target: target!, allies: allies.slice(0, 2) };
+  };
+
+  it('says once why none of them costs upkeep, when one War covers them all', async () => {
+    const { v, target, allies } = await offered([[0, -1], [1, -1]]);
+    expect(allies).toHaveLength(2);
+    const t = warPlateTerms(v, target, { allies });
+    expect(t.offers.map((o) => o.cost)).toEqual(['3 Gold a turn', '3 Gold a turn']);
+    expect(t.offersWaiver).toBe(`No upkeep for these Alliances for now: you or they are at War with ${headNameIfMet(v, target)}.`);
+    // One offer keeps its reason on its own line.
+    const one = warPlateTerms(v, target, { allies: allies.slice(0, 1) });
+    expect(one.offers[0]!.cost).toMatch(/^3 Gold a turn \(none for now: /);
+    expect(one.offersWaiver).toBeNull();
+  });
+
+  it('keeps each reason on its own line when only some are waived', async () => {
+    const { v, target, allies } = await offered([[1, -1]]);
+    const t = warPlateTerms(v, target, { allies });
+    expect(t.offers[0]!.cost).toBe('3 Gold a turn');
+    expect(t.offers[1]!.cost).toMatch(/^3 Gold a turn \(none for now: /);
+    expect(t.offersWaiver).toBeNull();
   });
 });

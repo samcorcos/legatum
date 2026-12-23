@@ -65,9 +65,10 @@ function raceLead(view: PlayerView): { team: TeamId; lead: number } | null {
   return lead > 0 ? { team: scaled[0].team, lead } : null;
 }
 
-/** An Alliance offer's Gold: "60 Gold now and 1 Gold a turn" (empty when free). One wording for the strip, the War plate and the alarm. */
-export function allianceCost(action: DiplomaticAction, view: PlayerView): string {
-  return [action.cost > 0 ? `${action.cost} Gold now` : '', (action.upkeep ?? 0) > 0 ? upkeepPrice(action.upkeep!, upkeepWaiver(view, otherTeam(view, action.order))) : ''].filter(Boolean).join(' and ');
+/** An Alliance offer's Gold: "60 Gold now and 1 Gold a turn" (empty when free). One wording for the strip, the War plate and the alarm.
+ * `reason` off leaves out why no upkeep is due, for a caller that says it once for several offers. */
+export function allianceCost(action: DiplomaticAction, view: PlayerView, reason = true): string {
+  return [action.cost > 0 ? `${action.cost} Gold now` : '', (action.upkeep ?? 0) > 0 ? upkeepPrice(action.upkeep!, reason ? upkeepWaiver(view, otherTeam(view, action.order)) : null) : ''].filter(Boolean).join(' and ');
 }
 
 /** The rival the race panel asks you to stand against, with its lead over the next team (0 when none leads by a whole VP). */
