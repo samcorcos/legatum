@@ -43,12 +43,12 @@ export function usePlacedCard<T extends HTMLElement>(anchor: CardAnchor | undefi
       });
     const soft = boxes('.leader-ribbon, .lr-popover, .turn-action-dock');
     const area = { left: 0, top: 56, right: parent.clientWidth, bottom: parent.clientHeight };
-    // The docked legend hangs outside its toolbar's box, above the hover in the paint order.
-    // Measure it separately for settlement advice and allow the card to slide clear of the turn panel.
+    // The minimap and the legend docked outside its box are painted above the hover.
+    // Settlement advice slides clear of both, and of the turn panel.
     const settlement = el.classList.contains('settlement-card');
-    const legend = settlement ? boxes('.minimap .lens-legend') : [];
-    const avoid = settlement ? [...anchor.avoid, ...legend, ...boxes('.hud-bottom-right')] : anchor.avoid;
-    const controls = [...boxes('.unit-panel'), ...legend];
+    const minimap = settlement ? boxes('.minimap, .minimap .lens-legend') : [];
+    const avoid = settlement ? [...anchor.avoid, ...minimap, ...boxes('.hud-bottom-right')] : anchor.avoid;
+    const controls = [...boxes('.unit-panel'), ...minimap];
     const place = (width?: number) => {
       el.style.width = width ? `${width}px` : '';
       // The narrow shape lets a long Walls name sit above its figures (styles.css); it is measured that way, so it is marked here.

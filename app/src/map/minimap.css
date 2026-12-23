@@ -166,18 +166,18 @@
 }
 @media (max-height: 700px) {
   .game .minimap { --minimap-max-w: 236px; --minimap-max-h: 108px; }
-  /* With no side panel open, the legend rises above the minimap. On a short desktop
-     map the hover card takes the free width beside it, with nothing shrunk or hidden. */
+  /* On a short desktop map the hover card is wide and flat, to fit between the minimap,
+     its legend and the panels, with nothing shrunk or hidden. */
   @media (min-width: 980px) {
-    .game:not(:has(.unit-panel, .city-panel)) .settlement-card.tilecard {
+    .game .settlement-card.tilecard {
       width: 390px; max-width: 390px; padding: 6px 10px; line-height: 1.25;
     }
-    .game:not(:has(.unit-panel, .city-panel)) .settlement-card :is(.settlement-summary, .settlement-reasons) {
+    .game .settlement-card :is(.settlement-summary, .settlement-reasons) {
       line-height: 1.25; margin: 0 0 3px;
     }
-    .game:not(:has(.unit-panel, .city-panel)) .settlement-card .settlement-reasons li + li { margin-top: 1px; }
-    .game:not(:has(.unit-panel, .city-panel)) .settlement-card > :is(.settlement-route, .muted) { display: inline; margin: 0; }
-    .game:not(:has(.unit-panel, .city-panel)) .settlement-card .settlement-route { margin-right: 8px; }
+    .game .settlement-card .settlement-reasons li + li { margin-top: 1px; }
+    .game .settlement-card > :is(.settlement-route, .muted) { display: inline; margin: 0; }
+    .game .settlement-card .settlement-route { margin-right: 8px; }
   }
 }
 @media (min-height: 1000px) {

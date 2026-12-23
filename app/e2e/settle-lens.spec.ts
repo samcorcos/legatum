@@ -80,9 +80,12 @@ async function shot(page: Page, size: string, name: string) {
 }
 /** The legend says "Hover a tile for why": the answer must not open underneath it. */
 const expectClearOfLegend = async (page: Page) => {
-  const [card, legend] = await Promise.all(['.settlement-card', '.lens-legend'].map((q) => page.locator(q).boundingBox()));
-  expect(card!.x + card!.width <= legend!.x || card!.x >= legend!.x + legend!.width
-    || card!.y + card!.height <= legend!.y || card!.y >= legend!.y + legend!.height, 'the site card is clear of the legend').toBe(true);
+  const card = (await page.locator('.settlement-card').boundingBox())!;
+  for (const [selector, name] of [['.lens-legend', 'legend'], ['.panel.minimap', 'minimap']]) {
+    const b = (await page.locator(selector).boundingBox())!;
+    expect(card.x + card.width <= b.x || card.x >= b.x + b.width
+      || card.y + card.height <= b.y || card.y >= b.y + b.height, `the site card is clear of the ${name}`).toBe(true);
+  }
 };
 const hoverHex = async (page: Page, hex: { q: number; r: number }) => {
   const at = await page.evaluate((hex) => {
