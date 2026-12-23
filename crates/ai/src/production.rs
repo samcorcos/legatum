@@ -7186,8 +7186,9 @@ impl Planner<'_> {
                     };
                     if !is_military_unit(o.item)
                         || o.buy_block.is_some()
-                        || (self.faction == Faction::Switzerland
-                            && self.difficulty == AiDifficulty::Hard
+                        || (self.difficulty == AiDifficulty::Hard
+                            && (self.decisions.no_obsolete_unit_buys > 0
+                                || self.faction == Faction::Switzerland)
                             && data::unit_era_tier(unit) + 1 < self.view().era_of(self.ctx.me))
                         || (self.faction == Faction::Russia
                             && self.difficulty == AiDifficulty::Hard
@@ -7316,8 +7317,9 @@ impl Planner<'_> {
                         return None;
                     };
                     if !is_military_unit(o.item)
-                        || (self.faction == Faction::Switzerland
-                            && self.difficulty == AiDifficulty::Hard
+                        || (self.difficulty == AiDifficulty::Hard
+                            && (self.decisions.no_obsolete_unit_buys > 0
+                                || self.faction == Faction::Switzerland)
                             && data::unit_era_tier(unit) + 1 < self.view().era_of(self.ctx.me))
                         || o.buy_block.is_some_and(|b| {
                             !matches!(b, legatum_core::economy::BuyBlock::NotEnoughGold)
@@ -11669,6 +11671,76 @@ mod coastal_fish_tests {
             1,
         );
         assert_eq!(normal.india_office_savings(&v.cities[0]), 0);
+    }
+
+    #[test]
+    fn hard_no_obsolete_unit_buys_skips_ancient_spearman_in_medieval_era() {
+        use super::Tally;
+        use legatum_core::UnitKind;
+        let mut v = crate::fixture::ViewBuilder::new(16, 16)
+            .faction(Faction::Germany)
+            .city(0, crate::fixture::ME, crate::fixture::off(4, 4), 4)
+            .gold(800)
+            .build();
+        v.players[crate::fixture::ME.0 as usize].era = 3; // era 3 (Spearman tier <= 1, tier + 1 < 3)
+        if let Some(d) = v.cities[0].detail.as_mut() {
+            d.options.retain(|o| {
+                matches!(
+                    o.item,
+                    ProductionItem::Unit {
+                        unit: UnitKind::Spearman
+                    }
+                )
+            });
+            for o in &mut d.options {
+                o.buy_cost = Some(100);
+                o.buy_block = None;
+            }
+        }
+        let run = |difficulty: AiDifficulty, gene: i32| {
+            let mut p = crate::scripted::Planner::new(
+                &v,
+                crate::Knobs::for_faction(Faction::Germany),
+                Faction::Germany,
+                1,
+            );
+            p.difficulty = difficulty;
+            p.decisions =
+                crate::DecisionParams::builtin_for_difficulty(Faction::Germany, difficulty);
+            p.decisions.no_obsolete_unit_buys = gene;
+            let mut tally = Tally {
+                army: 1,
+                rangers: 0,
+                scouts: 0,
+                settler_pipeline: 0,
+                relay_started: false,
+                sites: 0,
+            };
+            p.buy_surplus_army(&mut tally, 0);
+            p.orders.iter().any(|o| {
+                matches!(
+                    o,
+                    Order::BuyItem {
+                        item: ProductionItem::Unit {
+                            unit: UnitKind::Spearman
+                        },
+                        ..
+                    }
+                )
+            })
+        };
+        assert!(
+            !run(AiDifficulty::Hard, 1),
+            "Hard Germany with no_obsolete_unit_buys=1 must not buy Ancient Spearman in Medieval era"
+        );
+        assert!(
+            run(AiDifficulty::Hard, 0),
+            "Control (no_obsolete_unit_buys=0) preserves legacy surplus Spearman buy"
+        );
+        assert!(
+            run(AiDifficulty::Normal, 1),
+            "Normal difficulty remains unchanged"
+        );
     }
 }
 

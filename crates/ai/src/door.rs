@@ -316,11 +316,13 @@ impl Planner<'_> {
                         };
                         if !composition::is_combat(unit)
                             || o.buy_block.is_some()
-                            || (matches!(
-                                self.faction,
-                                legatum_core::Faction::Byzantium
-                                    | legatum_core::Faction::Switzerland
-                            ) && self.difficulty == legatum_core::AiDifficulty::Hard
+                            || (self.difficulty == legatum_core::AiDifficulty::Hard
+                                && (self.decisions.no_obsolete_unit_buys > 0
+                                    || matches!(
+                                        self.faction,
+                                        legatum_core::Faction::Byzantium
+                                            | legatum_core::Faction::Switzerland
+                                    ))
                                 && data::unit_era_tier(unit) + 1 < self.view().era_of(self.ctx.me))
                         {
                             continue;
