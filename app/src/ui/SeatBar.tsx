@@ -12,6 +12,7 @@ import { EndTurnConfirmation } from './EndTurnConfirmation';
 import { decisionRowLabel } from '../decisionLabel';
 import { confirmEndTurn, readyAndPass, requestReady } from '../turnReady';
 import { seatRows } from '../onlineSeats';
+import './vpParts.css';
 import { feel, useCombatFx } from '../feel';
 import { connectionWord } from '../connectionWords';
 import { canResolveToEnd, isSeatEliminated, observerController, pendingAlarms, useGame } from '../store';
@@ -59,13 +60,13 @@ function PendingOrderList({ orders, errors, automated, view, busy, eliminated, e
   return <>
     {orders.length === 0 && automated.length === 0 && <div className="muted">No orders yet. Units with a destination keep moving on their own.</div>}
     {automated.map((u) => <div key={`auto-${u.id}`} className="order-item">
-      <span>{u.kind}: auto-explore (automated · route chosen at End turn)</span>
+      <span>{u.kind}: auto-explore (picks its route when the turn ends)</span>
       <button className="x" disabled={!!busy || view.finished || eliminated} aria-label={`Stop auto-explore for ${u.kind} ${u.id}`}
         onClick={() => { editOrders((ord) => setUnitOrder(ord, { type: 'SetAutomation', unit: u.id, automation: null })); feel.select(); }}><Icon name="ui-cross" size={11} /></button>
     </div>)}
     {orders.map((o, i) => {
       const err = errors.find((e) => e.index === i);
-      const description = describeOrder(o, view);
+      const description = describeOrder(o, view, orders);
       return <div key={i} className={`order-item ${err ? 'bad' : ''}`}>
         <span><Amounts text={description} /></span>
         <button className="x" disabled={view.finished || eliminated} onClick={() => editOrders((ord) => removeOrderAt(ord, i))} title="Cancel" aria-label={`Cancel ${description}`}>
@@ -386,7 +387,7 @@ export function OnlineSeats() {
         const st = net.seats.find((x) => x.seat === seat)!;
         return (
           <div key={seat} data-testid={`online-seat-${seat}`} className={`seat ${me ? 'on' : ''} ${row.ready ? 'ready' : ''}`} style={{ ['--pc' as string]: playerInk(st.player ?? seat) }}>
-            {row.faction && <CrestMedallion faction={row.faction} color={playerColor(st.player ?? seat)} size={36} />}
+            {row.faction ? <CrestMedallion faction={row.faction} color={playerColor(st.player ?? seat)} size={36} /> : <span className="vh-unknown" style={{ ['--us' as string]: '36px' }} aria-hidden="true">?</span>}
             <span className="seat-name">{row.name}</span>
             <span className="seat-meta">
               <span className={`conn-dot ${connected ? 'on' : ''}`} />

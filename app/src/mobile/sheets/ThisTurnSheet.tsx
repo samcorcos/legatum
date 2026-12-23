@@ -291,7 +291,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
             {automated.map((u) => <li key={`auto-${u.id}`}><span>{itemName({ kind: 'Unit', unit: u.kind }, faction)}: exploring by itself</span>
               <button type="button" className="m-x" aria-label={`Stop auto-explore for ${itemName({ kind: 'Unit', unit: u.kind }, faction)}`} disabled={busy || ready}
                 onClick={() => { useGame.getState().editOrders((o) => setUnitOrder(o, { type: 'SetAutomation', unit: u.id, automation: null })); feel.select(); }}><Icon name="ui-cross" size={12} /></button></li>)}
-            {seatOrders.map((o, i) => { const text = describeOrder(o, view); return <li key={i}><span><Amounts text={text} /></span>
+            {seatOrders.map((o, i) => { const text = describeOrder(o, view, seatOrders); return <li key={i}><span><Amounts text={text} /></span>
               <button type="button" className="m-x" aria-label={`Cancel ${text}`} disabled={busy || ready} onClick={() => useGame.getState().editOrders((ord) => removeOrderAt(ord, i))}><Icon name="ui-cross" size={12} /></button></li>; })}
           </ul>}
         </div>}

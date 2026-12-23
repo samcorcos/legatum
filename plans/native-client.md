@@ -433,6 +433,19 @@ research goal (a later era's technology, its own list) and, once every technolog
 conversion. Byzantium taps a rival city to see its price and buy it. Not yet: buying items other than the current
 build (the web's catalogue Buy).
 
+As built (2026-12-23, #2705): the web phone's paintings on the city page and the pickers (`crates/native/src/art.rs`,
+`NativeArt.swift`, `PickerList.swift`). A production row shows its unit, building, improvement, wonder or project and
+its cost with the yield's icon; a research row its technology's painting, cost and headline ("Unlocks Granary"), as do
+(less the cost) the painting on the research goal's and the free technologies' lists. The city page pictures the build
+in hand, the builds after it and the buildings standing, and writes its yields, its tiles' yields and its Gold prices
+as figures with icons. Rust names every file; `crates/native/tests/fixtures/native-art.json` holds the answers for
+every people and is checked from both sides (`art.rs`, `app/src/nativeArt.test.ts`). The effect, improvement and
+project paintings are copied at 128 px only, those something draws (0.7 MB). `GamePicture` is the view for any
+painting by its path. Not yet (city page and pickers, against the web phone): a build's detail (its big painting, what
+it does, its strength and upkeep) before choosing it; a technology's card opened in place with every benefit pictured;
+the research page's eras, progress and queue; builds grouped by kind; the natural wonders a city holds; Yields icons
+in the top bar.
+
 As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `campaigns.rs`; `crates/native/src/air.rs`;
 `NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: what it is
 doing, the targets in reach with each strike's result (a Peace target says "Declare War first"), Scout, Move to
@@ -463,7 +476,7 @@ campaigns and map animations: Sound, Effects and Music volumes, Vibration, Show 
 again, in the one `NativeSettingsStore` (UserDefaults; the advisor rows act on the advisor's own memory,
 `legatum.native.advisor.v1`, and tell an open game through `onAdvisor` / `onAdvisorReset`); the version line at the
 foot. The native screens now play the web's sounds and music from the bundled `public/audio` and its manifest
-(effects through `Feel`; the music is described below). Load an earlier turn lists this game's kept turns (radio rows, the forecast and "Go back to turn N" in the
+(effects through `Feel`, battle and land sounds from `sound.rs`; the music is described below). Load an earlier turn lists this game's kept turns (radio rows, the forecast and "Go back to turn N" in the
 dock); going back opens that turn on the same campaign, so its autosave drops the turns after it, and records the
 rewind in the save as the web does. Save to file writes the web's envelope as `legatum-turn-N.legatum.json` to the
 share sheet; Open a saved file (the title only: it replaces a game) takes a `.json` or `.legatum` file from the document picker,
@@ -473,7 +486,7 @@ web save the phone does not use (rewinds, unit intros, live feedback) ride throu
 switch and Turn times stay until native is the default.
 
 As built (2026-12-21): screenshots of the native screens (issue 2374). `mobile/ios/screens/run.sh` opens each page of `Pages.swift` and the page files beside it from a saved game in the iOS Simulator, at 320x568 and 390x844, on a Mac and in the "Screenshots of the
-native screens" job of a pull request; UI reviewers judge those pictures (`mobile/README.md`). Every new native page
+native screens" job of a pull request labelled `screens` (every pull request until 2026-12-23); UI reviewers judge those pictures (`mobile/README.md`). Every new native page
 adds its line there. Not yet: the game menu, content below the fold, larger text sizes, the deal
 table, the Score ledger, the goal and free technologies pages, other pages without a `TourPage` line, and pages the
 saved games cannot reach.
@@ -509,12 +522,14 @@ the web's timings and in its order (moves and other teams' fights first, then yo
   per world pixel, so on a 3x phone the closest zoom stretches them by half, as the web does there.
 - The map can't be dragged off the screen: each frame keeps the camera on it, by the web's rule
   (`Camera::keep_on_map`), whatever moved it. An edge tile can still be brought to the middle of the clear part.
-- The battle haptics (`battleWon`, `battleLost`) and their sounds come 0.12 s apart after the new turn's.
+- The turn's haptics and sounds (at most four, 0.12 s apart), its battle sounds on the fights' own clock, each order's
+  sound and the land or sea under the map come from `crates/native/src/sound.rs`; `docs/design/haptics.md` has the
+  events and what differs from the web. None of it has been heard on an iPhone yet.
 - Different from the web on purpose: Cormorant 700 for the "Intercepted" slip (the web's 600 and 500) and "Razed",
   Libre Franklin 700 for looted Gold (the web uses the browser's serif for both); a draining health bar moves in steps
   of 4, since each is a painted sprite.
 - Not yet: moves on a turn with no fight in it (units stand where they ended, as before), the strip that names your
-  losses with "n of m" and Skip (`FightStrip.tsx`), replaying a fight from the turn report, battle sounds, the painted
+  losses with "n of m" and Skip (`FightStrip.tsx`), replaying a fight from the turn report, the painted
   attack and march sprite sheets, march dust, a siege's idle smoke, the moments between fights (founding, growth,
   borders, victory points), the capture celebration (`celebrate/mapEffect.ts`) and the Map animations setting.
 
@@ -756,7 +771,8 @@ Not yet:
   `legatum_client::route` does (#2687: enemy reach, friends sure to clear, exact routes and Shift legs; proven on the
   fixture saves by `app/src/client.wasm.test.ts`; a stop added to a one-tile move keeps that tile everywhere). Three
   inputs still differ, so the card can disagree with the route drawn: a War declared this turn (the card plans on the
-  view with it in force, the worker and the order on the plain view, as `commands.ts::moveSelected` does), a queued
+  view with it in force, and so does the worker with no tap or drag, for a queued or hovered route (#2779); the order,
+  and the worker during a tap or drag, plan on the plain view, as `commands.ts::moveSelected` does), a queued
   promotion's extra move (the card splits turns with `turnMaxMoves`), and a tap or drag on a queued route's own
   destination (the card shows the queued tiles; the map draws what confirming would order).
 - A hovered rebase city off the screen gets no plate at its edge; buying a tile does not dim beyond the map's edge.
@@ -765,8 +781,9 @@ Not yet:
   - The card's turn count comes from `path.ts` and can disagree with the route drawn in the cases above.
 - The route planner is one (#2687): the Rust map and the iPhone plan with `legatum_client::route` and the web's
   options (`RouteOptions::player()`, `RouteOptions::leg`), and `path.ts` is kept as its TypeScript twin under the parity
-  test until the ordinary map is deleted. A War declared this turn does not yet open the way for the Rust preview, so
-  the Rust map draws nothing for an attack on that War (#2779).
+  test until the ordinary map is deleted. A queued attack on a War declared this turn is drawn with the War in force
+  (#2779), but hovering a new target of that War still reads it as at Peace (no attack preview; the ordinary map
+  shows one).
 - Animation (the iPhone's combat and capture effects, #2381, are not played here yet).
 - What the native map also lacks: the marks still to port under Phase 1c.
 - What the ordinary map draws for a selected unit that this one does not yet: ranged mode's wash on the tiles it can

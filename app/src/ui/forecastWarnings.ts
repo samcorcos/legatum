@@ -1,5 +1,6 @@
 import type { AssaultShare, BattleForecast, BombardForecast, CityAssaultForecast, CityDetail, CityView, Faction, Hex, Order, PlayerId, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
 import { verbFor } from '../plural';
+import { isAircraft } from '../airText';
 import { damage } from '../combat';
 import { attacksInMelee, isGreatWork, itemName, pluralUnit, sameItem, wallLevelLabel } from '../data';
 import { wonderLostDecision, wonderRaceWarning } from '../wonderRace';
@@ -238,13 +239,15 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
   }
   // A Celtic capture burns the city: the block says "sacked", as the headline above it does (#2180).
   const taken = sacked ? 'sacked' : 'captured';
-  const left = g && g.hp_after > 0
+  // "Survives with 100 health" read as if something had hit it (#2696).
+  const untouched = !!g && g.hp_after > 0 && g.hp_after === g.hp ? `${garrison ?? 'garrison'} takes no damage` : null;
+  const left = untouched ? `its ${untouched}` : g && g.hp_after > 0
     ? `its ${garrison ?? 'garrison'} survives with ${g.hp_after} health`
     : a.city_hp_after > 0 ? `${cityName} keeps ${a.city_hp_after} health` : '';
   let capture: string;
   let captureTone: 'good' | 'bad' | 'plain';
   if (!a.can_capture) {
-    capture = `A shot cannot capture a city.${left ? ` After this turn ${left}.` : ''}`;
+    capture = `A shot cannot capture a city.${untouched ? ` ${cityName}'s ${untouched}.` : left ? ` After this turn ${left}.` : ''}`;
     captureTone = 'plain';
   } else if (a.capture_chance >= 100) {
     capture = homecoming ? `${cityName} is captured this turn, with its full population.` : `${cityName} is ${taken} this turn.`;
@@ -406,13 +409,13 @@ export function idleProductionWarning(detail: CityDetail | null): string | null 
 /**
  * What keeps a waiting queue's first item from starting, read from the view: the city can no longer
  * build it (core drops it when the turn ends), it is short of a strategic resource, or it is a unit
- * with no free tile. Null when nothing does: core starts it by itself when the turn ends (#2045, #2051).
+ * with no free tile (an aircraft: no hangar slot). Null when nothing does: core starts it by itself when the turn ends (#2045, #2051).
  */
 export function queueHeadBlock(detail: CityDetail, head: ProductionItem): { kind: 'gone' | 'room' } | { kind: 'resource'; why: string } | null {
   const option = detail.options.find((o) => sameItem(o.item, head));
   if (!option) return { kind: 'gone' };
   if (option.resource_blocker) return { kind: 'resource', why: option.resource_blocker };
-  return option.buy_block === 'no_spawn_tile' ? { kind: 'room' } : null;
+  return option.no_room ? { kind: 'room' } : null;
 }
 
 /**
@@ -429,6 +432,7 @@ function waitingQueueText(detail: CityDetail, cityName: string, faction?: Factio
   if (block.kind === 'gone') return `${cityName} can't build ${name}. Choose another build.${wasted && ` Otherwise ${wasted}`}`;
   const held = `${detail.production_stored} Production is saved for it. Start something else to use it now.${wasted && ` Otherwise ${wasted}`}`;
   if (block.kind === 'resource') return `${name} is waiting: ${block.why.replace(/\.$/, '')}. It starts by itself once the resource is there. ${held}`;
+  if (head.kind === 'Unit' && isAircraft(head.unit)) return `${name} is waiting: the hangar in ${cityName} is full. Move or disband an aircraft and it starts once there is room. ${held}`;
   return `${name} is waiting: no free tile in or beside ${cityName} for the new unit. Move a unit off a neighbouring tile and it starts once there is room. ${held}`;
 }
 
@@ -438,7 +442,8 @@ export function waitingTag(detail: CityDetail): string | null {
   if (!head) return null;
   const block = queueHeadBlock(detail, head);
   if (!block) return 'starts when the turn ends';
-  if (block.kind !== 'resource') return block.kind === 'gone' ? "can't be built" : 'waiting for room to appear';
+  if (block.kind !== 'resource') return block.kind === 'gone' ? "can't be built"
+    : head.kind === 'Unit' && isAircraft(head.unit) ? 'waiting for a hangar slot' : 'waiting for room to appear';
   const match = /^(?:Needs \d+ (\w+)|No (\w+) to spare)/.exec(block.why);
   const resource = match?.[1] ?? match?.[2];
   return resource ? `waiting for ${resource}` : 'waiting';
@@ -480,7 +485,7 @@ export function idleCitiesNeedingProduction(view: PlayerView, orders: Order[]): 
   const unchosen = new Set(cityAutomationPreview(view, orders)?.unchosen_cities ?? []);
   // A city on its final raze turn burns at the turn boundary: it has nothing to build (8.9.29, turn 102 loop).
   // Multi-turn razes and cities with a queued Stop still produce, so only skip final-turn razes.
-  return view.cities.filter((c) => c.owner === view.me && c.detail && c.occupation_lock == null && !isRazingFinalTurn(c, orders, false, view) && (unchosen.has(c.id)
+  return view.cities.filter((c) => c.owner === view.me && c.detail && c.occupation_lock == null && !isRazingFinalTurn(c, orders, tombOnAfterOrders(view, orders), view) && (unchosen.has(c.id)
     || (!cityAutomationFocus(c.id, view, orders) && !effectiveProduction(orders, c.id, c.detail.producing))))
     .sort((a, b) => Number(!!b.detail?.wonder_lost) - Number(!!a.detail?.wonder_lost)
       || (b.detail?.idle_production_waste ?? 0) - (a.detail?.idle_production_waste ?? 0) || a.id - b.id);

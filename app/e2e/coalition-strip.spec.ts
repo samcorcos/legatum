@@ -185,6 +185,30 @@ test('already at War, the strip says a shared waiver once, until every Alliance 
   await expect(strip.locator('.rival-cost, .rival-waiver')).toHaveCount(0);
 });
 
+test('already at War, one waived Alliance offer says no upkeep for now and never a price it then denies', async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 600 });
+  await open(page);
+  const { leader, custom, fresh } = await stageNear(page);
+  await page.evaluate(({ leader, ally, other }) => {
+    const store = (window as unknown as GameWindow).legatum, s = store.getState();
+    const v: PlayerView = structuredClone(s.views![s.seat]!);
+    v.diplomacy.relations = v.diplomacy.relations.map((r) => ((r.a === leader && r.b === v.team) || (r.a === v.team && r.b === leader) ? { ...r, state: 'War' as const } : r));
+    // Only one of the leader's enemies can be offered an Alliance.
+    v.diplomacy.actions = v.diplomacy.actions.filter((a) => !(a.order.type === 'ProposeTreaty' && a.order.kind === 'Alliance' && a.order.to === other));
+    v.diplomacy.upkeep_waivers = [[ally, leader]];
+    s.set({ views: s.views!.map((x, i) => (i === s.seat ? v : x)) });
+  }, { leader, ally: custom, other: fresh });
+  await openRivals(page);
+  const strip = page.getByTestId('coalition-strip');
+  await expect(strip.locator('.rival-offer')).toHaveCount(1);
+  await expect(strip.locator('.rival-waiver')).toHaveText(/^No upkeep for now: one of you is at War with .+\. Later, the Alliance costs \d+ Gold a turn\.$/);
+  await expect(strip.locator('.rival-cost')).toHaveCount(0);
+  await expect(strip).not.toContainText('none for now');
+  // Centred, so the panel's fixed Diplomacy foot doesn't cover it in the picture.
+  await strip.locator('.rival-waiver').evaluate((note) => note.scrollIntoView({ block: 'center' }));
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/1000-strip-one-waiver.png` });
+});
+
 test('joining from the near-victory alarm keeps an Alliance offer you already set', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page);

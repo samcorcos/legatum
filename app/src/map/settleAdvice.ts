@@ -2,7 +2,7 @@ import type { Hex, PlayerView, SettlementSite, SiteBlocker, UnitView } from '../
 import { RULES, WORK_RADIUS, minCityGap, unitStatsFor } from '../data';
 import { RESOURCE_INFO, STRATEGIC_SITE_VALUE, isStrategic } from '../resources';
 import { WONDER_INFO } from '../wonders';
-import { empireOfPlayer } from '../empires';
+import { empireIfMet } from '../empires';
 import { bandRange } from './siteBands';
 import { siteBlocker } from '../settlement';
 
@@ -113,9 +113,9 @@ export function blockerText(view: PlayerView, blocker: SiteBlocker): string {
   if ('Water' in blocker) return 'Cities can only be founded on land';
   if ('Impassable' in blocker) return `Cities cannot be founded on ${blocker.Impassable}`;
   if ('Wonder' in blocker) return `${WONDER_INFO[blocker.Wonder].name} is a natural wonder: it cannot hold a city`;
-  if ('Foreign' in blocker) return `Foreign territory (${empireOfPlayer(view, blocker.Foreign)})`;
+  if ('Foreign' in blocker) return `Foreign territory (${empireIfMet(view, blocker.Foreign)})`;
   const { city, owner, distance } = blocker.TooClose;
-  const who = owner === view.me ? '' : ` of ${empireOfPlayer(view, owner)}`;
+  const who = owner === view.me ? '' : ` of ${empireIfMet(view, owner)}`;
   return distance === 0 ? `${city}${who} already stands here` : `Too close to ${city}${who} (${tiles(distance)} away); cities must be at least ${minCityGap(view.players.find((p) => p.id === view.me)?.faction ?? 'Athens') + 1} tiles apart`;
 }
 

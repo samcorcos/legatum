@@ -305,20 +305,21 @@ impl Fx<'_> {
         let Some(width) = self.art.display_width(title, size) else {
             return;
         };
-        let tw = width.max(self.art.display_width(&caption, sub).unwrap_or(0.0));
+        // What came of it, once the exchange is over: until then the slip is no bigger than its title.
+        let told = ease_out(((t - x.t_out) / 300.0).clamp(0.0, 1.0));
+        let more = self.art.display_width(&caption, sub).unwrap_or(0.0) - width;
+        let tw = width + more.max(0.0) * told;
         let pad = size * 0.55;
         let (x0, x1) = (c.x - tw / 2.0 - pad, c.x + tw / 2.0 + pad);
         let (y0, y1) = (
             c.y - size * 0.9,
-            c.y - size * 0.9 + size * 1.12 + sub * 1.15,
+            c.y - size * 0.9 + size * 1.25 + (sub * 1.15 - size * 0.13) * told,
         );
         let slip = [pt(x0, y0), pt(x1, y0), pt(x1, y1), pt(x0, y1)];
         self.brush.polygon(&slip, VELLUM, alpha * 0.92);
         let edge = [pt(x0, y0), pt(x1, y0), pt(x1, y1), pt(x0, y1), pt(x0, y0)];
         self.brush.line(&edge, 0.75, INK, alpha * 0.55);
         self.display(title, size, INK, c, alpha);
-        // What came of it, once the exchange is over.
-        let told = ease_out(((t - x.t_out) / 300.0).clamp(0.0, 1.0));
         let ink = if intercept_bad(x) {
             RED
         } else if x.striker_down || x.fighter_down {
@@ -327,7 +328,9 @@ impl Fx<'_> {
             INK2
         };
         let c = pt(c.x, c.y + sub * 1.15);
-        self.display(&caption, sub, ink, c, alpha * told);
+        // The words wait until the slip has room for them.
+        let words = (told * 4.0 - 3.0).max(0.0);
+        self.display(&caption, sub, ink, c, alpha * words);
     }
 }
 

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import type { PlayerView, TechId } from '../types';
@@ -24,16 +24,29 @@ it('a goal past the last turn at today’s Science says so instead of naming a t
   view.turn_limit = 300;
   view.economy.science_per_turn.total = 2;
   tree(far);
-  expect(screen.getByTestId('tree-goal').textContent).toContain('The game ends before you get there at your current Science.');
+  expect(screen.getByTestId('tree-goal').textContent).toContain('Arrives after the game ends.');
   cleanup();
   // A game with no configured limit still ends at the default turn (rules 62).
   view.turn_limit = null;
   tree(far);
-  expect(screen.getByTestId('tree-goal').textContent).toContain('The game ends before you get there at your current Science.');
+  expect(screen.getByTestId('tree-goal').textContent).toContain('Arrives after the game ends.');
   cleanup();
   view.turn_limit = 1_000_000;
   tree(far);
-  expect(screen.getByTestId('tree-goal').textContent).toMatch(/About turn \d+/);
+  expect(screen.getByTestId('tree-goal').textContent).toMatch(/About turn \d+\.Clear goal$/);
+  expect(screen.getByTestId('tree-status').textContent).toMatch(/^Heading for .+\. Click a technology to research it first\.$/);
+});
+
+it('Clear goal hands the keyboard back to the selected technology (#2807)', () => {
+  const onGoal = vi.fn();
+  render(<TechTree view={view} faction={view.players.find((p) => p.id === view.me)!.faction} queue={[]} schedule={[]}
+    goal={view.research.catalog.at(-1)!.tech} locked={false} onResearchNow={() => {}} onReplace={() => {}} onQueue={() => {}} onRemove={() => {}} onGoal={onGoal} />);
+  const button = screen.getByRole('button', { name: 'Clear goal' });
+  button.focus();
+  fireEvent.click(button);
+  expect(onGoal).toHaveBeenCalledWith(null);
+  const selected = document.querySelector<HTMLElement>('.tree-inspector')!.dataset.tech;
+  expect(document.activeElement).toBe(document.querySelector(`.tree-node[data-tech="${selected}"]`));
 });
 
 it('a queued technology that lands after the last turn says the game ends first, on the card, the detail line and the order list (#2133)', () => {

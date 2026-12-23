@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { addUnit, arenaView } from './test/arenaView';
 import type { BattleForecast, DiplomaticAction, PlayerView } from './types';
-import { headNameIfMet } from './empires';
-import { warAttackOutcome, warPlateTerms, warPromptTerms } from './warPlate';
+import { empireTitle, headNameIfMet, nameIfMet } from './empires';
+import { armyRows, warAttackOutcome, warPlateTerms, warPromptTerms } from './warPlate';
 
 const fight = (over: Partial<BattleForecast> = {}): BattleForecast => ({
   attacker_strength: { total: 30, parts: [['Spearman', 30]] }, defender_strength: { total: 10, parts: [['Scout', 10]] }, win_chance: 100, loss_chance: 0,
@@ -65,10 +65,10 @@ describe('the Alliances offered with a War', () => {
     const t = warPlateTerms(v, target, { allies });
     expect(t.offers.map((o) => o.cost)).toEqual(['', '']);
     expect(t.offersWaiver).toBe(`No upkeep for now: you or those empires are at War with ${headNameIfMet(v, target)}. Later, each Alliance costs 3 Gold a turn.`);
-    // One offer keeps its reason on its own line.
+    // One waived offer says it the same way: no price that the next words deny.
     const one = warPlateTerms(v, target, { allies: allies.slice(0, 1) });
-    expect(one.offers[0]!.cost).toMatch(/^3 Gold a turn \(none for now: /);
-    expect(one.offersWaiver).toBeNull();
+    expect(one.offers[0]!.cost).toBe('');
+    expect(one.offersWaiver).toBe(`No upkeep for now: one of you is at War with ${headNameIfMet(v, target)}. Later, the Alliance costs 3 Gold a turn.`);
   });
 
   it('keeps each reason on its own line when only some are waived', async () => {
@@ -77,5 +77,28 @@ describe('the Alliances offered with a War', () => {
     expect(t.offers[0]!.cost).toBe('3 Gold a turn');
     expect(t.offers[1]!.cost).toMatch(/^3 Gold a turn \(none for now: /);
     expect(t.offersWaiver).toBeNull();
+  });
+});
+
+describe('War on an empire not met yet (#2805)', () => {
+  it('names nobody you have not met, in the ally lines and the army rows', async () => {
+    const v = await arenaView('Mongols');
+    const [target, ally, other] = v.players.map((p) => p.team).filter((t, i, all) => t !== v.team && all.indexOf(t) === i);
+    declarable(v, target!);
+    const action = v.diplomacy!.actions.find((a) => a.order.type === 'DeclareWar' && a.order.against === target)!;
+    action.new_wars = [{ team: ally!, enemy: v.team }];
+    v.diplomacy = { ...v.diplomacy!, met: [ally!] };
+    const allyName = empireTitle(v, ally!);
+    expect(warPlateTerms(v, target!).lines).toContain(`${allyName}, an ally of theirs, would defend them and be at War with you at once`);
+    v.diplomacy = { ...v.diplomacy!, met: [] };
+    expect(warPlateTerms(v, target!).lines).toContain('An unknown empire, an ally of theirs, would defend them and be at War with you at once');
+    action.new_wars = [{ team: ally!, enemy: v.team }, { team: other!, enemy: v.team }];
+    expect(warPlateTerms(v, target!).lines).toContain('2 unknown empires, allies of theirs, would defend them and be at War with you at once');
+    v.players = v.players.map((p) => ({ ...p, army: 5 }));
+    expect(armyRows(v, target!, [ally!])?.map((r) => r.name)).toEqual(['You', 'Unknown empire', 'Unknown empire']);
+    // The map's Peace hint comes before the plate, and names no more than it does.
+    expect(nameIfMet(v, target!)).toBe('an unknown empire');
+    v.diplomacy = { ...v.diplomacy!, met: [target!] };
+    expect(nameIfMet(v, target!)).toBe(empireTitle(v, target!));
   });
 });

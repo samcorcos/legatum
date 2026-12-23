@@ -32,7 +32,8 @@ The branch or commit you are given (default: master). If it's a branch, focus on
    took of the native pages listed in `mobile/ios/screens/` at 320x568 and 390x844 (check any other page in the code, and say so): find the head commit's run (`gh run list --workflow
    ios-testflight.yml --branch <branch>`), check that its `headSha` is the commit you review, then `gh run download <run id>
    --name native-screens --dir <scratch folder>`. On the Mac, `mobile/ios/screens/run.sh <page>...` takes them locally
-   (`mobile/README.md`). Never judge a native screen from its code alone. Compare against the same job's pictures from
+   (`mobile/README.md`). The job runs only on a pull request labelled `screens`: if there are no pictures, start it
+   by hand (`mobile/README.md`). Never judge a native screen from its code alone. Compare against the same job's pictures from
    another recent pull request, if there are any, to see what changed. For a `screens_of`
    run, `headSha` is the branch that has the job; check the log line "Photographing <branch> at <sha>" in both `ios-engine`
    and `screens` instead. A new page with no `TourPage` line in `mobile/ios/screens/` (`Pages.swift`, or the branch's own

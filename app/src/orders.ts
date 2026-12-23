@@ -17,7 +17,7 @@ import type {
 } from './types';
 import { RULES, TECH_NAME, UNIT_NAME, itemName, sameItem } from './data';
 import { hexEq, tileIndex, toOffset } from './hex';
-import { atWar, diplomaticCost, offerLabel, teamName, treatyLabel } from './diplomacy';
+import { atWar, diplomaticCost, offerLabel, queuedWarTeams, teamName, treatyLabel, withQueuedWars } from './diplomacy';
 import { defenderAt } from './combat';
 import { ownerName } from './barbarians';
 import { empireOfPlayer, headNameIfMet, placeName } from './empires';
@@ -192,6 +192,24 @@ export function effectiveResearchQueue(orders: Order[], research: ResearchView):
   return pendingResearchQueue(orders) ?? (research.queue?.length ? research.queue : research.current ? [research.current] : []);
 }
 
+/** The research goal after this turn's edits, or null once it is known. */
+export function researchGoal(orders: Order[], research: ResearchView): TechId | null {
+  const o = orders.findLast((x) => x.type === 'SetResearchGoal');
+  const goal = o?.type === 'SetResearchGoal' ? o.tech : research.goal ?? null;
+  return goal && !research.known.includes(goal) ? goal : null;
+}
+
+/** Set the research goal, or clear it with null; back to the saved goal, no order is left. */
+export function setResearchGoal(orders: Order[], tech: TechId | null, research: ResearchView): Order[] {
+  const rest = orders.filter((o) => o.type !== 'SetResearchGoal');
+  return tech === (research.goal ?? null) ? rest : [...rest, { type: 'SetResearchGoal', tech }];
+}
+
+/** Nothing left to choose: a technology is queued, or a goal will fill the empty queue (core `follow_research_goal`). */
+export function researchChosen(orders: Order[], research: ResearchView): boolean {
+  return effectiveResearchQueue(orders, research).length > 0 || researchGoal(orders, research) !== null;
+}
+
 export function setResearchQueue(orders: Order[], techs: TechId[], research: ResearchView): Order[] {
   const rest = orders.filter((o) => o.type !== 'SetResearch' && o.type !== 'SetResearchQueue');
   const current = effectiveResearchQueue([], research);
@@ -310,8 +328,8 @@ export function attackTargetName(view: PlayerView, mover: UnitId, to: Hex): stri
   return d.name;
 }
 
-/** A short human description of an order, for the pending orders list. */
-export function describeOrder(o: Order, view: PlayerView): string {
+/** A short human description of an order, for the pending orders list. `orders`: this turn's, so an attack on a War they declare reads as one (#2813). */
+export function describeOrder(o: Order, view: PlayerView, orders: readonly Order[] = []): string {
   // A corrupted or newer server order may reach a row before the next decoded snapshot.
   if (!o || !isKnownOrderKind(o.type)) return `Unknown order (${String(o?.type ?? 'missing kind')})`;
   const faction = (owner: number | undefined) => view.players.find((p) => p.id === owner)?.faction;
@@ -373,7 +391,7 @@ export function describeOrder(o: Order, view: PlayerView): string {
     case 'SetAutoFire': return `${unit(o.unit)}: ${o.enabled ? 'auto-fire from city' : 'stop auto-fire'}`;
     case 'MoveUnitPath': case 'MoveUnit': {
       const place = view.cities.find((c) => hexEq(c.pos, o.to))?.name ?? placeName(view, o.to) ?? coord(o.to);
-      const foe = attackTargetName(view, o.unit, o.to);
+      const foe = attackTargetName(withQueuedWars(view, queuedWarTeams(view, orders)), o.unit, o.to);
       // An attack names its target and keeps the place, so it never reads like a reposition (#1597).
       return foe ? `${unit(o.unit)}: attack ${foe}${foe === place ? '' : ` (${place})`}` : `${unit(o.unit)}: move to ${place}`;
     }

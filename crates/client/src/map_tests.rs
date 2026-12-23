@@ -698,6 +698,97 @@ fn a_settlers_one_tile_move_onto_a_unit_at_peace_takes_a_stop() {
     );
 }
 
+/// The queued orders for an attack on team 1, declared this turn: War, then a move onto `to`.
+fn declared_attack(me: UnitId, to: Hex) -> Vec<Order> {
+    vec![
+        Order::DeclareWar {
+            against: TeamId(1),
+            breach: false,
+        },
+        Order::MoveUnit { unit: me, to },
+    ]
+}
+
+/// A unit two tiles off with an attack queued on a War declared this turn: the move is a plain `MoveUnit` that
+/// `waypoint_route` does not see, so Shift used to plan a new route that replaced the attack. A stop is refused on it
+/// (`queued_attack`), and Shift keeps the attack drawn (#2779).
+#[test]
+fn a_longer_attack_on_a_war_declared_this_turn_takes_no_stop() {
+    use crate::unit_orders::{queued_attack, waypoint_route};
+    let mut s = game_with(&[0, 1], &[], RelationState::Peace);
+    let at = hex(4, 5);
+    let me = unit(&mut s, 0, UnitKind::Horseman, at);
+    let theirs = at.neighbor(0).neighbor(0);
+    unit(&mut s, 1, UnitKind::Spearman, theirs);
+    let view = view_of(s, 0);
+    let orders = declared_attack(me, theirs);
+    assert_eq!(waypoint_route(&orders, unit_view(&view, me)), None);
+    assert_eq!(queued_attack(&view, &orders, me), Some(theirs));
+    let held = Pointer {
+        hover: Some(at.neighbor(3)),
+        stops: true,
+        ..pointer(Some(Picked::Unit(me)))
+    };
+    let marks = turn_marks(&view, &orders, &held, |_| None);
+    assert_eq!(marks.reach_from, Some(at));
+    let route = marks.route.expect("the attack stays drawn");
+    assert_eq!(route.steps.last().map(|s| s.hex), Some(theirs));
+    assert!(route.attack);
+}
+
+/// The Rust map draws a queued attack on a War declared this turn as the ordinary map does, planned with the War in
+/// force: into a city, onto a unit inside their closed borders, and onto a unit in open ground, each with its attack
+/// end (#2779).
+#[test]
+fn a_queued_attack_on_a_war_declared_this_turn_is_drawn() {
+    for target in ["city", "borders", "open"] {
+        let mut s = game_with(&[0, 1], &[], RelationState::Peace);
+        let at = hex(4, 5);
+        let me = unit(&mut s, 0, UnitKind::Horseman, at);
+        let theirs = at.neighbor(0).neighbor(0);
+        match target {
+            "city" => {
+                city(&mut s, 1, theirs);
+            }
+            "borders" => {
+                city(&mut s, 1, theirs.neighbor(0));
+                unit(&mut s, 1, UnitKind::Spearman, theirs);
+            }
+            _ => {
+                unit(&mut s, 1, UnitKind::Spearman, theirs);
+            }
+        }
+        let view = view_of(s, 0);
+        let marks = turn_marks(
+            &view,
+            &declared_attack(me, theirs),
+            &pointer(Some(Picked::Unit(me))),
+            |_| None,
+        );
+        let route = marks
+            .route
+            .unwrap_or_else(|| panic!("{target}: the attack is drawn"));
+        assert_eq!(route.steps.last().map(|s| s.hex), Some(theirs), "{target}");
+        assert!(route.attack, "{target}: in attack ink");
+    }
+}
+
+/// A Settler's right-click on a unit of a team at Peace queues the move there, as the ordinary map's `moveSelected`
+/// does (a civilian never attacks); a tap still selects that unit (#2779).
+#[test]
+fn a_settlers_right_click_on_a_unit_at_peace_moves_there() {
+    let b = board();
+    let v = &b.view;
+    let settler = unit_view(v, b.settler).clone();
+    let tap = |hex, now| map_tap(v, &[], Some(&settler), None, 0, TapMode::Normal, hex, now);
+    assert_eq!(tap(b.calm, false), MapTap::Select);
+    assert!(
+        matches!(tap(b.calm, true), MapTap::Order { order: Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } } if to == b.calm),
+        "{:?}",
+        tap(b.calm, true)
+    );
+}
+
 /// Your Bomber in its hangar at (3, 5), another city of yours at (9, 5), an enemy Spearman at War at (5, 5) and one of
 /// a team at Peace at (3, 7).
 fn airbase() -> (PlayerView, UnitId, CityId, CityId) {

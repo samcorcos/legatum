@@ -1,7 +1,8 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { calendarLabel } from '../data';
 import { refreshCloudSaves, signOut } from '../platform/accounts';
-import { cloudPeoplesLabel, emptySavesLine, syncStatusLabel, useAccountFlow } from '../platform/accountFlow';
+import { accountStatusBad, accountStatusLabel, cloudPeoplesLabel, savesListLine, useAccountFlow } from '../platform/accountFlow';
 import { useTwoTap } from '../mobile/kit/useTwoTap';
 import { PRIVACY_URL } from '../platform/gameUpload';
 import type { SaveFile } from '../store';
@@ -18,10 +19,11 @@ export function AccountDialog({
   onHostSave?: (save: SaveFile) => void;
 }) {
   const flow = useAccountFlow({ onClose, onHostSave });
-  const { session, syncState, cloudSaves, loadingSaves, step, email, setEmail, code, setCode, devCode, busy, resumingId, importable, importing, error } = flow;
+  const { session, cloudSaves, loadingSaves, step, email, setEmail, code, setCode, devCode, busy, resumingId, importable, importing, error } = flow;
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const deleteButton = useRef<HTMLButtonElement>(null);
 
   useLayoutEffect(() => {
     const el = dialog.current;
@@ -39,10 +41,18 @@ export function AccountDialog({
 
   // A synced game's × asks for a second click, as on the phone: one click never deletes a save.
   const remove = useTwoTap<string>();
+  // A removed game takes its × away with it: the keyboard's focus then goes to Refresh, the nearest button that stays.
+  const refreshButton = useRef<HTMLButtonElement>(null);
+  const removing = useRef(false);
+  useEffect(() => {
+    if (!removing.current) return;
+    removing.current = false;
+    if (!dialog.current?.querySelector(':focus')) refreshButton.current?.focus();
+  }, [cloudSaves]);
   // A tablet gets this window too, and is told to tap.
   const press = useCoarsePointer() ? 'Tap' : 'Click';
-  const emptyLine = emptySavesLine(flow, !!importable, press);
-  const statusLabel = syncStatusLabel(syncState, !!importable);
+  const listLine = savesListLine(flow, !!importable, press);
+  const statusLabel = accountStatusLabel(flow, !!importable);
 
   return (
     <dialog
@@ -134,7 +144,7 @@ export function AccountDialog({
           <h2 id={titleId}>Account</h2>
           <div className="account-header-meta">
             <span className="account-email">{session.account.email}</span>
-            <span className={`account-status${syncState === 'offline' ? ' offline' : ''}`}>
+            <span role="status" className={`account-status${accountStatusBad(flow) ? ' offline' : ''}`}>
               {statusLabel}
             </span>
           </div>
@@ -142,16 +152,18 @@ export function AccountDialog({
           <div className="account-section-head">
             <h3>Synced games</h3>
             <button
+              ref={refreshButton}
               type="button"
               className="btn"
-              disabled={loadingSaves}
-              onClick={() => void refreshCloudSaves()}
+              // Not `disabled`, which would drop the keyboard's focus.
+              aria-disabled={loadingSaves}
+              onClick={() => { if (!loadingSaves) void refreshCloudSaves(); }}
             >
               {loadingSaves ? 'Refreshing…' : 'Refresh'}
             </button>
           </div>
 
-          {emptyLine && <p className="account-save-sub account-empty">{emptyLine}</p>}
+          {listLine && <p className="account-save-sub account-empty">{listLine}</p>}
           {cloudSaves.length > 0 && (
             <div className="account-saves-list" data-testid="cloud-saves-list">
               {cloudSaves.map((s) => {
@@ -180,7 +192,7 @@ export function AccountDialog({
                       className="btn quiet account-save-remove"
                       aria-label={armed ? `${press} again to remove ${cloudPeoplesLabel(s)}` : `Remove ${cloudPeoplesLabel(s)}`}
                       disabled={resumingId !== null || busy}
-                      onClick={() => { if (remove.tap(s.campaignId)) void flow.removeSave(s.campaignId); }}
+                      onClick={() => { if (remove.tap(s.campaignId)) { removing.current = true; void flow.removeSave(s.campaignId); } }}
                     >
                       <Icon name="ui-cross" size={14} />
                     </button>
@@ -223,7 +235,7 @@ export function AccountDialog({
                 <button type="button" className="btn danger confirm" disabled={busy} onClick={() => void flow.removeAccount()}>
                   {busy ? 'Deleting…' : 'Delete permanently'}
                 </button>
-                <button type="button" className="btn" autoFocus disabled={busy} onClick={() => setConfirmDelete(false)}>
+                <button type="button" className="btn" autoFocus disabled={busy} onClick={() => { flushSync(() => setConfirmDelete(false)); deleteButton.current?.focus(); }}>
                   Cancel
                 </button>
               </div>
@@ -231,6 +243,7 @@ export function AccountDialog({
           ) : (
             <div className="account-footer-links">
               <button
+                ref={deleteButton}
                 type="button"
                 className="account-delete-trigger"
                 disabled={busy}

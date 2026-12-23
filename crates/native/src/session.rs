@@ -13,7 +13,9 @@
 //! played without it (`crates/native/tests/client_turn_loop.rs` checks the saves match byte for byte).
 
 use crate::GAMES;
+use crate::art::{RowArt, production_art, research_art};
 use crate::playback::{self, Playback};
+use crate::sound;
 use legatum_client::advisor::{
     AdvisorInput, AdvisorMemory, AdvisorTarget, Control, Screen, Suggestion, advisor_suggestion,
 };
@@ -495,6 +497,8 @@ pub struct Snapshot {
     pub moment: Option<crate::moments::Moment>,
     /// Moments waiting behind it, shown one at a time.
     pub moments_waiting: usize,
+    /// The feedback for what the request just did to the plan (`sound::order_feel`): "commit", "queue", "purchase"...
+    pub feel: Option<&'static str>,
     /// What the music is for: War or Peace, your people, your era.
     pub music: legatum_client::music::MusicChoice,
     /// The supply coins and the open supply's page (`supply.rs`).
@@ -616,11 +620,15 @@ pub enum PickerSnapshot {
         rows: Vec<PickerRow<ProductionItem>>,
         /// The row the city builds now (the plan's head), if it is listed.
         current: Option<usize>,
+        /// Each row's painting and cost, in the rows' order.
+        art: Vec<RowArt>,
     },
     Research {
         rows: Vec<PickerRow<TechId>>,
         /// The row researched now (the plan's head), if it is listed.
         current: Option<usize>,
+        /// Each row's painting, headline and cost, in the rows' order.
+        art: Vec<RowArt>,
     },
 }
 
@@ -1220,7 +1228,6 @@ impl ClientSession {
                 }
                 playback::publish(self.handle, fights);
             }
-            let feel = playback::battle_feel(&parse_events(&events), self.view.me);
             // The seat's own view as it planned the turn that ended; none if this phone missed that turn.
             let planned = Some(&before).filter(|b| same_game && result["turn"] == b.turn);
             let report = turn_report(planned, &self.view, &result, &events);
@@ -1238,6 +1245,12 @@ impl ClientSession {
                     .collect()
             } else {
                 crate::moments::moments(&before, &self.view, &parse_events(&events))
+            };
+            let feel = if was_out {
+                sound::watched_turn(&parse_events(&events), &as_seat(&self.view, seat))
+            } else {
+                let before = same_game.then_some(&before);
+                sound::turn_sounds(&parse_events(&events), before, &self.view, &moments)
             };
             self.queue_moments(moments);
             let lines = crate::report::summary(&report, TURN_LINES);
@@ -1662,6 +1675,22 @@ impl ClientSession {
     /// Answer one request with the snapshot after it. A refused action is not an error: the snapshot's
     /// `notice` says why. Errors are for requests that make no sense (a closed game, bad JSON).
     pub fn call(&mut self, request: &str) -> Result<Snapshot, String> {
+        let (turn, orders, deal) = (self.view.turn, self.plan.orders.clone(), self.dealing());
+        let mut answer = self.answer(request)?;
+        // A new turn clears the plan: that is no order.
+        if self.view.turn == turn {
+            answer.feel = sound::order_feel(&orders, &self.plan.orders)
+                .or((!deal && self.dealing()).then_some("sheet"));
+        }
+        Ok(answer)
+    }
+
+    /// Whether the deal table is open.
+    fn dealing(&self) -> bool {
+        self.deal.borrow().draft.is_some()
+    }
+
+    fn answer(&mut self, request: &str) -> Result<Snapshot, String> {
         // A moment covers everything: a page tapped just as the turn resolved never opens under it.
         if !self.moments.is_empty() && opens_a_page(request) {
             return self.snapshot();
@@ -2612,8 +2641,8 @@ impl ClientSession {
         let playback_ms = ms(step);
         let report = turn_report(Some(&before), &self.view, &result, &events);
         let seen = parse_events(&events);
-        let feel = playback::battle_feel(&seen, self.view.me);
         let moments = crate::moments::moments(&before, &self.view, &seen);
+        let feel = sound::turn_sounds(&seen, Some(&before), &self.view, &moments);
         self.queue_moments(moments);
         let lines = crate::report::summary(&report, TURN_LINES);
         self.report = Some(report);
@@ -2934,17 +2963,26 @@ impl ClientSession {
                     rows[at].show(item);
                 }
                 rows.iter_mut().for_each(PickerRow::merge_alike);
+                let art = rows
+                    .iter()
+                    .map(|r| production_art(&r.item, r.cost, faction))
+                    .collect();
                 PickerSnapshot::Production {
                     city,
                     rows,
                     current,
+                    art,
                 }
             }
             Picker::Research => {
                 let rows = research_rows(view);
                 let head = self.plan.research_queue(&view.research).first().copied();
                 let current = rows.iter().position(|r| Some(r.item) == head);
-                PickerSnapshot::Research { rows, current }
+                let art = rows
+                    .iter()
+                    .map(|r| research_art(view, r.item, r.cost))
+                    .collect();
+                PickerSnapshot::Research { rows, current, art }
             }
         });
         let picker_rows: Vec<Value> = match &picker {
@@ -3097,6 +3135,7 @@ impl ClientSession {
                 m
             }),
             moments_waiting: self.moments.len().saturating_sub(1),
+            feel: None,
             unit_orders: self.unit_order_snapshot(),
             economy: self.economy_snapshot(),
             team: self.team_snapshot(),
@@ -4644,7 +4683,7 @@ mod tests {
         assert_eq!(snap.research.queue[0].item, pick.item);
         assert_eq!(snap.research.turns_left, pick.turns);
         let snap = s.call(r#"{"m":"open_research"}"#).unwrap();
-        let Some(PickerSnapshot::Research { rows, current }) = snap.picker else {
+        let Some(PickerSnapshot::Research { rows, current, .. }) = snap.picker else {
             panic!("the research picker is open");
         };
         assert_eq!(current.map(|i| rows[i].item), Some(pick.item));

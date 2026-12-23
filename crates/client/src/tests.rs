@@ -740,6 +740,44 @@ fn decisions_list_units_then_idle_cities_then_research() {
     );
 }
 
+#[test]
+fn a_research_goal_answers_the_empty_queue() {
+    let mut s = game(&[0, 1]);
+    // Both empires hold a city, so neither is eliminated before research resolves.
+    city(&mut s, 0, hex(3, 3));
+    city(&mut s, 1, hex(9, 8));
+    let me = PlayerId(0);
+    let asks = |s: &GameState, orders: &[Order]| {
+        pending_decisions(&view_of(s.clone(), 0), orders)
+            .iter()
+            .any(|d| matches!(d, Decision::Research { .. }))
+    };
+    // What the core researches once the turn ends, beside what the player was asked.
+    let researches = |s: &GameState, orders: &[Order]| {
+        let (after, _) = resolve_turn(s, &[(me, orders.to_vec())].into());
+        after.player(me).researching.is_some()
+    };
+    let goal = |tech| Order::SetResearchGoal { tech };
+    let clear = Order::SetResearchQueue { techs: vec![] };
+    let mut standing = s.clone();
+    standing.player_mut(me).research_goal = Some(TechId::Gunpowder);
+    for (state, orders, asked) in [
+        (&s, vec![], true),
+        (&s, vec![goal(Some(TechId::Gunpowder))], false),
+        (&standing, vec![], false),
+        (&standing, vec![clear.clone()], false),
+        (&standing, vec![goal(None)], true),
+        (&standing, vec![clear, goal(None)], true),
+    ] {
+        assert_eq!(asks(state, &orders), asked, "{orders:?}");
+        assert_eq!(researches(state, &orders), !asked, "{orders:?}");
+    }
+    // A goal already known leads nowhere.
+    standing.player_mut(me).techs.insert(TechId::Gunpowder);
+    assert!(asks(&standing, &[]));
+    assert!(!researches(&standing, &[]));
+}
+
 // ---- founding ----
 
 #[test]
@@ -795,6 +833,34 @@ fn founding_blockers_cover_sites_and_romes_veterans() {
     s.units.get_mut(&legion).unwrap().hp = 100;
     let view = view_of(s, 0);
     assert_eq!(b(&view, legion), None);
+}
+
+// ---- the city list ----
+
+/// A queued unit needs room only when every tile it could stand on is taken; otherwise it starts by itself (#2799).
+/// The Inca buy nothing, so their buy block never says there is no room.
+#[test]
+fn a_waiting_unit_needs_room_only_when_there_is_none() {
+    let at = hex(4, 4);
+    for faction in [Faction::Switzerland, Faction::Inca] {
+        let doing = |crowded: bool| {
+            let mut s = game_with(&[0], &[faction], RelationState::War);
+            let c = city(&mut s, 0, at);
+            s.cities.get_mut(&c).unwrap().production_queue = vec![ProductionItem::Unit {
+                unit: UnitKind::Spearman,
+            }];
+            if crowded {
+                for h in at.within(1) {
+                    unit(&mut s, 0, UnitKind::Spearman, h);
+                }
+            }
+            let view = view_of(s, 0);
+            let row = crate::empire_lists::city_list(&view, &Plan::default(), &[]).remove(0);
+            (row.doing.split_once(" · ").unwrap().1.to_owned(), row.bad)
+        };
+        assert_eq!(doing(false), ("starts at turn end".into(), false));
+        assert_eq!(doing(true), ("needs room nearby".into(), true));
+    }
 }
 
 // ---- pickers ----

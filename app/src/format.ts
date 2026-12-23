@@ -583,7 +583,8 @@ export function cityHealStatus(city: CityView): { blocked: boolean; text: string
  * city panel, tile card and attack forecast.
  */
 export function cityFireStatus(view: PlayerView, city: CityView): { fires: boolean; text: string } {
-  const faction = view.players.find((p) => p.id === city.owner)?.faction;
+  // Before you meet its owner, the city's Walls go by their plain name and its people's own rule stays unsaid.
+  const faction = unmetPlayer(view, city.owner) ? undefined : view.players.find((p) => p.id === city.owner)?.faction;
   const wall = itemName({ kind: 'Building', building: 'Walls' }, faction);
   // Core `data::never_walls`: a Mongol city never has Walls, so the status names the rule, not a fix.
   if (!city.walls) return { fires: false, text: faction === 'Mongols' ? "Can't fire: Mongols never build Walls" : `No ${wall}: can't fire` };

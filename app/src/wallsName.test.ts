@@ -72,7 +72,7 @@ describe.each(OWN)('%s names its Walls %s on every surface', (faction, name) => 
     const texts = [...w.notes.map((n) => n.text), ...w.health.map((h) => h.label), model.headline.detail, strikeOutcome(f, true, name)];
     for (const t of texts) expect(t, t).not.toMatch(generic);
     expect(w.notes.find((n) => n.key === 'walls')!.text).toBe(`Level II ${name}: Siege does full damage to it. This hit breaks it.`);
-    expect(w.health.map((h) => h.label)).toContain(`Bern ${name}`);
+    expect(w.health.map((h) => h.label)).toContain(`Bern's ${name}`);
   });
 
   it('the attack forecast line and the build notes', () => {

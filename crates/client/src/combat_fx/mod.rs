@@ -14,8 +14,8 @@ mod plan;
 mod queue;
 
 pub use air::{
-    AirPose, INTERCEPT_BURSTS, INTERCEPT_LABEL_MS, intercept_end, intercept_impacts,
-    intercept_poses,
+    AirPose, FIGHTER_CLIMB_MS, INTERCEPT_BURSTS, INTERCEPT_FALL_MS, INTERCEPT_LABEL_MS,
+    intercept_end, intercept_impacts, intercept_poses,
 };
 pub use cues::{CUE_DRIFT, CUE_FADE_MS, CUE_HOLD_MS, Cue, Tone, battle_cues, cues_at};
 pub use queue::{Beat, Queue};
@@ -139,6 +139,10 @@ pub struct Clash {
     pub mounted: bool,
     /// Gunpowder era or later: muskets and rifles fire as the lines close.
     pub guns: bool,
+    /// Cartridge rifles (the Industrial era or later): a gunshot, where a musket has its own sound.
+    pub rifles: bool,
+    /// Tanks and autonomous armour: heard as a tank gun, never as small arms or hooves.
+    pub armour: bool,
     pub at_city: bool,
     pub hit: bool,
     pub seed: i64,

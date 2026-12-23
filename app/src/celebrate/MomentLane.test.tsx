@@ -12,7 +12,11 @@ import { TurnReport } from '../ui/TurnReport';
 import { cancelFeedback } from '../feel';
 
 let root: Root, host: HTMLDivElement;
+/** Is the window up to 800 px tall, where the report waits for every card (#2535)? */
+let short = false;
 beforeEach(async () => {
+  short = false;
+  vi.stubGlobal('matchMedia', (query: string) => ({ matches: short && query === '(max-height: 800px)', addEventListener() {}, removeEventListener() {} }));
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
   document.body.innerHTML = '';
   host = document.body.appendChild(document.createElement('div'));
@@ -107,6 +111,46 @@ it('holds the report for only the first card, while the later cards and overflow
   act(() => vi.advanceTimersByTime(3500));
   expect(card()).toBeNull();
   expect(host.querySelector('.moment-more')).toBeNull();
+  expect(host.querySelector('.report')).not.toBeNull();
+});
+
+it('in a short window the report waits for every card, not only the first (#2535)', () => {
+  short = true;
+  useGame.setState({ reportOpen: true });
+  render();
+  for (let shown = 0; shown < 3; shown++) {
+    expect(card()).not.toBeNull();
+    expect(host.querySelector('.report')).toBeNull();
+    act(() => vi.advanceTimersByTime(3500));
+  }
+  expect(card()).toBeNull();
+  expect(host.querySelector('.report')).not.toBeNull();
+});
+
+it('Turn report pressed while a card holds the report back opens it and ends the cards (#2535)', () => {
+  useGame.setState({ reportOpen: true });
+  render();
+  expect(host.querySelector('.report')).toBeNull();
+  // Its name says what the press does: nothing is open yet.
+  expect(host.querySelector('.last-turn')!.getAttribute('title')).toBe('Open the turn report (L)');
+  click('.last-turn');
+  expect(card()).toBeNull();
+  expect(host.querySelector('.report')).not.toBeNull();
+  click('.last-turn');
+  expect(host.querySelector('.report')).toBeNull();
+});
+
+it.each(['button', 'L'])('%s under a card that waits for the player keeps the card and the waiting report (#2535)', async (way) => {
+  await unlockCelebrationFixture();
+  useGame.setState({ reportOpen: true });
+  render();
+  expect(card()).not.toBeNull();
+  if (way === 'button') click('.last-turn');
+  else act(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true, cancelable: true })));
+  expect(card()).not.toBeNull();
+  expect(useGame.getState().reportOpen).toBe(true);
+  act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })));
+  expect(card()).toBeNull();
   expect(host.querySelector('.report')).not.toBeNull();
 });
 
@@ -467,6 +511,19 @@ describe('the Losses card (#2097)', () => {
       act(() => vi.advanceTimersByTime(t - (t === 10 ? 0 : 10)));
       expect(card()).toBeNull();
     }
+    // Asking for the report while they play keeps it waiting; a second press never cancels it (#2535).
+    click('.last-turn');
+    act(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true, cancelable: true })));
+    expect(useGame.getState().reportOpen).toBe(true);
+    expect(host.querySelector('.report')).toBeNull();
+    // Nor when an alarm waits behind the fights as well.
+    const told = useGame.getState().report!;
+    act(() => useGame.setState({ report: { ...told, alarms: [[{ events: [] } as never]] } }));
+    click('.last-turn');
+    act(() => void document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true, cancelable: true })));
+    expect(useGame.getState().reportOpen).toBe(true);
+    expect(host.querySelector('.report')).toBeNull();
+    act(() => useGame.setState({ report: told, reportOpen: false }));
     act(() => vi.advanceTimersByTime(plan.total - q.end + 100));
     expect(card()?.textContent).toContain('The buried hoard');
     expect(host.querySelector('.losses-strip')).not.toBeNull();

@@ -30,7 +30,7 @@ function web(events: Event[], before: PlayerView | null, after: PlayerView, queu
     plan: {
       volley: p.volley, stepMs: p.stepMs, total: p.total,
       shots: p.shots.map(({ atCity, craft, ...s }) => ({ ...s, at_city: atCity, craft: craft ?? null })),
-      clashes: p.clashes.map((c) => ({ attacker: c.attacker, defender: c.defender, from: c.from, to: c.to, t: c.t, lunge: c.lunge, mounted: c.mounted, guns: c.guns, at_city: c.atCity, hit: c.hit, seed: c.seed, step_ms: c.stepMs ?? p.stepMs })),
+      clashes: p.clashes.map((c) => ({ attacker: c.attacker, defender: c.defender, from: c.from, to: c.to, t: c.t, lunge: c.lunge, mounted: c.mounted, guns: c.guns, rifles: c.rifles, armour: c.armour, at_city: c.atCity, hit: c.hit, seed: c.seed, step_ms: c.stepMs ?? p.stepMs })),
       deaths: p.deaths.map((d) => ({ ...d, unit: fallen(d.unit) })),
       captures: p.captures.map(({ orderedRaze, ...c }) => ({ ...c, ordered_raze: orderedRaze })),
       loots: p.loots,

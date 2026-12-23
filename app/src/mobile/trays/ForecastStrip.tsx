@@ -19,8 +19,8 @@ import './combat.css';
 /** A side's health (and a city's Walls): a bar of what is left, then `before → after` and the loss in red. The unit's
  * name alone, never "Your Spartan Hoplite" (it was cut at 320): yours is on the left, theirs carries its War badge. */
 function Side({ side, mine, war }: { side: StripSide; mine: boolean; war?: boolean }) {
-  // Walls that take the whole hit leave the city's health as it was: one figure, as on the desktop card (#2696).
-  const unhurt = !!side.walls && side.walls.after < side.walls.hp && !side.lost && side.after === side.hp;
+  // Health that does not change is one figure, as on the desktop card (#2696).
+  const unhurt = !side.lost && side.after === side.hp;
   const bar = (hp: number, after: number, max: number, stone = false) => (
     <span className={`m-fbar${stone ? ' walls' : ''}`} role="img" aria-label={hp === after ? `${hp}` : `${hp} to ${after}`}>
       <i style={{ width: `${(Math.max(0, after) / Math.max(1, max)) * 100}%` }} />

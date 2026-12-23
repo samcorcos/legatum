@@ -13,7 +13,7 @@ use crate::reach::reach_tiles;
 use crate::rel::at_war;
 use crate::route::{RouteOptions, RoutePreview, preview_route_with};
 use crate::unit_orders::{
-    is_exploring, join_route, route_ends_in_attack, route_leg, shoots_on_tap, waypoint_route,
+    is_exploring, join_route, queued_attack, route_leg, shoots_on_tap, waypoint_route,
 };
 use legatum_core::view::{PlayerView, UnitView};
 use legatum_core::{CityId, Faction, Hex, Order, Terrain, UnitId};
@@ -246,11 +246,9 @@ pub fn turn_marks_with(
     // Shift held over a route of stops: the reach starts where the route ends, with what moves it leaves.
     let base = unit
         .filter(|_| pointer.stops)
+        .filter(|u| queued_attack(view, orders, u.id).is_none())
         .and_then(|u| waypoint_route(orders, u))
-        .filter(|b| {
-            b.last()
-                .is_some_and(|end| !route_ends_in_attack(view, orders, *end))
-        });
+        .filter(|b| !b.is_empty());
     let reach_start = moving.map(|u| match (base, unit) {
         (Some(b), Some(u)) => {
             let end = *b.last().unwrap();
@@ -558,11 +556,7 @@ fn unit_route(
     let active = tapped.or(pointer.drag);
     // A modifier held never draws a route the click would refuse: over a route that ends in an attack, Shift (which a
     // stop is refused on) keeps the queued order drawn, as MapCards.tsx does.
-    let stop_refused = pointer.stops
-        && waypoint_route(orders, u).is_some_and(|b| {
-            b.last()
-                .is_some_and(|end| route_ends_in_attack(view, orders, *end))
-        });
+    let stop_refused = pointer.stops && queued_attack(view, orders, u.id).is_some();
     let (to, active, tapped) = if stop_refused {
         (pending?, None, None)
     } else {
@@ -580,10 +574,8 @@ fn unit_route(
     // commands.ts::addWaypointSelected orders it) and joined on. The joined route is then checked as an exact route,
     // as MapCards.tsx does for the card, so friends it crosses are not counted as turn ends.
     if pointer.stops
-        && let Some(base) = waypoint_route(orders, u).filter(|b| {
-            b.last()
-                .is_some_and(|end| !route_ends_in_attack(view, orders, *end))
-        })
+        && !stop_refused
+        && let Some(base) = waypoint_route(orders, u).filter(|b| !b.is_empty())
     {
         let end = *base.last().unwrap();
         let leg = if end == to {
@@ -616,13 +608,18 @@ fn unit_route(
     }
     // With no tap or drag the route shown is the order as queued: a confirmed route (one of stops too) keeps its exact
     // tiles, as MapCards.tsx previews it with every order. A tap or drag shows what confirming it would order
-    // (map_tap::confirmed_order: the unit's own order replaced).
-    let planned = if active.is_none() {
-        orders.to_vec()
+    // (map_tap::confirmed_order: the unit's own order replaced). The order as queued is planned with this turn's queued
+    // Wars in force (`diplomacy::with_queued_wars`, as MapCards.tsx plans on `warView`), so an attack on a War declared
+    // this turn is drawn as one: into a city or closed borders, and with its attack end.
+    let (planned, war) = if active.is_none() {
+        (
+            orders.to_vec(),
+            crate::diplomacy::with_queued_wars(view, orders),
+        )
     } else {
-        others(orders, u.id)
+        (others(orders, u.id), None)
     };
-    let preview = crate::route::player_route(view, &planned, u.id, to);
+    let preview = crate::route::player_route(war.as_ref().unwrap_or(view), &planned, u.id, to);
     drawn(u, &preview, tapped == Some(to))
 }
 

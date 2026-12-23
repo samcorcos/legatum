@@ -10,6 +10,7 @@ import { speechRecognitionSupported } from '../../liveFeedback';
 import { hostedRoomId } from '../../net/hosting';
 import { listedRoomName } from '../../net/roomName';
 import { accountsEnabled, getCampaignOwner, useAccount } from '../../platform/accounts';
+import { shownSync } from '../../platform/accountFlow';
 import { exportRetainedHistories } from '../../platform/archive';
 import { listCampaignTurns } from '../../platform/autosaveStore';
 import { currentCampaign, isReadOnlyObserver, useGame } from '../../store';
@@ -56,7 +57,9 @@ export function MenuSheet({ onClose, onDialog }: { onClose: () => void; onDialog
   const liveFeedbackEnabled = useGame((s) => s.liveFeedbackEnabled);
   const setLiveFeedbackEnabled = useGame((s) => s.setLiveFeedbackEnabled);
   const hash = useGame((s) => s.lastHash);
-  const { session, syncState } = useAccount();
+  const accountNow = useAccount();
+  const { session } = accountNow;
+  const syncState = shownSync(accountNow);
   const [moreOpen, setMoreOpen] = useState(false);
   const [armed, setArmed] = useState(false);
   const disarm = useRef<number | undefined>(undefined);
