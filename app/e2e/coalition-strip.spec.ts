@@ -166,6 +166,19 @@ test('already at War, the strip says a shared waiver once, until every Alliance 
   await strip.locator('.rival-offer button').first().click();
   await expect(strip.locator('.rival-cost')).toHaveCount(1);
   await expect(strip.locator('.rival-waiver')).toHaveCount(1);
+  // The near-victory alarm offers the same Alliances: the headline alone says how close the rival is, and a queued offer
+  // (it has no price line) stays in line with the other one.
+  await page.evaluate((team) => (window as unknown as GameWindow).legatum.getState().set({ holdReopen: { team, vp: 8, target: 10, turnsNeeded: 10, near: true } }), leader);
+  const alarm = page.getByTestId('alarm-screen');
+  await expect(alarm.locator('h1')).toContainText('2 VP from victory');
+  await expect(alarm.getByTestId('rival-win')).not.toContainText(' VP');
+  const tops = await alarm.locator('.rival-offer button').evaluateAll((all) => all.map((b) => ({ x: b.getBoundingClientRect().left, y: Math.round(b.getBoundingClientRect().top) })));
+  expect(tops).toHaveLength(2);
+  if (tops[0]!.x !== tops[1]!.x) expect(tops[0]!.y).toBe(tops[1]!.y);
+  await page.waitForTimeout(800); // let the alarm's entrance finish before the shot
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/1000-near-alarm.png` });
+  await page.keyboard.press('Escape');
+  await expect(alarm).toHaveCount(0);
   await strip.locator('.rival-offer button').nth(1).click();
   await expect(strip.locator('.rival-cost, .rival-waiver')).toHaveCount(0);
 });

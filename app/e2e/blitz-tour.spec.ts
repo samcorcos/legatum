@@ -101,6 +101,41 @@ for (const vp of VIEWPORTS) {
 
       if (vp.phone) {
         await expect(page.getByRole('img', { name: 'Turn 36 of 40' })).toBeVisible({ timeout: 30_000 });
+        // The fullest top row: a four-digit score, Gold in the thousands, a real income. Nothing is cut or runs off the edge.
+        const real = await page.evaluate(() => {
+          const s = (window as unknown as GameWindow).legatum.getState(), before = s.views!;
+          s.set({ views: before.map((v) => ({ ...v, economy: { ...v.economy, gold: 9870, gold_per_turn: { ...v.economy.gold_per_turn, total: 114 } },
+            players: v.players.map((p) => (p.id === v.me ? { ...p, score: [['Cities', 28, 2810]] as typeof p.score } : p)) })) });
+          return before;
+        });
+        await expect(page.getByTestId('score-chip')).toHaveText('2,810 · 1st');
+        // Then a rival's hold, your own, and your own in a standard game: the countdown takes the pill.
+        for (const hold of ['', 'rival-hold', 'my-hold', 'standard-hold']) {
+          if (hold) {
+            await page.evaluate((hold) => {
+              const s = (window as unknown as GameWindow).legatum.getState();
+              s.set({ views: s.views!.map((v) => {
+                const holder = v.standings.find((t) => (t.team === v.team) === (hold !== 'rival-hold'))!;
+                return { ...v, players: hold === 'standard-hold' ? v.players.map((p) => ({ ...p, score: [] })) : v.players,
+                  standings: v.standings.map((t) => (t === holder ? { ...t, vp: t.target, victory_hold: { turns_held: 1, turns_needed: 10 } } : { ...t, vp: 0, victory_hold: null })) };
+              }) });
+            }, hold);
+            await expect(page.locator('.m-race.hold')).toContainText(hold === 'rival-hold' ? 'wins in' : 'You win in');
+            await expect(page.locator('.m-limit')).toHaveCount(hold === 'standard-hold' ? 0 : 1);
+          }
+          for (const width of [440, 430, 412, 402, 390, 375, 360, 344, 320]) {
+            await page.setViewportSize({ width, height: 664 });
+            await shot(page, `blitz-top-row-${hold}${hold && '-'}${width}`);
+            const bad = await page.locator('.m-top > :not(.m-grow):visible').evaluateAll((els) => els.flatMap((el, i) => {
+              const r = el.getBoundingClientRect(), next = els[i + 1]?.getBoundingClientRect();
+              const cut = el.matches('.m-plq') && [...el.querySelectorAll('b, .m-inc, span')].some((b) => b.getBoundingClientRect().right > r.right - 4);
+              return cut || r.right > innerWidth - 7 || (next && r.right > next.left) ? [el.className] : [];
+            }));
+            expect(bad, `the top row fits at ${width} ${hold}`).toEqual([]);
+          }
+        }
+        await page.evaluate((views) => (window as unknown as GameWindow).legatum.getState().set({ views }), real);
+        await page.setViewportSize({ width: vp.width, height: vp.height });
         await page.locator('.m-race').click();
         const race = page.getByTestId('race-page');
         await expect(race).toBeVisible();
