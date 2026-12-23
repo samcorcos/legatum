@@ -1,7 +1,7 @@
 import SwiftUI
 
 // The native page kit (legatum-ui, "Native page kit"): one frame for every page over the map or the title, its
-// section heading, the outlined group tappable rows sit in, a meter, and the picker's rows.
+// section heading, the outlined group tappable rows sit in, and a meter. The picker's rows are PickerList.swift.
 
 /// How a page is left: back to the page under it (a chevron), or closed back to the map (×).
 enum PageDismiss {
@@ -186,101 +186,5 @@ struct AdvisedRowReveal<Content: View>: View {
         guard let row = game.advisedRow else { return }
         let glide: Animation? = UIAccessibility.isReduceMotionEnabled ? nil : .easeOut(duration: 0.2)
         DispatchQueue.main.async { withAnimation(glide) { proxy.scrollTo(row, anchor: .center) } }
-    }
-}
-
-/// The rows of a picker (production or research): what can be chosen first, with its turns, then what cannot yet,
-/// greyed with the reason. A tap chooses. A wonder or an improvement says which tile it goes on, and a menu under it
-/// builds it on another.
-struct PickerList: View {
-    let picker: PickerSnapshot
-    let game: NativeGame
-
-    /// The row's right-hand figure: its turns, nothing for a project (it runs until changed), "—" when unknown.
-    private func turns(_ row: PickerRow) -> String {
-        if row.isProject { return "" }
-        return count(row.turns)
-    }
-
-    private func count(_ turns: Int?) -> String {
-        guard let n = turns else { return "—" }
-        return n == 1 ? "1 turn" : "\(n) turns"
-    }
-
-    /// The other tiles of a row's build, in a menu: choosing one builds it there.
-    private func otherTiles(_ row: PickerRow) -> some View {
-        Menu {
-            Section("Build it on another tile") {
-                ForEach(Array(row.sites.dropFirst().enumerated()), id: \.offset) { _, site in
-                    Button("\(site.place)\n\(site.note) · \(count(site.turns))") { game.choose(site.item, in: picker) }
-                }
-            }
-        } label: {
-            HStack(spacing: 6) {
-                Text("Another tile")
-                    .font(Atlas.body(14))
-                Image(systemName: "chevron.down")
-                    .font(.system(size: 12, weight: .semibold))
-            }
-            .foregroundColor(Atlas.ink)
-            .padding(.horizontal, 12)
-            .frame(minHeight: 44)
-            .contentShape(Rectangle())
-        }
-        .accessibilityLabel("Build \(row.name) on another tile")
-    }
-
-    var body: some View {
-        LazyVStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(picker.rows.enumerated()), id: \.offset) { index, row in
-                let current = index == picker.current
-                if index > 0 { RowSeparator() }
-                Button {
-                    game.choose(row, in: picker)
-                } label: {
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(row.name)
-                                .font(Atlas.body(16))
-                                .foregroundColor(row.blocked == nil ? Atlas.ink : Atlas.muted)
-                            if let reason = row.blocked {
-                                Text(reason)
-                                    .font(Atlas.body(12))
-                                    .foregroundColor(Atlas.muted)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            } else if let site = row.sites.first {
-                                Text("On \(site.place)\n\(site.note)")
-                                    .font(Atlas.body(12))
-                                    .foregroundColor(Atlas.muted)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                        }
-                        Spacer(minLength: 8)
-                        if current {
-                            let now = picker.isResearch ? "Researching now" : "Building now"
-                            let left = turns(row)
-                            Label(left.isEmpty ? now : "\(now) · \(left)", systemImage: "checkmark")
-                                .font(Atlas.body(13))
-                                .foregroundColor(Atlas.good)
-                        } else if row.blocked == nil {
-                            Text(turns(row))
-                                .font(Atlas.number(14))
-                                .foregroundColor(Atlas.muted)
-                        }
-                    }
-                    .padding(.vertical, 10)
-                    .padding(.horizontal, 12)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(RowStyle())
-                // Inside the row's own edge: the group clips anything outside it.
-                .overlay(game.advisedRow == index ? RoundedRectangle(cornerRadius: 10).stroke(Atlas.gilt, lineWidth: 3).padding(3)
-                    .allowsHitTesting(false).accessibilityHidden(true) : nil)
-                .disabled(row.blocked != nil)
-                .id(index)
-                if row.blocked == nil, row.sites.count > 1 { otherTiles(row) }
-            }
-        }
     }
 }
