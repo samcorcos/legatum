@@ -21,6 +21,7 @@ import { atWar, diplomaticCost, offerLabel, teamName, treatyLabel } from './dipl
 import { defenderAt } from './combat';
 import { ownerName } from './barbarians';
 import { empireOfPlayer, headNameIfMet, placeName } from './empires';
+import { possessiveName } from './plural';
 import { withThe } from './resources';
 import { aircraftNeedingOrders, type Hold } from './airWing';
 import { cityFireIsLethal, upgradeSaves } from './cityFire';
@@ -357,8 +358,8 @@ export function describeOrder(o: Order, view: PlayerView): string {
       return `${label}${deal}${cost} on activation · arrives turn ${view.turn + 1}`;
     }
     case 'RespondToProposal':
-      if (call) return o.accept ? `Join ${teamName(view, call.ally)}'s war on ${teamName(view, call.target)} · at War from turn ${view.turn + 1}`
-        : `Decline ${teamName(view, call.ally)}'s call to arms against ${teamName(view, call.target)} · the Alliance stands`;
+      if (call) return o.accept ? `Join ${possessiveName(teamName(view, call.ally))} war on ${teamName(view, call.target)} · at War from turn ${view.turn + 1}`
+        : `Decline ${possessiveName(teamName(view, call.ally))} call to arms against ${teamName(view, call.target)} · the Alliance stands`;
       if (proposal && (proposal.kind ?? 'Peace') === 'Peace') {
         const scope = peaceScope(view, proposal);
         const label = o.accept ? `Accept ${scope.subject}; when both teams agree, it ${scope.ending}.`

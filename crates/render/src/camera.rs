@@ -106,6 +106,25 @@ impl Camera {
         self.center[0] += before[0] - after[0];
         self.center[1] += before[1] - after[1];
     }
+
+    /// Keep a `map_w` x `map_h` map in view on a `vw` x `vh` viewport (the web's `clampCamera` in `gestures.ts`): the
+    /// view may pass the map's edge a little, so that an edge tile can be brought clear of the panels.
+    pub fn keep_on_map(&mut self, map_w: i32, map_h: i32, vw: f32, vh: f32) {
+        let [x0, y0, x1, y1] = geom::map_bounds(map_w, map_h);
+        let clamp = |v: f32, lo: f32, hi: f32, view: f32| {
+            let past = view / 2.0 / self.zoom * 0.6 - 40.0;
+            let (lo, hi) = (lo - past, hi + past);
+            if lo > hi {
+                (lo + hi) / 2.0
+            } else {
+                v.clamp(lo, hi)
+            }
+        };
+        self.center = [
+            clamp(self.center[0], x0, x1, vw),
+            clamp(self.center[1], y0, y1, vh),
+        ];
+    }
 }
 
 #[cfg(test)]
@@ -146,6 +165,42 @@ mod tests {
             // A big screen stops at the web's far limit, though the whole map would fit closer in.
             let wide = ZoomLimits::of(20, 12, 1440.0 * dpr as f32, 900.0 * dpr as f32, dpr);
             assert!((wide.min as f64 / dpr - 0.28).abs() < 1e-5);
+        }
+    }
+
+    /// However far the player drags, part of the map stays on the screen, and as much of it in points at every density.
+    #[test]
+    fn a_drag_never_takes_the_map_off_the_screen() {
+        let [x0, y0, x1, y1] = geom::map_bounds(80, 50);
+        for dpr in [1.0f32, 2.0, 3.0] {
+            let (vw, vh) = (390.0 * dpr, 844.0 * dpr);
+            let far = ZoomLimits::of(80, 50, vw, vh, dpr as f64).min / dpr;
+            for zoom in [far, 0.28, 0.9, 2.4] {
+                for (dx, dy) in [(1.0, 1.0), (-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0)] {
+                    let mut cam = Camera::on_tile(40, 25, zoom * dpr);
+                    cam.pan_by(dx * 1e6, dy * 1e6);
+                    cam.keep_on_map(80, 50, vw, vh);
+                    let [left, top] = cam.world_to_screen(x0, y0, vw, vh);
+                    let [right, bottom] = cam.world_to_screen(x1, y1, vw, vh);
+                    // A fifth of the screen, and 40 world pixels more.
+                    let (sx, sy) = (vw * 0.2 + 39.0 * cam.zoom, vh * 0.2 + 39.0 * cam.zoom);
+                    let at = format!("{zoom} at {dpr}x, dragged {dx},{dy}");
+                    assert!(left <= vw - sx && right >= sx, "{at}: {left}..{right}");
+                    assert!(top <= vh - sy && bottom >= sy, "{at}: {top}..{bottom}");
+                }
+            }
+        }
+    }
+
+    /// A tile at the very edge can still be centred, and a view already on the map does not move.
+    #[test]
+    fn keeping_to_the_map_leaves_a_tile_in_the_centre_alone() {
+        for (c, r) in [(0, 0), (79, 0), (0, 49), (79, 49), (40, 25)] {
+            for zoom in [0.9, 1.8, 2.7] {
+                let mut cam = Camera::on_tile(c, r, zoom);
+                cam.keep_on_map(80, 50, 390.0 * zoom / 0.9, 844.0 * zoom / 0.9);
+                assert_eq!(cam, Camera::on_tile(c, r, zoom), "{c},{r} at {zoom}");
+            }
         }
     }
 

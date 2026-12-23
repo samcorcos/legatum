@@ -367,6 +367,8 @@ fn cases() -> Vec<Value> {
             hot: None,
             attack: false,
             colour: [154, 51, 34, 255],
+            labels: Vec::new(),
+            raised: false,
         }),
         ..Marks::default()
     };

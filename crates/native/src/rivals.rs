@@ -8,7 +8,7 @@
 use legatum_client::diplomacy::{
     Slot, ai_deal_target, borders_open, can_gift_to, diplomacy_slot, empire_name, free_gold,
     gift_recipient, gold_for_viewer, incoming_offers, is_score_game, race, relation_misfit,
-    relation_with, treaty_name, unmet_team, uses_gold, war_declaration,
+    relation_with, treaty_name, unmet_team, uses_gold, verb_for, war_declaration,
 };
 use legatum_core::diplomacy::{
     Agreement, BETRAYAL_TURNS, DiplomaticAction, ProposalId, RelationState, TreatyKind,
@@ -94,6 +94,10 @@ pub struct RivalsPage {
     pub coalition: Option<crate::deal::CoalitionDock>,
     /// "Score ledger" ("VP ledger" in a score game): what your own row opens.
     pub ledger: &'static str,
+    /// Your living teammates a gift can reach (Your team).
+    pub team: Vec<crate::session::team::TeammateRow>,
+    /// Your Age card that can be paid now, under your own row; it opens the card's Pay page.
+    pub age_card: Option<crate::session::team::RaceCard>,
 }
 
 #[derive(Debug, Serialize)]
@@ -259,6 +263,8 @@ pub fn rivals_page(view: &PlayerView, orders: &[Order]) -> RivalsPage {
     }
     RivalsPage {
         score_game,
+        team: crate::session::team::teammate_rows(view, orders),
+        age_card: crate::session::team::race_card(view, orders),
         rows: out,
         coalition: crate::deal::coalition_dock(view, orders),
         ledger: if score_game {
@@ -375,6 +381,8 @@ pub struct Gift {
     pub free: i32,
     /// Gold already queued to them.
     pub queued: i32,
+    /// "Giving 80 Gold to the Mongols." (`team::gift_line`), with its ×.
+    pub line: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -413,7 +421,7 @@ pub fn gift_refusal(view: &PlayerView, team: TeamId) -> String {
     } else if relation_with(view, team).is_some_and(|r| r.state == RelationState::War) {
         format!("You can't give Gold to {name} while at War.")
     } else if gift_recipient(view, team).is_none() {
-        format!("{name} takes no Gold.")
+        format!("{name} {} no Gold.", verb_for(&name, "take"))
     } else {
         format!("You can't give Gold to {name} now.")
     }
@@ -806,7 +814,11 @@ pub fn empire_page(
         .map(|p| AnswerCard {
             id: p.id,
             call: false,
-            title: format!("{name} offers {}", treaty_name(p.kind)),
+            title: format!(
+                "{name} {} {}",
+                verb_for(&name, "offer"),
+                treaty_name(p.kind)
+            ),
             lines: answer_lines(
                 gold_for_viewer(view, p),
                 if p.from == view.team {
@@ -846,7 +858,8 @@ pub fn empire_page(
                 id: c.id,
                 call: true,
                 title: format!(
-                    "{name} calls you to war with {}",
+                    "{name} {} you to war with {}",
+                    verb_for(&name, "call"),
                     empire_name(view, c.target)
                 ),
                 lines: vec![format!("Answer by turn {}.", c.respond_by)],
@@ -900,6 +913,7 @@ pub fn empire_page(
             Gift {
                 free: free_gold(view, orders),
                 queued,
+                line: crate::session::team::gift_line(view, orders, to),
             }
         });
     let endings = view

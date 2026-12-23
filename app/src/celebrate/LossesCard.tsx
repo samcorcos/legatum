@@ -42,7 +42,9 @@ function usePlaybackLeft(still: boolean): boolean {
   const left = () => {
     if (still || !anim?.plan) return 0;
     if (anim.hold) return Infinity;
-    return (Math.max(anim.duration, anim.plan.total) - observerAnimElapsedMs(anim, performance.now())) / Math.max(0.25, anim.rate ?? 1);
+    // A replay is over with its fight, when the story card comes back (`useReplayPlaying`): the two return together.
+    const end = anim.plan.queue?.replay ? anim.plan.queue.end : Math.max(anim.duration, anim.plan.total);
+    return (end - observerAnimElapsedMs(anim, performance.now())) / Math.max(0.25, anim.rate ?? 1);
   };
   const [seen, setSeen] = useState(() => ({ anim, still, playing: left() > 0 }));
   let playing = seen.playing;

@@ -8,6 +8,7 @@
 
 use std::f64::consts::PI;
 
+use legatum_client::marks::OrderMark;
 use legatum_core::types::Faction;
 use tiny_skia::{BlendMode, LineCap, LineJoin, Transform};
 
@@ -49,6 +50,34 @@ pub enum Badge {
     AutoFire,
     /// On its way (`goto`).
     Move,
+    /// This turn's order (`pendingMarksFor`): wins over the others.
+    Order(OrderMark),
+}
+
+/// `MARK_ICON`: the icon of an order's badge.
+pub fn mark_icon(mark: OrderMark) -> &'static str {
+    match mark {
+        OrderMark::Campaign => "mark-campaign",
+        OrderMark::Explore => "unit-scout",
+        OrderMark::Move => "mark-move",
+        OrderMark::Sleep => "mark-sleep",
+        OrderMark::Heal => "mark-heal",
+        OrderMark::Skip => "mark-skip",
+        OrderMark::Found => "mark-found",
+        OrderMark::Disband => "ui-cross",
+        OrderMark::Ranged => "unit-archer",
+        OrderMark::Upgrade => "ui-trend-up",
+        OrderMark::Invalid => "mark-invalid",
+    }
+}
+
+/// The strength cue on an enemy the selected unit could attack: its strength in that fight against yours.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Chip {
+    pub theirs: i32,
+    pub yours: i32,
+    /// Barbarians that spare the Celts: in plain ink.
+    pub neutral: bool,
 }
 
 /// Everything that sets how a unit looks zoomed in: the key of its painted piece.
@@ -76,6 +105,8 @@ pub struct UnitLook {
     pub rank: u8,
     pub fortified: bool,
     pub badge: Badge,
+    /// The strength cue, on an enemy the selected unit could attack.
+    pub strength: Option<Chip>,
     /// A stack of three or more shows its count on this unit.
     pub stack: u8,
     /// Standing on Coast: it rides the painted hull.
@@ -99,6 +130,8 @@ pub struct PipLook {
     pub military: bool,
     pub rank: u8,
     pub hp: i32,
+    /// The strength cue's direction only.
+    pub strength: Option<Chip>,
 }
 
 /// `PIP_HALF`.
@@ -514,6 +547,9 @@ pub fn paint_unit(art: &PieceArt, look: &UnitLook, dpr: f64) -> Pen {
         pen.image(&ic, bx - 5.0, w * 0.35, 12.0, 12.0, 1.0);
     }
     let by = -w * 0.85;
+    if let Some(chip) = look.strength {
+        strength_chip(&mut pen, art, chip, bx + 5.0, by - 5.0, 1.0, false);
+    }
     match look.badge {
         Badge::None => {}
         Badge::Unsupplied => badge(&mut pen, art, bx, by, w * 0.42, "", true, Some("ui-alert")),
@@ -556,6 +592,16 @@ pub fn paint_unit(art: &PieceArt, look: &UnitLook, dpr: f64) -> Pen {
             "",
             false,
             Some("mark-move"),
+        ),
+        Badge::Order(mark) => badge(
+            &mut pen,
+            art,
+            bx,
+            by,
+            w * 0.42,
+            "",
+            true,
+            Some(mark_icon(mark)),
         ),
     }
     if look.stack > 2 {
@@ -670,6 +716,209 @@ pub fn paint_pip(art: &PieceArt, look: &PipLook, dpr: f64) -> Pen {
     }
     if look.hp < 100 {
         health(&mut pen, look.hp, 0.0, 0.0, half, 0.0);
+    }
+    if let Some(chip) = look.strength {
+        strength_chip(&mut pen, art, chip, half + 6.0, -half, 0.8, true);
+    }
+    pen
+}
+
+/// `drawStrengthChip`: an enemy's strength against your selected unit as the difference, centred at (`x`, `y`): a
+/// rising red mark and "4" when it is 4 stronger, a falling green mark and "18" when it is 18 weaker, an even mark when
+/// equal. `mark_only` (zoomed out) drops the number.
+pub fn strength_chip(
+    pen: &mut Pen,
+    art: &PieceArt,
+    chip: Chip,
+    x: f64,
+    y: f64,
+    scale: f64,
+    mark_only: bool,
+) {
+    let h = 14.0 * scale;
+    let dir = (chip.theirs - chip.yours).signum();
+    let color = if chip.neutral {
+        A::INK
+    } else if dir > 0 {
+        A::BAD
+    } else if dir < 0 {
+        A::GOOD
+    } else {
+        A::INK
+    };
+    let px = js_round(11.0 * scale);
+    let text = if mark_only || dir == 0 {
+        String::new()
+    } else {
+        (chip.theirs - chip.yours).abs().to_string()
+    };
+    let face = art.faces.as_ref().map(|f| &f.sans);
+    let tw = match (face, text.is_empty()) {
+        (Some(f), false) => f.width(&text, px),
+        _ => 0.0,
+    };
+    let tri = 8.0 * scale;
+    let pw = tw + tri + if text.is_empty() { 8.0 } else { 10.0 } * scale;
+    let left = x - pw / 2.0;
+    pen.fill(
+        ink::round_rect(left + 0.6, y - h / 2.0 + 1.0, pw, h, 3.0 * scale),
+        A::SHADOW,
+    );
+    let plate = ink::round_rect(left, y - h / 2.0, pw, h, 3.0 * scale);
+    pen.fill(plate.clone(), if dir == 0 { A::LIGHT } else { color });
+    pen.stroke(plate, A::INK, 1.0);
+    let fg = if dir == 0 { A::INK } else { A::LIGHT };
+    let (tx, s) = (left + 4.0 * scale + tri / 2.0, 3.6 * scale);
+    if dir > 0 {
+        pen.fill(
+            ink::polygon(&[(tx - s, y + s * 0.8), (tx + s, y + s * 0.8), (tx, y - s)]),
+            fg,
+        );
+    } else if dir < 0 {
+        pen.fill(
+            ink::polygon(&[(tx - s, y - s * 0.8), (tx + s, y - s * 0.8), (tx, y + s)]),
+            fg,
+        );
+    } else {
+        pen.fill(ink::rect(tx - s, y - s * 0.75, 2.0 * s, s * 0.5), fg);
+        pen.fill(ink::rect(tx - s, y + s * 0.25, 2.0 * s, s * 0.5), fg);
+    }
+    if let (Some(f), false) = (face, text.is_empty()) {
+        pen.text(
+            f,
+            &text,
+            left + 5.0 * scale + tri,
+            y + 0.6,
+            px,
+            Align::Left,
+            Baseline::Middle,
+            fg,
+            None,
+        );
+    }
+}
+
+/// `drawLockMark`: the padlock on a unit a rule holds in place, on the token's top-left shoulder, its anchor the
+/// unit's (`w` its token half-width in half CSS px).
+pub fn paint_lock(art: &PieceArt, w2: u32, dpr: f64) -> Pen {
+    let w = w2 as f64 / 2.0;
+    let (x, y, r) = (-w * 0.95, -w * 0.85, w * 0.55);
+    let e = r.max(5.5) + 2.0;
+    let mut pen = Pen::new(x - e, y - e, x + e, y + e, dpr);
+    badge(&mut pen, art, x, y, r, "", false, Some("mark-lock"));
+    pen
+}
+
+/// A target tag on the phone's map (`targetTags.ts` `drawTargetTags`): the expected result of attacking what stands
+/// there. Its anchor is the tag's centre.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct TagLook {
+    pub text: String,
+    pub tone: legatum_client::marks::TagTone,
+}
+
+/// The tag's height (`hgt`).
+pub const TAG_H: f64 = 20.0;
+
+/// The tag's text split round the marks the lettering face lacks: a lost fight's leading ▼ and a kill's trailing ✕,
+/// drawn as shapes (each about the width the browser's fallback face gives them).
+fn tag_parts(look: &TagLook) -> (bool, String, bool) {
+    let lost = look.tone == legatum_client::marks::TagTone::Loss;
+    match look.text.strip_suffix(" ✕") {
+        Some(t) => (lost, t.to_string(), true),
+        None if look.text == "✕" => (lost, String::new(), true),
+        None => (lost, look.text.clone(), false),
+    }
+}
+
+const TAG_PX: f64 = 12.0;
+/// A ▼ or ✕ and the space beside it.
+const TAG_MARK_W: f64 = 9.0;
+const TAG_SPACE_W: f64 = 3.5;
+
+/// The tag's width: its text's, and 12 px.
+pub fn tag_width(art: &PieceArt, look: &TagLook) -> f64 {
+    let (down, text, cross) = tag_parts(look);
+    let tw = art
+        .faces
+        .as_ref()
+        .map_or(0.0, |f| f.sans.width(&text, TAG_PX));
+    let gap = |on: bool| {
+        if on && !text.is_empty() {
+            TAG_SPACE_W
+        } else {
+            0.0
+        }
+    };
+    let marks = (down as u8 + cross as u8) as f64 * TAG_MARK_W + gap(down) + gap(cross);
+    (tw + marks).ceil() + 12.0
+}
+
+/// `drawTargetTags` for one tag: a rounded slip, the number in 12 px bold. Damage is red, a kill is ink with ✕, a
+/// fight your unit loses is paper with a red ▼, a strike an Air Defence stops is paper with ink.
+pub fn paint_tag(art: &PieceArt, look: &TagLook, dpr: f64) -> Pen {
+    use legatum_client::marks::TagTone;
+    let w = tag_width(art, look);
+    let h = TAG_H;
+    let mut pen = Pen::new(
+        -w / 2.0 - 2.0,
+        -h / 2.0 - 2.0,
+        w / 2.0 + 2.0,
+        h / 2.0 + 2.0,
+        dpr,
+    );
+    let (bg, fg, rim) = match look.tone {
+        TagTone::Kill => (A::INK, A::VELLUM, A::VELLUM),
+        TagTone::Loss => (A::VELLUM, A::RED, A::RED),
+        TagTone::Stopped => (A::VELLUM, A::INK, A::INK),
+        TagTone::Hit => (A::RED, A::VELLUM, A::VELLUM),
+    };
+    let slip = ink::round_rect(-w / 2.0, -h / 2.0, w, h, h / 2.0);
+    pen.fill(slip.clone(), bg);
+    pen.stroke(slip, rim, 1.5);
+    let (down, text, cross) = tag_parts(look);
+    let face = art.faces.as_ref().map(|f| &f.sans);
+    let tw = face.map_or(0.0, |f| f.width(&text, TAG_PX));
+    let gap = |on: bool| {
+        if on && !text.is_empty() {
+            TAG_SPACE_W
+        } else {
+            0.0
+        }
+    };
+    let total = tw + (down as u8 + cross as u8) as f64 * TAG_MARK_W + gap(down) + gap(cross);
+    let mut x = -total / 2.0;
+    let y = 0.5;
+    if down {
+        let (cx, s) = (x + TAG_MARK_W / 2.0, 3.6);
+        pen.fill(
+            ink::polygon(&[(cx - s, y - s * 0.8), (cx + s, y - s * 0.8), (cx, y + s)]),
+            fg,
+        );
+        x += TAG_MARK_W + gap(true);
+    }
+    if let Some(f) = face {
+        pen.text(
+            f,
+            &text,
+            x,
+            y,
+            TAG_PX,
+            Align::Left,
+            Baseline::Middle,
+            fg,
+            None,
+        );
+    }
+    x += tw + gap(cross);
+    if cross {
+        let (cx, s) = (x + TAG_MARK_W / 2.0, 3.2);
+        let mut pb = tiny_skia::PathBuilder::new();
+        pb.move_to((cx - s) as f32, (y - s) as f32);
+        pb.line_to((cx + s) as f32, (y + s) as f32);
+        pb.move_to((cx + s) as f32, (y - s) as f32);
+        pb.line_to((cx - s) as f32, (y + s) as f32);
+        pen.stroke_dashed(pb.finish(), fg, 1.8, None, LineJoin::Round, LineCap::Round);
     }
     pen
 }

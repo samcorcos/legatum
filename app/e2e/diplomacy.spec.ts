@@ -298,7 +298,7 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1000, height: 600 }])
     await page.getByRole('button', { name: /Answer call to arms/ }).first().click();
     const card = page.locator('.call-card');
     await expect(card).toHaveCount(1);
-    await expect(card.locator('.offer-headline')).toContainText(/Your ally .+ calls you to war with .+/);
+    await expect(card.locator('.offer-headline')).toContainText(/calls? you to war with .+/);
     await expect(card.locator('.btn.primary')).toHaveCount(1);
     const join = card.getByRole('button', { name: /^Join the war on/ });
     const decline = card.getByRole('button', { name: 'Decline', exact: true });

@@ -16,7 +16,7 @@ import { empireOfPlayer } from '../../empires';
 import { feel } from '../../feel';
 import { cityDefenceTip, cityFireStatus, cityHealStatus } from '../../format';
 import { WALLS_STONE } from '../../map/siegeMark';
-import { GOAL_CITY_ICON, TOMB_CITY_NOTE, goalCitiesAt, goalCityLine, tombWorking } from '../../goalCities';
+import { GOAL_CITY_ICON, goalCitiesAt, goalCityLine, tombCityNote, tombWorking } from '../../goalCities';
 import { errorsWhere, isProductionOrder, orderCity, refusalLine, toggleBuyTile } from '../../orders';
 import { projectedPopulationForRaze, razeLossLines, razeLosses } from '../../razeLosses';
 import { captureBounty } from '../../foreignCity';
@@ -79,7 +79,8 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
   const based = (view.aircraft ?? []).filter((a) => a.city === city.id);
   const idle = d.idle_buildings ?? [];
   const egyptBuilding = faction === 'Egypt' && !!act.producing && !isGrow(act.producing);
-  const growOption = egyptBuilding ? d.options.find((o) => isGrow(o.item)) : undefined;
+  // Offered only while there is surplus Food to grow on instead.
+  const growOption = egyptBuilding ? d.options.find((o) => isGrow(o.item) && (!o.yields || o.yields.total.food > 2 * city.population)) : undefined;
   // The catalogue by kind, each folded to its best few (units by upgrade line; an older unit only in the open list,
   // after its line's lead). A kind with a single build joins the others under "Other builds".
   // The world wonders this city can't start and the one you built close the World wonders group, which then stands
@@ -243,8 +244,8 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
           {growth && <li><Tip as="div" className="m-row" content={growth.state === 'growing' ? `Grows at ${d.growth_threshold} Food; ${d.food_stored} stored. Each growth claims one more tile.` : 'A city grows when it has Food left after its people eat.'}>
             <span className="m-row-art m-emblem"><LineIcon name="grow" size={20} /></span>
             <span className="m-row-text"><span className="m-row-line"><b>{growth.state === 'growing' && growth.turns !== null ? `Grows to ${city.population + 1} in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}` : growth.state === 'starving' ? 'Starving' : growth.state === 'resisting' ? 'Not growing while it resists' : 'Not growing'}</b></span>
-              <small>{claim ? `Next tile ${claim.place}` : `${d.food_stored} of ${d.growth_threshold} Food`}</small></span>
-            {meter(d.food_stored, d.growth_threshold, 'var(--y-food)')}
+              <small>{growth.state === 'starving' && growth.turns !== null ? `Loses 1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}` : claim ? `Next tile ${claim.place}` : `${d.food_stored} of ${d.growth_threshold} Food`}</small></span>
+            {meter(d.food_stored, d.growth_threshold, growth.state === 'starving' ? 'var(--bad)' : 'var(--y-food)')}
           </Tip></li>}
           {d.resistance > 0 && <Row tone="alarm" art={<Emblem tone="alarm"><Icon name="mark-lock" size={18} /></Emblem>} line={<b>Resisting</b>} sub={`${d.resistance} turn${d.resistance === 1 ? '' : 's'} left: no Food, Production or growth`} />}
           <li data-testid="city-defence"><Tip as="div" className="m-row" content={cityDefenceTip(city, faction)}>
@@ -264,7 +265,7 @@ export function CityPage({ city, view, act, onClose, onDetail }: { city: CityVie
           {exposed && <li><Tip as="div" className="m-row alarm" content={BOMBARD_RULE}><span className="m-row-art m-emblem alarm"><Icon name="ui-alert" size={18} /></span><span className="m-row-text"><span className="m-row-line">{exposed}</span></span></Tip></li>}
           {mark && <Row art={<Emblem><Icon name="capital" size={18} /></Emblem>} line={<b>Original capital</b>} sub={capitalLine(view, mark)} />}
           {goalCitiesAt(view, city.id).map((g) => <Row key={g.kind} testId={`city-goal-${g.kind}`} art={<Emblem><Icon name={GOAL_CITY_ICON[g.kind]} size={18} /></Emblem>} line={goalCityLine(view, g)} />)}
-          {now.tomb && <Row testId="city-tomb-work" art={<Emblem><Icon name="goal-royal-tomb" size={18} /></Emblem>} line={<b>Royal Tomb</b>} sub={TOMB_CITY_NOTE} />}
+          {now.tomb && <Row testId="city-tomb-work" art={<Emblem><Icon name="goal-royal-tomb" size={18} /></Emblem>} line={<b>Royal Tomb</b>} sub={tombCityNote(growth?.state === 'growing')} />}
           {fall && <Row art={<Emblem><Icon name="capital" size={18} /></Emblem>} line={fall} />}
           {offer && <Row testId="city-buy-owner" art={<Emblem><YieldIcon k="gold" size={18} /></Emblem>} line={<>{empireOfPlayer(view, offer.buyer)} can buy it for <b>{offer.price.toLocaleString('en-US')}</b> Gold</>}
             sub="Units in or next to it and Walls raise the price" />}

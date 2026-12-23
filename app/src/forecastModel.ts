@@ -28,7 +28,7 @@ export function laterAttackText(unitLabel: string, target: string, turns: number
 export type ForecastHeadline = {
   /** What happens, in a few words: "Both units survive", "You will destroy the Spearman". */
   title: string;
-  /** Who takes more damage, with both numbers: "You take more damage: you lose 37 health, the Spearman 23." */
+  /** Who takes more damage, with both numbers: "You take more damage: you lose 37 health; the Spearman loses 23 health." */
   detail: string;
   /** The title's own claim: good when the target dies or the city falls, bad when your unit may die, even otherwise (UI review, PR 157). */
   tone: 'good' | 'bad' | 'even';
@@ -59,6 +59,8 @@ export function forecastHeadline(p: {
   intercepted?: boolean;
   /** A teammate's strike could meet that Air Defence first (`air_defence_teammate`): the words say "may". */
   mayPass?: boolean;
+  /** With `mayPass`: what this strike takes off the Walls and the health if it lands. Omitted when that is not known. */
+  through?: { walls: number; health: number };
   /** A Celtic capture: the city burns for Gold (the core sends `sack_gold`). */
   sacked?: boolean;
   /** The Walls and health figures are the whole pooled assault on the city, not this attack alone (#2114 review). */
@@ -75,29 +77,38 @@ export function forecastHeadline(p: {
   const walls = p.wallsLose ?? 0;
   const theyTotal = p.theyLose + walls;
   const tradeTone: ForecastHeadline['tone'] = p.youLose > theyTotal ? 'bad' : theyTotal > p.youLose ? 'good' : 'even';
-  // A walled city's loss names its Walls: "Berlin loses 9 Walls" (and its health, once a hit gets past them).
+  // A walled city's loss names its Walls as the thing that loses health: "Berlin's Walls lose 9 health" (and the city's own
+  // health, once a hit gets past them). "Berea loses 14 Alpine Redoubt" read as if the city lost a building (#2539).
   const wallsName = p.wallsName ?? 'Walls';
-  const theirs = walls > 0 ? `${target} loses ${walls} ${wallsName}${p.theyLose > 0 ? ` and ${p.theyLose} city health` : ''}` : null;
-  const pooledTake = [walls > 0 ? `${walls} ${wallsName}` : null, p.theyLose > 0 ? `${p.theyLose} city health` : null].filter(Boolean).join(' and ');
+  const wallsHit = (hit: number, health: number) => `${p.cityName ?? target}'s ${wallsName} ${wallsName === 'Walls' ? 'lose' : 'loses'} ${hit} health${health > 0 ? ` and the city loses ${health} health` : ''}`;
+  const theirs = walls > 0 ? wallsHit(walls, p.theyLose) : null;
+  // "Your attacks take 32 health from the Walls and 9 from the city" (#2539: "take 32 Alpine Redoubt" read as taking a building).
+  // The card already names the city, and its name here cost the tallest card a line.
+  const pooledTake = walls > 0
+    ? `${walls} health from the ${wallsName}${p.theyLose > 0 ? ` and ${p.theyLose} from the city` : ''}`
+    : p.theyLose > 0 ? `${p.theyLose} health from ${target}` : '';
   const detail = p.pooled && pooledTake
     // Your unit's own loss is in its column and the city-fire line: the headline says what the whole assault does (#2114 review).
     ? `Your attacks take ${pooledTake}.`
     : walls > 0
     ? p.youLose > theyTotal
-      ? `You take more damage: you lose ${p.youLose} health, ${theirs}.`
+      ? `You take more damage: you lose ${p.youLose} health; ${theirs}.`
       : `You deal more damage: ${theirs}; you lose ${p.youLose > 0 ? p.youLose : 'no'} health.`
     : p.youLose <= 0
     ? `You deal more damage: ${target} loses ${p.theyLose} health; you lose no health.`
     : p.youLose > p.theyLose
-      ? `You take more damage: you lose ${p.youLose} health, ${target} ${p.theyLose}.`
+      ? `You take more damage: you lose ${p.youLose} health; ${target} loses ${p.theyLose} health.`
       : p.theyLose > p.youLose
-        ? `You deal more damage: ${target} loses ${p.theyLose} health, you ${p.youLose}.`
+        ? `You deal more damage: ${target} loses ${p.theyLose} health; you lose ${p.youLose} health.`
         : `An even trade: you each lose ${p.youLose} health.`;
   // Combat has no roll (rules 103): each chance is 0 or 100, so the outcome is certain.
   if (p.intercepted && p.mayPass) {
+    // Both outcomes: only the bad one made a strike that may well land read as pointless (#2539).
+    const t = p.through;
+    const lands = !t || t.walls + t.health <= 0 ? '' : ` If not, ${t.walls > 0 ? wallsHit(t.walls, t.health) : `${target} loses ${t.health} health`}.`;
     return p.loss >= 100
-      ? { kind: 'loss', tone: 'bad', tradeTone: 'bad', detail: `Air Defence may stop the strike. If it does, ${target} takes no damage.`, title: `Your ${p.unitLabel} may be destroyed` }
-      : { kind: 'survive', tone: 'bad', tradeTone: 'bad', detail: `If Air Defence stops it, your ${p.unitLabel} loses ${p.youLose} health and ${target} takes no damage.`, title: 'Air Defence may stop the strike' };
+      ? { kind: 'loss', tone: 'bad', tradeTone: 'bad', detail: `If Air Defence stops the strike, ${target} takes no damage.${lands}`, title: `Your ${p.unitLabel} may be destroyed` }
+      : { kind: 'survive', tone: 'bad', tradeTone: 'bad', detail: lands ? `If Air Defence stops it, you lose ${p.youLose} health.${lands}` : `If Air Defence stops it, your ${p.unitLabel} loses ${p.youLose} health and ${target} takes no damage.`, title: 'Air Defence may stop the strike' };
   }
   if (p.intercepted) {
     return p.loss >= 100
@@ -228,6 +239,8 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const defAfter = intercept ? f.defender_hp
     : !city && combined ? combined.hp_after
     : assault && city && !defUnit?.military ? assault.city_hp_after
+    // A city on 0 health: the garrison takes every queued attack directly, so its column pools them too (#2682).
+    : assault?.garrison && assault.garrison.unit === defUnit?.id ? assault.garrison.hp_after
     : Math.max(0, f.defender_hp - hpDealt);
   const combinedDefDelta = !city && combined && !intercept && f.defender_hp > combined.hp_after
     ? `−${f.defender_hp - combined.hp_after} combined`
@@ -260,22 +273,27 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
   const combinedDetail = combinedRow && combined && !intercept && !killedBeforeContact && !skippedAfterLethal
     ? loss >= 100
       ? combinedRawPotential
-        ? `This attack deals up to ${dealt} damage (raw potential).`
+        ? `This attack can deal up to ${dealt} damage.`
         : `This attack deals ${dealt} damage.`
       : combinedRawPotential
         ? youLose <= 0
-          ? `This attack deals up to ${dealt} damage (raw potential); you lose no health.`
-          : `This attack deals up to ${dealt} damage (raw potential); you lose ${youLose} health.`
+          ? `This attack can deal up to ${dealt} damage; you lose no health.`
+          : `This attack can deal up to ${dealt} damage; you lose ${youLose} health.`
         : youLose <= 0
           ? `This attack deals ${dealt} damage; you lose no health.`
           : `This attack deals ${dealt} damage; you lose ${youLose} health.`
     : null;
-  // The city's Walls and health bars pool every attack queued on it this turn: the words say so (#2114 review).
-  const pooledCity = !!assault && !!city && !defUnit?.military && assault.attacks > 1;
+  // The defender's column (the city, or a fallen city's garrison) pools every attack queued on it this turn: the words say so (#2114 review).
+  const pooledCity = !!assault && !!city && assault.attacks > 1 && (!defUnit?.military || assault.garrison?.unit === defUnit.id);
+  // What a strike that a teammate's may shield does if it lands: this strike alone, so not with other attacks on the same target.
+  const throughWalls = city && !defUnit?.military ? f.walls?.expected_damage ?? 0 : 0;
+  const through = intercept && f.air_defence_teammate && !pooledCity && !combined
+    ? { walls: throughWalls, health: Math.min(f.defender_hp, Math.max(0, f.expected_damage_to_defender - throughWalls)) }
+    : undefined;
   const baseHeadline = forecastHeadline({
     win, loss, winLabel, unitLabel, defName, cityName: city?.name ?? null,
     youLose, theyLose: !city && combined ? ownDefLoss : f.defender_hp - defAfter, ranged,
-    wallsLose: wallsLoss, intercepted: !!intercept, mayPass: f.air_defence_teammate, sacked: f.sack_gold != null,
+    wallsLose: wallsLoss, intercepted: !!intercept, mayPass: f.air_defence_teammate, through, sacked: f.sack_gold != null,
     pooled: pooledCity, garrisonHit: !!city && !!defUnit?.military,
     wallsName: city ? itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city.owner)?.faction) : undefined,
   });
@@ -366,7 +384,6 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
     strengths, intercepted: !!intercept,
     city, defUnit, defOwner, defName, unitLabel, fire, win, winLabel, loss, taken, dealt, verdict, tone: headline.tone, strike,
     preContactDamage,
-    combinedReply: combinedMe?.damage_to_attacker ?? 0,
     // The whole-fight block earns its room when a garrison stands under the city or other attacks are pooled; a lone attack on an empty city is already the card above.
     assault: city && assault && (assault.garrison || assault.attacks > 1) ? assault : null,
     counterText,
@@ -408,7 +425,10 @@ export function assaultText(m: ReturnType<typeof forecastModel>, view: PlayerVie
   if (!m.city || !m.assault) return null;
   const g = m.assault.garrison;
   const garrisonName = g ? itemName({ kind: 'Unit', unit: g.kind }, view.players.find((p) => p.id === g.owner)?.faction) : null;
-  return assaultSummary(m.assault, m.city.name, garrisonName, home, m.sacked);
+  // The defender's column has its health already, unless it shows a strike an Air Defence stops while other attacks land.
+  const summary = assaultSummary(m.assault, m.city.name, garrisonName, home, m.sacked, m.defAfter === m.assault.city_hp_after);
+  // A fallen city's garrison is that column itself, so it gets no second row (#2682).
+  return g && m.defUnit?.id === g.unit && m.defAfter === g.hp_after ? { ...summary, rows: summary.rows.filter((r) => r.key !== 'garrison') } : summary;
 }
 
 /** Whether core's pooled assault takes the city this turn: a homecoming then rides in the capture line (#2105 review). */

@@ -18,6 +18,9 @@ use legatum_client::advisor::{
     AdvisorInput, AdvisorMemory, AdvisorTarget, Control, Screen, Suggestion, advisor_suggestion,
 };
 use legatum_client::cycle::{CycleEntry, next_in_cycle};
+/// The supply coins and each supply's page (`crates/native/src/supply.rs`).
+#[path = "supply.rs"]
+pub mod supply;
 #[path = "unit_orders.rs"]
 pub mod unit_orders;
 
@@ -28,9 +31,13 @@ pub use air::Aim;
 /// child module, so it reads the session's state without widening it.
 #[path = "economy.rs"]
 pub mod economy;
+#[path = "team.rs"]
+pub mod team;
 use legatum_client::envelope::{EnvelopeInfo, SaveEnvelope, build_envelope, parse_envelope};
 use legatum_client::founding::{found_blocker_text, is_founder_candidate};
 use legatum_client::intent::{TapAction, TapMode, TapOrder, tap_order};
+use legatum_client::map_tap::{MapTap, confirmed_order, map_tap};
+use legatum_client::marks::Picked;
 use legatum_client::pickers::{PickerRow, item_name, production_rows, research_rows, unit_name};
 use legatum_client::plan::{Decision, next_unit_needing_orders, unit_action};
 use legatum_client::route::{RoutePreview, RouteRisk};
@@ -45,7 +52,8 @@ use legatum_core::{
     AiDifficulty, CityId, Faction, GameSetup, Hex, Order, OrderError, PlayerId, PlayerSetup,
     ProductionItem, TeamId, TechId, UnitId,
 };
-use legatum_render::overlay::{Marks, PendingLine, Route, RouteStep};
+use legatum_render::overlay::Marks;
+use legatum_render::pieces::Focus;
 use legatum_wasm::{Game, PlannedTurn};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -61,17 +69,23 @@ pub const CLIENT_OWNER: u32 = u32::MAX;
 thread_local! {
     /// What each session's map overlay shows, by game handle, with a version bumped on every change: the map reads it
     /// each frame for the game it shows (`map.rs`), so a tap needs no call of its own to redraw the marks.
-    static MARKS: RefCell<HashMap<u32, (u64, Marks)>> = RefCell::new(HashMap::new());
+    /// The selection goes with them, for the city banners' fade.
+    static MARKS: RefCell<HashMap<u32, (u64, Marks, Focus)>> = RefCell::new(HashMap::new());
 }
 
 /// The version of the marks for game `handle`, if a session plays it.
 pub fn marks_version(handle: u32) -> Option<u64> {
-    MARKS.with(|m| m.borrow().get(&handle).map(|(v, _)| *v))
+    MARKS.with(|m| m.borrow().get(&handle).map(|(v, ..)| *v))
 }
 
 /// The marks for game `handle` and their version, if a session plays it.
 pub fn marks(handle: u32) -> Option<(u64, Marks)> {
-    MARKS.with(|m| m.borrow().get(&handle).cloned())
+    MARKS.with(|m| m.borrow().get(&handle).map(|(v, m, _)| (*v, m.clone())))
+}
+
+/// What the player has in hand in game `handle`, with the marks drawn on its units, if a session plays it: its version is the marks'.
+pub fn focus(handle: u32) -> Option<Focus> {
+    MARKS.with(|m| m.borrow().get(&handle).map(|(.., f)| f.clone()))
 }
 
 /// One request from the native screens (`{"m": "tap", "hex": {"q": 3, "r": 4}}`).
@@ -133,6 +147,14 @@ pub enum Request {
     },
     /// Resolve the turn with the pending orders.
     EndTurn,
+    /// Watching an online game this seat is out of: see it as the whole map (`who` null) or as one empire.
+    WatchPerspective {
+        who: Option<u8>,
+    },
+    /// Watching an online game this phone moves on: Ready by itself after each turn (Play), or not (Pause).
+    WatchPlay {
+        on: bool,
+    },
     /// Plan the AI's orders on a background thread while the player plans (on by default).
     PlanAhead {
         on: bool,
@@ -247,6 +269,15 @@ pub enum Request {
     CancelAirOrder {
         plane: UnitId,
     },
+    /// Choose one of an aircraft's two air perks (free: it still flies).
+    PromoteAircraft {
+        plane: UnitId,
+        perk: legatum_core::VeteranPerk,
+    },
+    /// Disband an aircraft at the end of the turn (its one order), or take that back.
+    DisbandAircraft {
+        plane: UnitId,
+    },
     /// Join units to the campaign against `city`, or take them out (None).
     SetCampaign {
         units: Vec<UnitId>,
@@ -306,6 +337,19 @@ pub enum Request {
     CancelAgePayment,
     /// The unit orders beyond moving (`unit_orders.rs`): `{"m": "unit_order", "do": "upgrade"}`.
     UnitOrder(unit_orders::UnitRequest),
+    /// Name a veteran of yours at level 3, a unit or an aircraft (free: its order is kept).
+    Rename {
+        unit: UnitId,
+        name: String,
+    },
+    /// Take back this turn's name for the unit or aircraft (its row in the queued strip).
+    CancelRename {
+        unit: UnitId,
+    },
+    /// Take back this turn's promotion of the unit or aircraft (its row in the queued strip).
+    CancelPromotion {
+        unit: UnitId,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -342,6 +386,9 @@ enum Page {
     Ledger,
     /// The finished game's report, from the end's filled button.
     GameReport,
+    /// A teammate's page, and an Age card's Pay page (`team.rs`).
+    Teammate(PlayerId),
+    AgePay(u8),
 }
 
 /// The Hard plan the advisor explains, for this seat and turn (the web's `advisor_orders`), worked out on a
@@ -441,12 +488,16 @@ pub struct Snapshot {
     pub unit_orders: unit_orders::UnitOrderSnapshot,
     /// Buying, automation, the faction goal, research extras and Buy a city (`economy.rs`).
     pub economy: economy::EconomySnapshot,
+    /// A teammate's page and an Age card's Pay page (`team.rs`).
+    pub team: team::TeamSnapshot,
     /// The game moment on screen (an era, a score check, a wonder, a loss, the end), over everything else.
     pub moment: Option<crate::moments::Moment>,
     /// Moments waiting behind it, shown one at a time.
     pub moments_waiting: usize,
     /// What the music is for: War or Peace, your people, your era.
     pub music: legatum_client::music::MusicChoice,
+    /// The supply coins and the open supply's page (`supply.rs`).
+    pub supply: supply::SupplySnapshot,
 }
 
 /// The advisor's suggestion, with the picker row its current step rings when that picker is open.
@@ -551,6 +602,9 @@ pub struct ForecastSummary {
     /// The web's warning lines, in its words (`attackerRisk`, `cityStrikeWarning`).
     pub risk: Option<String>,
     pub strike: Option<String>,
+    /// The Walls' share of the damage dealt (for the map's target tag).
+    #[serde(skip)]
+    pub walls: i32,
 }
 
 #[derive(Debug, Serialize)]
@@ -571,6 +625,8 @@ pub enum PickerSnapshot {
 
 /// A local game played on the native screens.
 pub struct ClientSession {
+    /// The supply whose page is open (`supply.rs`).
+    supply: supply::SupplyUi,
     /// The game's handle in `GAMES` (owner `CLIENT_OWNER`).
     handle: u32,
     me: u8,
@@ -627,6 +683,8 @@ pub struct ClientSession {
     unit_orders: unit_orders::UnitOrderState,
     /// The economy's open page (`economy.rs`).
     economy: economy::Economy,
+    /// A Triumph's chosen veterans (`team.rs`).
+    team: team::TeamUi,
 }
 
 /// The envelope fields a save carries through the native screens untouched (TS `SaveFile`'s extras).
@@ -643,6 +701,8 @@ const MAX_REWINDS: usize = 1000;
 
 /// End turn refused while the connection is down; a reconnect takes it back.
 const READY_WHEN_CONNECTED: &str = "You can be Ready once you are connected again.";
+/// Whose view is chosen only once the whole team is out (the host refuses it before).
+const WATCH_LOCKED: &str = "You can choose whose view you see once your whole team is out.";
 
 impl Carried {
     fn from_envelope(envelope: &SaveEnvelope) -> Carried {
@@ -709,9 +769,20 @@ fn leaving_turn(view: &PlayerView) -> String {
     }
 }
 
-/// The player's empire is still in the game.
-fn in_play(view: &PlayerView) -> bool {
-    view.players.iter().any(|p| p.id == view.me && p.alive)
+/// The player's empire (`seat`) is still in the game. Watching an online game, the view can be another empire's.
+fn in_play(view: &PlayerView, seat: PlayerId) -> bool {
+    view.players.iter().any(|p| p.id == seat && p.alive)
+}
+
+/// The view as the seat would read it (`me` and `team` its own), for what speaks to the player: the end of the game
+/// seen while watching another empire.
+fn as_seat(view: &PlayerView, seat: PlayerId) -> PlayerView {
+    let mut view = view.clone();
+    if let Some(team) = view.players.iter().find(|p| p.id == seat).map(|p| p.team) {
+        view.me = seat;
+        view.team = team;
+    }
+    view
 }
 
 /// Whether a request opens a page or a picker over the map.
@@ -740,6 +811,11 @@ fn new_campaign() -> String {
 }
 
 impl ClientSession {
+    /// The player's view now (an online game's, as the host last sent it).
+    pub(crate) fn player_view(&self) -> &PlayerView {
+        &self.view
+    }
+
     /// Start a game from GameSetup JSON (`Game::new`'s, e.g. from the engine's `standard_setup` with the
     /// second seat made AI). The player is the first human seat.
     pub fn new(setup_json: &str) -> Result<ClientSession, String> {
@@ -887,6 +963,7 @@ impl ClientSession {
             .and_then(|h| u32::try_from(h).ok())
             .expect("a handle");
         let mut session = ClientSession {
+            supply: Default::default(),
             handle,
             me,
             view,
@@ -920,6 +997,7 @@ impl ClientSession {
             online: None,
             unit_orders: Default::default(),
             economy: economy::Economy::default(),
+            team: team::TeamUi::default(),
         };
         // A finished game opens on its end, as the web's end plate does.
         if session.view.finished {
@@ -950,7 +1028,10 @@ impl ClientSession {
         mut remote: crate::online::RemoteTurn,
     ) -> Result<ClientSession, String> {
         remote.sent = Some(orders.clone());
+        // The host sends a (re)joined seat its own view first: its anchor is the seat.
+        let view_me = view.me;
         let mut session = ClientSession {
+            supply: Default::default(),
             handle: crate::next_handle(),
             me: view.me.0,
             view,
@@ -988,20 +1069,21 @@ impl ClientSession {
             advisor_brain: None,
             lens: Default::default(),
             online: Some(remote),
+            team: team::TeamUi::default(),
         };
         // Coming back to a game that is over opens on its end, as a finished save does; to one that goes on without
         // you, on your empire's fall.
         if session.view.finished {
             let end = crate::moments::end_moment(&session.view, None);
             session.queue_moments(vec![end]);
-        } else if !in_play(&session.view) {
+        } else if !in_play(&session.view, view_me) {
             let fallen = crate::moments::fallen_moment(&session.view);
             session.queue_moments(vec![fallen]);
         }
         crate::online::publish_view(session.handle, &session.view);
         session.drop_campaign_orders();
-        // A finished game has no orders to give.
-        if !session.view.finished {
+        // A finished game has no orders to give, nor an empire out of it.
+        if !session.view.finished && in_play(&session.view, view_me) {
             let first = next_unit_needing_orders(&session.view, &session.plan.orders, None);
             session.select(first.map(Selection::Unit));
         }
@@ -1052,7 +1134,9 @@ impl ClientSession {
         game_id: &str,
         turn: Option<Value>,
         resync: Option<Vec<Order>>,
+        watch: crate::online::seat::Watch,
     ) {
+        let seat = PlayerId(self.me);
         let Some(remote) = self.online.as_mut() else {
             return;
         };
@@ -1063,6 +1147,13 @@ impl ClientSession {
         // that ran out, or passed while this phone was away, teaches nothing.
         let ended = (new_turn && same_game && resync.is_none() && remote.readied)
             .then(|| self.plan.orders.clone());
+        // Another empire's eyes (or the whole map again): the map opens on the new view under a handle of its own,
+        // with no fights carried over from the last (the observer's `set_perspective`).
+        let switched = remote.watch.perspective != watch.perspective;
+        remote.watch = watch;
+        if switched {
+            remote.fights_ms = 0.0;
+        }
         if new_turn {
             remote.new_turn();
         }
@@ -1089,6 +1180,19 @@ impl ClientSession {
             None => {}
         }
         let before = std::mem::replace(&mut self.view, view);
+        // Out of the game before this view: only the game's end still speaks to the player.
+        let was_out = same_game && !in_play(&before, seat);
+        if !in_play(&self.view, seat) {
+            // An empire out of the game gives no orders.
+            self.plan = Plan::default();
+        }
+        if switched {
+            let old = self.handle;
+            MARKS.with(|m| m.borrow_mut().remove(&old));
+            playback::forget(old);
+            crate::online::forget_view(old);
+            self.handle = crate::next_handle();
+        }
         if held {
             self.drop_campaign_orders();
         }
@@ -1111,8 +1215,8 @@ impl ClientSession {
             self.close_air();
             self.reset_unit_orders();
             self.selected = None;
-            // A finished game has no orders to give.
-            if !self.view.finished {
+            // A finished game has no orders to give, nor an empire out of it.
+            if !self.view.finished && in_play(&self.view, seat) {
                 let first = next_unit_needing_orders(&self.view, &self.plan.orders, None);
                 self.select(first.map(Selection::Unit));
             }
@@ -1123,13 +1227,30 @@ impl ClientSession {
             if live {
                 let first = self.selected_unit().map(|u| u.pos);
                 let fights = Playback::of(&events, &before, &self.view).then_go_to(first);
+                if let Some(r) = self.online.as_mut() {
+                    r.fights_ms = fights.length_ms();
+                }
                 playback::publish(self.handle, fights);
             }
             let feel = playback::battle_feel(&parse_events(&events), self.view.me);
             // The seat's own view as it planned the turn that ended; none if this phone missed that turn.
             let planned = Some(&before).filter(|b| same_game && result["turn"] == b.turn);
             let report = turn_report(planned, &self.view, &result, &events);
-            let moments = crate::moments::moments(&before, &self.view, &parse_events(&events));
+            let moments = if was_out {
+                // Watching: the view can be any empire's, and only the end is the player's.
+                let won = parse_events::<legatum_core::Event>(&events)
+                    .into_iter()
+                    .find_map(|e| match e {
+                        legatum_core::Event::GameWon { reason, .. } => Some(reason),
+                        _ => None,
+                    });
+                (self.view.finished && !before.finished)
+                    .then(|| crate::moments::end_moment(&as_seat(&self.view, seat), won.as_deref()))
+                    .into_iter()
+                    .collect()
+            } else {
+                crate::moments::moments(&before, &self.view, &parse_events(&events))
+            };
             self.queue_moments(moments);
             let lines = crate::report::summary(&report, TURN_LINES);
             self.report = Some(report);
@@ -1144,12 +1265,12 @@ impl ClientSession {
             }));
         } else if self.view.finished && !before.finished {
             // The game ended while this phone was away: its last turn's events are gone, but not its end.
-            let end = crate::moments::end_moment(&self.view, None);
+            let end = crate::moments::end_moment(&as_seat(&self.view, seat), None);
             self.queue_moments(vec![end]);
         }
         // Eliminated on a turn this phone was away for: that turn's events never come, so the view tells it.
-        if in_play(&before)
-            && !in_play(&self.view)
+        if in_play(&before, seat)
+            && !in_play(&self.view, seat)
             && !self.view.finished
             && !self.moments.iter().any(|m| m.kind == "fallen")
         {
@@ -1182,6 +1303,25 @@ impl ClientSession {
         self.online.as_mut()
     }
 
+    /// Watching an online game: Ready goes by itself unless this phone moves the game on (the web's `readyObserver`).
+    pub(crate) fn remote_watch_ready(&mut self) {
+        let seat = PlayerId(self.me);
+        let Some(r) = self.online.as_mut() else {
+            return;
+        };
+        if r.auto_ready(&self.view, seat) {
+            self.plan = Plan::default();
+            r.ready = true;
+            r.want_ready = Some(true);
+            r.submit = None;
+        }
+    }
+
+    /// Watching an online game this seat is out of.
+    fn watching(&self) -> bool {
+        self.online.is_some() && !in_play(&self.view, PlayerId(self.me))
+    }
+
     /// The planning turn and its orders, as they go to the host: while Ready stands on an unchanged plan, with the
     /// automated cities' builds, exploring units' steps and campaigns' orders added at Ready (the web's `toggleReady`).
     pub(crate) fn remote_plan(&self) -> (u32, Vec<Order>) {
@@ -1199,6 +1339,19 @@ impl ClientSession {
             self.notice = Some("The game is over.".into());
             return;
         }
+        if self.watching() {
+            // Out of the game: Ready moves the turn on, with no orders.
+            self.plan = Plan::default();
+            if let Some(remote) = self.online.as_mut() {
+                if remote.conn == crate::online::seat::Conn::Open {
+                    remote.toggle_ready();
+                    remote.submit = None;
+                } else {
+                    self.notice = Some(READY_WHEN_CONNECTED.into());
+                }
+            }
+            return;
+        }
         let picks = self.orders_to_submit();
         let base = self.plan.orders.clone();
         let Some(remote) = self.online.as_mut() else {
@@ -1210,6 +1363,28 @@ impl ClientSession {
         } else {
             self.notice = Some(READY_WHEN_CONNECTED.into());
         }
+    }
+
+    /// Watching an online game: ask the host for the whole map (`who` none) or one empire's view. The host lets a
+    /// seat choose once its whole team, AI teammates included, is out; its answer is a view (`remote_view`).
+    fn watch_perspective(&mut self, who: Option<u8>) -> Result<(), String> {
+        if let Some(p) = who
+            && !self.view.players.iter().any(|q| q.id.0 == p)
+        {
+            return Err(format!("there is no empire {p}"));
+        }
+        let watching = self.watching();
+        let Some(r) = self.online.as_mut() else {
+            return Err("this is not an online game".into());
+        };
+        if !(watching && r.watch.observer && r.perspectives) {
+            self.notice = Some(WATCH_LOCKED.into());
+        } else if r.conn != crate::online::seat::Conn::Open {
+            self.notice = Some("You can change the view once you are connected again.".into());
+        } else if r.watch.perspective != who {
+            r.want_perspective = Some(who);
+        }
+        Ok(())
     }
 
     /// What End turn and an online Ready submit: the plan, with automated cities choosing their builds now, as the
@@ -1503,7 +1678,16 @@ impl ClientSession {
         if !self.moments.is_empty() && opens_a_page(request) {
             return self.snapshot();
         }
+        if self.supply_call(request) {
+            return self.snapshot();
+        }
         let handled = self.economy_call(request);
+        if handled != Ok(false) {
+            self.publish_marks();
+            handled?;
+            return self.snapshot();
+        }
+        let handled = self.team_call(request);
         if handled != Ok(false) {
             self.publish_marks();
             handled?;
@@ -1529,8 +1713,9 @@ impl ClientSession {
             // A tap on the map while a picker covers the tray only puts the picker away: no order is
             // ever given with its forecast hidden.
             Request::Tap { hex } => {
-                // A moment covers everything: a tap that reaches the map under it does nothing.
-                if !self.moments.is_empty() {
+                // A moment covers everything: a tap that reaches the map under it does nothing. Watching, the map is
+                // only looked at.
+                if !self.moments.is_empty() || self.watching() {
                     // Nothing.
                 } else if self.economy.page.take().is_some() {
                     // A page covers the map: a tap that reaches it only puts the page away.
@@ -1625,6 +1810,12 @@ impl ClientSession {
                 self.edit_plan(|plan, view| plan.set_research_queue(techs, &view.research))?;
             }
             Request::EndTurn if self.online.is_some() => self.online_ready(),
+            Request::WatchPerspective { who } => self.watch_perspective(who)?,
+            Request::WatchPlay { on } => {
+                if let Some(r) = self.online.as_mut() {
+                    r.playing = on;
+                }
+            }
             Request::EndTurn => self.end_turn()?,
             Request::OpenRivals => {
                 self.close_page();
@@ -1667,8 +1858,18 @@ impl ClientSession {
                 match legatum_client::diplomacy::gift_recipient(&self.view, team)
                     .filter(|_| legatum_client::diplomacy::can_gift_to(&self.view, team))
                 {
+                    // Purchases are paid first (`diplomacy::free_gold`), as on a teammate's page.
+                    Some(_)
+                        if amount
+                            > legatum_client::diplomacy::free_gold(
+                                &self.view,
+                                &self.plan.orders,
+                            ) =>
+                    {
+                        self.notice = Some("You don't have that much Gold to give.".into());
+                    }
                     Some(to) if amount > 0 => {
-                        self.edit_plan(|plan, _| plan.orders.push(Order::GiveGold { to, amount }))?;
+                        self.edit_plan(|plan, _| team::add_gift(&mut plan.orders, to, amount))?;
                     }
                     Some(_) => self.notice = Some("Choose how much Gold to give.".into()),
                     None => self.notice = Some(crate::rivals::gift_refusal(&self.view, team)),
@@ -1747,6 +1948,8 @@ impl ClientSession {
             | Request::UpgradeAircraft { .. }
             | Request::HoldAir { .. }
             | Request::CancelAirOrder { .. }
+            | Request::PromoteAircraft { .. }
+            | Request::DisbandAircraft { .. }
             | Request::SetCampaign { .. }
             | Request::LaunchCampaign
             | Request::DeclineCampaign) => self.air_request(request)?,
@@ -1867,6 +2070,15 @@ impl ClientSession {
                 .orders
                 .retain(|o| Self::age_payment_era(o).is_none()),
             Request::UnitOrder(request) => self.unit_order(request)?,
+            Request::Rename { unit, name } => self.rename(unit, &name)?,
+            Request::CancelRename { unit } => {
+                legatum_client::unit_orders::clear_rename(&mut self.plan.orders, unit);
+                self.close_empty_queue();
+            }
+            Request::CancelPromotion { unit } => {
+                legatum_client::unit_orders::clear_promotion(&mut self.plan.orders, unit);
+                self.close_empty_queue();
+            }
             Request::PlanAhead { on } => {
                 if !on {
                     // A plan still running is let go: End turn plans as usual, the same orders.
@@ -2070,6 +2282,10 @@ impl ClientSession {
             if self.online.is_some() && m.later_action == Some("title") {
                 m.later = Some("Leave game");
             }
+            // Your empire's fall online: the map is watched from here on (the web's "Watch the rest of the game").
+            if self.online.is_some() && m.kind == "fallen" {
+                m.primary = "Watch the rest of the game".into();
+            }
             m.id = self.next_moment;
             self.next_moment += 1;
             self.moments.push_back(m);
@@ -2084,18 +2300,18 @@ impl ClientSession {
             return Ok(());
         }
         if let (Some("pay"), Some(era)) = (m.action, m.era) {
-            // Paid when the turn ends, like any order; a card the rules refuse says why.
-            let pay = Order::Action {
-                action: legatum_core::orders::Action::PayAgeCard {
-                    era,
-                    units: Vec::new(),
-                },
-            };
+            // Paid when the turn ends, like any order; one payment a turn, so it replaces any other queued (a
+            // moment reopened from the dock pays the same way); a card the rules refuse says why.
             return self.edit_plan(|plan, _| {
-                if !plan.orders.contains(&pay) {
-                    plan.orders.push(pay);
-                }
+                plan.orders =
+                    legatum_client::age_cards::pay_age_card(&plan.orders, era, Vec::new());
             });
+        }
+        // A Triumph chooses its veterans on the card's Pay page.
+        if let (Some("choose_veterans"), Some(era)) = (m.action, m.era) {
+            return self
+                .team_call(&json!({ "m": "open_age_pay", "era": era }).to_string())
+                .map(|_| ());
         }
         match (m.action, m.city) {
             (Some("race"), _) => {
@@ -2129,7 +2345,7 @@ impl ClientSession {
 
     /// Put the open page away; a city page puts its city (and its open picker) down too.
     fn close_page(&mut self) {
-        if self.economy.page.take().is_some() {
+        if self.economy.page.take().is_some() || self.supply.page.take().is_some() {
             return;
         }
         match self.page.take() {
@@ -2138,6 +2354,7 @@ impl ClientSession {
                 self.select(None);
             }
             Some(Page::Air) => self.close_air(),
+            Some(Page::AgePay(_)) => self.close_age_pay(),
             _ => {}
         }
     }
@@ -2186,39 +2403,38 @@ impl ClientSession {
             self.select_at(hex);
             return Ok(());
         };
-        let (id, pos) = (unit.id, unit.pos);
-        match pointer_intent(&self.view, Some(unit), hex, TapMode::Normal) {
-            PointerIntent::Select => self.select_at(hex),
-            PointerIntent::Move | PointerIntent::Attack => {
-                let context = TapOrder {
-                    unit: id,
-                    seat: self.me,
-                    turn: self.view.turn,
-                    mode: TapMode::Normal,
-                    target: hex,
-                };
-                match tap_order(self.tap.as_ref(), Some(context), Some(pos), hex) {
-                    TapAction::Select => self.select_at(hex),
-                    TapAction::Preview { order } => {
-                        if self.route(id, hex).path.is_some() {
-                            self.tap = Some(order);
-                        } else {
-                            self.tap = None;
-                            self.notice = Some("It can't get there.".into());
-                        }
-                    }
-                    TapAction::Confirm { .. } => self.confirm()?,
+        let id = unit.id;
+        let intent = pointer_intent(&self.view, Some(unit), hex, TapMode::Normal);
+        let tap = map_tap(
+            &self.view,
+            &self.plan.orders,
+            Some(unit),
+            self.tap.as_ref(),
+            self.me,
+            TapMode::Normal,
+            hex,
+            false,
+        );
+        match tap {
+            // Another tap on the unit's own tile goes on to what else is there (its city).
+            MapTap::Select => {
+                if intent == PointerIntent::None {
+                    self.tap = None;
                 }
+                self.select_at(hex);
             }
-            PointerIntent::Peaceful => {
+            MapTap::Preview { order } => self.tap = Some(order),
+            MapTap::Order { order } => self.give(id, order)?,
+            MapTap::Unreachable => {
+                self.tap = None;
+                self.notice = Some("It can't get there.".into());
+            }
+            MapTap::Peaceful => {
                 self.tap = None;
                 self.notice = Some("You are at Peace with them: declare War first.".into());
             }
-            PointerIntent::None => {
-                // Another tap on the unit's own tile goes on to what else is there (its city).
-                self.tap = None;
-                self.select_at(hex);
-            }
+            // Shots are the unit orders' (`unit_order_tap`); nothing here clears an order.
+            MapTap::NoShot | MapTap::Clear => {}
         }
         Ok(())
     }
@@ -2240,34 +2456,10 @@ impl ClientSession {
             self.notice = Some("Tap where it should go first.".into());
             return Ok(());
         };
-        if tap.mode == TapMode::Ranged {
-            return self.give(
-                tap.unit,
-                Order::RangedAttack {
-                    unit: tap.unit,
-                    target: tap.target,
-                },
-            );
-        }
-        let route = self.route(tap.unit, tap.target);
-        let Some(path) = route.path else {
+        let Some(order) = confirmed_order(&self.view, &self.plan.orders, &tap) else {
             self.tap = None;
             self.notice = Some("It can't get there.".into());
             return Ok(());
-        };
-        // TS `commands.ts::moveSelected`: a confirmed route of more than one step is followed as previewed.
-        let order = if path.len() > 1 {
-            Order::MoveUnitPath {
-                unit: tap.unit,
-                to: tap.target,
-                path,
-                stop_on_block: false,
-            }
-        } else {
-            Order::MoveUnit {
-                unit: tap.unit,
-                to: tap.target,
-            }
         };
         self.give(tap.unit, order)
     }
@@ -2293,8 +2485,13 @@ impl ClientSession {
         Ok(())
     }
 
-    /// Apply an edit to the plan, kept only if the core accepts the orders it adds or changes.
+    /// Apply an edit to the plan, kept only if the core accepts the orders it adds or changes. Once the game is over
+    /// none is, whichever page asks: no turn would carry it out.
     fn edit_plan(&mut self, edit: impl FnOnce(&mut Plan, &PlayerView)) -> Result<(), String> {
+        if self.view.finished {
+            self.notice = Some("The game is over.".into());
+            return Ok(());
+        }
         let mut next = self.plan.clone();
         edit(&mut next, &self.view);
         let before = self.validate(&self.plan.orders)?;
@@ -2455,137 +2652,115 @@ impl ClientSession {
     }
 
     /// The overlay's marks for this moment: the selection, the selected unit's reach and its previewed (or ordered)
-    /// route, and lines to where the other units' pending orders go (`MapCanvas.tsx` `pathInfo`, `pendingLines`).
+    /// route, or standing destination, and lines to where the other units' pending orders go (`map/MapCards.tsx`
+    /// `pathInfo`, `MapCanvas.tsx` `pendingLines`).
     pub fn marks(&self) -> Marks {
-        let view = &self.view;
-        let unit = self.selected_unit();
-        let selected = match self.selected {
-            Some(Selection::Unit(_)) => unit.map(|u| u.pos),
-            Some(Selection::City(id)) => view.cities.iter().find(|c| c.id == id).map(|c| c.pos),
-            None => None,
+        let pointer = legatum_client::marks::Pointer {
+            selected: self.selected.map(|s| match s {
+                Selection::Unit(id) => Picked::Unit(id),
+                Selection::City(id) => Picked::City(id),
+            }),
+            tap: self.tap,
+            hover: None,
+            mode: TapMode::Normal,
+            ..Default::default()
         };
-        let w = view.width.max(1) as usize;
-        let reach = unit
-            .filter(|u| u.max_moves > 0)
-            .map(|u| {
-                reach_tiles(view, u, None)
-                    .into_iter()
-                    .map(|i| Hex::from_offset((i % w) as i32, (i / w) as i32))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let route = unit.and_then(|u| {
-            let (to, confirm) = match self.tap {
-                Some(tap) if tap.unit == u.id && tap.mode == TapMode::Ranged => return None,
-                Some(tap) if tap.unit == u.id => (tap.target, true),
-                _ => match self.plan.pending_unit_order(u.id) {
-                    Some(Order::MoveUnitPath {
-                        path,
-                        stop_on_block: true,
-                        ..
-                    }) => {
-                        let steps = legatum_client::unit_orders::route_steps(view, u, path);
-                        let end = *path.last()?;
-                        return (!steps.is_empty()).then(|| Route {
-                            from: u.pos,
-                            steps: steps
-                                .iter()
-                                .map(|s| RouteStep {
-                                    hex: s.hex,
-                                    turn: s.turn,
-                                    ends_turn: s.ends_turn,
-                                })
-                                .collect(),
-                            attack: legatum_client::intent::enemy_at(view, end),
-                            confirm: false,
-                        });
-                    }
-                    Some(Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. }) => {
-                        (*to, false)
-                    }
-                    _ => return None,
-                },
-            };
-            let preview = self.route(u.id, to);
-            (preview.path.is_some() && !preview.steps.is_empty()).then(|| Route {
-                from: u.pos,
-                steps: preview
-                    .steps
-                    .iter()
-                    .map(|s| RouteStep {
-                        hex: s.hex,
-                        turn: s.turn,
-                        ends_turn: s.ends_turn,
-                    })
-                    .collect(),
-                attack: preview.attack,
-                confirm,
-            })
-        });
-        let pending = self
-            .plan
-            .orders
+        // An aircraft's order is drawn from its base (`air.rs`).
+        // An order that will fail draws no line, and its unit's badge says so.
+        let errors: Vec<usize> = self
+            .validate(&self.plan.orders)
+            .unwrap_or_default()
             .iter()
-            .filter_map(|o| {
-                let (id, to, ranged) = match o {
-                    Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. } => {
-                        (*unit, *to, false)
-                    }
-                    Order::RangedAttack { unit, target } => (*unit, *target, true),
-                    // An aircraft's order is drawn from its base (`air.rs`).
-                    o @ (Order::AirStrike { .. }
-                    | Order::AirRecon { .. }
-                    | Order::Rebase { .. }) => {
-                        return self.air_pending_line(o);
-                    }
-                    _ => return None,
-                };
-                // The selected unit's route is drawn above; its queued shot is a line like the others'.
-                let u = self
-                    .own_unit(id)
-                    .filter(|u| ranged || Some(u.id) != unit.map(|s| s.id))?;
-                Some(PendingLine {
-                    from: u.pos,
-                    to,
-                    attack: ranged || legatum_client::intent::enemy_at(view, to),
-                })
-            })
+            .map(|e| e.index)
             .collect();
+        let turn = legatum_client::marks::turn_marks_with(
+            &self.view,
+            &self.plan.orders,
+            &errors,
+            &pointer,
+            |o| legatum_client::air::air_order_line(&self.view, o),
+        );
+        let unit = self.selected_unit();
         let advisor = self
             .advice_now()
             .and_then(|s| match s.steps.get(s.current)?.target {
                 Some(AdvisorTarget::Tile { hex }) => Some(hex),
                 _ => None,
             });
-        let air = self.air_marks();
-        let campaigns = self.campaign_targets();
         Marks {
             advisor,
-            selected,
-            reach_from: unit.filter(|u| u.max_moves > 0).map(|u| u.pos),
-            reach,
-            route,
-            pending,
-            air,
-            campaigns,
-            camps: legatum_render::overlay::camp_marks(view),
-            settle: self.lens.marks(view, unit.map(|u| u.id), &self.plan.orders),
+            air: self.air_marks(),
+            campaigns: legatum_client::campaigns::campaign_targets(&self.view, &self.plan.orders),
+            camps: legatum_render::overlay::camp_marks(&self.view),
+            // Aiming an aircraft is its own question: a Settle badge could cover a target's ring, and the aim bar has no
+            // room for the lens's key.
+            settle: if self.air_aiming() {
+                Vec::new()
+            } else {
+                self.lens
+                    .marks(&self.view, unit.map(|u| u.id), &self.plan.orders)
+            },
+            ..Marks::of_turn(turn.with_tags(self.target_tags()))
         }
+    }
+
+    /// The phone's target tags (`map/targetTags.ts` `unitTags`): on each target the selected unit can hit, nearest
+    /// first, the expected result of the attack as the forecast strip counts it. A game played online asks its host
+    /// for each forecast, so it shows none yet.
+    fn target_tags(&self) -> Vec<legatum_client::marks::TargetTag> {
+        let Some(u) = self.selected_unit().filter(|_| self.online.is_none()) else {
+            return Vec::new();
+        };
+        legatum_client::marks::land_targets(&self.view, u)
+            .into_iter()
+            .filter_map(|(to, ranged)| {
+                let mode = if ranged { "Ranged" } else { "Melee" };
+                let answer = self
+                    .with_game(|g| g.forecast_json(self.me, u.id.0, to.q, to.r, mode))
+                    .ok()?;
+                let f = serde_json::from_str::<Option<BattleForecast>>(&answer)
+                    .ok()
+                    .flatten()?;
+                let s = forecast_summary(&self.view, u, to, &f);
+                Some(legatum_client::marks::target_tag(
+                    to,
+                    &f,
+                    s.win_chance,
+                    s.loss_chance,
+                    s.expected_damage_to_defender + s.walls,
+                    s.walls,
+                ))
+            })
+            .collect()
     }
 
     /// Publish the marks for the map, bumping their version if they changed.
     fn publish_marks(&self) {
         let marks = self.marks();
+        let focus = Focus {
+            selected_unit: match self.selected {
+                Some(Selection::Unit(id)) => Some(id),
+                _ => None,
+            },
+            selected_city: match self.selected {
+                Some(Selection::City(id)) => Some(id),
+                _ => None,
+            },
+            // The orders' badges, the strength cue and the target tags are drawn on the units.
+            touch: true,
+            ..Focus::of_marks(&marks)
+        };
         MARKS.with(|m| {
             let mut all = m.borrow_mut();
             match all.get_mut(&self.handle) {
-                Some((_, old)) if *old == marks => {}
-                Some((v, old)) => {
+                Some((_, old, held)) if *old == marks && *held == focus => {}
+                Some((v, old, held)) => {
                     *v += 1;
                     *old = marks;
+                    *held = focus;
                 }
                 None => {
-                    all.insert(self.handle, (1, marks));
+                    all.insert(self.handle, (1, marks, focus));
                 }
             }
         });
@@ -2909,12 +3084,24 @@ impl ClientSession {
                 .lens
                 .snapshot(view, self.selected_unit().map(|u| u.id), orders),
             world: crate::worldmap::world_snapshot(view),
-            online: self.online.as_ref().map(|r| r.status(view)),
-            moment: self.moments.front().cloned(),
+            online: self.online.as_ref().map(|r| {
+                let mut status = r.status(view);
+                status.watch = r.watch_status(view, PlayerId(self.me), self.handle);
+                status
+            }),
+            moment: self.moments.front().cloned().map(|mut m| {
+                // A score check whose Pay would replace this turn's other payment says so on its card.
+                if let (Some("pay"), Some(era), Some(card)) = (m.action, m.era, m.card.as_mut()) {
+                    card.replaces = team::replaces_line(view, orders, era);
+                }
+                m
+            }),
             moments_waiting: self.moments.len().saturating_sub(1),
             unit_orders: self.unit_order_snapshot(),
             economy: self.economy_snapshot(),
+            team: self.team_snapshot(),
             music: legatum_client::music::music_for_view(view),
+            supply: self.supply_snapshot(),
         })
     }
 
@@ -2943,6 +3130,10 @@ impl ClientSession {
 
     /// The advisor's suggestion for this moment.
     fn advice_now(&self) -> Option<Suggestion> {
+        // Watching, the view can be another empire's: its decisions are not the player's.
+        if self.watching() {
+            return None;
+        }
         // Online, a Ready seat has nothing left to do (the turn button takes Ready back). While the connection is down
         // the advisor is silent: the host cannot take a Ready.
         if self
@@ -2993,7 +3184,7 @@ impl ClientSession {
     fn start_advice(&mut self) {
         if !self.advisor.enabled
             || self.view.finished
-            || !in_play(&self.view)
+            || !in_play(&self.view, PlayerId(self.me))
             || !matches!(self.advice, Advice::Idle)
         {
             return;
@@ -3197,7 +3388,7 @@ fn risk_text(view: &PlayerView, risk: &RouteRisk) -> (String, bool) {
     (text, false)
 }
 
-/// The most the end-of-turn summary says; the report page has the rest.
+/// The most the end-of-turn summary says, but for the lines that always show; the report page has the rest.
 const TURN_LINES: usize = 4;
 
 /// The report of the turn `result` resolved, from the events the player saw.
@@ -3485,6 +3676,31 @@ pub unsafe extern "C" fn legatum_client_open_file(
     });
     // SAFETY: as the caller promised.
     unsafe { c_session(made, error) }
+}
+
+/// The human seats in a save file's `len` bytes (0 when it is not a save): a file with more than one is hosted
+/// online (Multiplayer's Host a saved game), not opened. Touches no game: any thread.
+///
+/// # Safety
+/// `text` must point to `len` readable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_save_humans(text: *const u8, len: usize) -> u32 {
+    if text.is_null() {
+        return 0;
+    }
+    // SAFETY: the caller passes `len` readable bytes.
+    let bytes = unsafe { std::slice::from_raw_parts(text, len) };
+    guarded(|| Ok(save_humans(std::str::from_utf8(bytes).unwrap_or(""))))
+        .ok()
+        .and_then(|n| u32::try_from(n).ok())
+        .unwrap_or(0)
+}
+
+/// The human seats in a save file's text, 0 when it is not a save.
+pub fn save_humans(text: &str) -> usize {
+    legatum_client::savefile::parse_save_file(text)
+        .map(|envelope| legatum_client::savefile::human_seats(&envelope.game))
+        .unwrap_or(0)
 }
 
 /// Open a synced game's `len` bytes under its campaign id: checked as `legatum_client_open_file` checks a file, or
@@ -3827,6 +4043,7 @@ fn forecast_summary(
         city_fire: fire.map_or(0, |fire| fire.fire),
         risk,
         strike,
+        walls: own_walls,
     }
 }
 
@@ -4010,7 +4227,7 @@ mod tests {
         guest.advisor_skipped.push("research".into());
         let mut next = view;
         next.turn += 1;
-        guest.remote_view(next, "g", None, None);
+        guest.remote_view(next, "g", None, None, Default::default());
         assert!(guest.advisor_skipped.is_empty());
         // The turn ended without this player's Ready: nothing was practised.
         assert!(guest.advisor.practice.is_empty());
@@ -4032,7 +4249,13 @@ mod tests {
             let before = s.view.clone();
             s.end_turn().unwrap();
             let told = s.last_turn.clone().unwrap();
-            guest.remote_view(s.view.clone(), "g", Some(told.clone()), None);
+            guest.remote_view(
+                s.view.clone(),
+                "g",
+                Some(told.clone()),
+                None,
+                Default::default(),
+            );
             assert_eq!(
                 sorted(playback::fights(guest.handle)),
                 sorted(playback::fights(s.handle))
@@ -4053,7 +4276,7 @@ mod tests {
         let mut later = s.view.clone();
         later.turn += 3;
         let told = json!({ "turn": later.turn - 1, "events": [] });
-        guest.remote_view(later, "g", Some(told), Some(Vec::new()));
+        guest.remote_view(later, "g", Some(told), Some(Vec::new()), Default::default());
         assert_eq!(sorted(playback::fights(guest.handle)), last);
     }
 
@@ -4573,6 +4796,8 @@ mod tests {
             "nothing selected yet"
         );
 
+        // The advisor's plan comes from its own thread, and its tile is a mark: not between the calls below.
+        s.wait_for_advice();
         let snap = s.call(r#"{"m":"next_unit"}"#).unwrap();
         let Some(Selected::Unit { id, pos, .. }) = snap.selected else {
             panic!("a unit is selected");
@@ -4630,6 +4855,49 @@ mod tests {
         assert_eq!(changes(&s), game_changes, "no tap changed the game");
         drop(s);
         assert_eq!(marks_version(h), None, "a closed session's marks go");
+    }
+
+    /// A finger never hovers, so a city's banner stays whole over a unit that is merely behind it, and fades only when
+    /// that unit is selected.
+    #[test]
+    fn a_banner_fades_only_over_the_selected_unit() {
+        use legatum_render::pieces::layout::{
+            BANNER_FOCUS_ALPHA, UnitBox, banner_unit_overlap_alpha,
+        };
+        let mut s = session();
+        // The advisor's ring depends on whether its background plan was ready, which would make the marks below vary.
+        s.advisor.enabled = false;
+        let h = s.handle();
+        let unit = s.view.units.iter().find(|u| u.owner == s.view.me);
+        let (id, pos) = unit.map(|u| (u.id, u.pos)).expect("a unit of ours");
+        let alpha = || {
+            let behind = [UnitBox {
+                id,
+                pos,
+                rect: (10.0, 10.0, 20.0, 20.0),
+            }];
+            let city = Hex::new(pos.q, pos.r + 1);
+            let focus = focus(h).expect("published");
+            banner_unit_overlap_alpha((0.0, 0.0, 60.0, 20.0), city, false, &behind, &focus)
+        };
+        assert_eq!(alpha(), 1.0, "nothing selected");
+        let select = json!({ "m": "select_unit", "unit": id }).to_string();
+        s.call(&select).unwrap();
+        assert_eq!(alpha(), BANNER_FOCUS_ALPHA);
+
+        // Its twin on the same tile changes no mark, but the map must still hear of it.
+        let (before, marked) = marks(h).unwrap();
+        let mut twin = s.view.units.iter().find(|u| u.id == id).unwrap().clone();
+        twin.id = UnitId(9_999);
+        s.view.units.push(twin);
+        s.selected = Some(Selection::Unit(UnitId(9_999)));
+        s.publish_marks();
+        let (after, still) = marks(h).unwrap();
+        assert_eq!(still, marked);
+        assert!(after > before);
+        assert_eq!(alpha(), 1.0, "the unit behind is no longer in hand");
+        s.call(r#"{"m":"deselect"}"#).unwrap();
+        assert_eq!(alpha(), 1.0, "let go again");
     }
 
     /// End turn's summary names what happened to the player in the web report's words ("Bern grew to 2

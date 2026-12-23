@@ -1,3 +1,4 @@
+import { keepTurns } from '../format';
 import { warForecast } from '../map/targetTags';
 import { canQuoteDeal, dealPrice } from '../quickTrade';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
@@ -290,7 +291,7 @@ function reachableInstruction(
     return step.target.value ? `Tap ${perkName(step.target.value as VeteranPerk)}, then tap Choose.` : 'Tap a perk, then tap Choose.';
   }
   if (kind === 'tray-orb') return step.target?.kind === 'control' && step.target.name === 'promote' ? step.instruction.replace(/^Tap /, 'Tap Promote, then ')
-    : step.instruction.replace(/^Tap Auto-explore/, 'Tap Explore').replace(/^Tap Upgrade to [^,.]+/, 'Tap Upgrade').replace(/^Tap Siege under Improve/, 'Tap Siege')
+    : step.instruction.replace(/^Tap Auto-explore/, 'Tap Explore').replace(/^Tap Upgrade to [^,.]+/, 'Tap Upgrade')
       .replace(/^Tap Recon…/, 'Tap Recon').replace(/tap Skip this turn/, 'tap Skip turn');
   // The phone shell's Victory race page: a rival's row opens its page (no Diplomacy button), the coalition is its dock.
   if (kind === 'race-pill' || kind === 'race-page' || kind === 'empire-page') {
@@ -888,14 +889,14 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
       {(modal || inPlacement) && seal}
       <div className="advisor-copy" role="status" aria-live="polite" aria-atomic="true">
         <h3>{seal}<span>{suggestion.title}</span></h3>
-        <p>{suggestion.why}</p>
+        <p>{keepTurns(suggestion.why)}</p>
         {/* The how-it-works line is for reading before acting: step 1 only, so later steps leave the map clear. */}
         {/* Once a unit on the city is in hand (step 1 rings its Open city link) the player has read it: the shorter card
             then fits beside the map's panels instead of over the selection. */}
         {suggestion.detail && suggestion.current === 0 && !(step?.target?.kind === 'control' && step.target.name === 'openCity') && <p className="advisor-detail">{suggestion.detail}</p>}
       </div>
       {step && <div className="advisor-step">{suggestion.steps.length > 1 && <span className="advisor-count">Step {suggestion.current + 1} of {suggestion.steps.length}</span>}
-        <strong>{stepInstruction(step, effectiveAnchorKind, anchorLabel(step.target, resolvedStepTarget))}</strong>{step.key && <Kbd>{step.key}</Kbd>}{modal && <span className="advisor-dialog-why">{suggestion.why}</span>}
+        <strong>{stepInstruction(step, effectiveAnchorKind, anchorLabel(step.target, resolvedStepTarget))}</strong>{step.key && <Kbd>{step.key}</Kbd>}{modal && <span className="advisor-dialog-why">{keepTurns(suggestion.why)}</span>}
       </div>}
       <div className="advisor-actions">
         {welcome ? <button className="btn primary" onClick={() => markSeen('welcome')}>Continue {!touch && <Kbd>Return</Kbd>}</button>

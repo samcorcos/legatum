@@ -71,7 +71,7 @@ describe.each(OWN)('%s names its Walls %s on every surface', (faction, name) => 
     const w = forecastWhy(f, model, v, archer, city.pos, { ranged: true });
     const texts = [...w.notes.map((n) => n.text), ...w.health.map((h) => h.label), model.headline.detail, strikeOutcome(f, true, name)];
     for (const t of texts) expect(t, t).not.toMatch(generic);
-    expect(w.notes.find((n) => n.key === 'walls')!.text).toBe(`${name} II: Siege does full damage to Bern's ${name}. This hit breaks it.`);
+    expect(w.notes.find((n) => n.key === 'walls')!.text).toBe(`Level II ${name}: Siege does full damage to it. This hit breaks it.`);
     expect(w.health.map((h) => h.label)).toContain(`Bern ${name}`);
   });
 
@@ -80,7 +80,7 @@ describe.each(OWN)('%s names its Walls %s on every surface', (faction, name) => 
     const half = { walls: { tier: 1, covered: 0, percent: 50, built_in: false } } as unknown as BattleForecast;
     for (const t of [wallsLine(f, 'Bern', 'Archer', 1, 27, name)!.text, wallsLine(half, 'Bern', 'Archer', 1, 18, name)!.text, splitWallsName(`Upgrade ${name} (+20%)`).note!])
       expect(t, t).not.toMatch(generic);
-    expect(wallsLine(half, 'Bern', 'Archer', 0, 18, name)!.text).toBe(`${name} I takes this hit at half damage.`);
+    expect(wallsLine(half, 'Bern', 'Archer', 0, 18, name)!.text).toBe(`Level I ${name} halves this hit.`);
     expect(wallsLine(f, 'Bern', 'Archer', 1, 27, name)!.text).toContain('This hit breaks it.');
   });
 });

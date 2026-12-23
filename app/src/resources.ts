@@ -3,6 +3,7 @@
 import { IMPROVEMENT_INFO, RULES, TECH_NAME, forgesName, itemName, pluralUnit } from './data';
 import { improvementGain, improvementKindFor, improvementProductionBonusTech, improvementUpgradeYields } from './improvements';
 import { empireOfPlayer, PEOPLE_NAME } from './empires';
+import { possessiveName } from './plural';
 import { distance, hexAt } from './hex';
 import { terrainYields } from './settlement';
 import type { BuildingKind, Faction, Hex, ImprovementKind, PlayerView, Resource, ResourceClass, SupplyView, TechId, Terrain, TileView, UnitKind, Yields } from './types';
@@ -93,14 +94,17 @@ export const aWorks = (r: Resource): string => {
 
 /**
  * The fix for a shortage, said the same way everywhere (core `fix_clause`): "Bring another Iron deposit
- * inside your borders, or build a Mine on one for +1 Iron" (an Oil Well for Oil). `any` says "another" (you already have one).
+ * inside your borders, or build a Mine on one for +1 Iron" (an Oil Well for Oil). `any` says "another" (you already have one);
+ * with none yet only the deposit is named, because a Mine adds supply only on one (a supply leased out in full is
+ * not special-cased).
  */
 export const supplyPerDeposit = (faction?: string): number => SUPPLY_PER_DEPOSIT * (faction === 'Germany' ? 2 : 1);
 export const supplyPerMine = (faction?: string): number => SUPPLY_PER_MINE * (faction === 'Germany' ? 2 : 1);
 
 export function fixClause(r: Resource, any: boolean, faction?: string): string {
   const name = RESOURCE_INFO[r].name;
-  return `Bring ${any ? `another ${name} deposit` : `${withArticle(name)} deposit`} inside your borders, or build ${aWorks(r)} on one for +${supplyPerMine(faction)} ${name}.`;
+  if (!any) return `Bring ${withArticle(name)} deposit inside your borders.`;
+  return `Bring another ${name} deposit inside your borders, or build ${aWorks(r)} on one for +${supplyPerMine(faction)} ${name}.`;
 }
 
 /**
@@ -212,27 +216,29 @@ export const supplyRuleText = (r: Resource, faction?: string): string => `Each $
 
 /**
  * The tile card's benefits for a resource, one short line each: what it gives the tile's improvement
- * and, for strategic ones, the supply a deposit inside your borders gives and what uses it.
+ * and, for strategic ones, the supply a deposit inside your borders gives and what uses it. Someone who only
+ * watches (`watching`) reads the same lines without "your", with the
+ * name of the empire that holds the tile (`holder`).
  */
-export function resourceBenefitLines(r: Resource, known: readonly TechId[], faction?: string): string[] {
+export function resourceBenefitLines(r: Resource, known: readonly TechId[], faction?: string, watching = false, holder?: string): string[] {
   const info = RESOURCE_INFO[r];
   const gain = nileYields(faction, improvementGain(r, known));
   const bonus = YIELD_WORD.filter(([k]) => gain[k]).map(([k, word]) => `+${gain[k]} ${word}`).join(', ');
-  const lines = bonus ? [`${bonus} with ${aWorks(r)}`] : info.class === 'Strategic' ? [] : [emptyBonusLine(r, faction)];
+  const lines = bonus ? [`${bonus} with ${aWorks(r)}`] : info.class === 'Strategic' ? [] : [emptyBonusLine(r, faction, watching)];
   if (info.class === 'Strategic') {
-    lines.push(`Supplies ${supplyPerDeposit(faction)} ${info.name} inside your borders, ${supplyPerDeposit(faction) + supplyPerMine(faction)} with ${aWorks(r)}`);
+    lines.push(`Supplies ${supplyPerDeposit(faction)} ${info.name} inside ${!watching ? 'your' : holder ? possessiveName(holder) : 'an empire’s'} borders, ${supplyPerDeposit(faction) + supplyPerMine(faction)} with ${aWorks(r)}`);
     // What the resource is for, so a first-time player can tell Niter from Coal by the card alone.
     const users = resourceUsers(r, faction);
-    if (users) lines.push(`Used by ${users}`);
+    if (users) lines.push(`Used by ${watching ? users.replace(/^your /, '') : users}`);
   }
   return lines;
 }
 
 /** Why a resource gives this faction nothing to build: Egypt has no Production, the Inca use no Gold (core `improvements::gives_nothing`). */
-function emptyBonusLine(r: Resource, faction?: string): string {
+function emptyBonusLine(r: Resource, faction?: string, watching = false): string {
   // Steam Power gives every Mine +1 Production, so a Copper Mine is worth building for the Inca from then on.
   if (faction === 'Inca') return r === 'Copper' ? `Nothing to build here until ${TECH_NAME.SteamPower}: the Inca use no Gold` : 'Nothing to build here: the Inca use no Gold';
-  return 'Nothing to build here: you have no Production';
+  return `Nothing to build here: ${watching ? 'Egypt has' : 'you have'} no Production`;
 }
 
 /** "Coal: revealed by Machine Tools" for strategic resources the viewer can't see yet. */

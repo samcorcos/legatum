@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalS
 import { laneDrop } from '../celebrate/laneDrop';
 import { isReadOnlyObserver, stepReport, toggleLastTurnReport, useGame, viewedReport } from '../store';
 import {
-  CATEGORY_LABEL, contextFromViews, filterLines, groupLines, lineSegments, toneCounts,
+  CATEGORY_LABEL, contextFromViews, filterLines, groupLines, keepTurns, lineSegments, toneCounts,
   type EventCategory, type ReportFilter, type ReportLine, type Tone,
 } from '../format';
 import { EmpireMark } from './EmpireIdentity';
@@ -86,6 +86,8 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
   // An observer and an eliminated player have no This Turn panel to name.
   const observing = useGame(isReadOnlyObserver);
+  // Someone watching AI empires has no side: the playback bar picks whose news this is, so there is no Mine or Team.
+  const watching = useGame((s) => s.observer.active);
   const { holding } = useCelebration();
   const open = requested && !holding;
   const seat = useGame((s) => s.seat);
@@ -168,7 +170,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const solo = embedded && !!ctx && ctx.team.length <= 1;
   const teamShows = (f: ReportFilter) => !!report && !!ctx && groupLines(filterLines(report.lines[seat] ?? [], f, ctx)).some((g) => !hidden.has(g.category));
   const auto: ReportFilter = solo ? 'mine' : 'team';
-  const filter: ReportFilter = picked === null ? (teamShows(auto) ? auto : 'all') : solo && picked === 'team' ? 'mine' : picked;
+  const filter: ReportFilter = watching ? 'all' : picked === null ? (teamShows(auto) ? auto : 'all') : solo && picked === 'team' ? 'mine' : picked;
   const lines = report && ctx ? filterLines(report.lines[seat] ?? [], filter, ctx) : [];
   const groups = groupLines(lines);
   if (!open || !report) return null;
@@ -180,7 +182,8 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const newer = index >= 0 && index < history.length - 1 ? history[index + 1] : null;
   const isLatest = report === latest;
   const close = () => set({ reportOpen: false });
-  const kicker = <div className="report-kicker">{isLatest ? 'Latest' : `${(latest?.turn ?? report.turn) - report.turn} turn${(latest?.turn ?? report.turn) - report.turn === 1 ? '' : 's'} ago`}</div>;
+  const turnsAgo = (latest?.turn ?? report.turn) - report.turn;
+  const age = !isLatest && <span className="report-age">{turnsAgo} turn{turnsAgo === 1 ? '' : 's'} ago</span>;
   const show = (l: ReportLine) => {
     if (!l.at) return;
     jumpTo(l.at, true);
@@ -195,12 +198,11 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
     }}>
       <div className={`report-head${embedded ? ' compact' : ''}`}>
         <div className="report-head-main">
-          {!embedded && kicker}
-          {!embedded && <h3>Turn report</h3>}
+          {!embedded && <div className="report-title"><h3>Turn report</h3>{age}</div>}
           <div className="report-stepper" role="group" aria-label="Turn">
             <button className="icon-btn report-step" disabled={!older} onClick={() => stepReport(-1)}
               aria-label={older ? `Previous turn: turn ${older.turn}` : 'No earlier report'} title={older ? `Turn ${older.turn} ([)` : `Reports are kept for the last ${history.length} turns`}>{'\u25C0\uFE0E'}</button>
-            <span className="report-turn" title={CALENDAR_NOTE}>Turn {report.turn} · {calendarLabel(report.turn)}{embedded && kicker}</span>
+            <span className="report-turn" title={CALENDAR_NOTE}>Turn {report.turn} · {calendarLabel(report.turn)}{embedded && age}</span>
             <button className="icon-btn report-step" disabled={!newer} onClick={() => stepReport(1)}
               aria-label={newer ? `Next turn: turn ${newer.turn}` : 'This is the latest report'} title={newer ? `Turn ${newer.turn} (])` : 'Latest report'}>{'\u25B6\uFE0E'}</button>
           </div>
@@ -214,13 +216,13 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
         </button>}
       </div>
       <div className="report-filters" id="report-filters" hidden={embedded && !filtersOpen}>
-        <div className="seg small">
+        {!watching && <div className="seg small">
           {((solo ? ['mine', 'all'] : ['mine', 'team', 'all']) as ReportFilter[]).map((f) => (
             <button key={f} className={filter === f ? 'on' : ''} aria-pressed={filter === f} onClick={() => setFilter(f)}>
               {f === 'mine' ? 'Mine' : f === 'team' ? 'Team' : 'Everyone'}
             </button>
           ))}
-        </div>
+        </div>}
         <div className="chips">
           {groups.map(({ category: c, lines: categoryLines }) => (
             <button
@@ -286,7 +288,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
                             ? <b key={k} className={`hp-delta ${p.tone}`}>{p.text}</b>
                             : p.literal
                               ? <span key={k}>{p.text}</span>
-                              : <span key={k}><Amounts text={p.text} /></span>)}
+                              : <span key={k}><Amounts text={keepTurns(p.text)} /></span>)}
                         </span>
                       </span>
                       {l.details.length > 0 && <span className="rline-more">{isOpen ? '−' : '+'}</span>}
@@ -296,7 +298,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
                     {l.reopenEra && <button className="link rline-show-card" onClick={() => useGame.getState().reopenEra(l.reopenEra!.era, l.reopenEra!.first, l.reopenEra!.age)}>{l.reopenEra.age != null ? 'Show score check' : 'Show card'}</button>}
                     {l.openLedger && <button className="link rline-show-card" onClick={() => set({ vpExpanded: true })}>Score ledger</button>}
                     {l.reopenHold && <button className="link rline-show-card" onClick={() => set({ holdReopen: l.reopenHold! })}>Show card</button>}
-                    {l.openInboxTeam !== undefined && <button className="btn primary" onClick={() => set({
+                    {l.openInboxTeam !== undefined && <button className="btn" onClick={() => set({
                       diplomacyOpen: true, diplomacyTeam: l.openInboxTeam!, reportOpen: false,
                     })}>Open Diplomacy</button>}
                     {l.details.length > 0 && (

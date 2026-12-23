@@ -159,6 +159,18 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
     await strip.getByRole('button', { name: /Skip/ }).click();
     await expect(story, 'the story card comes back after the replay').toContainText('The buried hoard');
     await page.screenshot({ path: `${art}/${width}x${height}-13-story-back.png` });
+    // Esc pressed twice to skip a replay: the first press is the fight's, and the second does not close the card that
+    // came back. The losses strip is back with it, not a second or two later.
+    await inject(page, true);
+    await page.locator('.losses-strip').getByRole('button', { name: 'Show losses on map' }).click();
+    await replaySlowly(page);
+    await expect(strip).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+    await expect(strip).toHaveCount(0);
+    const back = await page.evaluate(() => ({ story: document.querySelector('.moment-card:not(.losses-card)')?.textContent ?? '', strip: !!document.querySelector('.losses-strip') }));
+    expect(back.story, 'the story card is still up after a double Esc').toContain('The buried hoard');
+    expect(back.strip, 'the losses strip is back with the story card').toBe(true);
   });
 }
 

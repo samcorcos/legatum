@@ -647,8 +647,7 @@ impl Planner<'_> {
         };
         let work_priority = if self.view().turn >= self.decisions.work_plan_turn as u32
             && self
-                .work_plan
-                .as_ref()
+                .work_plan()
                 .is_some_and(|p| p.research.contains(&tech) && p.turns <= self.turns_remaining())
         {
             350

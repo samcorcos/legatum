@@ -227,10 +227,14 @@ struct OnlineHome: View {
                 if joinLeads {
                     hostButton(filled: false)
                 }
+                savedGameRow
             }
         } dock: {
-            // The note (when hosting works again) only when no refusal is showing.
-            OnlineDock(notice: view.notice, note: view.notice == nil && view.hostBlocked ? view.hostLine : nil) {
+            // The note (when hosting works again, or the saved game hosted) only when no refusal is showing, and not
+            // while the button itself says Opening….
+            OnlineDock(notice: view.notice,
+                       note: view.notice == nil && !view.hostBusy && !online.choosing
+                           && (view.hostBlocked || view.hostSave != nil) ? view.hostLine : nil) {
                 if let row = lead, joinLeads {
                     Button { join(row) } label: { Text("Join").frame(minWidth: 132) }
                         .buttonStyle(AtlasButtonStyle(filled: true))
@@ -243,8 +247,11 @@ struct OnlineHome: View {
         }
     }
 
-    /// The dock joins a game rather than hosting one.
-    private var joinLeads: Bool { lead != nil && !view.hostLeads }
+    /// The dock joins a game rather than hosting one (never while a chosen save is being read).
+    private var joinLeads: Bool { lead != nil && !view.hostLeads && !online.choosing }
+
+    /// Hosting is under way, or a chosen save is still being read: the host controls wait.
+    private var opening: Bool { view.hostBusy || online.choosing }
 
     private func hostButton(filled: Bool) -> some View {
         Button {
@@ -252,13 +259,58 @@ struct OnlineHome: View {
             online.setName(name)
             online.send(["m": "host"])
         } label: {
-            Text(view.hostBusy ? "Opening…" : "Host a game").frame(minWidth: filled ? 132 : nil)
+            Text(opening ? "Opening…" : view.hostSave != nil ? "Host this save" : "Host a game")
+                .frame(minWidth: filled ? 132 : nil)
         }
         .buttonStyle(AtlasButtonStyle(filled: filled))
-        .disabled(view.hostBusy || view.codeProblem != nil)
+        .disabled(opening || view.codeProblem != nil)
+    }
+
+    /// Host a saved game (a file on this phone), or, with one chosen, a new game instead: the web's quiet row.
+    private var savedGameRow: some View {
+        Button {
+            Feel.select()
+            online.setName(name)
+            if view.hostSave != nil {
+                online.send(["m": "drop_save"])
+            } else {
+                let online = self.online
+                SaveFileSharing.pick { online.chooseSave($0) }
+            }
+        } label: {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(view.hostSave != nil ? "Host a new game instead" : "Host a saved game")
+                        .font(Atlas.body(16))
+                        .foregroundColor(Atlas.ink)
+                    if view.hostSave == nil {
+                        Text("From a file on this phone")
+                            .font(Atlas.body(13))
+                            .foregroundColor(Atlas.muted)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                // It opens the file picker; with a save chosen it only switches back to a new game.
+                if view.hostSave == nil {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(Atlas.muted)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(RowStyle())
+        .rowGroup()
+        .disabled(opening)
     }
 
     private func join(_ row: OnlineGameRow) {
+        guard !online.choosing else { return }
         Feel.commit()
         online.setName(name)
         online.send(["m": "join", "room": row.room, "playing": row.playing, "locked": row.locked])
@@ -689,13 +741,16 @@ struct OnlineRoomPage: View {
 // MARK: On the game screen
 
 /// The other players on the map: one hairline line ("1:23 · 2 planning · Ada away"), shown only while someone is
-/// still planning or away, the timer runs, or the connection is down. A tap opens the players page.
+/// still planning or away, the timer runs, or the connection is down. A tap opens the players page. On the watch
+/// screen (`watching`), whose foot line already names who the turn waits for, only the timer and the connection.
 struct OnlineSeatBar: View {
     let status: OnlineTurnStatus
+    var watching = false
     let open: () -> Void
 
     private var planning: Int {
-        status.seats.filter { !$0.me && $0.connected && !$0.ready && $0.status != "Out of the game" }.count
+        if watching { return 0 }
+        return status.seats.filter { !$0.me && $0.connected && !$0.ready && $0.status != "Out of the game" }.count
     }
 
     private var connectionLine: String? {
@@ -708,11 +763,11 @@ struct OnlineSeatBar: View {
     }
 
     var shown: Bool {
-        (status.ready && planning > 0) || !status.awayNames.isEmpty || status.secondsLeft != nil || connectionLine != nil
+        (status.ready && planning > 0) || awayText != nil || status.secondsLeft != nil || connectionLine != nil
     }
 
     private var awayText: String? {
-        guard !status.awayNames.isEmpty else { return nil }
+        guard !watching, !status.awayNames.isEmpty else { return nil }
         return "\(OnlineWords.names(status.awayNames)) away"
     }
 

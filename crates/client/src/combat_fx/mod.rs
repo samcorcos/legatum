@@ -17,7 +17,7 @@ pub use air::{
     AirPose, INTERCEPT_BURSTS, INTERCEPT_LABEL_MS, intercept_end, intercept_impacts,
     intercept_poses,
 };
-pub use cues::{CUE_FADE_MS, CUE_HOLD_MS, Cue, Tone, battle_cues, cues_at};
+pub use cues::{CUE_DRIFT, CUE_FADE_MS, CUE_HOLD_MS, Cue, Tone, battle_cues, cues_at};
 pub use queue::{Beat, Queue};
 
 use std::collections::{BTreeMap, HashMap};

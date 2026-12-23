@@ -19,6 +19,7 @@ import { EmpireCrest, EraObjectives, FAMILY_ICON, Meter, VpPips, VpSeal, empireV
 import { holdWords } from '../raceView';
 import { TWO_VP_AGE } from '../ageCards';
 import { type Source, type VpEmpire, type VpModel, type VpRow } from '../vpModel';
+import { pluralName, possessiveName, verbFor } from '../plural';
 import type { ObjectiveFamily, PlayerView } from '../types';
 import './scoreLedger.css';
 
@@ -43,9 +44,9 @@ function WorkCell({ s, e }: { s: Source; e: VpEmpire }) {
   if (s.owners.includes(e.id)) return <div className="sl-cell"><Token e={e} icon={s.icon} title={`${e.isMe ? 'You' : e.name}: ${f?.label ?? 'world wonder'} · +${s.vp} VP`} /><small className="sl-under">{f?.label}</small></div>;
   if (f?.label) {
     const [name, prog] = f.label.split(/ (?=\d)/);
-    return <div className="sl-cell"><Socket title={`${e.isMe ? 'You are' : `${e.name} is`} building the ${f.label}`} /><small className="sl-under">{name}<span className="sl-building"> {prog}</span></small></div>;
+    return <div className="sl-cell"><Socket title={`${e.isMe ? 'You are' : `${e.name} ${pluralName(e.name) ? 'are' : 'is'}`} building the ${f.label}`} /><small className="sl-under">{name}<span className="sl-building"> {prog}</span></small></div>;
   }
-  return <div className="sl-cell"><Socket title={`${e.isMe ? 'You have' : `${e.name} has`} no world wonder`} /></div>;
+  return <div className="sl-cell"><Socket title={`${e.isMe ? 'You have' : `${e.name} ${pluralName(e.name) ? 'have' : 'has'}`} no world wonder`} /></div>;
 }
 
 /** The faction goal row: each empire's own goal (and any held goal its colours score for). */
@@ -58,14 +59,14 @@ function GoalCell({ model, e, held }: { model: VpModel; e: VpEmpire; held: boole
   if (scoring.length) {
     const ownScored = scoring.some((s) => s.id === g.id);
     return <div className="sl-cell">
-      <span className="sl-tokens">{scoring.map((s) => <Token key={s.id} e={e} icon={s.icon} of={of(s)} title={`${e.isMe ? 'You' : e.name}: ${s.name} · +${s.vp} VP${s.live || s.held ? ' · held, can be lost' : ''}`} />)}{ownGoalHere && !ownScored && <Socket title={`${e.isMe ? 'Your' : `${e.name}’s`} goal: ${g.name}. ${g.rule}. ${g.holdNote ?? 'Not yet scored'}`} />}</span>
+      <span className="sl-tokens">{scoring.map((s) => <Token key={s.id} e={e} icon={s.icon} of={of(s)} title={`${e.isMe ? 'You' : e.name}: ${s.name} · +${s.vp} VP${s.live || s.held ? ' · held, can be lost' : ''}`} />)}{ownGoalHere && !ownScored && <Socket title={`${e.isMe ? 'Your' : possessiveName(e.name)} goal: ${g.name}. ${g.rule}. ${g.holdNote ?? 'Not yet scored'}`} />}</span>
       <small className="sl-under">{scoring.map((s) => s.name).join(', ')}</small>
       {e.isMe && ownGoalHere && !ownScored && g.progress && <span className="sl-mini-meter" role="progressbar" aria-valuemin={0} aria-valuemax={g.progress.target} aria-valuenow={Math.min(g.progress.value, g.progress.target)} aria-label={g.progress.label}><i style={{ width: `${Math.min(100, (g.progress.value / Math.max(1, g.progress.target)) * 100)}%` }} /><b>{fmt(Math.min(g.progress.value, g.progress.target))}/{fmt(g.progress.target)}</b></span>}
     </div>;
   }
   const publicLine = g.facts[0]?.label;
-  return <div className="sl-cell" title={`${e.isMe ? 'Your goal' : `${e.name}’s goal`}: ${g.name}. ${g.rule}`}>
-    <Socket title={`${e.isMe ? 'Your' : `${e.name}’s`} goal: ${g.name}. ${g.rule}. ${g.holdNote ?? 'Not yet scored'}`} />
+  return <div className="sl-cell" title={`${e.isMe ? 'Your goal' : `${possessiveName(e.name)} goal`}: ${g.name}. ${g.rule}`}>
+    <Socket title={`${e.isMe ? 'Your' : possessiveName(e.name)} goal: ${g.name}. ${g.rule}. ${g.holdNote ?? 'Not yet scored'}`} />
     <small className="sl-under">{g.name}</small>
     {e.isMe && g.progress && <span className="sl-mini-meter" role="progressbar" aria-valuemin={0} aria-valuemax={g.progress.target} aria-valuenow={Math.min(g.progress.value, g.progress.target)} aria-label={g.progress.label}><i style={{ width: `${Math.min(100, (g.progress.value / Math.max(1, g.progress.target)) * 100)}%` }} /><b>{fmt(Math.min(g.progress.value, g.progress.target))}/{fmt(g.progress.target)}</b></span>}
     {!e.isMe && publicLine && <small className="sl-public">{publicLine.replace(/ \(public count\)$/, '')}</small>}
@@ -76,9 +77,10 @@ function GoalCell({ model, e, held }: { model: VpModel; e: VpEmpire; held: boole
 function CapitalCell({ model, e }: { model: VpModel; e: VpEmpire }) {
   const names = model.capitals.find((c) => c.owner === e.id)?.names ?? [];
   const who = e.isMe ? 'You' : e.name;
-  if (!names.length) return <div className="sl-cell"><Socket title={`${who} ${e.isMe ? 'hold' : 'holds'} no rival's first capital`} /><small className="sl-under">None held</small></div>;
+  const holds = e.isMe ? 'hold' : verbFor(e.name, 'hold');
+  if (!names.length) return <div className="sl-cell"><Socket title={`${who} ${holds} no rival's first capital`} /><small className="sl-under">None held</small></div>;
   return <div className="sl-cell">
-    <span className="sl-tokens">{names.map((n) => <Token key={n} e={e} icon="city" title={`${who} ${e.isMe ? 'hold' : 'holds'} ${n} · 1 VP while ${e.isMe ? 'you hold' : 'it holds'} it`} />)}</span>
+    <span className="sl-tokens">{names.map((n) => <Token key={n} e={e} icon="city" title={`${who} ${holds} ${n} · 1 VP while ${e.isMe ? 'you hold' : pluralName(e.name) ? 'they hold' : 'it holds'} it`} />)}</span>
     <small className="sl-under">{names.join(', ')}</small>
   </div>;
 }

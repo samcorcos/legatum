@@ -8,11 +8,11 @@
 //! painted ahead of the land ([`crate::work::spawn_first`]), and until it is back the same piece at its last size
 //! stands in, scaled. The pieces around a turn's fights are asked for before the camera goes there ([`Pieces::warm`]).
 //!
-//! Selection, reach, routes and pending orders are `crate::overlay`'s. Not drawn yet: every attack preview;
-//! plain moves and idle animation; siege rings and bars; veteran name ribbons; the strength cue; occupation
-//! padlocks; air wings over banners; Rome's Colonia and Egypt's tomb seals; the Yam station badge. A banner with a unit
-//! behind it stays whole, as the web draws it on a touch screen (`bannerUnitOverlapAlpha`); with a mouse the web fades
-//! it to 42%.
+//! Selection, reach, routes, pending orders and a queued shot's outline are `crate::overlay`'s. Not drawn yet: the
+//! attack preview and the target mark under the pointer; plain moves and idle animation; the siege ring's
+//! breathing; veteran name ribbons; Rome's Colonia and Egypt's tomb seals; the Yam station badge. A zoomed-in banner
+//! fades over a unit behind it by what is in hand ([`Focus`], `bannerUnitOverlapAlpha`): on a touch screen only over the
+//! selected unit; with a mouse to 42%, further over the selected or hovered one.
 
 pub mod art;
 pub mod banners;
@@ -25,7 +25,7 @@ pub mod wonders;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, mpsc};
 
-use legatum_client::combat_fx::CombatPlan;
+use legatum_client::combat_fx::{CombatPlan, Cue};
 use legatum_core::types::{Faction, PlayerId};
 use legatum_core::view::PlayerView;
 use tiny_skia::Pixmap;
@@ -33,9 +33,11 @@ use tiny_skia::Pixmap;
 pub use art::PieceArt;
 pub use fx::PieceFx;
 use ink::{Ink, Pen};
-pub use layout::{CssCamera, Piece, Placed};
+use layout::HEX_SIZE;
+pub use layout::{CssCamera, Focus, Piece, Placed};
 
 use crate::camera::Camera;
+use crate::noise::js_round;
 use crate::terrain::art::TerrainArt;
 
 /// Each player's colours on the map, by player id: the faction whose colour it wears (`colorFactions`), its map
@@ -136,6 +138,10 @@ pub fn paint(art: &TerrainArt, piece: &Piece, dpr: f64) -> Painted {
         Piece::Name(n) => banners::paint_name(pa, n, dpr),
         Piece::Wing(w) => banners::paint_wing(pa, w, dpr),
         Piece::Wonder(w) => wonders::paint(pa, w, dpr),
+        Piece::Bar(b) => banners::paint_bar(pa, b, dpr),
+        Piece::Alarm(a) => banners::paint_alarm(pa, a, dpr),
+        Piece::Lock(w2) => units::paint_lock(pa, *w2, dpr),
+        Piece::Tag(t) => units::paint_tag(pa, t, dpr),
     };
     let (pixels, origin) = pen.finish();
     Painted { pixels, origin }
@@ -149,6 +155,8 @@ fn family(piece: &Piece) -> (Piece, f64) {
             Piece::Unit(units::UnitLook {
                 q2: 0,
                 hp: 0,
+                badge: units::Badge::None,
+                strength: None,
                 ..u.clone()
             }),
             u.q2 as f64,
@@ -163,6 +171,7 @@ fn family(piece: &Piece) -> (Piece, f64) {
                 },
                 meters: Vec::new(),
                 bar: None,
+                siege: false,
             }),
             b.fs2 as f64,
         ),
@@ -170,8 +179,21 @@ fn family(piece: &Piece) -> (Piece, f64) {
             Piece::Seal(banners::SealLook { r2: 0, ..s.clone() }),
             s.r2 as f64,
         ),
-        Piece::Pip(p) => (Piece::Pip(units::PipLook { hp: 0, ..p.clone() }), 1.0),
-        Piece::Name(_) | Piece::Wing(_) | Piece::Wonder(_) => (piece.clone(), 1.0),
+        Piece::Pip(p) => (
+            Piece::Pip(units::PipLook {
+                hp: 0,
+                strength: None,
+                ..p.clone()
+            }),
+            1.0,
+        ),
+        Piece::Name(_)
+        | Piece::Wing(_)
+        | Piece::Wonder(_)
+        | Piece::Bar(_)
+        | Piece::Alarm(_)
+        | Piece::Lock(_)
+        | Piece::Tag(_) => (piece.clone(), 1.0),
     }
 }
 
@@ -183,6 +205,14 @@ pub struct SpriteQuad {
     pub alpha: f32,
     /// Turned by this many radians about a world point.
     pub turn: Option<([f32; 2], f32)>,
+}
+
+/// A piece placed on screen and, for a fallen unit, how far it has toppled (radians, and its foot).
+type Standing = (Placed, Option<(f64, f64)>);
+
+/// How tall a damage figure is at `hex_px` CSS px a hex.
+pub fn figure_size(hex_px: f64) -> f64 {
+    js_round((hex_px * 0.5).clamp(12.0, 18.0))
 }
 
 /// Painted pieces kept beyond those on screen (the web keeps 600 sprites).
@@ -197,6 +227,8 @@ pub struct Pieces {
     seats: Option<Seats>,
     /// The moment of the playback shown, if one is on.
     fx: Option<PieceFx>,
+    /// Where the units and banners of the last frame stood.
+    spots: layout::Spots,
     ready: HashMap<Piece, (Arc<Painted>, u64)>,
     /// The last painted size of each piece, for stand-ins.
     latest: HashMap<Piece, (Arc<Painted>, f64)>,
@@ -204,6 +236,12 @@ pub struct Pieces {
     tx: mpsc::Sender<(Piece, Painted)>,
     rx: mpsc::Receiver<(Piece, Painted)>,
     frame: u64,
+    focus: layout::Focus,
+    /// The selected aircraft, painted on its base (`aircraftAsUnit`), and each wing's answer this turn.
+    air: Option<legatum_core::UnitId>,
+    wings: Vec<(legatum_core::types::CityId, String)>,
+    /// The view with the selected aircraft among its units, while one is selected.
+    shown: Option<Arc<PlayerView>>,
     /// A frame has shown every piece it placed.
     arrived: bool,
 }
@@ -219,14 +257,62 @@ impl Pieces {
             view: None,
             seats: None,
             fx: None,
+            spots: layout::Spots::default(),
             ready: HashMap::new(),
             latest: HashMap::new(),
             pending: HashSet::new(),
             tx,
             rx,
             frame: 0,
+            focus: layout::Focus::default(),
+            air: None,
+            wings: Vec::new(),
+            shown: None,
             arrived: false,
         }
+    }
+
+    /// What the player has in hand, for the banners' fade. True if it changed.
+    pub fn set_focus(&mut self, focus: layout::Focus) -> bool {
+        if self.focus == focus {
+            return false;
+        }
+        self.focus = focus;
+        true
+    }
+
+    /// The selected aircraft, painted on its base as the web paints it, and each own city's wing badge answer this
+    /// turn (its icon). True if either changed.
+    pub fn set_air(
+        &mut self,
+        selected: Option<legatum_core::UnitId>,
+        wings: Vec<(legatum_core::types::CityId, String)>,
+    ) -> bool {
+        let changed = self.air != selected || self.wings != wings;
+        self.air = selected;
+        self.wings = wings;
+        if changed {
+            self.show_air();
+        }
+        changed
+    }
+
+    fn show_air(&mut self) {
+        self.shown = None;
+        let (Some(id), Some(view)) = (self.air, &self.view) else {
+            return;
+        };
+        let Some(unit) = view
+            .aircraft
+            .iter()
+            .find(|a| a.id == id)
+            .and_then(|a| legatum_client::air::aircraft_as_unit(view, a))
+        else {
+            return;
+        };
+        let mut shown = PlayerView::clone(view);
+        shown.units.push(unit);
+        self.shown = Some(Arc::new(shown));
     }
 
     /// Show this view from now on.
@@ -238,6 +324,7 @@ impl Pieces {
     pub fn update_shared(&mut self, view: Arc<PlayerView>) {
         self.seats = Some(Seats::of(&view));
         self.view = Some(view);
+        self.show_air();
     }
 
     /// Show the pieces as they stand at this moment of a playback (None: at rest, as the view has them).
@@ -272,13 +359,40 @@ impl Pieces {
 
     /// What is placed on screen for `camera` on a `w` x `h` device-px target, before painting.
     pub fn placed(&self, camera: &Camera, w: f32, h: f32) -> Vec<Placed> {
+        self.lay_out(camera, w, h).0
+    }
+
+    /// The city banners' covers on screen as the last frame ([`Pieces::visible`]) drew them, in CSS px (`x, y, w, h`).
+    pub fn banner_covers(&self) -> Vec<(f64, f64, f64, f64)> {
+        self.spots.covers()
+    }
+
+    /// Put each damage figure by what took the damage, as the last frame ([`Pieces::visible`]) drew it for `camera`.
+    pub fn place_cues(&self, cues: &mut [Cue], camera: &Camera, w: f32, h: f32) {
+        let cam = CssCamera::of(camera, self.dpr, w, h);
+        let size = figure_size(HEX_SIZE * cam.zoom);
+        self.spots.place(cues, size, &cam);
+    }
+
+    fn lay_out(&self, camera: &Camera, w: f32, h: f32) -> (Vec<Placed>, layout::Spots) {
         let (Some(view), Some(seats)) = (&self.view, &self.seats) else {
-            return Vec::new();
+            return Default::default();
         };
         let cam = CssCamera::of(camera, self.dpr, w, h);
         let towns = self.art.cities.as_ref();
         let fx = self.fx.as_ref();
-        layout::layout(view, seats, &self.art.pieces, towns, cam, fx)
+        let wings = &self.wings;
+        layout::layout(
+            view,
+            self.shown.as_ref().unwrap_or(view),
+            seats,
+            &self.art.pieces,
+            towns,
+            cam,
+            fx,
+            &self.focus,
+            wings,
+        )
     }
 
     /// What is placed on screen, the fallen among it with how far each has toppled (radians, and its foot).
@@ -287,12 +401,9 @@ impl Pieces {
         camera: &Camera,
         w: f32,
         h: f32,
-    ) -> Vec<(Placed, Option<(f64, f64)>)> {
-        let mut placed: Vec<(Placed, Option<(f64, f64)>)> = self
-            .placed(camera, w, h)
-            .into_iter()
-            .map(|p| (p, None))
-            .collect();
+    ) -> (Vec<Standing>, layout::Spots) {
+        let (placed, spots) = self.lay_out(camera, w, h);
+        let mut placed: Vec<Standing> = placed.into_iter().map(|p| (p, None)).collect();
         if let (Some(fx), Some(view), Some(seats)) = (&self.fx, &self.view, &self.seats) {
             let cam = CssCamera::of(camera, self.dpr, w, h);
             // Over the living units, under every name and banner.
@@ -303,7 +414,7 @@ impl Pieces {
                 .map(|g| (g.placed, Some((g.turn, g.foot))));
             placed.splice(at..at, fallen);
         }
-        placed
+        (placed, spots)
     }
 
     /// Ask for every piece not painted that `plan` will show at each of `stops`: a moment (ms on the turn's clock) and
@@ -320,13 +431,13 @@ impl Pieces {
         for (t, center) in stops {
             self.fx = Some(PieceFx::at(plan, t));
             let camera = Camera { center, ..*camera };
-            let placed = self.placed_with_fallen(&camera, w, h);
+            let (placed, _) = self.placed_with_fallen(&camera, w, h);
             self.request_missing(&placed);
         }
         self.fx = shown;
     }
 
-    fn request_missing(&mut self, placed: &[(Placed, Option<(f64, f64)>)]) {
+    fn request_missing(&mut self, placed: &[Standing]) {
         for (p, _) in placed {
             if !self.ready.contains_key(&p.piece) && !self.pending.contains(&p.piece) {
                 self.request(p.piece.clone());
@@ -336,15 +447,29 @@ impl Pieces {
 
     /// The pieces to draw for `camera` on a `w` x `h` device-px target, bottom first. Asks for the ones not painted.
     pub fn visible(&mut self, camera: &Camera, w: f32, h: f32) -> Vec<SpriteQuad> {
+        let (mut out, tags) = self.visible_layers(camera, w, h);
+        out.extend(tags);
+        out
+    }
+
+    /// [`Pieces::visible`], with the target tags apart, for a map that draws marks between them and the other pieces.
+    pub fn visible_layers(
+        &mut self,
+        camera: &Camera,
+        w: f32,
+        h: f32,
+    ) -> (Vec<SpriteQuad>, Vec<SpriteQuad>) {
         self.frame += 1;
         self.collect();
         let d = self.dpr;
-        let placed = self.placed_with_fallen(camera, w, h);
+        let (placed, spots) = self.placed_with_fallen(camera, w, h);
+        self.spots = spots;
         self.request_missing(&placed);
         // Painted on this thread: they are back already.
         self.collect();
         let all = placed.len();
         let mut out = Vec::with_capacity(all);
+        let mut tags = Vec::new();
         for (p, topple) in placed {
             let shown = match self.ready.get_mut(&p.piece) {
                 Some((painted, seen)) => {
@@ -368,7 +493,12 @@ impl Pieces {
             let (x0, y0) = (ax - painted.origin.0 * k, ay - painted.origin.1 * k);
             let a = camera.screen_to_world(x0 as f32, y0 as f32, w, h);
             let b = camera.screen_to_world((x0 + pw * k) as f32, (y0 + ph * k) as f32, w, h);
-            out.push(SpriteQuad {
+            let layer = if matches!(p.piece, Piece::Tag(_)) {
+                &mut tags
+            } else {
+                &mut out
+            };
+            layer.push(SpriteQuad {
                 pixels: painted.pixels.clone(),
                 rect: [a[0], a[1], b[0], b[1]],
                 alpha: p.alpha,
@@ -378,15 +508,21 @@ impl Pieces {
                 }),
             });
         }
-        self.arrived |= self.view.is_some() && out.len() == all;
+        self.arrived |= self.view.is_some() && out.len() + tags.len() == all;
         self.evict();
-        out
+        (out, tags)
     }
 
     fn request(&mut self, piece: Piece) {
         self.pending.insert(piece.clone());
         let (art, dpr, tx) = (self.art.clone(), self.dpr, self.tx.clone());
-        if self.background {
+        // The small marks (a bar, an alarm, a padlock, a tag) paint here at once: one that appears or changes never
+        // leaves a gap for a frame, and there is no earlier painting of it to stand in.
+        let small = matches!(
+            piece,
+            Piece::Bar(_) | Piece::Alarm(_) | Piece::Lock(_) | Piece::Tag(_)
+        );
+        if self.background && !small {
             crate::work::spawn_first(move || {
                 let painted = paint(&art, &piece, dpr);
                 let _ = tx.send((piece, painted));

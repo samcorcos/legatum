@@ -18,7 +18,7 @@ const big = assaultFixture(true);
 const BOMBERS = [900, 901];
 const bigSave = coreFixture(big.fixture).replace(/"next_unit_id":\d+/, '"next_unit_id":901')
   .replace(/^\{/, `{"aircraft":${JSON.stringify(BOMBERS.map((id) => ({ id, kind: 'Bomber', city: big.own, hp: 100 })))},`);
-// A long city name (#2167): beside the "carries −N to the garrison" note it must stay whole. The same city at 0 health
+// A long city name (#2167) must stay whole at the head of its column, and so must the garrison's beside its "carried over" note. The same city at 0 health
 // is the fight against its garrison alone.
 const long = assaultFixture();
 long.fixture.cities.find((c) => c.id === long.open.city)!.name = 'Thessalonica';
@@ -83,7 +83,9 @@ for (const [kind, c] of [['unwalled', fx.open], ['walled', fx.walled]] as const)
       await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), c.first);
       await hoverAssault(page, c);
       const block = page.getByTestId('forecast-assault');
-      await expect(page.getByTestId('forecast-assault-city')).toContainText(`${c.hp} →`);
+      // The city's health is on the card once, in its own column (#2539).
+      await expect(page.getByTestId('forecast-defender-hp')).toContainText(`${c.hp} →`);
+      await expect(page.getByTestId('forecast-assault-city')).toHaveCount(0);
       await expect(page.getByTestId('forecast-assault-garrison')).toContainText('garrison');
       await expect(page.getByTestId('forecast-attacker-hp')).toContainText('→');
       const alone = (await page.getByTestId('forecast-assault-garrison').innerText()).match(/→\s*(\d+)/)![1];
@@ -146,6 +148,17 @@ for (const [label, extra] of [['two Spearmen and a Bomber', 'small'], ['four Spe
       expect(box.y + box.height).toBeLessThanOrEqual(height);
       expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight), 'px of the card cut off').toBeLessThanOrEqual(1);
       await page.screenshot({ path: path.join(shots, `assault-every-${extra}-${width}x${height}.png`) });
+      // The longest names: a long city name and the Swiss name for Walls (#2539).
+      await page.evaluate((pos) => {
+        const s = (window as unknown as GameWindow).legatum.getState();
+        s.set({ views: s.views!.map((v, i) => {
+          const city = v.cities.find((x) => x.pos.q === pos.q && x.pos.r === pos.r);
+          return i !== s.seat || !city ? v : { ...v, cities: v.cities.map((x) => x === city ? { ...x, name: 'Thessalonica' } : x), players: v.players.map((p) => p.id === city.owner ? { ...p, faction: 'Switzerland' as const } : p) };
+        }) });
+      }, c.pos);
+      await expect(page.getByTestId('forecast-outcome')).toContainText('from the Alpine Redoubt');
+      expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight), 'px of the card cut off with long names').toBeLessThanOrEqual(1);
+      await page.screenshot({ path: path.join(shots, `assault-every-${extra}-${width}x${height}-long.png`) });
     });
   }
 }
@@ -160,10 +173,12 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
       s.select({ kind: 'unit', id: c.first }, true);
     }, { c });
     await hoverAssault(page, c);
-    await expect(page.getByTestId('forecast-assault-carried')).toBeVisible();
-    const name = page.locator('[data-testid="forecast-assault-city"] .forecast-assault-name');
-    await expect(name).toHaveText('Thessalonica');
-    expect(await name.evaluate((el) => el.getClientRects().length), 'lines the city name takes').toBe(1);
+    await expect(page.getByTestId('forecast-assault-note')).toContainText('carried over');
+    const city = page.locator('.fside.right .fside-name'), garrison = page.locator('[data-testid="forecast-assault-garrison"] .forecast-assault-name');
+    await expect(city).toHaveText('Thessalonica');
+    for (const name of [city, garrison]) {
+      expect(await name.evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el); return new Set([...r.getClientRects()].map((b) => Math.round(b.top))).size; }), 'lines the name takes').toBe(1);
+    }
     const card = page.locator('.forecast');
     const box = (await card.boundingBox())!;
     expect(box.y + box.height).toBeLessThanOrEqual(height);
@@ -183,7 +198,8 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     }, { intervals: [500, 1000, 1000, 2000], timeout: 40_000 }).toBe(true);
     await expect(page.getByTestId('forecast-outcome')).toContainText("Thessalonica's Spearman garrison");
     // One name for the garrison down the card, and no "Health 0 → 0" row for the fallen city (#2180).
-    await expect(page.locator('[data-testid="forecast-assault-garrison"] .forecast-assault-name')).toHaveText('Spearman garrison');
+    // The garrison is the right-hand column itself, so the block gives it no second row (#2682).
+    await expect(page.getByTestId('forecast-assault-garrison')).toHaveCount(0);
     await expect(page.getByTestId('forecast-assault-capture')).toContainText('its Spearman garrison survives');
     await expect(page.getByTestId('forecast-assault-city')).toHaveCount(0);
     await expect(page.getByTestId('forecast-outcome')).not.toContainText('Thessalonica loses');
@@ -193,5 +209,14 @@ for (const [width, height] of [[1440, 900], [1000, 600]] as const) {
     expect(box.y + box.height).toBeLessThanOrEqual(height);
     expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight), 'px of the card cut off').toBeLessThanOrEqual(1);
     await page.screenshot({ path: path.join(shots, `assault-fallen-${width}.png`) });
+    // A second attack on it: the column takes both (#2682: it kept one attack's figure while the block had the total).
+    const after = async () => Number((await page.getByTestId('forecast-defender-hp').innerText()).match(/→\s*(\d+)/)![1]);
+    const alone = await after();
+    await page.evaluate(({ unit, to }) => (window as unknown as GameWindow).legatum.getState().editOrders((o) => [...o, { type: 'MoveUnit', unit, to }]), { unit: c.second, to: c.pos });
+    await expect(page.getByTestId('forecast-assault')).toContainText('2 attacks this turn');
+    await expect.poll(after).toBeLessThan(alone);
+    await expect(page.getByTestId('forecast-assault-capture')).toContainText(`survives with ${await after()} health`);
+    await expect(page.getByTestId('forecast-assault-garrison')).toHaveCount(0);
+    await page.screenshot({ path: path.join(shots, `assault-fallen-pooled-${width}.png`) });
   });
 }

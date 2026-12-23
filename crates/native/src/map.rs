@@ -10,7 +10,7 @@ use crate::session::{self, CLIENT_OWNER};
 use legatum_client::combat_fx::{Pt, world};
 use legatum_render::camera::ZoomLimits;
 use legatum_render::effects::FxFrame;
-use legatum_render::pieces::PieceFx;
+use legatum_render::pieces::{Focus, PieceFx};
 use legatum_render::terrain::TerrainArt;
 use legatum_render::{Camera, Chunks, Effects, MapRenderer, Overlay, Pieces, build_with};
 use std::ffi::{CString, c_char};
@@ -79,8 +79,14 @@ impl NativeMap {
         .ok()?;
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("legatum map"),
+            // Every device gets these limits: only what the renderer needs, as its headless tests ask
+            // (crates/render/src/headless.rs). wgpu's defaults ask for 16 values between shader stages, and Metal below the
+            // A11 chip, the iOS Simulator's too, gives 15.
+            required_limits:
+                wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
             ..Default::default()
         }))
+        .inspect_err(|e| eprintln!("legatum map: {e}"))
         .ok()?;
         let caps = surface.get_capabilities(&adapter);
         let format = caps
@@ -194,6 +200,7 @@ impl NativeMap {
                     self.land = Land::Building(std::thread::spawn(move || {
                         let art = Arc::new(TerrainArt::load(&dir).ok()?);
                         let mut pieces = Pieces::new(art.clone(), dpr, true);
+                        pieces.set_focus(Focus::TOUCH);
                         pieces.update_shared(view.clone());
                         let effects = Effects::new(art.clone(), dpr);
                         let chunks = Chunks::new(&view, art.clone(), dpr, true);
@@ -282,6 +289,7 @@ impl NativeMap {
                 self.glide = None;
             }
         }
+        self.camera.keep_on_map(self.dims.0, self.dims.1, w, h);
         self.sync_marks(now);
         if let Some((mesh, quads)) = self.overlay.frame(&self.camera) {
             self.renderer
@@ -291,9 +299,20 @@ impl NativeMap {
             Land::Ready(land) => {
                 let shown = land.0.visible(&self.camera, w, h);
                 self.renderer.set_chunks(&self.device, &self.queue, &shown);
-                let moment = self.stage.moment(now);
+                let mut moment = self.stage.moment(now);
                 let plan = moment.as_ref().and_then(|m| m.plan);
                 land.1.set_fx(plan.map(|(plan, t)| PieceFx::at(plan, t)));
+                // Units and city banners, each painted once on a background thread and drawn as a sprite.
+                let quads = land.1.visible(&self.camera, w, h);
+                self.renderer.set_sprites(&self.device, &self.queue, &quads);
+                if let Some(m) = &mut moment {
+                    // A figure goes with what was hit, and none shows through the bar at the top of the screen (9: half the
+                    // tallest).
+                    land.1.place_cues(&mut m.cues, &self.camera, w, h);
+                    let top = self.covered.0 as f64 / self.dpr_hint;
+                    m.cues
+                        .retain(|c| c.spot.is_none_or(|p| p.y - c.rise - 9.0 > top));
+                }
                 // The fights over the units and banners: nothing to draw, and nothing done, when none play.
                 let frame = match (&moment, land.1.seats()) {
                     (Some(Moment { plan, cues }), Some(seats)) => {
@@ -302,9 +321,6 @@ impl NativeMap {
                     _ => FxFrame::default(),
                 };
                 self.renderer.set_effects(&self.device, &self.queue, frame);
-                // Units and city banners, each painted once on a background thread and drawn as a sprite.
-                let quads = land.1.visible(&self.camera, w, h);
-                self.renderer.set_sprites(&self.device, &self.queue, &quads);
             }
             _ => {
                 self.renderer.set_chunks(&self.device, &self.queue, &[]);
@@ -384,7 +400,7 @@ impl NativeMap {
         }
     }
 
-    /// Follow the marks of the session that plays the shown game (nothing for a web view's game). A frame with no
+    /// Follow the marks and the selection of the session that plays the shown game (nothing for a web view's game). A frame with no
     /// new marks costs one lookup.
     fn sync_marks(&mut self, now: f64) {
         let handle = self.session();
@@ -402,6 +418,10 @@ impl NativeMap {
             marks.reach.clear();
         }
         self.overlay.set(marks);
+        if let Land::Ready(land) = &mut self.land {
+            land.1
+                .set_focus(handle.and_then(session::focus).unwrap_or(Focus::TOUCH));
+        }
     }
 
     fn touch(&mut self) {

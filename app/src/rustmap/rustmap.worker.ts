@@ -6,8 +6,22 @@ export type ToMap =
   | { type: 'view'; json: string }
   | { type: 'size'; width: number; height: number }
   /** The world point in the middle of the canvas, and device px per world px. */
-  | { type: 'camera'; x: number; y: number; zoom: number };
-export type FromMap = { type: 'downloading' | 'loading' } | { type: 'ready'; backend: string } | { type: 'drawn'; settled: boolean; ms: number } | { type: 'failed'; why: string };
+  | { type: 'camera'; x: number; y: number; zoom: number }
+  /** What the player has in hand (`Turn` in input.ts, as JSON): the marks and the banners' fade follow it. */
+  | { type: 'turn'; json: string }
+  /** The page's panels over the map (CSS px from its top left, as JSON `{x, y, w, h}[]`): the air rings' labels keep clear. */
+  | { type: 'avoid'; json: string }
+  /** What a tap does (`TapAsk` in input.ts, as JSON); answered with `tapped` and the same id. */
+  | { type: 'tap'; id: number; json: string };
+export type FromMap =
+  | { type: 'downloading' | 'loading' }
+  | { type: 'ready'; backend: string }
+  | { type: 'drawn'; settled: boolean; ms: number }
+  | { type: 'failed'; why: string }
+  /** `legatum_client::map_tap::MapTap` as JSON, or null before the map is made. */
+  | { type: 'tapped'; id: number; answer: string | null }
+  /** The city banners as the last frame drew them (JSON `{x, y, w, h}[]`, CSS px), sent when they move. */
+  | { type: 'banners'; json: string };
 
 interface RustMap {
   show(view: string): void;
@@ -15,6 +29,10 @@ interface RustMap {
   draw(x: number, y: number, zoom: number): boolean;
   paint(): boolean;
   backend(): string;
+  turn(json: string): void;
+  avoid(json: string): void;
+  banners(): string;
+  tap(json: string): string;
 }
 interface Package {
   default(): Promise<unknown>;
@@ -50,6 +68,7 @@ function readArt(root: string, path: string): Uint8Array | undefined {
 
 let camera: { x: number; y: number; zoom: number } | null = null;
 let waiting = false;
+let banners = '';
 
 function wake() {
   if (waiting || !map || !camera) return;
@@ -65,6 +84,8 @@ function frame() {
     const settled = map.draw(camera.x, camera.y, camera.zoom);
     const drawn = performance.now();
     page.postMessage({ type: 'drawn', settled, ms: drawn - start });
+    const now = map.banners();
+    if (now !== banners) page.postMessage({ type: 'banners', json: (banners = now) });
     if (settled) return;
     while (map.paint() && performance.now() - drawn < PAINT_MS);
     wake();
@@ -92,6 +113,11 @@ async function handle(m: ToMap) {
     page.postMessage({ type: 'ready', backend: map.backend() });
   } else if (m.type === 'view') map?.show(m.json);
   else if (m.type === 'size') map?.resize(m.width, m.height);
-  else camera = m;
+  else if (m.type === 'turn') map?.turn(m.json);
+  else if (m.type === 'avoid') map?.avoid(m.json);
+  else if (m.type === 'tap') {
+    page.postMessage({ type: 'tapped', id: m.id, answer: map ? map.tap(m.json) : null });
+    return;
+  } else camera = m;
   wake();
 }

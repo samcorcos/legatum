@@ -10,6 +10,7 @@
 use legatum_core::diplomacy::{
     DiplomaticAction, PeaceProposal, ProposalId, Relation, RelationState, TreatyKind, WarCall,
 };
+pub use legatum_core::diplomacy::{plural_name, plural_people};
 use legatum_core::view::{PlayerPublic, PlayerView, TeamStanding};
 use legatum_core::{Faction, Order, PlayerId, TeamId};
 use serde::Serialize;
@@ -47,11 +48,13 @@ pub fn empire_name(view: &PlayerView, team: TeamId) -> String {
         .join(" & ")
 }
 
-/// A people that reads as plural ("The Mongols win"): `app/src/plural.ts`.
-pub fn plural_people(name: &str) -> bool {
-    ["Mongols", "Celts", "Aztecs", "Inca"]
-        .iter()
-        .any(|p| name.starts_with(p))
+/// The present-tense verb after an empire's or team's name (TS `verbFor`): "Rome offers", "Mongols offer".
+pub fn verb_for(name: &str, verb: &str) -> String {
+    if plural_name(name) {
+        verb.into()
+    } else {
+        format!("{verb}s")
+    }
 }
 
 /// One empire's name (TS `empireOfPlayer`): its people, with the player's own name when another team plays the
@@ -437,10 +440,45 @@ pub fn promised_gold(view: &PlayerView, orders: &[Order]) -> i32 {
         .sum()
 }
 
-/// The Gold left to promise: the treasury less what queued orders already promise. The native screens buy
-/// nothing yet, so there are no purchases to count first (TS `freeGold` counts them).
+/// The Gold a queued Age card payment takes this turn: its price when the card costs Gold (a Tribute), else 0. The
+/// core pays it with the turn's actions (`objectives::pay`), before gifts (`gifts::apply_gifts`).
+pub fn age_gold(view: &PlayerView, orders: &[Order]) -> i32 {
+    let Some(era) = orders.iter().find_map(crate::age_cards::pay_era) else {
+        return 0;
+    };
+    match view
+        .eras
+        .iter()
+        .find(|e| e.era == era)
+        .and_then(|e| e.objectives.first())
+        .and_then(|c| c.price.as_ref())
+    {
+        Some(legatum_core::objectives::Price::Gold { amount }) => {
+            i32::try_from(*amount).unwrap_or(i32::MAX)
+        }
+        _ => 0,
+    }
+}
+
+/// The Gold left to promise: the treasury less this turn's purchases (unit upgrades, items and tiles bought; and
+/// Siege upgrades, which the native screens cannot queue), a queued Gold Age card (`age_gold`), both paid before
+/// gifts (`gifts::apply_gifts`), and what queued orders already promise (TS `freeGold`, whose `goldAfterPurchases`
+/// counts the same purchases).
 pub fn free_gold(view: &PlayerView, orders: &[Order]) -> i32 {
-    view.economy.gold - promised_gold(view, orders)
+    let purchases: Vec<Order> = orders
+        .iter()
+        .filter(|o| {
+            matches!(
+                o,
+                Order::UpgradeUnit { .. } | Order::BuyItem { .. } | Order::BuyTile { .. }
+            )
+        })
+        .cloned()
+        .collect();
+    view.economy.gold
+        - crate::purchase::spent_elsewhere(view, &purchases, None)
+        - age_gold(view, orders)
+        - promised_gold(view, orders)
 }
 
 /// The empire on `team` a gift goes to: its first living member that uses Gold (TS `giftRecipient`).
@@ -461,6 +499,45 @@ pub fn can_gift_to(view: &PlayerView, team: TeamId) -> bool {
     }
     view.diplomacy.met.contains(&team)
         && relation_with(view, team).is_some_and(|r| r.state != RelationState::War)
+}
+
+/// When a gift arrives, in the Guide's words (TS `deals.ts::GIFT_ARRIVES`).
+pub const GIFT_ARRIVES: &str = "It arrives next turn, after this turn’s purchases.";
+
+/// Your living teammates Gold can go to, in seat order (TS `GiveGold.tsx::TeamGifts`): none when you use no Gold or
+/// the game is over, and never a teammate who uses none.
+pub fn gift_teammates(view: &PlayerView) -> Vec<PlayerId> {
+    if no_gold(view, view.me) || view.finished {
+        return Vec::new();
+    }
+    view.players
+        .iter()
+        .filter(|p| p.team == view.team && p.id != view.me && p.alive && !no_gold(view, p.id))
+        .map(|p| p.id)
+        .collect()
+}
+
+/// What a gift of `amount` to `to` leaves: the Gold you keep, and theirs after it (TS `giftForecast`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct GiftForecast {
+    pub keep: i32,
+    pub theirs: Option<i32>,
+}
+
+pub fn gift_forecast(
+    view: &PlayerView,
+    to: PlayerId,
+    amount: i32,
+    orders: &[Order],
+) -> GiftForecast {
+    GiftForecast {
+        keep: free_gold(view, orders) - amount,
+        theirs: view
+            .players
+            .iter()
+            .find(|p| p.id == to)
+            .map(|p| p.gold + amount),
+    }
 }
 
 /// The viewer uses Gold (not the Inca's moneyless Mit'a).

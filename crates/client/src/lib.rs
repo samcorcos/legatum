@@ -7,6 +7,7 @@
 
 pub mod account;
 pub mod advisor;
+pub mod age_cards;
 pub mod air;
 pub mod alarms;
 pub mod campaigns;
@@ -25,7 +26,10 @@ pub mod intent;
 pub mod ledger;
 pub mod lens;
 pub mod lobby;
+pub mod map_tap;
+pub mod marks;
 pub mod music;
+pub mod observer;
 pub mod path;
 pub mod pickers;
 pub mod plan;
@@ -36,6 +40,7 @@ pub mod rel;
 pub mod report;
 pub mod route;
 pub mod savefile;
+pub mod supply;
 pub mod unit_facts;
 pub mod unit_orders;
 
@@ -47,5 +52,7 @@ pub use route::{RoutePreview, preview_route};
 
 #[cfg(test)]
 mod deal_tests;
+#[cfg(test)]
+mod map_tests;
 #[cfg(test)]
 mod tests;

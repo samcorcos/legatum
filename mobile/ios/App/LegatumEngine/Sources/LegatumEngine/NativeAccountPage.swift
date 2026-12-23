@@ -140,7 +140,7 @@ private struct SignInPage: View {
                 if account.sentAgain { hint("New code sent.") }
             }
             VStack(alignment: .leading, spacing: 0) {
-                hint("Your email is only used for sign-in and synced saves.")
+                hint("Your email is only used for sign-in and synced games.")
                 Link(destination: Self.privacy) {
                     Text("Privacy")
                         .font(Atlas.body(15))
@@ -276,13 +276,11 @@ private struct SyncedGamesPage: View {
     private var games: [AccountState.SyncedGame] { account.state?.games ?? [] }
     private var local: [AccountState.LocalGame] { account.state?.local ?? [] }
     private var pick: AccountState.SyncedGame? { games.first { $0.campaign == account.chosen } }
-    /// Why the chosen game cannot be opened now.
+    /// Why the chosen game cannot be opened (or hosted) now.
     private var blocked: String? {
-        guard let pick else { return nil }
-        if let blocked = pick.blocked { return blocked }
-        guard let online = game.snapshot?.online else { return nil }
+        guard let pick, let online = game.snapshot?.online else { return nil }
         // A host has no Leave: his leaving ends the game.
-        return "\(online.host ? "End" : "Leave") your online game before you open this one."
+        return "\(online.host ? "End" : "Leave") your online game before you \(pick.host ? "host" : "open") this one."
     }
     private var waiting: Bool { account.work != nil }
 
@@ -333,7 +331,7 @@ private struct SyncedGamesPage: View {
                 RowSeparator()
                 let arming = account.armed == NativeAccount.deleteKey
                 accountRow(account.work == .deleting ? "Deleting…" : arming ? "Tap again to delete your account" : "Delete account",
-                           arming ? "Your synced saves go too. Games on this phone stay." : "Your synced saves go too",
+                           arming ? "Your synced games are deleted too. Games on this phone stay." : "Your synced games are deleted too",
                            danger: arming) {
                     secondTap(NativeAccount.deleteKey, seconds: 5) { account.deleteAccount() }
                 }
@@ -342,7 +340,22 @@ private struct SyncedGamesPage: View {
         } dock: {
             VStack(alignment: .trailing, spacing: 8) {
                 if let problem = account.problem { DockLine(text: problem, colour: Atlas.bad) }
-                if let pick, blocked == nil {
+                if let pick, blocked == nil, pick.host {
+                    // Other players: hosted online, so the friends take their seats again. Nothing here is replaced.
+                    HStack(spacing: 8) {
+                        CancelButton(account: account)
+                        Button {
+                            Feel.commit()
+                            account.host(pick.campaign, in: game)
+                        } label: {
+                            Text(account.work == .opening(pick.campaign) ? "Loading…" : "Host turn \(pick.turn)")
+                                .frame(minWidth: 132)
+                        }
+                        .buttonStyle(AtlasButtonStyle(filled: true))
+                        .disabled(waiting)
+                        .accessibilityLabel("Host \(pick.name), turn \(pick.turn), online")
+                    }
+                } else if let pick, blocked == nil {
                     ForEach(costs(of: pick), id: \.self) { DockLine(text: $0) }
                     HStack(spacing: 8) {
                         CancelButton(account: account)
@@ -475,7 +488,7 @@ private struct SyncedGamesPage: View {
                 Text("Turn \(local.turn) on this phone")
                     .font(Atlas.body(17).weight(.semibold))
                     .foregroundColor(Atlas.ink)
-                Text("\(local.name) · not synced yet")
+                Text("\(local.name) · not synced")
                     .font(Atlas.body(13))
                     .foregroundColor(Atlas.muted)
             }

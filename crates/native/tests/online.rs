@@ -491,6 +491,51 @@ fn a_team_of_two_humans_shares_a_team() {
     assert_eq!(w.turn(1), 2);
 }
 
+/// A guest's Gold to its human teammate goes to the host with its plan, its row in the queued strip names the host's
+/// empire, and the turn that ends with it moves the Gold.
+#[test]
+fn a_guest_gives_gold_to_its_teammate_through_the_host() {
+    let mut w = started(true);
+    let page = w.play(1, json!({ "m": "open_rivals" }));
+    let team = page["rivals"]["team"].as_array().unwrap().clone();
+    assert_eq!(team.len(), 1, "the host is the guest's teammate: {team:?}");
+    let host = team[0]["player"].clone();
+    assert_eq!(host, w.snapshot(0)["me"]);
+    let snap = w.play(1, json!({ "m": "open_teammate", "player": host }));
+    assert!(snap["team"]["teammate"].is_object(), "{snap}");
+    let snap = w.play(1, json!({ "m": "give_gold_to", "to": host, "amount": 5 }));
+    assert!(snap["notice"].is_null(), "{}", snap["notice"]);
+    let gift = json!({ "type": "GiveGold", "to": host, "amount": 5 });
+    assert!(
+        snap["orders"].as_array().unwrap().contains(&gift),
+        "{}",
+        snap["orders"]
+    );
+    let strip = snap["economy"]["strip"].as_array().unwrap();
+    assert!(
+        strip
+            .iter()
+            .any(|r| r["cancel"] == json!({ "m": "cancel_gift_to", "to": host })),
+        "{strip:?}"
+    );
+    // The host's answer holds no refusal of it.
+    let snap = w.snapshot(1);
+    assert!(snap["notice"].is_null(), "{}", snap["notice"]);
+    assert!(snap["orders"].as_array().unwrap().contains(&gift));
+    w.play(0, json!({ "m": "end_turn" }));
+    w.play(1, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(1), 2);
+    let events = w.snapshot(1)["last_turn"]["events"].clone();
+    assert!(
+        events
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["type"] == "GoldGiven" && e["to"] == host),
+        "{events}"
+    );
+}
+
 #[test]
 fn a_guest_who_drops_reconnects_to_its_seat() {
     let mut w = started(false);
@@ -518,6 +563,32 @@ fn a_guest_who_drops_reconnects_to_its_seat() {
     w.play(1, json!({ "m": "end_turn" }));
     assert_eq!(w.turn(1), 2);
     assert_eq!(w.snapshot(1)["cities"].as_array().unwrap().len(), 1);
+}
+
+/// A guest's supply coins and page come from its own view, as in a local game.
+#[test]
+fn a_guest_sees_its_supply() {
+    let mut w = staged_online(false, |state| {
+        let settler = spawn_unit(state, GUEST, UnitKind::Settler, Hex::from_offset(8, 6));
+        legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
+        let iron = legatum_core::resources::stats(legatum_core::resources::Resource::Iron)
+            .revealed_by
+            .unwrap();
+        state.players[GUEST.0 as usize].techs.insert(iron);
+    });
+    let coins = w.snapshot(1)["supply"]["coins"].clone();
+    assert_eq!(coins[0]["resource"], "Iron", "{coins}");
+    let page =
+        w.play(1, json!({ "m": "open_supply", "resource": "Iron" }))["supply"]["page"].clone();
+    assert_eq!(page["title"], "No Iron yet", "{page}");
+    assert!(page["no_deposit"].is_string(), "{page}");
+    // The no-deposit line says the fix: it is not said again under the spare.
+    assert!(page["spare_text"].is_null(), "{page}");
+    // Having none is said once: no list of users and no spare.
+    assert!(
+        page["goes"].is_null() && page["nothing"].is_null() && page["spare"].is_null(),
+        "{page}"
+    );
 }
 
 #[test]
@@ -677,8 +748,19 @@ fn an_automated_city_chooses_its_build_at_ready() {
 /// The save of a grassland game on a map of this size (None: the standard one), with two humans on one team (the
 /// host, Switzerland, in seat 0; the guest, Byzantium, in seat 1) and AI empires, staged by `build`.
 fn staged_save(size: Option<(i32, i32)>, war: bool, build: impl FnOnce(&mut GameState)) -> Value {
+    staged_save_with(size, war, |_| {}, build)
+}
+
+/// `staged_save` with the setup changed first (`setup`).
+fn staged_save_with(
+    size: Option<(i32, i32)>,
+    war: bool,
+    setup_with: impl FnOnce(&mut GameSetup),
+    build: impl FnOnce(&mut GameState),
+) -> Value {
     let mut setup = GameSetup::standard(1, [Faction::Switzerland, Faction::Byzantium]);
     setup.players[1].is_human = true;
+    setup_with(&mut setup);
     if let Some(size) = size {
         (setup.width, setup.height) = size;
     }
@@ -1437,4 +1519,479 @@ fn a_finished_online_game_opens_on_its_end_with_no_lens_on() {
     assert!(snap["selected"].is_null(), "{}", snap["selected"]);
     assert_eq!(snap["lens"]["lens"], "default", "{}", snap["lens"]);
     assert!(snap["lens"]["best"].as_array().unwrap().is_empty());
+}
+
+/// A veteran Spearman of the guest's at level 3, a Fighter with a promotion waiting and a Bomber, both in its city.
+fn veterans_online() -> (World, UnitId, UnitId, UnitId) {
+    let (mut vet, mut fighter, mut bomber) = (UnitId(0), UnitId(0), UnitId(0));
+    let w = staged_online(false, |state| {
+        let settler = spawn_unit(state, GUEST, UnitKind::Settler, Hex::from_offset(4, 6));
+        let home =
+            legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
+        // The host's seat and a rival live on, so the game goes on after the turn.
+        for (owner, col) in [(PlayerId(0), 12), (FOE, 19)] {
+            let settler = spawn_unit(state, owner, UnitKind::Settler, Hex::from_offset(col, 10));
+            legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
+        }
+        vet = spawn_unit(state, GUEST, UnitKind::Spearman, Hex::from_offset(5, 6));
+        let u = state.units.get_mut(&vet).unwrap();
+        u.xp = 100;
+        u.promotions = vec![
+            legatum_core::VeteranPerk::Bulwark,
+            legatum_core::VeteranPerk::HoldTheLine,
+            legatum_core::VeteranPerk::Stalwart,
+        ];
+        for (id, kind, xp) in [
+            (&mut fighter, UnitKind::Fighter, 20),
+            (&mut bomber, UnitKind::Bomber, 0),
+        ] {
+            *id = state.alloc_unit_id();
+            state.aircraft.push(Aircraft {
+                id: *id,
+                kind,
+                city: home,
+                hp: 100,
+                xp,
+                promotions: Vec::new(),
+                name: None,
+                record: Default::default(),
+            });
+        }
+    });
+    (w, vet, fighter, bomber)
+}
+
+/// An online seat holds no game: names, perks and an aircraft's Disband go to the host as orders, which it takes
+/// when the turn ends.
+#[test]
+fn a_guest_names_a_veteran_promotes_an_aircraft_and_disbands_another() {
+    let (mut w, vet, fighter, bomber) = veterans_online();
+    let snap = w.play(
+        1,
+        json!({ "m": "rename", "unit": vet.0, "name": "The Iron Wall" }),
+    );
+    assert!(snap["notice"].is_null(), "{}", snap["notice"]);
+    let page = w.play(1, json!({ "m": "open_air", "plane": fighter.0 }))["air_page"].clone();
+    let perk = page["promotion"]["choices"][0]["perk"].clone();
+    assert!(perk.is_string(), "{page}");
+    let snap = w.play(
+        1,
+        json!({ "m": "promote_aircraft", "plane": fighter.0, "perk": perk }),
+    );
+    assert!(snap["notice"].is_null(), "{}", snap["notice"]);
+    let snap = w.play(1, json!({ "m": "disband_aircraft", "plane": bomber.0 }));
+    assert!(snap["notice"].is_null(), "{}", snap["notice"]);
+    assert_eq!(
+        snap["air_page"]["disband"]["on"], true,
+        "{}",
+        snap["air_page"]
+    );
+    // The host takes all three: nothing comes back refused.
+    w.play(1, json!({ "m": "snapshot" }));
+    let snap = w.snapshot(1);
+    assert!(snap["notice"].is_null(), "{}", snap["notice"]);
+    let orders = snap["orders"].to_string();
+    for kind in ["RenameUnit", "PromoteUnit", "DisbandUnit"] {
+        assert!(orders.contains(kind), "{kind} in {orders}");
+    }
+    // Each has its row in the list of queued orders, with its ×.
+    w.play(1, json!({ "m": "deselect" }));
+    let rows = w.play(1, json!({ "m": "open_queued" }))["economy"]["queued"]["rows"].clone();
+    let lines: Vec<&str> = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| r["line"].as_str().unwrap_or(""))
+        .collect();
+    assert!(
+        lines.contains(&"Named “The Iron Wall” at turn end"),
+        "{rows}"
+    );
+    assert!(lines.contains(&"Disbands at turn end"), "{rows}");
+    assert!(lines.iter().any(|l| l.starts_with("Takes ")), "{rows}");
+    w.play(1, json!({ "m": "close_page" }));
+
+    w.play(1, json!({ "m": "end_turn" }));
+    w.play(0, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(1), 2);
+    let snap = w.snapshot(1);
+    assert_eq!(snap["finished"], false);
+    let planes = snap["aircraft"].as_array().unwrap();
+    assert_eq!(planes.len(), 1, "the Bomber is disbanded: {planes:?}");
+    let page = w.play(1, json!({ "m": "open_air", "plane": fighter.0 }))["air_page"].clone();
+    assert_eq!(page["perks"][0]["chosen_now"], false, "{page}");
+    assert_eq!(page["perks"].as_array().unwrap().len(), 1);
+    w.play(1, json!({ "m": "select_unit", "unit": vet.0 }));
+    let page = w.play(1, json!({ "m": "unit_order", "do": "page" }))["unit_page"].clone();
+    assert_eq!(page["name"], "The Iron Wall", "{page}");
+}
+
+#[test]
+fn a_guests_keshig_aims_its_ranged_attack_through_the_host() {
+    let mut keshig = UnitId(0);
+    let mut w = staged_online(true, |state| {
+        state.player_mut(GUEST).faction = Faction::Mongols;
+        keshig = spawn_unit(state, GUEST, UnitKind::Cataphract, Hex::from_offset(6, 6));
+        spawn_unit(state, FOE, UnitKind::Spearman, Hex::from_offset(8, 6));
+    });
+    w.play(1, json!({ "m": "select_unit", "unit": keshig.0 }));
+    let snap = w.play(1, json!({ "m": "unit_order", "do": "aim" }));
+    assert_eq!(snap["preview"]["ranged"], true, "{}", snap["preview"]);
+    // The host answers the forecast.
+    let snap = w.snapshot(1);
+    assert!(
+        snap["preview"]["forecast"].is_object(),
+        "{}",
+        snap["preview"]
+    );
+    let snap = w.play(1, json!({ "m": "tap", "hex": at(8, 6) }));
+    assert!(
+        snap["orders"].to_string().contains("RangedAttack"),
+        "{}",
+        snap["orders"]
+    );
+    w.play(1, json!({ "m": "snapshot" }));
+    assert!(w.snapshot(1)["notice"].is_null());
+}
+
+/// Found a city for each of these players in its column, on row 6.
+fn cities(state: &mut GameState, at: &[(PlayerId, i32)]) {
+    for (owner, column) in at {
+        let settler = spawn_unit(
+            state,
+            *owner,
+            UnitKind::Settler,
+            Hex::from_offset(*column, 6),
+        );
+        legatum_core::rules::cities::found_city(state, settler, &mut Vec::new()).unwrap();
+    }
+}
+
+/// The guest's team falls while the host and a rival play on: the guest watches, Ready by itself, and chooses whose
+/// eyes the map is seen through (the web's "Watch the rest of the game"). Its seat stays its own throughout.
+#[test]
+fn a_guest_whose_team_is_out_watches_through_any_empires_eyes() {
+    // The guest shares a team with an AI empire that has nothing: both fall at the end of the turn.
+    let save = staged_save_with(
+        Some((24, 16)),
+        false,
+        |setup| setup.players[1].team = setup.players[7].team,
+        |state| cities(state, &[(PlayerId(0), 3), (FOE, 18)]),
+    );
+    let mut w = host_save(&save);
+    // Still in the game: no watch screen.
+    assert!(w.snapshot(1)["online"]["watch"].is_null());
+    w.play(1, json!({ "m": "end_turn" }));
+    w.play(0, json!({ "m": "end_turn" }));
+    let snap = w.snapshot(1);
+    assert_eq!(snap["turn"], 2, "{snap}");
+    assert_eq!(snap["moment"]["kind"], "fallen", "{}", snap["moment"]);
+    assert_eq!(snap["moment"]["primary"], "Watch the rest of the game");
+    let snap = w.play(1, json!({ "m": "dismiss_moment" }));
+    assert!(snap["moment"].is_null(), "{}", snap["moment"]);
+    assert!(
+        snap["selected"].is_null(),
+        "nothing to command: {}",
+        snap["selected"]
+    );
+
+    // The whole map, and every empire's eyes to choose from.
+    let watch = snap["online"]["watch"].clone();
+    assert!(watch.is_object(), "{}", snap["online"]);
+    assert_eq!(watch["turn"], 2);
+    assert_eq!(watch["perspective"]["name"], "God view", "{watch}");
+    assert_eq!(
+        watch["perspectives"].as_array().unwrap().len(),
+        9,
+        "{watch}"
+    );
+    assert!(!watch["leaders"].as_array().unwrap().is_empty());
+    // A human still plays: the turn waits for the host, and this seat is Ready by itself.
+    assert_eq!(watch["paces"], false);
+    assert_eq!(watch["line"], "Waiting for Ada", "{watch}");
+    assert_eq!(snap["online"]["ready"], true, "{}", snap["online"]);
+    assert_eq!(snap["me"], 1);
+
+    // A tap only looks.
+    let snap = w.play(1, json!({ "m": "tap", "hex": at(18, 6) }));
+    assert!(snap["selected"].is_null(), "{}", snap["selected"]);
+
+    // The rival's eyes: the host sends its view, and the map opens on it under a new handle.
+    let map = watch["map"].as_u64().unwrap();
+    w.play(1, json!({ "m": "watch_perspective", "who": FOE.0 }));
+    let snap = w.snapshot(1);
+    let watch = snap["online"]["watch"].clone();
+    assert_eq!(snap["me"], FOE.0, "the view is the rival's");
+    assert_eq!(watch["perspective"]["who"], FOE.0, "{watch}");
+    assert_ne!(watch["map"].as_u64().unwrap(), map, "a new handle");
+    assert!(snap["moment"].is_null(), "{}", snap["moment"]);
+    assert!(snap["notice"].is_null(), "{}", snap["notice"]);
+
+    // The host plays on; the guest follows through the rival's eyes, and no moment of the rival's is told as its own.
+    w.play(0, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(1), 3);
+    let snap = w.snapshot(1);
+    assert_eq!(snap["online"]["watch"]["perspective"]["who"], FOE.0);
+    assert!(snap["moment"].is_null(), "{}", snap["moment"]);
+    assert_eq!(snap["online"]["ready"], true, "Ready again by itself");
+
+    // Back to the whole map: the seat's own anchor, and its fall is not told again.
+    w.play(1, json!({ "m": "watch_perspective", "who": null }));
+    let snap = w.snapshot(1);
+    assert_eq!(snap["me"], 1);
+    assert_eq!(snap["online"]["watch"]["perspective"]["name"], "God view");
+    assert!(snap["moment"].is_null(), "{}", snap["moment"]);
+}
+
+/// A fallen seat whose teammate still plays sees its team's view and cannot choose another (the host refuses it).
+#[test]
+fn a_fallen_guest_whose_teammate_plays_on_watches_its_teams_view() {
+    let mut w = staged_online(false, |state| {
+        cities(state, &[(PlayerId(0), 3), (FOE, 18)]);
+    });
+    w.play(1, json!({ "m": "end_turn" }));
+    w.play(0, json!({ "m": "end_turn" }));
+    let snap = w.play(1, json!({ "m": "dismiss_moment" }));
+    let watch = snap["online"]["watch"].clone();
+    assert!(watch.is_object(), "{}", snap["online"]);
+    assert!(watch["perspective"].is_null(), "{watch}");
+    assert!(watch["perspectives"].as_array().unwrap().is_empty());
+    let snap = w.play(1, json!({ "m": "watch_perspective", "who": FOE.0 }));
+    assert!(
+        snap["notice"].as_str().unwrap().contains("whole team"),
+        "{}",
+        snap["notice"]
+    );
+    assert_eq!(w.snapshot(1)["me"], 1);
+}
+
+/// Once every human empire has fallen, the first connected seat moves the AI's turns on (the web's
+/// `observerController`): the host here, one turn at a time or playing; the guest is Ready by itself.
+#[test]
+fn when_every_human_has_fallen_the_first_seat_moves_the_game_on() {
+    let mut w = staged_online(false, |state| {
+        cities(state, &[(FOE, 18), (PlayerId(3), 4)]);
+    });
+    w.play(1, json!({ "m": "end_turn" }));
+    w.play(0, json!({ "m": "end_turn" }));
+    for phone in [0, 1] {
+        let snap = w.play(phone, json!({ "m": "dismiss_moment" }));
+        assert_eq!(snap["finished"], false, "{snap}");
+    }
+    let host = w.snapshot(0)["online"].clone();
+    assert_eq!(host["watch"]["paces"], true, "{host}");
+    // The watch screen replaces the top bar: its menu still offers the host's Save to file, which works while watching.
+    assert_eq!(host["host"], true);
+    let saved = w.phones[0]
+        .online
+        .hosted_save(9_000)
+        .expect("the host saves while watching");
+    assert_eq!(
+        legatum_client::savefile::parse_save_file(&saved)
+            .unwrap()
+            .turn,
+        2
+    );
+    assert!(host["watch"]["line"].is_null());
+    assert_eq!(host["ready"], false, "the host moves it on");
+    // Through a living empire's eyes the host is not Ready, but that empire's decisions are not its own: no advice.
+    w.play(0, json!({ "m": "watch_perspective", "who": FOE.0 }));
+    let snap = w.snapshot(0);
+    assert_eq!(snap["online"]["ready"], false);
+    assert!(snap["advisor"].is_null(), "{}", snap["advisor"]);
+    assert_eq!(snap["advisor_pending"], false);
+    let guest = w.snapshot(1)["online"].clone();
+    assert_eq!(guest["watch"]["paces"], false, "{guest}");
+    assert_eq!(guest["watch"]["line"], "Ada controls the remaining turns.");
+    assert_eq!(guest["ready"], true);
+
+    // One turn.
+    w.play(0, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(0), 3);
+    assert_eq!(w.turn(1), 3);
+    assert!(w.snapshot(1)["moment"].is_null());
+    // Play: the turn stays its time, then Ready goes.
+    let snap = w.play(0, json!({ "m": "watch_play", "on": true }));
+    let watch = snap["online"]["watch"].clone();
+    assert_eq!(watch["playing"], true);
+    assert!(watch["next_in_ms"].as_u64().unwrap() >= 900, "{watch}");
+    let snap = w.play(0, json!({ "m": "watch_play", "on": false }));
+    assert!(snap["online"]["watch"]["next_in_ms"].is_null());
+}
+
+// ---- Host a saved game (Multiplayer's Host a saved game, the web's `hostOnlineFromSave`) ----
+
+/// `game` (an engine save) as the save file the web's Save to file writes, at turn 1 with the two humans' names.
+fn save_file(game: &Value) -> String {
+    legatum_client::envelope::build_envelope(
+        game.to_string(),
+        legatum_client::envelope::EnvelopeInfo {
+            turn: 1,
+            names: vec!["Ada".into(), "Bo".into()],
+            saved_at_ms: 1_000,
+            ..Default::default()
+        },
+    )
+    .to_text()
+}
+
+/// The line that names the staged two-human save at turn 1: its humans' peoples, as the title names a game.
+fn saved_line() -> String {
+    format!(
+        "{} & {} · Turn 1",
+        legatum_core::data::faction_name(Faction::Switzerland),
+        legatum_core::data::faction_name(Faction::Byzantium)
+    )
+}
+
+#[test]
+fn a_saved_game_with_other_players_is_hosted_and_a_friend_takes_their_seat() {
+    let file = save_file(&staged_save(Some((24, 16)), false, |_| {}));
+    let mut w = World::new(&["Ada", "Bo"]);
+    w.call(0, json!({ "m": "list", "on": true }));
+    w.phones[0].online.choose_save(&file);
+    let v = w.view(0);
+    // The save is why the player came: hosting it leads, and the dock names it.
+    assert_eq!(v["host_save"], json!(saved_line()), "{v}");
+    assert_eq!(v["host_line"], json!(saved_line()), "{v}");
+    assert_eq!(v["host_leads"], true, "{v}");
+    assert!(v["notice"].is_null(), "{v}");
+
+    // Host takes seat 0 and plays at once; the save is no longer chosen.
+    let v = w.call(0, json!({ "m": "host" }));
+    assert!(v.notice.is_none(), "{:?}", v.notice);
+    let v = w.view(0);
+    assert_eq!(v["screen"], "game", "{v}");
+    assert!(v["host_save"].is_null(), "{v}");
+
+    // The other human seat is open for a friend to take from the list.
+    w.call(1, json!({ "m": "list", "on": true }));
+    w.call(1, json!({ "m": "join", "room": ROOM, "playing": true }));
+    let seats = w.view(1)["room"]["game_seats"].clone();
+    assert_eq!(seats.as_array().map(Vec::len), Some(1), "{seats}");
+    assert_eq!(seats[0]["seat"], 1, "{seats}");
+    w.call(1, json!({ "m": "game_take", "seat": 1 }));
+    assert_eq!(w.view(1)["screen"], "game", "{}", w.view(1));
+    w.play(1, json!({ "m": "end_turn" }));
+    w.play(0, json!({ "m": "end_turn" }));
+    assert_eq!(w.turn(0), 2);
+
+    // The host's Save to file is the web's online save, and it can be hosted again.
+    let again = w.phones[0]
+        .online
+        .hosted_save(9_000)
+        .expect("the host keeps the game");
+    let envelope = legatum_client::savefile::parse_save_file(&again).unwrap();
+    assert_eq!(envelope.turn, 2);
+    // Named as the game names its humans (the staged save's are "Player 1" and "Player 2").
+    assert_eq!(envelope.names.len(), 2, "{:?}", envelope.names);
+    assert_eq!(envelope.extra.get("online"), Some(&json!(true)));
+    assert_eq!(legatum_client::savefile::human_seats(&envelope.game), 2);
+    assert_eq!(legatum_native::session::save_humans(&again), 2);
+    // A guest has no such file: the host keeps the game.
+    assert!(w.phones[1].online.hosted_save(9_000).is_err());
+
+    let mut later = World::new(&["Ada"]);
+    later.phones[0].online.choose_save(&again);
+    let v = later.view(0);
+    assert!(v["notice"].is_null(), "{v}");
+    assert!(
+        v["host_save"]
+            .as_str()
+            .is_some_and(|l| l.contains("Turn 2")),
+        "{v}"
+    );
+    assert_eq!(later.call(0, json!({ "m": "host" })).screen, "game");
+}
+
+#[test]
+fn a_save_that_cannot_be_hosted_is_refused_in_the_webs_words() {
+    use legatum_client::savefile::{NOT_A_SAVE_MESSAGE, older_rules_message};
+    let mut w = World::new(&["Ada"]);
+    let refused = |w: &mut World, text: &str| {
+        w.phones[0].online.choose_save(text);
+        let v = w.view(0);
+        assert!(v["host_save"].is_null(), "{v}");
+        v["notice"].as_str().unwrap_or_default().to_string()
+    };
+    assert_eq!(refused(&mut w, "<html>"), NOT_A_SAVE_MESSAGE);
+    let mut older = staged_save(Some((24, 16)), false, |_| {});
+    older["save_version"] = json!(1);
+    assert_eq!(
+        refused(&mut w, &save_file(&older)),
+        older_rules_message(None)
+    );
+    let good = save_file(&staged_save(Some((24, 16)), false, |_| {}));
+    let mut native: Value = serde_json::from_str(&good).unwrap();
+    native["client"] = json!("native");
+    assert_eq!(
+        refused(&mut w, &native.to_string()),
+        legatum_native::online::CANNOT_HOST_SAVE
+    );
+
+    // A good one clears the refusal; Host a new game instead drops it.
+    w.phones[0].online.choose_save(&good);
+    let v = w.view(0);
+    assert!(v["notice"].is_null(), "{v}");
+    assert_eq!(v["host_save"], json!(saved_line()));
+    w.call(0, json!({ "m": "drop_save" }));
+    let v = w.view(0);
+    assert!(v["host_save"].is_null(), "{v}");
+    assert_eq!(v["host_line"], "Friends join you");
+    // Hosting now starts a new game's room.
+    assert_eq!(w.call(0, json!({ "m": "host" })).screen, "room");
+}
+
+#[test]
+fn a_refused_host_keeps_the_save_chosen_for_the_next_try() {
+    let mut w = World::new(&["Ada"]);
+    w.refuse_rooms = Some(30);
+    w.call(0, json!({ "m": "list", "on": true }));
+    w.phones[0]
+        .online
+        .choose_save(&save_file(&staged_save(Some((24, 16)), false, |_| {})));
+    assert_eq!(w.call(0, json!({ "m": "host" })).screen, "home");
+    let v = w.view(0);
+    assert_eq!(v["host_save"], json!(saved_line()), "{v}");
+    w.refuse_rooms = None;
+    w.wait(31_000.0);
+    assert_eq!(w.call(0, json!({ "m": "host" })).screen, "game");
+}
+
+#[test]
+fn a_kept_autosave_with_other_players_is_hosted_from_the_title() {
+    let dir = std::env::temp_dir().join(format!("legatum-online-autosave-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let file = save_file(&staged_save(Some((24, 16)), false, |_| {}));
+    let meta = legatum_native::saves::SaveMeta {
+        campaign: "web-1".into(),
+        turn: 1,
+        saved_at: legatum_client::envelope::iso_timestamp(1_000),
+        label: "Ada & Bo".into(),
+        faction: None,
+        humans: None,
+        orders: false,
+    };
+    legatum_native::saves::keep(&dir, &meta, &file).unwrap();
+    assert_eq!(legatum_native::saves::latest(&dir).unwrap().humans, Some(2));
+
+    let mut w = World::new(&["Ada"]);
+    let path = dir.to_str().unwrap();
+    let v = w.call(
+        0,
+        json!({ "m": "choose_autosave", "dir": path, "campaign": "web-1", "turn": 2 }),
+    );
+    assert_eq!(
+        v.notice.as_deref(),
+        Some(legatum_native::online::SAVE_GONE),
+        "a turn the store does not keep"
+    );
+    let v = w.call(
+        0,
+        json!({ "m": "choose_autosave", "dir": path, "campaign": "web-1", "turn": 1 }),
+    );
+    assert!(v.notice.is_none(), "{:?}", v.notice);
+    assert_eq!(v.host_save, Some(saved_line()));
+    assert_eq!(w.call(0, json!({ "m": "host" })).screen, "game");
+    let _ = std::fs::remove_dir_all(&dir);
 }

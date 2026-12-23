@@ -1,5 +1,5 @@
 // Screen tour, the mounted rebalance (2026-10-31): the forecast lines "Melee line against mounted (+40%)", "Mounted against ranged (+40%)" and
-// "Mounted against a city (-33%)", the mounted unit cards, the production picker, How to Play's unit-class section and the Chivalry unlock.
+// "Mounted against a city (−33%)", the mounted unit cards, the production picker, How to Play's unit-class section and the Chivalry unlock.
 // Run alone with `npx playwright test e2e/tour/mounted`. Shots land in test-results/screen-tour/<size>/mounted/; each forecast also saves its text.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -52,8 +52,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     const cases: [number, 'unit' | 'city', number, string, RegExp[]][] = [
       [horseVsSpear.id, 'unit', spear.id, '01-horseman-vs-spearman', [/Melee line against mounted \(\+40%\)/]],
       [horseVsArcher.id, 'unit', archer.id, '02-horseman-vs-archer', [/Mounted against ranged \(\+40%\)/]],
-      [horseVsOpen.id, 'city', setup.open, '03-horseman-vs-open-city', [/Mounted against a city \(-33%\)/]],
-      [horseVsWalled.id, 'city', setup.walled, '04-horseman-vs-walled-city', [/Mounted against a city \(-33%\)/]],
+      [horseVsOpen.id, 'city', setup.open, '03-horseman-vs-open-city', [/Mounted against a city \(−33%\)/]],
+      [horseVsWalled.id, 'city', setup.walled, '04-horseman-vs-walled-city', [/Mounted against a city \(−33%\)/]],
       [myPike.id, 'unit', rivalHorse.id, '05-spearman-vs-horseman', [/Melee line against mounted \(\+40%\)/]],
     ];
     for (const [attacker, kind, target, name, wanted] of cases) {

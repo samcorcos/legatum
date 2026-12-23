@@ -6,7 +6,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { largePortraitUrl } from '../../../brand/ornaments';
 import { isNoGoldPlayer } from '../../../data';
-import { activeGptDealsWith, activeResourceDealsWith, bordersOpen, canGiftTo, dealsOn, freeGold, GIFT_ARRIVES, giftForecast, giftRecipient } from '../../../deals';
+import { activeGptDealsWith, activeResourceDealsWith, bordersOpen, canGiftTo, dealsOn, freeGold, GIFT_ARRIVES, giftForecast, giftRecipient, giftShort, queuedGift } from '../../../deals';
 import type { TradeRow } from '../../../quickTrade';
 import { betrayalsBy, blockedByContact, incomingCalls, incomingOffers, notMetText, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, sameDiplomaticAction, treatyLabel } from '../../../diplomacy';
 import { actionLabel, betrayalLines, fitsRelation, relationText } from '../../../diplomacyTerms';
@@ -23,6 +23,7 @@ import { useTradeRows } from '../../../ui/dealQuotes';
 import { BreakdownTable, Icon } from '../../../ui/index';
 import { openDeal } from './RacePage';
 import { DealNotes, DealPrice, GoldDelta, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
+import { verbFor } from '../../../plural';
 import { rankWord } from './raceRows';
 
 const shortNumber = (n: number) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n.toLocaleString('en-US'));
@@ -151,14 +152,14 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
           return a ? <AnsweredLine key={`call-${c.id}`} action={a} what="the call to arms" yes="Join" />
             : <div key={`call-${c.id}`} className="m-ep-offer" data-testid="empire-offer">
               <TreatyMark kind="War" size={30} />
-              <span className="m-row-text"><b>{name} calls you to war with {empireTitle(view, c.target)}</b><small>Answer by turn {c.respond_by}</small></span>
+              <span className="m-row-text"><b>{name} {verbFor(name, 'call')} you to war with {empireTitle(view, c.target)}</b><small>Answer by turn {c.respond_by}</small></span>
               <button type="button" className="m-btn pri" data-testid="empire-answer" onClick={() => { onAnswer(c.id); feel.select(); }}>Answer</button>
             </div>; })}
         {offers.map((p) => { const a = answerOf(p.id);
           return a ? <AnsweredLine key={p.id} action={a} what={treatyLabel(p.kind)} yes="Accept" />
             : <div key={p.id} className="m-ep-offer" data-testid="empire-offer">
               <TreatyMark kind={p.kind ?? 'Peace'} size={30} />
-              <span className="m-row-text"><b>{name} offers {treatyLabel(p.kind)}</b><small>Answer by turn {p.respond_by}</small></span>
+              <span className="m-row-text"><b>{name} {verbFor(name, 'offer')} {treatyLabel(p.kind)}</b><small>Answer by turn {p.respond_by}</small></span>
               <button type="button" className="m-btn pri" data-testid="empire-answer" onClick={() => { onAnswer(p.id); feel.select(); }}>Answer</button>
             </div>; })}
         {sent.map((p) => <p key={p.id} className="m-ep-sent" data-testid="empire-sent"><TreatyMark kind={p.kind ?? 'Peace'} size={18} />{treatyLabel(p.kind)} offered: they answer by turn {p.respond_by}</p>)}
@@ -229,17 +230,17 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
 function GiveGold({ view, team, orders, primary = false }: { view: PlayerView; team: TeamId; orders: Order[]; primary?: boolean }) {
   const to = giftRecipient(view, team)!;
   const editOrders = useGame((s) => s.editOrders);
-  const queued = orders.filter((o): o is Extract<Order, { type: 'GiveGold' }> => o.type === 'GiveGold' && o.to === to);
-  const just = useJustQueued(queued.length > 0);
+  const queued = orders.some((o) => o.type === 'GiveGold' && o.to === to);
+  const just = useJustQueued(queued);
   const free = freeGold(view, orders);
   const step = free >= 200 ? 50 : 10;
   const [amount, setAmount] = useState(() => Math.min(50, Math.max(0, free)));
   const name = empireTitle(view, team);
-  if (queued.length) {
-    const promised = queued.reduce((n, o) => n + o.amount, 0);
+  if (queued) {
+    const gift = queuedGift(view, to, orders);
     return <div className="m-ep-gift" data-testid="rival-gift">
-      <QueuedLine name={`Gift of ${promised} Gold`} testId="gift-queued" focus={just} onCancel={() => editOrders((os) => os.filter((o) => !(o.type === 'GiveGold' && o.to === to)))}>
-        to {name} when you end the turn
+      <QueuedLine name={`Gift of ${gift.arrives.toLocaleString('en-US')} Gold`} testId="gift-queued" focus={just} onCancel={() => editOrders((os) => os.filter((o) => !(o.type === 'GiveGold' && o.to === to)))}>
+        to {name} when you end the turn{gift.arrives < gift.promised && `. ${giftShort(gift)}`}
       </QueuedLine>
     </div>;
   }

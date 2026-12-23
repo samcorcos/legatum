@@ -61,6 +61,8 @@ struct MomentCardInfo: Decodable, Equatable {
     let text: String
     let vp: Int
     let paid: Bool
+    /// "Replaces your payment for the Tribute." when another Age's payment is queued.
+    let replaces: String?
 }
 
 struct MomentStandingInfo: Decodable, Equatable {
@@ -467,36 +469,71 @@ struct MomentPlate: View {
     }
 
     /// The quiet buttons left, the filled one bottom right (legatum-ui: one call to action, bottom right). The filled
-    /// one keeps a minimum width only when it stands alone, so all fit at 320 pt.
+    /// one keeps a minimum width only when it stands alone. Side by side they must fit with both labels whole; when
+    /// they do not (at 320 pt, "Leave game" and "Watch the rest of the game"), they stack, the filled button at the
+    /// bottom right. iOS 15 has no `ViewThatFits`, so a dock with a quiet button stacks there.
     private var dock: some View {
-        HStack(spacing: 8) {
-            if let at = moment.at, moment.later == nil {
-                Button("Show on map") { game.momentShow(at) }
-                    .buttonStyle(AtlasButtonStyle())
-            }
-            if let later = moment.later {
-                Button(later) { game.momentLater(moment) }
-                    .buttonStyle(AtlasButtonStyle())
-            }
-            Spacer(minLength: 0)
-            Button {
-                game.momentPrimary(moment)
-            } label: {
-                VStack(spacing: 0) {
-                    Text(moment.primary)
-                    if waiting > 0, moment.action == nil {
-                        Text("\(waiting) more")
-                            .font(Atlas.body(12))
-                    }
+        Group {
+            if !moment.hasQuiet {
+                row
+            } else if #available(iOS 16, *) {
+                ViewThatFits(in: .horizontal) {
+                    row
+                    stacked
                 }
-                .frame(minWidth: moment.hasQuiet ? nil : 132)
+            } else {
+                stacked
             }
-            .buttonStyle(AtlasButtonStyle(filled: true))
-            .accessibilityHint(waiting > 0 ? "\(waiting) more after this" : "")
         }
         .padding(16)
         .background(Atlas.paper)
         .overlay(Rectangle().fill(Atlas.rule).frame(height: 1), alignment: .top)
+    }
+
+    private var row: some View {
+        HStack(spacing: 8) {
+            quiet
+            Spacer(minLength: 0)
+            primary
+        }
+    }
+
+    private var stacked: some View {
+        VStack(alignment: .trailing, spacing: 8) {
+            HStack(spacing: 8) {
+                quiet
+                Spacer(minLength: 0)
+            }
+            primary
+        }
+    }
+
+    @ViewBuilder private var quiet: some View {
+        if let at = moment.at, moment.later == nil {
+            Button("Show on map") { game.momentShow(at) }
+                .buttonStyle(AtlasButtonStyle())
+        }
+        if let later = moment.later {
+            Button(later) { game.momentLater(moment) }
+                .buttonStyle(AtlasButtonStyle())
+        }
+    }
+
+    private var primary: some View {
+        Button {
+            game.momentPrimary(moment)
+        } label: {
+            VStack(spacing: 0) {
+                Text(moment.primary)
+                if waiting > 0, moment.action == nil {
+                    Text("\(waiting) more")
+                        .font(Atlas.body(12))
+                }
+            }
+            .frame(minWidth: moment.hasQuiet ? nil : 132)
+        }
+        .buttonStyle(AtlasButtonStyle(filled: true))
+        .accessibilityHint(waiting > 0 ? "\(waiting) more after this" : "")
     }
 }
 
@@ -557,6 +594,12 @@ struct MomentCardRow: View {
                     .font(Atlas.body(14))
                     .foregroundColor(Atlas.muted)
                     .fixedSize(horizontal: false, vertical: true)
+                if let replaces = card.replaces {
+                    Text(replaces)
+                        .font(Atlas.body(14))
+                        .foregroundColor(Atlas.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             Spacer(minLength: 4)
             Text("+\(card.vp) VP")

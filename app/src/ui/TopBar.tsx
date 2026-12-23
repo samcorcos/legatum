@@ -30,14 +30,16 @@ import { isScoreGame, LAST_TURNS_WARNING } from '../score';
 
 /**
  * Desktop and tablet top bar compaction, in order: each step hides more secondary text (all of it
- * stays in the tooltips) until the totals fit and the research cell shows its text in full. The
+ * stays in the tooltips, except the population, which the last step hides) until the totals fit and the research cell shows its text in full. The
  * Egypt's Royal Tomb readout goes to its short form ("6/15") early, before the brand or the Gold income go. The
  * resource names go late,
- * and the painted resource art keeps the strategic resources apart after them. The "Pop." and "Armed" words go first, and shortage chips keep their names at every size. The
- * research cell truncates only after the last step. Measured, not media queries, because what the
+ * and the painted resource art keeps the strategic resources apart after them. The "Pop." word goes first, and shortage chips keep their names at every size. The
+ * last step, needed mostly on a touch tablet about 800 px wide, drops the population, "of 300", the words "Treasury" and "Turn"
+ * (T12) and, beside a treasury warning, the Gold loss.
+ * The research cell truncates only after it. Measured, not media queries, because what the
  * bar holds varies (0 to 6 supply chips, the treasury warning, a one- or two-line research plan).
  */
-const TOP_BAR_COMPACTION = ['counts', 'cities', 'tomb', 'warning', 'tight', 'era', 'brand', 'incomes', 'hoard', 'art', 'names', 'label', 'eraname', 'erachip'] as const;
+const TOP_BAR_COMPACTION = ['counts', 'cities', 'tomb', 'warning', 'tight', 'era', 'brand', 'incomes', 'hoard', 'art', 'names', 'label', 'eraname', 'erachip', 'words'] as const;
 
 function fitsTopBar(bar: HTMLElement) {
   const stats = bar.querySelector<HTMLElement>('.tb-stats');
@@ -132,7 +134,7 @@ export function TopBar() {
       </div>
       <div className="tb-stats">
         {godView ? (
-          <span className="obs-god-badge" data-testid="obs-god-badge">{observer.active ? 'Observer · God view' : 'Spectating · Full map'}</span>
+          <span className="obs-god-badge" data-testid="obs-god-badge">{observer.active ? 'Observer' : 'Spectating'} · God view</span>
         ) : <>
         {observer.active && (
           <span className="obs-seat-badge" data-testid="obs-seat-badge">{empireOfPlayer(view, view.me)}</span>
@@ -154,7 +156,7 @@ export function TopBar() {
         <TombReadout view={view} />
         {warning && e.bankruptcy && (
           <Tip className="gold-warning" content={warning}>
-            <span className="gold-warning-text"><b><Icon name="ui-alert" size={13} className="ui-mark" /> Treasury <Quantity value={e.bankruptcy.gold.total} unit="Gold" /><span className="gw-long"> next turn</span></b><span className="gw-long"> {e.bankruptcy.disband ? `${itemName({ kind: 'Unit', unit: e.bankruptcy.disband.kind }, view.players.find((p) => p.id === view.me)?.faction)} will be disbanded` : 'treasury resets to 0'}</span></span>
+            <span className="gold-warning-text"><b><Icon name="ui-alert" size={13} className="ui-mark" /> <span className="gw-name">Treasury </span><Quantity value={e.bankruptcy.gold.total} unit="Gold" /><span className="gw-long"> next turn</span></b><span className="gw-long"> {e.bankruptcy.disband ? `${itemName({ kind: 'Unit', unit: e.bankruptcy.disband.kind }, view.players.find((p) => p.id === view.me)?.faction)} will be disbanded` : 'treasury resets to 0'}</span></span>
           </Tip>
         )}
         <Tip

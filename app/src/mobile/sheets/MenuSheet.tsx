@@ -9,7 +9,7 @@ import { feel } from '../../feel';
 import { speechRecognitionSupported } from '../../liveFeedback';
 import { hostedRoomId } from '../../net/hosting';
 import { listedRoomName } from '../../net/roomName';
-import { accountsEnabled, useAccount } from '../../platform/accounts';
+import { accountsEnabled, getCampaignOwner, useAccount } from '../../platform/accounts';
 import { exportRetainedHistories } from '../../platform/archive';
 import { listCampaignTurns } from '../../platform/autosaveStore';
 import { currentCampaign, isReadOnlyObserver, useGame } from '../../store';
@@ -97,7 +97,8 @@ export function MenuSheet({ onClose, onDialog }: { onClose: () => void; onDialog
   const go = (then: () => void) => () => { onClose(); then(); feel.select(); };
   const dialog = (which: MenuDialog) => () => { onDialog(which); feel.select(); };
   const fail = (e: unknown) => s().set({ error: String(e) });
-  const account = accountRow(signedIn, syncState);
+  const owned = getCampaignOwner(currentCampaign()) === session?.account.id;
+  const account = accountRow(signedIn, owned, syncState);
   const moreLabel: Record<MoreRowId, string> = { load: 'Load from file', history: 'Export game history' };
 
   const row = (id: MenuRowId): ReactNode => {
@@ -151,7 +152,7 @@ export function MenuSheet({ onClose, onDialog }: { onClose: () => void; onDialog
         <span className="m-menu-who">
           <h2>{faction ? factionName(faction) : 'Menu'}</h2>
           <span className="m-mut">Turn {endTurn(view)} · {calendarLabel(endTurn(view))}</span>
-          <span className="m-mut" data-testid="menu-kept">{keptLine(kind, hostHere, signedIn, syncState)}</span>
+          <span className="m-mut" data-testid="menu-kept">{keptLine(kind, hostHere, signedIn, owned, syncState)}</span>
         </span>
         <button type="button" className="m-x" aria-label="Close menu" onClick={onClose}><Icon name="ui-cross" size={16} /></button>
       </header>

@@ -4,8 +4,10 @@
 // gives every surface its mark, its name and its words: the banner end-cap, the tile and banner
 // hovers, the attack forecast, the race row, the ledger, the city panel and the report.
 // Rules live in the core (`goals.rs`); nothing here decides who scores.
+import { isUnseated } from './capitalMark';
 import { RULES, factionGoalVp } from './data';
 import { empireOfPlayer } from './empires';
+import { verbFor } from './plural';
 import type { CityId, Faction, Hex, Order, PlayerId, PlayerPublic, PlayerView, UnitId } from './types';
 
 export type GoalCityKind = 'colonia' | 'tomb';
@@ -97,10 +99,11 @@ export function goalCityLine(view: HoldView, g: GoalCity): string {
   const vp = goalVp(g.kind), what = goalCityName(view, g);
   if (g.holder === view.me) return `${what}: you score ${vp} VP while you hold it.`;
   if (teamOf(view, g.holder) === view.team) return `${what}: your teammate scores ${vp} VP while holding it.`;
-  const holder = empireOfPlayer(view, g.holder);
+  const holder = empireOfPlayer(view, g.holder), scores = verbFor(holder, 'score');
+  if (isUnseated(view)) return `${what}: ${holder} ${scores} ${vp} VP while holding it.`;
   return g.of === view.me
-    ? `${what}: ${holder} scores its ${vp} VP while holding it. Retake the city to score them.`
-    : `${what}: ${holder} scores ${vp} VP while holding it. Take the city to take the points.`;
+    ? `${what}: ${holder} ${scores} ${vp} VP while holding it. Retake the city to score them.`
+    : `${what}: ${holder} ${scores} ${vp} VP while holding it. Take the city to take the points.`;
 }
 
 /** The goal points a capture of `city` by `captor` would take: one entry per goal city there that a rival team holds now. */
@@ -169,8 +172,9 @@ export function tombOnAfterOrders(view: Pick<PlayerView, 'actions'>, orders: rea
   return pendingTomb(orders) ?? tombWorking(view);
 }
 
-/** The city panel's and the overview's note on a stopped city. */
-export const TOMB_CITY_NOTE = 'Working on the Royal Tomb: this city does not build or grow.';
+/** The city panel's and the overview's note on a stopped city. The work takes its new Food, but one that already
+ *  stores enough still grows (core `rules::cities::grow`). */
+export const tombCityNote = (growing: boolean): string => `Working on the Royal Tomb: this city does not build${growing ? '' : ' or grow'}.`;
 
 /** Core tomb blockers mapped to a short phrase for a button's side; an unmapped one shows as the core wrote it. */
 export function tombBlockerPhrase(blocker: string): string {

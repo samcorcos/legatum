@@ -225,6 +225,19 @@ pub fn pair(a: TeamId, b: TeamId) -> (TeamId, TeamId) {
     (a.min(b), a.max(b))
 }
 
+/// The relation between two teams. New games list every pair of teams 0..n in order, so the
+/// pair's place is known; any other list is searched.
+pub fn relation_between(relations: &[Relation], a: TeamId, b: TeamId) -> Option<&Relation> {
+    let (a, b) = pair(a, b);
+    let teams = (1 + 8 * relations.len()).isqrt().div_ceil(2);
+    let (i, j) = (usize::from(a.0), usize::from(b.0));
+    let place = (i < j && j < teams).then(|| i * (2 * teams - i - 1) / 2 + j - i - 1);
+    place
+        .and_then(|p| relations.get(p))
+        .filter(|r| r.between(a, b))
+        .or_else(|| relations.iter().find(|r| r.between(a, b)))
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PeaceProposal {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -474,7 +487,7 @@ impl DiplomacyState {
     }
 
     pub fn relation(&self, a: TeamId, b: TeamId) -> Option<&Relation> {
-        self.relations.iter().find(|r| r.between(a, b))
+        relation_between(&self.relations, a, b)
     }
 
     /// The side `team` fights on: itself and everyone it is allied with.
@@ -618,17 +631,35 @@ impl DiplomacyState {
     }
 
     /// Why an Alliance between `a` and `b` is refused: it would make some empire fight beside a
-    /// team it is at war with.
-    pub fn alliance_conflict(&self, state: &GameState, a: TeamId, b: TeamId) -> Option<String> {
+    /// team it is at war with. `reader` is the team that reads the reason, which calls it "you";
+    /// `None` for a report line that both sides read.
+    pub fn alliance_conflict(
+        &self,
+        state: &GameState,
+        a: TeamId,
+        b: TeamId,
+        reader: Option<TeamId>,
+    ) -> Option<String> {
         let (sa, sb) = (self.side(a), self.side(b));
         sa.iter().find_map(|&x| {
             sb.iter().find(|&&y| self.at_war(x, y)).map(|&y| {
-                // Both the proposer and the recipient read this reason, so a team either of
-                // them hasn't met stays unnamed (first-contact rule).
-                let seen = |t| empire_label_seen(state, self, &[a, b], t);
+                // A team either side hasn't met stays unnamed (first-contact rule).
+                let seen = |t| {
+                    if reader == Some(t) {
+                        "you".to_string()
+                    } else {
+                        empire_label_seen(state, self, &[a, b], t)
+                    }
+                };
+                let first = seen(x);
                 format!(
-                    "{} is at War with {}: end that War before this Alliance",
-                    capitalized(&seen(x)),
+                    "{} {} at War with {}: end that War before this Alliance",
+                    capitalized(&first),
+                    if reader == Some(x) || plural_name(&first) {
+                        "are"
+                    } else {
+                        "is"
+                    },
                     seen(y)
                 )
             })
@@ -914,11 +945,27 @@ fn closed_refusal(
         .filter(|t| *t == team || met)
         .find(|t| crate::goals::team_closed(state, *t))
         .map(|t| {
-            format!(
-                "{} has closed the country (Sakoku): a closed country can't {what}",
-                empire_label(state, t)
-            )
+            // The vow is one empire's, so name that empire, not its whole team; the reader's own
+            // vow reads "You".
+            let who = if crate::goals::is_closed(state, player) && t == team {
+                "You have".to_string()
+            } else {
+                with_has(&closed_label(state, t))
+            };
+            format!("{who} closed the country (Sakoku): a closed country can't {what}")
         })
+}
+
+/// The members of `team` that have closed the country, named as `empire_label` names them.
+fn closed_label(state: &GameState, team: TeamId) -> String {
+    let mut names = Vec::<String>::new();
+    for id in state.team_members(team) {
+        let name = member_label(state, id);
+        if crate::goals::is_closed(state, id) && state.player(id).alive && !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    names.join(" & ")
 }
 
 pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result<(), String> {
@@ -1061,7 +1108,7 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
                 check_resource_terms_propose(state, d, player, other, resources)?;
             }
             if *kind == TreatyKind::Alliance {
-                check_alliance(d, state, team, other, state.turn)?;
+                check_alliance(d, state, team, other, state.turn, Some(team))?;
                 if let Some(b) = d.refusal(team, other, effective) {
                     return Err(refusal_reason(state, b));
                 }
@@ -1107,7 +1154,7 @@ pub fn check_order(state: &GameState, player: PlayerId, order: &Order) -> Result
             check_kind_in(d, rp, p.kind)?;
             let accept = matches!(order, Order::RespondToProposal { accept: true, .. });
             if accept && p.kind == TreatyKind::Alliance {
-                check_alliance(d, state, p.from, p.to, state.turn)?;
+                check_alliance(d, state, p.from, p.to, state.turn, Some(team))?;
             }
             if accept
                 && (p.kind == TreatyKind::OpenBorders || p.kind == TreatyKind::Trade)
@@ -1151,13 +1198,13 @@ fn call_void_reason(state: &GameState, d: &DiplomacyState, call: &WarCall) -> Op
         .is_some_and(|r| r.state == RelationState::War && r.version == call.war_version)
     {
         return Some(format!(
-            "{}'s war on {} ended",
-            capitalized(&label(call.ally)),
+            "{} War on {} ended",
+            capitalized(&possessive_of(&label(call.ally))),
             label(call.target)
         ));
     }
     if d.at_war(call.team, call.target) {
-        return Some(format!("Already at war with {}", label(call.target)));
+        return Some(format!("Already at War with {}", label(call.target)));
     }
     None
 }
@@ -1173,9 +1220,15 @@ fn call_join_blocked(
     let label = |t| empire_label_seen(state, d, &[call.team], t);
     let r = d.relation(call.team, call.target)?;
     if d.side(call.team).contains(&call.target) {
+        let target = label(call.target);
         return Some(format!(
-            "{} is also your ally: leave that Alliance first, or decline",
-            capitalized(&label(call.target))
+            "{} {}: leave that Alliance first, or decline",
+            capitalized(&target),
+            if plural_name(&target) {
+                "are also your allies"
+            } else {
+                "is also your ally"
+            }
         ));
     }
     if effective < r.guarantee_until {
@@ -1215,13 +1268,14 @@ fn check_call_answer(
 
 /// The rules an Alliance between `a` and `b` must meet: they have met, nobody on one side is at
 /// war with anybody on the other, and no team it would carry into a war holds a guaranteed
-/// peace with the new enemy.
+/// peace with the new enemy. `reader`: see `alliance_conflict`.
 fn check_alliance(
     d: &DiplomacyState,
     state: &GameState,
     a: TeamId,
     b: TeamId,
     effective: u32,
+    reader: Option<TeamId>,
 ) -> Result<(), String> {
     if !d.met(a, b) {
         return Err(NOT_MET.into());
@@ -1229,7 +1283,7 @@ fn check_alliance(
     if d.side(a).contains(&b) {
         return Err("You are already on the same side through an ally".into());
     }
-    if let Some(reason) = d.alliance_conflict(state, a, b) {
+    if let Some(reason) = d.alliance_conflict(state, a, b, reader) {
         return Err(reason);
     }
     let (wars, _) = d.alliance_wars(|t| state.team_alive(t), a, b);
@@ -2501,7 +2555,7 @@ pub fn resolve_boundary(
                 } else if !after.player(p.proposer).alive {
                     Some(format!("{} was eliminated", after.player(p.proposer).name))
                 } else if p.kind == TreatyKind::Alliance {
-                    check_alliance(&d, after, p.from, p.to, effective_turn).err()
+                    check_alliance(&d, after, p.from, p.to, effective_turn, None).err()
                 } else if p.kind == TreatyKind::OpenBorders || p.kind == TreatyKind::Trade {
                     check_kind_in(&d, r, p.kind).err()
                 } else {
@@ -2822,7 +2876,7 @@ pub fn resolve_boundary(
             // An Alliance offer that this turn made impossible (say the proposer just signed a
             // guaranteed Peace with the receiver's enemy) is withdrawn now, with the reason the
             // accept would give, so nobody is shown an offer they cannot take.
-            check_alliance(&d, after, p.from, p.to, effective_turn).err()
+            check_alliance(&d, after, p.from, p.to, effective_turn, None).err()
         } else {
             None
         };
@@ -3080,8 +3134,8 @@ fn check_resource_terms_propose(
         });
         if !other_knows {
             return Err(format!(
-                "{} has not revealed {rname} yet",
-                empire_label(state, other)
+                "{} not revealed {rname} yet",
+                with_has(&empire_label(state, other))
             ));
         }
         if term.amount > 0 {
@@ -3112,8 +3166,8 @@ fn check_resource_terms_propose(
             if best_public < need {
                 let rname = crate::resources::name(res);
                 return Err(format!(
-                    "This offer asks for {need} {rname}; {} has {best_public} spare {rname} to export",
-                    empire_label(state, other)
+                    "This offer asks for {need} {rname}; {} {best_public} spare {rname} to export",
+                    with_has(&empire_label(state, other))
                 ));
             }
         }
@@ -3151,8 +3205,8 @@ fn check_resource_terms_accept(
         }
         if !crate::resources::known_to(term.resource, proposer_techs) {
             return Err(format!(
-                "{} has not revealed {rname} yet",
-                crate::data::faction_name(state.player(p.proposer).faction)
+                "{} not revealed {rname} yet",
+                with_has(crate::data::faction_name(state.player(p.proposer).faction))
             ));
         }
         if term.amount < 0 {
@@ -3447,19 +3501,7 @@ pub(crate) fn empire_label(state: &GameState, team: TeamId) -> String {
     state
         .team_members(team)
         .into_iter()
-        .map(|id| {
-            let p = state.player(id);
-            let faction = crate::data::faction_name(p.faction);
-            if state
-                .players
-                .iter()
-                .any(|o| o.team != team && o.faction == p.faction)
-            {
-                format!("{faction} · {}", p.name)
-            } else {
-                faction.to_string()
-            }
-        })
+        .map(|id| member_label(state, id))
         .fold(Vec::<String>::new(), |mut names, name| {
             // A permanent team of one faction reads "Germany", not "Germany & Germany".
             if !names.contains(&name) {
@@ -3468,6 +3510,20 @@ pub(crate) fn empire_label(state: &GameState, team: TeamId) -> String {
             names
         })
         .join(" & ")
+}
+/// One empire's part of its team's `empire_label`.
+fn member_label(state: &GameState, id: PlayerId) -> String {
+    let p = state.player(id);
+    let faction = crate::data::faction_name(p.faction);
+    if state
+        .players
+        .iter()
+        .any(|o| o.team != p.team && o.faction == p.faction)
+    {
+        format!("{faction} · {}", p.name)
+    } else {
+        faction.to_string()
+    }
 }
 /// What a reader in `viewers` may call `team`: its `empire_label`, or "an unknown empire" while any
 /// of them hasn't met it (first-contact rule: an unmet empire is never named).
@@ -3483,6 +3539,33 @@ pub(crate) fn empire_label_seen(
         "an unknown empire".into()
     }
 }
+
+/// A people that reads as plural ("The Mongols win"): `app/src/plural.ts`.
+pub fn plural_people(name: &str) -> bool {
+    ["Mongols", "Celts", "Aztecs", "Inca", "Barbarians"]
+        .iter()
+        .any(|p| name.starts_with(p))
+}
+
+/// Whether an empire's or team's name takes a plural verb (TS `pluralName`): a plural people, or several empires.
+pub fn plural_name(name: &str) -> bool {
+    plural_people(name) || name.contains(" & ")
+}
+
+/// "Mongols have", "Sparta has".
+fn with_has(name: &str) -> String {
+    format!("{name} {}", if plural_name(name) { "have" } else { "has" })
+}
+
+/// TS `possessiveOf`: "Mongols'", "Sparta's".
+pub fn possessive_of(name: &str) -> String {
+    if name.ends_with('s') {
+        format!("{name}'")
+    } else {
+        format!("{name}'s")
+    }
+}
+
 /// A label at the start of a sentence.
 fn capitalized(label: &str) -> String {
     let mut chars = label.chars();
