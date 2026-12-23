@@ -389,7 +389,7 @@ private struct SyncedGamesPage: View {
         }
     }
 
-    /// Why no synced game is listed: "none yet" only once the list has loaded.
+    /// Why no synced game is listed: "none yet" only when the last try to load the list worked.
     private var emptyLine: String? {
         guard games.isEmpty else { return nil }
         if account.state?.listed != true {

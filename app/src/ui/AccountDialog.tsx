@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { calendarLabel } from '../data';
 import { refreshCloudSaves, signOut } from '../platform/accounts';
 import { cloudPeoplesLabel, emptySavesLine, syncStatusLabel, useAccountFlow } from '../platform/accountFlow';
@@ -22,6 +23,7 @@ export function AccountDialog({
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const deleteButton = useRef<HTMLButtonElement>(null);
 
   useLayoutEffect(() => {
     const el = dialog.current;
@@ -144,8 +146,9 @@ export function AccountDialog({
             <button
               type="button"
               className="btn"
-              disabled={loadingSaves}
-              onClick={() => void refreshCloudSaves()}
+              // Not `disabled`, which would drop the keyboard's focus.
+              aria-disabled={loadingSaves}
+              onClick={() => { if (!loadingSaves) void refreshCloudSaves(); }}
             >
               {loadingSaves ? 'Refreshing…' : 'Refresh'}
             </button>
@@ -223,7 +226,7 @@ export function AccountDialog({
                 <button type="button" className="btn danger confirm" disabled={busy} onClick={() => void flow.removeAccount()}>
                   {busy ? 'Deleting…' : 'Delete permanently'}
                 </button>
-                <button type="button" className="btn" autoFocus disabled={busy} onClick={() => setConfirmDelete(false)}>
+                <button type="button" className="btn" autoFocus disabled={busy} onClick={() => { flushSync(() => setConfirmDelete(false)); deleteButton.current?.focus(); }}>
                   Cancel
                 </button>
               </div>
@@ -231,6 +234,7 @@ export function AccountDialog({
           ) : (
             <div className="account-footer-links">
               <button
+                ref={deleteButton}
                 type="button"
                 className="account-delete-trigger"
                 disabled={busy}

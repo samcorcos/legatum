@@ -61,7 +61,7 @@ export function settingsSyncLine(sync: SyncState, waiting: boolean): string {
   return status === 'Synced' ? 'Your games are kept across devices' : status;
 }
 
-/** Why no synced game is listed, or null when a game is: "none yet" only once the list has loaded. */
+/** Why no synced game is listed, or null when a game is: "none yet" only when the last try to load the list worked. */
 export function emptySavesLine(account: Pick<AccountSnapshot, 'cloudSaves' | 'listed' | 'loadingSaves' | 'syncState'>, waiting: boolean, press: 'Tap' | 'Click'): string | null {
   if (account.cloudSaves.length > 0) return null;
   // A game on this device waiting to sync says enough: no "none yet" over it.

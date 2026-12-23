@@ -60,7 +60,7 @@ export interface AccountSnapshot {
   session: AccountSession | null;
   syncState: SyncState;
   cloudSaves: CloudSaveSummary[];
-  /** The server has given the list since sign-in: until then an empty `cloudSaves` does not mean there are none. */
+  /** The last try to read the list worked: otherwise an empty `cloudSaves` does not mean there are none. */
   listed: boolean;
   loadingSaves: boolean;
   pendingCount: number;
@@ -1113,7 +1113,7 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
       return null;
     }
     if (!resp.ok) {
-      updateSnapshot({ loadingSaves: false, syncState: 'offline' });
+      updateSnapshot({ loadingSaves: false, listed: false, syncState: 'offline' });
       return null;
     }
     const data = (await resp.json()) as { saves?: CloudSaveSummary[] };
@@ -1149,7 +1149,7 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
     return saves;
   } catch {
     if (isCurrentSession(gen, current.account.id)) {
-      updateSnapshot({ loadingSaves: false, syncState: 'offline' });
+      updateSnapshot({ loadingSaves: false, listed: false, syncState: 'offline' });
     }
     return null;
   }

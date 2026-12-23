@@ -8,6 +8,13 @@
   text-underline-offset: 2px;
 }
 
+.account-dialog .btn[aria-disabled='true'] {
+  opacity: 0.45;
+  background: none;
+  cursor: default;
+  transform: none;
+}
+
 .account-field {
   display: flex;
   flex-direction: column;
