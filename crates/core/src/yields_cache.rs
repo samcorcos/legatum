@@ -195,10 +195,10 @@ pub(crate) struct CityCache {
     checked: u64,
     /// `city_totals_squatted` by (population, resistance > 0, project item).
     totals: Vec<(TotalsSlot, Yields)>,
-    /// `city_yields_mode(.., None, None, ..)` with nothing or one building installed, by
+    /// `city_yields_mode_with_wonders(.., None, None, ..)` with nothing or one building installed, by
     /// (building, full).
     yields: Vec<((Option<BuildingKind>, bool), economy::CityYields)>,
-    /// `city_yields_base_mode` by `full`: the build-independent part the view derives every
+    /// `city_yields_base_mode_with_wonders` by `full`: the build-independent part the view derives every
     /// build's yields from.
     base: Vec<(bool, economy::CityYields)>,
 }
@@ -320,7 +320,7 @@ impl CityCache {
         totals
     }
 
-    /// `city_yields_mode(state, variant, None, None, squatted, full)` where the variant is
+    /// `city_yields_mode_with_wonders(state, variant, None, None, squatted, full, wonders)` where the variant is
     /// `city` with `installed` built (`economy::install_building`), or `city` itself.
     pub(crate) fn yields(
         &mut self,
@@ -360,7 +360,7 @@ impl CityCache {
         yields
     }
 
-    /// `economy::city_yields_base_mode(state, city, squatted, full)`: the yields before the
+    /// `economy::city_yields_base_mode_with_wonders(state, city, squatted, full, &wonders)`: the yields before the
     /// build-dependent part (`economy::city_yields_for_item` adds it).
     pub(crate) fn base(
         &mut self,

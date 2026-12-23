@@ -1665,7 +1665,8 @@ impl PlayerView {
     /// Lightweight clone for combat-only simulations (`forecast_siege_rounds`, assault rollouts):
     /// keeps O(1) `Shared` handles for map/diplomacy/players/research/economy/units/cities,
     /// clones only `aircraft` and `courier_halls`, and drops all unshared UI/planning collections
-    /// (`city_gap_blocked`, `failed_city_sites`, `supply`, `campaigns`, `observed_threats`, etc.).
+    /// (`city_gap_blocked`, `failed_city_sites`, `supply`, `campaigns`, `observed_threats`,
+    /// `barbarian_camps` — ranged shots at empty camps are not simulated here, etc.).
     pub fn clone_for_combat_sim(&self) -> Self {
         Self {
             added_city_upkeep: self.added_city_upkeep,

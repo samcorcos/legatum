@@ -403,7 +403,7 @@ pub(crate) fn city_yields_base_mode_with_wonders(
 }
 
 /// `city_yields_squatted(state, city, item, None, squatted)` from
-/// `city_yields_base_mode(state, city, squatted, full)`.
+/// `city_yields_base_mode_with_wonders(state, city, squatted, full, wonders)`.
 pub(crate) fn city_yields_for_item(
     state: &GameState,
     city: &City,
