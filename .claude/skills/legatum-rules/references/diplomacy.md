@@ -110,7 +110,7 @@ still takes effect next turn and is never projected as a surprise war.
 The player's battle preview projects them the same way (#2099): `diplomacy.ts::queuedWarTeams` lists
 the teams a queued surprise declaration puts at War at once (the target and the allies in its
 `DiplomaticAction.new_wars`), the map reads hover intent, Peace hints and attack routes from
-`withQueuedWars` (and so does the shot-or-charge choice: `commands.ts::moveSelected`, `ui/unitCardModel.ts::canShoot`, `MapCanvas` `aim`; the phone's tags, air tray and forecast strip use `map/targetTags.ts::warForecast`), and every forecast call passes them (`pendingWars`; wasm `pending_wars_json`,
+`withQueuedWars` (and so does the shot-or-charge choice: `commands.ts::moveSelected`, `ui/unitCardModel.ts::canShoot`, `map/MapCards.tsx::useMapPreview` `aim`; the phone's tags, air tray and forecast strip use `map/targetTags.ts::warForecast`), and every forecast call passes them (`pendingWars`; wasm `pending_wars_json`,
 online `pending_wars`) to core `forecast::project_wars_on_view`, which sets the relation to War
 only where `diplomacy::surprise_war` allows. So the forecast card appears on the turn War is
 declared. A declaration that starts next turn (a War on an ally) is not projected: hovering its

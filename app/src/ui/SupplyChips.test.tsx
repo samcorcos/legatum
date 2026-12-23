@@ -44,6 +44,9 @@ it('with no deposit says to bring one inside the borders', () => {
   const tip = document.createElement('div');
   tip.innerHTML = renderToStaticMarkup(<SupplyTip s={none} />);
   expect(tip.textContent).toContain('No Iron deposit inside your borders yet. Bring an Iron deposit inside your borders, or build a Mine on one for +1 Iron.');
+  // The fix is said once, and the foot is the rule's first sentence: the Guide has the rest.
+  expect(tip.textContent!.match(/Bring an Iron deposit/g)).toHaveLength(1);
+  expect(tip.querySelector('.supply-tip')!.lastElementChild!.textContent).toBe('Each Iron deposit inside your borders supplies 2 Iron, 3 with a Mine.');
 });
 
 it('an unrevealed resource says what reveals it', () => {
@@ -54,7 +57,7 @@ it('the tooltip lists deposits, what needs them, held builds and idle buildings 
   const html = renderToStaticMarkup(<SupplyTip s={iron({
     used: { total: 7, parts: [['Forge in Lugano', 1], ['Pikeman ×6', 6]] }, idle: ['Pikeman', 'Forge in Bern'], held: ['Forge in Bern'], spare: -2,
   })} />);
-  for (const text of ['Iron near Lugano, with a Mine', 'Iron near Bern', 'Forge in Lugano', 'Pikeman ×6', 'Saved for the Forge in Bern', 'Idle, newest first:', 'Short of Iron: 2 buildings or units are idle', '25% weaker', 'Short by 2']) {
+  for (const text of ['Iron near Lugano, with a Mine', 'Iron near Bern', 'Forge in Lugano', 'Pikeman ×6', 'Saved for the Forge in Bern', 'Idle, newest first:', 'Idle buildings yield nothing, and idle units fight 25% weaker until supply returns.', 'Short by 2']) {
     expect(html).toContain(text);
   }
   expect(html.replace(/<[^>]*>/g, '')).not.toMatch(/stockpile|stored|a turn|\busers?\b/i);
@@ -282,7 +285,8 @@ it('the missing tooltip is titled "Missing Niter", not "0 of 0 Niter at work", a
   expect(html).not.toContain('Short of Niter');
   expect(html.indexOf('25% weaker')).toBeGreaterThan(html.indexOf('Short by 1'));
   expect(html).toContain('Your gunpowder units and Banks need it.');
-  expect(html).toContain('Byzantium holds 1 Niter deposit you have seen.');
+  // Who holds the deposits is its own line, not in red.
+  expect(html).toContain('<div class="bd-note supply-missing-note">Byzantium holds 1 Niter deposit you have seen.');
   expect(html).toContain('Show on map');
   expect(renderToStaticMarkup(<SupplyTip s={s} missing={{ users: 'x', holders: 'y', target: null }} />)).not.toContain('Show on map');
 });

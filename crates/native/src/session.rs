@@ -2505,7 +2505,8 @@ impl ClientSession {
     }
 
     /// The overlay's marks for this moment: the selection, the selected unit's reach and its previewed (or ordered)
-    /// route, or standing destination, and lines to where the other units' pending orders go (`MapCanvas.tsx` `pathInfo`, `pendingLines`).
+    /// route, or standing destination, and lines to where the other units' pending orders go (`map/MapCards.tsx`
+    /// `pathInfo`, `MapCanvas.tsx` `pendingLines`).
     pub fn marks(&self) -> Marks {
         let pointer = legatum_client::marks::Pointer {
             selected: self.selected.map(|s| match s {
@@ -2518,17 +2519,10 @@ impl ClientSession {
             ..Default::default()
         };
         // An aircraft's order is drawn from its base (`air.rs`).
-        let turn = legatum_client::marks::turn_marks(
-            &self.view,
-            &self.plan.orders,
-            &pointer,
-            |o| match o {
-                Order::AirStrike { .. } | Order::AirRecon { .. } | Order::Rebase { .. } => {
-                    self.air_pending_line(o)
-                }
-                _ => None,
-            },
-        );
+        let turn =
+            legatum_client::marks::turn_marks(&self.view, &self.plan.orders, &pointer, |o| {
+                legatum_client::air::air_order_line(&self.view, o)
+            });
         let unit = self.selected_unit();
         let advisor = self
             .advice_now()
@@ -2539,7 +2533,7 @@ impl ClientSession {
         Marks {
             advisor,
             air: self.air_marks(),
-            campaigns: self.campaign_targets(),
+            campaigns: legatum_client::campaigns::campaign_targets(&self.view, &self.plan.orders),
             camps: legatum_render::overlay::camp_marks(&self.view),
             // Aiming an aircraft is its own question: a Settle badge could cover a target's ring, and the aim bar has no
             // room for the lens's key.

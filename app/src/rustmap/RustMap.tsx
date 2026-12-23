@@ -2,8 +2,9 @@
 // pans and zooms, and takes the map's inputs as MapCanvas does: a click or tap selects, a tap previews a route with its
 // touch card and a second tap orders it, a right-click orders at once (Shift adds a stop), a route dragged from the
 // unit orders on release, a long press opens the tile's card, a double tap zooms, the keys pan, and hovering shows the
-// tile card or, with a unit in hand, the forecast (input.ts, map/MapCards.tsx). If it cannot run, `onFail` puts the
-// ordinary map back.
+// tile card or, with a unit in hand, the forecast card over an enemy (input.ts, map/MapCards.tsx). A tap or click takes
+// an open tile picker's pick first (map/tilePickers.ts `pickerClick`). If it cannot run, `onFail` puts the ordinary map
+// back.
 import { useEffect, useRef, useState } from 'react';
 import { hexEq, hexToPixel, pixelToHex, tileIndex } from '../hex';
 import { isReadOnlyObserver, useGame } from '../store';
@@ -18,6 +19,7 @@ import { pointerIntent } from '../map/intent';
 import { MapCards, useHoverReady, useMapPreview, useTouchDismiss } from '../map/MapCards';
 import { clearTouch, setTapPreview, setTouchInfo, useMapTouch } from '../map/mapTouch';
 import { observeHudLayout } from '../map/hudObserver';
+import { useAirPicker, usePlacePicker } from '../map/tilePickers';
 import type { CardAnchor } from '../ui/usePlacedCard';
 import { gameplayFocusAllowed, gameplayKeyAllowed } from '../gameplayKeys';
 import { addWaypointSelected, selectedOwnUnit } from '../commands';
@@ -96,6 +98,10 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
   const preview = useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, client, forecastTick, pingMode, hover, dragTarget, shell });
   const { tapPreview, touchInfo, aim, intent, shiftHeld, previewTarget, pathInfo } = preview;
   const tileHoverReady = useHoverReady(hover?.hex);
+  // A tile picker's or an aircraft's words on the hovered tile (the worker draws their tiles). No Settle lens here yet,
+  // so no blocked-site note.
+  const { placeNote, placeRefusal } = usePlacePicker(view, selection, orders, orderErrors, hover?.hex);
+  const { airShot, airForecast } = useAirPicker(client, view, selection, orders, orderErrors, hover?.hex, forecastTick, pingMode);
   useTouchDismiss(wrap);
   /** The waiting tap as the worker reads it. */
   const workerTap = (t: TapOrder | null) => (t && rustTap.current && rustTap.current.unit === t.unit && hexEq(rustTap.current.target, t.target) ? rustTap.current : t);
@@ -219,12 +225,16 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
   }, [view, client, seat, eyes, webgl, onFail]);
 
   // What the player has in hand: the worker draws its marks.
+  // The tile pickers and the aircraft picker: the worker draws what they offer.
+  const improve = useGame((s) => s.improve);
+  const place = useGame((s) => s.place);
+  const air = useGame((s) => s.air);
   useEffect(() => {
     tell.current = () => send.current({ type: 'turn', json: JSON.stringify(turnOf(useGame.getState(), {
       tap: workerTap(useMapTouch.getState().tapPreview), hover: hovered.current, touch: touch.current, drag: dragTarget, stops: shiftHeld,
     })) });
     tell.current();
-  }, [view, orders, selection, mode, pingMode, tapPreview, hover, dragTarget, shiftHeld, client, seat, eyes, webgl, onFail]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view, orders, selection, mode, pingMode, tapPreview, hover, dragTarget, shiftHeld, improve, place, air, orderErrors, client, seat, eyes, webgl, onFail]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!focus) return;
@@ -349,7 +359,7 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
   /** Order at once (a right-click, a drag's release, a click in move or ranged mode). */
   const orderNow = async (hex: Hex) => {
     const answer = await answerFor(hex, true, null);
-    if (answer) applyTap(answer, hex);
+    if (answer) applyTap(answer, hex, shell);
   };
   /** Give the previewed order, as a second tap on its tile does (the touch card's Confirm). */
   const confirmOrder = async (order: TapOrder) => {
@@ -362,10 +372,10 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
     rustTap.current = null;
     // A first-tap answer here means the worker no longer sees the preview: the order is the same as a right-click's.
     if (answer?.action === 'preview') await orderNow(order.target);
-    else if (answer) applyTap(answer, order.target);
+    else if (answer) applyTap(answer, order.target, shell);
   };
   /** A click that selects (MapCanvas `clickHex`). */
-  const clickHex = (hex: Hex) => selectAt(hex);
+  const clickHex = (hex: Hex) => selectAt(hex, shell);
 
   const gesture = useRef(emptyGesture());
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -444,7 +454,7 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
         } else {
           clearTouch();
           rustTap.current = null;
-          applyTap(answer, hex);
+          applyTap(answer, hex, shell);
           return;
         }
       }
@@ -460,7 +470,7 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
       lastTap.current = context ? null : tap;
       setTapPreview(null);
       // Long-press inspects without cycling away from the selected unit.
-      if (!context) selectAt(hex);
+      if (!context) selectAt(hex, shell);
       setTouchInfo(context || !phone ? { hex, context, placement: live.current.placement(point) } : null);
     };
     const step = (event: GestureEvent) => {
@@ -496,7 +506,7 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
         const hex = hexAt(intent.point);
         const { mode, pingMode } = useGame.getState();
         // A mouse selects with its left button, and orders with it only in move or ranged mode. Ping marks the tile.
-        if (pingMode || mode === 'normal') selectAt(hex);
+        if (pingMode || mode === 'normal') selectAt(hex, shell);
         else void live.current.orderNow(hex);
       } else void touchHex(intent.point, false);
     };
@@ -538,11 +548,15 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
       else void live.current.orderNow(hex);
     };
     const up = (e: PointerEvent) => {
+      // A finger lifted off a card's button is the card's: marking it as a map tap would swallow the button's click.
+      if (!onMap(e)) return;
       if (holdTimer.current) clearTimeout(holdTimer.current);
       if ((e.pointerType || 'mouse') !== 'mouse') lastTouchUp.current = { x: e.clientX, y: e.clientY, at: performance.now() };
       step({ type: 'up', id: e.pointerId, point: at(e) });
     };
     const cancel = (e: PointerEvent) => {
+      // Scrolling inside a card cancels its pointer: that is no reason to close the card.
+      if (!onMap(e)) return;
       if (holdTimer.current) clearTimeout(holdTimer.current);
       step({ type: 'cancel', id: e.pointerId });
       lastTap.current = null;
@@ -620,6 +634,7 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
       <MapCards preview={preview} view={view} orders={orders} ownSel={ownSel} seat={seat} mode={mode} hover={hover} anchor={cardAnchor}
         mouse={pointerKind.current === 'mouse'} gesturing={gestureContacts.current > 0} tileHoverReady={tileHoverReady}
         inspectorRef={inspectorRef} lens="default" scoreUnit={null} siteAt={() => undefined} inspectedSite={null} canPing={canPing}
+        placeNote={placeNote} placeRefusal={placeRefusal} airForecast={airForecast} airShot={airShot}
         clickHex={clickHex} confirmOrder={(o) => void confirmOrder(o)} />
     </div>
   );

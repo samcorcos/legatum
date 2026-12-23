@@ -9,8 +9,9 @@
 //! roundels and the selection mark are painted on the CPU like the pieces ([`crate::pieces::ink`]) and shown as
 //! sprites. None of it touches the land chunks: a new selection never repaints the map.
 //!
-//! The web draws these between its land and its units, and the native map does the same (over the painted chunks and
+//! The web draws most of these between its land and its units, and the native map does the same (over the painted chunks and
 //! their static layers, under units and banners), so a selected unit stands on its mark.
+//! The web draws some picker and air-order marks above its units; here they are under them too (`plans/native-client.md`).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -34,7 +35,7 @@ pub struct Marks {
     /// The selected unit's or city's tile: the selection mark.
     pub selected: Option<Hex>,
     /// The tiles the selected unit can reach this turn, in the order `reach_tiles` gives them, and where it
-    /// stands (the edge goes round both).
+    /// stands (with Shift held over a route of stops, where that route ends; the edge goes round both).
     pub reach: Vec<Hex>,
     pub reach_from: Option<Hex>,
     /// The selected unit's previewed or ordered route.
@@ -59,6 +60,13 @@ pub struct Marks {
     /// The tile under the mouse (the web's Rust map; a touch screen has none).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hover: Option<HoverMark>,
+    /// The tile pickers (`app/src/map/pickerDraw.ts`). The web's Rust map only: the iPhone picks these tiles in lists.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pickers: Option<Pickers>,
+    /// This turn's air strikes and recons on their targets: a reticle or a plain ring (`render.ts`, the
+    /// `pendingLines` of kind strike or recon). The web's Rust map only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub air_targets: Vec<AirTarget>,
 }
 
 /// The tile under the mouse: a hex outline, and a ring in the player's colour when a click there selects
@@ -79,6 +87,78 @@ impl HoverMark {
             select: turn.hover_select.then(colour),
         })
     }
+}
+
+/// The tile pickers' marks: a selected city's improvable tiles, a placement or a tile purchase being chosen, and the
+/// purchases queued this turn. The page works them out (`app/src/map/tilePickers.ts`); this only draws them.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Pickers {
+    /// The seat's map colour (`mapPlayerColor`).
+    pub colour: Rgba,
+    /// The map's width and height: buying a tile dims every other tile.
+    pub size: (i32, i32),
+    pub improve: Option<ImproveMarks>,
+    pub place: Option<PlaceMarks>,
+    /// Purchases queued this turn, with their prices.
+    pub buys: Vec<PriceMark>,
+}
+
+/// `ImproveOverlay` in `app/src/map/render.ts`.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct ImproveMarks {
+    /// Improvable tiles with a resource or to repair: dashed.
+    pub candidates: Vec<Hex>,
+    /// Tiles the city is improving: solid.
+    pub building: Vec<Hex>,
+    /// Where a placed wonder will stand: gilt.
+    pub sites: Vec<Hex>,
+    /// The tile the hovered row points at, and the clicked one: heavy.
+    pub hover: Option<Hex>,
+    pub pick: Option<Hex>,
+}
+
+/// `PlaceOverlay` in `app/src/map/tilePickers.ts`: a wonder's site, an improvement's tile or a tile to buy.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct PlaceMarks {
+    /// The lit tiles.
+    pub candidates: Vec<Hex>,
+    pub hover: Option<Hex>,
+    /// Buying a tile: every buyable tile with its price (the rest of the map dims).
+    pub prices: Option<Vec<PriceMark>>,
+    /// The phone's previewed tile, waiting for its second tap.
+    pub mark: Option<ConfirmMark>,
+}
+
+/// A tile with its Gold price.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct PriceMark {
+    pub tile: Hex,
+    pub price: i32,
+    /// The treasury can pay it (a queued purchase always reads so).
+    #[serde(default = "yes")]
+    pub affordable: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// A tile waiting for its second tap (`confirmMark.ts`); `ok` false: it cannot be ordered (no ✓, a red ring).
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ConfirmMark {
+    pub tile: Hex,
+    pub ok: bool,
+}
+
+/// A planned air strike or recon's target.
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct AirTarget {
+    pub hex: Hex,
+    /// A strike wears a reticle in attack ink; a recon a plain ring in route ink.
+    pub strike: bool,
 }
 
 /// A barbarian camp's tile: a dashed hex, so the camp reads with its guard standing on it.
@@ -108,14 +188,17 @@ pub struct AirMarks {
     pub size: (i32, i32),
     /// Widest first.
     pub rings: Vec<AirRingMark>,
-    /// The tiles the aim can pick: strike targets or recon tiles.
+    /// The tiles the aim can pick: strike targets, recon tiles or (web) rebase cities.
     pub candidates: Vec<Hex>,
-    /// The tapped candidate: heavy and washed.
+    /// The candidate tapped or pointed at: heavy and washed.
     pub hot: Option<Hex>,
     /// A strike: candidates in attack ink; otherwise in the seat's colour.
     pub attack: bool,
     /// The seat's colour, for the strike rings.
     pub colour: Rgba,
+    /// Each ring's label, in ring order ("Bomber strikes 8 tiles"), on a plate by the ring. None on the iPhone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -222,6 +305,12 @@ pub struct Overlay {
     built: Option<(u64, u32)>,
     selection: Option<(u32, Arc<Painted>)>,
     advisor: Option<(u32, Arc<Painted>)>,
+    /// The confirm mark by (ok, hex size) and the price chips, for the zoom in `labels_zoom`; the air rings' labels by
+    /// (text, rim colour), kept across zooms.
+    confirm: HashMap<(bool, u32), Arc<Painted>>,
+    chips: HashMap<(i32, bool, bool, u32), Arc<Painted>>,
+    labels: HashMap<(String, u32), Arc<Painted>>,
+    labels_zoom: u32,
     roundels: HashMap<(i32, bool, bool), Arc<Painted>>,
     /// The Settle badges by (rank, Colonia, compact, where the badge sits from its hex in CSS px).
     badges: HashMap<(u8, bool, bool, i32, i32), Arc<Painted>>,
@@ -244,6 +333,10 @@ impl Overlay {
             built: None,
             selection: None,
             advisor: None,
+            confirm: HashMap::new(),
+            chips: HashMap::new(),
+            labels: HashMap::new(),
+            labels_zoom: 0,
             roundels: HashMap::new(),
             badges: HashMap::new(),
         }
@@ -360,6 +453,16 @@ impl Overlay {
                         false,
                     );
                 }
+            }
+        }
+
+        // The tile pickers under everything they point at (`drawImproveTiles`, `drawPlaceTiles`).
+        if let Some(p) = &marks.pickers {
+            if let Some(i) = &p.improve {
+                improve_tiles(&mut m, i, p.colour, k);
+            }
+            if let Some(pl) = &p.place {
+                place_tiles(&mut m, pl, p.size, k);
             }
         }
 
@@ -488,10 +591,118 @@ impl Overlay {
             }
         }
 
+        // What the pickers point at, over the other marks (`drawImproveHot`, the placement's hovered tile,
+        // `drawQueuedBuys`), then the targets of this turn's air orders and the open air picker's tiles.
+        if let Some(p) = &marks.pickers {
+            if let Some(i) = &p.improve {
+                improve_hot(&mut m, i, p.colour, k);
+            }
+            if let Some(hover) = p.place.as_ref().and_then(|pl| pl.hover) {
+                tile_candidates(
+                    &mut m,
+                    &[hover],
+                    Some(hover),
+                    rgba(picks::GOLD),
+                    k,
+                    0.3,
+                    4.2,
+                );
+            }
+            for b in &p.buys {
+                let c = geom::hex_center(b.tile);
+                m.polygon(&hex_corners(c, HEX_SIZE * 0.9), with_alpha(p.colour, 0.16));
+                hex_outline(
+                    &mut m,
+                    c,
+                    HEX_SIZE * 0.9,
+                    3.0 * k,
+                    with_alpha(p.colour, 1.0),
+                );
+            }
+        }
+        for t in &marks.air_targets {
+            air_reticle(&mut m, t, k, hex_px as f32);
+        }
+
         // The selection mark, over the route.
         if let Some(at) = marks.selected {
             let p = self.selection(hex_px);
             quads.push(quad(&p, geom::hex_center(at), zoom));
+        }
+
+        // The phone's tile waiting for its second tap, the Gold prices (zoomed in far enough to read) and the air
+        // rings' labels.
+        let zoom_key = (hex_px as f32).to_bits();
+        if self.labels_zoom != zoom_key {
+            self.labels_zoom = zoom_key;
+            self.confirm.clear();
+            self.chips.clear();
+        }
+        if let Some(p) = &marks.pickers {
+            if let Some(mark) = p.place.as_ref().and_then(|pl| pl.mark) {
+                let dpr = self.dpr;
+                let painted = self
+                    .confirm
+                    .entry((mark.ok, zoom_key))
+                    .or_insert_with(|| Arc::new(paint_confirm(hex_px, mark.ok, dpr)))
+                    .clone();
+                quads.push(quad(&painted, geom::hex_center(mark.tile), zoom));
+            }
+            let offered = p.place.as_ref().and_then(|pl| pl.prices.as_ref());
+            let chips =
+                offered
+                    .into_iter()
+                    .flatten()
+                    .map(|t| (*t, false))
+                    .chain(p.buys.iter().map(|t| {
+                        (
+                            PriceMark {
+                                affordable: true,
+                                ..*t
+                            },
+                            true,
+                        )
+                    }));
+            let art = self.art.clone();
+            if hex_px >= 22.0
+                && let Some(faces) = art.as_ref().and_then(|a| a.pieces.faces.as_ref())
+            {
+                for (t, queued) in chips {
+                    let (dpr, own) = (self.dpr, p.colour);
+                    let painted = self
+                        .chips
+                        .entry((t.price, t.affordable, queued, zoom_key))
+                        .or_insert_with(|| {
+                            Arc::new(paint_chip(&faces.sans, &t, queued, own, hex_px, dpr))
+                        })
+                        .clone();
+                    quads.push(quad(&painted, geom::hex_center(t.tile), zoom));
+                }
+            }
+        }
+        let art = self.art.clone();
+        if let Some(air) = &marks.air
+            && let Some(faces) = art.as_ref().and_then(|a| a.pieces.faces.as_ref())
+        {
+            let centre = geom::hex_center(air.center);
+            for (i, (ring, label)) in air.rings.iter().zip(&air.labels).enumerate() {
+                let rim = if ring.guard {
+                    rgba(inks::GUARD.alpha(0.95))
+                } else {
+                    with_alpha(air.colour, 0.95)
+                };
+                let dpr = self.dpr;
+                let painted = self
+                    .labels
+                    .entry((label.clone(), u32::from_be_bytes(rim)))
+                    .or_insert_with(|| Arc::new(paint_ring_label(&faces.sans, label, rim, dpr)))
+                    .clone();
+                // `airLabelLayout`'s first bearing for each ring, on the ring's outer edge.
+                let a = LABEL_ANGLES[i % LABEL_ANGLES.len()].to_radians();
+                let d = (ring.radius as f32 + 0.5) * 3f32.sqrt() * HEX_SIZE;
+                let at = [centre[0] + a.cos() * d, centre[1] + a.sin() * d];
+                quads.push(quad(&painted, at, zoom));
+            }
         }
 
         // The Settle lens's badges on the top three (`drawLens`, its labels pass), over everything else here.
@@ -574,6 +785,291 @@ fn rgba(ink: Ink) -> Rgba {
         ink.rgb[2],
         (ink.a.clamp(0.0, 1.0) * 255.0).round() as u8,
     ]
+}
+
+fn with_alpha(c: Rgba, a: f32) -> Rgba {
+    [c[0], c[1], c[2], (a.clamp(0.0, 1.0) * 255.0).round() as u8]
+}
+
+/// The pickers' inks (`ATLAS.tone` in `app/src/map/style.ts`).
+mod picks {
+    use crate::pieces::ink::Ink;
+    pub const GOLD: Ink = Ink::hex(0x80620d);
+    pub const PAPER: Ink = Ink::hex(0xf2ead8);
+    pub const VELLUM: Ink = Ink::hex(0xf7f1e3);
+    pub const INK: Ink = Ink::hex(0x2b2419);
+    pub const RED: Ink = Ink::hex(0x9a3322);
+}
+
+/// `LABEL_ANGLES` in `airOverlay.ts`, in degrees: the bearings a ring's label tries first.
+const LABEL_ANGLES: [f32; 12] = [
+    -60.0, -120.0, 0.0, 180.0, 60.0, 120.0, -30.0, -90.0, -150.0, 150.0, 90.0, 30.0,
+];
+
+/// A closed hex ring of radius `r` about `c`, as a polyline.
+fn hex_ring(c: [f32; 2], r: f32) -> Vec<[f32; 2]> {
+    let mut ring = hex_corners(c, r).to_vec();
+    ring.push(ring[0]);
+    ring
+}
+
+/// `drawTileCandidates`: dashed rings, the `hot` one heavy and washed. `wash` tints every tile and `ring` thickens the
+/// outline (CSS px), for a placement where the lit tiles are the whole choice.
+fn tile_candidates(
+    m: &mut Mesh,
+    tiles: &[Hex],
+    hot: Option<Hex>,
+    colour: Rgba,
+    k: f32,
+    wash: f32,
+    ring: f32,
+) {
+    for &h in tiles {
+        let c = geom::hex_center(h);
+        let r = HEX_SIZE * 0.88;
+        if hot == Some(h) {
+            m.polygon(
+                &hex_corners(c, r),
+                with_alpha(colour, (wash * 2.0).max(0.16)),
+            );
+            hex_outline(m, c, r, 4.5 * k, with_alpha(colour, 1.0));
+            continue;
+        }
+        if wash > 0.0 {
+            m.polygon(&hex_corners(c, r), with_alpha(colour, wash));
+        }
+        stroke(
+            m,
+            &hex_ring(c, r),
+            ring * k,
+            with_alpha(colour, 0.85),
+            Some(&[3.0 * k, 3.0 * k]),
+            false,
+        );
+    }
+}
+
+/// `drawImproveTiles`: the improvable tiles dashed, those being improved solid, placed wonders gilt. The hovered and
+/// clicked tiles come later ([`improve_hot`]).
+fn improve_tiles(m: &mut Mesh, i: &ImproveMarks, own: Rgba, k: f32) {
+    let r = HEX_SIZE * 0.88;
+    for &h in &i.candidates {
+        if i.hover == Some(h) || i.pick == Some(h) {
+            continue;
+        }
+        let ring = hex_ring(geom::hex_center(h), r);
+        let dash = [2.0 * k, 3.0 * k];
+        stroke(m, &ring, 1.4 * k, with_alpha(own, 0.6), Some(&dash), false);
+    }
+    for &h in &i.building {
+        hex_outline(m, geom::hex_center(h), r, 2.0 * k, with_alpha(own, 0.9));
+    }
+    for &h in &i.sites {
+        let c = geom::hex_center(h);
+        let r = HEX_SIZE * 0.84;
+        m.polygon(&hex_corners(c, r), rgba(picks::GOLD.alpha(0.16)));
+        hex_outline(m, c, r, 5.0 * k, rgba(picks::PAPER.alpha(0.95)));
+        hex_outline(m, c, r, 2.2 * k, rgba(picks::GOLD));
+        hex_outline(m, c, HEX_SIZE * 0.66, 1.4 * k, rgba(picks::GOLD));
+    }
+}
+
+/// `drawImproveHot`: the clicked improvable tile and the hovered row's tile, heavy and washed.
+fn improve_hot(m: &mut Mesh, i: &ImproveMarks, own: Rgba, k: f32) {
+    let pick = i.pick.filter(|p| i.candidates.contains(p));
+    for h in [pick, i.hover].into_iter().flatten() {
+        let c = geom::hex_center(h);
+        m.polygon(&hex_corners(c, HEX_SIZE * 0.88), with_alpha(own, 0.12));
+        hex_outline(m, c, HEX_SIZE * 0.88, 4.5 * k, with_alpha(own, 1.0));
+    }
+}
+
+/// `drawPlaceTiles`: every eligible tile lit in gold. Buying a tile dims everything but the buyable tiles, and rings
+/// the ones the treasury cannot pay in faint ink. The hovered tile comes later.
+fn place_tiles(m: &mut Mesh, pl: &PlaceMarks, (w, h): (i32, i32), k: f32) {
+    if let Some(prices) = &pl.prices {
+        let dim = rgba(picks::INK.alpha(0.22));
+        // The web fills the world less a hex of 0.9 on each priced tile; here each other tile is filled whole, and a
+        // priced tile only outside its 0.9 hex.
+        let band = HEX_SIZE * 0.1 * 30f32.to_radians().cos();
+        for row in 0..h {
+            for col in 0..w {
+                let tile = Hex::from_offset(col, row);
+                let c = geom::hex_center(tile);
+                if prices.iter().any(|p| p.tile == tile) {
+                    hex_outline(m, c, HEX_SIZE * 0.95, band, dim);
+                } else {
+                    m.polygon(&hex_corners(c, HEX_SIZE), dim);
+                }
+            }
+        }
+        let poor: Vec<Hex> = prices
+            .iter()
+            .filter(|p| !p.affordable)
+            .map(|p| p.tile)
+            .collect();
+        tile_candidates(m, &poor, None, rgba(picks::INK), k, 0.0, 1.4);
+    }
+    tile_candidates(m, &pl.candidates, None, rgba(picks::GOLD), k, 0.3, 4.2);
+}
+
+/// A planned strike's reticle, or a recon's plain ring, on its target (`render.ts`): a vellum stroke under the ink.
+fn air_reticle(m: &mut Mesh, t: &AirTarget, k: f32, hex_px: f32) {
+    let [x, y] = geom::hex_center(t.hex);
+    let r = (hex_px * 0.4).max(7.0) * k;
+    let ink = if t.strike { inks::ATTACK } else { inks::ROUTE };
+    for (colour, width) in [(picks::VELLUM, 4.5), (ink, 2.2)] {
+        let circle: Vec<[f32; 2]> = (0..=48)
+            .map(|i| {
+                let a = i as f32 / 48.0 * std::f32::consts::TAU;
+                [x + r * a.cos(), y + r * a.sin()]
+            })
+            .collect();
+        stroke(m, &circle, width * k, rgba(colour), None, false);
+        if t.strike {
+            for (dx, dy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0)] {
+                let tick = [
+                    [x + dx * r * 0.55, y + dy * r * 0.55],
+                    [x + dx * r * 1.3, y + dy * r * 1.3],
+                ];
+                stroke(m, &tick, width * k, rgba(colour), None, false);
+            }
+        }
+    }
+}
+
+/// `drawConfirmMark`, centred on the tile (CSS px about the origin): the tile's edge in ink on a paper line, and a
+/// disc a little above the centre with a paper ✓, or a red ring without it on a tile that cannot be ordered.
+fn paint_confirm(hex_px: f64, ok: bool, dpr: f64) -> Painted {
+    let r = (hex_px * 0.36).clamp(9.0, 15.0);
+    let y = -hex_px * 0.12;
+    let ink = if ok { picks::INK } else { picks::RED };
+    let reach = (hex_px * 0.9 + 3.0).max(r + 8.0 - y);
+    let mut pen = Pen::new(-reach, -reach, reach, reach, dpr);
+    let hex: Vec<(f64, f64)> = (0..6)
+        .map(|i| {
+            let d = geom::corner_dir(i);
+            (d[0] as f64 * hex_px * 0.9, d[1] as f64 * hex_px * 0.9)
+        })
+        .collect();
+    for (colour, width) in [(picks::VELLUM.alpha(0.85), 5.0), (ink, 2.5)] {
+        pen.stroke_dashed(
+            ink::polygon(&hex),
+            colour,
+            width,
+            None,
+            LineJoin::Miter,
+            LineCap::Butt,
+        );
+    }
+    pen.fill(ink::circle(0.0, y, r + 7.0), picks::VELLUM.alpha(0.55));
+    pen.stroke(ink::circle(0.0, y, r + 2.5), ink, 1.5);
+    if ok {
+        pen.fill(ink::circle(0.0, y, r), ink);
+        let mut pb = tiny_skia::PathBuilder::new();
+        pb.move_to((-r * 0.42) as f32, (y + r * 0.02) as f32);
+        pb.line_to((-r * 0.12) as f32, (y + r * 0.34) as f32);
+        pb.line_to((r * 0.46) as f32, (y - r * 0.32) as f32);
+        pen.stroke_dashed(
+            pb.finish(),
+            picks::VELLUM,
+            (r * 0.2).max(2.0),
+            None,
+            LineJoin::Round,
+            LineCap::Round,
+        );
+    } else {
+        pen.fill(ink::circle(0.0, y, r), picks::VELLUM.alpha(0.9));
+        pen.stroke(ink::circle(0.0, y, r), ink, (r * 0.22).max(2.5));
+    }
+    let (pixels, origin) = pen.finish();
+    Painted { pixels, origin }
+}
+
+/// `drawPriceChips`: a tile's Gold price on a plate under its centre (CSS px about the tile's centre). A queued
+/// purchase's plate is in the seat's colour; a price the treasury cannot pay is greyed.
+fn paint_chip(
+    face: &ink::Face,
+    t: &PriceMark,
+    queued: bool,
+    own: Rgba,
+    hex_px: f64,
+    dpr: f64,
+) -> Painted {
+    let own = Ink::rgba(own[0], own[1], own[2], 1.0);
+    let px = if hex_px >= 40.0 { 12.0 } else { 10.5 };
+    let text = t.price.to_string();
+    let (tw, th) = (face.width(&text, px) + 19.0, 16.0);
+    let (x, y) = (-tw / 2.0, hex_px * 0.42 - th / 2.0);
+    let mut pen = Pen::new(x - 1.0, y - 1.0, x + tw + 1.0, y + th + 1.0, dpr);
+    let plate = if queued {
+        own
+    } else {
+        picks::VELLUM.alpha(0.96)
+    };
+    pen.fill(ink::rect(x, y, tw, th), plate);
+    let rim = if t.affordable {
+        own
+    } else {
+        picks::INK.alpha(0.45)
+    };
+    pen.stroke(ink::rect(x + 0.5, y + 0.5, tw - 1.0, th - 1.0), rim, 1.0);
+    let coin = if t.affordable {
+        picks::GOLD
+    } else {
+        picks::INK.alpha(0.35)
+    };
+    pen.fill(ink::circle(x + 8.0, y + th / 2.0, 4.2), coin);
+    pen.stroke(
+        ink::circle(x + 8.0, y + th / 2.0, 4.2),
+        picks::INK.alpha(0.7),
+        1.0,
+    );
+    let ink = if queued {
+        picks::VELLUM
+    } else if t.affordable {
+        picks::INK
+    } else {
+        picks::INK.alpha(0.6)
+    };
+    pen.text(
+        face,
+        &text,
+        x + 15.0,
+        y + th / 2.0 + 0.5,
+        px,
+        Align::Left,
+        Baseline::Middle,
+        ink,
+        None,
+    );
+    let (pixels, origin) = pen.finish();
+    Painted { pixels, origin }
+}
+
+/// `drawAirLabels`' plate, centred on the origin: ink text on vellum with a rim in the ring's colour.
+fn paint_ring_label(face: &ink::Face, label: &str, rim: Rgba, dpr: f64) -> Painted {
+    let w = (face.width(label, 11.0)).ceil() + 12.0;
+    let mut pen = Pen::new(-w / 2.0 - 2.0, -11.0, w / 2.0 + 2.0, 11.0, dpr);
+    pen.fill(
+        ink::rect(-w / 2.0, -9.0, w, 18.0),
+        Ink::rgba(247, 241, 227, 0.94),
+    );
+    let rim = Ink::rgba(rim[0], rim[1], rim[2], rim[3] as f32 / 255.0);
+    pen.stroke(ink::rect(-w / 2.0, -9.0, w, 18.0), rim, 1.5);
+    pen.text(
+        face,
+        label,
+        0.0,
+        0.5,
+        11.0,
+        Align::Center,
+        Baseline::Middle,
+        picks::INK,
+        None,
+    );
+    let (pixels, origin) = pen.finish();
+    Painted { pixels, origin }
 }
 
 fn mid(a: [f32; 2], b: [f32; 2]) -> [f32; 2] {
@@ -1199,6 +1695,7 @@ mod tests {
             hot: Some(Hex::from_offset(10, 8)),
             attack: true,
             colour: [10, 20, 30, 255],
+            labels: Vec::new(),
         };
         o.set(Marks {
             air: Some(air.clone()),
@@ -1226,6 +1723,92 @@ mod tests {
             c >= 0 && r >= 0
         }));
         assert_eq!(boundary(&corner).len(), 1);
+    }
+
+    /// The tile pickers draw their tiles into the mesh, a purchase dimming the rest of the map, and a tile waiting for
+    /// its second tap wears the confirm mark; air orders' targets wear their reticles.
+    #[test]
+    fn pickers_draw_their_tiles_and_the_confirm_mark() {
+        let mut o = Overlay::new(None, 2.0);
+        let (bare, _) = o.build(2.0);
+        let colour = [10, 20, 30, 255];
+        let improve = ImproveMarks {
+            candidates: vec![Hex::from_offset(3, 3), Hex::from_offset(4, 3)],
+            building: vec![Hex::from_offset(5, 3)],
+            sites: vec![Hex::from_offset(6, 3)],
+            hover: None,
+            pick: Some(Hex::from_offset(3, 3)),
+        };
+        o.set(Marks {
+            pickers: Some(Pickers {
+                colour,
+                size: (12, 10),
+                improve: Some(improve),
+                ..Pickers::default()
+            }),
+            ..Marks::default()
+        });
+        let (improving, quads) = o.build(2.0);
+        assert!(improving.vertices.len() > bare.vertices.len());
+        assert!(quads.is_empty());
+        let wonder = PlaceMarks {
+            candidates: vec![Hex::from_offset(3, 3), Hex::from_offset(4, 3)],
+            hover: Some(Hex::from_offset(4, 3)),
+            ..PlaceMarks::default()
+        };
+        let place = |p: PlaceMarks| Marks {
+            pickers: Some(Pickers {
+                colour,
+                size: (12, 10),
+                place: Some(p),
+                ..Pickers::default()
+            }),
+            ..Marks::default()
+        };
+        o.set(place(wonder.clone()));
+        let (lit, _) = o.build(2.0);
+        // Buying a tile dims every other tile of the map: far more to draw.
+        let price = |q, affordable| PriceMark {
+            tile: Hex::from_offset(q, 3),
+            price: 40,
+            affordable,
+        };
+        o.set(place(PlaceMarks {
+            prices: Some(vec![price(3, true), price(4, false)]),
+            ..wonder.clone()
+        }));
+        let (buying, _) = o.build(2.0);
+        assert!(buying.vertices.len() > lit.vertices.len() + 12 * 10 * 4);
+        // The phone's previewed tile: one painted mark, over the tile.
+        o.set(place(PlaceMarks {
+            mark: Some(ConfirmMark {
+                tile: Hex::from_offset(4, 3),
+                ok: true,
+            }),
+            hover: None,
+            ..wonder
+        }));
+        let (_, quads) = o.build(2.0);
+        assert_eq!(quads.len(), 1);
+        let [x, y] = geom::hex_center(Hex::from_offset(4, 3));
+        let r = quads[0].rect;
+        assert!(r[0] < x && x < r[2] && r[1] < y && y < r[3]);
+        // A strike's reticle and a recon's ring.
+        o.set(Marks {
+            air_targets: vec![
+                AirTarget {
+                    hex: Hex::from_offset(5, 5),
+                    strike: true,
+                },
+                AirTarget {
+                    hex: Hex::from_offset(7, 5),
+                    strike: false,
+                },
+            ],
+            ..Marks::default()
+        });
+        let (aimed, _) = o.build(2.0);
+        assert!(aimed.vertices.len() > bare.vertices.len());
     }
 
     /// Zoomed out, a campaign's ring hugs the city's seal (the name prints right beside the seal), so it reaches no

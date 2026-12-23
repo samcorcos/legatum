@@ -315,15 +315,16 @@ export function wallsLine(f: BattleForecast, cityName: string, _unitLabel: strin
   const damage = w.percent >= 100 ? 'full damage' : `${w.percent}% damage`;
   // Bought Siege still short of these Walls: name the tech that covers the next level.
   const nextTech = !w.built_in && w.covered < w.tier ? NEXT_SIEGE_TECH[w.covered] : undefined;
-  const next = nextTech ? ` ${nextTech} reaches level ${wallLevelLabel(w.covered + 1)}.` : '';
   // The Walls bar (breakable Walls): what this hit takes off it, and the chance it breaks them.
   // The before → after sits in the defender's Walls row; this line says only whether the hit breaks them.
   // Combat is exact (rules 103), so the hit either breaks them or not.
   const bar = (w.max_hp ?? 0) > 0 && (w.break_chance ?? 0) >= 100 ? ` This hit breaks ${plural ? 'them' : 'it'}.` : '';
+  // No tech hint once this hit breaks them: it would be a third sentence about Walls that are gone.
+  const next = nextTech && !bar ? ` ${nextTech} reaches level ${wallLevelLabel(w.covered + 1)}.` : '';
   const siege = `${w.built_in ? 'built-in ' : ''}Siege`;
   if (w.covered > 0) return { text: w.percent >= 100
-    ? `${walls} ${level}: ${siege} does full damage to ${cityName}'s ${walls}.${bar}`
-    : `${walls} ${level}: ${siege} does full damage only up to level ${wallLevelLabel(w.covered)}, so ${damage} to ${cityName}'s ${walls}.${bar}${next}`, tone: w.percent >= 100 ? 'good' : 'plain' };
+    ? `Level ${level} ${walls}: ${siege} does full damage to ${cityName}'s ${walls}.${bar}`
+    : `Level ${level} ${walls}: ${siege} does full damage only up to level ${wallLevelLabel(w.covered)}, so ${damage} to ${cityName}'s ${walls}.${bar}${next}`, tone: w.percent >= 100 ? 'good' : 'plain' };
   // Aircraft carry no Siege, yet Walls never halve a strike (core `combat::wall_damage_percent`). A Biplane's own half damage is separate.
   if (w.percent >= 100) return { text: `${cityName}'s ${walls} ${plural ? "don't" : "doesn't"} halve air strikes.${bar}`, tone: 'plain' };
   const withSiege = w.percent > 0 && w.percent < 100 && dealt > 0 ? Math.round((dealt * 100) / w.percent) : 0;

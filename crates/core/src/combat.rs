@@ -218,7 +218,7 @@ fn fight_bonus_of(
 /// Keshig's bow) and the Tank onward are unaffected.
 pub const MOUNTED_CITY_PENALTY_PERCENT: i32 = 33;
 /// The breakdown line of the mounted penalty against a city (states the percentage).
-pub const MOUNTED_CITY_LABEL: &str = "Mounted against a city (-33%)";
+pub const MOUNTED_CITY_LABEL: &str = "Mounted against a city (−33%)";
 
 /// `mounted_city_penalty` with every faction rule on.
 pub fn mounted_city_penalty(faction: Faction, kind: UnitKind, shot: bool) -> i32 {
@@ -258,7 +258,7 @@ pub fn add_mounted_city_penalty_rules(
 /// Ranged attacks shoot across rivers without penalty.
 pub const RIVER_CROSSING_PENALTY_PERCENT: i32 = crate::rivers::RIVER_MELEE_PENALTY_PERCENT;
 /// The breakdown line of the river-crossing melee penalty (states the percentage).
-pub const RIVER_CROSSING_LABEL: &str = "Attacking across a river (-20%)";
+pub const RIVER_CROSSING_LABEL: &str = "Attacking across a river (−20%)";
 
 /// Strength lost by a melee attack across a river edge (`RIVER_CROSSING_PENALTY_PERCENT` of base
 /// strength, rounded down); 0 for ranged shots.
@@ -846,7 +846,7 @@ pub fn unit_attack_strength_for(faction: Faction, kind: UnitKind, hp: i32, level
 }
 
 /// The breakdown line of Russia's Mass Conscription combat-strength penalty.
-pub const RUSSIA_CONSCRIPT_PENALTY_LABEL: &str = "Mass Conscription (-10%)";
+pub const RUSSIA_CONSCRIPT_PENALTY_LABEL: &str = "Mass Conscription (−10%)";
 
 /// Combat-strength penalty applied to Russian Mass Conscription land military units
 /// (`data::RUSSIA_CONSCRIPT_PENALTY_PERCENT` of `base`, rounded down, negated).

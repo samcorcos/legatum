@@ -146,9 +146,7 @@ for (const [label, extra] of [['two Spearmen and a Bomber', 'small'], ['four Spe
       expect(box.y + box.height).toBeLessThanOrEqual(height);
       expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight), 'px of the card cut off').toBeLessThanOrEqual(1);
       await page.screenshot({ path: path.join(shots, `assault-every-${extra}-${width}x${height}.png`) });
-      // The longest names: a long city name and the Swiss name for Walls (#2539). At 1000x600 the seven-attack card is still
-      // 12 px over with both, whatever the headline says, so that one case is not checked yet.
-      if (extra === 'all' && height === 600) return;
+      // The longest names: a long city name and the Swiss name for Walls (#2539).
       await page.evaluate((pos) => {
         const s = (window as unknown as GameWindow).legatum.getState();
         s.set({ views: s.views!.map((v, i) => {

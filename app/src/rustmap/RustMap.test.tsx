@@ -222,6 +222,38 @@ it('keeps a first tap waiting in the store MapCanvas reads, with its touch card,
   expect(useMapTouch.getState()).toMatchObject({ tapPreview: null, touchInfo: null });
 });
 
+it('leaves a finger on the touch card to the card: its buttons work, and scrolling in it does not close it', async () => {
+  const { worker, canvas } = onBoard();
+  const opened = async () => {
+    act(() => { canvas.dispatchEvent(pointer('pointerdown', { x: 0, y: 0 })); canvas.dispatchEvent(pointer('pointerup', { x: 0, y: 0 })); });
+    const ask = lastAsk(worker);
+    const order = { unit: 4, seat: 0, turn: 3, mode: 'normal', target: JSON.parse(ask.json).hex };
+    await act(async () => worker.say({ type: 'tapped', id: ask.id, answer: JSON.stringify({ action: 'preview', order }) }));
+    act(() => { vi.advanceTimersByTime(400); });
+    return order;
+  };
+  // A finger's press, lift and click on a button inside the card, as a phone sends them.
+  const press = (el: Element) => act(() => {
+    el.dispatchEvent(pointer('pointerdown', { x: 0, y: 0 }));
+    el.dispatchEvent(pointer('pointerup', { x: 0, y: 0 }));
+    el.dispatchEvent(new MouseEvent('click', { clientX: 0, clientY: 0, bubbles: true, cancelable: true }));
+  });
+  await opened();
+  const card = () => document.querySelector('.map-touch-card');
+  act(() => { card()!.dispatchEvent(pointer('pointercancel', { x: 0, y: 0 })); });
+  expect(card()).not.toBeNull();
+  press(card()!.querySelector('button.btn.quiet')!);
+  expect(card()).toBeNull();
+  const order = await opened();
+  press(card()!.querySelector('button.confirm-order')!);
+  const asked = lastAsk(worker);
+  expect(JSON.parse(asked.json)).toMatchObject({ now: false, tap: order });
+  const move = { type: 'MoveUnit', unit: 4, to: order.target };
+  await act(async () => worker.say({ type: 'tapped', id: asked.id, answer: JSON.stringify({ action: 'order', order: move }) }));
+  expect(commands.issueMapMove).toHaveBeenCalledWith(move);
+  expect(card()).toBeNull();
+});
+
 it('opens the tile\'s card on a long press, without asking the worker or ordering', () => {
   const { worker, canvas } = onBoard();
   act(() => { canvas.dispatchEvent(pointer('pointerdown', { x: 0, y: 0 })); });

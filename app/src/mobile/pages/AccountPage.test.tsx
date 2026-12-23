@@ -7,10 +7,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { resetAccountStateForTest, setAccountsUrlForTest } from '../../platform/accounts';
 import { resetAutosaveStoreForTests, writeAutosave } from '../../platform/autosaveStore';
+import { settled } from '../../test/settled';
 import { AccountPage } from './AccountPage';
 
 let root: Root, host: HTMLDivElement;
 const original = globalThis.fetch;
+// Time for something that must not happen. To wait for something that must, use `settled`.
 const flush = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 const setVal = (el: HTMLInputElement, value: string) => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
@@ -69,12 +71,11 @@ it('signs in by email and code, lists the synced games as rows, and deletes a sy
 
   await act(async () => setVal(host.querySelector('#m-account-email')!, 'sam@example.com'));
   await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
-  await flush();
-  expect(host.querySelector('[data-testid="dev-code-hint"]')!.textContent).toContain('654321');
+  await settled(() => expect(host.querySelector('[data-testid="dev-code-hint"]')?.textContent).toContain('654321'));
   expect(button('Change email')).toBeTruthy();
   await act(async () => setVal(host.querySelector('#m-account-code')!, '654 321'));
   await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
-  await flush();
+  await settled(() => expect(host.querySelector('[data-testid="cloud-saves-list"]')).toBeTruthy());
 
   expect(page.querySelector('h1')!.textContent).toBe('Account');
   expect(host.querySelector('[data-testid="account-email"]')!.textContent).toBe('sam@example.com');
@@ -96,7 +97,7 @@ it('signs in by email and code, lists the synced games as rows, and deletes a sy
   expect(removed).not.toHaveBeenCalled();
   await pastGuard();
   await act(async () => x.click());
-  await flush();
+  await settled(() => expect(host.querySelector('[data-testid="cloud-saves-list"]')).toBeNull());
   expect(removed).toHaveBeenCalledOnce();
   // Nothing in the signed-in page is filled: no action is the next one.
   expect(page.querySelectorAll('.m-go, [data-primary-action]')).toHaveLength(0);
@@ -109,8 +110,7 @@ it('signs in by email and code, lists the synced games as rows, and deletes a sy
   expect(deleted).not.toHaveBeenCalled();
   await pastGuard();
   await act(async () => del.click());
-  await flush();
-  expect(deleted).toHaveBeenCalledOnce();
+  await settled(() => expect(deleted).toHaveBeenCalledOnce());
 
   // Back closes it.
   await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="page-back"]')!.click());
@@ -126,14 +126,12 @@ it('names the peoples of a game only this phone has, and says when the list of s
   let status = 503;
   globalThis.fetch = vi.fn(async () => Response.json({ saves: [] }, { status })) as unknown as typeof fetch;
   await act(async () => root.render(<AccountPage onClose={vi.fn()} />));
-  await flush();
-  expect(host.querySelector('[data-testid="import-local-save"] small')!.textContent).toBe('Rome, Egypt +1 · not synced yet');
-  expect(host.textContent).toContain('Could not load your synced games. Tap Refresh to try again.');
+  await settled(() => expect(host.querySelector('[data-testid="import-local-save"] small')?.textContent).toBe('Rome, Egypt +1 · not synced yet'));
+  await settled(() => expect(host.textContent).toContain('Could not load your synced games. Tap Refresh to try again.'));
   status = 200;
   await act(async () => button('Refresh').click());
-  await flush();
+  await settled(() => expect(host.textContent).not.toMatch(/Could not load|Looking for/));
   // The game waiting to sync says enough: no "none yet" over it.
-  expect(host.textContent).not.toContain('Could not load');
   expect(host.textContent).not.toContain('No synced games yet');
   expect(host.querySelector('[data-testid="import-local-save"]')).toBeTruthy();
 });

@@ -21,15 +21,16 @@ beforeEach(() => {
   useGame.setState({ views: [view], seat: 0, orders: [[{ type: 'SkipUnit', unit: 2 } as Order]] });
 });
 
-it('hands the worker the seat’s orders and a unit or city in hand, never an aircraft, and no hover on a touch screen', () => {
+it('hands the worker the seat’s orders, what is in hand (an aircraft too) and the pickers, and no hover on a touch screen', () => {
   useGame.setState({ selection: { kind: 'unit', id: 1 } });
   expect(turnOf(useGame.getState(), { tap, hover: at, touch: false, drag: at, stops: true })).toEqual({
     orders: [{ type: 'SkipUnit', unit: 2 }], selected: { kind: 'unit', id: 1 }, tap, hover: at, mode: 'normal', touch: false,
     drag: at, stops: true, ping: false,
+    air: { plane: null, what: null, hover: null }, improve: null, place: null, buys: [],
   });
   expect(turnOf(useGame.getState(), { tap, hover: at, touch: true }).hover).toBeNull();
-  useGame.setState({ selection: { kind: 'air', id: 3 } });
-  expect(turnOf(useGame.getState(), { tap: null, hover: null, touch: false }).selected).toBeNull();
+  useGame.setState({ selection: { kind: 'air', id: 3 }, air: { plane: 3, what: 'strike', hover: null } });
+  expect(turnOf(useGame.getState(), { tap: null, hover: null, touch: false })).toMatchObject({ selected: { kind: 'air', id: 3 }, air: { plane: 3, what: 'strike' } });
   // Watching the game: nothing to order.
   useGame.setState({ observer: { ...useGame.getState().observer, active: true } });
   expect(turnOf(useGame.getState(), { tap, hover: null, touch: false, drag: at })).toMatchObject({ orders: [], tap: null, drag: null });
@@ -63,4 +64,19 @@ it('carries out the worker’s answer through the same commands as the ordinary 
   expect(useGame.getState().error).toBe("It can't get there.");
   applyTap({ action: 'select' }, at);
   expect(useGame.getState().selection).toEqual({ kind: 'unit', id: 1 });
+});
+
+it('a tile picker takes the tap first: a wonder’s lit site is picked, and drawn lit with the hovered tile', () => {
+  const site = { q: 4, r: 4 };
+  const wonder = { kind: 'Wonder', building: 'Colosseum', tile: site };
+  const city = { id: 7, owner: 0, pos: at, name: 'Bern', detail: { options: [{ item: wonder }], producing: null, production_queue: [] } };
+  useGame.setState({
+    views: [{ ...view, cities: [city] } as unknown as PlayerView],
+    selection: { kind: 'city', id: 7 },
+    place: { city: 7, building: 'Colosseum', intent: 'build', pick: null } as never,
+  });
+  expect(turnOf(useGame.getState(), { tap: null, hover: site, touch: false }).place).toMatchObject({ candidates: [site], hover: site });
+  selectAt(site);
+  expect(useGame.getState().place?.pick).toEqual(site);
+  expect(useGame.getState().selection).toEqual({ kind: 'city', id: 7 });
 });

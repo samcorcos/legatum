@@ -192,6 +192,46 @@ test.describe('on a touch screen', () => {
   });
 });
 
+test('buying a tile: the lit tiles are drawn, and a click on one queues the purchase', async ({ page }) => {
+  test.skip(!built, 'scripts/build-rustmap.sh has not made the package');
+  const errors = await open(page, '&rustmap=webgl2');
+  await settled(page);
+  await clearOverlays(page);
+  await page.addStyleTag({ content: '.game > *:not(.map-wrap) { visibility: hidden !important; }' });
+  // A city of yours with a tile the treasury can pay, the purchase opened as the city panel opens it.
+  const pick = await page.evaluate(() => {
+    const game = (window as unknown as MapWindow).legatum;
+    const s = game.getState();
+    const v = s.views![s.seat];
+    const gold = v.economy.gold;
+    for (const c of v.cities) {
+      const tile = c.owner === v.me ? c.detail?.buyable_tiles.find((b) => b.price <= gold)?.tile : undefined;
+      if (!tile) continue;
+      s.select({ kind: 'city', id: c.id });
+      game.setState({ place: { city: c.id, building: null, intent: 'tile', pick: null } });
+      return { city: c.id, tile };
+    }
+    return null;
+  });
+  expect(pick, 'the save has a tile to buy').not.toBeNull();
+  const box = (await page.locator('[data-rust-map]').boundingBox())!;
+  await page.evaluate((h) => {
+    const map = (window as unknown as MapWindow).legatumRustMap!;
+    const box = document.querySelector('[data-rust-map]')!.getBoundingClientRect();
+    const p = map.toScreen(h);
+    map.camera.x += (p.x - box.width / 2) / map.camera.zoom;
+    map.camera.y += (p.y - box.height / 2) / map.camera.zoom;
+    map.redraw();
+  }, pick!.tile);
+  await settled(page);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect.poll(() => page.evaluate(() => {
+    const s = (window as unknown as MapWindow).legatum.getState();
+    return (s.orders[s.seat] ?? []).find((o) => o.type === 'BuyTile') ?? null;
+  })).toMatchObject({ type: 'BuyTile', city: pick!.city, tile: pick!.tile });
+  expect(errors).toEqual([]);
+});
+
 test("the advisor's ring finds a tile on it in a new game", async ({ page }) => {
   test.skip(!built, 'scripts/build-rustmap.sh has not made the package');
   const errors: string[] = [];

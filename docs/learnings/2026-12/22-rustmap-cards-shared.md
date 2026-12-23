@@ -19,3 +19,6 @@ Issue 2613, the Rust map's inputs behind `?rustmap=1`.
   (the phone shell, or the card stepping aside), so a tile's screen point taken before it is stale: read it again.
 - `scripts/build-rustmap.sh` takes `LEGATUM_WASM_NO_OPT=1` (wasm-pack `--no-opt`), as `scripts/build-wasm.sh` does,
   for machines where wasm-pack cannot fetch its own `wasm-opt`.
+- Every pointer handler on the wrapper, `pointerup` and `pointercancel` included, must start with the same filter as
+  `pointerdown`. Without it a finger lifted off a card button was taken as a map tap, and the ghost-click guard then
+  swallowed the button's own click; and a `pointercancel` from scrolling inside the card closed the card.

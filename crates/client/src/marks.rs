@@ -42,12 +42,14 @@ pub struct PendingLine {
     pub attack: bool,
 }
 
-/// What is selected on the map (the web's `selection` of kind unit or city).
+/// What is selected on the map (the web's `selection`): a unit, a city, or an aircraft in a city's hangar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "id", rename_all = "lowercase")]
 pub enum Picked {
     Unit(UnitId),
     City(CityId),
+    /// Its mark is on its base (TS `drawSelection` for `selectedAir`).
+    Air(UnitId),
 }
 
 /// The turn's marks (`legatum_render::Marks` without the air, campaign and lens marks).
@@ -55,7 +57,8 @@ pub enum Picked {
 pub struct TurnMarks {
     /// The selected unit's or city's tile.
     pub selected: Option<Hex>,
-    /// Where the selected unit can go this turn, and where it stands.
+    /// Where the selected unit can go this turn, and where it stands (with Shift held over a route of stops, where that
+    /// route ends).
     pub reach: Vec<Hex>,
     pub reach_from: Option<Hex>,
     pub route: Option<Route>,
@@ -132,6 +135,12 @@ pub fn turn_marks(
     let selected = match pointer.selected {
         Some(Picked::Unit(_)) => unit.map(|u| u.pos),
         Some(Picked::City(id)) => view.cities.iter().find(|c| c.id == id).map(|c| c.pos),
+        Some(Picked::Air(id)) => view
+            .aircraft
+            .iter()
+            .find(|a| a.id == id)
+            .and_then(|a| view.cities.iter().find(|c| c.id == a.city))
+            .map(|c| c.pos),
         None => None,
     };
     let w = view.width.max(1) as usize;
@@ -251,8 +260,9 @@ fn unit_route(
     if to == u.pos {
         return None;
     }
-    // Shift held: the next stop's leg, planned from the end of the queued route and joined on (TS `pathInfo` with a
-    // `waypointBase`; `commands.ts::addWaypointSelected` orders the same).
+    // Shift held: the next stop's leg, planned from the end of the queued route and joined on. It weighs terrain only
+    // (route_leg); commands.ts::addWaypointSelected plans the ordered leg with path.ts::previewPath, which also goes
+    // round units, so the two can differ.
     if pointer.stops
         && let Some(base) = waypoint_route(orders, u.id).filter(|b| !b.is_empty())
     {

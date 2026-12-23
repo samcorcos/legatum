@@ -132,6 +132,16 @@ pub fn campaigns_of<'v>(view: &'v PlayerView, orders: &[Order]) -> Vec<Campaign<
     out
 }
 
+/// Each running campaign's target city, by city id: the map rings each (the iPhone's and the web's Rust map). A
+/// campaign every member has left draws none.
+pub fn campaign_targets(view: &PlayerView, orders: &[Order]) -> Vec<Hex> {
+    campaigns_of(view, orders)
+        .into_iter()
+        .filter(|c| !c.members.is_empty())
+        .filter_map(|c| c.target.map(|t| t.pos))
+        .collect()
+}
+
 /// TS `setCampaign`: join `units` to the campaign against `city`, or take them out (None). Joining drops their own
 /// orders: the planner gives them one at End turn.
 pub fn set_campaign(

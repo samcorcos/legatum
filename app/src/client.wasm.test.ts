@@ -414,7 +414,7 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
             deposits: depositRows(s, view, faction),
             signed: ['Germany: deposits supply double', ...s.supplied.parts.slice(s.deposits?.length ?? 0).map(([label]) => label)],
             noDeposit: s.supplied.parts.length === 0 ? `No ${name} deposit inside your borders yet. ${fixClause(s.resource, false, faction)}` : null,
-            rule: `${supplyRuleText(s.resource, faction)} Each building or unit that needs ${name} uses 1 while it exists. Supply is counted at the end of every turn.`,
+            rule: supplyRuleText(s.resource, faction),
           };
         });
         expect(call<unknown[]>(view, { m: 'supply' }), `${save.name} supply (player ${view.me})`).toEqual(ts);
