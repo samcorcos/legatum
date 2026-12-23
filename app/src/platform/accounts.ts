@@ -1173,13 +1173,11 @@ export async function downloadCloudSave(campaignId: string): Promise<string | nu
   const base = accountsUrl();
   if (!current || !base) return null;
   const gen = sessionGeneration;
-  let answered = false;
   try {
     const resp = await fetch(`${base}/v1/saves/${encodeURIComponent(campaignId)}`, {
       headers: { Authorization: `Bearer ${current.token}` },
     });
     if (!isCurrentSession(gen, current.account.id)) return null;
-    answered = true;
     if (resp.status === 401) {
       setSession(null);
       return null;
@@ -1190,7 +1188,7 @@ export async function downloadCloudSave(campaignId: string): Promise<string | nu
     return text;
   } catch {
     if (isCurrentSession(gen, current.account.id)) {
-      updateSnapshot({ syncState: 'offline', answered });
+      updateSnapshot({ syncState: 'offline', answered: false });
     }
     return null;
   }
