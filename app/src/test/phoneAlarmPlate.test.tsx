@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
 import { largePortraitUrl } from '../brand/ornaments';
 import { ageView } from '../celebrate/ageCardFixture';
@@ -31,7 +30,10 @@ it.each([[true, true], [true, false], [false, true], [false, false]])('shows the
     // A race alarm's plain rows carry the VP laurel, never the war plate's shield.
     const icons = [...host.querySelectorAll('[data-testid="alarm-facts"] .m-emblem:not(.bad)')].map((e) => e.innerHTML);
     expect(icons.length).toBeGreaterThan(0);
-    expect(new Set(icons)).toEqual(new Set([renderToStaticMarkup(<Icon name="vp" size={18} />)]));
+    const laurel = document.createElement('i'), shield = document.createElement('i');
+    act(() => { createRoot(laurel).render(<Icon name="vp" size={18} />); createRoot(shield).render(<Icon name="fortify" size={18} />); });
+    expect(laurel.innerHTML).not.toBe(shield.innerHTML);
+    for (const icon of icons) expect(icon).toBe(laurel.innerHTML);
   } finally {
     act(() => root.unmount());
     host.remove();
