@@ -8,7 +8,7 @@ import { tileIndex } from './hex';
 import { cityStrengthRule } from './format';
 import { effectiveProduction, isProductionOrder, productionQueue } from './orders';
 import { cityAutomationFocus } from './automation';
-import { tombOnAfterOrders } from './goalCities';
+import { foodTakenBy, tombOnAfterOrders } from './goalCities';
 import type { CityBuildFocus, CityView, Faction, Order, PlayerView, ProductionItem, Yields } from './types';
 
 export type CitySortKey = 'name' | 'population' | 'food' | 'production' | 'gold' | 'science' | 'defence' | 'build';
@@ -67,7 +67,7 @@ export interface CityRow {
 
 const plural = (n: number) => `${n} turn${n === 1 ? '' : 's'}`;
 
-function growthText(g: GrowthProgress | null, tribute: boolean, foodBuilds: boolean): string {
+function growthText(g: GrowthProgress | null, tribute: boolean, taken: string | undefined): string {
   if (!g) return '—';
   if (tribute && g.state !== 'starving' && g.state !== 'resisting' && g.state !== 'shortage') return 'Tribute';
   switch (g.state) {
@@ -75,7 +75,7 @@ function growthText(g: GrowthProgress | null, tribute: boolean, foodBuilds: bool
     case 'starving': return g.turns === null ? 'Starving' : `Starving: −1 in ${plural(g.turns)}`;
     case 'resisting': return 'Paused';
     case 'shortage': return 'Short of Food';
-    default: return foodBuilds ? 'Food builds instead' : 'Not growing';
+    default: return taken ?? 'Not growing';
   }
 }
 
@@ -129,7 +129,7 @@ export function cityRows(view: PlayerView, orders: Order[]): CityRow[] {
     }
     return {
       id: city.id, name: city.name, isCapital: city.is_capital, population: city.population,
-      growth, growthText: growthText(growth, tribute && d.resistance === 0, !tomb && nileBuildFood(planned) > 0), growthBad: growth?.state === 'starving' || growth?.state === 'shortage', foodNet: surplus,
+      growth, growthText: growthText(growth, tribute && d.resistance === 0, foodTakenBy(city.name, { tomb, tribute, build: !!producing && nileBuildFood(planned) > 0 })?.word), growthBad: growth?.state === 'starving' || growth?.state === 'shortage', foodNet: surplus,
       food: yields.food, production: yields.production, gold: yields.gold, science: yields.science,
       strength: city.strength, hp: city.hp, maxHp: city.max_hp, fort: fortName(city, faction), strengthRule: cityStrengthRule(city, faction, (view.players.find((p) => p.id === city.owner)?.era ?? 1) - 1),
       build, focus, idle: !producing && !focus,

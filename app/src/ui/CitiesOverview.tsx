@@ -78,7 +78,7 @@ function BuildCell({ row, faction, tomb }: { row: CityRow; faction?: Faction; to
         {b.pending && <span className="co-pending">pending</span>}
       </span>
       <span className="co-bar" role="progressbar" aria-label={`${b.name} progress`} aria-valuemin={0} aria-valuemax={b.cost} aria-valuenow={b.stored}><i style={{ width: `${f * 100}%` }} /></span>
-      <span className="co-sub">{b.stored}/{b.cost} Production</span>
+      <span className="co-sub">{b.stored}/{b.cost} {faction === 'Egypt' ? 'Food' : 'Production'}</span>
     </span>
   );
 }

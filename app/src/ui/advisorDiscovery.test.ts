@@ -935,6 +935,8 @@ describe('feature discovery', () => {
     view.actions = { ...view.actions, tomb: { working: true, turns: 1, target: 15, site: city.id, tomb: null, blocker: null } };
     expect(discoverySuggestion(ctx, seen, [], {})?.id).not.toBe('egyptGrow');
     view.actions = { ...view.actions, tomb: undefined };
+    // Ordered this turn, the tomb takes the Food at the turn's end.
+    expect(discoverySuggestion({ ...ctx, orders: [{ type: 'Action', action: { action: 'Tomb', build: true } }] }, seen, [], {})?.id).not.toBe('egyptGrow');
 
     // Priority: mandatory decisions still override egyptGrow.
     const previousActions = view.actions;

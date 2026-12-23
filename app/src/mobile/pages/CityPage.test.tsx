@@ -32,7 +32,7 @@ async function egypt() {
     const act_ = { producing: city.detail!.producing, queue: [] } as unknown as CityOrders;
     act(() => root.render(<CityPage city={{ ...city }} view={view} act={act_} onClose={() => {}} onDetail={() => {}} />));
   };
-  return { city, show };
+  return { city, view, show };
 }
 
 it('offers Grow instead only while an Egyptian city has surplus Food', async () => {
@@ -53,4 +53,17 @@ it('counts the turns until a starving city loses population', async () => {
   const text = container.querySelector('[data-testid="city-page-city"]')!.textContent;
   expect(text).toContain('StarvingLoses 1 population in 3 turns');
   expect(text).not.toContain('Next tile');
+});
+
+it('says what takes the surplus Food when a city is not growing', async () => {
+  const { city, view, show } = await egypt();
+  Object.assign(city.detail!, { turns_to_grow: null, turns_to_starve: null });
+  const row = () => { show(); return container.querySelector('[data-testid="city-page-city"]')!.textContent; };
+  expect(row()).toContain('Food builds instead');
+  view.actions = { ...view.actions, tomb: { working: true, turns: 1, target: 15, site: city.id, tomb: null, blocker: null } };
+  expect(row()).toContain('Paused');
+  view.actions = { ...view.actions, tomb: undefined };
+  const granary = city.detail!.options.find((o) => o.item.kind === 'Building' && o.item.building === 'Granary')!;
+  granary.yields = { ...granary.yields!, sources: [] };
+  expect(row()).toContain('Not growing');
 });

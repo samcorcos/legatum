@@ -1776,11 +1776,12 @@ export function bannerMeters(c: CityView, faction?: Faction, focus: CityBuildFoc
   }
   const growth = growthProgress(c);
   if (!growth) return [];
-  // Egypt's Royal Tomb stops every city: growth is paused, and the production meter is the tomb's mark and count.
+  // Egypt's Royal Tomb: the production meter is the tomb's mark and count. Growth keeps its own state, because a city
+  // still grows on Food it stored, and still starves.
   const stopped = !!tomb?.working;
   const out: BannerMeter[] = [{
     kind: 'growth', fraction: q24(growth.needed > 0 ? growth.stored / growth.needed : 0),
-    text: stopped ? '–' : growth.turns !== null ? String(growth.turns) : '–', bad: !stopped && growth.state === 'starving', paused: stopped || (growth.state !== 'growing' && growth.state !== 'starving'),
+    text: growth.turns !== null ? String(growth.turns) : '–', bad: growth.state === 'starving', paused: growth.state !== 'growing' && growth.state !== 'starving',
   }];
   if (stopped) {
     out.push({ kind: 'production', fraction: q24(tomb.turns / Math.max(1, tomb.target)), text: tombChip(tomb), paused: true, icon: GOAL_CITY_ICON.tomb, inkIcon: true });
