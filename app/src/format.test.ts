@@ -34,6 +34,23 @@ const ctx: ReportContext = {
   cityPos: (id) => (id === 1 ? { q: 2, r: 2 } : null),
 };
 
+it('makes the verb and the possessive agree with a people named in the plural', () => {
+  const empireOf = (id: number) => (id === 2 ? 'Mongols' : 'Rome');
+  const named = { ...ctx, empireOf };
+  const text = (e: Event, c: ReportContext = named) => formatEvent(e, c).text;
+  const raze = (owner: number): Event => ({ type: 'CityRazeTick', city: 1, owner, from: 0, at: { q: 2, r: 2 }, population_left: 2, gold: 0 });
+  expect(text(raze(2))).toContain('Mongols are razing');
+  expect(text(raze(3))).toContain('Rome is razing');
+  expect(text({ type: 'CapitalLost', player: 2, capital: 1, name: 'Karakorum' })).toBe('Mongols no longer hold the original capital Karakorum: −1 VP');
+  expect(text({ type: 'CapitalLost', player: 3, capital: 1, name: 'Roma' })).toBe('Rome no longer holds the original capital Roma: −1 VP');
+  expect(text({ type: 'CapitalLost', player: 0, capital: 1, name: 'Roma' })).toBe('You no longer hold the original capital Roma: −1 VP');
+
+  const war = { a: 1, b: 3, state: 'War' as const, effective_turn: 12, guarantee_until: 0, version: 2, security: null, war_id: 1, declarers: [1] };
+  const teams = { ...ctx, teamId: 0, empireName: (t: number) => ({ 1: 'Mongols', 2: 'Athens', 3: 'Sparta' }[t] ?? `Team ${t}`) };
+  expect(text({ type: 'WarJoined', team: 2, ally: 1, relation: { ...war, a: 2, declarers: [2] } }, teams)).toContain("Athens joined Mongols' war on Sparta");
+  expect(text({ type: 'WarJoined', team: 1, ally: 4, relation: war }, teams)).toContain("Mongols joined Team 4's war on Sparta");
+});
+
 it('gives a people named in the plural a plural verb when it is eliminated', () => {
   const empireOf = (id: number) => (id === 2 ? 'Aztecs' : 'Rome');
   expect(formatEvent({ type: 'PlayerEliminated', player: 2 }, { ...ctx, empireOf }).text).toBe('Aztecs have been eliminated');
