@@ -59,7 +59,7 @@ export function RacePage({ view, tab, onTab, onClose, onAnswer, under }: {
     <PageNav title="Victory race" onBack={onClose} backLabel={under ? `Back to ${under}` : 'Close the Victory race'} />
     <div className="m-vr-body">
       {isScoreGame(view)
-        ? <p className="m-vr-lede">Each VP adds <b>{RULES.blitz.score.Vp}</b> to your score.</p>
+        ? <p className="m-vr-lede">Each VP adds <b>{RULES.blitz.score.Vp}</b> to {watching ? 'an empire’s' : 'your'} score.</p>
         : <p className="m-vr-lede">Hold <b>{target} VP</b> for {HOLD_TURNS} turns to win.</p>}
       <div className="m-seg m-vr-seg" role="tablist" aria-label="Victory race">
         {([['race', 'Race'], ['ledger', ledgerName(view)], ...(showDeals ? [['deals', 'Quick deals']] : [])] as [RaceTab, string][]).map(([id, label]) =>

@@ -92,15 +92,16 @@ function Race({ view }: { view: PlayerView }) {
   const wins = holder && rowIsPlural(holder) ? 'win' : 'wins';
   // Blitz: the chip is the race for the highest score, so it shows my score and rank, not my VP.
   const scoring = isScoreGame(view) && !holder;
-  const rows = useMemo(() => (scoring ? teamScores(view) : []), [scoring, view]);
+  const rows = useMemo(() => (scoring ? teamScores(view, { neutral: watching }) : []), [scoring, view, watching]);
   const me = myScoreRow(rows);
+  const top = watching ? rows[0] : undefined;
   const living = rows.filter((r) => r.alive);
   const status = holder ? `${holder.isMine ? 'you win' : `${holder.label} ${wins}`} in ${turns} ${turns === 1 ? 'turn' : 'turns'}`
     : `leader ${leader?.vp ?? 0} of ${leader?.target ?? 0} VP`;
   return (
     <button type="button" className={`m-fl m-plq m-race${holder ? ' hold' : ''}`} data-advisor-target="race" data-overlay-slot="victory-race"
-      aria-label={scoring && me ? `Score: ${thousands(me.score)}, ${ordinal(me.rank)} of ${living.length}. Leader ${thousands(rows[0]!.score)}.${card ? ' An Age card is ready to pay.' : ''}` : `Victory race: ${score}${status}${card ? '; an Age card is ready to pay' : ''}`} aria-haspopup="dialog" onClick={() => { useGame.getState().set({ vpExpanded: true }); feel.select(); }}>
-      {scoring && me ? <><Icon name="vp" size={16} /><b aria-hidden="true" data-testid="score-chip">{scoreChip(me)}</b></> : holder ? <>{seal ?? <Icon name="vp" size={16} />}<span aria-hidden="true">{holder.isMine ? 'You win' : 'wins'} in {turns} {turns === 1 ? 'turn' : 'turns'}</span></> : <>
+      aria-label={top ? `Score: leader ${thousands(top.score)}` : scoring && me ? `Score: ${thousands(me.score)}, ${ordinal(me.rank)} of ${living.length}. Leader ${thousands(rows[0]!.score)}.${card ? ' An Age card is ready to pay.' : ''}` : `Victory race: ${score}${status}${card ? '; an Age card is ready to pay' : ''}`} aria-haspopup="dialog" onClick={() => { useGame.getState().set({ vpExpanded: true }); feel.select(); }}>
+      {top ? <><Icon name="vp" size={16} /><span className="m-seal">{model.rows.find((r) => r.team === top.team)?.unmet ? '?' : <Icon name={`faction-${top.members[0]!.faction.toLowerCase()}`} size={15} />}</span><b aria-hidden="true" data-testid="score-chip">{thousands(top.score)}</b></> : scoring && me ? <><Icon name="vp" size={16} /><b aria-hidden="true" data-testid="score-chip">{scoreChip(me)}</b></> : holder ? <>{seal ?? <Icon name="vp" size={16} />}<span aria-hidden="true">{holder.isMine ? 'You win' : 'wins'} in {turns} {turns === 1 ? 'turn' : 'turns'}</span></> : <>
         <Icon name="vp" size={16} />
         {mine && <span aria-hidden="true" data-celebration-counter="vp"><b>{mine.vp}</b><span className="m-of">/{mine.target}</span></span>}
         {rival && <>{mine && <span className="m-sep" aria-hidden="true" />}{seal}<b aria-hidden="true">{rival.vp}</b></>}

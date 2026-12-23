@@ -4,9 +4,11 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { RULES } from '../data';
+import { teamScores, thousands } from '../score';
 import { useGame } from '../store';
 import { FixtureClient, meetAll } from '../test/fixtureEngine';
-import type { PlayerView } from '../types';
+import type { PlayerView, ScorePart } from '../types';
 import EndGamePlate from './moments/EndGamePlate';
 import { RaceLayer } from './pages/race/RaceLayer';
 import { Hud } from './shell/Hud';
@@ -54,6 +56,26 @@ it('the race pill is the leader alone', () => {
   expect(pill.getAttribute('aria-label')).toBe(`Victory race: leader 4 of ${led.standings[1]!.target} VP`);
   expect(pill.textContent).toBe('4');
   expect(pill.querySelector('.m-sep')).toBeNull();
+});
+
+it('a watched Blitz game: the pill is the best score and its empire, and the race never says "your score"', () => {
+  const s = RULES.blitz.score, best = view.standings[1]!.team;
+  const blitz: PlayerView = { ...view, turn_limit: 40, players: view.players.map((p) => {
+    const score: [ScorePart, number, number][] = [['Cities', p.team === best ? 9 : 1, (p.team === best ? 9 : 1) * s.Cities]];
+    return { ...p, score };
+  }) };
+  act(() => { useGame.setState({ views: [blitz] }); root.render(<><Hud menu={null} /><RaceLayer view={blitz} /></>); });
+  const top = teamScores(blitz, { neutral: true })[0]!;
+  expect(top.team).toBe(best);
+  expect($('score-chip')!.textContent).toBe(thousands(top.score));
+  expect(host.querySelector('.m-race')!.getAttribute('aria-label')).toBe(`Score: leader ${thousands(top.score)}`);
+  expect(host.querySelector('.m-race .m-seal .icon')).not.toBeNull();
+  // Following an empire that has not met the leader, its crest stays unknown.
+  const unmet: PlayerView = { ...blitz, diplomacy: { ...blitz.diplomacy, met: [], relations: [] } };
+  act(() => { useGame.setState({ views: [unmet] }); root.render(<><Hud menu={null} /><RaceLayer view={blitz} /></>); });
+  expect(host.querySelector('.m-race .m-seal')!.textContent).toBe('?');
+  expect($('race-page')!.textContent).toContain('to an empire’s score.');
+  expect($('race-page')!.textContent).not.toMatch(/\byou\b|\byour\b/i);
 });
 
 it('the end of a watched game says who won, never Defeat or You', () => {
