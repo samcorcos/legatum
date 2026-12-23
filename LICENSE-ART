@@ -51,9 +51,9 @@ What this does not cover
   app/public/audio/CREDITS.md, app/public/audio/licenses/ and
   THIRD_PARTY_NOTICES.md.
 - Fonts (Cormorant and Libre Franklin, SIL Open Font License 1.1), installed
-  from npm through `@fontsource`. Four .woff faces are also kept in
-  app/public/terrain/fonts for the native map, with their licence texts
-  beside them.
+  from npm through `@fontsource`. The .woff faces in
+  app/public/terrain/fonts, for the native map and the iPhone app's own text,
+  have their licence texts beside them.
 - Historical peoples, places, wonders and names depicted in the game, which
   are public-domain history.
 

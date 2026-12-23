@@ -11,6 +11,19 @@ if [ "${1:-}" != --art-only ]; then
 scripts/build-web.sh "$@"
 # The README's teaser video, and the host files a static web host reads (headers, the not-found page).
 rm -rf app/dist/media app/dist/_headers app/dist/404.html
+# Every engine the apps use reads .woff2, so the web build's .woff fallbacks would only ship each face a second time.
+node -e '
+  const fs = require("node:fs"), dir = "app/dist/assets/";
+  let cut = 0;
+  for (const f of fs.readdirSync(dir).filter((f) => f.endsWith(".css"))) {
+    const css = fs.readFileSync(dir + f, "utf8");
+    const out = css.replace(/,\s*url\([^)]*\.woff["\x27]?\)\s*format\(["\x27]?woff["\x27]?\)/g, () => (cut++, ""));
+    if (out !== css) fs.writeFileSync(dir + f, out);
+  }
+  if (!cut) throw new Error("app-dist: found no .woff fallback in the built styles");
+  for (const f of fs.readdirSync(dir)) if (f.endsWith(".woff")) fs.unlinkSync(dir + f);
+'
+node tools/release/check-dist-refs.mjs app/dist
 # The game-upload server the web build was made with (scripts/build-web.sh checked it), for the iPhone app's own game
 # screens, which send games the way the web build does (mobile/ios/.../NativeUploads.swift). Empty: no uploads.
 # The accounts server likewise, for its sign-in and synced games (NativeAccount.swift). Empty: no accounts.
