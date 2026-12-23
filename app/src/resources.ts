@@ -95,7 +95,8 @@ export const aWorks = (r: Resource): string => {
 /**
  * The fix for a shortage, said the same way everywhere (core `fix_clause`): "Bring another Iron deposit
  * inside your borders, or build a Mine on one for +1 Iron" (an Oil Well for Oil). `any` says "another" (you already have one);
- * with none yet the deposit is the only step, because a Mine adds supply only on one.
+ * with none yet only the deposit is named, because a Mine adds supply only on one (a supply leased out in full is
+ * not special-cased).
  */
 export const supplyPerDeposit = (faction?: string): number => SUPPLY_PER_DEPOSIT * (faction === 'Germany' ? 2 : 1);
 export const supplyPerMine = (faction?: string): number => SUPPLY_PER_MINE * (faction === 'Germany' ? 2 : 1);

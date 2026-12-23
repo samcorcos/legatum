@@ -1213,7 +1213,8 @@ pub fn with_article_name(r: &str) -> String {
 
 /// The fix, said the same way everywhere: "Bring another Iron deposit inside your borders, or
 /// build a Mine on one for +1 Iron." (each resource's own improvement: "an Oil Well" for Oil). With none yet
-/// (`any` false) the deposit is the only step: a Mine adds supply only on one.
+/// (`any` false) only the deposit is named: a Mine adds supply only on one (a supply leased out in full is
+/// not special-cased).
 pub fn fix_clause(resource: Resource, any: bool, mine_gain: i32) -> String {
     let r = name(resource);
     if !any {
