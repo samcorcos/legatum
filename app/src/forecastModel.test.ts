@@ -143,7 +143,7 @@ describe('the phone: target tags and the forecast strip read the same model as t
     const foe = addUnit(v, 2, 'Spearman', { q: 9, r: 5 });
     const f = fight({ ranged: false });
     const s = forecastStrip(f, forecastModel(f, false, v, spear, foe.pos, []), { ranged: false, reachTurns: 2 });
-    expect(s).toMatchObject({ mark: 'later', verb: 'Confirm', you: null, them: null, strength: null });
+    expect(s).toMatchObject({ mark: 'later', verb: 'Move', you: null, them: null, strength: null });
     expect(s.line).toContain('next turn');
   });
 });

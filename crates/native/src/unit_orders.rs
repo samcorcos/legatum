@@ -268,10 +268,10 @@ pub struct WarPrompt {
     pub replaces: Option<String>,
     /// Why War cannot be declared now (then only Keep the Peace is offered).
     pub blocked: Option<String>,
-    /// The filled button's words: "Declare War and attack" (or "and fire") when the attack goes with it, else
-    /// "Declare War".
+    /// The filled button's words: "Declare War and attack" (or "and fire") when the attack goes with it, "Declare War
+    /// and move" when it arrives on a later turn, else "Declare War".
     pub confirm: String,
-    /// Declare War also queues the attack (War starts now): its haptic is an attack's.
+    /// The attack happens this turn, with the declaration: its haptic is an attack's.
     pub attacks: bool,
 }
 
@@ -577,8 +577,17 @@ impl ClientSession {
         let aiming = self
             .tap
             .is_some_and(|t| t.unit == unit.id && t.mode == TapMode::Ranged);
-        if shoots_on_tap(&self.view, &unit, hex) || (aiming && shot_at(&self.view, &unit, hex)) {
-            if !may_shoot(&self.view, &unit) {
+        // A War declared this turn makes them enemies already: the first tap previews, as on any enemy.
+        let view = self.planning_view();
+        let shoots = shoots_on_tap(&view, &unit, hex) || (aiming && shot_at(&view, &unit, hex));
+        let peaceful = unit.military
+            && matches!(
+                pointer_intent(&view, Some(&unit), hex, TapMode::Normal),
+                PointerIntent::Peaceful
+            );
+        drop(view);
+        if shoots {
+            if !may_shoot(&self.planning_view(), &unit) {
                 self.tap = None;
                 self.notice = Some(self.no_shot(&unit));
                 return Ok(true);
@@ -597,19 +606,11 @@ impl ClientSession {
             }
             return Ok(true);
         }
-        if unit.military
-            && matches!(
-                pointer_intent(&self.view, Some(&unit), hex, TapMode::Normal),
-                PointerIntent::Peaceful
-            )
-            && let Some((team, _)) = peaceful_team_at(&self.view, hex)
-        {
+        if peaceful && let Some((team, _)) = peaceful_team_at(&self.view, hex) {
             self.tap = None;
             let ranged = !legatum_core::data::attacks_in_melee(unit.kind)
                 && unit.ranged > 0
                 && (1..=unit.range).contains(&unit.pos.distance(hex));
-            let now =
-                war_declaration(&self.view, team).is_ok_and(|a| a.effective_turn == self.view.turn);
             let ask = WarAsk {
                 team,
                 unit: unit.id,
@@ -617,14 +618,10 @@ impl ClientSession {
                 ranged,
             };
             if war_queued(&self.plan.orders, team) {
-                if now {
-                    self.give(unit.id, attack_order(&ask))?;
-                } else {
-                    self.notice = Some(format!(
-                        "War with {} starts next turn. You can attack then.",
-                        empire_of_team(&self.view, team)
-                    ));
-                }
+                self.notice = Some(format!(
+                    "War with {} starts next turn. You can attack then.",
+                    empire_of_team(&self.view, team)
+                ));
                 return Ok(true);
             }
             self.unit_orders.war = Some(ask);
@@ -695,8 +692,13 @@ impl ClientSession {
                 return Ok(());
             }
         };
+        // The page said the unit can't get there: War alone is declared.
+        let arrives = ask.ranged
+            || self
+                .turns_to_charge(ask.unit, ask.target, ask.team)
+                .is_some();
         self.diplomacy(action.order.clone())?;
-        if self.notice.is_some() || action.effective_turn != self.view.turn {
+        if self.notice.is_some() || action.effective_turn != self.view.turn || !arrives {
             return Ok(());
         }
         self.give(ask.unit, attack_order(&ask))
@@ -717,11 +719,12 @@ impl ClientSession {
         if fires || self.tap.is_some_and(|t| t.mode == TapMode::Ranged) {
             return Ok(());
         }
-        let Some(target) = shot_targets(&self.view, unit).first().copied() else {
+        let target = shot_targets(&self.planning_view(), unit).first().copied();
+        let Some(target) = target else {
             self.notice = Some("No enemy in range with a clear shot.".into());
             return Ok(());
         };
-        if !may_shoot(&self.view, unit) {
+        if !may_shoot(&self.planning_view(), unit) {
             self.notice = Some(self.no_shot(unit));
             return Ok(());
         }
@@ -743,41 +746,6 @@ impl ClientSession {
         } else {
             format!("{name} can't fire from here.")
         }
-    }
-
-    /// The fight the war prompt's attack would be, with the War on `ask.team` counted as declared.
-    fn war_forecast(&self, ask: &WarAsk) -> Option<ForecastSummary> {
-        if let Some(remote) = &self.online {
-            // Online, the host forecasts it (an online seat holds no game).
-            let f = remote.forecast(crate::online::ForecastAsk {
-                unit: ask.unit,
-                target: ask.target,
-                ranged: ask.ranged,
-                wars: vec![ask.team],
-            })?;
-            let u = self.own_unit(ask.unit)?;
-            return Some(forecast_summary(&self.view, u, ask.target, &f));
-        }
-        let wars = serde_json::to_string(&[ask.team]).ok()?;
-        let mode = if ask.ranged { "Ranged" } else { "Melee" };
-        let answer = self
-            .with_game(|g| {
-                g.forecast_json_with_promotions(
-                    self.me,
-                    ask.unit.0,
-                    ask.target.q,
-                    ask.target.r,
-                    mode,
-                    None,
-                    Some(&wars),
-                )
-            })
-            .ok()?;
-        let f = serde_json::from_str::<Option<BattleForecast>>(&answer)
-            .ok()
-            .flatten()?;
-        let u = self.own_unit(ask.unit)?;
-        Some(forecast_summary(&self.view, u, ask.target, &f))
     }
 
     /// `base` with the exploring units' orders for the turn (TS `addAutomatedOrders`): each takes its next step toward
@@ -862,13 +830,14 @@ impl ClientSession {
         let bow = legatum_core::data::attacks_in_melee(unit.kind);
         if unit.ranged > 0 && !locked {
             let shooting = matches!(pending, Some(Order::RangedAttack { .. }));
-            let targets = shot_targets(view, unit);
+            let war_view = self.planning_view();
+            let targets = shot_targets(&war_view, unit);
             let mut shot = UnitAction::new("aim", "Ranged Attack").on(shooting);
             if !shooting {
                 if targets.is_empty() {
                     shot.why = Some("No target".into());
                     shot.why_full = Some("No enemy in range with a clear shot.".into());
-                } else if !may_shoot(view, unit) {
+                } else if !may_shoot(&war_view, unit) {
                     shot.why = Some("Can't fire now".into());
                     shot.why_full = Some(self.no_shot(unit));
                 } else {
@@ -1123,7 +1092,30 @@ impl ClientSession {
                 Ok(action) => {
                     let now = action.effective_turn == view.turn;
                     let verb = if ask.ranged { "fires on" } else { "attacks" };
-                    let attack = if now {
+                    // An attack that arrives on a later turn shows no fight: the prompt says when it comes.
+                    let turns = if now && !ask.ranged {
+                        self.turns_to_charge(ask.unit, ask.target, ask.team)
+                    } else {
+                        Some(1)
+                    };
+                    let fights = now && turns.is_some_and(|t| t <= 1);
+                    let forecast = fights
+                        .then(|| self.fight(ask.unit, ask.target, ask.ranged, Some(ask.team)))
+                        .flatten();
+                    let attack = if turns.is_none() {
+                        format!("Your {unit} can't get there.")
+                    } else if let (false, true, Some(turns), Some(u)) =
+                        (fights, now, turns, self.own_unit(ask.unit))
+                    {
+                        let later = legatum_client::fight::later_line(view, u, ask.target, turns);
+                        format!("War starts now. {later}")
+                    } else if forecast.is_some() {
+                        "War starts now.".into()
+                    } else if fights
+                        && self.working_out(ask.unit, ask.target, ask.ranged, Some(ask.team))
+                    {
+                        "War starts now. Working out the fight…".into()
+                    } else if now {
                         format!("War starts now. Your {unit} {verb} their {target} this turn.")
                     } else if ask.ranged {
                         format!("War starts next turn. Order your {unit} to fire then.")
@@ -1136,7 +1128,7 @@ impl ClientSession {
                         team: ask.team,
                         empire,
                         attack: Some(attack),
-                        forecast: now.then(|| self.war_forecast(&ask)).flatten(),
+                        forecast,
                         lines: crate::rivals::action_lines(view, ask.team, action),
                         replaces: crate::rivals::replaces(
                             view,
@@ -1146,11 +1138,14 @@ impl ClientSession {
                         ),
                         blocked: None,
                         confirm: match (now, ask.ranged) {
-                            (true, true) => "Declare War and fire".into(),
-                            (true, false) => "Declare War and attack".into(),
-                            (false, _) => "Declare War".into(),
-                        },
-                        attacks: now,
+                            _ if turns.is_none() => "Declare War",
+                            (true, true) => "Declare War and fire",
+                            (true, false) if fights => "Declare War and attack",
+                            (true, false) => "Declare War and move",
+                            (false, _) => "Declare War",
+                        }
+                        .into(),
+                        attacks: fights,
                     }
                 }
                 Err(why) => WarPrompt {
@@ -1217,28 +1212,6 @@ impl ClientSession {
     /// A new turn: the prompt, stops and put-off promotions are this turn's only.
     pub(crate) fn reset_unit_orders(&mut self) {
         self.unit_orders = UnitOrderState::default();
-    }
-
-    /// The forecast of a ranged shot at `to`.
-    pub(crate) fn shot_forecast(&self, unit: UnitId, to: Hex) -> Option<ForecastSummary> {
-        if let Some(remote) = &self.online {
-            let f = remote.forecast(crate::online::ForecastAsk {
-                unit,
-                target: to,
-                ranged: true,
-                wars: Vec::new(),
-            })?;
-            let u = self.own_unit(unit)?;
-            return Some(forecast_summary(&self.view, u, to, &f));
-        }
-        let answer = self
-            .with_game(|g| g.forecast_json(self.me, unit.0, to.q, to.r, "Ranged"))
-            .ok()?;
-        let f = serde_json::from_str::<Option<BattleForecast>>(&answer)
-            .ok()
-            .flatten()?;
-        let u = self.own_unit(unit)?;
-        Some(forecast_summary(&self.view, u, to, &f))
     }
 }
 

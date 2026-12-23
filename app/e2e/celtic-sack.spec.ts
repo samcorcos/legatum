@@ -37,7 +37,7 @@ test('a Celtic capture reports the sack and Gold carried off', async ({ page }) 
   await expect(page.getByTestId('turn-number')).toHaveText('1');
   await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), attackers[0]);
   const forecast = await hoverForecast(page, state.cities[0].pos);
-  await expect(forecast.getByTestId('forecast-sack')).toHaveText('Sack: +180 Gold (60 per population)');
+  await expect(forecast.getByTestId('forecast-sack')).toHaveText('It burns: +180 Gold (60 for each population).');
   await endPlanning(page);
   await expect(page.getByTestId('turn-number')).toHaveText('2');
   await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ reportOpen: true }));
