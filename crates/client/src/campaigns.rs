@@ -142,6 +142,33 @@ pub fn campaign_targets(view: &PlayerView, orders: &[Order]) -> Vec<Hex> {
         .collect()
 }
 
+/// A campaign as the web's map draws it (TS `CampaignArrow`): its army's tiles, its city, its name and its stage.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+pub struct CampaignArrow {
+    pub from: Vec<Hex>,
+    pub to: Hex,
+    /// "Campaign against Surat".
+    pub label: String,
+    /// TS `phaseLabel`: "Marching", "Gathering · 2 of 3 in place", "Assault", "Needs a melee unit".
+    pub tag: String,
+}
+
+/// TS `campaignArrowsFor`: each campaign with a known target city, as an arrow.
+pub fn campaign_arrows(view: &PlayerView, orders: &[Order]) -> Vec<CampaignArrow> {
+    campaigns_of(view, orders)
+        .into_iter()
+        .filter_map(|c| {
+            let target = c.target?;
+            Some(CampaignArrow {
+                from: c.members.iter().map(|u| u.pos).collect(),
+                to: target.pos,
+                label: format!("Campaign against {}", target.name),
+                tag: c.label(),
+            })
+        })
+        .collect()
+}
+
 /// TS `setCampaign`: join `units` to the campaign against `city`, or take them out (None). Joining drops their own
 /// orders: the planner gives them one at End turn.
 pub fn set_campaign(

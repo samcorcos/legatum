@@ -220,6 +220,62 @@ pub enum AirState {
     },
 }
 
+/// TS `aircraftAsUnit`: the selected aircraft as a unit standing on its base, for the map to paint it there (the web
+/// map draws it among the tile's units). None if its base is not in view.
+pub fn aircraft_as_unit(
+    view: &PlayerView,
+    plane: &AircraftView,
+) -> Option<legatum_core::view::UnitView> {
+    let city = view.cities.iter().find(|c| c.id == plane.city)?;
+    let stats = legatum_core::data::unit_stats(plane.kind);
+    Some(legatum_core::view::UnitView {
+        id: plane.id,
+        owner: plane.owner,
+        kind: plane.kind,
+        pos: city.pos,
+        hp: plane.hp,
+        moves_left: 1,
+        max_moves: 1,
+        goto: None,
+        path: Vec::new(),
+        automation: None,
+        campaign: None,
+        prepared: false,
+        needs_orders: false,
+        attack_target: None,
+        fortify: 0,
+        created_turn: None,
+        strength: stats.strength,
+        ranged: stats.ranged,
+        range: stats.range,
+        military: true,
+        level: plane.level,
+        xp: None,
+        xp_next: None,
+        promotions: Vec::new(),
+        name: None,
+        record: Default::default(),
+        promotion_choices: None,
+        occupation_lock: None,
+        upgrade_cost: None,
+        upgrade_to: None,
+        upgrade_steps: Vec::new(),
+        upgrade_breakdown: None,
+        upgrade_need: None,
+        unsupplied: None,
+        unsupplied_loss: None,
+        upgrade_supply_blocker: None,
+        upgrade_held_back: None,
+        siege: false,
+        siege_offer: None,
+        sight: None,
+        resting_heal: None,
+        disband_saves: None,
+        standing_order: None,
+        pillage: None,
+    })
+}
+
 /// TS `airState`: `held` is the player's "keep it as it is" for this turn.
 pub fn air_state(
     view: &PlayerView,

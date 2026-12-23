@@ -158,6 +158,7 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
   const place = useGame((s) => s.place);
   const air = useGame((s) => s.air);
   const errors = useGame((s) => s.errors[s.seat]);
+  const airHeld = useGame((s) => s.airHeld);
   const turn = view?.turn;
   useEffect(() => {
     tap.current = null;
@@ -165,7 +166,7 @@ export default function RustMap({ webgl, onFail, shell = false }: { webgl: boole
   useEffect(() => {
     tell.current = () => send.current({ type: 'turn', json: JSON.stringify(turnOf(useGame.getState(), tap.current, hover.current, touch.current)) });
     tell.current();
-  }, [view, orders, selection, mode, improve, place, air, errors, client, seat, eyes, webgl, onFail]);
+  }, [view, orders, selection, mode, improve, place, air, errors, airHeld, client, seat, eyes, webgl, onFail]);
 
   useEffect(() => {
     if (!focus) return;

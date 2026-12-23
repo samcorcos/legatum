@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use legatum_client::air::{AirPick, air_order_line, air_overlay};
-use legatum_client::campaigns::campaign_targets;
+use legatum_client::campaigns::campaign_arrows;
 use legatum_client::intent::{TapMode, TapOrder};
 use legatum_client::map_tap::map_tap;
 use legatum_client::marks::{Picked, Pointer, own_unit, turn_marks};
@@ -51,6 +51,8 @@ pub struct RustMap {
     /// What the player has in hand, as the page last said.
     turn: Turn,
     overlay: Overlay,
+    /// The overlay's painted marks over the pieces, from its last build.
+    top: Vec<legatum_render::pieces::SpriteQuad>,
 }
 
 /// What the player has in hand ([`RustMap::turn`]), in the web store's words.
@@ -73,6 +75,8 @@ struct Turn {
     improve: Option<ImproveMarks>,
     place: Option<PlaceMarks>,
     buys: Vec<PriceMark>,
+    /// Each own city's air-wing answer this turn, as its badge's icon (`wingMarksFor`, which knows the held planes).
+    wings: Vec<(legatum_core::CityId, String)>,
 }
 
 /// The web store's `air`: the aircraft whose picker is open, what it picks, and the target pointed at.
@@ -195,6 +199,7 @@ impl RustMap {
             backend: adapter.get_info().backend,
             renderer,
             overlay: Overlay::new(Some(art.clone()), dpr),
+            top: Vec::new(),
             art,
             dpr,
             land: None,
@@ -307,6 +312,7 @@ impl RustMap {
                 attack: o.pick == Some(AirPick::Strike),
                 candidates: o.candidates,
                 colour: own,
+                raised: true,
             });
         let air_targets = t
             .orders
@@ -333,7 +339,7 @@ impl RustMap {
             air,
             air_targets,
             pickers,
-            campaigns: campaign_targets(view, &t.orders),
+            campaign_arrows: campaign_arrows(view, &t.orders),
             ..Marks::of_turn(turn_marks(view, &t.orders, &pointer, |o| {
                 air_order_line(view, o)
             }))
@@ -351,6 +357,11 @@ impl RustMap {
                 hover: pointer.hover,
                 touch: t.touch,
             });
+            let plane = match t.selected {
+                Some(Picked::Air(id)) => Some(id),
+                _ => None,
+            };
+            pieces.set_air(plane, t.wings.clone());
         }
     }
 
@@ -375,11 +386,23 @@ impl RustMap {
         if let Some((mesh, quads)) = self.overlay.frame(&camera) {
             self.renderer
                 .set_overlay(&self.device, &self.queue, &mesh, &quads);
+            if let Some((mesh, quads)) = self.overlay.top() {
+                self.renderer.set_top_mesh(&self.device, &mesh);
+                self.top = quads;
+            }
         }
         let land = chunks.visible(&camera, w, h);
         self.renderer.set_chunks(&self.device, &self.queue, &land);
         let quads = pieces.visible(&camera, w, h);
         self.renderer.set_sprites(&self.device, &self.queue, &quads);
+        // The marks over the pieces, and the air rings' labels on screen, clear of the banners just drawn.
+        let mut top = self.top.clone();
+        top.extend(
+            self.overlay
+                .ring_labels(&camera, w, h, &pieces.banner_covers()),
+        );
+        self.renderer
+            .set_top_sprites(&self.device, &self.queue, &top);
         let settled = chunks.settled() && pieces.settled() && self.renderer.chunks_current(&land);
         let frame = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(f)

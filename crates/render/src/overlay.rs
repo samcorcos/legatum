@@ -60,6 +60,10 @@ pub struct Marks {
     /// The tile pickers (`app/src/map/pickerDraw.ts`). The web's Rust map only: the iPhone picks these tiles in lists.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pickers: Option<Pickers>,
+    /// The web's campaigns: a broad hatched arrow from the army to its city, with its name and stage
+    /// (`drawCampaignArrow` in `render.ts`). The iPhone rings the targets instead (`campaigns`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub campaign_arrows: Vec<CampaignArrow>,
     /// This turn's air strikes and recons on their targets: a reticle or a plain ring (`render.ts`, the
     /// `pendingLines` of kind strike or recon). The web's Rust map only.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -173,9 +177,14 @@ pub struct AirMarks {
     pub attack: bool,
     /// The seat's colour, for the strike rings.
     pub colour: Rgba,
-    /// Each ring's label, in ring order ("Bomber strikes 8 tiles"), on a plate by the ring. None on the iPhone.
+    /// Each ring's label, in ring order ("Bomber strikes 8 tiles"), on a plate by the ring ([`Overlay::ring_labels`]).
+    /// None on the iPhone.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub labels: Vec<String>,
+    /// The candidates are drawn over the units and banners, as the web draws them ([`Overlay::top`]). The iPhone draws
+    /// them under.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub raised: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -202,6 +211,7 @@ pub struct SettleMark {
     pub faded: bool,
 }
 
+pub use legatum_client::campaigns::CampaignArrow;
 pub use legatum_client::marks::{PendingLine, Route, RouteStep};
 
 impl Marks {
@@ -286,6 +296,8 @@ pub struct Overlay {
     chips: HashMap<(i32, bool, bool, u32), Arc<Painted>>,
     labels: HashMap<(String, u32), Arc<Painted>>,
     labels_zoom: u32,
+    /// The marks over the units and banners from the last build, until [`Overlay::top`] takes them.
+    top: Option<(Mesh, Vec<SpriteQuad>)>,
     roundels: HashMap<(i32, bool, bool), Arc<Painted>>,
     /// The Settle badges by (rank, Colonia, compact, where the badge sits from its hex in CSS px).
     badges: HashMap<(u8, bool, bool, i32, i32), Arc<Painted>>,
@@ -312,6 +324,7 @@ impl Overlay {
             chips: HashMap::new(),
             labels: HashMap::new(),
             labels_zoom: 0,
+            top: None,
             roundels: HashMap::new(),
             badges: HashMap::new(),
         }
@@ -342,7 +355,15 @@ impl Overlay {
         Some(self.build(camera.zoom))
     }
 
-    /// Build the overlay for a camera zoom of `zoom` device px per world px.
+    /// The marks drawn over the units and banners (the web draws a picker's pointed tile, prices, confirm mark, air
+    /// targets and reticles there), from the last [`Overlay::frame`] or [`Overlay::build`]; None once taken, or when
+    /// that build had none to replace.
+    pub fn top(&mut self) -> Option<(Mesh, Vec<SpriteQuad>)> {
+        self.top.take()
+    }
+
+    /// Build the overlay for a camera zoom of `zoom` device px per world px: the marks under the pieces. Those over
+    /// them wait in [`Overlay::top`].
     pub fn build(&mut self, zoom: f32) -> (Mesh, Vec<SpriteQuad>) {
         let marks = self.marks.clone();
         // World px per CSS px.
@@ -350,6 +371,9 @@ impl Overlay {
         let hex_px = HEX_SIZE as f64 * zoom as f64 / self.dpr;
         let mut m = Mesh::default();
         let mut quads = Vec::new();
+        // Over the units and banners.
+        let mut t = Mesh::default();
+        let mut tq = Vec::new();
 
         // The Settle lens (`drawLens`, its tint pass), under everything else here as on the web.
         for site in &marks.settle {
@@ -406,6 +430,7 @@ impl Overlay {
             } else {
                 [air.colour[0], air.colour[1], air.colour[2], 255]
             };
+            let m = if air.raised { &mut t } else { &mut m };
             for &h in &air.candidates {
                 let c = geom::hex_center(h);
                 let hot = air.hot == Some(h);
@@ -416,17 +441,10 @@ impl Overlay {
                         &hex_corners(c, HEX_SIZE * 0.88),
                         [ink[0], ink[1], ink[2], 41],
                     );
-                    stroke(&mut m, &ring, 4.5 * k, ink, None, true);
+                    stroke(m, &ring, 4.5 * k, ink, None, true);
                 } else {
                     let faint = [ink[0], ink[1], ink[2], 217];
-                    stroke(
-                        &mut m,
-                        &ring,
-                        2.4 * k,
-                        faint,
-                        Some(&[3.0 * k, 3.0 * k]),
-                        false,
-                    );
+                    stroke(m, &ring, 2.4 * k, faint, Some(&[3.0 * k, 3.0 * k]), false);
                 }
             }
         }
@@ -485,6 +503,22 @@ impl Overlay {
                     .collect();
                 stroke(&mut m, &ring, 5.0 * k, rgba(inks::RING_UNDER), None, true);
                 stroke(&mut m, &ring, 2.6 * k, rgba(inks::ATTACK), None, true);
+            }
+        }
+
+        // The web's campaign arrows, under the order lines (`drawCampaignArrow`).
+        if !marks.campaign_arrows.is_empty() {
+            let art = self.art.clone();
+            let face = art
+                .as_ref()
+                .and_then(|a| a.pieces.faces.as_ref())
+                .map(|f| &f.sans);
+            for c in &marks.campaign_arrows {
+                if let Some((p, at)) =
+                    paint_campaign_arrow(c, face, zoom as f64 / self.dpr, self.dpr)
+                {
+                    quads.push(quad(&p, at, zoom));
+                }
             }
         }
 
@@ -561,11 +595,11 @@ impl Overlay {
         // `drawQueuedBuys`), then the targets of this turn's air orders and the open air picker's tiles.
         if let Some(p) = &marks.pickers {
             if let Some(i) = &p.improve {
-                improve_hot(&mut m, i, p.colour, k);
+                improve_hot(&mut t, i, p.colour, k);
             }
             if let Some(hover) = p.place.as_ref().and_then(|pl| pl.hover) {
                 tile_candidates(
-                    &mut m,
+                    &mut t,
                     &[hover],
                     Some(hover),
                     rgba(picks::GOLD),
@@ -576,9 +610,9 @@ impl Overlay {
             }
             for b in &p.buys {
                 let c = geom::hex_center(b.tile);
-                m.polygon(&hex_corners(c, HEX_SIZE * 0.9), with_alpha(p.colour, 0.16));
+                t.polygon(&hex_corners(c, HEX_SIZE * 0.9), with_alpha(p.colour, 0.16));
                 hex_outline(
-                    &mut m,
+                    &mut t,
                     c,
                     HEX_SIZE * 0.9,
                     3.0 * k,
@@ -586,8 +620,8 @@ impl Overlay {
                 );
             }
         }
-        for t in &marks.air_targets {
-            air_reticle(&mut m, t, k, hex_px as f32);
+        for target in &marks.air_targets {
+            air_reticle(&mut t, target, k, hex_px as f32);
         }
 
         // The selection mark, over the route.
@@ -596,8 +630,8 @@ impl Overlay {
             quads.push(quad(&p, geom::hex_center(at), zoom));
         }
 
-        // The phone's tile waiting for its second tap, the Gold prices (zoomed in far enough to read) and the air
-        // rings' labels.
+        // The phone's tile waiting for its second tap and the Gold prices (zoomed in far enough to read), over the
+        // pieces.
         let zoom_key = (hex_px as f32).to_bits();
         if self.labels_zoom != zoom_key {
             self.labels_zoom = zoom_key;
@@ -612,7 +646,7 @@ impl Overlay {
                     .entry((mark.ok, zoom_key))
                     .or_insert_with(|| Arc::new(paint_confirm(hex_px, mark.ok, dpr)))
                     .clone();
-                quads.push(quad(&painted, geom::hex_center(mark.tile), zoom));
+                tq.push(quad(&painted, geom::hex_center(mark.tile), zoom));
             }
             let offered = p.place.as_ref().and_then(|pl| pl.prices.as_ref());
             let chips =
@@ -642,35 +676,10 @@ impl Overlay {
                             Arc::new(paint_chip(&faces.sans, &t, queued, own, hex_px, dpr))
                         })
                         .clone();
-                    quads.push(quad(&painted, geom::hex_center(t.tile), zoom));
+                    tq.push(quad(&painted, geom::hex_center(t.tile), zoom));
                 }
             }
         }
-        let art = self.art.clone();
-        if let Some(air) = &marks.air
-            && let Some(faces) = art.as_ref().and_then(|a| a.pieces.faces.as_ref())
-        {
-            let centre = geom::hex_center(air.center);
-            for (i, (ring, label)) in air.rings.iter().zip(&air.labels).enumerate() {
-                let rim = if ring.guard {
-                    rgba(inks::GUARD.alpha(0.95))
-                } else {
-                    with_alpha(air.colour, 0.95)
-                };
-                let dpr = self.dpr;
-                let painted = self
-                    .labels
-                    .entry((label.clone(), u32::from_be_bytes(rim)))
-                    .or_insert_with(|| Arc::new(paint_ring_label(&faces.sans, label, rim, dpr)))
-                    .clone();
-                // `airLabelLayout`'s first bearing for each ring, on the ring's outer edge.
-                let a = LABEL_ANGLES[i % LABEL_ANGLES.len()].to_radians();
-                let d = (ring.radius as f32 + 0.5) * 3f32.sqrt() * HEX_SIZE;
-                let at = [centre[0] + a.cos() * d, centre[1] + a.sin() * d];
-                quads.push(quad(&painted, at, zoom));
-            }
-        }
-
         // The Settle lens's badges on the top three (`drawLens`, its labels pass), over everything else here.
         for BadgeSpot { site, x, y, leader } in badge_spots(&marks.settle, k, hex_px) {
             let compact = hex_px < 18.0;
@@ -705,7 +714,69 @@ impl Overlay {
             let p = self.advisor_ring(hex_px);
             quads.push(quad(&p, geom::hex_center(at), zoom));
         }
+        self.top = Some((t, tq));
         (m, quads)
+    }
+
+    /// The air rings' labels for `camera` on a `w` x `h` device-px target (`airLabelLayout`): each on its ring at the
+    /// first bearing on screen clear of the base's tile, the `avoid` rects (CSS px: the banners) and the labels before
+    /// it, else at the nearest clear spot on screen; none where there is none. Placed in screen space, so they follow
+    /// the camera every frame.
+    pub fn ring_labels(
+        &mut self,
+        camera: &Camera,
+        w: f32,
+        h: f32,
+        avoid: &[(f64, f64, f64, f64)],
+    ) -> Vec<SpriteQuad> {
+        let marks = self.marks.clone();
+        let Some(air) = &marks.air else {
+            return Vec::new();
+        };
+        let art = self.art.clone();
+        let Some(faces) = art.as_ref().and_then(|a| a.pieces.faces.as_ref()) else {
+            return Vec::new();
+        };
+        let dpr = self.dpr;
+        let css = (camera.zoom as f64 / dpr) as f32;
+        let bounds = ((w as f64 / dpr), (h as f64 / dpr));
+        // World px to CSS px on screen, and back.
+        let to_screen = |x: f32, y: f32| {
+            (
+                ((x - camera.center[0]) * css) as f64 + bounds.0 / 2.0,
+                ((y - camera.center[1]) * css) as f64 + bounds.1 / 2.0,
+            )
+        };
+        let centre = geom::hex_center(air.center);
+        let (ax, ay) = to_screen(centre[0] - HEX_SIZE, centre[1] - HEX_SIZE);
+        let (bx, by) = to_screen(centre[0] + HEX_SIZE, centre[1] + HEX_SIZE);
+        let mut occupied: Vec<(f64, f64, f64, f64)> = avoid.to_vec();
+        occupied.push((ax.min(bx), ay.min(by), (bx - ax).abs(), (by - ay).abs()));
+        let mut out = Vec::new();
+        for (i, (ring, label)) in air.rings.iter().zip(&air.labels).enumerate() {
+            let lw = face_width(&faces.sans, label) + 12.0;
+            let spot = label_spot(i, ring.radius, centre, lw, bounds, &occupied, &to_screen);
+            let Some((x, y)) = spot else { continue };
+            occupied.push((x - lw / 2.0 - 3.0, y - 12.0, lw + 6.0, 24.0));
+            let rim = if ring.guard {
+                rgba(inks::GUARD.alpha(0.95))
+            } else {
+                with_alpha(air.colour, 0.95)
+            };
+            let painted = self
+                .labels
+                .entry((label.clone(), u32::from_be_bytes(rim)))
+                .or_insert_with(|| Arc::new(paint_ring_label(&faces.sans, label, rim, dpr)))
+                .clone();
+            // Back to the world, the plate's centre on a whole device pixel.
+            let (sx, sy) = ((x * dpr).round() / dpr, (y * dpr).round() / dpr);
+            let at = [
+                camera.center[0] + ((sx - bounds.0 / 2.0) as f32) / css,
+                camera.center[1] + ((sy - bounds.1 / 2.0) as f32) / css,
+            ];
+            out.push(quad(&painted, at, camera.zoom));
+        }
+        out
     }
 
     fn roundel(&mut self, turn: i32, attack: bool, confirm: bool) -> Arc<Painted> {
@@ -1011,6 +1082,289 @@ fn paint_chip(
     );
     let (pixels, origin) = pen.finish();
     Painted { pixels, origin }
+}
+
+fn face_width(face: &ink::Face, label: &str) -> f64 {
+    face.width(label, 11.0).ceil()
+}
+
+type CssRect = (f64, f64, f64, f64);
+
+fn overlaps(x: f64, y: f64, w: f64, h: f64, b: &CssRect) -> bool {
+    x + w / 2.0 > b.0 && x - w / 2.0 < b.0 + b.2 && y + h / 2.0 > b.1 && y - h / 2.0 < b.1 + b.3
+}
+
+/// `airLabelLayout` for ring `i` of `radius` about `centre` (world px), its plate `w` CSS px wide: the first bearing
+/// whose spot is on screen and clear of `occupied`, else the nearest clear spot to its own bearing (`clearSpot`).
+fn label_spot(
+    i: usize,
+    radius: i32,
+    centre: [f32; 2],
+    w: f64,
+    bounds: (f64, f64),
+    occupied: &[CssRect],
+    to_screen: &dyn Fn(f32, f32) -> (f64, f64),
+) -> Option<(f64, f64)> {
+    let d = (radius as f32 + 0.5) * 3f32.sqrt() * HEX_SIZE;
+    let at = |step: usize| {
+        let a = LABEL_ANGLES[(i + step) % LABEL_ANGLES.len()].to_radians();
+        to_screen(centre[0] + a.cos() * d, centre[1] + a.sin() * d)
+    };
+    for step in 0..LABEL_ANGLES.len() {
+        let (x, y) = at(step);
+        if x < w / 2.0 + 4.0 || x > bounds.0 - w / 2.0 - 4.0 || y < 14.0 || y > bounds.1 - 14.0 {
+            continue;
+        }
+        if !occupied.iter().any(|b| overlaps(x, y, w, 18.0, b)) {
+            return Some((x, y));
+        }
+    }
+    // `clearSpot`: clamped onto the screen, then beside whatever covers it.
+    let raw = at(0);
+    let h = 18.0;
+    let clamp_x = |x: f64| x.min(bounds.0 - w / 2.0 - 4.0).max(w / 2.0 + 4.0);
+    let clamp_y = |y: f64| y.min(bounds.1 - 14.0).max(14.0);
+    let first = (clamp_x(raw.0), clamp_y(raw.1));
+    if !occupied.iter().any(|b| overlaps(first.0, first.1, w, h, b)) {
+        return Some(first);
+    }
+    let xs: Vec<f64> = std::iter::once(raw.0)
+        .chain(
+            occupied
+                .iter()
+                .flat_map(|b| [b.0 - w / 2.0 - 4.0, b.0 + b.2 + w / 2.0 + 4.0]),
+        )
+        .map(clamp_x)
+        .collect();
+    let ys: Vec<f64> = std::iter::once(raw.1)
+        .chain(
+            occupied
+                .iter()
+                .flat_map(|b| [b.1 - h / 2.0 - 4.0, b.1 + b.3 + h / 2.0 + 4.0]),
+        )
+        .map(clamp_y)
+        .collect();
+    let mut best = None;
+    let mut distance = f64::INFINITY;
+    for &x in &xs {
+        for &y in &ys {
+            if occupied.iter().any(|b| overlaps(x, y, w, h, b)) {
+                continue;
+            }
+            let d = (x - raw.0).powi(2) + (y - raw.1).powi(2);
+            if d < distance {
+                (best, distance) = (Some((x, y)), d);
+            }
+        }
+    }
+    best
+}
+
+/// `CAMPAIGN_INK`, `CAMPAIGN_HATCH`, `CAMPAIGN_PAPER` in `render.ts`.
+mod campaign {
+    use crate::pieces::ink::Ink;
+    pub const INK: Ink = Ink::hex(0x9a3322);
+    pub const HATCH: Ink = Ink::hex(0x7a2719);
+    pub const PAPER: Ink = Ink::hex(0xf2ead8);
+    pub const LETTER: Ink = Ink::hex(0xf7f1e3);
+    /// `ATLAS.ink.marker`.
+    pub const MARKER: Ink = Ink::hex(0x9a3322);
+}
+
+/// `drawCampaignArrow`: a broad hatched arrow from the army's centre to its city, stopping short of the city, the
+/// campaign's name along it and its stage on a paper tag by its middle. Painted in CSS px about the army's centre
+/// for `css` CSS px per world px; returns the painting and the world point its origin goes on. None at the walls
+/// (the army within 1.6 tiles of the city) or with no army.
+fn paint_campaign_arrow(
+    c: &CampaignArrow,
+    face: Option<&ink::Face>,
+    css: f64,
+    dpr: f64,
+) -> Option<(Painted, [f32; 2])> {
+    use tiny_skia::{Paint, PathBuilder, Pattern, PixmapPaint, SpreadMode, Stroke, Transform};
+    if c.from.is_empty() {
+        return None;
+    }
+    let n = c.from.len() as f32;
+    let army = c
+        .from
+        .iter()
+        .map(|h| geom::hex_center(*h))
+        .fold([0.0f32; 2], |t, p| [t[0] + p[0] / n, t[1] + p[1] / n]);
+    let city = geom::hex_center(c.to);
+    let hex_px = HEX_SIZE as f64 * css;
+    // In CSS px about the army's centre.
+    let (dx, dy) = (
+        ((city[0] - army[0]) as f64) * css,
+        ((city[1] - army[1]) as f64) * css,
+    );
+    let len = dx.hypot(dy);
+    if len < hex_px * 1.6 {
+        return None;
+    }
+    let (ux, uy) = (dx / len, dy / len);
+    let a = (ux * hex_px * 0.45, uy * hex_px * 0.45);
+    let b = (dx - ux * hex_px * 0.7, dy - uy * hex_px * 0.7);
+    let bend = (len * 0.06).min(hex_px * 0.6);
+    let ctl = ((a.0 + b.0) / 2.0 - uy * bend, (a.1 + b.1) / 2.0 + ux * bend);
+    let far = hex_px < crate::pieces::layout::FAR_HEX_PX;
+    let band = (hex_px * 0.34).min(28.0).max(if far { 5.0 } else { 10.0 });
+    let head = band * 1.7;
+    let (tx, ty) = (b.0 - ctl.0, b.1 - ctl.1);
+    let tl = tx.hypot(ty).max(1e-6);
+    let (hx, hy) = (tx / tl, ty / tl);
+    let neck = (b.0 - hx * head * 0.8, b.1 - hy * head * 0.8);
+    // The tag's spot, for the canvas's bounds.
+    let m = (
+        0.25 * a.0 + 0.5 * ctl.0 + 0.25 * neck.0,
+        0.25 * a.1 + 0.5 * ctl.1 + 0.25 * neck.1,
+    );
+    let (nx, ny) = (-uy, ux);
+    let tag_w = face.map_or(0.0, |f| f.width(&c.tag, 11.0)) + 16.0;
+    let off = band / 2.0 + 11.0 + 6.0;
+    let tag_c = (m.0 - nx * off, m.1 - ny * off);
+    let pad = head + 8.0;
+    let xs = [
+        a.0,
+        b.0,
+        ctl.0,
+        tag_c.0 - tag_w / 2.0,
+        tag_c.0 + tag_w / 2.0,
+    ];
+    let ys = [a.1, b.1, ctl.1, tag_c.1 - 12.0, tag_c.1 + 12.0];
+    let lo = |v: &[f64]| v.iter().copied().fold(f64::INFINITY, f64::min);
+    let hi = |v: &[f64]| v.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let mut pen = Pen::new(
+        lo(&xs) - pad,
+        lo(&ys) - pad,
+        hi(&xs) + pad,
+        hi(&ys) + pad,
+        dpr,
+    );
+    let ts = pen.ts();
+    let body = || {
+        let mut pb = PathBuilder::new();
+        pb.move_to(a.0 as f32, a.1 as f32);
+        pb.quad_to(ctl.0 as f32, ctl.1 as f32, neck.0 as f32, neck.1 as f32);
+        pb.finish()
+    };
+    let tip = |grow: f64| {
+        let w = head * 0.62 + grow;
+        ink::polygon(&[
+            (b.0 + hx * grow, b.1 + hy * grow),
+            (neck.0 - hx * grow - hy * w, neck.1 - hy * grow + hx * w),
+            (neck.0 - hx * grow + hy * w, neck.1 - hy * grow - hx * w),
+        ])
+    };
+    let stroke = |width: f64| Stroke {
+        width: width as f32,
+        line_cap: tiny_skia::LineCap::Butt,
+        ..Default::default()
+    };
+    // The paper under-stroke and head.
+    if let Some(path) = body() {
+        let mut paint = Paint::default();
+        paint.set_color(campaign::PAPER.alpha(0.88).color());
+        paint.anti_alias = true;
+        pen.pm
+            .stroke_path(&path, &paint, &stroke(band + 6.0), ts, None);
+    }
+    pen.fill(tip(3.0), campaign::PAPER.alpha(0.88));
+    // The hatched band: the ink crossed with darker diagonal strokes (`hatchPattern`).
+    let size = (band * 0.42).round().max(5.0);
+    let cell = ((size * dpr).round() as u32).max(2);
+    if let (Some(mut tile), Some(path)) = (tiny_skia::Pixmap::new(cell, cell), body()) {
+        tile.fill(campaign::INK.color());
+        let s = cell as f32;
+        let mut pb = PathBuilder::new();
+        for o in [-s, 0.0, s] {
+            pb.move_to(o, s);
+            pb.line_to(o + s, 0.0);
+        }
+        if let Some(lines) = pb.finish() {
+            let mut paint = Paint::default();
+            paint.set_color(campaign::HATCH.color());
+            paint.anti_alias = true;
+            let st = Stroke {
+                width: s * 0.3,
+                ..Default::default()
+            };
+            tile.stroke_path(&lines, &paint, &st, Transform::identity(), None);
+        }
+        let paint = Paint {
+            anti_alias: true,
+            shader: Pattern::new(
+                tile.as_ref(),
+                SpreadMode::Repeat,
+                tiny_skia::FilterQuality::Nearest,
+                0.92,
+                Transform::from_scale(1.0 / dpr as f32, 1.0 / dpr as f32),
+            ),
+            ..Paint::default()
+        };
+        pen.pm.stroke_path(&path, &paint, &stroke(band), ts, None);
+    }
+    pen.fill(tip(0.0), campaign::INK);
+    if let Some(face) = face.filter(|_| !far) {
+        // The name rides the middle of the band, kept upright, letter-spaced.
+        let mut angle = (neck.1 - a.1).atan2(neck.0 - a.0);
+        if !(-std::f64::consts::FRAC_PI_2..=std::f64::consts::FRAC_PI_2).contains(&angle) {
+            angle += std::f64::consts::PI;
+        }
+        let px = (band * 0.55).clamp(9.0, 13.0);
+        let spacing = (px * 0.2 * 10.0).round() / 10.0;
+        let text = c.label.to_uppercase();
+        let chars: Vec<String> = text.chars().map(String::from).collect();
+        // A canvas's letterSpacing follows every letter, the last included.
+        let width: f64 = chars.iter().map(|ch| face.width(ch, px) + spacing).sum();
+        if width + band * 2.0 < (neck.0 - a.0).hypot(neck.1 - a.1) {
+            let mut line = Pen::new(-width / 2.0 - 2.0, -px, width / 2.0 + 2.0, px, dpr);
+            let mut x = -width / 2.0;
+            for ch in &chars {
+                line.text(
+                    face,
+                    ch,
+                    x,
+                    1.0,
+                    px,
+                    Align::Left,
+                    Baseline::Middle,
+                    campaign::LETTER,
+                    None,
+                );
+                x += face.width(ch, px) + spacing;
+            }
+            let (lx, ly) = (line.origin.0 as f32, line.origin.1 as f32);
+            let place = ts
+                .pre_translate(m.0 as f32, m.1 as f32)
+                .pre_concat(Transform::from_rotate(angle.to_degrees() as f32))
+                .pre_scale(1.0 / dpr as f32, 1.0 / dpr as f32)
+                .pre_translate(-lx, -ly);
+            pen.pm
+                .draw_pixmap(0, 0, line.pm.as_ref(), &PixmapPaint::default(), place, None);
+        }
+        // The stage, on a paper tag beside the middle of the band, on the outside of its bend.
+        let (x0, y0) = (tag_c.0 - tag_w / 2.0, tag_c.1 - 11.0);
+        pen.fill(ink::rect(x0, y0, tag_w, 22.0), campaign::LETTER);
+        pen.stroke(
+            ink::rect(x0 + 0.5, y0 + 0.5, tag_w - 1.0, 21.0),
+            campaign::MARKER,
+            1.0,
+        );
+        pen.text(
+            face,
+            &c.tag,
+            tag_c.0,
+            tag_c.1 + 0.5,
+            11.0,
+            Align::Center,
+            Baseline::Middle,
+            campaign::MARKER,
+            None,
+        );
+    }
+    let (pixels, origin) = pen.finish();
+    Some((Painted { pixels, origin }, army))
 }
 
 /// `drawAirLabels`' plate, centred on the origin: ink text on vellum with a rim in the ring's colour.
@@ -1638,6 +1992,7 @@ mod tests {
             attack: true,
             colour: [10, 20, 30, 255],
             labels: Vec::new(),
+            raised: false,
         };
         o.set(Marks {
             air: Some(air.clone()),
@@ -1709,6 +2064,16 @@ mod tests {
         };
         o.set(place(wonder.clone()));
         let (lit, _) = o.build(2.0);
+        // The hovered tile's mark is drawn over the units and banners.
+        let (over, _) = o.top().expect("built");
+        assert!(!over.vertices.is_empty());
+        o.set(place(PlaceMarks {
+            hover: None,
+            ..wonder.clone()
+        }));
+        let (unlit, _) = o.build(2.0);
+        assert_eq!(unlit.vertices.len(), lit.vertices.len());
+        assert!(o.top().expect("built").0.vertices.is_empty());
         // Buying a tile dims every other tile of the map: far more to draw.
         let price = |q, affordable| PriceMark {
             tile: Hex::from_offset(q, 3),
@@ -1730,7 +2095,9 @@ mod tests {
             hover: None,
             ..wonder
         }));
-        let (_, quads) = o.build(2.0);
+        let (_, under) = o.build(2.0);
+        assert!(under.is_empty());
+        let (_, quads) = o.top().expect("built");
         assert_eq!(quads.len(), 1);
         let [x, y] = geom::hex_center(Hex::from_offset(4, 3));
         let r = quads[0].rect;
@@ -1750,7 +2117,101 @@ mod tests {
             ..Marks::default()
         });
         let (aimed, _) = o.build(2.0);
-        assert!(aimed.vertices.len() > bare.vertices.len());
+        assert_eq!(aimed.vertices.len(), bare.vertices.len());
+        assert!(!o.top().expect("built").0.vertices.is_empty());
+    }
+
+    fn test_art() -> TerrainArt {
+        let dir =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../app/public/terrain");
+        TerrainArt::load(&dir).expect("terrain art")
+    }
+
+    /// The air rings' labels stay on screen and clear of the banners: one whose bearing would sit on a banner moves.
+    #[test]
+    fn ring_labels_stay_on_screen_and_clear_of_banners() {
+        let mut o = Overlay::new(Some(Arc::new(test_art())), 1.0);
+        let center = Hex::from_offset(10, 10);
+        o.set(Marks {
+            air: Some(AirMarks {
+                center,
+                size: (40, 30),
+                rings: vec![AirRingMark {
+                    radius: 3,
+                    guard: false,
+                }],
+                labels: vec!["Bomber strikes 3 tiles".into()],
+                colour: [10, 20, 30, 255],
+                candidates: Vec::new(),
+                hot: None,
+                attack: false,
+                raised: true,
+            }),
+            ..Marks::default()
+        });
+        let c = geom::hex_center(center);
+        let camera = Camera {
+            center: c,
+            zoom: 1.0,
+        };
+        let (w, h) = (1000.0, 600.0);
+        let rect = |q: &SpriteQuad| {
+            let a = camera.world_to_screen(q.rect[0], q.rect[1], w, h);
+            let b = camera.world_to_screen(q.rect[2], q.rect[3], w, h);
+            (
+                a[0] as f64,
+                a[1] as f64,
+                (b[0] - a[0]) as f64,
+                (b[1] - a[1]) as f64,
+            )
+        };
+        let free = o.ring_labels(&camera, w, h, &[]);
+        assert_eq!(free.len(), 1);
+        let first = rect(&free[0]);
+        // A banner over the label's first spot: it moves off it.
+        let banner = (first.0 - 4.0, first.1 - 4.0, first.2 + 8.0, first.3 + 8.0);
+        let moved = rect(&o.ring_labels(&camera, w, h, &[banner])[0]);
+        let apart = moved.0 >= banner.0 + banner.2
+            || moved.0 + moved.2 <= banner.0
+            || moved.1 >= banner.1 + banner.3
+            || moved.1 + moved.3 <= banner.1;
+        assert!(apart, "{moved:?} on {banner:?}");
+        // The base near the screen's corner: the label stays on screen.
+        let corner = Camera {
+            center: [c[0] + 480.0, c[1] + 280.0],
+            zoom: 1.0,
+        };
+        let q = &o.ring_labels(&corner, w, h, &[])[0];
+        let a = corner.world_to_screen(q.rect[0], q.rect[1], w, h);
+        let b = corner.world_to_screen(q.rect[2], q.rect[3], w, h);
+        assert!(
+            a[0] >= 0.0 && a[1] >= 0.0 && b[0] <= w && b[1] <= h,
+            "{a:?} {b:?}"
+        );
+    }
+
+    /// A campaign's arrow runs from its army to its city; with the army in the city there is none.
+    #[test]
+    fn a_campaign_arrow_points_from_the_army_to_its_city() {
+        let arrow = |from: Hex| CampaignArrow {
+            from: vec![from],
+            to: Hex::from_offset(14, 8),
+            label: "Campaign against Surat".into(),
+            tag: "Marching".into(),
+        };
+        let art = test_art();
+        let face = art.pieces.faces.as_ref().map(|f| &f.sans);
+        let (p, at) =
+            paint_campaign_arrow(&arrow(Hex::from_offset(8, 8)), face, 1.0, 1.0).expect("an arrow");
+        assert_eq!(at, geom::hex_center(Hex::from_offset(8, 8)));
+        // It reaches east, toward the city, well past the army.
+        let w = p.pixels.width() as f64;
+        assert!(
+            w - p.origin.0 > 4.0 * HEX_SIZE as f64,
+            "reaches {}",
+            w - p.origin.0
+        );
+        assert!(paint_campaign_arrow(&arrow(Hex::from_offset(14, 8)), face, 1.0, 1.0).is_none());
     }
 
     /// Zoomed out, a campaign's ring hugs the city's seal (the name prints right beside the seal), so it reaches no

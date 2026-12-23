@@ -365,4 +365,26 @@ fn a_running_campaign_rings_its_target() {
         city: Some(target),
     }];
     assert_eq!(campaign_targets(&v, &join), vec![hex(9, 5)]);
+    // The web's arrow: from the army to the city, named, with its stage.
+    let arrows = crate::campaigns::campaign_arrows(&v, &join);
+    assert_eq!(arrows.len(), 1);
+    assert_eq!(
+        (arrows[0].from.clone(), arrows[0].to),
+        (vec![hex(3, 5)], hex(9, 5))
+    );
+    assert!(arrows[0].label.starts_with("Campaign against "));
+    assert_eq!(arrows[0].tag, "Marching");
+}
+
+/// The selected aircraft stands on its base as a unit, for the map to paint it there.
+#[test]
+fn a_selected_aircraft_stands_on_its_base() {
+    let (v, plane, _, _) = airbase();
+    let a = v.aircraft.iter().find(|a| a.id == plane).unwrap();
+    let u = crate::air::aircraft_as_unit(&v, a).expect("its base is in view");
+    assert_eq!(
+        (u.id, u.kind, u.pos, u.owner),
+        (plane, a.kind, hex(3, 5), a.owner)
+    );
+    assert!(u.military);
 }
