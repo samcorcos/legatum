@@ -1580,6 +1580,24 @@ it('replaces the Now producing turn count with a blocked state when Walls, Walls
   }
 });
 
+it('a queued Walls row says under attack, not turns, until the attack ends (#2650)', async () => {
+  const { client, city } = await renderCity('Switzerland');
+  const state = client.debugState();
+  if (!state.players[0].techs.includes('Masonry')) state.players[0].techs.push('Masonry');
+  const view = client.view(0);
+  const besieged = view.cities.find((x) => x.id === city.id)!;
+  const spear = { kind: 'Unit' as const, unit: 'Spearman' as const };
+  const queue = [spear, { kind: 'Building' as const, building: 'Walls' as const }, { kind: 'Building' as const, building: 'UpgradeWalls' as const }, spear];
+  useGame.setState({ orders: [[{ type: 'SetProductionQueue', city: city.id, queue }]] });
+  const rows = () => [...container.querySelectorAll('[aria-label="Production queue"] .queue-turns')].map((el) => el.textContent);
+  besieged.detail!.walls_blocked = true;
+  act(() => root.render(<CityPanel city={besieged} view={view} />));
+  expect(rows()).toEqual(['under attack', 'under attack', expect.stringMatching(/^\d+ turns?$/)]);
+  besieged.detail!.walls_blocked = false;
+  act(() => root.render(<CityPanel city={besieged} view={view} />));
+  expect(rows()).toEqual([1, 2, 3].map(() => expect.stringMatching(/^\d+ turns?$/)));
+});
+
 it('also blocks pending Walls picks while under attack, without blocking non-Walls builds', async () => {
   const { client, city } = await renderCity('Switzerland');
   const state = client.debugState();

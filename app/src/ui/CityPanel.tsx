@@ -10,7 +10,7 @@ import { comparisonSentence, pieceAgainst, pieceComparison } from '../pieceCompa
 import { PieceVsLine } from './PieceVs';
 import { projectedPopulationForRaze, razeLossLines, razeLosses, razeWorkText } from '../razeLosses';
 import { queuedRaze as queuedRazeOrder, withRaze, withoutRaze } from '../razeOrders';
-import { BUILDING_NAME, BUILDING_STATS, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, costInFactionYield, costYield, isGrow, greatWorkRules, GREAT_WORKS, GREAT_WORK_VP, isGreatWork, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, itemCardText, itemDescription, itemSummary, moreText, itemKey, itemName as baseItemName, unitIconName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, wallLevelLabel, theName } from '../data';
+import { BUILDING_NAME, BUILDING_STATS, TERRAIN_NAME, FIRST_GROWTH, GROWTH_BASE, GROWTH_PER_POP, WORK_RADIUS, costInFactionYield, costYield, isGrow, isWallsWork, greatWorkRules, GREAT_WORKS, GREAT_WORK_VP, isGreatWork, isNoGoldPlayer, isProductionBuilding, TECH_NAME, CAPTURE_RESISTANCE_TURNS, itemCardText, itemDescription, itemSummary, moreText, itemKey, itemName as baseItemName, unitIconName, IMPROVEMENT_INFO, sameItem, buildingFamily, RULES, HORSE_MOUNTED, MAX_WALL_UPGRADES, upgradeWallsCost, wallsUpgradeName, wallsRepairing, wallLevelLabel, theName } from '../data';
 import { effectiveProduction, errorsWhere, isProductionOrder, refusalLine, orderCity, productionQueue, queueAfterBuild, setProductionQueue, toggleBuy } from '../orders';
 import { distance, hexEq, tileIndex } from '../hex';
 import { WONDER_INFO, WONDER_PERCENT, cityWonders, wonderArt, wonderBonusSentence, wonderYieldWord } from '../wonders';
@@ -106,9 +106,6 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   /** Upgrade Walls adds +10% to the era-scaled Walls bar (up to +50%), or repairs at the cap. */
   const repairing = wallsRepairing(city, view.players.find((p) => p.id === city.owner)?.era ?? 1);
   const isUpgradeWalls = (item: ProductionItem): boolean => item.kind === 'Building' && item.building === 'UpgradeWalls';
-  /** Walls work held back while the city is under attack (core `rules::cities::walls_work_blocked`). */
-  const isWallsWork = (item: ProductionItem | null | undefined): boolean =>
-    item?.kind === 'Building' && (item.building === 'UpgradeWalls' || item.building === 'WallsOfConstantinople' || buildingFamily(item.building) === 'Walls');
   /** How many Upgrade Walls the queue may hold: every stack left to +50%, or one repair at the cap (core validates the same). */
   const wallsUpgradesLeft = repairing ? 1 : Math.max(0, MAX_WALL_UPGRADES - (city.walls_upgrades ?? 0));
   /** The name of the `nth` (1-based) Upgrade Walls in the plan: each queued copy adds the next +10%. */
@@ -1286,13 +1283,14 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
                 const idle = !!blocker && shortReason(blocker, queued.supply_need).startsWith('Its ');
                 const waitsFor = blocker && !idle ? queued.supply_need : null;
                 const note = bankOf(item) > 0 ? `${bankOf(item)}/${costOf(item) ?? '?'} banked` : null;
+                const underAttack = !!d.walls_blocked && isWallsWork(item);
                 const growTail = isGrow(item) ? (i < queue.length - 1 ? 'Grow once (+1 pop)' : 'Keeps growing') : null;
                 return <li key={`${i}-${itemKey(item)}`}>
                   <span className="queue-badge">{i + 1}</span>
                   <ItemArt item={item} faction={owner?.faction} size={18} />
                   <span className="queue-text">
                     <span className="queue-name">{name}</span>
-                    <span className="queue-sub">{note && <><span className="queue-note">{note}</span><span aria-hidden="true"> · </span></>}<span className={`queue-turns${growTail || idle ? ' queue-turns-wrap' : ''}`} title={blocker ? blocker : growTail && i < queue.length - 1 ? 'Grow once, then start the next item' : undefined}>{waitsFor ? <>needs <ResourceReason text={waitsFor} resource={waitsFor} /></> : idle ? lowerFirst(shortReason(blocker, queued.supply_need)) : growTail ?? (turns && turns > 0 ? `${turns} turn${turns === 1 ? '' : 's'}` : '—')}</span></span>
+                    <span className="queue-sub">{note && <><span className="queue-note">{note}</span><span aria-hidden="true"> · </span></>}<span className={`queue-turns${growTail || idle ? ' queue-turns-wrap' : ''}`} title={underAttack ? WALLS_UNDER_ATTACK_NOTE : blocker ? blocker : growTail && i < queue.length - 1 ? 'Grow once, then start the next item' : undefined}>{underAttack ? 'under attack' : waitsFor ? <>needs <ResourceReason text={waitsFor} resource={waitsFor} /></> : idle ? lowerFirst(shortReason(blocker, queued.supply_need)) : growTail ?? (turns && turns > 0 ? `${turns} turn${turns === 1 ? '' : 's'}` : '—')}</span></span>
                   </span>
                   <button className="queue-move" aria-label={`Move ${name} up`} title={`Move ${name} up in the queue`} disabled={view.finished} onClick={() => { const next = [...queue]; const prev = next[i - 1]; const cur = next[i]; if (prev && cur) { next[i - 1] = cur; next[i] = prev; changeQueue(next); } }}><Icon name="ui-chevron-up" size={14} /></button>
                   <button className="queue-move" aria-label={`Move ${name} down`} title={`Move ${name} down in the queue`} disabled={view.finished || i === queue.length - 1} onClick={() => { const next = [...queue]; const cur = next[i]; const after = next[i + 1]; if (cur && after) { next[i] = after; next[i + 1] = cur; changeQueue(next); } }}><Icon name="ui-chevron-down" size={14} /></button>

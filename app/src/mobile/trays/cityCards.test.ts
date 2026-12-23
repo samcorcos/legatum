@@ -105,6 +105,24 @@ describe('unit lines, queueing behind a prerequisite, rates and Walls names', ()
     expect(waitReason(idle.city, factory)).toBe('its Forge is idle (no Iron)');
   });
 
+  it('Walls work under attack gives no turns, on its card or in the queue, and nothing after it counts from it (#2650)', () => {
+    const work = (['Walls', 'UpgradeWalls', 'WallsOfConstantinople'] as const).map((building) => ({ kind: 'Building', building }) as const);
+    for (const walls of work) {
+      const show = (walls_blocked: boolean, producing: ProductionItem, production_queue: ProductionItem[]) => {
+        const city = cityWith({ walls_blocked, producing, production_queue, production_cost: 40, turns_to_complete: 8, options: [opt(spearman, 40, 10), opt(walls, 80, 13), opt(granary, 60, 15)] });
+        return { city, card: buildCards({ view: viewWith(city), city, orders: [] }, null).find((c) => sameItem(c.item, walls))!, now: cityNow({ view: viewWith(city), city, orders: [] }) };
+      };
+      const queued = show(true, spearman, [walls, granary]);
+      expect(queued.card, walls.building).toMatchObject({ why: 'Under attack', turns: null });
+      expect(queued.now.rows.map((r) => r.note), walls.building).toEqual(['Under attack', '15 turns once started']);
+      expect(waitReason(queued.city, walls)).toBe('under attack');
+      const first = show(true, walls, [granary]).now;
+      expect([first.status, first.rows[0]!.note], walls.building).toEqual(['Under attack', '15 turns once started']);
+      // Clear of the attack, the turns are back.
+      expect(show(false, spearman, [walls, granary]).now.rows.map((r) => r.note), walls.building).toEqual(['Done in 21 turns', 'Done in 36 turns']);
+    }
+  });
+
   it('queues an upgrade after its building: with the building when that can be built, alone once it is queued', () => {
     const mill = { kind: 'Building', building: 'Mill' } as const;
     const city = cityWith({ options: [opt(granary, 60, 15)], unavailable: [{ ...notYet(mill, 'Requires Granary'), prerequisite_building: 'Granary' }] });

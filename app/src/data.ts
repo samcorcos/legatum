@@ -1087,6 +1087,9 @@ export function buildingFamily(building: BuildingKind): BuildingKind {
   const previous = BUILDING_STATS[building].predecessor;
   return previous ? buildingFamily(previous) : building;
 }
+/** Walls, their upgrades and the Walls of Constantinople: held back while the city is under attack (core `rules::cities::walls_work_blocked`). */
+export const isWallsWork = (item: ProductionItem | null | undefined): boolean =>
+  item?.kind === 'Building' && (item.building === 'UpgradeWalls' || item.building === 'WallsOfConstantinople' || buildingFamily(item.building) === 'Walls');
 export function terrainYieldsFor(faction: Faction, terrain: Terrain): Yields {
   void faction;
   return TERRAIN_YIELDS[terrain];
