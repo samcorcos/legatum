@@ -112,3 +112,26 @@ it('the phone HUD shows the turn counter and the score chip in a score game only
   act(() => useGame.setState({ views: [{ ...scored(base, 41), finished: true }] }));
   expect(host.querySelector('[data-testid="turn-counter"]')!.textContent).toBe('40/40');
 });
+
+it("the phone race chip and race row count a rival's hold down to \"this turn\", never \"in 0 turns\"", () => {
+  const holding = (held: number) => {
+    const view = structuredClone(base);
+    const rival = view.standings.find((r) => r.team !== view.team)!;
+    rival.vp = rival.target;
+    rival.victory_hold = { turns_held: held, turns_needed: 10 };
+    return view;
+  };
+  const read = (held: number) => {
+    const view = holding(held);
+    act(() => { useGame.setState({ views: [view] }); root.render(<><Hud menu={null} /><RacePage view={view} tab="race" onTab={() => {}} onClose={() => {}} onAnswer={() => {}} /></>); });
+    return [host.querySelector('.m-race')!.textContent, host.querySelector('.m-race')!.getAttribute('aria-label'), host.querySelector('[data-testid="race-hold"] .m-vr-when')!.textContent];
+  };
+  const soon = read(9);
+  expect(soon[0]).toMatch(/wins in 1 turn$/);
+  expect(soon[1]).toMatch(/ wins in 1 turn$/);
+  expect(soon[2]).toBe('wins in 1 turn');
+  const now = read(10);
+  expect(now[0]).toMatch(/wins this turn$/);
+  expect(now[1]).toMatch(/ wins this turn$/);
+  expect(now[2]).toBe('wins this turn');
+});

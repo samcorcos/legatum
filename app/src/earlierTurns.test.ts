@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { earlierTurnForecast, leavingTurn, NO_EARLIER_TURN, savedAgo } from './earlierTurns';
-import { cloudPeoplesLabel, cloudSaveFaction, savedDay, signInCode, syncStatusLabel } from './platform/accountFlow';
+import { cloudPeoplesLabel, cloudSaveFaction, savedDay, settingsSyncLine, signInCode, syncStatusLabel } from './platform/accountFlow';
 import type { PlayerView } from './types';
 
 it('says which turns are played again and that what was done in them is lost', () => {
@@ -27,6 +27,12 @@ it('reads a sign-in code, a sync state and a synced game the same way on both la
   expect(syncStatusLabel('synced')).toBe('Synced');
   expect(syncStatusLabel('synced', true)).toBe('1 game not synced');
   expect(syncStatusLabel('offline', true)).toBe('Offline');
+  // Settings names what is wrong in the same words, and says when nothing is.
+  expect(settingsSyncLine('synced', false)).toBe('Your games are kept across devices');
+  expect(settingsSyncLine('idle', false)).toBe('Your games are kept across devices');
+  expect(settingsSyncLine('synced', true)).toBe('1 game not synced');
+  expect(settingsSyncLine('syncing', true)).toBe('Syncing…');
+  expect(settingsSyncLine('offline', true)).toBe('Offline');
   expect(cloudPeoplesLabel({ faction: 'Rome & Egypt', label: 'x' })).toBe('Rome & Egypt');
   expect(cloudPeoplesLabel({ faction: 'Rome & Egypt & India & Celts', label: 'x' })).toBe('Rome, Egypt +2');
   expect(cloudPeoplesLabel({ faction: undefined, label: '' })).toBe('Saved game');
