@@ -71,10 +71,11 @@ let researchPages: [TourPage] = [
         game.openResearchGoal()
         await game.wait { game.snapshot?.economy?.goalTechs != nil }
         game.researchGoal("MilitaryEngineering")
-        await game.wait { game.ringed == "tech" }
-        // The list has gone to the advisor's pick: back to the top, where the goal's card is.
+        // The goal fills the queue, so the advisor names no other technology.
+        await game.wait { game.snapshot?.researchPage?.headingFor != nil && game.ringed == nil }
+        // The list had gone to the advisor's pick before the goal was set: back to the top, where the goal's card is.
         await scrollPage(toEnd: false)
-    }, shown: { $0.snapshot?.researchPage?.headingFor != nil && $0.snapshot?.advisor != nil }),
+    }, shown: { $0.snapshot?.researchPage?.headingFor != nil && $0.snapshot?.advisor == nil }),
     TourPage("research-late", save: lateGame, open: { await emptyQueue($0) },
              shown: { $0.snapshot?.researchPage?.queue.isEmpty == true }),
     TourPage("research-late-queue", save: lateGame, open: { await queue("Industrialization", $0) },
