@@ -116,7 +116,8 @@ export function AlarmScreen() {
   const isRace = isHold || isNear;
   const stance = (top.hold ?? top.near)?.stance;
   const nearCity = isNear ? view.cities.find((c) => c.visible && empireMembers(view, top.team).some((p) => p.id === c.owner)) : undefined;
-  const variant = top.kind === 'war' ? 'war' : isRace ? `hold hold-${stance}` : ['peace', 'alliance', 'callJoined'].includes(top.kind) ? 'ally' : 'loss';
+  // A hold that has ended is news for nobody to act on: plain ink, as an ally's, not the live hold's red or green.
+  const variant = top.kind === 'war' ? 'war' : isRace ? `hold hold-${top.hold?.held === 0 ? 'ally' : stance}` : ['peace', 'alliance', 'callJoined'].includes(top.kind) ? 'ally' : 'loss';
   const leadTeams = lead.map((a) => a.team);
   const members = leadTeams.flatMap((t) => empireMembers(view, t));
   const crest = members.length > 2 ? 84 : members.length > 1 ? 112 : 164;
