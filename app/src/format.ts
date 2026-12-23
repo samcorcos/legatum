@@ -958,7 +958,7 @@ function buyCityLine(e: ByzantineEvent, ctx: ReportContext, mine: (p: PlayerId) 
     case 'CityBought': {
       const opts = { at: ctx.cityPos(e.city), players: [e.buyer, e.seller], weight: 2 as const, icon: 'emblem-captured' };
       return line('cities', mine(e.buyer) ? `${who(ctx, e.buyer)} bought ${city(e.city)} from ${whom(ctx, e.seller)} for ${e.paid} Gold`
-        : mine(e.seller) ? `${who(ctx, e.buyer)} bought ${city(e.city)} from ${whom(ctx, e.seller)}: ${e.seller === ctx.me ? 'you get' : `${who(ctx, e.seller)} ${verbFor(who(ctx, e.seller), 'get')}`} ${e.paid} Gold`
+        : mine(e.seller) ? `${who(ctx, e.buyer)} bought ${city(e.city)} from ${whom(ctx, e.seller)}: ${e.seller === ctx.me ? 'you get' : `${who(ctx, e.seller)} gets`} ${e.paid} Gold`
         : `${who(ctx, e.buyer)} bought ${city(e.city)} from ${whom(ctx, e.seller)} for ${e.paid} Gold`, {
         ...opts, tone: mine(e.buyer) ? 'good' : mine(e.seller) ? 'bad' : 'neutral',
         details: ['A bought city keeps its population, buildings and land. Units of other empires inside it moved out.'],
@@ -1119,7 +1119,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const cityLabel = ctx.cityName(e.city) === 'a city' ? at(ctx, e.at) : ctx.cityName(e.city);
       const turns = e.population_left === 1 ? '1 turn left' : `${e.population_left} turns left`;
       const goldPart = e.gold && e.gold > 0 ? ` (+${e.gold} Gold)` : '';
-      const subject = e.owner === ctx.me ? 'You are' : `${who(ctx, e.owner)} ${pluralName(who(ctx, e.owner)) ? 'are' : 'is'}`;
+      const subject = e.owner === ctx.me ? 'You are' : `${who(ctx, e.owner)} is`;
       return line('combat', `${subject} razing ${cityLabel}: −1 population (${e.population_left} left, ${turns})${goldPart}`, {
         at: e.at, players: [e.owner, e.from], weight: mine(e.owner) || mine(e.from) ? 2 : 1,
         tone: mine(e.owner) ? 'neutral' : 'bad',
@@ -1259,10 +1259,10 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
           : enemy === you ? `${name(e.team)} came to the defence of ${name(e.ally)} against you`
           : e.ally === you ? `${name(e.team)} came to your defence against ${name(enemy)}`
           : `${name(e.team)} came to the defence of ${name(e.ally)} against ${name(enemy)}`)
-        : (e.team === you ? `You joined ${possessiveOf(name(e.ally))} war on ${name(enemy)}`
-          : enemy === you ? `${name(e.team)} joined ${possessiveOf(name(e.ally))} war on you`
+        : (e.team === you ? `You joined ${name(e.ally)}'s war on ${name(enemy)}`
+          : enemy === you ? `${name(e.team)} joined ${name(e.ally)}'s war on you`
           : e.ally === you ? `${name(e.team)} joined your war on ${name(enemy)}`
-          : `${name(e.team)} joined ${possessiveOf(name(e.ally))} war on ${name(enemy)}`);
+          : `${name(e.team)} joined ${name(e.ally)}'s war on ${name(enemy)}`);
       return diplomacyLine(`${text} · started turn ${e.relation.effective_turn}`, {
         weight: 2, tone: enemy === you ? 'bad' : e.ally === you ? 'good' : 'neutral',
         details: [defended ? 'Allies defend each other at once: an ally that is attacked is joined by its allies the same turn.'
@@ -1282,8 +1282,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'CallAnswered': {
       const { ally, target, team } = e.call;
       const who = team === ctx.teamId ? 'You' : empire(team);
-      const text = e.joined ? `${who} joined ${ally === ctx.teamId ? 'your' : possessiveOf(empire(ally))} war on ${empire(target)}`
-        : `${who} declined ${ally === ctx.teamId ? 'your' : possessiveOf(empire(ally))} call to arms against ${empire(target)}`;
+      const text = e.joined ? `${who} joined ${ally === ctx.teamId ? 'your' : `${empire(ally)}'s`} war on ${empire(target)}`
+        : `${who} declined ${ally === ctx.teamId ? 'your' : `${empire(ally)}'s`} call to arms against ${empire(target)}`;
       return diplomacyLine(`${text} · turn ${e.effective_turn}`, {
         weight: 1, tone: e.joined && ally === ctx.teamId ? 'good' : !e.joined && ally === ctx.teamId ? 'bad' : 'neutral',
         ...(e.joined ? {} : { details: ['The Alliance stands and the Peace with the target stays.'] }),
@@ -1744,7 +1744,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     }
     case 'CapitalLost':
-      return line('victory', `${who(ctx, e.player)} no longer ${e.player === ctx.me ? 'hold' : verbFor(who(ctx, e.player), 'hold')} the original capital ${e.name}: −1 VP`, {
+      return line('victory', `${who(ctx, e.player)} no longer ${e.player === ctx.me ? 'hold' : 'holds'} the original capital ${e.name}: −1 VP`, {
         at: ctx.cityPos(e.capital), players: [e.player], weight: 2, tone: e.player === ctx.me ? 'bad' : 'neutral',
       });
     case 'EraEntered': {
@@ -1757,7 +1757,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.player],
         weight: e.first || mine(e.player) ? 2 : 1,
         tone: toneFor(e.player),
-        details: e.first ? [`${e.player === ctx.me ? 'You are' : `${who(ctx, e.player)} ${pluralName(who(ctx, e.player)) ? 'are' : 'is'}`} the first empire into the ${era} era.`] : [],
+        details: e.first ? [`${e.player === ctx.me ? 'You are' : `${who(ctx, e.player)} is`} the first empire into the ${era} era.`] : [],
         ...(e.player === ctx.me ? { reopenEra: { era: e.era, first: e.first } } : {}),
       });
     }
@@ -1800,7 +1800,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.player], weight: 1, tone: toneFor(e.player),
       });
     case 'GreatWorkCompleted':
-      return line('victory', `${who(ctx, e.player)} ${e.again ? 'retook' : e.player === ctx.me ? 'hold' : verbFor(who(ctx, e.player), 'hold')} ${theName(BUILDING_NAME[e.building])} (+${e.vp} VP)`, {
+      return line('victory', `${who(ctx, e.player)} ${e.again ? 'retook' : e.player === ctx.me ? 'hold' : 'holds'} ${theName(BUILDING_NAME[e.building])} (+${e.vp} VP)`, {
         players: [e.player], weight: 2, tone: toneFor(e.player),
       });
     case 'GreatWorkLost':
