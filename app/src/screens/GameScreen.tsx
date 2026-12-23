@@ -314,6 +314,13 @@ export function GameScreen({ phone }: { phone: boolean }) {
             Leave
           </button>
         </div>
+      ) : conn === 'closed' ? (
+        // Nothing retries now (too many windows, or too many messages): the notice says why, this says how to get back.
+        <div className="conn-banner" role="status" data-testid="closed-banner">
+          You are disconnected from the game.
+          <button className="btn" onClick={() => useGame.getState().rejoinOnline()}>Rejoin</button>
+          <button className="btn quiet" onClick={() => useGame.getState().leaveOnline()}>Leave</button>
+        </div>
       ) : conn === 'open' && away && !mobile ? (
         // The phone shell says who is away on its supply rail (mobile/sheets/TurnExtras.tsx::AwayPlaque).
         <div className="conn-banner away-banner" role="status" data-testid="away-banner">
@@ -321,8 +328,7 @@ export function GameScreen({ phone }: { phone: boolean }) {
         </div>
       ) : (
         conn &&
-        conn !== 'open' &&
-        conn !== 'closed' && (
+        conn !== 'open' && (
           <div className="conn-banner">
             <div className="spinner" /> Lost the connection to the host. Reconnecting… your orders are kept.
           </div>

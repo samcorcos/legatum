@@ -9,6 +9,7 @@ import { calendarLabel, effectiveTurnLimit, itemName, showsTurnLimit } from '../
 import { feel } from '../../feel';
 import { contextFromViews, filterLines, keepTurns, lineSegments, toneCounts, type ReportFilter, type ReportLine } from '../../format';
 import { describeOrder, orderUnit, removeOrderAt, setUnitOrder } from '../../orders';
+import { noConnectionReason } from '../../connectionWords';
 import { canResolveToEnd, isSeatEliminated, stepReport, useGame, viewedReport } from '../../store';
 import { nextStep, pendingDecisions, queueOrder } from '../../turnFlow';
 import { awayLine, awayPlayers, type AwayPlayer } from '../../awayPlayers';
@@ -216,7 +217,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   // Why the second tap is asked for: who is away and what that means for their empires (legatum-ui, dropped players).
   // One line each: the problem (a player away, the host reconnecting) in the accent, the opportunity (VP available) in ink.
   const asking = hot && !view.finished && !eliminated && !ready;
-  const why = asking ? (disconnected ? 'Reconnecting to the host. You can end the turn once it is back.' : away.length ? awayLine(away, 'turn') : null) : null;
+  const why = asking ? (disconnected ? noConnectionReason(net.conn) : away.length ? awayLine(away, 'turn') : null) : null;
   const whyVp = asking && !disconnected ? pointsWhy : null;
 
   const clock = remote && !view.finished && net.turnSecondsLeft != null
