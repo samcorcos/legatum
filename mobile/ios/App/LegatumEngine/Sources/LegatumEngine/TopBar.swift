@@ -36,10 +36,16 @@ struct RaceMark: Decodable {
     let you: String
     let of: String
     let rival: RivalMark?
-    /// Someone holds the target: "wins in 4 turns", in the figures' place.
-    let hold: String?
+    /// Someone holds the target: the countdown, in the figures' place.
+    let hold: HoldMark?
     let card: Bool
     let spoken: String
+}
+
+/// "wins" over "in 4 turns".
+struct HoldMark: Decodable {
+    let who: String
+    let when: String
 }
 
 struct RivalMark: Decodable {
@@ -66,20 +72,20 @@ struct NextCard: Decodable {
 
 // MARK: Shapes
 
-/// A small surface floating over the map (the web phone's `.m-fl`): vellum with an ink hairline, round at its ends.
+/// The floating plaque (`plaque`), round at its ends: vellum, or a colour of its own.
 struct FloatingCapsule: ViewModifier {
     var fill: Color = Atlas.vellum
     var edge: Color = Atlas.ink
-    var line: CGFloat = 1
+    /// An edge that says something.
+    var thick = false
 
     func body(content: Content) -> some View {
         content
-            .background(
-                Capsule()
-                    .fill(fill)
-                    .shadow(color: Atlas.ink.opacity(0.35), radius: 3, x: 0, y: 2)
-            )
-            .overlay(Capsule().strokeBorder(edge, lineWidth: line))
+            .background(Capsule().fill(fill))
+            .plaque(corner: 27, edge: edge)
+            .overlay {
+                if thick { Capsule().strokeBorder(edge, lineWidth: 2) }
+            }
     }
 }
 
@@ -135,8 +141,9 @@ struct TopBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             GeometryReader { geo in
-                // The web phone's break: under a 360 point screen the plaques tighten.
-                row(narrow: geo.size.width < 344)
+                // Up to a 393 point screen the plaques tighten. At 320 points they have 208 beside the two medallions:
+                // "8,888" Gold and 18 of 20 VP against 17 fill them.
+                row(narrow: geo.size.width < 380)
             }
             .frame(height: 44)
             TopChips(alarms: snapshot.world?.alarms ?? [], feedback: game.feedback, game: game)
@@ -223,7 +230,7 @@ private struct TreasuryPlaque: View {
     private var figure: some View {
         Text(treasury.figure)
             .font(Atlas.number(narrow ? 14 : 15))
-            .foregroundColor(Atlas.ink)
+            .foregroundColor(treasury.warn ? Atlas.bad : Atlas.ink)
     }
 
     @ViewBuilder private var income: some View {
@@ -242,9 +249,6 @@ private struct TreasuryPlaque: View {
     var body: some View {
         Button { game.openGold() } label: {
             HStack(spacing: narrow ? 4 : 6) {
-                if treasury.warn {
-                    GameIcon(name: "ui-alert", size: 14).foregroundColor(Atlas.bad)
-                }
                 GameIcon(name: "yield-\(treasury.unit)", size: 18)
                     .foregroundColor(Atlas.yield(treasury.unit))
                 if narrow {
@@ -262,7 +266,7 @@ private struct TreasuryPlaque: View {
             .fixedSize()
             .padding(.horizontal, narrow ? 8 : 10)
             .frame(height: 40)
-            .modifier(FloatingCapsule(edge: edge, line: edge == Atlas.ink ? 1 : 2))
+            .modifier(FloatingCapsule(edge: edge, thick: edge != Atlas.ink))
             .overlay(alignment: .bottom) {
                 if let reserve = treasury.reserve {
                     GeometryReader { geo in
@@ -282,7 +286,7 @@ private struct TreasuryPlaque: View {
         }
         .buttonStyle(FloatingStyle())
         .accessibilityLabel(treasury.spoken)
-        .accessibilityHint("Shows where it comes from")
+        .accessibilityHint(treasury.unit == "gold" ? "Shows your Gold and upkeep" : "Shows your Science")
     }
 }
 
@@ -292,6 +296,8 @@ private struct RacePlaque: View {
     let race: RaceMark
     let narrow: Bool
     @ObservedObject var game: NativeGame
+
+    private var figure: Font { Atlas.number(narrow ? 14 : 15) }
 
     private func seal(_ rival: RivalMark) -> some View {
         ZStack {
@@ -315,17 +321,20 @@ private struct RacePlaque: View {
                     } else {
                         GameIcon(name: "vp", size: 16)
                     }
-                    Text(hold)
-                        .font(Atlas.number(narrow ? 13 : 14))
-                        .minimumScaleFactor(0.93)
+                    VStack(alignment: .leading, spacing: -1) {
+                        Text(hold.who)
+                        Text(hold.when)
+                    }
+                    .font(Atlas.number(narrow ? 12 : 13))
+                    .fixedSize()
                 } else {
                     GameIcon(name: "vp", size: 16).foregroundColor(Atlas.vp)
-                    (Text(race.you).font(Atlas.number(15)) + Text(race.of).font(Atlas.body(14)).foregroundColor(Atlas.muted))
+                    (Text(race.you).font(figure) + Text(race.of).font(Atlas.body(narrow ? 13 : 14)).foregroundColor(Atlas.muted))
                         .fixedSize()
                     if let rival = race.rival {
                         Rectangle().fill(Atlas.rule).frame(width: 1, height: 18)
                         seal(rival)
-                        Text("\(rival.vp)").font(Atlas.number(15)).fixedSize()
+                        Text("\(rival.vp)").font(figure).fixedSize()
                     }
                 }
             }
@@ -410,15 +419,24 @@ private struct TopChips: View {
     let alarms: [WorldAlarm]
     @ObservedObject var feedback: LiveFeedback
     let game: NativeGame
+    /// How many times the chip was tapped: each tap goes to the next city.
+    @State private var taps = 0
+
+    /// The cities under attack first.
+    private var cities: [WorldAlarm] { alarms.filter(\.attack) + alarms.filter { !$0.attack } }
 
     var body: some View {
         if !alarms.isEmpty || feedback.on {
             HStack(spacing: 8) {
-                if let first = alarms.first(where: \.attack) ?? alarms.first {
-                    AlarmChip(alarm: first, more: alarms.count - 1) {
+                if !cities.isEmpty {
+                    // It names the city a tap goes to.
+                    let city = cities[taps % cities.count]
+                    AlarmChip(alarm: city, more: alarms.count - 1) {
                         Feel.select()
-                        game.focus(first.pos)
+                        taps += 1
+                        game.focus(city.pos)
                     }
+                    .onChange(of: cities) { _ in taps = 0 }
                 }
                 Spacer(minLength: 0)
                 if feedback.on {

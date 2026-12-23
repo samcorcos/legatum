@@ -25,6 +25,8 @@ final class NativeGame: ObservableObject {
     /// The New game page's lobby.
     let setup = NativeSetup()
     @Published private(set) var snapshot: Snapshot?
+    /// When the turn button last came to say something else, or came back (`turnButtonEnds`).
+    private var turnButtonChangedAt: CFTimeInterval = 0
     /// The game being watched, on the observer screen (NativeObserver.swift).
     @Published private(set) var watch: WatchSnapshot?
     /// The observer's Seen by page is open.
@@ -54,7 +56,7 @@ final class NativeGame: ObservableObject {
     /// The title is still reading the newest save (at launch, or after the game just left was saved): it waits.
     @Published private(set) var refreshing = true
     /// How to Play is open (NativeGuide.swift), over the title or the game.
-    @Published var guideOpen = false
+    @Published var guideOpen = false { didSet { turnButtonCameBack() } }
     /// The map tile the advisor rings is in the screen's lower third: its tip line moves under the top bar.
     @Published private(set) var advisorTileLow = false
     /// Your people's seal at the head of the advisor's tip line (white; tinted where it is drawn).
@@ -67,7 +69,7 @@ final class NativeGame: ObservableObject {
     /// Settings' advisor changes the session has not answered yet: snapshots until then carry an older memory.
     private(set) var settingsOpen = 0
     /// Settings or Load an earlier turn, over the title or the map (`NativeSaveFiles.swift`).
-    @Published var sidePage: NativeSidePage?
+    @Published var sidePage: NativeSidePage? { didSet { turnButtonCameBack() } }
     /// Why the side page's action failed, said on that page.
     @Published var sideProblem: String?
     /// The earliest turn Load an earlier turn can go back to (0: none kept yet; nil: not known), for the menu.
@@ -90,7 +92,7 @@ final class NativeGame: ObservableObject {
     /// A host action that affects other players, waiting for the host to confirm it (`OnlineAskDialog`).
     @Published var onlineAsk: OnlineAsk?
     /// The online game's players page is open over the map (OnlineScreens.swift).
-    @Published private(set) var onlineSeatsOpen = false
+    @Published private(set) var onlineSeatsOpen = false { didSet { turnButtonCameBack() } }
     let engine = EngineSide()
     /// Asks the scene to go back to the classic (web) screens; the reason is shown there when the native side failed.
     let onClassic: (String?) -> Void
@@ -697,13 +699,21 @@ final class NativeGame: ObservableObject {
         }
     }
 
+    /// The turn button's tap, once it ends the turn or answers Ready. A button that only now came to say so ignores a
+    /// tap for 0.4 seconds: the second tap of two on the button it replaced is not an answer to it.
+    func turnButtonEnds() -> Bool { CACurrentMediaTime() - turnButtonChangedAt >= 0.4 }
+
+    private func turnButtonCameBack() { turnButtonChangedAt = CACurrentMediaTime() }
+
     func endTurn() {
         // No turn ends under a moment the player has not seen.
         guard !busy, snapshot != nil, !showWaitingMoment() else { return }
         if isOnline {
             // Online, End turn is Ready (again to keep planning): the turn ends when every player is Ready.
-            if snapshot?.online?.ready == true { Feel.select() } else { Feel.ready() }
-            send(["m": "end_turn"])
+            // The state wanted is sent, so a second tap changes nothing.
+            let ready = snapshot?.online?.ready != true
+            if ready { Feel.ready() } else { Feel.select() }
+            send(["m": "end_turn", "ready": ready])
             return
         }
         busy = true
@@ -816,6 +826,7 @@ final class NativeGame: ObservableObject {
             if !keepsProblem { problem = nil }
             // The last turn resolved under "End the game for everyone?": its words no longer fit.
             if next.finished, case .endGame(over: false)? = onlineAsk { onlineAsk = nil }
+            if TurnButtonRole(next) != snapshot.map(TurnButtonRole.init) { turnButtonCameBack() }
             snapshot = next
             showSummary(of: next)
             adviseAfter(next)
@@ -843,7 +854,7 @@ final class NativeGame: ObservableObject {
         let turn = next.turn
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.snapshot?.turn == turn, self.snapshot?.online?.watch?.nextInMs != nil else { return }
-            self.send(["m": "end_turn"])
+            self.send(["m": "end_turn", "ready": true])
         }
         onlineWatchStep = (turn, work)
         DispatchQueue.main.asyncAfter(deadline: .now() + Double(ms) / 1000, execute: work)

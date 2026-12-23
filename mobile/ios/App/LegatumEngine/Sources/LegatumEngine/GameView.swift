@@ -1,5 +1,15 @@
 import SwiftUI
 
+extension Snapshot {
+    /// One of the session's pages covers the map.
+    var pageOpen: Bool {
+        cityPage != nil || report != nil || rivals != nil || empire != nil || airPage != nil || deal != nil
+            || ledger != nil || economy?.pageOpen == true || supply?.page != nil || top?.goldPage != nil
+            || citiesPage != nil || armyPage != nil || warPrompt != nil || unitPage != nil || gameReport != nil
+            || team?.pageOpen == true
+    }
+}
+
 /// The game: the map full bleed, the turn's numbers on top, and at the foot one tray (the forecast strip, the
 /// selected unit) above the turn button; your city or the turn report is a page over it. Everything shown comes
 /// from the session's snapshot.
@@ -11,16 +21,8 @@ struct GameView: View {
 
     /// A page covers the map: everything under it leaves VoiceOver's reach.
     private var pageOpen: Bool {
-        game.snapshot?.cityPage != nil || game.snapshot?.report != nil || game.snapshot?.rivals != nil
-            || game.snapshot?.empire != nil || game.snapshot?.airPage != nil
-            || game.snapshot?.deal != nil || game.snapshot?.ledger != nil
-            || game.sidePage != nil || game.snapshot?.economy?.pageOpen == true
-            || game.snapshot?.supply?.page != nil || game.snapshot?.top?.goldPage != nil
-            || game.snapshot?.citiesPage != nil || game.snapshot?.armyPage != nil
+        game.snapshot?.pageOpen == true || game.sidePage != nil || momentOpen
             || (game.onlineSeatsOpen && game.snapshot?.online != nil)
-            || game.snapshot?.warPrompt != nil || game.snapshot?.unitPage != nil
-            || game.snapshot?.gameReport != nil || momentOpen
-            || game.snapshot?.team?.pageOpen == true
             || (game.watchPerspectivesOpen && game.snapshot?.online?.watch != nil)
     }
 
