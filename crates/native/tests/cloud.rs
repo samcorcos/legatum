@@ -1799,8 +1799,10 @@ fn continue_never_drops_orders_without_a_word() {
     assert_eq!(page["offer"]["turn"], 2);
     assert_eq!(page["games"][0]["forecast"], Value::Null);
 
-    s.call(r#"{"m":"next_unit"}"#).unwrap();
-    s.call(r#"{"m":"skip"}"#).unwrap();
+    let snap = s.call(r#"{"m":"next_unit"}"#).unwrap();
+    let unit = snap.units_needing_orders[0];
+    s.call(&json!({"m": "skip", "unit": unit, "on": true}).to_string())
+        .unwrap();
     s.autosave(&one.saves(), 3_000).unwrap();
     let page = one.page();
     assert_eq!(page["offer"], Value::Null);

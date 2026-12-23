@@ -109,7 +109,7 @@ struct MapToolsFoot<FootView: View>: View {
                     .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             } else {
                 if free, tool == nil {
-                    MapToolsColumn(lens: snapshot.lens, world: snapshot.world, tool: $tool)
+                    MapToolsColumn(lens: snapshot.lens, world: snapshot.world, game: game, tool: $tool)
                         .transition(.opacity)
                 }
                 foot()
@@ -130,6 +130,7 @@ struct MapToolsFoot<FootView: View>: View {
 struct MapToolsColumn: View {
     let lens: LensSnapshot?
     let world: WorldSnapshot?
+    let game: NativeGame
     @Binding var tool: MapTool?
 
     /// Red while a city is under attack, else amber for an army closing.
@@ -141,6 +142,7 @@ struct MapToolsColumn: View {
     private func medallion(_ symbol: String, label: String, value: String? = nil, marked: Bool = false,
                            alarm: Color? = nil, open: MapTool) -> some View {
         Button {
+            guard !game.isSettling else { return }
             Feel.select()
             tool = open
         } label: {

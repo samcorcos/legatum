@@ -12,16 +12,12 @@ enum Feel {
     static func commit() { impact(.medium, "commit") }
     static func commitAttack() { impact(.rigid, "commitAttack") }
     static func ready() { impact(.heavy, "ready") }
-    static func turnResolved() { impact(.soft, "turnResolved") }
-    /// The new turn, then how its battles went, 0.12 s apart as the web's are (docs/design/haptics.md).
-    static func turnResolved(battles: [String]) {
-        turnResolved()
-        for (i, call) in battles.enumerated() {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12 * Double(i + 1)) {
-                Feel.impact(call == "battleLost" ? .heavy : .medium, call)
-            }
-        }
-    }
+    static func unready() { impact(.light, "unready") }
+    static func queue() { impact(.medium, "queue") }
+    static func purchase() { feel("purchase") }
+    static func sheet() { impact(.light, "sheet") }
+    /// Something the player should know of, that they did not do wrong.
+    static func warning() { feel("warning") }
     static func invalid() {
         NativeSound.shared.play("invalid")
         notify(.warning)
@@ -31,6 +27,104 @@ enum Feel {
     static func notify(_ type: UINotificationFeedbackGenerator.FeedbackType) {
         guard NativeSettingsStore.shared.vibration else { return }
         UINotificationFeedbackGenerator().notificationOccurred(type)
+    }
+
+    /// A moment's tap, with no sound of its own.
+    static func thump(_ style: UIImpactFeedbackGenerator.FeedbackStyle) {
+        guard NativeSettingsStore.shared.vibration else { return }
+        UIImpactFeedbackGenerator(style: style).impactOccurred()
+    }
+
+    // MARK: Patterns
+
+    private enum Pulse {
+        case tap(UIImpactFeedbackGenerator.FeedbackStyle)
+        case buzz(UINotificationFeedbackGenerator.FeedbackType)
+    }
+
+    /// The events with more to them than one tap, and those only a resolved turn brings (`PATTERNS` in haptics.ts):
+    /// each pulse and when it comes, in seconds.
+    private static let patterns: [String: [(at: TimeInterval, pulse: Pulse)]] = [
+        "purchase": [(0, .tap(.medium)), (0.06, .buzz(.success))],
+        "warning": [(0, .buzz(.warning))],
+        "turnResolved": [(0, .tap(.soft))],
+        "battleWon": [(0, .tap(.medium))],
+        "battleLost": [(0, .tap(.heavy))],
+        "cityFounded": [(0, .buzz(.success))],
+        "cityCaptured": [(0, .buzz(.success)), (0.06, .tap(.heavy))],
+        "cityLost": [(0, .buzz(.error))],
+        "discovery": [(0, .tap(.light)), (0.06, .buzz(.success))],
+        "techComplete": [(0, .buzz(.success))],
+        "buildingComplete": [(0, .tap(.light))],
+        "greatWork": [(0, .buzz(.success)), (0.06, .tap(.heavy))],
+        "vpGained": [(0, .tap(.medium))],
+        "vpLost": [(0, .buzz(.warning))],
+        "warDeclared": [(0, .buzz(.error)), (0.12, .tap(.heavy))],
+        "eliminated": [(0, .buzz(.error)), (0.06, .tap(.heavy))],
+        "victory": [(0, .buzz(.success)), (0.18, .tap(.heavy)), (0.36, .tap(.rigid))],
+        "defeat": [(0, .tap(.heavy))],
+    ]
+
+    private static func feel(_ event: String) {
+        NativeSound.shared.play(event)
+        buzz(event)
+    }
+
+    private static func buzz(_ event: String) {
+        for step in patterns[event] ?? [] {
+            if step.at == 0 {
+                give(step.pulse)
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + step.at) { give(step.pulse) }
+            }
+        }
+    }
+
+    private static func give(_ pulse: Pulse) {
+        switch pulse {
+        case .tap(let style): thump(style)
+        case .buzz(let type): notify(type)
+        }
+    }
+
+    // MARK: A resolved turn
+
+    private static var turnBeat: DispatchWorkItem?
+    private static var celebrates = true
+
+    /// What the new turn brought (`turn_sounds` in crates/native/src/sound.rs), after End turn's own tap: a beat every
+    /// 0.12 s, or once the one before has finished. A newer turn takes the place of what is left of the last.
+    static func turn(_ beats: [TurnSound]) {
+        stopTurn()
+        celebrates = true
+        next(beats[...], after: 0.12)
+    }
+
+    /// The game was left, or another opened.
+    static func stopTurn() {
+        turnBeat?.cancel()
+        turnBeat = nil
+    }
+
+    /// The player moves the map: the turn's celebrations are skipped, never its losses.
+    static func skipCelebrations() { celebrates = false }
+
+    private static func next(_ beats: ArraySlice<TurnSound>, after wait: TimeInterval) {
+        guard let beat = beats.first else {
+            turnBeat = nil
+            return
+        }
+        let work = DispatchWorkItem {
+            guard celebrates || !beat.celebrates else {
+                next(beats.dropFirst(), after: 0)
+                return
+            }
+            NativeSound.shared.play(beat.sound)
+            if beat.buzz { buzz(beat.feel) }
+            next(beats.dropFirst(), after: max(0.12, patterns[beat.feel]?.last?.at ?? 0))
+        }
+        turnBeat = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: work)
     }
 
     private static func impact(_ style: UIImpactFeedbackGenerator.FeedbackStyle, _ sound: String) {
@@ -43,17 +137,22 @@ enum Feel {
     static func after(_ before: Snapshot?, _ after: Snapshot) {
         if after.notice != nil {
             invalid()
-        } else if after.orders != before?.orders {
-            // An order was given, changed or cancelled; confirming a previewed attack, an air strike, or declaring War
-            // from the prompt, is the firmer one.
-            let strikes = { (s: Snapshot?) in s?.orders.filter { $0.type == "AirStrike" }.count ?? 0 }
-            if before?.warPrompt?.attacks == true && after.warPrompt == nil {
-                commitAttack()
-            } else if (before?.preview?.attack == true && after.preview == nil) || strikes(after) > strikes(before) {
+        } else if after.orders != before?.orders || (after.feel != nil && after.feel != "sheet") {
+            // An order was given, changed or cancelled: the session says which kind (`order_feel`). Confirming a
+            // previewed attack, or declaring War from the prompt, is the firmest.
+            if (before?.warPrompt?.attacks == true && after.warPrompt == nil)
+                || (before?.preview?.attack == true && after.preview == nil) {
                 commitAttack()
             } else {
-                commit()
+                switch after.feel {
+                case "commitAttack": commitAttack()
+                case "purchase": purchase()
+                case "queue": queue()
+                default: commit()
+                }
             }
+        } else if after.feel == "sheet" {
+            sheet()
         } else if let before, before.turn == after.turn, before.decisions.count != after.decisions.count {
             // A decision answered without an order (an aircraft kept as it is).
             commit()

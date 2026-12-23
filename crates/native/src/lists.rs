@@ -226,7 +226,7 @@ mod tests {
         assert!(snap.army_page.is_none());
         assert!(matches!(snap.selected, Some(Selected::Unit { id, .. }) if id == first));
 
-        call(&mut s, json!({ "m": "sleep" }));
+        call(&mut s, json!({ "m": "sleep", "unit": first, "on": true }));
         let page = call(&mut s, json!({ "m": "open_army" })).army_page.unwrap();
         let row = page.rows.iter().find(|r| r.id == first).unwrap();
         assert_eq!((row.status, row.waits), ("Order queued", false));

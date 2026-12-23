@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { WasmClient } from './wasmClient';
 import { reachTiles } from './map/reach';
-import { comingTurnMoves, moveBonusSource, planTurns, previewRoute } from './path';
+import { comingTurnMoves, moveBonusSource, planTurns, previewRoute, suresToClear, type RoutePreview } from './path';
 import { pointerIntent } from './map/intent';
 import { nextUnitNeedingOrders, unitsNeedingOrders } from './orders';
 import { pendingDecisions } from './turnFlow';
@@ -29,7 +29,7 @@ import { distance, hexAt, tileIndex } from './hex';
 import { armyList, cityList, sortArmy } from './mobile/pages/empireLists';
 import { recordLine } from './battleRecord';
 import { ARTILLERY_HEADLINE, builtInSiege, firesIndirect, HARRYING_HEADLINE, ignoresWounds, isHorseMounted, isNoGoldPlayer } from './data';
-import { canEnter } from './diplomacy';
+import { atWar, canEnter } from './diplomacy';
 import { classWords, rankLine, statTiles } from './mobile/pages/unitFacts';
 import { strengthBonus } from './promotion';
 import { upgradeGain, upgradeStepBreakdown } from './ui/UnitImprovements';
@@ -184,7 +184,7 @@ function compareDiplomacy(view: PlayerView, verdicts: boolean, seen: { coalition
 /** Coalition moves compared across the saves: some save must have one. */
 let coalitionMoves = 0;
 
-type RustRoute = { path: Hex[] | null; steps: { hex: Hex; turn: number; ends_turn: boolean }[]; attack: boolean; risk: { hex: Hex; unit: number; stays: boolean; detour?: boolean; reserved?: boolean; persistent?: boolean; destination?: boolean } | null; crossed: Hex[] };
+type RustRoute = { path: Hex[] | null; steps: { hex: Hex; turn: number; ends_turn: boolean }[]; attack: boolean; risk: { hex: Hex; unit: number; stays: boolean; detour?: boolean; reserved?: boolean; persistent?: boolean; destination?: boolean } | null; crossed: Hex[]; danger?: 'leaving' | 'way' };
 
 type RustTile = { key: string; value: string; word: string; tip: string; bad: boolean; parts: { label: string; amount: number }[] };
 type RustFacts = { facts: { tiles: RustTile[]; class_words: string; class_rule: { name: string; rule: string } | null; rank: string | null; next: string | null; record: string | null; notes: string[] };
@@ -231,6 +231,8 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
 
   const list = available ? saves() : [];
   it('has fixture saves to compare', () => { expect(list.length).toBeGreaterThanOrEqual(6); });
+  /** Planner options the saves exercised: a route left exposed to known enemies, and a friend sure to clear its tile. */
+  const planner = { danger: 0, cleared: 0 };
 
   for (const save of list) {
     it(`${save.name}: reach, routes, intents and decisions match`, () => {
@@ -286,6 +288,75 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
           routes++;
         });
         expect(call<number[]>(view, { m: 'units_needing_orders', orders })).toEqual(unitsNeedingOrders(view, orders).map((u) => u.id));
+        // The player's planner, with every option the web uses (commands.ts, MapCards.tsx): round known enemy reach and
+        // through friends sure to clear their tile (from this client's forecasts), each planned route again as an exact
+        // route, and a Shift stop's leg from the end of a route (`from`). The danger and crossed friends must agree too.
+        const sure = suresToClear(view, (unit, at) => client.forecast(view.me, unit, at, 'Melee'));
+        const clears = (friend: UnitView, target: Hex) => { const yes = sure(friend, target); if (yes) planner.cleared++; return yes; };
+        const sameRoute = (r: RustRoute, ts: RoutePreview, label: string) => {
+          expect(r.path, label).toEqual(ts.path);
+          expect(r.risk?.unit ?? null, label).toEqual(ts.risk?.unit.id ?? null);
+          expect(r.risk?.hex ?? null, label).toEqual(ts.risk?.hex ?? null);
+          expect(r.danger ?? null, label).toEqual(ts.danger ?? null);
+          if (r.danger) planner.danger++;
+          expect(r.crossed, label).toEqual(ts.crossed ?? []);
+        };
+        const player = { avoid_enemy_reach: true, clears: true };
+        for (const u of own) {
+          // A move is planned with the unit's own order left out (commands.ts `otherOrders`).
+          const others = orders.filter((o) => !('unit' in o && o.unit === u.id));
+          const tos = (reach[u.id] ?? []).map((i) => hexAt(i, view.width));
+          const guarded = call<RustRoute[]>(view, { m: 'routes', orders: others, moves: tos.map((to) => [u.id, to]), options: tos.map(() => player) });
+          tos.forEach((to, i) => {
+            const label = `player route of ${u.kind} #${u.id} (player ${view.me}) to ${key(to)}`;
+            const ts = previewRoute(view, u.pos, to, others, u.id, { avoidEnemyReach: true, clears });
+            sameRoute(guarded[i], ts, label);
+            if (ts.path) {
+              const crossed = new Set((ts.crossed ?? []).map(key));
+              const steps = planTurns(view, ts.path, u.pos, u.max_moves, (h) => crossed.has(key(h)), u);
+              expect(guarded[i].steps.map((s) => ({ hex: s.hex, turn: s.turn, endsTurn: s.ends_turn })), label).toEqual(steps);
+            }
+            routes++;
+          });
+        }
+        const exactMoves = planned.filter((_, i) => withPlan[i].path?.length);
+        // Friends attacking an adjacent enemy unit: a sure kill (by this client's forecast) clears the way, so the
+        // other units plan routes past each attacker with its attack queued.
+        for (const attacker of own.filter((u) => u.military)) {
+          const target = view.units.find((v) => v.military && distance(v.pos, attacker.pos) === 1 && atWar(view, v.owner));
+          if (!target) continue;
+          const attack: Order[] = [{ type: 'MoveUnit', unit: attacker.id, to: target.pos }];
+          for (const u of own.filter((x) => x.id !== attacker.id && x.military && distance(x.pos, attacker.pos) <= 3)) {
+            const tos = around(view, attacker.pos, 2);
+            const rust = call<RustRoute[]>(view, { m: 'routes', orders: attack, moves: tos.map((to) => [u.id, to]), options: tos.map(() => player) });
+            tos.forEach((to, i) => {
+              const label = `route of ${u.kind} #${u.id} (player ${view.me}) past an attacking #${attacker.id} to ${key(to)}`;
+              sameRoute(rust[i], previewRoute(view, u.pos, to, attack, u.id, { avoidEnemyReach: true, clears }), label);
+              routes++;
+            });
+          }
+        }
+        const exactPaths = exactMoves.map(([id, to]) => withPlan[planned.findIndex(([pid, pto]) => pid === id && key(pto) === key(to))].path!);
+        const exact = call<RustRoute[]>(view, { m: 'routes', orders, moves: exactMoves, options: exactPaths.map((p) => ({ ...player, exact: p })) });
+        exactMoves.forEach(([id, to], i) => {
+          const u = own.find((x) => x.id === id)!;
+          const label = `exact route of ${u.kind} #${u.id} (player ${view.me}) to ${key(to)}`;
+          sameRoute(exact[i], previewRoute(view, u.pos, to, orders, u.id, { avoidEnemyReach: true, clears, exact: exactPaths[i] }), label);
+          routes++;
+        });
+        for (const u of own.slice(0, 8)) {
+          const far = Math.max(-1, ...(reach[u.id] ?? []));
+          if (far < 0) continue;
+          const from = hexAt(far, view.width);
+          const others = orders.filter((o) => !('unit' in o && o.unit === u.id));
+          const tos = around(view, from, 3);
+          const legs = call<RustRoute[]>(view, { m: 'routes', orders: others, moves: tos.map((to) => [u.id, to]), options: tos.map(() => ({ from, clears: true })) });
+          tos.forEach((to, i) => {
+            const label = `stop leg of ${u.kind} #${u.id} (player ${view.me}) from ${key(from)} to ${key(to)}`;
+            sameRoute(legs[i], previewRoute(view, from, to, others, u.id, { clears }), label);
+            routes++;
+          });
+        }
         // Intents: with nothing selected, then with each own unit, over its range.
         for (const selected of [null, ...own]) {
           const tiles = selected ? around(view, selected.pos, 3) : own.slice(0, 3).flatMap((u) => around(view, u.pos, 2));
@@ -308,6 +379,13 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
         const tsDecisions = pendingDecisions(view, []).filter((d) => d.kind === 'unit' || d.kind === 'city' || d.kind === 'research');
         expect(rustDecisions.filter((d) => d.kind === 'unit').map((d) => d.id)).toEqual(tsDecisions.filter((d) => d.kind === 'unit' && !d.released).map((d) => 'id' in d && d.id));
         expect(rustDecisions.some((d) => d.kind === 'research')).toBe(tsDecisions.some((d) => d.kind === 'research'));
+        // An emptied queue asks, unless a goal will fill it.
+        const goalTech = view.research.catalog.find((t) => !view.research.known.includes(t.tech))?.tech ?? null;
+        for (const tech of [null, goalTech]) {
+          const plan: Order[] = [{ type: 'SetResearchQueue', techs: [] }, { type: 'SetResearchGoal', tech }];
+          expect(call<{ kind: string }[]>(view, { m: 'pending_decisions', orders: plan }).some((d) => d.kind === 'research'), `research goal ${tech}`)
+            .toBe(pendingDecisions(view, plan).some((d) => d.kind === 'research'));
+        }
         // Air targets around each own city (the air wing's target list), and the campaigns.
         type RustSpot = { at: Hex; name: string; owner: number; city: boolean; camp: boolean; surprise: boolean };
         const ranges = [3, 8];
@@ -399,6 +477,11 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
       coalitionMoves += seen.moves;
     }, 300_000);
   }
+
+  it('the saves exercise the planner\'s options', () => {
+    expect(planner.danger, 'routes known enemies can catch').toBeGreaterThan(0);
+    expect(planner.cleared, 'friends sure to clear their tile').toBeGreaterThan(0);
+  });
 
   // Supply chips and their tips (`crates/client/src/supply.rs`): the chip, what uses the supply and where, the spare
   // and the deposits.

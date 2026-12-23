@@ -29,7 +29,7 @@ export interface EraUpCard {
   /** Units, buildings and improvements the era's technologies open for this empire. */
   brings: EraBring[];
   cities: EraCities;
-  /** Research is already set (the queue holds a tech of this era): the primary is Continue, not Choose research. */
+  /** Research is already set (something is queued, or a goal will fill the queue): the primary is Continue, not Choose research. */
   researchSet: boolean;
   /** What Return does: open the research screen when nothing is queued, else close the card. */
   primary: 'research' | 'continue';

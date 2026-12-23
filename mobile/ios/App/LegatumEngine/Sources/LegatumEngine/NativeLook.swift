@@ -297,7 +297,7 @@ private struct LookPreview: View {
                     .foregroundColor(Atlas.muted)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Button { game.confirm() } label: {
+                Button { game.confirm(preview) } label: {
                     Text(preview.ranged == true ? "Ranged Attack" : preview.attack ? "Attack" : "Move")
                         .frame(minWidth: 100)
                 }
@@ -393,7 +393,7 @@ private struct LookCityCard: View {
     private var buttons: some View {
         VStack(alignment: .trailing, spacing: 8) {
             if city.buy?.queued == true {
-                Button { game.buyCity(city.city) } label: { Text("Cancel buying").frame(maxWidth: .infinity) }
+                Button { game.buyCity(city.city, on: false) } label: { Text("Cancel buying").frame(maxWidth: .infinity) }
                     .buttonStyle(AtlasButtonStyle())
             }
             if quietBuy, let buy = city.buy {

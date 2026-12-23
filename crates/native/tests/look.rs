@@ -10,7 +10,10 @@ use legatum_core::{
     UnitId, UnitKind,
 };
 use legatum_native::session::ClientSession;
+use press::press;
 use serde_json::{Value, json};
+
+mod press;
 
 const ME: PlayerId = PlayerId(0);
 const MATE: PlayerId = PlayerId(1);
@@ -350,7 +353,7 @@ fn at_war_the_citys_attack_is_the_first_tap() {
     assert!(snap["look"]["city"].is_null());
     assert_eq!(snap["selected"]["id"], unit.0);
     nothing_ordered(&snap);
-    let snap = call(&mut s, json!({"m": "confirm"}));
+    let snap = call(&mut s, press(&snap, "confirm"));
     assert_eq!(snap["orders"][0]["type"], "RangedAttack");
 }
 
@@ -670,7 +673,7 @@ fn byzantiums_three_buttons() {
     let why = dear["buy"]["reason"].as_str().unwrap_or_default();
     assert!(why.starts_with("Needs "), "{dear}");
     assert_ne!(dear["line"]["text"], why, "said once, under the button");
-    call(&mut s, json!({"m": "buy_city", "city": game.town.0}));
+    call(&mut s, json!({"m": "buy_city", "city": game.town.0, "on": true}));
     let town = look(&mut s, game.town);
     assert_eq!(town["buy"]["queued"], true);
     assert!(

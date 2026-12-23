@@ -46,12 +46,14 @@ final class GameMapView: MetalLayerView, UIGestureRecognizerDelegate {
     private var pixelScale: CGFloat { contentScaleFactor }
 
     @objc private func panned(_ g: UIPanGestureRecognizer) {
+        if g.state == .began { Feel.skipCelebrations() }
         let t = g.translation(in: self)
         game?.pan(dx: Float(t.x * pixelScale), dy: Float(t.y * pixelScale))
         g.setTranslation(.zero, in: self)
     }
 
     @objc private func pinched(_ g: UIPinchGestureRecognizer) {
+        if g.state == .began { Feel.skipCelebrations() }
         guard g.numberOfTouches > 0 else { return }
         let p = g.location(in: self)
         game?.zoom(factor: Float(g.scale), x: Float(p.x * pixelScale), y: Float(p.y * pixelScale))

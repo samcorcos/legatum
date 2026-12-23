@@ -263,8 +263,13 @@ impl Ctx<'_> {
         }
     }
 
+    /// TS `location`: the tile itself, as something to enter ("Bern", "the tile 2 tiles W of Bern").
     pub fn location(&self, h: Hex) -> String {
-        self.place(h).unwrap_or_else(|| "this tile".into())
+        match self.place(h) {
+            None => "this tile".into(),
+            Some(p) if p.contains(" of ") => format!("the tile {p}"),
+            Some(p) => p,
+        }
     }
 
     /// TS `builtName`: an improvement with its tile, a Walls upgrade with its bonus.

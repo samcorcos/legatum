@@ -15,6 +15,7 @@
 use crate::GAMES;
 use crate::art::{RowArt, production_art, research_art};
 use crate::playback::{self, Playback};
+use crate::sound;
 use legatum_client::advisor::{
     AdvisorInput, AdvisorMemory, AdvisorTarget, Control, Screen, Suggestion, advisor_suggestion,
 };
@@ -44,9 +45,9 @@ use legatum_client::map_tap::{MapTap, confirmed_order, map_tap};
 use legatum_client::marks::Picked;
 use legatum_client::pickers::{PickerRow, item_name, production_rows, research_rows, unit_name};
 use legatum_client::plan::{Decision, next_unit_needing_orders, unit_action};
-use legatum_client::route::{RoutePreview, RouteRisk};
+use legatum_client::route::{RouteDanger, RoutePreview, RouteRisk};
 use legatum_client::{
-    Plan, PointerIntent, found_city_blocker, pending_decisions, pointer_intent, preview_route,
+    Plan, PointerIntent, found_city_blocker, pending_decisions, player_route, pointer_intent,
     reach_tiles, units_needing_orders,
 };
 use legatum_core::diplomacy::{Agreement, ProposalId, TreatyKind};
@@ -101,6 +102,9 @@ pub enum Request {
     /// A tap on a tile: select what is there, preview a move or attack, or confirm it on a second tap.
     Tap {
         hex: Hex,
+        /// The buttons under the finger just changed (`place`): the tap may select or preview, never give an order.
+        #[serde(default)]
+        settling: bool,
     },
     SelectUnit {
         unit: UnitId,
@@ -113,14 +117,28 @@ pub enum Request {
     NextUnit,
     /// The turn button while decisions are left: go to the first of them (the web's Next).
     NextDecision,
-    /// Queue the previewed move or attack (the Move or Attack button).
-    Confirm,
-    /// The selected unit founds a city where it stands.
-    Found,
-    /// The selected unit waits this turn.
-    Skip,
-    /// The selected unit rests until woken (fortify).
-    Sleep,
+    /// Queue the previewed move or attack (the Move or Attack button): the one on screen, or nothing happens.
+    Confirm {
+        unit: UnitId,
+        target: Hex,
+        ranged: bool,
+    },
+    /// The selected unit founds a city where it stands, or no longer does (`on`). This and the orders below name
+    /// their unit and the state they want: for another unit, or sent again, they do nothing.
+    Found {
+        unit: UnitId,
+        on: bool,
+    },
+    /// The unit waits this turn.
+    Skip {
+        unit: UnitId,
+        on: bool,
+    },
+    /// The unit rests until woken (fortify).
+    Sleep {
+        unit: UnitId,
+        on: bool,
+    },
     /// Drop this turn's order of `unit` (the selected unit when absent).
     CancelOrder {
         #[serde(default)]
@@ -214,10 +232,11 @@ pub enum Request {
     OpenArmy,
     /// Put the open page away (a city page puts its city down).
     ClosePage,
-    /// Buy `tile` for `city` at the end of this turn, or cancel it when it is the one queued.
+    /// Buy `tile` for `city` at the end of this turn, or cancel it (`on` false).
     BuyTile {
         city: CityId,
         tile: Hex,
+        on: bool,
     },
     /// What the advisor remembers, as the phone kept it (`advisor_memory` in the snapshot).
     AdvisorMemory {
@@ -266,9 +285,10 @@ pub enum Request {
         #[serde(default)]
         to: Option<legatum_core::UnitKind>,
     },
-    /// Keep the aircraft as it is this turn (Stay on guard, Wait), or undo that.
+    /// Keep the aircraft as it is this turn (Stay on guard, Wait), or undo that (`on` false).
     HoldAir {
         plane: UnitId,
+        on: bool,
     },
     CancelAirOrder {
         plane: UnitId,
@@ -278,9 +298,10 @@ pub enum Request {
         plane: UnitId,
         perk: legatum_core::VeteranPerk,
     },
-    /// Disband an aircraft at the end of the turn (its one order), or take that back.
+    /// Disband an aircraft at the end of the turn (its one order), or take that back (`on` false).
     DisbandAircraft {
         plane: UnitId,
+        on: bool,
     },
     /// Join units to the campaign against `city`, or take them out (None).
     SetCampaign {
@@ -339,8 +360,8 @@ pub enum Request {
     ShowEnd,
     /// Take back this turn's payment of an Age card (its row in the queued strip, `economy::queued_traces`).
     CancelAgePayment,
-    /// The unit orders beyond moving (`unit_orders.rs`): `{"m": "unit_order", "do": "upgrade"}`.
-    UnitOrder(unit_orders::UnitRequest),
+    /// The unit orders beyond moving (`unit_orders.rs`): `{"m": "unit_order", "unit": 7, "do": "upgrade", "on": true}`.
+    UnitOrder(unit_orders::UnitCall),
     /// Name a veteran of yours at level 3, a unit or an aircraft (free: its order is kept).
     Rename {
         unit: UnitId,
@@ -499,12 +520,18 @@ pub struct Snapshot {
     pub moment: Option<crate::moments::Moment>,
     /// Moments waiting behind it, shown one at a time.
     pub moments_waiting: usize,
+    /// The feedback for what the request just did to the plan (`sound::order_feel`): "commit", "queue", "purchase"...
+    pub feel: Option<&'static str>,
     /// What the music is for: War or Peace, your people, your era.
     pub music: legatum_client::music::MusicChoice,
     /// The supply coins and the open supply's page (`supply.rs`).
     pub supply: supply::SupplySnapshot,
     /// What a tap or a long press on the map shows of a place that is not yours to order (`look.rs`).
     pub look: look::LookSnapshot,
+    /// Names the page, the foot (its buttons, and whether the turn button ends the turn) and the selected unit. When
+    /// it changes, the screens ignore taps that give an order for a moment (`NativeGame.settle`): the button under a
+    /// quick second tap is no longer the one the player meant.
+    pub place: String,
 }
 
 /// The advisor's suggestion, with the picker row its current step rings when that picker is open.
@@ -645,6 +672,8 @@ pub struct ClientSession {
     plan: Plan,
     selected: Option<Selection>,
     tap: Option<TapOrder>,
+    /// The map tap being handled may not give an order (`Request::Tap`).
+    settling: bool,
     picker: Option<Picker>,
     notice: Option<String>,
     last_turn: Option<Value>,
@@ -983,6 +1012,7 @@ impl ClientSession {
             plan: Plan::default(),
             selected: None,
             tap: None,
+            settling: false,
             picker: None,
             notice: None,
             last_turn: None,
@@ -1052,6 +1082,7 @@ impl ClientSession {
             plan: Plan::new(orders),
             selected: None,
             tap: None,
+            settling: false,
             picker: None,
             notice: None,
             last_turn: None,
@@ -1235,7 +1266,6 @@ impl ClientSession {
                 }
                 playback::publish(self.handle, fights);
             }
-            let feel = playback::battle_feel(&parse_events(&events), self.view.me);
             // The seat's own view as it planned the turn that ended; none if this phone missed that turn.
             let planned = Some(&before).filter(|b| same_game && result["turn"] == b.turn);
             let report = turn_report(planned, &self.view, &result, &events);
@@ -1253,6 +1283,12 @@ impl ClientSession {
                     .collect()
             } else {
                 crate::moments::moments(&before, &self.view, &parse_events(&events))
+            };
+            let feel = if was_out {
+                sound::watched_turn(&parse_events(&events), &as_seat(&self.view, seat))
+            } else {
+                let before = same_game.then_some(&before);
+                sound::turn_sounds(&parse_events(&events), before, &self.view, &moments)
             };
             self.queue_moments(moments);
             let lines = crate::report::summary(&report, TURN_LINES);
@@ -1677,6 +1713,22 @@ impl ClientSession {
     /// Answer one request with the snapshot after it. A refused action is not an error: the snapshot's
     /// `notice` says why. Errors are for requests that make no sense (a closed game, bad JSON).
     pub fn call(&mut self, request: &str) -> Result<Snapshot, String> {
+        let (turn, orders, deal) = (self.view.turn, self.plan.orders.clone(), self.dealing());
+        let mut answer = self.answer(request)?;
+        // A new turn clears the plan: that is no order.
+        if self.view.turn == turn {
+            answer.feel = sound::order_feel(&orders, &self.plan.orders)
+                .or((!deal && self.dealing()).then_some("sheet"));
+        }
+        Ok(answer)
+    }
+
+    /// Whether the deal table is open.
+    fn dealing(&self) -> bool {
+        self.deal.borrow().draft.is_some()
+    }
+
+    fn answer(&mut self, request: &str) -> Result<Snapshot, String> {
         // A moment covers everything: a page tapped just as the turn resolved never opens under it.
         if !self.moments.is_empty() && opens_a_page(request) {
             return self.snapshot();
@@ -1719,7 +1771,7 @@ impl ClientSession {
             Request::Snapshot => {}
             // A tap on the map while a picker covers the tray only puts the picker away: no order is
             // ever given with its forecast hidden.
-            Request::Tap { hex } => {
+            Request::Tap { hex, settling } => {
                 // A moment covers everything: a tap that reaches the map under it does nothing. Watching, the map is
                 // only looked at.
                 if !self.moments.is_empty() || self.watching() {
@@ -1730,10 +1782,15 @@ impl ClientSession {
                     self.close_page();
                 } else if self.picker.take().is_some() {
                     // Only puts the picker away, over an aim too: the aim's forecast was hidden.
-                } else if self.air_aiming() {
-                    self.air_tap(hex)?;
                 } else {
-                    self.tap(hex)?;
+                    self.settling = settling;
+                    let done = if self.air_aiming() {
+                        self.air_tap(hex)
+                    } else {
+                        self.tap(hex)
+                    };
+                    self.settling = false;
+                    done?;
                 }
             }
             Request::SelectUnit { unit } => {
@@ -1759,13 +1816,28 @@ impl ClientSession {
             Request::Deselect => self.select(None),
             Request::NextUnit => self.next_unit(),
             Request::NextDecision => self.next_decision(),
-            Request::Confirm => self.confirm()?,
-            Request::Found => self.unit_command(|u| Order::FoundCity { unit: u })?,
-            Request::Skip => self.unit_command(|u| Order::SkipUnit { unit: u })?,
-            Request::Sleep => self.unit_command(|u| Order::SleepUnit {
-                unit: u,
-                until_healed: false,
-            })?,
+            Request::Confirm {
+                unit,
+                target,
+                ranged,
+            } => {
+                let shown = (unit, target, ranged);
+                if self
+                    .tap
+                    .is_some_and(|t| (t.unit, t.target, t.mode == TapMode::Ranged) == shown)
+                {
+                    self.confirm()?;
+                }
+            }
+            Request::Found { unit, on } => self.want(Order::FoundCity { unit }, on, true)?,
+            Request::Skip { unit, on } => self.want(Order::SkipUnit { unit }, on, true)?,
+            Request::Sleep { unit, on } => {
+                let order = Order::SleepUnit {
+                    unit,
+                    until_healed: false,
+                };
+                self.want(order, on, true)?;
+            }
             Request::CancelOrder { unit } => {
                 let selected = match self.selected {
                     Some(Selection::Unit(u)) => Some(u),
@@ -1924,9 +1996,9 @@ impl ClientSession {
             Request::OpenCities => self.open_list(Page::Cities),
             Request::OpenArmy => self.open_list(Page::Army),
             Request::ClosePage => self.close_page(),
-            Request::BuyTile { city, tile } => {
+            Request::BuyTile { city, tile, on } => {
                 if self.own_city(city) {
-                    self.edit_plan(|plan, _| plan.toggle_buy_tile(city, tile))?;
+                    self.edit_plan(|plan, _| plan.set_buy_tile(city, tile, on))?;
                 } else {
                     self.notice = Some("That city is not yours.".into());
                 }
@@ -2455,7 +2527,8 @@ impl ClientSession {
         Ok(())
     }
 
-    /// The route `unit` would take to `to`, with this turn's other orders (its own order is replaced).
+    /// The route `unit` would take to `to`, with this turn's other orders (its own order is replaced), planned as the
+    /// web orders it: round known enemy reach and through friends sure to clear their tile (`player_route`).
     fn route(&self, unit: UnitId, to: Hex) -> RoutePreview {
         let others: Vec<Order> = self
             .plan
@@ -2464,7 +2537,7 @@ impl ClientSession {
             .filter(|o| unit_action(o) != Some(unit))
             .cloned()
             .collect();
-        preview_route(&self.view, &others, unit, to)
+        player_route(&self.view, &others, unit, to)
     }
 
     fn confirm(&mut self) -> Result<(), String> {
@@ -2480,16 +2553,11 @@ impl ClientSession {
         self.give(tap.unit, order)
     }
 
-    fn unit_command(&mut self, order: impl FnOnce(UnitId) -> Order) -> Result<(), String> {
-        let Some(unit) = self.selected_unit().map(|u| u.id) else {
-            self.notice = Some("Select a unit first.".into());
-            return Ok(());
-        };
-        self.give(unit, order(unit))
-    }
-
     /// Queue a unit's order; on success the next unit waiting for orders is selected.
     fn give(&mut self, unit: UnitId, order: Order) -> Result<(), String> {
+        if self.settling {
+            return Ok(());
+        }
         self.edit_plan(|plan, _| {
             plan.set_unit_order(order).expect("a unit action");
         })?;
@@ -2641,8 +2709,8 @@ impl ClientSession {
         let playback_ms = ms(step);
         let report = turn_report(Some(&before), &self.view, &result, &events);
         let seen = parse_events(&events);
-        let feel = playback::battle_feel(&seen, self.view.me);
         let moments = crate::moments::moments(&before, &self.view, &seen);
+        let feel = sound::turn_sounds(&seen, Some(&before), &self.view, &moments);
         self.queue_moments(moments);
         let lines = crate::report::summary(&report, TURN_LINES);
         self.report = Some(report);
@@ -2888,6 +2956,7 @@ impl ClientSession {
                         attack_in_place: true,
                         risk: None,
                         crossed: Vec::new(),
+                        danger: None,
                     },
                     forecast: self.shot_forecast(tap.unit, tap.target),
                     risk_text: None,
@@ -2901,6 +2970,16 @@ impl ClientSession {
                 .then(|| self.forecast(tap.unit, tap.target))
                 .flatten();
             let risk = route.risk.as_ref().map(|r| risk_text(view, r));
+            // Known enemy reach on this turn's route, in the web's words (`path.ts::routeDangerText`), after the risk.
+            let danger = route.danger.map(|d| match d {
+                RouteDanger::Leaving => "Enemies can catch this unit leaving.",
+                RouteDanger::Way => "Enemies can catch this unit on the way.",
+            });
+            let risk = match (risk, danger) {
+                (Some((text, _)), Some(d)) => Some((format!("{text} {d}"), false)),
+                (None, Some(d)) => Some((d.to_string(), false)),
+                (risk, None) => risk,
+            };
             Preview {
                 unit: tap.unit,
                 to: tap.target,
@@ -2988,7 +3067,26 @@ impl ClientSession {
                 .collect(),
             None => Vec::new(),
         };
+        let campaign_offer = self.campaign_offer();
+        let tray = match &selected {
+            Some(Selected::Unit { orders, .. }) => Some(orders),
+            _ => None,
+        };
+        let look = self.look_snapshot();
+        let place = format!(
+            "{:?}",
+            (
+                (view.turn, view.finished, decisions.is_empty()),
+                (self.page, self.economy.place(), self.supply.page),
+                (self.moments.front().map(|m| m.id), self.picker),
+                (self.tap, self.unit_orders.war_place(), self.air_place()),
+                (self.selected, tray.map(|t| t.place())),
+                self.look.place(&look),
+                campaign_offer.as_ref().map(|o| o.city),
+            )
+        );
         Ok(Snapshot {
+            place,
             turn: view.turn,
             shown_turn: crate::moments::end_turn(view),
             me: view.me,
@@ -3107,7 +3205,7 @@ impl ClientSession {
             air_page: self.air_page(),
             air_aim: self.air_aim(),
             campaign: self.campaign_card(),
-            campaign_offer: self.campaign_offer(),
+            campaign_offer,
             campaigns: self.campaign_rows(),
             aircraft: self.aircraft_lines(),
             lens: self
@@ -3127,12 +3225,13 @@ impl ClientSession {
                 m
             }),
             moments_waiting: self.moments.len().saturating_sub(1),
+            feel: None,
             unit_orders: self.unit_order_snapshot(),
             economy: self.economy_snapshot(),
             team: self.team_snapshot(),
             music: legatum_client::music::music_for_view(view),
             supply: self.supply_snapshot(),
-            look: self.look_snapshot(),
+            look,
         })
     }
 
@@ -4363,7 +4462,9 @@ mod tests {
         let mut s = session();
         s.call(r#"{"m":"end_turn"}"#).unwrap();
         s.call(r#"{"m":"next_unit"}"#).unwrap();
-        s.call(r#"{"m":"skip"}"#).unwrap();
+        let unit = s.selected_unit().unwrap().id;
+        s.call(&json!({ "m": "skip", "unit": unit, "on": true }).to_string())
+            .unwrap();
         assert!(!s.plan.orders.is_empty());
         s.autosave(&dir, 2_000).unwrap();
         let game = s.game_save().unwrap();
@@ -4475,7 +4576,9 @@ mod tests {
         let mut s = session();
         s.call(r#"{"m":"end_turn"}"#).unwrap();
         s.call(r#"{"m":"next_unit"}"#).unwrap();
-        s.call(r#"{"m":"skip"}"#).unwrap();
+        let unit = s.selected_unit().unwrap().id;
+        s.call(&json!({ "m": "skip", "unit": unit, "on": true }).to_string())
+            .unwrap();
         let text = s.save(9_000).unwrap();
         let mut opened = ClientSession::open_file(&text).unwrap();
         assert_eq!(opened.game_save().unwrap(), s.game_save().unwrap());
@@ -4701,7 +4804,8 @@ mod tests {
                         ..
                     }) = picked.selected
                     {
-                        s.call(r#"{"m":"found"}"#).unwrap();
+                        s.call(&json!({ "m": "found", "unit": id, "on": true }).to_string())
+                            .unwrap();
                     }
                 }
             }
@@ -4976,7 +5080,7 @@ mod tests {
             .unwrap();
         assert!(s.selected_unit().is_some());
         for request in [
-            json!({ "m": "unit_order", "do": "page" }),
+            json!({ "m": "unit_order", "unit": unit, "do": "page" }),
             json!({ "m": "open_research" }),
             json!({ "m": "open_rivals" }),
             json!({ "m": "open_city", "city": city }),
@@ -5001,7 +5105,12 @@ mod tests {
         let snap = s.call(r#"{"m":"dismiss_moment"}"#).unwrap();
         assert!(snap.moment.is_none() && snap.moments_waiting == 0);
         // See the race opens the race page.
-        let mut hold = Moment::new("hold", "A rival nears victory".into(), "Rome".into(), "bad");
+        let mut hold = Moment::new(
+            "hold",
+            "A rival reached the VP target".into(),
+            "Rome".into(),
+            "bad",
+        );
         hold.action = Some("race");
         s.queue_moments(vec![hold]);
         let snap = s.call(r#"{"m":"dismiss_moment","act":true}"#).unwrap();

@@ -70,6 +70,17 @@ impl LookUi {
         }
     }
 
+    /// The open card and the buttons on it (`Snapshot::place`).
+    pub(super) fn place(&self, shown: &LookSnapshot) -> impl std::fmt::Debug + use<> {
+        let buttons = shown.city.as_ref().map(|c| {
+            (
+                (c.look.attack.clone(), c.look.shoot.clone()),
+                (c.look.declare_war, c.look.buy.as_ref().map(|b| b.queued)),
+            )
+        });
+        (self.at, buttons)
+    }
+
     /// A tap on the map puts the tile card away, then does what it always does.
     pub(super) fn close_tile(&mut self) {
         if matches!(self.at, Some(LookAt::Tile(_))) {

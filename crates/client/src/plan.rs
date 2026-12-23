@@ -138,6 +138,14 @@ pub fn effective_research_queue(orders: &[Order], research: &ResearchView) -> Ve
     })
 }
 
+/// TS `researchChosen`: a technology is queued, or a goal will fill the empty queue
+/// (core `follow_research_goal`).
+pub fn research_chosen(view: &PlayerView, orders: &[Order]) -> bool {
+    !effective_research_queue(orders, &view.research).is_empty()
+        || crate::purchase::research_goal(view, orders)
+            .is_some_and(|goal| !view.research.known.contains(&goal))
+}
+
 /// One seat's pending orders (TS: `store.orders[seat]`, edited only through these methods).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Plan {
@@ -227,12 +235,14 @@ impl Plan {
         })
     }
 
-    /// TS `toggleBuyTile`: buy `tile` this turn, or cancel it when it is the one queued. The city's
-    /// one purchase a turn: any other purchase there is dropped.
-    pub fn toggle_buy_tile(&mut self, city: CityId, tile: Hex) {
-        let same = self.buy_tile(city) == Some(tile);
+    /// Buy `tile` this turn (`on`), or cancel it (TS `toggleBuyTile`). The city's one purchase a turn: buying drops
+    /// any other purchase there. Nothing when it already is so.
+    pub fn set_buy_tile(&mut self, city: CityId, tile: Hex, on: bool) {
+        if on == (self.buy_tile(city) == Some(tile)) {
+            return;
+        }
         self.orders.retain(|o| !is_purchase(o, city));
-        if !same {
+        if on {
             self.orders.push(Order::BuyTile { city, tile });
         }
     }
@@ -421,7 +431,7 @@ fn automated(view: &PlayerView, city: CityId, orders: &[Order]) -> bool {
 }
 
 /// The native subset of TS `pendingDecisions`: offers and calls to arms to answer, free technologies to
-/// choose, units needing orders, idle cities and an empty research queue, in the TS order (offers first; on
+/// choose, units needing orders, idle cities and an empty research queue with no goal to fill it, in the TS order (offers first; on
 /// turn 1 the capital's build comes before the units). Not yet here: sieges, goals, promotions, the treasury,
 /// aircraft, released garrisons, refused builds and blocked queue heads, the Royal Tomb and
 /// final-turn razes, and automation previews.
@@ -518,9 +528,7 @@ pub fn pending_decisions(view: &PlayerView, orders: &[Order]) -> Vec<Decision> {
     if view.turn != 1 {
         out.extend(city_decisions);
     }
-    if effective_research_queue(orders, &view.research).is_empty()
-        && !view.research.available.is_empty()
-    {
+    if !research_chosen(view, orders) && !view.research.available.is_empty() {
         out.push(Decision::Research {
             label: "Choose research: the queue is empty".into(),
         });
