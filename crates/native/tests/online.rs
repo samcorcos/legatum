@@ -1800,14 +1800,16 @@ fn when_every_human_has_fallen_the_first_seat_moves_the_game_on() {
     assert_eq!(snap["online"]["ready"], false);
     assert!(snap["advisor"].is_null(), "{}", snap["advisor"]);
     assert_eq!(snap["advisor_pending"], false);
+    let practice = snap["advisor_memory"]["practice"].clone();
     let guest = w.snapshot(1)["online"].clone();
     assert_eq!(guest["watch"]["paces"], false, "{guest}");
     assert_eq!(guest["watch"]["line"], "Ada controls the remaining turns.");
     assert_eq!(guest["ready"], true);
 
-    // One turn.
+    // One turn. Moving a watched turn on is no practice of End turn.
     w.play(0, json!({ "m": "end_turn" }));
     assert_eq!(w.turn(0), 3);
+    assert_eq!(w.snapshot(0)["advisor_memory"]["practice"], practice);
     assert_eq!(w.turn(1), 3);
     assert!(w.snapshot(1)["moment"].is_null());
     // Play: the turn stays its time, then Ready goes.

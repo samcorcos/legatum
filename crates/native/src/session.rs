@@ -1144,9 +1144,13 @@ impl ClientSession {
         let new_turn = !same_game || self.view.turn != view.turn;
         remote.game_id = game_id.to_string();
         // The turn that ended, for the advisor's practice (as End turn's), if the player ended it with Ready: a turn
-        // that ran out, or passed while this phone was away, teaches nothing.
-        let ended = (new_turn && same_game && resync.is_none() && remote.readied)
-            .then(|| self.plan.orders.clone());
+        // that ran out, passed while this phone was away, or was only watched teaches nothing.
+        let ended = (new_turn
+            && same_game
+            && resync.is_none()
+            && remote.readied
+            && in_play(&self.view, seat))
+        .then(|| self.plan.orders.clone());
         // Another empire's eyes (or the whole map again): the map opens on the new view under a handle of its own,
         // with no fights carried over from the last (the observer's `set_perspective`).
         let switched = remote.watch.perspective != watch.perspective;
