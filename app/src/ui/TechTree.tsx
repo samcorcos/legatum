@@ -280,10 +280,10 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, open = 
           {!known && <details><summary>Research cost</summary><BreakdownTable b={option.cost} title="Research cost" unit="Science" /><p>Forecasts use today’s Science and discounts. Stored Science carries over; at most one technology finishes per turn.</p></details>}
           {!!unlocks.length && <details className="research-detail"><summary>Build and upgrade forecasts</summary>{faction === 'India' && <IndiaForecastNote unlocks={unlocks} />}{unlocks.map((unlock) => <UnlockDetail key={itemKey(unlock.item)} view={view} unlock={unlock} turns={known ? null : slot ? slot.turns : option.researchable ? solo(choice) : pathSchedule.at(-1)?.turns ?? null} />)}</details>}
           {!!queue.length && <details className="tree-plan"><summary>Your research order · {queue.length}</summary><ol>{queue.map((t, i) => <li key={t}><button onClick={() => { select(t); focusEra(pos.get(t)?.era ?? r.era); }}>{TECH_NAME[t]}</button><small>{schedule[i]?.arrivalTurn ? arrivalText(schedule[i].arrivalTurn, lastTurn, { capital: true }) : 'Needs Science'}</small></li>)}</ol>{onClearQueue && <button className="btn quiet" disabled={locked} aria-label="Clear research queue" onClick={onClearQueue}>Clear queue</button>}</details>}
-          {goal && forecast && <div className="tree-goal" data-testid="tree-goal"><span>Goal: {TECH_NAME[goal]}. {forecast.arrival === null ? 'Needs Science.' : forecast.arrival > lastTurn ? 'Arrives after the game ends.' : `About turn ${forecast.arrival}.`}</span><button disabled={locked} className="btn" onClick={() => {
+          {goal && forecast && <div className="tree-goal" data-testid="tree-goal"><span>Goal: {TECH_NAME[goal]}. {forecast.arrival === null ? 'Needs Science.' : forecast.arrival > lastTurn ? 'Arrives after the game ends.' : `About turn ${forecast.arrival}.`}</span><button disabled={locked} className="btn" onClick={(e) => {
             onGoal(null);
-            // The button goes with the goal: a keyboard player lands back on the selected technology.
-            scroller.current?.querySelector<HTMLButtonElement>(`.tree-node[data-tech="${choice}"]`)?.focus({ preventScroll: true });
+            // The button goes with the goal: a keyboard player lands back on the selected technology, scrolled into view.
+            scroller.current?.querySelector<HTMLButtonElement>(`.tree-node[data-tech="${choice}"]`)?.focus({ preventScroll: e.detail > 0 });
           }}>Clear goal</button></div>}
         </div>
         <div className="tree-action" aria-live="polite" data-enter-activates>
