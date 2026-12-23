@@ -222,6 +222,26 @@ describe.skipIf(!available)('F8/F12 real WASM scenarios', () => {
     }
   });
 
+  it("a Settler's move that ends on an enemy takes no stop, and says it ends on an enemy, not in an attack", async () => {
+    const client = await fixture(true);
+    const save = JSON.parse(client.save());
+    save.units[1].kind = 'Settler';
+    save.units[1].pos = { q: 6, r: 4 };
+    delete save.archive; // Constructed, as in `fixture`.
+    client.load(JSON.stringify(save));
+    const view = client.view(0);
+    try {
+      useGame.setState(useGame.getInitialState(), true);
+      const queued: Order[] = [{ type: 'MoveUnit', unit: 1, to: { q: 4, r: 5 } }];
+      useGame.setState({ client, humans: [0, 1], views: [view, client.view(1)], orders: [queued, []], seat: 0, selection: { kind: 'unit', id: 1 } });
+      addWaypointSelected({ q: 6, r: 5 });
+      expect(useGame.getState().error).toBe('This route ends on an enemy. Right-click without Shift to start a new route.');
+      expect(useGame.getState().orders[0]).toEqual(queued);
+    } finally {
+      useGame.setState(useGame.getInitialState(), true);
+    }
+  });
+
   it("a Settler's one-tile move onto a unit at Peace takes a stop: a civilian never attacks", async () => {
     const client = await fixture(true);
     const peace = JSON.parse(client.save());

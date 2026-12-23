@@ -285,7 +285,10 @@ export function addWaypointSelected(to: Hex) {
   const end = base?.at(-1) ?? u.pos;
   // A queued attack takes no stop, a route or a move further off alike (`queuedAttack`), before a new route replaces it.
   if (!hexEq(end, to) && queuedAttack(view, mine, u.id)) {
-    st().set({ error: 'This route already ends in an attack. Right-click without Shift to start a new route.' });
+    // A civilian never attacks: its route only ends on an enemy, where it is blocked, so no stop goes past it either.
+    st().set({ error: u.military
+      ? 'This route already ends in an attack. Right-click without Shift to start a new route.'
+      : 'This route ends on an enemy. Right-click without Shift to start a new route.' });
     feel.invalid();
     return;
   }

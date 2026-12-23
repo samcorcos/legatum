@@ -583,8 +583,12 @@ impl ClientSession {
         if legatum_client::unit_orders::queued_attack(&self.view, &self.plan.orders, unit.id)
             .is_some()
         {
-            self.notice =
-                Some("This route ends in an attack. Tap Done, then give a new move.".into());
+            // A civilian never attacks: its route only ends on an enemy, where it is blocked.
+            self.notice = Some(if unit.military {
+                "This route ends in an attack. Tap Done, then give a new move.".into()
+            } else {
+                "This route ends on an enemy. Tap Done, then give a new move.".into()
+            });
             return Ok(());
         }
         if peaceful_team_at(&self.view, hex).is_some() {
@@ -1428,9 +1432,25 @@ mod tests {
     }
 
     /// A unit two tiles off with an attack queued on a War declared this turn (a plain `MoveUnit`, which
-    /// `waypoint_route` does not see) keeps it: a stop is refused, as on the web (#2779).
+    /// `waypoint_route` does not see) keeps it: a stop is refused, as on the web (#2779). A Settler's move there only
+    /// ends on an enemy (a civilian never attacks), and says so.
     #[test]
     fn a_longer_attack_on_a_war_declared_this_turn_takes_no_stop() {
+        for (kind, said) in [
+            (
+                legatum_core::UnitKind::Spearman,
+                "This route ends in an attack. Tap Done, then give a new move.",
+            ),
+            (
+                legatum_core::UnitKind::Settler,
+                "This route ends on an enemy. Tap Done, then give a new move.",
+            ),
+        ] {
+            longer_attack_takes_no_stop(kind, said);
+        }
+    }
+
+    fn longer_attack_takes_no_stop(kind: legatum_core::UnitKind, said: &str) {
         use legatum_core::diplomacy::RelationState;
         use legatum_core::game::{blank_game, spawn_unit};
         use legatum_core::state::Map;
@@ -1451,7 +1471,7 @@ mod tests {
             let settler = spawn_unit(&mut state, owner, UnitKind::Settler, pos);
             legatum_core::rules::cities::found_city(&mut state, settler, &mut Vec::new()).unwrap();
         }
-        let mine = spawn_unit(&mut state, me, UnitKind::Spearman, at(6, 5));
+        let mine = spawn_unit(&mut state, me, kind, at(6, 5));
         let target = at(8, 5);
         spawn_unit(&mut state, foe, UnitKind::Spearman, target);
         legatum_core::visibility::update_explored(&mut state);
@@ -1472,10 +1492,7 @@ mod tests {
         let unit = s.view.units.iter().find(|u| u.id == mine).unwrap().clone();
         s.add_stop(&unit, at(6, 7)).unwrap();
         assert_eq!(s.plan.orders, attack, "the attack is kept");
-        assert_eq!(
-            s.notice.as_deref(),
-            Some("This route ends in an attack. Tap Done, then give a new move.")
-        );
+        assert_eq!(s.notice.as_deref(), Some(said));
     }
 
     #[test]

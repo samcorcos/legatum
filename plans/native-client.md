@@ -756,7 +756,8 @@ Not yet:
   `legatum_client::route` does (#2687: enemy reach, friends sure to clear, exact routes and Shift legs; proven on the
   fixture saves by `app/src/client.wasm.test.ts`; a stop added to a one-tile move keeps that tile everywhere). Three
   inputs still differ, so the card can disagree with the route drawn: a War declared this turn (the card plans on the
-  view with it in force, the worker and the order on the plain view, as `commands.ts::moveSelected` does), a queued
+  view with it in force, and so does the worker with no tap or drag, for a queued or hovered route (#2779); the order,
+  and the worker during a tap or drag, plan on the plain view, as `commands.ts::moveSelected` does), a queued
   promotion's extra move (the card splits turns with `turnMaxMoves`), and a tap or drag on a queued route's own
   destination (the card shows the queued tiles; the map draws what confirming would order).
 - A hovered rebase city off the screen gets no plate at its edge; buying a tile does not dim beyond the map's edge.
@@ -766,8 +767,8 @@ Not yet:
 - The route planner is one (#2687): the Rust map and the iPhone plan with `legatum_client::route` and the web's
   options (`RouteOptions::player()`, `RouteOptions::leg`), and `path.ts` is kept as its TypeScript twin under the parity
   test until the ordinary map is deleted. A queued attack on a War declared this turn is drawn with the War in force
-  (#2779), but hovering a new target of that War still reads it as at Peace (no attack preview, as the ordinary map
-  gives).
+  (#2779), but hovering a new target of that War still reads it as at Peace (no attack preview; the ordinary map
+  shows one).
 - Animation (the iPhone's combat and capture effects, #2381, are not played here yet).
 - What the native map also lacks: the marks still to port under Phase 1c.
 - What the ordinary map draws for a selected unit that this one does not yet: ranged mode's wash on the tiles it can
