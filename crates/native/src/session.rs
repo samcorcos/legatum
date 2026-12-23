@@ -543,7 +543,7 @@ pub enum Selected {
         found: Option<FoundState>,
         /// Its other orders, its promotion and what it was told (`unit_orders.rs`).
         #[serde(flatten)]
-        orders: unit_orders::UnitOrders,
+        orders: Box<unit_orders::UnitOrders>,
     },
     City {
         id: CityId,
@@ -2625,7 +2625,7 @@ impl ClientSession {
                 max_moves: u.max_moves,
                 military: u.military,
                 order: self.plan.pending_unit_order(u.id).cloned(),
-                orders: self.unit_orders_of(u),
+                orders: Box::new(self.unit_orders_of(u)),
                 found: is_founder_candidate(view, u).then(|| {
                     let blocker = found_city_blocker(view, u);
                     FoundState {

@@ -26,7 +26,7 @@ use legatum_client::unit_orders::{
     turns_to_heal, waypoint_route,
 };
 use legatum_core::rules::promotion::{perk_name, perk_summary};
-use legatum_core::{Automation, StandingOrder, TeamId, VeteranPerk};
+use legatum_core::{Automation, StandingOrder, TeamId, UnitKind, VeteranPerk};
 
 /// The tray is one row of orbs (`docs/design/phone-native/02-spec.md` §4): at most this many orders, then More.
 const TRAY_BUTTONS: usize = 4;
