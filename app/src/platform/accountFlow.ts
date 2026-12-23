@@ -47,16 +47,18 @@ export function savedDay(iso: string, now: Date = new Date()): string {
   return at.toLocaleDateString('en-GB', at.getFullYear() === now.getFullYear() ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-/** What a label outside the Account page says about syncing: 'refused' when syncing stopped because the server
- *  answered with an error, since "Offline" would then be false. */
-export type ShownSync = SyncState | 'refused';
-export function shownSync({ lastList, syncState }: Pick<AccountSnapshot, 'lastList' | 'syncState'>): ShownSync {
-  return syncState === 'offline' && lastList === 'refused' ? 'refused' : syncState;
+/** What a label says about syncing. "Offline" would be false once the server has answered: then 'refused' when it did
+ *  not give the list of games, or 'unsent' when it did not take a game. */
+export type ShownSync = SyncState | 'refused' | 'unsent';
+export function shownSync({ answered, lastList, syncState }: Pick<AccountSnapshot, 'answered' | 'lastList' | 'syncState'>): ShownSync {
+  if (syncState !== 'offline' || !answered) return syncState;
+  return lastList === 'refused' ? 'refused' : 'unsent';
 }
 
 /** How syncing is going. `waiting`: a game on this device is in no account yet, so "Synced" would be false. */
 export function syncStatusLabel(sync: ShownSync, waiting = false): string {
   if (sync === 'refused') return 'Could not refresh';
+  if (sync === 'unsent') return 'Could not sync';
   if (sync === 'offline') return 'Offline';
   // Idle is the moment before the first answer: nothing is known to be synced yet.
   if (sync !== 'synced') return 'Syncing…';
@@ -70,10 +72,10 @@ export function settingsSyncLine(sync: ShownSync, waiting: boolean): string {
 }
 
 /** The same on the Account page itself, which also says when the list there could not be refreshed. */
-export function accountStatusLabel(account: Pick<AccountSnapshot, 'lastList' | 'loadingSaves' | 'syncState'>, waiting: boolean): string {
+export function accountStatusLabel(account: Pick<AccountSnapshot, 'answered' | 'lastList' | 'loadingSaves' | 'syncState'>, waiting: boolean): string {
   if (account.loadingSaves) return 'Syncing…';
-  const offline = account.lastList === 'unreached' && account.syncState === 'offline';
-  return refreshFailed(account) && !offline ? 'Could not refresh' : syncStatusLabel(account.syncState, waiting);
+  const sync = shownSync(account);
+  return syncStatusLabel(refreshFailed(account) && sync !== 'offline' ? 'refused' : sync, waiting);
 }
 
 /** Whether that label is bad news, and so red: the words and the colour follow the same state. */

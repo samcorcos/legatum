@@ -15,6 +15,7 @@ dialog.m-page::backdrop { background: var(--panel); }
 .m-nav { flex: none; height: 52px; display: flex; align-items: center; gap: 4px; padding: 0 12px 0 4px; }
 .m-nav h1 { flex: 1 1 auto; min-width: 0; margin: 0; font: 600 26px/1.05 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-nav-side { flex: none; max-width: 40%; font-size: 13px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-nav-side .m-bad { color: var(--bad); font-weight: 600; }
 :root .m-back { flex: none; width: 44px; height: 44px; min-height: 44px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; }
 .m-page-body { flex: 1 1 auto; min-height: 0; padding: 0 16px 16px; overflow: hidden; position: relative; }
 .m-page-body.scroll { overflow-y: auto; overscroll-behavior: contain; }
@@ -47,6 +48,8 @@ dialog.m-page::backdrop { background: var(--panel); }
 .m-page .m-row { min-height: 52px; font-size: 15px; }
 .m-row-text small { white-space: normal; }
 .m-row .m-chev { margin-left: 4px; }
+/* A long email wraps, never runs under the chevron. */
+.m-settings .m-row-line b { overflow-wrap: anywhere; }
 .m-foot-line { margin: 14px 0 0; font-size: 12px; color: var(--ink-2); font-variant-numeric: lining-nums tabular-nums; overflow-wrap: anywhere; }
 .m-status { margin: 0; font-size: 13px; color: var(--good); font-weight: 600; }
 .m-alert { margin: 8px 0; padding: 8px 12px; border: 1px solid var(--bad); border-radius: 12px; color: var(--bad); font-size: 13.5px; line-height: 1.35; background: var(--m-paper); }

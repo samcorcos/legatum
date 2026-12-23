@@ -1,3 +1,4 @@
+import { accountStatusBad, accountStatusLabel, shownSync } from './accountFlow';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   accountsEnabled,
@@ -279,6 +280,35 @@ describe('platform/accounts', () => {
     await inflightA;
     expect(getAccountSession()?.account.id).toBe('acc-B');
     expect(getAccountSnapshot().cloudSaves).toHaveLength(0);
+  });
+
+  it('tells an upload the server refused from one that never reached it', async () => {
+    globalThis.localStorage.setItem(
+      'legatum.account.v1',
+      JSON.stringify({ token: 'd'.repeat(64), account: { id: 'acc-A', email: 'a@example.com' } }),
+    );
+    resetAccountStateForTest();
+    setCampaignOwner('camp-A', 'acc-A');
+    const upload = (turn: number) => uploadCloudSave({
+      campaign: 'camp-A', turn, savedAt: `2026-12-13T12:0${turn}:00.000Z`, label: 'A', text: JSON.stringify({ turn }),
+    });
+
+    globalThis.fetch = vi.fn(async () => new Response('busy', { status: 503 })) as unknown as typeof fetch;
+    expect(await upload(5)).toBe(false);
+    expect(shownSync(getAccountSnapshot())).toBe('unsent');
+
+    globalThis.fetch = vi.fn(async () => { throw new Error('Network offline'); }) as unknown as typeof fetch;
+    expect(await upload(6)).toBe(false);
+    expect(shownSync(getAccountSnapshot())).toBe('offline');
+
+    // The list loads, but the game is still refused: this device is not offline.
+    globalThis.fetch = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => (
+      init?.method === 'PUT' ? new Response('busy', { status: 503 }) : Response.json({ saves: [] })
+    )) as unknown as typeof fetch;
+    await refreshCloudSaves();
+    expect(shownSync(getAccountSnapshot())).toBe('unsent');
+    expect(accountStatusLabel(getAccountSnapshot(), false)).toBe('Could not sync');
+    expect(accountStatusBad(getAccountSnapshot())).toBe(true);
   });
 
   it('keeps and uploads turn 6 after an overlapping turn 5 succeeds or fails', async () => {
