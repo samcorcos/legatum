@@ -61,7 +61,8 @@ fn follow(s: &mut ClientSession, snap: &Value) {
         (Some("control"), Some("startResearch")) => {
             let open = &snap["research_page"]["open"];
             assert_eq!(open["can_research"], true, "{card}");
-            call(s, json!({"m": "research", "tech": open["tech"]}));
+            let after = call(s, json!({"m": "research", "tech": open["tech"]}));
+            assert_eq!(after["advisor"], Value::Null, "the page is settled: {card}");
             call(s, json!({"m": "close_picker"}));
         }
         (Some("control"), Some("build")) => {

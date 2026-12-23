@@ -1,6 +1,10 @@
 // The Research page for the screenshot tour (Pages.swift says what each line holds): a new game with nothing chosen, a
-// queue in the middle of a game, a technology that needs others first, and a research goal with a long name.
+// queue in the middle of a game, a technology that needs others first, and a research goal with a long name; then late
+// games: nothing queued with whole eras known, long names and three-digit turns, Remove beside Research first, a date
+// after the last turn, research paused by a Treatise, and the technology the advisor rings.
 private let midGame = "p894-rects-t36.current.legatum"
+private let lateGame = "lists-long.current.legatum"
+private let treatise = "p892-blue-rects-t117.current.legatum"
 
 /// The first technology of `state` on the open page.
 @MainActor private func first(_ state: TechState, _ game: NativeGame) -> String? {
@@ -16,6 +20,29 @@ private let midGame = "p894-rects-t36.current.legatum"
         guard let tech = first(state, game) else { return }
         game.queueTech(tech)
         await game.wait { (game.snapshot?.researchPage?.queue.count ?? 0) > before }
+    }
+}
+
+@MainActor private func openPage(_ game: NativeGame) async {
+    game.openResearch()
+    await game.wait { game.snapshot?.researchPage != nil }
+}
+
+/// Queue `tech` and all it needs, behind what is queued.
+@MainActor private func queue(_ tech: String, _ game: NativeGame) async {
+    await openPage(game)
+    game.queueTech(tech)
+    await game.wait { game.snapshot?.researchPage?.queue.contains { $0.tech == tech } == true }
+}
+
+/// Take everything out of the queue, the last first.
+@MainActor private func emptyQueue(_ game: NativeGame) async {
+    await openPage(game)
+    while let last = game.snapshot?.researchPage?.queue.last?.tech {
+        let before = game.snapshot?.researchPage?.queue.count ?? 0
+        game.removeTech(last)
+        await game.wait { (game.snapshot?.researchPage?.queue.count ?? 0) < before }
+        guard (game.snapshot?.researchPage?.queue.count ?? 0) < before else { return }
     }
 }
 
@@ -38,4 +65,30 @@ let researchPages: [TourPage] = [
         await game.wait { game.snapshot?.economy?.researchGoal != nil }
         await scrollPageToEnd()
     }, shown: { $0.snapshot?.researchPage != nil && $0.snapshot?.economy?.researchGoal != nil }),
+    TourPage("research-late", save: lateGame, open: { await emptyQueue($0) },
+             shown: { $0.snapshot?.researchPage?.queue.isEmpty == true }),
+    TourPage("research-late-queue", save: lateGame, open: { await queue("Industrialization", $0) },
+             shown: { $0.snapshot?.researchPage?.queue.contains { $0.tech == "Industrialization" } == true }),
+    TourPage("research-queued-technology", save: lateGame, open: { game in
+        await queue("Industrialization", game)
+        if let tech = game.snapshot?.researchPage?.queue.dropFirst().first?.tech { game.openTech(tech) }
+    }, shown: { $0.snapshot?.researchPage?.open?.canGoFirst == true }),
+    TourPage("research-after-the-end", save: treatise, open: { game in
+        await openPage(game)
+        game.openTech("RecursiveAi")
+    }, shown: { $0.snapshot?.researchPage?.open != nil }),
+    TourPage("research-paused", save: treatise, open: { game in
+        // This Age's card asks for Science.
+        game.openAgePay(3)
+        await game.wait { game.snapshot?.team?.agePay != nil }
+        game.payAgeCard()
+        await game.wait { game.snapshot?.team?.agePay == nil }
+        await openPage(game)
+    }, shown: { $0.snapshot?.researchPage?.paused == true }),
+    TourPage("research-advised", save: midGame, open: { game in
+        // A game opens with its first waiting unit selected, and the advisor would talk about that unit instead.
+        game.deselect()
+        await emptyQueue(game)
+        await game.wait { game.ringed == "tech" }
+    }, shown: { $0.snapshot?.researchPage?.advised != nil && $0.ringed == "tech" }),
 ]

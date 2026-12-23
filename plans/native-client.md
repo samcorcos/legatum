@@ -446,11 +446,12 @@ choosing it; several builds queued in a city; builds grouped by kind; the natura
 the top bar.
 
 As built (2026-12-23): the Research page (`crates/native/src/research_page.rs`, `NativeResearch.swift`), after the web
-phone's. It replaces the research picker wherever that opened. The technology in progress with its bar, the queue in
-order, then every era as a list of technologies, each known, open or locked. A tap opens a technology over the list:
+phone's. It replaces the research picker wherever that opened. The technology in progress with its bar (or, with nothing
+queued, the research goal and what comes first), the queue in order, then the eras still to finish as lists of
+technologies, the goal's row, and the finished eras folded under Known technologies. A tap opens a technology over the list:
 its price, its date, what it needs and everything it gives, with Research filled (first, the queue kept behind it) and
 + Queue; a queued one has Research first and Remove. The advisor rings the technology, then Research. Not yet, against
-the web phone: a unit's class and an improvement's own rule under its line, an upgrade named on the unit's line, and a
+the web phone: Science by source; a unit's class and an improvement's own rule under its line, an upgrade named on the unit's line, and a
 free technology chosen on this page.
 
 As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `campaigns.rs`; `crates/native/src/air.rs`;

@@ -46,7 +46,7 @@ private extension NativeGame {
             GoalFreeTechRow(tech: tech.tech, name: tech.name, era: tech.era, eraName: tech.eraName,
                             state: index == 1 ? "chosen" : "open")
         }
-        let free = GoalFreeTechs(from: "From Athens", target: 2, chosen: rows.filter { $0.state == "chosen" }.map(\.tech),
+        let free = GoalFreeTechs(from: "From Athens", target: 1, chosen: rows.filter { $0.state == "chosen" }.map(\.tech),
                                  rows: rows, later: 12)
         ScreenTourScene.show(GoalFreeTechPage(free: free, snapshot: snapshot, game: self))
     }

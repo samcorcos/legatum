@@ -524,6 +524,10 @@
     },
     {
      "k": "p",
+     "t": "The queue can span eras. Research puts the open technology first and keeps the rest of your queue behind it; + Queue adds it (and anything it needs) to the end. On a queued technology, Research first moves it to the front and Remove drops it. Removing a technology also removes any queued technology that needs it. The dock at the foot lists your queue; tap Done when you are finished. The queue carries on as technologies finish."
+    },
+    {
+     "k": "p",
      "t": "A research goal fills an empty queue with every technology it needs, including every technology two or more eras back."
     },
     {
@@ -2192,7 +2196,7 @@
     },
     {
      "k": "dd",
-     "t": "Tap the research line at the top, then tap a technology to open it. Research makes it your next research, with anything it needs queued ahead of it; + Queue adds it to the end."
+     "t": "Tap the research line at the top, then tap a technology to open it. Research makes it your next research, with anything it needs queued ahead of it; + Queue adds it to the end. Done closes Research."
     },
     {
      "k": "dt",
