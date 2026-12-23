@@ -2413,6 +2413,7 @@ impl<'a> Planner<'a> {
             return 0;
         }
         let mongol_unwalled = self.mongol_horde()
+            && self.view().turn <= 120
             && self.rule_on(legatum_core::experiments::FactionRule::MongolsNoWalls);
         let defender = if (self.hard_defense() && self.decisions.neighbour_fall > 0)
             || mongol_unwalled

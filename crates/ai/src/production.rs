@@ -4548,7 +4548,7 @@ impl Planner<'_> {
                         && !c.walls
                         && self.rule_on(legatum_core::experiments::FactionRule::MongolsNoWalls);
                     let army_floor = if mongol_unwalled {
-                        (cities + t.settler_pipeline + 1).clamp(2, 4)
+                        (cities + t.settler_pipeline).clamp(1, 3)
                     } else if hard && self.decisions.colony_compound > 0 {
                         1
                     } else {

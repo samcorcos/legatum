@@ -1066,6 +1066,14 @@ impl Planner<'_> {
             if u.hp >= self.recover_hp_for(u) {
                 continue;
             }
+            if self.mongol_horde()
+                && u.hp >= 25
+                && self.ctx.own_cities.iter().enumerate().any(|(ci, c)| {
+                    !c.walls && self.ctx.threat[ci] > 0 && u.pos.distance(c.pos) <= 6
+                })
+            {
+                continue;
+            }
             if self.exposure_at(u.pos) == 0 {
                 let home = self
                     .view()
