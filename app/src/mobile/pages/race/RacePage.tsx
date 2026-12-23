@@ -105,8 +105,7 @@ function RaceList({ view, model, watching, onLedger }: { view: PlayerView; model
           <span className="m-vr-name">{name}{rel && !row.unmet && <> <RelationTag kind={rel.kind} text={rel.text} /></>}</span>
           {holding ? <small className="m-vr-hold" data-testid="race-hold">Holding {row.vp} VP · <span className="m-vr-when">{row.isMine ? holdHeadline(row) : `${rowIsPlural(row) ? 'win' : 'wins'} ${holdWhen(row.hold!.left)}`}</span></small>
             : sc ? <small className="m-vr-parts" data-testid={`race-score-${row.team}`}>
-              <span className="m-vr-rank">{sc.alive ? ordinal(sc.rank) : 'Eliminated'}</span>
-              {sc.alive && (row.isMine || sc.rank === 1) && sc.lines.some((l) => l.count > 0) && <> · <ScoreParts lines={sc.lines} /></>}
+              <ScoreParts lead={<span className="m-vr-rank">{sc.alive ? ordinal(sc.rank) : 'Eliminated'}</span>} lines={sc.alive && (row.isMine || sc.rank === 1) ? sc.lines : []} />
             </small>
             : <VpTrack vp={row.vp} target={row.target} ink={row.unmet ? undefined : lead.ink} mine={row.isMine} />}
           {item.rank && !sc && <span className="sr-only">, {item.rank}</span>}

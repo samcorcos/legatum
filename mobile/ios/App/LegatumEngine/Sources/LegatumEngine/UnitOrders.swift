@@ -390,17 +390,23 @@ struct UnitOrderWarPage: View {
                         Text("Keep the Peace").frame(minWidth: prompt.blocked != nil ? 132 : nil)
                     }
                     .buttonStyle(AtlasButtonStyle(filled: prompt.blocked != nil))
+                    .layoutPriority(1)
                     if prompt.blocked == nil {
-                        // No minimum width: beside Keep the Peace it would not fit a 320 pt screen.
+                        // On a 320 pt screen the longer labels take two lines beside Keep the Peace.
                         Button {
                             game.unitOrder("declare_war")
                         } label: {
+                            // "Declare War" keeps to one line at 320 pt; only the longer label of an attack takes two.
                             Text(prompt.confirm)
+                                .lineLimit(prompt.attacks ? 2 : 1)
+                                .multilineTextAlignment(.center)
+                                .padding(.vertical, 4)
                         }
                         .buttonStyle(AtlasButtonStyle(filled: true))
                         .disabled(game.busy)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .trailing)
             }
         }
     }
