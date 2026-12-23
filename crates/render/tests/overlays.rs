@@ -98,9 +98,28 @@ fn overlays_match_the_web_map() {
 #[ignore]
 fn an_app_bundle_paints_as_the_checkout_does() {
     let dir = std::env::var("APP_TERRAIN").expect("APP_TERRAIN=<app>/terrain");
-    let art = std::sync::Arc::new(
-        legatum_render::terrain::TerrainArt::load(std::path::Path::new(&dir)).expect("app art"),
+    paints_as_the_checkout_does(std::path::Path::new(&dir));
+}
+
+/// The same for the app that takes pictures of the native screens: `mobile/ios/screens/art.sh` lays its art out, with
+/// `app-dist.sh`'s own copies. Art that is missing is skipped without an error, so only a comparison notices.
+#[cfg(unix)]
+#[test]
+fn the_screenshot_tour_paints_as_the_checkout_does() {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("tour-art");
+    let _ = std::fs::remove_dir_all(&dir);
+    let script = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../mobile/ios/screens/art.sh"
     );
+    let laid_out = std::process::Command::new(script).arg(&dir).status();
+    assert!(laid_out.expect("art.sh starts").success(), "art.sh failed");
+    paints_as_the_checkout_does(&dir.join("terrain"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+fn paints_as_the_checkout_does(dir: &std::path::Path) {
+    let art = std::sync::Arc::new(legatum_render::terrain::TerrainArt::load(dir).expect("app art"));
     assert_eq!(
         art.overlay.fonts.is_some(),
         common::art().overlay.fonts.is_some(),

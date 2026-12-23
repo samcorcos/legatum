@@ -438,7 +438,7 @@ struct DealPageView: View {
                 DealNote(text: notice, colour: Atlas.bad)
             }
             if let verdict = page.verdict {
-                (Text(verdict.strong.map { "\($0) " } ?? "").bold() + Text(verdict.text))
+                (Text(verdict.strong.map { "\($0) " } ?? "").font(Atlas.strong(14)) + Text(verdict.text))
                     .font(Atlas.body(14))
                     .foregroundColor(toneColour(verdict.tone))
                     .lineLimit(3)

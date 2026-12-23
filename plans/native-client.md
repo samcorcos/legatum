@@ -472,6 +472,12 @@ Multiplayer with it chosen to host (see the online games above). Fields of a
 web save the phone does not use (rewinds, unit intros, live feedback) ride through its saves unchanged. The test
 switch and Turn times stay until native is the default.
 
+As built (2026-12-21): screenshots of the native screens (issue 2374). `mobile/ios/screens/run.sh` opens each page of `Pages.swift` and the page files beside it from a saved game in the iOS Simulator, at 320x568 and 390x844, on a Mac and in the "Screenshots of the
+native screens" job of a pull request; UI reviewers judge those pictures (`mobile/README.md`). Every new native page
+adds its line there. Not yet: the game menu, content below the fold, larger text sizes, the deal
+table, the Score ledger, the goal and free technologies pages, other pages without a `TourPage` line, and pages the
+saved games cannot reach.
+
 As built (2026-12-21): the turn's fights on the map. After End turn the map plays them as the web does: shots,
 clashes, damage, falling units, Walls breaking, cities taken, razed and looted, air strikes and interceptions, on
 the web's timings and in its order (moves and other teams' fights first, then your team's one at a time, losses first).
@@ -614,6 +620,13 @@ the shortage, the spare and what it still pays for, and each deposit by its plac
 something waits on it (a building, unit, build or upgrade), the page says who needs it, lists what uses it, and says who holds the deposits you
 have seen (or that a Levy takes it); when there is a deposit you could take, the dock's filled Show on map goes to the
 nearest one. Nothing here is an order, so online it reads the seat's own view the same way.
+
+**The shared look (issue #2711).** All text is set in the game's own faces through `Atlas` (`Feel.swift`,
+`NativeFonts.swift`), unpacked from the map's `.woff` files by `crates/native/src/fonts.rs`; Apple's font stands in only
+when a file is missing. Sizes stay fixed, and the Bold Text setting takes each face a weight heavier. Plaques, trays and
+buttons take the web phone's surfaces, hairline and shadow. Not yet: the title menu's two saved-game lines
+(`NativeGameRoot.swift`, after #2622), a few bold lines in `NativeCity.swift` and `NativeEconomy.swift` still in Apple's
+font (after #2706), and the system's own menus and dialogs, which always use Apple's font.
 
 ## Phase 3. Web and desktop use the Rust map
 

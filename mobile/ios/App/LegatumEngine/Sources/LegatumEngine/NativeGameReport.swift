@@ -334,7 +334,7 @@ private struct GameReportOverTime: View {
                         Text("Turn \(measure.lastTurn)").fixedSize()
                     }
                 }
-                .font(Atlas.body(12).monospacedDigit())
+                .font(Atlas.body(12))
                 .foregroundColor(Atlas.muted)
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(measure.spoken)

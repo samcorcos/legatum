@@ -18,6 +18,7 @@ pub mod city;
 pub mod cloud;
 pub mod deal;
 pub mod feedback;
+pub mod fonts;
 pub mod icons;
 pub mod lens;
 pub mod lists;

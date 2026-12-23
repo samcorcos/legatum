@@ -30,13 +30,18 @@ struct GuideBlock: Decodable {
     let t: String
 }
 
-/// The block's text with its bold; plain if the Markdown does not read.
-private func guideText(_ markdown: String) -> Text {
+/// The block's text at `size`, its bold in the bold face; plain if the Markdown does not read.
+private func guideText(_ markdown: String, _ size: CGFloat) -> Text {
     let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
-    if let styled = try? AttributedString(markdown: markdown, options: options) {
-        return Text(styled)
+    guard var styled = try? AttributedString(markdown: markdown, options: options) else {
+        return Text(markdown).font(Atlas.body(size))
     }
-    return Text(markdown)
+    let bold = styled.runs.filter { $0.inlinePresentationIntent?.contains(.stronglyEmphasized) == true }.map(\.range)
+    for range in bold {
+        styled[range].inlinePresentationIntent = nil
+        styled[range].font = Atlas.strong(size)
+    }
+    return Text(styled).font(Atlas.body(size))
 }
 
 /// A heading's words with no Markdown marks.
@@ -172,7 +177,7 @@ struct GuideBlockView: View {
                 .padding(.top, 6)
         case "h4", "dt":
             Text(guidePlain(block.t))
-                .font(.system(size: 16, weight: .semibold))
+                .font(Atlas.strong(16))
                 .foregroundColor(Atlas.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(block.k == "h4" ? .isHeader : [])
@@ -188,16 +193,14 @@ struct GuideBlockView: View {
                 .padding(.leading, 12)
                 .padding(.top, -10)
         case "q":
-            guideText(block.t)
-                .italic()
-                .font(Atlas.body(16))
+            Text(guidePlain(block.t))
+                .font(Atlas.quote(20))
                 .foregroundColor(Atlas.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.leading, 12)
                 .overlay(Rectangle().fill(Atlas.rule).frame(width: 2), alignment: .leading)
         case "row":
-            guideText(block.t)
-                .font(Atlas.body(14))
+            guideText(block.t, 14)
                 .foregroundColor(Atlas.ink)
                 .fixedSize(horizontal: false, vertical: true)
         default:
@@ -206,8 +209,7 @@ struct GuideBlockView: View {
     }
 
     private func paragraph(_ text: String) -> some View {
-        guideText(text)
-            .font(Atlas.body(16))
+        guideText(text, 16)
             .foregroundColor(Atlas.ink)
             .lineSpacing(3)
             .fixedSize(horizontal: false, vertical: true)

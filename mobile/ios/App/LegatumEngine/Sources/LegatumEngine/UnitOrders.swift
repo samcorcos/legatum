@@ -223,7 +223,7 @@ struct UnitOrderOrb: View {
             }
             .frame(width: 48, height: 48)
             Text(label)
-                .font(.system(size: 12, weight: on ? .bold : .semibold))
+                .font(Atlas.strong(12))
                 .foregroundColor(Atlas.ink)
                 .opacity(dim)
                 .lineLimit(2)
