@@ -13,6 +13,7 @@
 pub mod coalition;
 pub mod pact;
 
+use crate::data::{plural_name, possessive_of};
 use crate::{Event, GameState, Order, OrderError, PlayerId, TeamId};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -639,9 +640,11 @@ impl DiplomacyState {
                 // Both the proposer and the recipient read this reason, so a team either of
                 // them hasn't met stays unnamed (first-contact rule).
                 let seen = |t| empire_label_seen(state, self, &[a, b], t);
+                let first = seen(x);
                 format!(
-                    "{} is at War with {}: end that War before this Alliance",
-                    capitalized(&seen(x)),
+                    "{} {} at War with {}: end that War before this Alliance",
+                    capitalized(&first),
+                    if plural_name(&first) { "are" } else { "is" },
                     seen(y)
                 )
             })
@@ -927,10 +930,9 @@ fn closed_refusal(
         .filter(|t| *t == team || met)
         .find(|t| crate::goals::team_closed(state, *t))
         .map(|t| {
-            format!(
-                "{} has closed the country (Sakoku): a closed country can't {what}",
-                empire_label(state, t)
-            )
+            let name = empire_label(state, t);
+            let have = if plural_name(&name) { "have" } else { "has" };
+            format!("{name} {have} closed the country (Sakoku): a closed country can't {what}")
         })
 }
 
@@ -1164,8 +1166,8 @@ fn call_void_reason(state: &GameState, d: &DiplomacyState, call: &WarCall) -> Op
         .is_some_and(|r| r.state == RelationState::War && r.version == call.war_version)
     {
         return Some(format!(
-            "{}'s war on {} ended",
-            capitalized(&label(call.ally)),
+            "{} war on {} ended",
+            capitalized(&possessive_of(&label(call.ally))),
             label(call.target)
         ));
     }
@@ -1186,9 +1188,11 @@ fn call_join_blocked(
     let label = |t| empire_label_seen(state, d, &[call.team], t);
     let r = d.relation(call.team, call.target)?;
     if d.side(call.team).contains(&call.target) {
+        let target = label(call.target);
         return Some(format!(
-            "{} is also your ally: leave that Alliance first, or decline",
-            capitalized(&label(call.target))
+            "{} {} also your ally: leave that Alliance first, or decline",
+            capitalized(&target),
+            if plural_name(&target) { "are" } else { "is" }
         ));
     }
     if effective < r.guarantee_until {

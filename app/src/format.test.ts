@@ -561,6 +561,18 @@ describe('event formatting', () => {
     expect(formatEvent(events[1], twin).text).toMatch(/^Mongols · AI 7 allied with /);
   });
 
+  it.each([['Mongols', true], ['Rome', false]] as const)('verbs and possessives agree with %s', (name, plural) => {
+    const seen: ReportContext = { ...ctx, teamId: 0, empireOf: (id) => (id === 2 ? name : 'Athens'), empireName: (t) => (t === 2 ? name : 'Athens') };
+    const text = (event: Event) => formatEvent(event, seen).text;
+    const [are, have, whose] = [plural ? 'are' : 'is', plural ? '' : 's', plural ? "'" : "'s"];
+    expect(text({ type: 'CityRazeTick', city: 1, owner: 2, from: 1, at: { q: 2, r: 2 }, population_left: 2, gold: 0 })).toContain(`${name} ${are} razing`);
+    expect(text({ type: 'CapitalLost', player: 2, capital: 1, name: 'Thebes' })).toBe(`${name} no longer hold${have} the original capital Thebes: −1 VP`);
+    expect(text({ type: 'GreatWorkCompleted', player: 2, of: 2, building: 'MaribDam', vp: 1, again: false })).toContain(`${name} hold${have} the `);
+    expect(formatEvent({ type: 'EraEntered', player: 2, era: 2, first: true }, seen).details).toEqual([`${name} ${are} the first empire into the Classical era.`]);
+    const relation = { a: 1, b: 3, state: 'War' as const, effective_turn: 12, guarantee_until: 0, version: 2, security: null, war_id: 1, declarers: [1] };
+    expect(text({ type: 'WarJoined', team: 1, ally: 2, relation })).toContain(`joined ${name}${whose} war on`);
+  });
+
   it('marks ranged and meeting engagements', () => {
     const r = formatEvent({ ...battle, ranged: true, defender_hp_after: 40 }, ctx);
     expect(r.text).toContain('bombarded');
