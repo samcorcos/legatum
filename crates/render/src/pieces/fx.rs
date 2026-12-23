@@ -117,6 +117,7 @@ pub(super) fn ghosts(
                 military: u.military,
                 rank: 0,
                 hp: 100,
+                strength: None,
             })
         } else {
             Piece::Unit(UnitLook {
@@ -138,6 +139,7 @@ pub(super) fn ghosts(
                 rank: 0,
                 fortified: false,
                 badge: Badge::None,
+                strength: None,
                 stack: 0,
                 embarked: false,
             })

@@ -744,13 +744,16 @@ struct OnlineRoomPage: View {
 // MARK: On the game screen
 
 /// The other players on the map: one hairline line ("1:23 · 2 planning · Ada away"), shown only while someone is
-/// still planning or away, the timer runs, or the connection is down. A tap opens the players page.
+/// still planning or away, the timer runs, or the connection is down. A tap opens the players page. On the watch
+/// screen (`watching`), whose foot line already names who the turn waits for, only the timer and the connection.
 struct OnlineSeatBar: View {
     let status: OnlineTurnStatus
+    var watching = false
     let open: () -> Void
 
     private var planning: Int {
-        status.seats.filter { !$0.me && $0.connected && !$0.ready && $0.status != "Out of the game" }.count
+        if watching { return 0 }
+        return status.seats.filter { !$0.me && $0.connected && !$0.ready && $0.status != "Out of the game" }.count
     }
 
     private var connectionLine: String? {
@@ -763,11 +766,11 @@ struct OnlineSeatBar: View {
     }
 
     var shown: Bool {
-        (status.ready && planning > 0) || !status.awayNames.isEmpty || status.secondsLeft != nil || connectionLine != nil
+        (status.ready && planning > 0) || awayText != nil || status.secondsLeft != nil || connectionLine != nil
     }
 
     private var awayText: String? {
-        guard !status.awayNames.isEmpty else { return nil }
+        guard !watching, !status.awayNames.isEmpty else { return nil }
         return "\(OnlineWords.names(status.awayNames)) away"
     }
 

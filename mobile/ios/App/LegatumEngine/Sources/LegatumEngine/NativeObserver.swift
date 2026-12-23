@@ -73,8 +73,12 @@ struct ObserverView: View {
                 .onPreferenceChange(MapCoverKey.self) { game.mapCovered($0) }
                 .accessibilityHidden(game.watchPerspectivesOpen)
                 if game.watchPerspectivesOpen {
-                    PerspectivePage(watch: watch, game: game)
-                        .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    PerspectivePage(rows: watch.perspectives, close: { game.watchPerspectivesOpen = false }) { who in
+                        // God view is a null `who`.
+                        let value: Any = who.map { $0 as Any } ?? NSNull()
+                        game.watchSend(["m": "perspective", "who": value])
+                    }
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
                 }
             }
         }
@@ -155,8 +159,9 @@ private struct ObserverTop: View {
     }
 }
 
-/// The leaders' VP, two to a line: a long name is cut, its number never is.
-private struct LeaderGrid: View {
+/// The leaders' VP, two to a line: a long name is cut, its number never is. The online watch screen shows them too
+/// (NativeOnlineWatch.swift).
+struct LeaderGrid: View {
     let leaders: [WatchLeader]
 
     var body: some View {
@@ -265,21 +270,21 @@ private struct ObserverPlaybackBar: View {
     }
 }
 
-/// Seen by: God view, or one empire's own view. A tap chooses and closes.
-private struct PerspectivePage: View {
-    let watch: WatchSnapshot
-    @ObservedObject var game: NativeGame
+/// Seen by: God view, or one empire's own view. A tap chooses (`pick`, nil for God view) and closes. The online watch
+/// screen opens it too (NativeOnlineWatch.swift).
+struct PerspectivePage: View {
+    let rows: [WatchPerspective]
+    let close: () -> Void
+    let pick: (Int?) -> Void
 
     var body: some View {
-        PageFrame(title: "Seen by", dismiss: .close, onBack: { game.watchPerspectivesOpen = false }) {
+        PageFrame(title: "Seen by", dismiss: .close, onBack: close) {
             VStack(spacing: 0) {
-                ForEach(watch.perspectives) { row in
+                ForEach(rows) { row in
                     Button {
                         Feel.select()
-                        game.watchPerspectivesOpen = false
-                        // God view is a null `who`.
-                        let who: Any = row.who.map { $0 as Any } ?? NSNull()
-                        game.watchSend(["m": "perspective", "who": who])
+                        close()
+                        pick(row.who)
                     } label: {
                         HStack(spacing: 12) {
                             Group {
@@ -310,7 +315,7 @@ private struct PerspectivePage: View {
                     }
                     .buttonStyle(RowStyle())
                     .accessibilityAddTraits(row.on ? .isSelected : [])
-                    if row.id != watch.perspectives.last?.id {
+                    if row.id != rows.last?.id {
                         RowSeparator().padding(.leading, 16)
                     }
                 }
