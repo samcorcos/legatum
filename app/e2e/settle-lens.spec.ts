@@ -78,6 +78,12 @@ async function shot(page: Page, size: string, name: string) {
   await mkdir(`${out}/${size}`, { recursive: true });
   await page.screenshot({ path: `${out}/${size}/${name}.png`, animations: 'disabled' });
 }
+/** The legend says "Hover a tile for why": the answer must not open underneath it. */
+const expectClearOfLegend = async (page: Page) => {
+  const [card, legend] = await Promise.all(['.settlement-card', '.lens-legend'].map((q) => page.locator(q).boundingBox()));
+  expect(card!.x + card!.width <= legend!.x || card!.x >= legend!.x + legend!.width
+    || card!.y + card!.height <= legend!.y || card!.y >= legend!.y + legend!.height, 'the site card is clear of the legend').toBe(true);
+};
 const hoverHex = async (page: Page, hex: { q: number; r: number }) => {
   const at = await page.evaluate((hex) => {
     const map = document.querySelector('[data-game-map]')!;
@@ -162,6 +168,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
       const box = await card.boundingBox();
       expect(box!.x).toBeGreaterThanOrEqual(0); expect(box!.x + box!.width).toBeLessThanOrEqual(width);
       expect(box!.y).toBeGreaterThanOrEqual(0); expect(box!.y + box!.height).toBeLessThanOrEqual(height);
+      await expectClearOfLegend(page);
       await mkdir(`${out}/${size}`, { recursive: true });
       await page.screenshot({ path: `${out}/${size}/02-hover-site.png` });
       // The staged rich site: the top band, a wonder and strategic resources, in plain numbers.
@@ -171,6 +178,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) {
       await expect(card).toContainText(/^Exceptional spot for a city( \(unconfirmed\))?: /);
       await expect(card).toContainText(/Uluru 1 tile away: the city that owns it gets \+25% /);
       await expect(card).toContainText(/Mount Fuji 2 tiles away: the city that owns it gets \+25% /);
+      await expectClearOfLegend(page);
       await page.screenshot({ path: `${out}/${size}/02b-hover-exceptional.png` });
       // The click-through keeps the same plain lead and puts every weight and point behind a Details toggle.
       await showMapOptions(page);
