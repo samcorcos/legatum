@@ -157,9 +157,13 @@ test.describe(`${look} look`, () => {
       const dock = page.locator('.lobby-dock');
       await expect(dock).toContainText('Start game');
       // The dock is outside the scrolling lobby: nothing in the list can pass underneath it.
-      const scroller = (await page.locator('.lobby-inner').boundingBox())!;
+      // The lobby slides up as it opens, so wait for it to come to rest.
+      const lobbyBelowDock = async () => {
+        const scroller = (await page.locator('.lobby-inner').boundingBox())!, top = (await dock.boundingBox())!.y;
+        return scroller.y + scroller.height - top;
+      };
+      await expect.poll(lobbyBelowDock).toBeLessThanOrEqual(0.5);
       const bar = (await dock.boundingBox())!;
-      expect(scroller.y + scroller.height).toBeLessThanOrEqual(bar.y + 0.5);
       expect(bar.y + bar.height).toBeLessThanOrEqual(size.height + 0.5);
       // Scrolled to the end, the Advanced settings line shows whole above the dock.
       await page.locator('.lobby-inner').evaluate((el) => el.scrollTo(0, el.scrollHeight));
