@@ -219,6 +219,18 @@ pub struct AdvisorInput<'a> {
 
 const RESEARCH_FALLBACK: &str = "Research gives your empire new choices.";
 const PAN_HINT: &str = "Drag to move the map. Pinch to zoom.";
+/// A target with no name of its own.
+const RINGED_TILE: &str = "the tile the advisor rings";
+
+/// "tap the Archer again": the second tap on a previewed target. By then the ring is on the strip's button.
+fn tap_again(target: &str) -> String {
+    let target = if target == RINGED_TILE {
+        "the same tile"
+    } else {
+        target
+    };
+    format!("tap {target} again")
+}
 
 fn tile(hex: Hex) -> Option<AdvisorTarget> {
     Some(AdvisorTarget::Tile { hex })
@@ -953,7 +965,7 @@ fn unit_suggestion(
             let target = match (city, enemy) {
                 (Some(c), _) => c.name.clone(),
                 (None, Some(e)) => format!("the {}", unit_name(view, e.owner, e.kind)),
-                _ => "the tile the advisor rings".into(),
+                _ => RINGED_TILE.into(),
             };
             let why = move_why(view, unit, at);
             let supported = (!attack).then(|| supported_city(view, unit, at)).flatten();
@@ -971,7 +983,7 @@ fn unit_suggestion(
                     vec![
                         step(format!("Tap {target}."), tile(at)),
                         step(
-                            format!("Tap {button}, or tap {target} again."),
+                            format!("Tap {button}, or {}.", tap_again(&target)),
                             control(Control::Confirm),
                         ),
                     ],
@@ -981,7 +993,14 @@ fn unit_suggestion(
             Some(base(
                 title,
                 why,
-                vec![step(format!("Tap {target} twice."), tile(at))],
+                vec![step(
+                    if attack {
+                        format!("Tap {target} twice.")
+                    } else {
+                        format!("Tap twice on {target}.")
+                    },
+                    tile(at),
+                )],
                 current,
             ))
         }
@@ -1026,7 +1045,7 @@ fn unit_suggestion(
             ) {
                 (Some(c), _) => c.name.clone(),
                 (None, Some(e)) => format!("the {}", unit_name(view, e.owner, e.kind)),
-                _ => "the tile the advisor rings".into(),
+                _ => RINGED_TILE.into(),
             };
             let title = format!("Fire with your {name}");
             let why = "A ranged attack hits without moving and takes no damage back.".to_string();
@@ -1047,7 +1066,7 @@ fn unit_suggestion(
                     vec![
                         step(format!("Tap {target}."), tile(at)),
                         step(
-                            format!("Tap Ranged Attack, or tap {target} again."),
+                            format!("Tap Ranged Attack, or {}.", tap_again(&target)),
                             control(Control::Confirm),
                         ),
                     ],
@@ -1194,21 +1213,22 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
         }
         s
     };
-    // Follow the screen: the open picker, page or selected unit is the decision in hand. An open picker covers the
-    // rest, so nothing else is in hand, or taught, until it closes.
+    // Follow the screen: the open picker, page or selected unit is the decision in hand. An open picker or a city's
+    // page covers the map and the turn button, so nothing else is in hand, or taught, until it closes.
     let picker_open = screen.picker_open();
+    let covered = picker_open || screen.city_page.is_some();
     let in_hand = |d: &Decision| match d {
         Decision::Research { .. } => screen.research_picker,
         Decision::City { id, .. } => {
             screen.production_picker == Some(*id) || (!picker_open && screen.city_page == Some(*id))
         }
-        Decision::Unit { id, .. } => !picker_open && screen.selected_unit == Some(*id),
+        Decision::Unit { id, .. } => !covered && screen.selected_unit == Some(*id),
         Decision::Diplomacy { .. } | Decision::FreeTechs { .. } | Decision::Air { .. } => false,
     };
     let ordered = decisions
         .iter()
         .filter(|d| in_hand(d))
-        .chain(decisions.iter().filter(|d| !picker_open && !in_hand(d)));
+        .chain(decisions.iter().filter(|d| !covered && !in_hand(d)));
     for d in ordered {
         match d {
             Decision::City { id, .. } => {
@@ -1249,7 +1269,11 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
                 )));
             }
             Decision::Research { .. } => {
-                if skipped("research") || research_chosen(view, orders) {
+                // The free technologies come first: one of them may be the technology this would name.
+                let free_first = decisions
+                    .iter()
+                    .any(|d| matches!(d, Decision::FreeTechs { .. }));
+                if skipped("research") || research_chosen(view, orders) || free_first {
                     continue;
                 }
                 let tech = plan.and_then(|p| {
@@ -1298,7 +1322,7 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
             Decision::Air { .. } => continue,
         }
     }
-    if picker_open || !decisions.is_empty() || memory.learned(Some(PracticeKind::EndTurn)) {
+    if covered || !decisions.is_empty() || memory.learned(Some(PracticeKind::EndTurn)) {
         return None;
     }
     Some(Suggestion {

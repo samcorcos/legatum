@@ -30,10 +30,10 @@ fn follow(s: &mut ClientSession, snap: &Value) {
             // The map's overlay rings the same tile.
             let (_, marks) = legatum_native::session::marks(s.handle()).expect("marks");
             assert_eq!(marks.advisor, Some(at), "{card}");
-            // "Tap Bern twice.", "Tap Bern 3 times.": as many taps as the step counts.
+            // "Tap Bern twice.", "Tap twice on ...", "Tap Bern 3 times.": as many taps as the step counts.
             let words: Vec<&str> = step["instruction"].as_str().unwrap().split(' ').collect();
             let taps = match words.as_slice() {
-                [.., "twice."] => 2,
+                [.., "twice."] | ["Tap", "twice", ..] => 2,
                 [.., n, "more", "times."] | [.., n, "times."] => n.parse().unwrap(),
                 _ => 1,
             };
@@ -152,6 +152,11 @@ fn a_new_player_follows_the_advisor_for_twelve_turns() {
             }
             assert_eq!(snap["advisor_pending"], false);
             let card = snap["advisor"].clone();
+            if card.is_null() && !snap["city_page"].is_null() {
+                // A city's page covers the rest: put it away to go on.
+                call(&mut s, json!({"m": "close_page"}));
+                continue;
+            }
             if card.is_null() {
                 // Quiet: what is left is a routine the player has practised (a unit to move), or nothing.
                 let first = &snap["decisions"][0];
