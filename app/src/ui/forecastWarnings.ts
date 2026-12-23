@@ -10,6 +10,7 @@ import { atWar, barbariansSpareMe, isThreat } from '../diplomacy';
 import { distance, hexEq, hexToPixel } from '../hex';
 import { formatBreakdown } from '../format';
 import { ownerName } from '../barbarians';
+import { UNKNOWN_EMPIRE, unmetPlayer } from '../empires';
 import { productionStallText } from '../cityProgress';
 import { AUTOMATION_NO_CHOICE, cityAutomationFocus, cityAutomationPreview } from '../automation';
 import { tombOnAfterOrders } from '../goalCities';
@@ -110,7 +111,9 @@ export function occupationNote(view: PlayerView, unit: UnitView): string | null 
 /** The tile card's line for a held unit, yours or a rival's (the lock follows from public facts, #2104). */
 export function occupationTileLine(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
-  const people = unit.occupation_lock === view.me ? 'you' : ownerName(view, unit.occupation_lock);
+  // The city may be taken from an empire you haven't met.
+  const by = unit.occupation_lock;
+  const people = by === view.me ? 'you' : unmetPlayer(view, by) ? UNKNOWN_EMPIRE : ownerName(view, by);
   return `Garrison of ${occupiedCityName(view, unit)} · held here until Peace with ${people}`;
 }
 

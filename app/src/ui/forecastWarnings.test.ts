@@ -653,10 +653,14 @@ describe('occupation lock experiment', () => {
     expect(occupationSelectionNotice(view, held)).toBe(`${heldName} is holding ${city.name} down: no orders until Peace with ${ownerName(view, rival.id)}.`);
     expect(occupationLead(view, held)).toBe(`Garrisoning ${city.name}: holding the city down until Peace with ${ownerName(view, rival.id)}.`);
     expect(occupationNote(view, held)).toContain(`${city.name}'s people will not accept your rule while ${ownerName(view, rival.id)} still fights. This unit cannot leave, shoot, or disband.`);
-    expect(occupationTileLine(view, held)).toBe(`Garrison of ${city.name} · held here until Peace with ${ownerName(view, rival.id)}`);
+    const known = { ...view, diplomacy: { ...view.diplomacy, met: [rival.team] } };
+    expect(occupationTileLine(known, held)).toBe(`Garrison of ${city.name} · held here until Peace with ${ownerName(view, rival.id)}`);
     // A rival's unit held against you (#2104): the tile card names you in lower case.
     const theirs = { ...held, owner: rival.id, occupation_lock: view.me };
     expect(occupationTileLine(view, theirs)).toBe(`Garrison of ${city.name} · held here until Peace with you`);
+    // Taken from an empire you haven't met (#2805): the tile card doesn't name it.
+    const strangers = { ...view, diplomacy: { ...view.diplomacy, met: [], relations: [] } };
+    expect(occupationTileLine(strangers, held)).toBe(`Garrison of ${city.name} · held here until Peace with an unknown empire`);
     expect(occupationRefusal(view, { ...held, occupation_lock: null })).toBeNull();
     expect(occupationRangedRefusal(view, { ...held, occupation_lock: null })).toBeNull();
     expect(occupationSelectionNotice(view, { ...held, occupation_lock: null })).toBeNull();

@@ -267,6 +267,17 @@ impl<'a> Ctx<'a> {
             .map(|q| q.faction)
     }
 
+    /// Whether the seat has met no empire of this people, though one plays.
+    fn unmet_faction(&self, faction: Faction) -> bool {
+        let mut theirs = self
+            .after
+            .players
+            .iter()
+            .filter(|q| q.faction == faction)
+            .peekable();
+        theirs.peek().is_some() && theirs.all(|q| crate::diplomacy::unmet_team(self.after, q.team))
+    }
+
     fn unit_kind(&self, id: UnitId) -> Option<UnitKind> {
         self.views().find_map(|v| kind_in(v, id))
     }
