@@ -950,7 +950,6 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     // Hard Mongols (#2662): unwalled door defense, standing cavalry buffer, war discipline,
     // Keshig preservation, and late-game conversion.
     (Faction::Mongols, "door_defense", 160),
-    (Faction::Mongols, "siege_home_radius", 4),
     (Faction::Mongols, "army_hard_extra", 4),
     (Faction::Mongols, "army_war_extra", 3),
     (Faction::Mongols, "strike_eagerness", -10),
