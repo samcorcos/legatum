@@ -109,24 +109,29 @@ for (const vp of VIEWPORTS) {
           return before;
         });
         await expect(page.getByTestId('score-chip')).toHaveText('2,810 · 1st');
-        for (const hold of [false, true]) {
-          // A rival at the VP target takes the pill: the countdown to its win.
+        // Then a rival's hold, your own, and your own in a standard game: the countdown takes the pill.
+        for (const hold of ['', 'rival-hold', 'my-hold', 'standard-hold']) {
           if (hold) {
-            await page.evaluate(() => {
+            await page.evaluate((hold) => {
               const s = (window as unknown as GameWindow).legatum.getState();
-              s.set({ views: s.views!.map((v) => { const rival = v.standings.find((t) => t.team !== v.team)!; return { ...v, standings: v.standings.map((t) => (t === rival ? { ...t, vp: t.target, victory_hold: { turns_held: 1, turns_needed: 10 } } : t)) }; }) });
-            });
-            await expect(page.locator('.m-race.hold')).toBeVisible();
+              s.set({ views: s.views!.map((v) => {
+                const holder = v.standings.find((t) => (t.team === v.team) === (hold !== 'rival-hold'))!;
+                return { ...v, players: hold === 'standard-hold' ? v.players.map((p) => ({ ...p, score: [] })) : v.players,
+                  standings: v.standings.map((t) => (t === holder ? { ...t, vp: t.target, victory_hold: { turns_held: 1, turns_needed: 10 } } : { ...t, vp: 0, victory_hold: null })) };
+              }) });
+            }, hold);
+            await expect(page.locator('.m-race.hold')).toContainText(hold === 'rival-hold' ? 'wins in' : 'You win in');
+            await expect(page.locator('.m-limit')).toHaveCount(hold === 'standard-hold' ? 0 : 1);
           }
-          for (const width of [430, 412, 402, 390, 375, 360, 344, 320]) {
+          for (const width of [440, 430, 412, 402, 390, 375, 360, 344, 320]) {
             await page.setViewportSize({ width, height: 664 });
-            await shot(page, `blitz-top-row-${hold ? 'hold-' : ''}${width}`);
+            await shot(page, `blitz-top-row-${hold}${hold && '-'}${width}`);
             const bad = await page.locator('.m-top > :not(.m-grow):visible').evaluateAll((els) => els.flatMap((el, i) => {
               const r = el.getBoundingClientRect(), next = els[i + 1]?.getBoundingClientRect();
-              const cut = el.matches('.m-plq') && [...el.querySelectorAll('b, .m-inc')].some((b) => b.getBoundingClientRect().right > r.right - 4);
+              const cut = el.matches('.m-plq') && [...el.querySelectorAll('b, .m-inc, span')].some((b) => b.getBoundingClientRect().right > r.right - 4);
               return cut || r.right > innerWidth - 7 || (next && r.right > next.left) ? [el.className] : [];
             }));
-            expect(bad, `the top row fits at ${width}${hold ? ' in a hold' : ''}`).toEqual([]);
+            expect(bad, `the top row fits at ${width} ${hold}`).toEqual([]);
           }
         }
         await page.evaluate((views) => (window as unknown as GameWindow).legatum.getState().set({ views }), real);
