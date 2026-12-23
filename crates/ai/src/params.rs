@@ -1114,6 +1114,7 @@ const BUILTIN_HARD_SWITZERLAND_DECISIONS: &[(&str, i32)] = &[
 /// `BUILTIN_FACTION_DECISIONS` + 21 Hard undo overrides with the 19 effective non-default
 /// rules-grounded genes (Easy/Normal unchanged, Hard Sparta behavior bit-identical).
 const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
+    ("air_tech", 350),
     ("approach_scout", 1),
     ("army_military_bonus", 0),
     ("army_war_extra", 3),
@@ -1133,12 +1134,12 @@ const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
     ("open_followup", 1),
     ("peace_credibility", 450),
     ("planned_stage", 1),
-    ("production_building_percent", 120),
-    ("production_settler_percent", 65),
+    ("production_building_percent", 135),
+    ("production_settler_percent", 105),
     ("research_economy_percent", 120),
-    ("research_science_percent", 125),
+    ("research_science_percent", 135),
     ("second_front_temperament", -50),
-    ("settler_open_cities", 2),
+    ("settler_open_cities", 4),
     ("sparta_conquest_bundle", 0),
     ("sparta_march_min_hp", 50),
     ("storm_forecast", 2),
