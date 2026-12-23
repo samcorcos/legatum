@@ -122,6 +122,8 @@ it('shows a plain error, keeps retrying by itself, and recovers', async () => {
   await mount();
   expect(host.querySelector('[data-state="error"]')?.textContent).toContain('The list of games could not be loaded.');
   expect(host.textContent).toContain('Trying again');
+  // There is no list yet, so nothing says it updates.
+  expect(host.querySelector('.setup-lede')!.textContent!.trim()).toBe('');
   lobby = async () => ({ ok: true, json: async () => ({ rooms: [room()] }) });
   await act(async () => { vi.advanceTimersByTime(3000); });
   await flush();

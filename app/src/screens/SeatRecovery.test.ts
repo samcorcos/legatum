@@ -71,18 +71,22 @@ it.each([true, false])('offers explicit reclaim after an invalid saved credentia
   expect(useGame.getState().net?.credentialRejected).toBe(true);
   expect(!!button('Reclaim my seat')).toBe(isLocal);
 
+  if (!isLocal) {
+    // The seat is no longer this guest's: nothing retries it, reclaims it or offers it as theirs.
+    await act(async () => vi.advanceTimersByTime(60_000));
+    useGame.getState().reclaimOnlineSeat();
+    expect(sockets).toHaveLength(1);
+    expect(rememberedSeat()).toBeNull();
+    expect(container.textContent).not.toMatch(/Your seat|Rejoin/);
+    expect(container.textContent).toContain('Invalid seat credential.');
+    return;
+  }
   await act(async () => {
     sockets[0].drop();
     vi.advanceTimersByTime(500);
     sockets[1].open();
   });
   expect(sockets[1].sent).toEqual([{ type: 'join', seat: 0, name: 'Host', token: 'expired-token' }]);
-  if (!isLocal) {
-    useGame.getState().reclaimOnlineSeat();
-    expect(sockets).toHaveLength(2);
-    expect(rememberedSeat()?.token).toBe('expired-token');
-    return;
-  }
   await act(async () => button('Reclaim my seat')!.click());
   expect(button('Reclaim my seat')!.disabled).toBe(true);
   sockets[2].open();

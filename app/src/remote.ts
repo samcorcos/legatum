@@ -291,6 +291,16 @@ function keepSeat(k: KeptSeat) {
   }
 }
 
+/** Forget a seat the host no longer accepts, unless another tab has since kept a newer one. */
+function forgetKeptSeat(room: string, token: string | null) {
+  if (!token || keptSeat(room)?.token !== token) return;
+  try {
+    globalThis.localStorage?.removeItem(KEPT_KEY);
+  } catch {
+    // best effort: the host refuses the seat again
+  }
+}
+
 /** This device's kept seat in the game at `room`, if any. */
 export function keptSeat(room: string): KeptSeat | null {
   try {
@@ -705,16 +715,20 @@ export class RemoteClient implements GameClient {
         pending.resolve(msg.quote);
         break;
       }
-      case 'error':
+      case 'error': {
         this.validatingOrders = [];
         if (sock && msg.code === 'seat_taken') this.takeoverSocket = sock;
-        if (msg.code && GIVE_UP_CODES.has(msg.code)) {
-          // A join code the host refused, or the host removed this player: waiting cannot fix it.
+        // The seat is no longer this guest's: the host removed them, or has opened the seat since. The host's
+        // own tab keeps its seat, which it can reclaim.
+        const seatLost = msg.code === 'removed' || (msg.code === 'invalid_seat_credential' && this.room !== '');
+        if (seatLost || (msg.code && GIVE_UP_CODES.has(msg.code))) {
+          // A join code the host refused, or a lost seat: waiting cannot fix it.
           this.stopped = true;
           this.socket = null;
           if (this.pingTimer) this.timers.stop(this.pingTimer);
           this.pingTimer = null;
-          if (msg.code === 'removed') {
+          if (seatLost) {
+            forgetKeptSeat(this.room, this.token);
             this.token = null;
             rememberSeat(null);
           }
@@ -723,6 +737,7 @@ export class RemoteClient implements GameClient {
         }
         this.listeners.error?.(msg.message, msg.code);
         break;
+      }
       case 'pong':
         break;
       case 'map_ping':
