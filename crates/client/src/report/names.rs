@@ -5,21 +5,13 @@ use crate::diplomacy::{empire_name, unmet_team};
 use crate::founding::empire_of_player;
 use crate::pickers::item_name;
 use legatum_core::data::{MAX_WALL_UPGRADES, WALL_UPGRADE_BONUS_PERCENT};
+pub use legatum_core::diplomacy::possessive_of;
 use legatum_core::resources::{self, Resource};
 use legatum_core::{
     BuildingKind, CityId, Faction, Hex, PlayerId, ProductionItem, TeamId, UnitId, UnitKind,
 };
 
 pub const UNKNOWN_EMPIRE: &str = "an unknown empire";
-
-/// TS `possessiveOf`: "Mongols'", "Sparta's".
-pub fn possessive_of(name: &str) -> String {
-    if name.ends_with('s') {
-        format!("{name}'")
-    } else {
-        format!("{name}'s")
-    }
-}
 
 pub fn cap(text: &str) -> String {
     let mut c = text.chars();

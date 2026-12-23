@@ -595,7 +595,8 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             let subject = if *owner == me {
                 "You are".into()
             } else {
-                format!("{} is", who(*owner))
+                let name = who(*owner);
+                format!("{name} {}", if plural_name(&name) { "are" } else { "is" })
             };
             let left = turns_left(*population_left);
             let gold = if *gold > 0 {
@@ -1163,7 +1164,8 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                 let gets = if *seller == me {
                     "you get".into()
                 } else {
-                    format!("{} gets", who(*seller))
+                    let name = who(*seller);
+                    format!("{name} {}", verb_for(&name, "get"))
                 };
                 format!("{deal}: {gets} {paid} Gold")
             } else {
@@ -1558,7 +1560,11 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             capital,
             name,
         } => {
-            let hold = if *player == me { "hold" } else { "holds" };
+            let hold = if *player == me {
+                "hold".into()
+            } else {
+                verb_for(&who(*player), "hold")
+            };
             line(
                 Victory,
                 format!(
@@ -1726,9 +1732,9 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             ..
         } => {
             let verb = match (again, *player == me) {
-                (true, _) => "retook",
-                (_, true) => "hold",
-                _ => "holds",
+                (true, _) => "retook".into(),
+                (_, true) => "hold".into(),
+                _ => verb_for(&who(*player), "hold"),
             };
             line(
                 Victory,
@@ -2704,7 +2710,7 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
                 let friend = if ours {
                     "your".into()
                 } else {
-                    format!("{friend}'s")
+                    possessive_of(&friend)
                 };
                 format!("{subject} joined {friend} war on {foe}")
             };
@@ -2749,7 +2755,7 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
             let whose = if call.ally == own {
                 "your".into()
             } else {
-                format!("{ally}'s")
+                possessive_of(&ally)
             };
             let text = if *joined {
                 format!("{who} joined {whose} war on {target}")

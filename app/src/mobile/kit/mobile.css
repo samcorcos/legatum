@@ -22,9 +22,9 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-plq.warn { border-color: var(--bad); box-shadow: 0 0 0 2px var(--bad), var(--m-float); }
 .m-tiny { display: none; }
 /* Switzerland's Reserve on the treasury plaque (shell/Hud.tsx): the target muted after the figure, the share a gold
-   hairline under it, and a green ring once held (a bankruptcy warning's red ring still wins). */
+   hairline on a faint track under it, and a green ring once held (a bankruptcy warning's red ring still wins). */
 .m-treasury .m-of { margin-left: -4px; color: var(--ink-2); font-weight: 500; }
-.m-hoard-line { position: absolute; left: 31px; bottom: 5px; width: calc((100% - 41px) * var(--m-done, 0%) / 100%); height: 2px; border-radius: 1px; background: var(--y-gold); pointer-events: none; }
+.m-hoard-line { position: absolute; left: 31px; bottom: 5px; right: 10px; height: 2px; border-radius: 1px; background: linear-gradient(to right, var(--y-gold) var(--m-done, 0%), var(--rule) 0); pointer-events: none; }
 .m-treasury.held:not(.warn) { border-color: var(--good); box-shadow: 0 0 0 1px var(--good), var(--m-float); }
 .m-treasury.held .m-hoard-line { background: var(--good); }
 .m-reserve-rule { margin: 4px 0 2px; font: 500 13px/1.35 var(--sans); color: var(--ink); }

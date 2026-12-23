@@ -48,7 +48,12 @@ fn svgs(dir: &Path) -> Vec<(String, PathBuf)> {
 
 /// Render an SVG at `size` device px square.
 fn rasterise(data: &[u8], size: u32) -> Option<Pixmap> {
-    let tree = resvg::usvg::Tree::from_data(data, &resvg::usvg::Options::default()).ok()?;
+    let tree = resvg::usvg::Tree::from_data(
+        data,
+        &resvg::usvg::Options::default(),
+        &resvg::usvg::Resolvers::default(),
+    )
+    .ok()?;
     let mut pm = Pixmap::new(size, size)?;
     let t = tree.size();
     let k = Transform::from_scale(size as f32 / t.width(), size as f32 / t.height());
