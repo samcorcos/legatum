@@ -20,7 +20,7 @@ import { EmpireCrest, VpSeal } from '../ui/vpParts';
 import { momentPicture, vignetteFor } from './momentArt';
 import { RewardEmblem } from './RewardEmblem';
 import { momentPrimary } from './momentActions';
-import { DURATION, heldMoment, momentsForTurn, planMoments, type Counter, type Moment } from './moments';
+import { DURATION, heldMoment, momentsForTurn, planMoments, treatyUpkeep, type Counter, type Moment } from './moments';
 import { UnlockMomentCard, activateUnlock } from './UnlockMoment';
 import { EraUpTakeover, activateEraUp } from './EraUpTakeover';
 import { ScoreCheck } from './ScoreCheck';
@@ -320,7 +320,7 @@ export function MomentLane({ phone }: { phone?: PhoneMoments }) {
         </ul> : <p className="moment-effect plain"><span><Amounts text={card.effect} /></span></p>}
         {(card.treaty?.gold || card.treaty?.upkeep !== undefined) && <div className="moment-treaty-terms">
         {card.treaty?.gold && <p className={`moment-treaty-gold ${card.treaty.gold.received ? 'gain' : 'cost'}`} data-testid="moment-treaty-gold"><b><Amounts text={card.treaty.gold.text} /></b></p>}
-        {card.treaty?.upkeep !== undefined && <p className={`moment-treaty-gold ${card.treaty.upkeep ? 'cost' : ''}`} data-testid="moment-treaty-upkeep"><b><Amounts text={card.treaty.upkeep ? `Upkeep −${card.treaty.upkeep} Gold a turn` : 'No upkeep for now'} /></b></p>}
+        {card.treaty?.upkeep !== undefined && <p className={`moment-treaty-gold ${card.treaty.upkeep ? 'cost' : ''}`} data-testid="moment-treaty-upkeep"><b><Amounts text={treatyUpkeep(card.treaty)!} /></b></p>}
         </div>}
         {card.lore && !card.wonder && <p className="moment-lore">“{card.lore}”</p>}
         {card.details.length > 0 && <div className="moment-details">{card.details.map((text) => <p key={text}><Amounts text={text} /></p>)}</div>}

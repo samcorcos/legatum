@@ -17,7 +17,7 @@ import { eraCinematic, eraFilmPlayed, markEraFilmPlayed } from '../../celebrate/
 import type { EraUpCard } from '../../celebrate/eraUp';
 import { filmUrl } from '../../celebrate/filmManifest';
 import { GREETING } from '../../celebrate/greetings';
-import type { Moment } from '../../celebrate/moments';
+import { treatyUpkeep, type Moment } from '../../celebrate/moments';
 import type { NamingCard } from '../../celebrate/naming';
 import type { ScoreCheckCard } from '../../celebrate/scoreCheckCards';
 import { unitIntroCopy, type UnitIntroCard } from '../../celebrate/unitIntroModel';
@@ -86,7 +86,7 @@ function MomentStrip({ card, dismiss, more }: { card: Moment; dismiss(): void; m
   // Who it is about, when it has no painting: their leader for a treaty or a fallen empire, else your crest.
   const people = card.treaty?.theirs.faction ?? card.frame ?? null;
   const portrait = people ? leaderPortraitUrl(people, true) : null;
-  const line = card.gains?.length ? card.gains.map((g) => g.text).join(' · ') : card.treaty?.gold?.text ?? card.effect;
+  const line = card.gains?.length ? card.gains.map((g) => g.text).join(' · ') : [card.treaty?.gold?.text ?? card.effect, treatyUpkeep(card.treaty)].filter(Boolean).join(card.treaty?.gold ? ' · ' : ' ');
   const go = () => { feel.select(); primary.act(); dismiss(); };
   // Under a title too long to share its row the count wraps onto a row of its own: its target then grows downward only,
   // never over the title (whose tap shows the place). Measured, since CSS cannot tell a wrapped flex item.
