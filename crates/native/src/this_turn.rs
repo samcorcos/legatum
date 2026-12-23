@@ -522,6 +522,17 @@ impl ClientSession {
             .unwrap_or(first)
     }
 
+    /// What the turn button goes to (`next_decision`).
+    pub(super) fn next_of<'a>(&self, decisions: &'a [Decision]) -> Option<&'a Decision> {
+        let first = decisions.first()?;
+        let Decision::Unit { id, .. } = first else {
+            return Some(first);
+        };
+        let next = self.next_waiting(*id, decisions);
+        let is_next = |d: &&Decision| matches!(d, Decision::Unit { id, .. } if *id == next);
+        Some(decisions.iter().find(is_next).unwrap_or(first))
+    }
+
     fn next_card(&self, decisions: &[Decision]) -> Option<NextCard> {
         let view = &self.view;
         let faction = view.faction_of(view.me);
@@ -538,7 +549,7 @@ impl ClientSession {
             what: unit_name(view, view.me, kind).into(),
             picture: unit_picture(kind, faction),
         };
-        Some(match decisions.first()? {
+        Some(match self.next_of(decisions)? {
             Decision::Diplomacy {
                 team, empire, what, ..
             } => NextCard {
@@ -546,10 +557,7 @@ impl ClientSession {
                 what: format!("Answer {empire}"),
                 picture: seal(view, *team),
             },
-            Decision::Unit { id, .. } => {
-                let id = self.next_waiting(*id, decisions);
-                unit(view.units.iter().find(|u| u.id == id)?.kind)
-            }
+            Decision::Unit { id, .. } => unit(view.units.iter().find(|u| u.id == *id)?.kind),
             Decision::Air { id, .. } => unit(view.aircraft.iter().find(|a| a.id == *id)?.kind),
             Decision::City { id, .. } => card(
                 "Choose production",

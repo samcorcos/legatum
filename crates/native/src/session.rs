@@ -1701,6 +1701,7 @@ impl ClientSession {
         let (turn, orders) = (self.view.turn, self.plan.orders.clone());
         let done = self.dispatch(request);
         self.note_orders(turn, orders, request);
+        self.keep_list();
         done?;
         self.snapshot()
     }
@@ -1793,7 +1794,6 @@ impl ClientSession {
                 };
                 if let Some(u) = unit.or(selected) {
                     self.plan.clear_unit_order(u);
-                    self.close_empty_queue();
                 }
             }
             Request::OpenProduction { city } => {
@@ -2100,11 +2100,9 @@ impl ClientSession {
             Request::Rename { unit, name } => self.rename(unit, &name)?,
             Request::CancelRename { unit } => {
                 legatum_client::unit_orders::clear_rename(&mut self.plan.orders, unit);
-                self.close_empty_queue();
             }
             Request::CancelPromotion { unit } => {
                 legatum_client::unit_orders::clear_promotion(&mut self.plan.orders, unit);
-                self.close_empty_queue();
             }
             Request::PlanAhead { on } => {
                 if !on {
@@ -2540,6 +2538,10 @@ impl ClientSession {
     /// sweep goes on from it (so Next reaches every waiting unit, not two in turn). With the only
     /// waiting unit in hand nothing changes; the screens re-centre on it.
     fn next_decision(&mut self) {
+        // From This turn, the list goes first: what Next opens would stay under it.
+        if self.page == Some(Page::ThisTurn) {
+            self.page = None;
+        }
         let decisions = self.decisions();
         let Some(first) = decisions.first() else {
             return;
@@ -4991,7 +4993,7 @@ mod tests {
             json!({ "m": "open_research" }),
             json!({ "m": "open_rivals" }),
             json!({ "m": "open_city", "city": city }),
-            json!({ "m": "open_queued" }),
+            json!({ "m": "open_this_turn" }),
             json!({ "m": "next_decision" }),
         ] {
             let snap = s.call(&request.to_string()).unwrap();

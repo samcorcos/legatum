@@ -455,7 +455,6 @@ impl ClientSession {
             }
             Request::CancelAirOrder { plane } => {
                 self.edit_plan(|plan, view| set_air_order(view, &mut plan.orders, plane, None))?;
-                self.close_empty_queue();
             }
             Request::PromoteAircraft { plane, perk } => match self.own_aircraft(plane) {
                 None => self.notice = Some("That aircraft is not yours.".into()),

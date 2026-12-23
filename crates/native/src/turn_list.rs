@@ -3,15 +3,19 @@
 //! every order given, each with its ×. And Undo for a few seconds after an order the map draws no mark for. A child
 //! module of the session, like `this_turn.rs`.
 
-use super::economy::StripRow;
+use super::economy::{StripRow, queued_row};
 use super::{ClientSession, Page};
 use crate::art::{Picture, unit_picture};
+use legatum_client::advisor::can_fortify;
 use legatum_client::alarms::{AlarmKind, city_alarms};
+use legatum_client::deals::thousands;
 use legatum_client::diplomacy::{empire_name, treaty_name};
 use legatum_client::pickers::{item_name, unit_name};
 use legatum_client::plan::Decision;
+use legatum_client::rel::relation_with;
+use legatum_client::report::with_the;
 use legatum_client::supply::place_name;
-use legatum_core::diplomacy::Agreement;
+use legatum_core::diplomacy::{Agreement, RelationState, TreatyKind};
 use legatum_core::view::UnitView;
 use legatum_core::{CityId, Faction, Hex, Order, TeamId, UnitId};
 use serde::{Deserialize, Serialize};
@@ -33,6 +37,27 @@ pub struct Undo {
 pub struct TurnListUi {
     undo: Option<Undo>,
     count: u64,
+    listed: Option<Listed>,
+}
+
+/// What the open list shows. Its rows stay where they are until it closes, whatever a × does, so no row moves under a
+/// thumb.
+#[derive(Clone)]
+struct Listed {
+    turn: u32,
+    /// The decisions left when it opened (`decision_id`), what the turn button goes to first.
+    needs: Vec<String>,
+    look: Vec<TurnRow>,
+    orders: Vec<Slot>,
+}
+
+/// An order's place in the list.
+#[derive(Clone)]
+struct Slot {
+    row: StripRow,
+    /// Its place in the plan, for Put back.
+    at: usize,
+    cancelled: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -40,11 +65,13 @@ pub struct TurnListUi {
 enum TurnListRequest {
     /// The turn number: this turn's list.
     OpenThisTurn,
-    /// A row that needs you: what Next would open for it.
-    OpenDecision { index: usize },
-    /// The × of an order given. The order itself, so a list that moved under the finger never cancels another; as JSON
-    /// text, because the app rewrites the keys of an object it sends back (`stop_on_block`).
-    CancelGiven { order: String },
+    /// A row that needs you: what Next would open for it (`decision_id`).
+    OpenDecision { decision: String },
+    /// The × of a row: take back these orders (`economy::queued_row`). The orders themselves, so it never takes back
+    /// another and a second tap does nothing.
+    CancelGiven { orders: String },
+    /// Give the orders of a cancelled row again.
+    PutBack { orders: String },
     /// Take back the last order (its notice's id).
     Undo { id: u64 },
 }
@@ -52,6 +79,8 @@ enum TurnListRequest {
 /// One row: its picture, a bold name with a few words after it, and a second line.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct TurnRow {
+    /// What it stands for, so the row stays itself while others come and go.
+    pub id: String,
     pub picture: Picture,
     pub alarm: bool,
     pub subject: String,
@@ -65,11 +94,13 @@ pub struct TurnRow {
 #[derive(Debug, Serialize)]
 pub struct TurnListPage {
     pub title: String,
-    /// "3 need you", or "Nothing needs you this turn".
+    /// "3 need you", "Nothing needs you", or online "You are Ready".
     pub kicker: String,
-    /// What Next goes to, in the order it visits them.
+    /// The decisions left, what the turn button goes to first.
     pub needs: Vec<TurnRow>,
     pub look: Vec<TurnRow>,
+    /// Decisions that came up while the list was open (a unit whose order was cancelled), under everything else.
+    pub also: Vec<TurnRow>,
     /// "12 orders given" and each one.
     pub given: Option<String>,
     pub orders: Vec<StripRow>,
@@ -95,6 +126,11 @@ fn icon(name: &str) -> Picture {
     }
 }
 
+/// A decision's name in requests: itself, as JSON text.
+fn decision_id(decision: &Decision) -> String {
+    serde_json::to_string(decision).unwrap_or_default()
+}
+
 /// An order's words. `marked` when the map already draws it (a move's route, a shot's target).
 struct Told {
     title: String,
@@ -109,6 +145,23 @@ struct Given {
     marked: bool,
 }
 
+impl Slot {
+    /// Its row in the list: once cancelled, it says so and offers to give the order again.
+    fn shown(self) -> StripRow {
+        if !self.cancelled {
+            return self.row;
+        }
+        StripRow {
+            line: Some("Cancelled".into()),
+            open: None,
+            cancel: None,
+            cancel_label: None,
+            put_back: Some(json!({ "m": "put_back", "orders": self.row.id })),
+            ..self.row
+        }
+    }
+}
+
 impl ClientSession {
     /// A This turn request, answered here; false for any other.
     pub(super) fn turn_list_call(&mut self, request: &str) -> Result<bool, String> {
@@ -118,19 +171,39 @@ impl ClientSession {
         self.notice = None;
         match request {
             TurnListRequest::OpenThisTurn => self.open_list(Page::ThisTurn),
-            TurnListRequest::OpenDecision { index } => {
-                if let Some(decision) = self.decisions().get(index).cloned() {
-                    self.close_page();
-                    self.open_decision(&decision);
+            TurnListRequest::OpenDecision { decision: id } => {
+                self.close_page();
+                match self.decisions().into_iter().find(|d| decision_id(d) == id) {
+                    Some(decision) => self.open_decision(&decision),
+                    None => self.notice = Some("That no longer needs you.".into()),
                 }
             }
-            TurnListRequest::CancelGiven { order } => {
-                let order: Order = serde_json::from_str(&order).map_err(|e| e.to_string())?;
-                self.edit_plan(|plan, _| plan.orders.retain(|o| *o != order))?;
+            TurnListRequest::CancelGiven { orders } => {
+                let given: Vec<Order> = serde_json::from_str(&orders).map_err(|e| e.to_string())?;
+                self.edit_plan(|plan, _| {
+                    for order in &given {
+                        if let Some(i) = plan.orders.iter().position(|o| o == order) {
+                            plan.orders.remove(i);
+                        }
+                    }
+                })?;
+            }
+            TurnListRequest::PutBack { orders } => {
+                let given: Vec<Order> = serde_json::from_str(&orders).map_err(|e| e.to_string())?;
+                let slot = self.turn_list.listed.as_ref().and_then(|l| {
+                    l.orders
+                        .iter()
+                        .find(|s| s.cancelled && s.row.given == given)
+                });
+                if let Some(at) = slot.map(|s| s.at) {
+                    self.edit_plan(|plan, _| {
+                        let at = at.min(plan.orders.len());
+                        plan.orders.splice(at..at, given);
+                    })?;
+                }
             }
             TurnListRequest::Undo { id } => {
-                if let Some(undo) = self.turn_list.undo.take()
-                    && undo.id == id
+                if let Some(undo) = self.turn_list.undo.take_if(|u| u.id == id)
                     && undo.turn == self.view.turn
                     && undo.after == self.plan.orders
                 {
@@ -163,22 +236,25 @@ impl ClientSession {
         let now = std::mem::replace(&mut self.plan.orders, before);
         let was = self.given();
         let before = std::mem::replace(&mut self.plan.orders, now);
-        let words = |g: &Given| match &g.row.line {
-            Some(line) => format!("{}: {}", g.row.title, line),
+        // The orders themselves are compared, one for one: two units can be told the same thing in the same words.
+        let mut fresh: Vec<&Given> = after.iter().collect();
+        let mut gone: Vec<&Given> = Vec::new();
+        for g in &was {
+            match fresh.iter().position(|f| f.row.given == g.row.given) {
+                Some(i) => drop(fresh.remove(i)),
+                None => gone.push(g),
+            }
+        }
+        let words = |g: &&Given| match &g.row.line {
+            Some(line) => format!("{}: {line}", g.row.title),
             None => g.row.title.clone(),
         };
-        let (was, after): (Vec<_>, Vec<_>) = (
-            was.iter().map(|g| (words(g), g.marked)).collect(),
-            after.iter().map(|g| (words(g), g.marked)).collect(),
-        );
         // What is new says it; with nothing new, what is gone.
-        let text = match after.iter().find(|g| !was.contains(g)) {
-            Some((text, marked)) => (!marked).then(|| text.clone()),
-            None => was
-                .iter()
-                .find(|g| !after.contains(g))
-                .filter(|(_, marked)| !marked)
-                .map(|(text, _)| format!("Cancelled. {text}")),
+        let text = if fresh.is_empty() {
+            let gone = gone.iter().find(|g| !g.marked);
+            gone.map(|g| format!("Cancelled. {}", words(g)))
+        } else {
+            fresh.iter().find(|g| !g.marked).map(words)
         };
         if let Some(text) = text {
             self.turn_list.count += 1;
@@ -207,28 +283,86 @@ impl ClientSession {
         }
     }
 
+    /// The list as it opens.
+    fn list_now(&self) -> Listed {
+        let decisions = self.decisions();
+        let next = self.next_of(&decisions).map(decision_id);
+        let mut needs: Vec<String> = decisions.iter().map(decision_id).collect();
+        // Stable, so the others keep Next's order.
+        needs.sort_by_key(|id| Some(id) != next.as_ref());
+        let given = self.given();
+        Listed {
+            turn: self.view.turn,
+            needs,
+            look: self.look_rows(),
+            orders: given.into_iter().map(|g| self.slot(g.row)).collect(),
+        }
+    }
+
+    fn slot(&self, row: StripRow) -> Slot {
+        let first = |o: &Order| row.given.first() == Some(o);
+        Slot {
+            at: self.plan.orders.iter().position(first).unwrap_or(0),
+            cancelled: false,
+            row,
+        }
+    }
+
+    /// After a request: the open list keeps its rows. A cancelled order's row stays, and says so.
+    pub(super) fn keep_list(&mut self) {
+        if self.page != Some(Page::ThisTurn) {
+            self.turn_list.listed = None;
+            return;
+        }
+        let Some(mut list) = self
+            .turn_list
+            .listed
+            .take()
+            .filter(|l| l.turn == self.view.turn)
+        else {
+            self.turn_list.listed = Some(self.list_now());
+            return;
+        };
+        let mut given = self.given();
+        for slot in &mut list.orders {
+            match given.iter().position(|g| g.row.given == slot.row.given) {
+                Some(i) => *slot = self.slot(given.remove(i).row),
+                None => slot.cancelled = true,
+            }
+        }
+        list.orders
+            .extend(given.into_iter().map(|g| self.slot(g.row)));
+        self.turn_list.listed = Some(list);
+    }
+
     fn turn_list_page(&self, decisions: &[Decision]) -> TurnListPage {
-        let orders: Vec<StripRow> = self.given().into_iter().map(|g| g.row).collect();
-        let n = decisions.len();
+        let list = self.turn_list.listed.clone();
+        let list = list.unwrap_or_else(|| self.list_now());
+        let mut left: Vec<(String, &Decision)> =
+            decisions.iter().map(|d| (decision_id(d), d)).collect();
+        let mut needs = Vec::new();
+        for id in &list.needs {
+            if let Some(i) = left.iter().position(|(d, _)| d == id) {
+                needs.push(self.need_row(left.remove(i).1));
+            }
+        }
+        let given = list.orders.iter().filter(|s| !s.cancelled).count();
         TurnListPage {
             title: "This turn".into(),
-            kicker: match n {
+            kicker: match decisions.len() {
+                _ if self.online.as_ref().is_some_and(|r| r.ready) => "You are Ready".into(),
                 0 => "Nothing needs you".into(),
                 1 => "1 needs you".into(),
                 n => format!("{n} need you"),
             },
-            needs: decisions
-                .iter()
-                .enumerate()
-                .filter_map(|(i, d)| self.need_row(i, d))
-                .collect(),
-            look: self.look_rows(),
-            given: match orders.len() {
-                0 => None,
-                1 => Some("1 order given".into()),
-                n => Some(format!("{n} orders given")),
-            },
-            orders,
+            needs,
+            look: list.look,
+            also: left.iter().map(|(_, d)| self.need_row(d)).collect(),
+            given: (!list.orders.is_empty()).then(|| match given {
+                1 => "1 order given".into(),
+                n => format!("{n} orders given"),
+            }),
+            orders: list.orders.into_iter().map(Slot::shown).collect(),
         }
     }
 
@@ -257,20 +391,22 @@ impl ClientSession {
             .unwrap_or_else(|| unit_name(&self.view, u.owner, u.kind).into())
     }
 
-    /// One decision left (TS `decisionRow`).
-    fn need_row(&self, index: usize, decision: &Decision) -> Option<TurnRow> {
+    /// One decision left (TS `decisionRow`). Every decision has a row, so the list and the count agree.
+    fn need_row(&self, decision: &Decision) -> TurnRow {
         let view = &self.view;
         let faction = view.faction_of(view.me);
         let row = |picture: Picture, subject: String, rest: &str, sub: Option<String>| TurnRow {
+            id: decision_id(decision),
             picture,
             alarm: false,
             subject,
             rest: (!rest.is_empty()).then(|| rest.into()),
             sub,
-            go: json!({ "m": "open_decision", "index": index }),
+            go: json!({ "m": "open_decision", "decision": decision_id(decision) }),
             pos: None,
         };
-        Some(match decision {
+        let words = |label: &str| row(icon("milestone-six-techs"), label.into(), "", None);
+        match decision {
             Decision::Diplomacy {
                 id,
                 team,
@@ -278,22 +414,16 @@ impl ClientSession {
                 what,
                 ..
             } => {
-                let by = view
-                    .diplomacy
-                    .proposals
-                    .iter()
-                    .find(|p| p.id == *id)
-                    .map(|p| p.respond_by)
-                    .or_else(|| {
-                        view.diplomacy
-                            .calls
-                            .iter()
-                            .find(|c| c.id == *id)
-                            .map(|c| c.respond_by)
-                    });
-                let sub = match by {
-                    Some(turn) => format!("{what} · answer by turn {turn}"),
-                    None => what.clone(),
+                let offer = view.diplomacy.proposals.iter().find(|p| p.id == *id);
+                let call = view.diplomacy.calls.iter().find(|c| c.id == *id);
+                let sub = match (offer, call) {
+                    (_, Some(c)) => format!(
+                        "Against {} · answer by turn {}",
+                        with_the(&empire_name(view, c.target)),
+                        c.respond_by
+                    ),
+                    (Some(p), None) => format!("{what} · answer by turn {}", p.respond_by),
+                    (None, None) => what.clone(),
                 };
                 row(
                     super::this_turn::seal(view, *team),
@@ -302,8 +432,10 @@ impl ClientSession {
                     Some(sub),
                 )
             }
-            Decision::Unit { id, .. } => {
-                let u = view.units.iter().find(|u| u.id == *id)?;
+            Decision::Unit { id, label } => {
+                let Some(u) = view.units.iter().find(|u| u.id == *id) else {
+                    return words(label);
+                };
                 TurnRow {
                     pos: Some(u.pos),
                     ..row(
@@ -314,8 +446,10 @@ impl ClientSession {
                     )
                 }
             }
-            Decision::Air { id, .. } => {
-                let a = view.aircraft.iter().find(|a| a.id == *id)?;
+            Decision::Air { id, label } => {
+                let Some(a) = view.aircraft.iter().find(|a| a.id == *id) else {
+                    return words(label);
+                };
                 row(
                     unit_picture(a.kind, faction),
                     self.plane_called(*id),
@@ -323,8 +457,10 @@ impl ClientSession {
                     Some(format!("Based in {}", self.city_called(a.city))),
                 )
             }
-            Decision::City { id, .. } => {
-                let c = view.cities.iter().find(|c| c.id == *id)?;
+            Decision::City { id, label } => {
+                let Some(c) = view.cities.iter().find(|c| c.id == *id) else {
+                    return words(label);
+                };
                 let waste = c.detail.as_ref().map_or(0, |d| d.idle_production_waste);
                 TurnRow {
                     pos: Some(c.pos),
@@ -346,10 +482,8 @@ impl ClientSession {
                 "needs a choice",
                 Some("Choose what to research".into()),
             ),
-            Decision::FreeTechs { label } => {
-                row(icon("milestone-six-techs"), label.clone(), "", None)
-            }
-        })
+            Decision::FreeTechs { label } => words(label),
+        }
     }
 
     /// What asks for no order but should be seen: cities in danger, a treasury running out, wounded units beside
@@ -365,6 +499,7 @@ impl ClientSession {
         alarms.sort_by_key(|a| a.kind != AlarmKind::Attack);
         for a in alarms {
             rows.push(TurnRow {
+                id: format!("alarm {}", a.city.0),
                 picture: icon("ui-alert"),
                 alarm: true,
                 subject: self.city_called(a.city),
@@ -385,6 +520,7 @@ impl ClientSession {
             && b.gold.total < 0
         {
             rows.push(TurnRow {
+                id: "gold".into(),
                 picture: icon("ui-alert"),
                 alarm: true,
                 subject: "Out of Gold".into(),
@@ -417,6 +553,7 @@ impl ClientSession {
         wounded.sort_by_key(|u| (u.hp, u.id));
         for u in wounded {
             rows.push(TurnRow {
+                id: format!("hurt {}", u.id.0),
                 picture: unit_picture(u.kind, faction),
                 alarm: false,
                 subject: self.unit_called(u),
@@ -431,6 +568,7 @@ impl ClientSession {
         }
         if let Some(card) = super::team::race_card(view, &self.plan.orders).filter(|c| !c.queued) {
             rows.push(TurnRow {
+                id: "age card".into(),
                 picture: icon("vp"),
                 alarm: false,
                 subject: format!("+{} VP available", card.vp),
@@ -443,11 +581,11 @@ impl ClientSession {
         rows
     }
 
-    /// Every order given this turn: the traces the map already shows over the turn button (`economy.rs`), then the
-    /// rest (moves, shots, builds, research, diplomacy).
+    /// Every order given this turn: what is bought, promoted and set for the turn's end (`economy::queued_traces`),
+    /// then the rest (moves, shots, builds, research, diplomacy).
     fn given(&self) -> Vec<Given> {
         let mut rows: Vec<Given> = self
-            .queued_traces(false, true)
+            .queued_traces()
             .into_iter()
             .map(|row| Given { row, marked: false })
             .collect();
@@ -455,23 +593,33 @@ impl ClientSession {
             let Some(told) = self.tell(order) else {
                 continue;
             };
+            let label = format!("Cancel: {}, {}", told.title, told.line);
             rows.push(Given {
                 marked: told.marked,
                 row: StripRow {
-                    cancel_label: Some(format!("Cancel: {}, {}", told.title, told.line)),
-                    title: told.title,
                     line: Some(told.line),
-                    vp: None,
-                    queued: true,
-                    open: told.open,
-                    cancel: Some(
-                        json!({ "m": "cancel_given", "order": serde_json::to_string(order).unwrap_or_default() }),
-                    ),
-                    orders: 1,
+                    ..queued_row(told.title, told.open, vec![order.clone()], label)
                 },
             });
         }
+        for g in &mut rows {
+            g.row.pos = g.row.open.as_ref().and_then(|open| self.place_of(open));
+        }
         rows
+    }
+
+    /// Where the unit, aircraft or city is that a row opens.
+    fn place_of(&self, open: &Value) -> Option<Hex> {
+        let id = |key: &str| open[key].as_u64().map(|n| n as u32);
+        let city = |id: CityId| self.view.cities.iter().find(|c| c.id == id).map(|c| c.pos);
+        if let Some(unit) = id("unit") {
+            return self.own_unit(UnitId(unit)).map(|u| u.pos);
+        }
+        if let Some(plane) = id("plane") {
+            let a = self.view.aircraft.iter().find(|a| a.id == UnitId(plane))?;
+            return city(a.city);
+        }
+        city(CityId(id("city")?))
     }
 
     fn plane_called(&self, id: UnitId) -> String {
@@ -506,6 +654,51 @@ impl ClientSession {
             );
         }
         place_name(view, at).unwrap_or_else(|| "a far tile".into())
+    }
+
+    /// Whom a move to `at` attacks (TS `attackTargetName`): a soldier's, onto a city or unit in sight whose owner it is
+    /// at War with. Any other move only goes there.
+    fn attacked(&self, mover: UnitId, at: Hex) -> Option<String> {
+        let view = &self.view;
+        self.own_unit(mover).filter(|u| u.military)?;
+        let foe = |owner| legatum_client::rel::at_war(view, owner);
+        let city = view
+            .cities
+            .iter()
+            .any(|c| c.pos == at && c.visible && foe(c.owner));
+        let unit = view.units.iter().any(|u| u.pos == at && foe(u.owner));
+        (city || unit).then(|| self.target(at))
+    }
+
+    /// The Gold a diplomatic order costs, " · 40 Gold" (TS `diplomaticCost`); nothing when it is free.
+    fn price(&self, order: &Order) -> String {
+        use Order::{DeclareWar, ProposeTreaty, RespondToProposal};
+        let same = |a: &Order| match (a, order) {
+            (ProposeTreaty { to, kind, .. }, ProposeTreaty { to: t, kind: k, .. }) => {
+                to == t && kind == k
+            }
+            (DeclareWar { against, .. }, DeclareWar { against: b, .. }) => against == b,
+            (
+                RespondToProposal {
+                    proposal, accept, ..
+                },
+                RespondToProposal {
+                    proposal: p,
+                    accept: a,
+                    ..
+                },
+            ) => proposal == p && accept == a,
+            _ => a == order,
+        };
+        let actions = &self.view.diplomacy.actions;
+        match actions
+            .iter()
+            .find(|a| same(&a.order))
+            .map_or(0, |a| a.cost)
+        {
+            0 => String::new(),
+            cost => format!(" · {} Gold", thousands(cost)),
+        }
     }
 
     /// An order that `queued_traces` has no row for, in words (TS `describeOrder`). Every kind is named here, so a new
@@ -555,18 +748,20 @@ impl ClientSession {
             })
         };
         let names = |items: Vec<String>| items.join(", then ");
+        let next = view.turn + 1;
         match order {
             Order::MoveUnit { unit: id, to } | Order::MoveUnitPath { unit: id, to, .. } => {
-                let foe = view
-                    .units
-                    .iter()
-                    .any(|u| u.pos == *to && view.team_of(u.owner) != view.team)
-                    || view
-                        .cities
-                        .iter()
-                        .any(|c| c.pos == *to && view.team_of(c.owner) != view.team);
-                let verb = if foe { "Attacks" } else { "Moves to" };
-                unit(*id, format!("{verb} {}", self.target(*to)), true)
+                let line = match self.attacked(*id, *to) {
+                    Some(target) => format!("Attacks {target}"),
+                    None => {
+                        let city = view.cities.iter().find(|c| c.pos == *to);
+                        let place = city
+                            .map(|c| c.name.clone())
+                            .or_else(|| place_name(view, *to));
+                        format!("Moves to {}", place.unwrap_or_else(|| "a far tile".into()))
+                    }
+                };
+                unit(*id, line, true)
             }
             Order::RangedAttack { unit: id, target } => {
                 unit(*id, format!("Fires on {}", self.target(*target)), true)
@@ -577,8 +772,7 @@ impl ClientSession {
                 unit: id,
                 until_healed: false,
             } => {
-                let military = self.own_unit(*id).is_some_and(|u| u.military);
-                let line = if military {
+                let line = if self.own_unit(*id).is_some_and(|u| can_fortify(view, u)) {
                     "Fortified until you wake it"
                 } else {
                     "Sleeping until you wake it"
@@ -654,49 +848,73 @@ impl ClientSession {
             Order::SetScienceConversion { to } => {
                 plain("Science", format!("Turns into {to:?} from now on"))
             }
-            Order::DeclareWar { against, .. } => empire(*against, "Declaring War".into()),
+            // Diplomacy as the web says it (TS `describeOrder`), after the empire's name.
+            Order::DeclareWar { against, .. } => empire(
+                *against,
+                if relation_with(view, *against) == Some(RelationState::Alliance) {
+                    format!(
+                        "Declare War on your ally{} · betrayal · begins turn {next}",
+                        self.price(order)
+                    )
+                } else {
+                    "Declare War · begins this turn".into()
+                },
+            ),
             Order::ProposeTreaty { to, kind, .. } => {
-                empire(*to, format!("Offering {}", treaty_name(*kind)))
+                let offer = match kind {
+                    TreatyKind::Alliance => "an Alliance",
+                    kind => treaty_name(*kind),
+                };
+                let terms = crate::rivals::deal_terms(order);
+                empire(
+                    *to,
+                    format!(
+                        "Offer {offer}{terms}{} · arrives turn {next}",
+                        self.price(order)
+                    ),
+                )
             }
             Order::BreakTreaty { with, agreement } => empire(
                 *with,
                 if *agreement == Agreement::Security {
-                    "Leaving the Alliance"
+                    format!("Leave the Alliance{} · ends turn {next}", self.price(order))
                 } else {
-                    "Closing borders"
-                }
-                .into(),
+                    format!("Close borders · ends turn {next}")
+                },
             ),
             Order::RespondToProposal {
                 proposal, accept, ..
             } => {
-                let verb = if *accept { "Accepting" } else { "Declining" };
                 if let Some(c) = view.diplomacy.calls.iter().find(|c| c.id == *proposal) {
-                    return empire(c.ally, format!("{verb} their call to war"));
+                    let target = with_the(&empire_name(view, c.target));
+                    return empire(
+                        c.ally,
+                        if *accept {
+                            format!("Join their war on {target} · at War from turn {next}")
+                        } else {
+                            format!("Decline their call to arms against {target}")
+                        },
+                    );
                 }
-                let from = view
-                    .diplomacy
-                    .proposals
-                    .iter()
-                    .find(|p| p.id == *proposal)?
-                    .from;
-                empire(from, format!("{verb} their offer"))
+                let mut offers = view.diplomacy.proposals.iter();
+                let p = offers.find(|p| p.id == *proposal)?;
+                let verb = if *accept { "Accept" } else { "Decline" };
+                empire(
+                    p.from,
+                    format!("{verb} {} offer{}", treaty_name(p.kind), self.price(order)),
+                )
             }
             Order::WithdrawProposal { proposal } => {
-                let to = view
-                    .diplomacy
-                    .proposals
-                    .iter()
-                    .find(|p| p.id == *proposal)?
-                    .to;
-                empire(to, "Taking back your offer".into())
+                let mut offers = view.diplomacy.proposals.iter();
+                let p = offers.find(|p| p.id == *proposal)?;
+                empire(p.to, format!("Withdraw {} offer", treaty_name(p.kind)))
             }
             Order::Coalition { against, join } => empire(
                 *against,
                 if *join {
-                    "Joining the coalition against them"
+                    "Join the coalition against them"
                 } else {
-                    "Leaving the coalition against them"
+                    "Leave the coalition against them"
                 }
                 .into(),
             ),

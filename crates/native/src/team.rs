@@ -546,7 +546,6 @@ impl ClientSession {
                 self.plan
                     .orders
                     .retain(|o| !matches!(o, Order::GiveGold { to: t, .. } if *t == to));
-                self.close_empty_queue();
             }
             TeamRequest::OpenAgePay { era } => {
                 let cards = age_cards(&self.view, &self.plan.orders);
