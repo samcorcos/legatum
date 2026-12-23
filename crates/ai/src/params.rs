@@ -1154,9 +1154,15 @@ const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
 
 /// Hard Germany replacement table (replaces 47 legacy entries; Easy/Normal stay bit-identical).
 const BUILTIN_HARD_GERMANY_DECISIONS: &[(&str, i32)] = &[
+    ("air_tech", 400),
+    ("campaign_march_patience", 12),
+    ("chain_press", 1),
     ("conquest_min_cities", 3),
+    ("engaged_assault_keep", 1),
+    ("era_entry_percent", 45),
     ("feudalism_bias", 140),
     ("industry_tech_bonus", 150),
+    ("open_followup", 1),
     ("peace_credibility", 450),
     ("production_building_percent", 120),
     ("production_settler_percent", 120),
@@ -1170,8 +1176,10 @@ const BUILTIN_HARD_GERMANY_DECISIONS: &[(&str, i32)] = &[
     ("storm_forecast", 2),
     ("surplus_purchase_percent", 280),
     ("unit_preservation", 140),
-    ("walls_near_enemy_bonus", 150),
-    ("war_siege", 220),
+    ("veteran_value_percent", 35),
+    ("walled_prize", 1),
+    ("walls_near_enemy_bonus", 220),
+    ("war_siege", 240),
 ];
 
 /// Hard Byzantium replacement table (replaces 51 legacy entries; Easy/Normal stay bit-identical).
