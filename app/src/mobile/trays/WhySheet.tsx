@@ -1,8 +1,9 @@
 // "Why?" on the forecast strip (docs/design/phone-native/02-spec.md, "Attack and the forecast"; issue 2142): a kit sheet
 // over the dimmed map with every number of the fight and where it comes from, as rows of an icon and a figure (pillar
-// 5): each side's strength term by term, each side's health before and after with what took it, the whole-fight block
-// when other attacks share the target, then the lines that change the decision and, quiet, the rules it rests on. The
-// content is `forecastWhy.ts`, which reads the same model and warnings as the desktop forecast card.
+// 5): what a capture scores, each side's health before and after with what took it, each side's strength term by term,
+// the whole-fight block when other attacks share the target, then the other lines that change the decision and, quiet,
+// the rules it rests on. The content is `forecastWhy.ts`, which reads the same model and warnings as the desktop
+// forecast card.
 import { useEffect, useRef } from 'react';
 import type { ForecastWhy, WhyHealth, WhyNote, WhyTerm } from '../../forecastWhy';
 import { Icon } from '../../ui/index';

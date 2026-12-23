@@ -128,8 +128,11 @@ describe("Why? on the phone's forecast strip: every number with its breakdown (i
     const w = why(f);
     expect(w.health.map((h) => h.label)).toEqual(['Your Spearman', 'Geneva Alpine Redoubt']);
     expect(why(f, 2).blocks[0].rows.filter((r) => { const [x, y] = r.value.split(' → '); return x === y && !r.note; })).toEqual([]);
+    // Walls that lose nothing have no row either; the city's own health then stays.
+    const none = fight({ defender_hp: 200, expected_damage_to_defender: 0, walls: { ...f.walls!, expected_damage: 0 } });
+    expect(forecastWhy(none, forecastModel(none, true, v, spear, city.pos, []), v, spear, city.pos, { ranged: true }).health.map((h) => h.label)).toEqual(['Your Spearman', 'Geneva']);
     const how = (x: BattleForecast) => why(x).rules.find((r) => r.key === 'city-fire-how')!.text;
-    expect(how(f)).toBe('A city fires at your unit with the least health in range, before anyone moves. Your attack then fights at the reduced health.');
+    expect(how(f)).toBe('A city fires at the unit with the least health in range, before anyone moves. Your attack then fights at the reduced health.');
     // Fought at another strength (this unit defends at 25, not 48): the figures are nowhere else, so they stay.
     expect(how({ ...f, city_strike: strike(25) })).toContain('vs your defence 25');
   });

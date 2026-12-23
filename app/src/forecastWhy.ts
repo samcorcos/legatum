@@ -180,9 +180,10 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
   const youSplit = split ? [{ label: 'City fire', value: split.fire }, { label: 'Counterattack', value: split.attack }].filter((s) => s.value > 0) : [];
   const health: WhyHealth[] = [{ label: `Your ${m.unitLabel}`, hp: f.attacker_hp, after: lost ? null : m.hpAfter, max: 100, split: youSplit }];
   const cityHeld = !!city && !(m.defUnit && m.defUnit.military);
-  if (cityHeld && f.walls && (f.walls.max_hp ?? 0) > 0) health.push({ label: `${city!.name} ${itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city!.owner)?.faction)}`, hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0, split: [] });
+  const wallsHit = cityHeld && !!f.walls && (f.walls.max_hp ?? 0) > 0 && m.wallsLoss > 0;
+  if (wallsHit && f.walls) health.push({ label: `${city!.name} ${itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city!.owner)?.faction)}`, hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0, split: [] });
   // Walls that take the whole hit leave the city's own health as it was: that row says nothing (#2696).
-  const wallsTakeAll = health.length > 1 && m.defAfter === f.defender_hp;
+  const wallsTakeAll = wallsHit && m.defAfter === f.defender_hp;
   if (!m.interceptedWithCombined && !wallsTakeAll) health.push({ label: city && !cityHeld ? `${m.defName} garrison` : m.defName, hp: f.defender_hp, after: !cityHeld && m.win >= 100 ? null : m.defAfter, max: m.defMax, split: [] });
 
   const blocks: WhyBlock[] = [];
@@ -201,11 +202,11 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
     blocks.push({ key: 'combined', title: `${c.title}: health ${o.combined.defender_hp} → ${o.combined.hp_after}`, rows: c.rows.map((r) => ({ key: r.key, label: r.label, value: r.detail, note: r.note })), result: c.outcome, tone: c.tone === 'good' ? 'good' : 'plain' });
   }
 
-  // The city fires with the strengths in the tables above: say the rule, not the same terms again (#2696).
+  // The city's shot has the totals of the tables above: say the rule, not the same terms again (#2696).
   const shot = f.city_strike;
   const sameTerms = !!m.fire && !!shot && shot.city_strength.total === m.strengths.them.total && shot.attacker_defense.total === m.strengths.you.total;
   const shown = !sameTerms ? rules : rules.map((r) => (r.key !== 'city-fire-how' ? r
-    : { ...r, text: `A city fires at your unit with the least health in range, before anyone moves.${o.ranged ? '' : ' Your attack then fights at the reduced health.'}` }));
+    : { ...r, text: `A city fires at the unit with the least health in range, before anyone moves.${o.ranged ? '' : ' Your attack then fights at the reduced health.'}` }));
 
   return {
     title: m.headline.title, tone: m.tone, detail: `${tradeMark(m.headline.tradeTone)}${m.headline.detail}`, detailTone: m.headline.tradeTone,
