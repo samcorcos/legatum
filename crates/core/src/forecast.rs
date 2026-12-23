@@ -271,8 +271,10 @@ pub fn forecast_city_strike(
     forecast_city_strike_inner::<true>(view, city, unit, pos)
 }
 
-/// Like [`forecast_city_strike`], leaving `Breakdown::parts` empty to avoid String/Vec
+/// Like [`forecast_city_strike`], skipping the base `Breakdown::parts` lines to avoid
 /// allocations in AI scoring while computing identical `total` and `damage`.
+/// `Breakdown::parts` on the returned forecast is incomplete (optional situational bonus lines
+/// may still be appended) and must not be displayed to players.
 pub fn forecast_city_strike_quiet(
     view: &PlayerView,
     city: &crate::view::CityView,
@@ -303,129 +305,95 @@ fn forecast_city_strike_inner<const PARTS: bool>(
     let is_cossack = crate::data::is_cossack_rules(off, unit_made_by, unit.kind);
     let homeland = is_cossack && view_in_or_adjacent_own_territory(view, unit.owner, pos);
 
-    let (city_strength, attacker_defense) = if PARTS {
-        let city_strength = combat::city_defense_for_rules(
-            view.rule_experiments,
-            view.faction_of(city.owner),
-            city.population,
-            city.walls,
-            city.fort_tier(),
-            city.hp,
-            view.era_of(city.owner),
-        );
-        let mut attacker_defense = combat::unit_defense_strength_for_rules(
-            off,
-            unit_faction,
-            unit_made_by,
-            unit.kind,
-            unit.hp,
-            terrain,
-            fortify,
-            unit.level,
-        );
-        if !unit.promotions.is_empty() {
-            combat::add_defense_perk_bonuses(
-                &mut attacker_defense,
+    let (city_strength, mut attacker_defense) = if PARTS {
+        (
+            combat::city_defense_for_rules(
+                view.rule_experiments,
+                view.faction_of(city.owner),
+                city.population,
+                city.walls,
+                city.fort_tier(),
+                city.hp,
+                view.era_of(city.owner),
+            ),
+            combat::unit_defense_strength_for_rules(
                 off,
                 unit_faction,
                 unit_made_by,
                 unit.kind,
-                &unit.promotions,
+                unit.hp,
                 terrain,
-                view.cities.iter().any(|c| c.pos == pos),
-            );
-        }
-        if pos == unit.pos {
-            combat::add_phalanx_rules(
-                &mut attacker_defense,
-                off,
-                unit_made_by,
-                unit.kind,
-                phalanx_neighbour(view, unit),
-            );
-        }
-        if homeland {
-            combat::add_cossack_homeland_bonus_rules(
-                &mut attacker_defense,
-                off,
-                unit_faction,
-                unit_made_by,
-                unit.kind,
-                true,
-            );
-        }
-        crate::resources::add_unsupplied(
-            &mut attacker_defense,
-            unit_made_by,
-            unit.kind,
-            false,
-            unit.unsupplied,
-        );
-        (city_strength, attacker_defense)
+                fortify,
+                unit.level,
+            ),
+        )
     } else {
-        let city_total = combat::city_defense_vs_total(
-            view.rule_experiments,
-            view.faction_of(city.owner),
-            city.population,
-            u8::from(city.walls) + city.fort_tier(),
-            0,
-            city.hp,
-            view.era_of(city.owner),
-        );
-        let mut def_total = combat::unit_defense_total_rules(
-            off,
-            unit_faction,
-            unit_made_by,
-            unit.kind,
-            unit.hp,
-            terrain,
-            fortify,
-            unit.level,
-        );
-        if !unit.promotions.is_empty() {
-            let base =
-                crate::data::unit_stats_made_by_rules(off, unit_faction, unit_made_by, unit.kind)
-                    .strength;
-            let in_city = view.cities.iter().any(|c| c.pos == pos);
-            for (_, bonus) in crate::rules::promotion::defense_perk_bonuses(
-                base,
-                &unit.promotions,
-                terrain,
-                in_city,
-            ) {
-                def_total = def_total.saturating_add(bonus);
-            }
-        }
-        if pos == unit.pos
-            && phalanx_neighbour(view, unit)
-            && crate::data::is_hoplite_rules(off, unit_made_by, unit.kind)
-        {
-            def_total = def_total.saturating_add(crate::data::HOPLITE_PHALANX_STRENGTH);
-        }
-        if homeland {
-            def_total = def_total.saturating_add(combat::cossack_homeland_bonus_rules(
-                off,
-                unit_faction,
-                unit_made_by,
-                unit.kind,
-                true,
-            ));
-        }
-        if unit.unsupplied.is_some() {
-            let base = crate::data::unit_stats_for(unit_made_by, unit.kind).strength;
-            def_total = def_total.saturating_sub(crate::resources::unsupplied_penalty(base));
-        }
         (
             Breakdown {
-                total: city_total,
+                total: combat::city_defense_vs_total(
+                    view.rule_experiments,
+                    view.faction_of(city.owner),
+                    city.population,
+                    u8::from(city.walls) + city.fort_tier(),
+                    0,
+                    city.hp,
+                    view.era_of(city.owner),
+                ),
                 parts: Vec::new(),
             },
             Breakdown {
-                total: def_total,
+                total: combat::unit_defense_total_rules(
+                    off,
+                    unit_faction,
+                    unit_made_by,
+                    unit.kind,
+                    unit.hp,
+                    terrain,
+                    fortify,
+                    unit.level,
+                ),
                 parts: Vec::new(),
             },
         )
     };
+    if !unit.promotions.is_empty() {
+        combat::add_defense_perk_bonuses(
+            &mut attacker_defense,
+            off,
+            unit_faction,
+            unit_made_by,
+            unit.kind,
+            &unit.promotions,
+            terrain,
+            view.cities.iter().any(|c| c.pos == pos),
+        );
+    }
+    if pos == unit.pos {
+        combat::add_phalanx_rules(
+            &mut attacker_defense,
+            off,
+            unit_made_by,
+            unit.kind,
+            phalanx_neighbour(view, unit),
+        );
+    }
+    if homeland {
+        combat::add_cossack_homeland_bonus_rules(
+            &mut attacker_defense,
+            off,
+            unit_faction,
+            unit_made_by,
+            unit.kind,
+            true,
+        );
+    }
+    crate::resources::add_unsupplied(
+        &mut attacker_defense,
+        unit_made_by,
+        unit.kind,
+        false,
+        unit.unsupplied,
+    );
     Some(CityStrikeForecast {
         city: city.id,
         damage: combat::damage(city_strength.total, attacker_defense.total, 100),
@@ -815,8 +783,10 @@ pub fn forecast_attack_mode(
     forecast_attack_mode_inner::<true>(view, attacker, target, mode)
 }
 
-/// Like [`forecast_attack_mode`], leaving `Breakdown::parts` empty to avoid String/Vec
+/// Like [`forecast_attack_mode`], skipping the base `Breakdown::parts` lines to avoid
 /// allocations in AI scoring while computing identical strengths, odds, and expected damage.
+/// `Breakdown::parts` on the returned forecast is incomplete (optional situational bonus lines
+/// may still be appended) and must not be displayed to players.
 pub fn forecast_attack_mode_quiet(
     view: &PlayerView,
     attacker: UnitId,
@@ -997,8 +967,8 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
         && view_in_or_adjacent_own_territory(view, att.owner, att.pos);
     let across_river = !ranged && view.has_river_between(att.pos, target);
 
-    let (attacker_strength, defender_strength, defender_hp) = if PARTS {
-        let mut attacker_strength = combat::attack_strength_rules(
+    let mut attacker_strength = if PARTS {
+        combat::attack_strength_rules(
             off,
             att_faction,
             att_made_by,
@@ -1010,142 +980,163 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
             phalanx_neighbour(view, att),
             att.unsupplied,
             vs_city,
+        )
+    } else {
+        Breakdown {
+            total: combat::attack_strength_total_rules(
+                off,
+                att_faction,
+                att_made_by,
+                att.kind,
+                att.hp,
+                att.level,
+                ranged,
+                phalanx_neighbour(view, att),
+                att.unsupplied,
+                vs_city,
+            ),
+            parts: Vec::new(),
+        }
+    };
+    combat::add_attack_perk_bonuses(
+        &mut attacker_strength,
+        off,
+        att_faction,
+        att_made_by,
+        att.kind,
+        &att.promotions,
+        ranged,
+        vs_city,
+        target_wounded,
+    );
+    combat::add_warakaq_hills_bonus_rules(
+        &mut attacker_strength,
+        off,
+        att_made_by,
+        att.kind,
+        ranged,
+        attacker_terrain,
+    );
+    if across_river {
+        combat::add_river_crossing_penalty_rules(
+            &mut attacker_strength,
+            off,
+            att_made_by,
+            att.kind,
+            false,
+            true,
         );
-        combat::add_attack_perk_bonuses(
+    }
+    if att_homeland {
+        combat::add_cossack_homeland_bonus_rules(
             &mut attacker_strength,
             off,
             att_faction,
             att_made_by,
             att.kind,
-            &att.promotions,
-            ranged,
-            vs_city,
-            target_wounded,
+            true,
         );
-        combat::add_warakaq_hills_bonus_rules(
+    }
+    if let Defender::Unit { owner, kind, .. } = defender {
+        combat::add_fight_class_bonus_rules(
             &mut attacker_strength,
             off,
             att_made_by,
             att.kind,
+            kind,
+            true,
             ranged,
-            attacker_terrain,
         );
-        if across_river {
-            combat::add_river_crossing_penalty_rules(
-                &mut attacker_strength,
-                off,
-                att_made_by,
-                att.kind,
-                false,
-                true,
-            );
-        }
-        if att_homeland {
-            combat::add_cossack_homeland_bonus_rules(
-                &mut attacker_strength,
-                off,
-                att_faction,
-                att_made_by,
-                att.kind,
-                true,
-            );
-        }
-        if let Defender::Unit { owner, kind, .. } = defender {
-            combat::add_fight_class_bonus_rules(
-                &mut attacker_strength,
-                off,
-                att_made_by,
-                att.kind,
-                kind,
-                true,
-                ranged,
-            );
-            combat::add_rome_barbarian_bonus_rules(
-                &mut attacker_strength,
-                off,
-                att_faction,
-                att_made_by,
-                att.kind,
-                ranged,
-                owner.is_barbarian(),
-            );
-        }
-        crate::campaigns::add_prepared_bonus(
+        combat::add_rome_barbarian_bonus_rules(
             &mut attacker_strength,
             off,
             att_faction,
             att_made_by,
             att.kind,
             ranged,
-            att.prepared,
+            owner.is_barbarian(),
         );
-        let (mut defender_strength, defender_hp) = match defender {
-            Defender::Unit {
-                faction,
-                made_by,
-                kind,
-                hp,
-                fortify,
-                level,
-                ..
-            } => {
-                // A visible unit stands on an explored tile; unknown terrain gives no bonus.
-                let terrain = view
-                    .tile(target)
-                    .and_then(|t| t.terrain)
-                    .unwrap_or(Terrain::Grassland);
-                let mut strength = combat::unit_defense_strength_for_rules(
+    }
+    crate::campaigns::add_prepared_bonus(
+        &mut attacker_strength,
+        off,
+        att_faction,
+        att_made_by,
+        att.kind,
+        ranged,
+        att.prepared,
+    );
+    let (mut defender_strength, defender_hp) = match defender {
+        Defender::Unit {
+            faction,
+            made_by,
+            kind,
+            hp,
+            fortify,
+            level,
+            ..
+        } => {
+            // A visible unit stands on an explored tile; unknown terrain gives no bonus.
+            let terrain = view
+                .tile(target)
+                .and_then(|t| t.terrain)
+                .unwrap_or(Terrain::Grassland);
+            let mut strength = if PARTS {
+                combat::unit_defense_strength_for_rules(
                     off, faction, made_by, kind, hp, terrain, fortify, level,
+                )
+            } else {
+                Breakdown {
+                    total: combat::unit_defense_total_rules(
+                        off, faction, made_by, kind, hp, terrain, fortify, level,
+                    ),
+                    parts: Vec::new(),
+                }
+            };
+            if let Some(u) = enemy_unit {
+                combat::add_defense_perk_bonuses(
+                    &mut strength,
+                    off,
+                    faction,
+                    made_by,
+                    kind,
+                    &u.promotions,
+                    terrain,
+                    city.is_some(),
                 );
-                if let Some(u) = enemy_unit {
-                    combat::add_defense_perk_bonuses(
+                combat::add_phalanx_rules(
+                    &mut strength,
+                    off,
+                    made_by,
+                    kind,
+                    phalanx_neighbour(view, u),
+                );
+                if crate::data::is_cossack_rules(off, made_by, kind)
+                    && view_in_or_adjacent_own_territory(view, u.owner, target)
+                {
+                    combat::add_cossack_homeland_bonus_rules(
                         &mut strength,
                         off,
                         faction,
                         made_by,
                         kind,
-                        &u.promotions,
-                        terrain,
-                        city.is_some(),
-                    );
-                    combat::add_phalanx_rules(
-                        &mut strength,
-                        off,
-                        made_by,
-                        kind,
-                        phalanx_neighbour(view, u),
-                    );
-                    if crate::data::is_cossack_rules(off, made_by, kind)
-                        && view_in_or_adjacent_own_territory(view, u.owner, target)
-                    {
-                        combat::add_cossack_homeland_bonus_rules(
-                            &mut strength,
-                            off,
-                            faction,
-                            made_by,
-                            kind,
-                            true,
-                        );
-                    }
-                    crate::resources::add_unsupplied(
-                        &mut strength,
-                        made_by,
-                        kind,
-                        false,
-                        u.unsupplied,
+                        true,
                     );
                 }
-                (strength, hp)
+                crate::resources::add_unsupplied(&mut strength, made_by, kind, false, u.unsupplied);
             }
-            Defender::City {
-                faction,
-                population,
-                walls,
-                fort,
-                hp,
-                era,
-                ..
-            } => (
+            (strength, hp)
+        }
+        Defender::City {
+            faction,
+            population,
+            walls,
+            fort,
+            hp,
+            era,
+            ..
+        } => (
+            if PARTS {
                 combat::city_defense_vs(
                     view.rule_experiments,
                     faction,
@@ -1154,248 +1145,50 @@ fn forecast_attack_mode_inner<const PARTS: bool>(
                     covered,
                     hp,
                     era,
-                ),
-                hp,
-            ),
-        };
-        if let Defender::Unit {
-            faction,
-            made_by,
-            kind,
-            ..
-        } = defender
-        {
-            combat::add_fight_class_bonus_rules(
-                &mut defender_strength,
-                off,
-                made_by,
-                kind,
-                att.kind,
-                false,
-                ranged,
-            );
-            combat::add_rome_barbarian_bonus_rules(
-                &mut defender_strength,
-                off,
-                faction,
-                made_by,
-                kind,
-                false,
-                att.owner.is_barbarian(),
-            );
-        }
-        (attacker_strength, defender_strength, defender_hp)
-    } else {
-        let mut att_total = combat::attack_strength_total_rules(
-            off,
-            att_faction,
-            att_made_by,
-            att.kind,
-            att.hp,
-            att.level,
-            ranged,
-            false,
-            phalanx_neighbour(view, att),
-            att.unsupplied,
-            vs_city,
-        );
-        if !att.promotions.is_empty() {
-            let stats =
-                crate::data::unit_stats_made_by_rules(off, att_faction, att_made_by, att.kind);
-            let base = if ranged { stats.ranged } else { stats.strength };
-            for (_, bonus) in crate::rules::promotion::attack_perk_bonuses(
-                base,
-                &att.promotions,
-                ranged,
-                vs_city,
-                target_wounded,
-            ) {
-                att_total = att_total.saturating_add(bonus);
-            }
-        }
-        if ranged
-            && attacker_terrain == Terrain::Hills
-            && crate::data::is_warakaq_rules(off, att_made_by, att.kind)
-        {
-            let base = crate::data::unit_stats_for_rules(off, att_made_by, att.kind).ranged;
-            att_total =
-                att_total.saturating_add(base * crate::data::WARAKAQ_HILLS_BONUS_PERCENT / 100);
-        }
-        if across_river {
-            att_total = att_total.saturating_sub(combat::river_crossing_penalty_rules(
-                off,
-                att_made_by,
-                att.kind,
-                false,
-            ));
-        }
-        if att_homeland {
-            att_total = att_total.saturating_add(combat::cossack_homeland_bonus_rules(
-                off,
-                att_faction,
-                att_made_by,
-                att.kind,
-                true,
-            ));
-        }
-        if let Defender::Unit { owner, kind, .. } = defender {
-            att_total = att_total.saturating_add(
-                combat::fight_class_bonus_for_rules(off, att_made_by, att.kind, kind, true, ranged)
-                    .1,
-            );
-            att_total = att_total.saturating_add(
-                combat::fight_reislaufer_bonus_for_rules(
-                    off,
-                    att_made_by,
-                    att.kind,
-                    kind,
-                    true,
-                    ranged,
                 )
-                .1,
-            );
-            att_total = att_total.saturating_add(
-                combat::fight_chariot_volley_for_rules(
-                    off,
-                    att_made_by,
-                    att.kind,
-                    kind,
-                    true,
-                    ranged,
-                )
-                .1,
-            );
-            att_total = att_total.saturating_add(combat::rome_barbarian_bonus_rules(
-                off,
-                att_faction,
-                att_made_by,
-                att.kind,
-                ranged,
-                owner.is_barbarian(),
-            ));
-        }
-        if att.prepared {
-            att_total = att_total.saturating_add(crate::campaigns::prepared_bonus(
-                off,
-                att_faction,
-                att_made_by,
-                att.kind,
-                ranged,
-                true,
-            ));
-        }
-        let (mut def_total, defender_hp) = match defender {
-            Defender::Unit {
-                faction,
-                made_by,
-                kind,
-                hp,
-                fortify,
-                level,
-                ..
-            } => {
-                let terrain = view
-                    .tile(target)
-                    .and_then(|t| t.terrain)
-                    .unwrap_or(Terrain::Grassland);
-                let mut total = combat::unit_defense_total_rules(
-                    off, faction, made_by, kind, hp, terrain, fortify, level,
-                );
-                if let Some(u) = enemy_unit {
-                    if !u.promotions.is_empty() {
-                        let base =
-                            crate::data::unit_stats_made_by_rules(off, faction, made_by, kind)
-                                .strength;
-                        for (_, bonus) in crate::rules::promotion::defense_perk_bonuses(
-                            base,
-                            &u.promotions,
-                            terrain,
-                            city.is_some(),
-                        ) {
-                            total = total.saturating_add(bonus);
-                        }
-                    }
-                    if phalanx_neighbour(view, u)
-                        && crate::data::is_hoplite_rules(off, made_by, kind)
-                    {
-                        total = total.saturating_add(crate::data::HOPLITE_PHALANX_STRENGTH);
-                    }
-                    if crate::data::is_cossack_rules(off, made_by, kind)
-                        && view_in_or_adjacent_own_territory(view, u.owner, target)
-                    {
-                        total = total.saturating_add(combat::cossack_homeland_bonus_rules(
-                            off, faction, made_by, kind, true,
-                        ));
-                    }
-                    if u.unsupplied.is_some() {
-                        let base = crate::data::unit_stats_for(made_by, kind).strength;
-                        total = total.saturating_sub(crate::resources::unsupplied_penalty(base));
-                    }
+            } else {
+                Breakdown {
+                    total: combat::city_defense_vs_total(
+                        view.rule_experiments,
+                        faction,
+                        population,
+                        u8::from(walls) + fort,
+                        covered,
+                        hp,
+                        era,
+                    ),
+                    parts: Vec::new(),
                 }
-                (total, hp)
-            }
-            Defender::City {
-                faction,
-                population,
-                walls,
-                fort,
-                hp,
-                era,
-                ..
-            } => (
-                combat::city_defense_vs_total(
-                    view.rule_experiments,
-                    faction,
-                    population,
-                    u8::from(walls) + fort,
-                    covered,
-                    hp,
-                    era,
-                ),
-                hp,
-            ),
-        };
-        if let Defender::Unit {
+            },
+            hp,
+        ),
+    };
+    if let Defender::Unit {
+        faction,
+        made_by,
+        kind,
+        ..
+    } = defender
+    {
+        combat::add_fight_class_bonus_rules(
+            &mut defender_strength,
+            off,
+            made_by,
+            kind,
+            att.kind,
+            false,
+            ranged,
+        );
+        combat::add_rome_barbarian_bonus_rules(
+            &mut defender_strength,
+            off,
             faction,
             made_by,
             kind,
-            ..
-        } = defender
-        {
-            def_total = def_total.saturating_add(
-                combat::fight_class_bonus_for_rules(off, made_by, kind, att.kind, false, ranged).1,
-            );
-            def_total = def_total.saturating_add(
-                combat::fight_reislaufer_bonus_for_rules(
-                    off, made_by, kind, att.kind, false, ranged,
-                )
-                .1,
-            );
-            def_total = def_total.saturating_add(
-                combat::fight_chariot_volley_for_rules(off, made_by, kind, att.kind, false, ranged)
-                    .1,
-            );
-            def_total = def_total.saturating_add(combat::rome_barbarian_bonus_rules(
-                off,
-                faction,
-                made_by,
-                kind,
-                false,
-                att.owner.is_barbarian(),
-            ));
-        }
-        (
-            Breakdown {
-                total: att_total,
-                parts: Vec::new(),
-            },
-            Breakdown {
-                total: def_total,
-                parts: Vec::new(),
-            },
-            defender_hp,
-        )
-    };
+            false,
+            att.owner.is_barbarian(),
+        );
+    }
     let city_hp_percent = (matches!(defender, Defender::City { .. })
         && crate::data::city_hp_damage_percent(att.kind) != 100)
         .then(|| crate::data::city_hp_damage_percent(att.kind));
@@ -2557,8 +2350,8 @@ mod tests {
         ] {
             let full = forecast_attack_mode(&v, unit, target, mode).expect("full forecast");
             let quiet = forecast_attack_mode_quiet(&v, unit, target, mode).expect("quiet forecast");
-            assert!(quiet.attacker_strength.parts.is_empty());
-            assert!(quiet.defender_strength.parts.is_empty());
+            assert!(quiet.attacker_strength.parts.len() < full.attacker_strength.parts.len());
+            assert!(quiet.defender_strength.parts.len() < full.defender_strength.parts.len());
             assert_eq!(quiet.attacker_strength.total, full.attacker_strength.total);
             assert_eq!(quiet.defender_strength.total, full.defender_strength.total);
             assert_eq!(quiet.win_chance, full.win_chance);
@@ -2573,8 +2366,8 @@ mod tests {
             );
             assert_eq!(quiet.city_strike.is_some(), full.city_strike.is_some());
             if let (Some(qs), Some(fs)) = (&quiet.city_strike, &full.city_strike) {
-                assert!(qs.city_strength.parts.is_empty());
-                assert!(qs.attacker_defense.parts.is_empty());
+                assert!(qs.city_strength.parts.len() < fs.city_strength.parts.len());
+                assert!(qs.attacker_defense.parts.len() < fs.attacker_defense.parts.len());
                 assert_eq!(qs.city_strength.total, fs.city_strength.total);
                 assert_eq!(qs.attacker_defense.total, fs.attacker_defense.total);
                 assert_eq!(qs.expected_damage(100), fs.expected_damage(100));
@@ -2585,8 +2378,8 @@ mod tests {
         let full_s = forecast_city_strike(&v, city_v, unit_v, unit_v.pos).expect("full strike");
         let quiet_s =
             forecast_city_strike_quiet(&v, city_v, unit_v, unit_v.pos).expect("quiet strike");
-        assert!(quiet_s.city_strength.parts.is_empty());
-        assert!(quiet_s.attacker_defense.parts.is_empty());
+        assert!(quiet_s.city_strength.parts.len() < full_s.city_strength.parts.len());
+        assert!(quiet_s.attacker_defense.parts.len() < full_s.attacker_defense.parts.len());
         assert_eq!(quiet_s.city_strength.total, full_s.city_strength.total);
         assert_eq!(
             quiet_s.attacker_defense.total,

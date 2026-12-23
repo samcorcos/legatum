@@ -68,8 +68,10 @@ pub fn find_path_by_index(
     find_path_by_index_within(map, from, to, i32::MAX, cost)
 }
 
-/// Like [`find_path_by_index`], pruning any state whose total unscaled movement cost cannot fit
-/// within `max_cost` (exact for positive integer step costs `>= 1`).
+/// Like [`find_path_by_index`], pruning states whose scaled movement cost exceeds `max_cost`.
+/// Because the scaled bound leaves headroom for tie-break costs, this can return a path slightly
+/// over `max_cost` on long or roaded routes; callers needing a strict cap must still check the
+/// returned path's total cost.
 pub fn find_path_by_index_within(
     map: &Map,
     from: Hex,

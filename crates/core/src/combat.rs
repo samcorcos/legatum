@@ -1408,7 +1408,7 @@ pub fn city_defense_vs_total(
     total
 }
 
-/// `attack_strength_rules(..).total`, without building the labelled breakdown lines.
+/// `attack_strength_rules(..).total` for non-meeting attacks, without building the labelled breakdown lines.
 #[allow(clippy::too_many_arguments)]
 pub fn attack_strength_total_rules(
     off: FactionRuleSet,
@@ -1418,7 +1418,6 @@ pub fn attack_strength_total_rules(
     hp: i32,
     level: u8,
     ranged: bool,
-    meeting: bool,
     phalanx: bool,
     unsupplied: Option<crate::resources::Resource>,
     city: bool,
@@ -1426,7 +1425,6 @@ pub fn attack_strength_total_rules(
     let mut total = if ranged {
         unit_ranged_total_rules(off, faction, made_by, kind, hp, level)
     } else {
-        let _ = meeting;
         unit_attack_total_rules(off, faction, made_by, kind, hp, level)
     };
     if phalanx && data::is_hoplite_rules(off, made_by, kind) {
@@ -1446,7 +1444,7 @@ pub fn attack_strength_total_rules(
     debug_assert_eq!(
         total,
         attack_strength_rules(
-            off, faction, made_by, kind, hp, level, ranged, meeting, phalanx, unsupplied, city
+            off, faction, made_by, kind, hp, level, ranged, false, phalanx, unsupplied, city
         )
         .total
     );
