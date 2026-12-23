@@ -77,9 +77,9 @@ Each phase ships on its own and is tested before the next starts.
 
 ### Phase 2a. The turn loop on the native map
 
-Decision: `docs/design/decisions/2026-12/21-native-2a-turn-loop.md`. Behind the iOS Settings switch "Native game
-screens (test)", default off. Rust owns the UI state (`crates/client`, then a native session); SwiftUI renders JSON
-snapshots; native autosaves are files in the web's `legatum-save` envelope, mirrored from the web UI.
+Decision: `docs/design/decisions/2026-12/21-native-2a-turn-loop.md`. Built behind an iOS Settings switch, "Native game
+screens (test)", default off, which went at the Phase 2b exit. Rust owns the UI state (`crates/client`, then a native session); SwiftUI renders JSON
+snapshots; native autosaves are files in the web's `legatum-save` envelope, mirrored from the web UI until that exit.
 
 Pull requests, each shipped and tested on its own:
 
@@ -128,20 +128,19 @@ Pull requests, each shipped and tested on its own:
    name and renamed; it keeps the newest game's newest 3 turns, none after a turn written again, and the game
    before it (so one side's game is never deleted by the other's). The native screens save after a game starts,
    after each End turn (once the new turn is on screen), when the app goes to the background and on Back to the
-   title, this turn's orders included; the classic screens post each autosave to the app's `legatumAutosave`
-   handler (`app/src/platform/appSaves.ts`), kept on a queue of its own. Continue, the title's primary when
+   title, this turn's orders included; until the Phase 2b exit the classic screens posted each autosave to the app
+   (`app/src/platform/appSaves.ts`, removed; their saves now come across once, below). Continue, the title's primary when
    there is a save, opens the newest game's newest turn that loads, under its own campaign id, and says so when
    that is an older turn than it named; New game opens the setup page; a game with other
    human players is not continued but hosted online (the title's Host online, #2643); a failed Continue gives the primary to
    New game with one plain line; a turn that could not be saved says so once per game. Native to classic
-   (the classic title seeing a game played natively) is left for when the classic screens are retired or a player
-   needs it.
+   was never built: the classic screens are gone.
 7. Turn transitions under 1 s on the maintainer's phone, measured and recorded; then 2a is done. As built so far:
-   the game menu shows "Turn times" (the latest End turn and the slowest this game, from the tap until the
-   map's first frame drawn from the new turn is shown, at that frame's display refresh, and the panels have it, with
-   the engine's part), and each turn is logged. Ground the turn changed and a unit seen for the first time are
-   painted off the drawing thread, units first, so they can follow a frame or two later. It is a diagnostic: when these screens become the
-   default, it moves behind an explicit opt-in or goes. Headless on a 4-core Linux machine
+   the game menu showed "Turn times" until the Phase 2b exit (the latest End turn and the slowest this game, from the tap until the
+   map's first frame drawn from the new turn is shown, at that frame's display refresh, and the panels had it, with
+   the engine's part), and each turn was logged. Ground the turn changed and a unit seen for the first time are
+   painted off the drawing thread, units first, so they can follow a frame or two later. It was a diagnostic, and it went when these screens
+   became the only ones. Headless on a 4-core Linux machine
    (`crates/native/tests/client_turn_loop.rs`): End turn about 7 ms early (40 turns) and about 33 ms at turn 141 with
    the AI planned ahead (120 to 140 ms without); the AI's plan still running 0 to about 100 ms after the player's
    orders at turn 141; a save (each autosave) about 14 ms and 1 MB there (runs vary by a few ms; two runs on
@@ -163,7 +162,7 @@ loads the web view, and the test switch and the Turn times diagnostic go.
 As built:
 - New game (`NativeSetup.swift`) with your people, Standard or Blitz, opponents (count, people, teams), AI level,
   map size and seed, on the web's lobby rules ported to Rust (`crates/client/src/lobby.rs`, `lobby_call`; parity:
-  `app/src/lobby.wasm.test.ts`, 400 random runs of 30 changes); the title is Continue, New game, Multiplayer and Classic screens.
+  `app/src/lobby.wasm.test.ts`, 400 random runs of 30 changes); the title is Continue, New game, Multiplayer, How to Play, Open a saved file and Settings (Classic screens went at the exit, below).
 - Diplomacy and the victory race (`crates/native/src/rivals.rs`, `NativeRivals.swift`; the rules and order slots in
   `crates/client/src/diplomacy.rs`, parity in `app/src/client.wasm.test.ts`): the race on the top bar, the Rivals
   page, and a met rival's page with offers to answer (the turn button's first decision), Peace, Alliance and Open
@@ -308,8 +307,7 @@ turns are played again before "Continue turn N". Unlike the web, Continue never 
 turns here the server refused or has not had yet, or orders for a turn not ended yet: only the Account page does,
 with that cost. Nor does it offer
 another game while the phone's newest one holds such orders or could not be opened again from the Account page. The autosaves
-(`saves.rs`) keep the newest turn of every synced game with turns still to send, however many games follow, also when
-the classic screens write them; a game never synced is kept only while it is one of the two newest. Removing a synced
+(`saves.rs`) keep the newest turn of every synced game with turns still to send, however many games follow; a game never synced is kept only while it is one of the two newest. Removing a synced
 game leaves its unsent turns here, with a Sync button. Sync never replaces a copy on the server that this phone has not
 seen in the list it has just read: it is refused like any other conflict. As on the web, synced games are listed and offered last played first, and a
 game that failed to download stays in Continue; after a second failure Continue opens this phone's own game. An online game is not
@@ -322,8 +320,7 @@ server sends that refusal (#2447), a removed game still comes back if it is remo
 next upload, or if the account lists 10 games again; one whose first upload was never answered comes back either way;
 the leader's portrait on a synced game's row; hiding Refresh;
 "On this phone" on rows that look alike; ignoring a tap on the title's Continue in its first 400 ms; dropping the game uploaded longest ago from the list past ten,
-before the next Refresh (#2496); one sign-in for the native and the classic screens (each keeps
-its own); the game menu's own Account row (it is in Settings).
+before the next Refresh (#2496); the game menu's own Account row (it is in Settings).
 
 As built: game moments (`crates/native/src/moments.rs`, `NativeMoments.swift`). The session finds them in each
 resolved turn's events and queues them, one on screen at a time over everything: your new era (what it brings, the
@@ -470,7 +467,7 @@ share sheet; Open a saved file (the title only: it replaces a game) takes a `.js
 refused in the web's words when it is not a save, is damaged or has older rules; one with other human players opens
 Multiplayer with it chosen to host (see the online games above). Fields of a
 web save the phone does not use (rewinds, unit intros, live feedback) ride through its saves unchanged. The test
-switch and Turn times stay until native is the default.
+switch and Turn times went at the exit (below).
 
 As built (2026-12-21): screenshots of the native screens (issue 2374). `mobile/ios/screens/run.sh` opens each page of `Pages.swift` and the page files beside it from a saved game in the iOS Simulator, at 320x568 and 390x844, on a Mac and in the "Screenshots of the
 native screens" job of a pull request; UI reviewers judge those pictures (`mobile/README.md`). Every new native page
@@ -623,7 +620,7 @@ empire's view, published under a new map handle (the map opens on its capital). 
 (a tap does nothing), the plan is empty, and only the game's end is told as a moment (read as the seat's own, whoever's
 eyes). Ready goes by itself (the web's `readyObserver`) unless this phone moves the game on: once every human empire
 has fallen, the first connected seat (`observerController`) has Next turn and Play or Pause, the one filled button;
-playing, Ready goes once a turn has had the observer's 1x time or its fights. After One more turn past a victory nobody paces: every seat is Ready by itself, as on the web. Once the game is over the filled button
+playing, Ready goes once a turn has had the observer's 1x time or its fights. After One more turn past a victory nobody paces: every watching seat is Ready by itself, as on the web. Once the game is over the filled button
 is Final standings. Headless in `crates/native/tests/online.rs`: a guest whose team is out watching through a rival's
 eyes and back, a fallen guest whose teammate plays on (no choice of eyes), and every human out with the host moving
 the game on. Not yet: the turn report and game moments while watching (the web's report follows the perspective),
@@ -640,6 +637,33 @@ the shortage, the spare and what it still pays for, and each deposit by its plac
 something waits on it (a building, unit, build or upgrade), the page says who needs it, lists what uses it, and says who holds the deposits you
 have seen (or that a Levy takes it); when there is a deposit you could take, the dock's filled Show on map goes to the
 nearest one. Nothing here is an order, so online it reads the seat's own view the same way.
+
+### Phase 2b exit: the native screens are the only ones
+
+Decision: `docs/design/decisions/2026-12/22-native-screens-default.md` (issue 2611). As built (2026-12-22; the maintainer checks the
+TestFlight build after the merge, since builds only come from `master`):
+- `SceneDelegate.swift` opens `NativeScreens.makeRoot()` straight away; with no Metal device or no engine answer the
+  app shows a page that says why (`StartProblemView`), and a map that cannot start sends an offline game back to the
+  title, kept, with the reason. The Capacitor web view (`AppViewController`), the web view's engine bridge
+  (`EngineBridge`), the three-finger test map (`NativeMapViewController.swift`), `Main.storyboard`, the Settings
+  bundle with the test switch, the title's and the game menu's Classic screens, and the game menu's Turn times (with
+  its timing of End turn) are gone.
+- Saves: the old screens' autosaves are brought across once (`ClassicSavesImport.swift`): a hidden web view at
+  `capacitor://localhost`, served a page of a few lines by the app, reads IndexedDB `legatum-autosave-v1` (gzipped
+  older turns unpacked) and the old localStorage slot, skips the turns the crash screen stepped back from, and posts
+  each game's newest 3 turns, oldest first, to `legatum_saves_import` (`crates/native/src/saves.rs` `import`, tested
+  there): games rank by when they were saved, so an old one never pushes out a newer native game, and a game the store
+  already carries to a later turn is left alone. Done once (UserDefaults `classicSavesImported`), skipped with no web
+  view when the old storage is empty, retried on later launches (10 at most) if the page could not read it. The web's
+  autosave mirror (`app/src/platform/appSaves.ts`) is gone; `legatum_saves_keep` stays for the cloud tests.
+- The Guide's native lines no longer send the player to Classic screens, and `guideExport.test.tsx` fails on any line
+  that names them. The title has one filled button: Continue (the newest game with no other human players), Host
+  online (a newer game with other players, #2644) or New game; none while the map is broken.
+- Still in the app, for the maintainer to drop with a change to `.github/workflows/ios-testflight.yml`: Capacitor
+  (`npx cap sync ios` copies `app/dist` to `public/`, and `CapApp-SPM` is still linked), the web build's own scripts,
+  styles and WebAssembly in `public/`, and the web side's `app/src/platform/nativeEngine.ts`, which CI's "Play the web
+  build on the native engine" job still checks. The native screens read `public/` for the map's art (`terrain/`),
+  portraits (`people/`), audio, films (`cinematics/`), the Guide (`guide/phone.json`) and `app-config.json`.
 
 ## Phase 3. Web and desktop use the Rust map
 

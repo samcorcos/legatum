@@ -1627,11 +1627,12 @@ impl ClientSession {
         crate::saves::keep(dir, &meta, &text)
     }
 
-    /// Continue the newest game in the autosave store at `dir`: its newest turn that loads, under its own
+    /// Continue the newest game these screens can play (no other human players) in the autosave store at `dir`:
+    /// its newest turn that loads, under its own
     /// campaign id, so its next autosaves go on from it.
     pub fn continue_newest(dir: &std::path::Path) -> Result<ClientSession, String> {
         let mut why = "There is no saved game.".to_string();
-        for meta in crate::saves::newest_game(dir) {
+        for meta in crate::saves::newest_playable_game(dir) {
             match crate::saves::read(dir, &meta).and_then(|text| Self::load(&text)) {
                 Ok(mut session) => {
                     session.campaign = meta.campaign;
@@ -3635,8 +3636,31 @@ pub unsafe extern "C" fn legatum_saves_latest(dir: *const c_char) -> *mut c_char
     .unwrap_or(std::ptr::null_mut())
 }
 
-/// Keep a save the classic screens made (their autosave record: `meta_json` is its fields less the text,
-/// `text` its `len` bytes) in the store at `dir`. 1 if kept, else 0. Touches no game: any thread.
+/// What the title shows about the store at `dir`, as JSON: `{"continue": SaveMeta or null, "otherPlayers": SaveMeta
+/// or null}`. `continue` is the newest game the phone can play (`saves::latest_playable`); `otherPlayers` the newest
+/// save when it is newer and has other human players, which the title names on a line of its own. Touches no game:
+/// any thread. Free it with `legatum_engine_free`; null only if `dir` is unusable.
+///
+/// # Safety
+/// `dir` must be a valid NUL-terminated string.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_saves_title(dir: *const c_char) -> *mut c_char {
+    // SAFETY: as the caller promised.
+    let dir = unsafe { c_dir(dir) };
+    guarded(|| {
+        let dir = dir?;
+        let playable = crate::saves::latest_playable(&dir);
+        let other = crate::saves::latest(&dir).filter(|m| !m.playable());
+        serde_json::to_string(&json!({ "continue": playable, "otherPlayers": other }))
+            .map_err(|e| e.to_string())
+    })
+    .map(c_text)
+    .unwrap_or(std::ptr::null_mut())
+}
+
+/// Keep a save the app's old web-view screens made, as they wrote it (their autosave record: `meta_json` is its
+/// fields less the text, `text` its `len` bytes) in the store at `dir`. 1 if kept, else 0. Touches no game: any
+/// thread. The app no longer calls it (the import is `legatum_saves_import`); the cloud tests still do.
 ///
 /// # Safety
 /// `dir` and `meta_json` must be valid NUL-terminated strings; `text` must point to `len` readable bytes.
@@ -3665,6 +3689,44 @@ pub unsafe extern "C" fn legatum_saves_keep(
         crate::saves::keep(&dir, &meta, text)
     });
     i32::from(kept.is_ok())
+}
+
+/// Bring one autosave of the app's old web-view screens into the store at `dir`, once
+/// (`crate::saves::import`; `meta_json` is its record less the text, `text` its `len` bytes). 1 if it is in the
+/// store, 0 if the store keeps a newer turn of that game or newer games, -1 if it could not be read or written.
+/// Touches no game: any thread.
+///
+/// # Safety
+/// `dir` and `meta_json` must be valid NUL-terminated strings; `text` must point to `len` readable bytes.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn legatum_saves_import(
+    dir: *const c_char,
+    meta_json: *const c_char,
+    text: *const u8,
+    len: usize,
+) -> i32 {
+    let imported = guarded(|| {
+        // SAFETY: as the caller promised.
+        let dir = unsafe { c_dir(dir) }?;
+        if meta_json.is_null() || text.is_null() {
+            return Err("no save".into());
+        }
+        // SAFETY: as the caller promised.
+        let meta = unsafe { CStr::from_ptr(meta_json) }
+            .to_str()
+            .map_err(|_| "not UTF-8".to_string())?;
+        let meta: crate::saves::SaveMeta =
+            serde_json::from_str(meta).map_err(|e| format!("not a save record: {e}"))?;
+        // SAFETY: the caller passes `len` readable bytes.
+        let bytes = unsafe { std::slice::from_raw_parts(text, len) };
+        let text = std::str::from_utf8(bytes).map_err(|_| "the save is not UTF-8".to_string())?;
+        crate::saves::import(&dir, &meta, text)
+    });
+    match imported {
+        Ok(true) => 1,
+        Ok(false) => 0,
+        Err(_) => -1,
+    }
 }
 
 /// Open a save file the player chose (`len` bytes): a new game, or null with the player's line saying why
@@ -4347,7 +4409,7 @@ mod tests {
     }
 
     /// Continue picks up the newest autosave exactly: the same game, this turn's orders, and its own
-    /// campaign, so the next autosave goes on from it; a classic-screens save in the store continues too.
+    /// campaign, so the next autosave goes on from it; a save the old web-view screens made continues too.
     #[test]
     fn continue_picks_up_the_newest_autosave_with_its_orders() {
         let dir = std::env::temp_dir().join(format!("legatum-continue-{}", std::process::id()));
@@ -4375,7 +4437,7 @@ mod tests {
         c.autosave(&dir, 3_000).unwrap();
         assert_eq!(crate::saves::newest_game(&dir).len(), 2);
 
-        // A game the classic screens saved later (the web's record and text) is the one Continue opens.
+        // A game the old web-view screens saved later (the web's record and text) is the one Continue opens.
         let mut web = session();
         let text = web.save(4_000).unwrap();
         let record = crate::saves::SaveMeta {

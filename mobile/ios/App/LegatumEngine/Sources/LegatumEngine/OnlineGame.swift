@@ -469,6 +469,9 @@ final class OnlineModel: ObservableObject {
     /// A save chosen to host is being read: until its view arrives the dock holds a disabled "Opening…", so no tap
     /// hosts or joins another game in the gap.
     @Published private(set) var choosing = false
+    /// Each choice's number: only the latest one's answer ends `choosing`, so an earlier choice answered late does not
+    /// free the dock while a newer one is still being read.
+    private var choice = 0
     let side = OnlineSide()
     private var timer: Timer?
 
@@ -496,6 +499,7 @@ final class OnlineModel: ObservableObject {
         timer?.invalidate()
         timer = nil
         view = nil
+        choice += 1
         choosing = false
     }
 
@@ -529,11 +533,16 @@ final class OnlineModel: ObservableObject {
     /// Run the choice on the engine thread. Views reach the main queue in order, so `choosing` ends just after the view
     /// that answers the choice (its save line, or the refusal) is shown.
     private func choose(_ act: @escaping (OnlineSide) -> Void) {
+        choice += 1
+        let mine = choice
         choosing = true
         let side = self.side
         EngineThread.shared.async {
             act(side)
-            DispatchQueue.main.async { [weak self] in self?.choosing = false }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.choice == mine else { return }
+                self.choosing = false
+            }
         }
     }
 

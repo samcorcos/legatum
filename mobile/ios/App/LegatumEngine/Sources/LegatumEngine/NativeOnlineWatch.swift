@@ -146,7 +146,7 @@ private struct OnlineWatchBar: View {
                 } label: {
                     Image(systemName: "forward.end.fill")
                         .font(.system(size: 17, weight: .semibold))
-                        .foregroundColor(Atlas.ink)
+                        .foregroundColor(game.busy ? Atlas.muted : Atlas.ink)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }

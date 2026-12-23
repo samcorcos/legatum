@@ -2,7 +2,7 @@
   "name": "legatum-mobile",
   "private": true,
   "version": "0.1.0",
-  "description": "The iPhone app shell: the web build (app/dist) wrapped in a native app with Capacitor.",
+  "description": "The iPhone app: native SwiftUI screens; Capacitor copies the web build's files (app/dist) in as public/.",
   "license": "PolyForm-Noncommercial-1.0.0",
   "scripts": {
     "sync": "cap sync ios"

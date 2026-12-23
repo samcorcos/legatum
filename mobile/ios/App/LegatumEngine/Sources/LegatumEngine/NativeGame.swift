@@ -45,8 +45,14 @@ final class NativeGame: ObservableObject {
     @Published private(set) var summary: [SummaryLine] = []
     /// Why starting a game failed, on the title.
     @Published var problem: String?
-    /// The newest saved game, for Continue on the title (`NativeSaves`).
+    /// The newest saved game these screens can play, for Continue on the title (`NativeSaves.title`).
     @Published private(set) var saved: SaveRecord?
+    /// A newer saved game with other human players: the title offers Host online for it.
+    @Published private(set) var otherPlayersSave: SaveRecord?
+    /// The old screens' saves are being brought across (`ClassicSavesImport`): Continue waits for them.
+    @Published var importing = false
+    /// The map could not start this launch: Continue does not lead, since it would open the same map.
+    @Published private(set) var mapBroken = false
     /// Continue was pressed and the game is opening.
     @Published private(set) var continuing = false
     /// The last Continue failed: starting a new game is the way forward.
@@ -74,12 +80,6 @@ final class NativeGame: ObservableObject {
     @Published var earliestKeptTurn: Int?
     /// This game already said once that a turn could not be saved.
     private var toldSaveFailed = false
-    /// How long each End turn of this game took, from the tap to the new turn on screen: the map's first frame drawn
-    /// from it and the panels showing it (plans/native-client.md, PR 7: under 1 s). The game menu shows the latest
-    /// and the slowest.
-    @Published private(set) var turnTimes: [TurnTime] = []
-    /// The End turn being timed: when it was tapped, then when the panels and the map each showed the new turn.
-    private var timing: TurnTiming?
 
     /// The map view the engine draws into. It lives as long as the model, so its Metal layer outlives the map.
     let mapView: GameMapView
@@ -92,8 +92,6 @@ final class NativeGame: ObservableObject {
     /// The online game's players page is open over the map (OnlineScreens.swift).
     @Published private(set) var onlineSeatsOpen = false
     let engine = EngineSide()
-    /// Asks the scene to go back to the classic (web) screens; the reason is shown there when the native side failed.
-    let onClassic: (String?) -> Void
     private var summaryTurn: Int?
     private var summaryHide: DispatchWorkItem?
     private var observers: [NSObjectProtocol] = []
@@ -106,13 +104,13 @@ final class NativeGame: ObservableObject {
     /// What the panels cover of the map, last measured.
     private var cover = MapCover()
 
-    init(onClassic: @escaping (String?) -> Void) {
-        self.onClassic = onClassic
+    init() {
         mapView = GameMapView()
         mapView.game = self
         let engine = self.engine
-        engine.onMapFailure = { [weak self] reason in
-            DispatchQueue.main.async { self?.onClassic(reason) }
+        // The map could not start: the game is kept and the title says why.
+        engine.onMapFailure = { [weak self] in
+            DispatchQueue.main.async { self?.mapFailed() }
         }
         engine.onAdvisorLow = { [weak self] low in
             DispatchQueue.main.async { self?.advisorTileLow = low }
@@ -129,12 +127,6 @@ final class NativeGame: ObservableObject {
             DispatchQueue.main.async {
                 Feel.stopTurn()
                 NativeSound.shared.stopMap()
-            }
-        }
-        engine.onTurnShown = { [weak self] at in
-            DispatchQueue.main.async {
-                self?.timing?.mapShown = at
-                self?.recordTurn()
             }
         }
         EngineThread.shared.async {
@@ -245,9 +237,9 @@ final class NativeGame: ObservableObject {
         factions.first { $0.id == faction }?.name ?? faction
     }
 
-    /// Continue the newest saved game (the native screens' or the classic screens').
+    /// Continue the newest saved game.
     func continueGame() {
-        guard !busy, !refreshing, let save = saved, !save.hasOtherPlayers else { return }
+        guard !busy, !refreshing, !importing, let save = saved, !save.hasOtherPlayers else { return }
         continuing = true
         launch(expecting: save.turn) { $0.continueGame() }
     }
@@ -287,8 +279,6 @@ final class NativeGame: ObservableObject {
                     Feel.commit()
                     self.earliestKeptTurn = earliest
                     self.continueFailed = false
-                    self.turnTimes = []
-                    self.timing = nil
                     self.watchFights(0)
                     self.snapshot = snapshot
                     self.summary = []
@@ -350,23 +340,6 @@ final class NativeGame: ObservableObject {
         }
     }
 
-    /// Time the End turn once both the panels and the map show the new turn.
-    private func recordTurn() {
-        guard let timing, let next = timing.snapshot, let panels = timing.panelsShown, let map = timing.mapShown else {
-            return
-        }
-        self.timing = nil
-        let time = TurnTime(
-            turn: next.lastTurn?.turn ?? next.turn - 1,
-            seconds: max(panels, map) - timing.tapped,
-            engineSeconds: (next.lastTurn?.ms?.total ?? 0) / 1000,
-            waitSeconds: (next.lastTurn?.ms?.wait ?? 0) / 1000
-        )
-        turnTimes.append(time)
-        NSLog("Turn %d: %.0f ms on screen (engine %.0f ms, waiting for the AI %.0f ms)", time.turn,
-              time.seconds * 1000, time.engineSeconds * 1000, time.waitSeconds * 1000)
-    }
-
     /// Say once per game that a turn could not be saved; the game goes on.
     private func saveFailed() {
         guard !toldSaveFailed, screen == .game else { return }
@@ -394,7 +367,12 @@ final class NativeGame: ObservableObject {
             let kept = engine.autosave()
             engine.endGame()
             DispatchQueue.main.async { [weak self] in
-                if !kept { self?.problem = "This turn could not be saved." }
+                if !kept {
+                    // After a map failure both are said: the map's line, then the save's.
+                    self?.problem = self?.mapBroken == true
+                        ? "\(Self.mapBrokenRestart)\nThis turn could not be saved."
+                        : "This turn could not be saved."
+                }
                 self?.refreshSaved()
             }
         }
@@ -406,11 +384,28 @@ final class NativeGame: ObservableObject {
         screen = .title
     }
 
-    private func refreshSaved() {
+    static let mapBrokenSaved = "The map could not start. Your game is saved: close Legatum and open it again."
+    static let mapBrokenRestart = "The map could not start: close Legatum and open it again."
+
+    /// The map could not start (no Metal device): an offline game goes back to the title, kept, and the reason is
+    /// said; Continue stops leading, since it would open the same map.
+    private func mapFailed() {
+        mapBroken = true
+        if screen == .game, !isOnline, !busy {
+            backToTitle()
+            problem = Self.mapBrokenSaved
+        } else {
+            problem = Self.mapBrokenRestart
+        }
+    }
+
+    /// Read the newest save again, for Continue (also after the old screens' saves were brought across).
+    func refreshSaved() {
         NativeSaves.queue.async {
-            let latest = NativeSaves.latest()
+            let title = NativeSaves.title()
             DispatchQueue.main.async { [weak self] in
-                self?.saved = latest
+                self?.saved = title.playable
+                self?.otherPlayersSave = title.otherPlayers
                 self?.refreshing = false
             }
         }
@@ -551,8 +546,6 @@ final class NativeGame: ObservableObject {
                 case .success(let snapshot):
                     // Start, Join or Take seat already gave the haptic.
                     self.problem = nil
-                    self.turnTimes = []
-                    self.timing = nil
                     self.watchFights(0)
                     self.snapshot = snapshot
                     self.summary = []
@@ -718,7 +711,6 @@ final class NativeGame: ObservableObject {
             return
         }
         busy = true
-        timing = TurnTiming(tapped: CACurrentMediaTime())
         Feel.ready()
         let engine = self.engine
         EngineThread.shared.async {
@@ -729,17 +721,8 @@ final class NativeGame: ObservableObject {
                 self.busy = false
                 self.watchFights(fights)
                 self.apply(result, haptic: false)
-                guard case .success(let next) = result else {
-                    self.timing = nil
-                    return
-                }
+                guard case .success(let next) = result else { return }
                 Feel.turn(next.lastTurn?.feel ?? [])
-                self.timing?.snapshot = next
-                // SwiftUI commits the new turn at the end of this pass; it is drawn with the next display refresh.
-                DispatchQueue.main.async { [weak self] in
-                    self?.timing?.panelsShown = CACurrentMediaTime()
-                    self?.recordTurn()
-                }
                 // The new turn is on screen first; then it is kept, and sent at the web's checkpoints.
                 EngineThread.shared.async {
                     let kept = engine.autosave()
@@ -881,24 +864,6 @@ final class NativeGame: ObservableObject {
     }
 }
 
-/// An End turn being timed (`NativeGame.timing`). The map's time is the display refresh its first frame drawn from
-/// the new turn is shown at; the panels' is the main thread's next pass after SwiftUI was given the new turn.
-private struct TurnTiming {
-    let tapped: CFTimeInterval
-    var snapshot: Snapshot?
-    var panelsShown: CFTimeInterval?
-    var mapShown: CFTimeInterval?
-}
-
-/// One End turn, timed from the tap to the new turn on screen.
-struct TurnTime {
-    let turn: Int
-    let seconds: Double
-    /// The engine's part (`last_turn.ms.total`), and the wait for the AI's plan within it.
-    let engineSeconds: Double
-    let waitSeconds: Double
-}
-
 /// Everything that touches the engine. Used on `EngineThread` only: the session and the map live there.
 final class EngineSide: NSObject {
     /// A game this side made and frees.
@@ -931,15 +896,11 @@ final class EngineSide: NSObject {
     private var pickerCity: UInt32?
     /// A unit to centre the map on once the map exists (a game starts before its screen is laid out).
     private var pendingFocus: HexPos?
-    var onMapFailure: ((String) -> Void)?
-    /// The display refresh at which the map's first frame drawn after an End turn is shown (`tick`).
-    var onTurnShown: ((CFTimeInterval) -> Void)?
+    var onMapFailure: (() -> Void)?
     /// What the map asks to hear: its fights, and the land under it.
     var onSounds: ((MapSounds) -> Void)?
     /// The game on the map was let go.
     var onGameEnded: (() -> Void)?
-    /// Frames the map had presented when the last End turn changed the game; nil once its first frame is out.
-    private var turnPresented: UInt64?
     /// The tile the advisor rings, if any: `tick` says when it is in the lower third of the screen.
     var advisorTile: HexPos? {
         didSet { if advisorTile != oldValue { advisorLow = nil } }
@@ -1198,8 +1159,6 @@ final class EngineSide: NSObject {
 
     func endTurn() -> Result<Snapshot, EngineError> {
         let ended = call(["m": "end_turn"])
-        // Any frame presented from here on looks for the change first, so it shows the new turn.
-        if case .success = ended, let map { turnPresented = legatum_map_presented(map) }
         guard case .success(let snapshot) = ended, !snapshot.finished, !snapshot.unitsNeedingOrders.isEmpty else {
             return ended
         }
@@ -1258,11 +1217,14 @@ final class EngineSide: NSObject {
             legatum_map_resize(map, width, height)
             return
         }
-        guard !mapFailed else { return }
+        guard !mapFailed else {
+            onMapFailure?()
+            return
+        }
         let pointer = Unmanaged.passUnretained(layer).toOpaque()
         guard let made = legatum_map_new(pointer, width, height) else {
             mapFailed = true
-            onMapFailure?("The map needs a graphics chip this phone does not have.")
+            onMapFailure?()
             return
         }
         map = made
@@ -1332,15 +1294,10 @@ final class EngineSide: NSObject {
 
     @objc private func tick(_ link: CADisplayLink) {
         guard let map, client != nil || watcher != nil, legatum_map_showing(map) != 0 else { return }
-        // The readout (frames per second and frame times) is for the test screen; PR 7 measures turn times.
         _ = legatum_map_frame(map, link.timestamp)
         if let told = legatum_map_sounds(map),
            let sounds = try? JSONDecoder().decode(MapSounds.self, from: Data(String(cString: told).utf8)) {
             onSounds?(sounds)
-        }
-        if let before = turnPresented, legatum_map_presented(map) > before {
-            turnPresented = nil
-            onTurnShown?(link.targetTimestamp)
         }
         placeAdvisor(map)
     }

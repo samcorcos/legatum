@@ -1,51 +1,43 @@
-# The iPhone app shell
+# The iPhone app
 
-The game is a web app. This folder wraps the web build (`app/dist`) in a native iPhone app with
-[Capacitor](https://capacitorjs.com), so it can be installed from TestFlight and reach what a browser on an iPhone
-cannot (haptics, through `@capacitor/haptics`; see `app/src/feel/haptics.ts`). Today the same
-files the website serves are copied into the app when it is built, so an installed app shows a change only after
-a new build. The app also carries every cinematic, which the website streams, so a whole game plays with no
-connection (`tools/release/bundle-films.mjs`; without that step the app shows each film's card instead).
+The iPhone app plays the game on its own SwiftUI screens around the natively drawn Rust map, so it plays with
+Lockdown Mode on (no JIT, no WebAssembly) and is installed from TestFlight (`plans/native-client.md`;
+`docs/design/decisions/2026-12/22-native-screens-default.md`). It loads no web view to play. It still carries the
+web build's files (`app/dist`, copied in as `public/` by [Capacitor](https://capacitorjs.com)'s `cap sync`), and
+reads the art, audio, films, the Guide and `app-config.json` from there; the web build's own code in it is unused.
+The app also carries every cinematic, which the website streams, so a whole game plays with no connection
+(`tools/release/bundle-films.mjs`; without that step a moment shows no film).
 
-- `capacitor.config.json`: the app's name, and where the web build is.
+- `capacitor.config.json`: the app's name, and where the web build is (`cap sync` copies it from there).
 - `ios/`: the Xcode project, made once by `npx cap add ios` (Capacitor 8, Swift packages, no CocoaPods). The app
-  icon comes from `tools/design/app-icon/build.mjs`; the launch image is the page's own boot colour (`#e6dcc4`).
+  icon comes from `tools/design/app-icon/build.mjs`; the launch image is the boot colour (`#e6dcc4`).
+  `App/SceneDelegate.swift` opens `NativeScreens.makeRoot()`: the title, or a page saying why the game cannot start
+  on this phone (no Metal device, or the engine does not answer).
 - `scripts/add-licenses.mjs`: adds the native engine's Rust crates and Capacitor's licence notices to the build's `THIRD_PARTY_LICENSES.txt`.
-- `ios/App/LegatumEngine/`: the game's engine as native code. The app does not run the engine as WebAssembly, which
-  Lockdown Mode turns off in the app's web view (or runs with no compilers, at about 30 s a turn): it links the Rust
-  crate `crates/native` (the same `legatum_wasm::Game` the website runs, behind a JSON request per call), and
-  `EngineBridge.swift` answers the page's `prompt("legatum-engine:…")` calls with it, synchronously, so the web
-  build's engine calls stay ordinary function calls (`app/src/platform/nativeEngine.ts`). The page knows it is there
-  from `window.legatumNativeEngine`; the website and the desktop app never set it. A turn takes milliseconds this
-  way, so the engine runs on the page's main thread (`docs/design/decisions/2026-12/20-iphone-native-engine.md`).
-- `NativeMapViewController.swift`: the map drawn natively, by the Rust renderer (`crates/render`) into a Metal
-  layer, from the game the engine holds: the first step of the native client (`plans/native-client.md`). For now a
-  test screen: hold three fingers on the game to open it; it shows frames actually submitted per second, the longest
-  gap between them and the renderer's time per frame, and hides the map if the game is closed.
-  The land is painted with the web build's art (`public/terrain/`, which `tools/release/app-dist.sh` fills: city, improvement, landmark, ruin and resource art, the unit
+- `ios/App/LegatumEngine/`: the game as native code: the Rust crate `crates/native` (the same `legatum_wasm::Game`
+  the website runs, behind a JSON request per call, `LegatumEngine.swift`; and the native session, map and screens'
+  logic in `crates/client` and `crates/render`), and the SwiftUI screens around it.
+  The map is painted with the web build's art (`public/terrain/`, which `tools/release/app-dist.sh` fills: city, improvement, landmark, ruin and resource art, the unit
   miniatures and roundels, every icon and the faction glyphs; the fonts the names and banners are lettered in are checked in at `public/terrain/fonts`) through `legatum_map_set_art`; without it the map falls back to flat colours.
 - `NativePortraits.swift`: the peoples' paintings beside their names on the native pages, from `public/people/`, which
   `tools/release/native-portraits.sh` fills from the web's art; a people without one shows its name alone.
-- **New game screens (test)**: a switch in iOS Settings → Legatum (`App/Settings.bundle`, UserDefaults
-  `nativeUI`, off by default; read when the app opens). Off, nothing changes. On, `SceneDelegate.swift` opens SwiftUI
-  screens instead of the web view, which is then never created, so the game plays with Lockdown Mode on
-  (`plans/native-client.md`, Phase 2a). If the native side cannot start (no GPU, or the engine does not answer), the
-  classic screens open with a short notice; the title and the game's menu have a "Classic screens" row that turns
-  the switch off. What the native screens cover so far, in `ios/App/LegatumEngine/Sources/LegatumEngine/`:
-  - the title (`NativeGameRoot.swift`): Continue the newest saved game (or, signed in, a newer
-    synced game; Host online when it has other players), or New game;
+- The old web-view screens' autosaves (IndexedDB and localStorage at `capacitor://localhost`) are brought into the
+  native saves once, on the first launch after the update (`ClassicSavesImport.swift`, `legatum_saves_import`): each
+  game's newest 3 turns, never pushing out a newer game, and leaving alone a game kept here at a later turn.
+- What the screens cover, in `ios/App/LegatumEngine/Sources/LegatumEngine/`:
+  - the title (`NativeGameRoot.swift`): Continue the newest saved game with no other human players (or, signed in, a newer
+    synced game), Host online for a newer game with other human players (at most one of them filled), or New game;
   - New game (`NativeSetup.swift`): your people, Standard or Blitz, the opponents (count, people, teams), the AI
     level, the map size and the map seed, with Start game bottom right. The rules are the web's, ported to Rust
     (`crates/client/src/lobby.rs`, called through the engine's `lobby_call`) and kept in step with
     `app/src/lobby.ts` by `app/src/lobby.wasm.test.ts`. Under More options, First empire is Play or Watch;
   - watching an all-AI game (`NativeObserver.swift`, `crates/native/src/observer.rs`, `crates/client/src/observer.rs`): the map with the turn and the four empires with the most VP on top, and a playback bar (step back and forward, speed ½× to 8×, Seen by Everything or one empire, Play or Pause). A watched game is not saved;
-  - watching an online game once your empire is out of it (`NativeOnlineWatch.swift`, `RemoteTurn::watch_status` in `crates/native/src/online.rs`): leave, the turn and the leaders on top; at the foot who the turn waits for, Seen by once the whole team is out (the whole map or one empire's view, from the host), and Next turn with Play or Pause when every human has fallen and this phone is the first connected seat. Ready goes by itself otherwise, and for every seat after One more turn past a victory;
+  - watching an online game once your empire is out of it (`NativeOnlineWatch.swift`, `RemoteTurn::watch_status` in `crates/native/src/online.rs`): leave, the turn and the leaders on top; at the foot who the turn waits for, Seen by once the whole team is out (the whole map or one empire's view, from the host), and Next turn with Play or Pause when every human has fallen and this phone is the first connected seat. Ready goes by itself otherwise, and for every watching seat after One more turn past a victory;
   - saves (`NativeSaves.swift`, `crates/native/src/saves.rs`): files in Application Support/Autosaves, written
     after a game starts, after each turn, when the app goes to the background and on Back to title (this
-    turn's orders included); the classic screens' autosaves are copied there too (`app/src/platform/appSaves.ts`
-    posts each one to the app), so Continue opens whichever game was played last (signed in, a newer synced game takes its
+    turn's orders included), so Continue opens the game played last with no other human players (signed in, a newer synced game takes its
     place). The newest game keeps 3 turns and the game before it is kept too; an
-    older synced game with turns still to send keeps its newest one. Not yet the other way: the classic screens do not see a game played here;
+    older synced game with turns still to send keeps its newest one;
   - the game (`GameView.swift`; its top bar, foot, unit tray, forecast strip and pickers are in `TopBar.swift`, `TurnFoot.swift`, `UnitTray.swift`, `ForecastStrip.swift` and `PickerSheet.swift`): the native map full bleed (drag, pinch, tap to select (a repeat tap on a tile goes round its units, then its city), preview and confirm on a
     second tap), turn, Gold and Science on top (the research line opens research), the unit tray (one row of orbs, four buttons and More: Found city or Ranged Attack first, Upgrade and Siege, Heal, Pillage, Explore, Auto-fire, Add a stop on a route, Fortify
     or Sleep, Skip, Cancel order; Disband and orders that cannot be given now, with the reason, are on the unit page
@@ -96,7 +88,6 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   - the game report (`NativeGameReport.swift`, `crates/client/src/postgame.rs`), from the end plate's Game report:
     Summary (final standings and your story), Over time (one measure at a time, a line per empire) and Battles; its
     dock holds View the map and Back to title (Leave game online);
-  - the game menu's "Turn times": the latest End turn and the slowest this game, from the tap until the map's first frame of the new turn is shown and the panels show it;
   - the victory race and diplomacy (`NativeRivals.swift`, `crates/native/src/rivals.rs`): your VP of your target and
     the leader's at the right of the top bar's research line (scores in a score game); a tap opens the race (living teams ranked, Peace, War
     or Alliance in words, empires not met yet "Unknown" with only their VP, folded into one row at 0 VP); a met

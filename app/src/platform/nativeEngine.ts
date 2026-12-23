@@ -1,11 +1,12 @@
-// The iPhone app's engine runs as native code (crates/native, issue 2280), not WebAssembly: with Lockdown Mode on,
-// iOS turns WebAssembly off in the app's web view, or runs it with no compilers at about 30 s a turn. The app's shell
-// (mobile/ios/App/LegatumEngine/Sources/LegatumEngine/EngineBridge.swift) answers `prompt()` calls that start with PREFIX synchronously, so every
-// engine call stays an ordinary function call, as with WebAssembly. Native turns take milliseconds, so the engine
-// runs on the main thread and the background Worker is not used.
+// The web build played on the engine as native code (crates/native, issue 2280), not WebAssembly: with Lockdown Mode
+// on, iOS turns WebAssembly off in a web view, or runs it with no compilers at about 30 s a turn. The iPhone app's
+// shell answered `prompt()` calls that start with PREFIX synchronously, so every engine call stayed an ordinary
+// function call, as with WebAssembly. Native turns take milliseconds, so the engine runs on the main thread and the
+// background Worker is not used.
 //
-// The shell marks the page before it loads (`window.legatumNativeEngine = PROTOCOL`); without the mark (the website,
-// the desktop app, an older iPhone shell) nothing here runs and the game uses WebAssembly.
+// Since the iPhone app plays on its own SwiftUI screens and loads no web build (issue 2611), no shell sets the mark
+// (`window.legatumNativeEngine = PROTOCOL`), so nothing here runs: the website and the desktop app use WebAssembly.
+// It stays while CI's "Play the web build on the native engine" job (.github/workflows/ios-testflight.yml) checks it.
 
 const PREFIX = 'legatum-engine:';
 /** Must match `legatum_native::PROTOCOL`. */

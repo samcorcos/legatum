@@ -2,36 +2,56 @@ import Metal
 import SwiftUI
 import UIKit
 
-/// The native game screens behind the iOS Settings switch "New game screens (test)" (plans/native-client.md,
-/// Phase 2a; docs/design/decisions/2026-12/21-native-2a-turn-loop.md). With the switch on, the app opens these
-/// SwiftUI screens and never creates the web view, so the game plays with Lockdown Mode on.
+/// The app's game screens, in SwiftUI around the natively drawn map: the app's only screens since the end of
+/// Phase 2b (plans/native-client.md; docs/design/decisions/2026-12/22-native-screens-default.md). No web view is
+/// created to play, so the game plays with Lockdown Mode on.
 public enum NativeScreens {
-    /// The Settings.bundle switch (UserDefaults), off unless the player turns it on.
-    public static let settingKey = "nativeUI"
-
-    public static var isOn: Bool { UserDefaults.standard.bool(forKey: settingKey) }
-
-    /// Why the native screens cannot start on this phone, or nil if they can.
-    public static func startProblem() -> String? {
+    /// Why the game cannot start on this phone, or nil if it can.
+    static func startProblem() -> String? {
         if MTLCreateSystemDefaultDevice() == nil {
-            return "The new game screens need a graphics chip this phone does not have."
+            return "This phone can't draw Legatum's map. You can play on the website instead."
         }
         if LegatumEngine.protocolVersion() == nil {
-            return "The game stopped working."
+            return "The game could not start. Close Legatum and open it again."
         }
         return nil
     }
 
-    /// The native screens' root. `onClassic` is called on the main thread to go back to the classic screens, with
-    /// the reason when the native side failed (nil when the player chose to).
-    public static func makeRoot(onClassic: @escaping (String?) -> Void) -> UIViewController {
-        // Every way off these screens passes here: the native music stops, so the classic screens' music plays alone
-        // and the app-return and interruption observers find no track to resume.
-        let game = NativeGame(onClassic: { reason in
-            NativeSound.shared.stopMusic()
-            onClassic(reason)
-        })
-        return UIHostingController(rootView: NativeGameRoot(game: game))
+    /// The app's root: the title, or a page that says why the game cannot start. On the first launch after the
+    /// update, the old web-view screens' autosaves are brought across (`ClassicSavesImport`), and the title's
+    /// Continue is read again once they are in.
+    public static func makeRoot() -> UIViewController {
+        if let problem = startProblem() {
+            return UIHostingController(rootView: StartProblemView(problem: problem))
+        }
+        let game = NativeGame()
+        let root = UIHostingController(rootView: NativeGameRoot(game: game))
+        ClassicSavesImport.runOnce(in: root.view, started: { game.importing = true }) { imported in
+            game.importing = false
+            if imported > 0 { game.refreshSaved() }
+        }
+        return root
+    }
+}
+
+/// The game cannot start on this phone: what is wrong, on the title's paper.
+struct StartProblemView: View {
+    let problem: String
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Text("Legatum")
+                .font(Atlas.title(44))
+                .foregroundColor(Atlas.ink)
+            Text(problem)
+                .font(Atlas.body(16))
+                .foregroundColor(Atlas.bad)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Atlas.paper.ignoresSafeArea())
     }
 }
 
@@ -62,16 +82,7 @@ struct NativeGameRoot: View {
     }
 }
 
-extension NativeGame {
-    /// Turn the switch off and open the classic screens.
-    func useClassicScreens() {
-        Feel.select()
-        UserDefaults.standard.set(false, forKey: NativeScreens.settingKey)
-        onClassic(nil)
-    }
-}
-
-/// The title: Continue the newest saved game (the native screens' or the classic screens'), or New game, which opens
+/// The title: Continue the newest saved game, or New game, which opens
 /// the setup page. As on the web's title, carrying on a game is the one primary when there is one, and Continue is
 /// left out when there is none.
 struct TitleView: View {
@@ -89,12 +100,22 @@ struct TitleView: View {
         return "\(who) · Turn \(save.turn)"
     }
 
-    /// Continue leads while there is a game to carry on (continued, or hosted when it has other players), unless
-    /// Continue failed.
-    private var continueLeads: Bool {
-        account.state?.offer != nil || (game.saved != nil && !game.continueFailed)
+    /// Continue's second line while the old screens' saves are brought across: only Continue waits for them.
+    static let importingLine = "Bringing your saves across…"
+
+    /// The one filled button on the title. Nothing is filled while the map is broken (every game would open it).
+    private enum Lead { case synced, host, carryOn, newGame, none }
+
+    private var lead: Lead {
+        if game.mapBroken { return .none }
+        if account.state?.offer != nil { return .synced }
+        // `otherPlayersSave` is only set when it is newer than the game Continue opens: the newer game leads.
+        if game.otherPlayersSave != nil { return .host }
+        if game.saved != nil && !game.continueFailed { return .carryOn }
+        return .newGame
     }
 
+    /// The title's buttons wait while a game opens or the title reads its saves.
     private var waiting: Bool { game.busy || game.refreshing || account.work != nil }
 
     var body: some View {
@@ -122,7 +143,18 @@ struct TitleView: View {
         if game.problem == old { game.problem = nil }
     }
 
+    /// On a small phone the menu, with a problem and the other-players line, can be taller than the screen: it
+    /// scrolls then, and otherwise stands at the foot.
     private var titleStack: some View {
+        GeometryReader { screen in
+            ScrollView {
+                titleColumn.frame(minHeight: screen.size.height)
+            }
+        }
+        .background(Atlas.paper.ignoresSafeArea())
+    }
+
+    private var titleColumn: some View {
         VStack(spacing: 0) {
             Text("Legatum")
                 .font(Atlas.title(44))
@@ -130,7 +162,7 @@ struct TitleView: View {
             .padding(.top, 24)
             .padding(.bottom, 12)
 
-            Spacer()
+            Spacer(minLength: 12)
 
             VStack(spacing: 10) {
                 if let problem = game.problem {
@@ -158,33 +190,59 @@ struct TitleView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 4)
                     }
-                    .buttonStyle(AtlasButtonStyle(filled: true))
+                    .buttonStyle(AtlasButtonStyle(filled: lead == .synced))
                     .disabled(waiting)
-                } else if let save = game.saved {
-                    // A game with other players carries on online: hosting it opens Multiplayer with it chosen.
-                    Button {
-                        if save.hasOtherPlayers { game.hostAutosave(save) } else { game.continueGame() }
-                    } label: {
-                        VStack(spacing: 1) {
-                            Text(game.continuing ? "Opening…" : save.hasOtherPlayers ? "Host online" : "Continue")
-                            Text(describe(save))
-                                .font(.system(size: 12))
-                                .minimumScaleFactor(1)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .opacity(0.8)
+                }
+                if account.state?.offer == nil {
+                    // A newer game with other players carries on online: hosting it opens Multiplayer with it chosen.
+                    if let other = game.otherPlayersSave {
+                        Button {
+                            game.hostAutosave(other)
+                        } label: {
+                            VStack(spacing: 1) {
+                                Text("Host online")
+                                Text(describe(other))
+                                    .font(.system(size: 12))
+                                    .minimumScaleFactor(1)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .opacity(0.8)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4)
                         }
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
+                        .buttonStyle(AtlasButtonStyle(filled: lead == .host))
+                        .disabled(waiting)
                     }
-                    .buttonStyle(AtlasButtonStyle(filled: continueLeads))
-                    .disabled(waiting)
+                    if let save = game.saved {
+                        Button {
+                            game.continueGame()
+                        } label: {
+                            VStack(spacing: 1) {
+                                Text(game.continuing ? "Opening…" : "Continue")
+                                Text(game.importing ? Self.importingLine : describe(save))
+                                    .font(.system(size: 12))
+                                    .minimumScaleFactor(1)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                    .opacity(0.8)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 4)
+                        }
+                        .buttonStyle(AtlasButtonStyle(filled: lead == .carryOn))
+                        .disabled(waiting || game.importing)
+                    } else if game.importing {
+                        // No save yet: the old screens' saves may bring one.
+                        Text(Self.importingLine)
+                            .font(Atlas.body(13))
+                            .foregroundColor(Atlas.ink.opacity(0.75))
+                    }
                 }
                 Button {
                     game.openSetup()
                 } label: {
                     Text("New game").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(AtlasButtonStyle(filled: !continueLeads))
+                .buttonStyle(AtlasButtonStyle(filled: lead == .newGame))
                 .disabled(waiting)
 
                 Button {
@@ -218,15 +276,11 @@ struct TitleView: View {
                 }
                 .buttonStyle(AtlasButtonStyle())
                 .disabled(waiting)
-
-                Button("Classic screens") { game.useClassicScreens() }
-                    .buttonStyle(AtlasButtonStyle())
             }
             .padding(16)
             .background(Atlas.paper)
             .overlay(Rectangle().fill(Atlas.rule).frame(height: 1), alignment: .top)
         }
-        .background(Atlas.paper.ignoresSafeArea())
     }
 }
 

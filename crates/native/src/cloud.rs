@@ -14,7 +14,7 @@
 //! another device. (The web keeps the sent turn's hash instead, because its older turns may be gone.)
 //!
 //! The autosaves keep only two games, so they are told which games have something unsent (`saves::protect`), and keep
-//! the newest turn of those too, also when the classic screens write them.
+//! the newest turn of those too.
 //!
 //! One call at a time (the app holds a lock). A turn is marked as soon as it is kept, without waiting for a request
 //! under way, so a `Mark` or `Opened` may come between any request and its answer.
@@ -1035,9 +1035,10 @@ impl Cloud {
         Ok(json!({}))
     }
 
-    /// The newest game this phone keeps, if these screens can play it: not one with other human players.
+    /// The newest game this phone keeps that these screens can play (no other human players), as Continue opens it:
+    /// a newer game with other players does not hide it.
     fn newest_here(&self) -> Option<SaveMeta> {
-        saves::latest(&self.saves).filter(|m| m.humans.is_none_or(|n| n < 2))
+        saves::latest_playable(&self.saves)
     }
 
     /// The newest game this phone keeps, when no account has it (TS `findImportableLocalSave`).
@@ -1118,7 +1119,7 @@ impl Cloud {
                 && !self.only_here(&s.campaign)
                 && !self.orders_here(&s.campaign)
         })?;
-        let newer = match saves::latest(&self.saves) {
+        let newer = match saves::latest_playable(&self.saves) {
             None => true,
             Some(local) if local.campaign == top.campaign => {
                 let known = self.games().find(|g| g.campaign == top.campaign);
@@ -1169,6 +1170,7 @@ impl Cloud {
         } else {
             ("Synced".into(), KEPT.into())
         };
+        // The phone's newest game of any kind: a row with other players (`host`) can be it too.
         let newest = saves::latest(&self.saves).map(|m| m.campaign);
         // Removing the synced copy of one of these leaves a row with Sync (`only_local`).
         let unclaimed = self.unclaimed().map(|m| m.campaign);

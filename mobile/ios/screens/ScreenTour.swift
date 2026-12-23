@@ -115,7 +115,7 @@ final class ScreenTourScene: UIResponder, UIWindowSceneDelegate {
         Self.log("cleared")
         Self.refuseCommandBuffers()
         Self.log("launched")
-        let game = NativeGame(onClassic: { reason in Self.finish(failed: reason ?? "It left for the classic screens.") })
+        let game = NativeGame()
         window = UIWindow(windowScene: scene)
         put(NativeGameRoot(game: game))
         window?.makeKeyAndVisible()

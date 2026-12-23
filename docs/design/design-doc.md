@@ -207,7 +207,7 @@ The heart of the game is a Rust simulation core: game state + everyone's orders 
 | Component | Built with | What it does |
 | --- | --- | --- |
 | Simulation core | Rust, integer math only | All game rules. Deterministic, so every machine computes the same turn |
-| Web app | TypeScript UI, 2D hex renderer, the engine as WASM | Screens, tooltips and the strategy map, in the browser. The iPhone app (Capacitor) and the desktop app for Windows, macOS and Linux (Electron, for Steam and other stores) wrap the same build today and play offline; the iPhone app also runs the engine as native code, and apps may hold more native code where a platform needs it (2026-12-20) |
+| Web app | TypeScript UI, 2D hex renderer, the engine as WASM | Screens, tooltips and the strategy map, in the browser. The desktop app for Windows, macOS and Linux (Electron, for Steam and other stores) wraps the same build; the iPhone app plays on its own SwiftUI screens around the Rust map with the engine as native code; both play offline, and apps may hold more native code where a platform needs it (2026-12-20) |
 | Headless simulation runner | Rust command-line tool | Runs thousands of AI-vs-AI games in parallel across all CPU cores and logs results |
 | Training bridge | Python bindings (PyO3) | Lets Python training code (PyTorch, Laya) drive the game directly, if we reach AI step 3 |
 | Multiplayer | Lockstep order exchange | Only orders cross the network. One machine hosts on the LAN; later a small relay server for internet play, with no redesign |

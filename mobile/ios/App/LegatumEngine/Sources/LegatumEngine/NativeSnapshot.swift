@@ -282,8 +282,6 @@ struct LastTurn: Decodable {
     let lines: [SummaryLine]?
     /// What the turn sounds and feels like, in order.
     let feel: [TurnSound]?
-    /// Where the engine's End turn time went (milliseconds).
-    let ms: TurnMs?
 }
 
 /// One beat of a turn's feedback (`TurnSound` in crates/native/src/sound.rs).
@@ -314,13 +312,6 @@ struct BattleSound: Decodable {
     let rate: Double
     /// Seconds from now.
     let delay: Double
-}
-
-struct TurnMs: Decodable {
-    /// The whole End turn in the engine.
-    let total: Double?
-    /// Waiting for the AI's plan, made while the player planned.
-    let wait: Double?
 }
 
 struct FactionChoice: Decodable, Identifiable, Equatable {

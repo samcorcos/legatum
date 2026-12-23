@@ -1,6 +1,6 @@
 // The iPhone app's native engine (issue 2280) plays a game in a page with no WebAssembly at all, the way Lockdown
 // Mode leaves the app's web view. The page gets the iPhone shell's mark and a `prompt()` that answers engine requests
-// synchronously, as mobile/ios/App/App/EngineBridge.swift does; behind it runs the real native engine
+// synchronously, as the iPhone shell's EngineBridge.swift did until issue 2611; behind it runs the real native engine
 // (crates/native, its stdio binary) instead of the phone. The game must start, run turns, keep the game and continue
 // it after a reload, all through the native engine.
 //   cargo build --release -p legatum-native && scripts/build-web.sh && cd app && npm run e2e:hosted -- native-engine

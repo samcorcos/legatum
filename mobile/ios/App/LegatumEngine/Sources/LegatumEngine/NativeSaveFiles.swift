@@ -85,7 +85,7 @@ extension NativeGame {
             let text = engine.saveText()
             DispatchQueue.main.async { [weak self] in
                 guard let text, let url = SaveFileSharing.write(text, turn: turn) else {
-                    self?.problem = "This game could not be saved to a file."
+                    self?.problem = "This game could not be saved to a file. Your game goes on; try again."
                     Feel.invalid()
                     return
                 }
