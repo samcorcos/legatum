@@ -1,6 +1,6 @@
 import { Fragment, useMemo } from 'react';
 import type { PlayerView, TechUnlock } from '../types';
-import { costInFactionYield, costYield, effectiveTurnLimit, factionItemName, INDIA_CAPITAL_RADIUS, INDIA_NETWORK_RADIUS, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_YIELD_PERCENT_PER_HEX, greatWorkRules, itemDescription, isGreatWork, isNoGoldPlayer, itemName } from '../data';
+import { costInFactionYield, costYield, effectiveTurnLimit, factionItemName, INDIA_CAPITAL_RADIUS, INDIA_NETWORK_RADIUS, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_YIELD_PERCENT_PER_HEX, greatWorkRules, itemDescription, isGreatWork, isNoGoldPlayer, isProductionBuilding, itemName } from '../data';
 import { hasUnlimitedAirRange, isAircraft } from '../airText';
 import { firstBuildForecast } from '../research';
 import { useGame } from '../store';
@@ -42,8 +42,8 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
   const yieldKeys = YIELD_KEYS.filter((k) => !(pay === 'Food' && k === 'production'));
   // A city short of the resource this uses ("Needs Oil") can't start it, whatever its output: the list above says the same.
   const short = useMemo(() => new Map(whereToBuild(view, unlock.item, orders ?? []).sites.filter((s) => s.short).map((s) => [s.cityId, s.reason])), [view, orders, unlock]);
-  // What is left after feeding the city matters for a building that changes its Food.
-  const changesFood = unlock.item.kind === 'Building' && !!unlock.yields.food;
+  // What is left after feeding the city matters for a building that changes its Food. Germany's production buildings each cost some, which `yields` leaves out.
+  const changesFood = unlock.item.kind === 'Building' && (!!unlock.yields.food || (faction === 'Germany' && isProductionBuilding(unlock.item.building)));
   const noBuild = build ? null : noBuildYet(unlock, tomb, output);
   const ready = build ? view.turn + build.totalTurns - 1 : 0;
   const late = ready > effectiveTurnLimit(view.turn_limit);
@@ -80,7 +80,7 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
         </div>}><span><strong>{first}</strong>{!late && ` in ${build.city}`}</span></Tip>
       : <span className="muted">{noBuild}</span>}</p>}
     {!unlock.locked_note && unlock.cities && unlock.cities.length > 0 && <details><summary>City forecasts</summary>
-      {changesFood && unlock.cities.some((c) => !c.blocker && !short.has(c.city)) && <p className="muted">Food surplus is what is left after feeding the current population.{unlock.yields.food > 0 && unlock.cities.some((c) => !c.blocker && !short.has(c.city) && c.turns_to_eight_after !== undefined) && ' Turns to reach a population leave out research and building time, and assume the city claims no new tiles.'}</p>}
+      {changesFood && unlock.cities.some((c) => !c.blocker && !short.has(c.city)) && <p className="muted">Food surplus is what is left after feeding the current population.{unlock.yields.food > 0 && unlock.cities.some((c) => !c.blocker && !short.has(c.city) && c.turns_to_eight_after !== undefined) && ' Turns to grow leave out research and building time, and count no new tiles.'}</p>}
       <ul>{unlock.cities.map((c) => <li key={c.city}>
       {view.cities.find((city) => city.id === c.city)?.name}: {c.blocker ?? short.get(c.city) ?? (c.build_turns !== null ? `${turnsWord(c.build_turns)} to build from zero ${pay}` : tomb ? 'Waits for the tomb' : `No ${output} to build it now`)}
       {!!unlock.min_population && (view.cities.find((city) => city.id === c.city)?.population ?? 0) < unlock.min_population && c.turns_to_eight_at_gate != null && <><br />Once the city reaches population {unlock.min_population} with every Food building and no Food stored, it takes {c.turns_to_eight_at_gate} more turns to reach population 8. The count leaves out the research and buildings still missing, and assumes the city claims no new tiles.</>}
