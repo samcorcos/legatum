@@ -56,6 +56,10 @@ cp app/src/assets/heraldry/glyph-*.svg app/dist/terrain/heraldry/
 # ...and the aircraft that fly over the fights (crates/render/src/effects).
 mkdir -p app/dist/terrain/units/air
 cp app/src/assets/units/air/*-plan.png app/dist/terrain/units/air/
+# ...and the paintings its pickers and city page show beside a build or a technology (crates/native/src/art.rs), at the
+# one size they draw; the buildings, units and resources are above.
+cp app/src/assets/unlocks/improvement-*-128.png app/src/assets/unlocks/project-*-128.png \
+  app/src/assets/unlocks/effect-*-128.png app/dist/terrain/unlocks/
 # ...and the peoples' paintings the native pages show beside a name (NativePortraits.swift).
 tools/release/native-portraits.sh app/dist
 # ...and the era paintings the native game moments stand on (crates/native/src/moments.rs; the web's
