@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from '../../store';
 import { FixtureClient } from '../../test/fixtureEngine';
-import type { ProductionItem } from '../../types';
+import type { ProductionItem, ProductionOption } from '../../types';
 import { BuildDetail } from './BuildDetail';
 import { buildCards } from './cityCards';
 import type { CityOrders } from './useCityOrders';
@@ -27,7 +27,7 @@ it('Walls work under attack can be built or queued, and says it cannot finish ye
   const city = view.cities.find((c) => c.owner === 0)!;
   const d = city.detail!;
   const walls: ProductionItem = { kind: 'Building', building: 'UpgradeWalls' };
-  const option = { ...d.options[0]!, item: walls, cost: 240, turns: 13, resource_blocker: null };
+  const option: ProductionOption = { ...d.options[0]!, item: walls, cost: 240, turns: 13, resource_blocker: null };
   d.options = [option];
   Object.assign(d, { walls_blocked: true, producing: null, production_queue: [] });
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
@@ -39,7 +39,7 @@ it('Walls work under attack can be built or queued, and says it cannot finish ye
   };
   const button = (id: string) => container.querySelector<HTMLButtonElement>(`[data-testid="${id}"]`)!;
   show();
-  expect(container.querySelector('[data-testid="build-why"]')!.textContent).toBe(`It can't finish while ${city.name} is under attack.`);
+  expect(container.querySelector('[data-testid="build-why"]')!.textContent).toContain("Can't finish while under attack");
   expect([button('build-now').disabled, button('build-queue').disabled]).toEqual([false, false]);
   act(() => button('build-now').click());
   expect(build).toHaveBeenCalledWith(walls);

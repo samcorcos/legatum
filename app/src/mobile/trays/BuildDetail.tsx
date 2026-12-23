@@ -85,7 +85,7 @@ export function BuildDetail({ card, city, view, act, onBack, onWhere }: { card: 
   };
 
   // The one line under the buttons: why it cannot start, else what buying leaves in the treasury.
-  const why = card.underAttack && !active && !tomb ? `It can't finish while ${city.name} is under attack.`
+  const why = card.underAttack && !active && !tomb ? "Can't finish while under attack"
     : card.state === 'notyet' || card.state === 'blocked' ? card.why
     : active ? tomb ? 'Waits for the tomb' : `${city.name} is building it`
     : buyable && buyWhy ? buyWhy.replace(/^Need (\d+) more Gold$/, 'You need $1 more Gold to buy it.')
