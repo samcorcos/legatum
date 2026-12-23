@@ -29,8 +29,10 @@ struct MomentInfo: Decodable, Equatable {
     let vp: MomentVpInfo?
     let card: MomentCardInfo?
     let standings: [MomentStandingInfo]
-    /// The people it is about ("Rome"): their leader's painting takes the plate, over the era's.
+    /// The people it is about ("Rome"): their portrait on the era's painting.
     let people: String?
+    /// What stands on the era's painting instead: a wonder, a technology's first unit or building.
+    let figure: MomentFigureInfo?
     /// First contact: how its people greet you.
     let greeting: MomentGreetingInfo?
     /// Icon rows: an alarm's facts, a people's strength and price.
@@ -74,6 +76,11 @@ struct MomentFactInfo: Decodable, Equatable {
     let text: String
 
     var color: Color { tone == "good" ? Atlas.good : tone == "bad" ? Atlas.bad : Atlas.ink }
+}
+
+struct MomentFigureInfo: Decodable, Equatable {
+    let art: String
+    let unit: Bool
 }
 
 struct MomentUnlockInfo: Decodable, Equatable {
@@ -218,7 +225,7 @@ private func momentBundled(_ path: String?) -> URL? {
     return FileManager.default.fileExists(atPath: url.path) ? url : nil
 }
 
-/// The era and leader paintings, decoded once each (never in a view's body).
+/// The era paintings, decoded once each (never in a view's body).
 enum MomentPaintingCache {
     private static var kept: [String: UIImage] = [:]
 
@@ -426,8 +433,8 @@ struct MomentTextHeight: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
-/// The plate: the leader's or the era's painting filling the free height up to the top edge, faded into the paper (greyed for a
-/// loss); at the bottom the kicker, the title, at most three lines, the score check's boxes and card or the end's
+/// The plate: the era painting filling the free height up to the top edge, faded into the paper (greyed for a loss), with
+/// a people's portrait, a wonder or a technology's first unlock on it; at the bottom the kicker, the title, at most three lines, the score check's boxes and card or the end's
 /// first three; then the quiet button and the filled one bottom right.
 struct MomentPlate: View {
     let moment: MomentInfo
@@ -442,7 +449,7 @@ struct MomentPlate: View {
                 let top = outer.safeAreaInsets.top
                 ScrollView {
                     VStack(spacing: 0) {
-                        art(width: outer.size.width, height: top + max(220, outer.size.height - textHeight))
+                        art(width: outer.size.width, height: top + max(220, outer.size.height - textHeight), top: top)
                         words
                             .background(GeometryReader { inner in
                                 Color.clear.preference(key: MomentTextHeight.self, value: inner.size.height)
@@ -458,25 +465,51 @@ struct MomentPlate: View {
         .overlay(MomentClock(game: game), alignment: .topTrailing)
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
-        .onAppear { painting = Self.painting(of: moment) }
-        .onChange(of: moment) { painting = Self.painting(of: $0) }
+        .onAppear { painting = MomentPaintingCache.image(moment.art) }
+        .onChange(of: moment.art) { painting = MomentPaintingCache.image($0) }
     }
 
-    /// The leader's painting (`people/rome.jpg`), else the era's.
-    private static func painting(of moment: MomentInfo) -> UIImage? {
-        MomentPaintingCache.image(moment.people.map { "people/\($0.lowercased()).jpg" })
-            ?? MomentPaintingCache.image(moment.art)
+    /// The painting, and on it the people's portrait near the top or the piece standing at its faded foot (the web's
+    /// `.m-plate-fig`).
+    private func art(width: CGFloat, height: CGFloat, top: CGFloat) -> some View {
+        backdrop(width: width, height: height)
+            .overlay(portrait.padding(.top, top + 24), alignment: .top)
+            .overlay(piece, alignment: .bottom)
+    }
+
+    @ViewBuilder private var portrait: some View {
+        if let people = moment.people {
+            PeoplePortrait(faction: people, size: 132)
+                .padding(3)
+                .background(Circle().fill(Atlas.paper))
+                .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder private var piece: some View {
+        if let figure = moment.figure {
+            GamePicture(art: figure.art, size: figure.unit ? 144 : 128, frame: .plain)
+                .grayscale(moment.losesColor ? 1 : 0)
+                .background(
+                    Ellipse()
+                        .fill(RadialGradient(colors: [Atlas.ink.opacity(0.42), Atlas.ink.opacity(0)], center: .center,
+                                             startRadius: 0, endRadius: 50))
+                        .frame(width: 100, height: 14)
+                        .offset(y: 5),
+                    alignment: .bottom
+                )
+                .padding(.bottom, 12)
+        }
     }
 
     /// The painting takes the plate's width exactly: a filled image is as wide as its height asks, and a flexible frame
     /// (`maxWidth: .infinity`) would keep that width and push the words off the screen.
-    @ViewBuilder private func art(width: CGFloat, height: CGFloat) -> some View {
+    @ViewBuilder private func backdrop(width: CGFloat, height: CGFloat) -> some View {
         if let painting {
             Image(uiImage: painting)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
-                // A leader's face is in the upper half: what does not fit is cut at the foot.
-                .frame(width: width, height: height, alignment: moment.people == nil ? .center : .top)
+                .frame(width: width, height: height)
                 .clipped()
                 .grayscale(moment.losesColor ? 1 : 0)
                 .overlay(
@@ -719,7 +752,7 @@ struct MomentUnlocks: View {
         VStack(alignment: .leading, spacing: 10) {
             ForEach(Array(unlocks.enumerated()), id: \.offset) { _, unlock in
                 HStack(spacing: 12) {
-                    GamePicture(unlock.picture, size: 44)
+                    GamePicture(unlock.picture, size: 52)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(unlock.name)
                             .font(Atlas.title(17))

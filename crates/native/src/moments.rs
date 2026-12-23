@@ -19,7 +19,8 @@ use legatum_client::report::cap;
 use legatum_core::history::Chronicle;
 use legatum_core::view::PlayerView;
 use legatum_core::{
-    BuildingKind, CityId, Event, Hex, PlayerId, ProductionItem, TeamId, data::VP_HOLD_TURNS,
+    BuildingKind, CityId, Event, Faction, Hex, PlayerId, ProductionItem, TeamId,
+    data::VP_HOLD_TURNS,
 };
 use serde::Serialize;
 use std::collections::HashMap;
@@ -53,6 +54,7 @@ pub struct Moment {
     pub standings: Vec<MomentStanding>,
     /// The people it is about ("Rome"): their leader's painting takes the plate, over the era's.
     pub people: Option<String>,
+    pub figure: Option<MomentFigure>,
     /// The empire the quiet button's "diplomacy" opens.
     pub team: Option<TeamId>,
     /// First contact: how its people greet you, in their language.
@@ -148,10 +150,40 @@ impl MomentFact {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct MomentUnlock {
+    pub picture: crate::art::Picture,
     /// "Workshop", "+1 Food in every city".
     pub name: String,
     /// "80 Production · 4 turns in Memphis", or why this empire cannot build it. None for a rule: its name says it.
     pub text: Option<String>,
+}
+
+/// What stands on the era's painting: a wonder, or a technology's first unit or building.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct MomentFigure {
+    /// Its file under the app's `public/terrain`, 256 px.
+    pub art: String,
+    pub unit: bool,
+}
+
+impl MomentFigure {
+    /// Every people builds the same wonder.
+    fn wonder(building: BuildingKind) -> Option<MomentFigure> {
+        MomentFigure::of(&ProductionItem::Building { building }, Faction::Rome)
+    }
+
+    /// None for what stands nowhere: a tile improvement, a project.
+    fn of(item: &ProductionItem, faction: Faction) -> Option<MomentFigure> {
+        let unit = match item {
+            ProductionItem::Unit { .. } => true,
+            ProductionItem::Building { .. } | ProductionItem::Wonder { .. } => false,
+            _ => return None,
+        };
+        let art = crate::art::item_picture(item, faction).art?;
+        Some(MomentFigure {
+            art: art.replace("-128.png", "-256.png"),
+            unit,
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -182,6 +214,7 @@ impl Moment {
             card: None,
             standings: Vec::new(),
             people: None,
+            figure: None,
             team: None,
             greeting: None,
             facts: Vec::new(),
@@ -603,6 +636,7 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                     "Hold {place} to keep the VP. If it falls, you lose it and the taker gains nothing."
                 )];
                 m.art = Some(era_art(world_era(after)));
+                m.figure = MomentFigure::wonder(*building);
                 m.film = film(&format!("wonders/{building:?}"));
                 m.at = Some(*tile);
                 out.push(m);
@@ -672,6 +706,7 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                     m.later = Some("Later");
                 }
                 m.art = Some(era_art(world_era(after)));
+                m.figure = MomentFigure::wonder(*building);
                 m.at = city_pos(*city);
                 out.push(m);
             }
@@ -735,6 +770,7 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                     );
                     m.lines.push(format!("−{vp} VP · taken by {taker}."));
                     m.lines.push(format!("Retake {place} to win the VP back."));
+                    m.figure = lost.first().and_then(|(b, _)| MomentFigure::wonder(*b));
                     m
                 };
                 m.art = Some(era_art(world_era(after)));
@@ -780,6 +816,7 @@ pub fn moments(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec
                     m.lines.push("It can never be built again.".into());
                 }
                 m.art = Some(era_art(world_era(after)));
+                m.figure = MomentFigure::wonder(*building);
                 m.at = razed.and_then(city_pos);
                 out.push(m);
             }

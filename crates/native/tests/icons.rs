@@ -94,6 +94,10 @@ fn every_icon_a_page_names_exists() {
         let text = std::fs::read_to_string(&path).unwrap_or_default();
         for rest in text.split("GameIcon(name: \"").skip(1) {
             let name = rest.split('"').next().unwrap();
+            // A name put together from the session's own words (`yield-\(unit)`).
+            if name.contains("\\(") {
+                continue;
+            }
             assert!(
                 names.iter().any(|n| n == name),
                 "{}: no icon {name}",

@@ -1180,7 +1180,9 @@ impl ClientSession {
             // The seat's own view as it planned the turn that ended; none if this phone missed that turn.
             let planned = Some(&before).filter(|b| same_game && result["turn"] == b.turn);
             let report = turn_report(planned, &self.view, &result, &events);
-            let moments = crate::moments::moments(&before, &self.view, &parse_events(&events));
+            // Another game's turn says nothing of what is new in this one: everyone would look newly met.
+            let known = if same_game { &before } else { &self.view };
+            let moments = crate::moments::moments(known, &self.view, &parse_events(&events));
             self.queue_moments(moments);
             let lines = crate::report::summary(&report, TURN_LINES);
             self.report = Some(report);
@@ -3926,6 +3928,7 @@ mod tests {
         for _ in 0..60 {
             s.call(r#"{"m":"research","tech":"Masonry"}"#).unwrap();
             s.call(r#"{"m":"end_turn"}"#).unwrap();
+            s.moments.clear();
             let snap = s.call(&open).unwrap();
             let dam = rows(&snap)
                 .into_iter()
@@ -4536,6 +4539,7 @@ mod tests {
                 break;
             }
             s.call(r#"{"m":"end_turn"}"#).unwrap();
+            s.moments.clear();
         }
         let snap = s.call(r#"{"m":"deselect"}"#).unwrap();
         let waiting: Vec<UnitId> = snap

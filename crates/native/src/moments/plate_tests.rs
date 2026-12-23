@@ -264,6 +264,10 @@ fn a_technology_shows_what_it_unlocks() {
     assert_eq!((m.kind, m.title.as_str()), ("tech", "Writing"));
     assert_eq!(m.kicker, "Technology discovered · Era I · Ancient");
     assert!(!m.unlocks.is_empty() && m.unlocks.len() <= 3);
+    assert_eq!(
+        m.figure.as_ref().unwrap().art,
+        "unlocks/building-library-256.png"
+    );
     // No city can build it yet, and research is idle.
     assert_eq!(
         (m.primary.as_str(), m.action),
@@ -314,11 +318,16 @@ fn every_technology_has_its_unlocks() {
         let game =
             legatum_wasm::Game::from_setup_json(&serde_json::to_string(&setup).unwrap()).unwrap();
         let view = game.player_view(0).unwrap();
+        // The figure's file is one the app carries (`tools/release/app-dist.sh`, from `app/src/assets`).
         for tech in TechId::ALL {
             if view.research.skipped.contains(&tech) {
                 continue;
             }
             let m = super::unlocks::tech_moment(&view, tech);
+            if let Some(f) = &m.figure {
+                let file = std::path::Path::new("../../app/src/assets").join(&f.art);
+                assert!(file.exists(), "{}", f.art);
+            }
             if m.unlocks.is_empty() {
                 empty.push((faction, tech));
             }

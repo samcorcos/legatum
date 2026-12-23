@@ -336,9 +336,18 @@ the quiet one beside it; your fall offers View the map, with Back to title (Leav
 the end offers the Game report (below), and Final standings (the filled turn button once the game is over) shows the
 end again, without its film or haptic. While connected, an online game's turn timer stays on screen over a plate or film (`MomentClock`). A finished game selects no unit and takes no order from any page (`edit_plan`: "The game is over."). Nothing opens under a moment (`ClientSession::call`), and a guest whose empire
 fell while its phone was away is told when it comes back, without the turn or its place. Films play once a session,
-letterboxed, with Skip; a film that fails ends at once, and live feedback stops listening while one plays. Not ported yet: first contact, a first
-unit, a veteran's name, a technology's unlocks, natural wonders, a VP scored, the raid film, a wonder's history and
-Read more and One more turn.
+letterboxed, with Skip; a film that fails ends at once, and live feedback stops listening while one plays.
+
+As built (#2710): the alarms (`moments/alarms.rs`: War declared on you, one plate for a joined or team War, with both
+armies' points, where their nearest units are, Show on map and Diplomacy; a War on your ally; a broken treaty; an
+Alliance that ended), first contact (`moments/meetings.rs`: the people's portrait on the era's painting, film, greeting, strength and price; their
+words come from the web's own files through `app/src/nativeMeetings.test.ts`) and a technology discovered
+(`moments/unlocks.rs`: the first one standing on the era's painting, up to three rows with their paintings and where each is built soonest, Show it there or Choose
+research). One turn shows the alarms first, then the Age, the empires met, the wonders and the technologies; of wonders and
+technologies at most three, two beside a new Age, and the turn report has the rest. Not ported yet: a first unit, a
+veteran's name, natural wonders, a VP scored, the raid film, a wonder's history and Read more, One more turn, the web's
+alarms for a War you declared, a call to arms answered, Peace refused or running out, and its short strips (a city founded, a
+treaty signed, a camp cleared, a city's growth).
 
 As built (2026-12-22, #2369): the game report (`crates/client/src/postgame.rs`, `NativeGameReport.swift`), the web
 phone's Game report as a native page. The end plate's filled button is Game report, with View the map beside it; Back

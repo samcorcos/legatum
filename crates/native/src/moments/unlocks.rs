@@ -2,13 +2,12 @@
 //! `app/src/mobile/moments/PhoneMoment.tsx`): what it unlocks, the first three with their paintings, what research
 //! carries on with, and the way to the city that can build the first unlock soonest.
 
-use super::{Moment, MomentUnlock, era_art, roman, world_era};
-use legatum_client::report::plural_unit;
-use legatum_core::data::{is_great_work, tech_card_effects_for, tech_name, unit_name};
+use super::{Moment, MomentFigure, MomentUnlock, era_art, roman, world_era};
+use crate::art::{Picture, benefits, item_picture};
+use legatum_core::data::tech_name;
 use legatum_core::research::TechUnlock;
-use legatum_core::resources::{self, Resource};
 use legatum_core::view::PlayerView;
-use legatum_core::{CityId, Faction, ProductionItem, TechId, UnitKind};
+use legatum_core::{CityId, Faction, ProductionItem, TechId};
 
 /// The rows a plate shows; the Research page has the rest.
 const ROWS: usize = 3;
@@ -35,99 +34,37 @@ fn best_city(view: &PlayerView, item: &ProductionItem) -> Option<(CityId, String
         .map(|(_, found)| found)
 }
 
-/// The unit an upgrade rule leads to ("Howitzers can upgrade to Artillery").
-fn upgrades_to(rule: &str) -> Option<UnitKind> {
-    let (_, to) = rule.split_once(" can upgrade to ")?;
-    let to = to.split_once(": ").map_or(to, |(unit, _)| unit);
-    UnitKind::ALL.into_iter().find(|k| {
-        let name = unit_name(*k);
-        to == name || to == plural_unit(name)
-    })
-}
-
-/// What `tech` gives `faction`, the most worth wanting first (`techCardUnlocks`). A rule about a unit this technology
-/// unlocks is part of that unit's row.
-fn unlocks(view: &PlayerView, tech: TechId, faction: Faction) -> Vec<(u8, MomentUnlock)> {
-    let items: Vec<&TechUnlock> = view
-        .research
-        .unlocks
-        .iter()
-        .filter(|u| u.tech == tech)
-        .collect();
-    let unit = |kind| {
-        items
-            .iter()
-            .any(|u| u.item == ProductionItem::Unit { unit: kind })
-    };
+/// What `tech` gives you, the most worth wanting first, each with its painting.
+fn unlocks(view: &PlayerView, tech: TechId, faction: Faction) -> Vec<MomentUnlock> {
     let paid_in = if faction == Faction::Egypt {
         "Food"
     } else {
         "Production"
     };
-    let mut out: Vec<(u8, MomentUnlock)> = Vec::new();
-    for u in &items {
-        let rank = match u.item {
-            ProductionItem::Building { building } => {
-                u8::from(!is_great_work(building) || u.locked_note.is_some())
-            }
-            ProductionItem::Unit { .. } => 2,
-            ProductionItem::Improvement { .. } => 3,
-            _ => 4,
-        };
-        let text = u
-            .locked_note
-            .clone()
-            .unwrap_or_else(|| match best_city(view, &u.item) {
-                Some((_, city, cost, turns)) if turns > 0 => format!(
-                    "{cost} {paid_in} · {turns} {} in {city}",
-                    if turns == 1 { "turn" } else { "turns" }
+    let price = |u: &TechUnlock| match best_city(view, &u.item) {
+        Some((_, city, cost, turns)) if turns > 0 => format!(
+            "{cost} {paid_in} · {turns} {} in {city}",
+            if turns == 1 { "turn" } else { "turns" }
+        ),
+        Some((_, _, cost, _)) => format!("{cost} {paid_in}"),
+        None => format!("{} {paid_in}", u.cost),
+    };
+    benefits(&view.research.unlocks, tech, faction)
+        .into_iter()
+        .map(|b| MomentUnlock {
+            picture: Picture {
+                icon: b.unlock.map_or_else(
+                    || "effect-insight".into(),
+                    |u| item_picture(&u.item, faction).icon,
                 ),
-                Some((_, _, cost, _)) => format!("{cost} {paid_in}"),
-                None => format!("{} {paid_in}", u.cost),
-            });
-        out.push((
-            rank,
-            MomentUnlock {
-                name: u.name.clone(),
-                text: Some(text),
+                art: b.art,
             },
-        ));
-    }
-    for rule in tech_card_effects_for(faction, tech) {
-        if upgrades_to(rule).is_some_and(unit) {
-            continue;
-        }
-        let rank = if rule.contains("can upgrade to") {
-            5
-        } else {
-            4
-        };
-        out.push((
-            rank,
-            MomentUnlock {
-                name: rule.to_string(),
-                text: None,
-            },
-        ));
-    }
-    for r in Resource::ALL {
-        if resources::is_strategic(r) && resources::stats(r).revealed_by == Some(tech) {
-            let twice = if faction == Faction::Germany && r == Resource::Iron {
-                " · your deposits supply twice as much"
-            } else {
-                ""
-            };
-            out.push((
-                3,
-                MomentUnlock {
-                    name: format!("Reveals {} on the map{twice}", resources::name(r)),
-                    text: None,
-                },
-            ));
-        }
-    }
-    out.sort_by_key(|(rank, _)| *rank);
-    out
+            name: b.label,
+            text: b
+                .unlock
+                .map(|u| u.locked_note.clone().unwrap_or_else(|| price(u))),
+        })
+        .collect()
 }
 
 pub(super) fn tech_moment(view: &PlayerView, tech: TechId) -> Moment {
@@ -150,7 +87,7 @@ pub(super) fn tech_moment(view: &PlayerView, tech: TechId) -> Moment {
     );
     let all = unlocks(view, tech, faction);
     let more = all.len().saturating_sub(ROWS);
-    m.unlocks = all.into_iter().take(ROWS).map(|(_, u)| u).collect();
+    m.unlocks = all.into_iter().take(ROWS).collect();
     if more > 0 {
         m.lines.push(format!("And {more} more in Research."));
     }
@@ -185,5 +122,10 @@ pub(super) fn tech_moment(view: &PlayerView, tech: TechId) -> Moment {
         m.later = Some("Later");
     }
     m.art = Some(era_art(world_era(view)));
+    m.figure = r
+        .unlocks
+        .iter()
+        .filter(|u| u.tech == tech)
+        .find_map(|u| MomentFigure::of(&u.item, faction));
     m
 }
