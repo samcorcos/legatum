@@ -17,7 +17,6 @@ import { eraCinematic, eraFilmPlayed, markEraFilmPlayed } from '../../celebrate/
 import type { EraUpCard } from '../../celebrate/eraUp';
 import { filmUrl } from '../../celebrate/filmManifest';
 import { GREETING } from '../../celebrate/greetings';
-import { keepNameTogether } from '../../ui/nameWrap';
 import { treatyUpkeep, type Moment } from '../../celebrate/moments';
 import type { NamingCard } from '../../celebrate/naming';
 import type { ScoreCheckCard } from '../../celebrate/scoreCheckCards';
@@ -43,7 +42,7 @@ import { useAdvisor } from '../../ui/advisorModel';
 import { useGuide } from '../../ui/guideState';
 import { Amounts } from '../../ui/Amounts';
 import { Icon } from '../../ui/index';
-import { Cinematic } from '../shared';
+import { Cinematic, keepNameTogether } from '../shared';
 import { RecordTally } from '../../ui/TallyMarks';
 import { eraPic, Plate, PlateButton, PlateFilm, PlateLink, type Pic } from './Plate';
 import { eraBrings, eraProgress, eraTitle, naturalWonderLines, unitLines, vpBoxes, wonderKicker } from './plateText';
