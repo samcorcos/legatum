@@ -131,7 +131,7 @@ Pull requests, each shipped and tested on its own:
    handler (`app/src/platform/appSaves.ts`), kept on a queue of its own. Continue, the title's primary when
    there is a save, opens the newest game's newest turn that loads, under its own campaign id, and says so when
    that is an older turn than it named; New game opens the setup page; a game with other
-   human players is not continued here ("This game has other players"); a failed Continue gives the primary to
+   human players is not continued but hosted online (the title's Host online, #2643); a failed Continue gives the primary to
    New game with one plain line; a turn that could not be saved says so once per game. Native to classic
    (the classic title seeing a game played natively) is left for when the classic screens are retired or a player
    needs it.
@@ -283,7 +283,7 @@ leaves the screen (iOS suspends it; the relay keeps the room 120 s), as closing 
 As built (2026-12-22, #2643): hosting a saved game, as the web's Multiplayer → Host a saved game
 (`hostOnlineFromSave`). A save is chosen first (`Online::choose_save`: a picked file or a downloaded synced game through
 `legatum_online_choose_save`, an autosave through `choose_autosave`), checked in the web's words (not a save, not the
-web's engine, older rules, damaged); Multiplayer's dock then names it ("Ada & Bo · Turn 40 · 1200 BC") over a filled
+web's engine, older rules, damaged); Multiplayer's dock then names it ("Switzerland & Byzantium · Turn 40") over a filled
 Host this save, and a quiet row reads Host a new game instead (without a save: Host a saved game, from a file). Host
 runs the save in the phone's host engine with every seat but the host's open (`HostSide::from_save`), the host in seat
 0, and friends take their former seats from the list; a refused Host keeps the save chosen for the next try. The ways

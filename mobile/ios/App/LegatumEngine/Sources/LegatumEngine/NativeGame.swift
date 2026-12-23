@@ -429,9 +429,7 @@ final class NativeGame: ObservableObject {
 
     /// Host the title's saved game with other players (one of the phone's autosaves).
     func hostAutosave(_ save: SaveRecord) {
-        openOnline(choosing: {
-            $0.send(["m": "choose_autosave", "dir": NativeSaves.folder.path, "campaign": save.campaign, "turn": save.turn])
-        })
+        openOnline(choosing: { $0.chooseAutosave(save) })
     }
 
     private func openOnline(choosing choose: (OnlineModel) -> Void) {

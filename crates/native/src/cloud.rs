@@ -60,7 +60,8 @@ const DOWNLOAD_FAILED: &str =
 const SAVE_UNREADABLE: &str = "Your synced save could not be read.";
 const OTHER_VERSION: &str =
     "This synced game was made by a different version of Legatum and can't be loaded.";
-const OTHER_PLAYERS: &str = "This game has other players. Choose it on Account, then Host it.";
+const OTHER_PLAYERS: &str =
+    "This game has other players. Choose it on Account, then tap Host turn.";
 const REMOVE_FAILED: &str = "Could not remove this synced game. Try again in a moment.";
 const DELETE_FAILED: &str = "Could not delete your account. Try again.";
 const NOT_REFRESHED: &str = "Could not refresh";

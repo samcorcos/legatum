@@ -119,8 +119,9 @@ extension NativeGame {
             let saved = side.hostedSave()
             DispatchQueue.main.async { [weak self] in
                 guard case .success(let text) = saved, let url = SaveFileSharing.write(text, turn: turn) else {
-                    if case .failure(let error) = saved { self?.problem = error.message }
-                    else { self?.problem = "This game could not be saved to a file." }
+                    // Whatever the engine's reason, the player's line is one (it is logged).
+                    if case .failure(let error) = saved { NSLog("Save to file: %@", error.message) }
+                    self?.problem = "This game could not be saved to a file. Your game goes on; try again."
                     Feel.invalid()
                     return
                 }

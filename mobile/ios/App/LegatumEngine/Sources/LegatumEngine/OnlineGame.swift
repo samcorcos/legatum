@@ -23,7 +23,7 @@ struct OnlineView: Decodable {
     /// A muted status line for the dock (never a refusal).
     let note: String?
     let hostLeads: Bool
-    /// The saved game chosen to host ("Ada & Bo · Turn 40 · 1200 BC"): the dock says Host this save.
+    /// The saved game chosen to host ("Switzerland & Byzantium · Turn 40"): the dock says Host this save.
     let hostSave: String?
     let room: OnlineRoom?
     let connection: String?
@@ -443,6 +443,9 @@ enum OnlineSettings {
 /// The online screens' state on the main thread: the latest view from Rust, and the requests the screens send.
 final class OnlineModel: ObservableObject {
     @Published private(set) var view: OnlineView?
+    /// A save chosen to host is being read: until its view arrives the dock holds a disabled "Opening…", so no tap
+    /// hosts or joins another game in the gap.
+    @Published private(set) var choosing = false
     let side = OnlineSide()
     private var timer: Timer?
 
@@ -470,6 +473,7 @@ final class OnlineModel: ObservableObject {
         timer?.invalidate()
         timer = nil
         view = nil
+        choosing = false
     }
 
     func send(_ request: [String: Any]) {
@@ -488,8 +492,26 @@ final class OnlineModel: ObservableObject {
 
     /// Choose a save file to host: a picked file or a downloaded synced game.
     func chooseSave(_ data: Data) {
+        choose { $0.chooseSave(data) }
+    }
+
+    /// Choose one of the phone's autosaves to host (the title's game with other players).
+    func chooseAutosave(_ save: SaveRecord) {
+        let request: [String: Any] = [
+            "m": "choose_autosave", "dir": NativeSaves.folder.path, "campaign": save.campaign, "turn": save.turn,
+        ]
+        choose { $0.call(request) }
+    }
+
+    /// Run the choice on the engine thread. Views reach the main queue in order, so `choosing` ends just after the view
+    /// that answers the choice (its save line, or the refusal) is shown.
+    private func choose(_ act: @escaping (OnlineSide) -> Void) {
+        choosing = true
         let side = self.side
-        EngineThread.shared.async { side.chooseSave(data) }
+        EngineThread.shared.async {
+            act(side)
+            DispatchQueue.main.async { [weak self] in self?.choosing = false }
+        }
     }
 
     private func show(_ next: OnlineView) {

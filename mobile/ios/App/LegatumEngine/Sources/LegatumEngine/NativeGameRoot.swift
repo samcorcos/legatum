@@ -167,7 +167,7 @@ struct TitleView: View {
                     } label: {
                         VStack(spacing: 1) {
                             Text(game.continuing ? "Opening…" : save.hasOtherPlayers ? "Host online" : "Continue")
-                            Text(save.hasOtherPlayers ? "\(describe(save)) · friends join you" : describe(save))
+                            Text(describe(save))
                                 .font(.system(size: 12))
                                 .minimumScaleFactor(1)
                                 .fixedSize(horizontal: false, vertical: true)

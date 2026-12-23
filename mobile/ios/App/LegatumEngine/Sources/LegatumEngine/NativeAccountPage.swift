@@ -278,9 +278,9 @@ private struct SyncedGamesPage: View {
     private var pick: AccountState.SyncedGame? { games.first { $0.campaign == account.chosen } }
     /// Why the chosen game cannot be opened (or hosted) now.
     private var blocked: String? {
-        guard pick != nil, let online = game.snapshot?.online else { return nil }
+        guard let pick, let online = game.snapshot?.online else { return nil }
         // A host has no Leave: his leaving ends the game.
-        return "\(online.host ? "End" : "Leave") your online game before you open this one."
+        return "\(online.host ? "End" : "Leave") your online game before you \(pick.host ? "host" : "open") this one."
     }
     private var waiting: Bool { account.work != nil }
 

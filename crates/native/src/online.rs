@@ -533,7 +533,7 @@ pub struct Online {
 struct ChosenSave {
     game: String,
     playtest: Option<String>,
-    /// "Ada & Bo · Turn 40 · 1200 BC" (the web's `hostLine` for a save).
+    /// "Switzerland & Byzantium · Turn 40": the human players' peoples, as the title names a game.
     line: String,
 }
 
@@ -548,17 +548,25 @@ impl ChosenSave {
         }
         legatum_wasm::Game::from_save_json(&envelope.game)
             .map_err(|e| savefile::load_error_message(&e, envelope.playtest.as_deref()))?;
-        let names = if envelope.names.is_empty() {
-            "Saved game".to_string()
-        } else {
+        // Named as the title and Account name a game: its human players' peoples, then the turn.
+        let peoples: Vec<String> = serde_json::from_str::<Value>(&envelope.game)
+            .ok()
+            .and_then(|g| g.get("players")?.as_array().cloned())
+            .unwrap_or_default()
+            .iter()
+            .filter(|p| p.get("is_human").and_then(Value::as_bool) == Some(true))
+            .filter_map(|p| p.get("faction")?.as_str().map(people_name))
+            .collect();
+        let who = if !peoples.is_empty() {
+            peoples.join(" & ")
+        } else if !envelope.names.is_empty() {
             envelope.names.join(" & ")
+        } else {
+            "Saved game".to_string()
         };
         let turn = envelope.turn.max(1);
         Ok(ChosenSave {
-            line: format!(
-                "{names} · Turn {turn} · {}",
-                legatum_core::calendar::calendar_label(turn)
-            ),
+            line: format!("{who} · Turn {turn}"),
             game: envelope.game,
             playtest: envelope.playtest,
         })
@@ -566,9 +574,10 @@ impl ChosenSave {
 }
 
 /// The web's words for a save its host cannot read (`hostOnlineFromSave`).
-pub const CANNOT_HOST_SAVE: &str = "This save cannot be hosted.";
+pub const CANNOT_HOST_SAVE: &str =
+    "This save cannot be hosted. Choose another file, or host a new game.";
 /// The title's saved game went from the phone before it could be hosted.
-pub const SAVE_GONE: &str = "This saved game is no longer on this phone.";
+pub const SAVE_GONE: &str = "This saved game is no longer on this phone. Choose Host a saved game to open a file, or host a new game.";
 /// The web's words for Save to file before the hosted game has a turn (`saveHostedGameToFile`).
 pub const NO_GAME_YET: &str = "There is no game to save yet.";
 
@@ -687,7 +696,7 @@ pub struct OnlineView {
     pub note: Option<String>,
     /// Host a game is the page's call to action (no game to join leads it).
     pub host_leads: bool,
-    /// The saved game chosen to host ("Ada & Bo · Turn 40 · 1200 BC"): the dock says Host this save.
+    /// The saved game chosen to host ("Switzerland & Byzantium · Turn 40"): the dock says Host this save.
     pub host_save: Option<String>,
     pub room: Option<RoomView>,
     pub connection: Option<Conn>,

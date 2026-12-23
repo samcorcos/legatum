@@ -1623,11 +1623,12 @@ fn save_file(game: &Value) -> String {
     .to_text()
 }
 
-/// The line that names a two-human save at turn 1.
+/// The line that names the staged two-human save at turn 1: its humans' peoples, as the title names a game.
 fn saved_line() -> String {
     format!(
-        "Ada & Bo · Turn 1 · {}",
-        legatum_core::calendar::calendar_label(1)
+        "{} & {} · Turn 1",
+        legatum_core::data::faction_name(Faction::Switzerland),
+        legatum_core::data::faction_name(Faction::Byzantium)
     )
 }
 

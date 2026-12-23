@@ -230,9 +230,11 @@ struct OnlineHome: View {
                 savedGameRow
             }
         } dock: {
-            // The note (when hosting works again, or the saved game hosted) only when no refusal is showing.
+            // The note (when hosting works again, or the saved game hosted) only when no refusal is showing, and not
+            // while the button itself says Opening….
             OnlineDock(notice: view.notice,
-                       note: view.notice == nil && (view.hostBlocked || view.hostSave != nil) ? view.hostLine : nil) {
+                       note: view.notice == nil && !view.hostBusy && !online.choosing
+                           && (view.hostBlocked || view.hostSave != nil) ? view.hostLine : nil) {
                 if let row = lead, joinLeads {
                     Button { join(row) } label: { Text("Join").frame(minWidth: 132) }
                         .buttonStyle(AtlasButtonStyle(filled: true))
@@ -245,8 +247,11 @@ struct OnlineHome: View {
         }
     }
 
-    /// The dock joins a game rather than hosting one.
-    private var joinLeads: Bool { lead != nil && !view.hostLeads }
+    /// The dock joins a game rather than hosting one (never while a chosen save is being read).
+    private var joinLeads: Bool { lead != nil && !view.hostLeads && !online.choosing }
+
+    /// Hosting is under way, or a chosen save is still being read: the host controls wait.
+    private var opening: Bool { view.hostBusy || online.choosing }
 
     private func hostButton(filled: Bool) -> some View {
         Button {
@@ -254,11 +259,11 @@ struct OnlineHome: View {
             online.setName(name)
             online.send(["m": "host"])
         } label: {
-            Text(view.hostBusy ? "Opening…" : view.hostSave != nil ? "Host this save" : "Host a game")
+            Text(opening ? "Opening…" : view.hostSave != nil ? "Host this save" : "Host a game")
                 .frame(minWidth: filled ? 132 : nil)
         }
         .buttonStyle(AtlasButtonStyle(filled: filled))
-        .disabled(view.hostBusy || view.codeProblem != nil)
+        .disabled(opening || view.codeProblem != nil)
     }
 
     /// Host a saved game (a file on this phone), or, with one chosen, a new game instead: the web's quiet row.
@@ -286,10 +291,13 @@ struct OnlineHome: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundColor(Atlas.muted)
-                    .accessibilityHidden(true)
+                // It opens the file picker; with a save chosen it only switches back to a new game.
+                if view.hostSave == nil {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(Atlas.muted)
+                        .accessibilityHidden(true)
+                }
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -298,10 +306,11 @@ struct OnlineHome: View {
         }
         .buttonStyle(RowStyle())
         .rowGroup()
-        .disabled(view.hostBusy || view.codeProblem != nil)
+        .disabled(opening)
     }
 
     private func join(_ row: OnlineGameRow) {
+        guard !online.choosing else { return }
         Feel.commit()
         online.setName(name)
         online.send(["m": "join", "room": row.room, "playing": row.playing, "locked": row.locked])
