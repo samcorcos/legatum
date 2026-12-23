@@ -246,7 +246,7 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
   let capture: string;
   let captureTone: 'good' | 'bad' | 'plain';
   if (!a.can_capture) {
-    capture = `A shot cannot capture a city.${untouched ? ` Its ${untouched}.` : left ? ` After this turn ${left}.` : ''}`;
+    capture = `A shot cannot capture a city.${untouched ? ` ${cityName}'s ${untouched}.` : left ? ` After this turn ${left}.` : ''}`;
     captureTone = 'plain';
   } else if (a.capture_chance >= 100) {
     capture = homecoming ? `${cityName} is captured this turn, with its full population.` : `${cityName} is ${taken} this turn.`;
