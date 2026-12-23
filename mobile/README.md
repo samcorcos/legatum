@@ -25,7 +25,7 @@ The app also carries every cinematic, which the website streams, so a whole game
   native saves once, on the first launch after the update (`ClassicSavesImport.swift`, `legatum_saves_import`): each
   game's newest 3 turns, never pushing out a newer game, and leaving alone a game kept here at a later turn.
 - What the screens cover, in `ios/App/LegatumEngine/Sources/LegatumEngine/`:
-  - the title (`NativeGameRoot.swift`): Continue the newest saved game (or, signed in, a newer
+  - the title (`NativeGameRoot.swift`): Continue the newest saved game with no other human players (or, signed in, a newer
     synced game), or New game;
   - New game (`NativeSetup.swift`): your people, Standard or Blitz, the opponents (count, people, teams), the AI
     level, the map size and the map seed, with Start game bottom right. The rules are the web's, ported to Rust
@@ -34,7 +34,7 @@ The app also carries every cinematic, which the website streams, so a whole game
   - watching an all-AI game (`NativeObserver.swift`, `crates/native/src/observer.rs`, `crates/client/src/observer.rs`): the map with the turn and the four empires with the most VP on top, and a playback bar (step back and forward, speed ½× to 8×, Seen by Everything or one empire, Play or Pause). A watched game is not saved;
   - saves (`NativeSaves.swift`, `crates/native/src/saves.rs`): files in Application Support/Autosaves, written
     after a game starts, after each turn, when the app goes to the background and on Back to title (this
-    turn's orders included), so Continue opens the game played last (signed in, a newer synced game takes its
+    turn's orders included), so Continue opens the game played last with no other human players (signed in, a newer synced game takes its
     place). The newest game keeps 3 turns and the game before it is kept too; an
     older synced game with turns still to send keeps its newest one;
   - the game (`GameView.swift`): the native map full bleed (drag, pinch, tap to select (a repeat tap on a tile goes round its units, then its city), preview and confirm on a

@@ -100,12 +100,16 @@ struct TitleView: View {
         return "\(who) · Turn \(save.turn)"
     }
 
+    /// Continue's second line while the old screens' saves are brought across: only Continue waits for them.
+    static let importingLine = "Bringing your saves across…"
+
     /// Continue leads while there is a game to carry on, unless Continue failed or the map could not start.
     private var continueLeads: Bool {
         account.state?.offer != nil || (game.saved != nil && !game.continueFailed && !game.mapBroken)
     }
 
-    private var waiting: Bool { game.busy || game.refreshing || game.importing || account.work != nil }
+    /// The title's buttons wait while a game opens or the title reads its saves.
+    private var waiting: Bool { game.busy || game.refreshing || account.work != nil }
 
     var body: some View {
         ZStack {
@@ -132,7 +136,18 @@ struct TitleView: View {
         if game.problem == old { game.problem = nil }
     }
 
+    /// On a small phone the menu, with a problem and the other-players line, can be taller than the screen: it
+    /// scrolls then, and otherwise stands at the foot.
     private var titleStack: some View {
+        GeometryReader { screen in
+            ScrollView {
+                titleColumn.frame(minHeight: screen.size.height)
+            }
+        }
+        .background(Atlas.paper.ignoresSafeArea())
+    }
+
+    private var titleColumn: some View {
         VStack(spacing: 0) {
             Text("Legatum")
                 .font(Atlas.title(44))
@@ -140,7 +155,7 @@ struct TitleView: View {
             .padding(.top, 24)
             .padding(.bottom, 12)
 
-            Spacer()
+            Spacer(minLength: 12)
 
             VStack(spacing: 10) {
                 if let problem = game.problem {
@@ -168,7 +183,7 @@ struct TitleView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 4)
                     }
-                    .buttonStyle(AtlasButtonStyle(filled: true))
+                    .buttonStyle(AtlasButtonStyle(filled: !game.mapBroken))
                     .disabled(waiting)
                 } else if let save = game.saved {
                     Button {
@@ -176,7 +191,7 @@ struct TitleView: View {
                     } label: {
                         VStack(spacing: 1) {
                             Text(game.continuing ? "Opening…" : "Continue")
-                            Text(describe(save))
+                            Text(game.importing ? Self.importingLine : describe(save))
                                 .font(.system(size: 12))
                                 .minimumScaleFactor(1)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -186,11 +201,16 @@ struct TitleView: View {
                         .padding(.vertical, 4)
                     }
                     .buttonStyle(AtlasButtonStyle(filled: continueLeads))
-                    .disabled(waiting)
+                    .disabled(waiting || game.importing)
+                } else if game.importing {
+                    // No save yet: the old screens' saves may bring one.
+                    Text(Self.importingLine)
+                        .font(Atlas.body(13))
+                        .foregroundColor(Atlas.ink.opacity(0.75))
                 }
                 // A newer game with other players: these screens cannot host it yet (the website can).
                 if let other = game.otherPlayersSave {
-                    Text("\(describe(other)) has other players · host it on the website")
+                    Text("\(describe(other)) · Other players: host it on the website")
                         .font(Atlas.body(13))
                         .foregroundColor(Atlas.ink.opacity(0.75))
                         .multilineTextAlignment(.center)
@@ -201,7 +221,7 @@ struct TitleView: View {
                 } label: {
                     Text("New game").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(AtlasButtonStyle(filled: !continueLeads))
+                .buttonStyle(AtlasButtonStyle(filled: !continueLeads && !game.mapBroken))
                 .disabled(waiting)
 
                 Button {
@@ -240,7 +260,6 @@ struct TitleView: View {
             .background(Atlas.paper)
             .overlay(Rectangle().fill(Atlas.rule).frame(height: 1), alignment: .top)
         }
-        .background(Atlas.paper.ignoresSafeArea())
     }
 }
 

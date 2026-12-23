@@ -60,7 +60,7 @@ const DOWNLOAD_FAILED: &str =
 const SAVE_UNREADABLE: &str = "Your synced save could not be read.";
 const OTHER_VERSION: &str =
     "This synced game was made by a different version of Legatum and can't be loaded.";
-const OTHER_PLAYERS: &str = "This game has other players, and the app can't host it yet. Host it from the website's title screen.";
+const OTHER_PLAYERS: &str = "This game has other players, so the app can't host it yet. On the website, choose Multiplayer, then Host a saved game.";
 const REMOVE_FAILED: &str = "Could not remove this synced game. Try again in a moment.";
 const DELETE_FAILED: &str = "Could not delete your account. Try again.";
 const NOT_REFRESHED: &str = "Could not refresh";
@@ -1034,9 +1034,10 @@ impl Cloud {
         Ok(json!({}))
     }
 
-    /// The newest game this phone keeps, if these screens can play it: not one with other human players.
+    /// The newest game this phone keeps that these screens can play (no other human players), as Continue opens it:
+    /// a newer game with other players does not hide it.
     fn newest_here(&self) -> Option<SaveMeta> {
-        saves::latest(&self.saves).filter(SaveMeta::playable)
+        saves::latest_playable(&self.saves)
     }
 
     /// The newest game this phone keeps, when no account has it (TS `findImportableLocalSave`).
@@ -1117,7 +1118,7 @@ impl Cloud {
                 && !self.only_here(&s.campaign)
                 && !self.orders_here(&s.campaign)
         })?;
-        let newer = match saves::latest(&self.saves) {
+        let newer = match saves::latest_playable(&self.saves) {
             None => true,
             Some(local) if local.campaign == top.campaign => {
                 let known = self.games().find(|g| g.campaign == top.campaign);
@@ -1168,7 +1169,7 @@ impl Cloud {
         } else {
             ("Synced".into(), KEPT.into())
         };
-        let newest = saves::latest(&self.saves).map(|m| m.campaign);
+        let newest = saves::latest_playable(&self.saves).map(|m| m.campaign);
         // Removing the synced copy of one of these leaves a row with Sync (`only_local`).
         let unclaimed = self.unclaimed().map(|m| m.campaign);
         let games = self.list.iter().map(|s| {
