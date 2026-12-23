@@ -7,7 +7,7 @@ import { leaderPortraitUrl } from '../../brand/ornaments';
 import { calendarLabel } from '../../data';
 import { feel } from '../../feel';
 import { refreshCloudSaves, signOut } from '../../platform/accounts';
-import { cloudPeoplesLabel, cloudSaveFaction, emptySavesLine, savedDay, syncStatusLabel, useAccountFlow } from '../../platform/accountFlow';
+import { accountStatusLabel, cloudPeoplesLabel, cloudSaveFaction, savedDay, savesListLine, useAccountFlow } from '../../platform/accountFlow';
 import { PRIVACY_URL } from '../../platform/gameUpload';
 import type { SaveFile } from '../../store';
 import { Icon } from '../../ui/index';
@@ -18,7 +18,7 @@ import './turnPages.css';
 
 export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: () => void; onHostSave?: (save: SaveFile) => void; modal?: boolean }) {
   const flow = useAccountFlow({ onClose, onHostSave });
-  const { session, syncState, cloudSaves, loadingSaves, step, email, code, devCode, busy, resumingId, importable, importing, error } = flow;
+  const { session, cloudSaves, loadingSaves, step, email, code, devCode, busy, resumingId, importable, importing, error } = flow;
   // Delete account and a synced game's × are asked by a second tap (never a double tap: kit/useTwoTap.ts).
   const del = useTwoTap(5000);
   const [deleting, setDeleting] = useState(false);
@@ -74,15 +74,15 @@ export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: ()
     );
   }
 
-  const emptyLine = emptySavesLine(flow, !!importable, 'Tap');
+  const listLine = savesListLine(flow, !!importable, 'Tap');
   return (
-    <Page modal={modal} title="Account" backLabel="Close account" onBack={back} side={syncStatusLabel(syncState, !!importable)} className="m-account" testid="account-page">
+    <Page modal={modal} title="Account" backLabel="Close account" onBack={back} side={<span role="status">{accountStatusLabel(flow, !!importable)}</span>} className="m-account" testid="account-page">
       <p className="m-hint m-account-email" data-testid="account-email">{session.account.email}</p>
       <h2 className="m-sec">Synced games
         <span className="m-grow" />
         <button type="button" className="m-link m-sec-link" disabled={loadingSaves} onClick={() => void refreshCloudSaves()}>{loadingSaves ? 'Refreshing…' : 'Refresh'}</button>
       </h2>
-      {emptyLine && <p className="m-hint m-account-empty">{emptyLine}</p>}
+      {listLine && <p className="m-hint m-account-empty">{listLine}</p>}
       {(cloudSaves.length > 0 || importRow) && <ul className="m-rows" data-testid="cloud-saves-list">
           {cloudSaves.map((s) => {
             const name = cloudPeoplesLabel(s);

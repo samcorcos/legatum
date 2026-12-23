@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountDialog } from './AccountDialog';
-import { getAccountSession, resetAccountStateForTest, setAccountsUrlForTest, setCampaignOwner, unsentTurn, uploadCloudSave } from '../platform/accounts';
+import { getAccountSession, getAccountSnapshot, resetAccountStateForTest, setAccountsUrlForTest, setCampaignOwner, unsentTurn, uploadCloudSave } from '../platform/accounts';
 import { resetAutosaveStoreForTests, writeAutosave } from '../platform/autosaveStore';
 import { settled } from '../test/settled';
 
@@ -192,6 +192,42 @@ describe('AccountDialog', () => {
     await settled(() => expect(host.textContent).toContain('No synced games yet.'));
     expect(removed).toHaveBeenCalledTimes(2);
     expect(host.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it('says a list of games may be out of date after a refresh fails, until one works', async () => {
+    signIn();
+    let status = 200;
+    const save = { campaignId: 'c-1', revision: 1, turn: 7, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Rome', rulesVersion: 148, sizeBytes: 2, updatedAt: 1 };
+    globalThis.fetch = vi.fn(async () => Response.json({ saves: [save] }, { status })) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    const said = () => host.querySelector('[role="status"]')?.textContent;
+    await settled(() => expect(said()).toBe('Synced'));
+    expect(host.textContent).not.toContain('out of date');
+    status = 503;
+    await act(async () => button('Refresh').click());
+    // The server answered, so it is not "Offline"; the game listed before stays.
+    await settled(() => expect(said()).toBe('Could not refresh'));
+    expect(host.textContent).toContain('This list may be out of date. Click Refresh to try again.');
+    expect(host.querySelector('[data-testid="cloud-saves-list"]')?.textContent).toContain('Turn 7');
+    // An upload that works did not reload the list: the line stays.
+    globalThis.fetch = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) =>
+      Response.json(init?.method === 'PUT' ? { save: { ...save, campaignId: 'c-2', turn: 3 } } : { saves: [save] }, { status: init?.method === 'PUT' ? 200 : status })) as unknown as typeof fetch;
+    setCampaignOwner('c-2', getAccountSession()!.account.id);
+    await act(async () => { await uploadCloudSave({ campaign: 'c-2', turn: 3, savedAt: '2026-12-14T12:00:00.000Z', label: 'Player', faction: 'Rome', text: '{}' }); });
+    expect(getAccountSnapshot().syncState).toBe('synced');
+    expect(said()).toBe('Could not refresh');
+    expect(host.textContent).toContain('out of date');
+    // No answer at all is "Offline".
+    const answering = globalThis.fetch;
+    globalThis.fetch = vi.fn(async () => { throw new TypeError('Failed to fetch'); }) as unknown as typeof fetch;
+    await act(async () => button('Refresh').click());
+    await settled(() => expect(said()).toBe('Offline'));
+    expect(host.textContent).toContain('out of date');
+    globalThis.fetch = answering;
+    status = 200;
+    await act(async () => button('Refresh').click());
+    await settled(() => expect(said()).toBe('Synced'));
+    expect(host.textContent).not.toContain('out of date');
   });
 
   it('says the list did not load instead of "none yet", until a refresh works', async () => {

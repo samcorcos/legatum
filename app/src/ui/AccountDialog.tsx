@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { calendarLabel } from '../data';
 import { refreshCloudSaves, signOut } from '../platform/accounts';
-import { cloudPeoplesLabel, emptySavesLine, syncStatusLabel, useAccountFlow } from '../platform/accountFlow';
+import { accountStatusLabel, cloudPeoplesLabel, savesListLine, useAccountFlow } from '../platform/accountFlow';
 import { useTwoTap } from '../mobile/kit/useTwoTap';
 import { PRIVACY_URL } from '../platform/gameUpload';
 import type { SaveFile } from '../store';
@@ -43,8 +43,8 @@ export function AccountDialog({
   const remove = useTwoTap<string>();
   // A tablet gets this window too, and is told to tap.
   const press = useCoarsePointer() ? 'Tap' : 'Click';
-  const emptyLine = emptySavesLine(flow, !!importable, press);
-  const statusLabel = syncStatusLabel(syncState, !!importable);
+  const listLine = savesListLine(flow, !!importable, press);
+  const statusLabel = accountStatusLabel(flow, !!importable);
 
   return (
     <dialog
@@ -136,7 +136,7 @@ export function AccountDialog({
           <h2 id={titleId}>Account</h2>
           <div className="account-header-meta">
             <span className="account-email">{session.account.email}</span>
-            <span className={`account-status${syncState === 'offline' ? ' offline' : ''}`}>
+            <span role="status" className={`account-status${syncState === 'offline' && !loadingSaves ? ' offline' : ''}`}>
               {statusLabel}
             </span>
           </div>
@@ -154,7 +154,7 @@ export function AccountDialog({
             </button>
           </div>
 
-          {emptyLine && <p className="account-save-sub account-empty">{emptyLine}</p>}
+          {listLine && <p className="account-save-sub account-empty">{listLine}</p>}
           {cloudSaves.length > 0 && (
             <div className="account-saves-list" data-testid="cloud-saves-list">
               {cloudSaves.map((s) => {
