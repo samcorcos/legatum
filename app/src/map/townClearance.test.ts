@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { readdirSync } from 'node:fs';
 import { alphaOf } from '../test/pngAlpha';
 import { hexToPixel, neighbors } from '../hex';
-import { CITY_CANVAS, CITY_ERAS, CITY_GROUND, CITY_TIERS, WALLED_TOWN_SCALE, WALL_CUT, TOWN_GAP, cityDrawScale, clearOfTown } from './cityArt';
+import { CITY_CANVAS, CITY_ERAS, CITY_GROUND, CITY_TIERS, WALLED_TOWN_SCALE, WALL_CUT, TOWN_GAP, cityDrawScale, clearOfTown, courtPixels } from './cityArt';
 import { TOWN_OVAL } from './terrain';
 import { RUIN_MASS } from './mapFeatures';
 import { HEX_SIZE, isFar } from './grid';
@@ -197,6 +197,53 @@ describe('every wall ring has a closed court for the town to stand in', () => {
       for (const j of [i - n, i + n, i - 1, i + 1]) if (!seen[j] && alpha[j] < 40) { seen[j] = 1; stack.push(j); }
     }
     expect(leaks, 'the court is closed by the wall').toBe(false);
+  });
+
+  // The plain statement of the mask: the court filled row by row, open above each column's top, open below the cut, then grown.
+  const plainMask = (alpha: ArrayLike<number>, n: number) => {
+    const k = n / CITY_CANVAS, cut = Math.round(WALL_CUT * k), grow = Math.max(1, Math.round(6 * k));
+    const start = cut * n + Math.round((CITY_GROUND.x0 + CITY_GROUND.x1) / 2 * k);
+    const court = new Uint8Array(n * n), stack = [start];
+    court[start] = 1;
+    while (stack.length) {
+      const i = stack.pop()!, x = i % n;
+      for (const j of [i - n, i + n, x > 0 ? i - 1 : -1, x < n - 1 ? i + 1 : -1]) if (j >= 0 && j < n * n && !court[j] && alpha[j] < 40) { court[j] = 1; stack.push(j); }
+    }
+    const allow = new Uint8Array(n * n);
+    for (let y = 0; y < n; y++) {
+      const row = court.subarray(y * n, (y + 1) * n), l = row.indexOf(1);
+      if (l >= 0) allow.fill(1, y * n + l, y * n + row.lastIndexOf(1) + 1);
+    }
+    for (let x = 0; x < n; x++) {
+      let top = 0;
+      while (top < n && !allow[top * n + x]) top++;
+      if (top < n) for (let y = 0; y < top; y++) allow[y * n + x] = 1;
+    }
+    allow.fill(1, cut * n);
+    return Uint8Array.from(allow, (on, i) => {
+      const x = i % n, y = (i - x) / n;
+      for (let d = 1; !on && d <= grow; d++) on = (x >= d && allow[i - d]) || (x + d < n && allow[i + d]) || (y >= d && allow[i - d * n]) || (y + d < n && allow[i + d * n]) ? 1 : 0;
+      return on ? 255 : 0;
+    });
+  };
+  const same = (alpha: ArrayLike<number>, n: number) => {
+    const pixels = new Uint8ClampedArray(n * n * 4);
+    for (let i = 0; i < n * n; i++) pixels[i * 4 + 3] = alpha[i];
+    const start = Math.round(WALL_CUT * n / CITY_CANVAS) * n + Math.round((CITY_GROUND.x0 + CITY_GROUND.x1) / 2 * n / CITY_CANVAS);
+    if (!courtPixels(pixels, n)) return alpha[start] >= 40;
+    const want = plainMask(alpha, n);
+    return want.every((a, i) => a === pixels[i * 4 + 3]);
+  };
+  it('clips every town to exactly the plain mask of its ring', () => {
+    for (const file of files) { const { width, alpha } = alphaOf(file); expect(same(alpha, width), file).toBe(true); }
+  });
+  it('matches the plain mask on ragged courts with towers, islands and open edges', () => {
+    let seed = 7;
+    const rnd = () => (seed = Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) + 0x9e3779b9 | 0) >>> 24;
+    for (let round = 0; round < 60; round++) {
+      const n = 64, wall = 40 + round * 2;
+      expect(same(Uint8Array.from({ length: n * n }, () => (rnd() < wall ? 255 : 0)), n), `round ${round}`).toBe(true);
+    }
   });
 });
 
