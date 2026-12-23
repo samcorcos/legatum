@@ -60,7 +60,14 @@ private enum FightCut {
 
     static func run(in game: NativeGame) async {
         await paintings()
-        for _ in 0..<5 where game.snapshot?.moment == nil {
+        for _ in 0..<5 where !game.fighting || game.snapshot?.moment == nil {
+            // News that came without a fight is put away: no turn ends under it.
+            while let moment = game.snapshot?.moment {
+                game.momentEscape(moment)
+                await game.wait { game.snapshot?.moment?.id != moment.id }
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                if game.snapshot?.moment?.id == moment.id { break }
+            }
             guard let turn = game.snapshot?.turn else { return }
             game.endTurn()
             await game.wait { !game.busy && (game.snapshot?.turn ?? 0) > turn }
