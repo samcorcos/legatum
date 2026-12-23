@@ -254,10 +254,15 @@ pub fn exploring_units(view: &PlayerView, orders: &[Order]) -> Vec<UnitId> {
     out
 }
 
-/// TS `waypointRoute`: the unit's queued exact route, if it has one.
-pub fn waypoint_route(orders: &[Order], unit: UnitId) -> Option<&[Hex]> {
+/// TS `waypointRoute`: the route a stop is added to. The unit's queued exact route, or a queued move to a tile next to
+/// `unit` (a one-tile move is queued as `MoveUnit`) as a route of that one tile, so adding a stop keeps the move the
+/// player gave.
+pub fn waypoint_route(orders: &[Order], unit: &UnitView) -> Option<Vec<Hex>> {
     orders.iter().find_map(|o| match o {
-        Order::MoveUnitPath { unit: u, path, .. } if *u == unit => Some(path.as_slice()),
+        Order::MoveUnitPath { unit: u, path, .. } if *u == unit.id => Some(path.clone()),
+        Order::MoveUnit { unit: u, to } if *u == unit.id && unit.pos.distance(*to) == 1 => {
+            Some(vec![*to])
+        }
         _ => None,
     })
 }

@@ -17,6 +17,11 @@ Issue 2687. `legatum_client::route` now takes every option of `path.ts::previewR
 - The first Shift stop (no route so far) is planned as a move is, round known enemy reach
   (`addWaypointSelected` falls to `moveSelected(to, true)`); only later legs leave enemy reach out. `route_leg` takes
   the route so far and decides.
+- A one-tile move is queued as `MoveUnit`, not `MoveUnitPath` (`moveSelected` and `map_tap::confirmed_order` queue a
+  path only for more than one step). `waypointRoute` used to see only `MoveUnitPath`, so Shift+right-click after a
+  one-tile move silently dropped that tile and started a new route, against the Guide ("a stop is added to the move
+  you gave"). Now a queued `MoveUnit` to a neighbouring tile counts as a route of that tile on the web, the Rust map
+  and the iPhone, and becomes the route's first stop pip; a route that then ends in an attack is refused as before.
 - `clears` in Rust runs the core's `forecast_attack_mode` on the view. The web's forecast runs on the engine's
   forecast view, where the viewer's units are out of their campaigns (`prepared = false`), so
   `route::forecast_view` clears that flag too, once per preview and only when a friend is attacking.

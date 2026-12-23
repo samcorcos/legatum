@@ -367,6 +367,45 @@ fn shift_plans_the_next_stop_from_the_end_of_the_queued_route() {
     assert_eq!(loose.route.unwrap().steps.last().map(|s| s.hex), Some(next));
 }
 
+/// A one-tile move is queued as `MoveUnit`; a stop added to it keeps that tile (the Guide: a stop is added to the move
+/// you gave). Shift draws the route through it, and `route_leg` joined on it queues both tiles in order.
+#[test]
+fn a_stop_added_to_a_one_tile_move_keeps_that_tile() {
+    let b = board();
+    let v = &b.view;
+    let u = unit_view(v, b.soldier);
+    let first = u.pos.neighbor(2);
+    let orders = vec![Order::MoveUnit {
+        unit: b.soldier,
+        to: first,
+    }];
+    assert_eq!(
+        crate::unit_orders::waypoint_route(&orders, u),
+        Some(vec![first])
+    );
+    let next = first.neighbor(2).neighbor(2);
+    let held = Pointer {
+        hover: Some(next),
+        stops: true,
+        ..pointer(Some(Picked::Unit(b.soldier)))
+    };
+    let marks = turn_marks(v, &orders, &held, |_| None);
+    let tiles: Vec<Hex> = marks.route.unwrap().steps.iter().map(|s| s.hex).collect();
+    assert_eq!(tiles.first(), Some(&first));
+    assert_eq!(tiles.last(), Some(&next));
+    assert_eq!(marks.reach_from, Some(first));
+    // What is queued is what is drawn.
+    let base = vec![first];
+    let leg = crate::unit_orders::route_leg(v, &orders, u, &base, next).unwrap();
+    assert_eq!(crate::unit_orders::join_route(u.pos, &base, &leg), tiles);
+    // A move to a farther tile is no route to extend.
+    let far = vec![Order::MoveUnit {
+        unit: b.soldier,
+        to: next,
+    }];
+    assert_eq!(crate::unit_orders::waypoint_route(&far, u), None);
+}
+
 /// Your Bomber in its hangar at (3, 5), another city of yours at (9, 5), an enemy Spearman at War at (5, 5) and one of
 /// a team at Peace at (3, 7).
 fn airbase() -> (PlayerView, UnitId, CityId, CityId) {

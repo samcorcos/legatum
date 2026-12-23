@@ -692,7 +692,7 @@ Not yet:
   trackpad pinch (`gesturestart`).
 - The cards' words still come from the TypeScript planner (`path.ts`), which now plans exactly as
   `legatum_client::route` does (#2687: enemy reach, friends sure to clear, exact routes and Shift legs; proven on the
-  fixture saves by `app/src/client.wasm.test.ts`). Three inputs still differ, so the card can disagree with the route
+  fixture saves by `app/src/client.wasm.test.ts`; a stop added to a one-tile move keeps that tile everywhere). Three inputs still differ, so the card can disagree with the route
   drawn: a War declared this turn (the card plans on the view with it in force, the worker and the order on the plain
   view, as `commands.ts::moveSelected` does), a queued promotion's extra move (the card splits turns with
   `turnMaxMoves`), and a tap or drag on a queued route's own destination (the card shows the queued tiles; the map

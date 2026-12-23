@@ -390,7 +390,7 @@ impl ClientSession {
             UnitRequest::Stops { on } => {
                 if !on {
                     self.unit_orders.stops = None;
-                } else if waypoint_route(&self.plan.orders, id).is_some()
+                } else if waypoint_route(&self.plan.orders, &unit).is_some()
                     || matches!(pending, Some(Order::MoveUnit { .. }))
                 {
                     self.unit_orders.stops = Some(id);
@@ -571,11 +571,8 @@ impl ClientSession {
     /// TS `addWaypointSelected`: the next leg from the end of the unit's route to `hex`, joined on; the order keeps
     /// exactly this route (`stop_on_block`). A tap on the unit's own tile, or on the route's end, stops adding.
     fn add_stop(&mut self, unit: &UnitView, hex: Hex) -> Result<(), String> {
-        // TS `waypointRoute`: only a confirmed route is extended; anything else starts a new one.
-        let base: Vec<Hex> = match self.plan.pending_unit_order(unit.id) {
-            Some(Order::MoveUnitPath { path, .. }) => path.clone(),
-            _ => Vec::new(),
-        };
+        // The route a stop is added to: a confirmed route, or a one-tile move (`waypoint_route`); else a new one.
+        let base: Vec<Hex> = waypoint_route(&self.plan.orders, unit).unwrap_or_default();
         let end = base.last().copied().unwrap_or(unit.pos);
         if hex == unit.pos || hex == end {
             self.unit_orders.stops = None;

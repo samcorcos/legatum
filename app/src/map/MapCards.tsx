@@ -103,7 +103,7 @@ export function useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, c
     window.addEventListener('blur', clear);
     return () => { window.removeEventListener('keydown', key); window.removeEventListener('keyup', key); window.removeEventListener('blur', clear); };
   }, []);
-  const waypointBase = shiftHeld && ownSel && orders ? waypointRoute(orders, ownSel.id) : null;
+  const waypointBase = shiftHeld && ownSel && orders ? waypointRoute(orders, ownSel.id, ownSel.pos) : null;
   const reachFrom = useMemo(() => (view && ownSel && waypointBase?.length
     ? { pos: waypointBase[waypointBase.length - 1], moves: routeMovesLeft(view, ownSel, waypointBase) }
     : null), [view, ownSel, waypointBase]);

@@ -148,7 +148,7 @@ pub fn turn_marks(
     // Shift held over a route of stops: the reach starts where the route ends, with what moves it leaves.
     let base = unit
         .filter(|_| pointer.stops)
-        .and_then(|u| waypoint_route(orders, u.id))
+        .and_then(|u| waypoint_route(orders, u))
         .filter(|b| !b.is_empty());
     let reach_start = moving.map(|u| match (base, unit) {
         (Some(b), Some(u)) => {
@@ -158,7 +158,7 @@ pub fn turn_marks(
                     pos: end,
                     ..u.clone()
                 },
-                Some(route_moves_left(view, u, b)),
+                Some(route_moves_left(view, u, &b)),
             )
         }
         _ => (u.clone(), None),
@@ -264,16 +264,16 @@ fn unit_route(
     // commands.ts::addWaypointSelected orders it) and joined on. The joined route is then checked as an exact route,
     // as MapCards.tsx does for the card, so friends it crosses are not counted as turn ends.
     if pointer.stops
-        && let Some(base) = waypoint_route(orders, u.id).filter(|b| !b.is_empty())
+        && let Some(base) = waypoint_route(orders, u).filter(|b| !b.is_empty())
     {
         let end = *base.last().unwrap();
         let leg = if end == to {
             Some(Vec::new())
         } else {
-            route_leg(view, orders, u, base, to)
+            route_leg(view, orders, u, &base, to)
         };
         if let Some(leg) = leg {
-            let path = join_route(u.pos, base, &leg);
+            let path = join_route(u.pos, &base, &leg);
             if let Some(&last) = path.last() {
                 let exact = RouteOptions {
                     exact: Some(path),

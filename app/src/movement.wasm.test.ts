@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { WasmClient } from './wasmClient';
 import { previewPath } from './path';
 import { tileIndex } from './hex';
-import { addWaypointSelected, routeStops, moveSelected } from './commands';
+import { addWaypointSelected, routeStops, moveSelected, waypointRoute } from './commands';
 import { useGame } from './store';
 import type { Hex, Order } from './types';
 
@@ -121,6 +121,34 @@ describe.skipIf(!available)('F8/F12 real WASM scenarios', () => {
       const result = client.endTurn({ 0: [order], 1: [] });
       const walked = result.events.flatMap((e) => e.type === 'UnitMoved' && e.unit === 1 ? [e.to] : []);
       expect(walked).toEqual(path.slice(0, walked.length));
+    } finally {
+      useGame.setState(useGame.getInitialState(), true);
+    }
+  });
+
+  it('a stop added to a one-tile move keeps that tile: both are queued, in order, and the route is drawn from it', async () => {
+    const client = await fixture();
+    const view = client.view(0);
+    try {
+      useGame.setState(useGame.getInitialState(), true);
+      useGame.setState({ client, humans: [0, 1], views: [view, client.view(1)], orders: [[], []], seat: 0, selection: { kind: 'unit', id: 1 } });
+      const first = { q: 6, r: 4 }, stop = { q: 7, r: 4 };
+      moveSelected(first);
+      expect(useGame.getState().orders[0]).toEqual([{ type: 'MoveUnit', unit: 1, to: first }]);
+      useGame.setState({ selection: { kind: 'unit', id: 1 } });
+      // The card's Shift preview plans from here (MapCards.tsx `waypointBase`).
+      expect(waypointRoute(useGame.getState().orders[0], 1, { q: 5, r: 4 })).toEqual([first]);
+      addWaypointSelected(stop);
+      expect(useGame.getState().error ?? null).toBeNull();
+      const [order] = useGame.getState().orders[0];
+      expect(order).toMatchObject({ type: 'MoveUnitPath', unit: 1, to: stop, stop_on_block: true });
+      const path = order.type === 'MoveUnitPath' ? order.path : [];
+      expect(path[0]).toEqual(first);
+      expect(path).toEqual([first, stop]);
+      expect(routeStops(useGame.getState().orders[0], 1)).toEqual([first, stop]);
+      expect(client.validate(0, [order])).toEqual([]);
+      // Without the unit's tile a one-tile move is no route to extend (routeStops' use).
+      expect(waypointRoute([{ type: 'MoveUnit', unit: 1, to: first }], 1)).toBeNull();
     } finally {
       useGame.setState(useGame.getInitialState(), true);
     }

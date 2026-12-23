@@ -242,10 +242,17 @@ export function issueMapMove(order: Extract<Order, { type: 'MoveUnit' | 'MoveUni
   issue(order);
 }
 
-/** The route a Shift+right-click extends: the unit's queued confirmed route, if it has one. */
-export function waypointRoute(orders: readonly Order[], unit: number): Hex[] | null {
-  const o = orders.find((x) => x.type === 'MoveUnitPath' && x.unit === unit);
-  return o?.type === 'MoveUnitPath' ? o.path : null;
+/**
+ * The route a Shift+right-click extends: the unit's queued confirmed route, or, with `from` (the unit's tile), a queued
+ * move to a tile next to it (a one-tile move is queued as `MoveUnit`) as a route of that one tile, so adding a stop
+ * keeps the move the player gave. Null when there is neither.
+ */
+export function waypointRoute(orders: readonly Order[], unit: number, from?: Hex): Hex[] | null {
+  for (const o of orders) {
+    if (o.type === 'MoveUnitPath' && o.unit === unit) return o.path;
+    if (o.type === 'MoveUnit' && o.unit === unit && from && distance(from, o.to) === 1) return [o.to];
+  }
+  return null;
 }
 
 /**
@@ -263,7 +270,7 @@ export function addWaypointSelected(to: Hex) {
   if (lockedRefusal(u)) return;
   const view = seatView()!;
   const mine = st().orders[st().seat] ?? [];
-  const base = waypointRoute(mine, u.id);
+  const base = waypointRoute(mine, u.id, u.pos);
   const end = base?.at(-1) ?? u.pos;
   if (!base || (u.military && peacefulAt(view, to))) {
     moveSelected(to, true);
@@ -288,7 +295,9 @@ export function addWaypointSelected(to: Hex) {
     st().editOrders((o) => clearUnitOrder(o, u.id));
     return;
   }
-  stopsByUnit.set(u.id, [...(stopsByUnit.get(u.id) ?? []), to]);
+  // A one-tile move the stop is added to is the route's first stop.
+  const oneTile = mine.some((o) => o.type === 'MoveUnit' && o.unit === u.id);
+  stopsByUnit.set(u.id, [...(stopsByUnit.get(u.id) ?? (oneTile ? [end] : [])), to]);
   issue({ type: 'MoveUnitPath', unit: u.id, to: path[path.length - 1], path, stop_on_block: true }, false);
   waypointPending = true;
 }
