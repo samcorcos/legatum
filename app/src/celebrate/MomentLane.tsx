@@ -20,7 +20,7 @@ import { EmpireCrest, VpSeal } from '../ui/vpParts';
 import { momentPicture, vignetteFor } from './momentArt';
 import { RewardEmblem } from './RewardEmblem';
 import { momentPrimary } from './momentActions';
-import { DURATION, heldMoment, momentsForTurn, planMoments, type Counter, type Moment } from './moments';
+import { DURATION, heldMoment, momentsForTurn, planMoments, treatyUpkeep, type Counter, type Moment } from './moments';
 import { UnlockMomentCard, activateUnlock } from './UnlockMoment';
 import { EraUpTakeover, activateEraUp } from './EraUpTakeover';
 import { ScoreCheck } from './ScoreCheck';
@@ -249,7 +249,7 @@ export function CounterDelta({ counter }: { counter: Counter }) {
 }
 
 /** The phone shell's plates (mobile/moments/): which held cards it draws, and the plate that draws them. With the phone
- * shell on, the Losses card is a one-line notice. */
+ * shell on, the Losses card is a 40 px notice. */
 export interface PhoneMoments { draws(card: Moment): boolean; Plate: ComponentType<{ card: Moment; dismiss(): void; reduced: boolean; more?: { count: number; open(): void } }> }
 
 export function MomentLane({ phone }: { phone?: PhoneMoments }) {
@@ -318,8 +318,10 @@ export function MomentLane({ phone }: { phone?: PhoneMoments }) {
         {card.gains?.length ? <ul className="moment-effect moment-gains" aria-label="You gained">
           {card.gains.map((g) => <li key={g.text}>{!g.icon.startsWith('yield-') && <Icon name={g.icon} size={24} />}<b><Amounts text={g.text} /></b></li>)}
         </ul> : <p className="moment-effect plain"><span><Amounts text={card.effect} /></span></p>}
+        {(card.treaty?.gold || card.treaty?.upkeep !== undefined) && <div className="moment-treaty-terms">
         {card.treaty?.gold && <p className={`moment-treaty-gold ${card.treaty.gold.received ? 'gain' : 'cost'}`} data-testid="moment-treaty-gold"><b><Amounts text={card.treaty.gold.text} /></b></p>}
-        {card.treaty?.upkeep ? <p className="moment-treaty-gold cost" data-testid="moment-treaty-upkeep"><b><Amounts text={`Upkeep −${card.treaty.upkeep} Gold a turn`} /></b></p> : null}
+        {card.treaty?.upkeep !== undefined && <p className={`moment-treaty-gold ${card.treaty.upkeep ? 'cost' : ''}`} data-testid="moment-treaty-upkeep"><b><Amounts text={treatyUpkeep(card.treaty)!} /></b></p>}
+        </div>}
         {card.lore && !card.wonder && <p className="moment-lore">“{card.lore}”</p>}
         {card.details.length > 0 && <div className="moment-details">{card.details.map((text) => <p key={text}><Amounts text={text} /></p>)}</div>}
         {card.wonder && <WonderHistory kind={card.wonder} heading={false} />}

@@ -4,8 +4,10 @@
 // city panel (ui/CityPanel.tsx), which the old phone layout still shows.
 import { bearing } from '../../empires';
 import { CLASS_NAME, isNoGoldPlayer, costInFactionYield, costYield, buildingFamily, hasUnlimitedAirRange, isGreatWork, isGrow, itemKey, itemName, itemSummary, MAX_WALL_UPGRADES, sameItem, siegeBonusOf, unitClass, unitStatsFor, WALL_UPGRADE_BONUS_PERCENT, wallsRepairing, wallsUpgradeName } from '../../data';
-import { growthProgress, projectRate } from '../../cityProgress';
-import { tombWorking } from '../../goalCities';
+import { plannedGrowth } from '../../citiesOverview';
+import { cityAfterTombOrder } from '../../tombForecast';
+import { projectRate } from '../../cityProgress';
+import { tombOnAfterOrders } from '../../goalCities';
 import { tileIndex } from '../../hex';
 import { improvementName, improvementShortTitle, improvementSites, improvementWhere, isTerrainImprovement } from '../../improvements';
 import { effectiveProduction, productionQueue } from '../../orders';
@@ -282,21 +284,17 @@ export interface CityNow {
 
 /** What is being made, how far along, and the queue after it (the old panel's Now producing and Next in queue). */
 export function cityNow(ctx: CityCtx, automated = false): CityNow {
-  const { view, city, orders } = ctx;
+  const { view, orders } = ctx, city = cityAfterTombOrder(view, ctx.city, orders);
   const d = city.detail!;
   const faction = factionOf(view, city.owner);
   const list = [...orders];
   const queue = productionQueue(list, city.id, d.producing, d.production_queue);
-  const producing = effectiveProduction(list, city.id, d.producing);
-  const pending = list.some((o) => (o.type === 'SetProductionQueue' || o.type === 'SetProduction') && o.city === city.id);
-  const changed = pending && !(sameItem(producing, d.producing) || (!producing && !d.producing));
-  const option = producing ? d.options.find((o) => sameItem(o.item, producing)) : undefined;
+  // The build, and the Royal Tomb's Build or Pause, as ordered this turn.
+  const { producing, changed, option, planned: yields, turns } = plannedGrowth(view, city, orders);
   const waiting = !producing && queue.length > 0;
   const item = producing ?? queue[0] ?? null;
-  const tomb = city.owner === view.me && tombWorking(view);
+  const tomb = city.owner === view.me && tombOnAfterOrders(view, orders);
   const walls = !!d.walls_blocked && producing?.kind === 'Building' && (isUpgradeWalls(producing) || producing.building === 'WallsOfConstantinople' || buildingFamily(producing.building) === 'Walls');
-  const turns = changed ? option?.turns : d.turns_to_complete;
-  const yields = changed && option ? option.yields : d.yields;
   const status = !item ? '' : tomb ? 'Waits for the tomb' : walls ? 'Under attack' : waiting ? `Waiting: ${waitReason(city, item)}`
     : item.kind === 'Project' ? rateParts(projectRate(item.project, yields, faction, city.population, d)).text
     : !changed && d.production_stall ? 'Stalled'
@@ -432,17 +430,10 @@ export function detailFacts(card: BuildCard, view: PlayerView, city: CityView): 
  * then growth. Each with the words its slip opens on; the yield slips add the city's breakdown. */
 export interface CityStat { key: 'food' | 'production' | 'gold' | 'science' | 'grow'; value: string; tip: string; bad?: boolean }
 export function cityStats(view: PlayerView, city: CityView, orders: readonly Order[]): CityStat[] {
-  const d = city.detail!;
   const faction = factionOf(view, city.owner);
-  const list = [...orders];
-  const producing = effectiveProduction(list, city.id, d.producing);
-  const pending = list.some((o) => (o.type === 'SetProductionQueue' || o.type === 'SetProduction') && o.city === city.id);
-  const changed = pending && !(sameItem(producing, d.producing) || (!producing && !d.producing));
-  const y = changed ? (producing ? d.options.find((o) => sameItem(o.item, producing))?.yields ?? d.yields : d.idle_yields ?? d.yields) : d.yields;
-  const surplus = y.total.food - 2 * city.population;
+  const { producing, planned: y, surplus, growth, taken } = plannedGrowth(view, city, orders);
   const egypt = faction === 'Egypt';
   const builds = egypt && !!producing && !isGrow(producing) ? Math.max(0, y.total.production) : 0;
-  const growth = growthProgress(city);
   const stats: CityStat[] = [
     { key: 'food', value: `${surplus > 0 ? '+' : ''}${surplus}`, bad: surplus < 0, tip: `Food ${y.total.food}, ${2 * city.population} eaten: ${surplus < 0 ? `${-surplus} short` : `${surplus} left over`}.` },
     egypt ? { key: 'production', value: String(builds), tip: `Egypt has no Production. Surplus Food builds what ${city.name} is working on.` }
@@ -452,7 +443,7 @@ export function cityStats(view: PlayerView, city: CityView, orders: readonly Ord
   ];
   const grow = growth?.state === 'growing' && growth.turns !== null ? { value: String(growth.turns), tip: `${city.name} grows to ${city.population + 1} in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}.` }
     : growth?.state === 'starving' && growth.turns !== null ? { value: `−1`, bad: true, tip: `${city.name} is starving: it loses 1 population in ${growth.turns} turn${growth.turns === 1 ? '' : 's'}.` }
-    : { value: '—', tip: growth?.state === 'resisting' ? `${city.name} does not grow while it resists.` : `${city.name} is not growing.` };
+    : { value: '—', tip: growth?.state === 'resisting' ? `${city.name} does not grow while it resists.` : taken?.why ?? `${city.name} is not growing.` };
   stats.push({ key: 'grow', ...grow });
   return stats;
 }

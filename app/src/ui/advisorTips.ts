@@ -71,10 +71,9 @@ const tile = (hex: Hex) => ({ kind: 'tile' as const, hex });
 function armyTip(v: PlayerView): Tip | null {
   const rival = strongerRivalClose(v);
   if (!rival) return null;
-  const name = empireOfPlayer(v, rival.id);
   // One key for every rival: the warning is about your army, not about who is ahead this time.
   return { key: 'army', kind: 'army', title: 'Build up your army',
-    why: `Army points: ${name} ${teamArmy(v, rival.team)}, you ${teamArmy(v, v.team)}. They are close to you, and a weak army invites an attack.`,
+    why: `Army points: ${teamArmy(v, rival.team)} for ${headNameIfMet(v, rival.team)}, ${teamArmy(v, v.team)} for you. They are close to you, and a weak army invites an attack.`,
     steps: [{ instruction: 'Build military units, or Walls in your border cities.', target: null }] };
 }
 
@@ -798,7 +797,7 @@ function peaceTip(v: PlayerView, touch: boolean, orders: readonly Order[], plan:
   const gold = goldAsked(dealPrice(offer.to, 'Peace'));
   const costs = gold ? `costs ${gold} Gold and ` : '';
   const why = theirs > mine
-    ? `Army points: ${name} ${theirs}, you ${mine}. ${gold ? `For ${gold} Gold, they stop attacking and you can rebuild.` : "They can't attack you at Peace, so you can rebuild."}`
+    ? `Army points: ${theirs} for ${headNameIfMet(v, offer.to)}, ${mine} for you. ${gold ? `For ${gold} Gold, they stop attacking and you can rebuild.` : "They can't attack you at Peace, so you can rebuild."}`
     : leader && leader.team !== offer.to && relationWith(v, leader.team)?.state !== 'Alliance'
       ? `${leads(v, leader)} Peace with ${name} ${costs}frees your army to stop ${empireTitle(v, leader.team)}.`
       : `Peace with ${name} ${costs}frees your army for other work.`;
@@ -836,7 +835,7 @@ function allyTip(v: PlayerView, touch: boolean, phone: boolean, orders: readonly
   const act = dealAct(touch, 'Alliance', gold);
   const action = v.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === offer.to && a.order.kind === 'Alliance');
   // What they ask is paid now; the upkeep follows each turn.
-  const cost = action ? allianceCost({ ...action, cost: action.cost + gold }) : gold ? `${gold} Gold now` : '';
+  const cost = action ? allianceCost({ ...action, cost: action.cost + gold }, v) : gold ? `${gold} Gold now` : '';
   return { key: `ally:${offer.to}`, kind: 'ally', title: `Ally with ${name}`, why: `${why}${cost ? ` It costs ${cost}.` : ''}`,
     ...diplomacySteps(touch, offer.to, name, 'Alliance with', thenAct(act), shell,
       { instruction: act, target: { kind: 'control', name: 'makeDeal', value: String(offer.to) } }) };

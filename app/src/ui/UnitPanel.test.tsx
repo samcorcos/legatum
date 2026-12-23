@@ -153,6 +153,15 @@ it('says the territory rule once when it blocks both Upgrade and Siege', async (
   expect(lines).toEqual(['Upgrade and Siege: only in your territory']);
 });
 
+it('names both when the same reason blocks Upgrade and Siege', async () => {
+  const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 59 });
+  unit.siege_offer = { price: { total: 60, parts: [] }, blocker: 'Needs 60 Gold (you have 59)' } as unknown as UnitView['siege_offer'];
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  const lines = [...container.querySelectorAll('.improve-reason')].map((p) => p.textContent);
+  expect(lines).toEqual(['Upgrade and Siege: Needs 60 Gold (you have 59)']);
+});
+
 it('names Siege once beside an upgrade that lists its needs', async () => {
   const { view, unit, client } = await spearman({ tech: false, owned: false, gold: 500, spare: 0 });
   unit.siege_offer = { price: { total: 30, parts: [] }, blocker: 'Siege is equipped only in your own territory' } as unknown as UnitView['siege_offer'];
@@ -211,6 +220,16 @@ it('names Siege once when only Siege is short of Iron', async () => {
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
   const lines = [...container.querySelectorAll('.improve-reason')].map((p) => p.textContent);
   expect(lines).toContain('Siege needs 1 Iron. You have no Iron: bring an Iron deposit inside your borders.');
+});
+
+it('names Siege once when the reason from the engine already starts with it', async () => {
+  const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 500, spare: 2 });
+  unit.siege_offer = { price: { total: 160, parts: [] }, blocker: 'Siege: needs 160 Gold' };
+  useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
+  act(() => root.render(<UnitPanel unit={unit} view={view} />));
+  const lines = [...container.querySelectorAll('.improve-reason')].map((p) => p.textContent);
+  expect(lines).toContain('Siege: needs 160 Gold');
+  expect(lines.join(' ')).not.toContain('Siege: Siege');
 });
 
 it('shares one Iron reason between Upgrade and Siege and links both disabled controls to it', async () => {

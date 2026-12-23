@@ -3,7 +3,7 @@ import { retirePreview, swarmPreview, wildPreview } from '../goalActions';
 import { useCelebration } from '../celebrate/MomentLane';
 import { drawCounterFlights, EFFECT_MS, FLIGHT_MS, type MapCelebration } from '../celebrate/mapEffect';
 import { visibleTilePoint } from '../celebrate/visibleTile';
-import { attacksInMelee, itemName } from '../data';
+import { attacksInMelee } from '../data';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
 import type { Hex, Order, PlayerView, UnitView } from '../types';
@@ -22,16 +22,12 @@ import { onWonderArtLoad } from './wonderArt';
 import { onWaterArtLoad } from './groundTerrain';
 import { enemyAt, peacefulAt, peacefulRangedAt, rangedEnemyAt, moveSelected, rangedSelected, selectedOwnUnit, addWaypointSelected, routeStops } from '../commands';
 import { pointerIntent } from './intent';
-import { settlementSite } from '../settlement';
-import { settleTileNote } from './settleAdvice';
-import { LensSwitcher } from './LensSwitcher';
-import { Minimap } from './Minimap';
+import { MapLensBar, useSettleCard } from './MapLensBar';
 import { MAP_ARIA_LABEL } from './mapLabel';
-import { isColoniaFounder } from '../goalCities';
 import { cancelBattleSounds, playBattleSounds } from '../feel/sound';
 import { useLandSound } from './useLandSound';
 import { battleSoundCues } from '../feel/battleSound';
-import { clearBand, MIN_CARD_BAND } from './clearBand';
+import { useSettleInspector } from './settleInspector';
 import { PING_PULSE_MS, pingsFor } from '../teamPing';
 import { UNFURL_MS, newlyNamed, unfurlAt } from './ribbonUnfurl';
 import type { PingMark } from './pingDraw';
@@ -43,7 +39,8 @@ import { mapPlayerColor } from './style';
 import { shotBlockReason } from '../los';
 import { useMapLens } from './useMapLens';
 import { pickerClick, pickerOpen, useAirPicker, useImproveOverlay, usePlacePicker, useQueuedBuys } from './tilePickers';
-import { airOrderLines, campaignArrowsFor, cityBuildsFor, cityFocusesFor, pendingMarksFor, wingMarksFor } from './orderMarks';
+import { pendingTomb } from '../goalCities';
+import { airOrderLines, campaignArrowsFor, cityBuildsFor, cityFocusesFor, cityPlansFor, pendingMarksFor, wingMarksFor } from './orderMarks';
 import { campaignOf } from '../campaigns';
 import { CompassRose } from './CompassRose';
 import { COMPASS_CLIMB, placeCompass as compassPlace, type CompassObstacle, type Rect } from './compass';
@@ -436,89 +433,11 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     if (wildOpen) return wildPreview(view);
     return retirePreview(view, ownSel, retireWeighing);
   }, [swarmOpen, wildOpen, retireWeighing, view, ownSel]);
-  const { lens, setLens, overlays, settleUnit, scoreUnit, scoreView, reserved, sites, sitesByHex, siteAt, lensTiles, overlayTiles } = useMapLens(view, ownSel, seat, orders);
-  const inspectedHex = touchInfo?.hex ?? (tileHoverReady ? hover?.hex : null);
-  const inspectedScore = inspectedHex ? siteAt(inspectedHex) : undefined;
-  const inspectedSite = useMemo(() => {
-    if (!scoreView || !scoreUnit || !inspectedScore) return null;
-    const site = settlementSite(scoreView, scoreUnit, inspectedScore.pos, reserved);
-    return site ? { ...site, rank: inspectedScore.rank } : null;
-  }, [scoreView, scoreUnit, inspectedScore, reserved]);
-  const placeInspector = useRef<(() => void) | null>(null);
-  useLayoutEffect(() => {
-    const inspector = inspectorRef.current, wrap = wrapRef.current;
-    placeInspector.current = null;
-    if (phone || !touchInfo || !inspectedSite || !inspector || !wrap) return;
-    const hex = touchInfo.hex;
-    // Desktop: beside the inspected hex (over it or its units only as a last resort), in a band clear of the
-    // story above and the command dock below. Only when neither side fits (a cramped iPad
-    // layout), fall back to the centred slot between the story and the dock, or, when that is too
-    // short as well (a 1000x600 laptop with the advisor card up), to the tallest clear band.
-    const above = [...document.querySelectorAll('.topbar, .advisor-card, .d-strip')];
-    const below = [...document.querySelectorAll('.unit-panel, .up-hints, .seatbar, .d-console, .minimap, .minimap .lens-legend, .map-lenses')];
-    const sides = [...document.querySelectorAll('.game .panel, .game .report, .vp')];
-    const shown = (el: Element) => el.getBoundingClientRect().height > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.contains(inspector);
-    const measure = () => {
-      const area = wrap.getBoundingClientRect(), origin = (inspector.offsetParent ?? wrap).getBoundingClientRect();
-      const width = inspector.offsetWidth, r = HEX_SIZE * cam.current.zoom, at = toScreen(hex);
-      const hx = area.left + at.x, hy = area.top + at.y;
-      const obstacles = [...above, ...below, ...sides].filter(shown).map((el) => el.getBoundingClientRect());
-      const fit = (left: number) => {
-        const right = left + width;
-        if (left < area.left + 8 || right > area.right - 8) return null;
-        let top = area.top + 8, bottom = area.bottom - 16;
-        for (const o of obstacles) {
-          if (o.right <= left || o.left >= right) continue;
-          if (o.bottom <= hy) top = Math.max(top, o.bottom + 12);
-          else if (o.top >= hy) bottom = Math.min(bottom, o.top - 12);
-          else return null;
-        }
-        return bottom - top >= MIN_CARD_BAND ? { left, top, bottom } : null;
-      };
-      const spot = hy > area.top && hy < area.bottom ? fit(hx + r + 10) ?? fit(hx - r - 10 - width) : null;
-      if (spot) {
-        const height = Math.min(inspector.scrollHeight, spot.bottom - spot.top);
-        const y = Math.max(spot.top, Math.min(spot.bottom - height, hy - height / 2));
-        inspector.dataset.beside = 'true';
-        inspector.style.setProperty('--settle-inspector-left', `${spot.left - origin.left}px`);
-        inspector.style.setProperty('--settle-inspector-top', `${y - origin.top}px`);
-        inspector.style.setProperty('--settle-inspector-height', `${spot.bottom - y}px`);
-        return;
-      }
-      const left = area.left + area.width / 2 - width / 2, right = left + width;
-      const inColumn = (el: Element) => { const b = el.getBoundingClientRect(); return shown(el) && b.left < right && b.right > left; };
-      const top = Math.max(area.top + 8, ...above.filter(inColumn).map((el) => el.getBoundingClientRect().bottom + 12));
-      const bottom = Math.min(area.bottom - 16, ...below.filter(inColumn).map((el) => el.getBoundingClientRect().top - 12));
-      if (bottom - top < MIN_CARD_BAND) {
-        // The centre column is blocked too (a short laptop window: the advisor card and the Settle
-        // legend fill it). Use the tallest clear band anywhere on the map, off the hex if one fits;
-        // otherwise over the hex (its tint stays), which beats a card too short to show its button.
-        const hexBox = { left: hx - r, right: hx + r, top: hy - r, bottom: hy + r };
-        // The seat bar's box is a tall invisible column on the right: only its drawn children block.
-        const drawn = [...above, ...below, ...sides].flatMap((el) => el.classList.contains('seatbar') ? [...el.children] : [el]);
-        const blocks = [...new Set(drawn)].filter(shown).map((el) => el.getBoundingClientRect());
-        const band = clearBand(area, width, [...blocks, hexBox], hx) ?? clearBand(area, width, blocks, hx);
-        if (band) {
-          const height = Math.min(inspector.scrollHeight, band.bottom - band.top);
-          const y = Math.max(band.top, Math.min(band.bottom - height, hy - height / 2));
-          inspector.dataset.beside = 'true';
-          inspector.style.setProperty('--settle-inspector-left', `${band.left - origin.left}px`);
-          inspector.style.setProperty('--settle-inspector-top', `${y - origin.top}px`);
-          inspector.style.setProperty('--settle-inspector-height', `${band.bottom - y}px`);
-          return;
-        }
-      }
-      inspector.dataset.beside = 'false';
-      inspector.style.setProperty('--settle-inspector-bottom', `${area.bottom - bottom}px`);
-      inspector.style.setProperty('--settle-inspector-height', `${Math.max(0, bottom - top)}px`);
-    };
-    measure();
-    // The camera moves the hex (a recommendation jumps there): the draw loop re-places the card.
-    placeInspector.current = measure;
-    const resize = new ResizeObserver(measure);
-    [wrap, inspector, ...above, ...below, ...sides].forEach((el) => resize.observe(el));
-    return () => { resize.disconnect(); placeInspector.current = null; };
-  }, [phone, touchInfo?.hex.q, touchInfo?.hex.r, !!inspectedSite]);
+  const mapLens = useMapLens(view, ownSel, seat, orders);
+  const { lens, overlays, scoreUnit, siteAt, lensTiles, overlayTiles } = mapLens;
+  const { inspectedSite, blockedSiteNote } = useSettleCard(view, mapLens, touchInfo?.hex ?? (tileHoverReady ? hover?.hex : null), hover?.hex);
+  // Desktop: the Settle site card stands beside the inspected hex (settleInspector.ts); the draw loop re-places it as the camera moves.
+  const placeInspector = useSettleInspector({ phone, hex: touchInfo?.hex ?? null, open: !!inspectedSite, inspectorRef, wrapRef, toScreen: (h) => toScreen(h), zoom: () => cam.current.zoom });
   const preview = useMapPreview({ view, ownSel, seat, mode, orders, orderErrors, client, forecastTick, pingMode, hover, dragTarget, shell });
   const { activePreview, aim, intent, previewTarget, reachFrom, previewDoomed, pathInfo, pathAttack } = preview;
   useEffect(() => {
@@ -638,6 +557,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const stops = useMemo(() => (ownSel && orders ? routeStops(orders, ownSel.id) : []), [ownSel, orders]);
   const cityFocuses = useMemo(() => cityFocusesFor(view, orders), [view, orders]);
   const cityBuilds = useMemo(() => cityBuildsFor(view, orders), [view, orders]);
+  const cityPlans = useMemo(() => cityPlansFor(view, orders), [view, orders]);
+  const tombOrder = pendingTomb(orders ?? []);
 
   const rangedTiles = useMemo(() => {
     if (mode !== 'ranged' || !ownSel || !view || !client) return null;
@@ -715,7 +636,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     campaigns,
     stops: [] as Hex[],
     cityFocuses,
-    cityBuilds,
+    cityBuilds, cityPlans, tombOrder,
     rangedTiles,
     reachFrom: null as { pos: Hex; moves: number } | null,
     territoryOverlay,
@@ -742,7 +663,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     celebration,
     siege,
   });
-  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, campaigns, stops, cityFocuses, cityBuilds, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, targetTags, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
+  const nextFrame = { anchoringPreview: !!activePreview, lens, lensTiles, overlays, yieldTiles: overlayTiles.yields, view: drawnView, selUnit, selection, pathInfo, pathAttack, pathDoomed: previewDoomed, pendingLines, pendingMarks, wingMarks, doomedUnits, campaigns, stops, cityFocuses, cityBuilds, cityPlans, tombOrder, rangedTiles, reachFrom, goalPreview, territoryOverlay, tileBuys, improveOverlay, placeOverlay, airOverlay, targetTags, hover, hoverSelect: intent === 'select', pingArmed: pingMode, cues, arrow, pings: livePings, anim, seat, reducedMotion, combatFx: { enabled: combatFx.enabled }, celebration, siege };
   // Redraw only when something the map draws changed: a render for a card or a panel leaves the canvas alone.
   // A change of the tile under the pointer alone repaints only the hover mark and the route (hoverClipBoxes).
   if (hoverOnlyChange(frame.current, nextFrame)) hoverDirty.current = true;
@@ -1407,6 +1328,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         routeStops: f.stops,
         cityFocuses: f.cityFocuses,
         cityBuilds: f.cityBuilds,
+        cityPlans: f.cityPlans,
+        tombOrder: f.tombOrder,
         cues: f.cues ? cuesAt(plan?.intercepts?.length ? f.cues.list.filter((c) => !c.air) : f.cues.list, cueElapsed, still, cueDelay) : [],
         pings: pingMarks,
         ribbonUnfurl,
@@ -1877,12 +1800,6 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     };
   }, []);
 
-  const hoverTile = view && hover ? view.tiles[tileIndex(hover.hex, view.width, view.height)] : null;
-  // Settle lens: explored land that is not tinted says why (the core's rule, not a local copy), so no legal-looking tile is a mystery.
-  const blockedSiteNote = useMemo(() => {
-    if (lens !== 'settle' || !view || !hover || !hoverTile?.explored || !hoverTile.terrain || !scoreUnit || siteAt(hover.hex)) return undefined;
-    return settleTileNote(view, hover.hex);
-  }, [lens, view, hover?.hex.q, hover?.hex.r, hoverTile, scoreUnit, sitesByHex]);
   // Cards sit beside the hovered hex, clear of the selected unit and the docked panels.
   const toScreen = (h: Hex) => {
     const p = hexToPixel(h, HEX_SIZE);
@@ -1930,15 +1847,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       />
       <canvas ref={flightRef} className="counter-flight-layer" data-overlay-slot="counter-flight" aria-hidden="true" />
       <CompassRose ref={compassRef} />
-      {(() => {
-        const lensEl = <LensSwitcher players={view?.players ?? []} me={view?.me} lens={lens} collapsed={!!selection || desk} docked={!phone && !desk} shell={phone} onChange={(next) => { clearTouch(); setLens(next); }} sites={sites} settlerId={settleUnit?.id ?? null} founderInHand={!!settleUnit && ownSel?.id === settleUnit.id} coloniaFounder={!!view && !!settleUnit && isColoniaFounder(view, settleUnit.id)} founderName={settleUnit ? itemName({ kind: 'Unit', unit: settleUnit.kind }, view?.players.find((p) => p.id === settleUnit.owner)?.faction) : undefined} onInspect={(hex) => {
-          useGame.getState().jumpTo(hex);
-          setHover(null);
-          setTapPreview(null);
-          setTouchInfo({ hex, context: false, placement: 'bottom' });
-        }} />;
-        return phone ? lensEl : <Minimap lenses={lensEl} />;
-      })()}
+      <MapLensBar view={view} ownSel={ownSel} lens={mapLens} phone={phone} desk={desk} onInspect={() => setHover(null)} />
       <MapCards preview={preview} view={view} orders={orders} ownSel={ownSel} seat={seat} mode={mode} hover={hover} anchor={cardAnchor}
         mouse={lastPointerType.current === 'mouse'} gesturing={!!gesture.current.contacts.length} tileHoverReady={tileHoverReady}
         inspectorRef={inspectorRef} lens={lens} scoreUnit={scoreUnit} siteAt={siteAt} inspectedSite={inspectedSite} canPing={canPing}

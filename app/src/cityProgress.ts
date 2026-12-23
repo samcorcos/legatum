@@ -25,8 +25,8 @@ function unlocksAt(d: CityDetail, population: number): ProductionItem[] {
 }
 
 /**
- * `preview` lets the city panel pass its forecast for a not-yet-submitted build (which changes
- * the worked tiles); otherwise the core's `turns_to_grow` and `turns_to_starve` are used.
+ * `preview` lets the city panel pass its forecast once this turn's orders apply (a chosen build
+ * changes the worked tiles, a Raze pauses growth); otherwise the core's `turns_to_grow` and `turns_to_starve` are used.
  */
 export function growthProgress(city: CityView, preview?: { turnsToGrow: number | null; surplus: number; razing?: boolean }): GrowthProgress | null {
   const d = city.detail;
@@ -54,8 +54,11 @@ export function growthProgress(city: CityView, preview?: { turnsToGrow: number |
   };
 }
 
+const foodTakenOn = (y: CityYields, label: string): number => -(y.sources.find((s) => s.label.startsWith(label))?.yields.food ?? 0);
 /** The surplus Food an Egyptian city's build takes this turn (core `economy::nile`), 0 when none. */
-export const nileBuildFood = (y: CityYields): number => -(y.sources.find((s) => s.label.startsWith('The Nile: surplus Food builds'))?.yields.food ?? 0);
+export const nileBuildFood = (y: CityYields): number => foodTakenOn(y, 'The Nile: surplus Food builds');
+/** The surplus Food the Royal Tomb takes from a city with nothing in production, or on Grow; a build's is on the Nile's line. */
+export const tombFood = (y: CityYields): number => foodTakenOn(y, 'The Royal Tomb:');
 
 export interface ClaimSummary {
   tile: Hex;

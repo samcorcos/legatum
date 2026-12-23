@@ -59,6 +59,10 @@ pub struct Marks {
     /// The Settle lens: one per scored site, in tile order (row by row), as `buildLensTiles` lists them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub settle: Vec<SettleMark>,
+    /// The Yields overlay: one per explored tile that yields something (`legatum_client::lens::yield_tiles`). The
+    /// web's Rust map only, for now.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub yields: Vec<YieldTile>,
     /// The target of the selected unit's queued shot: outlined in attack ink.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shot: Option<Hex>,
@@ -248,24 +252,28 @@ pub struct SettleMark {
 }
 
 pub use legatum_client::campaigns::CampaignArrow;
+pub use legatum_client::lens::YieldTile;
 pub use legatum_client::marks::{PendingLine, Route, RouteStep, StrengthMark, TargetTag, UnitMark};
 
 impl Marks {
     /// A click on `hex` picks (a lit improvement, placement or purchase tile, or an open air picker's target): it does
     /// not select what stands there, so the hover gets no select ring.
     pub fn picks(&self, hex: Hex) -> bool {
-        let lit = self.pickers.as_ref().is_some_and(|p| {
-            p.improve
-                .as_ref()
-                .is_some_and(|i| i.candidates.contains(&hex))
-                || p.place
-                    .as_ref()
-                    .is_some_and(|pl| pl.candidates.contains(&hex))
-        });
-        lit || self
-            .air
-            .as_ref()
-            .is_some_and(|a| a.candidates.contains(&hex))
+        self.pick_tiles().any(|h| *h == hex)
+    }
+
+    /// The tiles where a click picks (see [`Marks::picks`]): the page's hover cards keep clear of them, so a card
+    /// never hides the tiles being chosen between.
+    pub fn pick_tiles(&self) -> impl Iterator<Item = &Hex> {
+        let pickers = self.pickers.as_ref();
+        let improve = pickers
+            .and_then(|p| p.improve.as_ref())
+            .map(|i| &i.candidates);
+        let place = pickers
+            .and_then(|p| p.place.as_ref())
+            .map(|pl| &pl.candidates);
+        let air = self.air.as_ref().map(|a| &a.candidates);
+        [improve, place, air].into_iter().flatten().flatten()
     }
 
     /// The marks of the turn being planned (`legatum_client::marks`), with no air, campaign or lens marks.
@@ -360,6 +368,9 @@ pub struct Overlay {
     roundels: HashMap<(i32, bool, bool), Arc<Painted>>,
     /// The Settle badges by (rank, Colonia, compact, where the badge sits from its hex in CSS px).
     badges: HashMap<(u8, bool, bool, i32, i32), Arc<Painted>>,
+    /// The Yields overlay's clusters by (yields, Settle's heavier rim), for the zoom in `yields_zoom`.
+    yield_clusters: HashMap<([i32; 4], bool), Option<Arc<Painted>>>,
+    yields_zoom: u32,
 }
 
 struct Painted {
@@ -386,6 +397,8 @@ impl Overlay {
             top: None,
             roundels: HashMap::new(),
             badges: HashMap::new(),
+            yield_clusters: HashMap::new(),
+            yields_zoom: 0,
         }
     }
 
@@ -438,6 +451,9 @@ impl Overlay {
         for site in &marks.settle {
             settle_site(&mut m, site, k, hex_px as f32);
         }
+
+        // The Yields overlay's icons, over the Settle tint and under every other painted mark (`drawYieldIcons`).
+        self.yield_quads(&marks, hex_px, zoom, &mut quads);
 
         // Movement reach: a wash plus a dotted edge.
         let reached = !marks.reach.is_empty();
@@ -801,6 +817,40 @@ impl Overlay {
         }
         self.top = Some((t, tq));
         (m, quads)
+    }
+
+    /// One quad per tile of the Yields overlay, its cluster painted once per zoom for each set of yields.
+    fn yield_quads(&mut self, marks: &Marks, hex_px: f64, zoom: f32, quads: &mut Vec<SpriteQuad>) {
+        let Some(art) = self.art.clone() else { return };
+        if marks.yields.is_empty() || crate::yields::detail(hex_px) == crate::yields::Detail::None {
+            return;
+        }
+        let key = (hex_px as f32).to_bits();
+        if self.yields_zoom != key {
+            self.yields_zoom = key;
+            self.yield_clusters.clear();
+        }
+        // A deep Settle green is close to the food ink: the parchment rim is heavier there.
+        let heavy = !marks.settle.is_empty();
+        let dpr = self.dpr;
+        for t in &marks.yields {
+            let values = crate::yields::values(t);
+            let painted = self
+                .yield_clusters
+                .entry((values, heavy))
+                .or_insert_with(|| {
+                    crate::yields::paint(&art.pieces, values, hex_px, heavy, dpr)
+                        .map(|(pixels, origin)| Arc::new(Painted { pixels, origin }))
+                })
+                .clone();
+            if let Some(p) = painted {
+                let mut q = quad(&p, geom::hex_center(t.hex), zoom);
+                if t.faded {
+                    q.alpha = 0.7;
+                }
+                quads.push(q);
+            }
+        }
     }
 
     /// The air rings' labels for `camera` on a `w` x `h` device-px target (`airLabelLayout`): each on its ring at the
@@ -1179,8 +1229,10 @@ fn overlaps(x: f64, y: f64, w: f64, h: f64, b: &CssRect) -> bool {
     x + w / 2.0 > b.0 && x - w / 2.0 < b.0 + b.2 && y + h / 2.0 > b.1 && y - h / 2.0 < b.1 + b.3
 }
 
-/// `airLabelLayout` for ring `i` of `radius` about `centre` (world px), its plate `w` CSS px wide: the first bearing
-/// whose spot is on screen and clear of `occupied`, else the nearest clear spot to its own bearing (`clearSpot`).
+/// `airLabelLayout` for ring `i` of `radius` about `centre` (world px), its plate `w` CSS px wide: beside the ring it
+/// names. First the ring's own bearings on screen and clear of `occupied`, then every 15 degrees, on the ring and then a
+/// half and a whole tile inside and outside it. Where none is clear, the clear spot on screen nearest the ring (not
+/// `clearSpot`'s clamp toward its first bearing, which could stand it in a far corner).
 fn label_spot(
     i: usize,
     radius: i32,
@@ -1190,55 +1242,71 @@ fn label_spot(
     occupied: &[CssRect],
     to_screen: &dyn Fn(f32, f32) -> (f64, f64),
 ) -> Option<(f64, f64)> {
-    let d = (radius as f32 + 0.5) * 3f32.sqrt() * HEX_SIZE;
-    let at = |step: usize| {
-        let a = LABEL_ANGLES[(i + step) % LABEL_ANGLES.len()].to_radians();
-        to_screen(centre[0] + a.cos() * d, centre[1] + a.sin() * d)
+    let h = 18.0;
+    let tile = 3f32.sqrt() * HEX_SIZE;
+    let d = (radius as f32 + 0.5) * tile;
+    let (lo_x, hi_x) = (w / 2.0 + 4.0, bounds.0 - w / 2.0 - 4.0);
+    let (lo_y, hi_y) = (14.0, bounds.1 - 14.0);
+    if lo_x > hi_x || lo_y > hi_y {
+        return None;
+    }
+    let on_screen = |x: f64, y: f64| x >= lo_x && x <= hi_x && y >= lo_y && y <= hi_y;
+    let clear = |x: f64, y: f64| !occupied.iter().any(|b| overlaps(x, y, w, h, b));
+    let point = |deg: f32, dist: f32| {
+        let a = deg.to_radians();
+        to_screen(centre[0] + a.cos() * dist, centre[1] + a.sin() * dist)
     };
-    for step in 0..LABEL_ANGLES.len() {
-        let (x, y) = at(step);
-        if x < w / 2.0 + 4.0 || x > bounds.0 - w / 2.0 - 4.0 || y < 14.0 || y > bounds.1 - 14.0 {
+    let own = (0..LABEL_ANGLES.len()).map(|step| LABEL_ANGLES[(i + step) % LABEL_ANGLES.len()]);
+    let bearings: Vec<f32> = own.chain((0..24).map(|k| k as f32 * 15.0)).collect();
+    for shift in [0.0, -0.5, 0.5, -1.0, 1.0] {
+        let dist = d + shift * tile;
+        if dist <= HEX_SIZE {
             continue;
         }
-        if !occupied.iter().any(|b| overlaps(x, y, w, 18.0, b)) {
-            return Some((x, y));
+        for &deg in &bearings {
+            let (x, y) = point(deg, dist);
+            if on_screen(x, y) && clear(x, y) {
+                return Some((x, y));
+            }
         }
     }
-    // `clearSpot`: clamped onto the screen, then beside whatever covers it.
-    let raw = at(0);
-    let h = 18.0;
-    let clamp_x = |x: f64| x.min(bounds.0 - w / 2.0 - 4.0).max(w / 2.0 + 4.0);
-    let clamp_y = |y: f64| y.min(bounds.1 - 14.0).max(14.0);
-    let first = (clamp_x(raw.0), clamp_y(raw.1));
-    if !occupied.iter().any(|b| overlaps(first.0, first.1, w, h, b)) {
-        return Some(first);
-    }
-    let xs: Vec<f64> = std::iter::once(raw.0)
+    // The nearest clear spot to the ring: the ring's points pulled onto the screen, and the spots beside whatever
+    // covers them, scored by how far each is from the ring.
+    let (cx, cy) = to_screen(centre[0], centre[1]);
+    let (ex, ey) = to_screen(centre[0] + d, centre[1]);
+    let ring = (ex - cx).hypot(ey - cy);
+    let off_ring = |x: f64, y: f64| ((x - cx).hypot(y - cy) - ring).abs();
+    let samples: Vec<(f64, f64)> = (0..36)
+        .map(|k| point(k as f32 * 10.0, d))
+        .map(|(x, y)| (x.clamp(lo_x, hi_x), y.clamp(lo_y, hi_y)))
+        .collect();
+    let xs: Vec<f64> = samples
+        .iter()
+        .map(|s| s.0)
         .chain(
             occupied
                 .iter()
                 .flat_map(|b| [b.0 - w / 2.0 - 4.0, b.0 + b.2 + w / 2.0 + 4.0]),
         )
-        .map(clamp_x)
+        .map(|x| x.clamp(lo_x, hi_x))
         .collect();
-    let ys: Vec<f64> = std::iter::once(raw.1)
+    let ys: Vec<f64> = samples
+        .iter()
+        .map(|s| s.1)
         .chain(
             occupied
                 .iter()
                 .flat_map(|b| [b.1 - h / 2.0 - 4.0, b.1 + b.3 + h / 2.0 + 4.0]),
         )
-        .map(clamp_y)
+        .map(|y| y.clamp(lo_y, hi_y))
         .collect();
     let mut best = None;
     let mut distance = f64::INFINITY;
     for &x in &xs {
         for &y in &ys {
-            if occupied.iter().any(|b| overlaps(x, y, w, h, b)) {
-                continue;
-            }
-            let d = (x - raw.0).powi(2) + (y - raw.1).powi(2);
-            if d < distance {
-                (best, distance) = (Some((x, y)), d);
+            let off = off_ring(x, y);
+            if off < distance && clear(x, y) {
+                (best, distance) = (Some((x, y)), off);
             }
         }
     }
@@ -2265,6 +2333,126 @@ mod tests {
             raised: true,
         });
         assert!(marks.picks(lit) && !marks.picks(other));
+        // The hover cards keep clear of every tile that picks.
+        marks.pickers = Some(Pickers {
+            improve: Some(ImproveMarks {
+                candidates: vec![other],
+                ..ImproveMarks::default()
+            }),
+            ..Pickers::default()
+        });
+        assert_eq!(
+            marks.pick_tiles().copied().collect::<Vec<_>>(),
+            [other, lit]
+        );
+    }
+
+    /// A ring with no clear bearing on screen: its label sits beside the ring, never in a far corner. The base is off
+    /// the top right, its ring arcs across the screen, and the ribbon covers the top: `clearSpot`'s clamp toward the
+    /// first bearing stood it just under the ribbon in the top-right corner, 150 px off the ring.
+    #[test]
+    fn ring_label_with_no_clear_bearing_sits_by_its_ring_not_a_corner() {
+        let screen = |x: f32, y: f32| (x as f64, y as f64);
+        let bounds = (1000.0, 600.0);
+        let ribbon = (0.0, 0.0, 1000.0, 80.0);
+        let centre = [1500.0, -400.0];
+        let tile = 3f64.sqrt() * HEX_SIZE as f64;
+        let ring = 14.5 * tile;
+        let (x, y) = label_spot(0, 14, centre, 140.0, bounds, &[ribbon], &screen).expect("a spot");
+        let off = ((x - 1500.0).hypot(y + 400.0) - ring).abs();
+        assert!(off < tile, "({x}, {y}) is {off} px off its ring");
+        let corner = [(0.0, 0.0), (1000.0, 0.0), (0.0, 600.0), (1000.0, 600.0)]
+            .iter()
+            .any(|&(cx, cy): &(f64, f64)| (x - cx).abs() < 150.0 && (y - cy).abs() < 150.0);
+        assert!(!corner, "({x}, {y}) is in a corner");
+    }
+
+    /// At 1000x600 with the page's real panels (the top bar, the purchase panel, and the seat bar's drawn children: the
+    /// ribbon and This Turn, not its whole column), a base in the open map gets both its rings' labels beside their
+    /// rings, below the top strip (UI review of #2702).
+    #[test]
+    fn ring_labels_find_room_beside_the_real_1000x600_panels() {
+        // At zoom 0.75, the base at (470, 400) on screen.
+        let screen = |x: f32, y: f32| (x as f64 * 0.75, y as f64 * 0.75);
+        let bounds = (1000.0, 600.0);
+        let tile = 3f64.sqrt() * HEX_SIZE as f64 * 0.75;
+        let centre = [470.0f32 / 0.75, 400.0 / 0.75];
+        // Measured on the hosted build (`app/e2e-hosted/rustmap.spec.ts`), CSS px from the map's top left.
+        let mut occupied: Vec<CssRect> = vec![
+            (0.0, 0.0, 1000.0, 52.0),
+            (486.0, 62.0, 498.0, 243.0),
+            (704.0, 313.0, 280.0, 277.0),
+            (16.0, 72.0, 320.0, 185.0),
+            (434.0, 364.0, 72.0, 72.0),
+        ];
+        for (i, (radius, w)) in [(8, 150.0), (5, 220.0)].into_iter().enumerate() {
+            let (x, y) = label_spot(i, radius, centre, w, bounds, &occupied, &screen)
+                .unwrap_or_else(|| panic!("ring {radius} gets a label"));
+            let ring = (radius as f64 + 0.5) * tile;
+            let off = ((x - 470.0).hypot(y - 400.0) - ring).abs();
+            assert!(
+                off <= tile,
+                "ring {radius}: ({x}, {y}) is {off} px off its ring"
+            );
+            assert!(y > 80.0, "ring {radius}: ({x}, {y}) is in the top strip");
+            occupied.push((x - w / 2.0 - 3.0, y - 12.0, w + 6.0, 24.0));
+        }
+    }
+
+    /// Wherever the base and whatever covers the screen, the label is no farther from its ring than a tile beyond the
+    /// clear spot nearest the ring (found by a fine scan of the screen), so it never ends far off in a corner.
+    #[test]
+    fn ring_label_takes_a_clear_spot_near_its_ring() {
+        let screen = |x: f32, y: f32| (x as f64, y as f64);
+        let (w, h) = (130.0, 18.0);
+        let tile = 3f64.sqrt() * HEX_SIZE as f64;
+        let covers: [&[CssRect]; 3] = [
+            &[],
+            &[(0.0, 0.0, 1000.0, 80.0), (0.0, 80.0, 260.0, 520.0)],
+            &[
+                (0.0, 0.0, 1000.0, 60.0),
+                (700.0, 420.0, 300.0, 180.0),
+                (300.0, 200.0, 300.0, 160.0),
+            ],
+        ];
+        for bounds in [(1000.0, 600.0), (390.0, 844.0)] {
+            for occupied in covers {
+                for cx in (-600..=1600).step_by(275) {
+                    for cy in (-600..=1400).step_by(250) {
+                        for radius in [2, 5, 9, 14] {
+                            let centre = [cx as f32, cy as f32];
+                            let ring = (radius as f64 + 0.5) * tile;
+                            let off = |x: f64, y: f64| {
+                                ((x - cx as f64).hypot(y - cy as f64) - ring).abs()
+                            };
+                            let mut nearest = f64::INFINITY;
+                            let mut x = w / 2.0 + 4.0;
+                            while x <= bounds.0 - w / 2.0 - 4.0 {
+                                let mut y = 14.0;
+                                while y <= bounds.1 - 14.0 {
+                                    if !occupied.iter().any(|b| overlaps(x, y, w, h, b)) {
+                                        nearest = nearest.min(off(x, y));
+                                    }
+                                    y += 6.0;
+                                }
+                                x += 6.0;
+                            }
+                            let spot = label_spot(0, radius, centre, w, bounds, occupied, &screen);
+                            let Some((x, y)) = spot else {
+                                assert!(nearest.is_infinite(), "no spot, but one is clear");
+                                continue;
+                            };
+                            assert!(!occupied.iter().any(|b| overlaps(x, y, w, h, b)));
+                            assert!(
+                                off(x, y) <= nearest + tile + 6.0,
+                                "base {centre:?} r{radius} on {bounds:?}: ({x}, {y}) is {} off its ring, the nearest clear spot {nearest}",
+                                off(x, y)
+                            );
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// The air rings' labels stay on screen and clear of the banners: one whose bearing would sit on a banner moves.

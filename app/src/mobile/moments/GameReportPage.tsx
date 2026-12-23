@@ -56,7 +56,7 @@ function Summary({ pg }: { pg: PostGame }) {
       </li>)}
     </ol>
     {story.length > 0 && <>
-      <h2 className="m-gr-head">Your story</h2>
+      <h2 className="m-gr-head">{pg.neutral ? 'Key events' : 'Your story'}</h2>
       <ul className="m-gr-rows story" data-testid="report-story">
         {story.map((t, i) => <li key={i} className={t.tone}><span className="m-gr-dot"><Glyph name={t.icon} size={20} /></span><p>{t.text.replace(/^Turn \d+: /, '')}</p><span className="m-mut">Turn {t.turn}</span></li>)}
       </ul>

@@ -173,6 +173,7 @@ const MOVE_REASONS = (p: Chooser): string[] => {
   return [
     `blocked by ${seat}'s Scout`, 'Ranged units can\'t capture cities; move a melee unit in', `blocked by ${seat}'s Archer, which stayed put`, 'blocked by your Scout, which is fortified',
     `move stopped after 2 blocked turns: blocked by ${seat}'s Scout`, 'move stopped after 2 blocked turns: no route',
+    'move stopped after 2 blocked turns: blocked at 32,18', `move stopped after 2 blocked turns: blocked by ${seat}'s Scout at 7,0`,
     'another of your units holds the city', 'enemies block the way to its target', `at Peace: ${seat}'s Pikeman`, 'at Peace: foreign city occupied',
     `outmatched: ${seat}'s Knight took the tile (27 against your -3, -2 wounded)`, `${seat}'s Horseman rode away before your Spearman reached it.`,
     `${seat}'s Scout took shelter in a city before your Archer reached it.`, 'hidden movement', '',
@@ -259,7 +260,7 @@ const BUILD: { [T in Type]: (p: Chooser) => Omit<Of<T>, 'type'> } = {
     };
   },
   UnitDestroyed: (p) => ({ unit: p.unit(), owner: p.player(), unit_kind: p.kind(), at: p.tile(), ...(p.chance(0.3) ? { unit_name: 'Shield of Bern' } : {}) }),
-  UnitDisbanded: (p) => ({ unit: p.unit(), owner: p.player(), reason: 'no Gold for its upkeep' }),
+  UnitDisbanded: (p) => ({ unit: p.unit(), owner: p.player(), reason: p.of(['no Gold for its upkeep', 'Disbanded by order']) }),
   SettlerCaptured: (p) => ({ unit: p.unit(), from: p.player(), to: p.player(), at: p.tile() }),
   CityFounded: (p) => ({ city: p.city(), owner: p.player(false), name: 'Turin', at: p.tile() }),
   FlowerWars: (p) => ({ city: p.city(), owner: p.player(false), population: 5 }),
