@@ -1097,6 +1097,10 @@ dialog.settings-modal {
   .topbar[data-compact~='erachip'] .turn-year { font-size: 19px; }
   .topbar[data-compact~='tight'] .brand { padding: 0 16px; }
   .topbar[data-compact~='brand'] .brand { display: none; }
+  /* The connection's coloured mark is enough: a lost connection or seat also has its banner over the map. A screen
+     reader still gets the word. */
+  .topbar[data-compact~='online'] .net-word { font-size: 0; letter-spacing: 0; }
+  .topbar[data-compact~='online'] .net .conn-dot { margin-right: 0; }
   /* The Switzerland' hoard readout is also in the race row and the Gold tooltip. */
   .topbar[data-compact~='hoard'] .gold-hoard-readout { display: none; }
   /* Keep painted art legible; narrow chips shed figures before art. */
@@ -1119,8 +1123,8 @@ dialog.settings-modal {
   /* With "of 40" gone, a score game's last turns redden the number itself. */
   .topbar[data-compact~='words'] .turn-number:has(+ .turn-of.last) { color: var(--bad); }
   .topbar[data-compact~='words'] .turn { gap: 6px; }
+  .topbar[data-compact~='words'] .menu { padding-inline: 10px; }
   .topbar[data-compact~='words'] .turn-meta { gap: 0; }
-  .topbar[data-compact~='words'] .research-chip.needs::after { flex: none; }
   /* The city glyph is 15px wide; 4px gutters plus the border keep a 24px hit area. */
   .topbar[data-compact~='cities'] .tb-nav-cities { padding-inline: 4px; letter-spacing: 0; }
   .topbar[data-compact~='cities'] .tb-nav-cities .tb-label { display: none; }
@@ -1273,6 +1277,7 @@ dialog.settings-modal {
 }
 .research-chip.needs::after {
   content: '!';
+  flex: none;
   display: inline-grid;
   place-items: center;
   width: 14px;
@@ -4607,7 +4612,7 @@ dialog.gameover::backdrop {
 .cp-wonder img { flex: none; object-fit: contain; }
 .tilecard-benefits .yield-icon { margin-left: 4px; vertical-align: -2px; }
 
-.tb-nav-cities { display: inline-flex; align-items: center; gap: 6px; padding-inline: 14px; }
+.tb-nav-cities { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding-inline: 14px; }
 
 .rival-win { display: grid; gap: 6px; }
 .rival-win-line { margin: 0; font: 600 13px/1.35 var(--sans); }

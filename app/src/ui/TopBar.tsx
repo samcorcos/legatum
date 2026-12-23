@@ -36,10 +36,12 @@ import { isScoreGame, LAST_TURNS_WARNING } from '../score';
  * and the painted resource art keeps the strategic resources apart after them. The "Pop." word goes first, and shortage chips keep their names at every size. The
  * last step, needed mostly on a touch tablet about 800 px wide, drops the population, "of 300", the words "Treasury" and "Turn"
  * (T12) and, beside a treasury warning, the Gold loss.
- * The research cell truncates only after it. Measured, not media queries, because what the
+ * An online game's connection keeps only its coloured mark from the 'online' step ("Reconnecting" and "Seat taken" also
+ * have a banner over the map).
+ * The research cell truncates only after the last step. Measured, not media queries, because what the
  * bar holds varies (0 to 6 supply chips, the treasury warning, a one- or two-line research plan).
  */
-const TOP_BAR_COMPACTION = ['counts', 'cities', 'tomb', 'warning', 'tight', 'era', 'brand', 'incomes', 'hoard', 'art', 'names', 'label', 'eraname', 'erachip', 'words'] as const;
+const TOP_BAR_COMPACTION = ['counts', 'cities', 'tomb', 'warning', 'tight', 'era', 'brand', 'online', 'incomes', 'hoard', 'art', 'names', 'label', 'eraname', 'erachip', 'words'] as const;
 
 function fitsTopBar(bar: HTMLElement) {
   const stats = bar.querySelector<HTMLElement>('.tb-stats');
@@ -208,8 +210,7 @@ export function TopBar() {
         {net && (
           <Tip content={net.status.is_local ? hostTip(hostedRoomId()) : net.conn === 'open' ? 'Connected to the host' : 'Connection lost: reconnecting automatically'} className={`net ${net.conn}`}>
             <span className={`conn-dot ${net.conn === 'open' ? 'on' : 'warn'}`} />
-            {net.conn === 'open' ? 'Online' : net.conn === 'taken' ? 'Seat taken' : 'Reconnecting'}
-
+            <span className="net-word">{net.conn === 'open' ? 'Online' : net.conn === 'taken' ? 'Seat taken' : 'Reconnecting'}</span>
           </Tip>
         )}
         {!godView && !readOnly && <PointReadyChip view={view} orders={orders ?? []} errors={errors ?? []} />}
