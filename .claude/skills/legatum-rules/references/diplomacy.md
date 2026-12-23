@@ -255,7 +255,7 @@ says whether it is on.
   no kicker, the title "Open Borders with Athens" names the event): our crest, the treaty emblem and their crest, the
   one-line rule, the deal Gold in green "+40 Gold from Athens" or red "−40 Gold to Athens" ("Your teammate: " first
   when it was the teammate's) with the treasury counter tick. Peace and Open Borders are the small notable card; an
-  Alliance is the framed major card and adds its upkeep in red, "Upkeep −3 Gold a turn" (with "(none for now)" when waived) (`allianceTerms`: one per viewer city,
+  Alliance is the framed major card and adds its upkeep in red, "Upkeep −3 Gold a turn" ("No upkeep for now" when waived) (`allianceTerms`: one per viewer city,
   minimum one, as Diplomacy prices it); its sound is the `vpGained` feel call voiced by the card's tier (`sting.notable`, `sting.major` for an Alliance). Tour:
   `app/e2e/tour/deals.spec.ts`.
 - **Native iPhone client** (2026-12-21, `plans/native-client.md`): the deal table, the coalition's call and the Score ledger are ports of the web's, not new rules. The logic lives in `crates/client/src/{deals,coalition,ledger}.rs` and its wording matches `deals.ts`, `dealDraft.ts`, `rivalWin.ts` and the ledger's; `app/src/client.wasm.test.ts` checks the two against each other. Not yet on native: the Quick deals tab, Counter on an offer, goal controls and online games' quotes.

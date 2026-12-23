@@ -686,13 +686,14 @@ fn relation_lines(view: &PlayerView, team: TeamId) -> Vec<String> {
             });
         }
         RelationState::Alliance => {
-            lines.push(if uses_gold(view) {
-                let none = legatum_client::coalition::upkeep_waiver(view, team)
-                    .map_or(String::new(), |w| format!(" ({w})"));
-                format!("Allies: shared sight, open borders, and each defends the other. You pay 1 Gold a turn for each of your cities{none}.")
-            } else {
-                "Allies: shared sight, open borders, and each defends the other.".into()
-            });
+            let upkeep = match legatum_client::coalition::upkeep_waiver(view, team) {
+                _ if !uses_gold(view) => String::new(),
+                Some(w) => format!(" {}.", w.replacen("none", "No upkeep", 1)),
+                None => " You pay 1 Gold a turn for each of your cities.".into(),
+            };
+            lines.push(format!(
+                "Allies: shared sight, open borders, and each defends the other.{upkeep}"
+            ));
         }
     }
     if borders_open(view, team) && r.state != RelationState::Alliance {

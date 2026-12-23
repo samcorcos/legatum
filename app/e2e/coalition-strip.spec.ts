@@ -8,9 +8,10 @@ import { gunzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
-import type { Order, PlayerView } from '../src/types';
+import type { Event, Order, PlayerView } from '../src/types';
 import { test, expect } from './fixtures';
-import { expectGameTurn } from './tour/helpers';
+import { momentsForTurn } from '../src/celebrate/moments';
+import { expectGameTurn, showMoment } from './tour/helpers';
 import { openRivals } from './rivalsDrawer';
 
 type GameWindow = Window & { legatum: typeof useGame };
@@ -231,4 +232,25 @@ for (const [width, height] of [[390, 664], [375, 667]]) test(`phone ${width}: th
     await button.click({ trial: true });
   }
   expect((await orders(page)).some((o) => o.type === 'DeclareWar')).toBe(false);
+});
+
+for (const waived of [true, false]) test(`the Alliance card shows its whole upkeep line with eight empires at 1000x600 (${waived ? 'waived' : 'due'})`, async ({ page }) => {
+  await page.setViewportSize({ width: 1000, height: 600 });
+  await open(page);
+  const v = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]!; });
+  // Twelve cities: the longest price.
+  const mine = v.cities.find((c) => c.owner === v.me)!;
+  v.cities = [...v.cities.filter((c) => c.owner !== v.me), ...Array.from({ length: 12 }, () => mine)];
+  const other = v.standings.map((s) => s.team).find((t) => t !== v.team)!;
+  if (waived) v.diplomacy.upkeep_waivers = [[other, v.standings.map((s) => s.team).find((t) => t !== v.team && t !== other)!]];
+  const events: Event[] = [{ type: 'ProposalAccepted', effective_turn: v.turn, proposal: { id: 3, from: v.team, to: other, proposer: v.me, kind: 'Alliance', created_turn: v.turn - 2, respond_by: v.turn - 1, relation_version: 0 } }];
+  const moments = momentsForTurn(events, v.me, null, v);
+  const report = { turn: v.turn - 1, hash: '', events: [events], moments: [moments], alarms: [[]], lines: [[]] };
+  await page.evaluate((report) => (window as unknown as GameWindow).legatum.getState().set({ report, alarmSeen: [], reportOpen: false }), report);
+  await showMoment(page, moments[0]!.title);
+  const card = page.locator('.moment-card', { hasText: 'Alliance with' }), line = card.getByTestId('moment-treaty-upkeep');
+  await expect(line).toHaveText(waived ? 'No upkeep for now' : 'Upkeep −12 Gold a turn');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/1000-alliance-card-${waived ? 'waived' : 'due'}.png` });
+  const cut = await card.locator('.moment-body').evaluate((el) => el.scrollHeight - el.clientHeight);
+  expect(cut, 'nothing on the card is cut off').toBeLessThanOrEqual(1);
 });

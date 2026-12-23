@@ -522,7 +522,7 @@ it('omits Gold upkeep/breach copy for Inca sent/incoming/active Alliances, clari
   // At War with an empire close to winning, the upkeep is waived, and the line says so.
   useGame.setState({ views: [{ ...goldView, diplomacy: { ...goldView.diplomacy, upkeep_waivers: [[1, 2]] } }] });
   act(() => root.render(<DiplomacyPanel />));
-  expect(container.textContent).toMatch(/for each of your own cities \(none for now: one of you is at War with .+?\)\./);
+  expect(container.textContent).toMatch(/mutual defence\. No upkeep for now: one of you is at War with .+?\./);
 });
 
 

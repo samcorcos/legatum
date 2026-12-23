@@ -292,6 +292,11 @@
   .moment-treaty .medallion { width: 30px !important; height: 30px !important; }
   .moment-treaty-gold { font-size: 15px; padding: 4px 8px; }
 }
+/* Short desktop windows: the crests go above the title. Beside it, the name broke mid-word and the last line was cut off. */
+@media (max-height: 700px) and (min-width: 961px) {
+  .moment-card .moment-heading:has(.moment-treaty) { flex-direction: column; gap: 6px; }
+  .moment-card .moment-heading:has(.moment-treaty) h2 { font-size: 24px; }
+}
 :where(.mobile-game) .moment-treaty .medallion { width: 30px !important; height: 30px !important; }
 :where(.mobile-game) .moment-treaty-gold { font-size: 15px; padding: 4px 8px; }
 
