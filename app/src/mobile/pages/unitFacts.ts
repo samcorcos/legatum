@@ -6,6 +6,7 @@ import { movesSentence, type MoveBonus } from '../../moveWords';
 import { STRENGTH_PERCENT, strengthBonus } from '../../promotion';
 import { isTopRank } from '../../rankInsignia';
 import { sightSentence } from '../../unitNotes';
+import { SIEGE_TERRITORY, UPGRADE_TERRITORY } from '../shared';
 import type { Faction, UnitKind, UnitView } from '../../types';
 
 export interface StatTile { key: string; icon: string; value: string; word: string; tip: string; bad?: boolean }
@@ -56,10 +57,12 @@ export function rankLine(unit: Pick<UnitView, 'level' | 'xp' | 'xp_next'>, facti
 export const lowerFirst = (why: string): string => `${why.charAt(0).toLowerCase()}${why.slice(1).replace(/\.$/, '')}`;
 
 /** Why the unit can't upgrade to `to`, and why it can't take Siege, each as `improvementReason` words it. The same
- * shortage blocks both: one sentence for both, as on the desktop panel. */
+ * shortage or place blocks both: one sentence for both, as on the desktop panel. */
 export function blockedImprovements(to: string, upgradeWhy: string | null, siegeWhy: string | null): string[] {
   const upgradeNeeds = upgradeWhy?.startsWith('Upgrade needs ') ? upgradeWhy.slice('Upgrade needs '.length) : null;
   if (upgradeNeeds && siegeWhy === `Siege needs ${upgradeNeeds}`) return [`Siege and the upgrade to ${to} each need ${upgradeNeeds}`];
+  if (upgradeWhy && upgradeWhy === siegeWhy) return [`Siege and the upgrade to ${to}: ${lowerFirst(upgradeWhy)}.`];
+  if (upgradeWhy === UPGRADE_TERRITORY && siegeWhy === SIEGE_TERRITORY) return [`Siege and the upgrade to ${to}: only in your territory.`];
   const lines: string[] = [];
   if (upgradeWhy) lines.push(upgradeNeeds ? `The upgrade to ${to} needs ${upgradeNeeds}` : `Upgrades to ${to}: ${lowerFirst(upgradeWhy)}.`);
   if (siegeWhy) {
