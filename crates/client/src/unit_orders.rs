@@ -277,6 +277,18 @@ pub fn route_ends_in_attack(view: &PlayerView, orders: &[Order], end: Hex) -> bo
     }
 }
 
+/// TS `queuedAttack`: where the unit's queued move attacks (a War declared this turn counts), if it does. A stop is
+/// refused on it, whether it is a route or a move to a tile further off (a move onto a team at Peace is queued as a
+/// plain `MoveUnit` once War on them is declared), so Shift+right-click never replaces the attack.
+pub fn queued_attack(view: &PlayerView, orders: &[Order], unit: UnitId) -> Option<Hex> {
+    match crate::plan::pending_unit_order(orders, unit)? {
+        Order::MoveUnit { to, .. } | Order::MoveUnitPath { to, .. } => {
+            route_ends_in_attack(view, orders, *to).then_some(*to)
+        }
+        _ => None,
+    }
+}
+
 /// TS `joinRoute`: `route` then `leg`, cut back wherever it comes back to a tile it already
 /// passed (or to `from`), so the joined route never loops.
 pub fn join_route(from: Hex, route: &[Hex], leg: &[Hex]) -> Vec<Hex> {

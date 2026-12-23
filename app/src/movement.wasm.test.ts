@@ -4,7 +4,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { WasmClient } from './wasmClient';
 import { previewPath } from './path';
 import { tileIndex } from './hex';
-import { addWaypointSelected, enemyAt, routeStops, moveSelected, waypointRoute } from './commands';
+import { addWaypointSelected, enemyAt, queuedAttack, routeStops, moveSelected, waypointRoute } from './commands';
 import { useGame } from './store';
 import type { Hex, Order } from './types';
 
@@ -190,6 +190,31 @@ describe.skipIf(!available)('F8/F12 real WASM scenarios', () => {
       expect(enemyAt(view, theirs)).toBeNull();
       expect(waypointRoute(queued, 1, { q: 5, r: 4 })).toEqual([theirs]);
       addWaypointSelected({ q: 6, r: 4 });
+      expect(useGame.getState().error).toMatch(/^This route already ends in an attack\./);
+      expect(useGame.getState().orders[0]).toEqual(queued);
+    } finally {
+      useGame.setState(useGame.getInitialState(), true);
+    }
+  });
+
+  it('a longer attack on a War declared this turn takes no stop: the attack is kept (#2779)', async () => {
+    const client = await fixture(true);
+    const peace = JSON.parse(client.save());
+    peace.diplomacy.relations.forEach((r: { state: string; guarantee_until: number }) => { r.state = 'Peace'; r.guarantee_until = 0; });
+    peace.units[1].pos = { q: 6, r: 4 }; // Two tiles from the Spearman.
+    delete peace.archive; // Constructed, as in `fixture`.
+    client.load(JSON.stringify(peace));
+    const view = client.view(0);
+    try {
+      useGame.setState(useGame.getInitialState(), true);
+      const theirs = { q: 4, r: 5 };
+      const team = view.players.find((p) => p.id === 1)!.team;
+      // Declare War queues the attack as a plain move, which `waypointRoute` does not see.
+      const queued: Order[] = [{ type: 'DeclareWar', against: team, breach: false }, { type: 'MoveUnit', unit: 1, to: theirs }];
+      useGame.setState({ client, humans: [0, 1], views: [view, client.view(1)], orders: [queued, []], seat: 0, selection: { kind: 'unit', id: 1 } });
+      expect(waypointRoute(queued, 1, { q: 6, r: 4 })).toBeNull();
+      expect(queuedAttack(view, queued, 1)).toEqual(theirs);
+      addWaypointSelected({ q: 6, r: 5 });
       expect(useGame.getState().error).toMatch(/^This route already ends in an attack\./);
       expect(useGame.getState().orders[0]).toEqual(queued);
     } finally {

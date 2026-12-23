@@ -256,6 +256,17 @@ export function waypointRoute(orders: readonly Order[], unit: number, from?: Hex
 }
 
 /**
+ * Where the unit's queued move attacks, if it does: its destination holds an enemy, counting a War declared this turn,
+ * which is only queued while the view still says Peace (#2099). Such a move is queued as a route, or as a plain
+ * `MoveUnit` to a tile further off when War on a team at Peace is declared for it (`moveSelected`).
+ */
+export function queuedAttack(view: PlayerView, orders: readonly Order[], unit: number): Hex | null {
+  const o = orders.find((x) => (x.type === 'MoveUnit' || x.type === 'MoveUnitPath') && x.unit === unit);
+  if (!o || (o.type !== 'MoveUnit' && o.type !== 'MoveUnitPath')) return null;
+  return enemyAt(withQueuedWars(view, queuedWarTeams(view, orders)), o.to) ? o.to : null;
+}
+
+/**
  * Shift+right-click: add a stop to the selected unit's route (Civ-style waypoints). The new leg is
  * planned from the end of the queued route and joined on; the order keeps exactly this route
  * (`stop_on_block`), so the unit never takes another way round.
@@ -272,17 +283,17 @@ export function addWaypointSelected(to: Hex) {
   const mine = st().orders[st().seat] ?? [];
   const base = waypointRoute(mine, u.id, u.pos);
   const end = base?.at(-1) ?? u.pos;
+  // A queued attack takes no stop, a route or a move further off alike (`queuedAttack`), before a new route replaces it.
+  if (!hexEq(end, to) && queuedAttack(view, mine, u.id)) {
+    st().set({ error: 'This route already ends in an attack. Right-click without Shift to start a new route.' });
+    feel.invalid();
+    return;
+  }
   if (!base || (u.military && peacefulAt(view, to))) {
     moveSelected(to, true);
     return;
   }
   if (hexEq(end, to)) return;
-  // A War declared this turn is only queued: its target's units and cities are attacked all the same (#2099).
-  if (enemyAt(withQueuedWars(view, queuedWarTeams(view, mine)), end)) {
-    st().set({ error: 'This route already ends in an attack. Right-click without Shift to start a new route.' });
-    feel.invalid();
-    return;
-  }
   const others = mine.filter((o) => !('unit' in o && o.unit === u.id));
   const leg = previewPath(view, end, to, others, u.id, { clears: routeClears(view) });
   if (!leg?.length) {
