@@ -1404,6 +1404,10 @@ pub fn fight_card(
                         "city",
                     );
                 }
+                rules.push(
+                    "A city fires at the unit with the least health in range, before anyone moves."
+                        .into(),
+                );
             }
             (None, _) if !c.walls => note(
                 "no-city-fire",

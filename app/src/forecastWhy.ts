@@ -121,7 +121,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
 
   const rules: WhyRule[] = [];
   if (m.fire && m.strike) rules.push({ key: 'city-fire-how', text: `A city fires at the unit with the least health in range. ${m.strike.details}${o.ranged ? '' : ' Your unit then attacks with the health it has left.'}` });
-  else if (m.strike && !m.elsewhereText) rules.push({ key: 'city-fire-how', text: m.strike.details });
+  else if (m.strike) rules.push({ key: 'city-fire-how', text: m.strike.details });
   // With the whole-fight block the capture rule is still there to open, even when the spill destroys the unit.
   // A strike Air Defence stops reaches nothing, so how to take the city is beside the point (#2539). A "may" strike keeps it.
   if (city && (m.assault || !f.spill?.destroys) && !(f.air_defence && !f.air_defence_teammate)) rules.push({ key: 'capture', text: cityEntryWarning(unit, o.ranged) });
