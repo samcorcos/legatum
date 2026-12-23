@@ -395,7 +395,7 @@ War. It queues through the diplomacy path (`war_declaration`, `queue_diplomacy`)
 the attack goes with it only when War starts this turn. A captured city's page has a Raze row, asked first (above
 Defence when taken this turn; none for an original capital). Every refusal is the core's (`validate`), and exploring
 units take their `explore_step` at End turn. Follow-ups: the web's painted orb icons (`app/src/assets/icons/*.svg`)
-in place of the SF Symbols ink glyphs (iOS 15 cannot draw SVG; they need converting to PDF or PNG assets).
+in place of the SF Symbols ink glyphs (`GameIcon`, `NativeIcons.swift`, draws them by their web names).
 - A queued Upgrade, Siege, Disband, Pillage, Heal, Explore or Auto-fire has a row over the turn button
   (`economy.rs::unit_trace`): a tap selects the unit, its × cancels the order; so do a promotion and a name
   (`veteran_trace`). The unit's counter also wears the web's order badge (#2618,
