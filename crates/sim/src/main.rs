@@ -856,7 +856,16 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
         for row in r.telemetry.iter().flat_map(|t| &t.balance) {
             line.push_str(&format!("{}:", row.turn));
             for p in &row.players {
-                let front = p.at_front.iter().filter(|n| **n >= 3).count();
+                // Enemies with 3 or more units at THIS empire's cities.
+                let front = row
+                    .players
+                    .iter()
+                    .filter(|e| e.alive)
+                    .filter(|e| {
+                        let at = e.wars.iter().position(|w| *w == p.player);
+                        at.is_some_and(|i| e.at_front[i] >= 3)
+                    })
+                    .count();
                 let alive = u8::from(p.alive);
                 line.push_str(&format!("{alive}{},{},{front} ", p.cities, p.wars.len()));
             }
