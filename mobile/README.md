@@ -25,8 +25,8 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   The land is painted with the web build's art (`public/terrain/`, which `tools/release/app-dist.sh` fills: city, improvement, landmark, ruin and resource art, the unit
   miniatures and roundels, every icon and the faction glyphs; the fonts the names and banners are lettered in are checked in at `public/terrain/fonts`) through `legatum_map_set_art`; without it the map falls back to flat colours.
 - `NativeArt.swift`: the paintings and yield icons beside a build's, building's or technology's name on the native pages, from
-  `public/terrain/`; `crates/native/src/art.rs` names each file. `PickerList.swift`: the rows of the production and
-  research pickers.
+  `public/terrain/`; `crates/native/src/art.rs` names each file. `PickerList.swift`: the rows of the production
+  picker. `NativeResearch.swift` draws the Research page.
 - `NativePortraits.swift`: the peoples' paintings beside their names on the native pages, from `public/people/`, which
   `tools/release/native-portraits.sh` fills from the web's art; a people without one shows its name alone.
 - `NativePeople.swift`: choosing a people, the web phone's roster grid and people's card; its words are the web's, read
@@ -58,7 +58,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     that More opens, with its strength and what makes it up, health, moves, promotions and upgrade
     (`NativeUnitPage.swift`, `crates/native/src/unit_page.rs`); a waiting
     promotion takes the tray's place; a ranged unit fires on a tap at a target; attacking an empire at Peace opens a
-    Declare War page; a captured city's page has Raze; `UnitOrders.swift`, `crates/native/src/unit_orders.rs`), the research picker, the forecast strip for a previewed move or attack, and one
+    Declare War page; a captured city's page has Raze; `UnitOrders.swift`, `crates/native/src/unit_orders.rs`), the Research page (`NativeResearch.swift`), the forecast strip for a previewed move or attack, and one
     turn button that names the first decision left with its picture (the unit, "Choose production" with the city,
     "Choose research") and goes to it, then End turn; the turn number at the bottom left counts what still needs you
     and opens This turn (`NativeTurnList.swift`, `crates/native/src/turn_list.rs`): those decisions, cities in danger, hurt units
@@ -84,8 +84,8 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   - the economy and empire orders (`NativeEconomy.swift`, `crates/native/src/economy.rs`): Buy beside the city's
     build (its price, or why not) and an Automate switch on the city page (automated cities choose at End turn);
     the faction goal's action as a row over the turn button, opening a plate that orders it; a broadcast's free
-    technologies; the research goal and, after the last technology, the Science conversion on the research
-    picker; Byzantium's offer for a rival city, from a tap on it;
+    technologies; the research goal and, after the last technology, the Science conversion on the Research
+    page; Byzantium's offer for a rival city, from a tap on it;
   - your cities and your army (`NativeLists.swift`, `crates/native/src/lists.rs`), from Cities and Army in the game
     menu: what needs you first, a city with what it makes and its Production, a unit with its status, place and
     health; a city's row opens its page, which closes back to the list, a unit's selects it on the map, and the button

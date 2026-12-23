@@ -13,7 +13,7 @@ let artPages: [TourPage] = [
     TourPage("city-buildings", save: "p892-sea-rect-t141.current.legatum", open: { game in
         game.openCity(game.firstCity)
         await game.wait { game.snapshot?.cityPage != nil }
-        await scrollToEnd()
+        await scrollPageToEnd()
     }, shown: { $0.snapshot?.cityPage?.buildings.isEmpty == false }),
     TourPage("free-techs", open: { await $0.showFreeTechs() }, shown: { $0.snapshot?.economy?.goalTechs != nil }),
 ]
@@ -46,18 +46,21 @@ private extension NativeGame {
             GoalFreeTechRow(tech: tech.tech, name: tech.name, era: tech.era, eraName: tech.eraName,
                             state: index == 1 ? "chosen" : "open")
         }
-        let free = GoalFreeTechs(from: "From Athens", target: 2, chosen: rows.filter { $0.state == "chosen" }.map(\.tech),
+        let free = GoalFreeTechs(from: "From Athens", target: 1, chosen: rows.filter { $0.state == "chosen" }.map(\.tech),
                                  rows: rows, later: 12)
         ScreenTourScene.show(GoalFreeTechPage(free: free, snapshot: snapshot, game: self))
     }
 }
 
 /// Down to the end of the page, once it has slid in.
-@MainActor private func scrollToEnd() async {
+@MainActor func scrollPageToEnd() async { await scrollPage(toEnd: true) }
+
+/// To the end of the page or back to its top, once it has slid in.
+@MainActor func scrollPage(toEnd: Bool) async {
     try? await Task.sleep(nanoseconds: 1_000_000_000)
     let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
     guard let page = windows.compactMap({ longest(in: $0) }).first else { return }
-    page.setContentOffset(CGPoint(x: 0, y: max(0, page.contentSize.height - page.bounds.height)), animated: false)
+    page.setContentOffset(CGPoint(x: 0, y: toEnd ? max(0, page.contentSize.height - page.bounds.height) : 0), animated: false)
 }
 
 /// The scrolling view with the most below its fold.

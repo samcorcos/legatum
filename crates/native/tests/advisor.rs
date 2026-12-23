@@ -56,17 +56,25 @@ fn follow(s: &mut ClientSession, snap: &Value) {
             assert!(!city.is_null(), "the city page is open: {card}");
             call(s, json!({"m": "open_production", "city": city}));
         }
-        (Some("control"), Some(name @ ("build" | "tech"))) => {
+        (Some("control"), Some("tech")) => {
+            // The ring is on that technology's card.
+            assert_eq!(snap["research_page"]["advised"], target["value"], "{card}");
+            call(s, json!({"m": "open_tech", "tech": target["value"]}));
+        }
+        (Some("control"), Some("startResearch")) => {
+            let open = &snap["research_page"]["open"];
+            assert_eq!(open["can_research"], true, "{card}");
+            let after = call(s, json!({"m": "research", "tech": open["tech"]}));
+            assert_eq!(after["advisor"], Value::Null, "the page is settled: {card}");
+            call(s, json!({"m": "close_picker"}));
+        }
+        (Some("control"), Some("build")) => {
             // The ring is on the open picker's row for that item.
             let row = card["row"].as_u64().expect("the ringed row") as usize;
             let item = &snap["picker"]["rows"][row]["item"];
             assert_eq!(item, &target["value"], "{card}");
-            if name == "build" {
-                let city = snap["picker"]["city"].clone();
-                call(s, json!({"m": "build", "city": city, "item": item}));
-            } else {
-                call(s, json!({"m": "research", "tech": item}));
-            }
+            let city = snap["picker"]["city"].clone();
+            call(s, json!({"m": "build", "city": city, "item": item}));
         }
         (
             Some("control"),
@@ -180,8 +188,14 @@ fn a_new_player_follows_the_advisor_for_twelve_turns() {
                     call(&mut s, json!({"m": "build", "city": city, "item": item}));
                 } else {
                     let open = call(&mut s, json!({"m": "open_research"}));
-                    let tech = open["picker"]["rows"][0]["item"].clone();
+                    let techs = open["research_page"]["eras"].as_array().unwrap().iter();
+                    let tech = techs
+                        .flat_map(|e| e["techs"].as_array().unwrap())
+                        .find(|t| t["state"] == "open")
+                        .unwrap()["tech"]
+                        .clone();
                     call(&mut s, json!({"m": "research", "tech": tech}));
+                    call(&mut s, json!({"m": "close_picker"}));
                 }
             } else {
                 follow(&mut s, &snap);

@@ -394,12 +394,14 @@ struct GoalPlateView: View {
 private struct TechWords: View {
     let name: String
     let line: String?
+    /// It can't be picked now.
+    var off = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(name)
                 .font(Atlas.body(16))
-                .foregroundColor(Atlas.ink)
+                .foregroundColor(off ? Atlas.muted : Atlas.ink)
             if let line {
                 Text(line)
                     .font(Atlas.body(12))
@@ -420,6 +422,9 @@ struct GoalFreeTechPage: View {
         free.target == 1 ? "Choose 1 free technology" : "Choose \(free.target) free technologies"
     }
 
+    /// As many as you get are chosen: the rest wait until one is put back.
+    private var full: Bool { free.chosen.count >= free.target }
+
     private func row(_ row: GoalFreeTechRow) -> some View {
         let chosen = row.state == "chosen"
         let art = snapshot.economy?.techArt?[row.tech]
@@ -428,16 +433,18 @@ struct GoalFreeTechPage: View {
             game.pickFreeTech(row.tech)
         } label: {
             HStack(spacing: 10) {
-                GamePicture(art?.picture, frame: .plain)
-                TechWords(name: row.name, line: art?.line)
-                Spacer(minLength: 8)
-                if chosen {
-                    // The selected trait says it to VoiceOver.
-                    Label("Chosen", systemImage: "checkmark")
-                        .font(Atlas.body(13))
-                        .foregroundColor(Atlas.good)
-                        .accessibilityHidden(true)
+                GamePicture(art?.picture, frame: .plain, dimmed: full && !chosen)
+                VStack(alignment: .leading, spacing: 2) {
+                    TechWords(name: row.name, line: art?.line, off: full && !chosen)
+                    if chosen {
+                        // Under the name, which needs the row's width. The selected trait says it to VoiceOver.
+                        Label("Chosen", systemImage: "checkmark")
+                            .font(Atlas.body(13))
+                            .foregroundColor(Atlas.good)
+                            .accessibilityHidden(true)
+                    }
                 }
+                Spacer(minLength: 8)
             }
             .padding(.vertical, 10)
             .padding(.horizontal, 12)
@@ -445,7 +452,7 @@ struct GoalFreeTechPage: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(RowStyle())
-        .disabled(!chosen && free.chosen.count >= free.target)
+        .disabled(full && !chosen)
         .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 
@@ -498,7 +505,7 @@ struct GoalFreeTechPage: View {
 
 // MARK: Research extras
 
-/// On the research picker once every technology is known, in place of the list: what half the Science becomes.
+/// On the Research page once every technology is known, in place of the list: what half the Science becomes.
 struct EconomyConversionPanel: View {
     let options: [EconomyConversion]
     @ObservedObject var game: NativeGame
@@ -533,7 +540,7 @@ struct EconomyConversionPanel: View {
     }
 }
 
-/// The research picker's last row: the research goal, a later technology research heads for. A tap pushes its page.
+/// The Research page's last row: the research goal, a later technology research heads for. A tap pushes its page.
 struct EconomyResearchGoalRow: View {
     let goal: Named?
     /// Its painting.
@@ -548,11 +555,15 @@ struct EconomyResearchGoalRow: View {
             HStack(spacing: 10) {
                 // The width of the rows' paintings above it, so its words line up with theirs.
                 GamePicture(goal == nil ? PictureInfo(art: nil, icon: "milestone-six-techs") : art, frame: .plain)
-                Text("Research goal · \(goal?.name ?? "Not set")")
-                    .font(Atlas.body(16))
-                    .foregroundColor(Atlas.ink)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Research goal")
+                        .font(Atlas.body(12))
+                        .foregroundColor(Atlas.muted)
+                    Text(goal?.name ?? "Not set")
+                        .font(Atlas.body(16))
+                        .foregroundColor(Atlas.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .semibold))
@@ -643,7 +654,7 @@ struct EconomyResearchGoalPage: View {
                     Feel.select()
                     game.closeEconomy()
                 } label: {
-                    Text("Back to research").frame(minWidth: 132)
+                    Text("All technologies").frame(minWidth: 132)
                 }
                 .buttonStyle(AtlasButtonStyle(filled: true))
             }

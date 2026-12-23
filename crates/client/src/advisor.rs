@@ -101,8 +101,10 @@ pub enum Control {
     Research,
     /// The turn's number, bottom left: it opens This turn.
     ThisTurn,
-    /// A research picker row (`value`: the technology).
+    /// A technology on the Research page (`value`: the technology).
     Tech,
+    /// The Research button of the technology whose details are open.
+    StartResearch,
     /// A production picker row (`value`: the item).
     Build,
     /// The city page's Choose production / Change production, bottom right.
@@ -168,6 +170,8 @@ pub struct Screen {
     /// A production picker is open for this city.
     pub production_picker: Option<CityId>,
     pub research_picker: bool,
+    /// The technology whose details the Research page shows.
+    pub tech_open: Option<TechId>,
     pub report_open: bool,
     /// The victory race or a rival's page is open: none of the advisor's steps can be done there.
     pub rivals_open: bool,
@@ -793,6 +797,10 @@ fn research_suggestion(
         ),
         None => step("Choose a technology.", None),
     };
+    let mut steps = vec![open, pick];
+    if tech.is_some() {
+        steps.push(step("Tap Research.", control(Control::StartResearch)));
+    }
     Suggestion {
         id: "research".into(),
         title: tech.map_or_else(
@@ -801,8 +809,17 @@ fn research_suggestion(
         ),
         why: tech.map_or_else(|| RESEARCH_FALLBACK.into(), |t| research_why(view, t)),
         detail: None,
-        steps: vec![open, pick],
-        current: usize::from(input.screen.research_picker),
+        steps,
+        current: match input.screen {
+            Screen {
+                research_picker: false,
+                ..
+            } => 0,
+            Screen {
+                tech_open: None, ..
+            } => 1,
+            _ => 2,
+        },
         acknowledge: false,
     }
 }
@@ -1199,6 +1216,10 @@ pub fn advisor_suggestion(input: &AdvisorInput) -> Option<Suggestion> {
                         _ => None,
                     })
                 });
+                // Reading about another technology: nothing on that page is the step to take.
+                if screen.research_picker && screen.tech_open.is_some_and(|t| Some(t) != tech) {
+                    continue;
+                }
                 return Some(pan_hint(research_suggestion(input, &decisions, d, tech)));
             }
             Decision::Unit { id, .. } => {

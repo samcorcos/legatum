@@ -80,13 +80,36 @@ cp app/src/assets/heraldry/glyph-*.svg app/dist/terrain/heraldry/
 mkdir -p app/dist/terrain/units/air
 cp app/src/assets/units/air/*-plan.png app/dist/terrain/units/air/
 # ...and the paintings its pickers and city page show beside a build or a technology (crates/native/src/art.rs), at the
-# one size they draw; the buildings, units and resources are above.
+# sizes they draw (256 px for a slot over 42 points); the buildings, units and resources are above.
 cp app/src/assets/unlocks/improvement-*-128.png app/src/assets/unlocks/project-*-128.png \
   app/src/assets/unlocks/effect-*-128.png app/dist/terrain/unlocks/
-# Less those that nothing in the app draws (the_app_carries_no_painting_nothing_draws in art.rs keeps this list).
+cp app/src/assets/unlocks/improvement-*-256.png app/src/assets/unlocks/project-*-256.png \
+  app/src/assets/unlocks/effect-*-256.png app/dist/terrain/unlocks/
+# Less those that nothing in the app draws, at either size (the_app_carries_no_painting_nothing_draws in art.rs keeps this list).
 rm app/dist/terrain/unlocks/effect-codeoflaws-buy-128.png
+rm app/dist/terrain/unlocks/effect-codeoflaws-buy-256.png
+rm app/dist/terrain/unlocks/effect-machinery-256.png
+rm app/dist/terrain/unlocks/effect-mathematics-256.png
 rm app/dist/terrain/unlocks/effect-printingpress-128.png
+rm app/dist/terrain/unlocks/effect-printingpress-256.png
+rm app/dist/terrain/unlocks/effect-quantumcomputing-256.png
+rm app/dist/terrain/unlocks/effect-recursiveai-256.png
+rm app/dist/terrain/unlocks/improvement-aquaculture-256.png
+rm app/dist/terrain/unlocks/improvement-deep-quarry-256.png
+rm app/dist/terrain/unlocks/improvement-farm-256.png
+rm app/dist/terrain/unlocks/improvement-fishing-boats-256.png
+rm app/dist/terrain/unlocks/improvement-lumber-mill-256.png
+rm app/dist/terrain/unlocks/improvement-mine-256.png
+rm app/dist/terrain/unlocks/improvement-oil-well-256.png
+rm app/dist/terrain/unlocks/improvement-quarry-256.png
+rm app/dist/terrain/unlocks/improvement-quartz-mine-256.png
 rm app/dist/terrain/unlocks/improvement-ranch-128.png
+rm app/dist/terrain/unlocks/improvement-ranch-256.png
+rm app/dist/terrain/unlocks/improvement-saltpetre-works-256.png
+rm app/dist/terrain/unlocks/project-food-256.png
+rm app/dist/terrain/unlocks/project-gold-256.png
+rm app/dist/terrain/unlocks/project-grow-256.png
+rm app/dist/terrain/unlocks/project-science-256.png
 # ...and the peoples' paintings the native pages show beside a name (NativePortraits.swift).
 tools/release/native-portraits.sh app/dist
 # ...and the era paintings the native game moments stand on (crates/native/src/moments.rs; the web's

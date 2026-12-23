@@ -156,11 +156,13 @@ fn an_age_card_is_paid_later_from_the_race() {
         let snap = call(&mut s, json!({ "m": "snapshot" }));
         if snap["picker"].is_null() && snap["research"]["queue"].as_array().unwrap().is_empty() {
             let open = call(&mut s, json!({ "m": "open_research" }));
-            if let Some(tech) = open["picker"]["rows"]
-                .as_array()
-                .and_then(|r| r.iter().find(|r| r["blocker"].is_null()))
+            let eras = open["research_page"]["eras"].as_array().unwrap();
+            if let Some(tech) = eras
+                .iter()
+                .flat_map(|e| e["techs"].as_array().unwrap())
+                .find(|t| t["state"] == "open")
             {
-                call(&mut s, json!({ "m": "research", "tech": tech["item"] }));
+                call(&mut s, json!({ "m": "research", "tech": tech["tech"] }));
             }
             call(&mut s, json!({ "m": "close_picker" }));
         }

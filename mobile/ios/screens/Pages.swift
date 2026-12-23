@@ -17,7 +17,6 @@ let tourPages: [TourPage] = [
     TourPage("settings", save: nil, open: { $0.openSettings() }, shown: { $0.sidePage == .settings }),
     TourPage("unit", map: true, open: { _ in }, shown: { $0.snapshot?.selected?.isUnit == true }),
     TourPage("production", map: true, open: { $0.openProduction($0.firstCity) }, shown: { $0.snapshot?.picker?.isResearch == false }),
-    TourPage("research", map: true, open: { $0.openResearch() }, shown: { $0.snapshot?.picker?.isResearch == true }),
     TourPage("research-goal", open: { $0.openResearchGoal() }, shown: { $0.snapshot?.economy?.goalTechs != nil }),
     TourPage("city", open: { $0.openCity($0.firstCity) }, shown: { $0.snapshot?.cityPage != nil }),
     TourPage("report", open: { await $0.playTurns(1); $0.openReport() }, shown: { $0.snapshot?.report != nil }),

@@ -233,9 +233,15 @@ fn decide(c: &Client, rec: &mut Record, save_after: Option<usize>) {
             }
             "research" => {
                 let p = c.call(json!({ "m": "open_research" }));
-                let tech = pick(&p["picker"]["rows"], &[]).expect("something to research");
-                let after = c.call(json!({ "m": "research", "tech": tech }));
+                let eras = p["research_page"]["eras"].as_array().unwrap();
+                let tech = eras
+                    .iter()
+                    .flat_map(|e| e["techs"].as_array().unwrap())
+                    .find(|t| t["state"] == "open")
+                    .expect("something to research");
+                let after = c.call(json!({ "m": "research", "tech": tech["tech"] }));
                 assert!(after["notice"].is_null(), "{after}");
+                c.call(json!({ "m": "close_picker" }));
                 rec.research += 1;
             }
             "unit" => order_unit(c, &d["id"], rec),

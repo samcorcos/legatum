@@ -425,6 +425,14 @@ pub(crate) fn benefits(unlocks: &[TechUnlock], tech: TechId, faction: Faction) -
     out
 }
 
+/// A painting for a slot over 42 points: its 256 px file.
+pub fn large(picture: Picture) -> Picture {
+    Picture {
+        art: picture.art.map(|a| a.replace("-128.png", "-256.png")),
+        ..picture
+    }
+}
+
 /// A technology's picture (its first benefit with a painting, `lead` in `ResearchPage.tsx`) and its headline (its
 /// first benefit), from the view's unlocks.
 pub fn tech_art(view: &PlayerView, tech: TechId) -> (Picture, Option<String>) {
@@ -435,19 +443,6 @@ pub fn tech_art(view: &PlayerView, tech: TechId) -> (Picture, Option<String>) {
         icon: "milestone-six-techs".into(),
     };
     (picture, list.into_iter().next().map(|b| b.line))
-}
-
-/// A research row's picture, headline and cost in Science.
-pub fn research_art(view: &PlayerView, tech: TechId, cost: i32) -> RowArt {
-    let (picture, line) = tech_art(view, tech);
-    RowArt {
-        picture,
-        price: Some(Price {
-            amount: cost,
-            unit: "science",
-        }),
-        line,
-    }
 }
 
 #[cfg(test)]
@@ -628,7 +623,7 @@ mod tests {
     }
 
     /// `app-dist.sh` leaves out the improvement, project and effect paintings that no item and no line of any
-    /// technology's card shows, for any people, and only those.
+    /// technology's card shows, for any people, and the 256 px ones that lead no technology's details; only those.
     #[test]
     fn the_app_carries_no_painting_nothing_draws() {
         let mut drawn: std::collections::BTreeSet<String> = answers()["items"]
@@ -640,11 +635,14 @@ mod tests {
         for faction in Faction::ALL {
             let s = session(faction);
             for tech in TechId::ALL {
+                let view = s.player_view();
                 drawn.extend(
-                    benefits(&s.player_view().research.unlocks, tech, faction)
+                    benefits(&view.research.unlocks, tech, faction)
                         .into_iter()
                         .filter_map(|b| b.art),
                 );
+                // A technology's own picture is large in its details.
+                drawn.extend(large(tech_art(view, tech).0).art);
             }
         }
         let script = std::fs::read_to_string(repo().join("tools/release/app-dist.sh")).unwrap();
@@ -654,7 +652,8 @@ mod tests {
             let kind = ["improvement-", "project-", "effect-"]
                 .iter()
                 .any(|k| name.starts_with(k));
-            if kind && name.ends_with("-128.png") && !drawn.contains(&format!("unlocks/{name}")) {
+            let size = name.ends_with("-128.png") || name.ends_with("-256.png");
+            if kind && size && !drawn.contains(&format!("unlocks/{name}")) {
                 unused.push(name);
             }
         }
@@ -672,14 +671,8 @@ mod tests {
         for faction in [Faction::Switzerland, Faction::Egypt] {
             let mut s = session(faction);
             let snap = s.call(r#"{"m":"open_research"}"#).unwrap();
-            let Some(PickerSnapshot::Research { rows, art, .. }) = snap.picker else {
-                panic!("the research picker is open");
-            };
-            assert_eq!(rows.len(), art.len());
-            for (row, art) in rows.iter().zip(&art) {
-                assert_eq!(art.price.as_ref().unwrap().unit, "science");
-                assert_eq!(art.price.as_ref().unwrap().amount, row.cost);
-                assert!(art.line.is_some(), "{}", row.name);
+            for tech in snap.research_page.expect("the page is open").choices() {
+                assert!(tech.gives.is_some(), "{}", tech.name);
             }
             let city = snap.cities[0].id;
             s.call(&json!({ "m": "open_city", "city": city }).to_string())

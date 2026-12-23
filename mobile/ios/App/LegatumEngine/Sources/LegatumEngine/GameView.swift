@@ -21,7 +21,7 @@ struct GameView: View {
 
     /// A page of the session's own is open.
     private static func hasPage(_ s: Snapshot) -> Bool {
-        if s.cityPage != nil || s.unitPage != nil || s.airPage != nil || s.warPrompt != nil { return true }
+        if s.cityPage != nil || s.researchPage != nil || s.unitPage != nil || s.airPage != nil || s.warPrompt != nil { return true }
         if s.report != nil || s.gameReport != nil { return true }
         if s.rivals != nil || s.empire != nil || s.deal != nil || s.ledger != nil { return true }
         if s.citiesPage != nil || s.armyPage != nil || s.turnList?.page != nil { return true }
@@ -117,8 +117,15 @@ struct GameView: View {
             Group { page }
             .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
             .accessibilityHidden(momentOpen)
+            if let snapshot = game.snapshot, let page = snapshot.researchPage {
+                // Every technology and the queue (NativeResearch.swift).
+                ResearchPageView(page: page, snapshot: snapshot, game: game)
+                    .environment(\.advisorPageTip, advice.map { AnyView(AdvisorTipLine(card: $0, game: game)) })
+                    .transition(reduceMotion ? .opacity : .move(edge: .bottom).combined(with: .opacity))
+                    .accessibilityHidden(momentOpen || snapshot.economy?.goalTechs != nil)
+            }
             if let snapshot = game.snapshot, let techs = snapshot.economy?.goalTechs {
-                // Pushed from the research picker: it enters from the side.
+                // Pushed from the Research page: it enters from the side.
                 EconomyResearchGoalPage(techs: techs, snapshot: snapshot, game: game)
                     .transition(reduceMotion ? .opacity : .move(edge: .trailing))
                     .accessibilityHidden(momentOpen)
@@ -169,7 +176,7 @@ struct GameView: View {
             }
         } else if let snapshot = game.snapshot, let economy = snapshot.economy, economy.pageOpen {
             // The goal plate, free technologies or a city to buy (NativeEconomy.swift); the research goal is
-            // pushed from the research picker (below).
+            // pushed from the Research page (above).
             if let plate = economy.goalPlate {
                 GoalPlateView(plate: plate, snapshot: snapshot, game: game)
             } else if let free = economy.freeTechs {
