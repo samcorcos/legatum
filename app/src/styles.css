@@ -1110,6 +1110,17 @@ dialog.settings-modal {
   .topbar[data-compact~='erachip'] .research-chip.needs { gap: 4px; padding-inline: 4px; }
   .topbar[data-compact~='erachip'] .research-chip.needs b { white-space: normal; font-size: 16px; line-height: 1.05; text-overflow: clip; }
   .topbar[data-compact~='label'] .research-label { display: none; }
+  /* Last step. The words shrink to nothing rather than go, so a screen reader still says them. */
+  .topbar[data-compact~='words'] .tb-stats > :has(> .population-counter), .topbar[data-compact~='words'] :is(.turn-sep, .turn-of) { display: none; }
+  /* The warning beside the Gold already says where the loss leads. */
+  .topbar[data-compact~='words']:has(.gold-warning) .gold-stat > .neg { display: none; }
+  .topbar[data-compact~='words'] :is(.gw-name, .turn-label) { font-size: 0; letter-spacing: 0; }
+  .topbar[data-compact~='words'] .turn-number::before { content: 'T'; content: 'T' / ''; }
+  /* With "of 40" gone, a score game's last turns redden the number itself. */
+  .topbar[data-compact~='words'] .turn-number:has(+ .turn-of.last) { color: var(--bad); }
+  .topbar[data-compact~='words'] .turn { gap: 6px; }
+  .topbar[data-compact~='words'] .turn-meta { gap: 0; }
+  .topbar[data-compact~='words'] .research-chip.needs::after { flex: none; }
   /* The city glyph is 15px wide; 4px gutters plus the border keep a 24px hit area. */
   .topbar[data-compact~='cities'] .tb-nav-cities { padding-inline: 4px; letter-spacing: 0; }
   .topbar[data-compact~='cities'] .tb-nav-cities .tb-label { display: none; }
@@ -1192,6 +1203,8 @@ dialog.settings-modal {
   font: 600 12px/1.25 var(--sans);
 }
 .gold-warning b { font-weight: 700; margin-right: 4px; }
+/* A gold coin vanishes on the red; its colour is set inline (Amounts.tsx). */
+.gold-warning .amt-icon { background-color: currentColor !important; }
 .production-warning,
 .tilecard-row.production-warning {
   margin-top: 8px;
@@ -3314,7 +3327,8 @@ dialog.settings-modal {
   overflow: hidden;
 }
 /* A Walls bar puts "Alpine Redoubt 100 → 0" in the defender's column, wider than that column's share of the 320 px card: it pushed that whole
-   side against the card's edge (#2539). The card takes the wider measure, as it does for a hold. */
+   side against the card's edge (#2539). The card takes the wider measure, as it does for a hold. A hover card takes 300 px instead only
+   where nothing is cut off (`usePlacedCard.ts`). */
 .forecast:has(.fside-walls-bar) { width: 368px; }
 /* A hold adds a second VP line. Make room for it and keep the strength modifiers visible. */
 .forecast:has([data-testid="forecast-hold"]) { width: 368px; }

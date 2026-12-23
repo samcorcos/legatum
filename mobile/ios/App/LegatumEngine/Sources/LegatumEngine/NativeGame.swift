@@ -1035,7 +1035,7 @@ final class EngineSide: NSObject {
             }
         }
         if made != nil { _ = autosave() }
-        return replace(with: made, error: error, fallback: "Your synced save could not be read.")
+        return replace(with: made, error: error, fallback: "Your synced game could not be read.")
     }
 
     /// What to tell the synced games now that this game is kept (`NativeAccount.kept`).

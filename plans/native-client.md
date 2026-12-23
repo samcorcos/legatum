@@ -472,6 +472,12 @@ Multiplayer with it chosen to host (see the online games above). Fields of a
 web save the phone does not use (rewinds, unit intros, live feedback) ride through its saves unchanged. The test
 switch and Turn times stay until native is the default.
 
+As built (2026-12-21): screenshots of the native screens (issue 2374). `mobile/ios/screens/run.sh` opens each page of `Pages.swift` and the page files beside it from a saved game in the iOS Simulator, at 320x568 and 390x844, on a Mac and in the "Screenshots of the
+native screens" job of a pull request; UI reviewers judge those pictures (`mobile/README.md`). Every new native page
+adds its line there. Not yet: the game menu, content below the fold, larger text sizes, the deal
+table, the Score ledger, the goal and free technologies pages, other pages without a `TourPage` line, and pages the
+saved games cannot reach.
+
 As built (2026-12-21): the turn's fights on the map. After End turn the map plays them as the web does: shots,
 clashes, damage, falling units, Walls breaking, cities taken, razed and looted, air strikes and interceptions, on
 the web's timings and in its order (moves and other teams' fights first, then your team's one at a time, losses first).
@@ -501,6 +507,8 @@ the web's timings and in its order (moves and other teams' fights first, then yo
 - A pinch goes as close as on the web, 2.4, and as far out as 0.28, or until the whole map fits on a smaller screen
   (`ZoomLimits`). Both count points, so 2x and 3x phones zoom equally far. The land's finest paintings are 4.8 pixels
   per world pixel, so on a 3x phone the closest zoom stretches them by half, as the web does there.
+- The map can't be dragged off the screen: each frame keeps the camera on it, by the web's rule
+  (`Camera::keep_on_map`), whatever moved it. An edge tile can still be brought to the middle of the clear part.
 - The battle haptics (`battleWon`, `battleLost`) and their sounds come 0.12 s apart after the new turn's.
 - Different from the web on purpose: Cormorant 700 for the "Intercepted" slip (the web's 600 and 500) and "Razed",
   Libre Franklin 700 for looted Gold (the web uses the browser's serif for both); a draining health bar moves in steps

@@ -79,6 +79,25 @@ it('someone watching AI empires reads the whole view they picked, with no team t
   expect(host.textContent).not.toMatch(/your team|other empires|your empire/i);
 });
 
+it('someone watching AI empires gets the Turn report alone: nothing asks for orders, before the first report or after it', () => {
+  useGame.setState((s) => ({ observer: { ...s.observer, active: true, perspective: 'god' }, reportOpen: false, report: null }));
+  act(() => root.render(<ThisTurnSheet onClose={onClose} />));
+  const onlyReport = () => {
+    expect(host.querySelector('[role=dialog]')?.getAttribute('aria-label')).toBe('Turn report');
+    expect(host.querySelector('[role=tablist], footer, [data-testid=goal-row], .m-orders')).toBeNull();
+    expect(host.textContent).not.toMatch(/need|Ready|End turn|Next:|orders? given/);
+  };
+  onlyReport();
+  expect(host.textContent).toContain('No report yet.');
+  const report = { turn: 1, hash: '', events: [[]], lines: [[]], moments: [[]] };
+  act(() => useGame.setState({ report, reportHistory: [report] }));
+  onlyReport();
+  expect(host.querySelector('.m-stepper')?.textContent).toMatch(/^Turn 1 · /);
+  // Once the game is over, its report is the one thing left to open.
+  act(() => useGame.setState((s) => ({ views: s.views!.map((v) => ({ ...v, finished: true })) })));
+  expect([...host.querySelectorAll('footer button')].map((b) => b.textContent)).toEqual(['Game report']);
+});
+
 it("an offer's row shows the treaty mark, not an empty circle", () => {
   const client = new FixtureClient();
   const state = diplomacyState(16, { met: true });

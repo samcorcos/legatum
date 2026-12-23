@@ -39,7 +39,7 @@ export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: ()
   const importRow = importable && <li data-testid="import-local-save">
     <div className="m-row">
       <span className="m-row-art m-emblem"><LineIcon name="save" /></span>
-      <span className="m-row-text"><span className="m-row-line"><b>Turn {importable.turn}</b> on this phone</span><small>{cloudPeoplesLabel(importable)} · not synced yet</small></span>
+      <span className="m-row-text"><span className="m-row-line"><b>Turn {importable.turn}</b> on this phone</span><small>{cloudPeoplesLabel(importable)} · not synced</small></span>
       <button type="button" className="m-btn m-row-btn" disabled={importing || busy} onClick={() => void flow.importLocal()}>{importing ? 'Syncing…' : 'Sync'}</button>
     </div>
   </li>;
@@ -69,7 +69,7 @@ export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: ()
           </>}
         </form>
         {alert}
-        <p className="m-foot-line">Your email is only used for sign-in and synced saves. <a className="m-privacy" href={PRIVACY_URL} target="_blank" rel="noreferrer">Privacy</a></p>
+        <p className="m-foot-line">Your email is only used for sign-in and synced games. <a className="m-privacy" href={PRIVACY_URL} target="_blank" rel="noreferrer">Privacy</a></p>
       </Page>
     );
   }
@@ -118,7 +118,7 @@ export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: ()
           }}>
           <span className="m-row-art m-emblem"><Icon name="ui-cross" size={16} /></span>
           <span className="m-row-text"><span className="m-row-line">{busy && deleting ? 'Deleting…' : del.armed ? 'Tap again to delete your account' : 'Delete account'}</span>
-            <small>{del.armed ? 'Your synced saves go too. Games on this phone stay.' : 'Your synced saves go too'}</small></span>
+            <small>{del.armed ? 'Your synced games are deleted too. Games on this phone stay.' : 'Your synced games are deleted too'}</small></span>
         </button></li>
       </ul>
     </Page>
