@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { addCity, addUnit, arenaView } from '../test/arenaView';
 import type { BattleForecast, Order, PlayerView, UnitView } from '../types';
-import { landTargets, MAX_TAGS, placeTags, unitTags, warForecast } from './targetTags';
+import { drawTargetTags, landTargets, MAX_TAGS, placeTags, tagParts, unitTags, warForecast, type DrawnTag } from './targetTags';
 
 const at = (q: number, r: number) => ({ q, r });
 const hit = (dealt: number, win = 0): BattleForecast => ({
@@ -78,6 +78,56 @@ describe('target tags', () => {
   });
 });
 
+describe('drawing a tag', () => {
+  /** A canvas that records what is drawn; each letter is 6 px wide. */
+  const record = () => {
+    const words: { text: string; x: number }[] = [], strokes: { x: number; y: number }[][] = [], fills: { x: number; y: number }[][] = [];
+    let path: { x: number; y: number }[] = [];
+    const point = (x: number, y: number) => { path.push({ x, y }); };
+    const ctx = {
+      save() {}, restore() {}, roundRect() {}, closePath() {},
+      beginPath() { path = []; }, moveTo: point, lineTo: point,
+      fill() { if (path.length) fills.push(path); }, stroke() { if (path.length) strokes.push(path); },
+      measureText: (t: string) => ({ width: t.length * 6 }), fillText: (text: string, x: number) => { words.push({ text, x }); },
+    } as unknown as CanvasRenderingContext2D;
+    return { ctx, words, strokes, fills };
+  };
+  const draw = (tag: Omit<DrawnTag, 'hex'>) => {
+    const r = record();
+    drawTargetTags(r.ctx, [{ hex: at(0, 0), ...tag }], () => ({ x: 100, y: 100 }), 30, 'sans', { bad: 'red', ink: 'ink', paper: 'paper' }, { w: 200, h: 200 });
+    return r;
+  };
+
+  it('splits the marks from the words', () => {
+    expect(tagParts({ text: '−44 ✕', tone: 'kill' })).toEqual({ down: false, words: '−44', cross: true });
+    expect(tagParts({ text: '−44 ✕', tone: 'loss' })).toEqual({ down: true, words: '−44', cross: true });
+    expect(tagParts({ text: '✕', tone: 'kill' })).toEqual({ down: false, words: '', cross: true });
+    expect(tagParts({ text: 'Stopped', tone: 'loss' })).toEqual({ down: true, words: 'Stopped', cross: false });
+    expect(tagParts({ text: 'Walls −28', tone: 'hit' })).toEqual({ down: false, words: 'Walls −28', cross: false });
+  });
+
+  it('▼ and ✕ are shapes, never letters: the map\'s lettering has neither (#2637)', () => {
+    const kill = draw({ text: '−44 ✕', tone: 'kill' });
+    expect(kill.words.map((w) => w.text)).toEqual(['−44']);
+    expect([kill.fills.length, kill.strokes.length]).toEqual([0, 1]);
+    const lost = draw({ text: '−12', tone: 'loss' });
+    expect(lost.words.map((w) => w.text)).toEqual(['−12']);
+    expect([lost.fills.length, lost.strokes.length]).toEqual([1, 0]);
+    const both = draw({ text: '−44 ✕', tone: 'loss' });
+    expect(both.words.map((w) => w.text)).toEqual(['−44']);
+    expect([both.fills.length, both.strokes.length]).toEqual([1, 1]);
+    // ▼, then the number, then ✕, clear of each other and centred on the tag.
+    const xs = (p: { x: number }[]) => p.map((q) => q.x);
+    expect(Math.max(...xs(both.fills[0]))).toBeLessThan(both.words[0].x);
+    expect(Math.min(...xs(both.strokes[0]))).toBeGreaterThan(both.words[0].x + 18);
+    expect(both.words[0].x + 9).toBeCloseTo(100);
+    // A mark alone sits in the middle, with no words drawn.
+    const lone = draw({ text: '✕', tone: 'kill' });
+    expect(lone.words).toEqual([]);
+    expect((Math.min(...xs(lone.strokes[0])) + Math.max(...xs(lone.strokes[0]))) / 2).toBeCloseTo(100);
+  });
+});
+
 describe('a War declared this turn (#2099)', () => {
   const unit = (id: number, owner: number, q: number) =>
     ({ id, owner, kind: 'Spearman', pos: { q, r: 3 }, hp: 100, military: true, ranged: 0, range: 0, moves_left: 2, max_moves: 2 }) as unknown as UnitView;
@@ -123,7 +173,11 @@ describe('a War declared this turn (#2099)', () => {
     // A stopped strike does nothing to a fallen city's people, whatever the core says one that lands would do.
     const fallen = { forecast: vi.fn(() => ({ ...hit(0), air_defence: duel, bombard: { population: 3, population_lost: 1, destroys: false, camp: false } })) };
     expect(warForecast(fallen, v, []).forecast(8, city, 'Ranged')?.bombard).toBeUndefined();
-    expect(warForecast(fallen, v, [strike(7)]).forecast(8, city, 'Ranged')?.bombard?.population_lost).toBe(1);
+    // One a teammate's may shield keeps it aside, for the list that says both outcomes (#2539); a certain stop keeps nothing.
+    const near = { ...v, cities: [{ id: 1, owner: 1, pos: { q: 5, r: 2 } }] } as unknown as PlayerView;
+    const may = warForecast(fallen, near, []).forecast(8, city, 'Ranged');
+    expect([may?.air_defence_teammate, may?.bombard, may?.landed?.bombard?.population_lost]).toEqual([true, undefined, 1]);
+    expect(warForecast(fallen, v, []).forecast(8, city, 'Ranged')?.landed).toBeUndefined();
     expect([stopped(7, [strike(8), strike(7)]), stopped(8, [strike(8), strike(7)])]).toEqual([true, false]);
     // These don't use the Air Defence up: its own strike, one elsewhere, a Stealth Bomber's, a rival's, a refused one.
     expect(stopped(8, [strike(8)])).toBe(true);

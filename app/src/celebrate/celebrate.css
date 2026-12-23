@@ -71,7 +71,7 @@
 .moment-card.legendary .moment-effect { max-width: 520px; margin-inline: auto; }
 .moment-card.legendary .moment-lore { font-size: 22px; }
 [data-celebration-counter] { position: relative; }
-.celebrate-delta { position: absolute; z-index: 2; left: 50%; top: 100%; transform: translateX(-50%); white-space: nowrap; padding: 2px 5px; color: var(--good); background: var(--panel); border: 1px solid var(--accent); font: 700 14px/1.2 var(--sans); animation: counter-land 260ms 720ms ease-out both; pointer-events: none; }
+.celebrate-delta { position: absolute; z-index: 2; left: 50%; top: 100%; transform: translateX(-50%); white-space: nowrap; padding: 2px 5px; color: var(--good); background: var(--panel); border: 1px solid; font: 700 14px/1.2 var(--sans); animation: counter-land 260ms 720ms ease-out both; pointer-events: none; }
 .celebrate-delta.cost { color: var(--bad); }
 [data-celebration-counter]:has(.celebrate-delta:not(.reduced)) { animation: counter-pulse 320ms 720ms ease-out; }
 @keyframes moment-arrive { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
@@ -118,8 +118,6 @@
 }
 
 .counter-flight-layer { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
-/* Keep the VP gain below the standing inside its own block; the next objective line stays clear. */
-.race-headline .celebrate-delta { position: static; display: inline-block; margin: 4px 0 0 35px; transform: none; }
 
 /* Tech unlock card (legatum-ui: finishing a tech must feel like an unlock). Centred over the map,
    outside the story lane's flow; the scrim never takes a click, so End Turn and the map stay live. */

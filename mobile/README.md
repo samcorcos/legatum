@@ -155,7 +155,7 @@ the game changed, or by hand from `master`. Setup and steps are in `docs/ops/rel
 
 ## Run it on a Mac
 
-Needs Xcode and Node (the version in `.nvmrc`).
+Needs Xcode and Node (the version in `.nvmrc`, 22.12 or later).
 
 ```sh
 scripts/build-web.sh                 # from the repository root: builds app/dist

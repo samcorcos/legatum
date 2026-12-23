@@ -588,8 +588,8 @@ headless in `crates/native/tests/client_supply.rs` and `online.rs`). Under the t
 strategic resource (the web phone's supply rail): its painting, its spare, and the alert mark when short or missing;
 VoiceOver reads the web's one line. A tap opens that supply's page, the web's supply tip: what is at work, where the
 supply goes (a tap on a row shows its unit or city on the map, the next one each time), what builds in progress hold,
-the shortage, the spare and what it still pays for, and each deposit by its place. For a supply you have none of while
-something waits on it (a building, unit, build or upgrade), the page says who needs it and who holds the deposits you
+the shortage, the spare and what it still pays for, and each deposit by its place. With nothing supplying or using it, the page is "No Iron yet", the no-deposit line and the deposit rule (#2630). For a supply you have none of while
+something waits on it (a building, unit, build or upgrade), the page says who needs it, lists what uses it, and says who holds the deposits you
 have seen (or that a Levy takes it); when there is a deposit you could take, the dock's filled Show on map goes to the
 nearest one. Nothing here is an order, so online it reads the seat's own view the same way.
 
@@ -625,6 +625,17 @@ As built:
   wear their dashed hex, and a city's banner fades over a unit behind it
   (`bannerUnitOverlapAlpha`, now in `crates/render`). On the iPhone, as on any touch screen, it fades only over the
   selected unit: the session publishes what is in hand beside its marks (`session::focus`).
+- Tile pickers, aircraft and campaigns (#2616). A tap or click takes a picker's pick first (`tilePickers.ts`
+  `pickerClick`, as the ordinary map's `clickHex`): a wonder's site, a terrain improvement's tile, a tile to buy, a
+  selected city's improvable tile, an aircraft's strike, recon or rebase target. The page works the pickers' tiles out
+  with the ordinary map's own functions (`improveOverlayFor`, `placeSitesFor` and `placeOverlayFor`, `queuedBuysFor`)
+  and the worker draws them (`legatum_render::overlay::Pickers`): the lit tiles, the hovered one, the dimmed map and
+  Gold prices while buying, purchases queued, and the phone's confirm mark. A selected city or aircraft draws its
+  hangar's rings with their labels and the open picker's targets, the aircraft's selection mark on its base, and
+  queued strikes, recons and rebases a line from the base, strikes and recons also a reticle or ring on the target;
+  each running campaign's target wears the iPhone's ring. The iPhone shares the order lines and campaign targets (`legatum_client::air::air_order_line`,
+  `campaigns::campaign_targets`); the web's rings and picker tiles come from `air::{air_overlay, picker_tiles}`, and the
+  iPhone keeps its own `air_marks`.
 - It draws the turn's marks on the units and banners (#2618), worked out in `legatum_client::marks` for the iPhone
   too: each own unit's order badge (`pendingMarksFor`, a failing order's included), the ▲/▼ strength cue on the
   enemies the selected military unit could attack, the phone's target tags (the page works them out from the
@@ -638,10 +649,25 @@ As built:
 
 Not yet:
 
-- Map inputs still the ordinary map's only: hovering for the tile card and the forecast card, a long press's tile card,
-  a double tap's zoom, dragging a route from the unit, Shift's stops on a route, tile pickers (a wonder's site, a tile
-  to buy, an improvement), an aircraft's base and targets, a campaign's ring, keyboard shortcuts on the map.
-  Selecting an aircraft or a campaign draws nothing yet.
+- Map inputs still the ordinary map's only: hovering for the tile card and the forecast card (a hovered strike
+  target's forecast, a placement's words), a long press's tile card, a double tap's zoom, dragging a route from the
+  unit, Shift's stops on a route, keyboard shortcuts on the map.
+- The pickers' marks are one layer under the units and banners: the ordinary map draws the hovered or clicked tile,
+  the prices, the confirm mark, the air picker's targets and the strike and recon reticles over the unit standing there. A ring's label sits at its
+  first bearing (the widest ring's up and right, the next one's up and left) and does not yet move clear of the base, the banners, the panels or the screen's edge;
+  a hovered rebase city off the screen gets no plate at its edge; buying a tile does not dim beyond the map's edge.
+  A campaign is a ring on its target, as on the iPhone, not the ordinary map's hatched arrow with its name and stage,
+  and its members still draw their own order lines. Rebase targets and air order lines do not yet leave out orders the
+  engine refused.
+- From the UI review of #2617, before the default flips:
+  - The picker marks (the hover wash, price chips, confirm mark, air targets and reticles) must draw above the units and
+    banners: today a price can be hidden entirely.
+  - The pickers' hover tile card and forecast: the wonder's card says "Hover a highlighted tile…".
+  - Ring labels must stay on screen and clear of the banners.
+  - The campaign mark needs the ordinary map's arrow, name and stage.
+  - No queued-order pip on the hangar's badge yet.
+  - The selected aircraft is not painted on its base.
+  - The phone shell's buy and wonder aim trays are not yet shot on this map.
 - The route planner is the iPhone's (`legatum_client::route`): it does not yet steer clear of known enemy reach or
   plan through friends sure to clear their tile, as the ordinary map's does, and a War declared this turn does not
   yet open the way for the preview.
@@ -658,7 +684,6 @@ Not yet:
   before the Rust map becomes the default.
 - Zoomed out, a besieged city's siege badge covers the first letter of its name, on both maps (art review of #2619):
   fix them together.
-- The ordinary map's target tags print ▼ and ✕ in the fallback font; the Rust map draws them as shapes (#2637).
 - Names and resource medallions are painted into the chunks, so between two chunk levels they shrink a little (at zoom
   1.8 a medallion is three quarters of the TypeScript map's size). The TypeScript map keeps their size at every zoom.
 - The opening view is centred on the whole window; the TypeScript map allows for the panels around it.

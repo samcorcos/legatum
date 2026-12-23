@@ -22,7 +22,7 @@ use legatum_core::UnitKind;
 use legatum_core::data::{fighter_guard_radius, has_unlimited_air_range, is_fighter};
 use legatum_core::rules::promotion::{perk_name, perk_summary};
 use legatum_core::view::{AircraftView, CityView};
-use legatum_render::overlay::{AirMarks, AirRingMark, PendingLine};
+use legatum_render::overlay::{AirMarks, AirRingMark};
 
 /// The aimed strike's result while an online game's host has not answered its forecast yet (the page says it once,
 /// under its Strike heading).
@@ -972,14 +972,16 @@ impl ClientSession {
                     format!("Air Defence stops {whose} strike")
                 }),
                 safe: landed.is_some(),
-                intercept: f.as_ref().and_then(|f| f.air_defence.as_ref()).map(|d| {
+                intercept: f.as_ref().and_then(|f| Some((f, f.air_defence.as_ref()?))).map(|(f, d)| {
                     let lost = d.loss_chance >= 100;
                     let health = d.expected_damage_to_attacker;
+                    // A strike that may get through says both outcomes (#2539), as the web's target list does.
+                    let lands = strike_outcome(f, target_city.is_some(), walls);
                     match (self.teammate_first(plane.id, at), lost) {
-                        (true, true) => "An Air Defence may shoot it down".to_string(),
-                        (true, false) => {
-                            format!("An Air Defence may stop it. If it does: −{health} health")
-                        }
+                        (true, true) => format!("An Air Defence may shoot it down. If not: {lands}"),
+                        (true, false) => format!(
+                            "An Air Defence may stop it: your {name} loses {health} health. If not: {lands}"
+                        ),
                         (false, true) => "An Air Defence meets it and shoots it down".to_string(),
                         (false, false) => format!(
                             "An Air Defence meets it: −{health} health, the strike does not land"
@@ -1049,6 +1051,7 @@ impl ClientSession {
             hot: self.air.target,
             attack: self.air.aim == Some(Aim::Strike),
             colour,
+            labels: Vec::new(),
         })
     }
 
@@ -1170,34 +1173,6 @@ impl ClientSession {
             .collect();
         out.sort_by_key(|a| a.id);
         out
-    }
-
-    /// A queued aircraft order as a line on the map, from its base (attack ink for a strike).
-    pub(super) fn air_pending_line(&self, order: &Order) -> Option<PendingLine> {
-        let (plane, to, attack) = match order {
-            Order::AirStrike { plane, target } => (*plane, *target, true),
-            Order::AirRecon { plane, target } => (*plane, *target, false),
-            Order::Rebase { plane, to } => {
-                let pos = self.view.cities.iter().find(|c| c.id == *to)?.pos;
-                (*plane, pos, false)
-            }
-            _ => return None,
-        };
-        let (_, base) = self.own_aircraft(plane)?;
-        Some(PendingLine {
-            from: base.pos,
-            to,
-            attack,
-        })
-    }
-
-    /// Each running campaign's target city: a ring on the map that selects its first unit.
-    pub(super) fn campaign_targets(&self) -> Vec<Hex> {
-        campaigns_of(&self.view, &self.plan.orders)
-            .into_iter()
-            .filter(|c| !c.members.is_empty())
-            .filter_map(|c| c.target.map(|t| t.pos))
-            .collect()
     }
 
     /// The first unit of the campaign against the city at `hex`.
@@ -1617,7 +1592,14 @@ mod tests {
         w.session.air.target = Some(city);
         let target = w.session.air_aim().unwrap().target.unwrap();
         assert_eq!(target.result, "Air Defence may stop it");
-        assert!(target.intercept.unwrap().starts_with("An Air Defence may "));
+        let intercept = target.intercept.unwrap();
+        assert!(intercept.starts_with("An Air Defence may "));
+        // Both outcomes: what the strike does if it gets through follows what the Air Defence does.
+        let f = w.session.strike_forecast(ours, city).unwrap();
+        assert!(
+            intercept.ends_with(&format!(". If not: {}", strike_outcome(&f, true, "Walls"))),
+            "{intercept}"
+        );
     }
 
     /// Research opened over an aim hides the aim's forecast: a tap on the map only puts it away.

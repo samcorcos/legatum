@@ -1,4 +1,5 @@
 import type { AssaultShare, BattleForecast, BombardForecast, CityAssaultForecast, CityDetail, CityView, Faction, Hex, Order, PlayerId, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
+import { verbFor } from '../plural';
 import { damage } from '../combat';
 import { attacksInMelee, isGreatWork, itemName, pluralUnit, sameItem, wallLevelLabel } from '../data';
 import { wonderLostDecision, wonderRaceWarning } from '../wonderRace';
@@ -101,7 +102,8 @@ export function occupationLead(view: PlayerView, unit: UnitView): string | null 
 /** The muted line under the lead: the reason, and what the lock costs. */
 export function occupationNote(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
-  return `${occupiedCityName(view, unit)}'s people will not accept your rule while ${ownerName(view, unit.occupation_lock)} still fights. This unit cannot leave, shoot, or disband.`;
+  const by = ownerName(view, unit.occupation_lock);
+  return `${occupiedCityName(view, unit)}'s people will not accept your rule while ${by} still ${verbFor(by, 'fight')}. This unit cannot leave, shoot, or disband.`;
 }
 
 /** The tile card's line for a held unit, yours or a rival's (the lock follows from public facts, #2104). */

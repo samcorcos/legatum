@@ -46,12 +46,14 @@ pub struct PendingLine {
     pub attack: bool,
 }
 
-/// What is selected on the map (the web's `selection` of kind unit or city).
+/// What is selected on the map (the web's `selection`): a unit, a city, or an aircraft in a city's hangar.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "id", rename_all = "lowercase")]
 pub enum Picked {
     Unit(UnitId),
     City(CityId),
+    /// Its mark is on its base (TS `drawSelection` for `selectedAir`).
+    Air(UnitId),
 }
 
 /// The badge an own unit wears for the order it was given this turn (TS `PendingMark`).
@@ -218,6 +220,12 @@ pub fn turn_marks_with(
     let selected = match pointer.selected {
         Some(Picked::Unit(_)) => unit.map(|u| u.pos),
         Some(Picked::City(id)) => view.cities.iter().find(|c| c.id == id).map(|c| c.pos),
+        Some(Picked::Air(id)) => view
+            .aircraft
+            .iter()
+            .find(|a| a.id == id)
+            .and_then(|a| view.cities.iter().find(|c| c.id == a.city))
+            .map(|c| c.pos),
         None => None,
     };
     let w = view.width.max(1) as usize;

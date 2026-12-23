@@ -8,12 +8,17 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use legatum_client::air::{AirPick, air_order_line, air_overlay};
+use legatum_client::campaigns::campaign_targets;
 use legatum_client::intent::{TapMode, TapOrder};
 use legatum_client::map_tap::map_tap;
 use legatum_client::marks::{Picked, Pointer, TargetTag, own_unit, turn_marks_with};
 use legatum_core::view::PlayerView;
-use legatum_core::{Hex, Order};
-use legatum_render::pieces::Focus;
+use legatum_core::{Hex, Order, UnitId};
+use legatum_render::overlay::{
+    AirMarks, AirRingMark, AirTarget, ImproveMarks, Pickers, PlaceMarks, PriceMark,
+};
+use legatum_render::pieces::{Focus, Seats};
 use legatum_render::terrain::TerrainArt;
 use legatum_render::{
     Camera, Chunks, MapRenderer, Marks, Overlay, Pieces, build_with, files, work,
@@ -62,10 +67,25 @@ struct Turn {
     mode: TapMode,
     /// A touch screen.
     touch: bool,
+    /// The aircraft picker open on the selected base.
+    air: AirAim,
+    /// The tile pickers, as the page works them out (`app/src/map/tilePickers.ts`).
+    improve: Option<ImproveMarks>,
+    place: Option<PlaceMarks>,
+    buys: Vec<PriceMark>,
     /// The indices of the orders that will fail: no line, and their units' badges say so.
     errors: Vec<usize>,
     /// The phone's target tags, which the page works out from the forecasts (`map/targetTags.ts`).
     tags: Vec<TargetTag>,
+}
+
+/// The web store's `air`: the aircraft whose picker is open, what it picks, and the target pointed at.
+#[derive(Clone, Default, Deserialize)]
+#[serde(default)]
+struct AirAim {
+    plane: Option<UnitId>,
+    what: Option<AirPick>,
+    hover: Option<Hex>,
 }
 
 /// A tap ([`RustMap::tap`]): what is in hand, the seat, the tile, and whether to order at once (a right-click).
@@ -77,6 +97,11 @@ struct Tap {
     hex: Hex,
     #[serde(default)]
     now: bool,
+}
+
+fn rgba(ink: legatum_render::pieces::ink::Ink) -> [u8; 4] {
+    let [r, g, b] = ink.rgb;
+    [r, g, b, (ink.a.clamp(0.0, 1.0) * 255.0).round() as u8]
 }
 
 fn js(e: impl std::fmt::Display) -> JsError {
@@ -213,8 +238,10 @@ impl RustMap {
         Ok(())
     }
 
-    /// What the player has in hand (JSON: `orders`, `selected` as `{kind: "unit" | "city", id}`, `tap`, `hover`,
-    /// `mode`, `touch`, `errors`, `tags`): the marks and the banners' fade follow it.
+    /// What the player has in hand (JSON: `Turn` in `app/src/rustmap/input.ts`: `orders`, `selected` as
+    /// `{kind: "unit" | "city" | "air", id}`, `tap`, `hover`, `mode`, `touch`, the aircraft picker `air`, and the tile
+    /// pickers `improve`, `place` and `buys`, the failing orders' indices `errors`, and the phone's target
+    /// `tags`): the marks and the banners' fade follow it.
     pub fn turn(&mut self, turn: &str) -> Result<(), JsError> {
         self.turn = serde_json::from_str(turn).map_err(js)?;
         self.mark();
@@ -257,10 +284,65 @@ impl RustMap {
             hover: t.hover.filter(|_| !t.touch),
             mode: t.mode,
         };
-        let turn = turn_marks_with(view, &t.orders, &t.errors, &pointer, |_| None)
-            .with_tags(t.tags.clone());
+        let own = rgba(Seats::of(view).color(view.me));
+        // A city or an aircraft selected: its hangar's rings, and the targets of the picker open on it.
+        let base = match t.selected {
+            Some(Picked::City(id)) => Some(id),
+            Some(Picked::Air(id)) => view.aircraft.iter().find(|a| a.id == id).map(|a| a.city),
+            _ => None,
+        };
+        let air = base
+            .and_then(|city| {
+                let a = &t.air;
+                air_overlay(view, city, a.plane, a.what, a.hover, &t.orders)
+            })
+            .map(|o| AirMarks {
+                center: o.center,
+                size: (view.width, view.height),
+                rings: o
+                    .rings
+                    .iter()
+                    .map(|r| AirRingMark {
+                        radius: r.radius,
+                        guard: r.guard,
+                    })
+                    .collect(),
+                labels: o.rings.into_iter().map(|r| r.label).collect(),
+                hot: o.hover.filter(|_| o.pick.is_some()),
+                attack: o.pick == Some(AirPick::Strike),
+                candidates: o.candidates,
+                colour: own,
+            });
+        let air_targets = t
+            .orders
+            .iter()
+            .filter_map(|o| {
+                let strike = matches!(o, Order::AirStrike { .. });
+                let line = air_order_line(view, o)?;
+                (strike || matches!(o, Order::AirRecon { .. })).then_some(AirTarget {
+                    hex: line.to,
+                    strike,
+                })
+            })
+            .collect();
+        let pickers =
+            (t.improve.is_some() || t.place.is_some() || !t.buys.is_empty()).then(|| Pickers {
+                colour: own,
+                size: (view.width, view.height),
+                improve: t.improve.clone(),
+                place: t.place.clone(),
+                buys: t.buys.clone(),
+            });
+        let turn = turn_marks_with(view, &t.orders, &t.errors, &pointer, |o| {
+            air_order_line(view, o)
+        })
+        .with_tags(t.tags.clone());
         let marks = Marks {
             camps: legatum_render::overlay::camp_marks(view),
+            air,
+            air_targets,
+            pickers,
+            campaigns: campaign_targets(view, &t.orders),
             ..Marks::of_turn(turn)
         };
         let on_units = Focus::of_marks(&marks);

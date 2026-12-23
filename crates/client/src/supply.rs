@@ -741,6 +741,18 @@ pub fn missing_note(view: &PlayerView, s: &SupplyView) -> MissingNote {
     }
 }
 
+/// TS `noDepositText`: with no deposit supplying it, the one step that helps. `None` when missing: the title
+/// says you have none, and who holds the deposits is the step.
+fn no_deposit_text(s: &SupplyView, missing: bool) -> Option<String> {
+    if !s.supplied.parts.is_empty() || missing {
+        return None;
+    }
+    let name = rname(s.resource);
+    Some(format!(
+        "No {name} deposit inside your borders yet. Bring one inside to get {name}."
+    ))
+}
+
 /// TS `missingLine`.
 pub fn missing_line(view: &PlayerView, s: &SupplyView) -> String {
     let tail = match levy_until(view, s) {
@@ -830,8 +842,8 @@ pub fn supply_tip(view: &PlayerView, s: &SupplyView) -> SupplyTip {
     let faction = me_faction(view);
     let levy = levy_until(view, s);
     let chip = supply_chip(view, s);
-    let name = rname(s.resource);
     SupplyTip {
+        no_deposit: no_deposit_text(s, chip.missing),
         missing: chip.missing.then(|| missing_note(view, s)),
         chip,
         at_work: supply_at_work(s),
@@ -842,12 +854,6 @@ pub fn supply_tip(view: &PlayerView, s: &SupplyView) -> SupplyTip {
         spare_text: spare_text(s, Some(view.research.era), faction, levy),
         deposits: deposit_rows(s, view, faction),
         signed: signed_rows(s),
-        no_deposit: s.supplied.parts.is_empty().then(|| {
-            format!(
-                "No {name} deposit inside your borders yet. {}",
-                fix_clause(s.resource, false, faction)
-            )
-        }),
         rule: supply_rule_text(s.resource, faction),
     }
 }

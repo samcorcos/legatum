@@ -25,3 +25,4 @@ export function useStoryHolds(): boolean {
   const { active, holding } = useCelebration();
   return holding || heldMoment(active);
 }
+export { improvementReason } from '../ui/UnitImprovements';

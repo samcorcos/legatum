@@ -825,7 +825,7 @@ fn attacking_an_empire_at_peace_asks_to_declare_war() {
     let status = snap["selected"]["status"].as_str().unwrap();
     assert!(
         status.starts_with("Attacks ")
-            && status.ends_with("'s Spearman when you end the turn · Declaring War"),
+            && status.ends_with("’s Spearman when you end the turn · Declaring War"),
         "{status}"
     );
     // The race shows the declaration through the diplomacy path, with its cancel.

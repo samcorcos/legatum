@@ -2532,12 +2532,7 @@ impl ClientSession {
             &self.plan.orders,
             &errors,
             &pointer,
-            |o| match o {
-                Order::AirStrike { .. } | Order::AirRecon { .. } | Order::Rebase { .. } => {
-                    self.air_pending_line(o)
-                }
-                _ => None,
-            },
+            |o| legatum_client::air::air_order_line(&self.view, o),
         );
         let unit = self.selected_unit();
         let advisor = self
@@ -2549,7 +2544,7 @@ impl ClientSession {
         Marks {
             advisor,
             air: self.air_marks(),
-            campaigns: self.campaign_targets(),
+            campaigns: legatum_client::campaigns::campaign_targets(&self.view, &self.plan.orders),
             camps: legatum_render::overlay::camp_marks(&self.view),
             // Aiming an aircraft is its own question: a Settle badge could cover a target's ring, and the aim bar has no
             // room for the lens's key.
@@ -4648,6 +4643,8 @@ mod tests {
             BANNER_FOCUS_ALPHA, UnitBox, banner_unit_overlap_alpha,
         };
         let mut s = session();
+        // The advisor's ring depends on whether its background plan was ready, which would make the marks below vary.
+        s.advisor.enabled = false;
         let h = s.handle();
         let unit = s.view.units.iter().find(|u| u.owner == s.view.me);
         let (id, pos) = unit.map(|u| (u.id, u.pos)).expect("a unit of ours");

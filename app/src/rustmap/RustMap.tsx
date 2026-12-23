@@ -21,7 +21,8 @@ const STUCK_MS = 20_000;
 /** The same while the program downloads: 1.3 to 1.8 MB, and nothing is heard until all of it is here. */
 const DOWNLOAD_MS = 120_000;
 
-export default function RustMap({ webgl, onFail }: { webgl: boolean; onFail: () => void }) {
+/** `shell`: drawn under the phone-native shell, which marks a tile pick before taking it (as MapCanvas's `shell`). */
+export default function RustMap({ webgl, onFail, shell = false }: { webgl: boolean; onFail: () => void; shell?: boolean }) {
   const wrap = useRef<HTMLDivElement>(null);
   const camera = useRef<Camera>({ x: 0, y: 0, zoom: 0.9 });
   const look = useRef<() => void>(() => {});
@@ -32,6 +33,8 @@ export default function RustMap({ webgl, onFail }: { webgl: boolean; onFail: () 
   const hover = useRef<Hex | null>(null);
   const touch = useRef(false);
   const tell = useRef<() => void>(() => {});
+  const phone = useRef(shell);
+  phone.current = shell;
   const view = useGame((s) => s.views?.[s.seat] ?? null);
   const seen = useRef(view);
   seen.current = view;
@@ -151,16 +154,19 @@ export default function RustMap({ webgl, onFail }: { webgl: boolean; onFail: () 
   const errors = useGame((s) => s.errors[s.seat]);
   const selection = useGame((s) => s.selection);
   const mode = useGame((s) => s.mode);
+  // The tile pickers and the aircraft picker: the worker draws what they offer.
+  const improve = useGame((s) => s.improve);
+  const place = useGame((s) => s.place);
+  const air = useGame((s) => s.air);
   const turn = view?.turn;
   useEffect(() => {
     tap.current = null;
   }, [selection, seat, turn, mode]);
   useEffect(() => {
-    // The phone shell tags what the selected unit can hit (MapCanvas finds the shell the same way).
-    const shell = () => !!wrap.current?.closest('.game')?.querySelector('.m-shell');
-    tell.current = () => send.current({ type: 'turn', json: JSON.stringify(turnOf(useGame.getState(), tap.current, hover.current, touch.current, shell())) });
+    // The phone shell tags what the selected unit can hit.
+    tell.current = () => send.current({ type: 'turn', json: JSON.stringify(turnOf(useGame.getState(), tap.current, hover.current, touch.current, phone.current)) });
     tell.current();
-  }, [view, orders, errors, selection, mode, client, seat, eyes, webgl, onFail]);
+  }, [view, orders, selection, mode, improve, place, air, errors, client, seat, eyes, webgl, onFail]);
 
   useEffect(() => {
     if (!focus) return;
@@ -190,14 +196,14 @@ export default function RustMap({ webgl, onFail }: { webgl: boolean; onFail: () 
       // The game moved on while the worker thought: the answer is for another moment.
       const after = useGame.getState();
       if (!answer || after.views?.[after.seat] !== v || after.selection !== s.selection || after.orders !== s.orders) return;
-      tap.current = applyTap(answer, hex);
+      tap.current = applyTap(answer, hex, phone.current);
       tell.current();
     };
     const tapped = (point: Point, kind: string) => {
       const hex = hexAt(point);
       const { mode, pingMode } = useGame.getState();
       // A mouse selects with its left button, and orders with it only in move or ranged mode. Ping marks the tile.
-      if (pingMode || (kind === 'mouse' && mode === 'normal')) selectAt(hex);
+      if (pingMode || (kind === 'mouse' && mode === 'normal')) selectAt(hex, phone.current);
       else void order(hex, kind === 'mouse');
     };
     const step = (event: GestureEvent) => {
