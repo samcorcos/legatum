@@ -146,11 +146,12 @@ struct ForecastWhyButton: View {
                     .underline()
                     .foregroundColor(Atlas.ink)
                 if let you = forecast.why.you, let them = forecast.why.them {
-                    Text("Strength \(you.total) vs \(them.total)")
+                    // Beside a wide Ranged Attack at 320 pt it takes two lines ("vs 36" stays together), never a cut number.
+                    Text("Strength \(you.total) vs\u{00A0}\(them.total)")
                         .font(Atlas.number(13))
                         .foregroundColor(Atlas.muted)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.93)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .frame(minWidth: 44, minHeight: 44, alignment: .leading)

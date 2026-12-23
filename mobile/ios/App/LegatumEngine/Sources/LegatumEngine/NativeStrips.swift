@@ -29,7 +29,7 @@ struct StripPlace: Equatable {
 }
 
 extension NativeGame {
-    /// The strip on screen, or waiting for a page to close: nil once the turn's have played.
+    /// The strip on screen, or waiting for the turn's summary or a page to close: nil once the turn's have played.
     var strip: StripInfo? {
         guard let place = stripsAt, let last = snapshot?.lastTurn, last.turn == place.turn,
               let strips = last.strips, place.next < strips.count else { return nil }

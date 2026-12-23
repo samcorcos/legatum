@@ -471,8 +471,10 @@ fn showcase() -> Showcase {
         state.map.set_river_edge(h, 0);
     }
     state.map.get_mut(at(LOW.0, LOW.1)).unwrap().terrain = Terrain::Hills;
-    // A scout has been to the stranger's land and gone home.
+    // A scout has been to the stranger's land and past the low tile, and gone home.
     let scout = spawn_unit(&mut state, ME, UnitKind::Scout, at(19, 13));
+    legatum_core::visibility::update_explored(&mut state);
+    state.units.get_mut(&scout).unwrap().pos = at(LOW.0, LOW.1);
     legatum_core::visibility::update_explored(&mut state);
     state.units.get_mut(&scout).unwrap().pos = at(3, 6);
     spawn_unit(&mut state, STRANGER, UnitKind::Spearman, at(20, 13));
@@ -487,6 +489,9 @@ fn showcase() -> Showcase {
         }
     }
     legatum_core::visibility::update_explored(&mut state);
+    // Seeing its land met the stranger: it stays unmet for its page.
+    let contacts = &mut state.diplomacy.as_mut().unwrap().contacts;
+    contacts.as_mut().unwrap().remove(&(teams[0], teams[3]));
     Showcase {
         state,
         mine,
@@ -560,6 +565,31 @@ fn the_tours_save_opens_and_has_what_its_pages_show() {
         let want = format!("let {name} = [\"q\": {}, \"r\": {}]\n", h.q, h.r);
         assert!(pages.contains(&want), "{want}");
     }
+}
+
+/// The tour's save as the app opens it, then one of the tour's requests.
+fn tour_look(q: i32, r: i32) -> Value {
+    let text = include_str!("../../wasm/tests/fixtures/saves/look-cards.current.legatum");
+    let envelope: Value = serde_json::from_str(text).unwrap();
+    let mut s = ClientSession::load(envelope["game"].as_str().unwrap()).unwrap();
+    call(&mut s, json!({"m": "deselect"}));
+    call(&mut s, json!({"m": "look", "hex": {"q": q, "r": r}}))
+}
+
+/// `look-low` (LookPages.swift): the card low on the screen.
+#[test]
+fn the_tours_low_tile_opens() {
+    let snap = tour_look(-1, 12);
+    assert_eq!(snap["look"]["tile"]["name"], "Hills", "{}", snap["look"]);
+}
+
+/// `look-stranger` (LookPages.swift): fogged land of an empire not met.
+#[test]
+fn the_tours_unmet_land_opens() {
+    let snap = tour_look(14, 13);
+    let look = &snap["look"];
+    let owner = &look["tile"]["owner"];
+    assert_eq!(owner["text"], "An unknown empire", "{look}");
 }
 
 #[test]

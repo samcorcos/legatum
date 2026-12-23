@@ -18,8 +18,13 @@ let forecastPages: [TourPage] = [
     TourPage("forecast-capture", save: siege, map: true, open: { await $0.threeAttacks() },
              shown: { $0.snapshot?.preview?.forecast?.warn != nil }),
     TourPage("forecast-why", save: siege,
-             open: { await $0.threeAttacks(); ForecastWhyState.shared.open = $0.snapshot?.preview?.forecast },
-             shown: { $0.snapshot?.preview?.forecast?.why.block != nil && ForecastWhyState.shared.open == $0.snapshot?.preview?.forecast }),
+             open: { game in
+                 await game.threeAttacks()
+                 // The page itself: a full-screen cover would take the whole Simulator, not the smaller phone's frame.
+                 guard let forecast = game.snapshot?.preview?.forecast else { return }
+                 ScreenTourScene.show(ForecastWhyPage(forecast: forecast) {})
+             },
+             shown: { $0.snapshot?.preview?.forecast?.why.block != nil }),
     TourPage("forecast-war-city", open: { await $0.tapTarget(3, q: 29, r: 22) },
              shown: { $0.snapshot?.warPrompt?.forecast?.them != nil }),
     TourPage("forecast-war-later", save: "lists-long.current.legatum", open: { await $0.tapTarget(116, q: 23, r: 3) },

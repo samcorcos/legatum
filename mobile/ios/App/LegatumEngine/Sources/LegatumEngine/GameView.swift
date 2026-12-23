@@ -70,7 +70,9 @@ struct GameView: View {
                         let bar = OnlineSeatBar(status: online, open: game.openOnlineSeats)
                         if bar.shown { bar.coversMap() }
                     }
-                    if let strip = game.strip, !pageOpen, !game.fighting {
+                    // After the turn's summary: both at once, with the supply coins and an alarm, push a small screen's
+                    // top bar and turn button off it.
+                    if let strip = game.strip, game.summary.isEmpty, !pageOpen, !game.fighting {
                         MomentStrip(strip: strip, more: game.stripsMore, game: game)
                             .coversMap()
                             .transition(.opacity)
