@@ -3,7 +3,7 @@
 // one sentence, a podium of the first three with their VP, Game report as the one filled button and the quiet ways
 // out under it. An empire that falls while the game goes on gets the same plate with Watch the rest of the game.
 // The words are the desktop reveal's own (`gameOutcome.ts`).
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { leaderPortraitUrl } from '../../brand/ornaments';
 import { eraArt, worldEra } from '../../celebrate/eraArt';
 import { finishMomentFilm, momentFilm, type MomentFilm } from '../../celebrate/momentFilms';
@@ -24,11 +24,13 @@ import { Plate, PlateButton, PlateFilm, PlateLink } from './Plate';
 import './moments.css';
 
 /** An empire two teams play carries its seat ("Switzerland · AI 2"): the seat stands on its own line, so no line ends on
- * the dot and a number is never left alone. A name without one, or one listing several empires, is a single line. */
-function SeatLines({ name }: { name: string }) {
-  const kept = name.replace(/ (\d+)/g, '\u00a0$1');
-  const [empire, seat, ...more] = kept.split(' · ');
-  if (!seat || more.length || empire!.includes(' & ')) return <>{kept}</>;
+ * the dot and a number is never left alone. A team's name ("Switzerland · AI 2 & Mongols") breaks between its empires;
+ * `stack` (the podium's narrow column) gives each empire its own lines too. */
+function SeatLines({ name, stack }: { name: string; stack?: boolean }) {
+  const empires = name.replace(/ (\d+)/g, '\u00a0$1').split(' & ');
+  if (empires.length > 1) return <>{empires.map((e, i) => <Fragment key={i}>{i > 0 && ' '}<span className="m-seat-of">{i > 0 && '& '}{stack ? <SeatLines name={e} /> : e}</span></Fragment>)}</>;
+  const [empire, seat] = empires[0]!.split(' · ');
+  if (!seat) return <>{empire}</>;
   return <>{empire}<span className="m-seat-dot"> · </span><span className="m-seat-line">{seat}</span></>;
 }
 
@@ -92,7 +94,7 @@ export default function EndGamePlate() {
   const toTitle = () => s.exitToTitle();
   const go = (act: () => void) => () => { feel.select(); act(); };
   return <PlateFilm id={filmId} url={film} title={o.title} kicker={o.kicker} testId={`${filmKind ?? 'end'}-cinematic`} onStart={() => filmKind && finishMomentFilm(filmKind)}>
-    <Plate testId="end-plate" label={title} reduced={reduced} grey={o.tone === 'lost' || o.tone === 'fallen'} className={`end ${o.tone}`}
+    <Plate testId="end-plate" label={title} reduced={reduced} grey={o.tone === 'lost' || o.tone === 'fallen'} className={`end ${o.tone}${title.includes(' & ') ? ' team' : ''}`}
       art={art ? { src: art.small, x2: art.large, wide: true } : null}
       kicker={kicker} title={<SeatLines name={title} />}
       actions={defeated ? <div className="m-end-acts">
@@ -118,7 +120,7 @@ export default function EndGamePlate() {
           const small = leaderPortraitUrl(lead.faction, true), big = leaderPortraitUrl(lead.faction);
           return <li key={t.team} className={`${t === top ? 'first' : ''}${t.isMine ? ' mine' : ''}${t.alive ? '' : ' fallen'}`} aria-label={scoreOf(t) ? `${t.label}: score ${thousands(scoreOf(t)!.score)}, ${['first', 'second', 'third'][ranked.indexOf(t)] ?? ''}` : `${t.label}: ${t.vp} VP${t.rank ? `, ${t.rank === 1 ? 'first' : t.rank === 2 ? 'second' : 'third'}` : ''}`}>
             {small ? <img src={small} srcSet={big && big !== small ? `${small} 1x, ${big} 2x` : undefined} alt="" loading="eager" draggable={false} /> : <span className="m-podium-blank" />}
-            <b>{scoreOf(t) ? thousands(scoreOf(t)!.score) : t.vp}</b><small>{t.isMine ? 'You' : <SeatLines name={t.label} />}</small>
+            <b>{scoreOf(t) ? thousands(scoreOf(t)!.score) : t.vp}</b><small>{t.isMine ? 'You' : <SeatLines name={t.label} stack />}</small>
           </li>;
         })}
       </ol>}
