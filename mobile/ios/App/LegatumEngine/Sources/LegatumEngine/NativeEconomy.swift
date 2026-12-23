@@ -15,6 +15,8 @@ struct EconomySnapshot: Decodable {
     let conversion: [EconomyConversion]?
     /// The research goal's list, while it is open.
     let goalTechs: [EconomyGoalTech]?
+    /// The painting of each technology those two pages list, by its id.
+    let techArt: [String: PictureInfo]?
     /// The open city page's purchase and automation.
     let city: EconomyCity?
     /// Byzantium's open offer for a rival city.
@@ -414,7 +416,8 @@ struct GoalFreeTechPage: View {
             Feel.select()
             game.pickFreeTech(row.tech)
         } label: {
-            HStack {
+            HStack(spacing: 10) {
+                GamePicture(snapshot.economy?.techArt?[row.tech], frame: .plain)
                 Text(row.name)
                     .font(Atlas.body(16))
                     .foregroundColor(Atlas.ink)
@@ -502,13 +505,7 @@ struct EconomyConversionPanel: View {
                     Button {
                         game.scienceConversion(option.to)
                     } label: {
-                        VStack(spacing: 2) {
-                            Text("+\(option.gain)")
-                                .font(Atlas.number(17))
-                            Text(option.name)
-                                .font(Atlas.body(12))
-                        }
-                        .foregroundColor(Atlas.ink)
+                        YieldFigure(figure: "+\(option.gain)", unit: option.name.lowercased(), size: 17)
                         .frame(maxWidth: .infinity, minHeight: 52)
                         .background(RoundedRectangle(cornerRadius: 12).fill(Atlas.vellum))
                         .overlay(
@@ -570,22 +567,26 @@ struct EconomyResearchGoalPage: View {
         Button {
             game.researchGoal(tech.chosen ? nil : tech.tech)
         } label: {
-            HStack {
-                Text(tech.name)
-                    .font(Atlas.body(16))
-                    .foregroundColor(Atlas.ink)
-                Spacer(minLength: 8)
-                if tech.chosen {
-                    // A single choice: the accent check marks it (the selected trait says it to VoiceOver).
-                    HStack(spacing: 6) {
+            HStack(spacing: 10) {
+                GamePicture(snapshot.economy?.techArt?[tech.tech], frame: .plain)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tech.name)
+                        .font(Atlas.body(16))
+                        .foregroundColor(Atlas.ink)
+                    if tech.chosen {
                         Text("Chosen · Tap to clear")
                             .font(Atlas.body(13))
                             .foregroundColor(Atlas.muted)
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundColor(Atlas.accent)
+                            .accessibilityHidden(true)
                     }
-                    .accessibilityHidden(true)
+                }
+                Spacer(minLength: 8)
+                if tech.chosen {
+                    // A single choice: the accent check marks it (the selected trait says it to VoiceOver).
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundColor(Atlas.accent)
+                        .accessibilityHidden(true)
                 }
             }
             .padding(.vertical, 10)
@@ -696,9 +697,7 @@ struct EconomyCityRows: View {
                 }
                 if let price = buy.price, !off {
                     // A refusal says the price itself ("Costs 120 Gold. You have 80.").
-                    Text("\(price) Gold")
-                        .font(Atlas.number(14))
-                        .foregroundColor(Atlas.gold)
+                    YieldFigure(figure: "\(price)", unit: "gold")
                 }
             }
             .padding(.vertical, 8)

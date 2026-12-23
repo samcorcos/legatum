@@ -9,6 +9,7 @@
 //! (`edit_plan`).
 
 use super::{ClientSession, Named, Page, Selection};
+use crate::art::Picture;
 use legatum_client::goals::{
     FreeTechs, GoalDialog, GoalPlate, GoalRow, clear_action, clear_retire, free_techs,
     goal_action_state, goal_dialog_order, goal_plate, goal_row, ordered_free_techs, set_action,
@@ -26,6 +27,7 @@ use legatum_core::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::BTreeMap;
 
 /// A page this module opens over the map.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -130,6 +132,8 @@ pub struct EconomySnapshot {
     pub conversion: Option<Vec<ConversionOption>>,
     /// The research goal's list, while it is open.
     pub goal_techs: Option<Vec<GoalTech>>,
+    /// The painting of each technology those two pages list, by its id.
+    pub tech_art: BTreeMap<String, Picture>,
     /// The open city page's purchase and automation.
     pub city: Option<CityEconomy>,
     /// Byzantium's open offer for a rival city.
@@ -923,6 +927,20 @@ impl ClientSession {
             conversion: conversion_options(view, orders),
             goal_techs: matches!(page, Some(EconomyPage::ResearchGoal))
                 .then(|| goal_techs(view, orders)),
+            tech_art: match page {
+                Some(EconomyPage::ResearchGoal | EconomyPage::FreeTechs { .. }) => view
+                    .research
+                    .catalog
+                    .iter()
+                    .map(|t| {
+                        (
+                            format!("{:?}", t.tech),
+                            crate::art::tech_art(view, t.tech).0,
+                        )
+                    })
+                    .collect(),
+                _ => BTreeMap::new(),
+            },
             city: city.map(|id| {
                 let head = self.plan.production_queue(view, id).first().copied();
                 CityEconomy {
