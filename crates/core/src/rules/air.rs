@@ -2748,6 +2748,54 @@ mod tests {
         assert_eq!(find(&next, p_evac).unwrap().city, city_b);
     }
 
+    /// The royal tomb takes the city's Production, but a Settler already paid for still completes and
+    /// takes its citizen (#2788).
+    #[test]
+    fn projected_raze_lost_aircraft_counts_a_covered_settler_while_the_tomb_is_built() {
+        for covered in [true, false] {
+            let (mut s, _home, _enemy) = arena();
+            s.player_mut(P0).faction = crate::Faction::Egypt;
+            s.player_mut(P0).tomb_work = true;
+            let source = city(&mut s, 0, hex(6, 2), 2);
+            base_new(&mut s, source, UnitKind::Bomber);
+            let bomber = s.aircraft.last().unwrap().id;
+            let settler = crate::ProductionItem::Unit {
+                unit: UnitKind::Settler,
+            };
+            let cost = crate::economy::city_production_cost(&s, &s.cities[&source], settler);
+            {
+                let c = s.cities.get_mut(&source).unwrap();
+                c.founder = P1;
+                c.original_capital = false;
+                c.resistance = 0;
+                c.producing = Some(settler);
+                c.production_stored = if covered { cost } else { cost - 1 };
+            }
+            let view = crate::view::player_view(&s, P0);
+            let raze = vec![Order::Raze {
+                city: source,
+                razing: true,
+            }];
+            let (next, _) = crate::resolve_turn(&s, &orders(0, raze.clone()));
+            let lost: Vec<UnitId> = find(&next, bomber)
+                .is_none()
+                .then_some(bomber)
+                .into_iter()
+                .collect();
+            assert_eq!(lost.is_empty(), !covered);
+            assert_eq!(
+                crate::rules::cities::projected_raze_lost_aircraft(&s, P0, source, &raze),
+                lost,
+                "live, covered: {covered}"
+            );
+            assert_eq!(
+                crate::rules::cities::projected_raze_lost_aircraft_from_view(&view, source, &raze),
+                lost,
+                "view, covered: {covered}"
+            );
+        }
+    }
+
     #[test]
     fn projected_raze_lost_aircraft_live_and_view_match_queued_aircraft_purchase() {
         let (mut s, home, _enemy) = arena();

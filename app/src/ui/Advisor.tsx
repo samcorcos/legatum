@@ -20,7 +20,7 @@ import { Kbd } from './index';
 import { useGuide } from './guideState';
 import { useOverlays } from '../map/overlays';
 import { discoveriesUsed } from './advisorDiscovery';
-import { pendingResearchQueue } from '../orders';
+import { researchChosen } from '../orders';
 import { advisorSuggestion, eraEntryFromReport, practiceKind, useAdvisor, type AdvisorStep, type AdvisorTarget, type PracticeKind } from './advisorModel';
 import { useCoarsePointer } from './useCoarsePointer';
 import { useFightsPlaying } from '../celebrate/FightStrip';
@@ -327,6 +327,11 @@ function reachableInstruction(
   return step.instruction;
 }
 
+/** The map's own surface: MapCanvas's canvas, or the Rust map's canvas or bare wrapper, not a card standing on it. */
+export function onMapSurface(hit: Element | null): boolean {
+  return !!hit && (hit.matches('[data-game-map]') || (hit.matches('canvas.map-canvas') && !!hit.closest('[data-game-map]')));
+}
+
 /** The tile's place is inside the map's box, though a panel may stand over it. */
 function tileInWindow(hex: Hex): boolean {
   const at = tileOnScreen(hex), map = document.querySelector<HTMLElement>('[data-game-map]')?.getBoundingClientRect();
@@ -338,7 +343,9 @@ function targetRect(target: AdvisorTarget): { x: number; y: number; width: numbe
   if (target.kind === 'tile') {
     const at = tileOnScreen(target.hex);
     if (!at || !tileInWindow(target.hex)) return null;
-    if (!document.elementFromPoint(at.x, at.y)?.closest('[data-game-map]')) return null;
+    // The map itself must be on top there: the Rust map's cards stand inside its [data-game-map] wrapper, and a ring on
+    // a card would point at the card.
+    if (!onMapSurface(document.elementFromPoint(at.x, at.y))) return null;
     const r = at.radius * 1.1;
     return { x: at.x - r, y: at.y - r, width: 2 * r, height: 2 * r, tile: true };
   }
@@ -562,7 +569,7 @@ function usePractice() {
   }, [turn, ready, practise]);
   const researchWasOpen = useRef(false);
   useEffect(() => {
-    if (researchWasOpen.current && !techOpen && turn !== undefined && pendingResearchQueue(orders ?? [])?.length) practise(['closeResearch'], turn);
+    if (researchWasOpen.current && !techOpen && turn !== undefined && orders?.some((o) => o.type === 'SetResearch' || o.type === 'SetResearchQueue' || o.type === 'SetResearchGoal') && view && researchChosen(orders, view.research)) practise(['closeResearch'], turn);
     researchWasOpen.current = techOpen;
   }, [techOpen]);
 }

@@ -9,7 +9,7 @@ import { hexEq, tileIndex } from '../hex';
 import { comingTurnMoves, moveBonusSource } from '../path';
 import { cityFireIsLethal, unitCityFireText, upgradeSaves } from '../cityFire';
 import { hasRangedShot } from '../rangedTargets';
-import { canAutoExplore, attacksInMelee, SIEGE_USES_IRON, UNIT_STATS, itemName } from '../data';
+import { canAutoExplore, attacksInMelee, UNIT_STATS, itemName } from '../data';
 import { canUnitFortify, describeOrder, errorsWhere, orderUnit, pendingPromoteOrder, pendingRenameOrder, pendingUnitOrder, sleepOrderText } from '../orders';
 import { healBlocker, healForecast } from '../commands';
 import { playerInk } from '../theme';
@@ -23,8 +23,8 @@ import { strengthBonus } from '../promotion';
 import { attackableEnemies } from '../map/unitEra';
 import { foundCityUnitBlocker, isFounderCandidate, isReadyFounder, settlementSite } from '../settlement';
 import { COLONIA_FOUND_LABEL, isColoniaFounder } from '../goalCities';
-import { upgradeCheck } from './UnitImprovements';
-import { pendingSpend, goldOnHand } from './productionPurchases';
+import { siegeBlocker, upgradeCheck } from './UnitImprovements';
+import { pendingSpend } from './productionPurchases';
 import { pendingRetire, retireEntry } from '../goalActions';
 
 /** The unit card's one primary order. The phone's short sheet and the full card both ask this, so they never disagree. */
@@ -155,8 +155,7 @@ export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
     : upgradeSavesIt && lastShot && upgrade && !upgrade.blocker ? `${cityFire} Upgrade to save it, or take a last shot.`
     : upgradeSavesIt ? `${cityFire} Only an upgrade saves it.`
     : `${cityFire} No order can save it.`;
-  const siegeBlocked = unit.siege_offer?.blocker ?? (unit.siege_offer && unit.siege_offer.price.total > 0 && siegeGold < unit.siege_offer.price.total ? `Needs ${unit.siege_offer.price.total} Gold (${goldOnHand(siegeGold, view)})`
-    : unit.siege_offer && SIEGE_USES_IRON && (siegeBalance.supply.get('Iron') ?? 0) >= (view.supply?.find((s) => s.resource === 'Iron')?.spare ?? 0) ? 'No Iron to spare after your queued orders.' : null);
+  const siegeBlocked = siegeBlocker(unit, view, siegeGold, siegeBalance.supply);
   const roleAction = unit.kind === 'Scout' || unit.kind === 'Settler';
   const improvePrimary = doomed ? (upgradeSavesIt && upgrade && !upgrade.blocker ? 'upgrade' : null) : !roleAction && upgrade && !upgrade.blocker ? 'upgrade'
     : !roleAction && unit.siege_offer && !siegeBlocked ? 'siege' : null;

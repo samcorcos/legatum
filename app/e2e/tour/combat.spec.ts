@@ -76,7 +76,9 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
       if (unit === setup.archer) await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().setMode('ranged'));
       await aim(page, await posOf(page, 'city', setup.open), forecast);
       // One card shows the city, the garrison under it and whether the city is captured this turn (user, 2026-10-19, T187 Lugano).
-      await expect(garrison).toContainText('Archer garrison');
+      // An unchanged garrison has no row; the capture line says what it keeps (#2696).
+      await expect(page.getByTestId('forecast-assault-capture')).toContainText('Archer garrison');
+      await expect(garrison).toHaveCount(0);
       await expect(page.getByTestId('forecast-defender-hp')).toContainText('→');
       await expect(page.getByTestId('forecast-assault-city')).toHaveCount(0);
       await expect(page.getByTestId('forecast-assault-capture')).toContainText(unit === setup.archer ? 'A shot cannot capture a city.' : 'not captured this turn');
@@ -89,7 +91,8 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await selectThing(page, 'unit', setup.nearWalled);
     await centred(page, setup.nearWalled);
     await aim(page, await posOf(page, 'city', setup.walled), forecast);
-    await expect(garrison).toContainText('Spearman garrison');
+    await expect(page.getByTestId('forecast-assault-capture')).toContainText('Spearman garrison');
+    await expect(garrison).toHaveCount(0);
     await expect(page.getByTestId('forecast-city-fire')).toBeVisible();
     await expect(page.getByTestId('forecast-attacker-hp')).toBeVisible();
     await expectWhole(forecast);
@@ -110,7 +113,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await selectThing(page, 'unit', setup.second);
     await centred(page, setup.second);
     await aim(page, await posOf(page, 'city', setup.open), forecast);
-    await expect(page.getByTestId('forecast-counter-split')).toContainText(/^1 other unit also attacks, so you share the counterattack\. You lose \d+ health(, not \d+| to it)\.$/);
+    await expect(page.getByTestId('forecast-counter-split')).toContainText(/^1 other unit also attacks, so you share the counterattack: \d+ health(, not \d+)?\.$/);
     await expect(page.getByTestId('forecast-assault')).toContainText('2 attacks this turn');
     await expect(page.getByTestId('forecast-assault-garrison')).toContainText('garrison');
     await expectWhole(forecast);

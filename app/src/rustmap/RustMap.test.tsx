@@ -6,6 +6,8 @@ import { worldBounds } from '../map/render';
 import { hexToPixel } from '../hex';
 import { useGame } from '../store';
 import { useMapTouch } from '../map/mapTouch';
+import { centerOnWorld, mapViewport } from '../map/camera';
+import { setOverlay } from '../map/overlays';
 import { loadRustMap } from './load';
 import RustMap from './RustMap';
 import type { FromMap, ToMap } from './rustmap.worker';
@@ -121,7 +123,7 @@ it.each([
   refuse();
   show();
   expect(onFail).toHaveBeenCalledOnce();
-  expect(document.querySelector('canvas')).toBeNull();
+  expect(document.querySelector('canvas.map-canvas')).toBeNull();
   if (what === 'worker') expect(FakeWorker.last).toBeUndefined();
   else expect(FakeWorker.last.terminate).toHaveBeenCalledOnce();
   document.dispatchEvent(new Event('visibilitychange'));
@@ -181,7 +183,7 @@ function onBoard() {
   // The middle of the (zero-sized) map is the tile the test taps.
   Object.assign(camera, hexToPixel({ q: 6, r: 2 }, 36), { zoom: 1 });
   redraw();
-  return { worker: FakeWorker.last, wrap: document.querySelector<HTMLElement>('[data-rust-map]')!, canvas: document.querySelector('canvas')! };
+  return { worker: FakeWorker.last, wrap: document.querySelector<HTMLElement>('[data-rust-map]')!, canvas: document.querySelector('canvas.map-canvas')! };
 }
 
 it('can be reached by keyboard like the ordinary map, and pans with the arrow keys', () => {
@@ -298,6 +300,51 @@ it('tells the worker the hovered tile, a tile at a time', () => {
   expect(lastTurn(worker).hover).toEqual({ q: 6, r: 2 });
   act(() => { canvas.dispatchEvent(pointer('pointerleave', { x: 0, y: 0 }, { pointerType: 'mouse' })); });
   expect(lastTurn(worker).hover).toBeNull();
+});
+
+it('knows a touch screen before its first touch: the first turn it tells the worker is a finger\'s', () => {
+  const coarse = (yes: boolean) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: yes && q === '(pointer: coarse)', addEventListener() {}, removeEventListener() {} }));
+  coarse(true);
+  show();
+  expect(lastTurn(FakeWorker.last).touch).toBe(true);
+  // A mouse then says otherwise.
+  act(() => { document.querySelector('canvas.map-canvas')!.dispatchEvent(pointer('pointerdown', { x: 0, y: 0 }, { pointerType: 'mouse' })); });
+  act(() => { document.querySelector('canvas.map-canvas')!.dispatchEvent(pointer('pointerup', { x: 0, y: 0 }, { pointerType: 'mouse' })); });
+  act(() => useGame.setState({ mode: 'move' }));
+  expect(lastTurn(FakeWorker.last).touch).toBe(false);
+  act(() => root.render(null));
+  coarse(false);
+  show();
+  expect(lastTurn(FakeWorker.last).touch).toBe(false);
+});
+
+it('takes the tiles where a click picks from the worker', () => {
+  show();
+  FakeWorker.last.say({ type: 'picks', json: JSON.stringify([{ q: 1, r: 2 }]) });
+  vi.advanceTimersByTime(1_000);
+  expect(onFail).not.toHaveBeenCalled();
+});
+
+it('stands the ordinary map\'s minimap, lens bar and compass beside it, and the minimap moves it', () => {
+  const { worker } = onBoard();
+  expect(document.querySelector('.minimap [data-testid="minimap-canvas"]')).not.toBeNull();
+  expect(document.querySelector('.minimap .map-lenses [data-overlay="yields"]')).not.toBeNull();
+  expect(document.querySelector('[data-rust-map] .map-compass')).not.toBeNull();
+  // The minimap reads where the map looks, and a click there moves it (camera.ts).
+  const { camera } = (window as unknown as { legatumRustMap: { camera: { x: number; y: number; zoom: number } } }).legatumRustMap;
+  expect(mapViewport()).toMatchObject({ x: camera.x, y: camera.y, zoom: camera.zoom });
+  act(() => centerOnWorld(120, 80));
+  expect(worker.sent.at(-1)).toMatchObject({ type: 'camera', x: 120, y: 80 });
+});
+
+it('tells the worker the lens: the Settle sites it should wash and whether Yields is on', () => {
+  setOverlay('yields', false);
+  const { worker } = onBoard();
+  const lastLens = () => JSON.parse((worker.sent.findLast((m) => m.type === 'lens') as { json: string }).json);
+  expect(lastLens()).toEqual({ settle: [], yields: false });
+  act(() => { (document.querySelector('.map-lenses [data-overlay="yields"]') as HTMLButtonElement).click(); });
+  expect(lastLens()).toMatchObject({ yields: true });
+  setOverlay('yields', false);
 });
 
 it('tells the worker the panels over the map, and takes the banners it drew', () => {

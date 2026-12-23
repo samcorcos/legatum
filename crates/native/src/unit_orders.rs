@@ -390,7 +390,7 @@ impl ClientSession {
             UnitRequest::Stops { on } => {
                 if !on {
                     self.unit_orders.stops = None;
-                } else if waypoint_route(&self.plan.orders, id).is_some()
+                } else if waypoint_route(&self.plan.orders, &unit).is_some()
                     || matches!(pending, Some(Order::MoveUnit { .. }))
                 {
                     self.unit_orders.stops = Some(id);
@@ -571,25 +571,24 @@ impl ClientSession {
     /// TS `addWaypointSelected`: the next leg from the end of the unit's route to `hex`, joined on; the order keeps
     /// exactly this route (`stop_on_block`). A tap on the unit's own tile, or on the route's end, stops adding.
     fn add_stop(&mut self, unit: &UnitView, hex: Hex) -> Result<(), String> {
-        let base: Vec<Hex> = match self.plan.pending_unit_order(unit.id) {
-            Some(Order::MoveUnitPath { path, .. }) => path.clone(),
-            Some(Order::MoveUnit { to, .. }) => self.route(unit.id, *to).path.unwrap_or_default(),
-            _ => Vec::new(),
-        };
+        // The route a stop is added to: a confirmed route, or a one-tile move (`waypoint_route`); else a new one.
+        let base: Vec<Hex> = waypoint_route(&self.plan.orders, unit).unwrap_or_default();
         let end = base.last().copied().unwrap_or(unit.pos);
         if hex == unit.pos || hex == end {
             self.unit_orders.stops = None;
             return Ok(());
         }
-        if legatum_client::intent::enemy_at(&self.view, end) {
-            self.notice = Some("This route already ends in an attack.".into());
+        if legatum_client::unit_orders::route_ends_in_attack(&self.view, &self.plan.orders, end) {
+            self.notice =
+                Some("This route ends in an attack. Tap Done, then give a new move.".into());
             return Ok(());
         }
         if peaceful_team_at(&self.view, hex).is_some() {
             self.notice = Some("You are at Peace with them, so the route can't stop there.".into());
             return Ok(());
         }
-        let Some(leg) = route_leg(&self.view, unit, end, hex) else {
+        // The first stop is planned as a move is, later legs as `addWaypointSelected` plans them (`route_leg`).
+        let Some(leg) = route_leg(&self.view, &self.plan.orders, unit, &base, hex) else {
             self.notice = Some(format!(
                 "{} can't get there.",
                 unit_name(&self.view, unit.owner, unit.kind)

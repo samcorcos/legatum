@@ -14,6 +14,7 @@
 
 use crate::GAMES;
 use crate::playback::{self, Playback};
+use crate::sound;
 use legatum_client::advisor::{
     AdvisorInput, AdvisorMemory, AdvisorTarget, Control, Screen, Suggestion, advisor_suggestion,
 };
@@ -40,9 +41,9 @@ use legatum_client::map_tap::{MapTap, confirmed_order, map_tap};
 use legatum_client::marks::Picked;
 use legatum_client::pickers::{PickerRow, item_name, production_rows, research_rows, unit_name};
 use legatum_client::plan::{Decision, next_unit_needing_orders, unit_action};
-use legatum_client::route::{RoutePreview, RouteRisk};
+use legatum_client::route::{RouteDanger, RoutePreview, RouteRisk};
 use legatum_client::{
-    Plan, PointerIntent, found_city_blocker, pending_decisions, pointer_intent, preview_route,
+    Plan, PointerIntent, found_city_blocker, pending_decisions, player_route, pointer_intent,
     reach_tiles, units_needing_orders,
 };
 use legatum_core::diplomacy::{Agreement, ProposalId, TreatyKind};
@@ -495,6 +496,8 @@ pub struct Snapshot {
     pub moment: Option<crate::moments::Moment>,
     /// Moments waiting behind it, shown one at a time.
     pub moments_waiting: usize,
+    /// The feedback for what the request just did to the plan (`sound::order_feel`): "commit", "queue", "purchase"...
+    pub feel: Option<&'static str>,
     /// What the music is for: War or Peace, your people, your era.
     pub music: legatum_client::music::MusicChoice,
     /// The supply coins and the open supply's page (`supply.rs`).
@@ -1220,7 +1223,6 @@ impl ClientSession {
                 }
                 playback::publish(self.handle, fights);
             }
-            let feel = playback::battle_feel(&parse_events(&events), self.view.me);
             // The seat's own view as it planned the turn that ended; none if this phone missed that turn.
             let planned = Some(&before).filter(|b| same_game && result["turn"] == b.turn);
             let report = turn_report(planned, &self.view, &result, &events);
@@ -1238,6 +1240,12 @@ impl ClientSession {
                     .collect()
             } else {
                 crate::moments::moments(&before, &self.view, &parse_events(&events))
+            };
+            let feel = if was_out {
+                sound::watched_turn(&parse_events(&events), &as_seat(&self.view, seat))
+            } else {
+                let before = same_game.then_some(&before);
+                sound::turn_sounds(&parse_events(&events), before, &self.view, &moments)
             };
             self.queue_moments(moments);
             let lines = crate::report::summary(&report, TURN_LINES);
@@ -1663,6 +1671,22 @@ impl ClientSession {
     /// Answer one request with the snapshot after it. A refused action is not an error: the snapshot's
     /// `notice` says why. Errors are for requests that make no sense (a closed game, bad JSON).
     pub fn call(&mut self, request: &str) -> Result<Snapshot, String> {
+        let (turn, orders, deal) = (self.view.turn, self.plan.orders.clone(), self.dealing());
+        let mut answer = self.answer(request)?;
+        // A new turn clears the plan: that is no order.
+        if self.view.turn == turn {
+            answer.feel = sound::order_feel(&orders, &self.plan.orders)
+                .or((!deal && self.dealing()).then_some("sheet"));
+        }
+        Ok(answer)
+    }
+
+    /// Whether the deal table is open.
+    fn dealing(&self) -> bool {
+        self.deal.borrow().draft.is_some()
+    }
+
+    fn answer(&mut self, request: &str) -> Result<Snapshot, String> {
         // A moment covers everything: a page tapped just as the turn resolved never opens under it.
         if !self.moments.is_empty() && opens_a_page(request) {
             return self.snapshot();
@@ -2428,7 +2452,8 @@ impl ClientSession {
         Ok(())
     }
 
-    /// The route `unit` would take to `to`, with this turn's other orders (its own order is replaced).
+    /// The route `unit` would take to `to`, with this turn's other orders (its own order is replaced), planned as the
+    /// web orders it: round known enemy reach and through friends sure to clear their tile (`player_route`).
     fn route(&self, unit: UnitId, to: Hex) -> RoutePreview {
         let others: Vec<Order> = self
             .plan
@@ -2437,7 +2462,7 @@ impl ClientSession {
             .filter(|o| unit_action(o) != Some(unit))
             .cloned()
             .collect();
-        preview_route(&self.view, &others, unit, to)
+        player_route(&self.view, &others, unit, to)
     }
 
     fn confirm(&mut self) -> Result<(), String> {
@@ -2612,8 +2637,8 @@ impl ClientSession {
         let playback_ms = ms(step);
         let report = turn_report(Some(&before), &self.view, &result, &events);
         let seen = parse_events(&events);
-        let feel = playback::battle_feel(&seen, self.view.me);
         let moments = crate::moments::moments(&before, &self.view, &seen);
+        let feel = sound::turn_sounds(&seen, Some(&before), &self.view, &moments);
         self.queue_moments(moments);
         let lines = crate::report::summary(&report, TURN_LINES);
         self.report = Some(report);
@@ -2856,6 +2881,7 @@ impl ClientSession {
                         attack_in_place: true,
                         risk: None,
                         crossed: Vec::new(),
+                        danger: None,
                     },
                     forecast: self.shot_forecast(tap.unit, tap.target),
                     risk_text: None,
@@ -2869,6 +2895,16 @@ impl ClientSession {
                 .then(|| self.forecast(tap.unit, tap.target))
                 .flatten();
             let risk = route.risk.as_ref().map(|r| risk_text(view, r));
+            // Known enemy reach on this turn's route, in the web's words (`path.ts::routeDangerText`), after the risk.
+            let danger = route.danger.map(|d| match d {
+                RouteDanger::Leaving => "Enemies can catch this unit leaving.",
+                RouteDanger::Way => "Enemies can catch this unit on the way.",
+            });
+            let risk = match (risk, danger) {
+                (Some((text, _)), Some(d)) => Some((format!("{text} {d}"), false)),
+                (None, Some(d)) => Some((d.to_string(), false)),
+                (risk, None) => risk,
+            };
             Preview {
                 unit: tap.unit,
                 to: tap.target,
@@ -3086,6 +3122,7 @@ impl ClientSession {
                 m
             }),
             moments_waiting: self.moments.len().saturating_sub(1),
+            feel: None,
             unit_orders: self.unit_order_snapshot(),
             economy: self.economy_snapshot(),
             team: self.team_snapshot(),
@@ -5020,7 +5057,12 @@ mod tests {
         let snap = s.call(r#"{"m":"dismiss_moment"}"#).unwrap();
         assert!(snap.moment.is_none() && snap.moments_waiting == 0);
         // See the race opens the race page.
-        let mut hold = Moment::new("hold", "A rival nears victory".into(), "Rome".into(), "bad");
+        let mut hold = Moment::new(
+            "hold",
+            "A rival reached the VP target".into(),
+            "Rome".into(),
+            "bad",
+        );
         hold.action = Some("race");
         s.queue_moments(vec![hold]);
         let snap = s.call(r#"{"m":"dismiss_moment","act":true}"#).unwrap();

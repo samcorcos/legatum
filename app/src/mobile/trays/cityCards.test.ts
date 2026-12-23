@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { sameItem, siegeBonusOf } from '../../data';
+import { FACTIONS, sameItem, siegeBonusOf } from '../../data';
+import { nileYields } from '../../resources';
 import type { CityView, Order, PlayerView, ProductionItem, ProductionOption, UnavailableOption } from '../../types';
 import { buildCards, cityNow, detailFacts, nowNext, queueAfterStop, rateParts, shortBuyWhy, shortWhy, splitWallsName, waitReason } from './cityCards';
 
@@ -225,6 +226,20 @@ describe('kept progress', () => {
     const switched = cityNow({ view: viewWith(city), city, orders: [{ type: 'SetProductionQueue', city: 10, queue: [forge, market] }] });
     expect(switched.setAside).toEqual({ name: 'Spearman', progress: 12 });
     expect(switched.banked.map((b) => b.name)).toEqual(['Settler']);
+  });
+});
+
+describe('an improvement\'s yields', () => {
+  it('match the tile\'s own text for every people, so Egypt sees the Nile\'s Food and no Production', () => {
+    const gain = { food: 2, production: 1, gold: 1, science: 0 };
+    const city = cityWith({ options: [opt(farm(1), 30, 8, { improvement: { gain, resource: null, repair: false } as never })] });
+    for (const faction of FACTIONS) {
+      const view = viewWith(city);
+      view.players[0].faction = faction;
+      const shown = detailFacts(buildCards({ view, city, orders: [] }, null)[0], view, city).tiles.filter((t) => t.key in gain).map((t) => [t.key, t.value]);
+      expect(shown, faction).toEqual(Object.entries(nileYields(faction, gain)).filter(([, n]) => n > 0).map(([k, n]) => [k, `+${n}`]));
+      if (faction === 'Egypt') expect(shown).toEqual([['food', '+3'], ['gold', '+1']]);
+    }
   });
 });
 

@@ -3,7 +3,7 @@
 // line with where or the one fact that matters. The rules are shared with desktop (goalActionModel.ts, onlineSeats.ts).
 import { leaderPortraitUrl } from '../../brand/ornaments';
 import { awayLine, awayPlayers, type AwayPlayer } from '../../awayPlayers';
-import { empireOfPlayer } from '../../empires';
+import { empireOfPlayer, unmetPlayer } from '../../empires';
 import { feel } from '../../feel';
 import { clearAction } from '../../goalActions';
 import { goalRow } from '../../goalActionModel';
@@ -88,7 +88,7 @@ function goalProgress(view: PlayerView, kind: string): string | null {
 
 /** A seat's second line: its empire, its connection and its orders this turn; your own row names only your empire. */
 export function seatLine(row: SeatRow, view: PlayerView): string {
-  const empire = view.players.some((p) => p.id === row.player) ? empireOfPlayer(view, row.player) : null;
+  const empire = !view.players.some((p) => p.id === row.player) ? null : unmetPlayer(view, row.player) ? 'Unknown empire' : empireOfPlayer(view, row.player);
   if (row.me) return empire ?? row.ownName ?? '';
   return [empire, row.conn, `${row.orders} ${row.orders === 1 ? 'order' : 'orders'}`].filter(Boolean).join(' · ');
 }

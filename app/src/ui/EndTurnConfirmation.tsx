@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef } from 'react';
 import { keepTurns } from '../format';
+import { noConnectionReason } from '../connectionWords';
 import { useGame } from '../store';
 import { pendingDecisions, queueOrder, reviewDecision, type PendingDecision } from '../turnFlow';
 import { awayLine, awayPlayers, namesList, type AwayPlayer } from '../awayPlayers';
@@ -49,6 +50,7 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
   const awayKey = useGame((s) => JSON.stringify(awayPlayers(s)));
   const away = JSON.parse(awayKey) as AwayPlayer[];
   const offline = useGame((s) => s.client?.kind === 'remote' && s.net?.conn !== 'open');
+  const conn = useGame((s) => s.net?.conn);
   const blocked = useGame((s) => !!s.busy) || offline;
   const dialog = useRef<HTMLDialogElement>(null);
   const firstButton = useRef<HTMLButtonElement>(null);
@@ -90,7 +92,7 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
     </p>
     {pending.length > 0 && <ul>{pending.map((d) => <li key={`${d.kind}-${'id' in d ? d.id : ''}`}>{keepTurns(d.label)}</li>)}</ul>}
     {points.vp > 0 && <p id={pointsLine} className="end-turn-points" data-testid="end-turn-points"><b>{availableWords(points.vp)}</b>: you can {sourceList(points)}.</p>}
-    {offline && <p className="act-reason" role="status">Reconnecting to the host. You can end the turn once it is back.</p>}
+    {offline && <p className="act-reason" role="status">{noConnectionReason(conn)}</p>}
     <div className="end-turn-actions">
       <button ref={firstButton} className="btn primary" disabled={blocked} onClick={() => {
         close();

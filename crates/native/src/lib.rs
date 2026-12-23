@@ -18,6 +18,7 @@ pub mod city;
 pub mod cloud;
 pub mod deal;
 pub mod feedback;
+pub mod icons;
 pub mod lens;
 pub mod lists;
 pub mod map;
@@ -29,6 +30,7 @@ pub mod report;
 pub mod rivals;
 pub mod saves;
 pub mod session;
+pub mod sound;
 pub mod worldmap;
 
 use legatum_wasm::Game;

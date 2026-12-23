@@ -192,6 +192,18 @@ export function effectiveResearchQueue(orders: Order[], research: ResearchView):
   return pendingResearchQueue(orders) ?? (research.queue?.length ? research.queue : research.current ? [research.current] : []);
 }
 
+/** The research goal after this turn's edits, or null once it is known. */
+export function researchGoal(orders: Order[], research: ResearchView): TechId | null {
+  const o = orders.findLast((x) => x.type === 'SetResearchGoal');
+  const goal = o?.type === 'SetResearchGoal' ? o.tech : research.goal ?? null;
+  return goal && !research.known.includes(goal) ? goal : null;
+}
+
+/** Nothing left to choose: a technology is queued, or a goal will fill the empty queue (core `follow_research_goal`). */
+export function researchChosen(orders: Order[], research: ResearchView): boolean {
+  return effectiveResearchQueue(orders, research).length > 0 || researchGoal(orders, research) !== null;
+}
+
 export function setResearchQueue(orders: Order[], techs: TechId[], research: ResearchView): Order[] {
   const rest = orders.filter((o) => o.type !== 'SetResearch' && o.type !== 'SetResearchQueue');
   const current = effectiveResearchQueue([], research);

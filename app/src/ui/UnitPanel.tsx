@@ -71,6 +71,7 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
       tip="Choose a tile on the map. Your route and combat forecast appear before you click. Esc cancels targeting. You can also right-click a destination, or drag from the unit to plot a path." />
   );
 
+  const rangedBeside = !locked && unit.ranged > 0 && lead !== 'ranged', rangedBlocked = closed || onWater;
   const rangedAction = (primary: boolean) => (
     <Action label="Ranged Attack" primary={primary} disabled={closed || onWater} reason={closed ? "Leave closed foreign territory before attacking" : onWater ? "Embarked units cannot make ranged attacks" : undefined} hotkey="R" active={mode === 'ranged' || pending?.type === 'RangedAttack'} onClick={toggleRangedMode} tip={bow ? `Shoot a target ${unit.range === 1 ? 'next to' : `within ${unit.range} tiles of`} this ${fromLabel}, from where it stands: no return fire, and it never moves. A shot cannot take a city. Right-click the target instead to charge it. One order a turn.` : `Pick a target within ${unit.range} tiles. Only if the unit doesn't move this turn.`} />);
   return (
@@ -195,9 +196,10 @@ export function UnitPanel({ unit, view }: { unit: UnitView; view: PlayerView }) 
             );
           })()}
           {lead === 'ranged' && rangedAction(true)}
-          <div className="unit-movement-actions">{moveAction}{unit.kind !== 'Scout' && exploreAction}</div>
+          {/* A shot that isn't the lead sits with Move: one row in short windows. Blocked, it keeps a row for its reason. */}
+          <div className="unit-movement-actions">{moveAction}{unit.kind !== 'Scout' && exploreAction}{rangedBeside && !rangedBlocked && rangedAction(false)}</div>
           {joinCampaign && <Action label={joinCampaign.label} icon="mark-campaign" onClick={joinCampaign.run} tip={joinCampaign.tip} />}
-          {!locked && unit.ranged > 0 && lead !== 'ranged' && rangedAction(false)}
+          {rangedBeside && rangedBlocked && rangedAction(false)}
           {!locked && unit.ranged > 0 && view.cities.some((c) => c.owner === view.me && c.pos.q === unit.pos.q && c.pos.r === unit.pos.r) && (
             <Action label={standing === 'AutoFire' ? 'Stop auto-fire' : 'Auto-fire from city'} icon="mark-autofire" hotkey="V"
               active={standing === 'AutoFire' || pending?.type === 'SetAutoFire' && pending.enabled}
@@ -264,13 +266,13 @@ function RetireAction({ unit, view, retiring, blocker }: { unit: UnitView; view:
   const reason = blocker && (agoge
     ? <>{blocker.split(':')[0]}. The map marks the cities where he can retire. <button className="link" onClick={() => jumpTo(agoge.pos)}>Show on map</button></>
     : 'Build an Agoge first: veterans retire in a city that has one.');
-  return <Action label={goal.unitAction ?? 'Retire this veteran'} active={retiring} disabled={!!blocker && !retiring} reason={retiring ? undefined : reason ?? undefined}
+  return <div className="unit-retire"><Action label={goal.unitAction ?? 'Retire this veteran'} active={retiring} disabled={!!blocker && !retiring} reason={retiring ? undefined : reason ?? undefined}
     onClick={() => (retiring ? editOrders((o) => clearRetire(o, unit.id)) : set({ goalDialog: 'RetireVeteran', goalDialogUnit: unit.id }))}
     summary={retiring ? 'Leaves the army for good when the turn ends. Choose it again to cancel.' : blocker ? undefined : `${r.retired + 1} of ${r.target} toward ${goal.name} (+${vp} VP when the last is retired).`}
     tip={<>
       <p>{goal.name}: retire {r.target} veterans (promotion level {r.level} or higher) in a city with an Agoge. Each leaves your army for good; the {vp} VP is kept once the last is retired.</p>
       <p>{r.retired} of {r.target} retired so far.</p>
-    </>} />;
+    </>} /></div>;
 }
 
 /** Level-3+ veteran name display and minimal inline rename control (strictly plain text). */

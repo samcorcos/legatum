@@ -19,7 +19,7 @@ export function eventIcon(e: Event, faction?: (player: number) => Faction | unde
     case 'CityRazeTick': return 'goal-new-fire';
     case 'Battle': return e.ranged ? 'unit-archer' : 'unit-spearman';
     case 'UnitDestroyed': return unitIconName(e.unit_kind, faction?.(e.owner));
-    case 'UnitPromoted': return unitIconName(e.unit_kind, faction?.(e.owner));
+    case 'UnitPromoted': case 'UnitSpecialized': return unitIconName(e.unit_kind, faction?.(e.owner));
     case 'CityFounded': return 'emblem-founded';
     case 'FlowerWars':
     case 'CityGrew': return 'emblem-growth';

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath, URL as NodeURL } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { projectedRazeLostAircraft, razeLosses } from './razeLosses';
+import { projectedPopulationForRaze, projectedRazeLostAircraft, razeLosses } from './razeLosses';
 import type { Order, PlayerView } from './types';
 import { WasmClient } from './wasmClient';
 
@@ -64,6 +64,31 @@ describe.skipIf(!available)('razeLosses aircraft evacuation projection (WASM)', 
     ];
     expect(projectedRazeLostAircraft(view, captured.id, competing)).toEqual([51]);
     expect(razeLosses(view, captured, competing).aircraft).toBe(1);
+  });
+
+  it('while the Royal Tomb takes the Production, counts only a Settler already paid for (#2788)', async () => {
+    const view = await makeBaseView();
+    const [, captured] = view.cities;
+    captured.population = 2;
+    captured.occupation_lock = null;
+    const d = captured.detail!;
+    // The start's size-1 city can't train a Settler yet, so its option is made from another unit's.
+    const settler = structuredClone(d.options.find((o) => o.item.kind === 'Unit')!);
+    settler.item = { kind: 'Unit', unit: 'Settler' };
+    d.options = [settler];
+    d.resistance = 0;
+    d.producing = settler.item;
+    settler.consumes_population = true;
+    // One Production short: it would finish this turn, but the tomb takes that Production.
+    settler.production_stored = settler.cost - 1;
+    settler.turns = 1;
+    settler.yields.total.production = 5;
+    for (const v of [undefined, view]) {
+      expect(projectedPopulationForRaze(captured, [], false, v)).toBe(1);
+      expect(projectedPopulationForRaze(captured, [], true, v)).toBe(2);
+    }
+    settler.production_stored = settler.cost;
+    for (const v of [undefined, view]) expect(projectedPopulationForRaze(captured, [], true, v)).toBe(1);
   });
 
   it('deducts 0 VP when razing a captured foreign wonder and 1 VP for the builder', async () => {

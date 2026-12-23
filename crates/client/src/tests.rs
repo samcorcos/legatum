@@ -740,6 +740,44 @@ fn decisions_list_units_then_idle_cities_then_research() {
     );
 }
 
+#[test]
+fn a_research_goal_answers_the_empty_queue() {
+    let mut s = game(&[0, 1]);
+    // Both empires hold a city, so neither is eliminated before research resolves.
+    city(&mut s, 0, hex(3, 3));
+    city(&mut s, 1, hex(9, 8));
+    let me = PlayerId(0);
+    let asks = |s: &GameState, orders: &[Order]| {
+        pending_decisions(&view_of(s.clone(), 0), orders)
+            .iter()
+            .any(|d| matches!(d, Decision::Research { .. }))
+    };
+    // What the core researches once the turn ends, beside what the player was asked.
+    let researches = |s: &GameState, orders: &[Order]| {
+        let (after, _) = resolve_turn(s, &[(me, orders.to_vec())].into());
+        after.player(me).researching.is_some()
+    };
+    let goal = |tech| Order::SetResearchGoal { tech };
+    let clear = Order::SetResearchQueue { techs: vec![] };
+    let mut standing = s.clone();
+    standing.player_mut(me).research_goal = Some(TechId::Gunpowder);
+    for (state, orders, asked) in [
+        (&s, vec![], true),
+        (&s, vec![goal(Some(TechId::Gunpowder))], false),
+        (&standing, vec![], false),
+        (&standing, vec![clear.clone()], false),
+        (&standing, vec![goal(None)], true),
+        (&standing, vec![clear, goal(None)], true),
+    ] {
+        assert_eq!(asks(state, &orders), asked, "{orders:?}");
+        assert_eq!(researches(state, &orders), !asked, "{orders:?}");
+    }
+    // A goal already known leads nowhere.
+    standing.player_mut(me).techs.insert(TechId::Gunpowder);
+    assert!(asks(&standing, &[]));
+    assert!(!researches(&standing, &[]));
+}
+
 // ---- founding ----
 
 #[test]
@@ -1199,4 +1237,38 @@ fn a_city_in_reach_is_under_attack_and_an_army_closing_in_raises_the_warning() {
     let alarms = city_alarms(&view_of(s, 0));
     let got: Vec<(CityId, AlarmKind)> = alarms.iter().map(|a| (a.city, a.kind)).collect();
     assert_eq!(got, vec![(a, AlarmKind::Attack), (b, AlarmKind::Approach)]);
+}
+
+// ---- the Yields overlay ----
+
+#[test]
+fn yield_tiles_list_explored_land_but_not_towns() {
+    let mut s = game(&[0]);
+    let town = hex(5, 5);
+    city(&mut s, 0, town);
+    terrain(&mut s, hex(7, 5), Terrain::Grassland);
+    let view = view_of(s, 0);
+    let tiles = crate::lens::yield_tiles(&view);
+    assert!(
+        tiles.iter().all(|t| t.hex != town),
+        "a town's tile has its banner, not icons"
+    );
+    let grass = tiles
+        .iter()
+        .find(|t| t.hex == hex(7, 5))
+        .expect("grassland yields");
+    let faction = view
+        .players
+        .iter()
+        .find(|p| p.id == view.me)
+        .unwrap()
+        .faction;
+    assert_eq!(
+        grass.yields,
+        crate::city::tile_yields(&view, faction, hex(7, 5))
+    );
+    assert!(grass.yields.food > 0);
+    // Tile order, row by row, as `buildOverlayTiles` lists them.
+    let order: Vec<usize> = tiles.iter().map(|t| view.index(t.hex).unwrap()).collect();
+    assert!(order.windows(2).all(|w| w[0] < w[1]));
 }

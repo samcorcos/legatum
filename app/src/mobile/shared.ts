@@ -26,3 +26,4 @@ export function useStoryHolds(): boolean {
   return holding || heldMoment(active);
 }
 export { improvementReason, SIEGE_TERRITORY, UPGRADE_TERRITORY } from '../ui/UnitImprovements';
+export { keepNameTogether } from '../ui/nameWrap';

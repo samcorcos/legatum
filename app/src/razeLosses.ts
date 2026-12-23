@@ -9,7 +9,7 @@ import { effectiveProduction } from './orders';
 import { counted } from './plural';
 import { GOAL_CITY_FACTION, GOAL_CITY_TITLE, goalCitiesAt } from './goalCities';
 import { liveEngineFor } from './settlement';
-import type { BuildingKind, CityView, Faction, Order, PlayerView } from './types';
+import type { BuildingKind, CityView, Faction, Order, PlayerView, ProductionOption } from './types';
 
 export interface RazeLosses {
   /** World wonders in the city's tiles, with the held VP each costs its builder. */
@@ -37,7 +37,8 @@ export function effectiveRazing(city: Pick<CityView, 'id' | 'razing'>, orders: r
 /**
  * Projected population entering this turn's raze tick, accounting for both queued
  * population-consuming purchases (such as a Settler) and ordinary population-consuming
- * production completing this turn.
+ * production completing this turn. `tombStopped`: the Royal Tomb takes this turn's Production, so only a build
+ * already paid for completes.
  */
 export function projectedPopulationForRaze(
   city: Pick<CityView, 'id' | 'population' | 'occupation_lock' | 'detail'>,
@@ -55,8 +56,10 @@ export function projectedPopulationForRaze(
     const consumesPop = opt ? !!opt.consumes_population : (o.item.kind === 'Unit' && o.item.unit === 'Settler');
     if (consumesPop && pop >= 2) pop -= 1;
   }
+  const production = (o: ProductionOption) => tombStopped ? 0 : o.yields.total.production;
+  const nextTurn = (o: ProductionOption) => tombStopped ? o.production_stored >= o.cost : o.turns === 1;
   const d = city.detail;
-  if (d && !tombStopped && d.resistance === 0 && city.occupation_lock == null && pop >= 2) {
+  if (d && d.resistance === 0 && city.occupation_lock == null && pop >= 2) {
     const producing = effectiveProduction([...orders], city.id, d.producing);
     if (producing) {
       const opt = d.options.find((x) => sameItem(x.item, producing));
@@ -83,15 +86,15 @@ export function projectedPopulationForRaze(
             const otherOpt = other.detail.options.find((x) => sameItem(x.item, otherProd));
             if (!otherOpt) continue;
             const otherCompletes = extraSettlers > 0
-              ? otherOpt.production_stored + otherOpt.yields.total.production >= settlerCost(extraSettlers) && otherOpt.turns > 0
-              : otherOpt.turns === 1;
+              ? otherOpt.production_stored + production(otherOpt) >= settlerCost(extraSettlers) && otherOpt.turns > 0
+              : nextTurn(otherOpt);
             if (otherCompletes) extraSettlers += 1;
           }
           const completes = extraSettlers > 0
-            ? opt.production_stored + opt.yields.total.production >= settlerCost(extraSettlers) && opt.turns > 0
-            : opt.turns === 1;
+            ? opt.production_stored + production(opt) >= settlerCost(extraSettlers) && opt.turns > 0
+            : nextTurn(opt);
           if (completes) pop -= 1;
-        } else if (opt.turns === 1) {
+        } else if (nextTurn(opt)) {
           pop -= 1;
         }
       }

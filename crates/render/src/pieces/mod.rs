@@ -5,8 +5,8 @@
 //! Each piece is painted on the CPU once (tiny-skia, at the device pixel ratio, as the web paints its cached sprite
 //! canvases) and shown by the GPU as a textured square ([`crate::gpu::MapRenderer::set_sprites`]). Pieces keep the
 //! web's screen sizes, so they are laid out again for every camera ([`layout`]), cheaply; a piece at a new size is
-//! painted ahead of the land ([`crate::work::spawn_first`]), and until it is back the same piece at its last size
-//! stands in, scaled. The pieces around a turn's fights are asked for before the camera goes there ([`Pieces::warm`]).
+//! painted ahead of the land ([`crate::work::spawn_first`]), and until it is back its last painting stands
+//! in, scaled (`family`, else `kin`). The pieces around a turn's fights are asked for before the camera goes there ([`Pieces::warm`]).
 //!
 //! Selection, reach, routes, pending orders and a queued shot's outline are `crate::overlay`'s. Not drawn yet: the
 //! attack preview and the target mark under the pointer; plain moves and idle animation; the siege ring's
@@ -197,6 +197,42 @@ fn family(piece: &Piece) -> (Piece, f64) {
     }
 }
 
+/// The same city, or the same kind of unit, however it looks now: what stands in when no [`family`] painting does. A
+/// captured city changes colours and emblem, new Walls redraw its banner, a seal shows a new
+/// population, and a unit gains a rank or digs in.
+fn kin(piece: &Piece) -> Option<Piece> {
+    let named = |spec: &banners::Spec| banners::Spec {
+        name: spec.name.clone(),
+        pop: None,
+        color: [0; 3],
+        tint: [0; 3],
+        capital: None,
+        glyph: None,
+        wall_tier: 0,
+        wall_upgrades: 0,
+        constantinople: false,
+    };
+    match family(piece).0 {
+        Piece::Unit(u) => Some(Piece::Unit(units::UnitLook {
+            rank: 0,
+            fortified: false,
+            stack: 0,
+            embarked: false,
+            ..u
+        })),
+        Piece::Pip(p) => Some(Piece::Pip(units::PipLook { rank: 0, ..p })),
+        Piece::Banner(b) => Some(Piece::Banner(banners::BannerLook {
+            spec: named(&b.spec),
+            ..b
+        })),
+        Piece::Seal(s) => Some(Piece::Seal(banners::SealLook {
+            spec: named(&s.spec),
+            ..s
+        })),
+        _ => None,
+    }
+}
+
 /// A piece on screen for the GPU: its pixels over a world rectangle `[x0, y0, x1, y1]`, at an opacity.
 #[derive(Clone)]
 pub struct SpriteQuad {
@@ -232,6 +268,8 @@ pub struct Pieces {
     ready: HashMap<Piece, (Arc<Painted>, u64)>,
     /// The last painted size of each piece, for stand-ins.
     latest: HashMap<Piece, (Arc<Painted>, f64)>,
+    /// The last painting of each piece's [`kin`], when `latest` has none.
+    kin: HashMap<Piece, (Arc<Painted>, f64)>,
     pending: HashSet<Piece>,
     tx: mpsc::Sender<(Piece, Painted)>,
     rx: mpsc::Receiver<(Piece, Painted)>,
@@ -260,6 +298,7 @@ impl Pieces {
             spots: layout::Spots::default(),
             ready: HashMap::new(),
             latest: HashMap::new(),
+            kin: HashMap::new(),
             pending: HashSet::new(),
             tx,
             rx,
@@ -353,6 +392,9 @@ impl Pieces {
             let painted = Arc::new(painted);
             let (fam, size) = family(&piece);
             self.latest.insert(fam, (painted.clone(), size));
+            if let Some(kin) = kin(&piece) {
+                self.kin.insert(kin, (painted.clone(), size));
+            }
             self.ready.insert(piece, (painted, self.frame));
         }
     }
@@ -480,6 +522,7 @@ impl Pieces {
                     let (fam, size) = family(&p.piece);
                     self.latest
                         .get(&fam)
+                        .or_else(|| self.kin.get(&kin(&p.piece)?))
                         .map(|(painted, was)| (painted.clone(), size / was))
                 }
             };
@@ -543,6 +586,9 @@ impl Pieces {
         self.ready.retain(|_, v| v.1 >= cut);
         if self.latest.len() > KEEP {
             self.latest.clear();
+        }
+        if self.kin.len() > KEEP {
+            self.kin.clear();
         }
     }
 }

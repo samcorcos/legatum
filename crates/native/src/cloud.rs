@@ -1166,7 +1166,7 @@ impl Cloud {
         } else if self.unrefreshed {
             (NOT_REFRESHED.into(), NOT_REFRESHED.into())
         } else if left > 0 {
-            (waiting, KEPT.into())
+            (waiting.clone(), waiting)
         } else {
             ("Synced".into(), KEPT.into())
         };

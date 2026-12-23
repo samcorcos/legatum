@@ -1,8 +1,9 @@
 // The plain facts and actions a view can offer against a team close to winning: how far it is from the target, who is already at
 // War with it, whether you can declare War on it, and which Alliance offers to its enemies you may make. Read from the viewer's
 // own PlayerView only; every sentence about a rule comes from the diplomacy actions the engine already validated.
-import { headNameIfMet, isTeamAlive, unmetTeam } from './empires';
-import { relationWith, warDeclaration } from './diplomacy';
+import { isNoGoldPlayer } from './data';
+import { headNameIfMet, isTeamAlive, unmetTeam, upkeepPrice, upkeepWaiver } from './empires';
+import { otherTeam, relationWith, warDeclaration } from './diplomacy';
 import type { DiplomaticAction, Order, PactPart, PactView, PlayerView, TeamId } from './types';
 
 /** A team this many VP short of its target is "close": the near-victory warning's threshold. */
@@ -65,9 +66,24 @@ function raceLead(view: PlayerView): { team: TeamId; lead: number } | null {
   return lead > 0 ? { team: scaled[0].team, lead } : null;
 }
 
-/** An Alliance offer's Gold: "60 Gold now and 1 Gold a turn" (empty when free). One wording for the strip, the War plate and the alarm. */
-export function allianceCost(action: DiplomaticAction): string {
-  return [action.cost > 0 ? `${action.cost} Gold now` : '', (action.upkeep ?? 0) > 0 ? `${action.upkeep} Gold a turn` : ''].filter(Boolean).join(' and ');
+/** An Alliance offer's Gold: "60 Gold now and 1 Gold a turn" (empty when free). One wording for the strip, the War plate and the alarm.
+ * `upkeep` off leaves the upkeep out, for a caller that says it in a note of its own (`waiverNote`).
+ * The Inca use no Gold, so they never owe any. */
+export function allianceCost(action: DiplomaticAction, view: PlayerView, upkeep = true): string {
+  return [action.cost > 0 ? `${action.cost} Gold now` : '', upkeep && !isNoGoldPlayer(view) && (action.upkeep ?? 0) > 0 ? upkeepPrice(action.upkeep!, upkeepWaiver(view, otherTeam(view, action.order))) : ''].filter(Boolean).join(' and ');
+}
+
+/** Why these Alliance offers cost no upkeep now, and what each costs later, when one War covers them all; else null.
+ * The caller then leaves the upkeep out of each offer's cost (`allianceCost`), so no line states a price and then denies it. */
+export function waiverNote(view: PlayerView, offers: readonly { team: TeamId; action: DiplomaticAction }[]): string | null {
+  if (isNoGoldPlayer(view)) return null;
+  const enemies = offers.map(({ team, action }) => ((action.upkeep ?? 0) > 0 ? view.diplomacy.upkeep_waivers?.find(([partner]) => partner === team)?.[1] : undefined));
+  const enemy = enemies[0];
+  if (enemy === undefined || enemies.some((e) => e !== enemy)) return null;
+  const upkeep = offers[0]!.action.upkeep;
+  return enemies.length > 1
+    ? `No upkeep for now: you or those empires are at War with ${headNameIfMet(view, enemy)}. Later, each Alliance costs ${upkeep} Gold a turn.`
+    : `No upkeep for now: one of you is at War with ${headNameIfMet(view, enemy)}. Later, the Alliance costs ${upkeep} Gold a turn.`;
 }
 
 /** The rival the race panel asks you to stand against, with its lead over the next team (0 when none leads by a whole VP). */
@@ -203,9 +219,12 @@ export function allyWarLabel(view: PlayerView, team: TeamId, allies: number): st
   return allies > 1 ? 'Declare War and offer Alliances' : 'Declare War and offer an Alliance';
 }
 
-/** "the Celts", "the Celts and the Mongols", "the Celts, the Mongols and the Swiss". */
+/** "the Celts", "the Celts and the Mongols", "the Celts, the Mongols and the Swiss". A team of two is already
+ * "the Swiss and the Indians", so a list with one takes a comma before its own "and": "the Swiss and the Indians, and the Celts". */
 export function andList(names: readonly string[]): string {
-  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join('');
+  if (names.length < 2) return names.join('');
+  const last = names.some((n) => n.includes(' and ')) ? ', and ' : ' and ';
+  return `${names.slice(0, -1).join(', ')}${last}${names[names.length - 1]}`;
 }
 
 /**

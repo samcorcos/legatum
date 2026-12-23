@@ -233,6 +233,7 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
     test(`polish: the treaty-signing moment (${kind}${gold ? `, ${gold} Gold` : ''})`, async ({ page }) => {
       await loadFixture(page, dealsSave(), TURN);
       const v = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]; });
+      if (kind === 'Alliance') v.diplomacy.upkeep_waivers = [[1, 2]];
       const proposal: PeaceProposal = { id: 3, from: 0, to: 1, proposer: 0, kind, created_turn: TURN - 2, respond_by: TURN - 1, relation_version: 0, ...(gold ? { gold: -gold } : {}) };
       const relation = { ...v.diplomacy.relations[0], state: kind === 'Alliance' ? 'Alliance' as const : 'Peace' as const, effective_turn: TURN, guarantee_until: TURN + 10 };
       const events: Event[] = [
@@ -249,6 +250,11 @@ for (const size of SIZES) test.describe(`deals ${size.name}`, () => {
       if (gold) await expect(card.getByTestId('moment-treaty-gold')).toHaveText(gold > 0 ? '+40 Gold from Switzerland' : '−60 Gold to Switzerland');
       await page.mouse.move(4, size.height / 2);
       await page.waitForTimeout(700); // let the emblem's seal settle
+      if (kind === 'Alliance') {
+        await expect(card.getByTestId('moment-treaty-upkeep')).toHaveText('No upkeep for now');
+        const body = await card.locator('.moment-body').evaluate((el) => [el.scrollHeight, el.clientHeight]);
+        expect(body[0], 'nothing on the card is cut off').toBeLessThanOrEqual(body[1]);
+      }
       await shot(page, size, name);
     });
   }

@@ -1,7 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from '../store';
 import type { Order, PlayerView } from '../types';
-import { applyTap, selectAt, turnOf } from './input';
+import { placeCard } from '../map/placeCard';
+import { applyTap, cardAnchorOf, selectAt, turnOf } from './input';
 
 vi.mock('../commands', () => ({ issueMapMove: vi.fn(), moveSelected: vi.fn(), rangedSelected: vi.fn() }));
 const commands = await import('../commands');
@@ -84,4 +85,40 @@ it('a tile picker takes the tap first: a wonder’s lit site is picked, and draw
   selectAt(site);
   expect(useGame.getState().place?.pick).toEqual(site);
   expect(useGame.getState().selection).toEqual({ kind: 'city', id: 7 });
+});
+
+it('keeps a hover card off the lit picker tiles, as off the banners, but not off the hovered tile itself', () => {
+  // Tiles 60 px apart in a row; a tile's box is 30 px about its centre.
+  const toScreen = (h: { q: number; r: number }) => ({ x: 300 + h.q * 60, y: 300 + h.r * 60 });
+  const hover = { q: 0, r: 0 };
+  const lit = [{ q: 0, r: 0 }, { q: 2, r: 0 }, { q: 3, r: 0 }, { q: 4, r: 0 }];
+  const anchor = cardAnchorOf(hover, toScreen, 30, {
+    panels: [], banners: [{ x: 10, y: 20, w: 80, h: 30 }], picks: lit, unit: null, steps: null,
+  });
+  expect(anchor).toMatchObject({ x: 300, y: 300, r: 30, avoid: [], banners: [{ left: 10, top: 20, right: 90, bottom: 50 }] });
+  expect(anchor.picks).toEqual([
+    { left: 390, top: 270, right: 450, bottom: 330 },
+    { left: 450, top: 270, right: 510, bottom: 330 },
+    { left: 510, top: 270, right: 570, bottom: 330 },
+  ]);
+  // The card would stand right of the tile, over the lit tiles: it goes where it covers none.
+  const size = { width: 180, height: 120 };
+  const area = { left: 0, top: 56, right: 1000, bottom: 600 };
+  const hits = (c: { left: number; top: number }, b: { left: number; top: number; right: number; bottom: number }) =>
+    c.left < b.right && c.left + size.width > b.left && c.top < b.bottom && c.top + size.height > b.top;
+  const free = placeCard(anchor, size, area, [], {});
+  expect(anchor.picks!.some((b) => hits(free, b))).toBe(true);
+  const kept = placeCard(anchor, size, area, anchor.avoid, { banners: anchor.banners, picks: anchor.picks });
+  expect(anchor.picks!.some((b) => hits(kept, b))).toBe(false);
+});
+
+it('anchors a hover card clear of the selected unit and over little of the route it forecasts', () => {
+  const toScreen = (h: { q: number; r: number }) => ({ x: h.q * 10, y: h.r * 10 });
+  const anchor = cardAnchorOf({ q: 9, r: 0 }, toScreen, 5, {
+    panels: [{ left: 0, top: 0, right: 50, bottom: 50 }], banners: [], picks: [], unit: { q: 1, r: 0 },
+    steps: [{ q: 3, r: 0 }, { q: 6, r: 0 }, { q: 9, r: 0 }],
+  });
+  expect(anchor.unit).toEqual({ left: 5, top: -5, right: 15, bottom: 5 });
+  expect(anchor.route).toEqual({ from: { x: 10, y: 0 }, tiles: [{ left: 25, top: -5, right: 35, bottom: 5 }, { left: 55, top: -5, right: 65, bottom: 5 }] });
+  expect(anchor.avoid).toEqual([{ left: 0, top: 0, right: 50, bottom: 50 }]);
 });

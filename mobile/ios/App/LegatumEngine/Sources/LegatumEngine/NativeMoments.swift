@@ -136,21 +136,21 @@ extension NativeGame {
     }
 
     /// The moment's haptic as it comes on screen (docs/design/haptics.md: greatWork, cityLost, vpLost, eliminated,
-    /// victory, defeat); a good moment that is not the end is a firm tap.
+    /// victory, defeat); a good moment that is not the end is a firm tap. Its sound came with the turn (`Feel.turn`).
     static func momentFeel(_ moment: MomentInfo) {
         switch moment.kind {
         case "victory":
             Feel.notify(.success)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.ready() }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { Feel.commitAttack() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.thump(.heavy) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.36) { Feel.thump(.rigid) }
         case "wonder":
             Feel.notify(.success)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.ready() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.thump(.heavy) }
         case "defeat":
-            Feel.ready()
+            Feel.thump(.heavy)
         case "fallen":
             Feel.notify(.error)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.ready() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.thump(.heavy) }
         case "city_lost":
             Feel.notify(.error)
         case "wonder_lost":
@@ -158,9 +158,9 @@ extension NativeGame {
         case "hold":
             // Your own target reached is a triumph (greatWork); anyone else's is the alarm of a war on you (warDeclared).
             Feel.notify(moment.tone == "good" ? .success : .error)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.ready() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { Feel.thump(.heavy) }
         default:
-            Feel.commit()
+            Feel.thump(.medium)
         }
     }
 }
@@ -258,6 +258,7 @@ struct MomentFilmView: View {
         ended = true
         player?.pause()
         watch = nil
+        NativeSound.shared.filmPlaying(false)
         game.feedback.setPaused(false)
         done()
     }
@@ -301,6 +302,7 @@ struct MomentFilmView: View {
         .onTapGesture { finish() }
         .onAppear {
             game.feedback.setPaused(true)
+            NativeSound.shared.filmPlaying(true)
             let made = AVPlayer(url: url)
             player = made
             watch = made.currentItem?.publisher(for: \.status)
@@ -310,6 +312,7 @@ struct MomentFilmView: View {
         }
         .onDisappear {
             player?.pause()
+            NativeSound.shared.filmPlaying(false)
             game.feedback.setPaused(false)
         }
         .onReceive(NotificationCenter.default.publisher(for: .AVPlayerItemDidPlayToEndTime)) { note in

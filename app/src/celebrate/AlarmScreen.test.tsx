@@ -24,6 +24,9 @@ it.each([false, true])('offers a peaceful exit alongside Declare War (near: %s)'
       holdReopen: { team: 2, vp, target: 10, turnsNeeded: 10, near } }, true);
     act(() => root.render(<AlarmScreen />));
     expect(host.querySelector('.alarm-primary')?.textContent).toContain('Declare War');
+    // How close it is stands in the headline only (#2131).
+    expect(host.querySelector('h1')!.textContent).toContain(near ? '2 VP from victory' : '10 VP');
+    expect(host.querySelector('[data-testid=rival-win]')!.textContent).not.toMatch(/ VP/);
     const dismiss = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Continue');
     expect(dismiss).toBeDefined();
     act(() => dismiss!.click());

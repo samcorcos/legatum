@@ -15,12 +15,12 @@ export function rankWord(model: VpModel, row: VpRow): string | null {
 
 export type RaceItem =
   | { kind: 'team'; row: VpRow; lead: VpEmpire; rank: string | null;
-    /** What a tap opens: a met rival's empire page, your own score, or nothing (an unknown empire). */
+    /** What a tap opens: a met rival's empire page, your own score (any known empire's, for a watcher), or nothing (an unknown empire). */
     opens: 'empire' | 'ledger' | null }
   | { kind: 'fold'; count: number; target: number; teams: number[] };
 
 /** The race, best first: one item per team, with unmet rivals at 0 VP that share a target folded into one (unless foldUnmet is false, e.g. in score games). */
-export function raceItems(model: VpModel, opts: { foldUnmet?: boolean } = {}): RaceItem[] {
+export function raceItems(model: VpModel, opts: { foldUnmet?: boolean; watching?: boolean } = {}): RaceItem[] {
   const foldOf = opts.foldUnmet === false ? () => undefined : unmetFolds(model.rows);
   const out: RaceItem[] = [];
   for (const row of model.rows) {
@@ -31,7 +31,7 @@ export function raceItems(model: VpModel, opts: { foldUnmet?: boolean } = {}): R
       if (folded[0] === row) out.push({ kind: 'fold', count: folded.reduce((n, r) => n + r.members.length, 0), target: row.target, teams: folded.map((r) => r.team) });
       continue;
     }
-    out.push({ kind: 'team', row, lead, rank: rankWord(model, row), opens: row.isMine ? 'ledger' : row.unmet ? null : 'empire' });
+    out.push({ kind: 'team', row, lead, rank: rankWord(model, row), opens: row.unmet ? null : row.isMine || opts.watching ? 'ledger' : 'empire' });
   }
   return out;
 }

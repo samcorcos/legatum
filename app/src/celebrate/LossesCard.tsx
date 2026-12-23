@@ -8,6 +8,7 @@ import { motionStill } from '../ui/motion';
 import { Icon } from '../ui/bits';
 import { heldMoment, momentsForTurn, type Moment } from './moments';
 import { LOSSES_SHOWN } from './losses';
+import { keepNameTogether } from '../ui/nameWrap';
 import { useCelebration } from './MomentLane';
 
 /** Whether the Losses card (or its phone notice) is on screen, or waiting for the turn's fights to play: the advisor's card stands down meanwhile (advisor reviews of #2116 and #2119). */
@@ -29,7 +30,7 @@ function useLosses(): { report: TurnReport | null; card: Moment | null } {
 /**
  * Your losses this turn, never silent (#2097): a sober card beside the turn's story that stays until you close it or
  * the next turn resolves. It owns no key (Return and Esc stay with the story and the map); Show on map goes to the
- * first loss and each entry to its own, leaving the tile clear of the card. On a phone it is a one-line notice that
+ * first loss and each entry to its own, leaving the tile clear of the card. On a phone it is a 40 px notice that
  * opens the turn report on This turn's sheet.
  */
 /**
@@ -103,14 +104,14 @@ export function LossesCard({ phone = false }: { phone?: boolean }) {
       <button type="button" className="losses-toast-open" onClick={() => {
         feel.select(); close();
         useGame.getState().set({ reportOpen: true, reportTurn: null, reportFocus: 'losses' });
-      }}><Icon name="ui-alert" size={14} className="ui-mark" /><span className="losses-toast-title">{card.title}</span><span aria-hidden="true">›</span></button>
+      }}><Icon name="ui-alert" size={14} className="ui-mark" /><span className="losses-toast-title">{keepNameTogether(card.title)}</span><span aria-hidden="true">›</span></button>
       <button type="button" className="losses-toast-x" aria-label="Dismiss losses" onClick={close}><Icon name="ui-cross" size={12} /></button>
     </div>;
   }
   // Under a timed story card it is one strip (title and its button), never a second card stacked off the window.
   if (active && active.tier !== 'minor') {
     return <div className="losses-strip" role="status" aria-label={card.title} data-testid="losses-card">
-      <Icon name="ui-alert" size={14} className="ui-mark" /><b className="losses-strip-title">{card.title}</b>
+      <Icon name="ui-alert" size={14} className="ui-mark" /><b className="losses-strip-title">{keepNameTogether(card.title)}</b>
       {showAll}
       <button type="button" className="losses-toast-x" aria-label="Dismiss losses" onClick={close}><Icon name="ui-cross" size={12} /></button>
     </div>;
@@ -120,7 +121,7 @@ export function LossesCard({ phone = false }: { phone?: boolean }) {
   const more = card.losses.length - shown.length;
   return <article className="moment-card major loss losses-card" aria-label={card.title} data-testid="losses-card">
     <button className="moment-dismiss" aria-label="Dismiss losses" onClick={close}><Icon name="ui-cross" size={14} /></button>
-    <h2>{card.title}</h2>
+    <h2>{keepNameTogether(card.title)}</h2>
     <ul className="losses-list" aria-label="Each loss">
       {shown.map((l, i) => <li key={i}><button type="button" className="link" onClick={() => show(l.at)}>{l.text}</button></li>)}
       {more > 0 && <li><button type="button" className="link muted" onClick={openReport}>+{more} more in the turn report</button></li>}

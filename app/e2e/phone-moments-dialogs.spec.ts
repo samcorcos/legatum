@@ -261,6 +261,48 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     await expect(plate).toHaveCount(0);
   });
 
+  test('the two race alarms name an empire by its race label, met or not', async ({ page }) => {
+    test.setTimeout(150_000);
+    await boot(page);
+    const v = await view(page);
+    const rival = v.players.find((p) => p.team !== v.team && p.alive && (v.diplomacy.met ?? []).includes(p.team))!.team;
+    const at = (base: PlayerView, vp: number): PlayerView => ({ ...base, standings: base.standings.map((s) => (s.team === rival ? { ...s, vp, target: 10, victory_hold: null } : s)) });
+    // No treaties, so it is a rival; the unmet case hides who it is.
+    const met: PlayerView = { ...v, diplomacy: { ...v.diplomacy, relations: [] } };
+    const hidden: PlayerView = { ...met, diplomacy: { ...met.diplomacy, met: [] } };
+    const start: Event = { type: 'VictoryHoldStarted', team: rival, vp: 10, target: 10, turns_needed: 10 };
+    const plate = page.getByTestId('alarm-plate');
+    for (const [name, base, unmet] of [['met', met, false], ['unmet', hidden, true]] as const) {
+      for (const [kind, vp, events] of [['near', 8, []], ['hold', 10, [start]]] as const) {
+        const after = at(base, vp);
+        await page.evaluate((after) => {
+          const g = (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum, st = g.getState();
+          g.setState({ views: st.views!.map((x, i) => (i === st.seat ? after : x)) });
+        }, after);
+        await stage(page, { events: [...events], alarms: alarmsForTurn([...events], at(base, 7), after) });
+        await expect(plate.locator('.m-war-kicker')).toHaveText(kind === 'near' ? 'A rival is close to victory' : 'A rival reached the VP target');
+        await expect(plate.locator('h1')).toHaveText(unmet ? /^An unknown empire (is 2\sVP from victory: 8 of 10|has 10\sVP)$/ : /^(?!The ).+ ((is|are) 2\sVP from victory: 8 of 10|(has|have) 10\sVP)$/);
+        await check(page, plate, size, `alarm-${kind}-${name}`);
+        // At most two lines, and none ends on a number cut off from its "VP".
+        const lines = await plate.locator('h1').evaluate((h1) => {
+          const text = h1.firstChild!, range = document.createRange(), out: { top: number; text: string }[] = [];
+          for (let i = 0; i < text.textContent!.length; i++) {
+            range.setStart(text, i); range.setEnd(text, i + 1);
+            const { top } = range.getBoundingClientRect(), last = out.at(-1);
+            if (last && Math.abs(last.top - top) < 4) last.text += text.textContent![i]; else out.push({ top, text: text.textContent![i]! });
+          }
+          return out.map((l) => l.text.trim());
+        });
+        expect(lines.length, lines.join(' / ')).toBeLessThanOrEqual(2);
+        expect(lines[0]).not.toMatch(lines.length > 1 ? /((?<!AI)\s\d+|·|AI)$/ : /^$/);
+        const body = plate.locator('.m-vr-body');
+        expect(await body.evaluate((el) => el.scrollHeight - el.clientHeight), 'the plate fits whole').toBeLessThanOrEqual(1);
+        await tapClear(page, plate.getByTestId('plate-later'));
+        await expect(plate).toHaveCount(0);
+      }
+    }
+  });
+
   test('a city lost to a combined assault fits the plate whole, its VP said once', async ({ page }) => {
     test.setTimeout(150_000);
     await boot(page);
@@ -324,11 +366,13 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     // two play after it (the first a one-line camp cleared) and two wait behind its "2 more".
     const rival = v.players.find((p) => p.team !== v.team && p.alive)!;
     await stage(page, { moments: [
-      blank(v, { tier: 'notable', title: `Alliance with ${rival.faction} · ${rival.name}`, effect: 'You defend each other, share sight and cross each other’s borders.', at: city.pos }),
+      blank(v, { tier: 'notable', title: `Alliance with ${rival.faction} · ${rival.name}`, effect: 'You defend each other, share sight and cross each other’s borders.', at: city.pos,
+        treaty: { kind: 'Alliance', ours: { id: v.me, faction: v.players.find((p) => p.id === v.me)!.faction }, theirs: { id: rival.id, faction: rival.faction }, upkeep: 12 } }),
       blank(v, { tier: 'notable', title: 'A camp cleared', effect: '+25 Gold', at: city.pos, eventIndex: 1 }),
       ...[2, 3, 4].map((n) => blank(v, { tier: 'notable', title: `${city.name} grows`, effect: `Population ${11 + n}`, emblem: 'growth', at: city.pos, eventIndex: n })),
     ] });
     const strip = page.getByTestId('moment-strip');
+    await expect(strip.locator('small')).toContainText('Upkeep −12 Gold a turn');
     await check(page, strip, size, 'strip', { primary: false });
     // One of the shell's notices (shell/Notices.tsx, the one column MobileShell places above the bottom surface), not a
     // second placement; its words wrap rather than cut; a tap takes it to the place.
