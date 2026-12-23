@@ -205,7 +205,7 @@ it('puts Gold and supply costs beside the benefit, keeping the treasury forecast
 it('names Siege once when only Siege is short of Iron', async () => {
   const { view, unit, client } = await spearman({ tech: true, owned: true, gold: 500, spare: 0 });
   view.supply![0] = { ...view.supply![0], supplied: { total: 0, parts: [] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 0 };
-  unit.siege_offer = { price: { total: 160, parts: [] }, blocker: 'Siege: needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders, or build a Mine on one for +1 Iron.' };
+  unit.siege_offer = { price: { total: 160, parts: [] }, blocker: 'Siege: needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders.' };
   unit.upgrade_need = null;
   useGame.setState({ client, views: [view], humans: [0], orders: [[]], errors: [[]], seat: 0 });
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
@@ -240,7 +240,7 @@ it('does not compact unrelated engine refusals or call reserved/idle supply in u
   expect(improvementReason(`Siege: ${NO_IRON[0].toLowerCase()}${NO_IRON.slice(1)}`, 'Iron', view)).toMatch(/^Siege needs 1 Iron\. You are already 1 Iron short: /);
   // No supply at all: a Mine helps only on a deposit, so the deposit is the only step named.
   view.supply![0] = { ...view.supply![0], supplied: { total: 0, parts: [] }, used: { total: 0, parts: [] }, idle: [], held: [], spare: 0 };
-  const none = improvementReason('Needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders, or build a Mine on one for +1 Iron.', 'Iron', view);
+  const none = improvementReason('Needs 1 Iron: you have none yet. Bring an Iron deposit inside your borders.', 'Iron', view);
   expect(none).toBe('Upgrade needs 1 Iron. You have no Iron: bring an Iron deposit inside your borders.');
   expect(none).not.toContain('Mine');
 });

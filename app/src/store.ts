@@ -39,7 +39,7 @@ import { pendingRetire } from './goalActions';
 import { coloniaFounder, seenGoalsAfterTurn } from './goalDecision';
 import { aircraftNeedingOrders, effectiveRange, settleHealing, spotsIn, type Hold } from './airWing';
 import { releasedGarrison, type ReleasedUnit } from './releasedGarrison';
-import { contextFromViews, formatEvents, movementPaths, objectiveCloseLines, releasedGarrisonLines, settlerSiteLines, type HoldCard, type ReportLine, type EventCategory } from './format';
+import { movementPaths, turnLines, type HoldCard, type ReportLine, type EventCategory } from './format';
 import { buildCombatPlan, captureTime, planAttackers, replayPlan, skipQueue, type CombatPlan, type FxBeat } from './map/combatFx';
 import { fightLabel } from './celebrate/losses';
 import { pendingAttackSheets, prepareUnitAnimSheets, unitSpriteMode } from './unitAnim';
@@ -1271,13 +1271,7 @@ export const useGame = create<State>((set, get) => {
     next: PlayerView,
   ): TurnReport => {
     const events = observerEventsFor(result, perspective);
-    const ctx = contextFromViews(prev ?? next, next);
-    const lines = [
-      ...formatEvents(events, ctx),
-      ...releasedGarrisonLines(prev, next, ctx),
-      ...settlerSiteLines(prev, next, ctx),
-      ...objectiveCloseLines(prev, next),
-    ];
+    const lines = turnLines(events, prev, next, true);
     return {
       turn: result.turn,
       lines: [lines],
@@ -1328,10 +1322,9 @@ export const useGame = create<State>((set, get) => {
     const readOnly = obs.active || isSeatEliminated(seatView, specFor(seat));
     const alarms = next.map((v, i) => (obs.active || isSeatEliminated(v, specFor(i))) ? [] : alarmsForTurn(events[i] ?? [], prev[i] ?? null, v));
     const lines = next.map((v, i) => {
-      const ctx = contextFromViews(prev[i] ?? v, v);
       const trained = trainedThisTurn ? trainingReportLine(trainedThisTurn, v) : null;
       // A team two VP short of its target leads the report: it is the turn's biggest news.
-      return [...(alarms[i] ?? []).filter((a) => a.kind === 'victoryNear').map((a) => a.line), ...formatEvents(events[i] ?? [], ctx), ...releasedGarrisonLines(prev[i] ?? null, v, ctx), ...settlerSiteLines(prev[i] ?? null, v, ctx), ...objectiveCloseLines(prev[i] ?? null, v), ...(trained ? [trained] : [])];
+      return [...(alarms[i] ?? []).filter((a) => a.kind === 'victoryNear').map((a) => a.line), ...turnLines(events[i] ?? [], prev[i] ?? null, v, obs.active || v.me !== seatPlayerId(v, specFor(i))), ...(trained ? [trained] : [])];
     });
     trainedThisTurn = null;
     const seatEvents = events[seat] ?? [];

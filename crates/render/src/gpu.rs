@@ -44,6 +44,10 @@ pub struct MapRenderer {
     /// mesh and under the pieces.
     overlay_mesh: MeshBuffers,
     overlay_sprites: SpriteLayer,
+    /// The marks over the units and banners (the web's picker and air marks, the air rings' labels): a mesh, then
+    /// painted marks.
+    top_mesh: MeshBuffers,
+    top_sprites: SpriteLayer,
     /// The turn's fights ([`crate::effects`]), over everything.
     effects: EffectsLayer,
     format: wgpu::TextureFormat,
@@ -154,6 +158,8 @@ impl MapRenderer {
             mesh: MeshBuffers::default(),
             overlay_mesh: MeshBuffers::default(),
             overlay_sprites: SpriteLayer::default(),
+            top_mesh: MeshBuffers::default(),
+            top_sprites: SpriteLayer::default(),
             effects: EffectsLayer::default(),
             format,
             msaa: None,
@@ -268,6 +274,27 @@ impl MapRenderer {
             .set(device, queue, &self.chunk_layout, quads, "map overlay");
     }
 
+    /// Replace the lines and washes over the pieces ([`crate::overlay::Overlay::top`]; call when they change).
+    pub fn set_top_mesh(&mut self, device: &wgpu::Device, mesh: &Mesh) {
+        self.top_mesh.set(device, mesh);
+    }
+
+    /// Show these painted marks over the pieces, under the fights (each frame they move, like the pieces).
+    pub fn set_top_sprites(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        quads: &[SpriteQuad],
+    ) {
+        self.top_sprites.set(
+            device,
+            queue,
+            &self.chunk_layout,
+            quads,
+            "map marks over the pieces",
+        );
+    }
+
     /// Show this moment of the fighting over the pieces (call every frame while it plays, then once with nothing).
     pub fn set_effects(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, frame: FxFrame) {
         self.effects.set(device, queue, &self.chunk_layout, frame);
@@ -351,6 +378,8 @@ impl MapRenderer {
             self.overlay_mesh.draw(&mut pass, &self.no_chunk);
             self.overlay_sprites.draw(&mut pass);
             self.sprites.draw(&mut pass);
+            self.top_mesh.draw(&mut pass, &self.no_chunk);
+            self.top_sprites.draw(&mut pass);
             self.effects.draw(&mut pass);
         }
         queue.submit([encoder.finish()]);

@@ -1052,6 +1052,7 @@ impl ClientSession {
             attack: self.air.aim == Some(Aim::Strike),
             colour,
             labels: Vec::new(),
+            raised: false,
         })
     }
 
