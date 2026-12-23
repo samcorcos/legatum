@@ -42,10 +42,10 @@ fn a_new_game_shows_the_race_with_every_rival_unknown() {
     let setup = legatum_wasm::json::setup_to_value(&setup).to_string();
     let mut session = ClientSession::new(&setup).unwrap();
     let s = call(&mut session, json!({ "m": "snapshot" }));
-    assert_eq!(s["race"]["you"]["name"], "You");
-    assert_eq!(s["race"]["you"]["vp"], 0);
-    assert!(s["race"]["you"]["target"].as_u64().unwrap() > 0);
-    assert_eq!(s["race"]["rival"]["name"], "Unknown", "{}", s["race"]);
+    assert_eq!(s["top"]["race"]["you"], "0");
+    assert_ne!(s["top"]["race"]["of"], "/0");
+    // Nobody is ahead of you, so no rival is named.
+    assert!(s["top"]["race"]["rival"].is_null());
     assert!(s["rivals"].is_null(), "the page opens only when asked");
 
     let s = call(&mut session, json!({ "m": "open_rivals" }));

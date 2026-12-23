@@ -53,14 +53,15 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     place). The newest game keeps 3 turns and the game before it is kept too; an
     older synced game with turns still to send keeps its newest one. Not yet the other way: the classic screens do not see a game played here;
   - the game (`GameView.swift`; its top bar, foot, unit tray, forecast strip and pickers are in `TopBar.swift`, `TurnFoot.swift`, `UnitTray.swift`, `ForecastStrip.swift` and `PickerSheet.swift`): the native map full bleed (drag, pinch, tap to select (a repeat tap on a tile goes round its units, then its city), preview and confirm on a
-    second tap), turn, Gold and Science on top (the research line opens research), the unit tray (one row of orbs, four buttons and More: Found city or Ranged Attack first, Upgrade and Siege, Heal, Pillage, Explore, Auto-fire, Add a stop on a route, Fortify
+    second tap), plaques on top for Gold, the race and research (`crates/native/src/this_turn.rs`: Gold opens where it comes from, `NativeGold.swift`; the research medallion shows the technology's painting, a ring of its Science and the turns left; a chip names a city under attack and goes to it), the unit tray (one row of orbs, four buttons and More: Found city or Ranged Attack first, Upgrade and Siege, Heal, Pillage, Explore, Auto-fire, Add a stop on a route, Fortify
     or Sleep, Skip, Cancel order; Disband and orders that cannot be given now, with the reason, are on the unit page
     that More opens, with its strength and what makes it up, health, moves, promotions and upgrade
     (`NativeUnitPage.swift`, `crates/native/src/unit_page.rs`); a waiting
     promotion takes the tray's place; a ranged unit fires on a tap at a target; attacking an empire at Peace opens a
     Declare War page; a captured city's page has Raze; `UnitOrders.swift`, `crates/native/src/unit_orders.rs`), the research picker, the forecast strip for a previewed move or attack, and one
-    turn button that names the first decision left ("Choose production", "Choose research", "2 units need orders")
-    and goes to it, with End turn anyway beside it, then End turn; a few lines about the turn that ended, which open
+    turn button that names the first decision left with its picture (the unit, "Choose production" with the city,
+    "Choose research") and goes to it, then End turn; the turn number at the bottom left counts what still needs you,
+    and its menu has End turn anyway and the turn report; a few lines about the turn that ended, which open
     the turn report;
   - the city page (`NativeCity.swift`, `crates/native/src/city.rs`): tapping your city opens it: population and
     growth, Food (left over after eating), Production, Gold and Science per turn with every source on a tap, what
@@ -105,7 +106,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     dock holds View the map and Back to title (Leave game online);
   - the game menu's "Turn times": the latest End turn and the slowest this game, from the tap until the map's first frame of the new turn is shown and the panels show it;
   - the victory race and diplomacy (`NativeRivals.swift`, `crates/native/src/rivals.rs`): your VP of your target and
-    the leader's at the right of the top bar's research line (scores in a score game); a tap opens the race (living teams ranked, Peace, War
+    the leader's by its seal on the top bar's race plaque (your score and rank in a score game; the countdown while someone holds the target); a tap opens the race (living teams ranked, Peace, War
     or Alliance in words, empires not met yet "Unknown" with only their VP, folded into one row at 0 VP); a met
     rival's row opens its page: where you stand, its numbers, offers to answer (an offer is the turn button's first
     decision, "Answer Sparta", and opens this page, Accept filled bottom right), Peace, Alliance and Open Borders at the price its AI

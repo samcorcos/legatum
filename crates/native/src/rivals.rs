@@ -1,5 +1,4 @@
-//! The victory race and diplomacy on the native screens (`plans/native-client.md` Phase 2b): the race strip the
-//! top bar always shows, the Rivals page (living teams ranked, Peace or War in words, empires not met yet
+//! The victory race and diplomacy on the native screens (`plans/native-client.md` Phase 2b): the Rivals page (living teams ranked, Peace or War in words, empires not met yet
 //! "Unknown"), and one empire's page (where you stand, offers to answer, what it would agree to now with its
 //! price from your side, Give Gold, a treaty's ending, and Declare War last). The rules and the order slots are
 //! `legatum_client::diplomacy`; this module turns them into what SwiftUI draws, in the web's words
@@ -36,53 +35,6 @@ pub struct Quote {
     /// No price can be asked here (an online game on the phone): the offer row is blocked with `reason`, not refused.
     #[serde(skip)]
     pub blocked: bool,
-}
-
-/// The race in one line, always on the top bar: your VP (or score) and the best rival's.
-#[derive(Debug, Serialize)]
-pub struct RaceStrip {
-    pub score_game: bool,
-    pub you: RaceFigure,
-    /// The best-placed rival ("Unknown" when not met).
-    pub rival: Option<RaceFigure>,
-    /// You rank first (ties included).
-    pub leading: bool,
-}
-
-#[derive(Debug, Serialize)]
-pub struct RaceFigure {
-    pub name: String,
-    pub vp: u32,
-    pub target: u32,
-    pub score: Option<u32>,
-}
-
-pub fn strip(view: &PlayerView) -> RaceStrip {
-    let rows = race(view);
-    let figure = |r: &legatum_client::diplomacy::RaceTeam| RaceFigure {
-        name: if r.you {
-            "You".into()
-        } else if r.unmet {
-            "Unknown".into()
-        } else {
-            empire_name(view, r.team)
-        },
-        vp: r.vp,
-        target: r.target,
-        score: r.score,
-    };
-    let you = rows.iter().find(|r| r.you);
-    RaceStrip {
-        score_game: is_score_game(view),
-        you: you.map(figure).unwrap_or(RaceFigure {
-            name: "You".into(),
-            vp: 0,
-            target: 0,
-            score: None,
-        }),
-        rival: rows.iter().find(|r| !r.you).map(figure),
-        leading: you.is_some_and(|r| r.rank == 1),
-    }
 }
 
 /// The Rivals page: one row per living team, best first, unmet 0-VP rivals that share a target folded into one.
@@ -133,7 +85,7 @@ pub enum RivalRow {
 
 const ORDINAL: [&str; 8] = ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"];
 
-fn rank_word(rank: u32) -> String {
+pub(crate) fn rank_word(rank: u32) -> String {
     ORDINAL
         .get(rank.saturating_sub(1) as usize)
         .map_or_else(|| format!("#{rank}"), |s| s.to_string())

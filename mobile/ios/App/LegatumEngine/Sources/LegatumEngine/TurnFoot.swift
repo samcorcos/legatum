@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The tray (picker, forecast strip, unit or city) and the turn button. Only one control is ink-filled: the
 /// tray's lead when it has one (Move or Attack, Found city where it can), else the turn button. While decisions are
-/// left the turn button leads to the first of them (the web's Next), with End turn anyway beside it.
+/// left the turn button leads to the first of them (the web's Next); End turn anyway is on the turn's number beside it.
 struct Foot: View {
     let snapshot: Snapshot
     @ObservedObject var game: NativeGame
@@ -53,34 +53,18 @@ struct Foot: View {
         }
     }
 
-    /// The turn button's words: the first decision left, in the web's words, or End turn.
-    private var turnLabel: (title: String, sub: String?) {
-        if game.busy { return ("Ending turn…", nil) }
-        if snapshot.finished { return ("Final standings", nil) }
+    /// The turn button: what it is about, with its picture, or End turn.
+    private var turn: (kicker: String?, what: String, picture: PictureInfo?) {
+        if game.busy { return (nil, "Ending turn…", nil) }
+        if snapshot.finished { return ("Game over", "Final standings", nil) }
         if let online = snapshot.online, online.ready {
             // Ready: the button takes it back. It says who the turn waits for.
             let waiting = online.waitingFor.count
-            return ("Keep planning", waiting == 0 ? "Ending the turn…" : waiting == 1 ? "Waiting for \(online.waitingFor[0])" : "Waiting for \(waiting) players")
+            let kicker = waiting == 0 ? "Ending the turn…" : waiting == 1 ? "Waiting for \(online.waitingFor[0])" : "Waiting for \(waiting) players"
+            return (kicker, "Keep planning", nil)
         }
-        guard let first = snapshot.decisions.first else {
-            return snapshot.online == nil ? ("End turn", nil) : ("Ready", "End planning")
-        }
-        switch first.kind {
-        case "city":
-            let name = snapshot.cities.first { $0.id == first.id }?.name
-            return ("Choose production", name)
-        case "research":
-            return ("Choose research", nil)
-        case "air":
-            return ("Aircraft ready", first.label)
-        case "free_techs":
-            return ("Choose free technologies", nil)
-        case "diplomacy":
-            return ("Answer \(first.empire ?? "the offer")", first.what)
-        default:
-            let units = snapshot.decisions.filter { $0.kind == "unit" }.count
-            return (units == 1 ? "1 unit needs orders" : "\(units) units need orders", nil)
-        }
+        if let next = snapshot.top?.next { return (next.kicker, next.what, next.picture) }
+        return snapshot.online == nil ? ("Nothing left to do", "End turn", nil) : ("End planning", "Ready", nil)
     }
 
     var body: some View {
@@ -101,49 +85,18 @@ struct Foot: View {
                 turnRow
             }
         }
-        // An armed End turn anyway belongs to this turn's decisions: a new turn, or none left, disarms it (here on the
-        // foot, which stays when the turn row hides), so a new turn always takes its own two taps.
-        .onChange(of: snapshot.turn) { _ in
-            armed = false
-            confirmingAway = false
-        }
-        .onChange(of: snapshot.decisions.isEmpty) { _ in armed = false }
+        .onChange(of: snapshot.turn) { _ in confirmingAway = false }
     }
 
-    /// End turn anyway, armed by a first tap ("Tap again to end turn") and ended by a second within 4 s
-    /// (docs/design/phone-native/02-spec.md §5), beside the turn button.
-    @State private var armed = false
-    /// Which arming the pending disarm belongs to: a later arming is not cut short by an earlier timer.
-    @State private var arming = 0
+    /// Whether the turn button is the screen's filled one, and whether it waits (a turn resolving, no host).
+    private var filled: Bool { !trayLeads && (snapshot.finished || snapshot.online?.ready != true) }
+    private var waits: Bool {
+        game.busy || (needsHost && (snapshot.online.map { $0.connection != "open" } ?? false))
+    }
 
     private var turnRow: some View {
         HStack(spacing: 8) {
-            if !snapshot.decisions.isEmpty, !game.busy, !snapshot.finished, snapshot.online?.ready != true {
-                Button {
-                    guard !game.isSettling else { return }
-                    if armed {
-                        armed = false
-                        // Two taps already confirmed it: no away question on top.
-                        game.endTurn()
-                    } else {
-                        armed = true
-                        // A double tap only arms it.
-                        game.settle()
-                        arming += 1
-                        let mine = arming
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-                            if arming == mine { armed = false }
-                        }
-                    }
-                } label: {
-                    Text(armed ? (snapshot.online == nil ? "Tap again to end turn" : "Tap again to be Ready")
-                         : (snapshot.online == nil ? "End turn anyway" : "Ready anyway"))
-                        .foregroundColor(armed ? Atlas.accent : Atlas.ink)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.center)
-                }
-                .buttonStyle(AtlasButtonStyle())
-            }
+            TurnMedallion(snapshot: snapshot, game: game, endTurn: endTurn)
             Spacer(minLength: 0)
             Button {
                 // After the game ends, the filled button shows the end again (NativeMoments.swift).
@@ -155,24 +108,36 @@ struct Foot: View {
                     game.next()
                 }
             } label: {
+                let about = self.turn
                 HStack(spacing: 8) {
-                    if game.busy { ProgressView().tint(Atlas.ink2) }
-                    VStack(spacing: 0) {
-                        Text(turnLabel.title)
-                        if let sub = turnLabel.sub {
-                            Text(sub)
-                                .font(Atlas.body(12))
-                                .lineLimit(1)
-                                // The button's own shrinking would take it under 12 pt.
-                                .minimumScaleFactor(1)
-                        }
+                    if game.busy {
+                        ProgressView().tint(Atlas.ink)
+                    } else if let picture = about.picture {
+                        GamePicture(picture, size: 44)
+                            .background(Circle().fill(Atlas.vellum))
                     }
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let kicker = about.kicker {
+                            Text(kicker)
+                                .font(Atlas.body(12))
+                                .foregroundColor(filled && !waits ? Atlas.rule : Atlas.muted)
+                        }
+                        // A long name ("Answer the Ottomans") is bold text, which stays readable where the title face
+                        // would have to shrink: 161 points hold 16 characters of it on the narrowest phone.
+                        let long = about.what.count > 16
+                        Text(about.what)
+                            .font(long ? Atlas.number(16) : Atlas.title(20))
+                            .minimumScaleFactor(long ? 0.75 : 0.95)
+                    }
+                    .lineLimit(1)
                 }
-                .frame(minWidth: 132)
+                .padding(.leading, about.picture == nil ? 20 : 5)
+                .padding(.trailing, 16)
+                .frame(minWidth: 150, alignment: .leading)
             }
-            .buttonStyle(AtlasButtonStyle(filled: !trayLeads && (snapshot.finished || snapshot.online?.ready != true)))
+            .buttonStyle(TurnPlaqueStyle(filled: filled))
             .advisorRing(game.ringed == "turn")
-            .disabled(game.busy || (needsHost && (snapshot.online.map { $0.connection != "open" } ?? false)))
+            .disabled(waits)
         }
         .confirmationDialog(awayTitle, isPresented: $confirmingAway, titleVisibility: .visible) {
             Button("End the turn") { game.endTurn() }
@@ -210,6 +175,93 @@ struct Foot: View {
             return
         }
         game.endTurn()
+    }
+}
+
+/// The turn button's plaque (the web phone's `.m-next`), 54 points tall: ink-filled when it is the screen's call to
+/// action, vellum while a tray leads.
+private struct TurnPlaqueStyle: ButtonStyle {
+    let filled: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        TurnPlaqueBody(configuration: configuration, filled: filled)
+    }
+}
+
+private struct TurnPlaqueBody: View {
+    let configuration: ButtonStyleConfiguration
+    let filled: Bool
+    @Environment(\.isEnabled) private var isEnabled
+
+    var body: some View {
+        let dark = filled && isEnabled
+        return configuration.label
+            .foregroundColor(dark ? Atlas.vellum : isEnabled ? Atlas.ink : Atlas.muted)
+            .frame(height: 54)
+            .modifier(FloatingCapsule(fill: dark ? Atlas.ink : isEnabled ? Atlas.vellum : Atlas.paper,
+                                      edge: isEnabled ? Atlas.ink : Atlas.rule))
+            .opacity(configuration.isPressed ? 0.8 : 1)
+            .scaleEffect(configuration.isPressed && !UIAccessibility.isReduceMotionEnabled ? 0.96 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            .contentShape(Capsule())
+    }
+}
+
+/// The turn's number, with a count of what still needs you. Its menu ends the turn early and opens the turn report.
+private struct TurnMedallion: View {
+    let snapshot: Snapshot
+    @ObservedObject var game: NativeGame
+    let endTurn: () -> Void
+
+    private var waiting: Int { snapshot.online?.ready == true ? 0 : snapshot.decisions.count }
+
+    /// Ending the turn with decisions left: opening the menu and choosing it are its two taps.
+    private var early: Bool { waiting > 0 && !game.busy && !snapshot.finished }
+
+    private var spoken: String {
+        let limit = snapshot.top?.turnLimit.map { " of \($0)" } ?? ""
+        let left = waiting == 0 ? "" : waiting == 1 ? ", 1 still needs you" : ", \(waiting) still need you"
+        return "Turn \(snapshot.shownTurn)\(limit)\(left)"
+    }
+
+    private var face: some View {
+        VStack(spacing: -1) {
+            Text("Turn")
+                .font(Atlas.body(12))
+                .foregroundColor(Atlas.muted)
+            Text(snapshot.top?.turnLimit.map { "\(snapshot.shownTurn)/\($0)" } ?? "\(snapshot.shownTurn)")
+                .font(Atlas.number(16))
+                // A score game's last five turns.
+                .foregroundColor((snapshot.top?.turnLimit).map { snapshot.shownTurn > $0 - 5 } == true ? Atlas.bad : Atlas.ink)
+                .minimumScaleFactor(0.75)
+        }
+        .lineLimit(1)
+        .padding(.horizontal, 5)
+        .modifier(Medallion(size: 54))
+        .overlay(alignment: .topTrailing) {
+            if waiting > 0 { MedallionBadge(text: "\(waiting)", fill: Atlas.accent).offset(x: 3, y: -3) }
+        }
+    }
+
+    var body: some View {
+        Group {
+            if early || snapshot.lastTurn != nil {
+                Menu {
+                    if snapshot.lastTurn != nil {
+                        Button("Turn report") { game.openReport() }
+                    }
+                    if early {
+                        Button(snapshot.online == nil ? "End turn anyway" : "Ready anyway", action: endTurn)
+                            .disabled(snapshot.online.map { $0.connection != "open" } ?? false)
+                    }
+                } label: { face }
+                    .accessibilityLabel(spoken)
+            } else {
+                face
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(spoken)
+            }
+        }
     }
 }
 

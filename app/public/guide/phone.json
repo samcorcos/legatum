@@ -94,7 +94,7 @@
     },
     {
      "k": "p",
-     "t": "Tap your capital and choose a unit or building, then tap the research line at the top and pick a technology. Food grows a city, and Production builds what you choose. A Settler needs population 2. More cities grow your empire. Every empire starts at Peace, so your units can’t attack another empire’s units or cities until one side declares War. Early on, military units mostly guard your cities and escort Settlers."
+     "t": "Tap your capital and choose a unit or building, then tap the round research button at the top and pick a technology. Food grows a city, and Production builds what you choose. A Settler needs population 2. More cities grow your empire. Every empire starts at Peace, so your units can’t attack another empire’s units or cities until one side declares War. Early on, military units mostly guard your cities and escort Settlers."
     },
     {
      "k": "h",
@@ -102,7 +102,7 @@
     },
     {
      "k": "p",
-     "t": "The button at the bottom right takes you to each decision that needs orders. When none are left, it reads End turn. To end the turn earlier, tap End turn anyway beside it, then tap again to confirm. In an online game, these buttons read Ready and Ready anyway."
+     "t": "The button at the bottom right takes you to each decision that needs orders. When none are left, it reads End turn. To end the turn earlier, tap the turn number at the bottom left, then End turn anyway. In an online game, these read Ready and Ready anyway."
     },
     {
      "k": "p",
@@ -2192,7 +2192,7 @@
     },
     {
      "k": "dd",
-     "t": "Tap the research line at the top, then tap a technology to research it."
+     "t": "Tap the round research button at the top, then tap a technology to research it. Its ring fills as Science comes in, and its number is the turns left."
     },
     {
      "k": "dt",
@@ -2208,7 +2208,7 @@
     },
     {
      "k": "dd",
-     "t": "The button at the bottom right names the next decision left this turn and takes you to it. Once none are left it reads End turn. To end early, tap End turn anyway beside it, then tap again."
+     "t": "The button at the bottom right names the next decision left this turn and takes you to it. Once none are left it reads End turn. To end early, tap the turn number at the bottom left, then End turn anyway."
     },
     {
      "k": "dt",

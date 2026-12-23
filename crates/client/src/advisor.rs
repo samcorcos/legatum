@@ -3,7 +3,7 @@
 //! it rings. Mirrors the core of `app/src/ui/advisorModel.ts::advisorSuggestion` (the turn report
 //! and how-to-win lessons, the turn's decisions in the order the turn asks for them, End turn) and
 //! its `advisorWhy` reasons, worded for the native controls: taps on the map, the turn button in
-//! the dock's bottom-right slot, the research line at the top, the city page and the pickers.
+//! the dock's bottom-right slot, the research button at the top, the city page and the pickers.
 //!
 //! Not ported yet (the web still teaches them): strategy tips (`advisorTips.ts`), optional
 //! lessons (`advisorDiscovery.ts`), the new-era card, supporting a city, occupation locks,
@@ -97,7 +97,7 @@ impl AdvisorMemory {
 pub enum Control {
     /// The turn button, bottom right ("Choose production", "End turn").
     Turn,
-    /// The research line on the top bar.
+    /// The research button on the top bar.
     Research,
     /// The game menu, top right.
     Menu,
@@ -782,7 +782,7 @@ fn research_suggestion(
         step("Tap Choose research.", control(Control::Turn))
     } else {
         step(
-            "Tap the research line at the top.",
+            "Tap the round research button at the top.",
             control(Control::Research),
         )
     };

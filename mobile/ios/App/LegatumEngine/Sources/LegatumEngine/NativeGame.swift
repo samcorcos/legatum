@@ -725,8 +725,10 @@ final class NativeGame: ObservableObject {
         guard !busy, !isSettling, snapshot != nil, !showWaitingMoment() else { return }
         if isOnline {
             // Online, End turn is Ready (again to keep planning): the turn ends when every player is Ready.
-            if snapshot?.online?.ready == true { Feel.unready() } else { Feel.ready() }
-            send(["m": "end_turn"])
+            // The state wanted is sent, so a second tap changes nothing.
+            let ready = snapshot?.online?.ready != true
+            if ready { Feel.ready() } else { Feel.unready() }
+            send(["m": "end_turn", "ready": ready])
             return
         }
         busy = true
@@ -878,7 +880,7 @@ final class NativeGame: ObservableObject {
         let turn = next.turn
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.snapshot?.turn == turn, self.snapshot?.online?.watch?.nextInMs != nil else { return }
-            self.post(["m": "end_turn"])
+            self.post(["m": "end_turn", "ready": true])
         }
         onlineWatchStep = (turn, work)
         DispatchQueue.main.asyncAfter(deadline: .now() + Double(ms) / 1000, execute: work)

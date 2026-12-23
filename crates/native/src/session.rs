@@ -38,6 +38,9 @@ mod fight;
 pub use fight::ForecastSummary;
 #[path = "team.rs"]
 pub mod team;
+/// The top bar's figures and the turn button's picture (`crates/native/src/this_turn.rs`).
+#[path = "this_turn.rs"]
+pub mod this_turn;
 use legatum_client::envelope::{EnvelopeInfo, SaveEnvelope, build_envelope, parse_envelope};
 use legatum_client::founding::{found_blocker_text, is_founder_candidate};
 use legatum_client::intent::{TapAction, TapMode, TapOrder, tap_order};
@@ -101,6 +104,10 @@ pub fn subject(handle: u32) -> Vec<Hex> {
     MARKS
         .with(|m| m.borrow().get(&handle).map(|(.., s)| s.clone()))
         .unwrap_or_default()
+}
+
+fn yes() -> bool {
+    true
 }
 
 /// One request from the native screens (`{"m": "tap", "hex": {"q": 3, "r": 4}}`).
@@ -177,8 +184,12 @@ pub enum Request {
     SetResearchQueue {
         techs: Vec<TechId>,
     },
-    /// Resolve the turn with the pending orders.
-    EndTurn,
+    /// Resolve the turn with the pending orders. Online: be Ready, or with `ready` false go back to planning (the
+    /// state wanted, so a second tap changes nothing).
+    EndTurn {
+        #[serde(default = "yes")]
+        ready: bool,
+    },
     /// Watching an online game this seat is out of: see it as the whole map (`who` null) or as one empire.
     WatchPerspective {
         who: Option<u8>,
@@ -423,6 +434,8 @@ enum Page {
     Deal(TeamId),
     /// The Score ledger.
     Ledger,
+    /// Where the Gold comes from (`this_turn.rs`).
+    Gold,
     /// The finished game's report, from the end's filled button.
     GameReport,
     /// A teammate's page, and an Age card's Pay page (`team.rs`).
@@ -480,8 +493,6 @@ pub struct Snapshot {
     pub last_turn: Option<Value>,
     /// "off", "idle", "running" or "ready": the AI's orders for this turn, planned in the background.
     pub plan_ahead: &'static str,
-    /// The victory race in one line (always shown).
-    pub race: crate::rivals::RaceStrip,
     /// The Rivals page, when open.
     pub rivals: Option<crate::rivals::RivalsPage>,
     /// A met rival's page, when open.
@@ -544,6 +555,8 @@ pub struct Snapshot {
     /// it changes, the screens ignore taps that give an order for a moment (`NativeGame.settle`): the button under a
     /// quick second tap is no longer the one the player meant.
     pub place: String,
+    /// The top bar's figures and what the turn button is about (`this_turn.rs`).
+    pub top: this_turn::TopSnapshot,
 }
 
 /// The advisor's suggestion, with the picker row its current step rings when that picker is open.
@@ -1369,9 +1382,12 @@ impl ClientSession {
     }
 
     /// End turn in an online game: Ready, or back to planning.
-    fn online_ready(&mut self) {
+    fn online_ready(&mut self, ready: bool) {
         if self.view.finished {
             self.notice = Some("The game is over.".into());
+            return;
+        }
+        if self.online.as_ref().is_some_and(|r| r.ready == ready) {
             return;
         }
         if self.watching() {
@@ -1379,7 +1395,7 @@ impl ClientSession {
             self.plan = Plan::default();
             if let Some(remote) = self.online.as_mut() {
                 if remote.conn == crate::online::seat::Conn::Open {
-                    remote.toggle_ready();
+                    remote.set_ready(ready);
                     remote.submit = None;
                 } else {
                     self.notice = Some(READY_WHEN_CONNECTED.into());
@@ -1393,8 +1409,8 @@ impl ClientSession {
             return;
         };
         if remote.conn == crate::online::seat::Conn::Open {
-            remote.toggle_ready();
-            remote.submit = remote.ready.then_some((base, picks));
+            remote.set_ready(ready);
+            remote.submit = ready.then_some((base, picks));
         } else {
             self.notice = Some(READY_WHEN_CONNECTED.into());
         }
@@ -1729,7 +1745,7 @@ impl ClientSession {
         if !self.moments.is_empty() && opens_a_page(request) {
             return self.snapshot();
         }
-        if self.supply_call(request) {
+        if self.supply_call(request) || self.this_turn_call(request) {
             return self.snapshot();
         }
         let handled = self.economy_call(request);
@@ -1880,14 +1896,14 @@ impl ClientSession {
             Request::SetResearchQueue { techs } => {
                 self.edit_plan(|plan, view| plan.set_research_queue(techs, &view.research))?;
             }
-            Request::EndTurn if self.online.is_some() => self.online_ready(),
+            Request::EndTurn { ready } if self.online.is_some() => self.online_ready(ready),
             Request::WatchPerspective { who } => self.watch_perspective(who)?,
             Request::WatchPlay { on } => {
                 if let Some(r) = self.online.as_mut() {
                     r.playing = on;
                 }
             }
-            Request::EndTurn => self.end_turn()?,
+            Request::EndTurn { .. } => self.end_turn()?,
             Request::OpenRivals => {
                 self.close_page();
                 self.page = Some(Page::Rivals);
@@ -3100,6 +3116,8 @@ impl ClientSession {
             "{:?}",
             (
                 (view.turn, view.finished, decisions.is_empty()),
+                // Ready turns the same button into Keep planning.
+                self.online.as_ref().is_some_and(|r| r.ready),
                 (self.page, self.economy.place(), self.supply.page),
                 (self.moments.front().map(|m| m.id), self.picker),
                 (self.tap, self.unit_orders.war_place(), self.air_place()),
@@ -3132,21 +3150,7 @@ impl ClientSession {
                         name: legatum_core::data::tech_name(t).into(),
                     })
                     .collect(),
-                turns_left: self
-                    .plan
-                    .research_queue(&view.research)
-                    .first()
-                    .and_then(|head| {
-                        if view.research.current == Some(*head) {
-                            view.research.turns_left
-                        } else {
-                            view.research
-                                .available
-                                .iter()
-                                .find(|t| t.tech == *head)
-                                .and_then(|t| t.turns)
-                        }
-                    }),
+                turns_left: self.research_turns_left(),
             },
             cities: {
                 let mut cities: Vec<CitySummary> = view
@@ -3177,13 +3181,13 @@ impl ClientSession {
                 .map(|u| u.id)
                 .collect(),
             can_end_turn: decisions.is_empty() && !view.finished,
+            top: self.top_snapshot(&decisions),
             decisions,
             picker,
             orders: orders.clone(),
             notice: self.notice.clone(),
             last_turn: self.last_turn.clone(),
             plan_ahead: self.plan_ahead_state(),
-            race: crate::rivals::strip(view),
             rivals: (self.page == Some(Page::Rivals))
                 .then(|| crate::rivals::rivals_page(view, orders)),
             empire: match self.page {
@@ -3259,6 +3263,20 @@ impl ClientSession {
             music: legatum_client::music::music_for_view(view),
             supply: self.supply_snapshot(),
         })
+    }
+
+    /// Turns until the technology researched after this turn's edits is known.
+    fn research_turns_left(&self) -> Option<i32> {
+        let research = &self.view.research;
+        let head = *self.plan.research_queue(research).first()?;
+        if research.current == Some(head) {
+            return research.turns_left;
+        }
+        research
+            .available
+            .iter()
+            .find(|t| t.tech == head)
+            .and_then(|t| t.turns)
     }
 
     /// What is in the player's hand, for the advisor.
