@@ -1,6 +1,6 @@
 import { CALENDAR_NOTE, calendarLabel } from '../data';
 import { useCelebration } from '../celebrate/MomentLane';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { laneDrop } from '../celebrate/laneDrop';
 import { isReadOnlyObserver, stepReport, toggleLastTurnReport, useGame, viewedReport } from '../store';
 import {
@@ -67,14 +67,17 @@ export function LastTurnButton({ className = '' }: { className?: string }) {
 
 /** Up to 960 px the report takes the left column: over the unit and city panel (touch.css), where rivals' notices also sit. */
 const COLUMN_QUERY = '(min-width: 700px) and (max-width: 960px)';
-const reportTakesColumn = () => !!globalThis.matchMedia?.(COLUMN_QUERY).matches;
-const onColumnChange = (changed: () => void) => {
-  const media = globalThis.matchMedia?.(COLUMN_QUERY);
+const matches = (query: string) => !!globalThis.matchMedia?.(query).matches;
+const reportTakesColumn = () => matches(COLUMN_QUERY);
+/** A media query, followed while the window is resized. */
+const useWindowIs = (query: string) => useSyncExternalStore(useCallback((changed: () => void) => {
+  const media = globalThis.matchMedia?.(query);
   media?.addEventListener?.('change', changed);
   return () => media?.removeEventListener?.('change', changed);
-};
-/** The same, followed while the window is resized. */
-export const useReportTakesColumn = () => useSyncExternalStore(onColumnChange, reportTakesColumn, () => false);
+}, [query]), () => matches(query), () => false);
+export const useReportTakesColumn = () => useWindowIs(COLUMN_QUERY);
+/** Up to this height a story card leaves the report under it a heading and no whole line to read (#2535). */
+const SHORT_QUERY = '(max-height: 800px)';
 
 /** Drawer with a turn's events, grouped and filterable, steppable through recent turns; click a line to jump there. */
 export function TurnReport({ embedded = false }: { embedded?: boolean }) {
@@ -88,8 +91,12 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const observing = useGame(isReadOnlyObserver);
   // Someone watching AI empires has no side: the playback bar picks whose news this is, so there is no Mine or Team.
   const watching = useGame((s) => s.observer.active);
-  const { holding } = useCelebration();
-  const open = requested && !holding;
+  const { active, holding } = useCelebration();
+  // Later cards of the turn's story: a tall window shows the report under them, a short one shows it once they end.
+  // A card reopened from the report's own line is asked for, and the report stays behind it.
+  const reopened = useGame((s) => !!s.unlockReopen || !!s.eraReopen);
+  const noRoom = useWindowIs(SHORT_QUERY) && !embedded && !reopened && !!active && active.tier !== 'minor';
+  const open = requested && !holding && !noRoom;
   const seat = useGame((s) => s.seat);
   const views = useGame((s) => s.views);
   const set = useGame((s) => s.set);

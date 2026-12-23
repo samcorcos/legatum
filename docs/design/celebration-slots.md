@@ -42,7 +42,8 @@ sting is the organic japan (`fanfare.legendary`) through `soundHooksForMoments`.
 
 The report's requested-open state is retained while the provider holds the story slot;
 it becomes visible after the **first** card expires or on any tap/Escape. Later cards continue
-in the lane above the report. Tapping details or Show on map releases the report without ending
+in the lane above the report. Up to 800 px tall no whole report line fits under a card, so there the
+report waits until the cards end (#2535). Tapping details or Show on map releases the report without ending
 the sequence. Opening the report explicitly ends the entire sequence. First-game hints wait
 until all cards end, even when no report was requested. Outside controls interrupt on click,
 so moving the phone dock cannot steal an in-progress tap; map gestures interrupt on pointer-down. The overflow chip exists
