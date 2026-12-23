@@ -69,6 +69,51 @@ describe("Why? on the phone's forecast strip: every number with its breakdown (i
     expect(occupationLockShort(v, spear, { ...city, occupation_lock: null as never })).toBeNull();
   });
 
+  it("a fallen city's garrison: one row with every queued attack in it, and none in the whole-fight block (#2682)", async () => {
+    const v = await arenaView('Mongols');
+    const spear = addUnit(v, 0, 'Spearman', { q: 6, r: 4 });
+    const city = addCity(v, 2, 'Geneva', { q: 7, r: 4 });
+    city.hp = 0;
+    const foe = addUnit(v, 2, 'Archer', city.pos);
+    const f = fight({ ranged: false, expected_damage_to_defender: 27, defender_hp: 100 });
+    const pooled = { attacks: 2, city_hp: 0, city_hp_after: 0, can_capture: true, capture_chance: 0, reply: 10,
+      garrison: { unit: foe.id, owner: 2, kind: 'Archer' as const, hp: 100, hp_after: 46, destroyed_chance: 0 } } as CityAssaultForecast;
+    const why = (a: CityAssaultForecast) => { const m = forecastModel(f, false, v, spear, city.pos, [], a); return forecastWhy(f, m, v, spear, city.pos, { ranged: false }); };
+    const both = why(pooled);
+    expect(both.health.map((h) => [h.label, h.hp, h.after])).toEqual([['Your Spearman', 100, 100], ['Archer', 100, 46]]);
+    expect(both.detail).toContain("Your attacks take 54 health from Geneva's Archer garrison.");
+    expect(both.blocks.map((b) => [b.key, b.rows])).toEqual([['assault', []]]);
+    expect(both.blocks[0].result).toContain('Archer garrison survives with 46 health');
+    // Alone on it, the garrison is still one row.
+    const alone = why({ ...pooled, attacks: 1, garrison: { ...pooled.garrison!, hp_after: 73 } });
+    expect(alone.health.map((h) => [h.label, h.after])).toEqual([['Your Spearman', 100], ['Archer', 73]]);
+    // Destroyed: lost, like any unit.
+    expect(why({ ...pooled, capture_chance: 100, garrison: { ...pooled.garrison!, hp_after: 0, destroyed_chance: 100 } }).health[1].after).toBeNull();
+  });
+
+  it("your unit's parts sum to its loss, and Walls the attacks break together are not said to halve the hit (#2682)", async () => {
+    const v = await arenaView('Mongols');
+    const spear = addUnit(v, 0, 'Spearman', { q: 6, r: 4 });
+    const city = addCity(v, 2, 'Geneva', { q: 7, r: 4 });
+    city.walls = true;
+    const f = fight({ ranged: false, defender_hp: 200, expected_damage_to_attacker: 29, expected_damage_to_defender: 13,
+      walls: { tier: 1, covered: 0, percent: 50, hp: 100, max_hp: 100, expected_damage: 13, break_chance: 0 },
+      city_strike: { city: city.id, damage: 27, city_strength: { total: 26, parts: [] }, attacker_defense: { total: 25, parts: [] } } as BattleForecast['city_strike'] });
+    const why = (reply: number, walls_hp_after: number) => {
+      const a = { attacks: 7, city_hp: 200, city_hp_after: 150, walls_hp: 100, walls_hp_after, can_capture: true, capture_chance: 0, reply } as CityAssaultForecast;
+      const m = forecastModel(f, false, v, spear, city.pos, [], a, [{ unit: 999, forecast: f }]);
+      return forecastWhy(f, m, v, spear, city.pos, { ranged: false });
+    };
+    // None of the counterattack reaches it: the fire is the whole loss, with no "Counterattack" beside it.
+    expect(why(0, 0).health[0].split.map((s) => s.label)).toEqual(['City fire']);
+    for (const reply of [0, 9]) {
+      const you = why(reply, 0).health[0];
+      expect(you.split.reduce((n, s) => n + s.value, 0)).toBe(you.hp - you.after!);
+    }
+    expect(why(9, 0).notes.some((n) => n.key === 'walls')).toBe(false);
+    expect(why(9, 40).notes.find((n) => n.key === 'walls')?.text).toMatch(/halves? this hit/);
+  });
+
   it('a later attack and a bombardment carry no fight numbers', async () => {
     const v = await arenaView('Mongols');
     const spear = addUnit(v, 0, 'Spearman', { q: 6, r: 5 });
