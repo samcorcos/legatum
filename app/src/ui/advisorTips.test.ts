@@ -833,7 +833,7 @@ describe('coalition tip', () => {
     expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])!.why).toContain('Biplanes intercept air strikes within 3 tiles of their city.');
     // With its hangar full the Fighter would only wait, so the tip names something else (#2838).
     city.detail = { ...fighterDetail, options: [{ ...fighterOpt, no_room: true } as never, ...fighterDetail.options.slice(1)] };
-    expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])?.steps[1].target).not.toEqual({ kind: 'control', name: 'build', value: 'u:Fighter' });
+    expect(strategyTip(v, {}, false, null, [], null, {}, [airStrike], [])?.steps[1]?.target).not.toEqual({ kind: 'control', name: 'build', value: 'u:Fighter' });
     city.detail = fighterDetail;
 
     // 2. Suppressed when a Fighter is in slot 0, in a saved second queue slot, staged via

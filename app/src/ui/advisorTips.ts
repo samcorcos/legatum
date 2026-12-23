@@ -29,11 +29,11 @@ import { ERA_COUNT, RULES, eraName } from '../data';
 import { priceLabel, scoresByItself, theCard, unpaidCards, goldShort, type AgeCardState } from '../celebrate/ageCardText';
 import { availableWords, pointsAvailable, recommendedCard, turnsToScore, vpWords } from '../pointsAvailable';
 import { ageCards as playCards } from '../ageCards';
-
-/** A build a tip may name: one short of a resource, or a unit with no room, would only wait in the queue. */
-const canStart = (o: ProductionOption) => !o.resource_blocker && !o.no_room;
 import { payDanger, strongerRivalClose, teamArmy } from '../payDanger';
 import { isScoreGame, scoreTurnLimit } from '../score';
+
+/** A build a tip may name: one short of a resource, or a unit with no room, can't start or be bought now. */
+const canStart = (o: ProductionOption) => !o.resource_blocker && !o.no_room;
 
 export { payDanger } from '../payDanger';
 
