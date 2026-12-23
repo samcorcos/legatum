@@ -929,8 +929,8 @@ pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(80, 58, 85, 100, 20);
 pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(85, 55, 95, 100, 30);
 /// Hard Russia base knobs (#1885/#2023; Easy/Normal keep stock knobs).
 pub const HARD_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(90, 76, 98, 100, 65);
-/// Hard Inca base knobs (#2886/#1160): lean Mit'a food economy + high science/expansion.
-pub const HARD_INCA_BASE_KNOBS: Knobs = Knobs::new(85, 55, 95, 100, 35);
+/// Hard Inca base knobs (#2886/#1160): lean peacetime Mit'a + strong late-game closeout.
+pub const HARD_INCA_BASE_KNOBS: Knobs = Knobs::new(85, 65, 95, 100, 52);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
@@ -1004,7 +1004,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Inca, "second_front_temperament", -50),
     (Faction::Inca, "army_hard_extra", 1),
     (Faction::Inca, "storm_forecast", 2),
-    (Faction::Inca, "war_siege", 200),
+    (Faction::Inca, "war_siege", 240),
     (Faction::Inca, "campaign_march_patience", 12),
     (Faction::Inca, "engaged_assault_keep", 1),
     (Faction::Inca, "peace_credibility", 450),
@@ -1013,7 +1013,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Inca, "walled_prize", 1),
     (Faction::Inca, "recover_hp", 50),
     (Faction::Inca, "production_building_percent", 135),
-    (Faction::Inca, "production_military_percent", 95),
+    (Faction::Inca, "production_military_percent", 110),
     (Faction::Inca, "research_science_percent", 140),
     (Faction::Inca, "research_economy_percent", 110),
     (Faction::Inca, "irrigation_bias", 120),
@@ -2928,13 +2928,13 @@ mod tests {
         assert_eq!(hard.walls_near_enemy_bonus, 200);
         assert_eq!(hard.second_front_temperament, -50);
         assert_eq!(hard.storm_forecast, 2);
-        assert_eq!(hard.war_siege, 200);
+        assert_eq!(hard.war_siege, 240);
         assert_eq!(hard.chain_press, 1);
         assert_eq!(hard.open_followup, 1);
         assert_eq!(hard.walled_prize, 1);
         assert_eq!(hard.recover_hp, 50);
         assert_eq!(hard.production_building_percent, 135);
-        assert_eq!(hard.production_military_percent, 95);
+        assert_eq!(hard.production_military_percent, 110);
         assert_eq!(hard.research_science_percent, 140);
         assert_eq!(hard.research_economy_percent, 110);
         assert_eq!(hard.scribe_bias, 120);
