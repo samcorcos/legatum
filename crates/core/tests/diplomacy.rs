@@ -1793,7 +1793,8 @@ fn answering_a_call_does_not_delay_a_direct_declaration() {
         assert!(
             events
                 .iter()
-                .any(|e| matches!(e, Event::CallLapsed { call: c, .. } if c.id == call.id))
+                .any(|e| matches!(e, Event::CallLapsed { call: c, reason, .. }
+                    if c.id == call.id && reason.starts_with("Already at War with ")))
         );
     }
 }
