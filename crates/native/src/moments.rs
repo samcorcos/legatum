@@ -1051,29 +1051,11 @@ fn hold_moment(
                 && ((r.a == view.team && r.b == team) || (r.b == view.team && r.a == team))
         })
     };
-    // One empire by its adjective ("The Roman empire has"): a people's name never takes a singular verb.
-    let members: Vec<_> = after.players.iter().filter(|p| p.team == team).collect();
-    let many = members.len() > 1 && !unmet(after, team);
-    let name = match members.as_slice() {
-        [p] if !unmet(after, team) => {
-            let empire = format!(
-                "the {} empire",
-                legatum_core::data::faction_adjective(p.faction)
-            );
-            // Two empires of one people: the player's name tells them apart, as in `team_label`.
-            if after
-                .players
-                .iter()
-                .any(|q| q.id != p.id && q.faction == p.faction)
-            {
-                format!("{empire} ({})", p.name)
-            } else {
-                empire
-            }
-        }
-        _ => team_label(after, team),
-    };
-    let have = if many { "have" } else { "has" };
+    // By the race's label, one name per empire (`alarms.ts` `RACE_LABELS`): "Rome has", but "Mongols have".
+    let many = after.players.iter().filter(|p| p.team == team).count() > 1 && !unmet(after, team);
+    let name = team_label(after, team);
+    let plural = many || plural_name(&name);
+    let have = if plural { "have" } else { "has" };
     let (kicker, title, tone, lines) = if team == after.team {
         let you = you(after);
         (
@@ -1094,7 +1076,7 @@ fn hold_moment(
             format!(
                 "{}, your {}, {have} {target} VP",
                 cap(&name),
-                if many { "allies" } else { "ally" }
+                if plural { "allies" } else { "ally" }
             ),
             "neutral",
             [
@@ -1852,7 +1834,7 @@ mod tests {
         let m = one(&view, rival_team);
         assert_eq!((m.kind, m.tone, m.action), ("hold", "bad", Some("race")));
         assert_eq!(m.kicker, "A rival reached the VP target");
-        assert_eq!(m.title, "The Roman empire has 10 VP");
+        assert_eq!(m.title, "Rome has 10 VP");
         assert_eq!(
             m.lines,
             [
@@ -1880,7 +1862,7 @@ mod tests {
         let m = one(&ally, rival_team);
         assert_eq!(
             (m.tone, m.title.as_str()),
-            ("neutral", "The Roman empire, your ally, has 10 VP")
+            ("neutral", "Rome, your ally, has 10 VP")
         );
 
         // Shown before the turn's own news; never to a player whose empire has fallen.
