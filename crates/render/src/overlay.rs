@@ -249,8 +249,12 @@ impl Marks {
     /// never hides the tiles being chosen between.
     pub fn pick_tiles(&self) -> impl Iterator<Item = &Hex> {
         let pickers = self.pickers.as_ref();
-        let improve = pickers.and_then(|p| p.improve.as_ref()).map(|i| &i.candidates);
-        let place = pickers.and_then(|p| p.place.as_ref()).map(|pl| &pl.candidates);
+        let improve = pickers
+            .and_then(|p| p.improve.as_ref())
+            .map(|i| &i.candidates);
+        let place = pickers
+            .and_then(|p| p.place.as_ref())
+            .map(|pl| &pl.candidates);
         let air = self.air.as_ref().map(|a| &a.candidates);
         [improve, place, air].into_iter().flatten().flatten()
     }
@@ -370,11 +374,6 @@ impl Overlay {
             roundels: HashMap::new(),
             badges: HashMap::new(),
         }
-    }
-
-    /// The marks last set.
-    pub fn marks(&self) -> &Marks {
-        &self.marks
     }
 
     /// Show these marks from the next frame. False (and nothing to redo) if they are the ones shown.
@@ -2262,7 +2261,10 @@ mod tests {
             }),
             ..Pickers::default()
         });
-        assert_eq!(marks.pick_tiles().copied().collect::<Vec<_>>(), [other, lit]);
+        assert_eq!(
+            marks.pick_tiles().copied().collect::<Vec<_>>(),
+            [other, lit]
+        );
     }
 
     /// A ring with no clear bearing on screen: its label sits beside the ring, never in a far corner. The base is off
@@ -2295,7 +2297,11 @@ mod tests {
         let covers: [&[CssRect]; 3] = [
             &[],
             &[(0.0, 0.0, 1000.0, 80.0), (0.0, 80.0, 260.0, 520.0)],
-            &[(0.0, 0.0, 1000.0, 60.0), (700.0, 420.0, 300.0, 180.0), (300.0, 200.0, 300.0, 160.0)],
+            &[
+                (0.0, 0.0, 1000.0, 60.0),
+                (700.0, 420.0, 300.0, 180.0),
+                (300.0, 200.0, 300.0, 160.0),
+            ],
         ];
         for bounds in [(1000.0, 600.0), (390.0, 844.0)] {
             for occupied in covers {
@@ -2304,7 +2310,9 @@ mod tests {
                         for radius in [2, 5, 9, 14] {
                             let centre = [cx as f32, cy as f32];
                             let ring = (radius as f64 + 0.5) * tile;
-                            let off = |x: f64, y: f64| ((x - cx as f64).hypot(y - cy as f64) - ring).abs();
+                            let off = |x: f64, y: f64| {
+                                ((x - cx as f64).hypot(y - cy as f64) - ring).abs()
+                            };
                             let mut nearest = f64::INFINITY;
                             let mut x = w / 2.0 + 4.0;
                             while x <= bounds.0 - w / 2.0 - 4.0 {

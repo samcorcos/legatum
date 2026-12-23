@@ -464,3 +464,117 @@ for (const [w, h] of [[1000, 600], [1440, 900]]) {
     });
   }
 }
+
+/** Open the tile purchase on a city of yours with tiles the treasury can pay, centred on screen: its lit tiles. */
+async function aPurchase(page: Page) {
+  const pick = await page.evaluate(() => {
+    const game = (window as unknown as MapWindow).legatum;
+    const s = game.getState();
+    const v = s.views![s.seat];
+    const gold = v.economy.gold;
+    let best: { city: number; pos: Hex; tiles: Hex[] } | null = null;
+    for (const c of v.cities) {
+      const tiles = c.owner === v.me ? (c.detail?.buyable_tiles ?? []).filter((b) => b.price <= gold).map((b) => b.tile) : [];
+      if (tiles.length > (best?.tiles.length ?? 2)) best = { city: c.id, pos: c.pos, tiles };
+    }
+    if (!best) return null;
+    s.select({ kind: 'city', id: best.city });
+    game.setState({ place: { city: best.city, building: null, intent: 'tile', pick: null } });
+    s.jumpTo(best.pos);
+    return best;
+  });
+  expect(pick, 'the save has a city with three tiles to buy').not.toBeNull();
+  await page.waitForTimeout(1_500);
+  return pick!;
+}
+
+/** How many of `tiles` have their middle under the hover card. */
+async function litUnderCard(page: Page, tiles: Hex[], hovered: Hex) {
+  const card = (await page.locator('.map-wrap .tilecard').boundingBox())!;
+  let under = 0;
+  for (const t of tiles) {
+    if (t.q === hovered.q && t.r === hovered.r) continue;
+    const p = await onPage(page, t);
+    if (p.x > card.x && p.x < card.x + card.width && p.y > card.y && p.y < card.y + card.height) under++;
+  }
+  return under;
+}
+
+test('buying a tile: the hover card keeps off the other lit tiles', async ({ page }) => {
+  test.skip(!built, 'scripts/build-rustmap.sh has not made the package');
+  const errors = await playable(page, '&rustmap=webgl2');
+  const { tiles } = await aPurchase(page);
+  await settled(page);
+  // Each lit tile in turn: its card covers none of the others.
+  for (const hovered of tiles.slice(0, 4)) {
+    const p = await onPage(page, hovered);
+    await page.mouse.move(p.x + 2, p.y + 2);
+    await page.mouse.move(p.x, p.y);
+    await expect(page.locator('.map-wrap .tilecard')).toBeVisible();
+    await page.waitForTimeout(200);
+    expect(await litUnderCard(page, tiles, hovered), `hovering ${JSON.stringify(hovered)}`).toBe(0);
+  }
+  expect(errors).toEqual([]);
+});
+
+// Shots for the polish lane (touch known up front, ring labels by their ring, hover cards off lit tiles), on both maps:
+// LEGATUM_SHOTS=<folder>.
+for (const [w, h] of [[1000, 600], [1440, 900], [390, 844]]) {
+  const phone = w < 500;
+  for (const [name, query] of [['rust', '&rustmap=webgl2'], ['ordinary', '']]) {
+    test.describe(`polish shots ${name} ${w}x${h}`, () => {
+      test.use({ viewport: { width: w, height: h }, hasTouch: phone, isMobile: phone });
+      test(`the polish scenes on the ${name} map at ${w}x${h}`, async ({ page }) => {
+        test.skip(!shots || (name === 'rust' && !built), 'LEGATUM_SHOTS names no folder');
+        await playable(page, query);
+        // The first frame, before any touch: a unit beside a city, its banner whole on a phone.
+        await page.evaluate(() => {
+          const s = (window as unknown as MapWindow).legatum.getState();
+          const v = s.views![s.seat];
+          s.select(null);
+          const c = v.cities.find((x) => x.owner === v.me && v.units.some((u) => u.owner === v.me && Math.abs(u.pos.q - x.pos.q) + Math.abs(u.pos.r - x.pos.r) <= 1));
+          s.jumpTo((c ?? v.cities[0]).pos);
+        });
+        await page.waitForTimeout(2_000);
+        await page.screenshot({ path: `${shots}/${name}-${w}x${h}-first-frame.png` });
+        // A purchase open, a lit tile hovered (a mouse only).
+        const { tiles } = await aPurchase(page);
+        if (!phone) {
+          const p = await onPage(page, tiles[0]);
+          await page.mouse.move(p.x + 2, p.y + 2);
+          await page.mouse.move(p.x, p.y);
+          await page.waitForTimeout(1_200);
+        }
+        await page.screenshot({ path: `${shots}/${name}-${w}x${h}-buy-hover.png` });
+        if (!phone) await page.mouse.move(w - 2, h / 2);
+        // An airbase near the top of the screen, a Bomber and a Fighter in it: their rings' labels.
+        await page.evaluate(() => {
+          const game = (window as unknown as MapWindow).legatum;
+          const s = game.getState();
+          s.editOrders((o) => o.filter((x) => x.type !== 'BuyTile'));
+          game.setState({ place: null });
+          const v = s.views![s.seat];
+          const c = v.cities.find((x) => x.owner === v.me)!;
+          const plane = (id: number, kind: string) => ({ id, owner: v.me, kind, city: c.id, hp: 100, level: 0, xp: 0 });
+          const views = s.views!.map((x, i) => (i === s.seat ? { ...x, aircraft: [...(x.aircraft ?? []), plane(990001, 'Bomber'), plane(990002, 'Fighter')] } : x));
+          game.setState({ views: views as never });
+          s.select({ kind: 'city', id: c.id });
+          s.jumpTo(c.pos);
+        });
+        await page.waitForTimeout(1_500);
+        // Put the base near the top of the map, clear of the city panel: most of its rings run off the screen.
+        const base = await page.evaluate(() => {
+          const s = (window as unknown as MapWindow).legatum.getState();
+          return s.views![s.seat].cities.find((x) => x.owner === s.views![s.seat].me)!.pos;
+        });
+        const [p0, p1] = [await onPage(page, base), await onPage(page, { q: base.q + 1, r: base.r })];
+        const tile = p1.x - p0.x;
+        const dr = Math.round((h / 2 - 150) / (tile * 0.866));
+        const dq = Math.round((w / 2 - w * 0.55) / tile - dr / 2);
+        await page.evaluate((to) => (window as unknown as MapWindow).legatum.getState().jumpTo(to), { q: base.q + dq, r: base.r + dr });
+        await page.waitForTimeout(2_000);
+        await page.screenshot({ path: `${shots}/${name}-${w}x${h}-air-rings.png` });
+      });
+    });
+  }
+}

@@ -672,6 +672,12 @@ As built:
   units (`air::aircraft_as_unit`, `Pieces::set_air`). The hover and forecast cards keep clear of the city banners as
   the worker last drew them (its `banners` message), and a lit picker tile or air target, where a click picks, gets no
   select ring (`Marks::picks`).
+- Polish (#2702). The map knows a touch screen before its first touch (`(pointer: coarse)`, as the ordinary map's
+  banners do), so the first frame on a phone fades a banner only over the selected unit. A ring's label with no clear
+  bearing tries every 15 degrees, on the ring and a half or whole tile inside and outside it, then takes the clear spot
+  on screen nearest the ring, never a far corner (`label_spot`). The hover and tile cards keep off the tiles where a
+  click picks (the worker's `picks` message, `Marks::pick_tiles`; `placeCard`'s `picks`, each weighing less than a
+  banner).
 - Checked by hand with `app/e2e-hosted/rustmap.spec.ts` under the hosted security headers, on WebGL2 (it covers the
   hover and forecast cards, the touch card on a first tap, long press, double tap, a dragged route, a Shift stop and
   keyboard focus; `LEGATUM_SHOTS=<folder>` also saves the cards on both maps at 1000x600 and 1440x900); the current code
@@ -686,10 +692,6 @@ Not yet:
   reach, below), the card's turn count can disagree with the route drawn.
 - A Shift stop's preview weighs terrain only, while Shift+right-click orders the leg the TypeScript planner picks, which
   goes round units, so the two can differ.
-- A ring's label with no clear bearing on screen is clamped toward the screen's corner, which can be far from its
-  ring; it should take the nearest clear spot along the ring.
-- Hover cards do not yet keep clear of lit picker tiles.
-- On the phone, banners are faded before the first touch and whole after it: the touch focus arms late.
 - A hovered rebase city off the screen gets no plate at its edge; buying a tile does not dim beyond the map's edge. A
   campaign's members still draw their own order lines. Rebase targets and air order lines do not yet leave out orders
   the engine refused.
