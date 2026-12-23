@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { WasmClient } from './wasmClient';
 import { reachTiles } from './map/reach';
-import { comingTurnMoves, moveBonusSource, planTurns, previewRoute } from './path';
+import { comingTurnMoves, moveBonusSource, planTurns, previewRoute, suresToClear, type RoutePreview } from './path';
 import { pointerIntent } from './map/intent';
 import { nextUnitNeedingOrders, unitsNeedingOrders } from './orders';
 import { pendingDecisions } from './turnFlow';
@@ -174,7 +174,7 @@ function compareDiplomacy(view: PlayerView, verdicts: boolean, seen: { coalition
 /** Coalition moves compared across the saves: some save must have one. */
 let coalitionMoves = 0;
 
-type RustRoute = { path: Hex[] | null; steps: { hex: Hex; turn: number; ends_turn: boolean }[]; attack: boolean; risk: { hex: Hex; unit: number; stays: boolean; detour?: boolean; reserved?: boolean; persistent?: boolean; destination?: boolean } | null; crossed: Hex[] };
+type RustRoute = { path: Hex[] | null; steps: { hex: Hex; turn: number; ends_turn: boolean }[]; attack: boolean; risk: { hex: Hex; unit: number; stays: boolean; detour?: boolean; reserved?: boolean; persistent?: boolean; destination?: boolean } | null; crossed: Hex[]; danger?: 'leaving' | 'way' };
 
 type RustTile = { key: string; value: string; word: string; tip: string; bad: boolean; parts: { label: string; amount: number }[] };
 type RustFacts = { facts: { tiles: RustTile[]; class_words: string; class_rule: { name: string; rule: string } | null; rank: string | null; next: string | null; record: string | null; notes: string[] };
@@ -276,6 +276,51 @@ describe.skipIf(!available)('the Rust client agrees with the TypeScript on real 
           routes++;
         });
         expect(call<number[]>(view, { m: 'units_needing_orders', orders })).toEqual(unitsNeedingOrders(view, orders).map((u) => u.id));
+        // The player's planner, with every option the web uses (commands.ts, MapCards.tsx): round known enemy reach and
+        // through friends sure to clear their tile (from this client's forecasts), each planned route again as an exact
+        // route, and a Shift stop's leg from the end of a route (`from`). The danger and crossed friends must agree too.
+        const clears = suresToClear(view, (unit, at) => client.forecast(view.me, unit, at, 'Melee'));
+        const sameRoute = (r: RustRoute, ts: RoutePreview, label: string) => {
+          expect(r.path, label).toEqual(ts.path);
+          expect(r.risk?.unit ?? null, label).toEqual(ts.risk?.unit.id ?? null);
+          expect(r.risk?.hex ?? null, label).toEqual(ts.risk?.hex ?? null);
+          expect(r.danger ?? null, label).toEqual(ts.danger ?? null);
+          expect(r.crossed, label).toEqual(ts.crossed ?? []);
+        };
+        const player = { avoid_enemy_reach: true, clears: true };
+        for (const u of own) {
+          // A move is planned with the unit's own order left out (commands.ts `otherOrders`).
+          const others = orders.filter((o) => !('unit' in o && o.unit === u.id));
+          const tos = (reach[u.id] ?? []).map((i) => hexAt(i, view.width));
+          const guarded = call<RustRoute[]>(view, { m: 'routes', orders: others, moves: tos.map((to) => [u.id, to]), options: tos.map(() => player) });
+          tos.forEach((to, i) => {
+            const label = `player route of ${u.kind} #${u.id} (player ${view.me}) to ${key(to)}`;
+            sameRoute(guarded[i], previewRoute(view, u.pos, to, others, u.id, { avoidEnemyReach: true, clears }), label);
+            routes++;
+          });
+        }
+        const exactMoves = planned.filter((_, i) => withPlan[i].path?.length);
+        const exact = call<RustRoute[]>(view, { m: 'routes', orders, moves: exactMoves,
+          options: exactMoves.map(([id, to]) => ({ ...player, exact: withPlan[planned.findIndex(([pid, pto]) => pid === id && key(pto) === key(to))].path })) });
+        exactMoves.forEach(([id, to], i) => {
+          const u = own.find((x) => x.id === id)!;
+          const label = `exact route of ${u.kind} #${u.id} (player ${view.me}) to ${key(to)}`;
+          sameRoute(exact[i], previewRoute(view, u.pos, to, orders, u.id, { avoidEnemyReach: true, clears, exact: exact[i].path ?? undefined }), label);
+          routes++;
+        });
+        for (const u of own.slice(0, 8)) {
+          const far = Math.max(-1, ...(reach[u.id] ?? []));
+          if (far < 0) continue;
+          const from = hexAt(far, view.width);
+          const others = orders.filter((o) => !('unit' in o && o.unit === u.id));
+          const tos = around(view, from, 3);
+          const legs = call<RustRoute[]>(view, { m: 'routes', orders: others, moves: tos.map((to) => [u.id, to]), options: tos.map(() => ({ from, clears: true })) });
+          tos.forEach((to, i) => {
+            const label = `stop leg of ${u.kind} #${u.id} (player ${view.me}) from ${key(from)} to ${key(to)}`;
+            sameRoute(legs[i], previewRoute(view, from, to, others, u.id, { clears }), label);
+            routes++;
+          });
+        }
         // Intents: with nothing selected, then with each own unit, over its range.
         for (const selected of [null, ...own]) {
           const tiles = selected ? around(view, selected.pos, 3) : own.slice(0, 3).flatMap((u) => around(view, u.pos, 2));

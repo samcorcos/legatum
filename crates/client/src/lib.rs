@@ -56,4 +56,6 @@ mod deal_tests;
 #[cfg(test)]
 mod map_tests;
 #[cfg(test)]
+mod route_tests;
+#[cfg(test)]
 mod tests;
