@@ -657,8 +657,8 @@ Not yet:
   first bearing (the widest ring's up and right, the next one's up and left) and does not yet move clear of the base, the banners, the panels or the screen's edge;
   a hovered rebase city off the screen gets no plate at its edge; buying a tile does not dim beyond the map's edge.
   A campaign is a ring on its target, as on the iPhone, not the ordinary map's hatched arrow with its name and stage,
-  and its members still draw their own order lines. Rebase targets and air order lines do not yet leave out orders the
-  engine refused.
+  and its members still draw their own order lines. Rebase targets and the web Rust map's strike and recon reticles do not
+  yet leave out orders the engine refused.
 - From the UI review of #2617, before the default flips:
   - The picker marks (the hover wash, price chips, confirm mark, air targets and reticles) must draw above the units and
     banners: today a price can be hidden entirely.

@@ -288,7 +288,7 @@
     },
     {
      "k": "dd",
-     "t": "A city of yours under attack, on the map and the World map."
+     "t": "This city is under attack. The ring shows on the map and the World map."
     },
     {
      "k": "dt",
@@ -296,7 +296,7 @@
     },
     {
      "k": "dd",
-     "t": "On the World map, an enemy army closing on a city of yours."
+     "t": "On the World map, an enemy army closing on a city of your team."
     },
     {
      "k": "dt",
@@ -730,7 +730,11 @@
     },
     {
      "k": "p",
-     "t": "With one of your units selected, a tag over an enemy shows what an attack would do: −31 is the health it would lose, ✕ means it would be destroyed, and ▼ means you would lose your unit. Walls −28 means the hit stays on the Walls. Tap the target for the full forecast. In online games there are no tags: a red ▲ with a number means the enemy is that much stronger, a green ▼ that it is weaker."
+     "t": "With one of your units selected, a tag over an enemy shows what an attack would do. −31 is the health it would lose. ✕ means it would be destroyed. ▼ means you would lose your unit. Walls −28 means the hit stays on the Walls. Tap the target for the full forecast."
+    },
+    {
+     "k": "p",
+     "t": "In online games there are no tags. Instead, a red ▲ with a number means the enemy is that much stronger in that fight. A green ▼ means it is weaker. Zoomed out, you see only the ▲ or ▼."
     },
     {
      "k": "p",
@@ -2208,7 +2212,7 @@
     },
     {
      "k": "dd",
-     "t": "Tap World map on the right edge to see the whole map; tap a place to go there. A red dot on it means a city of yours is under attack; an amber dot, that an army is closing on one. The World map’s key names each ring."
+     "t": "Tap World map on the right edge to see the whole map; tap a place to go there. A red dot on it means a city of your team is under attack; an amber dot, that an army is closing on one. The World map’s key names each ring."
     },
     {
      "k": "dt",
