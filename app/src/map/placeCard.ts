@@ -41,6 +41,9 @@ export function placeCard(
   // Panels inside a soft edge (the race table and This Turn in the sidebar) cost only as that edge.
   const within = (b: Box, o: Box) => b.left >= o.left - 1 && b.right <= o.right + 1 && b.top >= o.top - 1 && b.bottom <= o.bottom + 1;
   avoid = avoid.filter((b) => !(more.soft ?? []).some((o) => within(b, o)));
+  // A panel inside another panel (a button row in its own frame) is one panel: counted twice, the two outweighed most of the
+  // unit's card, and the narrow forecast went over that card to miss them (#2539).
+  avoid = avoid.filter((b, i) => !avoid.some((o, j) => j !== i && within(b, o) && !(within(o, b) && j > i)));
   // Clear edges beside hard panels (e.g. just right of the unit panel at 1000x600) so a hover card never covers the panel title (#1632 item 13).
   const panelClearXs = avoid.flatMap((p) => [p.right + gap, p.left - size.width - gap]).filter((x) => x >= leftmost && x <= rightmost);
   const panelClearYs = avoid.flatMap((p) => [p.bottom + gap, p.top - size.height - gap]).filter((y) => y >= topmost && y <= lowest);

@@ -435,14 +435,14 @@ function CallCard({ call, view, forecastView, orders, current }: { call: WarCall
 
 /** An offer we made, or a Peace we have agreed to, waiting on the others. */
 function SentOffer({ p, view, forecastView, orders }: { p: PeaceProposal; view: PlayerView; forecastView: PlayerView; orders: Order[] }) {
-  const terms = p.kind === 'Alliance' ? view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === p.to && a.order.kind === 'Alliance') : undefined;
   const ours = p.from === view.team;
   const other = proposalCounterparty(view, p, view.team);
+  const terms = p.kind === 'Alliance' ? view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === other && a.order.kind === 'Alliance') : undefined;
   const lead = empireMembers(view, ours ? p.to : other)[0];
   const waiting = (p.needs ?? []).filter((t) => t !== view.team);
   const scope = isPeace(p) ? peaceScope(view, p) : null;
   const gold = ours ? sentOfferGold(p) : null;
-  const sentTerms = p.kind === 'Alliance' ? [...(terms ? warLines(terms, view) : []), ...allianceCosts(terms, view)] : [];
+  const sentTerms = p.kind === 'Alliance' ? [...(terms ? warLines(terms, view) : []), ...allianceCosts(terms, view, other)] : [];
   return <article className="diplomacy-item sent-offer">
     <div className="sent-top">
       {lead && <PortraitRoundel faction={lead.faction} size={44} />}

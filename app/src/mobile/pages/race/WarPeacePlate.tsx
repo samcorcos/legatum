@@ -100,6 +100,7 @@ export function WarPeacePlate({ view, team, attackText, confirmLabel = 'Declare 
       {t.lines.map((line, i) => <Row key={line} icon={i === 0 ? 'unit-spearman' : /Gold/.test(line) ? 'yield-gold' : 'ui-alert'} bad={!/no Gold/.test(line)}>{line}</Row>)}
       {t.launch && <Row icon="ui-alert" bad testId="war-coalition-launch">{t.launch}</Row>}
       {t.offers.map((o) => <Row key={o.text} icon="ui-check" testId="war-alliance-offer">{o.text}{o.cost ? <>: <b className="m-neg">{o.cost}</b>.</> : '.'}</Row>)}
+      {t.offersWaiver && <Row icon="yield-gold" testId="war-alliance-waiver">{t.offersWaiver}</Row>}
       {t.pledge && <Row icon="ui-check" testId="war-coalition-pledge">{t.pledge}</Row>}
     </ul>
     {!ok && <p className="m-vr-why" data-testid="war-blocked">{unavailable}</p>}
