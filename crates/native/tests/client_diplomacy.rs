@@ -396,7 +396,7 @@ fn an_offer_goes_at_the_price_the_ai_named() {
     let winner = TeamId(3);
     fighting.diplomacy.upkeep_waivers = vec![(sparta, winner)];
     let none = format!(
-        "none while either of you is at War with {}",
+        "none for now: one of you is at War with {}",
         legatum_client::coalition::head_name_if_met(&fighting, winner)
     );
     let offer = |gold| {
@@ -412,7 +412,11 @@ fn an_offer_goes_at_the_price_the_ai_named() {
     );
     let free = offer(0);
     assert_eq!(free.price.as_deref(), Some(per_turn.as_str()));
-    assert!(free.note.unwrap().ends_with(&format!("Upkeep: {none}.")));
+    assert!(
+        free.note
+            .unwrap()
+            .ends_with(&format!("{}.", none.replacen('n', "N", 1)))
+    );
     // Queued at no Gold, it still reads as its upkeep.
     let (row, _) = offer_row(
         &view,

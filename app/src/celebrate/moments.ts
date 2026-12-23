@@ -142,12 +142,13 @@ export function treatyMoment(events: readonly Event[], index: number, viewer: Pl
     : kind === 'Trade' ? 'Trade terms are now active; borders and relations are unchanged.'
     : 'Your units may enter each other’s land.';
   const title = `${kind === 'OpenBorders' ? 'Open Borders' : kind === 'Trade' ? 'Trade deal' : kind} with ${name}`;
-  // The Alliance upkeep that starts now, priced as Diplomacy prices it (one Gold a turn per city, minimum one).
+  // The Alliance upkeep that starts now, priced as Diplomacy prices it (one Gold a turn per city, minimum one). The reason
+  // for a waiver stays in Diplomacy: at 1000x600 it would push this line off the card.
   const upkeep = kind === 'Alliance' ? allianceTerms(after.cities.filter((c) => c.owner === viewer).length).upkeep : 0;
   // An Alliance is a big moment (the framed card); Peace and Open Borders stay small. No kicker: the title names the event.
   return { tier: kind === 'Alliance' ? 'major' : 'notable', at: null, title, effect, lore: '', details: [],
     deltas: gold && (paid!.to === viewer || paid!.from === viewer) ? [{ counter: 'gold', amount: gold.received ? gold.amount : -gold.amount }] : [],
-    treaty: { kind, ours: { id: us.id, faction: us.faction }, theirs: { id: them.id, faction: them.faction }, ...(gold ? { gold } : {}), ...(upkeep ? { upkeep: upkeepPrice(upkeep, upkeepWaiver(after, other)) } : {}) } };
+    treaty: { kind, ours: { id: us.id, faction: us.faction }, theirs: { id: them.id, faction: them.faction }, ...(gold ? { gold } : {}), ...(upkeep ? { upkeep: upkeepPrice(upkeep, upkeepWaiver(after, other) && 'none for now') } : {}) } };
 }
 
 /** An empire met for the first time this turn (from the viewer's `diplomacy.met`, which only grows). */

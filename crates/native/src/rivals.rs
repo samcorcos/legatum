@@ -654,7 +654,7 @@ pub fn offer_row(
     let note = match waiver.filter(|_| gold == 0) {
         Some(w) => Some(
             note.into_iter()
-                .chain([format!("Upkeep: {w}.")])
+                .chain([format!("{}.", w.replacen('n', "N", 1))])
                 .collect::<Vec<_>>()
                 .join(" "),
         ),
@@ -687,8 +687,9 @@ fn relation_lines(view: &PlayerView, team: TeamId) -> Vec<String> {
         }
         RelationState::Alliance => {
             lines.push(if uses_gold(view) {
-                "Allies: shared sight, open borders, and each defends the other. You pay 1 Gold a turn for each of your cities."
-                    .into()
+                let none = legatum_client::coalition::upkeep_waiver(view, team)
+                    .map_or(String::new(), |w| format!(" ({w})"));
+                format!("Allies: shared sight, open borders, and each defends the other. You pay 1 Gold a turn for each of your cities{none}.")
             } else {
                 "Allies: shared sight, open borders, and each defends the other.".into()
             });

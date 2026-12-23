@@ -68,7 +68,7 @@ pub fn head_name_if_met(view: &PlayerView, team: TeamId) -> String {
     }
 }
 
-/// "none while either of you is at War with the Romans": why an Alliance with `team` would cost no upkeep this turn, or none
+/// "none for now: one of you is at War with the Romans": why an Alliance with `team` would cost no upkeep this turn, or none
 /// (TS `upkeepWaiver`).
 pub fn upkeep_waiver(view: &PlayerView, team: TeamId) -> Option<String> {
     let (_, winner) = view
@@ -77,7 +77,7 @@ pub fn upkeep_waiver(view: &PlayerView, team: TeamId) -> Option<String> {
         .iter()
         .find(|(partner, _)| *partner == team)?;
     Some(format!(
-        "none while either of you is at War with {}",
+        "none for now: one of you is at War with {}",
         head_name_if_met(view, *winner)
     ))
 }

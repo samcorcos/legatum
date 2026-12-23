@@ -72,12 +72,12 @@ export function headNameIfMet(view: PlayerView, team: TeamId): string {
   return unmetTeam(view, team) ? UNKNOWN_EMPIRE : empireHeadName(view, team);
 }
 
-/** "none while either of you is at War with the Romans": why an Alliance with `team` would cost no upkeep this turn, or null. */
+/** "none for now: one of you is at War with the Romans": why an Alliance with `team` would cost no upkeep this turn, or null. */
 export function upkeepWaiver(view: PlayerView, team: TeamId | null): string | null {
   const waiver = view.diplomacy?.upkeep_waivers?.find(([partner]) => partner === team);
-  return waiver ? `none while either of you is at War with ${headNameIfMet(view, waiver[1])}` : null;
+  return waiver ? `none for now: one of you is at War with ${headNameIfMet(view, waiver[1])}` : null;
 }
-/** An Alliance's upkeep with its waiver: "3 Gold a turn (none while either of you is at War with the Romans)". */
+/** An Alliance's upkeep with its waiver: "3 Gold a turn (none for now: one of you is at War with the Romans)". */
 export const upkeepPrice = (upkeep: number, waiver?: string | null): string => `${upkeep} Gold a turn${waiver ? ` (${waiver})` : ''}`;
 
 /** One player's empire in text ("Switzerland", or "Switzerland · AI 7" when two teams share the faction). */

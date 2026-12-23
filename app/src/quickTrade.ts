@@ -59,7 +59,7 @@ export interface TradeRow {
 /** The upkeep that comes on top of a Gold price, or null. With no Gold either way the upkeep is the price itself, and only its waiver is left to say. */
 export const upkeepNote = (row: TradeRow): string | null =>
   (row.status !== 'willing' && row.status !== 'unaffordable') || !row.upkeep || row.gold === null ? null
-    : row.gold ? `You pay ${upkeepPrice(row.upkeep, row.waiver)}` : row.waiver ? `Upkeep: ${row.waiver}` : null;
+    : row.gold ? `You pay ${upkeepPrice(row.upkeep, row.waiver)}` : row.waiver ? row.waiver.replace(/^n/, 'N') : null;
 
 /**
  * "What would it take?": whether this client can quote an AI's deal price. Local games ask the

@@ -519,6 +519,10 @@ it('omits Gold upkeep/breach copy for Inca sent/incoming/active Alliances, clari
   act(() => root.render(<DiplomacyPanel />));
   expect(container.textContent).toContain('Shared sight, open borders and mutual defence; you pay 1 Gold a turn for each of your own cities.');
   expect(container.textContent).not.toContain('Each of you pays');
+  // At War with an empire close to winning, the upkeep is waived, and the line says so.
+  useGame.setState({ views: [{ ...goldView, diplomacy: { ...goldView.diplomacy, upkeep_waivers: [[1, 2]] } }] });
+  act(() => root.render(<DiplomacyPanel />));
+  expect(container.textContent).toMatch(/for each of your own cities \(none for now: one of you is at War with .+?\)\./);
 });
 
 

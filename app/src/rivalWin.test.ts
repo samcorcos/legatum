@@ -54,7 +54,7 @@ describe('rivalWin', () => {
     const offer: DiplomaticAction = { order: { type: 'ProposeTreaty', to: 2, kind: 'Alliance' }, effective_turn: 3, cost: 60, upkeep: 3, blocked_reason: null };
     expect(allianceCost(offer, view)).toBe('60 Gold now and 3 Gold a turn');
     const waived = (partner: number): PlayerView => ({ ...view, diplomacy: { ...view.diplomacy, upkeep_waivers: [[partner, 1]] } });
-    expect(allianceCost(offer, waived(2))).toBe(`60 Gold now and 3 Gold a turn (none while either of you is at War with ${headNameIfMet(view, 1)})`);
+    expect(allianceCost(offer, waived(2))).toBe(`60 Gold now and 3 Gold a turn (none for now: one of you is at War with ${headNameIfMet(view, 1)})`);
     // Another partner's waiver says nothing about this one.
     expect(allianceCost(offer, waived(3))).toBe('60 Gold now and 3 Gold a turn');
   });

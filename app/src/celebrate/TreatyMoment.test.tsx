@@ -98,6 +98,8 @@ it('reduced motion stands the card still', async () => {
   expect(card.getAttribute('data-tier')).toBe('major');
   const cities = Math.max(1, view().cities.filter((c) => c.owner === view().me).length);
   expect(card.querySelector('[data-testid=moment-treaty-upkeep]')!.textContent).toBe(`Upkeep −${cities} Gold a turn`);
+  const after = { ...view(), diplomacy: { ...view().diplomacy, upkeep_waivers: [[1, 2]] as [number, number][] } };
+  expect(treatyMoment(useGame.getState().report!.events[0], 0, 0, after)!.treaty!.upkeep).toBe(`${cities} Gold a turn (none for now)`);
 });
 
 it('Gold we paid ticks the treasury counter in red', async () => {
