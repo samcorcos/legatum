@@ -719,6 +719,8 @@ describe('the carried hit at a city', () => {
     const rows = assaultSummary(a, 'Lugano', 'Spearman').rows;
     expect(rows[0]).toEqual({ key: 'city', label: 'Lugano', hp: 12, after: 0 });
     expect(rows[1].note).toBe('−31 carried over');
+    // Later hits took the rest: the whole loss comes first, never the part alone.
+    expect(assaultSummary({ ...a, garrison: { ...a.garrison, carried: 4 } }, 'Lugano', 'Spearman').rows[1].note).toBe('−31, 4 of it carried over');
     expect(assaultSummary({ ...a, garrison: { ...a.garrison, hp: 31, hp_after: 0, destroyed_chance: 100 } }, 'Lugano', 'Spearman').rows[1].note).toBe('−31 carried over, destroyed');
     expect(assaultSummary({ ...a, garrison: { ...a.garrison, carried: 0 } }, 'Lugano', 'Spearman').rows[1].note).toBeUndefined();
   });

@@ -228,8 +228,10 @@ export function assaultSummary(a: CityAssaultForecast, cityName: string, garriso
   const garrison = garrisonName ? `${garrisonName} garrison` : null;
   if (g) {
     // The part of the hit that emptied the city and reached the garrison (core `AssaultGarrison::carried`); later hits are not in it.
+    // A number beside "before → after" reads as the whole loss, so a part of it says it is one.
+    const lost = g.hp - g.hp_after;
     const notes = [
-      g.carried && g.carried > 0 ? `−${g.carried} carried over` : null,
+      g.carried && g.carried > 0 ? g.carried < lost ? `−${lost}, ${g.carried} of it carried over` : `−${g.carried} carried over` : null,
       g.destroyed_chance >= 100 ? 'destroyed' : g.destroyed_chance > 0 ? `${g.destroyed_chance}% destroyed` : null,
     ].filter((n) => n !== null);
     rows.push({ key: 'garrison', label: garrison ?? 'Garrison', hp: g.hp, after: g.hp_after, ...(notes.length ? { note: notes.join(', ') } : {}) });
