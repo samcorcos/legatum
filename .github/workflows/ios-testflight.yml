@@ -13,7 +13,7 @@ name: iPhone test build
 #   archive        wraps the web build and that engine in the shell and builds an unsigned archive on a Mac
 #                  runner (no secrets); it no longer waits for `native-engine`, which still gates the upload
 #   screens        opens the tour's native pages in the iOS Simulator on that engine and keeps the pictures for
-#                  reviewers (mobile/ios/screens; pull requests, or by hand for another branch with `screens_of`, while
+#                  reviewers (mobile/ios/screens; pull requests labelled `screens`, or by hand with `screens_of`, while
 #                  the repository is public; no secrets)
 #   upload         signs that archive and sends it to TestFlight (the only job that reads the key)
 #
@@ -310,9 +310,10 @@ jobs:
 
   screens:
     name: Screenshots of the native screens
-    # For reviewers, so on pull requests (or by hand, for `screens_of`) only. Mac runners cost nothing only while the
+    # For reviewers, so only on a pull request labelled `screens` (or by hand, for `screens_of`): the tour holds one of
+    # the few Mac runners for most of an hour, and every build waits behind it. Mac runners cost nothing only while the
     # repository is public: this job does nothing in a private one.
-    if: (github.event_name == 'pull_request' || inputs.screens_of) && !github.event.repository.private
+    if: (contains(github.event.pull_request.labels.*.name, 'screens') || inputs.screens_of) && !github.event.repository.private
     needs: [changed, ios-engine]
     runs-on: macos-26
     timeout-minutes: 65
