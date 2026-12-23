@@ -226,7 +226,7 @@ it('links only scored, known locations and closes the ledger before centering th
 
 it('distinguishes taking the last point from reducing a margin and hides unknown locations', () => {
   const { view, rival, city, standing } = rivalHold();
-  expect(captureHoldLine(view, city)).toBe(`Capturing ${city.name} takes 1 VP from ${empireTitle(view, rival.team)}, leaving 9 of 10. Their countdown resets, unless they score more this turn.`);
+  expect(captureHoldLine(view, city)).toBe(`Capture takes 1 VP from ${empireTitle(view, rival.team)}, leaving 9 of 10. Their countdown resets unless they score this turn.`);
   standing.vp++;
   rival.vp_sources.push([{ kind: 'EraObjective', era: 3 }, 1]);
   expect(captureHoldLine(view, city)).toMatch(/, leaving 10 of 10\. Their countdown continues\.$/);
