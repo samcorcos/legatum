@@ -45,7 +45,8 @@ import {
   type AnyCanvas,
   type Ctx2D,
   blurCanvas,
-  blurField,
+  coastGrid,
+  updateCoastField,
   canvasFilterSupported,
   ctx2d,
   displacementTiles,
@@ -388,9 +389,10 @@ export class TerrainCache {
   private fy0: number;
   private fw: number;
   private fh: number;
-  private sampleTileIdx: Int32Array;
+  private coastSamples: ReturnType<typeof coastGrid>;
   private field: Float32Array;
   private edgeSum: Int32Array;
+  private coastLand: Uint8Array | null = null;
   private soft: { color: Soft; relief: Soft; shallow: Soft; shallowMask: Soft | null; under: Soft | null; ground: Map<GroundTextureKind, Soft>; groundExtent: Soft } | null = null;
   // Scratch canvases reused by every chunk.
   private scratch: { land: AnyCanvas; ground: AnyCanvas; rock: AnyCanvas; mask: AnyCanvas; lines: AnyCanvas; band: AnyCanvas } | null = null;
@@ -451,16 +453,14 @@ export class TerrainCache {
     // The GPU surface only needs the tile and town indexes. It never builds
     // the painted map's sampling grid, relief fields or chunk backing stores.
     if (marksOnly) {
-      this.sampleTileIdx = new Int32Array();
+      this.coastSamples = coastGrid(0, 0, 0, () => 0);
       this.field = new Float32Array();
       this.edgeSum = new Int32Array();
       this.update(view);
       return;
     }
-    this.sampleTileIdx = new Int32Array(this.fw * this.fh);
-    for (let y = 0; y < this.fh; y++)
-      for (let x = 0; x < this.fw; x++)
-        this.sampleTileIdx[y * this.fw + x] = nearestTile(this.fx0 + x * G, this.fy0 + y * G, this.w, this.h);
+    this.coastSamples = coastGrid(this.fw, this.fh, this.w * this.h,
+      (x, y) => nearestTile(this.fx0 + x * G, this.fy0 + y * G, this.w, this.h));
     this.field = new Float32Array(this.fw * this.fh);
     this.edgeSum = new Int32Array((this.fw + 1) * (this.fh + 1));
     this.update(view);
@@ -732,24 +732,10 @@ export class TerrainCache {
   }
 
   private rebuildFields() {
-    const n = this.w * this.h;
-    const lv = new Float32Array(n);
-    for (let i = 0; i < n; i++) lv[i] = this.landValue(i);
-    const f = this.field;
-    for (let k = 0; k < f.length; k++) f[k] = lv[this.sampleTileIdx[k]];
-    blurField(f, this.fw, this.fh, (6.5 * K) / G);
-    // Summed-area table of "near the coast" cells so chunk blocks can skip pure land or sea.
-    const W1 = this.fw + 1;
-    const es = this.edgeSum;
-    es.fill(0);
-    for (let y = 0; y < this.fh; y++) {
-      let row = 0;
-      for (let x = 0; x < this.fw; x++) {
-        const a = f[y * this.fw + x];
-        row += a > 0.002 && a < 0.998 ? 1 : 0;
-        es[(y + 1) * W1 + x + 1] = es[y * W1 + x + 1] + row;
-      }
-    }
+    const land = new Uint8Array(this.w * this.h);
+    for (let i = 0; i < land.length; i++) land[i] = this.landValue(i);
+    updateCoastField(this.field, this.edgeSum, this.coastSamples, (6.5 * K) / G, this.coastLand, land);
+    this.coastLand = land;
     this.buildSoft();
   }
 
