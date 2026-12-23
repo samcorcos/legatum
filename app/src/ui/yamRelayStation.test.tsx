@@ -74,7 +74,7 @@ describe('the open road under a unit', () => {
     expect(host.textContent).toContain('Closed foreign territory');
     view.courier_halls = [{ of: glass().id, holder: rival().id, city: hallCity().id }];
     act(() => root.render(<UnitPanel unit={unit} view={{ ...view }} />));
-    expect(host.querySelector('[data-testid="open-road-note"]')!.textContent).toContain('lets every empire cross their land at Peace');
+    expect(host.querySelector('[data-testid="open-road-note"]')!.textContent).toContain('Yam Relay Station lets every empire cross their land at Peace. If the Station changes hands');
     expect(host.textContent).not.toContain('Closed foreign territory');
     expect(canEnter(view, unit.kind, rival().id)).toBe(true);
   });

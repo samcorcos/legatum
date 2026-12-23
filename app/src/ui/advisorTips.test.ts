@@ -539,6 +539,8 @@ describe('siege tip', () => {
     expect(equip).toMatchObject({ title: 'Equip Siege to break Walls', current: 0,
       why: 'Walledton has Walls II. Siege lets a unit do more damage to them, and full damage to Walls up to level I.' });
     expect(equip.steps.map((s) => s.target)).toEqual([{ kind: 'tile', hex: unit.pos }, { kind: 'control', name: 'siege' }]);
+    // The panel's Improve heading hides while a promotion waits, so the step names only the button.
+    expect(equip.steps.at(-1)?.instruction).toBe('Click Siege.');
     expect(strategyTip(v, {}, false, { kind: 'unit', id: unit.id })!.current).toBe(1);
     // A unit city fire destroys before anyone moves is offered no Siege (#1632).
     fire.lethal = true;

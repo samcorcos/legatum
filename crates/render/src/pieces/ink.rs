@@ -100,6 +100,9 @@ pub mod atlas {
     /// `WALLS_TRACK`, `WALLS_STONE` (`siegeMark.ts`).
     pub const WALLS_TRACK: Ink = Ink::hex(0x4a3b2a);
     pub const WALLS_STONE: Ink = Ink::hex(0xa39a8a);
+    /// `ATLAS.tone.good`, `ATLAS.tone.bad`: the strength cue's weaker and stronger enemy, and a target tag's damage.
+    pub const GOOD: Ink = Ink::hex(0x2f7a2b);
+    pub const BAD: Ink = Ink::hex(0xd6362b);
 }
 
 /// `healthColor`.

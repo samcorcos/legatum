@@ -39,13 +39,14 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     (`crates/client/src/lobby.rs`, called through the engine's `lobby_call`) and kept in step with
     `app/src/lobby.ts` by `app/src/lobby.wasm.test.ts`. Under More options, First empire is Play or Watch;
   - watching an all-AI game (`NativeObserver.swift`, `crates/native/src/observer.rs`, `crates/client/src/observer.rs`): the map with the turn and the four empires with the most VP on top, and a playback bar (step back and forward, speed ½× to 8×, Seen by Everything or one empire, Play or Pause). A watched game is not saved;
+  - watching an online game once your empire is out of it (`NativeOnlineWatch.swift`, `RemoteTurn::watch_status` in `crates/native/src/online.rs`): leave, the turn and the leaders on top; at the foot who the turn waits for, Seen by once the whole team is out (the whole map or one empire's view, from the host), and Next turn with Play or Pause when every human has fallen and this phone is the first connected seat. Ready goes by itself otherwise, and for every seat after One more turn past a victory;
   - saves (`NativeSaves.swift`, `crates/native/src/saves.rs`): files in Application Support/Autosaves, written
     after a game starts, after each turn, when the app goes to the background and on Back to title (this
     turn's orders included); the classic screens' autosaves are copied there too (`app/src/platform/appSaves.ts`
     posts each one to the app), so Continue opens whichever game was played last (signed in, a newer synced game takes its
     place). The newest game keeps 3 turns and the game before it is kept too; an
     older synced game with turns still to send keeps its newest one. Not yet the other way: the classic screens do not see a game played here;
-  - the game (`GameView.swift`): the native map full bleed (drag, pinch, tap to select (a repeat tap on a tile goes round its units, then its city), preview and confirm on a
+  - the game (`GameView.swift`; its top bar, foot, unit tray, forecast strip and pickers are in `TopBar.swift`, `TurnFoot.swift`, `UnitTray.swift`, `ForecastStrip.swift` and `PickerSheet.swift`): the native map full bleed (drag, pinch, tap to select (a repeat tap on a tile goes round its units, then its city), preview and confirm on a
     second tap), turn, Gold and Science on top (the research line opens research), the unit tray (one row of orbs, four buttons and More: Found city or Ranged Attack first, Upgrade and Siege, Heal, Pillage, Explore, Auto-fire, Add a stop on a route, Fortify
     or Sleep, Skip, Cancel order; Disband and orders that cannot be given now, with the reason, are on the unit page
     that More opens, with its strength and what makes it up, health, moves, promotions and upgrade
@@ -123,7 +124,7 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
     `buildLabel`, written by `tools/release/app-dist.sh` as `scripts/build-web.sh` works them out), so the app and
     the website of one build play together. A hosted game stops when the app leaves the screen. Host a saved game
     hosts a save with its other human seats open for friends: a picked file, the title's newest save with other
-    players (Host online), or a synced game's Host on Account; the host's menu has Save to file to host it again later;
+    players (Host online), or a synced game's Host on Account; the host's menu has Save to file to host it again later, the watch screen's menu too;
   - Settings (`NativeSettings.swift`, from the title and the game menu): Sound, Effects and Music volumes, Vibration,
     Show the advisor and Show every step again, and the version line (the web build's Playtest label from `buildLabel` in `public/app-config.json` when the app carries one, else the app version); Settings has the filled Back button in its dock; the native screens play the web's sounds and
     music from the bundled `public/audio` (`NativeSound.swift`; the music follows War and Peace, your people and your era (`crates/client/src/music.rs` names the track), yields to the player's own audio and resumes after interruptions; this playback has not yet been run or heard);
@@ -154,6 +155,46 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
 Test builds are cut on GitHub, not here, by the **iPhone test build** workflow
 (`.github/workflows/ios-testflight.yml`): on a merge that changes this folder or `app/src/mobile/`, nightly when
 the game changed, or by hand from `master`. Setup and steps are in `docs/ops/releasing.md`.
+
+## Screenshots of the native screens
+
+`mobile/ios/screens/run.sh` opens the native pages listed in `Pages.swift` and the page files beside it from a saved game in the iOS Simulator and saves one PNG per page at
+320x568 and 390x844 points (`mobile/ios/screens/out/`, not in Git). On a pull request that changes this folder or the
+native Rust, the job "Screenshots of the native screens" does the same and keeps the PNGs for a week:
+
+```sh
+gh run list --workflow ios-testflight.yml --branch <branch> --limit 1   # the run's id
+gh run download <run id> --name native-screens --dir <folder>           # race-320.png, race-390.png, ...
+```
+
+A branch that does not have the job yet is photographed by running the workflow by hand on one that has it (not `master`),
+which merges the other branch in for that run only and builds nothing to sign or upload. That branch brings its new pages in
+a file of its own beside `Pages.swift`:
+
+```sh
+gh workflow run ios-testflight.yml --ref <branch with the job> -f screens_of=<branch>
+```
+
+On an Apple-silicon Mac with Xcode and Rust, `mobile/ios/screens/run.sh race city` takes only those pages, and
+`--size 320` only that width.
+
+- **A new page is one line in `mobile/ios/screens/Pages.swift`**: its name, how to open it, and what is true once it is
+  on screen. A page that never gets there fails the job, with the game's own notice. `open` can call anything on
+  `NativeGame`; `save:` picks another file of `crates/wasm/tests/fixtures/saves` (the default is a turn 20 game), and
+  `save: nil` stays on the title; `map: true` waits for the map's paintings;
+  `keeps: true` starts from what the page before it left. Pages that need a server on the Mac bring a `<name>-server.sh`
+  (`run.sh` says when it is read). Helpers such as `playTurn()` are in `ScreenTour.swift`.
+- After a change to Swift alone, skip the Rust build:
+  `LEGATUM_ENGINE_LIB=$PWD/target/aarch64-apple-ios-sim/release/liblegatum_native.a mobile/ios/screens/run.sh race`.
+- The two simulators, `legatum-screens-320` and `legatum-screens-390`, are made on the first run (slow), then kept shut
+  down and shared by every checkout on the Mac; runs wait for each other through a lock. `--clean` deletes them.
+- The tool is an app of its own: the `LegatumEngine` package's Swift files compiled together with those in
+  `mobile/ios/screens/`, so it opens pages directly and the shipped app needs no test hook. Art is laid
+  out by `mobile/ios/screens/art.sh`: `app/public` without the sound, so it is silent, plus what
+  `tools/release/app-dist.sh --art-only` copies.
+- No iPhone on a current iOS is 320 points wide, so those pictures are the screens laid out at 320x568 in the corner of
+  an iPhone SE (3rd generation), cut to size (less one pixel on each side). Layout, 2x pixels and the status bar's height are right; the status bar
+  loses its battery, and a system sheet or alert would be placed for the bigger screen.
 
 ## Run it on a Mac
 

@@ -79,8 +79,14 @@ impl NativeMap {
         .ok()?;
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("legatum map"),
+            // Every device gets these limits: only what the renderer needs, as its headless tests ask
+            // (crates/render/src/headless.rs). wgpu's defaults ask for 16 values between shader stages, and Metal below the
+            // A11 chip, the iOS Simulator's too, gives 15.
+            required_limits:
+                wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
             ..Default::default()
         }))
+        .inspect_err(|e| eprintln!("legatum map: {e}"))
         .ok()?;
         let caps = surface.get_capabilities(&adapter);
         let format = caps
@@ -283,6 +289,7 @@ impl NativeMap {
                 self.glide = None;
             }
         }
+        self.camera.keep_on_map(self.dims.0, self.dims.1, w, h);
         self.sync_marks(now);
         if let Some((mesh, quads)) = self.overlay.frame(&self.camera) {
             self.renderer
