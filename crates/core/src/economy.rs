@@ -2223,6 +2223,7 @@ pub fn great_work_done(state: &GameState, owner: PlayerId) -> bool {
 
 /// Why `owner` can never build this world wonder: another empire completed it, or `owner`
 /// already completed its one. `None` while it is still open to `owner` (it may be blocked for now).
+/// The builder is named only once `owner`'s team has met it (first-contact rule).
 pub fn great_work_closed<R: Reason>(
     state: &GameState,
     owner: PlayerId,
@@ -2234,10 +2235,18 @@ pub fn great_work_closed<R: Reason>(
         .find(|p| p.great_work_completed == Some(building))
     {
         return Some(R::word(|| {
+            let met = state
+                .diplomacy
+                .as_ref()
+                .is_none_or(|d| d.met(state.team_of(owner), winner.team));
             format!(
                 "{} was completed by {}; only one can stand in the world",
                 data::building_name(building),
-                data::faction_name(winner.faction)
+                if met {
+                    data::faction_name(winner.faction)
+                } else {
+                    "an unknown empire"
+                }
             )
         }));
     }
