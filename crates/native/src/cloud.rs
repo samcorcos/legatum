@@ -48,7 +48,7 @@ const SESSION_ENDED: &str = "You were signed out. Sign in again.";
 const OPEN_EXPIRED: &str = "You were signed out. Sign in again to open your synced games.";
 const OPEN_EXPIRED_TITLE: &str =
     "You were signed out. Sign in again in Settings to open your synced games.";
-const DELETE_EXPIRED: &str = "Your session expired. Sign in again to delete your account.";
+const DELETE_EXPIRED: &str = "You were signed out. Sign in again to delete your account.";
 const MAYBE_DELETED: &str = "You have been signed out. Your account may already be deleted.";
 const DELETE_UNCONFIRMED: &str =
     "We could not confirm your account was deleted. Check your connection and try again.";
@@ -57,7 +57,7 @@ const LOCAL_INSTEAD: &str =
     "Could not download your synced game. Continue opens this phone's save.";
 const DOWNLOAD_FAILED: &str =
     "Could not download your synced game. Check your connection and try again.";
-const SAVE_UNREADABLE: &str = "Your synced save could not be read.";
+const SAVE_UNREADABLE: &str = "Your synced game could not be read.";
 const OTHER_VERSION: &str =
     "This synced game was made by a different version of Legatum and can't be loaded.";
 const OTHER_PLAYERS: &str =

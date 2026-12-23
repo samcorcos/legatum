@@ -21,6 +21,7 @@ struct GameView: View {
             || game.snapshot?.warPrompt != nil || game.snapshot?.unitPage != nil
             || game.snapshot?.gameReport != nil || momentOpen
             || game.snapshot?.team?.pageOpen == true
+            || (game.watchPerspectivesOpen && game.snapshot?.online?.watch != nil)
     }
 
     /// A game moment covers everything, pages included (NativeMoments.swift), once the turn's fights are over.
@@ -45,7 +46,11 @@ struct GameView: View {
             MapView(game: game)
                 .ignoresSafeArea()
                 .accessibilityHidden(pageOpen)
-            if let snapshot = game.snapshot {
+            if let snapshot = game.snapshot, let watch = snapshot.online?.watch {
+                // Your empire is out of this online game: the map is only watched (NativeOnlineWatch.swift).
+                OnlineWatchHUD(watch: watch, snapshot: snapshot, game: game)
+                    .accessibilityHidden(pageOpen)
+            } else if let snapshot = game.snapshot {
                 VStack(spacing: 8) {
                     TopBar(snapshot: snapshot, game: game)
                         .coversMap()
@@ -129,6 +134,13 @@ struct GameView: View {
                     GameReportPage(report: report, game: game)
                 } else if game.onlineSeatsOpen, let online = game.snapshot?.online {
                     OnlineSeatsPage(status: online, game: game)
+                } else if game.watchPerspectivesOpen, let watch = game.snapshot?.online?.watch {
+                    // Whose eyes the online game is watched through.
+                    PerspectivePage(rows: watch.perspectives, close: { game.watchPerspectivesOpen = false }) { who in
+                        // The whole map is a null `who`.
+                        let value: Any = who.map { $0 as Any } ?? NSNull()
+                        game.send(["m": "watch_perspective", "who": value])
+                    }
                 } else if let snapshot = game.snapshot, let prompt = snapshot.warPrompt {
                     // Declare War, asked when a unit attacks an empire at Peace (UnitOrders.swift).
                     UnitOrderWarPage(prompt: prompt, snapshot: snapshot, game: game)

@@ -172,8 +172,9 @@ export function tombOnAfterOrders(view: Pick<PlayerView, 'actions'>, orders: rea
   return pendingTomb(orders) ?? tombWorking(view);
 }
 
-/** The city panel's and the overview's note on a stopped city. */
-export const TOMB_CITY_NOTE = 'Working on the Royal Tomb: this city does not build or grow.';
+/** The city panel's and the overview's note on a stopped city. The work takes its new Food, but one that already
+ *  stores enough still grows (core `rules::cities::grow`). */
+export const tombCityNote = (growing: boolean): string => `Working on the Royal Tomb: this city does not build${growing ? '' : ' or grow'}.`;
 
 /** Core tomb blockers mapped to a short phrase for a button's side; an unmapped one shows as the core wrote it. */
 export function tombBlockerPhrase(blocker: string): string {

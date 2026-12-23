@@ -21,7 +21,8 @@ Date: 2026-12-22 (the Phase 2b exit in `plans/native-client.md`; issue 2611, par
 4. What the native screens still lack is said plainly where the player looks for it ("not in the app yet"), since
    there are no other screens to send them to. The maintainer decided (2026-12-22) that the two features only the
    classic screens had are built natively before this merges: hosting a saved game with other players (PR 2644,
-   landed: the title's Host online, Multiplayer's Host a saved game) and watching an online game as an observer.
+   landed: the title's Host online, Multiplayer's Host a saved game) and watching an online game as an observer (PR
+   2646, landed: Watch the rest of the game once your empire falls).
    Continue opens the newest game the app can play; a newer game with other players gets Host online instead, and
    the newer of the two is the title's one filled button.
 5. The app still carries the web build's files (`public/`: art, audio, films, the Guide's `phone.json`,

@@ -27,6 +27,19 @@ The branch or commit you are given (default: master). If it's a branch, focus on
    - **One bottom surface, one filled button,** clear map at or above the floors in spec section 4, every tap target 44 px or more, nothing under 12 px, no sideways scroll, nothing hover-only.
    - **Desktop in disguise:** a desktop panel, table, dialog or tracked-caps heading reached from the phone shell is a **major** finding (every increment of `docs/design/phone-native/03-plan.md` is built, so it is a regression).
 
+   **Native iPhone screens (SwiftUI, `mobile/ios/`).** The web tours do not show them. On any branch that touches
+   `mobile/ios/App/LegatumEngine/` or what it draws (`crates/native`, `crates/client`, `crates/render`), look at the pictures CI
+   took of the native pages listed in `mobile/ios/screens/` at 320x568 and 390x844 (check any other page in the code, and say so): find the head commit's run (`gh run list --workflow
+   ios-testflight.yml --branch <branch>`), check that its `headSha` is the commit you review, then `gh run download <run id>
+   --name native-screens --dir <scratch folder>`. On the Mac, `mobile/ios/screens/run.sh <page>...` takes them locally
+   (`mobile/README.md`). Never judge a native screen from its code alone. Compare against the same job's pictures from
+   another recent pull request, if there are any, to see what changed. For a `screens_of`
+   run, `headSha` is the branch that has the job; check the log line "Photographing <branch> at <sha>" in both `ios-engine`
+   and `screens` instead. A new page with no `TourPage` line in `mobile/ios/screens/` (`Pages.swift`, or the branch's own
+   file beside it), or a page the job reports FAILED, is a blocker. What the pictures do not show (the game
+   menu, content below the fold, motion, VoiceOver) you still check in the code, and say so in the report. Judge them by the
+   phone checks above and the native page kit rules in `legatum-ui`.
+
    If a screen or state is missing from the tour, add it to the tour spec; that is the one code change you may make.
 2. **Look at every screenshot** (Read the PNG). Do not judge from DOM or test results alone; the tech-panel regression passed its tests and still looked broken.
 3. Check each screen against the rubric:
