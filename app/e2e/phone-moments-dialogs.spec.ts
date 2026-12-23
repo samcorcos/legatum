@@ -281,8 +281,20 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
         }, after);
         await stage(page, { events: [...events], alarms: alarmsForTurn([...events], at(base, 7), after) });
         await expect(plate.locator('.m-war-kicker')).toHaveText(kind === 'near' ? 'A rival is close to victory' : 'A rival reached the VP target');
-        await expect(plate.locator('h1')).toHaveText(unmet ? /^An unknown empire (is 2 VP from victory: 8 of 10|has 10 VP)$/ : /^(?!The ).+ ((is|are) 2 VP from victory: 8 of 10|(has|have) 10 VP)$/);
+        await expect(plate.locator('h1')).toHaveText(unmet ? /^An unknown empire (is 2\sVP from victory: 8 of 10|has 10\sVP)$/ : /^(?!The ).+ ((is|are) 2\sVP from victory: 8 of 10|(has|have) 10\sVP)$/);
         await check(page, plate, size, `alarm-${kind}-${name}`);
+        // At most two lines, and none ends on a number cut off from its "VP".
+        const lines = await plate.locator('h1').evaluate((h1) => {
+          const text = h1.firstChild!, range = document.createRange(), out: { top: number; text: string }[] = [];
+          for (let i = 0; i < text.textContent!.length; i++) {
+            range.setStart(text, i); range.setEnd(text, i + 1);
+            const { top } = range.getBoundingClientRect(), last = out.at(-1);
+            if (last && Math.abs(last.top - top) < 4) last.text += text.textContent![i]; else out.push({ top, text: text.textContent![i]! });
+          }
+          return out.map((l) => l.text.trim());
+        });
+        expect(lines.length, lines.join(' / ')).toBeLessThanOrEqual(2);
+        expect(lines[0]).not.toMatch(lines.length > 1 ? /((?<!AI)\s\d+|·|AI)$/ : /^$/);
         const body = plate.locator('.m-vr-body');
         expect(await body.evaluate((el) => el.scrollHeight - el.clientHeight), 'the plate fits whole').toBeLessThanOrEqual(1);
         await tapClear(page, plate.getByTestId('plate-later'));
