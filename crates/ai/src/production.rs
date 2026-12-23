@@ -3511,9 +3511,7 @@ impl Planner<'_> {
                 return self.early_choice(item, "anticipatory defense: shooter or Walls");
             }
             if self.faction == Faction::Mongols
-                && (shooter_here
-                    || (self.mongol_horde()
-                        && self.view().turn < self.decisions.rush_prior_turn as u32))
+                && shooter_here
                 && (!self.mongol_horde()
                     || ((self.ctx.threat[ci] > 0 || self.threat_exposure(c) >= 2)
                         && tally.army < self.desired_army()))
