@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { JoinScreen } from './JoinScreen';
 import { FACTIONS } from '../data';
+import { rememberSeat, serverBase } from '../remote';
 import { useGame } from '../store';
 import { FakeSocket } from '../test/fakeSocket';
 import type { PlayerView } from '../types';
@@ -124,4 +125,22 @@ it('gives every people a Strength, a Price and a short Goal on lines of their ow
     expect(lines, card.textContent!).toEqual([expect.stringMatching(/^Strength: \S/), expect.stringMatching(/^Price: \S/), expect.stringMatching(/^Goal: [^·]+ · \+\d+ VP [^.]+$/)]);
   }
   expect(host.querySelector('.setup-lede')!.textContent).toMatch(/^Pick an open seat to command that empire\. Turn \d+ is being planned\.$/);
+});
+
+it("lists this device's own seat first, and only that seat says Rejoin", () => {
+  const seats = (['India', 'Rome', 'Greece'] as const).map((faction, seat) => ({ seat, player: seat, name: `P${seat}`, faction, connected: false, reserved: false, ready: false, orders: 0 }));
+  const show = () => act(() => useGame.setState((s) => ({ net: { ...s.net!, status: { ...s.net!.status, seats }, seats } })));
+  const cards = () => [...host.querySelectorAll<HTMLElement>('.join-seat')];
+  const actions = () => cards().map((c) => c.querySelector('.join-cta')!.textContent);
+  show();
+  expect(actions()).toEqual(['Play as P0', 'Play as P1', 'Play as P2']);
+  const colours = cards().map((c) => c.style.getPropertyValue('--pc'));
+
+  rememberSeat({ seat: 2, name: 'P2', gameId: null, token: 'mine', room: serverBase() });
+  show();
+  expect(actions()).toEqual(['Rejoin as P2', 'Play as P0', 'Play as P1']);
+  expect(cards()[0].classList.contains('mine')).toBe(true);
+  expect(host.querySelector('.setup-lede')!.textContent).toMatch(/^Rejoin your seat to keep playing\. Turn/);
+  // Every people keeps its own colour when its card moves.
+  expect(cards().map((c) => c.style.getPropertyValue('--pc'))).toEqual([colours[2], colours[0], colours[1]]);
 });

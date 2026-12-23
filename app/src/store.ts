@@ -250,6 +250,8 @@ export function saveRewinds(save: Pick<SaveFile, 'rewinds'>): Rewind[] {
 export interface State {
   screen: Screen;
   setupMode: SetupMode;
+  /** The title opens on its Multiplayer menu the next time it shows. */
+  titleMulti: boolean;
   client: GameClient | null;
   /** Player ids known to the engine. This browser controls one seat. */
   humans: number[];
@@ -423,6 +425,8 @@ export interface State {
 
   goto(screen: Screen): void;
   openSetup(mode: SetupMode): void;
+  /** Goes to the title's Multiplayer menu, where a game is hosted. */
+  openMultiplayer(): void;
   boot(): Promise<void>;
   refreshStatus(): Promise<ServerStatus | null>;
   /** Hosting: create the game directly (humans first; the host takes seat 0). */
@@ -1970,6 +1974,7 @@ export const useGame = create<State>((set, get) => {
   return {
     screen: 'title',
     setupMode: 'solo',
+    titleMulti: false,
     client: null,
     humans: [],
     observer: INACTIVE_OBSERVER,
@@ -2057,6 +2062,10 @@ export const useGame = create<State>((set, get) => {
         endRelaySession();
       }
       set({ screen, ...(screen !== 'game' ? { introSeats: [] } : {}) });
+    },
+    openMultiplayer: () => {
+      set({ titleMulti: true });
+      get().goto('title');
     },
     openSetup: (setupMode) => set({ screen: 'setup', setupMode, error: null }),
 

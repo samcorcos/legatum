@@ -109,6 +109,9 @@ it('shows the empty state', async () => {
   await mount();
   expect(host.textContent).toContain('No games are being hosted right now.');
   expect(host.querySelector('.online-room')).toBeNull();
+  // Its one action opens the title on the Multiplayer menu, where a game is hosted.
+  act(() => host.querySelector<HTMLButtonElement>('.online-empty button')!.click());
+  expect(useGame.getState()).toMatchObject({ screen: 'title', titleMulti: true });
 });
 
 it('shows a plain error, keeps retrying by itself, and recovers', async () => {

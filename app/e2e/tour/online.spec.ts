@@ -477,7 +477,7 @@ for (const size of SIZES) testWithFailingRequests.describe(`online co-op ${size.
     await guest2.mouse.move(5, 5);
     await shot(guest2, size, '63-guest-list-resumed');
     await row2.getByRole('button', { name: /^Join/ }).click();
-    const rejoin = guest2.getByRole('button', { name: /Rejoin as Alice/ });
+    const rejoin = guest2.getByRole('button', { name: /Play as Alice/ });
     await expect(rejoin).toBeEnabled();
     await guest2.mouse.move(5, 5);
     await shot(guest2, size, '64-guest-resumed-arrived');

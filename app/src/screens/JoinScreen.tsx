@@ -35,6 +35,9 @@ export function JoinScreen() {
   };
   const seats = net.status.seats;
   const colored = colorFactions(seats.map((s) => s.faction));
+  // This device's own seat, first in the list: on a phone it could be two screens down.
+  const own = seats.find((s) => mine?.seat === s.seat && !!mine.token && !mine.roomId);
+  const listed = own ? [own, ...seats.filter((s) => s !== own)] : seats;
   return (
     <div className="setup-screen">
       <HexBackdrop />
@@ -47,21 +50,21 @@ export function JoinScreen() {
           <div />
         </div>
         <p className="setup-lede">
-          Pick an open seat to command that empire. Turn {net.status.turn} is being planned.
+          {own && !own.connected ? 'Rejoin your seat to keep playing.' : 'Pick an open seat to command that empire.'} Turn {net.status.turn} is being planned.
         </p>
         {net.locked && <JoinCodeField />}
         {error && <div className="toast bad inline" role="alert">{error}</div>}
         <div className="join-seats">
-          {seats.map((s, i) => {
+          {listed.map((s) => {
             const info = FACTION_INFO[s.faction];
             const { pairs } = FACTION_SHEETS[s.faction];
             // The goal in the people picker's short form: its name and what it pays. The full rule is in the game.
             const goal = factionGoalVp(s.faction) > 0 && `${FACTION_GOAL[s.faction].name} · ${factionGoalTerms(s.faction)}`;
-            const wasMine = mine?.seat === s.seat && !!mine.token && !mine.roomId;
+            const wasMine = s === own;
             const reserved = !!s.reserved && !wasMine && !net.status.is_local;
             // Seat 0 is the host's own: a guest never takes it.
             const host = s.seat === 0 && !net.status.is_local && (s.connected || !!s.reserved);
-            const slotColor = colored[i];
+            const slotColor = colored[seats.indexOf(s)];
             return (
               <button
                 key={s.seat}
@@ -85,7 +88,7 @@ export function JoinScreen() {
                   <span className={`conn-dot ${s.connected ? 'on' : ''}`} />
                   {host ? 'Host' : s.connected ? 'In use: someone is playing this seat right now' : reserved ? 'Reserved' : wasMine ? 'Your seat' : 'Open'}
                 </div>
-                {!host && <div className="join-cta">{reserved ? 'Ask the host to open this seat' : s.connected ? 'Take over' : `Rejoin as ${s.name}`}</div>}
+                {!host && <div className="join-cta">{reserved ? 'Ask the host to open this seat' : s.connected ? 'Take over' : `${wasMine ? 'Rejoin' : 'Play'} as ${s.name}`}</div>}
               </button>
             );
           })}
