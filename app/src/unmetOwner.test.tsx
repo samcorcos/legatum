@@ -1,0 +1,115 @@
+// @vitest-environment happy-dom
+// An empire you have not met stays unnamed (`unmetTeam`). Fogged land shows its current owner, and an ally can show you
+// a unit, so the cards and the online seat lists meet such an empire before you do.
+import { act, type ReactElement } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { awayLine, awayPlayers } from './awayPlayers';
+import { capitalLine, unseated, type CapitalMark } from './capitalMark';
+import { blockerText } from './map/settleAdvice';
+import { seatLine } from './mobile/sheets/TurnExtras';
+import { CityLookTray } from './mobile/trays/CityLookTray';
+import { seatRows } from './onlineSeats';
+import { useGame, type NetState, type State } from './store';
+import type { CityView, PlayerView } from './types';
+import { ForeignCityActions } from './ui/ForeignCityActions';
+import { TileCard } from './ui/TileCard';
+
+const NAMES = /Swiss|Switzerland|Alpine/;
+const hex = { q: 1, r: 1 };
+const city = { id: 5, owner: 1, name: 'Thun', pos: hex, visible: false, walls: true, walls_level: 1, population: 3 } as unknown as CityView;
+
+const view = (met: number[], over: Partial<PlayerView> = {}) => ({
+  me: 0, team: 0, turn: 9, width: 4, height: 4,
+  tiles: Array.from({ length: 16 }, () => ({ explored: true, visible: false, terrain: 'Hills', ruin: false, owner: 1 })),
+  units: [], cities: [], research: { known: [] }, supply: [],
+  players: [{ id: 0, team: 0, faction: 'India', name: 'You', alive: true }, { id: 1, team: 1, faction: 'Switzerland', name: 'Alice', alive: true }],
+  diplomacy: { met, relations: [], actions: [], proposals: [] },
+  ...over,
+}) as unknown as PlayerView;
+
+let host: HTMLElement;
+beforeEach(() => { useGame.setState({ seat: 0, orders: [[]] }); vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true); host = document.createElement('div'); document.body.append(host); });
+afterEach(() => { document.body.innerHTML = ''; vi.unstubAllGlobals(); });
+
+/** What the element shows and reads aloud, and the pictures it uses. */
+async function shown(element: ReactElement): Promise<string> {
+  const root = createRoot(host);
+  await act(async () => root.render(element));
+  const text = `${host.textContent} ${[...host.querySelectorAll('*')].map((e) => `${e.getAttribute('aria-label') ?? ''} ${e.getAttribute('src') ?? ''}`).join(' ')}`;
+  await act(async () => root.unmount());
+  return text;
+}
+
+it('the tile card names a fogged tile\'s owner only once you have met it', async () => {
+  const tile = (met: number[]) => <TileCard view={view(met, { cities: [city] })} hex={hex} />;
+  const unmet = await shown(tile([]));
+  expect(unmet).toContain('Unknown empire');
+  expect(unmet).toContain('Thun · Walls');
+  expect(unmet).not.toMatch(NAMES);
+  expect(unmet).not.toContain('Peace');
+  const met = await shown(tile([1]));
+  expect(met).toContain('Switzerland');
+  expect(met).toContain('Alpine Redoubt');
+  expect(met).toContain('Peace');
+});
+
+it('the tile card keeps a resource, a wonder and an ally-spotted unit unnamed', async () => {
+  const at = (tile: object, met: number[]) => {
+    const v = view(met);
+    v.tiles = v.tiles.map((t) => ({ ...t, ...tile })) as PlayerView['tiles'];
+    v.units = [{ id: 1, owner: 1, kind: 'Scout', pos: hex, military: true, hp: 100, strength: 5, fortify: 0 }] as unknown as PlayerView['units'];
+    return <TileCard view={v} hex={hex} />;
+  };
+  for (const tile of [{ resource: 'Iron' }, { wonder: 'MountFuji' }, { landmark: { building: 'GrandCanal' } }]) {
+    const unmet = await shown(at(tile, []));
+    expect(unmet).toMatch(/an unknown empire/i);
+    expect(unmet).toContain('Rival Scout');
+    expect(unmet).not.toMatch(NAMES);
+    const met = await shown(at(tile, [1]));
+    expect(met).toContain('Swiss Scout');
+    expect(met).not.toMatch(/unknown empire/i);
+  }
+});
+
+it('the city card, desktop and phone, names the owner only once you have met it', async () => {
+  for (const card of [
+    (v: PlayerView) => <CityLookTray city={city} view={v} />,
+    (v: PlayerView) => <ForeignCityActions city={city} view={v} />,
+    (v: PlayerView) => <ForeignCityActions city={city} view={v} compact />,
+  ]) {
+    const unmet = await shown(card(view([])));
+    expect(unmet).toMatch(/Unknown empire|You haven't met this empire yet/);
+    expect(unmet).not.toMatch(NAMES);
+    expect(unmet).not.toMatch(/Peace|Diplomacy/);
+    const met = await shown(card(view([1])));
+    expect(met).toMatch(NAMES);
+    expect(met).toMatch(/Diplomacy/);
+  }
+});
+
+it('a refused city site and an original capital leave the empire unnamed', () => {
+  expect(blockerText(view([]), { Foreign: 1 })).toBe('Foreign territory (an unknown empire)');
+  expect(blockerText(view([1]), { Foreign: 1 })).toBe('Foreign territory (Switzerland)');
+  const mark = { founder: 1, own: false, teammate: false, scored: null } as unknown as CapitalMark;
+  expect(capitalLine(view([]), mark)).toBe("An unknown empire's original capital. Hold it to score 1 VP.");
+  expect(capitalLine(view([1]), mark)).toBe("Switzerland's original capital. Hold it to score 1 VP.");
+  // Someone who only watches knows every empire.
+  expect(capitalLine(unseated(view([])), mark)).toContain("Switzerland's original capital");
+});
+
+it('the online seat lists show the player but not the people they lead', () => {
+  const net = {
+    status: { is_local: true }, mySeat: 0, conn: 'open',
+    seats: [{ seat: 0, player: 0, name: 'Ada', connected: true }, { seat: 1, player: 1, name: 'Alice', faction: 'Switzerland', connected: false, stand_in: true, orders: 2 }],
+  } as unknown as NetState;
+  const row = (met: number[]) => seatRows(net, view(met), false, 0)[1]!;
+  expect(row([])).toMatchObject({ name: 'Alice', faction: null });
+  expect(seatLine(row([]), view([]))).toBe('Unknown empire · not connected · 2 orders');
+  expect(row([1]).faction).toBe('Switzerland');
+  expect(seatLine(row([1]), view([1]))).toBe('Switzerland · not connected · 2 orders');
+
+  const away = (met: number[]) => awayLine(awayPlayers({ client: { kind: 'remote' }, net, views: [view(met)], seat: 0 } as unknown as State), 'until');
+  expect(away([])).toBe("Alice is not connected, so a Hard AI plays Alice's empire until Alice rejoins.");
+  expect(away([1])).toBe('Alice is not connected, so a Hard AI plays Switzerland until Alice rejoins.');
+});

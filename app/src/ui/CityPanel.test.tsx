@@ -207,6 +207,8 @@ it('names a fogged rival\'s Walls with its own name on the panel and the tile ca
   const { city, view } = await renderCity('India');
   const swiss = view.players.find((p) => p.team !== view.team)!;
   swiss.faction = 'Switzerland';
+  // An empire you have not met keeps its own names hidden (unmetOwner.test.tsx).
+  view.diplomacy = { ...view.diplomacy, met: [swiss.team] };
   const fogged = { ...city, id: 91, owner: swiss.id, name: 'Thun', visible: false, walls: true, walls_level: 2, detail: null };
   const i = tileIndex(city.pos, view.width, view.height);
   view.tiles[i] = { ...view.tiles[i], visible: false, owner: swiss.id };

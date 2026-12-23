@@ -70,6 +70,11 @@ export function unmetPlayer(view: Pick<PlayerView, 'team' | 'diplomacy' | 'playe
   return !!p && unmetTeam(view, p.team);
 }
 
+/** `empireOfPlayer` in a sentence, or "an unknown empire" when this seat has not met it. */
+export function empireIfMet(view: Pick<PlayerView, 'team' | 'diplomacy' | 'players'>, id: number): string {
+  return unmetPlayer(view, id) ? UNKNOWN_EMPIRE : empireOfPlayer(view, id);
+}
+
 /** An empire's title ("India & Byzantium"), or "Unknown empire" when this seat has not met it. */
 export function titleIfMet(view: PlayerView, team: TeamId): string {
   return unmetTeam(view, team) ? 'Unknown empire' : empireTitle(view, team);
