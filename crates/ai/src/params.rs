@@ -929,8 +929,6 @@ pub const HARD_SWITZERLAND_BASE_KNOBS: Knobs = Knobs::new(80, 58, 85, 100, 20);
 pub const HARD_CELTS_BASE_KNOBS: Knobs = Knobs::new(85, 55, 95, 100, 30);
 /// Hard Russia base knobs (#1885/#2023; Easy/Normal keep stock knobs).
 pub const HARD_RUSSIA_BASE_KNOBS: Knobs = Knobs::new(90, 76, 98, 100, 65);
-/// Hard Aztecs base knobs (#2853; Easy/Normal keep stock knobs).
-pub const HARD_AZTECS_BASE_KNOBS: Knobs = Knobs::new(95, 70, 95, 100, 45);
 
 /// Built-in base personality for a faction and difficulty before difficulty scaling.
 pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
@@ -943,7 +941,6 @@ pub fn builtin_base(faction: Faction, difficulty: AiDifficulty) -> Knobs {
         (Faction::Switzerland, AiDifficulty::Hard) => HARD_SWITZERLAND_BASE_KNOBS,
         (Faction::Celts, AiDifficulty::Hard) => HARD_CELTS_BASE_KNOBS,
         (Faction::Russia, AiDifficulty::Hard) => HARD_RUSSIA_BASE_KNOBS,
-        (Faction::Aztecs, AiDifficulty::Hard) => HARD_AZTECS_BASE_KNOBS,
         _ => Knobs::for_faction_difficulty(faction, difficulty),
     }
 }
@@ -962,15 +959,6 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::Aztecs, "research_economy_percent", 110),
     (Faction::Aztecs, "unit_preservation", 135),
     (Faction::Aztecs, "veteran_value_percent", 35),
-    (Faction::Aztecs, "army_hard_extra", 4),
-    (Faction::Aztecs, "door_defense", 140),
-    (Faction::Aztecs, "peace_credibility", 450),
-    (Faction::Aztecs, "strike_eagerness", 15),
-    (Faction::Aztecs, "war_siege", 220),
-    (Faction::Aztecs, "chain_press", 1),
-    (Faction::Aztecs, "open_followup", 1),
-    (Faction::Aztecs, "walled_prize", 1),
-    (Faction::Aztecs, "storm_forecast", 2),
     (Faction::Aztecs, "air_tech", 350),
     (Faction::Celts, "celts_wild_late", 95),
     (Faction::Celts, "sack_commit", 0),
