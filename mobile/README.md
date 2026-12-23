@@ -79,8 +79,8 @@ connection (`tools/release/bundle-films.mjs`; without that step the app shows ea
   - the economy and empire orders (`NativeEconomy.swift`, `crates/native/src/economy.rs`): Buy beside the city's
     build (its price, or why not) and an Automate switch on the city page (automated cities choose at End turn);
     the faction goal's action as a row over the turn button, opening a plate that orders it; a broadcast's free
-    technologies; the research goal and, after the last technology, the Science conversion on the research
-    picker; Byzantium's offer for a rival city, from a tap on it;
+    technologies; the research goal and, after the last technology, the Science conversion on the Research
+    page; Byzantium's offer for a rival city, from a tap on it;
   - your cities and your army (`NativeLists.swift`, `crates/native/src/lists.rs`), from Cities and Army in the game
     menu: what needs you first, a city with what it makes and its Production, a unit with its status, place and
     health; a city's row opens its page, a unit's selects it on the map, and the button goes to the first one that

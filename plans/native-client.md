@@ -230,7 +230,8 @@ The Guide has one source: `GuideContent.tsx` rendered with the phone and touch w
 test fails when the file drifts from the TSX. The advisor's next tip is decided in Rust from the web's
 `advisorSuggestion` (the lessons, the build and research tips, unit moves, Found, Sleep, End turn, and practice
 for three turns), worded for taps and pointing at native controls: a gilt ring on the map tile, on the dock button,
-the top-bar research line or the menu, and on the advised picker row. The Hard AI plan it follows runs on a
+the top-bar research line or the menu, on the advised build and then its Build button, and on the
+advised technology's card on the Research page and then its Research button. The Hard AI plan it follows runs on a
 background thread. Since #2360 it teaches the tray's orders by their labels (Fortify or Sleep, Skip turn, Heal,
 Upgrade, Explore, Ranged Attack). Not ported yet: strategy tips, discovery lessons, the new-era card and the economy
 orders (`docs/design/advisor-discovery.md`, Native screens). The tip is spec §6's one line with
@@ -454,7 +455,7 @@ free tile of an improvement, every Walls upgrade), and older units folded under 
 As built (2026-12-23): the Research page (`crates/native/src/research_page.rs`, `NativeResearch.swift`), after the web
 phone's. It replaces the research picker wherever that opened. The technology in progress with its bar (or, with nothing
 queued, the research goal and what comes first), the queue in order, then the eras still to finish as lists of
-technologies, the goal's row, and the finished eras folded under Known technologies. A tap opens a technology over the list:
+technologies, the goal's row, and the finished eras folded under Finished eras. A tap opens a technology over the list:
 its price, its date, what it needs and everything it gives, with Research filled (first, the queue kept behind it) and
 + Queue; a queued one has Research first and Remove. The advisor rings the technology, then Research. Not yet, against
 the web phone: Science by source; a unit's class and an improvement's own rule under its line, an upgrade named on the unit's line, and a

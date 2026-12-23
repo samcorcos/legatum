@@ -53,11 +53,14 @@ private extension NativeGame {
 }
 
 /// Down to the end of the page, once it has slid in.
-@MainActor func scrollPageToEnd() async {
+@MainActor func scrollPageToEnd() async { await scrollPage(toEnd: true) }
+
+/// To the end of the page or back to its top, once it has slid in.
+@MainActor func scrollPage(toEnd: Bool) async {
     try? await Task.sleep(nanoseconds: 1_000_000_000)
     let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
     guard let page = windows.compactMap({ longest(in: $0) }).first else { return }
-    page.setContentOffset(CGPoint(x: 0, y: max(0, page.contentSize.height - page.bounds.height)), animated: false)
+    page.setContentOffset(CGPoint(x: 0, y: toEnd ? max(0, page.contentSize.height - page.bounds.height) : 0), animated: false)
 }
 
 /// The scrolling view with the most below its fold.

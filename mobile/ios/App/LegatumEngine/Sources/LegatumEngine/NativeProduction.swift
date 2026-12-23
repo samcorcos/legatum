@@ -122,7 +122,8 @@ struct ProductionPageView: View {
 
     var body: some View {
         ZStack {
-            ProductionList(page: page, notice: page.open == nil ? notice : nil, closed: closed, game: game)
+            ProductionList(page: page, notice: page.open == nil ? notice : nil, closed: closed,
+                           back: snapshot.cityPage == nil ? "Back to the map" : "Back to the city", game: game)
                 .accessibilityHidden(page.open != nil)
             if let build = page.open, page.rows.indices.contains(build.row) {
                 BuildDetailView(build: build, row: page.rows[build.row], when: page.cards[build.row].when,
@@ -180,6 +181,8 @@ private struct ProductionList: View {
     let notice: String?
     /// When a build's details last closed: their + Queue lay where this page's Done is.
     let closed: Date
+    /// Where this page was opened from, on its button while nothing is queued.
+    let back: String
     @ObservedObject var game: NativeGame
     /// The advisor's row the list last scrolled to.
     @State private var revealed: Int?
@@ -233,7 +236,7 @@ private struct ProductionList: View {
                             Feel.select()
                             game.closePicker()
                         } label: {
-                            Text(page.idle == nil ? "Done" : "Back to the map").frame(minWidth: 132)
+                            Text(page.idle == nil ? "Done" : back).frame(minWidth: 132)
                         }
                         .buttonStyle(AtlasButtonStyle(filled: true))
                     }

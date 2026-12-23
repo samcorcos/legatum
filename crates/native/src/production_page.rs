@@ -5,9 +5,8 @@
 //! Prices, turns, upkeep and what stops a build are the view's; the core checks every order. Swift draws the page
 //! (`NativeProduction.swift`). A child module of the session, like `research_page.rs`.
 
-use super::research_page::large;
 use super::{ClientSession, Picker, head_turns};
-use crate::art::{RowArt, production_art};
+use crate::art::{RowArt, large, production_art};
 use legatum_client::city::{bearing, planned_yields};
 use legatum_client::pickers::{PickerRow, item_name, production_rows, site_of};
 use legatum_client::plan::{Plan, effective_production};
@@ -32,6 +31,8 @@ const QUEUE_MAX: usize = 50;
 
 #[derive(Deserialize)]
 #[serde(tag = "m", rename_all = "snake_case")]
+// Each name is a request's `m`.
+#[allow(clippy::enum_variant_names)]
 enum ProductionRequest {
     /// Show one build's details, on the tile `item` names if it takes one.
     OpenBuild { item: ProductionItem },
