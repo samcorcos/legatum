@@ -1022,11 +1022,13 @@ fn a_list_that_fails_removes_nothing() {
         assert_eq!(v["stop"], true, "nothing is sent after it");
         let page = phone.page();
         assert_eq!(
-            (&page["status"], &page["local"]),
-            (&json!(says), &json!([]))
+            (&page["status"], &page["local"], &page["listed"]),
+            (&json!(says), &json!([]), &json!(false)),
+            "a list that did not load is not an empty one"
         );
+        phone.list(&server);
+        assert_eq!(phone.page()["listed"], true);
     }
-    phone.list(&server);
     assert_eq!(phone.push(&mut server), 1);
     assert_eq!(server.saves[s.campaign()].turn, 2);
     assert_eq!(phone.page()["status"], "Synced");

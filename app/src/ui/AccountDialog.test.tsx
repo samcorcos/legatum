@@ -204,6 +204,42 @@ describe('AccountDialog', () => {
     status = 200;
     await act(async () => button('Refresh').click());
     await settled(() => expect(host.textContent).toContain('No synced games yet.'));
+    // Another device may have synced a game since: a refresh that fails takes the old answer back.
+    status = 503;
+    button('Refresh').focus();
+    await act(async () => button('Refresh').click());
+    await settled(() => expect(host.textContent).toContain('Could not load your synced games. Click Refresh to try again.'));
+    expect(host.textContent).not.toContain('No synced games yet');
+    globalThis.fetch = vi.fn(async () => { throw new TypeError('Failed to fetch'); }) as unknown as typeof fetch;
+    await act(async () => button('Refresh').click());
+    await settled(() => expect(host.textContent).toContain('Could not load your synced games.'));
+  });
+
+  it('keeps the keyboard where it was through a refresh, and after Cancel on the delete question', async () => {
+    signIn();
+    let answer = () => {};
+    const fetched = vi.fn(async () => { await new Promise<void>((r) => { answer = r; }); return Response.json({ saves: [] }); });
+    globalThis.fetch = fetched as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await settled(() => expect(fetched).toHaveBeenCalledTimes(1));
+    await act(async () => answer());
+    await settled(() => expect(button('Refresh').getAttribute('aria-disabled')).toBe('false'));
+    const refresh = button('Refresh');
+    refresh.focus();
+    await act(async () => refresh.click());
+    await settled(() => expect(refresh.textContent).toBe('Refreshing…'));
+    await settled(() => expect(fetched).toHaveBeenCalledTimes(2));
+    expect(refresh.disabled).toBe(false);
+    // Pressed again while it waits: no second request.
+    await act(async () => refresh.click());
+    expect(fetched).toHaveBeenCalledTimes(2);
+    await act(async () => answer());
+    await settled(() => expect(refresh.textContent).toBe('Refresh'));
+    expect(document.activeElement).toBe(refresh);
+
+    await act(async () => button('Delete account').click());
+    await act(async () => button('Cancel').click());
+    expect(document.activeElement).toBe(button('Delete account'));
   });
 
   it.each([
