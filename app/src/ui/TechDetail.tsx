@@ -51,8 +51,9 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
   const population = (id: number) => view.cities.find((city) => city.id === id)?.population ?? 0;
   // What is left after feeding the city matters for a building that changes its Food. Germany's production buildings each cost some, which `yields` leaves out.
   const changesFood = unlock.item.kind === 'Building' && (!!unlock.yields.food || (faction === 'Germany' && isProductionBuilding(unlock.item.building)));
-  // The Where to build line above already says that no city can.
-  const noBuild = build || (showsWhereToBuild(where) && whereSummary(where).kind === 'none') ? null : noBuildYet(unlock, tomb, output);
+  // The Where to build line above already says that no city can, unless the reason is that none has any output.
+  const said = showsWhereToBuild(where) && whereSummary(where).kind === 'none' && (tomb || free.length === 0);
+  const noBuild = build || said ? null : noBuildYet(unlock, tomb, output);
   const ready = build ? view.turn + build.totalTurns - 1 : 0;
   const late = ready > effectiveTurnLimit(view.turn_limit);
   const first = late ? `First ${unlock.name}: ${arrivalText(ready, effectiveTurnLimit(view.turn_limit))}` : `First ${unlock.name} ≈ turn ${ready}`;
@@ -77,7 +78,7 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
     {factionNote && <p className="research-faction-note"><Amounts text={factionNote} /></p>}
     {unlock.predecessor && <p>Requires {itemName({ kind: 'Building', building: unlock.predecessor }, faction)}; it keeps that building's faction bonuses.</p>}
     {unlock.item.kind === 'Building' && isGreatWork(unlock.item.building) && <p><Amounts text={greatWorkRules(faction)} /></p>}
-    {!!unlock.min_population && <p>Needs population {unlock.min_population} to start or buy, not to keep.</p>}
+    {!!unlock.min_population && <p>Needs population {unlock.min_population} to start or buy{building && ', not to keep'}.</p>}
     {/* The headline forecast; its research + build split and assumptions are the breakdown (pillar 5). */}
     {!unlock.locked_note && (build || noBuild) && <p className="research-first-build">{build && turns !== null
       ? <Tip summary={`Research ${turns} turn${turns === 1 ? '' : 's'}, then ${build.buildTurns} to build`} content={<div className="bd">
@@ -91,9 +92,9 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
       {building && free.length > 0 && <p className="muted">Under each city: what it makes once this is built, at today's population.</p>}
       <ul className="city-forecasts">{unlock.cities.map((c) => <li key={c.city}>
       <b>{view.cities.find((city) => city.id === c.city)?.name}</b>: {c.blocker ? plainReason(c.blocker) : short.get(c.city) ?? (c.build_turns !== null ? `${turnsWord(c.build_turns)} to build from scratch` : tomb ? 'Waits for the tomb' : `No ${output} to build it now`)}
-      {!!unlock.min_population && population(c.city) < unlock.min_population && c.turns_to_eight_at_gate != null && <><br />Once the city reaches population {unlock.min_population} with every Food building and no Food stored, it takes {c.turns_to_eight_at_gate} more {c.turns_to_eight_at_gate === 1 ? 'turn' : 'turns'} to reach population 8. The count leaves out the research and buildings still missing, and assumes the city claims no new tiles.</>}
+      {!!unlock.min_population && population(c.city) < unlock.min_population && c.turns_to_eight_at_gate != null && <><br /><Tip content={<div className="bd-note">With every Food building and no stored Food. New tiles, research and building time are not counted.</div>}><span>After population {unlock.min_population}, population 8 takes {c.turns_to_eight_at_gate} more {c.turns_to_eight_at_gate === 1 ? 'turn' : 'turns'}</span></Tip></>}
       {building && free.includes(c) && <><br />{yieldKeys.map((k, i) => <Fragment key={k}>{i > 0 && ' · '}<Tip content={<YieldSourceTable yields={c.yields_after} k={k} />}><span><Amount n={c.yields_after.total[k]} unit={YIELD_LABEL[k] as AmountUnit} /></span></Tip></Fragment>)}{changesFood && <><br /><Tip content={<div className="bd-note">The Food left after feeding the city's population.</div>}><span>Surplus Food: {c.food_surplus_after}</span></Tip></>}
-        {unlock.yields.food > 0 && c.turns_to_eight_after !== undefined && population(c.city) < 8 && <><br /><Tip content={<div className="bd-note">Counted from when the {unlock.name} is built. New tiles are not counted.</div>}><span>{population(c.city) < 6 && c.turns_to_six_after !== undefined && <>{growth(6, c.turns_to_six_after)}<br /></>}{growth(8, c.turns_to_eight_after)}</span></Tip></>}</>}
+        {unlock.yields.food > 0 && c.turns_to_eight_after !== undefined && population(c.city) < 8 && <><br /><Tip content={<div className="bd-note">As if the {unlock.name} were built today. New tiles are not counted.</div>}><span>{population(c.city) < 6 && c.turns_to_six_after !== undefined && <>{growth(6, c.turns_to_six_after)}<br /></>}{growth(8, c.turns_to_eight_after)}</span></Tip></>}</>}
     </li>)}</ul></details>}
   </div>;
 }

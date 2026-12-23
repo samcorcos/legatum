@@ -93,6 +93,9 @@ describe('city forecasts', () => {
     expect(show(bank, v)).not.toContain('Requires Market');
     // The Where to build line says it (it reads the store, so it is not drawn here).
     expect(show(bank, v)).not.toContain('No city can build it yet');
+    // No Production is a reason that line does not give.
+    const idle = { ...bank, cities: bank.cities!.map((c) => ({ ...c, blocker: null, yields_after: yields })) } as TechUnlock;
+    expect(show(idle, { ...v, research: { unlocks: [idle], known: [] } } as unknown as PlayerView)).toContain('No city has Production to build it now');
     // One city has no Where to build line, so the forecast says it.
     const one = { ...bank, cities: bank.cities!.slice(0, 1) } as TechUnlock;
     expect(show(one, { ...v, cities: v.cities.slice(0, 1), research: { unlocks: [one], known: [] } } as unknown as PlayerView)).toContain('No city can build it yet');
