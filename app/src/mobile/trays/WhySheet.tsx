@@ -4,7 +4,7 @@
 // when other attacks share the target, then the lines that change the decision and, quiet, the rules it rests on. The
 // content is `forecastWhy.ts`, which reads the same model and warnings as the desktop forecast card.
 import { useEffect, useRef } from 'react';
-import type { ForecastWhy, WhyHealth, WhyTerm } from '../../forecastWhy';
+import type { ForecastWhy, WhyHealth, WhyNote, WhyTerm } from '../../forecastWhy';
 import { Icon } from '../../ui/index';
 
 const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : '0');
@@ -31,6 +31,15 @@ function Health({ h }: { h: WhyHealth }) {
   </li>;
 }
 
+function Notes({ notes, lead, label }: { notes: WhyNote[]; lead?: boolean; label: string }) {
+  if (!notes.length) return null;
+  return <ul className={`m-why-notes${lead ? ' m-why-lead' : ''}`} aria-label={label}>
+    {notes.map((n) => <li key={n.key} className={`note-${n.tone}`} data-testid={`why-note-${n.key}`}>
+      <span className={`m-row-art m-emblem${n.tone === 'bad' ? ' bad' : ''}`}><Icon name={n.icon} size={16} /></span><span>{n.text}</span>
+    </li>)}
+  </ul>;
+}
+
 export function WhySheet({ why, onClose }: { why: ForecastWhy; onClose: () => void }) {
   const sheet = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -49,6 +58,8 @@ export function WhySheet({ why, onClose }: { why: ForecastWhy; onClose: () => vo
         <button type="button" className="m-x" aria-label="Close Why?" data-testid="forecast-why-close" onClick={onClose}><Icon name="ui-cross" size={16} /></button>
       </header>
       <div className="m-sheet-body">
+        {/* What a capture scores can decide the attack: under the headline, in gilt, as on the desktop card. */}
+        <Notes lead label="What a capture scores" notes={why.notes.filter((n) => n.tone === 'vp')} />
         {why.detail && <p className={`m-line m-why-detail ${why.detailTone}`} data-testid="why-detail">{why.detail}</p>}
         {why.health.length > 0 && <section className="m-why-sec" aria-label="Health">
           <h3 className="m-sec">Health</h3>
@@ -64,11 +75,7 @@ export function WhySheet({ why, onClose }: { why: ForecastWhy; onClose: () => vo
           {b.rows.length > 0 && <ul className="m-why-terms">{b.rows.map((r) => <li key={r.key}><span className="m-why-label">{r.label}</span><b className="m-num">{r.value}</b>{r.note && <small className="m-mut">{r.note}</small>}</li>)}</ul>}
           <p className={`m-line m-why-result ${b.tone}`}>{b.result}</p>
         </section>)}
-        {why.notes.length > 0 && <ul className="m-why-notes" aria-label="What changes the decision">
-          {why.notes.map((n) => <li key={n.key} className={`note-${n.tone}`} data-testid={`why-note-${n.key}`}>
-            <span className={`m-row-art m-emblem${n.tone === 'bad' ? ' bad' : ''}`}><Icon name={n.icon} size={16} /></span><span>{n.text}</span>
-          </li>)}
-        </ul>}
+        <Notes label="What changes the decision" notes={why.notes.filter((n) => n.tone !== 'vp')} />
         {why.rules.length > 0 && <div className="m-why-rules">{why.rules.map((r) => <p key={r.key}>{r.lead ? `${r.lead}: ` : ''}{r.text}</p>)}</div>}
       </div>
     </section>

@@ -181,16 +181,19 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
   const health: WhyHealth[] = [{ label: `Your ${m.unitLabel}`, hp: f.attacker_hp, after: lost ? null : m.hpAfter, max: 100, split: youSplit }];
   const cityHeld = !!city && !(m.defUnit && m.defUnit.military);
   if (cityHeld && f.walls && (f.walls.max_hp ?? 0) > 0) health.push({ label: `${city!.name} ${itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city!.owner)?.faction)}`, hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0, split: [] });
-  if (!m.interceptedWithCombined) health.push({ label: city && !cityHeld ? `${m.defName} garrison` : m.defName, hp: f.defender_hp, after: !cityHeld && m.win >= 100 ? null : m.defAfter, max: m.defMax, split: [] });
+  // Walls that take the whole hit leave the city's own health as it was: that row says nothing (#2696).
+  const wallsTakeAll = health.length > 1 && m.defAfter === f.defender_hp;
+  if (!m.interceptedWithCombined && !wallsTakeAll) health.push({ label: city && !cityHeld ? `${m.defName} garrison` : m.defName, hp: f.defender_hp, after: !cityHeld && m.win >= 100 ? null : m.defAfter, max: m.defMax, split: [] });
 
   const blocks: WhyBlock[] = [];
   let result: ForecastWhy['result'] = null;
+  const changed = (r: { hp: number; after: number }) => r.hp !== r.after;
   const a = city && m.assault ? assaultText(m, view, homecoming(city, unit, o.ranged)) : null;
   // Only this attack on the city: Health already has the city, so its garrison joins Health and the result sits under
   // it. Other attacks share the target: the whole fight is its own block.
-  if (a && m.assault!.attacks > 1) blocks.push({ key: 'assault', title: a.title, rows: a.rows.map((r) => ({ key: r.key, label: r.label, value: `${r.hp} → ${r.after}`, note: r.note })), result: a.capture, tone: a.captureTone });
+  if (a && m.assault!.attacks > 1) blocks.push({ key: 'assault', title: a.title, rows: a.rows.filter((r) => changed(r) || r.note).map((r) => ({ key: r.key, label: r.label, value: `${r.hp} → ${r.after}`, note: r.note })), result: a.capture, tone: a.captureTone });
   else if (a) {
-    for (const r of a.rows) if (r.key !== 'city') health.push({ label: r.label, hp: r.hp, after: r.after <= 0 ? null : r.after, max: 100, split: [] });
+    for (const r of a.rows) if (r.key !== 'city' && changed(r)) health.push({ label: r.label, hp: r.hp, after: r.after <= 0 ? null : r.after, max: 100, split: [] });
     result = { text: a.capture, tone: a.captureTone };
   }
   if (!city && o.combined) {
@@ -198,9 +201,15 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
     blocks.push({ key: 'combined', title: `${c.title}: health ${o.combined.defender_hp} → ${o.combined.hp_after}`, rows: c.rows.map((r) => ({ key: r.key, label: r.label, value: r.detail, note: r.note })), result: c.outcome, tone: c.tone === 'good' ? 'good' : 'plain' });
   }
 
+  // The city fires with the strengths in the tables above: say the rule, not the same terms again (#2696).
+  const shot = f.city_strike;
+  const sameTerms = !!m.fire && !!shot && shot.city_strength.total === m.strengths.them.total && shot.attacker_defense.total === m.strengths.you.total;
+  const shown = !sameTerms ? rules : rules.map((r) => (r.key !== 'city-fire-how' ? r
+    : { ...r, text: `A city fires at your unit with the least health in range, before anyone moves.${o.ranged ? '' : ' Your attack then fights at the reduced health.'}` }));
+
   return {
     title: m.headline.title, tone: m.tone, detail: `${tradeMark(m.headline.tradeTone)}${m.headline.detail}`, detailTone: m.headline.tradeTone,
     strength: { you: { total: m.strengths.you.total, terms: terms(m.strengths.you, unit.kind as UnitKind, faction) }, them: { who: m.intercepted ? 'Air Defence' : 'Their', total: m.strengths.them.total, terms: terms(m.strengths.them, m.intercepted ? 'JetFighter' : cityHeld ? null : (m.defUnit?.kind as UnitKind | undefined) ?? null, defFaction) } },
-    health, result, blocks, notes, rules,
+    health, result, blocks, notes, rules: shown,
   };
 }
