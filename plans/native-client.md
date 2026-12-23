@@ -501,6 +501,8 @@ the web's timings and in its order (moves and other teams' fights first, then yo
 - A pinch goes as close as on the web, 2.4, and as far out as 0.28, or until the whole map fits on a smaller screen
   (`ZoomLimits`). Both count points, so 2x and 3x phones zoom equally far. The land's finest paintings are 4.8 pixels
   per world pixel, so on a 3x phone the closest zoom stretches them by half, as the web does there.
+- The map can't be dragged off the screen: each frame keeps the camera on it, by the web's rule
+  (`Camera::keep_on_map`), whatever moved it. An edge tile can still be brought to the middle of the clear part.
 - The battle haptics (`battleWon`, `battleLost`) and their sounds come 0.12 s apart after the new turn's.
 - Different from the web on purpose: Cormorant 700 for the "Intercepted" slip (the web's 600 and 500) and "Razed",
   Libre Franklin 700 for looted Gold (the web uses the browser's serif for both); a draining health bar moves in steps
