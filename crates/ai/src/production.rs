@@ -7033,7 +7033,7 @@ impl Planner<'_> {
                         && self.turns_remaining() > 35
                         && self.wild_allows_settling()
                     {
-                        value = value.max(2400);
+                        value = value.max(cost * 12);
                     }
                     if value <= self.decisions.purchase_min_value {
                         continue;
