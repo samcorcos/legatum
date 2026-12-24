@@ -1081,6 +1081,18 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "walled_prize", 1),
     (Faction::India, "walls_near_enemy_bonus", 220),
     (Faction::India, "war_siege", 220),
+    // Hard Mongols (#2953): modern late-game air/era/siege/peace-credibility & 2nd-front discipline.
+    (Faction::Mongols, "air_tech", 400),
+    (Faction::Mongols, "chain_press", 1),
+    (Faction::Mongols, "era_entry_percent", 45),
+    (Faction::Mongols, "open_followup", 1),
+    (Faction::Mongols, "peace_credibility", 450),
+    (Faction::Mongols, "production_building_percent", 115),
+    (Faction::Mongols, "recover_hp", 45),
+    (Faction::Mongols, "research_science_percent", 120),
+    (Faction::Mongols, "second_front_temperament", -40),
+    (Faction::Mongols, "storm_forecast", 2),
+    (Faction::Mongols, "walled_prize", 1),
 ];
 
 /// Hard Switzerland replacement table (replaces 52 legacy entries; Easy/Normal stay bit-identical).
