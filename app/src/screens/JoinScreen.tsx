@@ -54,7 +54,7 @@ export function JoinScreen() {
     const rank = (s: typeof seats[number]) => s === own ? 0 : isShut(s) ? 2 : 1;
     placed.current = { key, seats: [...seats].sort((a, b) => rank(a) - rank(b)).map((s) => seats.indexOf(s)) };
   }
-  const listed = placed.current.seats.map((i) => seats[i]);
+  const listed = placed.current.seats.flatMap((i) => seats[i] ?? []);
   return (
     <div className="setup-screen">
       <HexBackdrop />
