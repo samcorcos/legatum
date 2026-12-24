@@ -393,7 +393,8 @@ for (const size of SIZES) {
         const s = g.getState();
         const view = structuredClone(s.views![s.seat]);
         const enemy = view.players.find((p) => p.id !== view.me)!;
-        view.diplomacy = { ...view.diplomacy, legacy: false, relations: [{ a: view.team, b: enemy.team, state: 'Peace' }] } as typeof view.diplomacy;
+        view.diplomacy = { ...view.diplomacy, legacy: false, relations: [{ a: view.team, b: enemy.team, state: 'Peace' }],
+          actions: [{ order: { type: 'DeclareWar', against: enemy.team, breach: false }, effective_turn: view.turn, cost: 0, betrayal: false }] } as unknown as typeof view.diplomacy;
         g.setState({ views: s.views!.map((v, i) => (i === s.seat ? view : v)) });
       });
       await openPlane(page, 901);

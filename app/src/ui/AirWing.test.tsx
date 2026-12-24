@@ -352,7 +352,8 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
   it('a Fighter with only an at-Peace rival in reach keeps Strike as the primary and says why there is no target', () => {
     render((view) => {
       const enemy = view.players.find((p) => p.id !== view.me)!;
-      view.diplomacy = { ...view.diplomacy, legacy: false, relations: [{ a: view.team, b: enemy.team, state: 'Peace' }] } as typeof view.diplomacy;
+      view.diplomacy = { ...view.diplomacy, legacy: false, relations: [{ a: view.team, b: enemy.team, state: 'Peace' }],
+        actions: [{ order: { type: 'DeclareWar', against: enemy.team, breach: false }, effective_turn: view.turn, cost: 0, betrayal: false }] } as unknown as typeof view.diplomacy;
     }, 901);
     const fighter = card(901);
     expect(fighter.getAttribute('data-air-state')).toBe('guard');
