@@ -4,7 +4,8 @@ Pressing Escape twice while a sign-in code was being checked made Sign in on the
 
 Chrome lets a page refuse to close a modal `<dialog>` only once per user action. The first Escape sends `cancel`, which
 `preventDefault()` refuses. A second one, with no click or typed key between, closes the dialog and sends only `close`.
-Android's Back works the same way. React still held the window as open, so asking for it again changed nothing.
+React still held the window as open, so asking for it again changed nothing. Android's Back should do the same (not
+tried on a device).
 
 A dialog that can refuse to close, or whose Back goes back one step, therefore also needs `onClose`: show it again,
 then do what Back does (`mobile/kit/Page.tsx`, `AccountDialog.tsx`, `EarlierTurnDialog.tsx`). A dialog that always
