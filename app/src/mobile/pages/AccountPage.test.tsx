@@ -74,11 +74,15 @@ it('signs in by email and code, lists the synced games as rows, and deletes a sy
   await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
   await settled(() => expect(host.querySelector('[data-testid="dev-code-hint"]')?.textContent).toContain('654321'));
   expect(button('Change email')).toBeTruthy();
+  // So does the code step.
+  expect(document.activeElement?.id).toBe('m-account-code');
   await act(async () => setVal(host.querySelector('#m-account-code')!, '654 321'));
   await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
   await settled(() => expect(host.querySelector('[data-testid="cloud-saves-list"]')).toBeTruthy());
 
   expect(page.querySelector('h1')!.textContent).toBe('Account');
+  // The code field is gone, so the focus moves to a button that stays.
+  expect(document.activeElement).toBe(button('Refresh'));
   expect(host.querySelector('[data-testid="account-email"]')!.textContent).toBe('sam@example.com');
   const list = host.querySelector('[data-testid="cloud-saves-list"]')!;
   expect(list.textContent).toContain('Athens');
@@ -116,6 +120,22 @@ it('signs in by email and code, lists the synced games as rows, and deletes a sy
   // Back closes it.
   await act(async () => host.querySelector<HTMLButtonElement>('[data-testid="page-back"]')!.click());
   expect(onClose).toHaveBeenCalled();
+});
+
+it('shows again when a second Back closes it while a code is on its way', async () => {
+  globalThis.fetch = vi.fn(() => new Promise<Response>(() => {})) as unknown as typeof fetch;
+  const onClose = vi.fn();
+  await act(async () => root.render(<AccountPage onClose={onClose} />));
+  const page = host.querySelector('dialog')!;
+  const forceClose = () => act(async () => { page.removeAttribute('open'); page.dispatchEvent(new Event('close')); });
+  const email = host.querySelector<HTMLInputElement>('#m-account-email')!;
+  await act(async () => setVal(email, 'sam@example.com'));
+  await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+  // Read-only, never disabled: a disabled field drops the focus.
+  expect([email.readOnly, email.disabled]).toEqual([true, false]);
+  await forceClose();
+  expect(page.open).toBe(true);
+  expect(onClose).not.toHaveBeenCalled();
 });
 
 it('names the peoples of a game only this phone has, and says when the list of synced games did not load', async () => {

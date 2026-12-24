@@ -46,7 +46,9 @@ export function EarlierTurnDialog({ campaign, current, onClose }: { campaign: st
     setProblem(problem);
   };
   return <dialog ref={dialog} className="modal end-turn-confirmation replace-game earlier-turn" data-testid="earlier-turn" data-game-overlay="" aria-labelledby={title}
-    onCancel={(e) => { e.preventDefault(); if (!opening) onClose(); }}>
+    onCancel={(e) => { e.preventDefault(); if (!opening) onClose(); }}
+    // A second Escape closes the window without asking (Chrome): show it again while the turn opens.
+    onClose={(e) => { if (!e.currentTarget.open) { e.currentTarget.showModal(); if (!opening) onClose(); } }}>
     <h2 id={title}>Load an earlier turn</h2>
     {turns === null ? <p>Looking for saved turns…</p>
       : !turns.length ? <p>{NO_EARLIER_TURN}</p>

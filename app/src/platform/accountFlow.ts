@@ -1,6 +1,6 @@
 // Signing in and the account's synced games: the steps both the desktop dialog (ui/AccountDialog.tsx) and the phone
 // page (mobile/pages/AccountPage.tsx) take. No markup here: each side draws the same state its own way.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { FACTION_INFO, factionName } from '../data';
 import type { SaveFile } from '../store';
 import type { Faction } from '../types';
@@ -144,6 +144,16 @@ export function useUnsyncedGame() {
   }, [account, synced, cloudSaves]);
 
   return [game, setGame] as const;
+}
+
+/** A busy button is disabled, and a finished step's field goes: either way the browser drops the keyboard's focus.
+ *  When the wait ends, it goes to `target`, the control that stays. */
+export function useFocusAfterWait(busy: boolean, target: RefObject<HTMLElement | null>) {
+  const waited = useRef(false);
+  useEffect(() => {
+    if (waited.current && !busy && document.activeElement === document.body) target.current?.focus({ preventScroll: true });
+    waited.current = busy;
+  }, [busy, target]);
 }
 
 /** The sign-in steps, the synced games and what each action does. `onClose` puts the account away once a game opens. */

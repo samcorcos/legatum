@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { calendarLabel } from '../data';
 import { refreshCloudSaves, signOut } from '../platform/accounts';
-import { accountStatusBad, accountStatusLabel, cloudPeoplesLabel, savesListLine, useAccountFlow } from '../platform/accountFlow';
+import { accountStatusBad, accountStatusLabel, cloudPeoplesLabel, savesListLine, useAccountFlow, useFocusAfterWait } from '../platform/accountFlow';
 import { useTwoTap } from '../mobile/kit/useTwoTap';
 import { PRIVACY_URL } from '../platform/gameUpload';
 import type { SaveFile } from '../store';
@@ -32,6 +32,7 @@ export function AccountDialog({
     return () => el.close();
   }, []);
 
+  const back = () => { if (!busy && !resumingId) onClose(); };
   const sendCode = async (e: React.FormEvent) => { e.preventDefault(); await flow.sendCode(); };
   const submitCode = async (e: React.FormEvent) => { e.preventDefault(); await flow.submitCode(); };
   const resumeCloudSave = flow.resume;
@@ -49,10 +50,9 @@ export function AccountDialog({
     removing.current = false;
     if (!dialog.current?.querySelector(':focus')) refreshButton.current?.focus();
   }, [cloudSaves]);
-  // So does the code field, once you are signed in.
-  useEffect(() => {
-    if (session && !dialog.current?.querySelector(':focus')) refreshButton.current?.focus();
-  }, [session]);
+  // Back to the field after a refusal, to type again; to Refresh once you are signed in.
+  const field = useRef<HTMLInputElement>(null);
+  useFocusAfterWait(busy, session ? refreshButton : field);
   // A tablet gets this window too, and is told to tap.
   const press = useCoarsePointer() ? 'Tap' : 'Click';
   const listLine = savesListLine(flow, !!importable, press);
@@ -67,8 +67,10 @@ export function AccountDialog({
       aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
-        if (!busy && !resumingId) onClose();
+        back();
       }}
+      // A second Escape closes the window without asking (Chrome): show it again, so it is never gone while the app thinks it is open.
+      onClose={(e) => { if (!e.currentTarget.open) { e.currentTarget.showModal(); back(); } }}
     >
       {!session ? (
         <>
@@ -79,6 +81,7 @@ export function AccountDialog({
               <div className="account-field">
                 <label htmlFor="account-email-input">Email address</label>
                 <input
+                  ref={field}
                   id="account-email-input"
                   type="email"
                   autoComplete="email"
@@ -115,6 +118,7 @@ export function AccountDialog({
               <div className="account-field">
                 <label htmlFor="account-code-input">6-digit code</label>
                 <input
+                  ref={field}
                   id="account-code-input"
                   className="account-code-input"
                   type="text"

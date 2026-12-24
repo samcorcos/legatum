@@ -7,7 +7,7 @@ import { leaderPortraitUrl } from '../../brand/ornaments';
 import { calendarLabel } from '../../data';
 import { feel } from '../../feel';
 import { refreshCloudSaves, signOut } from '../../platform/accounts';
-import { accountStatusBad, accountStatusLabel, cloudPeoplesLabel, cloudSaveFaction, savedDay, savesListLine, useAccountFlow } from '../../platform/accountFlow';
+import { accountStatusBad, accountStatusLabel, cloudPeoplesLabel, cloudSaveFaction, savedDay, savesListLine, useAccountFlow, useFocusAfterWait } from '../../platform/accountFlow';
 import { PRIVACY_URL } from '../../platform/gameUpload';
 import type { SaveFile } from '../../store';
 import { Icon } from '../../ui/index';
@@ -25,10 +25,13 @@ export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: ()
   // The synced game whose × was tapped once: the second tap removes it (a save is never deleted by one tap).
   const remove = useTwoTap<string>();
   const removing = remove.armed;
-  const emailField = useRef<HTMLInputElement>(null);
-  // Signing in starts with the email: the field takes focus when the page opens (and when Change email goes back).
-  const onEmailStep = !session && step === 'email';
-  useEffect(() => { if (onEmailStep) emailField.current?.focus({ preventScroll: true }); }, [onEmailStep]);
+  const field = useRef<HTMLInputElement>(null);
+  const refresh = useRef<HTMLButtonElement>(null);
+  // Each step of signing in starts in its field (Change email goes back to the first).
+  const signedIn = !!session;
+  useEffect(() => { if (!signedIn) field.current?.focus({ preventScroll: true }); }, [signedIn, step]);
+  // Back to the field after a refusal, to type again; to Refresh once you are signed in.
+  useFocusAfterWait(busy, signedIn ? refresh : field);
   const removeTap = (id: string) => {
     if (!remove.tap(id)) return;
     feel.commit();
@@ -58,14 +61,14 @@ export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: ()
           {onEmail ? <>
             <p className="m-hint">Keep your games across devices. We email you a 6-digit code: no password.</p>
             <label className="m-label" htmlFor="m-account-email">Email address</label>
-            <div className="m-field"><input ref={emailField} id="m-account-email" className="m-input" type="email" autoComplete="email" placeholder="you@example.com" value={email} disabled={busy}
+            <div className="m-field"><input ref={field} id="m-account-email" className="m-input" type="email" autoComplete="email" placeholder="you@example.com" value={email} readOnly={busy}
               aria-invalid={!!error || undefined} onChange={(e) => flow.setEmail(e.target.value)} /></div>
           </> : <>
             <p className="m-hint">Enter the 6-digit code sent to <b>{email.trim()}</b>.</p>
             {devCode && <p className="m-hint" data-testid="dev-code-hint">Local dev code: <b>{devCode}</b></p>}
             <label className="m-label" htmlFor="m-account-code">6-digit code</label>
-            <div className="m-field"><input id="m-account-code" className="m-input m-code" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={7} placeholder="000000"
-              value={code} disabled={busy} aria-invalid={!!error || undefined} onChange={(e) => flow.setCode(e.target.value)} /></div>
+            <div className="m-field"><input ref={field} id="m-account-code" className="m-input m-code" type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={7} placeholder="000000"
+              value={code} readOnly={busy} aria-invalid={!!error || undefined} onChange={(e) => flow.setCode(e.target.value)} /></div>
           </>}
         </form>
         {alert}
@@ -80,7 +83,7 @@ export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: ()
       <p className="m-hint m-account-email" data-testid="account-email">{session.account.email}</p>
       <h2 className="m-sec">Synced games
         <span className="m-grow" />
-        <button type="button" className="m-link m-sec-link" aria-disabled={loadingSaves} onClick={() => { if (!loadingSaves) void refreshCloudSaves(); }}>{loadingSaves ? 'Refreshing…' : 'Refresh'}</button>
+        <button ref={refresh} type="button" className="m-link m-sec-link" aria-disabled={loadingSaves} onClick={() => { if (!loadingSaves) void refreshCloudSaves(); }}>{loadingSaves ? 'Refreshing…' : 'Refresh'}</button>
       </h2>
       {listLine && <p className="m-hint m-account-empty">{listLine}</p>}
       {(cloudSaves.length > 0 || importRow) && <ul className="m-rows" data-testid="cloud-saves-list">

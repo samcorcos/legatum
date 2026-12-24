@@ -137,6 +137,36 @@ describe('AccountDialog', () => {
     await settled(() => expect(host.querySelector('#account-email-input')).toBeTruthy());
   });
 
+  it('shows again when a second Escape closes it while a code is on its way, and closes once nothing is', async () => {
+    let answer!: (r: Response) => void;
+    globalThis.fetch = vi.fn(() => new Promise<Response>((r) => { answer = r; })) as unknown as typeof fetch;
+    const onClose = vi.fn();
+    await act(async () => root.render(<AccountDialog onClose={onClose} />));
+    const dialog = host.querySelector('dialog')!;
+    // What Chrome does on a second Escape: no `cancel` to refuse, only a closed dialog and its `close`.
+    const forceClose = () => act(async () => { dialog.removeAttribute('open'); dialog.dispatchEvent(new Event('close')); });
+    const email = host.querySelector<HTMLInputElement>('#account-email-input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(email, 'sam@example.com');
+      email.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    expect(button('Sending…').disabled).toBe(true);
+
+    await forceClose();
+    expect(dialog.open).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
+
+    // A refusal sent by the button, which is disabled while it waits, leaves the focus nowhere: the field takes it.
+    (document.activeElement as HTMLElement).blur();
+    await act(async () => { answer(Response.json({ error: 'Try again later.' }, { status: 429 })); });
+    await settled(() => expect(alertText()).toBeTruthy());
+    expect(document.activeElement).toBe(email);
+
+    await forceClose();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it('preserves local autosaves and reports an error when a cloud save download fails', async () => {
     localStorage.setItem(
       'legatum.account.v1',
