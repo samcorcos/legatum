@@ -1118,7 +1118,7 @@ impl ClientSession {
                 })
                 .max_by_key(|u| u.military)
                 .filter(|_| city.is_none())
-                .map(|u| unit_name(view, u.owner, u.kind).to_string())
+                .map(|u| legatum_client::look::kind_name(view, u.owner, u.kind).to_string())
                 .or_else(|| city.map(|c| c.name.clone()))
                 .unwrap_or_else(|| "target".into());
             match war_declaration(view, ask.team) {
@@ -1357,12 +1357,13 @@ fn shot_targets(view: &PlayerView, unit: &UnitView) -> Vec<Hex> {
     targets.into_iter().map(|t| t.2).collect()
 }
 
-/// The empire of `team` as the race names it (its first player's).
+/// The empire of `team` as the race names it (its first player's), "an unknown empire" until you have met it: War needs no
+/// contact.
 fn empire_of_team(view: &PlayerView, team: TeamId) -> String {
     view.players
         .iter()
         .find(|p| p.team == team)
-        .map(|p| legatum_client::founding::empire_of_player(view, p.id))
+        .map(|p| legatum_client::founding::empire_if_met(view, p.id))
         .unwrap_or_else(|| "them".into())
 }
 

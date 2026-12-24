@@ -12,6 +12,7 @@
 use crate::air::owner_name;
 use crate::founding::empire_if_met;
 use crate::goals::goal_vp;
+use crate::look::kind_name;
 use crate::marks::own_unit;
 use crate::path::PathStep;
 use crate::pickers::unit_name;
@@ -814,7 +815,7 @@ pub fn later_line(view: &PlayerView, unit: &UnitView, target: Hex, turns: i32) -
             .max_by_key(|u| u.military),
     ) {
         (Some(c), _) => c.name.clone(),
-        (None, Some(u)) => format!("the enemy {}", unit_name(view, u.owner, u.kind)),
+        (None, Some(u)) => format!("the enemy {}", kind_name(view, u.owner, u.kind)),
         (None, None) => "the target".into(),
     };
     let when = match turns {

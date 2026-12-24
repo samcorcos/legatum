@@ -430,7 +430,8 @@ place (two perk cards, Choose bottom right; × "Decide later" puts it off for th
 unit that fights only at range fires on a tap at a target in range, or from its Ranged Attack orb (the strip's
 Ranged Attack confirms). Attacking an empire at Peace opens a Declare War page: the attack, its fight when War starts
 now, what else the declaration brings (`rivals::action_lines`) and what it replaces, then Keep the Peace or Declare
-War. It queues through the diplomacy path (`war_declaration`, `queue_diplomacy`), so the race shows "Declaring War";
+War. War needs no contact, so the page calls an empire not met "an unknown empire".
+It queues through the diplomacy path (`war_declaration`, `queue_diplomacy`), so the race shows "Declaring War";
 the attack goes with it only when War starts this turn. A captured city's page has a Raze row, asked first (above
 Defence when taken this turn; none for an original capital). Every refusal is the core's (`validate`), and exploring
 units take their `explore_step` at End turn. The orbs show the web's own icons (`UnitAction::icon`, after

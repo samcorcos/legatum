@@ -1352,3 +1352,20 @@ fn land_of_an_empire_not_met_never_names_it() {
     assert!(look.contains("An unknown empire's Royal Tomb: the empire holding it scores 2 VP."));
     assert!(!look.contains("Rome") && !look.contains("Sparta"), "{look}");
 }
+
+/// An ally can show you a unit of an empire you have not met: an attack on it says the plain kind, never the name only
+/// its people use (#2805).
+#[test]
+fn an_attack_on_a_strangers_unit_never_names_its_people() {
+    let factions = [Faction::Switzerland, Faction::Rome];
+    let mut state = game_with(&[0, 1], &factions, RelationState::Peace);
+    let mine = unit(&mut state, 0, UnitKind::Spearman, hex(2, 2));
+    unit(&mut state, 1, UnitKind::Phalangite, hex(4, 2));
+    let mut view = view_of(state, 0);
+    let said =
+        |view: &PlayerView| crate::fight::later_line(view, unit_view(view, mine), hex(4, 2), 2);
+    view.diplomacy.met = vec![TeamId(0), TeamId(1)];
+    assert!(said(&view).contains("the enemy Legionary "));
+    view.diplomacy.met = vec![TeamId(0)];
+    assert!(said(&view).contains("the enemy Phalangite "));
+}

@@ -222,7 +222,7 @@ pub fn met_faction(view: &PlayerView, id: PlayerId) -> Option<Faction> {
 }
 
 /// The unit's name as its people call it; the plain kind for an empire not met ("Legionary" would name Rome).
-fn kind_name(view: &PlayerView, owner: PlayerId, kind: UnitKind) -> &'static str {
+pub fn kind_name(view: &PlayerView, owner: PlayerId, kind: UnitKind) -> &'static str {
     if met(view, owner) {
         unit_name(view, owner, kind)
     } else {

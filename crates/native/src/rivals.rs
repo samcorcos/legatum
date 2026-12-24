@@ -709,10 +709,15 @@ pub(crate) fn action_lines(
         .map(|w| w.team)
         .collect();
     if !against_you.is_empty() {
-        lines.push(format!(
-            "{} would defend {} and be at War with you.",
-            cap(&names(view, &against_you)),
+        // The page's title already calls an empire not met yet an unknown one.
+        let them = if unmet_team(view, team) {
+            "them".into()
+        } else {
             with_the(&empire_name(view, team))
+        };
+        lines.push(format!(
+            "{} would defend {them} and be at War with you.",
+            cap(&names(view, &against_you))
         ));
     }
     let helpers: Vec<TeamId> = action
