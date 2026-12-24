@@ -216,7 +216,7 @@ export interface WhereSummary {
   reason?: string;
 }
 
-/** The line gives every city's reason, or names the only city without the building: a read-only list under it would only repeat it. */
+/** The line gives every city's reason, or names the only city without the building and says why: a read-only list under it would only repeat it. */
 export const saysEveryRow = (w: WhereToBuild, line: WhereSummary): boolean => !!line.reason
   && (w.sites.every((s) => s.reason === line.reason) || w.sites.filter((s) => s.reason !== ALREADY_BUILT).length === 1);
 
