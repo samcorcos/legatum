@@ -286,6 +286,9 @@ it('keeps an empire you have not met unnamed on the war plate (#2805)', async ()
   const met = await start();
   const view = { ...met, diplomacy: { ...met.diplomacy, met: [] } };
   act(() => useGame.setState({ views: [view], diplomacyOpen: false, diplomacyTeam: null, vpExpanded: false, diplomacyTakeover: { mode: 'war', team: 1 } }));
+  // Mid-sentence, a people takes "the" (#2883).
+  act(() => root.render(<RaceLayer view={{ ...met, players: met.players.map((p) => (p.team === 1 ? { ...p, faction: 'Inca' as const } : p)) }} />));
+  expect($('war-plate')!.querySelector('h1')!.textContent).toBe('Declare War on the Inca?');
   act(() => root.render(<RaceLayer view={view} />));
   const plate = $('war-plate')!;
   expect(plate.querySelector('h1')!.textContent).toBe('Declare War on an unknown empire?');

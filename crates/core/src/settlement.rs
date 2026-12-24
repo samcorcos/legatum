@@ -180,8 +180,25 @@ pub const SITE_BAND_FLOORS: [i32; 4] = [165, 200, 260, 315];
 /// empty land, impassable known terrain and spacing from known cities rule centers out.
 /// This is conservative advice, not a change to founding legality or a hidden-state query.
 pub fn border_city_risks(view: &PlayerView) -> Vec<bool> {
+    let n = view.tiles.len();
+    let has_foreign = view
+        .tiles
+        .iter()
+        .any(|t| t.visible && t.owner.is_some_and(|owner| owner != view.me));
+    if !has_foreign {
+        return vec![false; n];
+    }
     let gap = view.rule_experiments.min_city_gap(view.faction_of(view.me));
-    let mut centers = vec![false; view.tiles.len()];
+    let mut near_city = vec![false; n];
+    for c in &view.cities {
+        for h in c.pos.within_iter(gap) {
+            if let Some(j) = view.index(h) {
+                near_city[j] = true;
+            }
+        }
+    }
+    let mut centers = vec![false; n];
+    let mut any_center = false;
     for (i, tile) in view.tiles.iter().enumerate() {
         if !tile.visible || !tile.owner.is_some_and(|owner| owner != view.me) {
             continue;
@@ -190,19 +207,24 @@ pub fn border_city_risks(view: &PlayerView) -> Vec<bool> {
             let Some(j) = view.index(center) else {
                 continue;
             };
+            if centers[j] || near_city[j] {
+                continue;
+            }
             let possible = &view.tiles[j];
-            if !centers[j]
-                && !possible.visible
+            if !possible.visible
                 && possible
                     .terrain
                     .is_none_or(|t| t.is_land() && t.move_cost().is_some())
-                && view.cities.iter().all(|c| c.pos.distance(center) > gap)
             {
                 centers[j] = true;
+                any_center = true;
             }
         }
     }
-    let mut risks = vec![false; view.tiles.len()];
+    let mut risks = vec![false; n];
+    if !any_center {
+        return risks;
+    }
     for (i, possible) in centers.into_iter().enumerate() {
         if possible {
             for site in hex_at(view, i).within_iter(gap) {

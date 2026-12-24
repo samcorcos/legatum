@@ -31,15 +31,19 @@ export function useSettleInspector({ phone, hex, open, inspectorRef, wrapRef, to
     // story above and the command dock below. Only when neither side fits (a cramped iPad
     // layout), fall back to the centred slot between the story and the dock, or, when that is too
     // short as well (a 1000x600 laptop with the advisor card up), to the tallest clear band.
-    const above = [...document.querySelectorAll('.topbar, .advisor-card, .d-strip')];
+    const chrome = [...document.querySelectorAll('.topbar, .d-strip')];
     const below = [...document.querySelectorAll('.unit-panel, .up-hints, .seatbar, .d-console, .minimap, .minimap .lens-legend, .map-lenses')];
     const sides = [...document.querySelectorAll('.game .panel, .game .report, .vp')];
     const shown = (el: Element) => el.getBoundingClientRect().height > 0 && getComputedStyle(el).visibility !== 'hidden' && !el.contains(inspector);
+    const advisor = () => document.querySelector('.advisor-card');
     const measure = () => {
+      const story = advisor(), above = story ? [...chrome, story] : chrome;
       const area = wrap.getBoundingClientRect(), origin = (inspector.offsetParent ?? wrap).getBoundingClientRect();
       const width = inspector.offsetWidth, r = HEX_SIZE * live.current.zoom(), at = live.current.toScreen(hex);
       const hx = area.left + at.x, hy = area.top + at.y;
-      const obstacles = [...above, ...below, ...sides].filter(shown).map((el) => el.getBoundingClientRect());
+      // The seat bar's box is a tall invisible column on the right: only its drawn children block.
+      const drawn = [...above, ...below, ...sides].flatMap((el) => el.classList.contains('seatbar') ? [...el.children] : [el]);
+      const obstacles = [...new Set(drawn)].filter(shown).map((el) => el.getBoundingClientRect());
       const fit = (left: number) => {
         const right = left + width;
         if (left < area.left + 8 || right > area.right - 8) return null;
@@ -71,10 +75,7 @@ export function useSettleInspector({ phone, hex, open, inspectorRef, wrapRef, to
         // legend fill it). Use the tallest clear band anywhere on the map, off the hex if one fits;
         // otherwise over the hex (its tint stays), which beats a card too short to show its button.
         const hexBox = { left: hx - r, right: hx + r, top: hy - r, bottom: hy + r };
-        // The seat bar's box is a tall invisible column on the right: only its drawn children block.
-        const drawn = [...above, ...below, ...sides].flatMap((el) => el.classList.contains('seatbar') ? [...el.children] : [el]);
-        const blocks = [...new Set(drawn)].filter(shown).map((el) => el.getBoundingClientRect());
-        const band = clearBand(area, width, [...blocks, hexBox], hx) ?? clearBand(area, width, blocks, hx);
+        const band = clearBand(area, width, [...obstacles, hexBox], hx) ?? clearBand(area, width, obstacles, hx);
         if (band) {
           const height = Math.min(inspector.scrollHeight, band.bottom - band.top);
           const y = Math.max(band.top, Math.min(band.bottom - height, hy - height / 2));
@@ -93,8 +94,16 @@ export function useSettleInspector({ phone, hex, open, inspectorRef, wrapRef, to
     // The camera moves the hex (a recommendation jumps there): the draw loop re-places the card.
     placeInspector.current = measure;
     const resize = new ResizeObserver(measure);
-    [wrap, inspector, ...above, ...below, ...sides].forEach((el) => resize.observe(el));
-    return () => { resize.disconnect(); placeInspector.current = null; };
+    [wrap, inspector, ...chrome, ...below, ...sides].forEach((el) => resize.observe(el));
+    // The advisor card moves by itself (it settles after the map stops) and can come or go: no resize reports that.
+    let frame = 0, last = '';
+    const follow = () => {
+      const b = advisor()?.getBoundingClientRect(), at = b ? `${b.left},${b.top},${b.width},${b.height}` : '';
+      if (at !== last) { last = at; measure(); }
+      frame = requestAnimationFrame(follow);
+    };
+    follow();
+    return () => { cancelAnimationFrame(frame); resize.disconnect(); placeInspector.current = null; };
   }, [phone, hex?.q, hex?.r, open]); // eslint-disable-line react-hooks/exhaustive-deps
   return placeInspector;
 }

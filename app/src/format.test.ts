@@ -5,6 +5,7 @@ import type { Event, Faction, PlayerView, ProductionItem, UnitKind } from './typ
 import { BUILDING_KINDS, itemName, TECHS, UNIT_KINDS } from './data';
 import { withWorldAges } from './test/vpV2Fixture';
 import {
+  keepTurns,
   cityStrengthRule,
   contextFromViews,
   filterLines,
@@ -1469,4 +1470,9 @@ it("the report's goal city lines name its people only once you have met them (#2
   expect(text(unmet, [razed])).toBe('The Royal Tomb is gone: Tithe Station was razed. Its empire may build another');
   expect(text(met)).toMatch(/^Egypt lost Egypt's Royal Tomb: /);
   expect(text(met, [razed])).toBe("Egypt's Royal Tomb is gone: Tithe Station was razed. Egypt may build another");
+});
+
+it('keeps a count, a turn and a dot with its neighbour on one line', () => {
+  expect(keepTurns('The Swiss are 2 VP from victory: 8 of 10 · turn 18')).toBe('The Swiss are 2 VP from victory: 8\u00a0of\u00a010\u00a0· turn\u00a018');
+  expect(keepTurns('Peace of 1648')).toBe('Peace of 1648');
 });

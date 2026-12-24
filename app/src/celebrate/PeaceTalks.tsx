@@ -2,6 +2,7 @@ import { armyRows, warAction, warFacts, warPlateTerms } from '../warPlate';
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { queueDiplomacy, withLocalDiplomacy } from '../diplomacy';
 import { empireMembers, empireTitle, headNameIfMet, UNKNOWN_EMPIRE, unmetTeam } from '../empires';
+import { withThe } from '../resources';
 import { useGame } from '../store';
 import { verbFor } from '../plural';
 import type { DiplomaticAction, PeaceProposal, PlayerView, TeamId } from '../types';
@@ -93,7 +94,7 @@ export function Plate({ view, team, mode, children, onClose }: { view: PlayerVie
     return () => window.removeEventListener('keydown', key, true);
   }, [onClose]);
   return <dialog ref={dialog} className={`era-takeover peace-talks ${mode}`}
-    aria-label={mode === 'war' ? `Declare War on ${unmet ? UNKNOWN_EMPIRE : empireTitle(view, team)}?` : mode === 'deal' ? `Deal with ${empireTitle(view, team)}` : `Peace talks with ${empireTitle(view, team)}`}
+    aria-label={mode === 'war' ? `Declare War on ${unmet ? UNKNOWN_EMPIRE : withThe(empireTitle(view, team))}?` : mode === 'deal' ? `Deal with ${empireTitle(view, team)}` : `Peace talks with ${empireTitle(view, team)}`}
     data-testid={mode === 'war' ? 'war-takeover' : mode === 'deal' ? 'deal-table' : 'peace-talks'} data-game-overlay
     onCancel={(e) => { e.preventDefault(); onClose(); }}>
     <div className="et-art" aria-hidden="true">{art && <img src={art.small} srcSet={`${art.small} 1280w, ${art.large} 1920w`} sizes="100vw" alt="" />}</div>
@@ -185,7 +186,7 @@ export function WarPlate({ view, team, attackText, confirmLabel = 'Declare War',
   const unmet = unmetTeam(view, team);
   const lead = unmet ? undefined : empireMembers(view, team)[0];
   const armies = armyLine(view, team, armyTeams);
-  const title = unmet ? UNKNOWN_EMPIRE : keepNameTogether(empireTitle(view, team));
+  const title = unmet ? UNKNOWN_EMPIRE : keepNameTogether(withThe(empireTitle(view, team)));
   const cut = title.search(/\s·\s/);
   const actions = <div className="pt-actions">{action && !action.blocked_reason && <button className="btn primary" onClick={onConfirm}>{confirmLabel}</button>}
     <button ref={keep} className="btn quiet" onClick={onClose}>Keep the Peace</button></div>;

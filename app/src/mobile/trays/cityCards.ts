@@ -60,6 +60,8 @@ export interface BuildCard {
   state: 'ready' | 'active' | 'blocked' | 'notyet';
   /** Why it cannot start, in two to four words. */
   why: string | null;
+  /** Walls work under attack: it can start and collect Production, but can't finish until the attack ends. */
+  underAttack?: boolean;
   /** The advisor's pick for an idle city: shown first and ringed. */
   pick: boolean;
   /** How many times the queue holds it. */
@@ -209,13 +211,14 @@ export function buildCards(ctx: CityCtx, pick: string | null): BuildCard[] {
       key: itemKey(o.item), item: o.item, option: o, unavailable: null, kind: kindOf(o.item), name,
       where: imp ? `${bearing(city.pos, imp.tile)} of ${cityName}` : o.item.kind === 'Wonder' && placedSite(o) ? bearing(city.pos, o.item.tile) : null,
       cost: o.item.kind === 'Project' ? null : costInFactionYield(faction ?? 'India', o.cost), costUnit: unit,
-      turns: o.item.kind === 'Project' || o.turns <= 0 || stopped ? null : o.turns,
-      noOutput: o.item.kind !== 'Project' && o.turns <= 0 && !stopped && !tomb,
+      turns: o.item.kind === 'Project' || o.turns <= 0 || stopped || wallsUnderAttack ? null : o.turns,
+      noOutput: o.item.kind !== 'Project' && o.turns <= 0 && !stopped && !wallsUnderAttack && !tomb,
       rate: rate?.text ?? null, fig: rate?.fig ?? null, note: walls?.note ?? null, tiles: terrainList?.length ?? (imp ? 1 : 0),
       kept: !active && o.production_banked > 0 ? costInFactionYield(faction ?? 'India', o.production_stored) : 0,
       olderOf: role?.olderOf ?? null, betterOf: role?.betterOf ?? null, queueable: false,
       state: active ? 'active' : stopped ? 'blocked' : 'ready',
       why: wallsUnderAttack ? 'Under attack' : blocked ? shortReason(o.resource_blocker!, o.supply_need) : null,
+      underAttack: wallsUnderAttack && !blocked,
       pick: false, queued: n,
       duplicate: !terrainList && (o.item.kind === 'Building' || o.item.kind === 'Improvement' || o.item.kind === 'Wonder') && n >= (isUpgradeWalls(o.item) ? wallsLeft : 1),
       all: all.length > 1 ? all : [],
@@ -283,6 +286,11 @@ export interface CityNow {
   /** The whole queue, the head included, as the orders hold it. */
   queue: ProductionItem[];
   rows: QueueRow[];
+  /** Walls work under attack: it can't finish, so its bar is grey. */
+  underAttack: boolean;
+  /** What the build in progress brings the Walls to ("To +10% health"), when the queue holds more upgrades. The city page
+   * shows it in place of "90 of 240", which the bar beside it already says: both would not fit on one line. */
+  level: string;
   /** Egypt's Royal Tomb work: none of its cities builds; the queue waits. */
   tomb: boolean;
   /** Progress kept for builds that are neither being made nor queued (the old panel's Banked line), and why one waits. */
@@ -311,10 +319,16 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
   const stored = changed ? option?.production_stored ?? 0 : d.production_stored;
   const cost = item?.kind === 'Project' ? null : changed ? option?.cost ?? null : d.production_cost ?? option?.cost ?? d.options.find((o) => sameItem(o.item, item))?.cost ?? null;
   let walled = 0;
+  // Several Walls upgrades in one queue share a name, so each says what it brings the Walls to.
+  const manyWalls = queue.filter(isUpgradeWalls).length > 1;
+  // "To", because the build page's "+10% health" is what one upgrade adds and this is the total after it.
+  const level = (nth: number) => manyWalls ? `To +${Math.min(MAX_WALL_UPGRADES, (city.walls_upgrades ?? 0) + nth) * WALL_UPGRADE_BONUS_PERCENT}% health` : '';
   // Banked progress is said once, on an item's first queued copy.
   const rows0 = new Set<string>();
   // A queued item is done after everything before it: the turns add up (at today's yields).
   let done = waiting || walls ? null : item?.kind === 'Project' ? null : turns && turns > 0 ? turns : null;
+  // With several upgrades queued, "Under attack" is said once: an upgrade after the first Walls work keeps only its level.
+  let attackSaid = walls && !tomb;
   const rows: QueueRow[] = queue.flatMap((q, i) => {
     if (isUpgradeWalls(q)) walled++;
     if (i === 0) return [];
@@ -322,12 +336,13 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
     // Walls can't finish under attack, so nothing from them on has a turn to give.
     const underAttack = !!d.walls_blocked && isWallsWork(q);
     done = done !== null && o && o.turns > 0 && !o.resource_blocker && !underAttack && q.kind !== 'Project' ? done + o.turns : null;
-    const when = o?.resource_blocker ? shortReason(o.resource_blocker, o.supply_need) : underAttack ? 'Under attack' : isGrow(q) ? (i < queue.length - 1 ? 'Grow once' : 'Keeps growing')
+    const when = o?.resource_blocker ? shortReason(o.resource_blocker, o.supply_need) : underAttack ? (attackSaid && isUpgradeWalls(q) && manyWalls ? '' : 'Under attack') : isGrow(q) ? (i < queue.length - 1 ? 'Grow once' : 'Keeps growing')
       : done !== null ? `Done in ${done} turns` : o && o.turns > 0 ? `${o.turns} turn${o.turns === 1 ? '' : 's'} once started` : '';
+    if (when === 'Under attack') attackSaid = true;
     const bank = (d.production_banked ?? []).find((b) => sameItem(b.item, q));
     const kept = bank && o && !rows0.has(itemKey(q)) ? `${costInFactionYield(faction ?? 'India', bank.progress)} of ${costInFactionYield(faction ?? 'India', o.cost)} kept` : '';
     rows0.add(itemKey(q));
-    const note = [kept, when].filter(Boolean).join(' · ');
+    const note = [isUpgradeWalls(q) ? level(walled) : '', kept, when].filter(Boolean).join(' · ');
     return [{ index: i, item: q, key: `${i}-${itemKey(q)}`, name: itemLabel(view, city, q, isUpgradeWalls(q) ? walled : 1), note }];
   });
   const occupied = city.occupation_lock != null;
@@ -345,7 +360,7 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
     ? { name: itemLabel(view, city, old), progress: costInFactionYield(faction ?? 'India', d.production_stored) } : null;
   return {
     item, name: item ? itemLabel(view, city, item) : '', next, stored, cost: cost === null ? null : costInFactionYield(faction ?? 'India', cost), status, waiting, changed,
-    choose: city.owner === view.me && !item && !automated && !occupied, queue, rows, tomb, banked, setAside,
+    choose: city.owner === view.me && !item && !automated && !occupied, queue, rows, tomb, underAttack: walls && !tomb, level: queue[0] && isUpgradeWalls(queue[0]) ? level(1) : '', banked, setAside,
   };
 }
 

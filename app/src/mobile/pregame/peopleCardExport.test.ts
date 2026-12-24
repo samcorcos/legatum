@@ -45,6 +45,8 @@ describe('the native people cards', () => {
       expect(p.strengths.length, p.id).toBeGreaterThan(0);
       expect(p.price, p.id).not.toBeNull();
       expect(p.goal?.terms.some((t) => t.icon === 'vp'), p.id).toBe(true);
+      // The goal's name alone explains nothing: its line opens with what to do, then what it scores.
+      expect(p.goal?.terms.map((t) => t.t).join(''), p.id).toMatch(/^[A-Z][a-z]+ .+\. \+2\sVP .+\.$/);
     }
   });
 

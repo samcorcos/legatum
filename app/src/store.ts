@@ -1619,9 +1619,14 @@ export const useGame = create<State>((set, get) => {
       error: (message, code) => {
         if (!live()) return;
         stopResolving();
+        // A guest cannot reclaim a seat the host has taken back: they leave the game, as after a removal.
+        const seatLost = code === 'invalid_seat_credential' && !get().net?.status.is_local;
         if (code === 'invalid_seat_credential') {
           setNet({ credentialRejected: true });
-          if (!active()) set({ screen: 'join' });
+          // In the host's game the banner says so, beside Reclaim my seat; a notice would cover it.
+          if (!seatLost && active()) { set({ error: null, busy: null }); return; }
+          message = seatLost ? 'You no longer hold your seat. Pick an open one, or ask the host to open one.' : 'You no longer hold your seat.';
+          set({ screen: 'join' });
         }
         if (code === 'join_code_needed' || code === 'wrong_join_code') setNet({ locked: true });
         if (code === 'wrong_join_code' || code === 'too_many_codes' || code === 'join_code_busy') {
@@ -1629,8 +1634,8 @@ export const useGame = create<State>((set, get) => {
           set({ joinCodeRejected: get().joinCodeText, joinCodeLockout: code === 'wrong_join_code' ? null : message, error: null, busy: null });
           return;
         }
-        if (code === 'removed') {
-          // The host took this player out: leave the game screen, keep the room, show why.
+        if (code === 'removed' || seatLost) {
+          // The host took this player out, or the seat back: leave the game screen, keep the room, show why.
           if (remote === rc) dropRemote();
           set({ client: null, views: null, screen: 'join', error: message, busy: null });
           return;

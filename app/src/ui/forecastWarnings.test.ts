@@ -710,6 +710,11 @@ describe('occupation lock experiment', () => {
     const cities = rival.cities;
     rival.cities = 1;
     expect(forecastModel(f, false, view, attacker, target, [], taken).rebelWarning).toBe(`Taking Lastholt eliminates ${ownerName(view, rival.id)}. Their army turns barbarian and raids the cities taken from them.`);
+    // Mid-sentence, a people takes "the" (#2883).
+    const people = rival.faction;
+    rival.faction = 'Inca';
+    expect(forecastModel(f, false, view, attacker, target, [], taken).rebelWarning).toMatch(/^Taking Lastholt eliminates the Inca\. /);
+    rival.faction = people;
     // Elimination lifts the occupation lock, so its warning would be false here.
     enemy.occupation_lock = rival.id as never;
     expect(forecastModel(f, false, view, attacker, target, [], taken).lockWarning).toBeNull();

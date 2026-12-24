@@ -533,6 +533,7 @@ describe('one decision at a time', () => {
     // Under attack, Walls work waits.
     const besieged = { ...capped, detail: { ...capped.detail!, walls_blocked: true } };
     expect(advisorWhy(upgrade, view, besieged)).toBe(`No Walls work can finish while ${city.name} is under attack. Production waits.`);
+    expect(advisorWhy({ ...upgrade, item: { kind: 'Building', building: 'WallsOfConstantinople' } }, view, besieged)).toMatch(/^No Walls of Constantinople work can finish while /);
     const unlockable = view.research.available.find((option) => view.research.unlocks.some((u) => u.tech === option.tech))?.tech;
     expect(advisorWhy({ type: 'SetResearch', tech: unlockable ?? tech }, view))
       .toMatch(unlockable ? /^.+ unlocks the .+\.$/ : /^Research gives your empire new choices\.$/);

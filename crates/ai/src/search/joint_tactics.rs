@@ -22,7 +22,7 @@ use super::{PlanKind, SearchConfig, SearchEvent, SearchOption};
 use crate::ScriptedBrain;
 use legatum_core::data;
 use legatum_core::flat_map::FlatMap;
-use legatum_core::forecast::{AttackMode, forecast_attack_mode, ranged_shot_clear};
+use legatum_core::forecast::{AttackMode, forecast_attack_mode_quiet, ranged_shot_clear};
 use legatum_core::game::blank_game;
 use legatum_core::kind_set::KindSet;
 use legatum_core::rng::Rng;
@@ -1143,7 +1143,7 @@ fn unit_portfolio(
     if u.ranged > 0 {
         if let Some(c) = enemy_city
             && c.pos.distance(u.pos) <= u.range
-            && forecast_attack_mode(arena_view, unit, c.pos, AttackMode::Ranged).is_some()
+            && forecast_attack_mode_quiet(arena_view, unit, c.pos, AttackMode::Ranged).is_some()
         {
             push_unique(Order::RangedAttack {
                 unit,
@@ -1153,7 +1153,9 @@ fn unit_portfolio(
         if let Some(low) = foes
             .iter()
             .filter(|e| e.pos.distance(u.pos) <= u.range)
-            .filter(|e| forecast_attack_mode(arena_view, unit, e.pos, AttackMode::Ranged).is_some())
+            .filter(|e| {
+                forecast_attack_mode_quiet(arena_view, unit, e.pos, AttackMode::Ranged).is_some()
+            })
             .min_by_key(|e| (e.hp, e.id))
         {
             push_unique(Order::RangedAttack {
@@ -1164,7 +1166,9 @@ fn unit_portfolio(
         if let Some(hi) = foes
             .iter()
             .filter(|e| e.pos.distance(u.pos) <= u.range)
-            .filter(|e| forecast_attack_mode(arena_view, unit, e.pos, AttackMode::Ranged).is_some())
+            .filter(|e| {
+                forecast_attack_mode_quiet(arena_view, unit, e.pos, AttackMode::Ranged).is_some()
+            })
             .max_by_key(|e| (threat_score(e, theater), std::cmp::Reverse(e.id)))
         {
             push_unique(Order::RangedAttack {
@@ -1181,7 +1185,7 @@ fn unit_portfolio(
         if charges {
             if let Some(c) = enemy_city
                 && c.pos.distance(u.pos) <= moves
-                && forecast_attack_mode(arena_view, unit, c.pos, AttackMode::Melee).is_some()
+                && forecast_attack_mode_quiet(arena_view, unit, c.pos, AttackMode::Melee).is_some()
             {
                 push_unique(Order::MoveUnit { unit, to: c.pos });
             }
@@ -1189,7 +1193,7 @@ fn unit_portfolio(
                 .iter()
                 .filter(|e| e.pos.distance(u.pos) <= moves)
                 .filter(|e| {
-                    forecast_attack_mode(arena_view, unit, e.pos, AttackMode::Melee)
+                    forecast_attack_mode_quiet(arena_view, unit, e.pos, AttackMode::Melee)
                         .is_some_and(|f| f.win_chance >= 35 || (e.hp <= 35 && f.win_chance >= 20))
                 })
                 .min_by_key(|e| (e.hp, e.id))
@@ -1200,7 +1204,7 @@ fn unit_portfolio(
                 .iter()
                 .filter(|e| e.pos.distance(u.pos) <= moves)
                 .filter(|e| {
-                    forecast_attack_mode(arena_view, unit, e.pos, AttackMode::Melee)
+                    forecast_attack_mode_quiet(arena_view, unit, e.pos, AttackMode::Melee)
                         .is_some_and(|f| f.win_chance >= 40)
                 })
                 .max_by_key(|e| (threat_score(e, theater), std::cmp::Reverse(e.id)))
@@ -1387,7 +1391,8 @@ fn squad_restarts(
             if let Some(u) = by_id.get(id)
                 && u.ranged > 0
                 && u.pos.distance(c.pos) <= u.range
-                && let Some(f) = forecast_attack_mode(arena_view, u.id, c.pos, AttackMode::Ranged)
+                && let Some(f) =
+                    forecast_attack_mode_quiet(arena_view, u.id, c.pos, AttackMode::Ranged)
             {
                 expected_ranged += f.expected_damage_to_defender;
             }
@@ -1399,7 +1404,7 @@ fn squad_restarts(
                 && (u.ranged == 0 || crate::composition::charges(u.kind));
             if u.ranged > 0
                 && u.pos.distance(c.pos) <= u.range
-                && forecast_attack_mode(arena_view, u.id, c.pos, AttackMode::Ranged).is_some()
+                && forecast_attack_mode_quiet(arena_view, u.id, c.pos, AttackMode::Ranged).is_some()
             {
                 Order::RangedAttack {
                     unit: u.id,
@@ -1407,7 +1412,7 @@ fn squad_restarts(
                 }
             } else if can_charge
                 && u.pos.distance(c.pos) <= moves
-                && forecast_attack_mode(arena_view, u.id, c.pos, AttackMode::Melee)
+                && forecast_attack_mode_quiet(arena_view, u.id, c.pos, AttackMode::Melee)
                     .is_some_and(|f| breachable || f.win_chance >= 35)
             {
                 Order::MoveUnit {
@@ -1429,7 +1434,7 @@ fn squad_restarts(
                 && (u.ranged == 0 || crate::composition::charges(u.kind));
             if u.ranged > 0
                 && u.pos.distance(c.pos) <= u.range
-                && forecast_attack_mode(arena_view, u.id, c.pos, AttackMode::Ranged).is_some()
+                && forecast_attack_mode_quiet(arena_view, u.id, c.pos, AttackMode::Ranged).is_some()
             {
                 Order::RangedAttack {
                     unit: u.id,
@@ -1438,7 +1443,7 @@ fn squad_restarts(
             } else if c.hp == 0
                 && can_charge
                 && u.pos.distance(c.pos) <= moves
-                && forecast_attack_mode(arena_view, u.id, c.pos, AttackMode::Melee).is_some()
+                && forecast_attack_mode_quiet(arena_view, u.id, c.pos, AttackMode::Melee).is_some()
             {
                 Order::MoveUnit {
                     unit: u.id,
@@ -1464,7 +1469,8 @@ fn squad_restarts(
                     .iter()
                     .filter(|e| e.pos.distance(u.pos) <= u.range)
                     .filter(|e| {
-                        forecast_attack_mode(arena_view, u.id, e.pos, AttackMode::Ranged).is_some()
+                        forecast_attack_mode_quiet(arena_view, u.id, e.pos, AttackMode::Ranged)
+                            .is_some()
                     })
                     .min_by_key(|e| (e.hp, e.id))
             {
@@ -1478,7 +1484,7 @@ fn squad_restarts(
                     .iter()
                     .filter(|e| e.pos.distance(u.pos) <= moves)
                     .filter(|e| {
-                        forecast_attack_mode(arena_view, u.id, e.pos, AttackMode::Melee)
+                        forecast_attack_mode_quiet(arena_view, u.id, e.pos, AttackMode::Melee)
                             .is_some_and(|f| f.win_chance >= 25)
                     })
                     .min_by_key(|e| (e.hp, e.id))
@@ -1504,7 +1510,8 @@ fn squad_restarts(
                     .iter()
                     .filter(|e| e.pos.distance(u.pos) <= u.range)
                     .filter(|e| {
-                        forecast_attack_mode(arena_view, u.id, e.pos, AttackMode::Ranged).is_some()
+                        forecast_attack_mode_quiet(arena_view, u.id, e.pos, AttackMode::Ranged)
+                            .is_some()
                     })
                     .max_by_key(|e| (threat_score(e, theater), std::cmp::Reverse(e.id)))
             {
@@ -1518,7 +1525,7 @@ fn squad_restarts(
                     .iter()
                     .filter(|e| e.pos.distance(u.pos) <= moves)
                     .filter(|e| {
-                        forecast_attack_mode(arena_view, u.id, e.pos, AttackMode::Melee)
+                        forecast_attack_mode_quiet(arena_view, u.id, e.pos, AttackMode::Melee)
                             .is_some_and(|f| f.win_chance >= 30)
                     })
                     .max_by_key(|e| (threat_score(e, theater), std::cmp::Reverse(e.id)))
@@ -1996,7 +2003,7 @@ mod tests {
             .build();
         v.diplomacy.legacy = true;
         let archer = UnitId(1);
-        assert!(forecast_attack_mode(&v, archer, city, AttackMode::Ranged).is_none());
+        assert!(forecast_attack_mode_quiet(&v, archer, city, AttackMode::Ranged).is_none());
 
         let theater = find_theaters(&v)
             .into_iter()
@@ -2006,7 +2013,9 @@ mod tests {
         let arena_view = legatum_core::player_view(&arena.state, ME);
         let target = arena.to_arena(city).unwrap();
         // The blind spot: in the arena the Forest is Ocean, so the shot forecasts as clear.
-        assert!(forecast_attack_mode(&arena_view, archer, target, AttackMode::Ranged).is_some());
+        assert!(
+            forecast_attack_mode_quiet(&arena_view, archer, target, AttackMode::Ranged).is_some()
+        );
         let shot = Order::RangedAttack {
             unit: archer,
             target,

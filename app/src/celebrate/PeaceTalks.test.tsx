@@ -289,6 +289,10 @@ it('keeps an empire you have not met unnamed on the War plate: no people, leader
   expect(host.querySelector('h1')?.textContent).toBe('Declare War on Athens?');
   expect(host.querySelector('blockquote')).not.toBeNull();
   expect(useGame.getState().meetingPeople).toBe('Athens');
+  // Mid-sentence, a people takes "the" (#2883).
+  show({ ...met, players: met.players.map((p) => (p.team === 1 ? { ...p, faction: 'Inca' as const } : p)) });
+  expect(host.querySelector('h1')?.textContent).toBe('Declare War on the Inca?');
+  expect(host.querySelector('[data-testid="war-takeover"]')!.getAttribute('aria-label')).toBe('Declare War on the Inca?');
   act(() => root.render(null));
 
   show({ ...met, diplomacy: { ...met.diplomacy, met: [] } });

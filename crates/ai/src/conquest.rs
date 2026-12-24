@@ -1,7 +1,7 @@
 //! A funded, local campaign for shipped Hard. All evidence comes from PlayerView.
 //! Observed troop positions and city damage provide continuity without hidden state.
 use crate::{analysis::threat_power, scripted::Planner};
-use legatum_core::{Faction, Order, TeamId, UnitKind, path::find_path, view::CityView};
+use legatum_core::{Faction, Order, TeamId, UnitKind, path::find_path_by_index, view::CityView};
 
 impl Planner<'_> {
     pub(crate) fn conquest_city(&self) -> Option<&CityView> {
@@ -144,8 +144,8 @@ impl Planner<'_> {
                 continue;
             }
             // Only this prospective enemy's borders open; third parties and fog remain real.
-            let path = find_path(map, home.pos, c.pos, |h| {
-                let tile = v.tile(h)?;
+            let path = find_path_by_index(map, home.pos, c.pos, |_, bi| {
+                let tile = &v.tiles[bi];
                 (tile.explored
                     && (entry.can_enter(v, tile.owner)
                         || tile.owner.is_some_and(|p| v.same_team(p, c.owner))))

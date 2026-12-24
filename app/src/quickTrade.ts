@@ -5,7 +5,7 @@ import type { GameClient } from './client';
 import { isNoGoldPlayer } from './data';
 import { bordersOpen, clampDealGold, dealsOn, eligibleTeamRecipients, freeExportableResource, freeGold, freeGpt, MAX_DEAL_GPT, pendingOutgoingResources, spareSupplyOf, theirExportableResource } from './deals';
 import { relationWith, sameDiplomaticAction, withoutOrdersTo } from './diplomacy';
-import { empireHeadName, empireMembers, isTeamAlive, upkeepPrice, upkeepWaiver } from './empires';
+import { empireMembers, headNamesIfMet, isTeamAlive, upkeepPrice, upkeepWaiver } from './empires';
 import { hiddenEmpire, OUTSTANDING, pendingOffer, pendingOfferReason, replacesText } from './offerStatus';
 import { STRATEGIC_RESOURCES } from './resources';
 import type { DealSuggestion, DiplomaticAction, Order, PlayerView, Relation, Resource, ResourceTerm, TeamId, TreatyKind } from './types';
@@ -153,7 +153,7 @@ export function joinWarText(action: DiplomaticAction | undefined, view: PlayerVi
   if (!action || action.order.type !== 'ProposeTreaty' || action.order.kind !== 'Alliance') return null;
   const you = [...new Set((action.new_wars ?? []).filter((w) => w.team === view.team).map((w) => w.enemy))];
   if (!you.length) return null;
-  return `Joins you to the war against ${you.map((t) => empireHeadName(view, t)).join(' and ')}`;
+  return `Joins you to the war against ${headNamesIfMet(view, you).join(' and ')}`;
 }
 
 /**

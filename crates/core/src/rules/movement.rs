@@ -413,9 +413,16 @@ fn team_sees(
     state: &GameState,
     cache: &mut BTreeMap<TeamId, crate::bitset::BitSet>,
     player: PlayerId,
+    unit_pos: Option<Hex>,
     h: Hex,
 ) -> bool {
     let team = state.team_of(player);
+    if let Some(seen) = cache.get(&team) {
+        return state.map.index(h).is_some_and(|i| seen.get(i));
+    }
+    if visibility::quick_unit_sees(state, unit_pos, team, h) {
+        return true;
+    }
     let seen = cache
         .entry(team)
         .or_insert_with(|| visibility::visible_tiles(state, team));
@@ -618,7 +625,7 @@ fn start_pursuits(
             }
             continue;
         }
-        if team_sees(state, &mut sight, owner, at) {
+        if team_sees(state, &mut sight, owner, Some(start_hex), at) {
             aim_at(state, id, at);
             if horse_mounted {
                 let occ = occ_start.get_or_insert_with(|| occupancy(state));
@@ -647,6 +654,7 @@ fn aim_pursuits(state: &mut GameState, p: &Pursuit, stopped: &mut BTreeSet<UnitI
             continue;
         }
         let owner = u.owner;
+        let u_pos = u.pos;
         if p.outrider.contains(&id) {
             if state
                 .units
@@ -665,7 +673,9 @@ fn aim_pursuits(state: &mut GameState, p: &Pursuit, stopped: &mut BTreeSet<UnitI
             .map(|t| t.pos)
         {
             None => void_pursuit(state, id),
-            Some(at) if team_sees(state, &mut sight, owner, at) => aim_at(state, id, at),
+            Some(at) if team_sees(state, &mut sight, owner, Some(u_pos), at) => {
+                aim_at(state, id, at)
+            }
             Some(_) => {
                 stopped.insert(id);
             }
@@ -756,7 +766,7 @@ fn finish_pursuits(
             });
             continue;
         }
-        if !team_sees(state, &mut sight, owner, target_pos) {
+        if !team_sees(state, &mut sight, owner, Some(at), target_pos) {
             end_pursuit(state, id);
             report(PursuitOutcome::LostSight, None);
             continue;
@@ -1115,43 +1125,75 @@ impl RoundRouting {
     ) -> &[u8] {
         let clearing = &self.clearing;
         self.flags.entry((owner, military)).or_insert_with(|| {
+            const REL_SAME: u8 = 1;
+            const REL_ALLIED: u8 = 2;
+            const REL_HOSTILE: u8 = 4;
+            let mut rel = [0u8; 256];
+            for p in &state.players {
+                let mut r = 0u8;
+                if state.same_team(owner, p.id) {
+                    r |= REL_SAME;
+                } else if state.allied(owner, p.id) {
+                    r |= REL_ALLIED;
+                }
+                if hostile(state, owner, p.id) {
+                    r |= REL_HOSTILE;
+                }
+                rel[p.id.0 as usize] = r;
+            }
+            {
+                let b = PlayerId::BARBARIAN;
+                let mut r = 0u8;
+                if state.same_team(owner, b) {
+                    r |= REL_SAME;
+                } else if state.allied(owner, b) {
+                    r |= REL_ALLIED;
+                }
+                if hostile(state, owner, b) {
+                    r |= REL_HOSTILE;
+                }
+                rel[b.0 as usize] = r;
+            }
             let mut flags = borders.open_flags_for(state, owner).to_vec();
             for &i in &occ.occupied {
                 let o = occ.grid[i];
                 let mut bit = 0u8;
                 if let Some(c) = o.city {
-                    let co = state.cities[&c].owner;
-                    if hostile(state, owner, co) {
+                    let r = rel[state.cities[&c].owner.0 as usize];
+                    if (r & REL_HOSTILE) != 0 {
                         bit |= BIT_AVOID | BIT_HOSTILE;
-                    } else if state.allied(co, owner) {
+                    } else if (r & REL_ALLIED) != 0 {
                         bit |= BIT_PASSABLE_CITY;
-                    } else if !state.same_team(owner, co) {
+                    } else if (r & REL_SAME) == 0 {
                         bit |= BIT_AVOID;
                     }
                 }
                 for v in [o.military, o.civilian].into_iter().flatten() {
-                    let uo = state.units[&v].owner;
-                    if hostile(state, owner, uo) {
+                    let r = rel[state.units[&v].owner.0 as usize];
+                    if (r & REL_HOSTILE) != 0 {
                         bit |= BIT_AVOID | BIT_HOSTILE;
-                    } else if !state.same_team(owner, uo) && !state.allied(owner, uo) {
+                    } else if (r & (REL_SAME | REL_ALLIED)) == 0 {
                         bit |= BIT_AVOID;
                     }
                 }
                 if let Some(v) = if military { o.military } else { o.civilian } {
                     let friend = &state.units[&v];
-                    let same_team = state.same_team(owner, friend.owner);
-                    let allied = state.allied(owner, friend.owner);
-                    let is_mover = movers.contains(&v);
-                    let is_staying = staying.contains(&v);
-                    if (allied || !is_mover || is_staying) && (same_team || allied) {
-                        bit |= BIT_PASSABLE_FRIEND;
-                    }
-                    // A friend sure to clear its tile is no risk: plan it as a free tile.
-                    if is_mover && !is_staying && same_team && !clearing.contains(&v) {
-                        bit |= BIT_LEAVING;
-                    }
-                    if !is_mover && friend.goto.is_some() && same_team {
-                        bit |= BIT_WAITING;
+                    let r = rel[friend.owner.0 as usize];
+                    if (r & (REL_SAME | REL_ALLIED)) != 0 {
+                        let same_team = (r & REL_SAME) != 0;
+                        let allied = (r & REL_ALLIED) != 0;
+                        let is_mover = movers.contains(&v);
+                        let is_staying = staying.contains(&v);
+                        if allied || !is_mover || is_staying {
+                            bit |= BIT_PASSABLE_FRIEND;
+                        }
+                        // A friend sure to clear its tile is no risk: plan it as a free tile.
+                        if is_mover && !is_staying && same_team && !clearing.contains(&v) {
+                            bit |= BIT_LEAVING;
+                        }
+                        if !is_mover && friend.goto.is_some() && same_team {
+                            bit |= BIT_WAITING;
+                        }
                     }
                 }
                 flags[i] |= bit;
@@ -1255,8 +1297,7 @@ fn next_step(
         let river = if (ta & TILE_HAS_RIVER) == 0 {
             0
         } else {
-            i32::from(map.has_unbridged_river(map.hex_at(ai), map.hex_at(bi)))
-                * crate::rivers::RIVER_CROSSING_MOVE_COST
+            i32::from(map.has_unbridged_river_at(ai, bi)) * crate::rivers::RIVER_CROSSING_MOVE_COST
         };
         Some(if is_chariot {
             data::chariot_step_cost(base, max_moves) + river

@@ -593,10 +593,7 @@ pub fn join_war_text(view: &PlayerView, action: Option<&DiplomaticAction>) -> Op
     }
     Some(format!(
         "Joins you to the war against {}",
-        you.iter()
-            .map(|t| crate::coalition::head_name(view, *t))
-            .collect::<Vec<_>>()
-            .join(" and ")
+        crate::coalition::head_names_if_met(view, &you).join(" and ")
     ))
 }
 

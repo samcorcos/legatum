@@ -164,6 +164,48 @@ pub fn reveal_all_to_team(state: &mut GameState, owner: PlayerId) {
     }
 }
 
+/// Fast O(1) sufficient check for `visible_tiles(state, team).get(target)`: returns `true` when
+/// `target` is directly seen by `unit_pos` (within `UNIT_SIGHT + hills` with clear LOS) or sits
+/// inside or adjacent to territory owned by `team`. A `false` result means callers must fall back
+/// to `visible_tiles` (other units, cities, allies, aircraft, recon).
+pub(crate) fn quick_unit_sees(
+    state: &GameState,
+    unit_pos: Option<Hex>,
+    team: TeamId,
+    target: Hex,
+) -> bool {
+    let Some(idx) = state.map.index(target) else {
+        return false;
+    };
+    if let Some(up) = unit_pos {
+        let d = up.distance(target);
+        if d <= 1 {
+            return true;
+        }
+        let hills = state
+            .map
+            .get(up)
+            .is_some_and(|t| t.terrain == crate::Terrain::Hills);
+        if d <= crate::data::UNIT_SIGHT + i32::from(hills)
+            && los::visible(up, target, |h| state.map.get(h).map(|t| t.terrain))
+        {
+            return true;
+        }
+    }
+    if state.map.tiles[idx]
+        .owner
+        .is_some_and(|o| state.team_of(o) == team)
+    {
+        return true;
+    }
+    target.neighbors().into_iter().any(|nb| {
+        state
+            .map
+            .get(nb)
+            .is_some_and(|t| t.owner.is_some_and(|o| state.team_of(o) == team))
+    })
+}
+
 /// Current terrain-blocked sight of `team`, including active allies' native sight.
 /// Bits use `state.map.index(hex)`; this is current sight, not remembered exploration.
 pub fn visible_tiles(state: &GameState, team: TeamId) -> BitSet {
@@ -1132,5 +1174,45 @@ mod tests {
                 "territory sight mismatch at tile index {idx}"
             );
         }
+    }
+
+    #[test]
+    fn quick_unit_sees_never_returns_false_positives() {
+        let mut setup = crate::state::GameSetup::all_ai(1);
+        setup.players.truncate(2);
+        setup.width = 9;
+        setup.height = 7;
+        let mut map = Map::new(9, 7, Terrain::Grassland);
+        map.get_mut(Hex::from_offset(4, 3)).unwrap().terrain = Terrain::Hills;
+        map.get_mut(Hex::from_offset(5, 3)).unwrap().terrain = Terrain::Forest;
+        map.get_mut(Hex::from_offset(6, 3)).unwrap().terrain = Terrain::Mountains;
+        let mut state = crate::game::blank_game(&setup, map);
+        let unit_pos = Hex::from_offset(4, 3);
+        spawn_unit(&mut state, PlayerId(0), crate::UnitKind::Spearman, unit_pos);
+        state.map.get_mut(Hex::from_offset(1, 1)).unwrap().owner = Some(PlayerId(0));
+        let team = state.team_of(PlayerId(0));
+        let full = visible_tiles(&state, team);
+        for idx in 0..state.map.len() {
+            let target = state.map.hex_at(idx);
+            if quick_unit_sees(&state, Some(unit_pos), team, target) {
+                assert!(
+                    full.get(idx),
+                    "quick_unit_sees false positive at {target:?} (idx {idx})"
+                );
+            }
+        }
+        assert!(quick_unit_sees(&state, Some(unit_pos), team, unit_pos));
+        assert!(quick_unit_sees(
+            &state,
+            Some(unit_pos),
+            team,
+            Hex::from_offset(5, 3)
+        ));
+        assert!(quick_unit_sees(
+            &state,
+            Some(unit_pos),
+            team,
+            Hex::from_offset(1, 2)
+        ));
     }
 }

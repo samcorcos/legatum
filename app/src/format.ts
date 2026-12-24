@@ -1056,13 +1056,20 @@ export function victoryNearLine(near: HoldCard, ctx: ReportContext): ReportLine 
   const subject = own ? ((ctx.teamPlayers?.(near.team).length ?? 1) > 1 ? 'Your team is' : 'You are') : `${named.charAt(0).toUpperCase()}${named.slice(1)} ${pluralName(named) ? 'are' : 'is'}`;
   return line('victory', `${subject} ${near.target - near.vp} VP from victory: ${near.vp} of ${near.target}`, {
     weight: 2, tone: own ? 'good' : ally ? 'neutral' : 'bad', icon: 'vp', empire: near.team,
-    details: [NEAR_RULE],
+    details: [nearRule(own ? 'self' : ally ? 'ally' : 'rival')],
     reopenHold: { ...near, near: true },
   });
 }
 
 /** What stops a team near its target, from rules that exist: some of its VP are held, and held VP moves with the city that holds it; a captured wonder only denies its builder's point. */
-export const NEAR_RULE = 'Rival capitals and some faction goals score for whoever holds them. Capture a city to take or deny the VP it holds.';
+const NEAR_RULE = 'Rival capitals and some faction goals score for whoever holds them. Capture a city to take or deny the VP it holds.';
+
+/** `NEAR_RULE` for a rival; for your own team or an ally, what they stand to lose, since neither is yours to attack. */
+export function nearRule(stance: 'self' | 'ally' | 'rival'): string {
+  if (stance === 'rival') return NEAR_RULE;
+  const who = stance === 'self' ? 'you' : 'they';
+  return `If ${who} lose a city that holds VP, ${who} lose that VP.`;
+}
 
 function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
   // The other side of a diplomacy line that involves the viewer's team: named and marked in its color.
@@ -2603,7 +2610,7 @@ export function toneCounts(lines: ReportLine[]): Record<Tone, number> {
 }
 
 /** "turn 18" never breaks before its number, nor "answer by turn 18" anywhere, and no line starts with a "·". */
-export const keepTurns = (text: string) => text.replace(/\b(?:answer )?(?:by )?turn (?=\d)/gi, (m) => m.replaceAll(' ', '\u00a0')).replaceAll(' · ', '\u00a0· ');
+export const keepTurns = (text: string) => text.replace(/\b(?:answer )?(?:by )?turn (?=\d)/gi, (m) => m.replaceAll(' ', '\u00a0')).replace(/(\d) of (?=\d)/g, '$1\u00a0of\u00a0').replaceAll(' · ', '\u00a0· ');
 
 /** A line's text split around any literal prefix and HP marks, in order. */
 export function lineSegments(l: ReportLine): { text: string; tone?: Tone; literal?: boolean }[] {

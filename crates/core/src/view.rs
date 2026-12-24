@@ -250,6 +250,10 @@ impl<T> Deref for Shared<T> {
     }
 }
 
+fn shared_set_is_empty<T>(set: &Shared<BTreeSet<T>>) -> bool {
+    set.is_empty()
+}
+
 impl<T: Clone> DerefMut for Shared<T> {
     fn deref_mut(&mut self) -> &mut T {
         Arc::make_mut(&mut self.0)
@@ -1422,8 +1426,8 @@ pub struct PlayerView {
     pub campaigns: Vec<crate::campaigns::CampaignView>,
     /// Explored, otherwise-foundable tiles inside the real founding gap of any city. Only the blocked tile is exposed;
     /// a city on unexplored land contributes no identity, owner or center position to the view.
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    pub city_gap_blocked: BTreeSet<Hex>,
+    #[serde(default, skip_serializing_if = "shared_set_is_empty")]
+    pub city_gap_blocked: Shared<BTreeSet<Hex>>,
     /// Recent sightings, not live units or valid combat targets. Each has an observation turn.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub observed_threats: Vec<crate::state::ThreatObservation>,
@@ -1571,6 +1575,12 @@ impl PlayerView {
 
     #[inline]
     pub fn at_war(&self, a: PlayerId, b: PlayerId) -> bool {
+        if a == b {
+            return false;
+        }
+        if a.is_barbarian() || b.is_barbarian() {
+            return true;
+        }
         self.teams_at_war(self.team_of(a), self.team_of(b))
     }
 
@@ -1688,7 +1698,7 @@ impl PlayerView {
             cities: self.cities.clone(),
             failed_city_sites: BTreeSet::new(),
             campaigns: Vec::new(),
-            city_gap_blocked: BTreeSet::new(),
+            city_gap_blocked: Shared::default(),
             observed_threats: Vec::new(),
             barbarian_camps: Vec::new(),
             players: self.players.clone(),
@@ -1864,6 +1874,20 @@ impl PlayerView {
         from: Hex,
         to: Hex,
     ) -> Option<Vec<Hex>> {
+        self.movement_path_with_region_within(regions, region_id, can_embark, from, to, i32::MAX)
+    }
+
+    /// Bounded form of [`Self::movement_path_with_region`], pruning any state whose total
+    /// movement cost cannot fit within `max_cost`.
+    pub fn movement_path_with_region_within(
+        &self,
+        regions: &[u32],
+        region_id: u32,
+        can_embark: bool,
+        from: Hex,
+        to: Hex,
+        max_cost: i32,
+    ) -> Option<Vec<Hex>> {
         if from == to {
             return Some(Vec::new());
         }
@@ -1872,14 +1896,13 @@ impl PlayerView {
             return None;
         }
         let map = self.tiles.terrain_map(self.width, self.height);
-        crate::path::find_path_by_index(map, from, to, |ai, bi| {
+        crate::path::find_path_by_index_within(map, from, to, max_cost, |ai, bi| {
             if regions[bi] != region_id {
                 return None;
             }
-            if can_embark && map.tiles[bi].terrain == Terrain::Coast {
-                return Some(1);
-            }
-            if map.tiles[ai].terrain == Terrain::Coast {
+            if (can_embark && map.tiles[bi].terrain == Terrain::Coast)
+                || map.tiles[ai].terrain == Terrain::Coast
+            {
                 return Some(1);
             }
             map.step_cost_at(ai, bi)
@@ -2061,7 +2084,7 @@ impl PlayerView {
 
 /// `PlayerView::passage_allowed` for one mover and kind, answered from a table for every owner the view knows
 /// (players and barbarians); any other owner falls back to the view's own rule.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EntryTable {
     player: PlayerId,
     kind: UnitKind,
@@ -2662,7 +2685,7 @@ pub fn player_view_cached(
             }
         })
         .collect();
-    let city_gap_blocked = state
+    let city_gap_blocked: Shared<BTreeSet<Hex>> = state
         .cities
         .values()
         .flat_map(|city| {
@@ -2680,7 +2703,8 @@ pub fn player_view_cached(
                     && tile.owner.is_none_or(|owner| owner == me)
             })
         })
-        .collect();
+        .collect::<BTreeSet<Hex>>()
+        .into();
     let is_visible = |h: Hex| state.map.index(h).is_some_and(|i| visible.get(i));
 
     let units = state
@@ -3584,22 +3608,26 @@ fn city_detail(
     };
     // Items whose only missing requirement is population: they could continue at their
     // minimum size (a Settler's population gate also applies while it is built).
-    let mut population_unlocks: Vec<PopulationUnlock> = all_items()
-        .filter(|_| full)
-        .filter(|item| item_min_population_for(state, c.owner, *item) > 1)
-        .filter(|item| {
-            let mut grown = c.clone();
-            grown.population = grown
-                .population
-                .max(item_min_population_for(state, c.owner, *item));
-            economy::can_continue_production(state, &grown, *item)
-        })
-        .map(|item| PopulationUnlock {
-            population: item_min_population_for(state, c.owner, item),
-            item,
-        })
-        .collect();
-    population_unlocks.sort_by_key(|u| u.population);
+    let population_unlocks: Vec<PopulationUnlock> = if full {
+        let mut unlocks: Vec<PopulationUnlock> = all_items()
+            .filter(|item| item_min_population_for(state, c.owner, *item) > 1)
+            .filter(|item| {
+                let mut grown = c.clone();
+                grown.population = grown
+                    .population
+                    .max(item_min_population_for(state, c.owner, *item));
+                economy::can_continue_production(state, &grown, *item)
+            })
+            .map(|item| PopulationUnlock {
+                population: item_min_population_for(state, c.owner, item),
+                item,
+            })
+            .collect();
+        unlocks.sort_by_key(|u| u.population);
+        unlocks
+    } else {
+        Vec::new()
+    };
     let era = state.era_of(c.owner);
     // Check `all_items()` once and reuse the blocked flags for `unavailable` below.
     let checked_items: Vec<(ProductionItem, bool)> = all_items()

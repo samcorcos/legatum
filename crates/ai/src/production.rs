@@ -791,7 +791,7 @@ impl Planner<'_> {
                 .as_ref()
                 .filter(|_| enemy.pos.distance(pos) <= 3)
                 .and_then(|projected| {
-                    legatum_core::forecast_attack_mode(
+                    legatum_core::forecast_attack_mode_quiet(
                         projected,
                         legatum_core::UnitId(u32::MAX),
                         enemy.pos,

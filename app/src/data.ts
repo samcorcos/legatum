@@ -594,7 +594,7 @@ export interface FactionGoal {
   detail: () => string;
   /** One sentence for the faction sheet; the fine print (`detail`) lives in the Guide. Falls back to `detail`. */
   sheet?: () => string;
-  /** The goal as one sentence of what to do, for the Age score check, where `rule` runs longer; defaults to `rule`. */
+  /** The goal as one sentence of what to do, for the Age score check and the phone's people card, where `rule` runs longer; defaults to `rule`. */
   ask?: () => string;
   /** A live goal is held, not earned: it scores only while the condition stands and can be lost. */
   live: boolean;
@@ -683,6 +683,7 @@ export const FACTION_GOAL: Record<Faction, FactionGoal> = {
   Sparta: {
     name: 'Honour the Veterans', live: goalLive('Sparta'), icon: 'building-agoge', unitAction: 'Retire this veteran',
     rule: () => `Retire ${factionGoalTarget('Sparta')} veterans in a city with an Agoge`,
+    ask: () => `Retire ${factionGoalTarget('Sparta')} veterans of level ${RULES.spartaRetireLevel} or higher in a city with an Agoge`,
     detail: () => `Promote ${factionGoalTarget('Sparta')} veterans to level ${RULES.spartaRetireLevel} or higher, build an Agoge, and retire them there. Each one leaves your army for good`,
   },
   Athens: {
@@ -699,7 +700,7 @@ export const FACTION_GOAL: Record<Faction, FactionGoal> = {
   Russia: {
     name: 'Scorched Earth', live: goalLive('Russia'), held: goalHeld('Russia'), icon: 'goal-new-fire', action: 'Enact Scorched Earth',
     rule: () => `Destroy all your tile improvements (requires at least ${RULES.russiaScorchedEarthMinImprovements}) for ${goalVp('Russia')} permanent VP`,
-    ask: () => `Enact Scorched Earth with at least ${RULES.russiaScorchedEarthMinImprovements} tile improvements`,
+    ask: () => `Destroy all your tile improvements (at least ${RULES.russiaScorchedEarthMinImprovements})`,
     detail: () => `Destroy every tile improvement your empire owns (requires at least ${RULES.russiaScorchedEarthMinImprovements} standing improvements) to score ${goalVp('Russia')} permanent VP`,
   },
   Inca: {
@@ -718,6 +719,11 @@ export const factionGoalTerms = (faction: Faction): string => {
   const g = FACTION_GOAL[faction];
   if (faction === 'Byzantium') return `+${goalVp(faction)} VP while the Walls stand`;
   return `+${goalVp(faction)} VP ${g.held ? `while you hold ${g.heldItem ?? 'it'}` : g.live ? 'while held' : 'once, kept for good'}`;
+};
+/** What to do and what it scores, for a card with no other goal text: "Keep 5,000 Gold in your treasury. +2 VP while held." */
+export const factionGoalAsk = (faction: Faction): string => {
+  const g = FACTION_GOAL[faction];
+  return `${(g.ask ?? g.rule)()}. ${factionGoalTerms(faction)}.`;
 };
 /** The goal as one line (the picker, the Guide). */
 const goalLine = (faction: Faction): string => {

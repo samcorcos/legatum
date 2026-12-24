@@ -6,7 +6,7 @@
 import { itemName, pluralUnit } from '../data';
 import { bearing, empireHeadName, empireMembers, empireTitle, isTeamAlive, unmetTeam } from '../empires';
 import { andList, NEAR_VP } from '../rivalWin';
-import { contextFromViews, formatEvent, NEAR_RULE, victoryNearLine, type HoldCard, type ReportLine } from '../format';
+import { contextFromViews, formatEvent, nearRule, victoryNearLine, type HoldCard, type ReportLine } from '../format';
 import { distance } from '../hex';
 import type { Event, Hex, PlayerId, PlayerView, TeamId } from '../types';
 import { HOLD_TURNS, holdOf, turnsWord } from '../victoryHold';
@@ -449,9 +449,9 @@ export function nearFacts(a: Alarm, view: PlayerView): AlarmFact[] {
     for (const p of view.players.filter((p) => members.has(p.id))) for (const [src, vp] of p.vp_sources) kinds.set(src.kind, (kinds.get(src.kind) ?? 0) + vp);
     const names: Record<string, string> = { GreatWork: 'world wonders', FactionGoal: 'faction goals', EraObjective: 'Age cards', CapitalTaken: 'held rival capitals' };
     const text = [...kinds].filter(([, vp]) => vp > 0).map(([k, vp]) => `${vp} from ${names[k] ?? k}`).join(', ');
-    if (text) facts.push({ tone: 'neutral', text: `Their VP: ${text}.` });
+    if (text) facts.push({ tone: 'neutral', text: `${own ? 'Your' : 'Their'} VP: ${text}.` });
   }
-  facts.push({ tone: 'neutral', act: true, text: NEAR_RULE });
+  facts.push({ tone: 'neutral', act: true, text: nearRule(n.stance) });
   return facts;
 }
 

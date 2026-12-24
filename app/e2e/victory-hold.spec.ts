@@ -72,6 +72,8 @@ for (const size of SIZES) {
       await expect(screen.locator('.hold-pips i')).toHaveCount(10);
       await expect(screen.locator('.hold-pips i.on')).toHaveCount(1);
       await expect(screen.getByTestId('hold-count')).toContainText('9 to go');
+      // The sentence under the headline and the win line say the hold's length; nothing beside the meter repeats it.
+      expect((await screen.innerText()).match(/\b10 turns\b/g)).toHaveLength(2);
       await expect(screen).toContainText('Below 10 VP at any turn end, the count goes back to zero.');
       await expect(screen).not.toContainText(/fastest|best way|should (attack|declare)/i);
       // Against a rival the one primary is Declare war while it is legal (rules 27, 2026-11-11); Return opens its confirmation.
@@ -145,12 +147,12 @@ for (const size of SIZES) {
       await load(page);
       await stageHoldReport(page, [holdBroken(3)], { reportOpen: true });
       await expect(alarm(page)).toHaveCount(0);
-      const rivalLine = report(page).locator('.rline', { hasText: /hold on 10 VP was broken after 6 of 10 turns/ });
+      const rivalLine = report(page).locator('.rline', { hasText: /hold on 10 VP was broken after 6\sof\s10 turns/ });
       await expect(rivalLine).toHaveAttribute('data-tone', 'good');
       await expect(rivalLine.locator('.rm.good .rm-sign')).toHaveCount(1);
       await shot(page, 'hold-broken-rival');
       await stageHoldReport(page, [holdBroken(0)], { reportOpen: true });
-      const mine = report(page).locator('.rline', { hasText: /Your hold on 10 VP was broken after 6 of 10 turns/ });
+      const mine = report(page).locator('.rline', { hasText: /Your hold on 10 VP was broken after 6\sof\s10 turns/ });
       await expect(mine).toHaveAttribute('data-tone', 'bad');
       await expect(mine.locator('.rm.bad .rm-sign')).toHaveCount(1);
     });

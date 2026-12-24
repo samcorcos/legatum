@@ -280,6 +280,14 @@ struct SetupView: View {
         }
     }
 
+    /// The line under Start game: what starts, or the saved game it takes the place of.
+    private func under(_ page: LobbyPage) -> String {
+        if let save = game.replacing, !page.isWatching, !game.busy {
+            return "Replaces the saved game: \(game.describe(save))"
+        }
+        return "\(page.isBlitz ? "Blitz · " : "")\(page.empires) empires · \(page.mapLabel.lowercased()) map"
+    }
+
     private var dock: some View {
         VStack(alignment: .trailing, spacing: 8) {
             if let problem = setup.page?.problems.first ?? game.problem {
@@ -293,10 +301,12 @@ struct SetupView: View {
                 game.newGame()
             } label: {
                 VStack(spacing: 1) {
-                    Text(game.busy ? "Starting…" : setup.page?.isWatching == true ? "Watch AI vs AI" : "Start game")
+                    Text(game.busy ? "Starting…" : setup.page?.isWatching == true ? "Watch AI vs AI"
+                         : game.replacing != nil ? "Tap again to replace" : "Start game")
                     if let page = setup.page {
-                        Text("\(page.isBlitz ? "Blitz · " : "")\(page.empires) empires · \(page.mapLabel.lowercased()) map")
+                        Text(under(page))
                             .font(Atlas.body(12))
+                            .multilineTextAlignment(.center)
                             .minimumScaleFactor(1)
                             .fixedSize(horizontal: false, vertical: true)
                     }

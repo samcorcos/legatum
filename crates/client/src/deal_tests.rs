@@ -273,6 +273,19 @@ fn joining_offers_an_alliance_to_its_enemies_and_pledges_to_the_pact() {
         pact_line(&v, v.diplomacy.pact.as_ref().unwrap()).unwrap(),
         "Coalition: the Celts. Army points near them: 100\u{a0}of\u{a0}300. Army points only count with two members."
     );
+    // Two members not met are counted once, after the viewer.
+    let mut strangers = v.clone();
+    strangers.diplomacy.met = vec![strangers.team];
+    strangers.diplomacy.relations.clear();
+    let pact = PactView {
+        members: vec![TeamId(1), TeamId(2), strangers.team],
+        ..strangers.diplomacy.pact.clone().unwrap()
+    };
+    assert!(
+        pact_line(&strangers, &pact)
+            .unwrap()
+            .starts_with("Coalition: you, 2 unknown empires. ")
+    );
     let orders = join_orders(&v, &[], &r, &allies).unwrap();
     assert_eq!(orders.len(), 3, "{orders:?}");
     assert!(orders.iter().any(|o| matches!(

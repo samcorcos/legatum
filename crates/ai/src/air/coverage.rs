@@ -3,7 +3,7 @@
 use legatum_core::view::{AircraftView, CityView};
 use legatum_core::{
     AttackMode, CityId, Hex, Order, PlayerView, ProductionItem, UnitId, UnitKind, data,
-    forecast_attack_mode,
+    forecast_attack_mode_quiet,
 };
 
 fn threatened(view: &PlayerView, target: Hex) -> bool {
@@ -206,7 +206,7 @@ fn strike_value(view: &PlayerView, plane: &AircraftView, base: CityId, avoid: &[
         .chain(cities)
         .filter(|(pos, _, _)| !super::covered(avoid, *pos))
         .filter_map(|(pos, worth, hp)| {
-            forecast_attack_mode(&projected, plane.id, pos, AttackMode::Ranged)
+            forecast_attack_mode_quiet(&projected, plane.id, pos, AttackMode::Ranged)
                 .map(|f| f.expected_damage_to_defender.min(hp.max(0)) * worth / 100)
         })
         .max()

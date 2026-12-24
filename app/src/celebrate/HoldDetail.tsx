@@ -7,10 +7,9 @@ import type { PlayerView } from '../types';
 import { Amounts } from '../ui/Amounts';
 import { RivalWin, useCoalitionAllies } from '../ui/RivalWin';
 import { rivalWin } from '../rivalWin';
-import { Icon, ToneIcon } from '../ui/bits';
-import { Ribbon, StarDivider } from '../ui/premium';
+import { ToneIcon } from '../ui/bits';
+import { StarDivider } from '../ui/premium';
 import { RingMedallion } from '../ui/ringMedallion';
-import { turnsWord } from '../victoryHold';
 import { holdFacts, holdSubline, nearFacts, type Alarm, type AlarmTone } from './alarms';
 
 type Tone = AlarmTone;
@@ -56,9 +55,6 @@ export function HoldDetail({ alarm: a, view, named }: { alarm: Alarm; view: Play
           <AlarmToneMark tone={f.tone} /><span><Amounts text={f.text} /></span></li>)}</ul>
       </div>
       <div className="hold-side">
-        {h.held > 0 && <Ribbon tone={h.stance === 'rival' ? 'red' : h.stance === 'self' ? 'gilt' : 'ink'} className="hold-ribbon">
-          <Icon name="vp" size={14} /> {`Hold for ${turnsWord(h.needed)}`}
-        </Ribbon>}
         <HoldMeter held={h.held} needed={h.needed} vp={h.vp} target={h.target} />
       </div>
     </div>

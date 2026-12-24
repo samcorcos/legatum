@@ -164,6 +164,11 @@ describe('rivalWin', () => {
     const launched = { ...joined, launched: 30 };
     expect(pactLine(fighting([v.team, 1], [2, 1]), launched)).toMatch(/^The coalition is at War with them: you, .+\.$/);
     expect(pactLine(fighting([2, 1]), launched)).toMatch(/^The coalition is at War with them: .+\. You declare War next turn\.$/);
+    // Two members not met are counted once, after those the viewer knows.
+    const strangers = { ...v, diplomacy: { ...v.diplomacy, met: [], relations: [] } };
+    expect(pactLine(strangers, { ...joined, members: [2, 3, v.team] })).toMatch(/^Coalition: you, 2 unknown empires\. /);
+    expect(pactLine(strangers, joined)).toMatch(/^Coalition: you, an unknown empire\. /);
+    expect(pactAgainstYouLine(strangers, { ...pact, target: v.team, members: [2, 3], launched: 30 })!.head).toBe('The coalition declares War on you next turn: 2 unknown empires.');
     // The leader sees the coalition against it; nobody else gets that line.
     expect(pactAgainstYouLine(v, joined)).toBeNull();
     const mine = { ...pact, target: v.team, members: [1, 2], strength: 820 };

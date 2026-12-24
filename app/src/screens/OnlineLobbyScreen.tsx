@@ -30,7 +30,7 @@ export function OnlineLobbyScreen() {
           <h2>Hosted games</h2>
           <div />
         </div>
-        <p className="setup-lede">{count ? 'Pick a game to join. ' : ''}The list updates by itself.</p>
+        <p className="setup-lede">{count ? 'Pick a game to join. ' : ''}{count === null ? '\u00a0' : 'The list updates by itself.'}</p>
         <OpenGamesList onCount={setCount} />
       </div>
     </div>

@@ -1295,7 +1295,7 @@ fn ranged_reach(
             stats.range
         ));
     }
-    check_visible(state, player, target, vision)?;
+    check_visible_from(state, player, Some(u.pos), target, vision)?;
     if !los::ranged_clear_with_tech(
         u.kind,
         if u.owner.is_barbarian() {
@@ -1351,12 +1351,25 @@ pub fn check_visible(
     target: Hex,
     vision: &mut Option<BitSet>,
 ) -> Result<(), String> {
+    check_visible_from(state, player, None, target, vision)
+}
+
+fn check_visible_from(
+    state: &GameState,
+    player: PlayerId,
+    unit_pos: Option<Hex>,
+    target: Hex,
+    vision: &mut Option<BitSet>,
+) -> Result<(), String> {
     let idx = state
         .map
         .index(target)
         .ok_or_else(|| "target is off the map".to_string())?;
-    let seen =
-        vision.get_or_insert_with(|| visibility::visible_tiles(state, state.team_of(player)));
+    let team = state.team_of(player);
+    if vision.is_none() && visibility::quick_unit_sees(state, unit_pos, team, target) {
+        return Ok(());
+    }
+    let seen = vision.get_or_insert_with(|| visibility::visible_tiles(state, team));
     if seen.get(idx) {
         Ok(())
     } else {

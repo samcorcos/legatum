@@ -101,6 +101,13 @@ export function headNameIfMet(view: PlayerView, team: TeamId): string {
   return unmetTeam(view, team) ? UNKNOWN_EMPIRE : empireHeadName(view, team);
 }
 
+/** `headNameIfMet` for a list: the empires not met go last and are counted once, "the Swiss, 2 unknown empires". `you` is what
+ * the viewer's own team is called. */
+export function headNamesIfMet(view: PlayerView, teams: readonly TeamId[], you?: string): string[] {
+  const met = teams.filter((t) => !unmetTeam(view, t)), hidden = teams.length - met.length;
+  return [...met.map((t) => (you && t === view.team ? you : empireHeadName(view, t))), ...(hidden ? [hidden === 1 ? UNKNOWN_EMPIRE : `${hidden} unknown empires`] : [])];
+}
+
 /** "none for now: one of you is at War with the Romans": why an Alliance with `team` would cost no upkeep this turn, or null. */
 export function upkeepWaiver(view: PlayerView, team: TeamId | null): string | null {
   const waiver = view.diplomacy?.upkeep_waivers?.find(([partner]) => partner === team);

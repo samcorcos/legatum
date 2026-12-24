@@ -65,27 +65,44 @@ pub fn find_path_by_index(
     to: Hex,
     cost: impl Fn(usize, usize) -> Option<i32>,
 ) -> Option<Vec<Hex>> {
+    find_path_by_index_within(map, from, to, i32::MAX, cost)
+}
+
+/// Like [`find_path_by_index`], pruning states whose scaled movement cost exceeds `max_cost`.
+/// Because the scaled bound leaves headroom for tie-break costs, this can return a path slightly
+/// over `max_cost` on long or roaded routes; callers needing a strict cap must still check the
+/// returned path's total cost.
+pub fn find_path_by_index_within(
+    map: &Map,
+    from: Hex,
+    to: Hex,
+    max_cost: i32,
+    cost: impl Fn(usize, usize) -> Option<i32>,
+) -> Option<Vec<Hex>> {
     if from == to {
         return Some(Vec::new());
     }
-    let goal = map.index(to)?;
-    let start = map.index(from)?;
-    if !to
-        .neighbors()
-        .into_iter()
-        .any(|h| map.index(h).is_some_and(|hi| cost(hi, goal).is_some()))
-    {
+    if max_cost <= 0 {
         return None;
     }
-
+    let goal = map.index(to)?;
+    let start = map.index(from)?;
+    if from.distance(to) == 1 && cost(start, goal) == Some(1) {
+        return Some(vec![to]);
+    }
     let hscale = STEP_SCALE - i32::from(map.has_roads());
+    let max_f = if max_cost >= (1 << KEY_BITS) / (STEP_SCALE + 1) {
+        (1 << KEY_BITS) - 1
+    } else {
+        max_cost * (STEP_SCALE + 1)
+    };
     let scaled = |ai: usize, bi: usize| {
         cost(ai, bi).map(|c| {
             c * STEP_SCALE - i32::from(map.tiles[bi].is_road())
                 + i32::from(map.tiles[bi].terrain == crate::types::Terrain::Coast)
         })
     };
-    run_search_indexed(map, from, to, start, goal, &scaled, hscale)
+    run_search_indexed(map, from, to, start, goal, &scaled, hscale, max_f)
 }
 
 /// Cost scale for tie-breaking (road preference and land-over-Coast preference): more than any
@@ -101,9 +118,11 @@ fn run_search(
     cost: &impl Fn(usize, usize, Hex, Hex) -> Option<i32>,
     hscale: i32,
 ) -> Option<Vec<Hex>> {
-    let fast = SEARCH.with(|scratch| {
-        let mut scratch = scratch.try_borrow_mut().ok()?;
-        scratch.search(map, (from, to), (start, goal), cost, hscale)
+    let fast = SEARCH.with(|cache| {
+        let mut cache = cache.try_borrow_mut().ok()?;
+        cache
+            .slot_for(map)
+            .search(map, (from, to), (start, goal), cost, hscale)
     });
     let path = match fast {
         Some(path) => path,
@@ -117,6 +136,7 @@ fn run_search(
     path
 }
 
+#[allow(clippy::too_many_arguments)]
 fn run_search_indexed(
     map: &Map,
     from: Hex,
@@ -125,36 +145,50 @@ fn run_search_indexed(
     goal: usize,
     cost: &impl Fn(usize, usize) -> Option<i32>,
     hscale: i32,
+    max_f: i32,
 ) -> Option<Vec<Hex>> {
-    let fast = SEARCH.with(|scratch| {
-        let mut scratch = scratch.try_borrow_mut().ok()?;
-        scratch.search_indexed(map, (from, to), (start, goal), cost, hscale)
+    let fast = SEARCH.with(|cache| {
+        let mut cache = cache.try_borrow_mut().ok()?;
+        cache
+            .slot_for(map)
+            .search_indexed(map, (from, to), (start, goal), cost, hscale, max_f)
     });
     let path = match fast {
         Some(path) => path,
-        None => search_generic(
-            map,
-            from,
-            to,
-            start,
-            goal,
-            &|ai, bi, _, _| cost(ai, bi),
-            hscale,
-        ),
+        None => {
+            if !to
+                .neighbors()
+                .into_iter()
+                .any(|h| map.index(h).is_some_and(|hi| cost(hi, goal).is_some()))
+            {
+                return None;
+            }
+            search_generic(
+                map,
+                from,
+                to,
+                start,
+                goal,
+                &|ai, bi, _, _| cost(ai, bi),
+                hscale,
+            )
+        }
     };
-    debug_assert_eq!(
-        path,
-        search_generic(
-            map,
-            from,
-            to,
-            start,
-            goal,
-            &|ai, bi, _, _| cost(ai, bi),
-            hscale
-        ),
-        "packed indexed A* from {from:?} to {to:?}"
-    );
+    if max_f >= (1 << KEY_BITS) - 1 {
+        debug_assert_eq!(
+            path,
+            search_generic(
+                map,
+                from,
+                to,
+                start,
+                goal,
+                &|ai, bi, _, _| cost(ai, bi),
+                hscale
+            ),
+            "packed indexed A* from {from:?} to {to:?}"
+        );
+    }
     path
 }
 
@@ -206,9 +240,29 @@ fn search_generic(
     None
 }
 
+/// Two-slot LRU cache of A* scratch tables so alternating between the full map and a local
+/// tactical arena (e.g. `joint_tactics` 11x12 cutout) never rebuilds neighbor/rank tables.
+#[derive(Default)]
+struct ScratchCache {
+    slots: [Scratch; 2],
+    mru: usize,
+}
+
+impl ScratchCache {
+    fn slot_for(&mut self, map: &Map) -> &mut Scratch {
+        let n = map.len();
+        if self.slots[self.mru].matches(map, n) {
+            return &mut self.slots[self.mru];
+        }
+        let other = 1 - self.mru;
+        self.mru = other;
+        &mut self.slots[other]
+    }
+}
+
 thread_local! {
     /// This thread's A* buffers, reused across searches (`Scratch::search`).
-    static SEARCH: std::cell::RefCell<Scratch> = std::cell::RefCell::new(Scratch::default());
+    static SEARCH: std::cell::RefCell<ScratchCache> = std::cell::RefCell::new(ScratchCache::default());
 }
 
 /// Bits of a packed open-list key: f and g (`KEY_BITS` each) above a tile's rank in hex order.
@@ -247,12 +301,17 @@ struct Scratch {
 }
 
 impl Scratch {
+    #[inline]
+    fn matches(&self, map: &Map, n: usize) -> bool {
+        self.width == map.width && self.height == map.height && self.meta.len() == n
+    }
+
     fn prepare(&mut self, map: &Map) -> bool {
         let n = map.len();
         if n != (map.width.max(0) as usize) * (map.height.max(0) as usize) || n >= 1 << RANK_BITS {
             return false;
         }
-        if self.width != map.width || self.height != map.height || self.meta.len() != n {
+        if !self.matches(map, n) {
             self.width = map.width;
             self.height = map.height;
             let hexes: Vec<Hex> = (0..n).map(|i| map.hex_at(i)).collect();
@@ -331,16 +390,26 @@ impl Scratch {
                 continue;
             }
             let cur = self.meta[ci].hex;
+            let min_step = (STEP_SCALE - 1).min(hscale);
+            let min_ng = cur_g + min_step;
             for d in 0..6 {
                 let ni = self.neighbors[ci][d];
                 if ni == u32::MAX {
                     continue;
                 }
                 let ni = ni as usize;
+                let prev_node = self.nodes[ni];
+                if prev_node.stamp == epoch && min_ng >= prev_node.g {
+                    continue;
+                }
                 let nb_meta = self.meta[ni];
                 let Some(step) = cost(ci, ni, cur, nb_meta.hex) else {
                     continue;
                 };
+                debug_assert!(
+                    step >= min_step,
+                    "A* edge cost {step} below min_step {min_step}"
+                );
                 let ng = cur_g + step;
                 let node = &mut self.nodes[ni];
                 if node.stamp != epoch || ng < node.g {
@@ -359,7 +428,8 @@ impl Scratch {
     }
 
     /// Indexed counterpart of [`Self::search`]: avoids loading `meta[ni]` on rejected edges
-    /// or edges that do not improve `g`.
+    /// or edges that do not improve `g`, and uses precomputed `neighbors[goal]` to reject
+    /// unreachable goals before expanding.
     fn search_indexed(
         &mut self,
         map: &Map,
@@ -367,19 +437,30 @@ impl Scratch {
         (start, goal): (usize, usize),
         cost: &impl Fn(usize, usize) -> Option<i32>,
         hscale: i32,
+        max_f: i32,
     ) -> Option<Option<Vec<Hex>>> {
         if !self.prepare(map) {
             return None;
         }
         const LIMIT: i32 = 1 << KEY_BITS;
-        let pack = |f: i32, g: i32, rank: u32| -> u64 {
-            ((f as u64) << (KEY_BITS + RANK_BITS)) | ((g as u64) << RANK_BITS) | u64::from(rank)
-        };
-        let epoch = self.epoch;
         let h0 = from.distance(to).saturating_mul(hscale);
         if h0 >= LIMIT {
             return None;
         }
+        if h0 > max_f {
+            return Some(None);
+        }
+        let goal_nbs = self.neighbors[goal];
+        if !goal_nbs
+            .into_iter()
+            .any(|hi| hi != u32::MAX && cost(hi as usize, goal).is_some())
+        {
+            return Some(None);
+        }
+        let pack = |f: i32, g: i32, rank: u32| -> u64 {
+            ((f as u64) << (KEY_BITS + RANK_BITS)) | ((g as u64) << RANK_BITS) | u64::from(rank)
+        };
+        let epoch = self.epoch;
         self.nodes[start].stamp = epoch;
         self.nodes[start].g = 0;
         self.open.push(Reverse(pack(h0, 0, self.meta[start].rank)));
@@ -400,14 +481,24 @@ impl Scratch {
                 continue;
             }
             let nbs = self.neighbors[ci];
+            let min_step = (STEP_SCALE - 1).min(hscale);
+            let min_ng = cur_g + min_step;
             for ni in nbs {
                 if ni == u32::MAX {
                     continue;
                 }
                 let ni = ni as usize;
+                let prev_node = self.nodes[ni];
+                if prev_node.stamp == epoch && min_ng >= prev_node.g {
+                    continue;
+                }
                 let Some(step) = cost(ci, ni) else {
                     continue;
                 };
+                debug_assert!(
+                    step >= min_step,
+                    "A* edge cost {step} below min_step {min_step}"
+                );
                 let ng = cur_g + step;
                 let node = &mut self.nodes[ni];
                 if node.stamp != epoch || ng < node.g {
@@ -415,6 +506,9 @@ impl Scratch {
                     let f = ng.saturating_add(nb_meta.hex.distance(to).saturating_mul(hscale));
                     if !(0..LIMIT).contains(&ng) || !(0..LIMIT).contains(&f) {
                         return None;
+                    }
+                    if f > max_f {
+                        continue;
                     }
                     node.stamp = epoch;
                     node.g = ng;
@@ -655,7 +749,12 @@ pub fn route_around_friends_indexed(
         return Some(Vec::new());
     }
     let to_idx = map.index(to)?;
-    map.index(from)?;
+    let from_idx = map.index(from)?;
+    // A direct 1-cost adjacent step is always the unique shortest path (scaled cost <= 257 vs
+    // >= 510 for any 2+ step path) and has no interior tiles to check for friends/risk/coast.
+    if from.distance(to) == 1 && cost(from_idx, to_idx) == Some(1) {
+        return Some(vec![to]);
+    }
     let idx = |h: Hex| map.index(h).expect("path hex on map");
     let cost_hex = |a: Hex, b: Hex| cost(idx(a), idx(b));
     let blocked_hex = |h: Hex| blocked(idx(h));
@@ -676,24 +775,23 @@ pub fn route_around_friends_indexed(
         // Every retry walls a new tile, so this ends; the cap keeps a crowded route cheap.
         for _ in 0..6 {
             let path = find_path_by_index(map, from, to, |ai, bi| {
-                cost(ai, bi).filter(|_| {
-                    if avoid_coast
-                        && bi != to_idx
-                        && map.tiles[bi].terrain == crate::types::Terrain::Coast
-                    {
-                        return false;
+                if bi != to_idx {
+                    if avoid_coast && map.tiles[bi].terrain == crate::types::Terrain::Coast {
+                        return None;
                     }
-                    let avoid = bi != to_idx
-                        && (blocked(bi)
-                            || (!cross && passable(bi))
-                            || walls.contains(&bi)
-                            || (avoid_risky && risky(bi))
-                            || (avoid_reserved && reserved(bi)));
+                    let avoid = blocked(bi)
+                        || (!cross && passable(bi))
+                        || (!walls.is_empty() && walls.contains(&bi))
+                        || (avoid_risky && risky(bi))
+                        || (avoid_reserved && reserved(bi));
                     if avoid {
-                        pruned.set(true);
+                        if !pruned.get() && cost(ai, bi).is_some() {
+                            pruned.set(true);
+                        }
+                        return None;
                     }
-                    !avoid
-                })
+                }
+                cost(ai, bi)
             })?;
             let faults = crossing_faults_with_bonus(
                 &path,
@@ -1214,5 +1312,53 @@ mod tests {
         assert!(land_path(&map, from, to).unwrap().len() > 7);
         map.get_mut(Hex::from_offset(4, 9)).unwrap().terrain = Terrain::Mountains;
         assert!(land_path(&map, from, to).is_none());
+    }
+
+    #[test]
+    fn find_path_by_index_within_and_alternating_map_sizes_match_unbounded() {
+        let mut big = Map::new(16, 12, Terrain::Grassland);
+        let small = Map::new(7, 6, Terrain::Grassland);
+        for row in 0..8 {
+            big.get_mut(Hex::from_offset(5, row)).unwrap().terrain = Terrain::Mountains;
+        }
+        big.get_mut(Hex::from_offset(2, 3)).unwrap().terrain = Terrain::Hills;
+        let from = Hex::from_offset(1, 3);
+        let to = Hex::from_offset(7, 3);
+        let full = find_path_by_index(&big, from, to, |ai, bi| big.step_cost_at(ai, bi))
+            .expect("detour path exists");
+        let total_cost: i32 = std::iter::once(from)
+            .chain(full.iter().copied())
+            .collect::<Vec<_>>()
+            .windows(2)
+            .map(|w| big.step_cost(w[0], w[1]).unwrap())
+            .sum();
+        assert_eq!(
+            find_path_by_index_within(&big, from, to, total_cost, |ai, bi| {
+                big.step_cost_at(ai, bi)
+            }),
+            Some(full.clone()),
+            "exact cost budget must return the identical path"
+        );
+        assert_eq!(
+            find_path_by_index_within(&big, from, to, total_cost - 1, |ai, bi| {
+                big.step_cost_at(ai, bi)
+            }),
+            None,
+            "budget strictly below optimal cost must prune"
+        );
+        // Alternating between two map dimensions exercises the 2-slot ScratchCache.
+        let s_from = Hex::from_offset(1, 1);
+        let s_to = Hex::from_offset(5, 4);
+        let s_expected = find_path(&small, s_from, s_to, |h| small.move_cost(h)).unwrap();
+        for _ in 0..3 {
+            assert_eq!(
+                find_path_by_index(&big, from, to, |ai, bi| big.step_cost_at(ai, bi)),
+                Some(full.clone())
+            );
+            assert_eq!(
+                find_path_by_index(&small, s_from, s_to, |ai, bi| small.step_cost_at(ai, bi)),
+                Some(s_expected.clone())
+            );
+        }
     }
 }

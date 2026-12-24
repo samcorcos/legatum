@@ -1414,6 +1414,7 @@ fn a_game_with_other_players_is_not_offered_for_syncing() {
         faction: None,
         humans: None,
         orders: false,
+        finished: false,
     };
     legatum_native::saves::keep(&fresh.saves(), &meta, &save.to_string()).unwrap();
     fresh.sign_in("acc-1");
@@ -1739,6 +1740,7 @@ fn the_advice_to_remove_a_synced_game_leaves_a_row_with_sync() {
                     faction: None,
                     humans: None,
                     orders: false,
+                    finished: false,
                 };
                 legatum_native::saves::keep(&two.saves(), &meta, &save.to_string()).unwrap();
             }

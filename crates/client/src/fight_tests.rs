@@ -249,3 +249,20 @@ fn a_goal_city_says_the_points_a_capture_takes() {
     assert!(goal.text.starts_with(&start) && goal.text.ends_with(" Royal Tomb"));
     assert_eq!(goal.tone, Tone::Vp);
 }
+
+/// Mid-sentence, a people takes "the" (#2883).
+#[test]
+fn taking_a_last_city_names_the_people_it_eliminates() {
+    let mut s = game_with(
+        &[0, 1],
+        &[Faction::Switzerland, Faction::Mongols],
+        RelationState::War,
+    );
+    let to = hex(7, 5);
+    let town = city(&mut s, 1, to);
+    s.cities.get_mut(&town).unwrap().hp = 1;
+    let soldier = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(3));
+    let (c, ..) = card(&s, soldier, to, AttackMode::Melee, &[]);
+    let warn = c.warn.expect("the last city's warning");
+    assert!(warn.contains(" eliminates the Mongols. "), "{warn}");
+}

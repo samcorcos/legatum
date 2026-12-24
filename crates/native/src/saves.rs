@@ -54,6 +54,9 @@ pub struct SaveMeta {
     /// The save holds orders for a turn not ended yet (the store sets it, as `humans`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub orders: bool,
+    /// The game is over and its player did not go on after the end: a new game takes its place without asking.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub finished: bool,
 }
 
 impl SaveMeta {
@@ -245,6 +248,7 @@ mod tests {
             faction: Some("Switzerland".into()),
             humans: None,
             orders: false,
+            finished: false,
         };
         keep(dir, &meta, &text).expect("kept");
     }
@@ -320,6 +324,7 @@ mod tests {
             faction: None,
             humans: None,
             orders: false,
+            finished: false,
         };
         assert!(keep(&dir, &meta, "{}").is_err());
         let meta = SaveMeta {

@@ -113,6 +113,17 @@ fn attacking_a_city_at_peace_offers_war_with_the_fight_it_would_be() {
     );
 }
 
+/// The page asks "Declare War on the Inca?", as the web's plate does (#2883).
+#[test]
+fn the_war_page_names_a_people_with_the() {
+    let (_, _, to) = at_their_city(false);
+    let (mut s, ..) = staged(false, to.neighbor(3), |s| {
+        s.players[usize::from(FOE.0)].faction = Faction::Inca;
+    });
+    let snap = call(&mut s, json!({"m": "tap", "hex": {"q": to.q, "r": to.r}}));
+    assert_eq!(snap["war_prompt"]["empire"], "the Inca", "{snap}");
+}
+
 /// An attack that cannot arrive this turn claims no fight, at War or while it asks to declare one (#1551).
 #[test]
 fn an_attack_from_far_away_says_when_it_arrives_and_shows_no_fight() {

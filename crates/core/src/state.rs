@@ -408,8 +408,38 @@ impl Map {
     }
 
     /// True if `a` and `b` are separated by a river edge without roads bridging both sides.
+    #[inline]
     pub fn has_unbridged_river(&self, a: Hex, b: Hex) -> bool {
-        self.has_river_between(a, b) && !self.is_bridged(a, b)
+        let Some(ai) = self.index(a) else {
+            return false;
+        };
+        let ta = &self.tiles[ai];
+        if ta.river == 0 {
+            return false;
+        }
+        let Some(dir) = a.direction_to(b) else {
+            return false;
+        };
+        if !ta.has_river_edge(dir) {
+            return false;
+        }
+        !(ta.is_road() && self.index(b).is_some_and(|bi| self.tiles[bi].is_road()))
+    }
+
+    /// Indexed form of `has_unbridged_river` for two valid tile indices.
+    #[inline]
+    pub fn has_unbridged_river_at(&self, from_idx: usize, to_idx: usize) -> bool {
+        let ta = &self.tiles[from_idx];
+        if ta.river == 0 {
+            return false;
+        }
+        let tb = &self.tiles[to_idx];
+        if ta.is_road() && tb.is_road() {
+            return false;
+        }
+        self.hex_at(from_idx)
+            .direction_to(self.hex_at(to_idx))
+            .is_some_and(|dir| ta.has_river_edge(dir))
     }
 
     /// Movement cost for a land unit stepping from `from` to adjacent `to`, or `None` if
@@ -421,17 +451,12 @@ impl Map {
         Some(base + extra)
     }
 
-    /// Indexed form of `step_cost`, fast-pathing tiles with no river edges.
+    /// Indexed form of `step_cost`, fast-pathing tiles with no river edges or bridged roads.
     #[inline]
     pub fn step_cost_at(&self, from_idx: usize, to_idx: usize) -> Option<i32> {
         let base = self.move_cost_at(to_idx)?;
-        if self.tiles[from_idx].river == 0 {
-            return Some(base);
-        }
-        let from = self.hex_at(from_idx);
-        let to = self.hex_at(to_idx);
-        let extra =
-            i32::from(self.has_unbridged_river(from, to)) * crate::rivers::RIVER_CROSSING_MOVE_COST;
+        let extra = i32::from(self.has_unbridged_river_at(from_idx, to_idx))
+            * crate::rivers::RIVER_CROSSING_MOVE_COST;
         Some(base + extra)
     }
 }

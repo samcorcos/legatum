@@ -762,6 +762,10 @@ fn an_automated_city_chooses_its_build_at_ready() {
         "the new city is idle: {}",
         s["cities"][0]
     );
+    // The map is a new one each run: a natural wonder in sight opens its plate, and no page opens under a plate.
+    while !w.snapshot(1)["moment"].is_null() {
+        w.play(1, json!({ "m": "dismiss_moment" }));
+    }
     w.play(1, json!({ "m": "open_city", "city": city }));
     let s = w.play(1, json!({ "m": "automate", "city": city, "on": true }));
     assert_eq!(s["economy"]["city"]["automated"], true, "{}", s["economy"]);
@@ -2027,6 +2031,7 @@ fn a_kept_autosave_with_other_players_is_hosted_from_the_title() {
         faction: None,
         humans: None,
         orders: false,
+        finished: false,
     };
     legatum_native::saves::keep(&dir, &meta, &file).unwrap();
     assert_eq!(legatum_native::saves::latest(&dir).unwrap().humans, Some(2));
