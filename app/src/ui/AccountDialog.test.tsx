@@ -148,7 +148,11 @@ describe('AccountDialog', () => {
     await act(async () => root.render(<AccountDialog onClose={onClose} />));
     await settled(() => expect(button('Continue')).toBeTruthy());
     expect(button('Done').disabled).toBe(false);
+    // Continue puts away the × question: that button is off while the game loads.
+    await act(async () => removeButton().click());
+    expect(host.querySelector('.account-save-row.armed')).toBeTruthy();
     await act(async () => button('Continue').click());
+    expect(host.querySelector('.account-save-row.armed')).toBeNull();
     expect(button('Loading…').disabled).toBe(true);
     expect(button('Done').disabled).toBe(true);
     // A browser takes the focus from the button while it is off; happy-dom doesn't.

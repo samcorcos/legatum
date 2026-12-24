@@ -97,7 +97,7 @@ export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: ()
             const off = resumingId !== null || busy;
             return <li key={s.campaignId} data-testid="cloud-save">
               <div className={`m-row m-save${armed ? ' armed' : ''}`}>
-                <button type="button" className="m-row m-save-go" disabled={off} aria-label={`Continue ${name}, turn ${s.turn}`} onClick={(e) => { continued.current = e.currentTarget; feel.select(); void flow.resume(s); }}>
+                <button type="button" className="m-row m-save-go" disabled={off} aria-label={`Continue ${name}, turn ${s.turn}`} onClick={(e) => { continued.current = e.currentTarget; remove.disarm(); feel.select(); void flow.resume(s); }}>
                   <Portrait url={faction ? leaderPortraitUrl(faction) : null} size={40} className="m-row-art" />
                   <span className="m-row-text"><span className="m-row-line"><b>{name}</b> · <span className="m-save-turn">Turn {s.turn}</span></span>
                     <small>{resumingId === s.campaignId ? 'Loading…' : armed ? 'Tap × again to remove this synced game' : [calendarLabel(s.turn), savedDay(s.savedAt)].filter(Boolean).join(' · ')}</small></span>

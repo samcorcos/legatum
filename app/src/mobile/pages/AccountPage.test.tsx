@@ -162,7 +162,11 @@ it('puts the keyboard back on a synced game whose download failed', async () => 
   await act(async () => root.render(<AccountPage onClose={() => {}} />));
   const row = () => host.querySelector<HTMLButtonElement>('[aria-label="Continue Rome, turn 18"]')!;
   await settled(() => expect(row()).toBeTruthy());
+  // Continue puts away the × question: that button is off while the game loads.
+  await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Remove Rome"]')!.click());
+  expect(host.querySelector('.m-save.armed')).toBeTruthy();
   await act(async () => row().click());
+  expect(host.querySelector('.m-save.armed')).toBeNull();
   expect(row().disabled).toBe(true);
   // A browser takes the focus from the row while it is off; happy-dom doesn't.
   (document.activeElement as HTMLElement).blur();

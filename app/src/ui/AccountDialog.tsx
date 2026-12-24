@@ -196,7 +196,7 @@ export function AccountDialog({
                       type="button"
                       className="btn"
                       disabled={resumingId !== null || busy}
-                      onClick={(e) => { continued.current = e.currentTarget; void resumeCloudSave(s); }}
+                      onClick={(e) => { continued.current = e.currentTarget; remove.disarm(); void resumeCloudSave(s); }}
                     >
                       {resumingId === s.campaignId ? 'Loading…' : 'Continue'}
                     </button>
