@@ -1053,7 +1053,7 @@ function empireLabel(ctx: ReportContext, team: number): string {
 export function victoryNearLine(near: HoldCard, ctx: ReportContext): ReportLine {
   const own = near.team === ctx.teamId, ally = !own && !!ctx.allied?.(near.team);
   const named = empireLabel(ctx, near.team);
-  const subject = own ? ((ctx.teamPlayers?.(near.team).length ?? 1) > 1 ? 'Your team is' : 'You are') : `${cap(withThe(named))} ${pluralName(named) ? 'are' : 'is'}`;
+  const subject = own ? ((ctx.teamPlayers?.(near.team).length ?? 1) > 1 ? 'Your team is' : 'You are') : `${named.charAt(0).toUpperCase()}${named.slice(1)} ${pluralName(named) ? 'are' : 'is'}`;
   return line('victory', `${subject} ${near.target - near.vp} VP from victory: ${near.vp} of ${near.target}`, {
     weight: 2, tone: own ? 'good' : ally ? 'neutral' : 'bad', icon: 'vp', empire: near.team,
     details: [nearRule(own ? 'self' : ally ? 'ally' : 'rival')],

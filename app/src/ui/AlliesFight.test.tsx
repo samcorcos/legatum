@@ -206,19 +206,18 @@ it.each([0, 2])('Peace omits eliminated enemies of signer %i from the offer, res
   const v = client.view(0);
   v.players.find((p) => p.team === 1)!.alive = false;
   const proposal = v.diplomacy.proposals[0];
-  // The turn report names an empire without "the".
-  const live = (name: (title: string) => string) => (signer === 0 ? `Your war with ${name(empireTitle(v, 3))} continues.`
-    : `The war between ${name(empireTitle(v, 2))} and ${name(empireTitle(v, 3))} continues.`);
+  const live = signer === 0 ? `Your war with ${withThe(empireTitle(v, 3))} continues.`
+    : `The war between ${withThe(empireTitle(v, 2))} and ${withThe(empireTitle(v, 3))} continues.`;
   show(v);
   const signed = formatEvent({ type: 'ProposalAccepted', proposal, effective_turn: 2 }, contextFromViews(null, v));
   for (const text of [
     container.querySelector('.offer-card')!.textContent!,
     ...[true, false].map((accept) => describeOrder({ type: 'RespondToProposal', proposal: 5, accept }, v)),
   ]) {
-    expect(text).toContain(live(withThe));
+    expect(text).toContain(live);
     expect(text).not.toContain(empireTitle(v, 1));
   }
-  expect(signed.details.join(' ')).toContain(live((title) => title));
+  expect(signed.details.join(' ')).toContain(live);
   expect(signed.details.join(' ')).not.toContain(empireTitle(v, 1));
 });
 
