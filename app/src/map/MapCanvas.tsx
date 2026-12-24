@@ -682,6 +682,17 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       .map((b) => ({ left: b.left - r.left - 10, right: b.right - r.left + 10, top: b.top - r.top - 10, bottom: b.bottom - r.top + 10 }));
   };
 
+  // How far a city's whole banner reaches from its tile, never less than `room`: a city the camera brings into view
+  // shows its name and meters too. Null where no city stands.
+  const bannerRoom = (hex: Hex, zoom: number, room: number) => {
+    const shown = frame.current.view, city = shown?.cities.find((c) => hexEq(c.pos, hex));
+    if (!shown || !city) return null;
+    const banner = bannerReach(city, { ...frame.current, view: shown }, zoom);
+    // The report slides in 10 px as it opens, and is measured before it settles.
+    const reach = (px: number) => Math.max(room, px + 10);
+    return { left: reach(banner.left), top: reach(banner.top), right: reach(banner.right), bottom: reach(banner.bottom) };
+  };
+
   // The shell's chrome over the map, measured when target tags appear (and on a resize): tags keep out from under it.
   const tagKeepOut = useRef<{ left: number; top: number; right: number; bottom: number }[]>([]);
   useEffect(() => {
@@ -712,12 +723,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         const origin = { x: r.width / 2, y: r.height / 2 };
         const bounds = { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, obstacles = hudObstacles(canvas, game);
         const roomy = Math.max(selection ? 100 : 48, HEX_SIZE * zoom + 24);
-        // A city is shown with its whole banner, which is wider than its tile and stands above it.
-        const shown = frame.current.view, city = shown?.cities.find((c) => hexEq(c.pos, focus.hex));
-        const banner = shown && city && bannerReach(city, { ...frame.current, view: shown }, zoom);
-        // The report slides in 10 px as it opens, and is measured before it settles.
-        const reach = (px: number) => Math.max(roomy, px + 10);
-        const withBanner = banner && { left: reach(banner.left), top: reach(banner.top), right: reach(banner.right), bottom: reach(banner.bottom) };
+        const withBanner = bannerRoom(focus.hex, zoom, roomy);
         // A small phone's clear band can be too short for the roomy margin: the tile itself in view still beats none.
         const visible = (withBanner && visibleTilePoint(origin, withBanner, bounds, obstacles))
           ?? visibleTilePoint(origin, roomy, bounds, obstacles)
@@ -787,7 +793,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       // A phone tap selects what is under the finger. While that tile is in view, keep it there, so the next tap
       // at the same spot reaches it again (a garrison first, then its city).
       if (phone && tile?.x === origin.x && tile.y === origin.y) return;
-      const visible = visibleTilePoint(origin, Math.max(100, HEX_SIZE * camera.zoom * 2.5), bounds, obstacles) ?? tile;
+      const roomy = Math.max(100, HEX_SIZE * camera.zoom * 2.5);
+      const withBanner = selection.kind === 'unit' ? null : bannerRoom(at, camera.zoom, roomy);
+      const visible = (withBanner && visibleTilePoint(origin, withBanner, bounds, obstacles))
+        ?? visibleTilePoint(origin, roomy, bounds, obstacles) ?? tile;
       if (!visible) return;
       camera.x += (origin.x - visible.x) / camera.zoom;
       camera.y += (origin.y - visible.y) / camera.zoom;
@@ -832,7 +841,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   useEffect(() => {
     const moment = celebration.active;
     if (moment?.tier !== 'legendary' || !moment.at) return;
-    const world = hexToPixel(moment.at, HEX_SIZE);
+    const at = moment.at, world = hexToPixel(at, HEX_SIZE);
     let measureFrame = 0;
     const reveal = () => {
       const canvas = canvasRef.current, game = canvas?.closest('.game');
@@ -842,8 +851,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       cancelAnimationFrame(focusAnimation.current);
       const start = { ...cam.current };
       const origin = { x: (world.x - start.x) * start.zoom + r.width / 2, y: (world.y - start.y) * start.zoom + r.height / 2 };
-      const visible = visibleTilePoint(origin, Math.max(48, HEX_SIZE * start.zoom + 24),
-        { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, hudObstacles(canvas, game));
+      const bounds = { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, obstacles = hudObstacles(canvas, game);
+      const roomy = Math.max(48, HEX_SIZE * start.zoom + 24), withBanner = bannerRoom(at, start.zoom, roomy);
+      const visible = (withBanner && visibleTilePoint(origin, withBanner, bounds, obstacles)) ?? visibleTilePoint(origin, roomy, bounds, obstacles);
       if (!visible) return;
       const target = { x: start.x + (origin.x - visible.x) / start.zoom, y: start.y + (origin.y - visible.y) / start.zoom };
       if (Math.abs(target.x - start.x) + Math.abs(target.y - start.y) < .5) return;
@@ -1045,7 +1055,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     // The phone shell's top row (.m-top) too: a range ring's label or the compass never sits under it. Its floating
     // chrome (.m-fl) keeps the rose out from under it: the Turn medallion and a notice are corner pieces it may step up
     // past; a tray or sheet fades it (#2131).
-    const selector = '.game .panel, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome, .m-top, .m-shell .m-fl';
+    // The seat bar by its two groups, as in `hudObstacles`.
+    const selector = '.game .panel:not(.seatbar), .game .seatbar > *, .game .vp, .game .report, .map-lenses, .advisor-card, .topbar, .d-chrome, .m-top, .m-shell .m-fl';
     const sample = () => {
       const o = wrap.getBoundingClientRect();
       panels.current = [...document.querySelectorAll(selector)].map((e) => {
