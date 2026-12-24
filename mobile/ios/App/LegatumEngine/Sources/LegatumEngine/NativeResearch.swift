@@ -88,9 +88,6 @@ struct TechGift: Decodable {
     let line: String
     let note: String?
     let art: String?
-
-    /// "Unlocks Granary: +2 Food"
-    var inOneLine: String { note.map { "\(line): \($0)" } ?? line }
 }
 
 struct TechNeed: Decodable {
