@@ -43,6 +43,20 @@ describe('the score check model', () => {
     expect(card.hold).toBeNull();
   });
 
+  it('with targets that differ, the lead is progress toward each own target, and never a negative gap', () => {
+    const view = withScoreCheck(base);
+    const rival = view.players.find((p) => p.faction === 'Mongols')!.team;
+    const score = (mine: [number, number], theirs: [number, number]) => {
+      const of = (t: number) => (t === view.team ? mine : t === rival ? theirs : [0, 10]) as [number, number];
+      const met = meetEveryone({ ...view, standings: view.standings.map((s) => ({ ...s, vp: of(s.team)[0], target: of(s.team)[1] })) });
+      const { standing, leader } = scoreCheckFor(met, 3, met.me);
+      return `${standing} ${leader}`;
+    };
+    expect(score([6, 10], [11, 20])).toMatch(/^You: 6 VP, 1st of \d+\. You lead\.$/);
+    expect(score([11, 20], [6, 10])).toMatch(/^You: 11 VP, 2nd of \d+\. Leader: the Mongols, 6 of 10 VP\.$/);
+    expect(score([5, 10], [3, 10])).toMatch(/You lead by 2 VP\.$/);
+  });
+
   it('an empire you have not met is an unnamed "?" piece, and the lines name it as unknown', () => {
     const view = withScoreCheck(base);
     const celts = view.players.find((p) => p.faction === 'Celts')!;

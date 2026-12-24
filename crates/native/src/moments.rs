@@ -1217,14 +1217,15 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
         "neutral",
     );
     let you = you(view);
-    let rows = ranked(view);
-    let mine = view.standings.iter().find(|s| s.team == view.team);
-    let (have, target) = mine.map_or((0, 10), |s| (s.vp, s.target));
-    if let Some(&(_, vp, rank, _)) = rows.iter().find(|r| r.0 == view.team) {
+    let rows = legatum_client::diplomacy::vp_race(view);
+    let mine = rows.iter().find(|r| r.you);
+    let (have, target) = mine.map_or((0, 10), |r| (r.vp, r.target));
+    if let Some(mine) = mine {
+        let (vp, rank) = (mine.vp, mine.rank as usize);
         let tied: Vec<TeamId> = rows
             .iter()
-            .filter(|r| r.0 != view.team && r.1 == vp)
-            .map(|r| r.0)
+            .filter(|r| !r.you && r.rank == mine.rank)
+            .map(|r| r.team)
             .collect();
         let mut standing = if tied.is_empty() {
             format!("{you}: {vp} VP, {} of {}.", ordinal(rank), rows.len())
@@ -1235,28 +1236,39 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
                 the_teams_named(view, &tied)
             )
         };
-        let top: Vec<TeamId> = rows.iter().filter(|r| r.2 == 1).map(|r| r.0).collect();
+        let top: Vec<TeamId> = rows
+            .iter()
+            .filter(|r| r.rank == 1)
+            .map(|r| r.team)
+            .collect();
         if rank == 1 {
             // Tied at the top says it already; a sole leader is told the gap.
             if top.len() == 1
-                && let Some(next) = rows.iter().find(|r| r.2 > 1)
+                && let Some(next) = rows.iter().find(|r| r.rank > 1)
             {
-                standing.push_str(&format!(
-                    " {} by {} VP.",
-                    if you == "You" {
-                        "You lead"
-                    } else {
-                        "Your team leads"
-                    },
-                    vp - next.1
-                ));
+                standing.push_str(if you == "You" {
+                    " You lead"
+                } else {
+                    " Your team leads"
+                });
+                // A team with a higher target can be behind with as many VP or more: no gap to tell.
+                if vp > next.vp {
+                    standing.push_str(&format!(" by {} VP", vp - next.vp));
+                }
+                standing.push('.');
             }
         } else if let Some(first) = rows.first() {
+            // A target that isn't yours is named, or fewer VP than yours would seem to lead.
+            let of = if first.target == target {
+                String::new()
+            } else {
+                format!(" of {}", first.target)
+            };
             standing.push_str(&format!(
-                " {}: {}, {} VP.",
+                " {}: {}, {}{of} VP.",
                 if top.len() > 1 { "Leaders" } else { "Leader" },
                 the_teams_named(view, &top),
-                first.1
+                first.vp
             ));
         }
         m.lines.push(standing);
@@ -1265,14 +1277,13 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
     if let Some((hold, left)) = rows
         .iter()
         .filter_map(|r| {
-            let s = view.standings.iter().find(|s| s.team == r.0)?;
-            let h = s.victory_hold?;
-            Some((s, h.turns_needed.saturating_sub(h.turns_held)))
+            r.hold
+                .map(|(held, needed)| (r, needed.saturating_sub(held)))
         })
-        .min_by_key(|(s, left)| (*left, s.team != view.team))
+        .min_by_key(|(r, left)| (*left, !r.you))
     {
         let when = hold_when(left);
-        m.lines.push(if hold.team == view.team {
+        m.lines.push(if hold.you {
             format!(
                 "{you} {} {} VP and {} {when} if {}.",
                 if you == "You" { "hold" } else { "holds" },
@@ -1860,6 +1871,42 @@ mod tests {
             says(&view, verbs);
             assert_eq!(line(&view).starts_with("The "), faction == Faction::Inca);
         }
+    }
+
+    /// The score check ranks as the web does: living teams only, by progress toward each team's own target.
+    #[test]
+    fn the_score_check_ranks_living_teams_by_progress_to_their_own_target() {
+        let (mut view, _, rival) = views();
+        let theirs = view.players.iter().find(|p| p.id == rival).unwrap().team;
+        view.standings
+            .retain(|s| s.team == view.team || s.team == theirs);
+        view.standings.sort_by_key(|s| s.team != view.team);
+        let score = |view: &mut PlayerView, mine: (u32, u32), rival: (u32, u32)| {
+            for (s, (vp, target)) in view.standings.iter_mut().zip([mine, rival]) {
+                (s.vp, s.target) = (vp, target);
+            }
+            age_moment(view, 3).lines[0].clone()
+        };
+        // Fewer VP, but more of the way to a solo target than a pair is to theirs; and the other way round.
+        let line = score(&mut view, (6, 10), (11, 20));
+        assert!(line.ends_with(": 6 VP, 1st of 2. You lead."), "{line}");
+        let line = score(&mut view, (11, 20), (6, 10));
+        assert!(line.contains(": 11 VP, 2nd of 2. Leader: "), "{line}");
+        assert!(line.ends_with(", 6 of 10 VP."), "{line}");
+        // As many VP toward another target is not a tie.
+        let line = score(&mut view, (5, 10), (5, 20));
+        assert!(line.ends_with(": 5 VP, 1st of 2. You lead."), "{line}");
+        let line = score(&mut view, (5, 10), (3, 10));
+        assert!(
+            line.ends_with(": 5 VP, 1st of 2. You lead by 2 VP."),
+            "{line}"
+        );
+        // An eliminated team is out of the count, whatever it scored.
+        for p in view.players.iter_mut().filter(|p| p.team == theirs) {
+            p.alive = false;
+        }
+        let line = score(&mut view, (3, 10), (5, 10));
+        assert!(line.ends_with(": 3 VP, 1st of 1."), "{line}");
     }
 
     /// With two holds the score check names the one that wins soonest, whatever the order of the standings; a hold

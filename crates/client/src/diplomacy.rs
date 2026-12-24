@@ -151,7 +151,15 @@ pub fn is_score_game(view: &PlayerView) -> bool {
 /// The living teams (and yours), best first: in a VP game by progress toward each team's own target, then VP,
 /// then team id (TS `buildTracks`); in a score game by score, then VP, then citizens (TS `teamScores`).
 pub fn race(view: &PlayerView) -> Vec<RaceTeam> {
-    let score_game = is_score_game(view);
+    ranked_race(view, is_score_game(view))
+}
+
+/// The race by VP in every game, a score game too: what the Age score check ranks by (TS `buildVpModel`).
+pub fn vp_race(view: &PlayerView) -> Vec<RaceTeam> {
+    ranked_race(view, false)
+}
+
+fn ranked_race(view: &PlayerView, score_game: bool) -> Vec<RaceTeam> {
     let members = |s: &TeamStanding| -> Vec<&PlayerPublic> {
         s.members
             .iter()

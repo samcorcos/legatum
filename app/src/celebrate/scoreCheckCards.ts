@@ -157,9 +157,11 @@ export function scoreCheckFor(view: PlayerView, era: number, first: PlayerId, be
     const top = model.rows.filter((r) => r.rank === 1);
     const next = model.rows.find((r) => r.rank > 1);
     const firstTop = top[0];
-    if (top.length === 1 && firstTop === mine) leader = next ? `${you === 'You' ? 'You lead' : 'Your team leads'} by ${plural(mine.vp - next.vp, 'VP', 'VP')}.` : '';
-    // Tied at the top, the standing line already names the others.
-    else if (firstTop && !top.includes(mine)) leader = `${top.length > 1 ? 'Leaders' : 'Leader'}: ${rowNames(top)}, ${plural(firstTop.vp, 'VP', 'VP')}.`;
+    // A team with a higher target can be behind with as many VP or more: no gap to tell.
+    if (top.length === 1 && firstTop === mine) leader = next ? `${you === 'You' ? 'You lead' : 'Your team leads'}${mine.vp > next.vp ? ` by ${mine.vp - next.vp} VP` : ''}.` : '';
+    // Tied at the top, the standing line already names the others. A target that isn't yours is named, or fewer VP
+    // than yours would seem to lead.
+    else if (firstTop && !top.includes(mine)) leader = `${top.length > 1 ? 'Leaders' : 'Leader'}: ${rowNames(top)}, ${firstTop.vp}${firstTop.target === mine.target ? '' : ` of ${firstTop.target}`} VP.`;
   }
   const holding = model.holds[0];
   const hold = holding?.hold
