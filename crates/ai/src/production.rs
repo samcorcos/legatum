@@ -408,6 +408,7 @@ mod purchase_scorer_tests {
         );
         v.economy.gold_per_turn.total = 36;
         let mut old = planner(&v, 0);
+        old.decisions.no_obsolete_unit_buys = 0;
         old.plan_door_defense();
         let mut new = planner(&v, 1);
         new.plan_door_defense();
