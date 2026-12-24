@@ -8,7 +8,8 @@ import { ageName, ERA_NAMES, eraWords, FACTION_GOAL, itemName, theName } from '.
 import { empireNameOf } from './empires';
 import { playerInk } from './theme';
 import { WONDER_INFO } from './wonders';
-import { pluralPeople } from './plural';
+import { pluralPeople, upperFirst } from './plural';
+import { withThe } from './resources';
 import { isScoreGame, playerScore } from './score';
 import type { Chronicle, Faction, GameHistory, PlayerId, PlayerView, TeamId } from './types';
 
@@ -196,11 +197,12 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
   });
   empires.sort((a, b) => Number(b.winner) - Number(a.winner) || scores.get(b.id)! - scores.get(a.id)! || last(b.id, 'vp') - last(a.id, 'vp') || (scored ? last(b.id, 'population') - last(a.id, 'population') : 0) || Number(b.alive) - Number(a.alive) || a.id - b.id);
   const byId = new Map(empires.map((e) => [e.id, e]));
-  const nameOf = (id: PlayerId | null | undefined) => id === null || id === undefined ? 'Nobody' : id >= 255 ? 'Barbarians' : byId.get(id)?.label ?? `Empire ${id + 1}`;
+  // Names as they stand in the middle of a sentence ("the Mongols"); the finished line is capitalised.
+  const nameOf = (id: PlayerId | null | undefined) => id === null || id === undefined ? 'Nobody' : id >= 255 ? 'Barbarians' : withThe(byId.get(id)?.label ?? `Empire ${id + 1}`);
   const teamName = (team: TeamId) => {
     const members = view.players.filter((p) => p.team === team);
     if (!neutral && team === myTeam) return members.length > 1 ? 'Your team' : 'You';
-    return empireNameOf(members, view.players) || `Team ${team}`;
+    return withThe(empireNameOf(members, view.players) || `Team ${team}`);
   };
   const targets = new Set(view.standings.map((s) => s.target));
   const eras = eraBands(h, chronicle);
@@ -209,7 +211,8 @@ export function postGame(view: PlayerView, { neutral = false }: { neutral?: bool
   const hold = won?.kind === 'Won' && / VP for \d+ turns?$/.test(won.reason) ? chronicle.findLast((c) => c.kind === 'HoldStarted' && c.team === won.team) : undefined;
   const markers: Marker[] = [];
   const timeline = chronicle.flatMap((c) => {
-    const t = timelineEntry(c, view, nameOf, teamName, neutral);
+    const told = timelineEntry(c, view, nameOf, teamName, neutral);
+    const t = told && { ...told, text: upperFirst(told.text) };
     markers.push(...marker(c, t?.text ?? '', view, neutral));
     return t ? [{ ...t, major: MAJOR.has(c.kind) || (c.kind === 'Era' && c.first), size: c === hold ? 0 : sizeOf(c, t.yours, !neutral && c.kind === 'Eliminated' && c.player === view.me) }] : [];
   });

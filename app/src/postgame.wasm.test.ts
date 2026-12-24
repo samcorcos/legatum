@@ -5,7 +5,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { ageName, ERA_NAMES } from './data';
+import { upperFirst } from './plural';
 import { drawnLength, growthMetrics, METRICS, postGame, seriesOf, storyOf, type Metric } from './postgame';
+import { withThe } from './resources';
 import { postGameSave, type PostGameFixture } from './test/postGameFixture';
 import type { PlayerView } from './types';
 
@@ -93,12 +95,13 @@ describe.skipIf(!available)('the Rust game report agrees with the web', () => {
     ];
     const rust = JSON.parse(Game.client_call(JSON.stringify(view), '{"m":"game_report"}')) as Report;
     const expected = web(view);
-    const name = (id: number) => postGame(view)!.empires.find((e) => e.id === id)!.label;
+    const name = (id: number) => withThe(postGame(view)!.empires.find((e) => e.id === id)!.label);
+    const Foe = upperFirst(name(foe.id));
     const lost = [
-      `${name(foe.id)} sacked Alpha, a city of ${name(mate.id)}`,
-      `${name(foe.id)} bombarded Beta to ruins (a city of ${name(mate.id)})`,
-      `${name(foe.id)} sacked Gamma, one of your cities`,
-      `${name(foe.id)} bombarded Delta to ruins (one of your cities)`,
+      `${Foe} sacked Alpha, a city of ${name(mate.id)}`,
+      `${Foe} bombarded Beta to ruins (a city of ${name(mate.id)})`,
+      `${Foe} sacked Gamma, one of your cities`,
+      `${Foe} bombarded Delta to ruins (one of your cities)`,
     ];
     for (const [side, report] of Object.entries({ web: expected, rust })) {
       expect.soft(report.story.map((t) => t.text), side).toEqual([
@@ -135,8 +138,8 @@ describe.skipIf(!available)('the Rust game report agrees with the web', () => {
     view.history!.chronicle = [{ kind: 'Eliminated', turn: 203, player: 5 }, { kind: 'Eliminated', turn: 203, player: 3 }, { kind: 'Goal', turn: 203, player: 5 }, { kind: 'Goal', turn: 203, player: 3 }, { kind: 'Goal', turn: 203, player: view.me }];
     const rust = JSON.parse(Game.client_call(JSON.stringify(view), '{"m":"game_report"}')) as Report;
     expect(rust).toMatchObject(web(view));
-    expect(rust.story.map((t) => t.text)).toEqual(['Inca were eliminated', 'Athens was eliminated',
-      expect.stringMatching(/^Inca completed their goal: /), expect.stringMatching(/^Athens completed its goal: /), expect.stringMatching(/^You completed your goal: /)]);
+    expect(rust.story.map((t) => t.text)).toEqual(['The Inca were eliminated', 'Athens was eliminated',
+      expect.stringMatching(/^The Inca completed their goal: /), expect.stringMatching(/^Athens completed its goal: /), expect.stringMatching(/^You completed your goal: /)]);
   });
 
   it('tells the biggest moments of a long game, not only its last eight', () => {
