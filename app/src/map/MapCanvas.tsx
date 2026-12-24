@@ -50,7 +50,7 @@ import { useReducedMotion } from '../ui/useReducedMotion';
 import { motionStill } from '../ui/motion';
 import { observerAnimElapsedMs, rebaseCueStart } from '../observer';
 import { feel, useCombatFx } from '../feel';
-import { captureTime, fxLive, fxUnits, glideMoveMotion, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
+import { captureTime, cueLeave, fxLive, fxUnits, glideMoveMotion, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
 import { IDLE_FPS } from './idleLife';
 import { resolveUnitSpriteConfig } from '../unitAnim';
 import { hasVisibleSmoulder } from './smoulder';
@@ -1376,7 +1376,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         cityBuilds: f.cityBuilds,
         cityPlans: f.cityPlans,
         tombOrder: f.tombOrder,
-        cues: f.cues ? cuesAt(plan?.intercepts?.length ? f.cues.list.filter((c) => !c.air) : f.cues.list, cueElapsed, still, cueDelay) : [],
+        cues: f.cues ? cuesAt(plan?.intercepts?.length ? f.cues.list.filter((c) => !c.air) : f.cues.list, cueElapsed, still, cueDelay, plan ? (hex) => cueLeave(plan, hex) : undefined) : [],
         pings: pingMarks,
         ribbonUnfurl,
         reportArrow: (drawnArrow.current = f.arrow ? arrowAt(f.arrow, t - f.arrow.start) : null),

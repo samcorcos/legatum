@@ -489,7 +489,7 @@ fn combat_fx(
                 "ghosts": units.ghosts,
                 "hp": plan.hp.keys().map(|&k| (hp_name(&k), json!(fx::hp_at(&plan, k, t)))).collect::<serde_json::Map<_, _>>(),
                 "poses": plan.intercepts.iter().map(|x| fx::intercept_poses(x, t)).collect::<Vec<_>>(),
-                "cues": fx::cues_at(&cues, t, false, Some(&delay)),
+                "cues": fx::cues_at(&cues, t, false, Some(&delay), Some(&|h| plan.cue_leave(h))),
                 "beat": plan.beat(t).map(|b| b.0),
             })
         })

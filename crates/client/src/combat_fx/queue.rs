@@ -419,6 +419,16 @@ fn with_queue(q: Queue) -> CombatPlan {
     out
 }
 
+/// When the beat after this tile's starts; None without one (`CombatPlan::cue_leave`).
+pub(super) fn cue_leave(plan: &CombatPlan, hex: Hex) -> Option<f64> {
+    let q = plan.queue.as_deref().filter(|q| !q.skipped)?;
+    let k = q
+        .beats
+        .iter()
+        .position(|b| b.plan.cue_delay.contains_key(&hex))?;
+    q.beats.get(k + 1).map(|b| b.start)
+}
+
 pub(super) fn skip_queue(plan: &CombatPlan, t: f64) -> Option<CombatPlan> {
     let mut q = plan.queue.as_deref().filter(|q| !q.skipped)?.clone();
     for b in &mut q.beats {
