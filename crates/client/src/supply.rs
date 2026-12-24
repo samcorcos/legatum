@@ -132,13 +132,17 @@ pub fn levy_until(view: &PlayerView, s: &SupplyView) -> Option<u32> {
         .find(|p| p.id == view.me)?
         .levy
         .as_ref()?;
-    (levy.resources.contains(&s.resource) && s.supplied.parts.iter().any(|(_, v)| *v > 0))
-        .then_some(levy.until + 1)
+    (levy.resources.contains(&s.resource) && supplies_any(s)).then_some(levy.until + 1)
 }
 
 /// TS `levyClause`.
 pub fn levy_clause(r: Resource, until: u32) -> String {
     format!("The Levy takes all your {} until turn {until}.", rname(r))
+}
+
+/// TS `suppliesAny`: some deposit or import gives supply, even if a lease or a Levy then takes all of it.
+pub fn supplies_any(s: &SupplyView) -> bool {
+    s.supplied.parts.iter().any(|(_, v)| *v > 0)
 }
 
 /// TS `supplyAtWork`.
@@ -610,6 +614,7 @@ pub fn supply_summary(s: &SupplyView, levy: Option<u32>) -> String {
     if s.supplied.total == 0 {
         return match levy {
             Some(t) => format!("{name}: the Levy takes all your {name} until turn {t}"),
+            None if supplies_any(s) => format!("{name}: all of it is leased out"),
             None => format!("{name}: no deposit inside your borders yet"),
         };
     }
@@ -712,7 +717,7 @@ pub fn spare_text(
     }
     match levy {
         Some(t) => levy_clause(s.resource, t),
-        None => fix_clause(s.resource, s.supplied.total > 0, faction),
+        None => fix_clause(s.resource, supplies_any(s), faction),
     }
 }
 

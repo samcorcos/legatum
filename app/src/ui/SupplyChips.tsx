@@ -5,7 +5,7 @@
 // an alert mark and the idle count, never colour alone. The numbers and every line come from the core's `SupplyView`.
 import { coarsePointer } from './useCoarsePointer';
 import { useRef } from 'react';
-import { RESOURCE_INFO, STRATEGIC_RESOURCES, UNSUPPLIED_STRENGTH_PERCENT, aWorks, depositHolders, empireHolds, eraResource, fixClause, heldEntries, idleCountText, idleEntries, levyClause, levyUntil, resourceUsersThisEra, resourceUsers, revealHint, supplyAtWork, supplyRuleText, usedEntries, type IdleEntry, type UsedEntry } from '../resources';
+import { RESOURCE_INFO, STRATEGIC_RESOURCES, UNSUPPLIED_STRENGTH_PERCENT, aWorks, depositHolders, empireHolds, eraResource, fixClause, heldEntries, idleCountText, idleEntries, levyClause, levyUntil, resourceUsersThisEra, resourceUsers, revealHint, suppliesAny, supplyAtWork, supplyRuleText, usedEntries, type IdleEntry, type UsedEntry } from '../resources';
 import type { Breakdown, Hex, PlayerView, Resource, SupplyView } from '../types';
 import { placeName } from '../empires';
 import { BreakdownTable, Tip } from './index';
@@ -66,7 +66,8 @@ export function supplySummary(s: SupplyView, levy: number | null = null): string
   if (!s.revealed) return revealHint(s.resource);
   const idle = s.idle?.length ?? 0;
   if (idle > 0) return `${name}: needs ${s.used.total}, supplies ${s.supplied.total}, so ${idleCountText(idle)}`;
-  if (s.supplied.total === 0) return levy !== null ? `${name}: the Levy takes all your ${name} until turn ${levy}` : `${name}: no deposit inside your borders yet`;
+  if (s.supplied.total === 0) return levy !== null ? `${name}: the Levy takes all your ${name} until turn ${levy}` 
+    : suppliesAny(s) ? `${name}: all of it is leased out` : `${name}: no deposit inside your borders yet`;
   const spare = Math.max(0, s.spare);
   return `${name}: ${supplyAtWork(s)} of ${s.supplied.total} at work, ${spare} to spare`;
 }
@@ -103,7 +104,7 @@ export function spareText(s: SupplyView, era: number | undefined, faction?: stri
   const users = era === undefined ? resourceUsers(s.resource, faction) ?? 'buildings and units' : resourceUsersThisEra(s.resource, era, faction);
   const list = asChoice(users.replace(/^your /, ''));
   if (s.spare > 0) return s.spare === 1 ? `Enough for one more of these: ${list}.` : `Enough for ${s.spare} more ${list}, in any mix.`;
-  return levy !== null ? levyClause(s.resource, levy) : fixClause(s.resource, s.supplied.total > 0, faction);
+  return levy !== null ? levyClause(s.resource, levy) : fixClause(s.resource, suppliesAny(s), faction);
 }
 
 /** With no deposit supplying it: the one step that helps (a Mine adds supply only on a deposit you hold). Null when

@@ -389,6 +389,13 @@ it('under a Levy an import-only supply keeps its signed rows and the advice name
   expect(levyUntil(after!, { ...s, supplied: { total: 2, parts: s.supplied.parts.slice(0, 1) } })).toBeNull();
 });
 
+it('a supply leased out in full says so, and names the Mine that would add some', () => {
+  const { s: base, view } = levied('Coal', null);
+  const s: SupplyView = { ...base, idle: [], spare: 0, supplied: { total: 0, parts: [['Coal near Bern', 2], ['Exported to Rome (20 turns)', -2]] } };
+  expect(supplySummary(s, levyUntil(view!, s))).toBe('Coal: all of it is leased out');
+  expect(spareText(s, 6, 'Switzerland', levyUntil(view!, s))).toBe('Bring another Coal deposit inside your borders, or build a Mine on one for +1 Coal.');
+});
+
 it('a Levy with nothing to take keeps the ordinary no-source advice', () => {
   const { s: base, view } = levied('Coal', 169);
   const s: SupplyView = { ...base, deposits: undefined, supplied: { total: 0, parts: [] } };

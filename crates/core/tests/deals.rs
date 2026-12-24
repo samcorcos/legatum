@@ -755,6 +755,13 @@ fn trade_resource_lease_transfers_for_thirty_turns_and_idles_users_on_expiry() {
     assert_eq!(resources::supplied(&s, PlayerId(0), Resource::Iron), 0);
     assert_eq!(resources::supplied(&s, PlayerId(1), Resource::Iron), 2);
     assert_eq!(resources::spare(&s, PlayerId(1), Resource::Iron, None), 2);
+    // P0 still holds the deposit: the refusal blames the lease, and a Mine there would help.
+    assert_eq!(
+        resources::shortage::<String>(&s, PlayerId(0), Resource::Iron, None).as_deref(),
+        Some(
+            "Needs 1 Iron: all your Iron is leased out. Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron."
+        )
+    );
 
     // View privacy & supply breakdown lines.
     let v0 = player_view(&s, PlayerId(0));

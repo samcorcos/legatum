@@ -5,7 +5,9 @@
 //! the session, like `economy.rs`. Nothing here is an order: online it reads the seat's own view the same way.
 
 use super::ClientSession;
-use legatum_client::supply::{SupplyTarget, UsedEntry, chip_supplies, supply_chip, supply_tip};
+use legatum_client::supply::{
+    SupplyTarget, UsedEntry, chip_supplies, supplies_any, supply_chip, supply_tip,
+};
 use legatum_core::Hex;
 use legatum_core::resources::{self, Resource, UNSUPPLIED_STRENGTH_PERCENT};
 use serde::{Deserialize, Serialize};
@@ -197,7 +199,7 @@ impl ClientSession {
                     resource: s.resource,
                     title: if missing {
                         format!("Missing {name}")
-                    } else if idle == 0 && s.supplied.total == 0 {
+                    } else if idle == 0 && !supplies_any(s) {
                         format!("No {name} yet")
                     } else if idle > 0 {
                         format!("{} of {} {name} at work, {idle} idle", tip.at_work, s.supplied.total)
