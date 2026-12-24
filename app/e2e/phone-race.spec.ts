@@ -432,7 +432,7 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     expect(await offers()).toBe(1);
   });
 
-  test('an incoming offer: the sheet wraps, Change terms; answered quietly, its row becomes the queued answer with Cancel', async ({ page }) => {
+  test('an incoming offer: the sheet wraps, with Decline and Accept; answered quietly, its row becomes the queued answer with Cancel', async ({ page }) => {
     test.setTimeout(200_000);
     await openStaged(page, staged((s) => {
       s.diplomacy!.next_proposal_id = 2;
@@ -450,7 +450,7 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     const sheet = page.getByTestId('offer-sheet');
     await expect(sheet).toBeVisible();
     expect(await sheet.locator('.m-offer-when').evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-    await expect(page.getByTestId('offer-counter')).toHaveText('Change terms');
+    await expect(sheet.locator('.m-offer-foot button')).toHaveText(['Decline', 'Accept']);
     await shot(page, `offer-${size.width}`);
     await tapTop(page, page.getByTestId('offer-accept'));
     await expect(sheet).toHaveCount(0);

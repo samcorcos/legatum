@@ -1,8 +1,9 @@
 // A proposal or a call to arms awaiting your answer (docs/design/phone-native/02-spec.md, section 11; prototype screen
 // `offer`): a sheet over the dimmed map, the two peoples' portraits on its top edge with the treaty's mark between, the
-// offer in one serif line, what the treaty is, what it means for you (green +, red −), and Decline, Change terms and
-// Accept, Accept the one filled button. Answering queues it quietly (no notice over the page): the empire page and
-// Quick deals then show the queued answer with its own Cancel.
+// offer in one serif line, what the treaty is, what it means for you (green +, red −), and Decline and
+// Accept, Accept the one filled button. No counter-offer: core allows one open offer between two empires. Answering
+// queues it quietly (no notice over the page): the empire page and Quick deals then show the queued answer with its own
+// Cancel.
 import { useEffect, useRef } from 'react';
 import { incomingCalls, proposalCounterparty, queueDiplomacy, sameDiplomaticAction, withLocalDiplomacy } from '../../../diplomacy';
 import { offerForecast, offerHeadline, treatyName, type ForYou } from '../../../diplomacyTerms';
@@ -16,7 +17,6 @@ import { ALLIANCE_SHARES, treatyDefinition } from '../../../treaties';
 import type { PlayerView } from '../../../types';
 import { Icon } from '../../../ui/index';
 import { firstSentences } from './DealPage';
-import { openDeal } from './RacePage';
 import { Portrait, QueuedLine, TreatyMark, useJustQueued } from './parts';
 
 export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number; onClose: () => void }) {
@@ -88,7 +88,6 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
           onCancel={() => editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, answered.order)))}>when you end the turn</QueuedLine>
           : <>
             {decline && <button type="button" className="m-btn grow" data-testid="offer-decline" disabled={!!decline.blocked_reason} onClick={() => answer(decline)}>Decline</button>}
-            {p && <button type="button" className="m-btn grow" data-testid="offer-counter" onClick={() => { openDeal(them, p.kind ?? 'Peace', null); onClose(); }}>Change terms</button>}
             {accept && <button type="button" className="m-btn pri grow" data-testid="offer-accept" disabled={!!accept.blocked_reason} onClick={() => answer(accept)}>{call ? 'Join the war' : 'Accept'}</button>}
           </>}
       </footer>}

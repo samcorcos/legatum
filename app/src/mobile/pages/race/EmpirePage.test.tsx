@@ -124,7 +124,8 @@ it('an offer waiting is a bordered row; Answer opens the sheet; Accept queues th
   const sheet = $('offer-sheet')!;
   expect(sheet.querySelector('h2')!.textContent).toMatch(/Open Borders/);
   expect(sheet.querySelectorAll('.m-btn.pri')).toHaveLength(1);
-  expect($('offer-counter')).toBeTruthy();
+  // No counter-offer: core refuses a new offer while theirs is open.
+  expect([...sheet.querySelectorAll('.m-offer-foot button')].map((b) => b.textContent)).toEqual(['Decline', 'Accept']);
   act(() => $('offer-accept')!.click());
   expect(orders()).toContainEqual(expect.objectContaining({ type: 'RespondToProposal', proposal: 7, accept: true }));
   // Answered quietly: no notice over the page, and the offer's row becomes the queued answer with its own Cancel.
