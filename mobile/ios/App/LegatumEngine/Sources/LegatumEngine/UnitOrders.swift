@@ -181,8 +181,9 @@ private struct UnitOrderPressed: View {
 }
 
 /// One orb: a 48 pt round button with its glyph, in a column of at most 64 pt, its 12 pt label under it,
-/// then what it costs (quiet) or why it cannot be given (red, never dimmed). The filled orb is ink; an order given this
-/// turn has an ink ring twice as heavy; one that cannot be given has a dashed grey ring, no fill and a muted label.
+/// then what it costs or why it cannot be given (both muted, never dimmed; red is for losses and refusals). The filled
+/// orb is ink; an order given this turn has an ink ring twice as heavy; one that cannot be given has a dashed grey ring,
+/// no fill and a muted label.
 struct UnitOrderOrb: View {
     /// The web's icon (`GameIcon`).
     let icon: String
@@ -215,7 +216,7 @@ struct UnitOrderOrb: View {
             if let line = why ?? sub {
                 Text(line)
                     .font(Atlas.body(12))
-                    .foregroundColor(why != nil ? Atlas.bad : Atlas.muted)
+                    .foregroundColor(Atlas.muted)
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
