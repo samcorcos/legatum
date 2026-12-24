@@ -1,6 +1,7 @@
 //! An in-memory room, independent of the running game. Seat indices are stable slot IDs:
 //! changing or closing one slot never moves an occupant into another slot.
 use crate::host::ConnectionId;
+use legatum_client::lobby::{BETA, faction_choice_index};
 use legatum_core::{AiDifficulty, Faction, GameSetup, PlayerSetup, TeamId};
 use serde::{Deserialize, Serialize};
 
@@ -38,8 +39,9 @@ pub enum FactionChoice {
 }
 
 impl FactionChoice {
-    fn resolve(self, seed: u64, slot: usize) -> Faction {
-        match self {
+    /// The chosen faction; `None` for Random, which `Room::setup` draws.
+    fn chosen(self) -> Option<Faction> {
+        Some(match self {
             Self::Switzerland => Faction::Switzerland,
             Self::India => Faction::India,
             Self::Byzantium => Faction::Byzantium,
@@ -53,12 +55,8 @@ impl FactionChoice {
             Self::Rome => Faction::Rome,
             Self::Russia => Faction::Russia,
             Self::Inca => Faction::Inca,
-            // Standalone fallback; Room::setup rotates only the remaining factions.
-            Self::Random => {
-                let n = 9; // Preserve established seeded room rosters; Egypt and Rome are explicitly selectable.
-                Faction::ALL[((seed % n as u64) as usize + slot) % n]
-            }
-        }
+            Self::Random => return None,
+        })
     }
 }
 
@@ -506,26 +504,19 @@ impl Room {
     pub(crate) fn setup(&self) -> GameSetup {
         let seed = self.config.seed.parse().expect("validated seed");
         let mut teams = Vec::new();
-        let slots = self.player_slots();
-        let used: Vec<Faction> = slots
-            .iter()
-            .filter_map(|&i| {
-                let choice = self.occupants[i]
-                    .as_ref()
-                    .map_or(self.config.seats[i].faction, |o| o.faction);
-                (choice != FactionChoice::Random).then(|| choice.resolve(seed, i))
-            })
+        let chosen = |i: usize| {
+            self.occupants[i]
+                .as_ref()
+                .map_or(self.config.seats[i].faction, |o| o.faction)
+                .chosen()
+        };
+        let used: Vec<Faction> = self.player_slots().into_iter().filter_map(chosen).collect();
+        // The lobby's own draw (`lobby::resolve_factions`), so the seat colours the host saw hold.
+        // A room has at most eight seats, so the pool never runs out.
+        let mut pool: Vec<Faction> = Faction::ALL
+            .into_iter()
+            .filter(|f| !BETA.contains(f) && !used.contains(f))
             .collect();
-        let mut pool: Vec<_> = Faction::ALL[..9]
-            .iter()
-            .copied()
-            .filter(|f| !used.contains(f))
-            .collect();
-        if !pool.is_empty() {
-            let offset = (seed % pool.len() as u64) as usize;
-            pool.rotate_left(offset);
-        }
-        let mut remaining = pool.into_iter();
         let players = self
             .player_slots()
             .into_iter()
@@ -541,14 +532,8 @@ impl Room {
                 };
                 PlayerSetup {
                     name: o.map_or_else(|| name(&s.name), |o| o.name.clone()),
-                    faction: {
-                        let choice = o.map_or(s.faction, |o| o.faction);
-                        if choice != FactionChoice::Random {
-                            choice.resolve(seed, i)
-                        } else {
-                            remaining.next().unwrap_or_else(|| choice.resolve(seed, i))
-                        }
-                    },
+                    faction: chosen(i)
+                        .unwrap_or_else(|| pool.remove(faction_choice_index(seed, i, pool.len()))),
                     team: TeamId(team as u8),
                     is_human: s.kind.human(),
                     difficulty: s.difficulty,
@@ -583,7 +568,7 @@ mod faction_tests {
         for faction in Faction::ALL {
             let name = serde_json::to_value(faction).unwrap();
             let choice: FactionChoice = serde_json::from_value(name).unwrap();
-            assert_eq!(choice.resolve(0, 0), faction);
+            assert_eq!(choice.chosen(), Some(faction));
         }
     }
 
@@ -632,17 +617,44 @@ mod faction_tests {
     }
 
     #[test]
-    fn random_rotates_legacy_factions_without_seed_overflow() {
-        // The modulo is taken before adding the slot so u64::MAX never overflows.
-        assert_eq!(FactionChoice::Random.resolve(3, 0), Faction::Germany);
-        assert_eq!(
-            FactionChoice::Random.resolve(u64::MAX, 1),
-            Faction::ALL[((u64::MAX % 9) as usize + 1) % 9]
-        );
-        let picks: std::collections::BTreeSet<_> = (0..8)
-            .map(|slot| FactionChoice::Random.resolve(5, slot))
-            .collect();
-        assert_eq!(picks.len(), 8);
+    fn random_seats_draw_what_the_lobby_shows_and_every_people_but_the_beta_ones() {
+        use legatum_client::lobby::{self, LobbyMode, MapSizeId, SlotKind};
+        let mut seen = std::collections::BTreeSet::new();
+        for seed in (0..40).chain([u64::MAX]) {
+            let lobby = lobby::new_lobby(LobbyMode::Host, seed.to_string(), Default::default());
+            let mut lobby = lobby::set_map_size(&lobby, MapSizeId::Large);
+            for slot in &mut lobby.slots {
+                slot.faction = lobby::FactionChoice::Random;
+            }
+            lobby.slots[2].faction = lobby::FactionChoice::Is(Faction::Aztecs);
+            let seats: Vec<_> = lobby
+                .slots
+                .iter()
+                .map(|s| {
+                    serde_json::json!({
+                        "kind": match s.kind {
+                            SlotKind::You => "host",
+                            SlotKind::Human => "open",
+                            SlotKind::Ai => "ai",
+                            SlotKind::Closed => "closed",
+                        },
+                        "name": s.name, "faction": s.faction, "team": s.team,
+                    })
+                })
+                .collect();
+            let config = serde_json::from_value(serde_json::json!({
+                "seed": lobby.seed, "width": 48, "height": 32, "seats": seats,
+            }))
+            .unwrap();
+            let factions = |setup: legatum_core::GameSetup| {
+                setup.players.iter().map(|p| p.faction).collect::<Vec<_>>()
+            };
+            let room = factions(Room::new("t".into(), config).setup());
+            assert_eq!(room, factions(lobby::build_setup(&lobby).unwrap()));
+            seen.extend(room);
+        }
+        assert_eq!(seen.len(), Faction::ALL.len() - 2, "{seen:?}");
+        assert!(!seen.contains(&Faction::Russia) && !seen.contains(&Faction::Inca));
     }
 
     #[test]
