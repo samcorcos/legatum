@@ -340,7 +340,7 @@ export function GameScreen({ phone }: { phone: boolean }) {
         </ConnBanner>
       ) : conn === 'taken' ? (
         <ConnBanner why="This seat is now being played in another window.">
-          <button className="btn" onClick={() => useGame.getState().rejoinOnline()}>Rejoin here</button>
+          <button className="btn primary" onClick={() => useGame.getState().rejoinOnline()}>Rejoin here</button>
           <LeaveButton />
         </ConnBanner>
       ) : conn === 'closed' ? (

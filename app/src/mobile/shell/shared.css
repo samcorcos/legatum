@@ -108,14 +108,19 @@
 .mobile-game:has(.m-sheet, .m-rpage, .m-rp, .m-page) .closed-why p { display: none; }
 .mobile-game > .conn-banner { box-sizing: border-box; width: max-content; max-width: calc(100% - 24px); }
 :root:root:root .mobile-game:has(> .conn-banner) .m-sheet { max-height: min(72%, calc(100% - 168px)); }
-/* A full page keeps its header, then the banner, then the page: the header makes room for the banner's own height. */
-.mobile-game:has(.m-rpage, .m-rp, .m-page) > .conn-banner { top: calc(env(safe-area-inset-top, 0px) + 60px); }
-.mobile-game :is(.m-vr-nav, .m-rp-nav, .m-page > .m-nav) { margin-bottom: calc(var(--conn-h, -16px) + 16px); }
-/* A short window (a phone on its side): the banner takes the top row, on one line, so the sheet keeps room for its contents. */
+/* A page over the map (the race, a deal, research) keeps its header row, then the banner, then its contents: the header makes
+   room for the banner's own height. The empire page and the war plate have no header row, so their body moves.
+   Settings, Account and Load an earlier turn are modal dialogs: they cover the banner. */
+.mobile-game:has(.m-rpage, .m-rp) > .conn-banner { top: calc(env(safe-area-inset-top, 0px) + 60px); }
+.mobile-game:has(> .conn-banner) :is(.m-vr-nav, .m-rp-nav) { margin-bottom: calc(var(--conn-h) + 16px); }
+.mobile-game:has(> .conn-banner) .m-ep-body { margin-top: calc(env(safe-area-inset-top, 0px) + var(--conn-h) + 68px); }
+/* A short window (a phone on its side): the banner is one line, and over a sheet it takes the top row, so the sheet
+   keeps room for its contents. */
 @media (max-height: 480px) {
   .mobile-game:has(.m-sheet) > .conn-banner { top: 8px; }
-  .mobile-game:has(.m-sheet, .m-rpage, .m-rp, .m-page) > .conn-banner { flex-wrap: nowrap; }
-  .mobile-game:has(.m-sheet, .m-rpage, .m-rp, .m-page) > .conn-banner .closed-why { flex: 0 1 auto; }
+  .mobile-game:has(.m-sheet, .m-rpage, .m-rp) > .conn-banner { flex-wrap: nowrap; }
+  .mobile-game:has(.m-sheet, .m-rpage, .m-rp) > .conn-banner .closed-why { flex: 0 1 auto; }
+  .mobile-game:has(> .conn-banner) .m-ep-hero { height: 112px; }
   :root:root:root .mobile-game:has(> .conn-banner) .m-sheet { max-height: calc(100% - 82px); }
 }
 

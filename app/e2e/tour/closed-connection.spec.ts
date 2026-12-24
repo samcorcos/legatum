@@ -99,6 +99,32 @@ for (const size of [...SIZES, { name: '390x664', width: 390, height: 664 }, { na
         await page.evaluate((key) => (window as unknown as GameWindow).legatum.setState({ [key]: false }), open);
         await expect(page.locator(first)).toBeHidden();
       }
+      // The empire page and the war plate have no header row: their body starts below the banner too.
+      for (const open of ['empire', 'war'] as const) {
+        await page.evaluate((open) => (window as unknown as GameWindow).legatum.setState((s) => {
+          const view = s.views![s.seat], team = view.standings.find((t) => t.team !== view.team)!.team;
+          return open === 'empire' ? { diplomacyOpen: true, diplomacyTeam: team } : { diplomacyTakeover: { mode: 'war' as const, team } };
+        }), open);
+        const contents = page.locator('.m-ep-body');
+        await expect(contents).toBeVisible();
+        await shot(page, size as (typeof SIZES)[number], `c07-${name}-${open}`);
+        const [bar, below, title] = await Promise.all([banner, contents, contents.locator('h1')].map(async (l) => (await l.boundingBox())!));
+        if (open === 'empire') {
+          const back = (await page.getByTestId('empire-back').boundingBox())!;
+          expect(bar.y, `${name} banner clears the back button`).toBeGreaterThanOrEqual(back.y + back.height);
+        }
+        expect(bar.y + bar.height, `${name} banner ends above the page (${open})`).toBeLessThanOrEqual(below.y);
+        expect(title.y + title.height, `the title shows without scrolling (${name}, ${open})`).toBeLessThanOrEqual(below.y + below.height);
+        await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ diplomacyOpen: false, diplomacyTeam: null, diplomacyTakeover: null }));
+        await expect(contents).toBeHidden();
+      }
     }
+    if (!phone) return;
+    // Settings is a modal dialog, which covers the banner: it leaves no empty space for it.
+    await page.getByRole('button', { name: /^Menu/ }).click();
+    await page.getByTestId('menu-settings').click();
+    const settings = page.getByTestId('settings-page');
+    const [nav, body] = await Promise.all(['.m-nav', '.m-page-body'].map(async (part) => (await settings.locator(part).boundingBox())!));
+    expect(Math.abs(body.y - nav.y - nav.height)).toBeLessThan(2);
   });
 });
