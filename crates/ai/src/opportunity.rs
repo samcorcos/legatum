@@ -552,6 +552,9 @@ impl Planner<'_> {
                 {
                     continue;
                 }
+                if u.owner == v.me && u_region != 0 && h != u.pos && regions[i] != u_region {
+                    continue;
+                }
                 let b = bound(h);
                 if b <= approach {
                     candidates.push((b, h.distance(u.pos), h, i));
@@ -678,15 +681,15 @@ impl Planner<'_> {
         if force.is_empty() {
             return None;
         }
-        let mut sim = prospective.clone_for_combat_sim();
+        let mut ids: Vec<UnitId> = force.iter().map(|(u, _, _)| u.id).collect();
+        let me = prospective.me;
+        let mut sim =
+            prospective.clone_for_combat_sim_filtered(|u| u.owner != me || ids.contains(&u.id));
         for (plane, _) in planes {
             if !sim.aircraft.iter().any(|a| a.id == plane.id) {
                 sim.aircraft.push(plane.clone());
             }
         }
-        let mut ids: Vec<UnitId> = force.iter().map(|(u, _, _)| u.id).collect();
-        sim.units
-            .retain(|u| u.owner != sim.me || ids.contains(&u.id));
         // Gene `joint_siege`: other teams at War with the city's owner whose units already
         // stand within 3 tiles of the city fight it too. They join the forecast as part of
         // the force, in place from the first round; their losses are not ours.
@@ -779,7 +782,32 @@ impl Planner<'_> {
         } else {
             0
         };
+        let force_max_dist = sim
+            .units
+            .iter()
+            .filter(|u| ids.contains(&u.id))
+            .map(|u| u.pos.distance(city.pos))
+            .max()
+            .unwrap_or(0);
+        let mut force_indices: Vec<usize> = Vec::with_capacity(ids.len());
+        let mut enemies: Vec<SiegeEnemy> = Vec::new();
+        #[derive(Clone, Copy)]
+        struct SiegeEnemy {
+            id: UnitId,
+            owner: PlayerId,
+            pos: Hex,
+            kind: UnitKind,
+            ranged: i32,
+            range: i32,
+            max_moves: i32,
+        }
         for round in 1..=approach + window {
+            force_indices.clear();
+            for (idx, u) in sim.units.iter().enumerate() {
+                if ids.contains(&u.id) {
+                    force_indices.push(idx);
+                }
+            }
             // Enemy fire first: the city's strike (walls only) and any ranged defender.
             let mut incoming = BTreeMap::<UnitId, i32>::new();
             if let Some(c) = sim
@@ -787,12 +815,11 @@ impl Planner<'_> {
                 .iter()
                 .find(|c| c.pos == city.pos && c.hp > 0 && sim.at_war(sim.me, c.owner))
             {
-                let shot = sim
-                    .units
+                let shot = force_indices
                     .iter()
+                    .map(|&idx| &sim.units[idx])
                     .filter(|u| {
-                        ids.contains(&u.id)
-                            && u.owner == sim.me
+                        u.owner == sim.me
                             && u.military
                             && u.pos != c.pos
                             && u.pos.distance(c.pos) <= 2
@@ -812,33 +839,34 @@ impl Planner<'_> {
             // On a surprise declaration the defender chose this turn's orders at
             // Peace. Its standing city shot still resolves, but its units cannot
             // retroactively order attacks against a war they had not seen.
-            #[derive(Clone, Copy)]
-            struct SiegeEnemy {
-                id: UnitId,
-                owner: PlayerId,
-                pos: Hex,
-                kind: UnitKind,
-                ranged: i32,
-                max_moves: i32,
+            enemies.clear();
+            if !(round == 1 && !self.view().teams_at_war(my_team, sim.team_of(city.owner))) {
+                for e in sim.units.iter() {
+                    if !e.military
+                        || e.id == PHANTOM
+                        || e.kind == UnitKind::Scout
+                        || !sim.at_war(me, e.owner)
+                    {
+                        continue;
+                    }
+                    let reach = e
+                        .max_moves
+                        .max(1)
+                        .max(if e.ranged > 0 { e.range } else { 0 });
+                    if e.pos.distance(city.pos) > force_max_dist + reach {
+                        continue;
+                    }
+                    enemies.push(SiegeEnemy {
+                        id: e.id,
+                        owner: e.owner,
+                        pos: e.pos,
+                        kind: e.kind,
+                        ranged: e.ranged,
+                        range: e.range,
+                        max_moves: e.max_moves,
+                    });
+                }
             }
-            let enemies: Vec<SiegeEnemy> =
-                if round == 1 && !self.view().teams_at_war(my_team, sim.team_of(city.owner)) {
-                    Vec::new()
-                } else {
-                    sim.units
-                        .iter()
-                        .filter(|e| e.military && e.id != PHANTOM && sim.at_war(me, e.owner))
-                        .filter(|e| e.kind != UnitKind::Scout)
-                        .map(|e| SiegeEnemy {
-                            id: e.id,
-                            owner: e.owner,
-                            pos: e.pos,
-                            kind: e.kind,
-                            ranged: e.ranged,
-                            max_moves: e.max_moves,
-                        })
-                        .collect()
-                };
             // Gene `forecast_garrison_holds`: the besieged city's garrison holds it and
             // only shoots (combat lab, 2026-11-08: Hard garrisons charged out 0 times in
             // 403 siege turns; the forecast had them hitting the weakest attacker every round).
@@ -871,20 +899,30 @@ impl Planner<'_> {
                 } else {
                     modes
                 };
-                let hit = sim
-                    .units
-                    .iter()
-                    .filter(|u| ids.contains(&u.id))
-                    .flat_map(|u| modes.iter().map(move |m| (u, *m)))
-                    .filter(|(u, mode)| {
-                        *mode == AttackMode::Ranged
-                            || u.pos.distance(enemy.pos) <= enemy.max_moves.max(1)
-                    })
-                    .filter_map(|(u, mode)| {
-                        forecast_attack_mode_quiet(&sim, enemy.id, u.pos, mode)
-                            .map(|f| (f.expected_damage_to_defender, std::cmp::Reverse(u.id)))
-                    })
-                    .max();
+                if modes.is_empty() {
+                    continue;
+                }
+                let melee_reach = enemy.max_moves.max(1);
+                let mut hit: Option<(i32, std::cmp::Reverse<UnitId>)> = None;
+                for &idx in &force_indices {
+                    let u = &sim.units[idx];
+                    let dist = u.pos.distance(enemy.pos);
+                    for &m in modes {
+                        let in_reach = match m {
+                            AttackMode::Ranged => dist <= enemy.range,
+                            AttackMode::Melee => dist <= melee_reach,
+                        };
+                        if !in_reach {
+                            continue;
+                        }
+                        if let Some(f) = forecast_attack_mode_quiet(&sim, enemy.id, u.pos, m) {
+                            let cand = (f.expected_damage_to_defender, std::cmp::Reverse(u.id));
+                            if hit.is_none_or(|best| cand > best) {
+                                hit = Some(cand);
+                            }
+                        }
+                    }
+                }
                 if let Some((damage, std::cmp::Reverse(id))) = hit {
                     *incoming.entry(id).or_default() += damage;
                 }
@@ -892,17 +930,23 @@ impl Planner<'_> {
             sim.me = me;
             sim.team = my_team;
             for u in &mut sim.units {
-                u.hp -= incoming.get(&u.id).copied().unwrap_or(0);
+                if let Some(&dmg) = incoming.get(&u.id) {
+                    u.hp -= dmg;
+                }
             }
             sim.units.retain(|u| u.hp > 0);
+            force_indices.clear();
+            for (idx, u) in sim.units.iter().enumerate() {
+                if ids.contains(&u.id) {
+                    force_indices.push(idx);
+                }
+            }
             // Our volley shares one snapshot.
-            let volley: i32 = sim
-                .units
+            let volley: i32 = force_indices
                 .iter()
+                .map(|&idx| &sim.units[idx])
                 .filter(|u| {
-                    ids.contains(&u.id)
-                        && crate::composition::shooter_only(u.kind, u.ranged)
-                        && ready(&u.id, round)
+                    crate::composition::shooter_only(u.kind, u.ranged) && ready(&u.id, round)
                 })
                 .filter_map(|u| {
                     forecast_attack_mode_quiet(&sim, u.id, city.pos, AttackMode::Ranged)
@@ -917,19 +961,17 @@ impl Planner<'_> {
                     })
                     .map(|f| f.expected_damage_to_defender)
                     .sum::<i32>();
-            crate::analysis::damage_tile_defender(&mut sim, city.pos, volley);
             // Melee, healthiest first; a 0-HP city with no garrison falls to the next one in.
-            let mut melee: Vec<(i32, UnitId)> = sim
-                .units
+            // Collect before `damage_tile_defender` mutates `sim.units` (which only damages
+            // enemies at `city.pos` and can remove a garrison, shifting unit indices).
+            let mut melee: Vec<(i32, UnitId)> = force_indices
                 .iter()
-                .filter(|u| {
-                    ids.contains(&u.id)
-                        && crate::composition::charges(u.kind)
-                        && ready(&u.id, round)
-                })
+                .map(|&idx| &sim.units[idx])
+                .filter(|u| crate::composition::charges(u.kind) && ready(&u.id, round))
                 .map(|u| (-u.hp, u.id))
                 .collect();
             melee.sort();
+            crate::analysis::damage_tile_defender(&mut sim, city.pos, volley);
             // The Hard Sparta wall forecast must price its concentrated melee assault
             // by the engine's split counterattack. Keep other strike forecasts on their
             // established policy while this siege-specific change is measured.

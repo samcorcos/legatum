@@ -415,20 +415,17 @@ impl<'a> Ctx<'a> {
             self.move_costs = move_costs;
             return;
         }
-        let land_passable: Vec<bool> = self
-            .view
-            .tiles
-            .iter()
-            .map(|t| {
-                self.entry.can_enter(self.view, t.owner) && t.explored && t.move_cost().is_some()
-            })
-            .collect();
         self.land_region = vec![None; n];
         self.move_region = vec![None; n];
         let table = neighbor_table(self.view.width, self.view.height);
-        let mut stack = Vec::new();
+        let tiles = self.view.tiles.as_slice();
+        let is_land_passable = |i: usize| {
+            move_costs[i].is_some()
+                && (!can_embark || tiles[i].terrain != Some(legatum_core::Terrain::Coast))
+        };
+        let mut stack = Vec::with_capacity(64);
         for start in 0..n {
-            if self.land_region[start].is_some() || !land_passable[start] {
+            if self.land_region[start].is_some() || !is_land_passable(start) {
                 continue;
             }
             self.land_region[start] = Some(start);
@@ -439,7 +436,7 @@ impl<'a> Ctx<'a> {
                     if j == OFF_MAP {
                         continue;
                     }
-                    if self.land_region[j].is_none() && land_passable[j] {
+                    if self.land_region[j].is_none() && is_land_passable(j) {
                         self.land_region[j] = Some(start);
                         stack.push(j);
                     }
@@ -525,8 +522,7 @@ impl<'a> Ctx<'a> {
 
     /// How many unexplored tiles lie within 2 of `h` (what a scout would reveal there).
     pub fn unexplored_near(&self, h: Hex) -> i32 {
-        h.within(2)
-            .into_iter()
+        h.within_iter(2)
             .filter(|n| self.view.tile(*n).is_some_and(|t| !t.explored))
             .count() as i32
     }

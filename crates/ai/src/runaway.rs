@@ -403,9 +403,13 @@ impl Planner<'_> {
             };
             Some(war)
         };
-        let war_ctx = war_view
-            .as_deref()
-            .map(|war| crate::analysis::Ctx::prospective(war, &self.ctx));
+        let war_ctx = (turns <= 0)
+            .then(|| {
+                war_view
+                    .as_deref()
+                    .map(|war| crate::analysis::Ctx::prospective(war, &self.ctx))
+            })
+            .flatten();
         let route = war_ctx.as_ref().unwrap_or(&self.ctx);
         cities.iter().any(|city| {
             let ours: Vec<_> = if turns > 0 {

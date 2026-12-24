@@ -1842,6 +1842,8 @@ pub(crate) struct Planner<'a> {
     /// Memoized `walk_turns` for own-unit routes in `assault_tiles`, keyed by
     /// `(target_team, at_war, from_idx, to_idx, max_moves)`.
     pub(crate) assault_walk_turns: WalkTurnMemo,
+    /// Memoized `remembered_border_risks()` for this planning pass.
+    pub(crate) remembered_border_risks_memo: std::cell::OnceCell<Vec<bool>>,
     /// Gene `buy_hold`: this pass's held Gold (`gold_hold.rs`), computed once.
     pub(crate) held_gold: std::cell::Cell<Option<i32>>,
     /// Prospective war views cloned at most once per rival team during this planning pass.
@@ -2053,6 +2055,7 @@ impl<'a> Planner<'a> {
             combat_foes: Default::default(),
             assault_blocked: Default::default(),
             assault_walk_turns: Default::default(),
+            remembered_border_risks_memo: Default::default(),
         }
     }
 

@@ -1516,9 +1516,8 @@ impl Planner<'_> {
         let c_common = common.chance();
         let land = city
             .pos
-            .within(1)
-            .iter()
-            .filter(|h| v.tile(**h).is_some_and(|t| t.owner == Some(city.owner)))
+            .within_iter(1)
+            .filter(|h| v.tile(*h).is_some_and(|t| t.owner == Some(city.owner)))
             .count() as i32;
         // Rival city yields are private. The public Largest Economy metric is Gold plus
         // Production; allocate its owner's total across cities by population plus a

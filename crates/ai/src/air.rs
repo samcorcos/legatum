@@ -1638,7 +1638,8 @@ mod tests {
             idle: vec!["Research Lab".into(), "Tank".into()],
             held: vec![],
             spare: 1,
-        }];
+        }]
+        .into();
         assert!(crate::supply_value::unmet(&view, Resource::Oil) > 0);
         let city = view
             .cities
@@ -1971,7 +1972,7 @@ mod tests {
         for plane in &mut view.aircraft {
             upgradable(plane, UnitKind::StealthFighter, 100);
         }
-        view.supply = vec![spare_of(Resource::Silicon, 1)];
+        view.supply = vec![spare_of(Resource::Silicon, 1)].into();
         let upgrades = |view: &PlayerView| -> Vec<UnitId> {
             air_orders(view, true)
                 .into_iter()

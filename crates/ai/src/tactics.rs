@@ -589,8 +589,7 @@ impl Planner<'_> {
                 if let Some((unit, to)) = relief.into_iter().find_map(|u| {
                     let spot = enemy
                         .pos
-                        .within(u.range)
-                        .into_iter()
+                        .within_iter(u.range)
                         .filter(|h| {
                             *h != u.pos
                                 && *h != enemy.pos
@@ -1000,8 +999,7 @@ impl Planner<'_> {
         let current = self.unit_exposure_key(u, u.pos);
         let mut spots: Vec<_> = u
             .pos
-            .within(u.max_moves.max(1))
-            .into_iter()
+            .within_iter(u.max_moves.max(1))
             .filter(|h| {
                 *h != u.pos
                     && self.ctx.reachable(u.pos, *h)

@@ -1022,21 +1022,28 @@ pub fn update_supply(state: &mut GameState, events: &mut Vec<Event>) {
             })
             .collect();
         let mut changes = Vec::new();
+        let mut cached_supply: Option<ViewSupply> = None;
         for resource in Resource::STRATEGIC {
-            let supply = supplied(state, p, resource);
             let mut order: Vec<usize> = (0..records.len())
                 .filter(|i| records[*i].resource == resource)
                 .collect();
-            order.sort_by_key(|i| (records[*i].since, records[*i].user));
-            for (rank, i) in order.iter().enumerate() {
-                records[*i].idle = rank as i32 >= supply;
-            }
-            let idle = order.iter().filter(|i| records[**i].idle).count() as u32;
             let was = player
                 .supply
                 .iter()
                 .filter(|r| r.resource == resource && r.idle)
                 .count() as u32;
+            if order.is_empty() && was == 0 {
+                continue;
+            }
+            let supply = cached_supply
+                .get_or_insert_with(|| ViewSupply::new(state, p))
+                .supplied(p, resource);
+            debug_assert_eq!(supply, supplied(state, p, resource));
+            order.sort_by_key(|i| (records[*i].since, records[*i].user));
+            for (rank, i) in order.iter().enumerate() {
+                records[*i].idle = rank as i32 >= supply;
+            }
+            let idle = order.iter().filter(|i| records[**i].idle).count() as u32;
             if idle != was {
                 changes.push(Event::SupplyShortage {
                     player: p,

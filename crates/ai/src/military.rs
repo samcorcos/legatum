@@ -1737,7 +1737,7 @@ impl Planner<'_> {
                 continue;
             }
             for home in &self.ctx.own_cities {
-                for h in home.pos.within(6) {
+                for h in home.pos.within_iter(6) {
                     if v.tile(h)
                         .is_some_and(|t| t.explored && t.owner == Some(p.id))
                     {
@@ -1752,8 +1752,7 @@ impl Planner<'_> {
         };
         // Look from the nearest tile we may stand on; at peace that is our side of the border.
         let Some(spot) = lead
-            .within(2)
-            .into_iter()
+            .within_iter(2)
             .filter(|h| {
                 v.tile(*h).is_some_and(|t| {
                     t.terrain.and_then(|t| t.move_cost()).is_some()
@@ -1861,8 +1860,7 @@ impl Planner<'_> {
     /// in place).
     fn out_of_city_range(&self, u: &UnitView, city: Option<&CityView>) -> Option<Hex> {
         u.pos
-            .within(u.max_moves)
-            .into_iter()
+            .within_iter(u.max_moves)
             .filter(|h| {
                 self.free_tile_for(u, *h)
                     && self.reaches_this_turn(u, *h)
@@ -1883,8 +1881,7 @@ impl Planner<'_> {
             .or_else(|| {
                 let c = city?;
                 u.pos
-                    .within(u.max_moves)
-                    .into_iter()
+                    .within_iter(u.max_moves)
                     .filter(|h| {
                         h.distance(c.pos) > u.pos.distance(c.pos)
                             && self.free_tile_for(u, *h)
@@ -2946,8 +2943,7 @@ impl Planner<'_> {
             }
             let spot = city
                 .pos
-                .within(HOME_RADIUS)
-                .into_iter()
+                .within_iter(HOME_RADIUS)
                 .filter(|h| {
                     self.free_tile_for(u, *h)
                         && self.can_defend_at(u, *h)
@@ -3034,8 +3030,7 @@ impl Planner<'_> {
         }
         let mut spots: Vec<Hex> = city
             .pos
-            .within(HOME_RADIUS)
-            .into_iter()
+            .within_iter(HOME_RADIUS)
             .filter(|h| self.free_tile_for(u, *h) && self.can_defend_at(u, *h))
             .collect();
         spots.sort_by_key(|h| {
@@ -3063,8 +3058,7 @@ impl Planner<'_> {
             // while the city falls helps nobody: close in to strike the attackers next turn.
             let closer = city
                 .pos
-                .within(HOME_RADIUS + 1)
-                .into_iter()
+                .within_iter(HOME_RADIUS + 1)
                 .filter(|h| {
                     h.distance(city.pos) < u.pos.distance(city.pos)
                         && self.free_tile_for(u, *h)
@@ -5089,8 +5083,7 @@ impl Planner<'_> {
                 if free < 2
                     && let Some(to) = city
                         .pos
-                        .within(3)
-                        .into_iter()
+                        .within_iter(3)
                         .filter(|h| {
                             h.distance(city.pos) >= 2
                                 && self.free_tile_for(u, *h)
@@ -5109,8 +5102,7 @@ impl Planner<'_> {
             }
             let spot = city
                 .pos
-                .within(1)
-                .into_iter()
+                .within_iter(1)
                 .filter(|h| self.free_tile_for(u, *h) && self.can_defend_at(u, *h))
                 .min_by_key(|h| (h.distance(u.pos), *h));
             match spot {

@@ -1331,7 +1331,7 @@ impl Planner<'_> {
             scouts: 0,
             settler_pipeline: 0,
             relay_started: false,
-            sites: self.count_good_sites(4),
+            sites: -1,
         };
         for u in &ctx.own_units {
             tally.add(ProductionItem::Unit { unit: u.kind });
@@ -4063,7 +4063,7 @@ impl Planner<'_> {
             scouts: 0,
             settler_pipeline: 0,
             relay_started: false,
-            sites: self.count_good_sites(4),
+            sites: -1,
         };
         for u in &self.ctx.own_units {
             tally.add(ProductionItem::Unit { unit: u.kind });
@@ -4461,28 +4461,6 @@ impl Planner<'_> {
                     // Production, a short journey, founding, then a few turns to contribute.
                     // Do not consume population on a settler that cannot repay it this game.
                     let time = opt.turns >= 0 && opt.turns + 24 < self.turns_remaining();
-                    // Any good site in the empire's reach counts, not only this city's
-                    // surroundings: the core city trains the Settler for the frontier.
-                    let best_site = self
-                        .ctx
-                        .site_score
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(i, score)| {
-                            let h = self.ctx.hex_at(i);
-                            score
-                                .map(|s| self.india_site_value(h, s))
-                                .filter(|s| *s >= self.decisions.settler_min_site_score)
-                                .filter(|_| {
-                                    self.ctx.own_cities.iter().any(|home| {
-                                        home.pos.distance(h)
-                                            <= self.decisions.settler_max_site_distance
-                                    }) && self.ctx.reachable(c.pos, h)
-                                        && !self.ctx.in_danger(h)
-                                })
-                        })
-                        .max();
-                    let room = best_site.is_some();
                     // Grow, invest, then export one citizen. The first colony is urgent;
                     // later settlers come from developed cities instead of resetting every
                     // new settlement to population one. Count the full pipeline.
@@ -4556,6 +4534,48 @@ impl Planner<'_> {
                     };
                     let army_ok = (!early || t.army >= army_floor || self.first_settler_pending(c))
                         && !(mongol_unwalled && at_war_rival && t.army < cities + 2);
+                    let pipeline_ok = t.settler_pipeline < pipeline_limit;
+                    // When production tracing is off, skip expensive full-map settlement scoring
+                    // (`LazySites` + `count_good_sites`) if any cheap Settler gate already fails.
+                    if self.production_trace.is_none()
+                        && (threatened
+                            || local_siege
+                            || !pop_ok
+                            || !want
+                            || !time
+                            || !developed
+                            || !army_ok
+                            || !pipeline_ok)
+                    {
+                        return 0;
+                    }
+                    // Any good site in the empire's reach counts, not only this city's
+                    // surroundings: the core city trains the Settler for the frontier.
+                    let best_site = self
+                        .ctx
+                        .site_score
+                        .iter()
+                        .enumerate()
+                        .filter_map(|(i, score)| {
+                            let h = self.ctx.hex_at(i);
+                            score
+                                .map(|s| self.india_site_value(h, s))
+                                .filter(|s| *s >= self.decisions.settler_min_site_score)
+                                .filter(|_| {
+                                    self.ctx.own_cities.iter().any(|home| {
+                                        home.pos.distance(h)
+                                            <= self.decisions.settler_max_site_distance
+                                    }) && self.ctx.reachable(c.pos, h)
+                                        && !self.ctx.in_danger(h)
+                                })
+                        })
+                        .max();
+                    let room = best_site.is_some();
+                    let sites = if t.sites < 0 {
+                        self.count_good_sites(4)
+                    } else {
+                        t.sites
+                    };
                     let mut gates = SettlerGates {
                         threatened,
                         pop_ok,
@@ -4564,8 +4584,8 @@ impl Planner<'_> {
                         room,
                         developed,
                         army_ok,
-                        sites_ok: t.sites > t.settler_pipeline,
-                        pipeline_ok: t.settler_pipeline < pipeline_limit,
+                        sites_ok: sites > t.settler_pipeline,
+                        pipeline_ok,
                         value: 0,
                     };
                     let value = if !threatened

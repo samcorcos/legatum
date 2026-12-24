@@ -1560,14 +1560,68 @@ impl DiplomacyView {
     }
 }
 
+/// Lightweight diplomacy view for `ViewDetail::Map` and `tactical_view`: carries only the
+/// relation state and open-borders set needed for war/alliance/border checks, skipping
+/// proposals, diplomatic actions, coalition exploration, and deal/supply tables.
+pub(crate) fn tactical_view(state: &GameState) -> DiplomacyView {
+    let (legacy, relations, open_borders) = match &state.diplomacy {
+        None => (true, Vec::new(), Vec::new()),
+        Some(d) => (
+            false,
+            d.relations.clone(),
+            d.open_borders.iter().copied().collect(),
+        ),
+    };
+    DiplomacyView {
+        replies: Vec::new(),
+        coalition: None,
+        pact: None,
+        exploration: coalition::ExplorationView {
+            native_land: 0,
+            borrowed_current: 0,
+        },
+        betrayals: Vec::new(),
+        upkeep_waivers: Vec::new(),
+        queued: Vec::new(),
+        legacy,
+        relations,
+        alliances: Vec::new(),
+        proposals: Vec::new(),
+        calls: Vec::new(),
+        superseded: Vec::new(),
+        peace_cooldowns: Vec::new(),
+        met: Vec::new(),
+        open_borders,
+        gpt_deals: Vec::new(),
+        resource_deals: Vec::new(),
+        effective_resource_transfers: Vec::new(),
+        spare_supply: BTreeMap::new(),
+        deals: false,
+        actions: Vec::new(),
+    }
+}
+
 pub fn view(state: &GameState, me: PlayerId) -> DiplomacyView {
+    view_detail(state, me, true)
+}
+
+/// Like [`view`], skipping `coalition::exploration` (a UI-only sight tally never read by AI
+/// brains) when `full` is false (`view::ViewDetail::Decisions`).
+pub(crate) fn view_detail(state: &GameState, me: PlayerId, full: bool) -> DiplomacyView {
     let team = state.team_of(me);
     let Some(d) = &state.diplomacy else {
         return DiplomacyView {
             replies: Vec::new(),
             coalition: None,
             pact: None,
-            exploration: coalition::exploration(state, me),
+            exploration: if full {
+                coalition::exploration(state, me)
+            } else {
+                coalition::ExplorationView {
+                    native_land: 0,
+                    borrowed_current: 0,
+                }
+            },
             betrayals: Vec::new(),
             upkeep_waivers: Vec::new(),
             queued: Vec::new(),
@@ -1717,7 +1771,14 @@ pub fn view(state: &GameState, me: PlayerId) -> DiplomacyView {
             .collect(),
         coalition: coalition::from_state(state),
         pact: pact::view(state, d, me),
-        exploration: coalition::exploration(state, me),
+        exploration: if full {
+            coalition::exploration(state, me)
+        } else {
+            coalition::ExplorationView {
+                native_land: 0,
+                borrowed_current: 0,
+            }
+        },
         betrayals: d
             .betrayals
             .iter()

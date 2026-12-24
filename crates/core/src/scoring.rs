@@ -120,10 +120,20 @@ pub fn refresh_decadence(state: &mut GameState) {
 /// An empire's public economy value: Gold plus Production across its cities.
 pub fn economy_value(state: &GameState, p: PlayerId) -> i32 {
     let wonders = economy::map_wonders(state);
+    economy_value_with_wonders(state, p, &wonders)
+}
+
+/// [`economy_value`] reusing a pre-collected `economy::map_wonders(state)` list.
+pub(crate) fn economy_value_with_wonders(
+    state: &GameState,
+    p: PlayerId,
+    wonders: &[(usize, crate::wonders::Wonder)],
+) -> i32 {
+    let denials = economy::denial_sources(state, p);
     state
         .cities_of(p)
         .map(|c| {
-            let y = economy::city_totals_with_wonders(state, c, &wonders);
+            let y = economy::city_totals_with_wonders_and_denials(state, c, wonders, &denials);
             y.gold.saturating_add(y.production)
         })
         .fold(0_i32, i32::saturating_add)
@@ -317,7 +327,41 @@ pub fn team_score(state: &GameState, team: TeamId) -> u32 {
 }
 
 pub fn vp_total(state: &GameState, p: PlayerId) -> u32 {
-    vp(state, p).iter().map(|(_, v)| v).sum()
+    let mut total = 0u32;
+    let player = state.player(p);
+    if let Some(building) = player.great_work_completed {
+        for tile in &state.map.tiles {
+            if tile
+                .landmark
+                .is_some_and(|s| s.of == p && s.building == building)
+                && tile.owner == Some(p)
+            {
+                total += GREAT_WORK_VP;
+            }
+        }
+    }
+    for (era, record) in &player.eras {
+        if record.scored.is_some() {
+            total += crate::objectives::card_vp(*era);
+        }
+    }
+    let team = state.team_of(p);
+    for c in state.cities.values() {
+        if c.owner == p && c.original_capital && state.team_of(c.founder) != team {
+            total += CAPITAL_VP;
+        }
+    }
+    for other in &state.players {
+        let holder = match goals::spec_of(state, other.id).kind {
+            goals::GoalKind::Held => goals::held_by(state, other.id),
+            _ => other.faction_goal_done.then_some(other.id),
+        };
+        if holder == Some(p) {
+            total += goals::spec(other.faction).vp;
+        }
+    }
+    debug_assert_eq!(total, vp(state, p).iter().map(|(_, v)| v).sum::<u32>());
+    total
 }
 
 pub fn team_vp(state: &GameState, team: TeamId) -> u32 {

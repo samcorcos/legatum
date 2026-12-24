@@ -792,31 +792,20 @@ pub(crate) fn update_explored_and_seen(
 ) -> Option<BTreeMap<TeamId, BitSet>> {
     let map_len = state.map.len();
     let mut city_idx = vec![u32::MAX; map_len];
-    let mut city_memories: Vec<CityMemory> = Vec::with_capacity(state.cities.len());
+    let mut city_ids: Vec<crate::types::CityId> = Vec::with_capacity(state.cities.len());
     for city in state.cities.values() {
         if let Some(i) = state.map.index(city.pos) {
-            city_idx[i] = city_memories.len() as u32;
-            city_memories.push(CityMemory::from(city));
+            city_idx[i] = city_ids.len() as u32;
+            city_ids.push(city.id);
         }
     }
     let teams = state.teams();
-    let need_contacts = state
-        .diplomacy
-        .as_ref()
-        .and_then(|d| d.contacts.as_ref())
-        .is_some_and(|known| {
-            teams.iter().enumerate().any(|(idx, &a)| {
-                teams[idx + 1..]
-                    .iter()
-                    .any(|&b| !known.contains(&(a.min(b), a.max(b))))
-            })
-        });
     let mut contacts = std::collections::BTreeSet::new();
     // Native sight depends on units, cities, terrain and techs, which this pass doesn't
     // change: compute it once per team, for the team itself and for its allies' shared sight.
     let natives = native_sight_by_team(state, &teams);
     let mut seen_out = return_seen.then(BTreeMap::new);
-    for team in teams {
+    for &team in &teams {
         let native = &natives[&team];
         let seen = visible_from_natives(state, team, &natives);
         if !state.aircraft.is_empty() {
@@ -846,7 +835,16 @@ pub(crate) fn update_explored_and_seen(
                 }
             }
         }
-        if need_contacts {
+        let team_needs_contact = state
+            .diplomacy
+            .as_ref()
+            .and_then(|d| d.contacts.as_ref())
+            .is_some_and(|known| {
+                teams.iter().any(|&other| {
+                    other != team && !known.contains(&(team.min(other), team.max(other)))
+                })
+            });
+        if team_needs_contact {
             team_contacts(state, team, native, &mut contacts);
         }
         let mut observations: Vec<_> = state
@@ -855,6 +853,9 @@ pub(crate) fn update_explored_and_seen(
             .filter(|p| p.team == team)
             .map(|p| (p.id, threat_observations(state, p.id, seen.as_ref())))
             .collect();
+        let city_refs: Vec<&crate::state::City> =
+            city_ids.iter().map(|id| &state.cities[id]).collect();
+        let map_tiles = &state.map.tiles;
         for (obs_idx, player) in state
             .players
             .iter_mut()
@@ -871,7 +872,7 @@ pub(crate) fn update_explored_and_seen(
             // Ascending map indices, just like the full scan. Public ownership and city
             // identity change on explored land; private observations change only in sight.
             for i in seen.iter_ones() {
-                let tile = &state.map.tiles[i];
+                let tile = &map_tiles[i];
                 let ci = city_idx[i];
                 if let Some(mem) = &mut player.tile_memory[i] {
                     mem.owner = tile.owner;
@@ -884,9 +885,10 @@ pub(crate) fn update_explored_and_seen(
                             mem.city = None;
                         }
                     } else {
-                        let cur = &city_memories[ci as usize];
-                        if mem.city.as_ref() != Some(cur) {
-                            mem.city = Some(cur.clone());
+                        let city = city_refs[ci as usize];
+                        match &mut mem.city {
+                            Some(existing) => existing.update_from_city(city),
+                            None => mem.city = Some(CityMemory::from(city)),
                         }
                     }
                 } else {
@@ -896,12 +898,12 @@ pub(crate) fn update_explored_and_seen(
                         improved: tile.improved,
                         terrain_improvement: tile.terrain_improvement,
                         pillaged: tile.pillaged,
-                        city: (ci != u32::MAX).then(|| city_memories[ci as usize].clone()),
+                        city: (ci != u32::MAX).then(|| CityMemory::from(city_refs[ci as usize])),
                     });
                 }
             }
             if public_map_dirty {
-                for (i, tile) in state.map.tiles.iter().enumerate() {
+                for (i, tile) in map_tiles.iter().enumerate() {
                     if seen.get(i) {
                         continue;
                     }
@@ -913,12 +915,12 @@ pub(crate) fn update_explored_and_seen(
                                 memory.city = None;
                             }
                         } else {
-                            let current = &city_memories[ci as usize];
+                            let city = city_refs[ci as usize];
                             match &mut memory.city {
-                                Some(existing) => existing.update_public_identity(current),
+                                Some(existing) => existing.update_public_identity_from_city(city),
                                 None => {
                                     memory.city =
-                                        Some(CityMemory::with_public_identity(current, None));
+                                        Some(CityMemory::with_public_identity_from_city(city));
                                 }
                             }
                         }
@@ -931,7 +933,7 @@ pub(crate) fn update_explored_and_seen(
                             terrain_improvement: None,
                             pillaged: false,
                             city: (ci != u32::MAX).then(|| {
-                                CityMemory::with_public_identity(&city_memories[ci as usize], None)
+                                CityMemory::with_public_identity_from_city(city_refs[ci as usize])
                             }),
                         });
                     }

@@ -442,6 +442,14 @@ impl Map {
             .is_some_and(|dir| ta.has_river_edge(dir))
     }
 
+    /// Indexed form of `has_unbridged_river` when the neighbor direction (`0..6`, `Hex::neighbors`
+    /// order) is already known, avoiding coordinate/direction math inside A* loops.
+    #[inline]
+    pub fn has_unbridged_river_dir(&self, from_idx: usize, to_idx: usize, dir: usize) -> bool {
+        let ta = &self.tiles[from_idx];
+        ta.has_river_edge(dir) && !(ta.is_road() && self.tiles[to_idx].is_road())
+    }
+
     /// Movement cost for a land unit stepping from `from` to adjacent `to`, or `None` if
     /// impassable. Crossing an unbridged river edge adds `RIVER_CROSSING_MOVE_COST` (+1).
     pub fn step_cost(&self, from: Hex, to: Hex) -> Option<i32> {
@@ -456,6 +464,15 @@ impl Map {
     pub fn step_cost_at(&self, from_idx: usize, to_idx: usize) -> Option<i32> {
         let base = self.move_cost_at(to_idx)?;
         let extra = i32::from(self.has_unbridged_river_at(from_idx, to_idx))
+            * crate::rivers::RIVER_CROSSING_MOVE_COST;
+        Some(base + extra)
+    }
+
+    /// Direction-indexed form of `step_cost`, avoiding `hex_at`/`direction_to` divisions.
+    #[inline]
+    pub fn step_cost_dir(&self, from_idx: usize, to_idx: usize, dir: usize) -> Option<i32> {
+        let base = self.move_cost_at(to_idx)?;
+        let extra = i32::from(self.has_unbridged_river_dir(from_idx, to_idx, dir))
             * crate::rivers::RIVER_CROSSING_MOVE_COST;
         Some(base + extra)
     }
@@ -999,6 +1016,75 @@ impl CityMemory {
         self.owner = current.owner;
         if self.name != current.name {
             self.name.clone_from(&current.name);
+        }
+    }
+
+    /// Update an existing `CityMemory` in place from `city`, avoiding `String` allocations when
+    /// the city's name is unchanged.
+    pub fn update_from_city(&mut self, city: &City) {
+        let wall_tier = city.wall_tier();
+        self.id = city.id;
+        self.owner = city.owner;
+        if self.name != city.name {
+            self.name.clone_from(&city.name);
+        }
+        self.population = city.population;
+        self.hp = city.hp;
+        self.walls = wall_tier > 0;
+        self.walls_level = wall_tier;
+        self.walls_upgrades = city.walls_upgrades;
+        self.walls_damage = city.walls_damage;
+        self.citadel = wall_tier >= 2;
+        self.star_fort = wall_tier >= 3;
+        self.has_workshop = city
+            .buildings
+            .iter()
+            .any(|building| crate::data::is_workshop_line_building(*building));
+        self.has_air_defence = crate::data::has_building(&city.buildings, BuildingKind::AirDefence);
+        self.walls_breached_by = city.walls_breached_by;
+        self.constantinople_walls = city.has_constantinople_walls();
+        self.is_capital = city.is_capital;
+        self.razing = city.razing;
+    }
+
+    /// Construct a fogged public-identity `CityMemory` directly from `city` (matching
+    /// `with_public_identity(&CityMemory::from(city), None)` without allocating an intermediate).
+    pub fn with_public_identity_from_city(city: &City) -> Self {
+        Self {
+            id: city.id,
+            owner: city.owner,
+            name: city.name.clone(),
+            population: 1,
+            hp: crate::data::CITY_HP,
+            walls: false,
+            walls_level: 0,
+            walls_upgrades: 0,
+            walls_damage: 0,
+            citadel: false,
+            star_fort: false,
+            has_workshop: false,
+            has_air_defence: false,
+            walls_breached_by: None,
+            constantinople_walls: false,
+            is_capital: false,
+            razing: false,
+        }
+    }
+
+    /// Update an existing fogged `CityMemory`'s public identity directly from `city`.
+    pub fn update_public_identity_from_city(&mut self, city: &City) {
+        if self.id != city.id {
+            *self = Self::with_public_identity_from_city(city);
+            return;
+        }
+        if self.owner != city.owner {
+            self.walls_breached_by = None;
+            self.constantinople_walls = false;
+            self.razing = false;
+        }
+        self.owner = city.owner;
+        if self.name != city.name {
+            self.name.clone_from(&city.name);
         }
     }
 }

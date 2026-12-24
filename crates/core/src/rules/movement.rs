@@ -326,6 +326,7 @@ pub fn resolve_movement_with_standby(
     super::units::wake_threatened_sleepers(state, threats, events);
     let mut occ = Occupancy::new(&state.map);
     let mut borders = MovementBorderCache::default();
+    let mut routing = RoundRouting::default();
     loop {
         aim_pursuits(state, &pursuit, &mut stopped);
         let Some(seen) = movement_round_cached(
@@ -338,6 +339,7 @@ pub fn resolve_movement_with_standby(
             standby,
             &mut occ,
             &mut borders,
+            &mut routing,
             remember,
             events,
         ) else {
@@ -1101,7 +1103,10 @@ impl MovementBorderCache {
 /// Lazily cached per-round routing tables shared across every mover of the same `(owner, military)`.
 #[derive(Default)]
 struct RoundRouting {
-    flags: BTreeMap<(PlayerId, bool), Vec<u8>>,
+    flags: Vec<((PlayerId, bool), Vec<u8>)>,
+    /// Recycled `Vec<u8>` flag buffers kept across movement rounds so 1.5KB buffers are reused
+    /// instead of allocated and freed every round.
+    pool: Vec<Vec<u8>>,
     /// Attackers held this round because the only way round the enemies in front of them
     /// leads away from their target (`next_step`).
     held: BTreeSet<UnitId>,
@@ -1112,6 +1117,25 @@ struct RoundRouting {
 }
 
 impl RoundRouting {
+    fn reset(&mut self, clearing: BTreeSet<UnitId>, charging: BTreeMap<Hex, PlayerId>) {
+        for (_, buf) in self.flags.drain(..) {
+            self.pool.push(buf);
+        }
+        self.held.clear();
+        self.clearing = clearing;
+        self.charging = charging;
+    }
+
+    #[inline]
+    fn flags_slice(&self, owner: PlayerId, military: bool) -> &[u8] {
+        self.flags
+            .iter()
+            .find(|&&(k, _)| k == (owner, military))
+            .expect("routing flags populated")
+            .1
+            .as_slice()
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn flags_for(
         &mut self,
@@ -1123,83 +1147,89 @@ impl RoundRouting {
         owner: PlayerId,
         military: bool,
     ) -> &[u8] {
+        let key = (owner, military);
+        if let Some(pos) = self.flags.iter().position(|&(k, _)| k == key) {
+            return self.flags[pos].1.as_slice();
+        }
         let clearing = &self.clearing;
-        self.flags.entry((owner, military)).or_insert_with(|| {
-            const REL_SAME: u8 = 1;
-            const REL_ALLIED: u8 = 2;
-            const REL_HOSTILE: u8 = 4;
-            let mut rel = [0u8; 256];
-            for p in &state.players {
-                let mut r = 0u8;
-                if state.same_team(owner, p.id) {
-                    r |= REL_SAME;
-                } else if state.allied(owner, p.id) {
-                    r |= REL_ALLIED;
-                }
-                if hostile(state, owner, p.id) {
-                    r |= REL_HOSTILE;
-                }
-                rel[p.id.0 as usize] = r;
+        const REL_SAME: u8 = 1;
+        const REL_ALLIED: u8 = 2;
+        const REL_HOSTILE: u8 = 4;
+        let mut rel = [0u8; 256];
+        for p in &state.players {
+            let mut r = 0u8;
+            if state.same_team(owner, p.id) {
+                r |= REL_SAME;
+            } else if state.allied(owner, p.id) {
+                r |= REL_ALLIED;
             }
-            {
-                let b = PlayerId::BARBARIAN;
-                let mut r = 0u8;
-                if state.same_team(owner, b) {
-                    r |= REL_SAME;
-                } else if state.allied(owner, b) {
-                    r |= REL_ALLIED;
-                }
-                if hostile(state, owner, b) {
-                    r |= REL_HOSTILE;
-                }
-                rel[b.0 as usize] = r;
+            if hostile(state, owner, p.id) {
+                r |= REL_HOSTILE;
             }
-            let mut flags = borders.open_flags_for(state, owner).to_vec();
-            for &i in &occ.occupied {
-                let o = occ.grid[i];
-                let mut bit = 0u8;
-                if let Some(c) = o.city {
-                    let r = rel[state.cities[&c].owner.0 as usize];
-                    if (r & REL_HOSTILE) != 0 {
-                        bit |= BIT_AVOID | BIT_HOSTILE;
-                    } else if (r & REL_ALLIED) != 0 {
-                        bit |= BIT_PASSABLE_CITY;
-                    } else if (r & REL_SAME) == 0 {
-                        bit |= BIT_AVOID;
+            rel[p.id.0 as usize] = r;
+        }
+        {
+            let b = PlayerId::BARBARIAN;
+            let mut r = 0u8;
+            if state.same_team(owner, b) {
+                r |= REL_SAME;
+            } else if state.allied(owner, b) {
+                r |= REL_ALLIED;
+            }
+            if hostile(state, owner, b) {
+                r |= REL_HOSTILE;
+            }
+            rel[b.0 as usize] = r;
+        }
+        let open = borders.open_flags_for(state, owner);
+        let mut flags = self.pool.pop().unwrap_or_default();
+        flags.clear();
+        flags.extend_from_slice(open);
+        for &i in &occ.occupied {
+            let o = occ.grid[i];
+            let mut bit = 0u8;
+            if let Some(c) = o.city {
+                let r = rel[state.cities[&c].owner.0 as usize];
+                if (r & REL_HOSTILE) != 0 {
+                    bit |= BIT_AVOID | BIT_HOSTILE;
+                } else if (r & REL_ALLIED) != 0 {
+                    bit |= BIT_PASSABLE_CITY;
+                } else if (r & REL_SAME) == 0 {
+                    bit |= BIT_AVOID;
+                }
+            }
+            for v in [o.military, o.civilian].into_iter().flatten() {
+                let r = rel[state.units[&v].owner.0 as usize];
+                if (r & REL_HOSTILE) != 0 {
+                    bit |= BIT_AVOID | BIT_HOSTILE;
+                } else if (r & (REL_SAME | REL_ALLIED)) == 0 {
+                    bit |= BIT_AVOID;
+                }
+            }
+            if let Some(v) = if military { o.military } else { o.civilian } {
+                let friend = &state.units[&v];
+                let r = rel[friend.owner.0 as usize];
+                if (r & (REL_SAME | REL_ALLIED)) != 0 {
+                    let same_team = (r & REL_SAME) != 0;
+                    let allied = (r & REL_ALLIED) != 0;
+                    let is_mover = movers.contains(&v);
+                    let is_staying = staying.contains(&v);
+                    if allied || !is_mover || is_staying {
+                        bit |= BIT_PASSABLE_FRIEND;
+                    }
+                    // A friend sure to clear its tile is no risk: plan it as a free tile.
+                    if is_mover && !is_staying && same_team && !clearing.contains(&v) {
+                        bit |= BIT_LEAVING;
+                    }
+                    if !is_mover && friend.goto.is_some() && same_team {
+                        bit |= BIT_WAITING;
                     }
                 }
-                for v in [o.military, o.civilian].into_iter().flatten() {
-                    let r = rel[state.units[&v].owner.0 as usize];
-                    if (r & REL_HOSTILE) != 0 {
-                        bit |= BIT_AVOID | BIT_HOSTILE;
-                    } else if (r & (REL_SAME | REL_ALLIED)) == 0 {
-                        bit |= BIT_AVOID;
-                    }
-                }
-                if let Some(v) = if military { o.military } else { o.civilian } {
-                    let friend = &state.units[&v];
-                    let r = rel[friend.owner.0 as usize];
-                    if (r & (REL_SAME | REL_ALLIED)) != 0 {
-                        let same_team = (r & REL_SAME) != 0;
-                        let allied = (r & REL_ALLIED) != 0;
-                        let is_mover = movers.contains(&v);
-                        let is_staying = staying.contains(&v);
-                        if allied || !is_mover || is_staying {
-                            bit |= BIT_PASSABLE_FRIEND;
-                        }
-                        // A friend sure to clear its tile is no risk: plan it as a free tile.
-                        if is_mover && !is_staying && same_team && !clearing.contains(&v) {
-                            bit |= BIT_LEAVING;
-                        }
-                        if !is_mover && friend.goto.is_some() && same_team {
-                            bit |= BIT_WAITING;
-                        }
-                    }
-                }
-                flags[i] |= bit;
             }
-            flags
-        })
+            flags[i] |= bit;
+        }
+        self.flags.push((key, flags));
+        self.flags.last().expect("pushed").1.as_slice()
     }
 }
 
@@ -1265,7 +1295,7 @@ fn next_step(
     if in_closed {
         let _ = borders.exits_for(state, owner);
     }
-    let flags = routing.flags[&(owner, military)].as_slice();
+    let flags = routing.flags_slice(owner, military);
     let exits = in_closed.then(|| borders.exits[&owner].as_slice());
     let tile_info = borders.tile_info.as_slice();
 
@@ -1276,7 +1306,7 @@ fn next_step(
     };
     let can_embark = state.can_embark_coast(owner);
     let map = &state.map;
-    let cost = |ai: usize, bi: usize| -> Option<i32> {
+    let cost = |ai: usize, bi: usize, dir: usize| -> Option<i32> {
         let border_ok = (flags[bi] & BIT_OPEN) != 0
             || ((flags[ai] & BIT_OPEN) == 0 && exits.is_some_and(|d| d[bi] < d[ai]));
         if !border_ok {
@@ -1297,7 +1327,8 @@ fn next_step(
         let river = if (ta & TILE_HAS_RIVER) == 0 {
             0
         } else {
-            i32::from(map.has_unbridged_river_at(ai, bi)) * crate::rivers::RIVER_CROSSING_MOVE_COST
+            i32::from(map.has_unbridged_river_dir(ai, bi, dir))
+                * crate::rivers::RIVER_CROSSING_MOVE_COST
         };
         Some(if is_chariot {
             data::chariot_step_cost(base, max_moves) + river
@@ -1317,9 +1348,9 @@ fn next_step(
         });
     if u.path.last() == Some(&goto)
         && let Some(&step) = u.path.first()
-        && pos.distance(step) == 1
+        && let Some(step_dir) = pos.direction_to(step)
         && let Some(step_idx) = state.map.index(step)
-        && cost(start_idx, step_idx).is_some()
+        && cost(start_idx, step_idx, step_dir).is_some()
         && (step == goto || !avoid(step_idx))
         // A confirmed step across friends needs a landing it can pay for; else it is repathed,
         // except a step into a friend attacking an enemy unit from that tile: it waits on the
@@ -1331,11 +1362,12 @@ fn next_step(
                 &u.path,
                 pos,
                 |a, b| {
+                    let dir = a.direction_to(b)?;
                     state
                         .map
                         .index(a)
                         .zip(state.map.index(b))
-                        .and_then(|(ai, bi)| cost(ai, bi))
+                        .and_then(|(ai, bi)| cost(ai, bi, dir))
                 },
                 |h| state.map.index(h).is_some_and(avoid),
                 |h| state.map.index(h).is_some_and(passable),
@@ -1367,7 +1399,7 @@ fn next_step(
             || state
                 .city_at(goto)
                 .is_some_and(|c| hostile(state, owner, c.owner)));
-    let route = path::route_around_friends_indexed(
+    let route = path::route_around_friends_indexed_dir(
         &state.map,
         pos,
         goto,
@@ -1387,12 +1419,11 @@ fn next_step(
             .as_ref()
             .and_then(|r| r.first())
             .is_some_and(|step| step.distance(goto) > closer)
-        && pos.neighbors().into_iter().any(|nb| {
+        && pos.neighbors().into_iter().enumerate().any(|(d, nb)| {
             nb.distance(goto) < closer
-                && state
-                    .map
-                    .index(nb)
-                    .is_some_and(|ni| flags[ni] & BIT_HOSTILE != 0 && cost(start_idx, ni).is_some())
+                && state.map.index(nb).is_some_and(|ni| {
+                    flags[ni] & BIT_HOSTILE != 0 && cost(start_idx, ni, d).is_some()
+                })
         })
     {
         routing.held.insert(unit);
@@ -1756,6 +1787,7 @@ fn movement_round(
 ) -> bool {
     let mut occ = Occupancy::new(&state.map);
     let mut borders = MovementBorderCache::default();
+    let mut routing = RoundRouting::default();
     movement_round_cached(
         state,
         round,
@@ -1766,6 +1798,7 @@ fn movement_round(
         standby,
         &mut occ,
         &mut borders,
+        &mut routing,
         true,
         events,
     )
@@ -1785,6 +1818,7 @@ fn movement_round_cached(
     standby: &BTreeMap<UnitId, CityId>,
     occ: &mut Occupancy,
     borders: &mut MovementBorderCache,
+    routing: &mut RoundRouting,
     remember: bool,
     events: &mut Vec<Event>,
 ) -> Option<Option<BTreeMap<TeamId, crate::bitset::BitSet>>> {
@@ -1825,11 +1859,8 @@ fn movement_round_cached(
     occ.rebuild(state);
     let at = |h: Hex| occ.at(h);
     let (staying, clearing) = attacking_in_place(state, occ, &movers);
-    let mut routing = RoundRouting {
-        charging: charging_tiles(state, occ, staying.iter().chain(&clearing).copied()),
-        clearing,
-        ..RoundRouting::default()
-    };
+    let charging = charging_tiles(state, occ, staying.iter().chain(&clearing).copied());
+    routing.reset(clearing, charging);
 
     // 1. Declare.
     let mut intents: BTreeMap<UnitId, Intent> = BTreeMap::new();
@@ -1863,16 +1894,7 @@ fn movement_round_cached(
                 .map(|h| vec![h])
         } else {
             next_step(
-                state,
-                occ,
-                borders,
-                &movers,
-                &staying,
-                &mut routing,
-                reserved,
-                id,
-                goto,
-                harrying,
+                state, occ, borders, &movers, &staying, routing, reserved, id, goto, harrying,
             )
         };
         let u = &state.units[&id];
@@ -2506,7 +2528,7 @@ fn movement_round_cached(
         .collect();
     let chain = battle::carried_damage(state, &fights, &leaving, &relief_cities);
     let at = |h: Hex| occ.at(h);
-    battle::apply_movement_fights(state, &fights, &chain, events);
+    battle::apply_movement_fights_mut(state, &mut fights, &chain, events);
     // One attack per order (G18, rules 121): every surviving unit that attacked (including
     // meeting participants and assaults on an ungarrisoned 0-HP city) ends its order after
     // movement completes and returns to the order queue, whether or not its target survived

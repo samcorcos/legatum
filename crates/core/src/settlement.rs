@@ -641,7 +641,7 @@ pub fn base_site_score(view: &PlayerView, pos: Hex) -> i32 {
 /// per tile, whether it's a site and its potential. Use one per view; a view edited after
 /// first use needs a new one.
 pub struct SiteBasics {
-    border_risks: Vec<bool>,
+    border_risks: std::cell::OnceCell<Vec<bool>>,
     /// What each tile adds to a site's potential and strategic count, per tile index.
     inputs: std::cell::OnceCell<Vec<TileInput>>,
     /// The `SiteMemo` generation this view last synced with (0 = not yet).
@@ -715,7 +715,7 @@ static SITE_MEMO_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::A
 impl SiteBasics {
     pub fn new(view: &PlayerView) -> Self {
         Self {
-            border_risks: border_city_risks(view),
+            border_risks: std::cell::OnceCell::new(),
             inputs: std::cell::OnceCell::new(),
             synced: std::cell::Cell::new(0),
             near_city: std::cell::OnceCell::new(),
@@ -770,8 +770,9 @@ impl SiteBasics {
                 return None;
             }
             let (potential, foreign, strategic) = self.site_sums(view, i, pos);
+            let border_risks = self.border_risks.get_or_init(|| border_city_risks(view));
             Some(SiteFacts {
-                risk: self.border_risks[i],
+                risk: border_risks[i],
                 potential,
                 foreign,
                 strategic,

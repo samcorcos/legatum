@@ -631,7 +631,7 @@ mod tests {
     #[test]
     fn a_settlement_gains_the_deposits_in_its_work_radius() {
         let mut v = ready_view(1);
-        v.supply = vec![supply(Resource::Iron, 0, 0)];
+        v.supply = vec![supply(Resource::Iron, 0, 0)].into();
         let site = Hex::new(14, 10);
         let owned = Hex::new(15, 10);
         let i = v.index(owned).unwrap();
@@ -643,7 +643,7 @@ mod tests {
     #[test]
     fn iron_is_worth_the_forges_it_would_put_to_work() {
         let mut v = ready_view(3);
-        v.supply = vec![supply(Resource::Iron, 0, 0), supply(Resource::Coal, 0, 0)];
+        v.supply = vec![supply(Resource::Iron, 0, 0), supply(Resource::Coal, 0, 0)].into();
         let forge = building_worth(v.rule_experiments, v.faction_of(ME), BuildingKind::Forge);
         assert_eq!(unmet(&v, Resource::Iron), 3);
         assert_eq!(own_gain(&v, Resource::Iron, 2), 2 * forge);
@@ -666,7 +666,7 @@ mod tests {
         let faction = v.faction_of(ME);
         // No war: the fixture's default is the legacy all-war rule.
         v.diplomacy.legacy = false;
-        v.supply = vec![supply(Resource::Iron, 2, 0), supply(Resource::Coal, 0, 0)];
+        v.supply = vec![supply(Resource::Iron, 2, 0), supply(Resource::Coal, 0, 0)].into();
         let outbids = |v: &PlayerView, pct| {
             unit_outbids_industry(
                 v,
@@ -698,7 +698,7 @@ mod tests {
     #[test]
     fn a_hidden_resource_is_worth_nothing() {
         let mut v = ready_view(2);
-        v.supply = vec![supply(Resource::Iron, 0, 0)];
+        v.supply = vec![supply(Resource::Iron, 0, 0)].into();
         v.supply[0].revealed = false;
         assert_eq!(own_gain(&v, Resource::Iron, 2), 0);
     }
@@ -710,7 +710,7 @@ mod tests {
             .city(2, ENEMY, Hex::new(12, 8), 5)
             .build();
         v.research.known.push(TechId::Flight);
-        v.supply = vec![supply(Resource::Oil, 0, 0)];
+        v.supply = vec![supply(Resource::Oil, 0, 0)].into();
         assert_eq!(unmet(&v, Resource::Oil), 1);
         assert!(own_gain(&v, Resource::Oil, 1) > 0);
         // A second Oil source has no further air use in this one-city empire.
@@ -726,7 +726,7 @@ mod tests {
         v.cities[0].population = 8;
         v.cities[0].detail.as_mut().unwrap().buildings = vec![BuildingKind::University];
         v.research.known.push(TechId::Electronics);
-        v.supply = vec![supply(Resource::Oil, 1, 0)];
+        v.supply = vec![supply(Resource::Oil, 1, 0)].into();
         assert_eq!(
             aircraft_oil_opportunity(&v, 800),
             building_worth(
@@ -742,7 +742,7 @@ mod tests {
     #[test]
     fn spare_oil_absorbs_a_lost_deposit_before_users_are_exposed() {
         let mut v = ready_view(1);
-        v.supply = vec![supply(Resource::Oil, 3, 0)];
+        v.supply = vec![supply(Resource::Oil, 3, 0)].into();
         assert_eq!(own_loss(&v, Resource::Oil, 2), 0);
         v.supply[0] = supply(Resource::Oil, 1, 1);
         assert!(own_loss(&v, Resource::Oil, 2) > 0);
@@ -751,7 +751,7 @@ mod tests {
     #[test]
     fn a_city_holding_iron_is_a_prize_and_its_owner_loses_by_its_size() {
         let mut v = ready_view(4);
-        v.supply = vec![supply(Resource::Iron, 0, 0), supply(Resource::Coal, 0, 0)];
+        v.supply = vec![supply(Resource::Iron, 0, 0), supply(Resource::Coal, 0, 0)].into();
         let enemy = ViewBuilder::new(30, 20)
             .city(9, ENEMY, Hex::new(20, 12), 6)
             .build()
@@ -783,7 +783,8 @@ mod tests {
             supply(Resource::Iron, 2, 1),
             supply(Resource::Coal, 0, 0),
             supply(Resource::Oil, 1, 0),
-        ];
+        ]
+        .into();
         v.research.known.push(TechId::Flight);
         let site = Hex::new(14, 10);
         let i = v.index(Hex::new(15, 10)).unwrap();

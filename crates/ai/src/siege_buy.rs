@@ -514,14 +514,17 @@ mod tests {
         }
         let mut view = b.build();
         for u in view.units.iter_mut().filter(|u| u.owner == ME) {
-            u.siege_offer = Some(SiegeOffer {
-                price: Breakdown {
-                    total: price,
-                    parts: vec![("Siege, by the unit's era".into(), price)],
-                },
-                blocker: None,
-                waits_for_gold: false,
-            });
+            u.siege_offer = Some(
+                SiegeOffer {
+                    price: Breakdown {
+                        total: price,
+                        parts: vec![("Siege, by the unit's era".into(), price)],
+                    },
+                    blocker: None,
+                    waits_for_gold: false,
+                }
+                .into(),
+            );
         }
         view
     }
@@ -660,14 +663,17 @@ mod tests {
                 c.hp = 33;
             }
             for u in view.units.iter_mut().filter(|u| u.owner == ME) {
-                u.siege_offer = Some(SiegeOffer {
-                    price: Breakdown {
-                        total: 160,
-                        parts: vec![],
-                    },
-                    blocker: None,
-                    waits_for_gold: false,
-                });
+                u.siege_offer = Some(
+                    SiegeOffer {
+                        price: Breakdown {
+                            total: 160,
+                            parts: vec![],
+                        },
+                        blocker: None,
+                        waits_for_gold: false,
+                    }
+                    .into(),
+                );
             }
             let mut p = planner(&view);
             marching(&mut p, 0);
@@ -692,10 +698,13 @@ mod tests {
         let mut view = staged(160, 700);
         for u in view.units.iter_mut().filter(|u| matches!(u.id.0, 4 | 5)) {
             u.upgrade_to = Some(UnitKind::Rifleman);
-            u.upgrade_breakdown = Some(Breakdown {
-                total: 300,
-                parts: vec![("Base upgrade Gold".into(), 300)],
-            });
+            u.upgrade_breakdown = Some(
+                Breakdown {
+                    total: 300,
+                    parts: vec![("Base upgrade Gold".into(), 300)],
+                }
+                .into(),
+            );
         }
         let mut off_gene = planner(&view);
         marching(&mut off_gene, 0);
@@ -896,11 +905,14 @@ mod tests {
                 .iter_mut()
                 .find(|u| u.id == id)
                 .unwrap()
-                .siege_offer = Some(SiegeOffer {
-                price: Breakdown::default(),
-                blocker: None,
-                waits_for_gold: false,
-            });
+                .siege_offer = Some(
+                SiegeOffer {
+                    price: Breakdown::default(),
+                    blocker: None,
+                    waits_for_gold: false,
+                }
+                .into(),
+            );
         }
         view.supply.push(legatum_core::resources::SupplyView {
             resource: legatum_core::resources::Resource::Iron,

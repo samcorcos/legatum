@@ -4,7 +4,7 @@
 use crate::scripted::Planner;
 #[cfg(test)]
 use legatum_core::Terrain;
-use legatum_core::path::{find_path, hop, route_around_friends_indexed};
+use legatum_core::path::{find_path, hop, route_around_friends_indexed_dir};
 use legatum_core::rules::movement::can_step;
 use legatum_core::state::Map;
 use legatum_core::{Hex, Order, PlayerId, UnitId};
@@ -265,8 +265,7 @@ impl Planner<'_> {
             // mover, so this reconciliation terminates even in an enclosed traffic jam.
             let mut alternatives: Vec<_> = if self.retreats.contains(&id) {
                 u.pos
-                    .within(u.max_moves.max(1))
-                    .into_iter()
+                    .within_iter(u.max_moves.max(1))
                     .filter(|h| {
                         !tried.contains(&(id, *h))
                             && self.ctx.reachable(u.pos, *h)
@@ -528,7 +527,7 @@ impl Planner<'_> {
                 let risky = |i: usize| i != pos_idx && (round_flags[i] & R_LEAVING) != 0;
                 let reserved = |i: usize| reserved_soft.contains(&i);
                 let can_embark = view.can_embark_coast(u.owner);
-                let step_cost_at = |ai: usize, bi: usize| -> Option<i32> {
+                let step_cost_dir = |ai: usize, bi: usize, dir: usize| -> Option<i32> {
                     if can_embark && map.tiles[bi].terrain == legatum_core::Terrain::Coast {
                         return Some(1);
                     }
@@ -536,14 +535,15 @@ impl Planner<'_> {
                         let _ = map.move_cost_at(bi)?;
                         return Some(1);
                     }
-                    map.step_cost_at(ai, bi)
+                    map.step_cost_dir(ai, bi, dir)
                 };
                 let step_cost_hex = |a: Hex, b: Hex| -> Option<i32> {
+                    let dir = a.direction_to(b)?;
                     map.index(a)
                         .zip(map.index(b))
-                        .and_then(|(ai, bi)| step_cost_at(ai, bi))
+                        .and_then(|(ai, bi)| step_cost_dir(ai, bi, dir))
                 };
-                let cost = |ai: usize, bi: usize| -> Option<i32> {
+                let cost = |ai: usize, bi: usize, dir: usize| -> Option<i32> {
                     if (hostile_flags[bi] & H_NEUTRAL_BLOCKED) != 0 {
                         return None;
                     }
@@ -555,7 +555,7 @@ impl Planner<'_> {
                     if !border_ok {
                         return None;
                     }
-                    step_cost_at(ai, bi)
+                    step_cost_dir(ai, bi, dir)
                 };
                 let route = if let Some(path) = paths.get(&id) {
                     // Confirmed routes do not repath around parked units. Match the
@@ -563,8 +563,10 @@ impl Planner<'_> {
                     let cursor = path.iter().position(|h| *h == pos).map_or(0, |i| i + 1);
                     let rest = &path[cursor.min(path.len())..];
                     let step = rest.first().copied().filter(|h| {
-                        pos.distance(*h) == 1
-                            && map.index(*h).is_some_and(|hi| cost(pos_idx, hi).is_some())
+                        pos.direction_to(*h).is_some_and(|dir| {
+                            map.index(*h)
+                                .is_some_and(|hi| cost(pos_idx, hi, dir).is_some())
+                        })
                     });
                     // A confirmed step into a friend that stays crosses it when the rest of
                     // the route lands (the resolver's `next_step`).
@@ -577,7 +579,7 @@ impl Planner<'_> {
                     })
                 } else {
                     // The resolver's costing (`rules::movement::next_step`).
-                    route_around_friends_indexed(
+                    route_around_friends_indexed_dir(
                         map,
                         pos,
                         goto,

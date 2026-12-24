@@ -1107,7 +1107,7 @@ fn the_unit_card_offers_siege_at_zero_gold_and_reports_iron_shortage() {
         .siege_offer
         .clone()
         .unwrap();
-    assert!(blocked.blocker.unwrap().contains("Iron"));
+    assert!(blocked.blocker.as_ref().unwrap().contains("Iron"));
     assert!(!blocked.waits_for_gold);
     // A rival sees the siege gear, never the offer.
     let rival = player_view(&s, P1);
