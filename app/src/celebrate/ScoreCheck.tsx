@@ -1,8 +1,6 @@
 import { ageName, eraName } from '../data';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { feel, useCombatFx } from '../feel';
-import { CrestMedallion } from '../brand/ornaments';
-import { EmpireCrest } from '../ui/vpParts';
 import { FactionMark, Icon } from '../ui/bits';
 import { useAdvisor } from '../ui/advisorModel';
 import { HOLD_TURNS } from '../victoryHold';
@@ -10,6 +8,7 @@ import { useReducedMotion } from '../ui/useReducedMotion';
 import { eraArt } from './eraArt';
 import type { Moment } from './moments';
 import type { Box, ScoreCheckCard } from './scoreCheckCards';
+import { TrackPile } from './TrackPile';
 import './scoreCheck.css';
 
 // The Age cards have their own board above the sheet, so the sheet's key covers only the states its rows use.
@@ -167,9 +166,7 @@ export function ScoreCheck({ moment, dismiss }: { moment: Moment; dismiss(): voi
       <section className="sc-panel sc-track" aria-label="Who is ahead" data-testid="score-track">
         <ol style={{ gridTemplateColumns: `repeat(${card.target}, minmax(0, 1fr)) minmax(max-content, 1fr)` }}>
           {card.track.map((s) => <li key={s.vp} className={`${s.pieces.some((p) => p.isMine) ? 'mine' : ''} ${s.vp === card.target ? 'win' : ''}`} data-vp={s.vp}>
-            <span className="sc-pieces">
-              {s.pieces.map((p) => <Fragment key={p.id}><span className={`sc-piece${p.isMine ? ' mine' : ''}`} data-vp={s.vp} title={`${p.name}: ${p.vp} of ${p.target} VP`}>{p.unmet ? <EmpireCrest e={{ faction: p.faction, ink: p.color, unmet: true }} size={CREST} /> : <CrestMedallion faction={p.faction} color={p.color} size={CREST} />}</span>{p.tag && <small className="track-tag">{p.tag}</small>}</Fragment>)}
-            </span>
+            <TrackPile space={s} prefix="sc" size={CREST} />
             <span className="sc-space">{s.vp === card.target ? `${s.vp} · Win` : s.vp}</span>
           </li>)}
         </ol>

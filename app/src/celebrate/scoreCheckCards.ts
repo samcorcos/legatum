@@ -137,7 +137,7 @@ export function trackFor(view: PlayerView): { track: TrackSpace[]; target: numbe
     for (const m of row.members) space.pieces.push({ id: m.id, faction: m.faction, color: playerColor(m.id), name: m.unmet ? UNMET_NAME : empireOfPlayer(view, m.id), isMine: m.isMine, unmet: m.unmet, vp: row.vp, target: row.target });
   }
   for (const { pieces } of track) {
-    // Your target's crests first, then each other score as one group under its tag. At 0 every target agrees.
+    // Your target's crests first, then each other score as one group with its tag. At 0 every target agrees.
     pieces.sort((a, b) => Number(a.target !== target) - Number(b.target !== target) || a.target - b.target || a.vp - b.vp);
     pieces.forEach((p, i) => {
       const next = pieces[i + 1];
