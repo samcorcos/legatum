@@ -13,7 +13,7 @@ import { distance } from '../hex';
 import { roman } from '../brand/roman';
 import { isScoreGame } from '../score';
 import { RULES } from '../data';
-import { withThe } from '../resources';
+import { listEmpires, withThe } from '../resources';
 
 /** The points one VP adds in a score game (Blitz); undefined in a standard game. */
 export const scoreVpOf = (view: Pick<PlayerView, 'players'>): number | undefined => (isScoreGame(view) ? RULES.blitz.score.Vp : undefined);
@@ -60,9 +60,9 @@ export interface ScoreCheckCard {
   scoreVp?: number;
   /** Spaces 0..target; a team past its target stands on the last space. */
   track: TrackSpace[];
-  /** "You: 3 VP, tied 2nd with Celts and Switzerland." */
+  /** "You: 3 VP, tied 2nd with the Celts and Switzerland." */
   standing: string;
-  /** "Leader: Mongols, 5 VP." or "You lead by 2 VP." */
+  /** "Leader: the Mongols, 5 VP." or "You lead by 2 VP." */
   leader: string;
   /** A team holding its target, and how soon it wins. */
   hold: string | null;
@@ -147,17 +147,17 @@ export function scoreCheckFor(view: PlayerView, era: number, first: PlayerId, be
   if (mine) {
     const tied = model.rows.filter((r) => r !== mine && r.vp === mine.vp && r.rank === mine.rank).sort((a, b) => Number(a.unmet) - Number(b.unmet)).map(rowName);
     standing = tied.length
-      ? `${you}: ${plural(mine.vp, 'VP', 'VP')}, tied ${ord(mine.rank)} with ${and(tied)}.`
+      ? `${you}: ${plural(mine.vp, 'VP', 'VP')}, tied ${ord(mine.rank)} with ${listEmpires(tied)}.`
       : `${you}: ${plural(mine.vp, 'VP', 'VP')}, ${ord(mine.rank)} of ${model.rows.length}.`;
     const top = model.rows.filter((r) => r.rank === 1);
     const next = model.rows.find((r) => r.rank > 1);
     const firstTop = top[0];
     if (top.length === 1 && firstTop === mine) leader = next ? `${you === 'You' ? 'You lead' : 'Your team leads'} by ${plural(mine.vp - next.vp, 'VP', 'VP')}.` : '';
-    else if (firstTop) leader = `${top.length > 1 ? 'Leaders' : 'Leader'}: ${and(top.map(rowName))}, ${plural(firstTop.vp, 'VP', 'VP')}.`;
+    else if (firstTop) leader = `${top.length > 1 ? 'Leaders' : 'Leader'}: ${listEmpires(top.map(rowName))}, ${plural(firstTop.vp, 'VP', 'VP')}.`;
   }
   const holding = model.holds[0];
   const hold = holding?.hold
-    ? holding.isMine ? `${you} ${you === 'You' ? 'hold' : 'holds'} ${holding.vp} VP and ${you === 'You' ? 'win' : 'wins'} in ${plural(holding.hold.left, 'turn')} if you keep it.`
+    ? holding.isMine ? `${you} ${you === 'You' ? 'hold' : 'holds'} ${holding.vp} VP and ${you === 'You' ? 'win' : 'wins'} in ${plural(holding.hold.left, 'turn')} if ${you === 'You' ? 'you keep' : 'it keeps'} them.`
       : `${cap(withThe(rowName(holding)))} ${rowIsPlural(holding) ? 'hold' : 'holds'} ${holding.vp} VP and ${rowIsPlural(holding) ? 'win' : 'wins'} in ${plural(holding.hold.left, 'turn')} unless someone stops them.`
     : null;
 

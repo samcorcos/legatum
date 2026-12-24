@@ -1231,7 +1231,7 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
             format!(
                 "{you}: {vp} VP, tied {} with {}.",
                 ordinal(rank),
-                teams_named(view, &tied)
+                the_teams_named(view, &tied)
             )
         };
         let top: Vec<TeamId> = rows.iter().filter(|r| r.2 == 1).map(|r| r.0).collect();
@@ -1254,7 +1254,7 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
             standing.push_str(&format!(
                 " {}: {}, {} VP.",
                 if top.len() > 1 { "Leaders" } else { "Leader" },
-                cap(&teams_named(view, &top)),
+                the_teams_named(view, &top),
                 first.1
             ));
         }
@@ -1482,7 +1482,7 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
         Some(_) if mine_won => "Victory".to_string(),
         Some(team) => {
             let name = team_label(view, team);
-            format!("{} {}", cap(&name), verb_for(&name, "win"))
+            format!("{} {}", cap(&with_the(&name)), verb_for(&name, "win"))
         }
         None => "Draw".to_string(),
     };
@@ -1497,12 +1497,12 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
         },
     );
     if let Some(team) = winner {
-        let name = if mine_won {
-            you.to_string()
+        let label = team_label(view, team);
+        let (name, plural) = if mine_won {
+            (you.to_string(), you == "You")
         } else {
-            cap(&team_label(view, team))
+            (cap(&with_the(&label)), plural_name(&label))
         };
-        let plural = name == "You" || plural_name(&name) || (mine_won && you != "You");
         let target = view
             .standings
             .iter()
@@ -1784,6 +1784,37 @@ mod tests {
         view.winner = Some(team);
         view.diplomacy.met.retain(|t| *t != team);
         assert_eq!(end_moment(&view, None).title, "An unknown empire wins");
+    }
+
+    /// A people takes "the" on the end plate and in the score check's standing, as on the web.
+    #[test]
+    fn the_end_and_the_score_check_name_a_people_with_the() {
+        let (mut view, _, rival) = views();
+        for p in &mut view.players {
+            if p.id == rival {
+                p.faction = Faction::Mongols;
+                p.team = legatum_core::TeamId(98);
+            } else if p.team != view.team {
+                p.faction = Faction::Rome;
+            }
+        }
+        let team = legatum_core::TeamId(98);
+        view.diplomacy.met.push(team);
+        let mut theirs = view.standings[0].clone();
+        theirs.team = team;
+        theirs.vp = theirs.target;
+        view.standings.retain(|s| s.team == view.team);
+        view.standings.push(theirs);
+        let leader = &age_moment(&view, 3).lines[0];
+        assert!(leader.contains("Leader: the Mongols, "), "{leader}");
+        view.standings[0].vp = view.standings[1].vp;
+        let tied = &age_moment(&view, 3).lines[0];
+        assert!(tied.contains("tied 1st with the Mongols."), "{tied}");
+        view.finished = true;
+        view.winner = Some(team);
+        let m = end_moment(&view, Some("Bo held 10 of 10 VP for 10 turns"));
+        assert_eq!(m.title, "The Mongols win");
+        assert!(m.lines[0].starts_with("The Mongols held the "), "{m:?}");
     }
 
     /// The score check's verb agrees with the holder's name, and an unmet holder's never tells what it is.

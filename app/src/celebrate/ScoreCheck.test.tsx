@@ -37,8 +37,8 @@ describe('the score check model', () => {
     expect(card.track[5].pieces.map((p) => p.faction)).toEqual(['Mongols']);
     expect(card.track[5].pieces.map((p) => p.name)).toEqual(['Mongols']);
     expect(card.track[3].pieces.some((p) => p.isMine)).toBe(true);
-    expect(card.standing).toBe('You: 3 VP, tied 2nd with Celts and Switzerland.');
-    expect(card.leader).toBe('Leader: Mongols, 5 VP.');
+    expect(card.standing).toBe('You: 3 VP, tied 2nd with the Celts and Switzerland.');
+    expect(card.leader).toBe('Leader: the Mongols, 5 VP.');
     expect(card.opener).toBe('You reached the Medieval era first.');
     expect(card.hold).toBeNull();
   });

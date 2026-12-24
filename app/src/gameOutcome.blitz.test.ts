@@ -19,14 +19,14 @@ describe('a score game ends on the highest score', () => {
   it('words the win and formats the turn-report score with a thousands separator', () => {
     const reason = 'P1 has the highest score (2660) at the turn limit';
     expect(winReason(tracks[0]!, tracks, 10, reason, false, 40)).toBe('You had the highest score after turn 40.');
-    expect(winReason(tracks[1]!, tracks, 10, reason, false, 40)).toBe('Aztecs had the highest score after turn 40.');
+    expect(winReason(tracks[1]!, tracks, 10, reason, false, 40)).toBe('The Aztecs had the highest score after turn 40.');
     expect(victorySuffix(reason)).toBe(' with the highest score (2,660) at the turn limit');
   });
 
   it('tells a loser where they finished and by how many points', () => {
     const v = view(1);
     const o = outcomeFor(v, tracks, { myId: 0, defeated: false, observer: false, holdTurns: 10, gameWon: 'P1 has the highest score (1200) at the turn limit', scores: teamScores(v, { tracks }) });
-    expect(o.reason).toBe('Aztecs had the highest score after turn 40.');
+    expect(o.reason).toBe('The Aztecs had the highest score after turn 40.');
     expect(o.finish).toBe('You finished 2nd, 200 points short.');
   });
 

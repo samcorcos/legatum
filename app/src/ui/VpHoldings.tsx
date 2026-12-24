@@ -133,7 +133,7 @@ export function HoldStrips({ view, model, limit = 2, named = false }: { view: Pl
         </span>
         <HoldMeter row={row} />
         <button type="button" className="link vhc-reset" onClick={() => useGame.getState().set({ vpExpanded: true })}>
-          {holdSummary(view, row)} · See points
+          <span className="vhc-reset-why">{holdSummary(view, row)} · </span>See points
         </button>
       </div>
     ))}
