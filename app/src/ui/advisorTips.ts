@@ -361,7 +361,8 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
   // A unit outside your borders is told about the territory first (core `rules/siege.rs`), so its blocker never
   // names Iron. Walking it home is no use with none to spare, so the Iron is checked here as well.
   const spareIron = v.supply?.find((s) => s.resource === 'Iron')?.spare ?? 0;
-  const outside = byDistance.find((u) => u.siege_offer?.blocker?.includes('territory'));
+  // A unit that city fire destroys this turn never makes the trip.
+  const outside = byDistance.find((u) => u.siege_offer?.blocker?.includes('territory') && !cityFireIsLethal(v, u));
   const noIron = !!outside && SIEGE_USES_IRON && (spend.available({ type: 'UpgradeSiege', unit: outside.id }).supply.get('Iron') ?? 0) >= spareIron;
   if (noIron || blockers.some((b) => b.includes('Iron'))) {
     // A Levy takes new Iron too, so there is nothing to do until it ends.

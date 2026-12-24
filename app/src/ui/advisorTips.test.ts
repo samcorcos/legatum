@@ -16,6 +16,7 @@ import type { Event, Order, PlayerView, ProductionItem, SupplyView } from '../ty
 import { advisorSuggestion } from './advisorModel';
 import { EARLY_WAR_TURNS, strategyTip, TIP_COOLDOWN, TIP_GAP } from './advisorTips';
 import { ownerName } from '../barbarians';
+import * as cityFire from '../cityFire';
 import { captureForecast } from '../siege';
 import { itemKey, itemName } from '../data';
 
@@ -613,6 +614,36 @@ describe('siege tip', () => {
     walled.pos = v.tiles.map((_, i) => hexAt(i, v.width)).find((pos) => distance(pos, city.pos) === 4)!;
     v.diplomacy.relations = [];
     expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
+  });
+
+  it('sends no unit home to equip Siege when city fire destroys it this turn', async () => {
+    const { v, unit, walled, city } = await besieging();
+    v.research.known = [...v.research.known, 'Mathematics'];
+    v.supply = [iron({ spare: 1 })];
+    unit.siege_offer = { price: { total: 0, parts: [] }, blocker: 'Siege is equipped only in your own territory' };
+    // Nearer to the walled city than the other one, so it would be the one sent home.
+    const doomed = { ...unit, id: 9001, pos: walled.pos };
+    v.units.push(doomed);
+    const spy = vi.spyOn(cityFire, 'cityFireIsLethal').mockReturnValue(false);
+    try {
+      expect(strategyTip(v, {})).toMatchObject({ title: 'Equip Siege at home', steps: [{ target: { hex: doomed.pos } }, { target: { hex: city.pos } }] });
+      spy.mockImplementation((_v, u) => u.id === doomed.id);
+      expect(strategyTip(v, {})).toMatchObject({ title: 'Equip Siege at home', steps: [{ target: { hex: unit.pos } }, { target: { hex: city.pos } }] });
+      spy.mockReturnValue(true);
+      expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
+    } finally { spy.mockRestore(); }
+  });
+
+  it("asks for Iron when this turn's orders use the last of it and the unit is outside your borders", async () => {
+    const { v, unit } = await besieging();
+    v.research.known = [...v.research.known, 'Mathematics'];
+    v.economy = { ...v.economy, gold: 500 };
+    v.supply = [iron({ supplied: { total: 1, parts: [['Iron near Rome', 1]] }, spare: 1 })];
+    unit.siege_offer = { price: { total: 0, parts: [] }, blocker: 'Siege is equipped only in your own territory' };
+    const other = { ...unit, id: 9001, siege_offer: null, upgrade_cost: 60, upgrade_breakdown: null, upgrade_need: 'Iron' as const };
+    v.units.push(other);
+    expect(strategyTip(v, {})?.title).toBe('Equip Siege at home');
+    expect(strategyTip(v, {}, false, null, [{ type: 'UpgradeUnit', unit: other.id }])?.title).toBe('Get Iron to equip Siege');
   });
 });
 
