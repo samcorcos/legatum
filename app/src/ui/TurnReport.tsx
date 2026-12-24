@@ -1,5 +1,6 @@
 import { CALENDAR_NOTE, calendarLabel } from '../data';
 import { useCelebration } from '../celebrate/MomentLane';
+import { useFightsPlaying } from '../celebrate/FightStrip';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { laneDrop } from '../celebrate/laneDrop';
 import { isReadOnlyObserver, stepReport, toggleLastTurnReport, useGame, viewedReport } from '../store';
@@ -118,9 +119,9 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const closeButton = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
-  const storyCard = useCelebration().active;
+  const storyCard = useCelebration().active, fighting = useFightsPlaying();
   // A wide leader ribbon (8 empires at 1000 px) reaches over the report: move the report below it (#2167). Measured again
-  // as a story card above it leaves, before the camera reads where the report stands (#2535).
+  // as a story card or the fight strip above it leaves, before the camera reads where the report stands (#2535).
   useLayoutEffect(() => {
     if (!open || !report || embedded) return;
     const el = panelRef.current, game = el?.closest<HTMLElement>('.game');
@@ -142,7 +143,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
       window.removeEventListener('resize', measure);
       game.style.removeProperty('--report-drop');
     };
-  }, [open, report, embedded, storyCard]);
+  }, [open, report, embedded, storyCard, fighting]);
   useEffect(() => {
     if (!open || !reportFocus) return;
     setFilter('team');

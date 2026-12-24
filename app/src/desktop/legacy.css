@@ -49,6 +49,7 @@
 
 /* Turn report (increment 6 puts it in the rail): it ends above the console, with or without a moment card over it. */
 :root .game.desk-game .report { max-height: calc(100% - var(--story-top) - var(--report-drop, 0px) - 116px); }
+:root .game.desk-game:has(.fight-strip) .report { max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - var(--report-drop, 0px) - 124px); }
 :root .game.desk-game:has(.moment-card) .report { max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - 124px); }
 
 /* The rail's list (increment 6): This turn's rows, drawn for a phone sheet, as plain rows here. */

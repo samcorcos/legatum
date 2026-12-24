@@ -3468,6 +3468,11 @@ dialog.tech-modal::backdrop {
 
 /* ---------- Turn report ---------- */
 .game .report { top: calc(var(--story-top) + var(--report-drop, 0px)); right: var(--story-right); width: min(360px, calc(100% - var(--story-left) - var(--story-right))); max-height: calc(100% - var(--story-top) - var(--report-drop, 0px) - var(--report-foot, 16px)); }
+/* While your fights play one at a time, an open report starts under the fight strip and its Skip. */
+.game:has(.fight-strip) .report {
+  top: calc(var(--story-top) + var(--moment-lane-height, 0px) + 8px + var(--report-drop, 0px));
+  max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - 8px - var(--report-drop, 0px) - var(--report-foot, 16px));
+}
 /* The first card holds the report. In a window over 800 px tall, later cards leave it a separate, scrollable space. */
 .game:has(.moment-card) .report {
   top: calc(var(--story-top) + var(--moment-lane-height, 0px) + 8px);

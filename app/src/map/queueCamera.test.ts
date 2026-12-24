@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from '../store';
 import { buildCombatPlan, world } from './combatFx';
 import { followQueue } from './queueCamera';
+import { visibleTilePoint } from '../celebrate/visibleTile';
 import type { Event, PlayerView } from '../types';
 
 // A resolved turn whose only fight of yours is a loss far off screen: the queue's camera glides to it, even though
@@ -98,15 +99,16 @@ it('glides to a fight that would play just under the fight strip (#2428)', () =>
 it('glides to a fight a panel covers, and never to a spot under one (#2428)', () => {
   const fight = world({ q: 40, r: 30 });
   // Where a fight at (x, y) on the 1000x600 map ends up on screen, with these panels over it.
-  const at = (x: number, y: number, ...panels: DOMRect[]) => {
+  const at = (x: number, y: number, ...panels: DOMRect[]) => atZoom(1, x, y, ...panels);
+  const atZoom = (zoom: number, x: number, y: number, ...panels: DOMRect[]) => {
     const plan = buildCombatPlan(events, view, after, { queue: true })!;
     const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
     useGame.setState({ views: [after], anim });
-    const cam = { x: fight.x + 500 - x, y: fight.y + 300 - y, zoom: 1 };
+    const cam = { x: fight.x + (500 - x) / zoom, y: fight.y + (300 - y) / zoom, zoom };
     const stop = followQueue(anim, { canvas, cam, glide: { current: 0 }, redraw: () => {}, clearHover, covers: () => panels });
     vi.advanceTimersByTime(plan.queue!.beats[0].start + 600);
     stop();
-    return [Math.round(fight.x - cam.x + 500), Math.round(fight.y - cam.y + 300)];
+    return [Math.round((fight.x - cam.x) * zoom + 500), Math.round((fight.y - cam.y) * zoom + 300)];
   };
   // Inside the frame (200 to 800, 120 to 480), where the turn dock stands.
   const dock = new DOMRect(720, 440, 280, 160);
@@ -122,6 +124,19 @@ it('glides to a fight a panel covers, and never to a spot under one (#2428)', ()
   const [narrow] = at(100, 100, new DOMRect(0, 0, 450, 600), new DOMRect(550, 0, 450, 600));
   expect(narrow).toBeGreaterThanOrEqual(486);
   expect(narrow).toBeLessThanOrEqual(514);
+  // Zoomed out, "Destroyed" is wider than its tile: a panel 30 px to the side still cuts it off.
+  expect(atZoom(0.4, 600, 300, new DOMRect(630, 0, 370, 600))).toEqual([500, 300]);
+  // Zoomed in, a gap too narrow for 2.5 tiles of room still gives the fight 2, not its own tile alone against the panel.
+  expect(atZoom(2, 100, 300, new DOMRect(300, 0, 700, 600))[0]).toBe(156);
+});
+
+it('of two clear spots about as near the middle, takes the one on the fight\'s side (#2428)', () => {
+  const report = { left: 351, right: 649, top: 0, bottom: 600 }, area = { left: 0, top: 0, right: 1000, bottom: 600 };
+  const spot = (x: number) => visibleTilePoint({ x: 500, y: 300 }, 90, area, [report], { x, y: 300 });
+  expect(spot(928)).toEqual({ x: 739, y: 300 });
+  expect(spot(72)).toEqual({ x: 261, y: 300 });
+  // Never away from the middle while that is clear.
+  expect(visibleTilePoint({ x: 500, y: 300 }, 90, area, [], { x: 928, y: 40 })).toEqual({ x: 500, y: 300 });
 });
 
 it('stops for good once the player zooms or arms an order', () => {

@@ -27,6 +27,9 @@ export interface QueueCameraHost {
 /** How long a glide to the next fight takes (ms): within the beat's quiet opening (`BEAT_LEAD_MS`), so no blow lands on the way. */
 export const GLIDE_MS = 380;
 
+/** The least a fight keeps clear on every side (px): half the width of "Destroyed" at its smallest, and a little air. */
+const LABEL_ROOM = 40;
+
 /** The fight strip's least height (`.fight-strip` in celebrate.css), for the frame before it is drawn. */
 const STRIP_MIN = 36;
 
@@ -81,12 +84,14 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
       const cover = stripCover(r.top, r.height), m = (1 - QUEUE_SAFE_FRAME) / 2;
       const mx = r.width * m, top = cover + (r.height - cover) * m, foot = r.height * (1 - m);
       // Inside the frame, a panel (the turn dock, the minimap, an open unit card) can still cover the fight's tile.
-      const room = HEX_SIZE * cam.zoom, area = { left: 0, top: 0, right: r.width, bottom: r.height }, covers = host.covers();
+      // Zoomed out, its words ("Destroyed") are wider than the tile.
+      const room = Math.max(LABEL_ROOM, HEX_SIZE * cam.zoom), area = { left: 0, top: 0, right: r.width, bottom: r.height }, covers = host.covers();
       const covered = covers.some((b) => sx + room > b.left && sx - room < b.right && sy + room > b.top && sy - room < b.bottom);
       if (r.width && (covered || sx < mx || sx > r.width - mx || sy < top || sy > foot)) {
-        // To the middle of the map, or the clear spot nearest it when a panel covers that too: with room for the tiles
-        // around the fight, or for its own tile where the panels leave no more.
-        const to = visibleTilePoint(mid, room * 2.5, area, covers) ?? visibleTilePoint(mid, room, area, covers) ?? mid;
+        // To the middle of the map, or the clear spot nearest it when a panel covers that too (of two about as near,
+        // the one on the fight's side): with room for the tiles around the fight, or as much as the panels leave.
+        const clear = (tiles: number) => visibleTilePoint(mid, room * tiles, area, covers, { x: sx, y: sy });
+        const to = clear(2.5) ?? clear(2) ?? clear(1) ?? mid;
         glideTo({ x: p.x + (mid.x - to.x) / cam.zoom, y: p.y + (mid.y - to.y) / cam.zoom });
       }
     }
