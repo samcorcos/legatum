@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useGame } from '../store';
 import { keptSeat, rememberSeat, rememberedSeatFor, serverBase } from '../remote';
 import { FACTION_GOAL, FACTION_INFO, factionGoalTerms, factionGoalVp } from '../data';
@@ -18,6 +18,7 @@ export function JoinScreen() {
   const busy = useGame((s) => s.busy);
   const error = useGame((s) => s.error);
   const codeText = useGame((s) => s.joinCodeText);
+  const placed = useRef<{ key: string; seats: number[] }>({ key: '', seats: [] });
   useEffect(() => {
     refresh();
     const t = setInterval(() => refresh(), 2500);
@@ -35,17 +36,25 @@ export function JoinScreen() {
   };
   const seats = net.status.seats;
   const colored = colorFactions(seats.map((s) => s.faction));
-  // This device's own seat, first in the list: on a phone it could be two screens down.
+  // This device's own seat.
   const own = seats.find((s) => mine?.seat === s.seat && !!mine.token && !mine.roomId);
   // Taking it back needs no private code, unless the host has opened it to anyone since.
   const held = !!own && own.reserved !== false;
-  // Seat 0 is the host's own: a guest never takes it.
-  const isHost = (s: typeof seats[number]) => s.seat === 0 && !net.status.is_local && (s.connected || !!s.reserved);
+  // Seat 0 is the host's own: a guest is always refused it, even before the host has taken it.
+  const isHost = (s: typeof seats[number]) => s.seat === 0 && !net.status.is_local;
   const isReserved = (s: typeof seats[number]) => !!s.reserved && s !== own && !net.status.is_local;
-  const noneOpen = seats.every((s) => isHost(s) || isReserved(s));
+  const isShut = (s: typeof seats[number]) => isHost(s) || isReserved(s);
+  const noneOpen = seats.every(isShut);
   // The host can open only a seat nobody is playing.
   const hostCanOpen = seats.some((s) => !isHost(s) && !s.connected);
-  const listed = own ? [own, ...seats.filter((s) => s !== own)] : seats;
+  // This device's own seat first, then the open ones: on a phone they could be two screens down. A seat someone takes
+  // keeps its place while others are open, so the list never moves under a finger.
+  const key = `${own?.seat}|${noneOpen}|${seats.length}`;
+  if (placed.current.key !== key) {
+    const rank = (s: typeof seats[number]) => s === own ? 0 : isShut(s) ? 2 : 1;
+    placed.current = { key, seats: [...seats].sort((a, b) => rank(a) - rank(b)).map((s) => seats.indexOf(s)) };
+  }
+  const listed = placed.current.seats.map((i) => seats[i]);
   return (
     <div className="setup-screen">
       <HexBackdrop />
@@ -58,7 +67,7 @@ export function JoinScreen() {
           <div />
         </div>
         <p className="setup-lede">
-          {own ? own.connected ? 'Take over your seat to play here.' : 'Rejoin your seat to keep playing.' : noneOpen ? hostCanOpen ? 'No seat is open. Ask the host to open one.' : 'Every seat is taken.' : 'Pick an open seat to command that empire.'} Turn {net.status.turn} is being planned.
+          {own ? own.connected ? 'Take over your seat to play here.' : 'Rejoin your seat to keep playing.' : noneOpen ? hostCanOpen ? 'No seat is open. Ask the host to open one.' : 'Every seat is taken.' : 'Pick a seat to command that empire.'} Turn {net.status.turn} is being planned.
         </p>
         {net.locked && !noneOpen && <JoinCodeField optional={held} />}
         {error && <div className="toast bad inline" role="alert">{error}</div>}
@@ -76,7 +85,7 @@ export function JoinScreen() {
             return (
               <button
                 key={s.seat}
-                className={`join-seat ${s.connected ? 'taken' : ''} ${wasMine && !needsCode ? 'mine' : ''}`}
+                className={`join-seat ${host || reserved ? 'shut' : ''} ${wasMine && !needsCode ? 'mine' : ''}`}
                 style={{ ['--pc' as string]: slotColor ? factionColor(slotColor) : '#3a3f47' }}
                 disabled={!!busy || host || reserved || needsCode}
                 onClick={() => join(s.seat, s.name)}
@@ -94,7 +103,7 @@ export function JoinScreen() {
                 </div>
                 <div className="join-status">
                   <span className={`conn-dot ${s.connected ? 'on' : ''}`} />
-                  {host ? 'Host' : s.connected ? wasMine ? 'Your seat, in use right now' : 'In use: someone is playing this seat right now' : reserved ? 'Reserved' : wasMine ? 'Your seat' : 'Open'}
+                  {host ? 'Host' : s.connected ? wasMine ? 'Your seat, in use right now' : 'In use' : reserved ? 'Reserved' : wasMine ? 'Your seat' : 'Open'}
                 </div>
                 {!host && !(reserved && s.connected) && <div className="join-cta">{reserved ? 'Ask the host to open this seat' : s.connected ? 'Take over' : `${wasMine ? 'Rejoin' : 'Play'} as ${s.name}`}</div>}
               </button>
