@@ -1674,7 +1674,6 @@ mod tests {
         for r in &mut w.session.view.diplomacy.relations {
             r.state = legatum_core::diplomacy::RelationState::Alliance;
         }
-        assert_eq!(aim_title(&mut w), "Tap a target to strike");
         assert!(
             hint(&w)
                 .ends_with(" within reach, but allied with you: declare War to strike next turn.")
@@ -1685,10 +1684,7 @@ mod tests {
                 .all(|r| r == "Declare War, strike next turn")
         );
         let target = w.session.air_page().unwrap().targets[0].at;
-        call(
-            &mut w.session,
-            json!({"m": "aim_air", "plane": w.bomber.0, "aim": "strike"}),
-        );
+        assert_eq!(aim_title(&mut w), "Tap a target to strike");
         w.session.air_tap(target).unwrap();
         assert_eq!(
             w.session.notice.as_deref(),
