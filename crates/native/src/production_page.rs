@@ -438,7 +438,7 @@ impl<'a> Ctx<'a> {
         } else if self.producing.is_none() {
             Some(self.wait_reason(0))
         } else if self.d.walls_blocked && is_walls(&item) {
-            Some("Waits while the city is under attack.".into())
+            Some("Under attack".into())
         } else if matches!(item, ProductionItem::Project { .. }) {
             None
         } else {
@@ -1673,7 +1673,7 @@ mod tests {
         assert!(calm.line.starts_with("3 turns · "), "{}", calm.line);
         let attacked = now(UPGRADE_WALLS, &[UPGRADE_WALLS], true);
         assert_eq!(attacked.level.as_deref(), level);
-        assert_eq!(attacked.line, "Waits while the city is under attack.");
+        assert_eq!(attacked.line, "Under attack");
         // One upgrade, or another build before several, has no level to say.
         assert_eq!(now(UPGRADE_WALLS, &[SPEARMAN], false).level, None);
         let two = [UPGRADE_WALLS, UPGRADE_WALLS];
