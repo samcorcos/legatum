@@ -1,13 +1,15 @@
 // The engagement queue's camera and skip keys (#2097 Part 2; legatum-ui "Engagement queue"). While your fights play
 // one at a time, the camera glides to each one only when it lies outside the central frame (QUEUE_SAFE_FRAME; its top
-// edge is measured over the map below the fight strip), and
-// never again once the player takes the map: a drag or click (which also skips), a zoom, or an armed order (a mode
+// edge is measured over the map below the fight strip) or a panel covers its tile, and never again once the player takes the map: a drag or click (which also skips), a zoom, or an armed order (a mode
 // or a unit picked). A jump the game makes on its own (the advisor stands down while the queue plays) does not end
 // it. Esc or a map click or drag skips what is left; Space never does, it skips a unit.
 import { useGame } from '../store';
+import { visibleTilePoint } from '../celebrate/visibleTile';
 import { observerAnimElapsedMs } from '../observer';
 import { beatAt, QUEUE_SAFE_FRAME } from './combatFx';
 import type { Pt } from './combatFx';
+import { HEX_SIZE } from './grid';
+import type { Box } from './placeCard';
 
 type Anim = NonNullable<ReturnType<typeof useGame.getState>['anim']>;
 export interface QueueCameraHost {
@@ -16,6 +18,8 @@ export interface QueueCameraHost {
   /** The map's own glide handle, so a queue glide replaces a focus glide and the other way round. */
   glide: { current: number };
   redraw(): void;
+  /** The panels over the map, in its own px: a fight under one of them is not seen. */
+  covers(): Box[];
   /** Closes the hover card: the player is watching the fight, and only a mouse move brings a card back. */
   clearHover(): void;
 }
@@ -70,12 +74,20 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
     if (!taken && k >= 0 && k !== shown) {
       shown = k;
       const r = canvas.getBoundingClientRect(), p = q.beats[k].center;
-      const sx = (p.x - cam.x) * cam.zoom + r.width / 2, sy = (p.y - cam.y) * cam.zoom + r.height / 2;
+      const mid = { x: r.width / 2, y: r.height / 2 };
+      const sx = (p.x - cam.x) * cam.zoom + mid.x, sy = (p.y - cam.y) * cam.zoom + mid.y;
       // A fight just under the strip would show its damage figures behind it (#2428): the frame's top edge is
       // measured over the map below the strip. Its other edges stay where they were.
       const cover = stripCover(r.top, r.height), m = (1 - QUEUE_SAFE_FRAME) / 2;
       const mx = r.width * m, top = cover + (r.height - cover) * m, foot = r.height * (1 - m);
-      if (r.width && (sx < mx || sx > r.width - mx || sy < top || sy > foot)) glideTo(p);
+      // Inside the frame, a panel (the turn dock, the minimap, an open unit card) can still cover the fight's tile.
+      const room = HEX_SIZE * cam.zoom, area = { left: 0, top: 0, right: r.width, bottom: r.height }, covers = host.covers();
+      const covered = covers.some((b) => sx + room > b.left && sx - room < b.right && sy + room > b.top && sy - room < b.bottom);
+      if (r.width && (covered || sx < mx || sx > r.width - mx || sy < top || sy > foot)) {
+        // To the middle of the map, or the clear spot nearest it when a panel covers that too.
+        const to = visibleTilePoint(mid, room, area, covers) ?? mid;
+        glideTo({ x: p.x + (mid.x - to.x) / cam.zoom, y: p.y + (mid.y - to.y) / cam.zoom });
+      }
     }
     if (t < q.end) frameId = requestAnimationFrame(tick);
   };

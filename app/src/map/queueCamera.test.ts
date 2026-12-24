@@ -36,7 +36,7 @@ const resolve = () => {
   const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
   useGame.setState({ views: [after], anim });
   const cam = { x: 0, y: 0, zoom: 1 };
-  const stop = followQueue(anim, { canvas, cam, glide: { current: 0 }, redraw: () => {}, clearHover });
+  const stop = followQueue(anim, { canvas, cam, glide: { current: 0 }, redraw: () => {}, clearHover, covers: () => [] });
   return { plan, cam, stop };
 };
 
@@ -63,7 +63,7 @@ it('reaches an off-screen fight before its first blow lands (#2241)', () => {
   const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
   useGame.setState({ views: [armed], anim });
   const cam = { x: 0, y: 0, zoom: 1 };
-  const stop = followQueue(anim, { canvas, cam, glide: { current: 0 }, redraw: () => {}, clearHover });
+  const stop = followQueue(anim, { canvas, cam, glide: { current: 0 }, redraw: () => {}, clearHover, covers: () => [] });
   const blow = Math.min(...plan.shots.map((s) => s.launch), ...plan.clashes.map((c) => c.t));
   vi.advanceTimersByTime(blow);
   const fight = world({ q: 40, r: 30 });
@@ -83,7 +83,7 @@ it('glides to a fight that would play just under the fight strip (#2428)', () =>
     const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
     useGame.setState({ views: [after], anim });
     const cam = { x: fight.x, y: fight.y + 300 - down, zoom: 1 };
-    const stop = followQueue(anim, { canvas, cam, glide: { current: 0 }, redraw: () => {}, clearHover });
+    const stop = followQueue(anim, { canvas, cam, glide: { current: 0 }, redraw: () => {}, clearHover, covers: () => [] });
     vi.advanceTimersByTime(plan.queue!.beats[0].start + 600);
     stop(); lane.remove();
     return Math.round(fight.y - cam.y + 300);
@@ -93,6 +93,31 @@ it('glides to a fight that would play just under the fight strip (#2428)', () =>
   // The strip moves only the top edge: the foot of the frame stays 480 px down, so a fight at 490 still gets the camera.
   expect(at(true, 470)).toBe(470);
   expect(at(true, 490)).toBe(300);
+});
+
+it('glides to a fight a panel covers, and never to a spot under one (#2428)', () => {
+  const fight = world({ q: 40, r: 30 });
+  // Where a fight at (x, y) on the 1000x600 map ends up on screen, with these panels over it.
+  const at = (x: number, y: number, ...panels: DOMRect[]) => {
+    const plan = buildCombatPlan(events, view, after, { queue: true })!;
+    const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
+    useGame.setState({ views: [after], anim });
+    const cam = { x: fight.x + 500 - x, y: fight.y + 300 - y, zoom: 1 };
+    const stop = followQueue(anim, { canvas, cam, glide: { current: 0 }, redraw: () => {}, clearHover, covers: () => panels });
+    vi.advanceTimersByTime(plan.queue!.beats[0].start + 600);
+    stop();
+    return [Math.round(fight.x - cam.x + 500), Math.round(fight.y - cam.y + 300)];
+  };
+  // Inside the frame (200 to 800, 120 to 480), where the turn dock stands.
+  const dock = new DOMRect(720, 440, 280, 160);
+  expect(at(760, 470)).toEqual([760, 470]);
+  expect(at(760, 470, dock)).toEqual([500, 300]);
+  // The dock's own corner of the frame moves the camera, not the rest of it.
+  expect(at(600, 470, dock)).toEqual([600, 470]);
+  // A panel over the middle: the fight goes beside it.
+  const [x, y] = at(100, 100, new DOMRect(300, 0, 300, 600));
+  expect(x).toBeGreaterThan(600);
+  expect(y).toBe(300);
 });
 
 it('stops for good once the player zooms or arms an order', () => {
