@@ -261,6 +261,9 @@ fn a_damage_figure_goes_when_the_next_fight_takes_the_stage() {
     // Skipped: what is left plays together, so nothing goes early.
     let skipped = plan.skipped_at(first.start + 10.0).unwrap();
     assert_eq!(skipped.cue_leave(first.at), None);
+    // Skipped after it went: it does not come back.
+    let late = plan.skipped_at(second.start + 10.0).unwrap();
+    assert_eq!(late.cue_leave(first.at), Some(second.start));
 }
 
 #[test]

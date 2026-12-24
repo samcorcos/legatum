@@ -421,19 +421,22 @@ fn with_queue(q: Queue) -> CombatPlan {
 
 /// When the beat after this tile's starts; None without one (`CombatPlan::cue_leave`).
 pub(super) fn cue_leave(plan: &CombatPlan, hex: Hex) -> Option<f64> {
-    let q = plan.queue.as_deref().filter(|q| !q.skipped)?;
+    let q = plan.queue.as_deref()?;
     let k = q
         .beats
         .iter()
         .position(|b| b.plan.cue_delay.contains_key(&hex))?;
-    q.beats.get(k + 1).map(|b| b.start)
+    // Skipped: what is left plays together, so only a figure that had already gone stays gone.
+    let next = q.beats.get(k + 1)?.start;
+    (!q.skipped || next < q.end).then_some(next)
 }
 
 pub(super) fn skip_queue(plan: &CombatPlan, t: f64) -> Option<CombatPlan> {
     let mut q = plan.queue.as_deref().filter(|q| !q.skipped)?.clone();
     for b in &mut q.beats {
         if b.start + b.lead > t {
-            (b.start, b.lead) = (t, 0.0);
+            // A beat already on stage keeps its start (its fight begins now): the figures it sent off stay gone.
+            (b.start, b.lead) = (b.start.min(t), (t - b.start).max(0.0));
         }
     }
     q.end = t;

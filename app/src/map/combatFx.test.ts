@@ -466,6 +466,8 @@ describe('engagement queue', () => {
     expect(shown(last + CUE_HOLD_MS)[won]).toBe(1);
     // Skipped: what is left plays together, so nothing goes early.
     expect(cueLeave(skipQueue(plan, first.start + 10), cues[lost].hex)).toBeUndefined();
+    // Skipped after it went: it does not come back.
+    expect(cueLeave(skipQueue(plan, second.start + 10), cues[lost].hex)).toBe(second.start);
   });
 
   it('acceptance: a unit that falls in a later beat stands, at its health then, until its beat plays', () => {
