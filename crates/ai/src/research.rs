@@ -694,8 +694,11 @@ impl Planner<'_> {
                             + k.economy / 3
                             + if threatened { 100 } else { 0 }
                             + if wary { 80 } else { 0 }
-                            // Gene `swiss_playbook`: every founded city's garrison is a Redoubt.
-                            + if self.redoubt_garrison() {
+                            // Gene `swiss_playbook` / Hard India: early Masonry for Redoubts/Walls.
+                            + if self.redoubt_garrison()
+                                || (self.faction == Faction::India
+                                    && self.difficulty == legatum_core::AiDifficulty::Hard)
+                            {
                                 SWISS_MASONRY_VALUE
                             } else {
                                 0
