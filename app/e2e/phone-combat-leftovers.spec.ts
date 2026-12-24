@@ -248,7 +248,7 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
     const sheet = page.getByTestId('air-target-sheet');
     const peace = sheet.locator('[data-testid="air-target-row"][data-relation="Peace"]');
     await expect(peace).toHaveCount(1);
-    await expect(peace).toContainText('Declare War first');
+    await expect(peace).toContainText('Declare War and strike');
     await snap(page, size.width, '3-air-peace-list');
     await peace.tap();
     const plate = page.getByTestId('war-plate');

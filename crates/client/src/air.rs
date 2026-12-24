@@ -8,7 +8,7 @@
 //! player answered "keep it as it is" this turn; asleep and healing are not ported yet.
 
 use crate::diplomacy::{war_declaration, war_queued, war_queued_now};
-use crate::rel::{at_war, team_of};
+use crate::rel::{allied_owner, at_war, team_of};
 use legatum_core::data::{
     self, fighter_guard_radius, has_unlimited_air_range, is_aircraft, is_fighter, unit_name,
 };
@@ -220,8 +220,8 @@ pub enum AirState {
     Idle {
         targets: usize,
         held: bool,
-        /// Empires in reach that are at Peace with you.
-        peaceful: Vec<String>,
+        /// Who is in reach but not at War with you, as a sentence (`peaceful_in_reach`).
+        peaceful: Option<String>,
     },
 }
 
@@ -309,7 +309,7 @@ pub fn air_state(
         AirState::Idle {
             targets,
             held,
-            peaceful: peace_with(view, &peaceful),
+            peaceful: (!peaceful.is_empty()).then(|| peaceful_in_reach(view, &peaceful)),
         }
     }
 }
@@ -360,7 +360,47 @@ pub fn is_are(names: &[String]) -> String {
     )
 }
 
-/// What War would do about targets that are all at Peace, after "within reach, but at Peace" (TS `warToStrike`). A War is
+/// How you stand with the empires a strike would need War on (TS `peaceWord`): "at Peace", "allied", or "not at War"
+/// when they differ.
+pub fn peace_word(view: &PlayerView, peaceful: &[Spot]) -> &'static str {
+    match peaceful
+        .iter()
+        .filter(|s| allied_owner(view, s.owner))
+        .count()
+    {
+        0 => "at Peace",
+        n if n == peaceful.len() => "allied",
+        _ => "not at War",
+    }
+}
+
+/// "The Mongols are within reach, but at Peace", or "but allied with you".
+pub fn peaceful_in_reach(view: &PlayerView, peaceful: &[Spot]) -> String {
+    let word = peace_word(view, peaceful);
+    let you = if word == "at Peace" { "" } else { " with you" };
+    format!(
+        "{} within reach, but {word}{you}",
+        is_are(&peace_with(view, peaceful))
+    )
+}
+
+/// What a strike on `owner` waits for, as its row says it (TS `peaceStrikeText`). Here the row can't declare the War
+/// itself, so at Peace it says to do that first.
+pub fn peace_strike_text(view: &PlayerView, owner: PlayerId, orders: &[Order]) -> &'static str {
+    let Some(team) = team_of(view, owner) else {
+        return "";
+    };
+    if war_queued(orders, team) {
+        return "War starts next turn";
+    }
+    match war_declaration(view, team) {
+        Err(_) => "Can't declare War now",
+        Ok(a) if a.effective_turn > view.turn => "Declare War, strike next turn",
+        Ok(_) => "Declare War first",
+    }
+}
+
+/// What War would do about targets you are not at War with, after `peaceful_in_reach` (TS `warToStrike`). A War is
 /// with a whole team, so it is teams that make it a choice. War on an ally starts next turn, so there is no strike this
 /// turn; and nothing is suggested when no War can be declared, as during a Peace guarantee.
 pub fn war_to_strike(view: &PlayerView, peaceful: &[Spot], orders: &[Order]) -> String {
@@ -539,9 +579,10 @@ pub fn air_headline(
             format!("{} within {range} tiles", plural(*targets, "target"))
         }
         AirState::Idle { held: true, .. } => "Waiting this turn".into(),
-        AirState::Idle { peaceful, .. } if !peaceful.is_empty() => {
-            format!("{} within reach, but at Peace", is_are(peaceful))
-        }
+        AirState::Idle {
+            peaceful: Some(line),
+            ..
+        } => line.clone(),
         _ if unlimited => "No visible targets on the map".into(),
         _ => format!("No targets within {range} tiles"),
     }

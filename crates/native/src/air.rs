@@ -377,9 +377,17 @@ impl ClientSession {
                     } else {
                         self.air.target = Some(hex);
                     }
-                } else if peaceful.iter().any(|s| s.at == hex) {
+                } else if let Some(s) = peaceful.iter().find(|s| s.at == hex) {
                     self.air.target = None;
-                    self.notice = Some("You are at Peace with them: declare War first.".into());
+                    self.notice = Some(format!(
+                        "You are {} with them. {}.",
+                        legatum_client::air::peace_word(&self.view, std::slice::from_ref(s)),
+                        legatum_client::air::peace_strike_text(
+                            &self.view,
+                            s.owner,
+                            &self.plan.orders
+                        )
+                    ));
                 } else {
                     self.air.target = None;
                     self.notice = Some("Tap a marked target.".into());
@@ -631,21 +639,15 @@ impl ClientSession {
             .map(|(_, t)| t.at);
         let mut targets: Vec<TargetRow> = targets.into_iter().map(|(_, t)| t).collect();
         targets.extend(peaceful.iter().map(|s| {
-            let queued = team_of(view, s.owner).is_some_and(|t| war_queued(orders, t));
-            let result = if queued {
-                "War starts next turn"
-            } else {
-                "Declare War first"
-            };
+            let result = legatum_client::air::peace_strike_text(view, s.owner, orders);
             self.target_row(city, s, result.into(), true, false)
         }));
         let no_target = hostile.is_empty().then(|| {
-            let names = legatum_client::air::peace_with(view, &peaceful);
-            match (names.is_empty(), range) {
+            match (peaceful.is_empty(), range) {
                 // The web's `noTargetReason`, word for word.
                 (false, _) => format!(
-                    "{} within reach, but at Peace{}.",
-                    legatum_client::air::is_are(&names),
+                    "{}{}.",
+                    legatum_client::air::peaceful_in_reach(view, &peaceful),
                     legatum_client::air::war_to_strike(view, &peaceful, orders)
                 ),
                 (true, None) => "No enemy unit or city is visible on the map.".into(),
@@ -900,9 +902,10 @@ impl ClientSession {
                     format!("{} in reach{within}", hostile.len())
                 } else {
                     format!(
-                        "{} in reach{within}, {} at Peace",
+                        "{} in reach{within}, {} {}",
                         hostile.len(),
-                        peaceful.len()
+                        peaceful.len(),
+                        legatum_client::air::peace_word(&self.view, &peaceful)
                     )
                 };
                 let title = self.air.target.map_or_else(
@@ -1613,6 +1616,38 @@ mod tests {
             a.blocked_reason = Some("Peace is guaranteed".into());
         }
         assert!(hint(&w).ends_with(" within reach, but at Peace."));
+        let results = |w: &World| -> Vec<String> {
+            let page = w.session.air_page().unwrap();
+            page.targets.into_iter().map(|t| t.result).collect()
+        };
+        assert!(results(&w).iter().all(|r| r == "Can't declare War now"));
+
+        // An ally is allied, not at Peace, and its rows say the strike waits a turn.
+        for a in &mut w.session.view.diplomacy.actions {
+            a.blocked_reason = None;
+        }
+        for r in &mut w.session.view.diplomacy.relations {
+            r.state = legatum_core::diplomacy::RelationState::Alliance;
+        }
+        assert!(
+            hint(&w)
+                .ends_with(" within reach, but allied with you: declare War to strike next turn.")
+        );
+        assert!(
+            results(&w)
+                .iter()
+                .all(|r| r == "Declare War, strike next turn")
+        );
+        let target = w.session.air_page().unwrap().targets[0].at;
+        call(
+            &mut w.session,
+            json!({"m": "aim_air", "plane": w.bomber.0, "aim": "strike"}),
+        );
+        w.session.air_tap(target).unwrap();
+        assert_eq!(
+            w.session.notice.as_deref(),
+            Some("You are allied with them. Declare War, strike next turn.")
+        );
     }
 
     #[test]

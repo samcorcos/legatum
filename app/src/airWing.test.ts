@@ -1,7 +1,7 @@
 import { empireOfPlayer } from './empires';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { addCity, addUnit, arenaView } from './test/arenaView';
-import { aircraftNeedingOrders, airChoices, airUpgrades, upgradeEffect, airHeadline, airRestingHeal, airTurnsToHeal, airOverlayFor, airState, fightersOnGuard, noTargetReason, peaceStrikeText, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, strikeRange, strikeTargets, guardRange, type Hold } from './airWing';
+import { aircraftNeedingOrders, airChoices, airUpgrades, upgradeEffect, airHeadline, airRestingHeal, airTurnsToHeal, airOverlayFor, airState, fightersOnGuard, noTargetReason, peaceStrikeText, peaceWord, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, strikeRange, strikeTargets, guardRange, type Hold } from './airWing';
 import { nextDecision, pendingDecisions } from './turnFlow';
 import { momentsForTurn } from './celebrate/moments';
 import { contextFromViews, formatEvent } from './format';
@@ -148,8 +148,27 @@ describe('what an aircraft is doing, in plain words', () => {
     expect(why(queued)).toBe('The Mongols are within reach, but at Peace: War starts next turn.');
     v.diplomacy.actions.forEach((a) => { a.blocked_reason = 'Peace is guaranteed'; });
     expect(why()).toBe('The Mongols are within reach, but at Peace.');
+    expect(peaceStrikeText(v, 1, [])).toBe("Can't declare War now");
     v.players.find((p) => p.id === 1)!.faction = 'Athens';
     expect(why()).toBe('Athens is within reach, but at Peace.');
+  });
+
+  it('an ally in reach is called allied, not at Peace (#2805)', () => {
+    const { v, city, bomber } = wing(null, (view) => {
+      for (const owner of [1, 2]) addUnit(view, owner, 'Spearman', fromOffset(9 + owner, 8));
+      view.players.forEach((p, i) => { p.team = p.id; p.faction = (['India', 'Mongols', 'Switzerland', 'Sparta'] as const)[i]; });
+      view.team = 0;
+      view.diplomacy = { ...view.diplomacy, legacy: false, met: [1, 2], strangers: [], relations: [{ a: 0, b: 1, state: 'Alliance' }, { a: 0, b: 2, state: 'Peace' }],
+        actions: [...wars([1], view.turn + 1), ...wars([2], view.turn)] } as unknown as PlayerView['diplomacy'];
+    });
+    const says = () => [airChoices(v, city, bomber, [], [], undefined).status, airHeadline(bomber, city, airState(v, city, bomber, [], undefined), v), noTargetReason(v, city, 'Bomber')];
+    // One ally and one empire at Peace: neither word is true of both.
+    expect(says()).toEqual(['Needs orders · Not at War with the Mongols and Switzerland', 'The Mongols and Switzerland are within reach, but not at War with you',
+      'The Mongols and Switzerland are within reach, but not at War with you: declare War on one to strike it. War on an ally starts next turn.']);
+    v.units = v.units.filter((u) => u.owner !== 2);
+    expect(says()).toEqual(['Needs orders · Allied with the Mongols', 'The Mongols are within reach, but allied with you',
+      'The Mongols are within reach, but allied with you: declare War to strike next turn.']);
+    expect(peaceWord(v, spotsIn(v, city, 8).peaceful)).toBe('allied');
   });
 
   it('spared barbarians are in reach but ask for no answer, and the reason says so', () => {

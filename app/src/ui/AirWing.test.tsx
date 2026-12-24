@@ -329,7 +329,7 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
         if (!state) return;
         const enemy = view.players.find((p) => p.id !== view.me)!;
         // A surprise War on a Peace takes effect this turn, War on an ally next turn (the declaration's action says so).
-        const actions = declare || state === 'Alliance' ? [{ order: { type: 'DeclareWar', against: enemy.team, breach: false }, effective_turn: view.turn + (state === 'Alliance' ? 1 : 0), cost: 0 }] : [];
+        const actions = state !== 'War' ? [{ order: { type: 'DeclareWar', against: enemy.team, breach: false }, effective_turn: view.turn + (state === 'Alliance' ? 1 : 0), cost: 0 }] : [];
         view.diplomacy = { ...view.diplomacy, legacy: false, actions, relations: [{ a: view.team, b: enemy.team, state }] } as typeof view.diplomacy;
       });
       const enemyTeam = shown.players.find((p) => p.id !== shown.me)!.team;

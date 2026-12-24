@@ -4,7 +4,7 @@
 import { RULES, UNIT_NAME, siegeBonusOf } from './data';
 import { guardRange, hasUnlimitedAirRange, isFighter, readyNotice, strikeRange } from './airText';
 import { distance, hexAt, hexEq, tileIndex, within } from './hex';
-import { atWar, barbariansSpareMe, warDeclaration, warQueuedLater, warQueuedNow } from './diplomacy';
+import { atWar, barbariansSpareMe, relationKindOf, warDeclaration, warQueuedLater, warQueuedNow } from './diplomacy';
 import { BARBARIAN, isBarbarian, ownerName } from './barbarians';
 import { UNKNOWN_EMPIRE, unmetPlayer } from './empires';
 import { airOrderPlane, describeOrder, pendingAirOrder, pendingPromoteOrder, queuedAircraftDisbands } from './orders';
@@ -162,7 +162,7 @@ export function airHeadline(plane: AircraftView, city: CityView, state: AirState
   if (state.kind === 'idle' && state.asleep) return unlimited ? 'Waiting: wakes when an enemy is visible' : 'Waiting: wakes when an enemy is within reach';
   if (state.kind === 'idle' && state.held) return 'Waiting this turn';
   // The target list below the headline must never contradict it: at Peace the empire is in range, it just is not a target yet.
-  if (state.kind === 'idle' && state.peaceful.length) return `${peacefulNames(view, state.peaceful)} within reach, but at Peace`;
+  if (state.kind === 'idle' && state.peaceful.length) return `${peacefulNames(view, state.peaceful)} within reach, but ${peaceTie(view, state.peaceful)}`;
   return unlimited ? 'No visible targets on the map' : `No targets within ${strikeRange(plane.kind)} tiles`;
 }
 
@@ -175,6 +175,17 @@ function peaceWith(view: PlayerView | undefined, peaceful: Spot[]): string[] {
   return [...new Set(met.map((o) => withThe(ownerName(view, o)))), ...(hidden ? [hidden === 1 ? UNKNOWN_EMPIRE : `${hidden} unknown empires`] : [])];
 }
 
+/** How you stand with the empires a strike would need War on: "at Peace", "allied", or "not at War" when they differ (#2805). */
+export function peaceWord(view: PlayerView | undefined, peaceful: Spot[]): 'at Peace' | 'allied' | 'not at War' {
+  const allies = view ? peaceful.filter((s) => relationKindOf(view, s.owner) === 'Alliance').length : 0;
+  return !allies ? 'at Peace' : allies === peaceful.length ? 'allied' : 'not at War';
+}
+/** `peaceWord` after "within reach, but": two allies in reach are allied with you, not said to be with each other. */
+function peaceTie(view: PlayerView | undefined, peaceful: Spot[]): string {
+  const word = peaceWord(view, peaceful);
+  return word === 'at Peace' ? word : `${word} with you`;
+}
+
 /** A target's name as a title: when it wraps, the "·" goes with the owner, not at the end of the first line (#2805). */
 export const spotTitle = (name: string): string => name.replace(/ · /g, ' ·\u00a0');
 
@@ -184,16 +195,17 @@ function peacefulNames(view: PlayerView | undefined, peaceful: Spot[]): string {
   return `${upperFirst(names.join(' and '))} ${names.length === 1 && !/^the |empires$/.test(names[0]) ? 'is' : 'are'}`;
 }
 
-/** What War would do about targets that are all at Peace: "within reach, but at Peace: declare War to strike". A War is with a whole team, so
+/** What War would do about targets you are not at War with: "within reach, but at Peace: declare War to strike". A War is with a whole team, so
  *  it is teams that make it a choice. War on an ally starts next turn, so there is no strike this turn; and nothing is
  *  suggested when no War can be declared, as during a Peace guarantee (#2805). */
 function warToStrike(view: PlayerView, peaceful: Spot[], orders: Order[]): string {
   // A team whose War is already queued needs no declaration: only the others are a choice.
   const open = peaceful.filter((s) => !warQueuedLater(view, orders, s.team)), teams = [...new Set(open.map((s) => s.team))];
-  if (!teams.length) return 'within reach, but at Peace: War starts next turn';
+  const reach = `within reach, but ${peaceTie(view, peaceful)}`;
+  if (!teams.length) return `${reach}: War starts next turn`;
   const starts = teams.flatMap((t) => { const war = warDeclaration(view, t); return 'action' in war ? [war.action.effective_turn] : []; });
-  if (!starts.length) return 'within reach, but at Peace';
-  const strike = `within reach, but at Peace: declare War ${teams.length === 1 ? `${open.length < peaceful.length ? `on ${peaceWith(view, open).join(' and ')} ` : ''}to strike`
+  if (!starts.length) return reach;
+  const strike = `${reach}: declare War ${teams.length === 1 ? `${open.length < peaceful.length ? `on ${peaceWith(view, open).join(' and ')} ` : ''}to strike`
     : `on ${open.length < peaceful.length ? 'one of the others' : 'one'} to strike it`}`;
   if (starts.every((turn) => turn > view.turn)) return `${strike} next turn`;
   return `${strike}. ${starts.some((turn) => turn > view.turn) ? 'War on an ally starts next turn' : 'You can strike the same turn'}`;
@@ -336,11 +348,13 @@ function orderedStrikeDefence(view: PlayerView, orders: readonly Order[], plane:
 }
 const ORDERED_STRIKE = { stopped: ' · Air Defence stops the strike', may: ' · Air Defence may stop it', other: ' · Air Defence stops your other strike', another: ' · Air Defence stops another strike', none: '' };
 
-/** What a strike on a target at Peace waits for, as its row says it: War on an ally starts next turn, so the strike can't go in with it (#2805). */
+/** What a strike on a target at Peace waits for, as its row says it: War on an ally starts next turn, so the strike can't go in with it,
+ *  and a Peace guarantee allows no War at all (#2805). */
 export function peaceStrikeText(view: PlayerView, team: number, orders: Order[]): string {
   if (warQueuedLater(view, orders, team)) return 'War starts next turn';
   const war = warDeclaration(view, team);
-  return 'action' in war && war.action.effective_turn > view.turn ? 'Declare War, strike next turn' : 'Declare War and strike';
+  if (!('action' in war)) return "Can't declare War now";
+  return war.action.effective_turn > view.turn ? 'Declare War, strike next turn' : 'Declare War and strike';
 }
 
 /** `forecast` is null at Peace (`peace`: declare War first); a War declared this turn (`spot.surprise`) is projected, so it has one (#2099). */
@@ -407,7 +421,7 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
     : refused ? `${refusedText} · won’t resolve`
     : unanswered && healedToFull(held, plane) ? 'Healed to full · needs orders'
     : state.kind === 'guard' && unanswered ? `Needs orders · on guard over ${guardRange(plane.kind)} tiles around ${city.name}`
-    : state.kind === 'idle' && unanswered ? `Needs orders · ${state.peaceful.length ? `At Peace with ${peaceWith(view, state.peaceful).join(' and ').replace(/(an|\d+) unknown/, '$1\u00a0unknown')}` : unlimited ? 'no visible targets' : `no targets within ${range} tiles`}`
+    : state.kind === 'idle' && unanswered ? `Needs orders · ${state.peaceful.length ? `${upperFirst(peaceWord(view, state.peaceful))} with ${peaceWith(view, state.peaceful).join(' and ').replace(/(an|\d+) unknown/, '$1\u00a0unknown')}` : unlimited ? 'no visible targets' : `no targets within ${range} tiles`}`
     : headline;
   // Asleep, or not yet answered with nothing to strike: the hold puts it to sleep; otherwise it holds for this turn.
   const holdSleeps = asleep || (unanswered && !ready);
