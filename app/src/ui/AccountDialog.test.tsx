@@ -348,6 +348,25 @@ describe('AccountDialog', () => {
     expect(host.querySelector('[role="alert"]')?.textContent ?? null).toBe(said);
   });
 
+  it('a synced game still loading says nothing once the player has signed in again after an expired session', async () => {
+    signIn();
+    const save = { campaignId: 'camp-1', turn: 18, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Athens', rulesVersion: 148, sizeBytes: 1024, updatedAt: 1 };
+    let answer!: (r: Response) => void;
+    globalThis.fetch = vi.fn((input: RequestInfo | URL) => (
+      String(input).endsWith('/v1/saves') ? Promise.resolve(Response.json({ saves: [save] })) : new Promise<Response>((r) => { answer = r; })
+    )) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await settled(() => expect(button('Continue')).toBeTruthy());
+    await act(async () => button('Continue').click());
+    // The session runs out through another request, and the player signs in again before the game arrives.
+    await act(async () => { localStorage.removeItem('legatum.account.v1'); resetAccountStateForTest(); });
+    await act(async () => signIn());
+    await act(async () => answer(new Response('', { status: 503 })));
+    await flush();
+    await settled(() => expect(button('Continue')?.disabled).toBe(false));
+    expect(alertText()).toBeUndefined();
+  });
+
   it('closes with Escape after signing out while a synced game was loading', async () => {
     signIn();
     const save = { campaignId: 'camp-1', turn: 18, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Athens', rulesVersion: 148, sizeBytes: 1024, updatedAt: 1 };

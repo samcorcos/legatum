@@ -212,7 +212,7 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
     if (!result.ok && opening.current !== summary) return;
     setResumingId(null);
     if (result.ok) onClose();
-    else setError(result.error);
+    else if (result.signedOut !== 'player') setError(result.error);
   };
 
   const signOut = () => { opening.current = null; void endSession(); };
