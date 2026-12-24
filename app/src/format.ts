@@ -341,8 +341,8 @@ function renameSubject(view: PlayerView, text: string, nameOf = empireIfMet): st
     const subject = new RegExp(`^${escapeRegExp(p.name)} (was|were|could not|brought|took) `);
     if (!subject.test(text)) continue;
     if (view.players.filter((other) => other.name === p.name).length !== 1) return text;
-    return text.replace(subject, (_, verb: string) =>
-      p.id === view.me ? `you ${verb === 'was' ? 'were' : verb} ` : `${withThe(nameOf(view, p.id))} ${verb} `);
+    const name = p.id === view.me ? 'you' : withThe(nameOf(view, p.id));
+    return text.replace(subject, (_, verb: string) => `${name} ${verb === 'was' && (name === 'you' || pluralPeople(name)) ? 'were' : verb} `);
   }
   return text;
 }
@@ -1025,7 +1025,7 @@ function watcherLine(e: Event, l: ReportLine, ctx: ReportContext): ReportLine {
   const plain = (text: string) => plainFor(text)
     .replace(/\.? (?:Needs orders|The army awaits orders)\.?$/, '').replace(/ and needs orders(?=:|$)/, '')
     .replace('your own rite', 'its own rite').replace('another of your units', 'another of its units').replace('enemy unit you can see', 'enemy unit in sight')
-    .replace(/\bYou got\b/, `${name} got`).replace(/\byour\b/g, whose);
+    .replace(/\bYou got\b/, `${cap(name)} got`).replace(/\byour\b/g, whose);
   let text = plain(l.text);
   if (e.type === 'CampaignEnded') text = text.replace(/^Campaign of/, `${whose} campaign on`).replace('you are at Peace with its owner', `${name} ${isOrAre(name)} at Peace with the city's owner`).replace(' called off', ' was called off');
   if (e.type === 'ResourcesRevealed' && e.city === null) text = `${text.slice(0, text.indexOf(':'))}: no deposit inside ${whose} borders yet`;

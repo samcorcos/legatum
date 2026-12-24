@@ -4,6 +4,7 @@
 
 use super::Ctx;
 use super::names::{lower, possessive_of, thousands, with_the};
+use crate::diplomacy::plural_people;
 use crate::founding::empire_if_met;
 use legatum_core::view::PlayerPublic;
 use legatum_core::{PlayerId, UnitId};
@@ -71,15 +72,18 @@ impl Ctx<'_> {
             if seats.iter().filter(|o| o.name == p.name).count() != 1 {
                 return text.into();
             }
-            return if p.id == self.me() {
-                let verb = if verb == "was" { "were" } else { verb };
-                format!("you {verb} {rest}")
+            let (name, plural) = if p.id == self.me() {
+                ("you".into(), true)
             } else {
-                format!(
-                    "{} {verb} {rest}",
-                    with_the(&empire_if_met(self.after, p.id))
-                )
+                let empire = empire_if_met(self.after, p.id);
+                (with_the(&empire), plural_people(&empire))
             };
+            let verb = if verb == "was" && plural {
+                "were"
+            } else {
+                verb
+            };
+            return format!("{name} {verb} {rest}");
         }
         text.into()
     }
