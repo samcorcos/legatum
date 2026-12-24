@@ -39,7 +39,7 @@ describe('miniature geometry', () => {
 
 describe('waiting for the terrain art', () => {
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.resetModules(); });
-  async function start(stalled: (url: string) => boolean, delay = () => 0) {
+  async function start(stalled: (url: string) => boolean, delay = () => 0, engineLoaded = true) {
     const late: (() => void)[] = [];
     vi.useFakeTimers();
     vi.stubGlobal('Image', class {
@@ -53,10 +53,12 @@ describe('waiting for the terrain art', () => {
     });
     vi.resetModules();
     const art = await import('./terrainVariant');
+    const { startArtClock } = await import('./artWait');
+    if (engineLoaded) startArtClock();
     const ready = vi.fn();
     void art.terrainSpritesReady().then(ready);
     await vi.advanceTimersByTimeAsync(0);
-    return { art, ready, late };
+    return { art, ready, late, startArtClock };
   }
 
   it('is ready as soon as every picture has loaded', async () => {
@@ -73,6 +75,17 @@ describe('waiting for the terrain art', () => {
     await vi.advanceTimersByTimeAsync(ART_WAIT_MS * 20);
     expect(ready).toHaveBeenCalledOnce();
     expect(art.isOrganic()).toBe(true);
+  });
+
+  it('gives the pictures their 30 seconds after the engine, which can take the whole line until then', async () => {
+    const { ready, startArtClock } = await start((url) => url.endsWith('/conifer-01.png'), undefined, false);
+    await vi.advanceTimersByTimeAsync(ART_WAIT_MS * 5);
+    expect(ready).not.toHaveBeenCalled();
+    startArtClock();
+    await vi.advanceTimersByTimeAsync(ART_WAIT_MS - 1);
+    expect(ready).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ready).toHaveBeenCalledOnce();
   });
 
   it('stops waiting for a picture whose request never answers, and draws the glyph forests', async () => {
