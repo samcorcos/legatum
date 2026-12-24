@@ -159,7 +159,7 @@ struct OnlineEnded: View {
     let onBack: () -> Void
 
     var body: some View {
-        PageFrame(title: "You're out of this game", onBack: onBack) {
+        PageFrame(title: "You're no longer in this game", onBack: onBack) {
             Text(text)
                 .font(Atlas.body(16))
                 .foregroundColor(Atlas.ink)
