@@ -1533,18 +1533,20 @@ mod tests {
 
         // Two rival teams are a choice; two allies in one team are not, since a War is with both.
         let mut view = w.session.view.clone();
-        let mut other = view.players[1].clone();
-        other.id = PlayerId(2);
-        other.team = legatum_core::TeamId(2);
-        view.players.push(other);
-        let words = |v: &PlayerView| {
-            legatum_client::air::war_to_strike(v, &[spot(1), spot(2), spot(2)], &[])
-        };
+        let foe = view.players.iter().position(|p| p.id == FOE).unwrap();
+        let (one, own) = (view.players[foe].clone(), view.team);
+        let two = view
+            .players
+            .iter()
+            .position(|p| p.team != one.team && p.team != own)
+            .expect("a second rival team");
+        let spots = [spot(one.id.0), spot(view.players[two].id.0)];
+        let words = |v: &PlayerView| legatum_client::air::war_to_strike(v, &spots, &[]);
         assert_eq!(
             words(&view),
             ": declare War on one to strike it. You can strike the same turn"
         );
-        view.players[2].team = view.players[1].team;
+        view.players[two].team = one.team;
         assert_eq!(
             words(&view),
             ": declare War to strike. You can strike the same turn"
