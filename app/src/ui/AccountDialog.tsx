@@ -273,7 +273,7 @@ export function AccountDialog({
                 >
                   Sign out
                 </button>
-                <button type="button" className="btn primary" disabled={busy} onClick={onClose}>
+                <button type="button" className="btn primary" disabled={busy || resumingId !== null} onClick={onClose}>
                   Done
                 </button>
               </div>

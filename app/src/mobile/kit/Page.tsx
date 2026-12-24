@@ -32,6 +32,8 @@ interface PageProps {
 
 export function Page({ title, onBack, backLabel = 'Back', side, dock, children, modal = false, className, testid, scroll = true, hero, over }: PageProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  // The control last focused on the page: a forced close drops the focus, and showing the page again gives it to Back.
+  const focused = useRef<HTMLElement | null>(null);
   useLayoutEffect(() => {
     const el = dialog.current;
     if (!modal || !el) return;
@@ -58,7 +60,16 @@ export function Page({ title, onBack, backLabel = 'Back', side, dock, children, 
       <dialog ref={dialog} className={cls} data-testid={testid} data-game-overlay="" aria-label={typeof title === 'string' ? title : undefined}
         onCancel={(e) => { e.preventDefault(); onBack(); }}
         // A second Escape (likely Android Back too; not tried on a device) closes the dialog without asking: show it again, and let Back decide.
-        onClose={(e) => { if (!e.currentTarget.open) { e.currentTarget.showModal(); onBack(); } }}>
+        onClose={(e) => {
+          if (e.currentTarget.open) return;
+          const had = focused.current;
+          e.currentTarget.showModal();
+          // A control that is off by now can't take it: then nothing has it, as before, and the page puts it where it belongs (useFocusAfterWait).
+          (document.activeElement as HTMLElement | null)?.blur();
+          had?.focus({ preventScroll: true });
+          onBack();
+        }}
+        onFocus={(e) => { focused.current = e.target; }}>
         {inner}
       </dialog>
     );

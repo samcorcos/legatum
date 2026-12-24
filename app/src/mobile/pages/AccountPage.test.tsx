@@ -133,9 +133,14 @@ it('shows again when a second Back closes it while a code is on its way', async 
   await act(async () => { host.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
   // Read-only, never disabled: a disabled field drops the focus.
   expect([email.readOnly, email.disabled]).toEqual([true, false]);
+  // Chrome gives a page it shows again to its first button, Back.
+  const showModal = vi.spyOn(page, 'showModal').mockImplementation(() => { page.setAttribute('open', ''); host.querySelector<HTMLElement>('.m-back')!.focus(); });
+  email.focus();
   await forceClose();
   expect(page.open).toBe(true);
   expect(onClose).not.toHaveBeenCalled();
+  expect(showModal).toHaveBeenCalledTimes(1);
+  expect(document.activeElement).toBe(email);
 });
 
 it('names the peoples of a game only this phone has, and says when the list of synced games did not load', async () => {

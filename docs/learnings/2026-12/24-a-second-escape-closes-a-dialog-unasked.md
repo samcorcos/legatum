@@ -12,3 +12,7 @@ then do what Back does (`mobile/kit/Page.tsx`, `AccountDialog.tsx`, `EarlierTurn
 closes on the first Escape doesn't need it, and the game-over screen lets the forced close dismiss it. Switch off its
 entrance animation first, or the window blinks. Check `!e.currentTarget.open` first: `close` arrives late, and in
 development React opens each dialog twice.
+
+The forced close also drops the keyboard's focus, and showing the dialog again gives it to the first control inside: on
+a phone page that is the Back arrow, where it then stayed. `mobile/kit/Page.tsx` remembers the control that had it and
+gives it back.

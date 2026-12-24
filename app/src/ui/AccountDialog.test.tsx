@@ -137,6 +137,27 @@ describe('AccountDialog', () => {
     await settled(() => expect(host.querySelector('#account-email-input')).toBeTruthy());
   });
 
+  it('cannot be closed with Done while a synced game is loading, as with Escape', async () => {
+    signIn();
+    const save = { campaignId: 'camp-1', turn: 18, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Athens', rulesVersion: 148, sizeBytes: 1024, updatedAt: 1 };
+    let answer!: (r: Response) => void;
+    globalThis.fetch = vi.fn((input: RequestInfo | URL) => (
+      String(input).endsWith('/v1/saves') ? Promise.resolve(Response.json({ saves: [save] })) : new Promise<Response>((r) => { answer = r; })
+    )) as unknown as typeof fetch;
+    const onClose = vi.fn();
+    await act(async () => root.render(<AccountDialog onClose={onClose} />));
+    await settled(() => expect(button('Continue')).toBeTruthy());
+    expect(button('Done').disabled).toBe(false);
+    await act(async () => button('Continue').click());
+    expect(button('Loading…').disabled).toBe(true);
+    expect(button('Done').disabled).toBe(true);
+    // The game did not arrive: the window can be closed again.
+    await act(async () => answer(new Response('', { status: 500 })));
+    await settled(() => expect(button('Done').disabled).toBe(false));
+    await act(async () => button('Done').click());
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('shows again when a second Escape closes it while a code is on its way, and closes once nothing is', async () => {
     let answer!: (r: Response) => void;
     globalThis.fetch = vi.fn(() => new Promise<Response>((r) => { answer = r; })) as unknown as typeof fetch;
