@@ -4,7 +4,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { currentCampaign, needsOnlineHost, parseAutosave, useGame, type SaveFile } from '../store';
 import { listAutosaves, type AutosaveRecord } from '../platform/autosaveStore';
 import { accountsEnabled, getKnownCloudRevision, playedAt, refreshCloudSaves, setRecordBaseRevision, useAccount, type CloudSaveSummary } from '../platform/accounts';
-import { shownSync, syncStatusLabel } from '../platform/accountFlow';
+import { shownSync, syncStatusLabel, useFocusAfterWait } from '../platform/accountFlow';
 import { resumeCloudSave } from '../platform/cloudResume';
 import { AccountDialog } from '../ui/AccountDialog';
 import { ReplaceGameDialog } from '../ui/ReplaceGameDialog';
@@ -160,6 +160,8 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
   const { session, cloudSaves } = useAccount();
   const [records, setRecords] = useState<AutosaveRecord[] | null>(null);
   const [loadingCloud, setLoadingCloud] = useState(false);
+  const continueRef = useRef<HTMLButtonElement>(null);
+  useFocusAfterWait(loadingCloud, continueRef);
   // A failed download keeps the same game in Continue, to try again (localTakesOver).
   const [failedDownloads, setFailedDownloads] = useState(0);
   // A message about a synced game that never arrived: Continue stays the way forward.
@@ -216,7 +218,7 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
       hostUnavailableError: OTHER_PLAYERS_OFFLINE,
     });
     setLoadingCloud(false);
-    if (!result.ok) {
+    if (!result.ok && result.signedOut !== 'player') {
       if (result.downloadFailed) setFailedDownloads((n) => n + 1);
       else if (!result.signedOut) unopenableCloudSaves.add(cloudEntryKey(summary));
       const message = result.downloadFailed && localTakesOver(failedDownloads + 1)
@@ -318,6 +320,7 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
   const noSave = records !== null && slots.length === 0 && !newestCloud;
   const continueButton = autoIsOpen ? null : newestCloud ? (
     <button
+      ref={continueRef}
       className={`btn big ${continuePrimary ? 'primary' : ''}`}
       disabled={!!busy || loadingCloud}
       onClick={() => void continueCloud(newestCloud)}
@@ -329,7 +332,7 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
       </span>
     </button>
   ) : (
-    <button className={`btn big ${continuePrimary ? 'primary' : ''}${noSave ? ' title-no-save' : ''}`} disabled={!auto || !!busy || olderAuto || unreadableAuto || autoBlocked} onClick={() => auto && usable[0] && continueAuto(usable[0].record, auto)}>
+    <button ref={continueRef} className={`btn big ${continuePrimary ? 'primary' : ''}${noSave ? ' title-no-save' : ''}`} disabled={!auto || !!busy || olderAuto || unreadableAuto || autoBlocked} onClick={() => auto && usable[0] && continueAuto(usable[0].record, auto)}>
       {olderAuto ? 'Saved game (older version)' : unreadableAuto ? 'Saved game (unreadable)' : 'Continue'}
       <span className="btn-sub">
         {olderAuto ? 'Cannot continue with these rules' : unreadableAuto ? "This save file is damaged"

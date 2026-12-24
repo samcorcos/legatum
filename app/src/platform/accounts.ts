@@ -454,7 +454,12 @@ function isCurrentSession(gen: number, accountId: string): boolean {
   return gen === sessionGeneration && snapshot.session?.account.id === accountId;
 }
 
-function setSession(next: AccountSession | null): void {
+/** Whether the player ended the last session (Sign out, or deleting the account), not the server. */
+let endedByPlayer = false;
+export const playerSignedOut = (): boolean => endedByPlayer;
+
+function setSession(next: AccountSession | null, byPlayer = false): void {
+  endedByPlayer = byPlayer;
   sessionGeneration++;
   deleteInDoubt = null;
   pendingUploads.clear();
@@ -574,7 +579,7 @@ export async function verifySignInCode(
 export async function signOut(): Promise<void> {
   const current = snapshot.session;
   const base = accountsUrl();
-  setSession(null);
+  setSession(null, true);
   if (!current || !base) return;
   try {
     await fetch(`${base}/v1/auth/sign-out`, {
@@ -604,7 +609,7 @@ export async function deleteAccount(): Promise<{ ok: true } | { ok: false; error
     const still = isCurrentSession(gen, current.account.id);
     // Deleted, even if a refresh or an upload was refused first and signed out here meanwhile.
     if (resp.ok) {
-      if (still) setSession(null);
+      if (still) setSession(null, true);
       forgetAccountGames(current.account.id);
       return { ok: true };
     }

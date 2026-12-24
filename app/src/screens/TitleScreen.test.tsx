@@ -10,7 +10,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { RULES } from '../data';
 import { loadFromFile } from '../platform/files';
 import { listAutosaves, resetAutosaveStoreForTests, writeAutosave } from '../platform/autosaveStore';
-import { resetAccountStateForTest, setAccountsUrlForTest } from '../platform/accounts';
+import { resetAccountStateForTest, setAccountsUrlForTest, signOut } from '../platform/accounts';
 import * as gameUpload from '../platform/gameUpload';
 
 vi.mock('./TitleArt', () => ({ TitleArt: () => null }));
@@ -293,6 +293,38 @@ it('says an expired sign-in signed you out, and offers the same synced game afte
     await wait(50);
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(cloud()?.textContent).toContain('Turn 9 ');
+  } finally {
+    setAccountsUrlForTest(null);
+    resetAccountStateForTest();
+  }
+});
+
+it('a synced game still loading says nothing after Sign out, and a failed one gives Continue the focus back', async () => {
+  localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'a'.repeat(64), account: { id: 'acc-1', email: 'sam@example.com' } }));
+  setAccountsUrlForTest('https://accounts.playlegatum.com');
+  resetAccountStateForTest();
+  let answer!: (r: Response) => void;
+  vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => (
+    String(input).endsWith('/v1/saves') ? Promise.resolve(Response.json({ saves: [{ campaignId: 'slow-camp', turn: 9, savedAt: '2026-12-13T12:00:00.000Z', label: 'Sam', faction: 'Athens', rulesVersion: 148, sizeBytes: 512, updatedAt: 1797163200000 }] }))
+      : String(input).endsWith('/sign-out') ? Promise.resolve(Response.json({ ok: true })) : new Promise<Response>((r) => { answer = r; }))));
+  try {
+    await show(<TitleScreen />);
+    const cloud = () => host.querySelector('[data-testid="continue-cloud"]') as HTMLButtonElement;
+    cloud().focus();
+    await press(cloud());
+    // A browser drops the focus of a button that is disabled; happy-dom does not.
+    cloud().blur();
+    await act(async () => answer(new Response('unavailable', { status: 503 })));
+    await wait(50);
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('try again');
+    expect(document.activeElement).toBe(cloud());
+
+    await press(cloud());
+    await act(async () => { await signOut(); });
+    await act(async () => answer(new Response('expired', { status: 401 })));
+    await wait(50);
+    expect(cloud()).toBeNull();
+    expect(host.querySelector('[role="alert"]')).toBeNull();
   } finally {
     setAccountsUrlForTest(null);
     resetAccountStateForTest();

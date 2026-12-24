@@ -1,11 +1,12 @@
-import { downloadCloudSave, getAccountSession, setCampaignOwner, setKnownCloudRevision, setRecordBaseRevision, type CloudSaveSummary } from './accounts';
+import { downloadCloudSave, getAccountSession, playerSignedOut, setCampaignOwner, setKnownCloudRevision, setRecordBaseRevision, type CloudSaveSummary } from './accounts';
 import type { AutosaveRecord } from './autosaveStore';
 import { needsOnlineHost, parseAutosave, useGame, type SaveFile } from '../store';
 
 export type CloudResumeResult =
   | { ok: true }
-  /** `downloadFailed`: the save never arrived, so the same game is worth trying again. `signedOut`: the sign-in had expired. */
-  | { ok: false; error: string; downloadFailed?: boolean; signedOut?: boolean };
+  /** `downloadFailed`: the save never arrived, so the same game is worth trying again. `signedOut`: who ended the sign-in
+   *  meanwhile. A player who did it needs no message; `server` means it had expired. */
+  | { ok: false; error: string; downloadFailed?: boolean; signedOut?: 'player' | 'server' };
 
 /**
  * Shared cloud-save resume path used by both TitleScreen and AccountDialog.
@@ -24,7 +25,7 @@ export async function resumeCloudSave(
   const session = getAccountSession();
   const text = await downloadCloudSave(summary.campaignId);
   if (!text && session && !getAccountSession()) {
-    return { ok: false, error: 'You were signed out. Sign in again to open your synced games.', signedOut: true };
+    return { ok: false, error: 'You were signed out. Sign in again to open your synced games.', signedOut: playerSignedOut() ? 'player' : 'server' };
   }
   if (!text) {
     return {

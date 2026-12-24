@@ -1,6 +1,7 @@
 # A download can't tell a pressed Sign out from an expired session (2026-12-24)
 
-Signing out clears the session, and so does a 401. `resumeCloudSave` (`cloudResume.ts`) sees only that the session is gone,
-so a game still downloading when the player pressed Sign out later put "You were signed out. Sign in again…" on the
-sign-in page. Only the screen knows which it was: `useAccountFlow` now forgets the game it is opening when Sign out is
-pressed or the account is deleted, and drops that late answer. An expired session still says why.
+Signing out clears the session, and so does a 401, so a game still downloading when the player pressed Sign out later
+put "You were signed out. Sign in again…" on screen. `accounts.ts` now remembers who ended the session
+(`playerSignedOut`), and `resumeCloudSave` passes it on as `signedOut: 'player' | 'server'`. The title screen says nothing
+for `player`. The Account page drops the late answer itself (`opening` in `useAccountFlow`), which also covers a second
+game opened meanwhile. An expired session still says why.
