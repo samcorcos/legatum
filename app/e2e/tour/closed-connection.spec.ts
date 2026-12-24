@@ -1,5 +1,6 @@
 // Screen tour, an online game whose connection is over (nothing retries): the banner says why, with
-// Rejoin and Leave, beside the reconnecting banner it replaces. Staged in the store, render only.
+// Rejoin and Leave, beside the reconnecting banner it replaces. On phones, every banner also stands clear of an open
+// sheet and of a full page's controls. Staged in the store, render only.
 // Run alone with `npx playwright test e2e/tour/closed-connection`.
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
@@ -8,11 +9,11 @@ import { improvementCity } from '../../src/test/improvementsFixture';
 import { MSG_TOO_MANY_WINDOWS, type ConnState } from '../../src/remote';
 import { SIZES, loadFixture, shot, type GameWindow } from './helpers';
 
-const stage = (page: Page, conn: ConnState, closedReason: string | null, error: string | null) => page.evaluate(({ conn, closedReason, error }) => {
+const stage = (page: Page, conn: ConnState, closedReason: string | null, error: string | null, rejected = false) => page.evaluate(({ conn, closedReason, error, rejected }) => {
   const store = (window as unknown as GameWindow).legatum, s = store.getState();
   const client = s.client!.kind === 'remote' ? s.client : Object.create(s.client!, { kind: { value: 'remote' } }) as typeof s.client;
-  store.setState({ client, error, net: { status: { is_local: false, seats: [] } as unknown as NonNullable<typeof s.net>['status'], mySeat: s.seat, seats: [], conn, closedReason } });
-}, { conn, closedReason, error });
+  store.setState({ client, error, net: { status: { is_local: rejected, seats: [] } as unknown as NonNullable<typeof s.net>['status'], mySeat: s.seat, seats: [], conn, closedReason, credentialRejected: rejected } });
+}, { conn, closedReason, error, rejected });
 
 for (const size of [...SIZES, { name: '390x664', width: 390, height: 664 }, { name: '320x568', width: 320, height: 568 }, { name: '667x375', width: 667, height: 375 }]) test.describe(`closed connection ${size.name}`, () => {
   const phone = size.width < 700;
@@ -61,6 +62,38 @@ for (const size of [...SIZES, { name: '390x664', width: 390, height: 664 }, { na
       // The report itself keeps room to read, a phone on its side included.
       const lines = (await sheet.locator('.m-sheet-body').boundingBox())!;
       expect(lines.height).toBeGreaterThanOrEqual(100);
+    }
+  });
+  if (!phone) return;
+  test('a full page starts below the banner, and each button holds its words', async ({ page }) => {
+    test.setTimeout(120_000);
+    await loadFixture(page, coreFixture(improvementCity({ improved: true })), 12);
+    const banner = page.locator('.conn-banner');
+    for (const [name, conn, reason, rejected] of [
+      ['reconnecting', 'reconnecting', null, false], ['taken', 'taken', null, false], ['rejected', 'open', null, true], ['closed', 'closed', MSG_TOO_MANY_WINDOWS, false],
+    ] as const) {
+      await stage(page, conn, reason, null, rejected);
+      await shot(page, size as (typeof SIZES)[number], `c05-${name}`);
+      for (const button of await banner.getByRole('button').all()) {
+        expect(await button.evaluate((el) => {
+          const words = document.createRange(), box = el.getBoundingClientRect();
+          words.selectNodeContents(el);
+          const text = words.getBoundingClientRect();
+          return text.left >= box.left && text.right <= box.right && text.top >= box.top && text.bottom <= box.bottom;
+        }), `${name}: "${await button.textContent()}" fits its button`).toBe(true);
+      }
+      for (const [open, header, first] of [['vpExpanded', '.m-vr-nav', '.m-vr-body'], ['techOpen', '.m-rp-nav', '.m-rp-eras']] as const) {
+        await page.evaluate((key) => (window as unknown as GameWindow).legatum.setState({ [key]: true }), open);
+        await expect(page.locator(first)).toBeVisible();
+        await shot(page, size as (typeof SIZES)[number], `c06-${name}-${open}`);
+        const [nav, bar, body] = await Promise.all([page.locator(header), banner, page.locator(first)].map(async (l) => (await l.boundingBox())!));
+        expect(bar.y, `${name} banner starts below the header (${open})`).toBeGreaterThanOrEqual(nav.y + nav.height);
+        expect(bar.y + bar.height, `${name} banner ends above the page (${open})`).toBeLessThanOrEqual(body.y);
+        const list = (await page.locator(open === 'techOpen' ? '.m-rp-body' : '.m-vr-body').boundingBox())!;
+        expect(list.height, `the page keeps room to read (${name}, ${open})`).toBeGreaterThanOrEqual(100);
+        await page.evaluate((key) => (window as unknown as GameWindow).legatum.setState({ [key]: false }), open);
+        await expect(page.locator(first)).toBeHidden();
+      }
     }
   });
 });

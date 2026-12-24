@@ -675,7 +675,7 @@ div.seat {
   transform: none;
   font-size: 15px;
 }
-/* The connection is over: why, then the way back in, over the open map. */
+/* What is wrong with the connection, then the way on, over the open map. */
 .conn-banner.closed-banner { flex-wrap: wrap; width: max-content; max-width: min(560px, calc(100% - 24px)); }
 .closed-acts { display: flex; flex: none; gap: 12px; }
 .closed-why { flex: 1 1 220px; }

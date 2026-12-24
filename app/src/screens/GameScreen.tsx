@@ -1,7 +1,7 @@
 import { awayLine, awayPlayers } from '../awayPlayers';
 import { CelebrationProvider, MomentLane } from '../celebrate/MomentLane';
 import { PeopleIntro } from '../celebrate/PeopleIntro';
-import { lazy, memo, Suspense, useCallback, useEffect, useState, type ComponentType } from 'react';
+import { lazy, memo, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { warmDiplomacyArt, warmSmallArt, warmTechTreeArt } from '../artWarm';
 import { isReadOnlyObserver, isSeatEliminated, seatSpectator, useGame } from '../store';
 import { MapCanvas } from '../map/MapCanvas';
@@ -140,17 +140,38 @@ const MemoFreeTechsPrompt = memo(FreeTechsPrompt);
 const MemoPromotionModal = memo(PromotionModal);
 const MemoAdvisor = memo(Advisor);
 const MemoObserverBar = memo(ObserverBar);
+/** What is wrong with the seat's connection, then the way on. On a phone a full page starts its contents below this, so
+ * the banner publishes its height (mobile/shell/shared.css). */
+function ConnBanner({ why, waiting, children, testId }: { why: ReactNode; waiting?: boolean; children?: ReactNode; testId?: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current, game = el?.closest<HTMLElement>('.game');
+    if (!el || !game) return;
+    const publish = () => game.style.setProperty('--conn-h', `${el.offsetHeight}px`);
+    publish();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(publish);
+    observer?.observe(el);
+    return () => { observer?.disconnect(); game.style.removeProperty('--conn-h'); };
+  }, []);
+  return (
+    <div ref={ref} className="conn-banner closed-banner" role="status" data-testid={testId}>
+      {waiting && <div className="spinner" />}
+      <div className="closed-why">{why}</div>
+      {children && <div className="closed-acts">{children}</div>}
+    </div>
+  );
+}
+
+const LeaveButton = () => <button className="btn quiet" onClick={() => useGame.getState().leaveOnline()}>Leave</button>;
+
 /** The connection is over and nothing retries (too many windows, or too many messages): why, and the way back in. */
 export function ClosedBanner() {
   const reason = useGame((s) => s.net?.closedReason);
   return (
-    <div className="conn-banner closed-banner" role="status" data-testid="closed-banner">
-      <div className="closed-why">You are disconnected from the game.{reason && <p>{reason}</p>}</div>
-      <div className="closed-acts">
-        <button className="btn primary" onClick={() => useGame.getState().rejoinOnline()}>Rejoin</button>
-        <button className="btn quiet" onClick={() => useGame.getState().leaveOnline()}>Leave</button>
-      </div>
-    </div>
+    <ConnBanner testId="closed-banner" why={<>You are disconnected from the game.{reason && <p>{reason}</p>}</>}>
+      <button className="btn primary" onClick={() => useGame.getState().rejoinOnline()}>Rejoin</button>
+      <LeaveButton />
+    </ConnBanner>
   );
 }
 
@@ -313,21 +334,15 @@ export function GameScreen({ phone }: { phone: boolean }) {
       {!observerActive && !mobile && <LiveFeedbackPill />}
       {!mobile && <BusyOverlay />}
       {credentialRejected ? (
-        <div className="conn-banner">
-          You no longer hold your seat.
+        <ConnBanner why="You no longer hold your seat.">
           <ReclaimSeatButton />
-          <button className="btn quiet" onClick={() => useGame.getState().leaveOnline()}>Leave</button>
-        </div>
+          <LeaveButton />
+        </ConnBanner>
       ) : conn === 'taken' ? (
-        <div className="conn-banner">
-          This seat is now being played in another window.
-          <button className="btn" onClick={() => useGame.getState().rejoinOnline()}>
-            Rejoin here
-          </button>
-          <button className="btn quiet" onClick={() => useGame.getState().leaveOnline()}>
-            Leave
-          </button>
-        </div>
+        <ConnBanner why="This seat is now being played in another window.">
+          <button className="btn" onClick={() => useGame.getState().rejoinOnline()}>Rejoin here</button>
+          <LeaveButton />
+        </ConnBanner>
       ) : conn === 'closed' ? (
         <ClosedBanner />
       ) : conn === 'open' && away && !mobile ? (
@@ -338,9 +353,7 @@ export function GameScreen({ phone }: { phone: boolean }) {
       ) : (
         conn &&
         conn !== 'open' && (
-          <div className="conn-banner">
-            <div className="spinner" /> Lost the connection to the host. Reconnecting… your orders are kept.
-          </div>
+          <ConnBanner waiting why="Lost the connection to the host. Reconnecting… your orders are kept." />
         )
       )}
       {conn !== 'taken' && !mobile && <MemoGameErrorToast />}

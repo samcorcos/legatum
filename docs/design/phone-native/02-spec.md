@@ -30,7 +30,7 @@ Nine parts build every screen.
 | **Orb** | Round action button with a 12 px label under it; one may be ink-filled | 48 px in a 64 px column (58 px at 320) |
 | **Tray** | The floating bottom surface: 8 px from each edge, 18 px corners, opaque paper. No handle, no brass edge. × top right, tap the map to dismiss | 68 to 252 px |
 | **Sheet** | Edge-attached bottom surface over a dimmed map for lists and offers. No handle. × top right, tap the dim to dismiss | content height, max 72% (report 86%, menu 88%, unit page 80%); while a lost connection's banner is up, every sheet stops below it (at most 72%, or all but the top 82 px in a window up to 480 px tall) |
-| **Page** | Full-screen paper. 52 px nav row (back chevron left, serif title), body, optional dock with the one primary | full screen |
+| **Page** | Full-screen paper. 52 px nav row (back chevron left, serif title), body, optional dock with the one primary | full screen; while a lost connection's banner is up, it stands under the nav row and the body starts below it |
 | **Slip** | Tap-to-explain popover anchored to what was tapped | max 280 px wide |
 | **Toast** | One-line teaching strip with the people's seal and × | 38 px |
 
