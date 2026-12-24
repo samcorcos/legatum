@@ -50,7 +50,9 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
   const client = new FixtureClient();
   await client.newGame(setup);
   const view = client.view(0);
-  await loadFixture(page, client.save(), view.turn, false);
+  // The advisor's note takes the most room, so the tallest pile is tested with it on.
+  const advisor = stage === 'early';
+  await loadFixture(page, client.save(), view.turn, advisor);
   const ages = withWorldAges(view);
   view.eras = ages.eras.map((era) => ({ ...era, scored_by: [] }));
   view.objective_progress = ages.objective_progress;
@@ -59,7 +61,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
   await stageHallReport(page, [{ type: 'AgeBegan', era: 3, first: view.me }]);
 
   const check = page.getByTestId('score-check');
-  await expect(check.locator('.sc-rule')).toContainText('Hold 20 VP for 10 turns to win.');
+  if (!advisor) await expect(check.locator('.sc-rule')).toContainText('Hold 20 VP for 10 turns to win.');
   if (stage === 'early') await expect(check.locator('[data-vp="0"] .sc-piece')).toHaveCount(8);
   else {
     // The track agrees with the rank under it: the pair on 11 stands left of the rivals ahead of it.
@@ -71,6 +73,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
   }
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: testInfo.outputPath('pair-score-check.png') });
+  expect(await check.getByTestId('score-sheet').evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(0);
   const footer = (await check.locator('.sc-foot').boundingBox())!;
   for (const row of await check.getByTestId('score-sheet').locator('[data-line]').all()) {
     await expect(row).toBeInViewport({ ratio: 1 });
@@ -80,9 +83,9 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
 });
 
 // Several scores on one space of a solo player's track: each stands on its own rows with its own tag (#2883).
-for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) for (const scene of ['three scores', 'a pair tied with six'] as const) test(`${scene} on one space keep their own tags and the sheet in view (${size.width}x${size.height})`, async ({ page }, testInfo) => {
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) for (const scene of ['three scores', 'a pair tied with six', 'a pair tied with one'] as const) test(`${scene} on one space keep their own tags and the sheet in view (${size.width}x${size.height})`, async ({ page }, testInfo) => {
   await page.setViewportSize(size);
-  const pairView = scene === 'a pair tied with six';
+  const pairView = scene !== 'three scores', six = scene === 'a pair tied with six';
   const setup = makeStandardSetup('1801', 'Sparta', 'India', 'Ada', 'Rival');
   const teams = pairView ? [0, 0, 1, 2, 3, 4, 5, 6] : [0, 1, 2, 3, 4, 4, 5, 5];
   setup.players = teams.map((team, i) => ({ ...setup.players[i % setup.players.length]!, team, is_human: i === 0 }));
@@ -93,12 +96,12 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
   const ages = withWorldAges(view);
   view.eras = ages.eras.map((era) => ({ ...era, scored_by: [] }));
   view.objective_progress = ages.objective_progress;
-  view.standings = view.standings.map((s) => ({ ...s, target: 10 * s.members.length, vp: pairView ? (s.members.length > 1 ? 12 : 6) : s.members.length < 2 ? 5 : s.team === 4 ? 10 : 11 }));
+  view.standings = view.standings.map((s) => ({ ...s, target: 10 * s.members.length, vp: pairView ? (s.members.length > 1 ? 12 : six || s.team === 1 ? 6 : s.team < 5 ? 4 : 0) : s.members.length < 2 ? 5 : s.team === 4 ? 10 : 11 }));
   await page.evaluate((v) => (window as unknown as GameWindow).legatum.getState().set({ views: [v], techOpen: false }), view);
   const whole = async (track: Locator, screen: Locator) => {
-    const groups = track.locator('.track-group');
+    const groups = track.locator(pairView ? 'li[data-vp="12"] .track-group' : '.track-group');
     await expect(groups).toHaveCount(pairView ? 2 : 3);
-    expect(await groups.evaluateAll((els) => els.map((el) => [el.querySelectorAll('.track-piece').length, el.querySelector('.track-tag')?.textContent ?? '']))).toEqual(pairView ? [[2, ''], [6, '6/10']] : [[4, ''], [2, '10/20'], [2, '11/20']]);
+    expect(await groups.evaluateAll((els) => els.map((el) => [el.querySelectorAll('.track-piece').length, el.querySelector('.track-tag')?.textContent ?? '']))).toEqual(pairView ? [[2, ''], [six ? 6 : 1, '6/10']] : [[4, ''], [2, '10/20'], [2, '11/20']]);
     // No group shares a row with another: the pile builds upward.
     const boxes = await groups.evaluateAll((els) => els.map((el) => { const b = el.getBoundingClientRect(); return [b.top, b.bottom]; }));
     for (let i = 1; i < boxes.length; i++) expect(boxes[i]![1]).toBeLessThanOrEqual(boxes[i - 1]![0]! + 0.5);

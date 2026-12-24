@@ -149,7 +149,9 @@
   .some .track-piece > * { zoom: .75; }
   /* Several scores on one space, or one tied with a different target, take more rows: small crests and tighter rows keep the screen whole. */
   .crowd:has(.track-tag) .track-piece > *, .vp-track .crowd .track-piece > * { zoom: .56; }
-  .sc-body:has(.crowd .track-tag) .sc-row { padding-block: 2px; }
+  .sc-body:has(.some .track-tag) .sc-row { padding-block: 2px; }
+  .crowd .track-group { row-gap: 1px; }
+  .score-check[data-coach] .sc-track:has(.crowd) { padding-block: 3px; }
   .sc-body { padding-top: 8px; }
   .sc-board { grid-template-columns: minmax(230px, min(40%, 370px)) minmax(0, 1fr); }
   .sc-track { padding-block: 5px; }
