@@ -202,7 +202,7 @@ As built:
   would it take? when they want more, Use their price when they would take less than you offer or would pay you, and Offer deal). The empire page's Make a deal and each offer row's Offer both
   open the deal table (the row's on that agreement at their price): one path to an offer. The Rivals page has a
   Coalition section against a runaway, and its dock's button is Join the coalition or a Declare War armed by a first
-  tap ("Declare War and join" when it also pledges); your own row opens the Score ledger, one empire at a time. Not yet: the Quick deals tab, Counter on an offer, the war plate's army comparison,
+  tap ("Declare War and join" when it also pledges); your own row opens the Score ledger, one empire at a time. Not yet: the Quick deals tab, the war plate's army comparison,
   goal controls, treaty marks, online games' quotes, and the full consequence lines on the deal table
   (what an Alliance costs, the wars it joins beyond the first line).
 
