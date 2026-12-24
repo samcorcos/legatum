@@ -222,6 +222,7 @@ struct Cli {
     duel_opponent: Option<runner::DuelOpponent>,
     /// Tuned AI decision parameters (JSON, see docs/ai-evolution.md) for scripted seats.
     /// Knobs only: the file cannot express rules, yields, costs or vision (pillar 6).
+    /// Hard seats still play the shipped Hard, search included, unless --legacy-hard names them.
     #[arg(long, conflicts_with_all = ["replay", "replay_export", "tape_in"])]
     ai_params: Option<PathBuf>,
     /// Parameters for half the seats (seat s of game i when s + i is odd); the rest use

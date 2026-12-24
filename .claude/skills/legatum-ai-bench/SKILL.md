@@ -80,6 +80,19 @@ gh workflow run ai-bench.yml \
 
 To compare plain shipped Hard against a search candidate, pass `-f candidate_search="k=2,h=10,d=1,r=3,z,jt,jtb=280,vf,wp"` (keeping `baseline_search=""`); `summarize_matrix.py` matches the rotated search seat across both arms and verifies identical rosters. For plain-vs-plain full-lobby runs, the single-seat headline win rate is omitted and the per-faction breakdown counts every seat appearance across all games.
 
+### 5. Head-to-head for one AI gene (local `legatum-sim`, 3 seats against 3)
+
+A paired run changes the gene in every seat at once, so it shows balance, not strength. To test strength, half the seats of each game play the gene and half don't, swapping seats every game:
+
+```sh
+echo '{"schema":1,"name":"on","decisions":{"<gene>":1}}' > on.json
+echo '{"schema":1,"name":"off","decisions":{"<gene>":0}}' > off.json
+cargo run --release -p legatum-sim -- --players 6 --random-all-factions --difficulty hard \
+  --games 512 --seed <first-seed> --ai-params on.json --opponent-params off.json --out-dir <dir>
+```
+
+Count wins by each winner's `brain` (`scripted@on` or `scripted@off`) in the output JSON. Use an even number of games. Seats with a params file play the shipped Hard, search included, since #2969; head-to-head results from before that compared genes on the plain scripted Hard. `ai-bench.yml` takes no params files.
+
 ## Reading Results
 
 ```sh

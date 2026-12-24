@@ -187,17 +187,11 @@ pub fn play(
             .players
             .iter()
             .filter(|p| !p.is_human && (!opts.seat_only || p.id == file.seat))
-            .map(|p| (p.id, p.faction))
+            .map(|p| p.id)
             .collect();
-        for (id, faction) in seats {
-            let difficulty = session.state.setup.players[id.0 as usize].difficulty;
-            let seed = legatum_wasm::session::brain_seed(session.state.setup.seed, id);
-            session.replace_brain(
-                id,
-                Box::new(legatum_ai::ScriptedBrain::with_params(
-                    faction, seed, id, difficulty, params,
-                )),
-            );
+        for id in seats {
+            let brain = legatum_wasm::session::make_tuned_brain(&session.state, id, params);
+            session.replace_brain(id, brain);
         }
     }
     let seat = file.seat;
