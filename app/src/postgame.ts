@@ -264,17 +264,18 @@ function timelineEntry(c: Chronicle, view: PlayerView, nameOf: (id: PlayerId | n
     case 'War': {
       const declarer = c.by ?? null;
       const other = declarer === c.a ? c.b : declarer === c.b ? c.a : null;
-      const onYou = !neutral && other === view.team;
+      // Your side in the middle of a sentence.
+      const object = (t: TeamId) => teamName(t).replace(/^You(?=$|r team$)/, 'you');
       const text = declarer !== null && other !== null
-        ? `${teamName(declarer)} declared war on ${onYou ? (teamName(other) === 'You' ? 'you' : 'your team') : teamName(other)}`
-        : `War between ${teamName(c.a)} and ${teamName(c.b) === 'You' ? 'you' : teamName(c.b)}`;
+        ? `${teamName(declarer)} declared war on ${object(other)}`
+        : `${teamName(c.a)} went to war with ${object(c.b)}`;
       const yours = !neutral && (c.a === view.team || c.b === view.team);
-      return { ...base, icon: 'unit-spearman', text: text.replace(/^War between You and/, 'War between you and'), who: leaders(view, [c.a, c.b]), tone: yours ? (declarer === view.team ? 'mine' : 'against') : 'neutral', yours };
+      return { ...base, icon: 'unit-spearman', text, who: leaders(view, [c.a, c.b]), tone: yours ? (declarer === view.team ? 'mine' : 'against') : 'neutral', yours };
     }
     case 'Peace': {
       const yours = !neutral && (c.a === view.team || c.b === view.team);
       const [x, y] = !neutral && c.b === view.team ? [c.b, c.a] : [c.a, c.b];
-      const text = !neutral && x === view.team ? `${teamName(x)} made peace with ${teamName(y)}` : `Peace between ${teamName(x)} and ${teamName(y)}`;
+      const text = `${teamName(x)} made peace with ${teamName(y)}`;
       return { ...base, icon: 'treaty-peace', text, who: leaders(view, [c.a, c.b]), tone: yours ? 'mine' : 'neutral', yours };
     }
     case 'Era': {

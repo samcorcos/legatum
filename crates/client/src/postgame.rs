@@ -563,7 +563,7 @@ fn tell(c: &Chronicle, view: &PlayerView) -> Told {
                 (Some(by), Some(other)) => {
                     format!("{} declared war on {}", team(*by), object(other))
                 }
-                _ => format!("War between {} and {}", object(*a), object(*b)),
+                _ => format!("{} went to war with {}", team(*a), object(*b)),
             };
             let yours = ours(*a) || ours(*b);
             let tone = match yours {
@@ -575,12 +575,9 @@ fn tell(c: &Chronicle, view: &PlayerView) -> Told {
         }
         Chronicle::Peace { turn, a, b } => {
             let yours = ours(*a) || ours(*b);
-            let text = if yours {
-                let them = if ours(*b) { *a } else { *b };
-                format!("{} made peace with {}", team(view.team), team(them))
-            } else {
-                format!("Peace between {} and {}", team(*a), team(*b))
-            };
+            // Your side comes first.
+            let (x, y) = if ours(*b) { (*b, *a) } else { (*a, *b) };
+            let text = format!("{} made peace with {}", team(x), team(y));
             (*turn, text, yours, tone(yours))
         }
         Chronicle::Era {

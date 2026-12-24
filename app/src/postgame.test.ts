@@ -167,6 +167,20 @@ describe('postGame', () => {
     v.players = v.players.map((p) => (p.id === 2 ? { ...p, team: 1 } : p));
     expect(postGame(v)!.timeline.at(-1)!.text).toBe('The Mongols and Sparta reached the VP target and started holding it');
   });
+  it('keeps the two sides of a peace or an undeclared war apart', () => {
+    const v = view({ ...history, chronicle: [
+      { kind: 'Peace', turn: 5, a: 1, b: 4 },
+      { kind: 'War', turn: 6, a: 1, b: 4 },
+      { kind: 'War', turn: 6, a: 1, b: 0 },
+    ] });
+    v.players = [...v.players.map((p) => (p.id === 2 ? { ...p, team: 1 } : p)),
+      { id: 3, name: 'AI 4', faction: 'Rome', team: 4, alive: true, era: 3 }, { id: 4, name: 'AI 5', faction: 'Athens', team: 0, alive: true, era: 3 }] as PlayerPublic[];
+    expect(postGame(v)!.timeline.map((t) => t.text)).toEqual([
+      'The Mongols and Sparta made peace with Rome',
+      'The Mongols and Sparta went to war with Rome',
+      'The Mongols and Sparta went to war with your team',
+    ]);
+  });
   it('keeps the draw in the timeline', () => {
     const pg = postGame(view({ ...history, chronicle: [{ kind: 'Drawn', turn: 6 }] }, { winner: null }))!;
     expect(pg.timeline[0]).toMatchObject({ text: 'The game ended in a draw', tone: 'neutral' });

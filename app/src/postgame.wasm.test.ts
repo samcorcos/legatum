@@ -132,6 +132,17 @@ describe.skipIf(!available)('the Rust game report agrees with the web', () => {
     expect(line(0)).toBe(`Your team won${how}`);
   });
 
+  it('keeps the two sides of a peace or an undeclared war apart', () => {
+    const view = JSON.parse(Game.load(postGameSave('swiss-win').game).view(0)) as PlayerView;
+    const [ally, foe] = view.players.filter((p) => p.team !== view.team);
+    ally.faction = 'Inca';
+    const sides = [[ally.team, foe.team], [ally.team, view.team], [view.team, ally.team]];
+    view.history!.chronicle = sides.flatMap(([a, b]) => [{ kind: 'Peace' as const, turn: 203, a, b }, { kind: 'War' as const, turn: 203, a, b }]);
+    const rust = JSON.parse(Game.client_call(JSON.stringify(view), '{"m":"game_report"}')) as Report;
+    expect(rust).toMatchObject(web(view));
+    expect(rust.battles.map((t) => t.text).slice(1)).toEqual(['The Inca went to war with you', 'You went to war with the Inca']);
+  });
+
   it('gives a plural people a plural verb', () => {
     const view = JSON.parse(Game.load(postGameSave('swiss-win').game).view(0)) as PlayerView;
     view.players.find((p) => p.id === 5)!.faction = 'Inca';
