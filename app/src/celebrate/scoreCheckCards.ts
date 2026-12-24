@@ -42,7 +42,7 @@ export interface SheetLine {
   fresh?: boolean;
 }
 
-export interface TrackPiece { id: PlayerId; faction: Faction; color: string; name: string; isMine: boolean; /** Not met yet: a "?" piece, no crest. */ unmet: boolean; /** Its team's VP and that team's own target, for the piece's hover text. */ vp: number; target: number }
+export interface TrackPiece { id: PlayerId; faction: Faction; color: string; name: string; isMine: boolean; /** Not met yet: a "?" piece, no crest. */ unmet: boolean; /** Its team's VP and that team's own target, for the piece's hover text. */ vp: number; target: number; /** "6/10", on the last crest of a group whose target isn't yours: the space's number isn't its VP. */ tag?: string }
 export interface TrackSpace { vp: number; pieces: TrackPiece[] }
 
 export interface ScoreCheckCard {
@@ -122,8 +122,9 @@ const or = (names: string[]) => names.length <= 1 ? names.join('') : `${names.sl
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 /**
- * The public score track: spaces 0..target with every empire's piece on its team's VP. A target grows with the team's size,
- * so only a team at its own target stands on the last space, Win: a solo rival at 10 of 10 does, a pair at 11 of 20 doesn't.
+ * The public score track: spaces 0..target with your target. A target grows with the team's size, so a team with another
+ * target stands at its share of it, as its rank goes: beside a pair's 20 spaces, a solo rival at 6 of 10 stands on 12, ahead of
+ * the pair at 11, and is tagged "6/10". Only a team at its own target stands on the last space, Win.
  */
 export function trackFor(view: PlayerView): { track: TrackSpace[]; target: number } {
   const model = buildVpModel(view);
@@ -131,9 +132,17 @@ export function trackFor(view: PlayerView): { track: TrackSpace[]; target: numbe
   const target = mine?.target ?? model.rows[0]?.target ?? 10;
   const track: TrackSpace[] = Array.from({ length: target + 1 }, (_, vp) => ({ vp, pieces: [] }));
   for (const row of model.rows) {
-    const space = track[row.vp >= row.target ? target : Math.max(0, Math.min(target - 1, row.vp))];
+    const space = track[row.vp >= row.target ? target : Math.max(0, Math.floor((row.vp * target) / row.target))];
     if (!space) continue;
     for (const m of row.members) space.pieces.push({ id: m.id, faction: m.faction, color: playerColor(m.id), name: m.unmet ? UNMET_NAME : empireOfPlayer(view, m.id), isMine: m.isMine, unmet: m.unmet, vp: row.vp, target: row.target });
+  }
+  for (const { pieces } of track) {
+    // Your target's crests first, then each other score as one group under its tag. At 0 every target agrees.
+    pieces.sort((a, b) => Number(a.target !== target) - Number(b.target !== target) || a.target - b.target || a.vp - b.vp);
+    pieces.forEach((p, i) => {
+      const next = pieces[i + 1];
+      if (p.target !== target && p.vp > 0 && (next?.vp !== p.vp || next.target !== p.target)) p.tag = `${p.vp}/${p.target}`;
+    });
   }
   return { track, target };
 }

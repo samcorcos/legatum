@@ -66,11 +66,25 @@ describe('the score check model', () => {
       const piece = space.pieces.find((p) => p.id === rival.id)!;
       return [space.vp, piece.vp, piece.target];
     };
-    expect(stands([3, 10], [11, 20])).toEqual([9, 11, 20]);
+    expect(stands([3, 10], [11, 20])).toEqual([5, 11, 20]);
     expect(stands([3, 10], [20, 20])).toEqual([10, 20, 20]);
-    expect(stands([11, 20], [6, 10])).toEqual([6, 6, 10]);
+    expect(stands([11, 20], [6, 10])).toEqual([12, 6, 10]);
     expect(stands([11, 20], [10, 10])).toEqual([20, 10, 10]);
     expect(stands([3, 10], [12, 10])).toEqual([10, 12, 10]);
+    expect(stands([3, 10], [19, 20])).toEqual([9, 19, 20]);
+  });
+
+  it('places teams in rank order, and tags a score out of another target (#2883)', () => {
+    const view = withScoreCheck(base);
+    const met = meetEveryone({ ...view, standings: view.standings.map((s) => ({ ...s, ...(s.team === view.team ? { vp: 11, target: 20 } : { vp: 6, target: 10 }) })) });
+    const { track, standing } = scoreCheckFor(met, 3, met.me);
+    const rivals = met.standings.length - 1;
+    expect(standing).toBe(`You: 11 VP, ${rivals + 1}th of ${rivals + 1}.`);
+    expect(track[11].pieces.map((p) => [p.isMine, p.tag])).toEqual([[true, undefined]]);
+    // Said once for the pile, on its last crest.
+    expect(track[12].pieces.map((p) => p.tag)).toEqual([...Array<undefined>(rivals - 1).fill(undefined), '6/10']);
+    const start = { ...met, standings: met.standings.map((s) => ({ ...s, vp: 0 })) };
+    expect(scoreCheckFor(start, 3, met.me).track[0].pieces.some((p) => p.tag)).toBe(false);
   });
 
   it('an empire you have not met is an unnamed "?" piece, and the lines name it as unknown', () => {

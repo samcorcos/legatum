@@ -1,5 +1,5 @@
 import { ageName, eraName } from '../data';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { feel, useCombatFx } from '../feel';
 import { CrestMedallion } from '../brand/ornaments';
 import { EmpireCrest } from '../ui/vpParts';
@@ -168,7 +168,7 @@ export function ScoreCheck({ moment, dismiss }: { moment: Moment; dismiss(): voi
         <ol style={{ gridTemplateColumns: `repeat(${card.target}, minmax(0, 1fr)) minmax(max-content, 1fr)` }}>
           {card.track.map((s) => <li key={s.vp} className={`${s.pieces.some((p) => p.isMine) ? 'mine' : ''} ${s.vp === card.target ? 'win' : ''}`} data-vp={s.vp}>
             <span className="sc-pieces">
-              {s.pieces.map((p) => <span key={p.id} className={`sc-piece${p.isMine ? ' mine' : ''}`} data-vp={s.vp} title={`${p.name}: ${p.vp} of ${p.target} VP`}>{p.unmet ? <EmpireCrest e={{ faction: p.faction, ink: p.color, unmet: true }} size={CREST} /> : <CrestMedallion faction={p.faction} color={p.color} size={CREST} />}</span>)}
+              {s.pieces.map((p) => <Fragment key={p.id}><span className={`sc-piece${p.isMine ? ' mine' : ''}`} data-vp={s.vp} title={`${p.name}: ${p.vp} of ${p.target} VP`}>{p.unmet ? <EmpireCrest e={{ faction: p.faction, ink: p.color, unmet: true }} size={CREST} /> : <CrestMedallion faction={p.faction} color={p.color} size={CREST} />}</span>{p.tag && <small className="track-tag">{p.tag}</small>}</Fragment>)}
             </span>
             <span className="sc-space">{s.vp === card.target ? `${s.vp} · Win` : s.vp}</span>
           </li>)}

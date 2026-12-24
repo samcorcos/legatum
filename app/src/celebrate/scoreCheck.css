@@ -19,11 +19,15 @@
 .sc-pieces { display: flex; flex-wrap: wrap-reverse; justify-content: center; align-content: flex-start; gap: 2px; min-height: 36px; max-width: 104px; }
 .sc-piece { display: inline-flex; border-radius: 50%; filter: drop-shadow(0 2px 2px rgb(0 0 0 / .35)); }
 .sc-piece.mine { position: relative; z-index: 2; box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--gilt, #8f6f1c); }
+/* A score out of another target ("6/10"): on its own line, above the crests it belongs to (the pile wraps upward). */
+.track-tag { flex: 0 0 100%; text-align: center; font: 700 11px/1 var(--num-font); font-variant-numeric: lining-nums; color: var(--ink-2); white-space: nowrap; }
 .sc-space { width: 100%; padding: 5px 0; text-align: center; font: 700 14px/1 var(--num-font); font-variant-numeric: lining-nums; background: var(--panel-3); white-space: nowrap; }
 .sc-track li.mine .sc-space { background: var(--panel-2); box-shadow: inset 0 -3px 0 var(--gilt, #8f6f1c); }
 .sc-track li.win .sc-space { background: var(--ink); color: var(--panel); font-size: 12px; }
 /* A pair's track has 21 narrow spaces: four or more crests on one stand small, two abreast, so a tie stays a short pile. */
-.sc-track ol:has(> :nth-child(12)) .sc-pieces:has(> :nth-child(4)) { gap: 1px; }
+.sc-track ol:has(> :nth-child(12)) .sc-pieces:has(> :nth-child(4)) { gap: 2px; }
+/* A thin ring in a pile, so yours never covers the crests beside it. */
+.sc-pieces:has(> :nth-child(4)) .sc-piece.mine { box-shadow: 0 0 0 2px var(--gilt, #8f6f1c); }
 .sc-track ol:has(> :nth-child(12)) .sc-pieces:has(> :nth-child(4)) .sc-piece > * { zoom: .56; }
 .sc-track ol:has(> :nth-child(12)) li.win .sc-space { padding-inline: 6px; }
 .sc-standing { display: flex; justify-content: space-between; gap: 16px; margin: 6px 0 0; font: 400 12.5px/1.35 var(--sans); color: var(--ink-2); }
