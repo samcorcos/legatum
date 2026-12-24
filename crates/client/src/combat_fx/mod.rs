@@ -575,6 +575,15 @@ impl CombatPlan {
     pub fn queue_end(&self) -> f64 {
         self.queue.as_deref().map_or(0.0, |q| q.end)
     }
+
+    /// When the camera may leave the fights: once the queue is over, or after a skip once the fights it started
+    /// together have played.
+    pub fn camera_free(&self) -> f64 {
+        match self.queue.as_deref() {
+            Some(q) if q.skipped => self.total,
+            _ => self.queue_end(),
+        }
+    }
 }
 
 #[cfg(test)]

@@ -241,7 +241,7 @@ impl Stage {
     }
 
     /// Where the camera should glide to at this moment, if anywhere: a fight of their team's that is not `in_sight`,
-    /// or after the last one the new turn's first unit.
+    /// or the new turn's first unit after the last one (after a skip, once the fights it started together have played).
     pub fn look(&mut self, now: f64, in_sight: impl Fn(Pt) -> bool) -> Option<Look> {
         if let Some(s) = &mut self.on
             && let Some(plan) = &s.plan
@@ -251,7 +251,7 @@ impl Stage {
                 let new = s.beat.replace(beat) != Some(beat);
                 return (new && !s.taken && !in_sight(center)).then_some(Look::Fight(center));
             }
-            if t < plan.queue_end() {
+            if t < plan.camera_free() {
                 return None;
             }
         }
@@ -368,7 +368,7 @@ mod tests {
 
     fn end_of(stage: &Stage) -> f64 {
         let plan = stage.on.as_ref().unwrap().plan.as_ref().unwrap();
-        10.0 + plan.queue_end() / 1000.0
+        10.0 + plan.camera_free() / 1000.0
     }
 
     #[test]
@@ -432,6 +432,8 @@ mod tests {
         assert!(waiting(&s) < before);
         assert!(s.moment(10.1).unwrap().plan.is_some(), "they still play");
         let end = end_of(&s);
+        assert!(end > 10.5, "the fights the tap started still play");
+        assert_eq!(s.look(10.12, |_| false), None, "the map stays with them");
         assert_eq!(s.look(end - 0.01, |_| false), None);
         assert_eq!(
             s.look(end, |_| false),

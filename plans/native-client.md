@@ -608,8 +608,9 @@ the web's timings and in its order (moves and other teams' fights first, then yo
   the top bar, the summary, the foot, the Lens sheet and the Settle key: `legatum_map_cover`; the medallions stand
   beside that middle), and arrives before its first blow. A tap or drag plays
   the rest at once and still does what it does. A pinch takes the camera, and usually plays the rest too, because its
-  two fingers also drag. The first unit's focus waits for the fights; after a tap the map still goes to that unit if it
-  is out of sight and still selected. The turn's summary and game moments wait until the fights are over or the player
+  two fingers also drag. The first unit's focus waits for the fights; after a tap the map still goes to that unit, once
+  the fights have played, if it is out of sight and still selected. A fight is placed half a tile below that middle, so
+  its figures stay clear of the top bar. A place the player asks for goes to the same middle, not the screen's. The turn's summary and game moments wait until the fights are over or the player
   touches the map (`legatum_map_fights`); an order given while a moment waits opens it. The Lens and World map buttons
   do not end the fights; going somewhere from their sheets does, as a drag does. Reduce Motion shows the end at once, with the damage figures still and the camera jumping rather than
   gliding; the map takes the setting when it starts and whenever it changes, and turned on during the fights it ends the wait too (`NativeGame.reduceMotion`); figures not yet shown then appear only within 5 s of the fights' start. A turn that resolves before the map has shown its first units plays no fights, and its report does not wait (`Stage::set_blank`). With nothing to play, a frame does no
