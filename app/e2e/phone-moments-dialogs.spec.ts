@@ -297,7 +297,7 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
         expect(lines[0]).not.toMatch(lines.length > 1 ? /((?<!AI)\s\d+|·|AI)$/ : /^$/);
         const body = plate.locator('.m-vr-body');
         expect(await body.evaluate((el) => el.scrollHeight - el.clientHeight), 'the plate fits whole').toBeLessThanOrEqual(1);
-        // The painting, or the "?" disc of an empire you haven't met, takes the room the few rows leave, up to its cap of 56% of the screen.
+        // The painting, or the space that holds the "?" disc of an empire you haven't met, takes the room the few rows leave, up to its cap of 56% of the screen.
         expect(await body.evaluate((el) => {
           const box = el.getBoundingClientRect(), hero = el.querySelector('.m-war-hero')!.getBoundingClientRect(), last = [...el.children].at(-1)!.getBoundingClientRect();
           return Math.min(box.bottom - last.bottom, innerHeight * 0.56 - hero.height);
