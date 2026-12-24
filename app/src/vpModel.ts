@@ -14,7 +14,7 @@ import { roman } from './brand/roman';
 import { cappedGoalLabel } from './ui/goalText';
 import { empireOfPlayer, livingPlayers, unmetTeam } from './empires';
 import { upperFirst, verbFor } from './plural';
-import { empireHolds, withThe } from './resources';
+import { empireHolds, listEmpires } from './resources';
 
 import { playerColor, playerInk } from './theme';
 import { buildTracks, teamHold, type TeamHold } from './vp';
@@ -423,7 +423,7 @@ export function heldPlace(view: PlayerView, of: PlayerId, faction: Faction): { p
 
 /** Who holds a held goal's item and, when the viewer can place it, where: public facts only (the holders come from every empire's public VP sources). */
 function heldHoldNote(view: PlayerView, faction: Faction, holders: PlayerId[], at: ReturnType<typeof heldPlace>, name: (id: PlayerId) => string): string {
-  const list = holders.map((id) => withThe(name(id))).join(' and '), names = upperFirst(list);
+  const list = listEmpires(holders.map(name)), names = upperFirst(list);
   const verb = holders.length > 1 || holders.includes(view.me) ? 'hold' : verbFor(list, 'hold');
   if (faction === 'Mongols') {
     if (!holders.length) return 'Nobody holds the Yam Relay Station: it is not built, its tile is unclaimed, or it was destroyed';

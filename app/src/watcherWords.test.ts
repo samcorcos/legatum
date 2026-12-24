@@ -70,6 +70,6 @@ describe('words for someone who only watches', () => {
 
   it('a goal city names its holder', () => {
     const g = { kind: 'colonia' as const, of: 1, holder: 0, city: 1, name: 'Ostia', at: hex };
-    expect(goalCityLine(unseated(view({})), g as never)).toBe("Rome's Colonia Victrix: Celts score 2 VP while holding it.");
+    expect(goalCityLine(unseated(view({})), g as never)).toBe("Rome's Colonia Victrix: the Celts score 2 VP while holding it.");
   });
 });
