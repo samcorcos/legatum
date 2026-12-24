@@ -729,22 +729,28 @@ pub struct MissingNote {
     pub target: Option<Hex>,
 }
 
+/// TS `takenText`: why a supply is 0 although a source gives some: a Levy or a lease takes it all.
+/// `None` when nothing gives any.
+fn taken_text(view: &PlayerView, s: &SupplyView) -> Option<String> {
+    match levy_until(view, s) {
+        Some(t) => Some(levy_clause(s.resource, t)),
+        None => supplies_any(s).then(|| format!("All your {} is leased out.", rname(s.resource))),
+    }
+}
+
 /// TS `missingNote`.
 pub fn missing_note(view: &PlayerView, s: &SupplyView) -> MissingNote {
     let r = s.resource;
-    let levy = levy_until(view, s);
+    let taken = taken_text(view, s);
     let users =
         resource_users(r, me_faction(view)).unwrap_or_else(|| "your buildings and units".into());
     MissingNote {
         users: format!("{} need it.", crate::report::cap(&users)),
-        holders: match levy {
-            Some(t) => levy_clause(r, t),
-            None => holders_text(view, r),
-        },
-        target: match levy {
+        target: match taken {
             Some(_) => None,
             None => deposit_holders(view, r).nearest,
         },
+        holders: taken.unwrap_or_else(|| holders_text(view, r)),
     }
 }
 
@@ -762,10 +768,7 @@ fn no_deposit_text(s: &SupplyView, missing: bool) -> Option<String> {
 
 /// TS `missingLine`.
 pub fn missing_line(view: &PlayerView, s: &SupplyView) -> String {
-    let tail = match levy_until(view, s) {
-        Some(t) => levy_clause(s.resource, t),
-        None => holders_text(view, s.resource),
-    };
+    let tail = taken_text(view, s).unwrap_or_else(|| holders_text(view, s.resource));
     format!("{} {tail}", missing_text(s.resource, me_faction(view)))
 }
 
@@ -896,6 +899,18 @@ mod tests {
         assert_eq!(
             supply_rule_text(Resource::Iron, Some(Faction::Germany)),
             "Each Iron deposit inside your borders supplies 4 Iron, 6 with a Mine."
+        );
+        let leased: SupplyView = serde_json::from_str(
+            r#"{"resource":"Iron","revealed_by":null,"revealed":true,"supplied":{"total":0,"parts":[["Iron near Bern",2],["Exported to Rome (20 turns)",-2]]},"used":{"total":0,"parts":[]},"spare":0}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            supply_summary(&leased, None),
+            "Iron: all of it is leased out"
+        );
+        assert_eq!(
+            spare_text(&leased, None, None, None),
+            fix_clause(Resource::Iron, true, None)
         );
         assert_eq!(empire_holds(&["Mongols".into()]), "The Mongols hold");
         assert_eq!(empire_holds(&["Switzerland".into()]), "Switzerland holds");
