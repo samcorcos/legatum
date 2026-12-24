@@ -264,7 +264,7 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
   const columns = model.rows.flatMap((row) => row.members.map((e) => ({ row, e })));
   const n = columns.length;
   const { kept, held, eras } = rowsOf(model);
-  const target = model.rows[0]?.target ?? 10;
+  const target = (model.rows.find((r) => r.isMine) ?? model.rows[0])?.target ?? 10;
 
   const renderRow = (r: Row) => {
     const isOpen = open === r.id;
@@ -307,7 +307,7 @@ export function ScoreLedger({ model, turn, close, closeRef }: { model: VpModel; 
     </div>
     {view && isScoreGame(view)
       ? <p className="sl-win">Each VP adds <b>{RULES.blitz.score.Vp}</b> to your score. World wonders, rival capitals and goals can be lost; Age points stay earned.</p>
-      : <p className="sl-win">The first team to hold <b>{target} VP</b> for 10 turns wins. World wonders, rival capitals and goals can be lost; Age points stay earned.</p>}
+      : <p className="sl-win">Hold <b>{target} VP</b> for 10 turns to win. World wonders, rival capitals and goals can be lost; Age points stay earned.</p>}
     <button ref={closeRef} type="button" className="btn quiet vh-close" onClick={close} aria-label={view && isScoreGame(view) ? 'Close VP ledger' : 'Close score ledger'}>Close <kbd className="kbd">Esc</kbd></button>
   </header>;
 

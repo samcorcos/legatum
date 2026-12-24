@@ -40,3 +40,29 @@ for (const advisor of [true, false]) test(`six tied empires leave the score shee
   await go.click();
   await expect(check).toHaveCount(0);
 });
+
+test('a pair against six solo rivals: its own target on the check, and the whole sheet in view', async ({ page }) => {
+  const setup = makeStandardSetup('1801', 'Sparta', 'India', 'Ada', 'Rival');
+  setup.players = Array.from({ length: 8 }, (_, i) => ({ ...setup.players[i % setup.players.length]!, team: Math.max(0, i - 1), is_human: i === 0 }));
+  const client = new FixtureClient();
+  await client.newGame(setup);
+  const view = client.view(0);
+  await loadFixture(page, client.save(), view.turn, false);
+  const ages = withWorldAges(view);
+  view.eras = ages.eras.map((era) => ({ ...era, scored_by: [] }));
+  view.objective_progress = ages.objective_progress;
+  view.standings = view.standings.map((s) => ({ ...s, target: 10 * s.members.length }));
+  await page.evaluate((v) => (window as unknown as GameWindow).legatum.getState().set({ views: [v], techOpen: false }), view);
+  await stageHallReport(page, [{ type: 'AgeBegan', era: 3, first: view.me }]);
+
+  const check = page.getByTestId('score-check');
+  await expect(check.locator('.sc-rule')).toContainText('Hold 20 VP for 10 turns to win.');
+  await expect(check.locator('[data-vp="0"] .sc-piece')).toHaveCount(8);
+  await page.evaluate(() => document.fonts.ready);
+  const footer = (await check.locator('.sc-foot').boundingBox())!;
+  for (const row of await check.getByTestId('score-sheet').locator('[data-line]').all()) {
+    await expect(row).toBeInViewport({ ratio: 1 });
+    const bounds = (await row.boundingBox())!;
+    expect(bounds.y + bounds.height).toBeLessThanOrEqual(footer.y);
+  }
+});

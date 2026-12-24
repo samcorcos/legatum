@@ -82,7 +82,7 @@ export function vpCardFor(view: PlayerView, gain: VpGain, amount: number, total:
   const at = Math.max(0, Math.min(target, total));
   const pieces = track.flatMap((s) => s.pieces.filter((p) => ours.includes(p.id)));
   for (const s of track) s.pieces = s.pieces.filter((p) => !ours.includes(p.id));
-  track[at]?.pieces.unshift(...pieces);
+  track[at]?.pieces.unshift(...pieces.map((p) => ({ ...p, vp: total })));
   const { next, also } = vpNext(view);
   const standing = view.standings?.find((s) => s.team === view.team);
   const left = standing?.victory_hold ? standing.victory_hold.turns_needed - standing.victory_hold.turns_held : null;

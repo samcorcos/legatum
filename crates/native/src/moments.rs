@@ -1265,10 +1265,11 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
                 format!(" of {}", first.target)
             };
             standing.push_str(&format!(
-                " {}: {}, {}{of} VP.",
+                " {}: {}, {}{of} VP{}.",
                 if top.len() > 1 { "Leaders" } else { "Leader" },
                 the_teams_named(view, &top),
-                first.vp
+                first.vp,
+                if top.len() > 1 { " each" } else { "" }
             ));
         }
         m.lines.push(standing);
@@ -1310,7 +1311,7 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
     m.lines.push(if score_game {
         "Each VP adds to your score: the highest score wins.".into()
     } else {
-        format!("First to hold {target} VP for {VP_HOLD_TURNS} turns wins.")
+        format!("Hold {target} VP for {VP_HOLD_TURNS} turns to win.")
     });
     // The Age's card: its rule at today's price, and whether you can pay it now.
     if let Some(card) = era_view.and_then(|x| x.objectives.first()) {
@@ -1901,6 +1902,24 @@ mod tests {
             line.ends_with(": 5 VP, 1st of 2. You lead by 2 VP."),
             "{line}"
         );
+        // The win is your own team's target: a solo rival's is lower than a pair's.
+        score(&mut view, (11, 20), (6, 10));
+        let m = age_moment(&view, 3);
+        let win = "Hold 20 VP for 10 turns to win.";
+        assert!(m.lines.iter().any(|l| l == win), "{m:?}");
+        // Two leaders: the VP are each one's, not their sum.
+        let mut third = view.clone();
+        let other = third
+            .players
+            .iter()
+            .find(|p| p.team != view.team && p.team != theirs)
+            .unwrap()
+            .team;
+        let mut row = third.standings[1].clone();
+        row.team = other;
+        third.standings.push(row);
+        let line = score(&mut third, (3, 10), (6, 10));
+        assert!(line.ends_with(", 6 VP each."), "{line}");
         // An eliminated team is out of the count, whatever it scored.
         for p in view.players.iter_mut().filter(|p| p.team == theirs) {
             p.alive = false;

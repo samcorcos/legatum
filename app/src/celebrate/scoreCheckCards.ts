@@ -42,7 +42,7 @@ export interface SheetLine {
   fresh?: boolean;
 }
 
-export interface TrackPiece { id: PlayerId; faction: Faction; color: string; name: string; isMine: boolean; /** Not met yet: a "?" piece, no crest. */ unmet: boolean }
+export interface TrackPiece { id: PlayerId; faction: Faction; color: string; name: string; isMine: boolean; /** Not met yet: a "?" piece, no crest. */ unmet: boolean; /** Its team's VP and that team's own target, for the piece's hover text. */ vp: number; target: number }
 export interface TrackSpace { vp: number; pieces: TrackPiece[] }
 
 export interface ScoreCheckCard {
@@ -58,7 +58,7 @@ export interface ScoreCheckCard {
   turnLimit: number;
   /** A score game (Blitz): the points one VP adds. Absent in a standard game, where VP decide. */
   scoreVp?: number;
-  /** Spaces 0..target; a team past its target stands on the last space. */
+  /** Spaces 0..target; the last is for teams at their own target. */
   track: TrackSpace[];
   /** "You: 3 VP, tied 2nd with the Celts and Switzerland." */
   standing: string;
@@ -121,17 +121,19 @@ const and = (names: string[]) => names.length <= 1 ? names.join('') : `${names.s
 const or = (names: string[]) => names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** The score check for the viewer when Age `era` (1-based) begins, opened by `first`. */
-/** The public score track: spaces 0..target with every empire's piece on its team's VP. */
+/**
+ * The public score track: spaces 0..target with every empire's piece on its team's VP. A target grows with the team's size,
+ * so only a team at its own target stands on the last space, Win: a solo rival at 10 of 10 does, a pair at 11 of 20 doesn't.
+ */
 export function trackFor(view: PlayerView): { track: TrackSpace[]; target: number } {
   const model = buildVpModel(view);
   const mine = model.rows.find((r) => r.isMine);
   const target = mine?.target ?? model.rows[0]?.target ?? 10;
   const track: TrackSpace[] = Array.from({ length: target + 1 }, (_, vp) => ({ vp, pieces: [] }));
   for (const row of model.rows) {
-    const space = track[Math.max(0, Math.min(target, row.vp))];
+    const space = track[row.vp >= row.target ? target : Math.max(0, Math.min(target - 1, row.vp))];
     if (!space) continue;
-    for (const m of row.members) space.pieces.push({ id: m.id, faction: m.faction, color: playerColor(m.id), name: m.unmet ? UNMET_NAME : empireOfPlayer(view, m.id), isMine: m.isMine, unmet: m.unmet });
+    for (const m of row.members) space.pieces.push({ id: m.id, faction: m.faction, color: playerColor(m.id), name: m.unmet ? UNMET_NAME : empireOfPlayer(view, m.id), isMine: m.isMine, unmet: m.unmet, vp: row.vp, target: row.target });
   }
   return { track, target };
 }
@@ -161,7 +163,7 @@ export function scoreCheckFor(view: PlayerView, era: number, first: PlayerId, be
     if (top.length === 1 && firstTop === mine) leader = next ? `${you === 'You' ? 'You lead' : 'Your team leads'}${mine.vp > next.vp ? ` by ${mine.vp - next.vp} VP` : ''}.` : '';
     // Tied at the top, the standing line already names the others. A target that isn't yours is named, or fewer VP
     // than yours would seem to lead.
-    else if (firstTop && !top.includes(mine)) leader = `${top.length > 1 ? 'Leaders' : 'Leader'}: ${rowNames(top)}, ${firstTop.vp}${firstTop.target === mine.target ? '' : ` of ${firstTop.target}`} VP.`;
+    else if (firstTop && !top.includes(mine)) leader = `${top.length > 1 ? 'Leaders' : 'Leader'}: ${rowNames(top)}, ${firstTop.vp}${firstTop.target === mine.target ? '' : ` of ${firstTop.target}`} VP${top.length > 1 ? ' each' : ''}.`;
   }
   const holding = model.holds[0];
   const hold = holding?.hold
