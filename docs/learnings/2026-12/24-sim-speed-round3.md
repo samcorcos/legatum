@@ -5,7 +5,7 @@ Follow-up to PR #2879 targeting another >= 10% speedup on 6-player Hard census/r
 ## What moved the needle
 
 1. **Lightweight tactical views & lean decision views (`crates/core/src/{view,diplomacy,research,economy}.rs`, `crates/ai/src/search/joint_tactics.rs`):**
-   - Added `tactical_public_view` and `tactical_view` for `joint_tactics` rollouts (plus dead-player skip), omitting city production previews, tech catalogs, scoring, and `coalition::exploration` while keeping every field tactical orders read (including `UnitView` upgrade/siege/pillage fields needed by `tactical_orders`).
+   - Added `tactical_public_view` / `tactical_view` + dead-player skip for `joint_tactics` rollouts, keeping `UnitView` upgrade/siege/pillage fields while omitting `economy.gold_per_turn`, `supply`, `standings`, `CityDetail::options`, production previews, tech catalogs, scoring, and `coalition::exploration` (verified bit-exact across 60+ games and `sim_bench`).
    - Trimmed UI-only fields in `ViewDetail::Decisions` after verifying zero AI reads: `DiplomacyView::exploration`, `TechOption::{cost.parts, prerequisites}` (via zero-alloc `economy::tech_cost_total`), `TechUnlock::{name, cost_breakdown, upgrade_from, upgrade_cost}` and non-`Forge`/`Factory` `unlock.cities`, `UnitView::{name, record, resting_heal, upgrade_steps, upgrade_held_back}`, `CityDetail::next_claim`, and `ProductionOption::yields.worked` (preserving `CityDetail::yields.worked` for `production.rs`).
    - Added unexplored-tile fast path in `build_player_view`, preallocated `city_detail`'s `options` (`Vec::with_capacity(48)`), and added `economy::buy_cost_for_legal` + `CityBuyCache` (`buy_check_cached`) to avoid repeated `can_produce` and unit/city scans across production options.
 

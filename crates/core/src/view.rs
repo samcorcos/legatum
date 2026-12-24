@@ -2780,8 +2780,9 @@ pub fn tactical_public_view(state: &GameState) -> PublicView {
 /// Lightweight `PlayerView` for tactical search arenas (`joint_tactics` and `tactical_orders`):
 /// populates exact tiles, units, cities (with minimal own-city `CityDetail` carrying
 /// `resistance`, `growth_threshold`, `buildings`, `former_owner`), diplomacy, known techs,
-/// gold, and aircraft, while skipping income/forecasts, production options, tech unlocks,
-/// supply views, eras, objectives, and city buys.
+/// gold, and aircraft. Intentionally omits `economy.gold_per_turn` (0), `supply` (empty — so
+/// `siege_iron_spare` sees no supply rows), `standings` (empty), `CityDetail::options` (empty),
+/// forecasts, tech unlocks, eras, objectives, and city buys.
 pub fn tactical_view(state: &GameState, me: PlayerId, public: &PublicView) -> PlayerView {
     build_player_view(state, me, public, BuildMode::Tactical, None)
 }
@@ -2884,7 +2885,8 @@ pub enum ViewDetail {
     ///   `resource_blocker`, `UnavailableOption::reason`): set
     ///   exactly when a full view sets them, but empty, so nothing is formatted;
     /// - `CityDetail::next_claim`, `CityDetail::buyable_tiles`, and `buy_tile_blocker` (the AI
-    ///   never buys tiles and does not inspect next-claim previews).
+    ///   never buys tiles; `economic_automation::choose` reads `next_claim`, which runs only on
+    ///   `Full` human views).
     ///
     /// Adding a field to this list needs proof that no brain reads it (`legatum_ai`, the
     /// search AI included); `sim_bench` digests and `tools/sim/repin.sh` must not move.

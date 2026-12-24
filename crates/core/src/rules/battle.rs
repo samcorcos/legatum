@@ -438,18 +438,7 @@ pub fn apply_fights(
 }
 
 /// [`apply_fights`] for a movement round: `carry` is what [`carried_damage`] planned for the
-/// round (it already skips a garrison stepping off its tile).
-pub fn apply_movement_fights(
-    state: &mut GameState,
-    fights: &[Fight],
-    carry: &Carry,
-    events: &mut Vec<Event>,
-) -> BTreeSet<UnitId> {
-    let mut owned = fights.to_vec();
-    apply_stage(state, &mut owned, &mut [], carry, events)
-}
-
-/// Mutable-slice counterpart of [`apply_movement_fights`]: moves `Breakdown::parts` directly
+/// round (it already skips a garrison stepping off its tile). Moves `Breakdown::parts` directly
 /// into events while preserving `Breakdown::total` and all other `Fight` fields for the caller.
 pub(crate) fn apply_movement_fights_mut(
     state: &mut GameState,

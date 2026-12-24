@@ -2272,153 +2272,14 @@ pub(crate) fn buy_check_with_supply<R: Reason>(
     buy_cost: Option<i32>,
     supply: Option<&crate::resources::ViewSupply>,
 ) -> Option<(BuyBlock, R)> {
-    debug_assert_eq!(buy_cost, buy_cost_for(state, city, item));
-    if data::no_gold_rules(
-        state.setup.rule_experiments.faction_rules_off,
-        state.player(city.owner).faction,
-    ) {
-        return Some((
-            BuyBlock::NotBuyable,
-            R::word(|| data::INCA_NO_GOLD_REASON.into()),
-        ));
-    }
-    if state.player(city.owner).faction == Faction::Egypt
-        && state.setup.rule_experiments.egypt_construction()
-        && matches!(item, ProductionItem::Building { .. })
-    {
-        return Some((
-            BuyBlock::EgyptBuildingsNeedFood,
-            R::word(|| {
-                "Egypt builds ordinary buildings with surplus Food; Gold cannot buy them".into()
-            }),
-        ));
-    }
-    if matches!(item, ProductionItem::Building { building } if data::building_family(building) == BuildingKind::Walls)
-    {
-        return Some((
-            BuyBlock::WallsNeedProduction,
-            R::word(|| "Walls must be built with Production; they can't be bought.".into()),
-        ));
-    }
-    if item
-        == (ProductionItem::Building {
-            building: BuildingKind::UpgradeWalls,
-        })
-        && crate::rules::cities::walls_work_blocked(state, city)
-    {
-        return Some((
-            BuyBlock::UnderThreat,
-            R::word(|| crate::rules::cities::WALLS_UNDER_ATTACK.into()),
-        ));
-    }
-    if city.last_purchase_turn == Some(state.turn) {
-        return Some((
-            BuyBlock::AlreadyBought,
-            R::word(|| format!("{} already bought something this turn", city.name)),
-        ));
-    }
-    // The freeze outlasts resistance and is the rule a player can end, so it is the reason given first.
-    if let Some(reason) = crate::rules::occupation::city_refusal(state, city) {
-        return Some((BuyBlock::Resistance, R::word(|| reason)));
-    }
-    if city.resistance > 0 {
-        return Some((
-            BuyBlock::Resistance,
-            R::word(|| format!("{} is resisting occupation", city.name)),
-        ));
-    }
-    if state.setup.rule_experiments.no_purchase_under_threat
-        && matches!(item, ProductionItem::Unit { unit } if data::unit_stats(unit).military)
-        && enemy_near_city(state, city)
-    {
-        return Some((
-            BuyBlock::UnderThreat,
-            R::word(|| {
-                format!(
-                    "{} can't buy military units while an enemy unit is within {THREAT_BUY_RADIUS} tiles",
-                    city.name
-                )
-            }),
-        ));
-    }
-    if consumes_population(state, city.owner, item) && city.population < SETTLER_MIN_POP {
-        let name = match item {
-            ProductionItem::Unit { unit } => {
-                data::unit_name_for(state.player(city.owner).faction, unit)
-            }
-            _ => "Settler",
-        };
-        return Some((
-            BuyBlock::SettlerPopulation,
-            R::word(|| {
-                if item
-                    == (ProductionItem::Unit {
-                        unit: UnitKind::Settler,
-                    })
-                {
-                    format!(
-                        "Settler needs population {SETTLER_MIN_POP} (currently {})",
-                        city.population
-                    )
-                } else {
-                    format!(
-                        "{name} needs population {SETTLER_MIN_POP} (Mass Conscription; currently {})",
-                        city.population
-                    )
-                }
-            }),
-        ));
-    }
-    let Some(cost) = buy_cost else {
-        return Some((
-            BuyBlock::NotBuyable,
-            R::word(|| {
-                let faction = state.player(city.owner).faction;
-                if faction == Faction::Aztecs
-                    && matches!(item, ProductionItem::Unit { unit } if data::is_horse_mounted(unit))
-                {
-                    return data::faction_unavailable_reason(item, faction).expect("no horses");
-                }
-                format!(
-                    "{} cannot be bought",
-                    crate::rules::cities::item_name_for(faction, item)
-                )
-            }),
-        ));
-    };
-    if let ProductionItem::Unit { unit } = item
-        && crate::rules::cities::spawn_tile(state, city.owner, city.pos, unit).is_none()
-    {
-        return Some((
-            BuyBlock::NoSpawnTile,
-            R::word(|| {
-                if data::is_aircraft(unit) {
-                    format!(
-                        "The hangar is full: a city bases {} aircraft",
-                        data::air_base_cap(&state.player(city.owner).techs)
-                    )
-                } else {
-                    "No room for the new unit: move a unit away from the city".into()
-                }
-            }),
-        ));
-    }
-    if let Some(reason) = crate::resources::buy_check_with_supply::<R>(state, city, item, supply) {
-        return Some((BuyBlock::Resource, reason));
-    }
-    let gold = state.player(city.owner).gold;
-    if gold < cost {
-        return Some((
-            BuyBlock::NotEnoughGold,
-            R::word(|| {
-                format!(
-                    "Not enough Gold: costs {cost} Gold; you have {gold} (need {} more)",
-                    cost - gold
-                )
-            }),
-        ));
-    }
-    None
+    buy_check_cached(
+        state,
+        city,
+        item,
+        buy_cost,
+        supply,
+        &mut CityBuyCache::default(),
+    )
 }
 
 /// Per-city lazily cached invariants shared across all `ProductionOption`s in `city_detail`
@@ -2489,6 +2350,7 @@ pub(crate) fn buy_check_cached<R: Reason>(
             R::word(|| format!("{} already bought something this turn", city.name)),
         ));
     }
+    // The freeze outlasts resistance and is the rule a player can end, so it is the reason given first.
     let refusal = cache
         .city_refusal
         .get_or_insert_with(|| crate::rules::occupation::city_refusal(state, city));

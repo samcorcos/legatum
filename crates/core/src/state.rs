@@ -1001,50 +1001,52 @@ impl CityMemory {
         memory
     }
 
-    /// Update an existing `CityMemory` in place with `current`'s public identity, matching
-    /// [`Self::with_public_identity`] without allocating when the city id and name are unchanged.
-    pub fn update_public_identity(&mut self, current: &Self) {
-        if self.id != current.id {
-            *self = Self::with_public_identity(current, None);
-            return;
-        }
-        if self.owner != current.owner {
-            self.walls_breached_by = None;
-            self.constantinople_walls = false;
-            self.razing = false;
-        }
-        self.owner = current.owner;
-        if self.name != current.name {
-            self.name.clone_from(&current.name);
-        }
-    }
-
     /// Update an existing `CityMemory` in place from `city`, avoiding `String` allocations when
-    /// the city's name is unchanged.
+    /// the city's name is unchanged. Destructures `self` exhaustively so any future field added
+    /// to `CityMemory` must be updated here.
     pub fn update_from_city(&mut self, city: &City) {
         let wall_tier = city.wall_tier();
-        self.id = city.id;
-        self.owner = city.owner;
-        if self.name != city.name {
-            self.name.clone_from(&city.name);
+        let Self {
+            id,
+            owner,
+            name,
+            population,
+            hp,
+            walls,
+            walls_level,
+            walls_upgrades,
+            walls_damage,
+            citadel,
+            star_fort,
+            has_workshop,
+            has_air_defence,
+            walls_breached_by,
+            constantinople_walls,
+            is_capital,
+            razing,
+        } = self;
+        *id = city.id;
+        *owner = city.owner;
+        if *name != city.name {
+            name.clone_from(&city.name);
         }
-        self.population = city.population;
-        self.hp = city.hp;
-        self.walls = wall_tier > 0;
-        self.walls_level = wall_tier;
-        self.walls_upgrades = city.walls_upgrades;
-        self.walls_damage = city.walls_damage;
-        self.citadel = wall_tier >= 2;
-        self.star_fort = wall_tier >= 3;
-        self.has_workshop = city
+        *population = city.population;
+        *hp = city.hp;
+        *walls = wall_tier > 0;
+        *walls_level = wall_tier;
+        *walls_upgrades = city.walls_upgrades;
+        *walls_damage = city.walls_damage;
+        *citadel = wall_tier >= 2;
+        *star_fort = wall_tier >= 3;
+        *has_workshop = city
             .buildings
             .iter()
             .any(|building| crate::data::is_workshop_line_building(*building));
-        self.has_air_defence = crate::data::has_building(&city.buildings, BuildingKind::AirDefence);
-        self.walls_breached_by = city.walls_breached_by;
-        self.constantinople_walls = city.has_constantinople_walls();
-        self.is_capital = city.is_capital;
-        self.razing = city.razing;
+        *has_air_defence = crate::data::has_building(&city.buildings, BuildingKind::AirDefence);
+        *walls_breached_by = city.walls_breached_by;
+        *constantinople_walls = city.has_constantinople_walls();
+        *is_capital = city.is_capital;
+        *razing = city.razing;
     }
 
     /// Construct a fogged public-identity `CityMemory` directly from `city` (matching
