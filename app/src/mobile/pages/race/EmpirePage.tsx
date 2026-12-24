@@ -160,15 +160,15 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
           return a ? <AnsweredLine key={p.id} action={a} what={treatyLabel(p.kind)} yes="Accept" />
             : <div key={p.id} className="m-ep-offer" data-testid="empire-offer">
               <TreatyMark kind={p.kind ?? 'Peace'} size={30} />
-              <span className="m-row-text"><b>{name} {verbFor(name, 'offer')} {treatyLabel(p.kind)}</b><small>Answer by turn {p.respond_by}</small></span>
+              <span className="m-row-text"><b>{upperFirst(withThe(name))} {verbFor(name, 'offer')} {treatyLabel(p.kind)}</b><small>Answer by turn {p.respond_by}</small></span>
               <button type="button" className="m-btn pri" data-testid="empire-answer" onClick={() => { onAnswer(p.id); feel.select(); }}>Answer</button>
             </div>; })}
         {sent.map((p) => <p key={p.id} className="m-ep-sent" data-testid="empire-sent"><TreatyMark kind={p.kind ?? 'Peace'} size={18} />{treatyLabel(p.kind)} offered: they answer by turn {p.respond_by}</p>)}
         {queuedOffers.map((o) => <QueuedLine key={o.kind} name={`${treatyLabel(o.kind)} offer`} testId="empire-queued-offer"
           onCancel={() => editOrders((os) => os.filter((x) => !(x.type === 'ProposeTreaty' && x.to === team && x.kind === o.kind)))}>sent when you end the turn</QueuedLine>)}
 
-        {agree.length > 0 && <section className="m-ep-agree" data-testid="empire-agree" aria-label={`What ${name} would agree to now`}>
-          <h2 className="m-vr-sec">{name} would agree to</h2>
+        {agree.length > 0 && <section className="m-ep-agree" data-testid="empire-agree" aria-label={`What ${withThe(name)} would agree to now`}>
+          <h2 className="m-vr-sec">{upperFirst(withThe(name))} would agree to</h2>
           <ul className="m-rows">
             {agree.map(([k, r]) => {
               return <li key={k}>
@@ -216,7 +216,7 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
       </p>
     </div>
     {live && <footer className="m-vr-dock m-ep-dock" data-testid="empire-dock">
-      {!dealKind && !waiting && <p className="m-vr-why" data-testid="make-deal-why">{dealWhy ? `Can’t make a deal with ${name} yet: ${dealWhy}` : `No agreement can be offered to ${name} right now.`}</p>}
+      {!dealKind && !waiting && <p className="m-vr-why" data-testid="make-deal-why">{dealWhy ? `Can’t make a deal with ${withThe(name)} yet: ${dealWhy}` : `No agreement can be offered to ${withThe(name)} right now.`}</p>}
       <div className="m-vr-dock-row">
         {gift && <button type="button" className="m-btn grow" aria-expanded={giving} data-testid="give-gold-open" data-advisor-target="give-gold"
           onClick={() => { setGiving((g) => !g); feel.select(); }}>Give Gold</button>}
@@ -241,7 +241,7 @@ function GiveGold({ view, team, orders, primary = false }: { view: PlayerView; t
     const gift = queuedGift(view, to, orders);
     return <div className="m-ep-gift" data-testid="rival-gift">
       <QueuedLine name={`Gift of ${gift.arrives.toLocaleString('en-US')} Gold`} testId="gift-queued" focus={just} onCancel={() => editOrders((os) => os.filter((o) => !(o.type === 'GiveGold' && o.to === to)))}>
-        to {name} when you end the turn{gift.arrives < gift.promised && `. ${giftShort(gift)}`}
+        to {withThe(name)} when you end the turn{gift.arrives < gift.promised && `. ${giftShort(gift)}`}
       </QueuedLine>
     </div>;
   }
@@ -249,13 +249,13 @@ function GiveGold({ view, team, orders, primary = false }: { view: PlayerView; t
   const f = giftForecast(view, to, n, orders);
   return <div className="m-ep-gift" data-testid="rival-gift">
     <h2 className="m-vr-sec">Give Gold</h2>
-    <div className="m-stepper m-ep-stepper" role="group" aria-label={`Gold to give ${name}`}>
+    <div className="m-stepper m-ep-stepper" role="group" aria-label={`Gold to give ${withThe(name)}`}>
       <button type="button" className="m-x" aria-label={`${step} less`} disabled={n <= 1} onClick={() => { setAmount(Math.max(1, n - step)); feel.select(); }}><b>−</b></button>
       <b className="m-ep-amount" data-testid="gift-amount"><Icon name="yield-gold" size={16} />{n}</b>
       <button type="button" className="m-x" aria-label={`${step} more`} disabled={n >= free} onClick={() => { setAmount(Math.min(free, n + step)); feel.select(); }}><b>+</b></button>
     </div>
     {free < 1 ? <p className="m-vr-why" data-testid="gift-forecast">You have no Gold to give.</p>
-      : <p className="m-ep-forecast" data-testid="gift-forecast">You keep <b>{f.keep.toLocaleString('en-US')} Gold</b>.{f.theirs !== null && <> {name} will have <b>{f.theirs.toLocaleString('en-US')} Gold</b>.</>} {GIFT_ARRIVES}</p>}
+      : <p className="m-ep-forecast" data-testid="gift-forecast">You keep <b>{f.keep.toLocaleString('en-US')} Gold</b>.{f.theirs !== null && <> {upperFirst(withThe(name))} will have <b>{f.theirs.toLocaleString('en-US')} Gold</b>.</>} {GIFT_ARRIVES}</p>}
     <button type="button" className={`m-btn m-vr-wide${primary ? ' pri' : ''}`} data-testid="give-gold" disabled={n < 1 || n > free}
       onClick={() => { editOrders((os) => [...os, { type: 'GiveGold', to, amount: n }]); feel.queue(); }}>Give {n} Gold</button>
   </div>;

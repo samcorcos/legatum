@@ -47,6 +47,20 @@ describe('This turn rows', () => {
     for (const r of rows) expect(`${r.subject} ${r.rest ?? ''}`.trim().split(/\s+/).length).toBeLessThanOrEqual(6);
   });
 
+  it('says "the" before a people, in an offer and a call to arms (#2883)', () => {
+    const peoples = {
+      ...view,
+      players: [...view.players.slice(0, 1), { id: 2, faction: 'Celts', team: 2 }, { id: 3, faction: 'Mongols', team: 3 }],
+      standings: [...view.standings, { team: 3, members: [3] }],
+      diplomacy: { ...view.diplomacy, met: [2, 3], relations: [], calls: [{ id: 4, ally: 2, target: 3, team: 1, respond_by: 14 }] },
+    } as unknown as PlayerView;
+    const rows = decisionRows(peoples, [
+      { kind: 'diplomacy', id: 3, team: 2, label: '' }, { kind: 'diplomacy', id: 4, team: 2, label: '' },
+    ] as PendingDecision[], []);
+    expect(rows[0]).toMatchObject({ subject: 'The Celts', rest: 'offer Open Borders' });
+    expect(rows[1]).toMatchObject({ subject: 'The Celts', rest: 'call you to war', sub: 'Against the Mongols · answer by turn 14' });
+  });
+
   it('gives a unit that can be promoted and needs orders one row, which opens the promotion', () => {
     const decisions = [
       { kind: 'unit', id: 5, label: 'Scout #5' },

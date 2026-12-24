@@ -22,7 +22,7 @@ pub use strips::strips;
 
 use legatum_client::diplomacy::{empire_name, plural_name, verb_for};
 use legatum_client::pickers::item_name;
-use legatum_client::report::cap;
+use legatum_client::report::{cap, with_the};
 use legatum_core::history::Chronicle;
 use legatum_core::view::PlayerView;
 use legatum_core::{
@@ -476,10 +476,19 @@ fn team_label(view: &PlayerView, team: TeamId) -> String {
 /// Teams by name in one list, the unknown ones counted rather than repeated: "Athens, Egypt and 3 unknown
 /// empires".
 pub(crate) fn teams_named(view: &PlayerView, teams: &[TeamId]) -> String {
+    teams_listed(view, teams, |name| name)
+}
+
+/// `teams_named` inside a sentence: "the Celts and Rome".
+pub(crate) fn the_teams_named(view: &PlayerView, teams: &[TeamId]) -> String {
+    teams_listed(view, teams, |name| with_the(&name))
+}
+
+fn teams_listed(view: &PlayerView, teams: &[TeamId], called: fn(String) -> String) -> String {
     let mut names: Vec<String> = teams
         .iter()
         .filter(|t| !unmet(view, **t))
-        .map(|t| empire_name(view, *t))
+        .map(|t| called(empire_name(view, *t)))
         .collect();
     match teams.iter().filter(|t| unmet(view, **t)).count() {
         0 => {}

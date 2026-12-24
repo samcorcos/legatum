@@ -12,6 +12,7 @@ import type { Event, Hex, PlayerId, PlayerView, TeamId } from '../types';
 import { HOLD_TURNS, holdOf, turnsWord } from '../victoryHold';
 import { peaceScope } from '../peaceScope';
 import { pluralPeople } from '../plural';
+import { withThe } from '../resources';
 
 type AlarmKind = 'war' | 'warByYou' | 'peace' | 'peaceDeclined' | 'peaceExpired' | 'alliance' | 'allianceEnded' | 'callJoined' | 'callDeclined' | 'victoryHold' | 'victoryNear' | 'breach' | 'cityLost' | 'allyWar';
 
@@ -326,7 +327,7 @@ export function alarmHeadline(view: PlayerView, alarms: readonly Alarm[], names:
 
 /** The facts shown on a declined or unanswered Peace offer alarm. */
 export function peaceOfferFacts(view: PlayerView, a: Alarm): { tone: 'good' | 'bad' | 'neutral'; text: string; strong?: boolean }[] {
-  const them = empireTitle(view, a.team);
+  const them = withThe(empireTitle(view, a.team));
   const gold = a.peaceOffer?.gold ?? 0;
   const proposer = a.peaceOffer?.proposer;
   const actor = proposer === undefined || proposer === view.me

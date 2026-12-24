@@ -51,7 +51,7 @@ export function allianceCosts(action: DiplomaticAction | undefined, view: Player
 /** Betraying an ally: what it costs and who stops allying with you, in red. */
 export function betrayalLines(action: DiplomaticAction, view: PlayerView): ForYou[] {
   const team = otherTeam(view, action.order);
-  const them = team === null ? 'They' : empireTitle(view, team);
+  const them = team === null ? 'They' : withThe(empireTitle(view, team));
   const { protectedTurns, betrayalTurns } = allianceTerms(view.cities.filter((c) => c.owner === view.me).length);
   const lines: ForYou[] = [];
   if (action.cost > 0) lines.push({ tone: 'cost', text: `Costs ${action.cost} Gold: inside the ${protectedTurns}-turn protected window`, icon: 'yield-gold' });

@@ -77,7 +77,7 @@ export function ForeignCityActions({ city, view, compact = false }: { city: City
       {canAttack && <button className="btn primary" onClick={attack}>{attackLabel}</button>}
       {canShoot && <button className="btn" onClick={shoot}>{shootLabel}</button>}
       {/* Pillar 9: the turn's own call to action stays the primary unless an attack is at hand. */}
-      {!unmet && <button className="btn" onClick={diplomacy}>Diplomacy with {name}</button>}
+      {!unmet && <button className="btn" onClick={diplomacy}>Diplomacy with {them}</button>}
       {!atWar && !declared && 'action' in war && <button className="btn" onClick={() => promptWar(team, null, city.pos)}>Declare War…</button>}
     </div>
     {!atWar && !declared && !('action' in war) && !compact && <p className="muted">Not now: Declare War. {war.blocked}</p>}

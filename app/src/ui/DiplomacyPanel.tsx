@@ -144,8 +144,8 @@ function LeaderActions({ actions, view, forecastView, orders, team }: { actions:
       // A treaty that can't be offered now is left out: the "Not now" line above says why.
       return row && row.status !== 'unavailable' ? [[k, row] as const] : []; });
   return <>
-    {agree.length > 0 && <section className="leader-agree" aria-label={`What ${name} would agree to now`} data-testid="leader-agree">
-      <h4 className="diplomacy-section">What {name} would agree to now</h4>
+    {agree.length > 0 && <section className="leader-agree" aria-label={`What ${withThe(name)} would agree to now`} data-testid="leader-agree">
+      <h4 className="diplomacy-section">What {withThe(name)} would agree to now</h4>
       <ul className="leader-agree-list">
         {agree.map(([k, row]) => <li key={k} style={{ display: 'contents' }}>
           <span className="leader-agree-kind"><TreatyEmblem kind={k} size={16} />{treatyLabel(k)}</span>
@@ -155,7 +155,7 @@ function LeaderActions({ actions, view, forecastView, orders, team }: { actions:
     </section>}
     <div className="leader-actions">
       <button type="button" className="btn primary leader-deal" data-testid="make-deal" disabled={!kind || view.finished} onClick={() => openDeal(kind, null)}>Make a deal</button>
-      {!kind && !view.finished && <p className="muted" data-testid="make-deal-why">No agreement can be offered to {name} right now.</p>}
+      {!kind && !view.finished && <p className="muted" data-testid="make-deal-why">No agreement can be offered to {withThe(name)} right now.</p>}
       {gift && <button type="button" className="btn" aria-expanded={giving} data-testid="give-gold-open" onClick={() => setGiving((g) => !g)}>Give Gold</button>}
       {gift && giving && <RivalGift view={view} team={team} orders={orders} />}
       {endings.map(one)}
