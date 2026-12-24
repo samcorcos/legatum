@@ -170,7 +170,7 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Signed out while a game was loading: that game is no longer opened, so Back works at once.
+  // Signed out while a game was downloading: nothing here waits for it any more, so Back works at once.
   useEffect(() => { if (session) void refreshCloudSaves(); else setResumingId(null); }, [session?.account.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sendCode = async () => {
