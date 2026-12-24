@@ -12,3 +12,5 @@
 dialog.earlier-turn .earlier-turn-when { color: var(--label-color); font-size: 13px; text-align: right; }
 .earlier-turn-problem { color: var(--bad); }
 dialog.earlier-turn .earlier-turn-forecast { margin: 12px 0 0; }
+/* While a turn opens every control is off, so the browser focuses the window itself: no ring, which would read as an error. */
+.earlier-turn:focus-visible { outline: none; }

@@ -57,7 +57,7 @@ export function Page({ title, onBack, backLabel = 'Back', side, dock, children, 
     return (
       <dialog ref={dialog} className={cls} data-testid={testid} data-game-overlay="" aria-label={typeof title === 'string' ? title : undefined}
         onCancel={(e) => { e.preventDefault(); onBack(); }}
-        // A second Escape (or Android Back) closes the dialog without asking: show it again, and let Back decide.
+        // A second Escape (likely Android Back too; not tried on a device) closes the dialog without asking: show it again, and let Back decide.
         onClose={(e) => { if (!e.currentTarget.open) { e.currentTarget.showModal(); onBack(); } }}>
         {inner}
       </dialog>

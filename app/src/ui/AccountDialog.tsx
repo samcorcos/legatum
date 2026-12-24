@@ -69,8 +69,8 @@ export function AccountDialog({
         e.preventDefault();
         back();
       }}
-      // A second Escape closes the window without asking (Chrome): show it again, so it is never gone while the app thinks it is open.
-      onClose={(e) => { if (!e.currentTarget.open) { e.currentTarget.showModal(); back(); } }}
+      // A second Escape closes the window without asking (Chrome): show it again, without its entrance, so it is never gone while the app thinks it is open.
+      onClose={(e) => { if (!e.currentTarget.open) { e.currentTarget.style.animation = 'none'; e.currentTarget.showModal(); back(); } }}
     >
       {!session ? (
         <>

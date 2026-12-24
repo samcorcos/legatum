@@ -9,5 +9,6 @@ tried on a device).
 
 A dialog that can refuse to close, or whose Back goes back one step, therefore also needs `onClose`: show it again,
 then do what Back does (`mobile/kit/Page.tsx`, `AccountDialog.tsx`, `EarlierTurnDialog.tsx`). A dialog that always
-closes on the first Escape doesn't need it. Check `!e.currentTarget.open` first: `close` arrives late, and in
+closes on the first Escape doesn't need it, and the game-over screen lets the forced close dismiss it. Switch off its
+entrance animation first, or the window blinks. Check `!e.currentTarget.open` first: `close` arrives late, and in
 development React opens each dialog twice.
