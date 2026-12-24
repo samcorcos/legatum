@@ -22,18 +22,11 @@ fn held_with(place: &str) -> String {
     format!("Held, not kept. Whoever takes {place} takes the points.")
 }
 
-/// A rival's original capital, with your own wonder in it when it scores more than 1 (`capitalHeldWith`). It says only
-/// what you lose: the empire that founded it, or its teammate, scores nothing for taking it back.
-fn capital_held_with(place: &str, vp: u32) -> String {
+/// A rival's original capital, your own world wonder, or both in one city (`ownHeldWith`). It says only what you lose:
+/// a capital's founder scores nothing for taking it back, and a wonder's point is its builder's.
+fn own_held_with(place: &str, vp: u32) -> String {
     let points = if vp > 1 { "both points" } else { "the point" };
     format!("Held, not kept. Lose {place} and you lose {points}.")
-}
-
-/// A world wonder's point stays with its builder.
-fn wonder_held_with(city: &str) -> String {
-    format!(
-        "Hold {city} to keep the point. If a rival takes it, you lose the point and they gain nothing."
-    )
 }
 
 /// A captured city's resistance, as the sentence after how it was taken; empty when there is none to tell.
@@ -323,7 +316,7 @@ fn gains(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec<Gain>
                     vp,
                     name.clone(),
                     format!("{who} took {name}{from}{with}.{idle}"),
-                    capital_held_with(name, vp),
+                    own_held_with(name, vp),
                 )
             }
             Event::GreatWorkCompleted {
@@ -363,7 +356,7 @@ fn gains(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec<Gain>
                     )
                 };
                 let title = building_name(*building).to_string();
-                (*player, *vp, title, how, wonder_held_with(&place))
+                (*player, *vp, title, how, own_held_with(&place, *vp))
             }
             _ => continue,
         };

@@ -326,7 +326,7 @@ it('an original-capital capture is one Tier A point card for the captor and ever
   after.cities = after.cities.map((c) => c.id === city.id ? { ...c, owner: rival.id } : c);
   const rivalCard = momentsForTurn(events, 0, view, after).find((m) => m.owner === rival.id);
   expect(rivalCard).toMatchObject({ tier: 'major', title: city.name, kicker: `Original capital taken from ${empireOfPlayer(after, 0)}`, effect: `${empireOfPlayer(after, rival.id)} scores 1 VP while holding it`, loss: true, seal: 1, frame: view.players.find((p) => p.id === 0)!.faction });
-  expect(rivalCard!.details[0]).toBe('The point is lost if anyone takes the city or it is razed.');
+  expect(rivalCard!.details[0]).toBe('The point is lost if anyone takes the city.');
   const rivalAfter = structuredClone(after);
   rivalAfter.team = rival.team;
   const ownCards = momentsForTurn(events, rival.id, view, rivalAfter).filter((m) => m.owner === rival.id);
@@ -673,7 +673,7 @@ describe('world wonder moments', () => {
     expect(card.wonder).toBe(building);
     expect(filmUrl(`wonders/${card.wonder}`)).toContain(`/wonders/${building}/`);
     expect(worldWonderHistory(building)?.title).toBe(card.title);
-    expect(card.vp?.keep).toBe(`Hold ${c.name} to keep the point. If a rival takes it, you lose the point and they gain nothing.`);
+    expect(card.vp?.keep).toBe(`Held, not kept. Lose ${c.name} and you lose the point.`);
   });
 
   it('regaining your own wonder city is one card naming the wonder and the 1 VP regained', () => {
@@ -685,7 +685,7 @@ describe('world wonder moments', () => {
     expect(moments).toHaveLength(1);
     expect(moments[0]).toMatchObject({ tier: 'legendary', title: 'Marib Dam', kicker: 'World wonder regained', place: c.name, effect: `+1 VP · regained from ${empireOfPlayer(view, r.id)}`, deltas: [{ counter: 'vp', amount: 1 }] });
     expect(moments[0].details).toContain(`Hold ${c.name} to keep your builder point.`);
-    expect(moments[0].vp?.keep).toBe(`Hold ${c.name} to keep the point. If a rival takes it, you lose the point and they gain nothing.`);
+    expect(moments[0].vp?.keep).toBe(`Held, not kept. Lose ${c.name} and you lose the point.`);
     expect(moments[0].loss).toBeFalsy();
   });
 
@@ -728,7 +728,7 @@ describe('world wonder moments', () => {
       { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', vp: 1, again: true },
     ], 0, view, view);
     expect(card).toMatchObject({ kicker: 'World wonder regained', title: 'Marib Dam', place: c.name });
-    expect(card.vp?.keep).toBe(`Hold ${c.name} to keep the point. If a rival takes it, you lose the point and they gain nothing.`);
+    expect(card.vp?.keep).toBe(`Held, not kept. Lose ${c.name} and you lose the point.`);
   });
 
   it('losing your own wonder city is one loss card with the signed 1 VP', () => {
