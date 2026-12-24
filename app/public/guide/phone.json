@@ -348,6 +348,10 @@
     },
     {
      "k": "p",
+     "t": "Some buildings upgrade another: a Bank upgrades a Market. The city keeps the Market’s yields, your faction’s bonuses included, and adds the Bank’s."
+    },
+    {
+     "k": "p",
      "t": "Settlers start at 70 Production and cost 50 more for each additional city or Settler you currently have, so losing cities or Settlers lowers the cost again. Every Spartan Settler, the first included, costs 50% more. A city needs at least 2 population to choose, queue, continue or buy a Settler. The Settler uses up 1 population when it is done. The first growth, from population 1 to 2, costs 65 Food. If a city building a Settler falls below 2 population, its progress stays banked and the city asks for a new build. Escort your Settlers, because enemy military units can capture them. New cities must be at least four tiles from every existing city, allies’ cities included. India can found them three tiles apart."
     },
     {
