@@ -301,8 +301,8 @@ fn the_card_never_names_a_stranger() {
     );
 }
 
-/// A rival can hold a city it took from an empire you have not met: the Peace its garrison waits for doesn't name that
-/// empire, and one you have met reads "the Mongols" (`occupationLockShort`, #2805).
+/// The Peace a garrison waits for names only an empire you have met, and reads "the Mongols" (`occupationLockShort`,
+/// #2805). The lock is set by hand.
 #[test]
 fn a_captured_citys_peace_names_only_an_empire_you_have_met() {
     let mut s = game_with(
