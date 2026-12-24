@@ -41,7 +41,9 @@ for (const advisor of [true, false]) test(`six tied empires leave the score shee
   await expect(check).toHaveCount(0);
 });
 
-test('a pair against six solo rivals: its own target on the check, and the whole sheet in view', async ({ page }) => {
+// `early`: every empire at 0. `race`: the pair at 11 of 20, behind four solo rivals at 6 of 10 (#2883).
+for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }]) for (const stage of ['early', 'race'] as const) test(`a pair against six solo rivals, ${stage}: its own target on the check, and the whole sheet in view (${size.width}x${size.height})`, async ({ page }, testInfo) => {
+  await page.setViewportSize(size);
   const setup = makeStandardSetup('1801', 'Sparta', 'India', 'Ada', 'Rival');
   setup.players = Array.from({ length: 8 }, (_, i) => ({ ...setup.players[i % setup.players.length]!, team: Math.max(0, i - 1), is_human: i === 0 }));
   const client = new FixtureClient();
@@ -51,14 +53,23 @@ test('a pair against six solo rivals: its own target on the check, and the whole
   const ages = withWorldAges(view);
   view.eras = ages.eras.map((era) => ({ ...era, scored_by: [] }));
   view.objective_progress = ages.objective_progress;
-  view.standings = view.standings.map((s) => ({ ...s, target: 10 * s.members.length }));
+  view.standings = view.standings.map((s, i) => ({ ...s, target: 10 * s.members.length, vp: stage === 'early' ? 0 : s.members.length > 1 ? 11 : i < 5 ? 6 : 3 }));
   await page.evaluate((v) => (window as unknown as GameWindow).legatum.getState().set({ views: [v], techOpen: false }), view);
   await stageHallReport(page, [{ type: 'AgeBegan', era: 3, first: view.me }]);
 
   const check = page.getByTestId('score-check');
   await expect(check.locator('.sc-rule')).toContainText('Hold 20 VP for 10 turns to win.');
-  await expect(check.locator('[data-vp="0"] .sc-piece')).toHaveCount(8);
+  if (stage === 'early') await expect(check.locator('[data-vp="0"] .sc-piece')).toHaveCount(8);
+  else {
+    // The track agrees with the rank under it: the pair on 11 stands left of the rivals ahead of it.
+    await expect(check.locator('li[data-vp="11"] .sc-piece')).toHaveCount(2);
+    await expect(check.locator('li[data-vp="12"] .sc-piece')).toHaveCount(4);
+    await expect(check.locator('li[data-vp="12"] .track-tag')).toHaveText('6/10');
+    await expect(check.locator('li[data-vp="6"] .track-tag')).toHaveText('3/10');
+    await expect(check.locator('.sc-standing')).toContainText('Your team: 11 VP, 5th of 7.');
+  }
   await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: testInfo.outputPath('pair-score-check.png') });
   const footer = (await check.locator('.sc-foot').boundingBox())!;
   for (const row of await check.getByTestId('score-sheet').locator('[data-line]').all()) {
     await expect(row).toBeInViewport({ ratio: 1 });
