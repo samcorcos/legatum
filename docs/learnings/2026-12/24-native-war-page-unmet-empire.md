@@ -12,3 +12,6 @@ Issue: #2805. The web's half: `23-war-plate-names-an-unmet-empire.md`.
 - **Core's strength table names the people too:** a unit's first line is its own name, and a city's Walls line is its
   owner's ("Alpine Redoubt"). Both cards swap both. `forecastWhy.ts` looks up peoples itself, so it needs the check too.
   A line for a rule only one people has can still give them away.
+- **How to find the rest:** on the web, a rival's unit named with `view.players.find(...)?.faction` skips the check;
+  `factionIfMet` makes it. `ownerName` (web) and `air::owner_name` (Rust) skip it too. The route warning ("may capture it
+  first") and the Peace a captured city waits for were found that way.

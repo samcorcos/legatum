@@ -11,7 +11,7 @@ import { distance, hexEq, hexToPixel } from '../hex';
 import { formatBreakdown } from '../format';
 import { ownerName } from '../barbarians';
 import { withThe } from '../resources';
-import { factionIfMet, UNKNOWN_EMPIRE, unmetPlayer } from '../empires';
+import { empireIfMet, factionIfMet, UNKNOWN_EMPIRE, unmetPlayer } from '../empires';
 import { productionStallText } from '../cityProgress';
 import { AUTOMATION_NO_CHOICE, cityAutomationFocus, cityAutomationPreview } from '../automation';
 import { tombOnAfterOrders } from '../goalCities';
@@ -34,7 +34,7 @@ export function civilianCaptureRace(view: PlayerView, mover: UnitView, target: H
   };
   const rivals = view.units.filter((u) => u.military && u.id !== mover.id && canCapture(u.owner) && distance(u.pos, target) === 1);
   if (!rivals.length) return null;
-  const labels = rivals.map((u) => `${u.owner === 255 ? 'barbarian ' : ''}${itemName({ kind: 'Unit', unit: u.kind }, view.players.find((p) => p.id === u.owner)?.faction)}`);
+  const labels = rivals.map((u) => `${u.owner === 255 ? 'barbarian ' : ''}${itemName({ kind: 'Unit', unit: u.kind }, factionIfMet(view, u.owner))}`);
   return `Reaches the ${civilian.kind} in ${steps} steps: ${labels.join(' and ')} ${rivals.length === 1 ? 'is' : 'are'} already next to it and may capture it first.`;
 }
 
@@ -52,7 +52,7 @@ export function occupationLockWarning(view: PlayerView, mover: UnitView | undefi
 /** The occupation lock in one line, for the phone's forecast strip (its full rule is behind Why?). */
 export function occupationLockShort(view: PlayerView, mover: UnitView | undefined, city: CityView | undefined): string | null {
   if (!occupationLockWarning(view, mover, city)) return null;
-  return `Your unit stays in ${city!.name} as its garrison until Peace with ${ownerName(view, city!.occupation_lock!)}.`;
+  return `Your unit stays in ${city!.name} as its garrison until Peace with ${withThe(empireIfMet(view, city!.occupation_lock!))}.`;
 }
 
 /** Rules 134: taking an empire's last city eliminates it, and its army turns barbarian rebel next to the city. Null when the owner keeps another city. */

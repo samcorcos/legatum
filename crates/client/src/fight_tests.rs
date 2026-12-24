@@ -300,3 +300,42 @@ fn the_card_never_names_a_stranger() {
         "{card}"
     );
 }
+
+/// A rival can hold a city it took from an empire you have not met: the Peace its garrison waits for doesn't name that
+/// empire, and one you have met reads "the Mongols" (`occupationLockShort`, #2805).
+#[test]
+fn a_captured_citys_peace_names_only_an_empire_you_have_met() {
+    let mut s = game_with(
+        &[0, 1, 2],
+        &[Faction::Switzerland, Faction::Rome, Faction::Mongols],
+        RelationState::War,
+    );
+    let to = hex(3, 2);
+    let taken = city(&mut s, 1, to);
+    s.cities.get_mut(&taken).unwrap().hp = 1;
+    city(&mut s, 1, hex(9, 6));
+    let soldier = unit(&mut s, 0, UnitKind::Spearman, to.neighbor(3));
+    let mut view = view_of(s, 0);
+    view.cities
+        .iter_mut()
+        .find(|c| c.id == taken)
+        .unwrap()
+        .occupation_lock = Some(PlayerId(2));
+    let f = forecast_attack_mode(&view, soldier, to, AttackMode::Melee).expect("a forecast");
+    let a = forecast_city_assault(&view, soldier, to, AttackMode::Melee, &[]);
+    let warn = |view: &PlayerView| {
+        let u = view.units.iter().find(|u| u.id == soldier).unwrap();
+        fight_card(view, u, to, &f, a.as_ref(), 0).warn.unwrap()
+    };
+    let line = warn(&view);
+    assert!(line.ends_with("until Peace with the Mongols."), "{line}");
+    view.diplomacy.met = vec![TeamId(1)];
+    view.diplomacy
+        .relations
+        .retain(|r| r.a != TeamId(2) && r.b != TeamId(2));
+    let line = warn(&view);
+    assert!(
+        line.ends_with("until Peace with an unknown empire."),
+        "{line}"
+    );
+}

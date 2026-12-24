@@ -69,6 +69,14 @@ describe("Why? on the phone's forecast strip: every number with its breakdown (i
     expect(w.rules.some((r) => r.key === 'pursuit' && r.text.startsWith('Your Spearman attacks once'))).toBe(true);
     expect(occupationLockShort(v, spear, city)).toMatch(/^Your unit stays in Geneva as its garrison until Peace with .+\.$/);
     expect(occupationLockShort(v, spear, { ...city, occupation_lock: null as never })).toBeNull();
+    // The people take "the", and an empire you haven't met isn't named (#2805).
+    const lockedBy = v.players.find((p) => p.id === 2)!;
+    lockedBy.faction = 'Mongols';
+    v.diplomacy.met = [lockedBy.team];
+    expect(occupationLockShort(v, spear, city)).toMatch(/ until Peace with the Mongols( · .+)?\.$/);
+    v.diplomacy.met = [];
+    v.diplomacy.relations = [];
+    expect(occupationLockShort(v, spear, city)).toMatch(/ until Peace with an unknown empire\.$/);
   });
 
   it("a fallen city's garrison: one row with every queued attack in it, and none in the whole-fight block (#2682)", async () => {

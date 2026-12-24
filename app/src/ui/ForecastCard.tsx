@@ -129,7 +129,7 @@ export function CombinedForecastCard({
         <span className="forecast-kind">{s.title}</span>
         <div className="forecast-verdict" data-testid="forecast-combined-headline">{combined.killed ? `${defName} destroyed` : `${defName} survives`}</div>
         <div className={`forecast-outcome ${s.tone}`} data-testid="forecast-combined-hp">
-          {ownerName} {defName}: health {combined.defender_hp} → {combined.hp_after}
+          {defName} ({ownerName}): health {combined.defender_hp} → {combined.hp_after}
         </div>
       </div>
       <CombinedBlock combined={combined} hideTitle />

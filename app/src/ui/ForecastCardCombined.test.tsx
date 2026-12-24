@@ -162,10 +162,15 @@ describe('Combined combat forecast UI (#953)', () => {
       ],
     };
 
-    render(<CombinedForecastCard combined={combined} view={view} />);
+    const shown = render(<CombinedForecastCard combined={combined} view={view} />);
     expect(screen.getByTestId('forecast-combined-card')).toBeTruthy();
+    expect(screen.getByTestId('forecast-combined-hp').textContent).toBe('Spearman (Germany): health 80 → 12');
     expect(screen.getByTestId('forecast-combined-headline').textContent).toContain('survives');
     expect(screen.getByTestId('forecast-combined-melee').textContent).toContain('reply −18 split');
+    // An empire you haven't met (#2805).
+    const stranger = { ...view, diplomacy: { ...view.diplomacy, met: [0], relations: [] } };
+    shown.rerender(<CombinedForecastCard combined={combined} view={stranger} />);
+    expect(screen.getByTestId('forecast-combined-hp').textContent).toBe('Spearman (Unknown empire): health 80 → 12');
   });
 
   it('collects queued air/ranged/reachable melee attacks and reuses attack advisor lesson for a second attack', () => {

@@ -29,6 +29,22 @@ it('warns when a visible barbarian can reach a civilian before a distant capture
   v.units[v.units.length - 1].owner = enemy.id;
   expect(civilianCaptureRace(v, mover, target, 2)).toBeNull();
 });
+it("the capture race calls a stranger's unit by its plain kind, and a met people's by its own name (#2805)", async () => {
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('42', 'Switzerland', 'India', 'Ada', 'Bo'));
+  const v = client.view(0);
+  const mover = v.units.find((u) => u.owner === v.me && u.military)!;
+  const target = { q: 5, r: 5 };
+  const rival = v.players.find((p) => p.team !== v.team)!;
+  rival.faction = 'Rome';
+  v.units.push({ ...mover, id: 900, owner: 255, kind: 'Settler', military: false, pos: target });
+  v.units.push({ ...mover, id: 901, owner: rival.id, kind: 'Phalangite', military: true, pos: { q: 4, r: 5 } });
+  v.diplomacy.met = [rival.team];
+  expect(civilianCaptureRace(v, mover, target, 2)).toContain(': Legionary is already next to it');
+  v.diplomacy.met = [];
+  v.diplomacy.relations = [];
+  expect(civilianCaptureRace(v, mover, target, 2)).toContain(': Phalangite is already next to it');
+});
 beforeEach(async () => {
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', 'Switzerland', 'India', 'Ada', 'Bo'));

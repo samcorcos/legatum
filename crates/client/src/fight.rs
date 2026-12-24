@@ -9,7 +9,6 @@
 //! a line says how many are left out), what waits on the tile after a win (`aftermath.ts`), and what a capture does to a
 //! victory hold (`holdSources.ts`).
 
-use crate::air::owner_name;
 use crate::founding::empire_if_met;
 use crate::goals::goal_vp;
 use crate::look::{kind_name, met_faction};
@@ -1011,7 +1010,7 @@ pub fn fight_card(
                 format!(
                     "Your unit stays in {} as its garrison until Peace with {}.",
                     c.name,
-                    owner_name(view, by)
+                    with_the(&empire_if_met(view, by))
                 )
             })
         })
