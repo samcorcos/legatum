@@ -141,6 +141,14 @@ it('shows again when a second Back closes it while a code is on its way', async 
   expect(onClose).not.toHaveBeenCalled();
   expect(showModal).toHaveBeenCalledTimes(1);
   expect(document.activeElement).toBe(email);
+  // The button that sent the form is off while it waits: nothing is focused, however often the page is shown again.
+  const send = button('Sending…');
+  send.disabled = false;
+  send.focus();
+  send.disabled = true;
+  await forceClose();
+  await forceClose();
+  expect(document.activeElement).toBe(document.body);
 });
 
 it('names the peoples of a game only this phone has, and says when the list of synced games did not load', async () => {

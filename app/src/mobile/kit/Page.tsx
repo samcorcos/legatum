@@ -67,6 +67,7 @@ export function Page({ title, onBack, backLabel = 'Back', side, dock, children, 
           // A control that is off by now can't take it: then nothing has it, as before, and the page puts it where it belongs (useFocusAfterWait).
           (document.activeElement as HTMLElement | null)?.blur();
           had?.focus({ preventScroll: true });
+          focused.current = had; // not Back, which the browser focused in between
           onBack();
         }}
         onFocus={(e) => { focused.current = e.target; }}>
