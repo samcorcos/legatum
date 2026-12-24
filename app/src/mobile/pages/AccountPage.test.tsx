@@ -151,6 +151,26 @@ it('shows again when a second Back closes it while a code is on its way', async 
   expect(document.activeElement).toBe(document.body);
 });
 
+it('puts the keyboard back on a synced game whose download failed', async () => {
+  localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'f'.repeat(64), account: { id: 'acc-1', email: 'player@example.com' } }));
+  resetAccountStateForTest();
+  const save = (campaignId: string, faction: string) => ({ campaignId, turn: 18, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction, rulesVersion: 148, sizeBytes: 1024, updatedAt: 1 });
+  let answer!: (r: Response) => void;
+  globalThis.fetch = vi.fn((input: RequestInfo | URL) => (
+    String(input).endsWith('/v1/saves') ? Promise.resolve(Response.json({ saves: [save('camp-1', 'Athens'), save('camp-2', 'Rome')] })) : new Promise<Response>((r) => { answer = r; })
+  )) as unknown as typeof fetch;
+  await act(async () => root.render(<AccountPage onClose={() => {}} />));
+  const row = () => host.querySelector<HTMLButtonElement>('[aria-label="Continue Rome, turn 18"]')!;
+  await settled(() => expect(row()).toBeTruthy());
+  await act(async () => row().click());
+  expect(row().disabled).toBe(true);
+  // A browser takes the focus from the row while it is off; happy-dom doesn't.
+  (document.activeElement as HTMLElement).blur();
+  await act(async () => answer(new Response('', { status: 500 })));
+  await settled(() => expect(row().disabled).toBe(false));
+  expect(document.activeElement).toBe(row());
+});
+
 it('names the peoples of a game only this phone has, and says when the list of synced games did not load', async () => {
   localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'c'.repeat(64), account: { id: 'acc-1', email: 'player@example.com' } }));
   resetAccountStateForTest();

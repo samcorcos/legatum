@@ -53,6 +53,9 @@ export function AccountDialog({
   // Back to the field after a refusal, to type again; to Refresh once you are signed in.
   const field = useRef<HTMLInputElement>(null);
   useFocusAfterWait(busy, session ? refreshButton : field);
+  // A synced game that did not open: back to its own Continue, to try again.
+  const continued = useRef<HTMLButtonElement | null>(null);
+  useFocusAfterWait(resumingId !== null, continued);
   // A tablet gets this window too, and is told to tap.
   const press = useCoarsePointer() ? 'Tap' : 'Click';
   const listLine = savesListLine(flow, !!importable, press);
@@ -193,7 +196,7 @@ export function AccountDialog({
                       type="button"
                       className="btn"
                       disabled={resumingId !== null || busy}
-                      onClick={() => void resumeCloudSave(s)}
+                      onClick={(e) => { continued.current = e.currentTarget; void resumeCloudSave(s); }}
                     >
                       {resumingId === s.campaignId ? 'Loading…' : 'Continue'}
                     </button>

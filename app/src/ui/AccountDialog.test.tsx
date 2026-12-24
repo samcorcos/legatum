@@ -151,9 +151,12 @@ describe('AccountDialog', () => {
     await act(async () => button('Continue').click());
     expect(button('Loading…').disabled).toBe(true);
     expect(button('Done').disabled).toBe(true);
-    // The game did not arrive: the window can be closed again.
+    // A browser takes the focus from the button while it is off; happy-dom doesn't.
+    (document.activeElement as HTMLElement).blur();
+    // The game did not arrive: the window can be closed again, and the keyboard is back on that game's Continue.
     await act(async () => answer(new Response('', { status: 500 })));
     await settled(() => expect(button('Done').disabled).toBe(false));
+    expect(document.activeElement).toBe(button('Continue'));
     await act(async () => button('Done').click());
     expect(onClose).toHaveBeenCalledTimes(1);
   });
