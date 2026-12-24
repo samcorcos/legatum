@@ -220,7 +220,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   // Why the second tap is asked for: who is away and what that means for their empires (legatum-ui, dropped players).
   // One line each: the problem (a player away, the host reconnecting) in the accent, the opportunity (VP available) in ink.
   const asking = hot && !view.finished && !eliminated && !ready;
-  const why = asking ? (disconnected ? noConnectionReason(net.conn) : away.length ? awayLine(away, 'turn') : null) : null;
+  const why = asking ? (disconnected ? noConnectionReason(net) : away.length ? awayLine(away, 'turn') : null) : null;
   const whyVp = asking && !disconnected ? pointsWhy : null;
 
   const clock = remote && !view.finished && net.turnSecondsLeft != null

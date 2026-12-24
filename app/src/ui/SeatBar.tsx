@@ -311,7 +311,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
     </button>
   );
   const countdown = remote && !view.finished && net?.turnSecondsLeft != null && <div className="turn-countdown" role="timer">
-    {disconnected ? `Timer unavailable · ${connectionWord(net.conn).toLowerCase()}` : `Turn ends in ${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')}`}
+    {disconnected ? `Timer unavailable · ${connectionWord(net).toLowerCase()}` : `Turn ends in ${Math.floor(net.turnSecondsLeft / 60)}:${String(net.turnSecondsLeft % 60).padStart(2, '0')}`}
   </div>;
   const phoneEndAnyway = phoneDetails && decisions.length > 0 && !ready[seat] && !view.finished && (
     <div className="phone-turn-anyway-foot">

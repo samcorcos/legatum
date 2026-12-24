@@ -13,11 +13,12 @@ import { accountsEnabled, getCampaignOwner, useAccount } from '../../platform/ac
 import { shownSync } from '../../platform/accountFlow';
 import { exportRetainedHistories } from '../../platform/archive';
 import { listCampaignTurns } from '../../platform/autosaveStore';
+import { connectionWord } from '../../connectionWords';
 import { currentCampaign, isReadOnlyObserver, useGame } from '../../store';
 import { Icon } from '../../ui/index';
 import { LineIcon, type LineIconName } from '../kit/lineIcons';
 import { openGuide, pickSaveFile, saveGameToFile, saveHostedGameToFile } from '../shared';
-import { accountRow, keptLine, menuRows, type MenuDialog, type MenuRowId, type MoreRowId } from './menuRows';
+import { accountRow, keptLine, menuRows, onlineLine, type MenuDialog, type MenuRowId, type MoreRowId } from './menuRows';
 
 /** The menu medallion in the top row. */
 export function MenuMedallion({ open, onOpen }: { open: boolean; onOpen: () => void }) {
@@ -50,7 +51,8 @@ const line = (name: LineIconName) => <LineIcon name={name} />;
 export function MenuSheet({ onClose, onDialog }: { onClose: () => void; onDialog: (which: MenuDialog) => void }) {
   const view = useGame((s) => s.views?.[s.seat]);
   const kind = useGame((s) => s.client?.kind);
-  const hostHere = useGame((s) => !!s.net?.status.is_local);
+  const net = useGame((s) => (s.client?.kind === 'remote' ? s.net : null));
+  const hostHere = !!net?.status.is_local;
   // God view hides the Research medallion's own tree, so the menu is its way in (as on desktop).
   const godView = useGame((s) => s.observer.active && s.observer.perspective === 'god');
   const readOnly = useGame(isReadOnlyObserver);
@@ -155,7 +157,7 @@ export function MenuSheet({ onClose, onDialog }: { onClose: () => void; onDialog
         <span className="m-menu-who">
           <h2>{faction ? factionName(faction) : 'Menu'}</h2>
           <span className="m-mut">Turn {endTurn(view)} · {calendarLabel(endTurn(view))}</span>
-          <span className="m-mut" data-testid="menu-kept">{keptLine(kind, hostHere, signedIn, owned, syncState)}</span>
+          <span className="m-mut" data-testid="menu-kept">{net ? onlineLine(connectionWord(net), hostHere) : keptLine(signedIn, owned, syncState)}</span>
         </span>
         <button type="button" className="m-x" aria-label="Close menu" onClick={onClose}><Icon name="ui-cross" size={16} /></button>
       </header>

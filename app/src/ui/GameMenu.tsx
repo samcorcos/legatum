@@ -209,7 +209,7 @@ export function GameMenu() {
           )}
           <div className="menu-foot">
             {kind !== 'remote'
-              ? keptLine(kind, false, signedIn, owned, syncState)
+              ? keptLine(signedIn, owned, syncState)
               : hostHere
                 ? 'Online game · you host it: keep this tab open, or save to a file'
                 : 'Online game · the host keeps the game'}

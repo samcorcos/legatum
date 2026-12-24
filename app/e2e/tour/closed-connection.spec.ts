@@ -69,7 +69,7 @@ for (const size of [...SIZES, { name: '390x664', width: 390, height: 664 }, { na
     await loadFixture(page, coreFixture(improvementCity({ improved: true })), 12);
     const banner = page.locator('.conn-banner');
     for (const [name, conn, reason, rejected] of [
-      ['reconnecting', 'reconnecting', null, false], ['taken', 'taken', null, false], ['rejected', 'open', null, true], ['closed', 'closed', MSG_TOO_MANY_WINDOWS, false],
+      ['reconnecting', 'reconnecting', null, false], ['taken', 'taken', null, false], ['rejected', 'reconnecting', null, true], ['closed', 'closed', MSG_TOO_MANY_WINDOWS, false],
     ] as const) {
       await stage(page, conn, reason, null, rejected);
       await shot(page, size as (typeof SIZES)[number], `c05-${name}`);
@@ -119,6 +119,18 @@ for (const size of [...SIZES, { name: '390x664', width: 390, height: 664 }, { na
         await expect(contents).toBeHidden();
       }
     }
+    // A host whose seat was refused is neither online nor reconnecting, wherever the connection is named.
+    await stage(page, 'reconnecting', null, null, true);
+    if (phone) {
+      await page.getByRole('button', { name: /^Menu/ }).click();
+      await expect(page.getByTestId('menu-kept')).toHaveText('Seat lost · you host it: keep the game open');
+      await shot(page, size as (typeof SIZES)[number], 'c08-rejected-menu');
+      await page.getByRole('button', { name: 'Close menu' }).click();
+    } else {
+      await expect(page.locator('.net, .d-net')).toHaveText('Seat lost');
+      await shot(page, size as (typeof SIZES)[number], 'c08-rejected-bar');
+    }
+    await stage(page, 'closed', MSG_TOO_MANY_WINDOWS, null);
     if (!phone) return;
     // Settings is a modal dialog, which covers the banner: it leaves no empty space for it.
     await page.getByRole('button', { name: /^Menu/ }).click();

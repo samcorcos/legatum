@@ -205,7 +205,7 @@ export function TopBar() {
         {net && (
           <Tip content={connectionTip(net)} className={`net ${net.conn}`}>
             <span className={`conn-dot ${net.conn === 'open' ? 'on' : 'warn'}`} />
-            <span className="net-word">{connectionWord(net.conn)}</span>
+            <span className="net-word">{connectionWord(net)}</span>
           </Tip>
         )}
         {!godView && !readOnly && <PointReadyChip view={view} orders={orders ?? []} errors={errors ?? []} />}

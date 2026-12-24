@@ -48,9 +48,12 @@ export function menuRows(c: MenuContext): { rows: MenuRowId[]; more: MoreRowId[]
   return { rows, more };
 }
 
-/** The head's last line: how the game is kept. `owned`: the open game is one the signed-in account syncs. */
-export function keptLine(kind: MenuContext['kind'], hostHere: boolean, signedIn: boolean, owned: boolean, sync: SyncState): string {
-  if (kind === 'remote') return hostHere ? 'Online · you host it: keep the game open' : 'Online · the host keeps the game';
+/** The head's last line for an online game. `connection`: how it stands, from `connectionWord`. */
+export const onlineLine = (connection: string, hostHere: boolean): string =>
+  `${connection} · ${hostHere ? 'you host it: keep the game open' : 'the host keeps the game'}`;
+
+/** The head's last line for a game on this device: how it is kept. `owned`: the open game is one the signed-in account syncs. */
+export function keptLine(signedIn: boolean, owned: boolean, sync: SyncState): string {
   if (!signedIn) return 'Saved each turn';
   if (!owned) return 'Saved each turn · not synced';
   // 'refused' and 'unsent' (the server answered) are not offline, and may be about another game: the plain line.
