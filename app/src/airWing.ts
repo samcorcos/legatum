@@ -184,15 +184,15 @@ function peacefulNames(view: PlayerView | undefined, peaceful: Spot[]): string {
   return `${upperFirst(names.join(' and '))} ${names.length === 1 && !/^the |empires$/.test(names[0]) ? 'is' : 'are'}`;
 }
 
-/** What War would do about targets that are all at Peace, after "within reach, but at Peace". A War is with a whole team, so
+/** What War would do about targets that are all at Peace: "within reach, but at Peace: declare War to strike". A War is with a whole team, so
  *  it is teams that make it a choice. War on an ally starts next turn, so there is no strike this turn; and nothing is
  *  suggested when no War can be declared, as during a Peace guarantee (#2805). */
 function warToStrike(view: PlayerView, peaceful: Spot[], orders: Order[]): string {
   const teams = [...new Set(peaceful.map((s) => s.team))];
-  if (teams.every((t) => warQueuedLater(view, orders, t))) return ': War starts next turn';
+  if (teams.every((t) => warQueuedLater(view, orders, t))) return 'within reach, but at Peace: War starts next turn';
   const starts = teams.flatMap((t) => { const war = warDeclaration(view, t); return 'action' in war ? [war.action.effective_turn] : []; });
-  if (!starts.length) return '';
-  const strike = `: declare War ${teams.length > 1 ? 'on one to strike it' : 'to strike'}`;
+  if (!starts.length) return 'within reach, but at Peace';
+  const strike = `within reach, but at Peace: declare War ${teams.length > 1 ? 'on one to strike it' : 'to strike'}`;
   if (starts.every((turn) => turn > view.turn)) return `${strike} next turn`;
   return `${strike}. ${starts.some((turn) => turn > view.turn) ? 'War on an ally starts next turn' : 'You can strike the same turn'}`;
 }
@@ -202,7 +202,7 @@ export function noTargetReason(view: PlayerView, city: CityView, kind: UnitKind,
   const unlimited = hasUnlimitedAirRange(kind);
   const range = strikeRange(kind);
   const { hostile, peaceful } = spotsIn(view, city, effectiveRange(kind), orders);
-  if (peaceful.length) return `${peacefulNames(view, peaceful)} within reach, but at Peace${warToStrike(view, peaceful, orders)}.`;
+  if (peaceful.length) return `${peacefulNames(view, peaceful)} ${warToStrike(view, peaceful, orders)}.`;
   // Spared barbarians are in reach but never attack you, so the card asks for no answer over them (`airState`).
   if (hostile.length && barbariansSpareMe(view) && hostile.every((s) => isBarbarian(s.owner))) {
     return unlimited
