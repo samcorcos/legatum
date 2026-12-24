@@ -626,17 +626,21 @@ describe('selecting a city under a panel', () => {
     expect(camera()).toMatchObject({ x: 900, y: 700 });
   });
 
-  it('waits for a move that is already under way', () => {
-    selectCovered();
-    const started = { ...camera() };
-    act(() => centerOnWorld(900, 700, true));
-    act(() => useGame.setState({ selection: null }));
-    act(() => useGame.getState().select({ kind: 'city', id: useGame.getState().views![0].cities.find((c) => c.owner === 0)!.id }));
+  it('is dropped when the player has already sent the map elsewhere', () => {
+    const { start, city } = selectCovered();
+    act(() => useGame.getState().select(null));
+    act(() => useGame.getState().select({ kind: 'city', id: city.id }));
+    // The place asked for leaves the city under the panel, so a postponed glide would still have somewhere to go.
+    const asked = { x: start.x + 10, y: start.y };
+    act(() => centerOnWorld(asked.x, asked.y, true));
     act(() => vi.advanceTimersByTime(420));
     frame(performance.now() + 250);
-    expect(camera()).not.toEqual(started);
-    expect(camera().x).toBeCloseTo(900);
-    expect(camera().y).toBeCloseTo(700);
+    const later = performance.now() + 1000;
+    vi.spyOn(performance, 'now').mockReturnValue(later);
+    act(() => vi.advanceTimersByTime(1000));
+    frame(later + 400);
+    expect(camera().x).toBeCloseTo(asked.x);
+    expect(camera().y).toBeCloseTo(asked.y);
   });
 
   it('is there at once with reduced motion', () => {

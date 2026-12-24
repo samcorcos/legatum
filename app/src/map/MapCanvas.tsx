@@ -191,7 +191,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const hoverDirty = useRef(false);
   const focusAnimation = useRef(0);
   // The selection's reveal glide. A focus, minimap, zoom or fit-world move ends it, or what is left of it would be added
-  // on top; one already running when the glide is due (until `movingUntil`) goes first.
+  // on top. When a focus or minimap move is still running as the glide falls due (until `movingUntil`), the glide is dropped.
   const revealGlide = useRef(0), movingUntil = useRef(0);
   const zoomAnim = useRef<{ raf: number; from: Camera; target: Camera; started: number } | null>(null);
   const cancelZoom = () => {
@@ -790,7 +790,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     let timer: ReturnType<typeof setTimeout>;
     const reveal = () => {
       cancelAnimationFrame(revealGlide.current);
-      if (performance.now() < movingUntil.current) { schedule(); return; }
+      if (performance.now() < movingUntil.current) return;
       const r = canvas.getBoundingClientRect(), camera = cam.current;
       if (!r.width || !r.height) return;
       const world = hexToPixel(at, HEX_SIZE);
