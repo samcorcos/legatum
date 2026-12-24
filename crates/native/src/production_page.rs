@@ -98,6 +98,8 @@ pub struct BuildNow {
     pub art: RowArt,
     /// "Building now", "Waiting".
     pub head: &'static str,
+    /// "To +20% health": what a Walls upgrade brings the Walls to, when the queue holds more of them.
+    pub level: Option<String>,
     /// "3 turns · done turn 12", "Needs Iron".
     pub line: String,
     /// Progress, in the yield `art.price` names.
@@ -585,10 +587,21 @@ impl<'a> Ctx<'a> {
             name: self.label(&item),
             art: large_art(self.art(&item, cost)),
             head,
+            level: (item == UPGRADE_WALLS)
+                .then(|| self.walls_level(1))
+                .flatten(),
             line,
             stored: self.paid(&item, stored).min(self.paid(&item, cost)),
             can_remove: !matches!(self.without(0), Err(None)),
         })
+    }
+
+    /// What the queue's `nth` Walls upgrade brings the Walls to. Several share a name, so each says its own; one alone
+    /// has nothing to be told apart from (`cityNow`).
+    fn walls_level(&self, nth: u8) -> Option<String> {
+        let upgrades = MAX_WALL_UPGRADES.min(self.city.walls_upgrades + nth);
+        let percent = i32::from(upgrades) * WALL_UPGRADE_BONUS_PERCENT;
+        (self.queued(&UPGRADE_WALLS) > 1).then(|| format!("To +{percent}% health"))
     }
 
     /// Each queued build is done after all before it, at today's yields.
@@ -601,6 +614,12 @@ impl<'a> Ctx<'a> {
             done = None;
         }
         let last = self.queue.len().saturating_sub(1);
+        // With several Walls upgrades queued, "Under attack" is said once: on the build in progress, else on the first
+        // Walls work queued (`cityNow`).
+        let many_walls = self.queued(&UPGRADE_WALLS) > 1;
+        let mut upgrades = u8::from(self.queue.first() == Some(&UPGRADE_WALLS));
+        let mut attack_said =
+            !self.tomb && self.d.walls_blocked && self.producing.as_ref().is_some_and(is_walls);
         let mut out = Vec::new();
         for (index, item) in self.queue.iter().enumerate().skip(1) {
             let o = self.option(item);
@@ -621,7 +640,9 @@ impl<'a> Ctx<'a> {
             let note = if short || stale {
                 self.wait_reason(index)
             } else if attacked {
-                "Under attack".into()
+                let repeats = attack_said && many_walls && *item == UPGRADE_WALLS;
+                attack_said = true;
+                if repeats { "" } else { "Under attack" }.into()
             } else if grow && index < last {
                 "Grows once".into()
             } else if project {
@@ -632,6 +653,17 @@ impl<'a> Ctx<'a> {
                 when
             } else {
                 turns.map_or_else(String::new, |n| format!("{} once started", turns_text(n)))
+            };
+            let level = if *item == UPGRADE_WALLS {
+                upgrades += 1;
+                self.walls_level(upgrades)
+            } else {
+                None
+            };
+            let note = match level {
+                Some(level) if note.is_empty() => level,
+                Some(level) => format!("{level} · {note}"),
+                None => note,
             };
             out.push(QueuedBuild {
                 index,
@@ -1581,6 +1613,71 @@ mod tests {
         let after = notes(&s);
         assert_eq!(after[0], "Under attack");
         assert!(after[1].ends_with("once started"), "{after:?}");
+    }
+
+    /// Several queued Walls upgrades each say their level, and "Under attack" once (`cityCards.ts`).
+    #[test]
+    fn queued_walls_upgrades_say_their_level_and_the_attack_once() {
+        let (mut s, city) = session(Faction::Switzerland);
+        let own = s.view.cities.iter_mut().find(|c| c.id == city).unwrap();
+        own.walls_upgrades = 1;
+        let d = own.detail.as_deref_mut().unwrap();
+        let mut offered = d.options.iter().find(|o| o.item == SCOUT).unwrap().clone();
+        offered.item = UPGRADE_WALLS;
+        d.options.push(offered);
+        let mut notes = |producing, queue: &[ProductionItem], attacked| {
+            let own = s.view.cities.iter_mut().find(|c| c.id == city).unwrap();
+            let d = own.detail.as_deref_mut().unwrap();
+            d.producing = Some(producing);
+            d.turns_to_complete = Some(3);
+            d.production_queue = queue.to_vec();
+            d.walls_blocked = attacked;
+            let rows = Ctx::new(&s.view, &s.plan, city).unwrap().rows_after();
+            rows.into_iter().map(|r| r.note).collect::<Vec<_>>()
+        };
+        let two = [UPGRADE_WALLS, UPGRADE_WALLS];
+        let calm = notes(SPEARMAN, &two, false);
+        assert!(calm[0].starts_with("To +20% health · Done"), "{calm:?}");
+        assert!(calm[1].starts_with("To +30% health · Done"), "{calm:?}");
+        assert_eq!(
+            notes(SPEARMAN, &two, true),
+            ["To +20% health · Under attack", "To +30% health"]
+        );
+        // The build in progress says it, so no queued upgrade does.
+        assert_eq!(
+            notes(UPGRADE_WALLS, &two, true),
+            ["To +30% health", "To +40% health"]
+        );
+        // One upgrade has nothing to be told apart from.
+        assert_eq!(notes(SPEARMAN, &two[..1], true), ["Under attack"]);
+    }
+
+    /// The Walls upgrade being built says its level too, apart from `line`, which its details page shows alone.
+    #[test]
+    fn the_walls_upgrade_being_built_says_its_level_when_more_are_queued() {
+        let (mut s, city) = session(Faction::Switzerland);
+        let own = s.view.cities.iter_mut().find(|c| c.id == city).unwrap();
+        own.walls_upgrades = 1;
+        let mut now = |producing, queue: &[ProductionItem], attacked| {
+            let own = s.view.cities.iter_mut().find(|c| c.id == city).unwrap();
+            let d = own.detail.as_deref_mut().unwrap();
+            d.producing = Some(producing);
+            d.turns_to_complete = Some(3);
+            d.production_queue = queue.to_vec();
+            d.walls_blocked = attacked;
+            Ctx::new(&s.view, &s.plan, city).unwrap().now().unwrap()
+        };
+        let level = Some("To +20% health");
+        let calm = now(UPGRADE_WALLS, &[UPGRADE_WALLS], false);
+        assert_eq!(calm.level.as_deref(), level);
+        assert!(calm.line.starts_with("3 turns · "), "{}", calm.line);
+        let attacked = now(UPGRADE_WALLS, &[UPGRADE_WALLS], true);
+        assert_eq!(attacked.level.as_deref(), level);
+        assert_eq!(attacked.line, "Waits while the city is under attack.");
+        // One upgrade, or another build before several, has no level to say.
+        assert_eq!(now(UPGRADE_WALLS, &[SPEARMAN], false).level, None);
+        let two = [UPGRADE_WALLS, UPGRADE_WALLS];
+        assert_eq!(now(SPEARMAN, &two, false).level, None);
     }
 
     /// A waiting unit starts if there is room, and one with nowhere to stand says so; damaged Walls are repaired.

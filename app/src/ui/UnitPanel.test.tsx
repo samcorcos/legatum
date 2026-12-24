@@ -561,7 +561,7 @@ it('gives the Roman melee promotion blocker in full on the card', async () => {
   unit.kind = 'Spearman';
   unit.level = 0;
   act(() => root.render(<UnitPanel unit={unit} view={view} />));
-  expect(container.textContent).toContain('Fight until this melee unit earns its first promotion.');
+  expect(container.textContent).toContain('To found a city, this unit must first earn a promotion.');
 });
 
 it('disables Found City where a known city is too close, says why beside the button, and issues no order', async () => {

@@ -78,7 +78,7 @@ it.each([true, false])('offers explicit reclaim after an invalid saved credentia
     expect(sockets).toHaveLength(1);
     expect(rememberedSeat()).toBeNull();
     expect(container.textContent).not.toMatch(/Your seat|Rejoin/);
-    expect(container.textContent).toContain('You no longer hold your seat. Pick an open one, or ask the host to open one.');
+    expect(container.textContent).toContain('You no longer hold your seat.');
     return;
   }
   await act(async () => {
@@ -122,7 +122,7 @@ it.each([true, false])('a seat lost during a game sends a guest to Choose your s
     expect(useGame.getState()).toMatchObject({ screen: 'game', error: null, net: { credentialRejected: true } });
     return;
   }
-  expect(useGame.getState()).toMatchObject({ screen: 'join', client: null, views: null, busy: null, error: 'You no longer hold your seat. Pick an open one, or ask the host to open one.' });
+  expect(useGame.getState()).toMatchObject({ screen: 'join', client: null, views: null, busy: null, error: 'You no longer hold your seat.' });
   await act(async () => vi.advanceTimersByTime(60_000));
   expect(sockets).toHaveLength(2);
 });

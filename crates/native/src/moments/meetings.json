@@ -46,7 +46,7 @@
     },
     "price": {
       "icon": "yield-food",
-      "text": "Each Production building in a German city costs 1 Food."
+      "text": "Each of their Production buildings eats 1 Food a turn."
     }
   },
   "Celts": {
@@ -55,7 +55,7 @@
     "line": "The tribes have seen your fires. A guest is sacred at our hearths. A raider is not.",
     "strength": {
       "icon": "yield-gold",
-      "text": "A sack carries off 60 Gold per population and raises a warband camp near the ruins."
+      "text": "Burning a city pays them 60 Gold per population and raises a warband camp."
     },
     "price": {
       "icon": "city",
@@ -98,7 +98,7 @@
     },
     "price": {
       "icon": "building-market",
-      "text": "Their Markets give +1 Gold instead of +3."
+      "text": "Their Markets give +1 Gold a turn instead of +3."
     }
   },
   "Aztecs": {
@@ -124,7 +124,7 @@
     },
     "price": {
       "icon": "yield-production",
-      "text": "Egypt has no Production. A city that is building doesn't grow."
+      "text": "They have no Production, and a city that builds stops growing."
     }
   },
   "Rome": {
@@ -133,7 +133,7 @@
     "line": "The Senate and People of Rome greet you. Our roads run far. Let them bring friends to your gates.",
     "strength": {
       "icon": "faction-rome",
-      "text": "A melee veteran at full health can found a city."
+      "text": "A melee veteran at full health can become a city."
     },
     "price": {
       "icon": "unit-settler",
@@ -146,11 +146,11 @@
     "line": "Moscow greets you. Our lands are wide and our winters are long. Come as a friend, and you will find warmth at our hearth.",
     "strength": {
       "icon": "unit-spearman",
-      "text": "Mass Conscription: land military units cost 50% Production and 50% Gold."
+      "text": "Their land military units cost half as much."
     },
     "price": {
       "icon": "milestone-twenty-population",
-      "text": "Every land military unit requires city population 2+ and consumes 1 population on training or purchase."
+      "text": "Each land military unit costs 1 population to train or buy."
     }
   },
   "Inca": {
@@ -159,11 +159,11 @@
     "line": "The Sapa Inca greets you from Cusco. Our roads cross the peaks and our granaries are full. Walk in peace.",
     "strength": {
       "icon": "yield-production",
-      "text": "Mit'a: free unit upgrades, and 0 Gold upkeep for armies, cities, and Alliances."
+      "text": "Unit upgrades are free, and their units, cities and Alliances cost no Gold."
     },
     "price": {
       "icon": "yield-food",
-      "text": "No Gold at all; each military unit past two costs 3 Food/turn from their cities."
+      "text": "They have no Gold. Each military unit past two costs 3 Food a turn."
     }
   }
 }

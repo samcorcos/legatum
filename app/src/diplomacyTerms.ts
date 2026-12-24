@@ -7,7 +7,8 @@ import { useGame } from './store';
 import { callEnding, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, treatyLabel, offerLabel } from './diplomacy';
 import { bordersOpen, goldForViewer, GPT_DEAL_TURNS, gptForViewer, incomingOfferHeadline, RESOURCE_DEAL_TURNS, resourcesForViewer } from './deals';
 import { empireTitle, UNKNOWN_EMPIRE, unitsNearOurs, unmetTeam, upkeepPrice, upkeepWaiver } from './empires';
-import { possessiveName } from './plural';
+import { possessiveName, upperFirst } from './plural';
+import { withThe } from './resources';
 import { allianceTerms, TREATY_TERMS } from './treaties';
 import { isNoGoldPlayer } from './data';
 import { peaceScope, peaceScopeForAction } from './peaceScope';
@@ -50,7 +51,7 @@ export function allianceCosts(action: DiplomaticAction | undefined, view: Player
 /** Betraying an ally: what it costs and who stops allying with you, in red. */
 export function betrayalLines(action: DiplomaticAction, view: PlayerView): ForYou[] {
   const team = otherTeam(view, action.order);
-  const them = team === null ? 'They' : empireTitle(view, team);
+  const them = team === null ? 'They' : withThe(empireTitle(view, team));
   const { protectedTurns, betrayalTurns } = allianceTerms(view.cities.filter((c) => c.owner === view.me).length);
   const lines: ForYou[] = [];
   if (action.cost > 0) lines.push({ tone: 'cost', text: `Costs ${action.cost} Gold: inside the ${protectedTurns}-turn protected window`, icon: 'yield-gold' });
@@ -61,10 +62,10 @@ export function betrayalLines(action: DiplomaticAction, view: PlayerView): ForYo
 /** Empires in a sentence. The ones this seat has not met go last, unnamed: "Rome and an unknown empire", "2 unknown empires". */
 export const names = (view: PlayerView, teams: TeamId[]): string => {
   const all = [...new Set(teams)], met = all.filter((t) => !unmetTeam(view, t)), hidden = all.length - met.length;
-  return [...met.map((t) => empireTitle(view, t)), ...(hidden ? [hidden === 1 ? UNKNOWN_EMPIRE : `${hidden} unknown empires`] : [])].join(' and ');
+  return [...met.map((t) => withThe(empireTitle(view, t))), ...(hidden ? [hidden === 1 ? UNKNOWN_EMPIRE : `${hidden} unknown empires`] : [])].join(' and ');
 };
 /** The same at the start of a sentence: "An unknown empire". */
-export const leadNames = (view: PlayerView, teams: TeamId[]): string => names(view, teams).replace(/^an /, 'An ');
+export const leadNames = (view: PlayerView, teams: TeamId[]): string => upperFirst(names(view, teams));
 
 /**
  * The wars an action starts besides the one it names, from the viewer's side: the allies who
@@ -77,7 +78,7 @@ export function warLines(action: DiplomaticAction, view: PlayerView, withJoin = 
   const target = o.type === 'DeclareWar' ? o.against : null;
   const lines: ForYou[] = [];
   // "an ally of Rome", but "an ally of theirs" when Rome is not met yet: the title already calls it an unknown empire.
-  const whose = target === null ? 'them' : unmetTeam(view, target) ? 'theirs' : empireTitle(view, target);
+  const whose = target === null ? 'them' : unmetTeam(view, target) ? 'theirs' : withThe(empireTitle(view, target));
   const you = wars.filter((w) => w.team === view.team).map((w) => w.enemy);
   const againstYou = wars.filter((w) => w.enemy === view.team).map((w) => w.team);
   const helpers = wars.filter((w) => w.team !== view.team && w.enemy !== view.team);
@@ -89,8 +90,8 @@ export function warLines(action: DiplomaticAction, view: PlayerView, withJoin = 
   const askedMe = calls.filter((c) => c.team === view.team), asked = calls.filter((c) => c.team !== view.team);
   if (askedMe.length) lines.push({ tone: 'note', text: `You would be asked to join the war on ${names(view, askedMe.map((c) => c.enemy))}. You may decline` });
   if (asked.length) lines.push({ tone: 'note', text: o.type === 'DeclareWar'
-    ? `${names(view, asked.map((c) => c.team))}, your ${asked.length > 1 ? 'allies' : 'ally'}, would be asked to join this war. ${asked.length > 1 ? 'Each' : 'They'} may decline.`
-    : `${names(view, asked.map((c) => c.team))} would be asked to join your war on ${names(view, asked.map((c) => c.enemy))}. They may decline` });
+    ? `${leadNames(view, asked.map((c) => c.team))}, your ${asked.length > 1 ? 'allies' : 'ally'}, would be asked to join this war. ${asked.length > 1 ? 'Each' : 'They'} may decline.`
+    : `${leadNames(view, asked.map((c) => c.team))} would be asked to join your war on ${names(view, asked.map((c) => c.enemy))}. They may decline` });
   return lines;
 }
 
@@ -175,7 +176,7 @@ export function relationText(relation: Relation, view: PlayerView, { security = 
   if (relation.state === 'War') {
     const other = relation.a === view.team ? relation.b : relation.a;
     return [`War since turn ${relation.effective_turn}. Combat, captures and entry into this team’s territory are allowed.`,
-      ...(relation.declarers.includes(other) && !relation.declarers.includes(view.team) ? [`${empireTitle(view, other)} started it.`] : [])];
+      ...(relation.declarers.includes(other) && !relation.declarers.includes(view.team) ? [`${upperFirst(withThe(empireTitle(view, other)))} started it.`] : [])];
   }
   if (relation.state === 'Peace') {
     return [`No combat or captures; ${peaceBorders(relation, view)}. ${relation.guarantee_until > view.turn
@@ -198,7 +199,7 @@ export function relationText(relation: Relation, view: PlayerView, { security = 
       : 'You can leave now at no cost. Declaring war on an ally is a betrayal.');
   }
   if (relation.guarantee_until > view.turn) {
-    lines.push(`Peace truce with ${empireTitle(view, other)} remains guaranteed through turn ${relation.guarantee_until - 1}, even if this Alliance ends.`);
+    lines.push(`Peace truce with ${withThe(empireTitle(view, other))} remains guaranteed through turn ${relation.guarantee_until - 1}, even if this Alliance ends.`);
   }
   return lines;
 }
@@ -286,7 +287,7 @@ export function respondToOffer(p: PeaceProposal, action: DiplomaticAction, forec
   const what = offerLabel(p);
   const other = proposalCounterparty(forecastView, p, forecastView.team);
   const scope = isPeace(p) ? peaceScope(forecastView, p) : null;
-  const done = answerDecision(scope ? [accepting ? `Accepted ${scope.subject}; when both teams agree, it ${scope.ending}.` : `Declined ${scope.subject}; your wars continue.`, scope.reason].filter(Boolean).join(' ') : `${what} from ${empireTitle(forecastView, other)} ${accepting ? 'accepted' : 'declined'}`,
+  const done = answerDecision(scope ? [accepting ? `Accepted ${scope.subject}; when both teams agree, it ${scope.ending}.` : `Declined ${scope.subject}; your wars continue.`, scope.reason].filter(Boolean).join(' ') : `${what} from ${withThe(empireTitle(forecastView, other))} ${accepting ? 'accepted' : 'declined'}`,
     (orders) => queueDiplomacy(orders, action.order, forecastView), other);
   if (done) goToNextAnswer();
 }
@@ -304,7 +305,7 @@ export function goToNextAnswer() {
 /** Answer a call to arms: Join or Decline, confirmed over the map with Undo like an offer. */
 export function respondToCall(call: WarCall, action: DiplomaticAction, forecastView: PlayerView): void {
   const joining = action.order.type === 'RespondToProposal' && action.order.accept;
-  const ally = empireTitle(forecastView, call.ally), target = empireTitle(forecastView, call.target);
+  const ally = withThe(empireTitle(forecastView, call.ally)), target = withThe(empireTitle(forecastView, call.target));
   const done = answerDecision(joining ? `Joining ${possessiveName(ally)} war on ${target}` : `Declined ${possessiveName(ally)} call to arms against ${target}`,
     (orders) => queueDiplomacy(orders, action.order, forecastView), call.ally);
   if (done) goToNextAnswer();
@@ -313,7 +314,7 @@ export function respondToCall(call: WarCall, action: DiplomaticAction, forecastV
 
 /** Why an offer needs no reply: the queued order toward its sender that ends it. */
 export function endingText(o: Order, empire: string): string {
-  return o.type === 'DeclareWar' ? `Ended by your War on ${empire}` : `Ended by leaving the Alliance with ${empire}`;
+  return o.type === 'DeclareWar' ? `Ended by your War on ${withThe(empire)}` : `Ended by leaving the Alliance with ${withThe(empire)}`;
 }
 
 

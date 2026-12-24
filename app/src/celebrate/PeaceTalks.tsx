@@ -4,7 +4,7 @@ import { queueDiplomacy, withLocalDiplomacy } from '../diplomacy';
 import { empireMembers, empireTitle, headNameIfMet, UNKNOWN_EMPIRE, unmetTeam } from '../empires';
 import { withThe } from '../resources';
 import { useGame } from '../store';
-import { verbFor } from '../plural';
+import { upperFirst, verbFor } from '../plural';
 import type { DiplomaticAction, PeaceProposal, PlayerView, TeamId } from '../types';
 import { goldTerm, offerForecast, offerHeadline, respondToOffer } from '../ui/DiplomacyPanel';
 import { PortraitFrame } from '../ui/premium';
@@ -94,7 +94,7 @@ export function Plate({ view, team, mode, children, onClose }: { view: PlayerVie
     return () => window.removeEventListener('keydown', key, true);
   }, [onClose]);
   return <dialog ref={dialog} className={`era-takeover peace-talks ${mode}`}
-    aria-label={mode === 'war' ? `Declare War on ${unmet ? UNKNOWN_EMPIRE : withThe(empireTitle(view, team))}?` : mode === 'deal' ? `Deal with ${empireTitle(view, team)}` : `Peace talks with ${empireTitle(view, team)}`}
+    aria-label={mode === 'war' ? `Declare War on ${unmet ? UNKNOWN_EMPIRE : withThe(empireTitle(view, team))}?` : mode === 'deal' ? `Deal with ${withThe(empireTitle(view, team))}` : `Peace talks with ${withThe(empireTitle(view, team))}`}
     data-testid={mode === 'war' ? 'war-takeover' : mode === 'deal' ? 'deal-table' : 'peace-talks'} data-game-overlay
     onCancel={(e) => { e.preventDefault(); onClose(); }}>
     <div className="et-art" aria-hidden="true">{art && <img src={art.small} srcSet={`${art.small} 1280w, ${art.large} 1920w`} sizes="100vw" alt="" />}</div>
@@ -149,7 +149,7 @@ function OfferPlate({ view, proposal, close }: { view: PlayerView; proposal: Pea
         <h1>{offerHeadline(proposal, view)}</h1>
         {lead && <blockquote>“{PEACE_OFFER[lead.faction]}”</blockquote>}
         <div className="pt-ledger">
-          <section><h2>{empireTitle(view, team)} {verbFor(empireTitle(view, team), 'give')}</h2><p>Peace, guaranteed 10 turns</p>{gains.map((g) => <p key={g.text} className="gain">{g.text}</p>)}</section>
+          <section><h2>{upperFirst(withThe(empireTitle(view, team)))} {verbFor(empireTitle(view, team), 'give')}</h2><p>Peace, guaranteed 10 turns</p>{gains.map((g) => <p key={g.text} className="gain">{g.text}</p>)}</section>
           <section><h2>You give</h2><p>Peace, guaranteed 10 turns</p>{costs.map((c) => <p key={c.text} className="cost">{c.text}</p>)}</section>
         </div>
         {forecast.filter((line) => line.icon !== 'yield-gold' && !line.text.startsWith('Peace guaranteed') && line.text !== 'Costs no Gold').map((line) => <p className="pt-detail" key={line.text}>{line.text}</p>)}

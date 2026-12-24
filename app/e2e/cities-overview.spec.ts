@@ -273,7 +273,8 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
       if (await forecasts.getAttribute('open') === null) await forecasts.locator('summary').first().click();
       const cities = d.locator('.research-unlock details:not(.wtb)').filter({ hasText: 'City forecasts' }).first();
       await cities.locator('summary').click();
-      await expect(cities).not.toContainText(/Requires|\b1 turns|\b0 turns/);
+      await expect(cities).not.toContainText(/Requires|already stands|\b1 turns|\b0 turns/);
+      if (tech === 'Banking') await expect(cities.getByText('Already built')).toHaveCount(2);
       expect((await cities.innerText()).split('once this is built').length).toBeLessThanOrEqual(2);
       // Said by Where to build (the Grand Canal has it) or by the forecast, never both.
       expect((await forecasts.innerText()).split('No city can build it').length).toBeLessThanOrEqual(2);

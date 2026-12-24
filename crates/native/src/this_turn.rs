@@ -10,6 +10,7 @@ use legatum_client::diplomacy::{is_score_game, race, verb_for};
 use legatum_client::pickers::unit_name;
 use legatum_client::plan::{Decision, next_unit_needing_orders};
 use legatum_client::purchase::spent_elsewhere;
+use legatum_client::report::with_the;
 use legatum_core::types::Breakdown;
 use legatum_core::view::PlayerView;
 use legatum_core::{Faction, TeamId, UnitId, UnitKind};
@@ -569,7 +570,7 @@ impl ClientSession {
                 team, empire, what, ..
             } => NextCard {
                 kicker: what.clone(),
-                what: format!("Answer {empire}"),
+                what: format!("Answer {}", with_the(empire)),
                 picture: seal(view, *team),
             },
             Decision::Unit { id, .. } => unit(view.units.iter().find(|u| u.id == *id)?.kind),

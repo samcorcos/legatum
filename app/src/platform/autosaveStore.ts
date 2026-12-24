@@ -241,8 +241,12 @@ export async function listAutosaves(): Promise<AutosaveRecord[]> {
   return records.filter((r) => !skipped.includes(r.id)).sort(newestFirst);
 }
 
-/** Every turn kept for one game, compacted ones included, newest first, without their text. Never throws. */
+/**
+ * Every turn kept for one game, compacted ones included, newest first, without their text. Never throws.
+ * Waits for the saves still being written: quick turns queue them.
+ */
 export async function listCampaignTurns(campaign: string): Promise<AutosaveTurn[]> {
+  await autosavesSettled();
   try {
     const skipped = readSkipped();
     return (await readAllTurns()).filter((r) => r.campaign === campaign && !skipped.includes(r.id))
@@ -332,7 +336,7 @@ export function dropKeptTurn(id: string): Promise<void> {
   return run;
 }
 
-/** Resolves when every write queued so far has finished (for tests and for leaving a game). */
+/** Resolves when every write queued so far has finished (for the earlier-turn list and tests). */
 export const autosavesSettled = () => tail.then(() => undefined);
 
 // ---------- Orders in progress ----------

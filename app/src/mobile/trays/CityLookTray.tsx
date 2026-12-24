@@ -11,6 +11,7 @@ import { moveSelected, promptWar, rangedSelected } from '../../commands';
 import { itemName, wallLevelLabel } from '../../data';
 import { empireOfPlayer, empireTitle, unmetPlayer } from '../../empires';
 import { verbFor } from '../../plural';
+import { withThe } from '../../resources';
 import { captureBounty, celticCapture, foreignCityChoice } from '../../foreignCity';
 import { feel } from '../../feel';
 import { GOAL_CITY_ICON, goalCitiesAt, goalCityLine } from '../../goalCities';
@@ -124,7 +125,7 @@ export function CityLookTray({ city, view }: { city: CityView; view: PlayerView 
       onClick={() => { editOrders((os) => (buy.queued ? withoutBuy(os) : withBuy(os, city.id))); feel.commit(); }}>
       {buy.queued ? <><Icon name="ui-check" size={13} /> Buying</> : <>Buy <YieldIcon k="gold" size={14} />{buy.price.toLocaleString('en-US')}</>}</button>}
     {!choice.canAttack && asks && 'action' in choice.war && <button type="button" className="m-btn grow" data-testid="look-war" onClick={() => promptWar(choice.team, null, city.pos)}>Declare War…</button>}
-    {!unmet && <button type="button" className="m-btn grow" data-testid="look-diplomacy" aria-label={`Diplomacy with ${empireTitle(view, choice.team)}`} onClick={diplomacy}>Diplomacy</button>}
+    {!unmet && <button type="button" className="m-btn grow" data-testid="look-diplomacy" aria-label={`Diplomacy with ${withThe(empireTitle(view, choice.team))}`} onClick={diplomacy}>Diplomacy</button>}
   </div> : null;
   return (
     <section className="m-fl m-tray m-look" data-testid="city-look" aria-label={city.name} data-advisor-actions="">

@@ -26,7 +26,8 @@ import { ScoreParts } from '../../../ui/ScoreParts';
 import { isScoreGame, ledgerName, ordinal, teamScores, thousands } from '../../../score';
 import { RULES } from '../../../data';
 import { DealNotes, DealPrice, PageNav, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
-import { possessiveName, verbFor } from '../../../plural';
+import { possessiveName, upperFirst, verbFor } from '../../../plural';
+import { withThe } from '../../../resources';
 import { ledgerEmpires, ledgerRows, quickDealSections, inScoreRaceOrder, raceItems, type DealSection } from './raceRows';
 
 export type RaceTab = 'race' | 'ledger' | 'deals';
@@ -216,8 +217,8 @@ function QuickDeals({ view, onAnswer }: { view: PlayerView; onAnswer: (id: numbe
   const kinds = TRADE_TREATIES.filter((k) => k !== 'OpenBorders' || dealsOn(view));
   const sections = quickDealSections(rows, kinds);
   const editOrders = useGame((s) => s.editOrders);
-  const offers = [...incomingCalls(view).map((c) => ({ id: c.id, team: c.ally, text: `${empireTitle(view, c.ally)} ${verbFor(empireTitle(view, c.ally), 'call')} you to war`, what: 'the call to arms', yes: 'Join' })),
-    ...incomingOffers(view).map((p) => ({ id: p.id, team: p.from, text: `${empireTitle(view, p.from)} ${verbFor(empireTitle(view, p.from), 'offer')} ${treatyLabel(p.kind)}`, what: `${possessiveName(empireTitle(view, p.from))} ${treatyLabel(p.kind)} offer`, yes: 'Accept' }))];
+  const offers = [...incomingCalls(view).map((c) => ({ id: c.id, team: c.ally, text: `${upperFirst(withThe(empireTitle(view, c.ally)))} ${verbFor(empireTitle(view, c.ally), 'call')} you to war`, what: 'the call to arms', yes: 'Join' })),
+    ...incomingOffers(view).map((p) => ({ id: p.id, team: p.from, text: `${upperFirst(withThe(empireTitle(view, p.from)))} ${verbFor(empireTitle(view, p.from), 'offer')} ${treatyLabel(p.kind)}`, what: `${possessiveName(withThe(empireTitle(view, p.from)))} ${treatyLabel(p.kind)} offer`, yes: 'Accept' }))];
   // Your queued answer to one: its line with Cancel in the place of the Answer row.
   const answered = (id: number) => view.diplomacy.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.proposal === id && orders.some((o) => sameDiplomaticAction(o, a.order)));
   return <div className="m-vr-deals" data-testid="race-deals">
@@ -252,7 +253,7 @@ function DealSectionView({ view, s }: { view: PlayerView; s: DealSection }) {
         onClick={() => { if (s.folded.length === 1) openDeal(s.folded[0].team, s.kind, null); else { setOpen((o) => !o); feel.select(); } }}>
         <span className="m-row-art m-emblem"><TreatyMark kind={s.kind} size={22} /></span>
         <span className="m-row-text"><span className="m-row-line"><b>{treatyLabel(s.kind)}</b></span>
-          <small>{s.folded.length === 1 ? `${name(s.folded[0].team)} would refuse` : `${s.folded.length} empires would refuse`}</small></span>
+          <small>{s.folded.length === 1 ? `${upperFirst(withThe(name(s.folded[0].team)))} would refuse` : `${s.folded.length} empires would refuse`}</small></span>
         {s.folded.length === 1 ? <Icon name="ui-chevron-down" size={14} className="m-chev" /> : <Icon name={open ? 'ui-chevron-up' : 'ui-chevron-down'} size={14} className="m-chev-v" />}
       </button></li>
       {open && s.folded.length > 1 && s.folded.map((r) => <li key={`no-${r.team}`}>{refused(r)}</li>)}
@@ -262,7 +263,7 @@ function DealSectionView({ view, s }: { view: PlayerView; s: DealSection }) {
     <h3 className="m-vr-sec"><TreatyMark kind={s.kind} size={18} />{treatyLabel(s.kind)}</h3>
     <ul className="m-rows">
       {s.rows.map((r) => <li key={r.team}>
-        {r.status === 'queued' && r.action ? <QueuedLine name={`${treatyLabel(s.kind)} offer to ${name(r.team)}`} testId="deals-queued"
+        {r.status === 'queued' && r.action ? <QueuedLine name={`${treatyLabel(s.kind)} offer to ${withThe(name(r.team))}`} testId="deals-queued"
           onCancel={() => editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, r.action!.order)))}>sent when you end the turn</QueuedLine>
           : <button type="button" className="m-row" data-testid={`deal-row-${s.kind}-${r.team}`} onClick={() => openDeal(r.team, s.kind, r.status === 'willing' ? r.gold : null)}>
             <Portrait faction={face(r.team)} size={36} />

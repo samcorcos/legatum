@@ -643,7 +643,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
   // A captured city's banner keeps its old owner until it flips (momentFx.ts).
   const held = moments?.hold.cityOwner;
   const bannerView = held?.size ? { ...view, cities: view.cities.map((c) => held.has(c.id) ? { ...c, owner: held.get(c.id)! } : c) } : view;
-  const focusOf = (c: CityView) => c.owner === view.me ? (inp.cityFocuses?.has(c.id) ? inp.cityFocuses.get(c.id) : c.detail?.build_automation) ?? null : null;
+  const focusOf = buildFocusOf(inp);
   const canCacheBanners = !held?.size && !moments?.hold.unscored.size;
   const spriteEpoch = `${fontEpoch()}|${iconEpoch()}`;
   const { banners, bannerCovers, liftCovers } = (() => {
@@ -1906,6 +1906,17 @@ export function cityBanners(view: PlayerView, cam: Camera, w: number, h: number,
   }) : [];
   if (far) placeFarNames(items, view.me, selectedCity, dpr, look, badges);
   return items;
+}
+
+const buildFocusOf = ({ view, cityFocuses }: Pick<RenderInput, 'view' | 'cityFocuses'>) => (c: CityView) =>
+  c.owner === view.me ? (cityFocuses?.has(c.id) ? cityFocuses.get(c.id) : c.detail?.build_automation) ?? null : null;
+
+/** How far a city's banner, with its bars and meters, reaches from the centre of its tile at this zoom, in screen pixels. */
+export function bannerReach(c: CityView, inp: Pick<RenderInput, 'view' | 'siege' | 'cityFocuses' | 'cityBuilds' | 'cityPlans' | 'tombOrder'>, zoom: number) {
+  const { x, y } = hexToPixel(c.pos, HEX_SIZE);
+  // A screen of no size, centred on the city: its tile is at 0, 0.
+  const [{ cover }] = cityBanners({ ...inp.view, cities: [c] }, { x, y, zoom }, 0, 0, 1, 'atlas', null, inp.siege ?? NO_SIEGE, buildFocusOf(inp), undefined, inp.cityBuilds, inp.cityPlans, inp.tombOrder);
+  return { left: -cover.x, top: -cover.y, right: cover.x + cover.w, bottom: cover.y + cover.h };
 }
 
 /**

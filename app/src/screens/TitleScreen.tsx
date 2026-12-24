@@ -562,17 +562,24 @@ function DoorHead({ id, kind, title, lede }: { id: string; kind: 'host' | 'join'
   );
 }
 
+/** A closing <dialog> gives focus back to whatever held it when it opened. Safari does not focus a clicked button. */
+function openFrom(trigger: HTMLButtonElement | null, show: (open: boolean) => void) {
+  trigger?.focus({ preventScroll: true });
+  show(true);
+}
+
 /** Settings open in a modal over the title, so the menu never changes size. On a phone the trigger is a gear in the
  * top corner, clear of the menu. */
 function Settings({ gear = false, onHostSave }: { gear?: boolean; onHostSave?: (save: SaveFile) => void }) {
   const [open, setOpen] = useState(false);
   const [account, setAccount] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const close = () => {
-    setOpen(false);
-    trigger.current?.focus({ preventScroll: true });
-  };
   if (gear) {
+    // This page is no <dialog>, so the browser gives no focus back.
+    const close = () => {
+      setOpen(false);
+      trigger.current?.focus({ preventScroll: true });
+    };
     return (
       <>
         <button ref={trigger} className="title-gear" style={open ? { visibility: 'hidden' } : undefined} onClick={() => setOpen(true)} aria-label="Settings" aria-haspopup="dialog" aria-expanded={open}>
@@ -587,10 +594,10 @@ function Settings({ gear = false, onHostSave }: { gear?: boolean; onHostSave?: (
   }
   return (
     <div className="title-settings">
-      <button ref={trigger} className="btn big quiet title-divided" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-expanded={open}>
+      <button ref={trigger} className="btn big quiet title-divided" onClick={() => openFrom(trigger.current, setOpen)} aria-haspopup="dialog" aria-expanded={open}>
         Settings
       </button>
-      {open && <SettingsDialog onClose={close} />}
+      {open && <SettingsDialog onClose={() => setOpen(false)} />}
     </div>
   );
 }
@@ -606,17 +613,13 @@ function AccountButton({ onHostSave }: { onHostSave: (save: SaveFile) => void })
   const full = session && status ? `${session.account.email} · ${status}` : undefined;
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const close = () => {
-    setOpen(false);
-    trigger.current?.focus({ preventScroll: true });
-  };
   return (
     <>
       <button
         ref={trigger}
         className="title-account-trigger"
         data-testid="title-account-btn"
-        onClick={() => setOpen(true)}
+        onClick={() => openFrom(trigger.current, setOpen)}
         aria-haspopup="dialog"
         aria-expanded={open}
         title={full}
@@ -625,7 +628,7 @@ function AccountButton({ onHostSave }: { onHostSave: (save: SaveFile) => void })
         <span>{session ? session.account.email : 'Sign in'}</span>
         {status && <span className="title-account-status">· {status}</span>}
       </button>
-      {open && <AccountDialog onClose={close} onHostSave={onHostSave} />}
+      {open && <AccountDialog onClose={() => setOpen(false)} onHostSave={onHostSave} />}
     </>
   );
 }

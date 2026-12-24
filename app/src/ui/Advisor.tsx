@@ -859,7 +859,7 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
             const at = step?.target?.kind === 'tile' ? tileOnScreen(step.target.hex) : null;
             if (at) {
               const margin = Math.max(100, 2.5 * at.radius);
-              for (const r of document.querySelectorAll('.game .report, .game .vp, .game .seatbar, .game .left-dock > *, .game .minimap, .game .map-lenses')) {
+              for (const r of document.querySelectorAll('.game .report, .game .vp, .game .seatbar > *, .game .left-dock > *, .game .minimap, .game .map-lenses')) {
                 const b = r.getBoundingClientRect();
                 if (!b.width || b.bottom + 10 <= at.y - margin || b.top - 10 >= at.y + margin) continue;
                 if (shift > 0 && b.left >= at.x) shift = Math.min(shift, b.left - 10 - margin - at.x);

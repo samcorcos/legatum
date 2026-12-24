@@ -23,7 +23,8 @@ import { useTradeRows } from '../../../ui/dealQuotes';
 import { BreakdownTable, Icon } from '../../../ui/index';
 import { openDeal } from './RacePage';
 import { DealNotes, DealPrice, GoldDelta, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
-import { verbFor } from '../../../plural';
+import { upperFirst, verbFor } from '../../../plural';
+import { withThe } from '../../../resources';
 import { rankWord } from './raceRows';
 
 const shortNumber = (n: number) => (n >= 10000 ? `${Math.round(n / 1000)}k` : n.toLocaleString('en-US'));
@@ -135,7 +136,7 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
           const supplying = view.players.find((p) => p.id === r.from)?.team === view.team;
           return <p key={`res-${i}`} className={supplying ? 'm-neg' : 'm-pos'} data-testid="active-resource-deal">{supplying ? `You supply ${r.amount} ${r.resource}` : `You get ${r.amount} ${r.resource}`} for {r.turns_left} more {r.turns_left === 1 ? 'turn' : 'turns'}</p>;
         })}
-        {betrayalsBy(view, team).map((b) => <p key={`${b.against}-${b.turn}`} className="m-neg">Broke an Alliance on turn {b.turn}: {b.against === view.team ? 'your team' : empireTitle(view, b.against)} won’t ally until turn {b.until}</p>)}
+        {betrayalsBy(view, team).map((b) => <p key={`${b.against}-${b.turn}`} className="m-neg">Broke an Alliance on turn {b.turn}: {b.against === view.team ? 'your team' : withThe(empireTitle(view, b.against))} won’t ally until turn {b.until}</p>)}
         {recentOfferOutcomes(view, reportHistory, seat, team).map((o) => <Fragment key={`${o.turn}-${o.text}`}>
           <p data-testid="offer-outcome">{o.text}{o.why && <><br />{o.why}</>}</p>
           {o.score && <details className="m-ep-score" data-testid="offer-score">
@@ -144,7 +145,7 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
             {o.score.note && <p>{o.score.note}</p>}
           </details>}
         </Fragment>)}
-        {unmet && <p className="m-vr-why">{notMetText(unmet.blocked_reason!, name)}</p>}
+        {unmet && <p className="m-vr-why">{notMetText(unmet.blocked_reason!, withThe(name))}</p>}
       </div>
 
       {live && <>
@@ -152,22 +153,22 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
           return a ? <AnsweredLine key={`call-${c.id}`} action={a} what="the call to arms" yes="Join" />
             : <div key={`call-${c.id}`} className="m-ep-offer" data-testid="empire-offer">
               <TreatyMark kind="War" size={30} />
-              <span className="m-row-text"><b>{name} {verbFor(name, 'call')} you to war with {empireTitle(view, c.target)}</b><small>Answer by turn {c.respond_by}</small></span>
+              <span className="m-row-text"><b>{upperFirst(withThe(name))} {verbFor(name, 'call')} you to war with {withThe(empireTitle(view, c.target))}</b><small>Answer by turn {c.respond_by}</small></span>
               <button type="button" className="m-btn pri" data-testid="empire-answer" onClick={() => { onAnswer(c.id); feel.select(); }}>Answer</button>
             </div>; })}
         {offers.map((p) => { const a = answerOf(p.id);
           return a ? <AnsweredLine key={p.id} action={a} what={treatyLabel(p.kind)} yes="Accept" />
             : <div key={p.id} className="m-ep-offer" data-testid="empire-offer">
               <TreatyMark kind={p.kind ?? 'Peace'} size={30} />
-              <span className="m-row-text"><b>{name} {verbFor(name, 'offer')} {treatyLabel(p.kind)}</b><small>Answer by turn {p.respond_by}</small></span>
+              <span className="m-row-text"><b>{upperFirst(withThe(name))} {verbFor(name, 'offer')} {treatyLabel(p.kind)}</b><small>Answer by turn {p.respond_by}</small></span>
               <button type="button" className="m-btn pri" data-testid="empire-answer" onClick={() => { onAnswer(p.id); feel.select(); }}>Answer</button>
             </div>; })}
         {sent.map((p) => <p key={p.id} className="m-ep-sent" data-testid="empire-sent"><TreatyMark kind={p.kind ?? 'Peace'} size={18} />{treatyLabel(p.kind)} offered: they answer by turn {p.respond_by}</p>)}
         {queuedOffers.map((o) => <QueuedLine key={o.kind} name={`${treatyLabel(o.kind)} offer`} testId="empire-queued-offer"
           onCancel={() => editOrders((os) => os.filter((x) => !(x.type === 'ProposeTreaty' && x.to === team && x.kind === o.kind)))}>sent when you end the turn</QueuedLine>)}
 
-        {agree.length > 0 && <section className="m-ep-agree" data-testid="empire-agree" aria-label={`What ${name} would agree to now`}>
-          <h2 className="m-vr-sec">{name} would agree to</h2>
+        {agree.length > 0 && <section className="m-ep-agree" data-testid="empire-agree" aria-label={`What ${withThe(name)} would agree to now`}>
+          <h2 className="m-vr-sec">{upperFirst(withThe(name))} would agree to</h2>
           <ul className="m-rows">
             {agree.map(([k, r]) => {
               return <li key={k}>
@@ -215,7 +216,7 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
       </p>
     </div>
     {live && <footer className="m-vr-dock m-ep-dock" data-testid="empire-dock">
-      {!dealKind && !waiting && <p className="m-vr-why" data-testid="make-deal-why">{dealWhy ? `Can’t make a deal with ${name} yet: ${dealWhy}` : `No agreement can be offered to ${name} right now.`}</p>}
+      {!dealKind && !waiting && <p className="m-vr-why" data-testid="make-deal-why">{dealWhy ? `Can’t make a deal with ${withThe(name)} yet: ${dealWhy}` : `No agreement can be offered to ${withThe(name)} right now.`}</p>}
       <div className="m-vr-dock-row">
         {gift && <button type="button" className="m-btn grow" aria-expanded={giving} data-testid="give-gold-open" data-advisor-target="give-gold"
           onClick={() => { setGiving((g) => !g); feel.select(); }}>Give Gold</button>}
@@ -240,7 +241,7 @@ function GiveGold({ view, team, orders, primary = false }: { view: PlayerView; t
     const gift = queuedGift(view, to, orders);
     return <div className="m-ep-gift" data-testid="rival-gift">
       <QueuedLine name={`Gift of ${gift.arrives.toLocaleString('en-US')} Gold`} testId="gift-queued" focus={just} onCancel={() => editOrders((os) => os.filter((o) => !(o.type === 'GiveGold' && o.to === to)))}>
-        to {name} when you end the turn{gift.arrives < gift.promised && `. ${giftShort(gift)}`}
+        to {withThe(name)} when you end the turn{gift.arrives < gift.promised && `. ${giftShort(gift)}`}
       </QueuedLine>
     </div>;
   }
@@ -248,13 +249,13 @@ function GiveGold({ view, team, orders, primary = false }: { view: PlayerView; t
   const f = giftForecast(view, to, n, orders);
   return <div className="m-ep-gift" data-testid="rival-gift">
     <h2 className="m-vr-sec">Give Gold</h2>
-    <div className="m-stepper m-ep-stepper" role="group" aria-label={`Gold to give ${name}`}>
+    <div className="m-stepper m-ep-stepper" role="group" aria-label={`Gold to give ${withThe(name)}`}>
       <button type="button" className="m-x" aria-label={`${step} less`} disabled={n <= 1} onClick={() => { setAmount(Math.max(1, n - step)); feel.select(); }}><b>−</b></button>
       <b className="m-ep-amount" data-testid="gift-amount"><Icon name="yield-gold" size={16} />{n}</b>
       <button type="button" className="m-x" aria-label={`${step} more`} disabled={n >= free} onClick={() => { setAmount(Math.min(free, n + step)); feel.select(); }}><b>+</b></button>
     </div>
     {free < 1 ? <p className="m-vr-why" data-testid="gift-forecast">You have no Gold to give.</p>
-      : <p className="m-ep-forecast" data-testid="gift-forecast">You keep <b>{f.keep.toLocaleString('en-US')} Gold</b>.{f.theirs !== null && <> {name} will have <b>{f.theirs.toLocaleString('en-US')} Gold</b>.</>} {GIFT_ARRIVES}</p>}
+      : <p className="m-ep-forecast" data-testid="gift-forecast">You keep <b>{f.keep.toLocaleString('en-US')} Gold</b>.{f.theirs !== null && <> {upperFirst(withThe(name))} will have <b>{f.theirs.toLocaleString('en-US')} Gold</b>.</>} {GIFT_ARRIVES}</p>}
     <button type="button" className={`m-btn m-vr-wide${primary ? ' pri' : ''}`} data-testid="give-gold" disabled={n < 1 || n > free}
       onClick={() => { editOrders((os) => [...os, { type: 'GiveGold', to, amount: n }]); feel.queue(); }}>Give {n} Gold</button>
   </div>;
@@ -286,7 +287,7 @@ function WarRow({ view, team, action, orders }: { view: PlayerView; team: TeamId
   const editOrders = useGame((s) => s.editOrders);
   const queued = orders.some((o) => o.type === 'DeclareWar' && o.against === team);
   const just = useJustQueued(queued);
-  if (queued) return <QueuedLine name={`War on ${empireTitle(view, team)}`} testId="empire-queued-war" focus={just}
+  if (queued) return <QueuedLine name={`War on ${withThe(empireTitle(view, team))}`} testId="empire-queued-war" focus={just}
     onCancel={() => editOrders((os) => os.filter((o) => !(o.type === 'DeclareWar' && o.against === team)))}>
     {action.effective_turn === view.turn ? 'starts this turn' : `starts turn ${action.effective_turn}`}
   </QueuedLine>;

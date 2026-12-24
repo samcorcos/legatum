@@ -25,3 +25,16 @@ it('forecasts every unlock of a technology, and names the unit each one upgrades
   expect(of('Stealth Fighter')).toContain('Jet Fighter upgrade');
   expect(of('Stealth Bomber')).toContain('Jet Bomber upgrade');
 });
+
+it('counts the older technologies still missing, one or many', () => {
+  const catalog = view.research.catalog!.map((o) => (o.tech === 'StealthTechnology' ? { ...o, missing_foundations: o.missing_foundations!.slice(0, 1) } : o));
+  const show = (v: PlayerView) => {
+    const { container } = render(<TechTree view={v} faction="Athens" queue={[]} schedule={[]} goal={null} locked={false}
+      onResearchNow={() => {}} onReplace={() => {}} onQueue={() => {}} onRemove={() => {}} onGoal={() => {}} />);
+    fireEvent.click(container.querySelector('.tree-node[data-tech="StealthTechnology"]')!);
+    return container.querySelector('details.tree-requirements summary')!.textContent;
+  };
+  expect(show(view)).toMatch(/^Complete \d+ older technologies$/);
+  cleanup();
+  expect(show({ ...view, research: { ...view.research, catalog } })).toBe('Complete 1 older technology');
+});

@@ -7,8 +7,9 @@ import { DEAL_GOLD_STEP, DEAL_GPT_STEP, GPT_DEAL_TURNS, MAX_DEAL_GOLD, MAX_DEAL_
 import { useDealDraft, type AddableResource, type DealVerdict, type SideResource } from '../dealDraft';
 import { relationWith, treatyLabel } from '../diplomacy';
 import { empireTitle } from '../empires';
+import { withThe } from '../resources';
 import { treatyDefinition } from '../treaties';
-import { pluralName, verbFor } from '../plural';
+import { pluralName, upperFirst, verbFor } from '../plural';
 import type { PlayerView, Resource, ResourceTerm, TeamId, TreatyKind } from '../types';
 import { Amounts } from '../ui/Amounts';
 import { Terms } from '../ui/DiplomacyPanel';
@@ -106,13 +107,13 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
   const proposeTone = d.answer === 'more' || d.answer === 'no' ? 'quiet' : 'primary';
 
   return <Plate view={view} team={team} mode="deal" onClose={close}>
-    <Top view={view} team={team} kicker={`Deal with ${keepNameTogether(name)}`} extraFacts={armies ? [armies] : []} />
+    <Top view={view} team={team} kicker={`Deal with ${keepNameTogether(withThe(name))}`} extraFacts={armies ? [armies] : []} />
     <main className="pt-terms-main">
       <People view={view} team={view.team} own />
-      <section className="pt-deal-card dt-card" aria-label={`Deal with ${name}`}>
+      <section className="pt-deal-card dt-card" aria-label={`Deal with ${withThe(name)}`}>
         <div className="dt-scroll">
         <div className="pt-deal-head dt-head">
-          <h1>Deal with {keepNameTogether(name)}</h1>
+          <h1>Deal with {keepNameTogether(withThe(name))}</h1>
           <p className="pt-deal-sub">You have {d.freeGold} Gold free · +{d.freeGpt} a turn</p>
         </div>
 
@@ -136,7 +137,7 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
             onGold={gold < 0 ? null : (n) => d.setGold(n)} onGpt={gpt < 0 ? null : (n) => d.setGpt(n)}
             onResource={(r, n) => d.setResource(r, n)}
             startGold={Math.max(1, Math.min(50, d.freeGold))} startGpt={Math.max(1, Math.min(5, d.freeGpt))} />
-          <Side title={`${name} ${verbFor(name, 'give')}`} testId="deal-they-give" gold={Math.max(0, -gold)} gpt={Math.max(0, -gpt)}
+          <Side title={`${upperFirst(withThe(name))} ${verbFor(name, 'give')}`} testId="deal-they-give" gold={Math.max(0, -gold)} gpt={Math.max(0, -gpt)}
             resources={d.theirs} addableResources={d.theirAddable}
             onGold={gold > 0 ? null : (n) => d.setGold(-n)} onGpt={gpt > 0 ? null : (n) => d.setGpt(-n)}
             onResource={(r, n) => d.setResource(r, -n)}
@@ -164,7 +165,7 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
             {deals && <button type="button" className={`btn ${d.answer === 'more' ? 'primary' : 'quiet'}`} data-testid="deal-suggest" disabled={!d.canAsk} onClick={d.takeIt}>What would it take?</button>}
             <button ref={send} className={`btn ${proposeTone}`} data-testid="deal-propose" disabled={!!blocked} onClick={propose}>Propose deal</button>
           </div>
-          {action && !engineBlocked && <p className="pt-deal-window" data-testid="deal-window">Sent when you end the turn; {name} {pluralName(name) ? 'have' : 'has'} up to 3 turns to answer. If they accept, it can start on turn {action.effective_turn}.</p>}
+          {action && !engineBlocked && <p className="pt-deal-window" data-testid="deal-window">Sent when you end the turn; {withThe(name)} {pluralName(name) ? 'have' : 'has'} up to 3 turns to answer. If they accept, it can start on turn {action.effective_turn}.</p>}
         </footer>
       </section>
       <People view={view} team={team} />

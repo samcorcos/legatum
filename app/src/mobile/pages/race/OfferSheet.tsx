@@ -7,9 +7,10 @@ import { useEffect, useRef } from 'react';
 import { incomingCalls, proposalCounterparty, queueDiplomacy, sameDiplomaticAction, withLocalDiplomacy } from '../../../diplomacy';
 import { offerForecast, offerHeadline, treatyName, type ForYou } from '../../../diplomacyTerms';
 import { empireMembers, empireTitle } from '../../../empires';
-import { verbFor } from '../../../plural';
+import { upperFirst, verbFor } from '../../../plural';
 import { feel } from '../../../feel';
 import { peaceScope } from '../../../peaceScope';
+import { withThe } from '../../../resources';
 import { isReadOnlyObserver, useGame } from '../../../store';
 import { ALLIANCE_SHARES, treatyDefinition } from '../../../treaties';
 import type { PlayerView } from '../../../types';
@@ -41,13 +42,14 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
   const mine = view.players.find((x) => x.id === view.me)?.faction;
   const kind = call ? 'War' : p!.kind ?? 'Peace';
   const scope = p && kind === 'Peace' ? peaceScope(view, p) : null;
-  const headline = call ? `${empireTitle(view, call.ally)} ${verbFor(empireTitle(view, call.ally), 'call')} you to war with ${empireTitle(view, call.target)}.` : offerHeadline(p!, view);
+  const ally = call && upperFirst(withThe(empireTitle(view, call.ally))), target = call && withThe(empireTitle(view, call.target));
+  const headline = call ? `${ally} ${verbFor(empireTitle(view, call.ally), 'call')} you to war with ${target}.` : offerHeadline(p!, view);
   const definition = kind === 'Alliance' ? ALLIANCE_SHARES : treatyDefinition(kind);
-  const meaning = call ? `${empireTitle(view, call.ally)} declared this war. Your Alliance stands whether you join or not.`
+  const meaning = call ? `${ally} declared this war. Your Alliance stands whether you join or not.`
     : definition ? firstSentences(definition) : null;
   const terms: ForYou[] = call ? [
-    { tone: 'cost', text: `Joining puts you at War with ${empireTitle(view, call.target)} from turn ${accept?.effective_turn ?? view.turn + 1}` },
-    { tone: 'gain', text: `Declining keeps your Alliance and keeps you at Peace with ${empireTitle(view, call.target)}` },
+    { tone: 'cost', text: `Joining puts you at War with ${target} from turn ${accept?.effective_turn ?? view.turn + 1}` },
+    { tone: 'gain', text: `Declining keeps your Alliance and keeps you at Peace with ${target}` },
   ] : offerForecast(p!, view, accept)
     // Open Borders and Trade: the definition above already says what their notes say.
     .filter((t) => !(t.tone === 'note' && (kind === 'OpenBorders' || kind === 'Trade') && t.text !== 'No terms specified'));
@@ -70,7 +72,7 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
       <button type="button" className="m-x m-offer-x" aria-label="Close" onClick={onClose}><Icon name="ui-cross" size={18} /></button>
       <div className="m-sheet-body">
         <h2 className="m-offer-head">{headline}</h2>
-        {scope && <p className="m-offer-def">{[`Ends your war with ${empireTitle(view, them)}.`, scope.reason].filter(Boolean).join(' ')} Both teams must agree.</p>}
+        {scope && <p className="m-offer-def">{[`Ends your war with ${withThe(empireTitle(view, them))}.`, scope.reason].filter(Boolean).join(' ')} Both teams must agree.</p>}
         {meaning && <p className="m-offer-def">{meaning}</p>}
         <ul className="m-offer-terms">
           {terms.map((t) => <li key={t.text} className={t.tone}>

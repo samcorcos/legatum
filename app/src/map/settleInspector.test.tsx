@@ -59,3 +59,12 @@ test("only what the seat bar draws blocks the site card, not its invisible colum
   expect(card().left).toBeGreaterThan(600);
   expect(card().top).toBe(450 - 240 / 2);
 });
+
+test('with no room beside the tile, the site card takes a clear band rather than the centre slot over the tile', () => {
+  // A tablet: panels on both sides stand level with the tile (600, 450), and the centre slot's foot would cover it.
+  boxes = { ...boxes, wrap: rect(0, 0, 1024, 700), panel: rect(0, 300, 500, 260), vp: rect(700, 300, 324, 260) };
+  render(<><div className="game"><aside className="panel" /></div><aside className="vp" /><Map /></>);
+  const el = document.querySelector<HTMLElement>('.card')!;
+  expect(el.dataset.beside).toBe('true');
+  expect(overlap(card(), rect(600 - 36, 450 - 36, 72, 72))).toBe(false);
+});

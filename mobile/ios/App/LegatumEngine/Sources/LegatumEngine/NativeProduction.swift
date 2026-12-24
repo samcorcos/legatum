@@ -59,6 +59,8 @@ struct BuildNowInfo: Decodable {
     let name: String
     let art: BuildArtInfo
     let head: String
+    /// "To +20% health", when the queue holds several Walls upgrades.
+    let level: String?
     let line: String
     let stored: Int
     let canRemove: Bool
@@ -337,7 +339,7 @@ private struct ProductionList: View {
                                     YieldFigure(figure: "\(now.stored)/\(price.amount)", unit: price.unit, size: 13)
                                 }
                             }
-                            Text(now.line)
+                            Text([now.level, now.line].compactMap { $0 }.joined(separator: " · "))
                                 .font(Atlas.body(13))
                                 .foregroundColor(Atlas.ink)
                                 .fixedSize(horizontal: false, vertical: true)

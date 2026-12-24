@@ -826,6 +826,11 @@ fn founding_blockers_cover_sites_and_romes_veterans() {
         b(&view, legion),
         Some(FoundBlocker::NeedsFullHealth { hp: 60 })
     );
+    // The full line says what the promotion is for: alone above the iPhone's buttons, it has no "Found city" beside it (#2478).
+    assert_eq!(
+        found_blocker_text(&view, &FoundBlocker::NeedsPromotion, false),
+        "To found a city, this unit must first earn a promotion."
+    );
     assert_eq!(
         found_blocker_text(&view, &FoundBlocker::NeedsFullHealth { hp: 60 }, false),
         "Needs full health: 60/100. Heal before founding."

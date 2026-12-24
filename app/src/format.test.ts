@@ -41,24 +41,55 @@ it('makes the verb and the possessive agree with a people named in the plural', 
   const named = { ...ctx, empireOf };
   const text = (e: Event, c: ReportContext = named) => formatEvent(e, c).text;
   const raze = (owner: number): Event => ({ type: 'CityRazeTick', city: 1, owner, from: 0, at: { q: 2, r: 2 }, population_left: 2, gold: 0 });
-  expect(text(raze(2))).toContain('Mongols are razing');
+  expect(text(raze(2))).toMatch(/^The Mongols are razing/);
   expect(text(raze(3))).toContain('Rome is razing');
-  expect(text({ type: 'CapitalLost', player: 2, capital: 1, name: 'Karakorum' })).toBe('Mongols no longer hold the original capital Karakorum: −1 VP');
+  expect(text({ type: 'CapitalLost', player: 2, capital: 1, name: 'Karakorum' })).toBe('The Mongols no longer hold the original capital Karakorum: −1 VP');
   expect(text({ type: 'CapitalLost', player: 3, capital: 1, name: 'Roma' })).toBe('Rome no longer holds the original capital Roma: −1 VP');
   expect(text({ type: 'CapitalLost', player: 0, capital: 1, name: 'Roma' })).toBe('You no longer hold the original capital Roma: −1 VP');
 
   const war = { a: 1, b: 3, state: 'War' as const, effective_turn: 12, guarantee_until: 0, version: 2, security: null, war_id: 1, declarers: [1] };
   const teams = { ...ctx, teamId: 0, empireName: (t: number) => ({ 1: 'Mongols', 2: 'Athens', 3: 'Sparta' }[t] ?? `Team ${t}`) };
-  expect(text({ type: 'WarJoined', team: 2, ally: 1, relation: { ...war, a: 2, declarers: [2] } }, teams)).toContain("Athens joined Mongols' war on Sparta");
-  expect(text({ type: 'WarJoined', team: 1, ally: 4, relation: war }, teams)).toContain("Mongols joined Team 4's war on Sparta");
+  expect(text({ type: 'WarJoined', team: 2, ally: 1, relation: { ...war, a: 2, declarers: [2] } }, teams)).toContain("Athens joined the Mongols' war on Sparta");
+  expect(text({ type: 'WarJoined', team: 1, ally: 4, relation: war }, teams)).toContain("The Mongols joined Team 4's war on Sparta");
+});
+
+it('says "the" before a people in diplomacy and victory lines, with the verb still plural', () => {
+  const names: Record<number, string> = { 1: 'Mongols', 2: 'Rome', 3: 'Inca', 4: 'Celts & Rome' };
+  const c: ReportContext = { ...ctx, teamId: 0, teamPlayers: (t) => [t], empireName: (t) => names[t], teamName: (t) => (t === 0 ? 'you' : names[t]) };
+  const text = (e: Event) => formatEvent(e, c).text;
+  const call = { id: 1, ally: 1, team: 0, target: 3, respond_by: 9 } as unknown as Extract<Event, { type: 'CallToArms' }>['call'];
+  expect(text({ type: 'CallToArms', call })).toBe('The Mongols call you to arms against the Inca · answer by turn 9');
+  expect(text({ type: 'CallToArms', call: { ...call, ally: 2 } })).toBe('Rome calls you to arms against the Inca · answer by turn 9');
+  expect(text({ type: 'CallToArms', call: { ...call, ally: 4 } })).toBe('The Celts and Rome call you to arms against the Inca · answer by turn 9');
+  expect(text({ type: 'GameWon', team: 1, reason: '' } as unknown as Event)).toMatch(/^The Mongols win/);
+  expect(text({ type: 'GameWon', team: 2, reason: '' } as unknown as Event)).toMatch(/^Rome wins/);
+  expect(text({ type: 'VictoryHoldBroken', team: 3, vp: 9, target: 10, turns_held: 1 } as unknown as Event)).toMatch(/^The Inca's hold on 10 VP/);
+  const peace = { a: 0, b: 1, state: 'Peace', effective_turn: 5, guarantee_until: 15, version: 1, security: null, declarers: [] };
+  expect(text({ type: 'PeaceEstablished', relation: peace } as unknown as Event)).toBe('Peace: you and the Mongols · begins turn 5');
+  expect(text({ type: 'PeaceEstablished', relation: { ...peace, a: 4, b: 3 } } as unknown as Event)).toBe('Peace: the Celts and Rome, and the Inca · begins turn 5');
+  const offer = { id: 7, kind: 'Trade', from: 1, to: 2, proposer: 1, created_turn: 2, respond_by: 4, relation_version: 0, gold: 40 };
+  expect(text({ type: 'ProposalCreated', proposal: offer } as unknown as Event)).toContain('from the Mongols to Rome · the Mongols offer 40 Gold');
+});
+
+it('says "the" before a people in lines about its cities and units', () => {
+  const c: ReportContext = { ...ctx, team: [0], empireOf: (id) => ['Switzerland', 'Mongols', 'Inca', 'Rome'][id] };
+  const text = (e: Event) => formatEvent(e, c).text;
+  const captured = { type: 'CityCaptured', city: 1, from: 1, to: 0 } as unknown as Event;
+  expect(text(captured)).toMatch(/^You captured Tithe Station from the Mongols/);
+  expect(text({ ...captured, from: 0, to: 2 } as Event)).toMatch(/^The Inca captured Tithe Station from you/);
+  expect(text({ type: 'UnitDestroyed', unit: 7, owner: 1, unit_kind: 'Spearman', at: { q: 2, r: 2 } } as unknown as Event)).toMatch(/^The Mongols' Spearman was destroyed/);
+  // A spectator reads the loser's name after a full stop.
+  const lost = { type: 'WonderRaceLost', owner: 1, player: 1, winner: 3, building: 'GreatLibrary', city: 1, production: 30, gold: 15, active: true } as unknown as Event;
+  expect(formatEvent(lost, { ...c, me: 9, team: [], watching: true }).text).toContain('. The Mongols got 15 Gold back');
+  expect(text({ type: 'CityFounded', city: 1, owner: 3, name: 'Roma', at: { q: 2, r: 2 } } as unknown as Event)).toBe('Rome founded Roma');
 });
 
 it('gives a people named in the plural a plural verb when it is eliminated', () => {
   const empireOf = (id: number) => (id === 2 ? 'Aztecs' : 'Rome');
-  expect(formatEvent({ type: 'PlayerEliminated', player: 2 }, { ...ctx, empireOf }).text).toBe('Aztecs have been eliminated');
+  expect(formatEvent({ type: 'PlayerEliminated', player: 2 }, { ...ctx, empireOf }).text).toBe('The Aztecs have been eliminated');
   expect(formatEvent({ type: 'PlayerEliminated', player: 3 }, { ...ctx, empireOf }).text).toBe('Rome has been eliminated');
   expect(formatEvent({ type: 'PlayerEliminated', player: 3, rebels: 3 }, { ...ctx, empireOf }).text).toBe('Rome has been eliminated and 3 of its units became barbarian rebels');
-  expect(formatEvent({ type: 'PlayerEliminated', player: 2, rebels: 1 }, { ...ctx, empireOf }).text).toBe('Aztecs have been eliminated and 1 of their units became a barbarian rebel');
+  expect(formatEvent({ type: 'PlayerEliminated', player: 2, rebels: 1 }, { ...ctx, empireOf }).text).toBe('The Aztecs have been eliminated and 1 of their units became a barbarian rebel');
 });
 
 it('reports the capture resistance', () => {
@@ -178,7 +209,7 @@ describe('victory reports', () => {
     expect(formatEvent({ type: 'GameWon', team: 2, reason }, viewer)).toMatchObject({ text, tone: 'bad' });
   });
 
-  it.each([['Mongols', 'Mongols win'], ['Rome & Sparta', 'Rome & Sparta win'], ['Rome', 'Rome wins']])('the verb agrees with %s', (name, wins) => {
+  it.each([['Mongols', 'The Mongols win'], ['Rome & Sparta', 'Rome and Sparta win'], ['Rome', 'Rome wins']])('the verb agrees with %s', (name, wins) => {
     expect(formatEvent({ type: 'GameWon', team: 2, reason: 'AI 2 is the last team standing' }, { ...viewer, empireName: () => name }).text)
       .toBe(`${wins} as the last team standing`);
   });
@@ -611,7 +642,7 @@ describe('event formatting', () => {
     const victim = { ...ctx, teamId: 0, empireName: (t: number) => ({ 1: 'Athens', 2: 'Mongols' }[t] ?? `Team ${t}`), events };
     expect(formatEvent(events[1], victim).text).toBe('The Mongols allied with Athens and joined its war against you');
     const twin = { ...victim, empireName: () => 'Mongols · AI 7' };
-    expect(formatEvent(events[1], twin).text).toMatch(/^Mongols · AI 7 allied with /);
+    expect(formatEvent(events[1], twin).text).toMatch(/^The Mongols · AI 7 allied with the Mongols · AI 7 and joined their war against you/);
   });
 
   it('marks ranged and meeting engagements', () => {
@@ -758,10 +789,10 @@ it('scopes diplomacy reports to the involved teams and only announces arrivals t
   expect(formatEvent(offer, recipient).text).toMatch(/ · answer by turn 4$/);
   // The line names the other empire by faction and seat, and carries it for the color mark.
   const named = formatEvent(offer, { ...recipient, playerFaction: () => 'Celts', playerName: (id) => `AI ${id}` });
-  expect(named.text).toBe('Alliance offer from Celts · answer by turn 4');
+  expect(named.text).toBe('Alliance offer from the Celts · answer by turn 4');
   expect(formatEvent({ type: 'ProposalRejected', proposal: offer.proposal, effective_turn: 5 }, recipient).text).toMatch(/ declined · turn 5$/);
   expect(formatEvent({ type: 'ProposalAccepted', proposal: offer.proposal, effective_turn: 5 }, { ...recipient, playerFaction: () => 'Celts', playerName: (id) => `AI ${id}` }).text)
-    .toBe('Alliance offer from Celts accepted · turn 5');
+    .toBe('Alliance offer from the Celts accepted · turn 5');
   expect(named.empire).toBe(1);
   const sent = formatEvent(offer, { ...recipient, me: 2, teamId: 1 });
   expect(sent.text).toMatch(/ · they answer by turn 4$/); expect(sent.openInboxTeam).toBeUndefined();
@@ -785,9 +816,9 @@ it('reports the pairwise Peace and the allied war that continues', () => {
 
 it.each([
   [0, 'Peace offer from Byzantium · answer by turn 88', 'Peace with Byzantium', 'your war with Byzantium', 'Your war with Sparta continues.'],
-  [1, 'Peace offer to Mongols · they answer by turn 88', 'Peace with Mongols', 'your war with Mongols', 'Your war with Sparta continues.'],
-  [2, 'Peace offer from Byzantium to Mongols · answer due by turn 88', 'Peace offer from Byzantium to Mongols', 'the war between Byzantium and Mongols', 'Your war with Mongols continues.'],
-  [3, 'Peace offer from Byzantium to Mongols · answer due by turn 88', 'Peace offer from Byzantium to Mongols', 'the war between Byzantium and Mongols', 'The war between Byzantium and Sparta continues.'],
+  [1, 'Peace offer to the Mongols · they answer by turn 88', 'Peace with the Mongols', 'your war with the Mongols', 'Your war with Sparta continues.'],
+  [2, 'Peace offer from Byzantium to the Mongols · answer due by turn 88', 'Peace offer from Byzantium to the Mongols', 'the war between Byzantium and the Mongols', 'Your war with the Mongols continues.'],
+  [3, 'Peace offer from Byzantium to the Mongols · answer due by turn 88', 'Peace offer from Byzantium to the Mongols', 'the war between Byzantium and the Mongols', 'The war between Byzantium and Sparta continues.'],
 ])('Peace report reads from viewer team %i', (viewer, createdText, offerText, warText, continued) => {
   const context: ReportContext = { ...ctx, teamId: viewer, teamPlayers: (team) => [team],
     empireName: (team) => ['Mongols', 'Byzantium', 'Sparta', 'Athens'][team],
@@ -816,11 +847,11 @@ it('names players as the rest of the UI does: You, or the empire, never a raw se
     .toBe('Paid 30 Gold: Alliance breach');
   expect(formatEvent({ type: 'UnitMoved', unit: 9, owner: 1, from: { q: 2, r: 1 }, to: { q: 3, r: 1 } }, ctx).text).toBe("Switzerland's Scout moved 1 tile, now at this tile");
   // Two teams play Celts, so the player's name tells them apart.
-  expect(formatEvent({ type: 'CityFounded', owner: 2, city: 4, name: 'Cairnhold', at: { q: 1, r: 1 } } as Event, ctx).text).toBe('Celts · AI 3 founded Cairnhold');
+  expect(formatEvent({ type: 'CityFounded', owner: 2, city: 4, name: 'Cairnhold', at: { q: 1, r: 1 } } as Event, ctx).text).toBe('The Celts · AI 3 founded Cairnhold');
   expect(formatEvent({ type: 'CityFounded', owner: 0, city: 5, name: 'Brasslock', at: { q: 1, r: 1 } } as Event, ctx).text).toBe('You founded Brasslock');
   expect(formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 2, r: 1 }, toward: { q: 3, r: 1 }, reason: `${PEACE_BLOCK_PREFIX}Swiss envoy's Scout` } as Event, { ...ctx, unitKind: () => 'Spearman' }).text)
     .toBe("Your Spearman couldn't enter this tile: Switzerland's Scout is there and you're at Peace");
-  expect(ctx.renamePlayers!("blocked by Player 1's Spearman and AI 4's Scout")).toBe("blocked by your Spearman and Celts · AI 4's Scout");
+  expect(ctx.renamePlayers!("blocked by Player 1's Spearman and AI 4's Scout")).toBe("blocked by your Spearman and the Celts · AI 4's Scout");
   // A fallen city's force contest names the winning side by its empire, never its seat label.
   const cityTie = (reason: string) => formatEvent({ type: 'MoveBlocked', unit: 7, owner: 0, at: { q: 2, r: 1 }, toward: { q: 3, r: 1 }, reason } as Event,
     { ...ctx, unitKind: () => 'Spearman' }).details?.[0];
@@ -848,8 +879,8 @@ it('renames leading player subjects in invalidation reasons, including eliminati
     proposal: { id: 1, from: 1, to: 0, proposer: 1, kind: 'Alliance', created_turn: 9, respond_by: 11, relation_version: 0 },
     effective_turn: 11, reason }, ctx).text;
   expect(invalidated('Player 1 were eliminated')).toContain('invalidated: you were eliminated');
-  expect(invalidated('AI 2 was eliminated')).toContain('invalidated: Mongols was eliminated');
-  expect(invalidated('A.[3]+ (Kin) were eliminated')).toContain('invalidated: Celts were eliminated');
+  expect(invalidated('AI 2 was eliminated')).toContain('invalidated: the Mongols were eliminated');
+  expect(invalidated('A.[3]+ (Kin) were eliminated')).toContain('invalidated: the Celts were eliminated');
   expect(invalidated('Player 10 was eliminated')).toContain('invalidated: Byzantium was eliminated');
   for (const reason of ['Relationship changed', 'Unknown was eliminated', 'A team was eliminated',
     'Player 100 was eliminated', 'The report said Player 1 was eliminated', 'Ax33 Kin were eliminated']) {

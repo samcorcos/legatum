@@ -13,6 +13,7 @@ mod icon;
 mod names;
 mod reasons;
 
+use crate::diplomacy::plural_people;
 use battle::{Battle, Target};
 use legatum_core::event_visibility::{SpatialEvent, VisibleEvent};
 use legatum_core::rules::movement::MOVE_STOPPED_PREFIX;
@@ -71,9 +72,11 @@ pub struct ReportLine {
 
 fn line(category: Category, text: impl Into<String>) -> ReportLine {
     let mut text = text.into();
-    // A line that opens with an empire not met starts with a capital, like every other.
-    if let Some(rest) = text.strip_prefix(names::UNKNOWN_EMPIRE) {
-        text = format!("An unknown empire{rest}");
+    // A line that opens with an empire's name starts with a capital: "The Celts", "An unknown empire".
+    if text.starts_with(names::UNKNOWN_EMPIRE)
+        || text.strip_prefix("the ").is_some_and(plural_people)
+    {
+        text = names::cap(&text);
     }
     ReportLine {
         category,

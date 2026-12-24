@@ -45,7 +45,7 @@ export function EarlierTurnDialog({ campaign, current, onClose }: { campaign: st
     setOpening(false);
     setProblem(problem);
   };
-  return <dialog ref={dialog} className="modal end-turn-confirmation replace-game earlier-turn" data-testid="earlier-turn" aria-labelledby={title}
+  return <dialog ref={dialog} className="modal end-turn-confirmation replace-game earlier-turn" data-testid="earlier-turn" data-game-overlay="" aria-labelledby={title}
     onCancel={(e) => { e.preventDefault(); if (!opening) onClose(); }}>
     <h2 id={title}>Load an earlier turn</h2>
     {turns === null ? <p>Looking for saved turns…</p>

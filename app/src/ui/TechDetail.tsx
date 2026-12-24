@@ -6,7 +6,7 @@ import { firstBuildForecast } from '../research';
 import { useGame } from '../store';
 import { unlockAfterTombOrder } from '../tombForecast';
 import { tombOnAfterOrders } from '../goalCities';
-import { plainReason, showsWhereToBuild, turnsWord, whereSummary, whereToBuild } from '../whereToBuild';
+import { ALL_HAVE_IT, ALREADY_BUILT, plainReason, showsWhereToBuild, turnsWord, whereSummary, whereToBuild, withArticle } from '../whereToBuild';
 import { arrivalText } from './eraResearch';
 import { BreakdownTable, Tip, YieldSourceTable } from './index';
 import { YIELD_KEYS, YIELD_LABEL } from './bits';
@@ -28,6 +28,7 @@ function noBuildYet(unlock: TechUnlock, tomb: boolean, output: string): string |
   const able = unlock.cities?.filter((c) => c.blocker === null) ?? [];
   if (able.some((c) => c.build_turns !== null)) return null;
   if (able.length > 0) return tomb ? 'Your cities build nothing while you work on the Royal Tomb' : `No city has ${output} to build it now`;
+  if (unlock.cities?.length && unlock.cities.every((c) => plainReason(c.blocker!) === ALREADY_BUILT)) return ALL_HAVE_IT;
   return 'No city can build it yet';
 }
 
@@ -76,7 +77,7 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
       {unlock.upgrade_cost !== null && <> · {unlock.upgrade_from ? itemName({ kind: 'Unit', unit: unlock.upgrade_from }, faction) : 'Unit'} upgrade: {noGold ? 'free in your own cities' : <><Amount n={unlock.upgrade_cost} unit="Gold" /> in your territory</>}</>}</p>}
     {!unlock.locked_note && <WhereToBuild item={unlock.item} preview />}
     {factionNote && <p className="research-faction-note"><Amounts text={factionNote} /></p>}
-    {unlock.predecessor && <p>Requires {itemName({ kind: 'Building', building: unlock.predecessor }, faction)}; it keeps that building's faction bonuses.</p>}
+    {unlock.predecessor && <p>Needs {withArticle(itemName({ kind: 'Building', building: unlock.predecessor }, faction))} first, and keeps that building's faction bonuses.</p>}
     {unlock.item.kind === 'Building' && isGreatWork(unlock.item.building) && <p><Amounts text={greatWorkRules(faction)} /></p>}
     {!!unlock.min_population && <p>Needs population {unlock.min_population} to start or buy{building && ', not to keep'}.</p>}
     {/* The headline forecast; its research + build split and assumptions are the breakdown (pillar 5). */}
@@ -92,7 +93,6 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
       {building && free.length > 0 && <p className="muted">Under each city: what it makes once this is built, at today's population.</p>}
       <ul className="city-forecasts">{unlock.cities.map((c) => <li key={c.city}>
       <b>{view.cities.find((city) => city.id === c.city)?.name}</b>: {c.blocker ? plainReason(c.blocker) : short.get(c.city) ?? (c.build_turns !== null ? `${turnsWord(c.build_turns)} to build from scratch` : tomb ? 'Waits for the tomb' : `No ${output} to build it now`)}
-      {!!unlock.min_population && population(c.city) < unlock.min_population && c.turns_to_eight_at_gate != null && <><br /><Tip content={<div className="bd-note">With every Food building and no stored Food. New tiles, research and building time are not counted.</div>}><span>After population {unlock.min_population}, population 8 takes {c.turns_to_eight_at_gate} more {c.turns_to_eight_at_gate === 1 ? 'turn' : 'turns'}</span></Tip></>}
       {building && free.includes(c) && <><br />{yieldKeys.map((k, i) => <Fragment key={k}>{i > 0 && ' · '}<Tip content={<YieldSourceTable yields={c.yields_after} k={k} />}><span><Amount n={c.yields_after.total[k]} unit={YIELD_LABEL[k] as AmountUnit} /></span></Tip></Fragment>)}{changesFood && <><br /><Tip content={<div className="bd-note">The Food left after feeding the city's population.</div>}><span>Surplus Food: {c.food_surplus_after}</span></Tip></>}
         {unlock.yields.food > 0 && c.turns_to_eight_after !== undefined && population(c.city) < 8 && <><br /><Tip content={<div className="bd-note">As if the {unlock.name} were built today. New tiles are not counted.</div>}><span>{population(c.city) < 6 && c.turns_to_six_after !== undefined && <>{growth(6, c.turns_to_six_after)}<br /></>}{growth(8, c.turns_to_eight_after)}</span></Tip></>}</>}
     </li>)}</ul></details>}

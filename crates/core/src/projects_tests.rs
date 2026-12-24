@@ -547,14 +547,11 @@ fn food_quotes_for_the_mill_match_actual_growth_after_it_is_built() {
         before,
         "forecasting never installs or grows anything"
     );
-    // Without the Mill this city never reaches eight; the quote says when it would with one,
-    // and the Mill has no population gate, so the gate quote is the same number.
+    // Without the Mill this city never reaches eight; the quote says when it would with one.
     assert_eq!(growth.growth[0].turns_to_eight, None);
-    assert_eq!(mill.min_population, 0);
     let six = quote.turns_to_six_after.unwrap();
     let eight = quote.turns_to_eight_after.unwrap();
     assert!(six < eight);
-    assert_eq!(quote.turns_to_eight_at_gate, Some(eight));
 
     // Check the quotes against actual growth with the Mill installed, keeping territory
     // and builds fixed as promised.

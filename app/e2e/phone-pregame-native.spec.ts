@@ -207,6 +207,16 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
     await rules.getByRole('button', { name: 'Back' }).tap();
     await expect(rules).toHaveCount(0);
     await expect(pager).toHaveAttribute('data-faction', 'Switzerland');
+    // Every people's card shows all its words above the button: nothing is left to scroll (India ran 16 px over at 320x568).
+    for (let seen = new Set<string>(); ;) {
+      const f = (await pager.getAttribute('data-faction'))!;
+      if (seen.has(f)) break;
+      seen.add(f);
+      expect(await pager.locator('.m-pager-read').evaluate((el) => el.scrollHeight - el.clientHeight), `${f}'s card scrolls`).toBeLessThanOrEqual(0);
+      await pager.getByRole('button', { name: 'Back' }).press('ArrowRight');
+      await expect(pager).not.toHaveAttribute('data-faction', f);
+    }
+    await expect(pager).toHaveAttribute('data-faction', 'Switzerland');
     await pager.getByTestId('pager-play').tap();
     await expect(oppPage).toBeVisible();
     await expect(oppPage.getByTestId('opponent-row').first()).toContainText('Switzerland');

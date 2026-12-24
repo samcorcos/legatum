@@ -10,6 +10,7 @@ import type {
   PlayerView,
   ProductionItem,
   ResearchView,
+  TeamId,
   TechId,
   UnitId,
   UnitView,
@@ -20,7 +21,7 @@ import { hexEq, tileIndex, toOffset } from './hex';
 import { atWar, diplomaticCost, offerLabel, queuedWarTeams, teamName, treatyLabel, withQueuedWars } from './diplomacy';
 import { defenderAt } from './combat';
 import { ownerName } from './barbarians';
-import { empireOfPlayer, headNameIfMet, placeName } from './empires';
+import { empireOfPlayer, headNameIfMet, nameIfMet, placeName } from './empires';
 import { possessiveName } from './plural';
 import { withThe } from './resources';
 import { aircraftNeedingOrders, type Hold } from './airWing';
@@ -360,27 +361,28 @@ export function describeOrder(o: Order, view: PlayerView, orders: readonly Order
   const proposal = 'proposal' in o ? view.diplomacy?.proposals.find((p) => p.id === o.proposal) : undefined;
   const kind = 'proposal' in o ? (proposal ? offerLabel(proposal) : treatyLabel(undefined)) : '';
   // An offer is named by the other empire, not by its internal id.
-  const offer = (dir: 'from' | 'to') => (proposal ? `offer ${dir} ${teamName(view, dir === 'from' ? proposal.from : proposal.to)}` : 'offer');
+  const them = (team: TeamId) => withThe(teamName(view, team));
+  const offer = (dir: 'from' | 'to') => (proposal ? `offer ${dir} ${them(dir === 'from' ? proposal.from : proposal.to)}` : 'offer');
   switch (o.type) {
-    case 'BreakTreaty': if (o.agreement === 'OpenBorders') return `Close borders with ${teamName(view, o.with)} · ends turn ${view.turn + 1}`;
-      return `Leave the Alliance with ${teamName(view, o.with)}${cost} · ends turn ${view.turn + 1}`;
+    case 'BreakTreaty': if (o.agreement === 'OpenBorders') return `Close borders with ${them(o.with)} · ends turn ${view.turn + 1}`;
+      return `Leave the Alliance with ${them(o.with)}${cost} · ends turn ${view.turn + 1}`;
     case 'DeclareWar': {
       const allied = view.diplomacy?.relations.some((r) => r.state === 'Alliance' && [r.a, r.b].includes(view.team) && [r.a, r.b].includes(o.against));
       // A surprise war on a team at plain Peace starts the same turn; only breaking an Alliance waits a turn (core `diplomacy`).
-      return `Declare War on ${allied ? 'your ally ' : ''}${teamName(view, o.against)}${allied ? `${cost} · betrayal · begins turn ${view.turn + 1}` : ' · begins this turn'}`;
+      return `Declare War on ${allied ? 'your ally ' : ''}${withThe(nameIfMet(view, o.against))}${allied ? `${cost} · betrayal · begins turn ${view.turn + 1}` : ' · begins this turn'}`;
     }
     case 'ProposeTreaty': {
       const action = view.diplomacy.actions.find((a) => a.order.type === 'ProposeTreaty' && a.order.to === o.to && a.order.kind === o.kind);
       const scope = action && peaceScopeForAction(view, action);
       const label = scope ? [`Offer ${scope.title}.`, scope.reason].filter(Boolean).join(' ')
-        : `Offer ${treatyLabel(o.kind)} to ${teamName(view, o.to)}`;
+        : `Offer ${treatyLabel(o.kind)} to ${them(o.to)}`;
       // Deal Gold: positive we pay it, negative we ask for it, when they accept.
       const deal = !o.gold ? '' : o.gold > 0 ? ` · you pay ${o.gold} Gold if accepted` : ` · asks ${-o.gold} Gold`;
       return `${label}${deal}${cost} on activation · arrives turn ${view.turn + 1}`;
     }
     case 'RespondToProposal':
-      if (call) return o.accept ? `Join ${possessiveName(teamName(view, call.ally))} war on ${teamName(view, call.target)} · at War from turn ${view.turn + 1}`
-        : `Decline ${possessiveName(teamName(view, call.ally))} call to arms against ${teamName(view, call.target)} · the Alliance stands`;
+      if (call) return o.accept ? `Join ${possessiveName(them(call.ally))} war on ${them(call.target)} · at War from turn ${view.turn + 1}`
+        : `Decline ${possessiveName(them(call.ally))} call to arms against ${them(call.target)} · the Alliance stands`;
       if (proposal && (proposal.kind ?? 'Peace') === 'Peace') {
         const scope = peaceScope(view, proposal);
         const label = o.accept ? `Accept ${scope.subject}; when both teams agree, it ${scope.ending}.`

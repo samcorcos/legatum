@@ -200,6 +200,9 @@ test(`${look} look: every faction sheet fits at 1000x600 with no internal scroll
   const box = (await stage.boundingBox())!;
   expect(box.y).toBeGreaterThanOrEqual(0);
   expect(box.y + box.height).toBeLessThanOrEqual(600);
+  // Every choice shows at once: a scrolled list hid Rome, Russia and the Inca with nothing to say so.
+  const hidden = await stage.locator('.fs-gallery').evaluate((el) => el.scrollHeight - el.clientHeight);
+  expect(hidden, 'the list of peoples scrolls at 1000x600').toBeLessThanOrEqual(1);
   const sheet = stage.getByTestId('faction-sheet');
   for (const faction of FACTIONS) {
     const name = FACTION_INFO[faction].name;

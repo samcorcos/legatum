@@ -152,6 +152,9 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  /* Room for the tails of g, y and p, which the clipping cut flat. The row stays as tall. */
+  padding-bottom: 2px;
+  margin-bottom: -2px;
 }
 .fs-tile-identity {
   font: italic 400 11.5px/1.18 var(--display);
@@ -687,6 +690,18 @@
     padding: 8px 12px;
   }
 }
+/* A laptop window (1000x600): shorter rows, so all 14 choices show without scrolling. Touch keeps the taller rows. */
+@media (min-width: 641px) and (max-height: 760px) and (pointer: fine) {
+  .fs-tile {
+    padding-block: 2px;
+  }
+  .fs-tile-text {
+    gap: 0;
+  }
+  .fs-tile .fs-thumb {
+    --rs: 28px !important; /* the size is an inline style */
+  }
+}
 
 /* Full desktop (e.g. 1440x900): generous proportions, large framed portrait & art showcases. */
 @media (min-height: 840px) and (min-width: 1240px) {
@@ -913,6 +928,7 @@
 }
 .fs-paid {
   display: inline-flex;
+  vertical-align: top; /* on the baseline it made its row taller than a tagline's */
   align-items: center;
   gap: 4px;
   color: var(--muted);

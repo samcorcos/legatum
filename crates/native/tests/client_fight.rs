@@ -124,6 +124,22 @@ fn the_war_page_names_a_people_with_the() {
     assert_eq!(snap["war_prompt"]["empire"], "the Inca", "{snap}");
 }
 
+/// Their own page does too, on its queued War (#2883).
+#[test]
+fn an_empires_page_names_a_people_with_the() {
+    let (_, _, to) = at_their_city(false);
+    let (mut s, ..) = staged(false, to.neighbor(3), |s| {
+        s.players[usize::from(FOE.0)].faction = Faction::Inca;
+    });
+    let team = legatum_core::TeamId(1);
+    call(&mut s, json!({"m": "open_empire", "team": team}));
+    let snap = call(&mut s, json!({"m": "declare_war", "team": team}));
+    let page = &snap["empire"];
+    assert_eq!(page["name"], "Inca", "the page's title has no article");
+    let line = "War on the Inca when you end the turn.";
+    assert_eq!(page["war"]["queued_line"], line, "{page}");
+}
+
 /// An attack that cannot arrive this turn claims no fight, at War or while it asks to declare one (#1551).
 #[test]
 fn an_attack_from_far_away_says_when_it_arrives_and_shows_no_fight() {

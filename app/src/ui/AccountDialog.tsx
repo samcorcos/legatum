@@ -59,6 +59,7 @@ export function AccountDialog({
       ref={dialog}
       className="modal end-turn-confirmation account-dialog"
       data-testid="account-dialog"
+      data-game-overlay=""
       aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();
@@ -70,7 +71,7 @@ export function AccountDialog({
           <h2 id={titleId}>Sign in</h2>
           {step === 'email' ? (
             <form onSubmit={(e) => void sendCode(e)}>
-              <p>Continue your games on another device. We&apos;ll email you a 6-digit code — no password needed.</p>
+              <p>Continue your games on another device. We&apos;ll email you a 6-digit code, so you don&apos;t need a password.</p>
               <div className="account-field">
                 <label htmlFor="account-email-input">Email address</label>
                 <input

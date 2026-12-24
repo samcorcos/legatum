@@ -1625,7 +1625,7 @@ export const useGame = create<State>((set, get) => {
           setNet({ credentialRejected: true });
           // In the host's game the banner says so, beside Reclaim my seat; a notice would cover it.
           if (!seatLost && active()) { set({ error: null, busy: null }); return; }
-          message = seatLost ? 'You no longer hold your seat. Pick an open one, or ask the host to open one.' : 'You no longer hold your seat.';
+          message = 'You no longer hold your seat.'; // Choose your seat says what to do next.
           set({ screen: 'join' });
         }
         if (code === 'join_code_needed' || code === 'wrong_join_code') setNet({ locked: true });

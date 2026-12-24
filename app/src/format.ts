@@ -306,13 +306,15 @@ export function formatBreakdown(b: Breakdown): string {
 const possessiveOf = (name: string) => (name.endsWith('s') ? `${name}'` : `${name}'s`);
 /** "Rome is", "Mongols are": the verb after an empire's name. */
 const isOrAre = (name: string) => (pluralName(name) ? 'are' : 'is');
-/** A player named as everywhere else in the UI: "You", or their empire, never a raw seat name. */
+/** A player as a sentence names them: "You", or their empire ("the Celts", "Sparta"), never a raw seat name. */
 const who = (ctx: ReportContext, id: PlayerId | null) =>
-  id === null ? 'nobody' : id === ctx.me ? 'You' : (ctx.empireOf?.(id) ?? ctx.playerName(id));
+  id === null ? 'nobody' : id === ctx.me ? 'You' : withThe(ctx.empireOf?.(id) ?? ctx.playerName(id));
 /** The same, as an object ("from you"). */
 const whom = (ctx: ReportContext, id: PlayerId | null) => (id === ctx.me ? 'you' : who(ctx, id));
 const possessive = (ctx: ReportContext, id: PlayerId) => (isBarbarian(id) ? 'Barbarian' : id === ctx.me ? 'Your' : possessiveOf(who(ctx, id)));
 const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+/** A line that opens with an empire's name starts with a capital: "The Celts", "An unknown empire". */
+const capEmpire = (text: string) => (/^an unknown empire/.test(text) || (text.startsWith('the ') && pluralPeople(text)) ? cap(text) : text);
 /** Where it happened, by the nearest known city, or the map target when none is known. */
 const at = (ctx: ReportContext, hex: Hex) => {
   const place = ctx.place?.(hex);
@@ -329,7 +331,7 @@ const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&
 function renamePlayers(view: PlayerView, text: string, nameOf = empireIfMet): string {
   return [...view.players].sort((a, b) => b.name.length - a.name.length).reduce((out, p) => out.replace(
     new RegExp(`(^|[^\\w])${escapeRegExp(p.name)}'s `, 'g'),
-    (_, before: string) => `${before}${p.id === view.me ? 'your' : possessiveOf(nameOf(view, p.id))} `,
+    (_, before: string) => `${before}${p.id === view.me ? 'your' : possessiveOf(withThe(nameOf(view, p.id)))} `,
   ), text);
 }
 
@@ -339,8 +341,8 @@ function renameSubject(view: PlayerView, text: string, nameOf = empireIfMet): st
     const subject = new RegExp(`^${escapeRegExp(p.name)} (was|were|could not|brought|took) `);
     if (!subject.test(text)) continue;
     if (view.players.filter((other) => other.name === p.name).length !== 1) return text;
-    return text.replace(subject, (_, verb: string) =>
-      p.id === view.me ? `you ${verb === 'was' ? 'were' : verb} ` : `${nameOf(view, p.id)} ${verb} `);
+    const name = p.id === view.me ? 'you' : withThe(nameOf(view, p.id));
+    return text.replace(subject, (_, verb: string) => `${name} ${verb === 'was' && (name === 'you' || pluralPeople(name)) ? 'were' : verb} `);
   }
   return text;
 }
@@ -359,9 +361,8 @@ function line(
   text: string,
   opts: Partial<Omit<ReportLine, 'category' | 'text'>> = {},
 ): ReportLine {
-  // A line that opens with an unmet empire starts with a capital, like every other line,
-  // unless it begins with a player-authored literal prefix (e.g. a veteran unit name).
-  const displayText = opts.literalPrefix ? text : text.replace(/^an unknown empire/, 'An unknown empire');
+  // A player-authored literal prefix (e.g. a veteran unit name) stays as written.
+  const displayText = opts.literalPrefix ? text : capEmpire(text);
   return { category, text: displayText, details: [], at: null, players: [], weight: 0, tone: 'neutral', ...opts };
 }
 
@@ -1024,7 +1025,7 @@ function watcherLine(e: Event, l: ReportLine, ctx: ReportContext): ReportLine {
   const plain = (text: string) => plainFor(text)
     .replace(/\.? (?:Needs orders|The army awaits orders)\.?$/, '').replace(/ and needs orders(?=:|$)/, '')
     .replace('your own rite', 'its own rite').replace('another of your units', 'another of its units').replace('enemy unit you can see', 'enemy unit in sight')
-    .replace(/\bYou got\b/, `${name} got`).replace(/\byour\b/g, whose);
+    .replace(/\bYou got\b/, `${cap(name)} got`).replace(/\byour\b/g, whose);
   let text = plain(l.text);
   if (e.type === 'CampaignEnded') text = text.replace(/^Campaign of/, `${whose} campaign on`).replace('you are at Peace with its owner', `${name} ${isOrAre(name)} at Peace with the city's owner`).replace(' called off', ' was called off');
   if (e.type === 'ResourcesRevealed' && e.city === null) text = `${text.slice(0, text.indexOf(':'))}: no deposit inside ${whose} borders yet`;
@@ -1034,7 +1035,7 @@ function watcherLine(e: Event, l: ReportLine, ctx: ReportContext): ReportLine {
     text = e.idle > 0 ? `${name} ${isOrAre(name)} short of ${resource}: ${idleCountText(e.idle)}`
       : e.used > 0 ? `${whose} ${resource} supply is restored: all ${pluralName(name) ? 'their' : 'its'} buildings and units work again` : `${whose} buildings and units no longer use ${resource}`;
   }
-  return { ...l, text, details: l.details.filter((d) => d !== 'Banked for your next Buy order.').map(plain) };
+  return { ...l, text: capEmpire(text), details: l.details.filter((d) => d !== 'Banked for your next Buy order.').map((d) => capEmpire(plain(d))) };
 }
 
 export function formatEvent(e: Event, ctx: ReportContext): ReportLine {
@@ -1075,21 +1076,25 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
   // The other side of a diplomacy line that involves the viewer's team: named and marked in its color.
   const other = diplomaticTeams(e).length === 2 && diplomaticTeams(e).includes(ctx.teamId ?? -1)
     ? diplomaticTeams(e).find((t) => t !== ctx.teamId) : undefined;
-  const empire = (team: number) => empireLabel(ctx, team);
-  const diplomacyLine = (text: string, opts: Partial<ReportLine> = {}) => line('diplomacy', text, {
+  // An empire as a sentence names it ("the Celts"); `label` is its bare name, for the verb that follows.
+  const label = (team: number) => empireLabel(ctx, team);
+  const empire = (team: number) => withThe(label(team));
+  // Two sides of a war or treaty: a team of two ("the Mongols and Rome") takes a comma before the other side.
+  const both = (a: string, b: string) => `${a}${`${a}${b}`.includes(' and ') ? ',' : ''} and ${b}`;
+  const diplomacyLine = (text: string, opts: Partial<ReportLine> = {}) => line('diplomacy', cap(text), {
     players: diplomaticTeams(e).flatMap((t) => ctx.teamPlayers?.(t) ?? []), ...(other === undefined ? {} : { empire: other }), ...opts,
   });
   const mine = (p: PlayerId) => p === ctx.me || ctx.team.includes(p);
   const toneFor = (p: PlayerId, good = true) => (mine(p) ? (good ? 'good' : 'bad') : 'neutral');
   const treaty = (id: number) => ctx.treatyKind?.(id) ?? 'Treaty';
   // Treaties and offers are named by the empires involved, never by their internal ids.
-  const between = (a: number, b: number) => a === ctx.teamId ? `with ${empire(b)}` : b === ctx.teamId ? `with ${empire(a)}` : `between ${empire(a)} and ${empire(b)}`;
+  const between = (a: number, b: number) => a === ctx.teamId ? `with ${empire(b)}` : b === ctx.teamId ? `with ${empire(a)}` : `between ${both(empire(a), empire(b))}`;
   const offer = (p: { kind?: Parameters<typeof offerLabel>[0]['kind']; from: number; to: number; required_teams?: number[] }) => {
     if ((p.kind ?? 'Peace') === 'Peace' && ctx.teamId !== undefined && [p.from, p.to].includes(ctx.teamId))
       return `Peace with ${empire(p.from === ctx.teamId ? p.to : p.from)}`;
     return offerFrom(p);
   };
-  // An offer still waiting for its answer: "Peace offer from Mongols".
+  // An offer still waiting for its answer: "Peace offer from the Mongols".
   const offerFrom = (p: Parameters<typeof offer>[0]) =>
     `${offerLabel(p)} offer ${ctx.teamId === p.to ? `from ${empire(p.from)}` : ctx.teamId === p.from ? `to ${empire(p.to)}` : `from ${empire(p.from)} to ${empire(p.to)}`}`;
   // Deals: an offer's Gold, from the viewer's side ("they offer 40 Gold", "you ask 40 Gold"). Between two other
@@ -1098,21 +1103,21 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     const g = p.gold ?? 0;
     if (!g) return '';
     const from = ctx.teamId === p.from ? 'you' : ctx.teamId === p.to ? 'they' : empire(p.from);
-    const s = from === 'you' || from === 'they' || pluralName(from) ? '' : 's';
+    const s = from === 'you' || from === 'they' || pluralName(label(p.from)) ? '' : 's';
     return ` · ${from} ${g > 0 ? 'offer' : 'ask'}${s} ${Math.abs(g)} Gold`;
   };
   const answerWords = (p: { from: number; to: number }) =>
     ctx.teamId === p.to ? 'answer' : ctx.teamId === p.from ? 'they answer' : 'answer due';
   const peaceWar = (p: { from: number; to: number }) => ctx.teamId === p.from || ctx.teamId === p.to
     ? `your war with ${empire(ctx.teamId === p.from ? p.to : p.from)}`
-    : `the war between ${empire(p.from)} and ${empire(p.to)}`;
+    : `the war between ${both(empire(p.from), empire(p.to))}`;
   const peaceDetails = (p: { kind?: string; from: number; to: number; required_teams?: number[] }, accepted = false) => {
     if ((p.kind ?? 'Peace') !== 'Peace' || !p.required_teams?.length) return [];
     const continued = (ctx.peaceContinuing?.(p.from, p.to) ?? []).map(([a, b]) => {
       const owner = a === ctx.teamId || b === ctx.teamId ? ctx.teamId : [a, b].includes(p.from) ? p.from : p.to;
       const enemy = a === owner ? b : a;
       return owner === ctx.teamId ? `Your war with ${empire(enemy)} continues.`
-        : `The war between ${empire(owner!)} and ${empire(enemy)} continues.`;
+        : `The war between ${both(empire(owner!), empire(enemy))} continues.`;
     });
     return [[`Peace ${accepted ? 'ended' : 'would end'} only ${peaceWar(p)}.`,
       ...continued, accepted ? 'Both teams agreed.' : 'Both teams must agree.'].join(' ')];
@@ -1271,7 +1276,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     }
     case 'WarDeclared': {
-      const team = (id: number) => ctx.teamName?.(id) ?? `Team ${id}`;
+      const team = (id: number) => withThe(ctx.teamName?.(id) ?? `Team ${id}`);
       const r = e.relation;
       if (ctx.turn !== undefined && r.effective_turn === ctx.turn) {
         // Surprise war (G20): no treaty, so it started this turn, before any combat.
@@ -1289,7 +1294,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
             details: ['No treaty stood between you, so the declaration took effect at once (a surprise war).'],
           });
         }
-        return diplomacyLine(`War: ${team(r.a)} and ${team(r.b)} · started this turn`, {
+        return diplomacyLine(`War: ${both(team(r.a), team(r.b))} · started this turn`, {
           weight: 2, tone: 'neutral', details: [`Declared by ${r.declarers.map(team).join(' and ')}.`,
             r.declarers.includes(ctx.teamId ?? -1)
               ? 'No treaty stood between you, so the war began at once and the attacks you ordered took place this turn.'
@@ -1297,7 +1302,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         });
       }
       const onYou = ctx.teamId !== undefined && [r.a, r.b].includes(ctx.teamId) && !r.declarers.includes(ctx.teamId);
-      return diplomacyLine(`War: ${team(r.a)} and ${team(r.b)} · begins turn ${r.effective_turn}`, {
+      return diplomacyLine(`War: ${both(team(r.a), team(r.b))} · begins turn ${r.effective_turn}`, {
         weight: 2, tone: onYou ? 'bad' : 'neutral', details: [`Declared by ${r.declarers.map(team).join(' and ')}.`,
           `Turn ${r.effective_turn - 1} played out at Peace. Both teams can plan before the first combat in turn ${r.effective_turn}.`],
       });
@@ -1314,9 +1319,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         && ((event.relation.a === e.team && event.relation.b === e.ally)
           || (event.relation.b === e.team && event.relation.a === e.ally)));
       if (alliedNow && enemy === you) {
-        const joining = name(e.team);
-        const subject = pluralPeople(joining) && !/ [&·] /.test(joining) ? `The ${joining}` : joining;
-        return diplomacyLine(`${subject} allied with ${name(e.ally)} and joined its war against you`, {
+        return diplomacyLine(`${name(e.team)} allied with ${name(e.ally)} and joined ${pluralName(label(e.ally)) ? 'their' : 'its'} war against you`, {
           weight: 2, tone: 'bad', details: ['Allies defend each other at once.'],
         });
       }
@@ -1337,7 +1340,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     }
     case 'CallToArms': {
       const { ally, target, team } = e.call;
-      const text = team === ctx.teamId ? `${empire(ally)} ${verbFor(empire(ally), 'call')} you to arms against ${empire(target)}`
+      const text = team === ctx.teamId ? `${empire(ally)} ${verbFor(label(ally), 'call')} you to arms against ${empire(target)}`
         : ally === ctx.teamId ? `You called ${empire(team)} to arms against ${empire(target)}`
         : `${empire(ally)} called ${empire(team)} to arms against ${empire(target)}`;
       return diplomacyLine(`${text} · answer by turn ${e.call.respond_by}`, {
@@ -1364,8 +1367,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     }
     case 'PeaceEstablished': {
       const r = e.relation;
-      const team = (id: number) => ctx.teamName?.(id) ?? `Team ${id}`;
-      return diplomacyLine(`Peace: ${team(r.a)} and ${team(r.b)} · begins turn ${r.effective_turn}`, {
+      const team = (id: number) => withThe(ctx.teamName?.(id) ?? `Team ${id}`);
+      return diplomacyLine(`Peace: ${both(team(r.a), team(r.b))} · begins turn ${r.effective_turn}`, {
         weight: 2, details: [`Guaranteed through turn ${r.guarantee_until - 1}. Earliest new War: turn ${r.guarantee_until}.`,
           'Borders are closed. Units left inside may stay, but can’t attack, heal or fortify there. Each move must bring them closer to an exit.'],
       });
@@ -1469,7 +1472,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         at: e.at,
         players: [e.owner],
         // Core's reason is written for the unit's owner ("against your 30"); for anyone else's unit, name the owner.
-        details: [(e.owner === ctx.me ? rename(e.reason) : rename(e.reason).replace(/ against your /, ` against ${possessive(ctx, e.owner)} `))
+        details: [capEmpire(e.owner === ctx.me ? rename(e.reason) : rename(e.reason).replace(/ against your /, ` against ${possessive(ctx, e.owner)} `))
           .replace(/^you /, 'You ')],
         weight: mine(e.owner) ? 1 : 0,
       });
@@ -1644,7 +1647,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         weight: 2,
         tone: mine(e.to) ? 'good' : mine(e.from) ? 'bad' : 'neutral',
         details: [
-          ...(assault ?? []).map((b) => `${unitLabel(ctx, b.attacker as number, b.attacker_owner)} dealt ${b.damage_to_defender} and took ${b.damage_to_attacker}.`),
+          ...(assault ?? []).map((b) => `${cap(unitLabel(ctx, b.attacker as number, b.attacker_owner))} dealt ${b.damage_to_defender} and took ${b.damage_to_attacker}.`),
           home
             ? `It resists for ${CAPTURE_RESISTANCE_TURNS} turns (no output).`
             : `Captured cities lose half their population (never below 1) and resist for ${CAPTURE_RESISTANCE_TURNS} turns (no output).`,
@@ -1809,8 +1812,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const before = ctx.events?.[ctx.events.indexOf(e) - 1];
       const deal = before?.type === 'ProposalAccepted' && before.proposal.gold ? ` for ${treatyNoun(before.proposal.kind)}` : '';
       return line('economy', e.from === ctx.me
-        ? `You gave ${withThe(who(ctx, e.to))} ${e.amount} Gold${deal}`
-        : e.to === ctx.me ? `${cap(withThe(who(ctx, e.from)))} gave you ${e.amount} Gold${deal}` : `${cap(withThe(who(ctx, e.from)))} gave ${withThe(who(ctx, e.to))} ${e.amount} Gold${deal}`, {
+        ? `You gave ${who(ctx, e.to)} ${e.amount} Gold${deal}`
+        : e.to === ctx.me ? `${cap(who(ctx, e.from))} gave you ${e.amount} Gold${deal}` : `${cap(who(ctx, e.from))} gave ${who(ctx, e.to)} ${e.amount} Gold${deal}`, {
         players: [e.from, e.to], weight: 2, tone: e.to === ctx.me ? 'good' : 'neutral',
       });
     }
@@ -1828,7 +1831,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.player],
         weight: e.first || mine(e.player) ? 2 : 1,
         tone: toneFor(e.player),
-        details: e.first ? [`${e.player === ctx.me ? 'You are' : `${who(ctx, e.player)} ${isOrAre(who(ctx, e.player))}`} the first empire into the ${era} era.`] : [],
+        details: e.first ? [`${e.player === ctx.me ? 'You are' : `${cap(who(ctx, e.player))} ${isOrAre(who(ctx, e.player))}`} the first empire into the ${era} era.`] : [],
         ...(e.player === ctx.me ? { reopenEra: { era: e.era, first: e.first } } : {}),
       });
     }
@@ -2142,7 +2145,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'VictoryHoldStarted': {
       // Public to everyone, so no player filter hides it: good for the team itself, bad for its rivals, neutral for its allies.
       const own = e.team === ctx.teamId, ally = !own && !!ctx.allied?.(e.team);
-      const subject = own ? ((ctx.teamPlayers?.(e.team).length ?? 1) > 1 ? 'Your team' : 'You') : empire(e.team);
+      const subject = own ? ((ctx.teamPlayers?.(e.team).length ?? 1) > 1 ? 'Your team' : 'You') : cap(empire(e.team));
       return line('victory', `${subject} reached ${e.target} VP and must hold it for ${turnsWord(e.turns_needed)} to win`, {
         weight: 2, tone: own ? 'good' : ally ? 'neutral' : 'bad',
         details: [holdRule(e.target, e.turns_needed), 'The turn it was reached is the first turn held.'],
@@ -2152,14 +2155,14 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'VictoryHoldBroken': {
       // Bad for the team and its allies, good for its rivals.
       const own = e.team === ctx.teamId, ally = !own && !!ctx.allied?.(e.team);
-      return line('victory', `${own ? 'Your' : possessiveOf(empire(e.team))} hold on ${e.target} VP was broken after ${e.turns_held} of ${HOLD_TURNS} turns`, {
+      return line('victory', `${own ? 'Your' : cap(possessiveOf(empire(e.team)))} hold on ${e.target} VP was broken after ${e.turns_held} of ${HOLD_TURNS} turns`, {
         weight: 2, tone: own || ally ? 'bad' : 'good',
         // Still at the target: the holder was eliminated.
         details: [`${e.vp >= e.target ? 'The last city fell' : `VP fell to ${e.vp}, below the ${e.target} needed`}, so the count is back to zero.`],
       });
     }
     case 'GameWon':
-      return line('victory', `${e.team === ctx.teamId ? ((ctx.teamPlayers?.(e.team).length ?? 1) > 1 ? 'Your team wins' : 'You win') : `${empire(e.team)} ${verbFor(empire(e.team), 'win')}`}${victorySuffix(e.reason)}`, {
+      return line('victory', `${e.team === ctx.teamId ? ((ctx.teamPlayers?.(e.team).length ?? 1) > 1 ? 'Your team wins' : 'You win') : `${cap(empire(e.team))} ${verbFor(label(e.team), 'win')}`}${victorySuffix(e.reason)}`, {
         weight: 2, tone: ctx.teamId === undefined ? 'neutral' : e.team === ctx.teamId ? 'good' : 'bad',
       });
     case 'GameDrawn':
@@ -2292,7 +2295,7 @@ function siegeLines(events: Event[], ctx: ReportContext): ReportLine[] {
     const damageSummary = totalOnly ? `${rawDamage} damage` : marks.map((m) => m.text).join(', ');
     const force = forceText(hit.attackers.map((a) => ({ kind: a.kind, faction: ctx.playerFaction?.(a.owner) })));
     const fell = captured.has(hit.city) ? ', and it fell' : hit.after <= 0 ? ', and it is at 0 health' : '';
-    const owners = fromText(hit.attackers.map((a) => a.owner), (id) => ctx.empireOf?.(id) ?? ctx.playerName(id));
+    const owners = fromText(hit.attackers.map((a) => a.owner), (id) => withThe(ctx.empireOf?.(id) ?? ctx.playerName(id)));
     const strikeDetail = (s: typeof hit.strikes[number]) => {
       const attacker = cap(unitName(ctx, s.unit, s.owner, s.kind));
       const verb = s.ranged ? 'bombarded' : 'struck';
@@ -2429,9 +2432,9 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
         weight: involved ? 2 : 1, tone,
         ...(hpMarks.length ? { hp: hpMarks } : {}),
         details: group.map((b, i) => {
-          const atk = b.air_strike && !ctx.unitKind(b.attacker as number)
+          const atk = cap(b.air_strike && !ctx.unitKind(b.attacker as number)
             ? `${possessive(ctx, b.attacker_owner)} air strike`
-            : unitLabel(ctx, b.attacker as number, b.attacker_owner);
+            : unitLabel(ctx, b.attacker as number, b.attacker_owner));
           const str = `strength ${formatBreakdown(b.attacker_strength)} vs ${formatBreakdown(b.defender_strength)}`;
           const st = cityAlloc?.splitKnown && cityAlloc.wallsLost > 0 ? cityAlloc.strikes[i] : null;
           if (st) {
@@ -2480,7 +2483,7 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
         tone: mine(e.attacker_owner) && !mine(d.owner) ? 'good' : mine(d.owner) && !mine(e.attacker_owner) ? 'bad' : 'neutral',
         details: group.map((b, i) => {
           const a = allocs[i];
-          const attacker = unitLabel(ctx, b.attacker as number, b.attacker_owner);
+          const attacker = cap(unitLabel(ctx, b.attacker as number, b.attacker_owner));
           if (a && a.splitKnown) {
             const st = a.strike;
             if (st.walls > 0 && st.hp > 0) return `${attacker} dealt ${st.walls} to Walls and ${st.hp} to city health, and took ${b.damage_to_attacker}.`;
