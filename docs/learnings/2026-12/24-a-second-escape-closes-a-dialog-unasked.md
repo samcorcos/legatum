@@ -15,4 +15,4 @@ development React opens each dialog twice.
 
 The forced close also drops the keyboard's focus, and showing the dialog again gives it to the first control inside: on
 a phone page that is the Back arrow, where it then stayed. `mobile/kit/Page.tsx` remembers the control that had it and
-gives it back.
+gives it back. If that control is off by then, nothing has the focus, and `useFocusAfterWait` places it after the wait.
