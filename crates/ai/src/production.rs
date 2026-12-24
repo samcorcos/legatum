@@ -5713,9 +5713,10 @@ impl Planner<'_> {
                 // On the Nile, Production is converted to 0 while Food gets `egypt_nile_food_percent`.
                 4 * (y.food * nile_pct / 100) + 2 * y.gold + 3 * y.science
             } else if mita {
-                // Inca uses no Gold, gains +25% Production, and needs Food for army upkeep and
-                // Imperial Granaries (+50 net Food).
-                5 * y.food + 3 * (y.production * 125 / 100) + 3 * y.science
+                // Inca uses no Gold and needs Food for army upkeep and Imperial Granaries (+100 net Food).
+                5 * y.food
+                    + 3 * (y.production * (100 + data::INCA_MITA_PRODUCTION_PERCENT) / 100)
+                    + 3 * y.science
             } else {
                 4 * y.food + 3 * y.production + 2 * y.gold + 3 * y.science
             }

@@ -119,7 +119,9 @@ impl Planner<'_> {
             let ring_val: i32 = if self.decisions.site_terrain_weight > 0 {
                 workers
                     .iter()
-                    .map(|(_, y)| y.food + y.production * 125 / 100)
+                    .map(|(_, y)| {
+                        y.food + y.production * (100 + data::INCA_MITA_PRODUCTION_PERCENT) / 100
+                    })
                     .sum::<i32>()
             } else {
                 0

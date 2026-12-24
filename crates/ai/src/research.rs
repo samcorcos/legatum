@@ -144,12 +144,14 @@ impl Planner<'_> {
             .sum();
         let production = local * (100 + self.knobs.military.max(0) / 2) / 100;
         let food = local
-            * (if self.research_signals().stalled_growth > 0
-                || (self.no_gold()
-                    && (self.goal_pending()
-                        || self.inca_net_food()
-                            < legatum_core::goals::INCA_GRANARIES_NET_FOOD + 10))
+            * (if self.no_gold()
+                && (self.goal_pending()
+                    || self.inca_net_food() < legatum_core::goals::INCA_GRANARIES_NET_FOOD + 10)
             {
+                // Strictly beat `production` (130% at Inca's 60 military knob) so post-tech
+                // Science conversion feeds Imperial Granaries (+2 VP) instead of tying to Production.
+                150
+            } else if self.research_signals().stalled_growth > 0 {
                 130
             } else {
                 70
