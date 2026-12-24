@@ -71,6 +71,8 @@ struct GoalPlateRow: Decodable {
 struct TechArtInfo: Decodable {
     let picture: PictureInfo
     let line: String?
+    /// Everything it gives, for the free technologies page.
+    let gives: [TechGift]
 }
 
 struct GoalFreeTechs: Decodable {
@@ -390,10 +392,10 @@ struct GoalPlateView: View {
 
 // MARK: Free technologies
 
-/// A technology's name over its headline, in a list the player picks one from.
+/// A technology's name over its headline, or over everything it gives, in a list the player picks one from.
 private struct TechWords: View {
     let name: String
-    let line: String?
+    let lines: [String]
     /// It can't be picked now.
     var off = false
 
@@ -402,7 +404,7 @@ private struct TechWords: View {
             Text(name)
                 .font(Atlas.body(16))
                 .foregroundColor(off ? Atlas.muted : Atlas.ink)
-            if let line {
+            ForEach(Array(lines.enumerated()), id: \.offset) { _, line in
                 Text(line)
                     .font(Atlas.body(12))
                     .foregroundColor(Atlas.muted)
@@ -435,7 +437,7 @@ struct GoalFreeTechPage: View {
             HStack(spacing: 10) {
                 GamePicture(art?.picture, frame: .plain, dimmed: full && !chosen)
                 VStack(alignment: .leading, spacing: 2) {
-                    TechWords(name: row.name, line: art?.line, off: full && !chosen)
+                    TechWords(name: row.name, lines: art?.gives.map(\.inOneLine) ?? [], off: full && !chosen)
                     if chosen {
                         // Under the name, which needs the row's width. The selected trait says it to VoiceOver.
                         Label("Chosen", systemImage: "checkmark")
@@ -595,7 +597,7 @@ struct EconomyResearchGoalPage: View {
             HStack(spacing: 10) {
                 GamePicture(art?.picture, frame: .plain)
                 VStack(alignment: .leading, spacing: 2) {
-                    TechWords(name: tech.name, line: art?.line)
+                    TechWords(name: tech.name, lines: [art?.line].compactMap { $0 })
                     if tech.chosen {
                         Text("Chosen · Tap to clear")
                             .font(Atlas.body(13))

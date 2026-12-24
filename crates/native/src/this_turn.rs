@@ -178,7 +178,7 @@ fn turns(n: i32) -> String {
 }
 
 /// A sum as the web's `BreakdownTable`: the first line as it is, the others with their sign.
-fn sum(title: &str, b: &Breakdown) -> Sum {
+pub(super) fn sum(title: &str, b: &Breakdown) -> Sum {
     Sum {
         title: title.into(),
         rows: b

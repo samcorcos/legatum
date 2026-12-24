@@ -521,14 +521,14 @@ a unit's one-line description, aircraft in the taps on a tile, these trays for a
 mark for the relation.
 
 As built (2026-12-23, #2705): the web phone's paintings on the city page and its builds (`crates/native/src/art.rs`,
-`NativeArt.swift`). A production row shows its unit, building, improvement, wonder or project and
-its cost with the yield's icon; the research goal's and the free technologies' lists show the painting and headline,
-without the cost. The city page pictures the build in hand, the builds after it and the buildings standing, and writes
-its yields, its tiles' yields and its Gold prices as figures with icons. Rust names every file;
-`crates/native/tests/fixtures/native-art.json` holds the answers for every people and is checked from both sides
-(`art.rs`, `app/src/nativeArt.test.ts`). The effect, improvement and project paintings are copied at 128 px, those
-something draws, and at 256 px for a technology's details. `GamePicture` is the view for any painting by its path. Not yet (city page,
-against the web phone): the natural wonders a city holds.
+`NativeArt.swift`). A production row shows its unit, building, improvement, wonder or project and its cost with the
+yield's icon; the research goal's and the free technologies' lists show the painting and headline, without the cost; the
+free technologies' list shows everything each one gives. The city page pictures the build in hand, the builds after it
+and the buildings standing, and writes its yields, its tiles' yields and its Gold prices as figures with icons. Rust
+names every file; `crates/native/tests/fixtures/native-art.json` holds the answers for every people and is checked from
+both sides (`art.rs`, `app/src/nativeArt.test.ts`). The effect, improvement and project paintings are copied at 128 px,
+those something draws, and at 256 px for a technology's details. `GamePicture` is the view for any painting by its path.
+Not yet (city page, against the web phone): the natural wonders a city holds.
 
 As built (2026-12-23): the Production page (`crates/native/src/production_page.rs`, `NativeProduction.swift`), after the
 web phone's city tray and build detail; it replaces the picker everywhere. What the city makes with its bar, the queue
@@ -543,10 +543,10 @@ tile of an improvement, every Walls upgrade), older and newer units folded under
 As built (2026-12-23): the Research page (`crates/native/src/research_page.rs`, `NativeResearch.swift`), after the web
 phone's. It replaces the research picker wherever that opened. The technology in progress with its bar (or, with nothing
 queued, the research goal and what comes first), the queue in order, then the eras still to finish as lists of
-technologies, the goal's row, and the finished eras folded under Finished eras. A tap opens a technology over the list:
+technologies, the goal's row, the finished eras folded under Finished eras, and Science per turn, which unfolds to where it comes from. A tap opens a technology over the list:
 its price, its date, what it needs and everything it gives, with Research filled (first, the queue kept behind it) and
 + Queue; a queued one has Research first and Remove. The advisor rings the technology, then Research. Not yet, against
-the web phone: Science by source; a unit's class and an improvement's own rule under its line, an upgrade named on the unit's line, and a
+the web phone: a unit's class and an improvement's own rule under its line, an upgrade named on the unit's line, and a
 free technology chosen on this page.
 
 As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `campaigns.rs`; `crates/native/src/air.rs`;

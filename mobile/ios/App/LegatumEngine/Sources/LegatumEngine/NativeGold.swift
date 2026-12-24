@@ -37,16 +37,9 @@ extension NativeGame {
     func openGold() { send(["m": "open_gold"]) }
 }
 
-struct GoldPageView: View {
-    let page: GoldPage
-    @ObservedObject var game: NativeGame
-
-    private func note(_ text: String) -> some View {
-        Text(text)
-            .font(Atlas.body(14))
-            .foregroundColor(Atlas.muted)
-            .fixedSize(horizontal: false, vertical: true)
-    }
+/// A sum's rows over its total; the Research page shows its Science in one too.
+struct GoldSumTable: View {
+    let sum: GoldSum
 
     private func line(_ row: GoldSumRow, total: Bool = false) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -63,6 +56,29 @@ struct GoldPageView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .accessibilityElement(children: .combine)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array(sum.rows.enumerated()), id: \.offset) { _, row in
+                line(row)
+                RowSeparator()
+            }
+            line(sum.total, total: true)
+        }
+        .rowGroup()
+    }
+}
+
+struct GoldPageView: View {
+    let page: GoldPage
+    @ObservedObject var game: NativeGame
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .font(Atlas.body(14))
+            .foregroundColor(Atlas.muted)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     var body: some View {
@@ -96,14 +112,7 @@ struct GoldPageView: View {
             ForEach(Array(page.sums.enumerated()), id: \.offset) { _, sum in
                 VStack(alignment: .leading, spacing: 8) {
                     SectionHeading(title: sum.title)
-                    VStack(spacing: 0) {
-                        ForEach(Array(sum.rows.enumerated()), id: \.offset) { _, row in
-                            line(row)
-                            RowSeparator()
-                        }
-                        line(sum.total, total: true)
-                    }
-                    .rowGroup()
+                    GoldSumTable(sum: sum)
                 }
             }
             ForEach(page.notes, id: \.self) { note($0) }
