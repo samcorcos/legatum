@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 pub const PARAMS_SCHEMA: u32 = 1;
 const BENCH_GENE: &str = "strategic_supply_priority";
-const BENCH_FIRST_HALF: bool = true;
+const BENCH_FIRST_HALF: bool = false;
 
 /// Knob values as written in a parameter file: all five required, each 0-100.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
