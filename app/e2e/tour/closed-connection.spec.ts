@@ -139,4 +139,49 @@ for (const size of [...SIZES, { name: '390x664', width: 390, height: 664 }, { na
     const [nav, body] = await Promise.all(['.m-nav', '.m-page-body'].map(async (part) => (await settings.locator(part).boundingBox())!));
     expect(Math.abs(body.y - nav.y - nav.height)).toBeLessThan(2);
   });
+  test('once the connection is over, nothing blinks or looks armed, and the End turn question gives way to the banner', async ({ page }) => {
+    test.setTimeout(120_000);
+    await loadFixture(page, coreFixture(improvementCity({ improved: true })), 12);
+    const timed = (left: number | null) => page.evaluate((left) => {
+      const store = (window as unknown as GameWindow).legatum;
+      store.setState((s) => ({ net: { ...s.net!, turnSecondsLeft: left } }));
+    }, left);
+    await stage(page, 'open', null, null);
+    if (phone) {
+      await timed(75);
+      // A selected unit's tray hides the turn button.
+      await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select(null));
+      await page.locator('.m-turn').click();
+      const end = page.getByTestId('phone-end-anyway');
+      const close = page.getByRole('button', { name: 'Close This turn' });
+      const closeX = (await close.boundingBox())!.x;
+      await end.click();
+      await expect(end).toHaveClass(/armed/);
+      for (const conn of ['reconnecting', 'taken'] as const) {
+        await stage(page, conn, null, null);
+        await timed(75);
+        await expect(end).toBeDisabled();
+        await expect(end).not.toHaveClass(/armed/);
+        const head = page.locator('.m-sheet .m-sh');
+        await expect(head.getByRole('timer')).toContainText('Timer unavailable');
+        await shot(page, size as (typeof SIZES)[number], `c09-${conn}-this-turn`);
+        expect(Math.abs((await close.boundingBox())!.x - closeX), 'the close button keeps its place').toBeLessThan(1);
+      }
+      return;
+    }
+    const dot = page.locator('.net .conn-dot');
+    const question = page.locator('dialog.end-turn-confirmation');
+    const ask = () => page.evaluate(() => (window as unknown as GameWindow).legatum.setState((s) => ({ endTurnConfirmation: { seat: s.seat, view: s.views![s.seat]!, orders: s.orders[s.seat]! } })));
+    await ask();
+    await expect(question).toBeVisible();
+    await stage(page, 'reconnecting', null, null);
+    await expect(question).toBeVisible();
+    if (await dot.count()) expect(await dot.evaluate((el) => getComputedStyle(el).animationName)).toBe('blink');
+    await shot(page, size as (typeof SIZES)[number], 'c09-reconnecting-question');
+    await stage(page, 'taken', null, null);
+    await expect(question).toHaveCount(0);
+    if (await dot.count()) expect(await dot.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
+    await page.getByRole('button', { name: 'Rejoin here' }).click({ trial: true });
+    await shot(page, size as (typeof SIZES)[number], 'c10-taken-question-gone');
+  });
 });
