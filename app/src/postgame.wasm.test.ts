@@ -203,7 +203,7 @@ describe.skipIf(!available)('the Rust game report agrees with the web', () => {
     expect(ended(view.team, mate.id, view.me)).toBe('Your team was eliminated, so the hold ended');
     // Two empires on a rival team are plural.
     mate.team = foe.team;
-    expect(ended(foe.team, mate.id, foe.id)).toMatch(/ & .+ were eliminated, so the hold ended$/);
+    expect(ended(foe.team, mate.id, foe.id)).toMatch(/ and .+ were eliminated, so the hold ended$/);
   });
 
   it('counts a city you took and then razed as taken, not lost', () => {
