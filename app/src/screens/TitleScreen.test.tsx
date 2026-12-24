@@ -343,16 +343,15 @@ it.each([
 it.each([['Settings', '.title-settings button'], ['Sign in', '.title-account-trigger']])(
   '%s takes the focus before its window opens, so closing the window gives it back', async (_name, selector) => {
     setAccountsUrlForTest('https://accounts.playlegatum.com');
-    // Safari does not focus a clicked button; happy-dom does not either.
-    let heldBy: Element | null = null;
-    vi.spyOn(HTMLDialogElement.prototype, 'showModal').mockImplementation(function (this: HTMLDialogElement) {
-      heldBy = document.activeElement;
-      this.setAttribute('open', '');
-    });
     await show(<TitleScreen />);
+    // Neither Safari nor happy-dom focuses a clicked button. The dialog's own fields come second: a browser can't focus
+    // them until it is open, though happy-dom can.
+    const focused: (EventTarget | null)[] = [];
+    host.addEventListener('focusin', (e) => focused.push(e.target));
     const button = host.querySelector<HTMLButtonElement>(selector)!;
     await press(button);
-    expect(heldBy).toBe(button);
+    expect(host.querySelector('dialog')).toBeTruthy();
+    expect(focused[0]).toBe(button);
     resetAccountStateForTest();
     setAccountsUrlForTest(null);
   },
