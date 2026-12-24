@@ -83,8 +83,9 @@ node ../tools/release/keep-builds.mjs dist --id "$LEGATUM_BUILD_ID" --rules "$ru
   --label "$LEGATUM_BUILD_LABEL" --commit "$commit" ${LEGATUM_CARRY_ASSETS_FROM:+--from "$LEGATUM_CARRY_ASSETS_FROM"} \
   ${legacy_keep[@]+"${legacy_keep[@]}"}
 # Keep earlier builds' files: every asset used in the last 3 days (open tabs) plus every asset referenced by
-# a kept v/<id>/ build page above. The fallback is the last deployment that still held the lazy styles of builds at
-# rules 161 or below (issue 2764). Remove it after 2027-01-18, when the last of those builds has left versions.json.
+# a kept v/<id>/ build page above. The fallback is the last deployment before builds were kept for less than 30
+# days (#2255). It should hold the lazy styles of builds at rules 161 or below; only 4c3af2b's has been checked (issue
+# 2764). Remove it after 2027-01-18, when the last of those builds should have left versions.json.
 if [ -n "${LEGATUM_CARRY_ASSETS_FROM:-}" ]; then node ../tools/release/carry-assets.mjs dist --from "$LEGATUM_CARRY_ASSETS_FROM" \
   --fallback https://0ce54fc8.legatum-game.pages.dev ${legacy_crawl[@]+"${legacy_crawl[@]}"}; fi
 # The README's teaser poster links to the video on the site: GitHub's own page for an mp4 this size shows
