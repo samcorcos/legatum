@@ -131,14 +131,13 @@ fn an_empires_page_names_a_people_with_the() {
     let (mut s, ..) = staged(false, to.neighbor(3), |s| {
         s.players[usize::from(FOE.0)].faction = Faction::Inca;
     });
-    call(&mut s, json!({"m": "open_empire", "team": FOE.0}));
-    let snap = call(&mut s, json!({"m": "declare_war", "team": FOE.0}));
+    let team = legatum_core::TeamId(1);
+    call(&mut s, json!({"m": "open_empire", "team": team}));
+    let snap = call(&mut s, json!({"m": "declare_war", "team": team}));
     let page = &snap["empire"];
     assert_eq!(page["name"], "Inca", "the page's title has no article");
-    assert_eq!(
-        page["war"]["queued_line"], "War on the Inca when you end the turn.",
-        "{page}"
-    );
+    let line = "War on the Inca when you end the turn.";
+    assert_eq!(page["war"]["queued_line"], line, "{page}");
 }
 
 /// An attack that cannot arrive this turn claims no fight, at War or while it asks to declare one (#1551).
