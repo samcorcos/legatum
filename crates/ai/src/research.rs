@@ -694,8 +694,8 @@ impl Planner<'_> {
                             + k.economy / 3
                             + if threatened { 100 } else { 0 }
                             + if wary { 80 } else { 0 }
-                            // Gene `swiss_playbook`: every founded city's garrison is a Redoubt.
-                            + if self.redoubt_garrison() {
+                            // Gene `swiss_playbook` / `aztecs_playbook`: early Walls/Redoubts.
+                            + if self.redoubt_garrison() || self.aztec_walls_playbook() {
                                 SWISS_MASONRY_VALUE
                             } else {
                                 0
