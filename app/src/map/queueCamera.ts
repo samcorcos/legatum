@@ -84,8 +84,9 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
       const room = HEX_SIZE * cam.zoom, area = { left: 0, top: 0, right: r.width, bottom: r.height }, covers = host.covers();
       const covered = covers.some((b) => sx + room > b.left && sx - room < b.right && sy + room > b.top && sy - room < b.bottom);
       if (r.width && (covered || sx < mx || sx > r.width - mx || sy < top || sy > foot)) {
-        // To the middle of the map, or the clear spot nearest it when a panel covers that too.
-        const to = visibleTilePoint(mid, room, area, covers) ?? mid;
+        // To the middle of the map, or the clear spot nearest it when a panel covers that too: with room for the tiles
+        // around the fight, or for its own tile where the panels leave no more.
+        const to = visibleTilePoint(mid, room * 2.5, area, covers) ?? visibleTilePoint(mid, room, area, covers) ?? mid;
         glideTo({ x: p.x + (mid.x - to.x) / cam.zoom, y: p.y + (mid.y - to.y) / cam.zoom });
       }
     }
