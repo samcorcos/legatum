@@ -176,7 +176,7 @@ export function relationText(relation: Relation, view: PlayerView, { security = 
   if (relation.state === 'War') {
     const other = relation.a === view.team ? relation.b : relation.a;
     return [`War since turn ${relation.effective_turn}. Combat, captures and entry into this team’s territory are allowed.`,
-      ...(relation.declarers.includes(other) && !relation.declarers.includes(view.team) ? [`${empireTitle(view, other)} started it.`] : [])];
+      ...(relation.declarers.includes(other) && !relation.declarers.includes(view.team) ? [`${upperFirst(withThe(empireTitle(view, other)))} started it.`] : [])];
   }
   if (relation.state === 'Peace') {
     return [`No combat or captures; ${peaceBorders(relation, view)}. ${relation.guarantee_until > view.turn
@@ -199,7 +199,7 @@ export function relationText(relation: Relation, view: PlayerView, { security = 
       : 'You can leave now at no cost. Declaring war on an ally is a betrayal.');
   }
   if (relation.guarantee_until > view.turn) {
-    lines.push(`Peace truce with ${empireTitle(view, other)} remains guaranteed through turn ${relation.guarantee_until - 1}, even if this Alliance ends.`);
+    lines.push(`Peace truce with ${withThe(empireTitle(view, other))} remains guaranteed through turn ${relation.guarantee_until - 1}, even if this Alliance ends.`);
   }
   return lines;
 }
@@ -287,7 +287,7 @@ export function respondToOffer(p: PeaceProposal, action: DiplomaticAction, forec
   const what = offerLabel(p);
   const other = proposalCounterparty(forecastView, p, forecastView.team);
   const scope = isPeace(p) ? peaceScope(forecastView, p) : null;
-  const done = answerDecision(scope ? [accepting ? `Accepted ${scope.subject}; when both teams agree, it ${scope.ending}.` : `Declined ${scope.subject}; your wars continue.`, scope.reason].filter(Boolean).join(' ') : `${what} from ${empireTitle(forecastView, other)} ${accepting ? 'accepted' : 'declined'}`,
+  const done = answerDecision(scope ? [accepting ? `Accepted ${scope.subject}; when both teams agree, it ${scope.ending}.` : `Declined ${scope.subject}; your wars continue.`, scope.reason].filter(Boolean).join(' ') : `${what} from ${withThe(empireTitle(forecastView, other))} ${accepting ? 'accepted' : 'declined'}`,
     (orders) => queueDiplomacy(orders, action.order, forecastView), other);
   if (done) goToNextAnswer();
 }
@@ -314,7 +314,7 @@ export function respondToCall(call: WarCall, action: DiplomaticAction, forecastV
 
 /** Why an offer needs no reply: the queued order toward its sender that ends it. */
 export function endingText(o: Order, empire: string): string {
-  return o.type === 'DeclareWar' ? `Ended by your War on ${empire}` : `Ended by leaving the Alliance with ${empire}`;
+  return o.type === 'DeclareWar' ? `Ended by your War on ${withThe(empire)}` : `Ended by leaving the Alliance with ${withThe(empire)}`;
 }
 
 

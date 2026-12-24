@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { contextFromViews, formatEvent, type ReportLine } from '../../format';
+import { pendingOfferReason } from '../../offerStatus';
 import type { PendingDecision } from '../../turnFlow';
 import type { Event, PlayerView } from '../../types';
 import { nextDecision, nextStep, queueOrder, topDecision } from '../../turnFlow';
@@ -59,6 +60,8 @@ describe('This turn rows', () => {
     ] as PendingDecision[], []);
     expect(rows[0]).toMatchObject({ subject: 'The Celts', rest: 'offer Open Borders' });
     expect(rows[1]).toMatchObject({ subject: 'The Celts', rest: 'call you to war', sub: 'Against the Mongols · answer by turn 14' });
+    expect(pendingOfferReason(peoples, 2)).toMatch(/^The Celts’ Open Borders offer waits/);
+    expect(pendingOfferReason(peoples, 2, true)).toBe('Answer the Celts’ Open Borders offer first.');
   });
 
   it('gives a unit that can be promoted and needs orders one row, which opens the promotion', () => {

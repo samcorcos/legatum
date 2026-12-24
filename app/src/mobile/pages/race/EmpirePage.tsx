@@ -136,7 +136,7 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
           const supplying = view.players.find((p) => p.id === r.from)?.team === view.team;
           return <p key={`res-${i}`} className={supplying ? 'm-neg' : 'm-pos'} data-testid="active-resource-deal">{supplying ? `You supply ${r.amount} ${r.resource}` : `You get ${r.amount} ${r.resource}`} for {r.turns_left} more {r.turns_left === 1 ? 'turn' : 'turns'}</p>;
         })}
-        {betrayalsBy(view, team).map((b) => <p key={`${b.against}-${b.turn}`} className="m-neg">Broke an Alliance on turn {b.turn}: {b.against === view.team ? 'your team' : empireTitle(view, b.against)} won’t ally until turn {b.until}</p>)}
+        {betrayalsBy(view, team).map((b) => <p key={`${b.against}-${b.turn}`} className="m-neg">Broke an Alliance on turn {b.turn}: {b.against === view.team ? 'your team' : withThe(empireTitle(view, b.against))} won’t ally until turn {b.until}</p>)}
         {recentOfferOutcomes(view, reportHistory, seat, team).map((o) => <Fragment key={`${o.turn}-${o.text}`}>
           <p data-testid="offer-outcome">{o.text}{o.why && <><br />{o.why}</>}</p>
           {o.score && <details className="m-ep-score" data-testid="offer-score">
@@ -145,7 +145,7 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
             {o.score.note && <p>{o.score.note}</p>}
           </details>}
         </Fragment>)}
-        {unmet && <p className="m-vr-why">{notMetText(unmet.blocked_reason!, name)}</p>}
+        {unmet && <p className="m-vr-why">{notMetText(unmet.blocked_reason!, withThe(name))}</p>}
       </div>
 
       {live && <>
@@ -287,7 +287,7 @@ function WarRow({ view, team, action, orders }: { view: PlayerView; team: TeamId
   const editOrders = useGame((s) => s.editOrders);
   const queued = orders.some((o) => o.type === 'DeclareWar' && o.against === team);
   const just = useJustQueued(queued);
-  if (queued) return <QueuedLine name={`War on ${empireTitle(view, team)}`} testId="empire-queued-war" focus={just}
+  if (queued) return <QueuedLine name={`War on ${withThe(empireTitle(view, team))}`} testId="empire-queued-war" focus={just}
     onCancel={() => editOrders((os) => os.filter((o) => !(o.type === 'DeclareWar' && o.against === team)))}>
     {action.effective_turn === view.turn ? 'starts this turn' : `starts turn ${action.effective_turn}`}
   </QueuedLine>;
