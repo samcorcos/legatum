@@ -394,6 +394,26 @@ describe('a synced game whose download ends late', () => {
     expect(useGame.getState().error).toBeNull();
   });
 
+  it.each([['How to Play', 'a game'], ['Settings', 'a game'], ['Load Game', 'a game'], ['How to Play', 'an error']])(
+    'does nothing once the player has pressed %s, and Continue is ready again (%s)', async (door, ends) => {
+      vi.mocked(loadFromFile).mockResolvedValue(null);
+      const client = new FixtureClient();
+      await client.newGame(coopVsAiSetup('42', [{ name: 'Sam', faction: 'Rome' }]));
+      await show(<StrictMode><Title /></StrictMode>);
+      await press(cloud()!);
+      expect(cloud()!.disabled).toBe(true);
+      await press(named(door));
+      expect(cloud()!.disabled).toBe(false);
+      await end(ends === 'a game' ? new Response(JSON.stringify(saveFile(client, [client.view(0)]))) : new Response('unavailable', { status: 503 }));
+      expect(useGame.getState().screen).toBe('title');
+      expect(alert()).toBeUndefined();
+      // Asked for again, it opens.
+      await press(cloud()!);
+      await end(new Response(JSON.stringify(saveFile(client, [client.view(0)]))));
+      expect(useGame.getState().screen).toBe('game');
+    },
+  );
+
   it('still opens for a player who waits', async () => {
     const client = new FixtureClient();
     await client.newGame(coopVsAiSetup('42', [{ name: 'Sam', faction: 'Rome' }]));
@@ -419,7 +439,7 @@ describe('a synced game whose download ends late', () => {
     await show(<TitleScreen />);
     await press(cloud()!);
     await end(new Response('not a save'));
-    expect(alert()).toBe('Your synced game could not be read.');
+    expect(alert()).toBe('Your synced game could not be read. Try the device you last played it on.');
     expect(document.activeElement).toBe(named('Single Player'));
   });
 });

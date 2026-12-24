@@ -40,7 +40,7 @@ export async function resumeCloudSave(
   }
   const save = parseAutosave(text);
   if (!save) {
-    return { ok: false, error: 'Your synced game could not be read.' };
+    return { ok: false, error: 'Your synced game could not be read. Try the device you last played it on.' };
   }
   if (needsOnlineHost(save)) {
     const online = useGame.getState().online;

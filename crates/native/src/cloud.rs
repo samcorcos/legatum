@@ -57,7 +57,7 @@ const LOCAL_INSTEAD: &str =
     "Could not download your synced game. Continue opens this phone's save.";
 const DOWNLOAD_FAILED: &str =
     "Could not download your synced game. Check your connection and try again.";
-const SAVE_UNREADABLE: &str = "Your synced game could not be read.";
+const SAVE_UNREADABLE: &str = "Your synced game could not be read. Try the device you last played it on.";
 const OTHER_VERSION: &str =
     "This synced game was made by a different version of Legatum and can't be loaded.";
 const OTHER_PLAYERS: &str =

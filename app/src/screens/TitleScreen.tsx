@@ -167,9 +167,20 @@ function MainMenu({ phone, signIn, onMultiplayer, onHostSave }: { phone: boolean
   const [loadingCloud, setLoadingCloud] = useState(false);
   const continueRef = useRef<HTMLButtonElement>(null);
   const newGameRef = useRef<HTMLButtonElement>(null);
-  // Leaving this menu drops a synced game still downloading: it must not open over the screen the player went to.
-  const here = useRef(false);
-  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  // The synced game being downloaded. Leaving this menu, or pressing any other button on the title (How to Play, Settings,
+  // Load Game), drops it: it must not open over what the player went to.
+  const opening = useRef<object | null>(null);
+  useEffect(() => () => { opening.current = null; }, []);
+  useEffect(() => {
+    if (!loadingCloud) return;
+    const drop = (e: MouseEvent) => {
+      if (!(e.target as Element).closest?.('button')) return;
+      opening.current = null;
+      setLoadingCloud(false);
+    };
+    document.addEventListener('click', drop, true);
+    return () => document.removeEventListener('click', drop, true);
+  }, [loadingCloud]);
   // A failed download keeps the same game in Continue, to try again (localTakesOver).
   const [failedDownloads, setFailedDownloads] = useState(0);
   // A message about a synced game that never arrived: Continue stays the way forward.
@@ -227,14 +238,15 @@ function MainMenu({ phone, signIn, onMultiplayer, onHostSave }: { phone: boolean
   const canContinue = !!newestCloud || (!!auto && !olderAuto && !autoBlocked);
   useFocusAfterWait(loadingCloud, canContinue ? continueRef : session ? newGameRef : signIn);
   const continueCloud = async (summary: CloudSaveSummary) => {
+    const download = opening.current = {};
     setLoadingCloud(true);
     set({ error: null });
     const result = await resumeCloudSave(summary, {
       onHostSave,
       hostUnavailableError: OTHER_PLAYERS_OFFLINE,
-      stillWanted: () => here.current,
+      stillWanted: () => opening.current === download,
     });
-    if (!here.current) return;
+    if (opening.current !== download) return;
     setLoadingCloud(false);
     if (!result.ok && result.signedOut !== 'player') {
       if (result.downloadFailed) setFailedDownloads((n) => n + 1);

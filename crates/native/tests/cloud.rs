@@ -4,7 +4,7 @@
 use legatum_native::cloud::Cloud;
 use legatum_native::saves::game_turns;
 use legatum_native::session::ClientSession;
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -560,11 +560,9 @@ fn a_synced_game_opens_on_another_phone_and_two_lines_of_play_never_overwrite() 
     assert_eq!(request["path"], format!("/v1/saves/{campaign}"));
     assert_eq!(request["max_bytes"], 16 << 20);
     let failed = two.ask(json!({"m": "downloaded", "status": 0}));
-    assert!(
-        failed
-            .unwrap_err()
-            .starts_with("Could not download your synced game.")
-    );
+    assert!(failed
+        .unwrap_err()
+        .starts_with("Could not download your synced game."));
     two.ok(json!({"m": "downloaded", "status": 200}));
     let mut t = ClientSession::open_synced(&server.saves[&campaign].text, &campaign).unwrap();
     assert_eq!(t.campaign(), campaign);
@@ -620,7 +618,9 @@ fn a_downloaded_save_is_checked_like_a_chosen_file() {
     let mut s = game();
     let text = s.save(1_000).unwrap();
     let open = |text: &str, id: &str| ClientSession::open_synced(text, id).err();
-    let unreadable = Some("Your synced game could not be read.".to_string());
+    let unreadable = Some(
+        "Your synced game could not be read. Try the device you last played it on.".to_string(),
+    );
     assert_eq!(open("<html>", "a"), unreadable);
     assert_eq!(open(&text, "../../a"), unreadable);
     let changed = |edit: &dyn Fn(&mut Value, &mut Value)| {
@@ -631,11 +631,9 @@ fn a_downloaded_save_is_checked_like_a_chosen_file() {
         save.to_string()
     };
     let two = changed(&|_, g| g["players"][1]["is_human"] = json!(true));
-    assert!(
-        open(&two, "a")
-            .unwrap()
-            .starts_with("This game has other players.")
-    );
+    assert!(open(&two, "a")
+        .unwrap()
+        .starts_with("This game has other players."));
     let older = changed(&|_, g| g["save_version"] = json!(1));
     assert_eq!(
         open(&older, "a").unwrap(),
@@ -659,16 +657,12 @@ fn a_downloaded_save_is_checked_like_a_chosen_file() {
     // It is hosted online instead (Account's Host): the downloaded file is chosen on Multiplayer.
     assert_eq!(page["games"][0]["host"], json!(true));
     // Only a listed game is ever asked for.
-    assert!(
-        fresh
-            .ask(json!({"m": "download", "campaign": "../account"}))
-            .is_err()
-    );
-    assert!(
-        fresh
-            .ask(json!({"m": "remove", "campaign": "../account"}))
-            .is_err()
-    );
+    assert!(fresh
+        .ask(json!({"m": "download", "campaign": "../account"}))
+        .is_err());
+    assert!(fresh
+        .ask(json!({"m": "remove", "campaign": "../account"}))
+        .is_err());
 }
 
 #[test]
@@ -816,11 +810,9 @@ fn a_delete_is_doubted_only_while_nothing_has_settled_it() {
     let lost = |name: &str| {
         let mut phone = Phone::new(name);
         phone.sign_in("acc-1");
-        assert!(
-            phone
-                .ask(json!({"m": "account_deleted", "status": 0, "body": ""}))
-                .is_err()
-        );
+        assert!(phone
+            .ask(json!({"m": "account_deleted", "status": 0, "body": ""}))
+            .is_err());
         phone
     };
     let expired = "You were signed out. Sign in again.";
@@ -950,12 +942,10 @@ fn a_game_removed_on_another_device_does_not_come_back() {
     let page = phone.page();
     assert_eq!(page["local"][0]["turn"], 2);
     assert_eq!(page["status"], "1 game not synced");
-    assert!(
-        !phone
-            .root
-            .join(format!("Cloud/{campaign}.sending"))
-            .exists()
-    );
+    assert!(!phone
+        .root
+        .join(format!("Cloud/{campaign}.sending"))
+        .exists());
     phone.ok(json!({"m": "sync_local"}));
     phone.push(&mut server);
     assert_eq!(server.saves[&campaign].turn, 2);
@@ -1321,10 +1311,9 @@ fn sync_does_not_replace_a_copy_this_phone_has_not_seen() {
     one.ok(json!({"m": "sync_local"}));
     assert_eq!(one.list_and_push(&mut server), 0);
     assert_eq!(server.saves[&campaign].text, theirs);
-    assert!(
-        one.ask(json!({"m": "local_synced", "campaign": campaign}))
-            .is_err()
-    );
+    assert!(one
+        .ask(json!({"m": "local_synced", "campaign": campaign}))
+        .is_err());
     let page = one.page();
     assert_eq!(
         (&page["status"], &page["local"]),
