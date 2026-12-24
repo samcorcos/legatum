@@ -121,10 +121,12 @@
   background: var(--ink);
   border: none;
 }
-/* A seat this guest can't take is a flat outline with quiet words, so the framed cards are the ones to press.
-   The outline sits where the frame was: a seat that opens or closes keeps its size. */
+/* A seat this guest can't take is a thin outline with quiet words, so the framed cards are the ones to press.
+   The outline sits where the frame was, so the card keeps its size. The frame also drew the card's opaque fill,
+   so without it the card needs its own: the words must read over the painted map. */
 .join-seat.shut {
   border-image: none;
+  background: color-mix(in srgb, var(--panel) 70%, transparent) padding-box;
   box-shadow: inset 0 0 0 1px var(--line);
 }
 .join-seat.shut .join-name,
@@ -133,6 +135,9 @@
 }
 .join-seat.shut .join-rule {
   color: var(--muted);
+}
+.join-seat.shut .conn-dot {
+  background: var(--muted);
 }
 .join-seat.shut .join-top > :first-child {
   filter: grayscale(1);

@@ -48,7 +48,7 @@ export function JoinScreen() {
   // The host can open only a seat nobody is playing.
   const hostCanOpen = seats.some((s) => !isHost(s) && !s.connected);
   // This device's own seat first, then the open ones: on a phone they could be two screens down. A seat someone takes
-  // keeps its place while others are open, so the list never moves under a finger.
+  // keeps its place while others are open, so the cards a guest can press don't move.
   const key = `${own?.seat}|${noneOpen}|${seats.length}`;
   if (placed.current.key !== key) {
     const rank = (s: typeof seats[number]) => s === own ? 0 : isShut(s) ? 2 : 1;
@@ -105,7 +105,8 @@ export function JoinScreen() {
                   <span className={`conn-dot ${s.connected ? 'on' : ''}`} />
                   {host ? 'Host' : s.connected ? wasMine ? 'Your seat, in use right now' : 'In use' : reserved ? 'Reserved' : wasMine ? 'Your seat' : 'Open'}
                 </div>
-                {!host && !(reserved && s.connected) && <div className="join-cta">{reserved ? 'Ask the host to open this seat' : s.connected ? 'Take over' : `${wasMine ? 'Rejoin' : 'Play'} as ${s.name}`}</div>}
+                {/* A seat in use has nothing to say here, but keeps the line: the cards below must not move up under a finger. */}
+                {!host && <div className="join-cta">{reserved ? s.connected ? '\u00a0' : 'Ask the host to open this seat' : s.connected ? 'Take over' : `${wasMine ? 'Rejoin' : 'Play'} as ${s.name}`}</div>}
               </button>
             );
           })}
