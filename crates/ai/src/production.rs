@@ -5276,7 +5276,14 @@ impl Planner<'_> {
                                     },
                                 );
                             // Spare supply is valued by Production gained unless city growth has stalled.
-                            let supply = if threatened || d.yields.total.food - 2 * c.population < 4
+                            let industry_push = hard
+                                && self.decisions.midgame_industry_push > 0
+                                && !threatened
+                                && t.army >= cities
+                                && opt.turns <= 12;
+                            let food_floor = if industry_push { 2 } else { 4 };
+                            let supply = if threatened
+                                || d.yields.total.food - 2 * c.population < food_floor
                             {
                                 0
                             } else {
@@ -5284,6 +5291,7 @@ impl Planner<'_> {
                             };
                             (180 + k.economy * 4 + k.military) * gain * 60 / opt.cost.max(1)
                                 + supply
+                                + i32::from(industry_push) * 700
                                 - self.legacy_foundry_food_cost(building)
                         }
                         BuildingKind::University => 140 + k.science * 5,
