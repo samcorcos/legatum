@@ -194,7 +194,7 @@ function warToStrike(view: PlayerView, peaceful: Spot[], orders: Order[]): strin
   const starts = teams.flatMap((t) => { const war = warDeclaration(view, t); return 'action' in war ? [war.action.effective_turn] : []; });
   if (!starts.length) return 'within reach, but at Peace';
   const strike = `within reach, but at Peace: declare War ${teams.length === 1 ? `${open.length < peaceful.length ? `on ${peaceWith(view, open).join(' and ')} ` : ''}to strike`
-    : `on ${open.length < peaceful.length ? 'another' : 'one'} to strike it`}`;
+    : `on ${open.length < peaceful.length ? 'one of the others' : 'one'} to strike it`}`;
   if (starts.every((turn) => turn > view.turn)) return `${strike} next turn`;
   return `${strike}. ${starts.some((turn) => turn > view.turn) ? 'War on an ally starts next turn' : 'You can strike the same turn'}`;
 }

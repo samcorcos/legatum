@@ -390,7 +390,7 @@ pub fn war_to_strike(view: &PlayerView, peaceful: &[Spot], orders: &[Order]) -> 
     }
     let strike = match (teams.len() > 1, open.len() < peaceful.len()) {
         (true, false) => "declare War on one to strike it".to_string(),
-        (true, true) => "declare War on another to strike it".into(),
+        (true, true) => "declare War on one of the others to strike it".into(),
         (false, false) => "declare War to strike".into(),
         (false, true) => format!(
             "declare War on {} to strike",

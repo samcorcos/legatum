@@ -142,7 +142,7 @@ describe('what an aircraft is doing, in plain words', () => {
     expect([peaceStrikeText(v, 1, []), peaceStrikeText(v, 1, queued), peaceStrikeText(v, 2, queued)])
       .toEqual(['Declare War, strike next turn', 'War starts next turn', 'Declare War and strike']);
     addUnit(v, 3, 'Spearman', fromOffset(12, 8));
-    expect(why(queued)).toBe('3 empires are within reach, but at Peace: declare War on another to strike it. You can strike the same turn.');
+    expect(why(queued)).toBe('3 empires are within reach, but at Peace: declare War on one of the others to strike it. You can strike the same turn.');
     v.units = v.units.filter((u) => u.owner !== 2 && u.owner !== 3);
     expect(why()).toBe('The Mongols are within reach, but at Peace: declare War to strike next turn.');
     expect(why(queued)).toBe('The Mongols are within reach, but at Peace: War starts next turn.');

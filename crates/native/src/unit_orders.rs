@@ -329,7 +329,6 @@ fn peaceful_team_at(view: &PlayerView, h: Hex) -> Option<(TeamId, legatum_core::
         })
 }
 
-/// War on `team` is queued this turn.
 impl ClientSession {
     pub(crate) fn unit_order(&mut self, call: UnitCall) -> Result<(), String> {
         let UnitCall { unit, request } = call;
