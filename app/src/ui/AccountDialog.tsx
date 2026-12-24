@@ -59,6 +59,7 @@ export function AccountDialog({
       ref={dialog}
       className="modal end-turn-confirmation account-dialog"
       data-testid="account-dialog"
+      data-game-overlay=""
       aria-labelledby={titleId}
       onCancel={(e) => {
         e.preventDefault();

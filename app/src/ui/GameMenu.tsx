@@ -115,6 +115,13 @@ export function GameMenu() {
     ref.current?.querySelector<HTMLElement>('.menu-pop button')?.focus();
     return () => window.removeEventListener('pointerdown', close);
   }, [open]);
+  // A closing <dialog> gives focus back to whatever held it when it opened, so the Menu button takes it first: the
+  // menu row is gone by then, and the page behind an open dialog can't be focused.
+  const openWindow = (show: (open: boolean) => void) => {
+    trigger.current?.focus();
+    setOpen(false);
+    show(true);
+  };
   return (
     <div className="menu" ref={ref} data-game-overlay={open ? '' : undefined}
       onKeyDown={(e) => {
@@ -142,7 +149,7 @@ export function GameMenu() {
           <path d="M3 5h12M3 9h12M3 13h12" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
         </svg>
       </button>
-      {earlier && turn !== undefined && <EarlierTurnDialog campaign={currentCampaign()} current={turn} onClose={() => { setEarlier(false); trigger.current?.focus(); }} />}
+      {earlier && turn !== undefined && <EarlierTurnDialog campaign={currentCampaign()} current={turn} onClose={() => setEarlier(false)} />}
       {open && (
         <div className="menu-pop" id="game-menu">
           {kind !== 'remote' && (
@@ -158,7 +165,7 @@ export function GameMenu() {
               </button>
               {/* Going back is for games on this screen only: an online game's host would rewind everyone. */}
               {kind === 'wasm' && turn !== undefined && turn > 1 &&
-                <button onClick={() => (setOpen(false), setEarlier(true))}>Load an earlier turn…</button>}
+                <button onClick={() => openWindow(setEarlier)}>Load an earlier turn…</button>}
               <hr />
             </>
           )}
@@ -169,11 +176,11 @@ export function GameMenu() {
             </>
           )}
           {accountsEnabled() && (
-            <button onClick={() => (setOpen(false), setAccountOpen(true))}>
+            <button onClick={() => openWindow(setAccountOpen)}>
               {signedIn ? [account.label, account.sub].filter(Boolean).join(' · ') : 'Sign in…'}
             </button>
           )}
-          <button onClick={() => (setOpen(false), setSettingsOpen(true))}>Settings</button>
+          <button onClick={() => openWindow(setSettingsOpen)}>Settings</button>
           {!readOnly && !inOnlineGame && speechRecognitionSupported() && (
             <button
               role="menuitemcheckbox"
@@ -225,8 +232,8 @@ export function GameMenu() {
           </details>
         </div>
       )}
-      {settingsOpen && <SettingsDialog onClose={() => { setSettingsOpen(false); trigger.current?.focus(); }} />}
-      {accountOpen && <AccountDialog onClose={() => { setAccountOpen(false); trigger.current?.focus(); }} />}
+      {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} />}
+      {accountOpen && <AccountDialog onClose={() => setAccountOpen(false)} />}
     </div>
   );
 }

@@ -25,3 +25,22 @@ it.each([
   expect(container.querySelector('.menu-foot')!.textContent).toBe(foot);
   unmount();
 });
+
+it.each(['Settings', 'Account'])('gives the focus back to the Menu button when %s closes', (row) => {
+  owner = null;
+  // A browser gives the focus back to whatever held it when the dialog opened; happy-dom doesn't, so read that here.
+  const heldBy: (Element | null)[] = [];
+  const showModal = vi.spyOn(HTMLDialogElement.prototype, 'showModal').mockImplementation(function (this: HTMLDialogElement) {
+    heldBy.push(document.activeElement);
+    this.setAttribute('open', '');
+  });
+  const { container, unmount } = render(<GameMenu />);
+  const menu = screen.getByRole('button', { name: 'Menu' });
+  fireEvent.click(menu);
+  fireEvent.click(screen.getByRole('button', { name: row }));
+  expect(heldBy).toEqual([menu]);
+  // The advisor's card stays away while any of the menu's windows is open.
+  expect(container.querySelector('dialog')!.hasAttribute('data-game-overlay')).toBe(true);
+  unmount();
+  showModal.mockRestore();
+});
