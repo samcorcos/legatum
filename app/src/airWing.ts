@@ -4,7 +4,7 @@
 import { RULES, UNIT_NAME, siegeBonusOf } from './data';
 import { guardRange, hasUnlimitedAirRange, isFighter, readyNotice, strikeRange } from './airText';
 import { distance, hexAt, hexEq, tileIndex, within } from './hex';
-import { atWar, barbariansSpareMe, relationKindOf, warDeclaration, warQueuedLater, warQueuedNow } from './diplomacy';
+import { atWar, barbariansSpareMe, relationKindOf, relationWith, warDeclaration, warQueuedLater, warQueuedNow } from './diplomacy';
 import { BARBARIAN, isBarbarian, ownerName } from './barbarians';
 import { UNKNOWN_EMPIRE, unmetPlayer } from './empires';
 import { airOrderPlane, describeOrder, pendingAirOrder, pendingPromoteOrder, queuedAircraftDisbands } from './orders';
@@ -204,7 +204,10 @@ function warToStrike(view: PlayerView, peaceful: Spot[], orders: Order[]): strin
   const reach = `within reach, but ${peaceTie(view, peaceful)}`;
   if (!teams.length) return `${reach}: War starts next turn`;
   const starts = teams.flatMap((t) => { const war = warDeclaration(view, t); return 'action' in war ? [war.action.effective_turn] : []; });
-  if (!starts.length) return `${reach}: you can't declare War now`;
+  if (!starts.length) {
+    const until = teams.map((t) => relationWith(view, t)?.guarantee_until ?? 0);
+    return `${reach}: you can't declare War ${until.every((turn) => turn > view.turn) ? `before turn ${Math.min(...until)}` : 'now'}`;
+  }
   // "Declare War" already says you are not at War, and the longest hint has no room to say it twice. An alliance is worth saying.
   const strike = `${peaceWord(view, peaceful) === 'allied' ? reach : 'within reach'}: declare War ${teams.length === 1 ? `${open.length < peaceful.length ? `on ${peaceWith(view, open).join(' and ')} ` : ''}to strike`
     : `on ${open.length < peaceful.length ? 'one of the others' : 'one'} to strike it`}`;

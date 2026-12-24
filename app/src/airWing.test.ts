@@ -149,6 +149,11 @@ describe('what an aircraft is doing, in plain words', () => {
     v.diplomacy.actions.forEach((a) => { a.blocked_reason = 'Peace is guaranteed'; });
     expect(why()).toBe("The Mongols are within reach, but at Peace: you can't declare War now.");
     expect(peaceStrikeText(v, 1, [])).toBe("Can't declare War now");
+    // A Peace guarantee says when it ends: `guarantee_until` is the first turn War can be declared.
+    const relation = v.diplomacy.relations.find((r) => [r.a, r.b].includes(v.team) && [r.a, r.b].includes(1))!;
+    relation.guarantee_until = v.turn + 6;
+    expect(why()).toBe(`The Mongols are within reach, but at Peace: you can't declare War before turn ${v.turn + 6}.`);
+    relation.guarantee_until = v.turn;
     v.players.find((p) => p.id === 1)!.faction = 'Athens';
     expect(why()).toBe("Athens is within reach, but at Peace: you can't declare War now.");
   });

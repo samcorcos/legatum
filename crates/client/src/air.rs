@@ -7,7 +7,7 @@
 //! The web's Hold, Sleep and Heal are answers kept by the client, not orders: here an aircraft is `held` when the
 //! player answered "keep it as it is" this turn; asleep and healing are not ported yet.
 
-use crate::diplomacy::{war_declaration, war_queued, war_queued_now};
+use crate::diplomacy::{relation_with, war_declaration, war_queued, war_queued_now};
 use crate::rel::{allied_owner, at_war, team_of};
 use legatum_core::data::{
     self, fighter_guard_radius, has_unlimited_air_range, is_aircraft, is_fighter, unit_name,
@@ -414,6 +414,21 @@ pub fn peace_strike_text(view: &PlayerView, owner: PlayerId, orders: &[Order]) -
     }
 }
 
+/// Whether something in reach can be struck, or have War declared on it now: not so under a Peace guarantee, or with War
+/// on an ally already queued (TS `airChoices`, `canStrike`).
+pub fn can_strike(
+    view: &PlayerView,
+    hostile: &[Spot],
+    peaceful: &[Spot],
+    orders: &[Order],
+) -> bool {
+    !hostile.is_empty()
+        || peaceful.iter().any(|s| {
+            team_of(view, s.owner)
+                .is_some_and(|t| !war_queued(orders, t) && war_declaration(view, t).is_ok())
+        })
+}
+
 /// What War would do about targets you are not at War with, after `peaceful_in_reach` (TS `warToStrike`). A War is
 /// with a whole team, so it is teams that make it a choice. War on an ally starts next turn, so there is no strike this
 /// turn; and during a Peace guarantee no War can be declared.
@@ -440,7 +455,16 @@ pub fn war_to_strike(view: &PlayerView, peaceful: &[Spot], orders: &[Order]) -> 
         .map(|a| a.effective_turn)
         .collect();
     if starts.is_empty() {
-        return ": you can't declare War now".into();
+        let until: Vec<u32> = teams
+            .iter()
+            .map(|t| relation_with(view, *t).map_or(0, |r| r.guarantee_until))
+            .collect();
+        return match until.iter().min() {
+            Some(turn) if *turn > view.turn => {
+                format!(": you can't declare War before turn {turn}")
+            }
+            _ => ": you can't declare War now".into(),
+        };
     }
     let strike = match (teams.len() > 1, open.len() < peaceful.len()) {
         (true, false) => "declare War on one to strike it".to_string(),

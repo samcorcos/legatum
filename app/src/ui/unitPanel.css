@@ -106,6 +106,8 @@
   .game .refined-unit-panel .improve-reason { line-height: 1.3; margin: 2px 0 0; }
   .game .refined-unit-panel .act-needs { row-gap: 0; }
   .game .refined-unit-panel .act-pair .act { padding: 4px; min-height: 28px; gap: 4px; white-space: nowrap; }
+  /* Skip on its own row under Heal sits as close as the other rows. */
+  @media (pointer: fine) { .game .refined-unit-panel .act-pair.has-heal { row-gap: 3px; } }
   .game .refined-unit-panel .unit-orders { gap: 3px; }
   .game .refined-unit-panel .act-pair .action-icon { display: none; }
   .game .refined-unit-panel .act-pair .kbd { font-size: 9px; padding: 1px 3px; }
