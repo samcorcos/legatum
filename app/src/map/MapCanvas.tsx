@@ -200,6 +200,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     zoomAnim.current = null;
   };
   const [hover, setHover] = useState<Hover | null>(null);
+  // Where the mouse last was on the map: a move of the camera puts another tile under it without a pointer event.
+  const mouseAt = useRef<Point>({ x: 0, y: 0 });
   const [dragTarget, setDragTarget] = useState<Hex | null>(null);
   const gesture = useRef(emptyGesture());
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1104,6 +1106,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     let lastFonts = -1;
     let reported = '';
     let lastCam = { x: NaN, y: NaN, zoom: NaN };
+    let settled: ReturnType<typeof setTimeout> | undefined;
     let hadFullMotion = false;
     let lastIdle = -Infinity;
     // The selection ring as the last frame drew it, and the clock of the last frame that drew more than the ring.
@@ -1461,6 +1464,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       if (camMoved) {
         lastCam = { x: c.x, y: c.y, zoom: c.zoom };
         placeInspector.current?.();
+        // Once the camera rests, the hover card, route preview and hover mark follow what is now under a still mouse.
+        clearTimeout(settled);
+        settled = setTimeout(() => setHover((h) => h && { hex: targetAtScreen(mouseAt.current.x, mouseAt.current.y) }), 120);
       }
       // Terrain chunks still rendering, or fonts and icons arriving: keep drawing.
       // A clipped frame that finished a chunk, or settled on another zoom level, has shown it in its boxes only.
@@ -1489,6 +1495,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     return () => {
       paintRecording.current = null;
       cancelAnimationFrame(raf);
+      clearTimeout(settled);
       canvas.removeEventListener('contextrestored', onContextRestored);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
@@ -1755,6 +1762,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // The map re-renders (and redraws) only when the hovered tile changes, never for each pixel the mouse
   // moves inside it: on a crowded late-game map that per-pixel work made hover and clicks lag.
   const updateMouseHover = (point: Point) => {
+    mouseAt.current = point;
     const h = targetAtScreen(point.x, point.y);
     if (!hover || !hexEq(hover.hex, h)) setHover({ hex: h });
   };

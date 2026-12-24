@@ -7,7 +7,7 @@ import { createMapSurface, type MapSurface } from './mapSurface';
 import { MapCanvas } from './MapCanvas';
 import { tileOnScreen } from './screenPos';
 import { clearPerspectiveTerrain, draw, HEX_SIZE, type Camera } from './render';
-import { hexEq, hexToPixel, neighbors, tileIndex } from '../hex';
+import { hexEq, hexToPixel, neighbors, pixelToHex, tileIndex } from '../hex';
 import { useGame } from '../store';
 import * as cityFire from '../cityFire';
 import { FixtureClient, spawnUnit } from '../test/fixtureEngine';
@@ -641,6 +641,29 @@ describe('selecting a city under a panel', () => {
     frame(later + 400);
     expect(camera().x).toBeCloseTo(asked.x);
     expect(camera().y).toBeCloseTo(asked.y);
+  });
+
+  it('leaves the hover on what is under a still mouse once it has stopped', () => {
+    selectCovered();
+    const send = (type: string) => act(() => { map.dispatchEvent(new PointerEvent(type, { clientX: 700, clientY: 300, pointerType: 'mouse', bubbles: true })); });
+    const hovered = () => vi.mocked(draw).mock.lastCall![1].hover;
+    const under = () => pixelToHex(camera().x + 200 / camera().zoom, camera().y, HEX_SIZE);
+    const before = under();
+    send('pointermove');
+    frame(performance.now() + 10);
+    expect(hovered()).toEqual(before);
+    frame(performance.now() + 400);
+    act(() => vi.advanceTimersByTime(120));
+    frame(performance.now() + 450);
+    expect(hovered()).toEqual(under());
+    expect(hovered()).not.toEqual(before);
+    // A mouse that has left the map gets no hover back.
+    send('pointerout');
+    act(() => centerOnWorld(900, 700, false));
+    frame(performance.now() + 500);
+    act(() => vi.advanceTimersByTime(120));
+    frame(performance.now() + 550);
+    expect(hovered()).toBeNull();
   });
 
   it('is there at once with reduced motion', () => {
