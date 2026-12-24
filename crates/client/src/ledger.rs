@@ -13,6 +13,15 @@ use legatum_core::view::{PlayerPublic, PlayerView};
 use legatum_core::{Faction, PlayerId, VpSource};
 use serde::Serialize;
 
+/// When a hold wins, in words (TS `holdWhen`): "in 7 turns", "in 1 turn", "this turn".
+pub fn hold_when(left: u32) -> String {
+    match left {
+        0 => "this turn".into(),
+        1 => "in 1 turn".into(),
+        n => format!("in {n} turns"),
+    }
+}
+
 /// A faction goal's name (TS `FACTION_GOAL[f].name`).
 pub fn goal_name(faction: Faction) -> &'static str {
     match faction {
@@ -452,11 +461,7 @@ pub fn ledger(view: &PlayerView) -> Ledger {
             .filter(|h| h.turns_held >= 1 && h.turns_needed >= 1)
             .map(|h| {
                 let left = h.turns_needed.saturating_sub(h.turns_held);
-                let when = match left {
-                    0 => "this turn".to_string(),
-                    1 => "in 1 turn".to_string(),
-                    n => format!("in {n} turns"),
-                };
+                let when = hold_when(left);
                 let who = if row.you {
                     if members.len() > 1 {
                         "Your team wins".to_string()

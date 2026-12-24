@@ -21,6 +21,7 @@ pub use reveals::Seen;
 pub use strips::strips;
 
 use legatum_client::diplomacy::{empire_name, plural_name, verb_for};
+use legatum_client::ledger::hold_when;
 use legatum_client::pickers::item_name;
 use legatum_client::report::{cap, with_the};
 use legatum_core::history::Chronicle;
@@ -1260,23 +1261,20 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
         }
         m.lines.push(standing);
     }
-    // A team holding its target, and how soon it wins.
-    if let Some(hold) = view.standings.iter().find(|s| s.victory_hold.is_some()) {
-        let h = hold
-            .victory_hold
-            .unwrap_or(legatum_core::view::VictoryHold {
-                turns_held: 0,
-                turns_needed: 0,
-            });
-        let left = h.turns_needed.saturating_sub(h.turns_held);
-        let turns = if left == 1 {
-            "1 turn".to_string()
-        } else {
-            format!("{left} turns")
-        };
+    // The team holding its target that wins soonest, yours first when level, as on the web.
+    if let Some((hold, left)) = rows
+        .iter()
+        .filter_map(|r| {
+            let s = view.standings.iter().find(|s| s.team == r.0)?;
+            let h = s.victory_hold?;
+            Some((s, h.turns_needed.saturating_sub(h.turns_held)))
+        })
+        .min_by_key(|(s, left)| (*left, s.team != view.team))
+    {
+        let when = hold_when(left);
         m.lines.push(if hold.team == view.team {
             format!(
-                "{you} {} {} VP and {} in {turns} if {}.",
+                "{you} {} {} VP and {} {when} if {}.",
                 if you == "You" { "hold" } else { "holds" },
                 hold.vp,
                 if you == "You" { "win" } else { "wins" },
@@ -1289,7 +1287,7 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
         } else {
             let name = team_label(view, hold.team);
             format!(
-                "{} {} {} VP and {} in {turns} unless someone stops them.",
+                "{} {} {} VP and {} {when} unless someone stops them.",
                 cap(&with_the(&name)),
                 verb_for(&name, "hold"),
                 hold.vp,
@@ -1862,6 +1860,42 @@ mod tests {
             says(&view, verbs);
             assert_eq!(line(&view).starts_with("The "), faction == Faction::Inca);
         }
+    }
+
+    /// With two holds the score check names the one that wins soonest, whatever the order of the standings; a hold
+    /// with no turns left wins "this turn".
+    #[test]
+    fn the_score_check_names_the_hold_that_wins_soonest() {
+        let (mut view, _, _) = views();
+        let hold = |held| {
+            Some(legatum_core::view::VictoryHold {
+                turns_held: held,
+                turns_needed: 10,
+            })
+        };
+        let mut theirs = view.standings[0].clone();
+        theirs.team = view
+            .players
+            .iter()
+            .find(|p| p.team != view.team)
+            .unwrap()
+            .team;
+        theirs.vp = theirs.target;
+        theirs.victory_hold = hold(3);
+        let mut mine = view.standings[0].clone();
+        mine.team = view.team;
+        mine.vp = mine.target;
+        mine.victory_hold = hold(10);
+        view.standings = vec![theirs, mine];
+        let said = |view: &PlayerView, words: &str| {
+            let m = age_moment(view, 3);
+            assert!(m.lines.iter().any(|l| l.contains(words)), "{words}: {m:?}");
+        };
+        said(&view, "this turn if ");
+        view.standings[1].victory_hold = hold(1);
+        said(&view, "in 7 turns unless someone stops them.");
+        view.standings[0].victory_hold = hold(1);
+        said(&view, "in 9 turns if ");
     }
 
     /// Any team reaching its victory target is told to every player, from their own side, and leads to the race; not

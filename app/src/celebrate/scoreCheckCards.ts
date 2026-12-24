@@ -4,7 +4,7 @@
 // Public facts and your own view only. Everything here reads the view; nothing here is a rule.
 import type { BuildingKind, Faction, PlayerId, PlayerView } from '../types';
 import { BUILDING_NAME, BUILDING_STATS, ERA_COUNT, FACTION_GOAL, GREAT_WORK_ICON, GREAT_WORKS, TECH_NAME, buildingIconName, effectiveTurnLimit, eraName, factionGoalVp, isGreatWork, theName } from '../data';
-import { rowIsPlural } from '../raceView';
+import { holdWhen, rowIsPlural } from '../raceView';
 import { UNMET_NAME, buildVpModel } from '../vpModel';
 import { TWO_VP_FROM_ERA } from '../ageCards';
 import { ageCards, cardStatus, priceLabel, scoresByItself, type AgeCardState } from './ageCardText';
@@ -110,6 +110,11 @@ export interface AgeBoard {
 const metName = (view: PlayerView, id: PlayerId) => unmetTeam(view, view.players.find((p) => p.id === id)?.team ?? -1) ? UNKNOWN_EMPIRE : empireOfPlayer(view, id);
 /** A row's name in a sentence: "an unknown empire" for one you haven't met. */
 const rowName = (r: { unmet: boolean; label: string }) => (r.unmet ? UNKNOWN_EMPIRE : r.label);
+/** Rows in a sentence: the empires not met go last and are counted once, "the Celts and 2 unknown empires". */
+const rowNames = (rows: { unmet: boolean; label: string }[]): string => {
+  const met = rows.filter((r) => !r.unmet), hidden = rows.length - met.length;
+  return listEmpires([...met.map((r) => r.label), ...(hidden ? [hidden === 1 ? UNKNOWN_EMPIRE : `${hidden} unknown empires`] : [])]);
+};
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const ord = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`;
 const and = (names: string[]) => names.length <= 1 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
@@ -145,20 +150,21 @@ export function scoreCheckFor(view: PlayerView, era: number, first: PlayerId, be
   let standing = `${you}: ${mine?.vp ?? 0} VP.`;
   let leader = '';
   if (mine) {
-    const tied = model.rows.filter((r) => r !== mine && r.vp === mine.vp && r.rank === mine.rank).sort((a, b) => Number(a.unmet) - Number(b.unmet)).map(rowName);
+    const tied = model.rows.filter((r) => r !== mine && r.vp === mine.vp && r.rank === mine.rank);
     standing = tied.length
-      ? `${you}: ${plural(mine.vp, 'VP', 'VP')}, tied ${ord(mine.rank)} with ${listEmpires(tied)}.`
+      ? `${you}: ${plural(mine.vp, 'VP', 'VP')}, tied ${ord(mine.rank)} with ${rowNames(tied)}.`
       : `${you}: ${plural(mine.vp, 'VP', 'VP')}, ${ord(mine.rank)} of ${model.rows.length}.`;
     const top = model.rows.filter((r) => r.rank === 1);
     const next = model.rows.find((r) => r.rank > 1);
     const firstTop = top[0];
     if (top.length === 1 && firstTop === mine) leader = next ? `${you === 'You' ? 'You lead' : 'Your team leads'} by ${plural(mine.vp - next.vp, 'VP', 'VP')}.` : '';
-    else if (firstTop) leader = `${top.length > 1 ? 'Leaders' : 'Leader'}: ${listEmpires(top.map(rowName))}, ${plural(firstTop.vp, 'VP', 'VP')}.`;
+    // Tied at the top, the standing line already names the others.
+    else if (firstTop && !top.includes(mine)) leader = `${top.length > 1 ? 'Leaders' : 'Leader'}: ${rowNames(top)}, ${plural(firstTop.vp, 'VP', 'VP')}.`;
   }
   const holding = model.holds[0];
   const hold = holding?.hold
-    ? holding.isMine ? `${you} ${you === 'You' ? 'hold' : 'holds'} ${holding.vp} VP and ${you === 'You' ? 'win' : 'wins'} in ${plural(holding.hold.left, 'turn')} if ${you === 'You' ? 'you keep' : 'it keeps'} them.`
-      : `${cap(withThe(rowName(holding)))} ${rowIsPlural(holding) ? 'hold' : 'holds'} ${holding.vp} VP and ${rowIsPlural(holding) ? 'win' : 'wins'} in ${plural(holding.hold.left, 'turn')} unless someone stops them.`
+    ? holding.isMine ? `${you} ${you === 'You' ? 'hold' : 'holds'} ${holding.vp} VP and ${you === 'You' ? 'win' : 'wins'} ${holdWhen(holding.hold.left)} if ${you === 'You' ? 'you keep' : 'it keeps'} them.`
+      : `${cap(withThe(rowName(holding)))} ${rowIsPlural(holding) ? 'hold' : 'holds'} ${holding.vp} VP and ${rowIsPlural(holding) ? 'win' : 'wins'} ${holdWhen(holding.hold.left)} unless someone stops them.`
     : null;
 
   const opener = first === view.me ? `You reached the ${name} era first.` : `${cap(withThe(metName(view, first)))} reached the ${name} era first.`;

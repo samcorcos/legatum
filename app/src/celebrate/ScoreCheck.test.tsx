@@ -90,6 +90,20 @@ describe('the score check model', () => {
     const card = scoreCheckFor(view, 3, view.me);
     expect(card.hold).toBe('The Mongols hold 10 VP and win in 4 turns unless someone stops them.');
     expect(card.track[10].pieces.map((p) => p.faction)).toEqual(['Mongols']);
+    mongols.victory_hold = { turns_held: 10, turns_needed: 10 };
+    expect(scoreCheckFor(view, 3, view.me).hold).toBe('The Mongols hold 10 VP and win this turn unless someone stops them.');
+  });
+
+  it('counts the empires you have not met, and names no leaders when you are one of them (#2883)', () => {
+    const view = withScoreCheck(base);
+    view.diplomacy = { ...view.diplomacy, met: [view.team], relations: view.diplomacy.relations.filter((r) => r.state !== 'War') };
+    expect(scoreCheckFor(view, 3, view.me).standing).toBe('You: 3 VP, tied 2nd with 2 unknown empires.');
+    for (const s of view.standings) if (s.team !== view.team) s.vp = 5;
+    expect(scoreCheckFor(view, 3, view.me).leader).toBe(`Leaders: ${view.standings.length - 1} unknown empires, 5 VP.`);
+    for (const s of view.standings) s.vp = 5;
+    const tied = scoreCheckFor(view, 3, view.me);
+    expect(tied.standing).toBe(`You: 5 VP, tied 1st with ${view.standings.length - 1} unknown empires.`);
+    expect(tied.leader).toBe('');
   });
 });
 
