@@ -275,6 +275,8 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
       await cities.locator('summary').click();
       await expect(cities).not.toContainText(/Requires|already stands|\b1 turns|\b0 turns/);
       if (tech === 'Banking') await expect(cities.getByText('Already built')).toHaveCount(2);
+      // The Grand Canal has a Where to build list, which gives each city's turns: its forecasts are only what the cities make.
+      if (tech === 'Guilds') await expect(cities).not.toContainText(/to build|Waits|Needs|Already/);
       expect((await cities.innerText()).split('once this is built').length).toBeLessThanOrEqual(2);
       // Said by Where to build (the Grand Canal has it) or by the forecast, never both.
       expect((await forecasts.innerText()).split(/No city can build it|can't build it (?:now|yet)/).length).toBeLessThanOrEqual(2);

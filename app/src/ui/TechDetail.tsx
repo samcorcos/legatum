@@ -64,8 +64,9 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
   const own = view.cities.filter((c) => c.owner === view.me && c.detail);
   const needsMet = !!unlock.predecessor && own.length > 0 && own.every((c) => hasBuilding(c.detail!.buildings, unlock.predecessor!));
   const showNeeds = !!needs && !needsMet && (!!unlock.locked_note || line?.reason !== needs);
-  // When no city can build it, the forecasts are only reasons, and "Compare all cities" already lists them.
-  const listed = line?.kind === 'none' && free.length === 0;
+  // "Compare all cities" above already gives each city's build turns or its reason, so under it the forecasts keep
+  // only what that list lacks: what a city makes once this is built.
+  const rows = line ? (building ? free : []) : unlock.cities ?? [];
   const noBuild = build || said ? null : noBuildYet(view, unlock, tomb, output);
   const ready = build ? view.turn + build.totalTurns - 1 : 0;
   const late = ready > effectiveTurnLimit(view.turn_limit);
@@ -101,10 +102,10 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
           <div className="bd-note">Starts right after research, at today's output.</div>
         </div>}><span><strong>{first}</strong>{!late && ` in ${build.city}`}</span></Tip>
       : <span className="muted">{noBuild}</span>}</p>}
-    {!unlock.locked_note && !listed && unlock.cities && unlock.cities.length > 0 && <details><summary>City forecasts</summary>
-      {building && free.length > 0 && <p className="muted">Under each city: what it makes once this is built, at today's population.</p>}
-      <ul className="city-forecasts">{unlock.cities.map((c) => <li key={c.city}>
-      <b>{view.cities.find((city) => city.id === c.city)?.name}</b>: {c.blocker ? plainReason(c.blocker) : short.get(c.city) ?? (c.build_turns !== null ? `${turnsWord(c.build_turns)} to build from scratch` : tomb ? 'Waits for the tomb' : `No ${output} to build it now`)}
+    {!unlock.locked_note && rows.length > 0 && <details><summary>City forecasts</summary>
+      {building && free.length > 0 && <p className="muted">{line ? 'What each city makes' : 'Under each city: what it makes'} once this is built, at today's population.</p>}
+      <ul className="city-forecasts">{rows.map((c) => <li key={c.city}>
+      <b>{view.cities.find((city) => city.id === c.city)?.name}</b>{!line && <>: {c.blocker ? plainReason(c.blocker) : short.get(c.city) ?? (c.build_turns !== null ? `${turnsWord(c.build_turns)} to build from scratch` : tomb ? 'Waits for the tomb' : `No ${output} to build it now`)}</>}
       {building && free.includes(c) && <><br />{yieldKeys.map((k, i) => <Fragment key={k}>{i > 0 && ' · '}<Tip content={<YieldSourceTable yields={c.yields_after} k={k} />}><span><Amount n={c.yields_after.total[k]} unit={YIELD_LABEL[k] as AmountUnit} /></span></Tip></Fragment>)}{changesFood && <><br /><Tip content={<div className="bd-note">The Food left after feeding the city's population.</div>}><span>Surplus Food: {c.food_surplus_after}</span></Tip></>}
         {unlock.yields.food > 0 && c.turns_to_eight_after !== undefined && population(c.city) < 8 && <><br /><Tip content={<div className="bd-note">As if the {unlock.name} were built today. New tiles are not counted.</div>}><span>{population(c.city) < 6 && c.turns_to_six_after !== undefined && <>{growth(6, c.turns_to_six_after)}<br /></>}{growth(8, c.turns_to_eight_after)}</span></Tip></>}</>}
     </li>)}</ul></details>}

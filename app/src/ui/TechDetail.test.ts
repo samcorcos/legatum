@@ -125,4 +125,23 @@ describe('city forecasts', () => {
     const one = { ...bank, cities: bank.cities!.slice(0, 1) } as TechUnlock;
     expect(show(one, { ...v, cities: v.cities.slice(0, 1), research: { unlocks: [one], known: [] } } as unknown as PlayerView)).toContain('No city can build it yet');
   });
+
+  it('leaves build turns and reasons to the Where to build list when there is one', () => {
+    // A Bank is costly, so with two cities "Compare all cities" lists each city's turns or reason above the forecasts.
+    const bank = { ...granary, item: { kind: 'Building', building: 'Bank' }, name: 'Bank', yields: { gold: 9 }, cost_breakdown: { total: 600, parts: [['Listed cost', 600]] } } as unknown as TechUnlock;
+    const city = (id: number, name: string) => ({ id, name, owner: 0, detail: { buildings: [], options: [], unavailable: [], producing: null, production_queue: [] } });
+    const show = (u: TechUnlock) => renderToStaticMarkup(createElement(UnlockDetail, { view: { ...empire('Rome', [city(1, 'Roma'), city(2, 'Capua')]), research: { unlocks: [u], known: [] } } as unknown as PlayerView, unlock: u, turns: 3 })).replace(/<[^>]+>/g, ' ');
+    const forecasts = (u: TechUnlock) => show(u).split('City forecasts')[1]!;
+    const both = forecasts(bank);
+    expect(both).toContain('What each city makes once this is built');
+    expect(both).toMatch(/Roma\s+9\s+Food/);
+    expect(both).toContain('Capua');
+    expect(both).not.toMatch(/turns|from scratch/);
+    // A city that can't build it has no forecast, and the list above gives its reason.
+    const oneBlocked = { ...bank, cities: bank.cities!.map((c, i) => (i ? { ...c, blocker: 'Requires Market', build_turns: null } : c)) } as TechUnlock;
+    expect(forecasts(oneBlocked)).toContain('Roma');
+    expect(forecasts(oneBlocked)).not.toMatch(/Capua|Market/);
+    // A cheap building has no list, so its forecasts still say both.
+    expect(detail(empire('Rome'))).toContain('Thebes: 5 turns to build from scratch');
+  });
 });
