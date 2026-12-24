@@ -606,6 +606,8 @@ describe('a threat before any hit lands (#1665)', () => {
     const near = variant(view, { keep: 0, hp: 30, wallsHp: 0, attackedLastTurn: false, add: [{ kind: 'Archer', at: [5, 5] }, { kind: 'Archer', at: [4, 4] }] });
     const from = (faction: Faction) => whoLine(citiesUnderAttack(playAs(near, citiesUnderAttack(near, null)[0].attackers[0].owner, faction), null)[0]);
     expect(from('Mongols')).toMatch(/^2 Archers from the Mongols can hit /);
+    // The heading is a label: the name alone.
+    expect(citiesUnderAttack(playAs(near, citiesUnderAttack(near, null)[0].attackers[0].owner, 'Mongols'), null)[0].fromLabel).toBe('Mongols');
     expect(from('Rome')).toMatch(/^2 Archers from Rome can hit /);
   });
 

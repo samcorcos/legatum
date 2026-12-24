@@ -1,4 +1,4 @@
-import { bearing, empireOfPlayer, UNKNOWN_EMPIRE, unmetPlayer } from '../empires';
+import { bearing, empireIfMet, empireOfPlayer, UNKNOWN_EMPIRE, unmetPlayer } from '../empires';
 import { rivalBuilders as rivalsOnWonder, rivalBuilderText } from '../wonderRace';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { purchasePreviews, tilePurchasePreview } from './productionPurchases';
@@ -45,7 +45,7 @@ import { isPermanentlyUnavailable, missingForQueue, nestBuildingUpgrades, progre
 import { feel } from '../feel';
 import { answerDecision } from '../notice';
 import { upperFirst } from '../plural';
-import { RESOURCE_INFO, isStrategic, needText, nileYields, supplyPerMine, supplyRuleText } from '../resources';
+import { RESOURCE_INFO, isStrategic, needText, nileYields, supplyPerMine, supplyRuleText, withThe } from '../resources';
 import { CostChip } from './CostChip';
 import { Amount, Amounts, Quantity } from './Amounts';
 import { ResourceReason, openResourceChip } from './ResourceReason';
@@ -1125,7 +1125,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
             <span className="cp-now-item"><ItemArt item={producing} faction={owner?.faction} size={16} /><span className="cp-now-name">{meterName(producing)}</span></span>
           </> : raceLost ? <>
             <span className="cp-now-item"><ItemArt item={{ kind: 'Building', building: raceLost.building }} faction={owner?.faction} size={16} /><span className="cp-now-name">{BUILDING_NAME[raceLost.building]}</span></span>
-            <span className="cp-now-tag" data-testid="wonder-lost-tag">lost to {empireOfPlayer(view, raceLost.winner)}</span>
+            <span className="cp-now-tag" data-testid="wonder-lost-tag">lost to {withThe(empireIfMet(view, raceLost.winner))}</span>
           </> : waitingQueue && queue[0] ? <>
             <span className="cp-now-item"><ItemArt item={queue[0]} faction={owner?.faction} size={16} /><span className="cp-now-name">{meterName(queue[0])}</span></span>
             <span className={`cp-now-tag${headStarts ? ' starts' : ''}`}>{waitingTag(d) ?? 'waiting'}</span>

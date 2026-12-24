@@ -621,6 +621,9 @@ describe('the Mongols’ Yam Relay Station moments', () => {
     after.courier_halls = [{ of: 2, holder: 0, city: city.id }];
     const moments = momentsForTurn([{ type: 'CityCaptured', city: city.id, from: 2, to: 0 }, lost(2), got(0)], 0, view, after);
     expect(moments.map((m) => m.title)).toEqual(['The Yam Relay Station is taken']);
+    expect(moments[0].details[1]).toMatch(/^[A-Z].* lost the points and the road\./);
+    const from = momentsForTurn([lost(2), got(0)], 0, view, playAs(after, 2, 'Mongols'));
+    expect(from[0].details[1]).toMatch(/^The Mongols lost the points and the road\./);
   });
 });
 

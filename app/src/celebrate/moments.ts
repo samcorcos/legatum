@@ -590,11 +590,10 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           const hall = after.courier_halls?.find((h) => h.holder === e.player);
           const at = (hall && cities.get(hall.city)?.pos) ?? capital(e.player);
           const named = hall ? cities.get(hall.city)?.name : undefined;
-          const nameOf = (id: number) => empire(id);
           if (from !== null && from !== e.player) {
             push(i, e.player, { tier: 'major', at, title: 'The Yam Relay Station is taken',
               effect: `+${e.vp} VP · you hold the Yam Relay Station${named ? ` in ${named}` : ''}`, lore: 'The road follows the banner over the city. So do the points.',
-              details: [`Every empire may cross all of your land at Peace now: guard it, or accept the traffic.`, `${nameOf(from)} lost the points and the road. A rival that takes the city takes both.`],
+              details: [`Every empire may cross all of your land at Peace now: guard it, or accept the traffic.`, `${Empire(from)} lost the points and the road. A rival that takes the city takes both.`],
               deltas: [{ counter: 'vp', amount: e.vp }], emblem: 'hall', building: 'YamRelayStation',
               gain: { name: 'Yam Relay Station', how: `${You(e.player)} took the Yam Relay Station${named ? ` in ${named}` : ''}.`, keep: heldWith(named ?? 'its city') } });
           } else if (e.again || from !== null) {

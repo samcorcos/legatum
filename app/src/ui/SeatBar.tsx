@@ -29,7 +29,8 @@ import { AirWatch } from './AirWatch';
 import { OpenSeatButton } from './OpenSeatButton';
 import { RemoveSeatButton } from './RemoveSeatButton';
 import { BUILDING_NAME, itemName } from '../data';
-import { empireOfPlayer } from '../empires';
+import { empireIfMet } from '../empires';
+import { withThe } from '../resources';
 import { bankruptcyWarning, FORECAST_ASSUMPTIONS, idleProductionWarning, woundedNearEnemies } from './forecastWarnings';
 import { useReducedMotion } from './useReducedMotion';
 import { motionStill } from './motion';
@@ -221,7 +222,7 @@ export function SeatBar({ phoneDetails = false, onDone, race }: { phoneDetails?:
       label: 'Choose production',
       sub: automationNeedsChoice ? `${nextCity.name} · ${AUTOMATION_NO_CHOICE}`
         : next?.kind === 'city' && next.refused ? `${nextCity.name} · ${next.refused}`
-        : nextCity.detail?.wonder_lost ? `${nextCity.name} · ${BUILDING_NAME[nextCity.detail.wonder_lost.building]} lost to ${empireOfPlayer(view, nextCity.detail.wonder_lost.winner)}`
+        : nextCity.detail?.wonder_lost ? `${nextCity.name} · ${BUILDING_NAME[nextCity.detail.wonder_lost.building]} lost to ${withThe(empireIfMet(view, nextCity.detail.wonder_lost.winner))}`
         : `${nextCity.name}${idleProductionWarning(nextCity.detail) ? ` · ${nextCity.detail!.idle_production_waste} Production wasted next turn` : ''}`,
       onClick: goToPending,
       kind: 'todo',

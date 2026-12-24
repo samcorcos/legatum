@@ -1,6 +1,6 @@
 import { BUILDING_NAME, itemName, sameItem, theName } from './data';
 import { pluralName, upperFirst } from './plural';
-import { empireOfPlayer } from './empires';
+import { empireIfMet, empireOfPlayer } from './empires';
 import { withThe } from './resources';
 import type { BuildingKind, CityDetail, CityView, Faction, GreatWorkView, PlayerView } from './types';
 
@@ -39,11 +39,11 @@ export function blockedQueueHead(detail: CityDetail, faction?: Faction): string 
 }
 
 /** The stopped city's decision: why it has nothing to build, and the choice it wants. */
-export function wonderLostDecision(view: Pick<PlayerView, 'players'>, city: Pick<CityView, 'name'>, detail: CityDetail, faction?: Faction): string | null {
+export function wonderLostDecision(view: Pick<PlayerView, 'players' | 'team' | 'diplomacy'>, city: Pick<CityView, 'name'>, detail: CityDetail, faction?: Faction): string | null {
   const loss = detail.wonder_lost;
   if (!loss) return null;
   const blocked = blockedQueueHead(detail, faction);
-  return `${wonderLostLine(withThe(empireOfPlayer(view, loss.winner)), loss.building, city.name, loss.production, loss.gold)} Choose what ${city.name} builds next.${blocked ? ` ${blocked}` : ''}`;
+  return `${wonderLostLine(withThe(empireIfMet(view, loss.winner)), loss.building, city.name, loss.production, loss.gold)} Choose what ${city.name} builds next.${blocked ? ` ${blocked}` : ''}`;
 }
 
 /** Turns a rival's public wonder build needs at its public rate, or null when its rate is unknown. */

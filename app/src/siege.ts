@@ -288,8 +288,10 @@ export interface CityAlarm {
   forecast: Forecast;
   /** What the attackers are, in words: "3 Spearmen". */
   force: string;
-  /** Whose they are: "Byzantium · Rival". */
+  /** Whose they are, in a sentence: "the Mongols", "the barbarians". */
   from: string;
+  /** The same as a label, by name alone: "Mongols", "Barbarians". Only an attack's heading shows it. */
+  fromLabel?: string;
 }
 
 const teamIds = (view: PlayerView) => new Set(view.players.filter((p) => p.team === view.team).map((p) => p.id));
@@ -493,7 +495,8 @@ export function citiesUnderAttack(view: PlayerView, lastHits: readonly CityHit[]
       const forecast = attackers.length && nearby.length ? withJoiners(alone, captureForecast(view, city.id, attackers, nearby, potential).forecast, nearby.length, potential) : alone;
       out.push({ kind: 'attack', cityId: city.id, name: city.name, hp: city.hp, maxHp: city.max_hp, walls: city.walls_hp ?? 0, wallsName: itemName({ kind: 'Building', building: 'Walls' }, factionOf(view, city.owner)), wallsMax: city.walls_max_hp ?? 0, hit, attackedLastTurn, attackers, approaching: nearby, perTurn, wallsPerTurn, forecast,
         force: forceText(attackers.map((u) => ({ kind: u.kind, faction: factionOf(view, u.owner) }))),
-        from: fromText(attackers.map((u) => u.owner), (id) => withThe(empireOfPlayer(view, id))) });
+        from: fromText(attackers.map((u) => u.owner), (id) => withThe(empireOfPlayer(view, id))),
+        fromLabel: [...new Set(attackers.map((u) => u.owner))].map((id) => (isBarbarian(id) ? 'Barbarians' : empireOfPlayer(view, id))).join(', ') });
       continue;
     }
     // Early warning: an army (two or more of one empire) within three tiles, not yet beside the city.
