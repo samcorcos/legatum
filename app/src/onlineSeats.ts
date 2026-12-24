@@ -1,6 +1,7 @@
 // Online: each seat's status as the seat list shows it (desktop ui/SeatBar.tsx::OnlineSeats, phone This turn rows in
 // mobile/sheets/ThisTurnSheet.tsx). A human who is not connected reads "Away", or "Away · AI plays" while a Hard AI plays
 // the seat, never "Planning" (legatum-ui, online lobby and dropped players).
+import { connectionWord } from './connectionWords';
 import { unmetPlayer } from './empires';
 import type { NetState } from './store';
 import type { Faction, PlayerView } from './types';
@@ -19,7 +20,7 @@ export interface SeatRow {
   status: 'Ready' | 'Planning' | 'Away' | 'Away · AI plays' | 'Observing';
   ready: boolean;
   connected: boolean;
-  /** The connection in a word or two: online, offline, reconnecting…, seat lost, open, not connected. */
+  /** The connection in a word or two: online, open, not connected; your own as the top bar says it (reconnecting, seat lost, seat taken, disconnected). */
   conn: string;
   orders: number;
   /** The host may let another device take this seat (the player is away and the seat still held for them). */
@@ -35,7 +36,7 @@ export function seatRows(net: Pick<NetState, 'seats' | 'mySeat' | 'conn' | 'stat
     const ready = me ? myReady : !!st.ready;
     const connected = me ? net.conn === 'open' : !!st.connected;
     const status: SeatRow['status'] = p?.alive === false ? 'Observing' : !me && !connected ? (st.stand_in ? 'Away · AI plays' : 'Away') : ready ? 'Ready' : 'Planning';
-    const conn = connected ? (me ? st.name ?? p?.name ?? '' : 'online') : me ? (net.credentialRejected ? 'seat lost' : net.conn === 'reconnecting' ? 'reconnecting…' : 'offline') : st.reserved === false ? 'open' : 'not connected';
+    const conn = connected ? (me ? st.name ?? p?.name ?? '' : 'online') : me ? connectionWord(net).toLowerCase() : st.reserved === false ? 'open' : 'not connected';
     return {
       seat: st.seat, player: st.player, me, name: me ? 'You' : st.name ?? p?.name ?? 'Player', ownName: st.name ?? p?.name ?? null,
       faction: p && !unmetPlayer(view!, p.id) ? p.faction : null, status, ready, connected, conn, orders: me ? myOrders : st.orders ?? 0,

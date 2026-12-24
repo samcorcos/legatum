@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef } from 'react';
 import { keepTurns } from '../format';
-import { noConnectionReason } from '../connectionWords';
+import { noConnectionReason, retrying } from '../connectionWords';
 import { useGame } from '../store';
 import { pendingDecisions, queueOrder, reviewDecision, type PendingDecision } from '../turnFlow';
 import { awayLine, awayPlayers, namesList, type AwayPlayer } from '../awayPlayers';
@@ -52,6 +52,8 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
   const offline = useGame((s) => s.client?.kind === 'remote' && s.net?.conn !== 'open');
   const net = useGame((s) => s.net);
   const blocked = useGame((s) => !!s.busy) || offline;
+  // The connection is over: the way on is the banner's buttons, which this dialog would cover and block.
+  const over = offline && !!net && !retrying(net);
   const dialog = useRef<HTMLDialogElement>(null);
   const firstButton = useRef<HTMLButtonElement>(null);
   const title = useId();
@@ -69,6 +71,7 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
     firstButton.current?.focus({ preventScroll: true });
     return () => { el.close(); if (opener?.isConnected) opener.focus({ preventScroll: true }); };
   }, [current, review]);
+  useLayoutEffect(() => { if (over && current) close(); }, [over, current]);
   if (!current || !review) return null;
   // VP you could still score this turn: the primary claims it when no decision comes first.
   const points = pointsAvailable(review.view, review.orders, errors[review.seat]);

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { connectionTip, connectionWord, noConnectionReason } from './connectionWords';
+import { connectionTip, connectionWord, noConnectionReason, retrying } from './connectionWords';
 import type { ConnState } from './remote';
 import type { NetState } from './store';
 
@@ -8,6 +8,8 @@ const net = (conn: ConnState, is_local = false) => ({ conn, status: { is_local }
 it('says "Reconnecting" only while the game is retrying', () => {
   expect((['open', 'connecting', 'reconnecting', 'closed', 'taken'] as const).map((conn) => connectionWord({ conn })))
     .toEqual(['Online', 'Reconnecting', 'Reconnecting', 'Disconnected', 'Seat taken']);
+  expect((['connecting', 'reconnecting', 'closed', 'taken'] as const).map((conn) => retrying({ conn }))).toEqual([true, true, false, false]);
+  expect(retrying({ conn: 'reconnecting', credentialRejected: true })).toBe(false);
   expect(connectionTip(net('reconnecting'))).toBe('Connection lost: reconnecting automatically');
   expect(connectionTip(net('closed'))).toBe('Disconnected from the game.');
   expect(connectionTip(net('taken'))).toBe('This seat is now being played in another window.');

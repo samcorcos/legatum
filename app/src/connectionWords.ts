@@ -17,6 +17,9 @@ export function connectionWord(net: Connection): string {
   }
 }
 
+/** Whether the app is trying to get back by itself. Otherwise a lost connection waits for the player: reclaim, rejoin or leave. */
+export const retrying = (net: Connection): boolean => connectionWord(net) === 'Reconnecting';
+
 /** Why the turn can't be ended while the connection is down. */
 export function noConnectionReason(net: Connection | null): string {
   if (net?.credentialRejected) return 'You no longer hold your seat. Reclaim it to end the turn.';

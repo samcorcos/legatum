@@ -189,6 +189,8 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   const { next, wrap } = nextStep(decisions, selection, view);
   const blocked = busy || disconnected || resolvingToEnd;
   const hot = armed || review;
+  // A button that can't be tapped neither looks armed nor asks for a second tap.
+  const live = hot && !blocked;
   // A tap on an end button: opened armed (a review), it ends; otherwise the first tap arms and a second, past the guard, ends.
   const endTap = () => { if (tooSoon()) return; if (review || two.tap(true)) end(); };
   // The second tap ends planning (a review opened elsewhere is only shown while its plan is unchanged: `review`).
@@ -206,16 +208,16 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   } else if (next) {
     const w = nextWords(view, next, next.kind === 'siege' ? alarms.find((a) => a.cityId === next.id)?.forecast.short : undefined);
     foot = <>
-      <button type="button" className={`m-btn grow${hot ? ' armed' : ''}`} data-testid="phone-end-anyway" data-wide={solo ? 'Tap again to end turn' : 'Tap again to be ready'} disabled={blocked}
-        onClick={endTap}>{hot ? (solo ? 'Tap again to end turn' : 'Tap again to be ready') : solo ? 'End turn anyway' : 'Ready anyway'}</button>
+      <button type="button" className={`m-btn grow${live ? ' armed' : ''}`} data-testid="phone-end-anyway" data-wide={solo ? 'Tap again to end turn' : 'Tap again to be ready'} disabled={blocked}
+        onClick={endTap}>{live ? (solo ? 'Tap again to end turn' : 'Tap again to be ready') : solo ? 'End turn anyway' : 'Ready anyway'}</button>
       <button type="button" className="m-btn pri grow" data-primary-action disabled={blocked}
         onClick={() => { close(); useGame.getState().nextDecision(wrap); feel.select(); }}>Next: {w.what}</button>
     </>;
   } else {
     // Nothing left: Ready ends planning, unless a player is away, when the first tap says so and the second ends it.
     const asks = away.length > 0 || review;
-    foot = <button type="button" className={`m-btn pri grow${hot ? ' armed' : ''}`} data-primary-action data-testid="phone-ready" data-wide={asks ? 'Tap again to be ready' : undefined} disabled={blocked}
-      onClick={() => { if (asks) { endTap(); return; } if (tooSoon()) return; close(); readyAndPass(); }}>{hot ? 'Tap again to be ready' : solo ? 'End turn' : 'Ready'}</button>;
+    foot = <button type="button" className={`m-btn pri grow${live ? ' armed' : ''}`} data-primary-action data-testid="phone-ready" data-wide={asks ? 'Tap again to be ready' : undefined} disabled={blocked}
+      onClick={() => { if (asks) { endTap(); return; } if (tooSoon()) return; close(); readyAndPass(); }}>{live ? 'Tap again to be ready' : solo ? 'End turn' : 'Ready'}</button>;
   }
   // Why the second tap is asked for: who is away and what that means for their empires (legatum-ui, dropped players).
   // One line each: the problem (a player away, the host reconnecting) in the accent, the opportunity (VP available) in ink.
@@ -232,7 +234,8 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
     <section ref={sheet} tabIndex={-1} data-keys-pass="" className="m-fl m-sheet" role="dialog" aria-modal="true" aria-label={watching ? 'Turn report' : 'This turn'} data-testid="this-turn-sheet" data-tab={reportTab ? 'report' : 'need'}>
       <header className="m-sh">
         {watching ? <h2>Turn report</h2> : <><h2>Turn {endTurn(view)}{!view.continued_after_victory && showsTurnLimit(endTurn(view), effectiveTurnLimit(view.turn_limit)) && ` of ${effectiveTurnLimit(view.turn_limit)}`}</h2>
-        <span className="m-mut">{calendarLabel(endTurn(view))}</span></>}
+        {/* "Timer unavailable" takes the date's place: on a 320 px phone both don't fit beside the close button. */}
+        {!(clock && disconnected) && <span className="m-mut">{calendarLabel(endTurn(view))}</span>}</>}
         {clock && <span className="m-mut" role="timer">· {clock}</span>}
         <span className="m-grow" />
         <button type="button" className="m-x" aria-label={watching ? 'Close Turn report' : 'Close This turn'} onClick={close}><Icon name="ui-cross" size={16} /></button>
