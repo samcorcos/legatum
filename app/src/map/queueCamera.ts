@@ -1,6 +1,6 @@
 // The engagement queue's camera and skip keys (#2097 Part 2; legatum-ui "Engagement queue"). While your fights play
-// one at a time, the camera glides to each one only when it lies outside the central frame (QUEUE_SAFE_FRAME) of the
-// map below the fight strip, and
+// one at a time, the camera glides to each one only when it lies outside the central frame (QUEUE_SAFE_FRAME; its top
+// edge is measured over the map below the fight strip), and
 // never again once the player takes the map: a drag or click (which also skips), a zoom, or an armed order (a mode
 // or a unit picked). A jump the game makes on its own (the advisor stands down while the queue plays) does not end
 // it. Esc or a map click or drag skips what is left; Space never does, it skips a unit.
@@ -71,10 +71,11 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
       shown = k;
       const r = canvas.getBoundingClientRect(), p = q.beats[k].center;
       const sx = (p.x - cam.x) * cam.zoom + r.width / 2, sy = (p.y - cam.y) * cam.zoom + r.height / 2;
-      // A fight just under the strip would show its damage figures behind it (#2428): the frame is of the map below.
-      const cover = stripCover(r.top, r.height);
-      const mx = r.width * (1 - QUEUE_SAFE_FRAME) / 2, my = (r.height - cover) * (1 - QUEUE_SAFE_FRAME) / 2;
-      if (r.width && (sx < mx || sx > r.width - mx || sy < cover + my || sy > r.height - my)) glideTo(p);
+      // A fight just under the strip would show its damage figures behind it (#2428): the frame's top edge is
+      // measured over the map below the strip. Its other edges stay where they were.
+      const cover = stripCover(r.top, r.height), m = (1 - QUEUE_SAFE_FRAME) / 2;
+      const mx = r.width * m, top = cover + (r.height - cover) * m, foot = r.height * (1 - m);
+      if (r.width && (sx < mx || sx > r.width - mx || sy < top || sy > foot)) glideTo(p);
     }
     if (t < q.end) frameId = requestAnimationFrame(tick);
   };
