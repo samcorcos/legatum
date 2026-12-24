@@ -587,7 +587,7 @@ struct AirWingPageView: View {
 
 /// A row on the air wing page: what, a line under it, a figure on the right; the chosen row is outlined in ink.
 private struct AirRowLabel: View {
-    /// An aircraft's painting; nil on a row about anything else.
+    /// An aircraft's painting, drawn whole (a round crop cuts its wings); nil on a row about anything else.
     var picture: PictureInfo? = nil
     let title: String
     /// A muted note after the title (" · this aircraft").
@@ -601,7 +601,7 @@ private struct AirRowLabel: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
-            if let picture { GamePicture(picture, size: 36) }
+            if let picture { GamePicture(picture, size: 40, frame: .plain) }
             VStack(alignment: .leading, spacing: 2) {
                 (Text(title).foregroundColor(dim ? Atlas.muted : Atlas.ink)
                     + Text(mark ?? "").foregroundColor(Atlas.muted))
@@ -637,7 +637,7 @@ struct AirAimBar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .center, spacing: 8) {
-                GamePicture(aim.picture, size: 36)
+                GamePicture(aim.picture, size: 40, frame: .plain)
                 Text(aim.title)
                     .font(Atlas.title(22))
                     .foregroundColor(Atlas.ink)
