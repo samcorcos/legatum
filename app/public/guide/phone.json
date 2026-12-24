@@ -1766,7 +1766,7 @@
     },
     {
      "k": "p",
-     "t": "**Price:** Each Production building in a German city costs 1 Food."
+     "t": "**Price:** Each Production building in a German city costs 1 Food. An upgraded building keeps the cost of the ones it replaced."
     },
     {
      "k": "p",
@@ -2106,7 +2106,7 @@
     },
     {
      "k": "p",
-     "t": "**Price:** Every land military unit requires city population 2+ and consumes 1 population on training or purchase."
+     "t": "**Price:** A city needs population 2 or more to train or buy a land military unit, which takes 1 population."
     },
     {
      "k": "p",
@@ -2154,11 +2154,11 @@
     },
     {
      "k": "p",
-     "t": "**Strength:** Unit upgrades cost 0 Gold, and armies, cities, and Alliances pay no Gold upkeep."
+     "t": "**Strength:** Mit'a: unit upgrades cost 0 Gold, and armies, cities, and Alliances pay no Gold upkeep."
     },
     {
      "k": "p",
-     "t": "**Price:** No Gold at all; each military unit past two costs 3 Food/turn from your cities."
+     "t": "**Price:** You have no Gold. Each military unit past two costs 3 Food a turn, paid by your cities."
     },
     {
      "k": "p",
