@@ -46,31 +46,31 @@ pub const FEAT_SCALE: i64 = 1000;
 
 /// Calibrated L2-regularized logistic regression intercept (milli-logits) for 6-player Hard.
 /// Fitted offline via `crates/sim/examples/value_fn_data.rs` + `tools/sim/fit_value_fn.py --l2 100`
-/// on 399/400 finished 6-player Hard games (seeds `2001..2400`, 16,528 rows;
-/// 5-fold seed-grouped CV: log_loss=0.3783, brier=0.1191, brier_skill=+22.29%).
-pub const BIAS: i32 = -1635;
+/// on 599/600 finished 6-player Hard games (seeds `120001..120600`, 27,526 rows;
+/// 5-fold seed-grouped CV: log_loss=0.3977, brier=0.1242, brier_skill=+13.63%).
+pub const BIAS: i32 = -1617;
 
 /// Calibrated L2-regularized logistic regression weights (milli-logits per 1000 feature units).
-/// Order matches `FEATURE_NAMES`. Fitted offline on disjoint training seeds `2001..2400` (`l2=100`).
+/// Order matches `FEATURE_NAMES`. Fitted offline on disjoint training seeds `120001..120600` (`l2=100`).
 pub const WEIGHTS: [i32; NUM_FEATURES] = [
-    -11,  // vp_progress
-    487,  // vp_gap_leader
-    320,  // cities_share
-    761,  // cities_gap_leader
-    80,   // pop_own
-    217,  // army_share
-    647,  // army_gap_leader
-    388,  // science_share
-    1565, // science_gap_leader
-    586,  // prod_own_rate
-    461,  // economy_share
-    30,   // gold_net_rate
-    229,  // era_lead
-    -311, // active_wars
-    -279, // threatened_cities
-    -15,  // capitals_and_wonders
-    158,  // strategic_supply
-    484,  // phase_vp_interaction
+    -91,  // vp_progress
+    319,  // vp_gap_leader
+    381,  // cities_share
+    1166, // cities_gap_leader
+    -2,   // pop_own
+    183,  // army_share
+    663,  // army_gap_leader
+    323,  // science_share
+    1209, // science_gap_leader
+    420,  // prod_own_rate
+    491,  // economy_share
+    64,   // gold_net_rate
+    209,  // era_lead
+    -195, // active_wars
+    -311, // threatened_cities
+    49,   // capitals_and_wonders
+    144,  // strategic_supply
+    292,  // phase_vp_interaction
 ];
 
 /// Compact `PlayerView`-only feature vector (all entries in fixed-point permille, `1000 = 1.0`).
