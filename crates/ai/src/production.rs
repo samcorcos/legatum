@@ -3147,6 +3147,26 @@ impl Planner<'_> {
                 return true;
             }
         }
+        if self.no_gold()
+            && self.difficulty == AiDifficulty::Hard
+            && legatum_core::data::pays_upkeep(unit)
+            && !self.funding_front(ci, c)
+            && !self.at_war()
+        {
+            let cities = self.ctx.own_cities.len() as i32;
+            let army = self
+                .ctx
+                .own_units
+                .iter()
+                .filter(|u| u.military && u.kind != UnitKind::Scout)
+                .count() as i32;
+            if army >= cities
+                && self.inca_net_food()
+                    < cities * 3 + legatum_core::data::INCA_MITA_ARMY_FOOD_UPKEEP
+            {
+                return true;
+            }
+        }
         let turns = self.decisions.troop_runway;
         if turns <= 0
             || self.difficulty != legatum_core::AiDifficulty::Hard
