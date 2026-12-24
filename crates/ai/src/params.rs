@@ -1115,7 +1115,9 @@ const BUILTIN_HARD_SWITZERLAND_DECISIONS: &[(&str, i32)] = &[
 /// `BUILTIN_FACTION_DECISIONS` + 21 Hard undo overrides with the 19 effective non-default
 /// rules-grounded genes (Easy/Normal unchanged, Hard Sparta behavior bit-identical).
 const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
+    ("air_tech", 400),
     ("approach_scout", 1),
+    ("army_hard_extra", 2),
     ("army_military_bonus", 0),
     ("army_war_extra", 3),
     ("campaign_march_patience", 12),
@@ -1127,6 +1129,7 @@ const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
     ("contain_stack_weight", 35),
     ("early_campaign_muster", 1),
     ("engaged_assault_keep", 1),
+    ("era_entry_percent", 45),
     ("escort_home_distance", 0),
     ("feudalism_bias", 140),
     ("industry_tech_bonus", 140),
@@ -1143,14 +1146,14 @@ const BUILTIN_HARD_SPARTA_DECISIONS: &[(&str, i32)] = &[
     ("sparta_conquest_bundle", 0),
     ("sparta_march_min_hp", 50),
     ("storm_forecast", 2),
-    ("surplus_purchase_percent", 240),
+    ("surplus_purchase_percent", 260),
     ("target_wall_cost", 180),
     ("unit_preservation", 135),
     ("veteran_value_percent", 70),
     ("walled_prize", 1),
     ("walls_near_enemy_bonus", 200),
     ("war_shrine_drive", 1),
-    ("war_siege", 180),
+    ("war_siege", 220),
 ];
 
 /// Hard Germany replacement table (replaces 47 legacy entries; Easy/Normal stay bit-identical).
