@@ -306,13 +306,15 @@ export function formatBreakdown(b: Breakdown): string {
 const possessiveOf = (name: string) => (name.endsWith('s') ? `${name}'` : `${name}'s`);
 /** "Rome is", "Mongols are": the verb after an empire's name. */
 const isOrAre = (name: string) => (pluralName(name) ? 'are' : 'is');
-/** A player named as everywhere else in the UI: "You", or their empire, never a raw seat name. */
+/** A player as a sentence names them: "You", or their empire ("the Celts", "Sparta"), never a raw seat name. */
 const who = (ctx: ReportContext, id: PlayerId | null) =>
-  id === null ? 'nobody' : id === ctx.me ? 'You' : (ctx.empireOf?.(id) ?? ctx.playerName(id));
+  id === null ? 'nobody' : id === ctx.me ? 'You' : withThe(ctx.empireOf?.(id) ?? ctx.playerName(id));
 /** The same, as an object ("from you"). */
 const whom = (ctx: ReportContext, id: PlayerId | null) => (id === ctx.me ? 'you' : who(ctx, id));
 const possessive = (ctx: ReportContext, id: PlayerId) => (isBarbarian(id) ? 'Barbarian' : id === ctx.me ? 'Your' : possessiveOf(who(ctx, id)));
 const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+/** A line that opens with an empire's name starts with a capital: "The Celts", "An unknown empire". */
+const capEmpire = (text: string) => (/^an unknown empire/.test(text) || (text.startsWith('the ') && pluralPeople(text)) ? cap(text) : text);
 /** Where it happened, by the nearest known city, or the map target when none is known. */
 const at = (ctx: ReportContext, hex: Hex) => {
   const place = ctx.place?.(hex);
@@ -329,7 +331,7 @@ const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&
 function renamePlayers(view: PlayerView, text: string, nameOf = empireIfMet): string {
   return [...view.players].sort((a, b) => b.name.length - a.name.length).reduce((out, p) => out.replace(
     new RegExp(`(^|[^\\w])${escapeRegExp(p.name)}'s `, 'g'),
-    (_, before: string) => `${before}${p.id === view.me ? 'your' : possessiveOf(nameOf(view, p.id))} `,
+    (_, before: string) => `${before}${p.id === view.me ? 'your' : possessiveOf(withThe(nameOf(view, p.id)))} `,
   ), text);
 }
 
@@ -340,7 +342,7 @@ function renameSubject(view: PlayerView, text: string, nameOf = empireIfMet): st
     if (!subject.test(text)) continue;
     if (view.players.filter((other) => other.name === p.name).length !== 1) return text;
     return text.replace(subject, (_, verb: string) =>
-      p.id === view.me ? `you ${verb === 'was' ? 'were' : verb} ` : `${nameOf(view, p.id)} ${verb} `);
+      p.id === view.me ? `you ${verb === 'was' ? 'were' : verb} ` : `${withThe(nameOf(view, p.id))} ${verb} `);
   }
   return text;
 }
@@ -359,9 +361,8 @@ function line(
   text: string,
   opts: Partial<Omit<ReportLine, 'category' | 'text'>> = {},
 ): ReportLine {
-  // A line that opens with an unmet empire starts with a capital, like every other line,
-  // unless it begins with a player-authored literal prefix (e.g. a veteran unit name).
-  const displayText = opts.literalPrefix ? text : text.replace(/^an unknown empire/, 'An unknown empire');
+  // A player-authored literal prefix (e.g. a veteran unit name) stays as written.
+  const displayText = opts.literalPrefix ? text : capEmpire(text);
   return { category, text: displayText, details: [], at: null, players: [], weight: 0, tone: 'neutral', ...opts };
 }
 
@@ -1034,7 +1035,7 @@ function watcherLine(e: Event, l: ReportLine, ctx: ReportContext): ReportLine {
     text = e.idle > 0 ? `${name} ${isOrAre(name)} short of ${resource}: ${idleCountText(e.idle)}`
       : e.used > 0 ? `${whose} ${resource} supply is restored: all ${pluralName(name) ? 'their' : 'its'} buildings and units work again` : `${whose} buildings and units no longer use ${resource}`;
   }
-  return { ...l, text, details: l.details.filter((d) => d !== 'Banked for your next Buy order.').map(plain) };
+  return { ...l, text: capEmpire(text), details: l.details.filter((d) => d !== 'Banked for your next Buy order.').map((d) => capEmpire(plain(d))) };
 }
 
 export function formatEvent(e: Event, ctx: ReportContext): ReportLine {
@@ -1236,7 +1237,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       });
     }
     // Broken against you, it is "with you": `between` names the other side, which is the breaker itself.
-    case 'TreatyBreached': return diplomacyLine(`${withThe(who(ctx, e.player))} broke the Alliance ${e.with === ctx.teamId ? 'with you' : between(e.by, e.with)} early · ${e.cost} Gold · turn ${e.effective_turn}`, {
+    case 'TreatyBreached': return diplomacyLine(`${who(ctx, e.player)} broke the Alliance ${e.with === ctx.teamId ? 'with you' : between(e.by, e.with)} early · ${e.cost} Gold · turn ${e.effective_turn}`, {
       weight: 2,
       details: [`Leaving within ${terms.protectedTurns} turns of signing costs the leaver ${e.cost} Gold.`],
       // Broken against you, it is bad news; breaking it yourself cost your Gold.
@@ -1471,7 +1472,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         at: e.at,
         players: [e.owner],
         // Core's reason is written for the unit's owner ("against your 30"); for anyone else's unit, name the owner.
-        details: [(e.owner === ctx.me ? rename(e.reason) : rename(e.reason).replace(/ against your /, ` against ${possessive(ctx, e.owner)} `))
+        details: [capEmpire(e.owner === ctx.me ? rename(e.reason) : rename(e.reason).replace(/ against your /, ` against ${possessive(ctx, e.owner)} `))
           .replace(/^you /, 'You ')],
         weight: mine(e.owner) ? 1 : 0,
       });
@@ -1646,7 +1647,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         weight: 2,
         tone: mine(e.to) ? 'good' : mine(e.from) ? 'bad' : 'neutral',
         details: [
-          ...(assault ?? []).map((b) => `${unitLabel(ctx, b.attacker as number, b.attacker_owner)} dealt ${b.damage_to_defender} and took ${b.damage_to_attacker}.`),
+          ...(assault ?? []).map((b) => `${cap(unitLabel(ctx, b.attacker as number, b.attacker_owner))} dealt ${b.damage_to_defender} and took ${b.damage_to_attacker}.`),
           home
             ? `It resists for ${CAPTURE_RESISTANCE_TURNS} turns (no output).`
             : `Captured cities lose half their population (never below 1) and resist for ${CAPTURE_RESISTANCE_TURNS} turns (no output).`,
@@ -1811,8 +1812,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
       const before = ctx.events?.[ctx.events.indexOf(e) - 1];
       const deal = before?.type === 'ProposalAccepted' && before.proposal.gold ? ` for ${treatyNoun(before.proposal.kind)}` : '';
       return line('economy', e.from === ctx.me
-        ? `You gave ${withThe(who(ctx, e.to))} ${e.amount} Gold${deal}`
-        : e.to === ctx.me ? `${cap(withThe(who(ctx, e.from)))} gave you ${e.amount} Gold${deal}` : `${cap(withThe(who(ctx, e.from)))} gave ${withThe(who(ctx, e.to))} ${e.amount} Gold${deal}`, {
+        ? `You gave ${who(ctx, e.to)} ${e.amount} Gold${deal}`
+        : e.to === ctx.me ? `${cap(who(ctx, e.from))} gave you ${e.amount} Gold${deal}` : `${cap(who(ctx, e.from))} gave ${who(ctx, e.to)} ${e.amount} Gold${deal}`, {
         players: [e.from, e.to], weight: 2, tone: e.to === ctx.me ? 'good' : 'neutral',
       });
     }
@@ -1830,7 +1831,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         players: [e.player],
         weight: e.first || mine(e.player) ? 2 : 1,
         tone: toneFor(e.player),
-        details: e.first ? [`${e.player === ctx.me ? 'You are' : `${who(ctx, e.player)} ${isOrAre(who(ctx, e.player))}`} the first empire into the ${era} era.`] : [],
+        details: e.first ? [`${e.player === ctx.me ? 'You are' : `${cap(who(ctx, e.player))} ${isOrAre(who(ctx, e.player))}`} the first empire into the ${era} era.`] : [],
         ...(e.player === ctx.me ? { reopenEra: { era: e.era, first: e.first } } : {}),
       });
     }
@@ -2294,7 +2295,7 @@ function siegeLines(events: Event[], ctx: ReportContext): ReportLine[] {
     const damageSummary = totalOnly ? `${rawDamage} damage` : marks.map((m) => m.text).join(', ');
     const force = forceText(hit.attackers.map((a) => ({ kind: a.kind, faction: ctx.playerFaction?.(a.owner) })));
     const fell = captured.has(hit.city) ? ', and it fell' : hit.after <= 0 ? ', and it is at 0 health' : '';
-    const owners = fromText(hit.attackers.map((a) => a.owner), (id) => ctx.empireOf?.(id) ?? ctx.playerName(id));
+    const owners = fromText(hit.attackers.map((a) => a.owner), (id) => withThe(ctx.empireOf?.(id) ?? ctx.playerName(id)));
     const strikeDetail = (s: typeof hit.strikes[number]) => {
       const attacker = cap(unitName(ctx, s.unit, s.owner, s.kind));
       const verb = s.ranged ? 'bombarded' : 'struck';
@@ -2431,9 +2432,9 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
         weight: involved ? 2 : 1, tone,
         ...(hpMarks.length ? { hp: hpMarks } : {}),
         details: group.map((b, i) => {
-          const atk = b.air_strike && !ctx.unitKind(b.attacker as number)
+          const atk = cap(b.air_strike && !ctx.unitKind(b.attacker as number)
             ? `${possessive(ctx, b.attacker_owner)} air strike`
-            : unitLabel(ctx, b.attacker as number, b.attacker_owner);
+            : unitLabel(ctx, b.attacker as number, b.attacker_owner));
           const str = `strength ${formatBreakdown(b.attacker_strength)} vs ${formatBreakdown(b.defender_strength)}`;
           const st = cityAlloc?.splitKnown && cityAlloc.wallsLost > 0 ? cityAlloc.strikes[i] : null;
           if (st) {
@@ -2482,7 +2483,7 @@ export function formatEvents(events: Event[], ctx: ReportContext): ReportLine[] 
         tone: mine(e.attacker_owner) && !mine(d.owner) ? 'good' : mine(d.owner) && !mine(e.attacker_owner) ? 'bad' : 'neutral',
         details: group.map((b, i) => {
           const a = allocs[i];
-          const attacker = unitLabel(ctx, b.attacker as number, b.attacker_owner);
+          const attacker = cap(unitLabel(ctx, b.attacker as number, b.attacker_owner));
           if (a && a.splitKnown) {
             const st = a.strike;
             if (st.walls > 0 && st.hp > 0) return `${attacker} dealt ${st.walls} to Walls and ${st.hp} to city health, and took ${b.damage_to_attacker}.`;

@@ -3,7 +3,7 @@
 
 use super::names::{
     age_name, building_item, cap, count, goal_name, list, lower, possessive_of, the_name,
-    thousands, turns, unit_item, with_article, with_the,
+    thousands, turns, unit_item, with_article,
 };
 use super::reasons::{city_production_failure, quarry_escaped, true_minus, victory_suffix};
 use super::{Block, Category, Ctx, ReportLine, Step, Target, Tone, battle, line};
@@ -508,7 +508,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             let how = bombard_how(*overkill, *population_lost);
             let text = format!(
                 "{} city {} lost {population_lost} population to {} {how}: {population_left} left",
-                cap_your(&ctx.whose(*owner)),
+                cap(&ctx.whose(*owner)),
                 ctx.city(*city),
                 ctx.whose(*by),
             );
@@ -619,8 +619,12 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             let subject = if *owner == me {
                 "You are".into()
             } else {
-                let name = who(*owner);
-                format!("{name} {}", if plural_name(&name) { "are" } else { "is" })
+                let are = if plural_name(&ctx.empire_of(*owner)) {
+                    "are"
+                } else {
+                    "is"
+                };
+                format!("{} {are}", who(*owner))
             };
             let left = turns_left(*population_left);
             let gold = if *gold > 0 {
@@ -1188,8 +1192,8 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
                 let gets = if *seller == me {
                     "you get".into()
                 } else {
-                    let name = who(*seller);
-                    format!("{name} {}", verb_for(&name, "get"))
+                    let get = verb_for(&ctx.empire_of(*seller), "get");
+                    format!("{} {get}", who(*seller))
                 };
                 format!("{deal}: {gets} {paid} Gold")
             } else {
@@ -1587,7 +1591,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             let hold = if *player == me {
                 "hold".into()
             } else {
-                verb_for(&who(*player), "hold")
+                verb_for(&ctx.empire_of(*player), "hold")
             };
             line(
                 Victory,
@@ -1623,9 +1627,9 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             let giver = if *from == me {
                 "You".into()
             } else {
-                cap(&with_the(&who(*from)))
+                cap(&who(*from))
             };
-            let taker = with_the(&ctx.whom(*to));
+            let taker = ctx.whom(*to);
             line(
                 Economy,
                 format!("{giver} gave {taker} {amount} Gold{deal}"),
@@ -1758,7 +1762,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             let verb = match (again, *player == me) {
                 (true, _) => "retook".into(),
                 (_, true) => "hold".into(),
-                _ => verb_for(&who(*player), "hold"),
+                _ => verb_for(&ctx.empire_of(*player), "hold"),
             };
             line(
                 Victory,
@@ -2200,7 +2204,7 @@ pub fn event_line(ctx: &Ctx, i: usize, e: &Event) -> Option<ReportLine> {
             let name = who(*player);
             let (text, their) = if *player == me {
                 ("You have been eliminated".into(), "your")
-            } else if plural_people(&name) {
+            } else if plural_people(&ctx.empire_of(*player)) {
                 (format!("{name} have been eliminated"), "their")
             } else {
                 (format!("{name} has been eliminated"), "its")
@@ -2389,15 +2393,6 @@ fn bombard_how(overkill: i32, lost: i32) -> &'static str {
         "air strikes spilling past its garrison"
     } else {
         "bombardment"
-    }
-}
-
-/// "your" as it opens a line.
-fn cap_your(whose: &str) -> String {
-    if whose == "your" {
-        "Your".into()
-    } else {
-        whose.into()
     }
 }
 
@@ -2639,7 +2634,7 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
                 &[*by, *with],
                 format!(
                     "{} broke the Alliance {pair} early · {cost} Gold · turn {effective_turn}",
-                    with_the(&ctx.who(*player))
+                    ctx.who(*player)
                 ),
             )
             .weight(2)
@@ -3169,7 +3164,7 @@ fn relay_line(ctx: &Ctx, player: PlayerId, vp: u32, lost: bool) -> ReportLine {
         let text = match razed {
             Some(_) => format!(
                 "{} Yam Relay Station is gone: its city was sacked{}",
-                cap_your(&ctx.whose(player)),
+                cap(&ctx.whose(player)),
                 if mine {
                     ", and the open road with it. It can be built again"
                 } else {
@@ -3462,5 +3457,36 @@ mod tests {
         assert!(line(hold).starts_with("The Inca's hold on 10 VP"));
         let won = line(serde_json::json!({ "type": "GameWon", "team": 1, "reason": "" }));
         assert!(won.starts_with("The Celts win"), "{won}");
+    }
+
+    /// The same in lines about one player's cities and units.
+    #[test]
+    fn lines_about_a_player_say_the_before_a_people() {
+        let state = game_with(
+            &[0, 1, 2],
+            &[Faction::Switzerland, Faction::Mongols, Faction::Rome],
+            RelationState::Peace,
+        );
+        let mut view = player_view(&state, PlayerId(0));
+        view.diplomacy.met = vec![TeamId(1), TeamId(2)];
+        let line = |event: serde_json::Value| {
+            let events = serde_json::from_value::<Vec<_>>(serde_json::json!([event])).unwrap();
+            format_events(None, &view, &events).remove(0).text
+        };
+        let razing = |owner: u32| {
+            serde_json::json!({
+                "type": "CityRazeTick", "city": 900, "owner": owner, "from": 0,
+                "at": { "q": 1, "r": 1 }, "population_left": 2, "gold": 0
+            })
+        };
+        assert!(line(razing(1)).starts_with("The Mongols are razing"));
+        assert!(line(razing(2)).starts_with("Rome is razing"));
+        let lost = serde_json::json!({
+            "type": "CapitalLost", "player": 1, "capital": 900, "name": "Karakorum"
+        });
+        assert_eq!(
+            line(lost),
+            "The Mongols no longer hold the original capital Karakorum: −1 VP"
+        );
     }
 }

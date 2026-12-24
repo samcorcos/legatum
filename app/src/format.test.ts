@@ -41,9 +41,9 @@ it('makes the verb and the possessive agree with a people named in the plural', 
   const named = { ...ctx, empireOf };
   const text = (e: Event, c: ReportContext = named) => formatEvent(e, c).text;
   const raze = (owner: number): Event => ({ type: 'CityRazeTick', city: 1, owner, from: 0, at: { q: 2, r: 2 }, population_left: 2, gold: 0 });
-  expect(text(raze(2))).toContain('Mongols are razing');
+  expect(text(raze(2))).toMatch(/^The Mongols are razing/);
   expect(text(raze(3))).toContain('Rome is razing');
-  expect(text({ type: 'CapitalLost', player: 2, capital: 1, name: 'Karakorum' })).toBe('Mongols no longer hold the original capital Karakorum: −1 VP');
+  expect(text({ type: 'CapitalLost', player: 2, capital: 1, name: 'Karakorum' })).toBe('The Mongols no longer hold the original capital Karakorum: −1 VP');
   expect(text({ type: 'CapitalLost', player: 3, capital: 1, name: 'Roma' })).toBe('Rome no longer holds the original capital Roma: −1 VP');
   expect(text({ type: 'CapitalLost', player: 0, capital: 1, name: 'Roma' })).toBe('You no longer hold the original capital Roma: −1 VP');
 
@@ -69,6 +69,16 @@ it('says "the" before a people in diplomacy and victory lines, with the verb sti
   expect(text({ type: 'PeaceEstablished', relation: { ...peace, a: 4, b: 3 } } as unknown as Event)).toBe('Peace: the Celts and Rome, and the Inca · begins turn 5');
   const offer = { id: 7, kind: 'Trade', from: 1, to: 2, proposer: 1, created_turn: 2, respond_by: 4, relation_version: 0, gold: 40 };
   expect(text({ type: 'ProposalCreated', proposal: offer } as unknown as Event)).toContain('from the Mongols to Rome · the Mongols offer 40 Gold');
+});
+
+it('says "the" before a people in lines about its cities and units', () => {
+  const c: ReportContext = { ...ctx, team: [0], empireOf: (id) => ['Switzerland', 'Mongols', 'Inca', 'Rome'][id] };
+  const text = (e: Event) => formatEvent(e, c).text;
+  const captured = { type: 'CityCaptured', city: 1, from: 1, to: 0 } as unknown as Event;
+  expect(text(captured)).toMatch(/^You captured Tithe Station from the Mongols/);
+  expect(text({ ...captured, from: 0, to: 2 } as Event)).toMatch(/^The Inca captured Tithe Station from you/);
+  expect(text({ type: 'UnitDestroyed', unit: 7, owner: 1, at: { q: 2, r: 2 } } as unknown as Event)).toMatch(/^The Mongols' Spearman was destroyed/);
+  expect(text({ type: 'CityFounded', city: 1, owner: 3, name: 'Roma', at: { q: 2, r: 2 } } as unknown as Event)).toBe('Rome founded Roma');
 });
 
 it('gives a people named in the plural a plural verb when it is eliminated', () => {

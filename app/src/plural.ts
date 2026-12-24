@@ -1,6 +1,6 @@
 /** A count with its noun, agreeing in number: `counted(1, 'order')` is "1 order", `counted(0, 'order')` is "0 orders". */
 /** Peoples named in the plural take a plural verb: "the Aztecs are", "Barbarians have", against "Rome is". */
-export const pluralPeople = (name: string) => /^(Mongols|Celts|Aztecs|Inca|Barbarians)\b/.test(name);
+export const pluralPeople = (name: string) => /^(?:the )?(?:Mongols|Celts|Aztecs|Inca|Barbarians)\b/.test(name);
 /** Whether an empire's or team's name takes a plural verb: a plural people, or several empires ("Rome & Sparta win"). */
 export const pluralName = (name: string) => pluralPeople(name) || name.includes(' & ');
 /** The present-tense verb after an empire's or team's name: "Rome offers", "Mongols offer", "Rome & Sparta offer". */
