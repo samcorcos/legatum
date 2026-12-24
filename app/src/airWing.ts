@@ -175,6 +175,9 @@ function peaceWith(view: PlayerView | undefined, peaceful: Spot[]): string[] {
   return [...new Set(met.map((o) => ownerName(view, o))), ...(hidden ? [hidden === 1 ? UNKNOWN_EMPIRE : `${hidden} unknown empires`] : [])];
 }
 
+/** A target's name as a title: when it wraps, the "·" goes with the owner, not at the end of the first line (#2805). */
+export const spotTitle = (name: string): string => name.replace(/ · /g, ' ·\u00a0');
+
 /** `peaceWith` to start a sentence: "Byzantium is" / "Byzantium and an unknown empire are". */
 function peacefulNames(view: PlayerView | undefined, peaceful: Spot[]): string {
   const names = peaceWith(view, peaceful);
@@ -187,7 +190,9 @@ export function noTargetReason(view: PlayerView, city: CityView, kind: UnitKind,
   const range = strikeRange(kind);
   const { hostile, peaceful } = spotsIn(view, city, effectiveRange(kind), orders);
   if (peaceful.length) {
-    return `${peacefulNames(view, peaceful)} within reach, but at Peace: declare War to strike. The strike can go in the same turn.`;
+    // A War is with a whole team, so it is teams that make it a choice (#2805).
+    const several = new Set(peaceful.map((s) => s.team)).size > 1;
+    return `${peacefulNames(view, peaceful)} within reach, but at Peace: declare War ${several ? 'on one to strike it' : 'to strike'}. The strike can go in the same turn.`;
   }
   // Spared barbarians are in reach but never attack you, so the card asks for no answer over them (`airState`).
   if (hostile.length && barbariansSpareMe(view) && hostile.every((s) => isBarbarian(s.owner))) {
@@ -384,7 +389,7 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
     : refused ? `${refusedText} · won’t resolve`
     : unanswered && healedToFull(held, plane) ? 'Healed to full · needs orders'
     : state.kind === 'guard' && unanswered ? `Needs orders · on guard over ${guardRange(plane.kind)} tiles around ${city.name}`
-    : state.kind === 'idle' && unanswered ? `Needs orders · ${state.peaceful.length ? `At Peace with ${peaceWith(view, state.peaceful).join(' and ')}` : unlimited ? 'no visible targets' : `no targets within ${range} tiles`}`
+    : state.kind === 'idle' && unanswered ? `Needs orders · ${state.peaceful.length ? `At Peace with ${peaceWith(view, state.peaceful).join(' and ').replace(UNKNOWN_EMPIRE, 'an\u00a0unknown empire')}` : unlimited ? 'no visible targets' : `no targets within ${range} tiles`}`
     : headline;
   // Asleep, or not yet answered with nothing to strike: the hold puts it to sleep; otherwise it holds for this turn.
   const holdSleeps = asleep || (unanswered && !ready);

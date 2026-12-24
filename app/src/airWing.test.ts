@@ -104,7 +104,7 @@ describe('what an aircraft is doing, in plain words', () => {
     expect(noTargetReason(v, city, 'Bomber')).toMatch(/^2 unknown empires are within reach, but at Peace: /);
     v.units = v.units.filter((u) => u.owner !== 1);
     expect(noTargetReason(v, city, 'Bomber')).toMatch(/^An unknown empire is within reach, but at Peace: /);
-    expect(airChoices(v, city, bomber, [], [], undefined).status).toBe('Needs orders · At Peace with an unknown empire');
+    expect(airChoices(v, city, bomber, [], [], undefined).status).toBe('Needs orders · At Peace with an\u00a0unknown empire');
   });
 
   it('three or more empires at Peace in reach are counted, not listed (#2805)', () => {
@@ -116,7 +116,10 @@ describe('what an aircraft is doing, in plain words', () => {
     });
     expect(airChoices(v, city, bomber, [], [], undefined).status).toBe('Needs orders · At Peace with 3 empires');
     expect(airHeadline(bomber, city, airState(v, city, bomber, [], undefined), v)).toBe('3 empires are within reach, but at Peace');
-    expect(noTargetReason(v, city, 'Bomber')).toMatch(/^3 empires are within reach, but at Peace: /);
+    expect(noTargetReason(v, city, 'Bomber')).toBe('3 empires are within reach, but at Peace: declare War on one to strike it. The strike can go in the same turn.');
+    // A War is with a whole team, so allies in one team leave nothing to choose.
+    v.players.forEach((p) => { if (p.id !== v.me) p.team = 1; });
+    expect(noTargetReason(v, city, 'Bomber')).toBe('3 empires are within reach, but at Peace: declare War to strike. The strike can go in the same turn.');
   });
 
   it('spared barbarians are in reach but ask for no answer, and the reason says so', () => {

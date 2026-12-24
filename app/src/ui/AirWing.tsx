@@ -8,7 +8,7 @@ import { bearing } from '../empires';
 import { ownerName } from '../barbarians';
 import { factionIfMet } from '../empires';
 import { healthColor, playerInk } from '../theme';
-import { airChoices, airRestingHeal, airUpgrades, noTargetReason, strikeRange, strikeTargets, guardRange, upgradeEffect } from '../airWing';
+import { airChoices, airRestingHeal, airUpgrades, noTargetReason, spotTitle, strikeRange, strikeTargets, guardRange, upgradeEffect } from '../airWing';
 import { disbandSelected, promptWar } from '../commands';
 import type { AirPick, CityView, Hex, Order, PlayerView } from '../types';
 
@@ -223,7 +223,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
             : targets.map((t) => <li key={`${t.at.q},${t.at.r}`}>
               <button className={`air-target ${t.peace ? 'at-peace' : 'at-war'}${air.hover && hexEq(air.hover, t.at) ? ' lit' : ''}`} data-relation={t.relation} onPointerEnter={() => ring(t.at)} onPointerLeave={() => ring(null)} onFocus={() => ring(t.at)} onBlur={() => ring(null)}
                 onClick={() => (t.peace ? promptWar(t.spot.team, plane.id, t.at, true, true) : order({ type: 'AirStrike', plane: plane.id, target: t.at }))}>
-                <b>{t.name}</b>
+                <b>{spotTitle(t.name)}</b>
                 <span className="muted air-where">{distance(t.at, city.pos)} tiles {bearing(city.pos, t.at)}</span>
                 <span className="air-forecast">{t.peace ? <RelationBadge kind={t.relation === 'Alliance' ? 'Alliance' : 'Peace'} quiet />
                   : <RelationBadge kind="War" text={t.forecast ? 'War' : 'War declared'} quiet />}

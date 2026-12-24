@@ -369,6 +369,22 @@ pub fn is_are(names: &[String]) -> String {
     )
 }
 
+/// What to do about targets that are all at Peace, after "within reach, but at Peace: " (TS `noTargetReason`). A War is
+/// with a whole team, so it is teams that make it a choice.
+pub fn declare_war_to_strike(view: &PlayerView, peaceful: &[Spot]) -> &'static str {
+    let first = peaceful.first().and_then(|s| team_of(view, s.owner));
+    if peaceful.iter().any(|s| team_of(view, s.owner) != first) {
+        "declare War on one to strike it"
+    } else {
+        "declare War to strike"
+    }
+}
+
+/// A target's name as a title (TS `spotTitle`): when it wraps, the "·" goes with the owner, not at the end of the line.
+pub fn spot_title(name: &str) -> String {
+    name.replace(" · ", " ·\u{a0}")
+}
+
 /// What a queued air order aims at, in a word or two: "Surat", "the Rifleman", "the barbarian camp".
 pub fn target_words(view: &PlayerView, at: Hex) -> String {
     if let Some(c) = view.cities.iter().find(|c| c.pos == at) {

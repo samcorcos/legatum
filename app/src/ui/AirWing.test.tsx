@@ -125,7 +125,7 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     const rows = [...container.querySelectorAll<HTMLButtonElement>('.air-target')];
     expect(rows.length).toBeGreaterThan(0);
     expect(rows[0].textContent).toMatch(/Destroys it|Drops it to 0 health|−\d+ Walls|−\d+ (city )?health/);
-    const spearman = rows.find((r) => /^Spearman · Byzantium\d+ tiles/.test(r.textContent ?? ''));
+    const spearman = rows.find((r) => /^Spearman ·\u00a0Byzantium\d+ tiles/.test(r.textContent ?? ''));
     expect(spearman).toBeDefined();
     act(() => spearman!.click());
     const orders = useGame.getState().orders[0];

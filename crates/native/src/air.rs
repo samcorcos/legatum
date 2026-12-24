@@ -638,8 +638,9 @@ impl ClientSession {
             match (names.is_empty(), range) {
                 // The web's `noTargetReason`, word for word.
                 (false, _) => format!(
-                    "{} within reach, but at Peace: declare War to strike. The strike can go in the same turn.",
-                    legatum_client::air::is_are(&names)
+                    "{} within reach, but at Peace: {}. The strike can go in the same turn.",
+                    legatum_client::air::is_are(&names),
+                    legatum_client::air::declare_war_to_strike(view, &peaceful)
                 ),
                 (true, None) => "No enemy unit or city is visible on the map.".into(),
                 (true, Some(r)) => format!(
@@ -800,7 +801,7 @@ impl ClientSession {
         let n = city.pos.distance(s.at);
         TargetRow {
             at: s.at,
-            name: s.name.clone(),
+            name: legatum_client::air::spot_title(&s.name),
             short: legatum_client::air::target_words(&self.view, s.at),
             place: format!("{} {}", plural(n as usize, "tile"), bearing(city.pos, s.at)),
             result,
@@ -1505,7 +1506,11 @@ mod tests {
         );
         assert_eq!(page.targets.len(), 2);
         for t in &page.targets {
-            assert!(t.name.ends_with(" · Unknown\u{a0}empire"), "{}", t.name);
+            assert!(
+                t.name.ends_with(" ·\u{a0}Unknown\u{a0}empire"),
+                "{}",
+                t.name
+            );
         }
     }
 
@@ -1525,6 +1530,19 @@ mod tests {
             legatum_client::air::peace_with(&w.session.view, &[spot(1), spot(2), spot(3), spot(3)]);
         assert_eq!(names, vec!["3 empires".to_string()]);
         assert_eq!(legatum_client::air::is_are(&names), "3 empires are");
+
+        // Two rival teams are a choice; two allies in one team are not, since a War is with both.
+        let mut view = w.session.view.clone();
+        let mut other = view.players[1].clone();
+        other.id = PlayerId(2);
+        other.team = legatum_core::TeamId(2);
+        view.players.push(other);
+        let words = |v: &PlayerView| {
+            legatum_client::air::declare_war_to_strike(v, &[spot(1), spot(2), spot(2)])
+        };
+        assert_eq!(words(&view), "declare War on one to strike it");
+        view.players[2].team = view.players[1].team;
+        assert_eq!(words(&view), "declare War to strike");
     }
 
     #[test]
