@@ -7,7 +7,7 @@ import { activeGptDealsWith, activeResourceDealsWith, bordersOpen, canGiftTo, cl
 import type { DiplomaticAction, Order, PeaceProposal, PlayerView, ResourceTerm, TeamId, TreatyKind, WarCall } from '../types';
 import './DiplomacyPanel.css';
 import { replyReason, replyScore } from '../diplomaticReplies';
-import { actionLabel, actionLines, allianceCosts, endingText, fitsRelation, goldTerm, isPeace, joinWarLine, leadNames, names, offerForecast, offerHeadline, peaceBorders, relationText, respondToCall, respondToOffer, RESOLUTION_RULE, scrollToTopWithin, TEAMMATE_RULE, treatyName, warLines, willJoin, type ForYou } from '../diplomacyTerms';
+import { actionLabel, actionLines, allianceCosts, endingText, fitsRelation, goldTerm, isPeace, joinWarLine, leadNames, names, offerForecast, offerHeadline, peaceBorders, queuedCallText, relationText, respondToCall, respondToOffer, RESOLUTION_RULE, scrollToTopWithin, TEAMMATE_RULE, treatyName, warLines, willJoin, type ForYou } from '../diplomacyTerms';
 import { CostChip, GainChip, diplomacySpends } from './CostChip';
 import { pendingDecisions } from '../turnFlow';
 import { topDismissible } from '../gameplayKeys';
@@ -392,7 +392,7 @@ function CallCard({ call, view, forecastView, orders, current }: { call: WarCall
       <div className="offer-top-text">
         <h4 className="offer-headline" id={`offer-${call.id}`}>
           <EmpireMark view={view} team={call.ally} size={26} />
-          <span>{upperFirst(ally)} {verbFor(caller, 'call')} you to war with {target}.</span>
+          <span>{upperFirst(ally)} {verbFor(caller, 'call')} you to war with {target}</span>
         </h4>
         <EmpireWhere view={view} team={call.ally} />
       </div>
@@ -405,7 +405,7 @@ function CallCard({ call, view, forecastView, orders, current }: { call: WarCall
     </p>}
     {queuedJoin || queuedDecline ? <>
       <div className="offer-answered">
-        <QueuedDiplomacyLine name={queuedJoin ? `Join the war on ${target}` : 'Decline the call to arms'} testId="diplomacy-queued" focus={justAnswered}
+        <QueuedDiplomacyLine name={queuedCallText(queuedJoin, call, view)} testId="diplomacy-queued" focus={justAnswered}
           onCancel={() => useGame.getState().editOrders((o) => o.filter((x) => !sameDiplomaticAction(x, (queuedJoin ? join : decline)!.order)))}>
           {queuedJoin && joinLapses ? 'this order will lapse.' : queuedJoin ? 'you join when you end the turn.' : 'you decline when you end the turn.'}
         </QueuedDiplomacyLine>

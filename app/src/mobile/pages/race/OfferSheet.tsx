@@ -6,7 +6,7 @@
 // Cancel.
 import { useEffect, useRef } from 'react';
 import { incomingCalls, proposalCounterparty, queueDiplomacy, sameDiplomaticAction, withLocalDiplomacy } from '../../../diplomacy';
-import { offerForecast, offerHeadline, treatyName, type ForYou } from '../../../diplomacyTerms';
+import { offerForecast, offerHeadline, queuedCallText, treatyName, type ForYou } from '../../../diplomacyTerms';
 import { empireMembers, empireTitle } from '../../../empires';
 import { upperFirst, verbFor } from '../../../plural';
 import { feel } from '../../../feel';
@@ -43,16 +43,17 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
   const kind = call ? 'War' : p!.kind ?? 'Peace';
   const scope = p && kind === 'Peace' ? peaceScope(view, p) : null;
   const ally = call && upperFirst(withThe(empireTitle(view, call.ally))), target = call && withThe(empireTitle(view, call.target));
-  const headline = call ? `${ally} ${verbFor(empireTitle(view, call.ally), 'call')} you to war with ${target}.` : offerHeadline(p!, view);
+  const headline = call ? `${ally} ${verbFor(empireTitle(view, call.ally), 'call')} you to war with ${target}` : offerHeadline(p!, view);
   const definition = kind === 'Alliance' ? ALLIANCE_SHARES : treatyDefinition(kind);
   const meaning = call ? `${ally} declared this war. Your Alliance stands whether you join or not.`
-    : definition ? firstSentences(definition) : null;
+    // Open Borders: the terms below already say all of it, with what each side gains.
+    : definition && kind !== 'OpenBorders' ? firstSentences(definition) : null;
   const terms: ForYou[] = call ? [
     { tone: 'cost', text: `Joining puts you at War with ${target} from turn ${accept?.effective_turn ?? view.turn + 1}` },
     { tone: 'gain', text: `Declining keeps your Alliance and keeps you at Peace with ${target}` },
   ] : offerForecast(p!, view, accept)
-    // Open Borders and Trade: the definition above already says what their notes say.
-    .filter((t) => !(t.tone === 'note' && (kind === 'OpenBorders' || kind === 'Trade') && t.text !== 'No terms specified'));
+    // Trade: the definition above already says what its notes say.
+    .filter((t) => !(t.tone === 'note' && kind === 'Trade' && t.text !== 'No terms specified'));
   const live = !view.finished && !readOnly;
   const answer = (a: NonNullable<typeof accept>) => {
     const f = forecast();
@@ -60,7 +61,6 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
     feel.commit();
     onClose();
   };
-  const name = call ? 'the call to arms' : treatyName(p!);
   return <>
     <div className="m-dim" onClick={onClose} aria-hidden="true" />
     <section ref={sheet} tabIndex={-1} className="m-fl m-sheet m-offer" role="dialog" aria-label={headline} data-testid="offer-sheet" data-game-overlay="" data-dismissible="diplomacy">
@@ -84,7 +84,7 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
         {accept?.blocked_reason && <p className="m-vr-why" data-testid="offer-blocked">Can’t {call ? 'join' : 'accept'} now: {accept.blocked_reason}</p>}
       </div>
       {live && <footer className="m-sheet-foot m-offer-foot">
-        {answered ? <QueuedLine name={`${answered === accept ? (call ? 'Join' : 'Accept') : 'Decline'} ${name}`} testId="offer-queued" focus={just}
+        {answered ? <QueuedLine name={call ? queuedCallText(answered === accept, call, view) : `${answered === accept ? 'Accept' : 'Decline'} ${treatyName(p!)}`} testId="offer-queued" focus={just}
           onCancel={() => editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, answered.order)))}>when you end the turn</QueuedLine>
           : <>
             {decline && <button type="button" className="m-btn grow" data-testid="offer-decline" disabled={!!decline.blocked_reason} onClick={() => answer(decline)}>Decline</button>}

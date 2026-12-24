@@ -96,7 +96,7 @@ it('shows a call to arms as one decision: Join is the primary action, Decline si
   show(v);
   const card = container.querySelector('.call-card')!;
   expect(card).not.toBeNull();
-  expect(card.textContent).toMatch(/calls you to war with/);
+  expect(card.querySelector('.offer-headline')!.textContent).toMatch(/calls you to war with .*[^.]$/);
   expect(card.textContent).toContain('Declining keeps your Alliance');
   expect(card.textContent).toContain('Declining costs nothing.');
   const buttons = [...card.querySelectorAll<HTMLButtonElement>('.offer-actions button')];

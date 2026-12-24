@@ -11,6 +11,7 @@ import { isNoGoldPlayer } from '../../../data';
 import { empireTitle, unmetTeam } from '../../../empires';
 import { feel } from '../../../feel';
 import { incomingCalls, incomingOffers, sameDiplomaticAction, treatyLabel } from '../../../diplomacy';
+import { queuedCallText } from '../../../diplomacyTerms';
 import { TRADE_TREATIES, type TradeRow } from '../../../quickTrade';
 import { holdHeadline, holdWhen, holdWords, rowIsPlural, rowRelation } from '../../../raceView';
 import { coalitionLine, coalitionTarget } from '../../../rivalWin';
@@ -217,13 +218,13 @@ function QuickDeals({ view, onAnswer }: { view: PlayerView; onAnswer: (id: numbe
   const kinds = TRADE_TREATIES.filter((k) => k !== 'OpenBorders' || dealsOn(view));
   const sections = quickDealSections(rows, kinds);
   const editOrders = useGame((s) => s.editOrders);
-  const offers = [...incomingCalls(view).map((c) => ({ id: c.id, team: c.ally, text: `${upperFirst(withThe(empireTitle(view, c.ally)))} ${verbFor(empireTitle(view, c.ally), 'call')} you to war`, what: 'the call to arms', yes: 'Join' })),
-    ...incomingOffers(view).map((p) => ({ id: p.id, team: p.from, text: `${upperFirst(withThe(empireTitle(view, p.from)))} ${verbFor(empireTitle(view, p.from), 'offer')} ${treatyLabel(p.kind)}`, what: `${possessiveName(withThe(empireTitle(view, p.from)))} ${treatyLabel(p.kind)} offer`, yes: 'Accept' }))];
+  const offers = [...incomingCalls(view).map((c) => ({ id: c.id, team: c.ally, text: `${upperFirst(withThe(empireTitle(view, c.ally)))} ${verbFor(empireTitle(view, c.ally), 'call')} you to war`, answer: (yes: boolean) => queuedCallText(yes, c, view) })),
+    ...incomingOffers(view).map((p) => ({ id: p.id, team: p.from, text: `${upperFirst(withThe(empireTitle(view, p.from)))} ${verbFor(empireTitle(view, p.from), 'offer')} ${treatyLabel(p.kind)}`, answer: (yes: boolean) => `${yes ? 'Accept' : 'Decline'} ${possessiveName(withThe(empireTitle(view, p.from)))} ${treatyLabel(p.kind)} offer` }))];
   // Your queued answer to one: its line with Cancel in the place of the Answer row.
   const answered = (id: number) => view.diplomacy.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.proposal === id && orders.some((o) => sameDiplomaticAction(o, a.order)));
   return <div className="m-vr-deals" data-testid="race-deals">
     {offers.map((o) => { const a = answered(o.id);
-      return a ? <QueuedLine key={o.id} name={`${a.order.type === 'RespondToProposal' && a.order.accept ? o.yes : 'Decline'} ${o.what}`} testId="deals-answered"
+      return a ? <QueuedLine key={o.id} name={o.answer(a.order.type === 'RespondToProposal' && !!a.order.accept)} testId="deals-answered"
         onCancel={() => editOrders((os) => os.filter((x) => !sameDiplomaticAction(x, a.order)))}>when you end the turn</QueuedLine>
         : <button key={o.id} type="button" className="m-vr-offer" data-testid="deals-offer" onClick={() => { onAnswer(o.id); feel.select(); }}>
           <Portrait faction={view.players.find((p) => p.team === o.team)?.faction} size={36} />
