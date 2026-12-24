@@ -5,7 +5,7 @@
 
 ## What changed
 
-- Added `DecisionParams::no_obsolete_unit_buys` (default `1`, `0..=1`) generalizing the era-floor Gold unit purchase guard (`data::unit_era_tier(unit) + 1 < own era`) from Hard Switzerland/Byzantium to all 11 remaining Hard factions in `plan_door_defense` (`door.rs`), `buy_surplus_army` (`production.rs`), and `buy_frontline_defender` (`production.rs`). `buy_emergency_defender` is left unchanged as the last-resort capture guard.
+- Added `DecisionParams::no_obsolete_unit_buys` (default `1`, `0..=1`) generalizing the era-floor Gold unit purchase guard (`data::unit_era_tier(unit) + 1 < own era`) to the 11 remaining Hard factions in `plan_door_defense` (`door.rs`), `buy_surplus_army` (`production.rs`), and `buy_frontline_defender` (`production.rs`), while leaving Switzerland and Byzantium unchanged from their existing per-pass guards (`plan_door_defense` for Byzantium; all three passes for Switzerland) and leaving `buy_emergency_defender` unchanged as the last-resort capture guard.
 - Isolated `celts_t115_door_saves_when_only_obsolete_unit_is_affordable` (`production.rs`) by setting `old.decisions.no_obsolete_unit_buys = 0` so the existing test continues to isolate `purchase_generation_floor = 0` vs `1`.
 
 ## Evidence
@@ -17,7 +17,9 @@ To avoid #2969 (where `--ai-params` / `--opponent-params` in `legatum-sim` bypas
 |---|---:|---:|---:|---:|---:|---|
 | Half A (Athens, Aztecs, Celts, Egypt, Germany, Inca) | 469/1,024 | 499/1,024 | +30 | +141/-111 (`p = 0.0675`) | +0.79 pp | `51522402499` |
 | Half B (India, Mongols, Rome, Russia, Sparta) | 373/1,024 | 397/1,024 | +24 | +150/-126 (`p = 0.1661`) | +0.92 pp | `51522407897` |
-| **Combined (all 11 newly covered factions)** | **842/2,048** | **896/2,048** | **+54 (+2.64 pp)** | **+291/-237 (`p = 0.0210`)** | **+0.86 pp** | — |
+| **Combined (all 11 newly covered factions)** | **842/2,048** | **896/2,048** | **+54 (+2.64 pp)** | **+291/-237 (`p = 0.0210`*)** | **+0.86 pp** | — |
+
+_*Note: Both halves shared the same 1,024 baseline seeds (`9530001..9531024`), so the combined McNemar `p = 0.0210` treats those two halves' baseline comparisons as independent; neither half reaches `p < 0.05` alone (`0.0675` and `0.1661`), though both lean positive in wins and VP share._
 
 ### 2. Full-roster balance check (`ai-bench.yml`, 1,024 paired games)
 - Run `51205879759` (seeds `76001..77024`, 6p Hard FFA, `0/0` panics): zero statistically significant faction regressions across all 13 factions.

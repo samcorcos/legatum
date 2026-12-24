@@ -7188,7 +7188,8 @@ impl Planner<'_> {
                     if !is_military_unit(o.item)
                         || o.buy_block.is_some()
                         || (self.difficulty == AiDifficulty::Hard
-                            && (self.decisions.no_obsolete_unit_buys > 0
+                            && ((self.decisions.no_obsolete_unit_buys > 0
+                                && self.faction != Faction::Byzantium)
                                 || self.faction == Faction::Switzerland)
                             && data::unit_era_tier(unit) + 1 < self.view().era_of(self.ctx.me))
                         || (self.faction == Faction::Russia
@@ -7319,7 +7320,8 @@ impl Planner<'_> {
                     };
                     if !is_military_unit(o.item)
                         || (self.difficulty == AiDifficulty::Hard
-                            && (self.decisions.no_obsolete_unit_buys > 0
+                            && ((self.decisions.no_obsolete_unit_buys > 0
+                                && self.faction != Faction::Byzantium)
                                 || self.faction == Faction::Switzerland)
                             && data::unit_era_tier(unit) + 1 < self.view().era_of(self.ctx.me))
                         || o.buy_block.is_some_and(|b| {
