@@ -626,6 +626,19 @@ describe('selecting a city under a panel', () => {
     expect(camera()).toMatchObject({ x: 900, y: 700 });
   });
 
+  it('waits for a move that is already under way', () => {
+    selectCovered();
+    const started = { ...camera() };
+    act(() => centerOnWorld(900, 700, true));
+    act(() => useGame.setState({ selection: null }));
+    act(() => useGame.getState().select({ kind: 'city', id: useGame.getState().views![0].cities.find((c) => c.owner === 0)!.id }));
+    act(() => vi.advanceTimersByTime(420));
+    frame(performance.now() + 250);
+    expect(camera()).not.toEqual(started);
+    expect(camera().x).toBeCloseTo(900);
+    expect(camera().y).toBeCloseTo(700);
+  });
+
   it('is there at once with reduced motion', () => {
     const { start } = selectCovered(true);
     const now = { ...camera() };

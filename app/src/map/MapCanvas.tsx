@@ -190,8 +190,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const dirty = useRef(true);
   const hoverDirty = useRef(false);
   const focusAnimation = useRef(0);
-  // The selection's reveal glide: any other camera move ends it, or what is left of it would be added on top.
-  const revealGlide = useRef(0);
+  // The selection's reveal glide. A focus, minimap, zoom or fit-world move ends it, or what is left of it would be added
+  // on top; one already running when the glide is due (until `movingUntil`) goes first.
+  const revealGlide = useRef(0), movingUntil = useRef(0);
   const zoomAnim = useRef<{ raf: number; from: Camera; target: Camera; started: number } | null>(null);
   const cancelZoom = () => {
     if (!zoomAnim.current) return;
@@ -737,7 +738,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const start = { ...cam.current };
     const t0 = performance.now();
     const step = (t: number) => {
-      const k = Math.min(1, (t - t0) / 380);
+      const k = Math.min(1, Math.max(0, t - t0) / 380);
       const e = 1 - Math.pow(1 - k, 3);
       cam.current.x = start.x + (p.x - start.x) * e;
       cam.current.y = start.y + (p.y - start.y) * e;
@@ -749,7 +750,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       cam.current.x = p.x;
       cam.current.y = p.y;
       dirty.current = true;
-    } else focusAnimation.current = requestAnimationFrame(step);
+    } else {
+      movingUntil.current = t0 + 400;
+      focusAnimation.current = requestAnimationFrame(step);
+    }
     return () => cancelAnimationFrame(focusAnimation.current);
   }, [focus, still]);
 
@@ -786,6 +790,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     let timer: ReturnType<typeof setTimeout>;
     const reveal = () => {
       cancelAnimationFrame(revealGlide.current);
+      if (performance.now() < movingUntil.current) { schedule(); return; }
       const r = canvas.getBoundingClientRect(), camera = cam.current;
       if (!r.width || !r.height) return;
       const world = hexToPixel(at, HEX_SIZE);
@@ -1030,8 +1035,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         }
         const t0 = performance.now();
         const dur = 200;
+        movingUntil.current = t0 + dur + 20;
         const step = (now: number) => {
-          const k = Math.min(1, (now - t0) / dur);
+          const k = Math.min(1, Math.max(0, now - t0) / dur);
           const e = 1 - Math.pow(1 - k, 3);
           cam.current.x = from.x + (x - from.x) * e;
           cam.current.y = from.y + (y - from.y) * e;
