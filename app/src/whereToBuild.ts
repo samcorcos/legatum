@@ -191,6 +191,18 @@ export function showsWhereToBuild(w: WhereToBuild): boolean {
   return isGreatWork(w.item.building) || w.listedCost >= COSTLY_LISTED_COST;
 }
 
+/**
+ * A city's reason, said for every city that can't build it. A row's reason has no subject ("Needs a Bank first");
+ * after "No city can build it now:" it gets one.
+ */
+function sharedReason(reason: string, other: string): string {
+  // "Its Forge is idle" sits in a city's own row; this line speaks for them all.
+  if (reason.startsWith('Its ')) return reason.replace(/^Its /, `every ${other}`);
+  if (/\(you have \d+\)$/.test(reason)) return reason.replace(/^Needs /, 'you need ');
+  if (reason.startsWith('Needs ')) return reason.replace(/^Needs /, 'they need ').replace(/\(has (\d+)\)$/, '(each has $1)');
+  return `${reason.charAt(0).toLowerCase()}${reason.slice(1)}`;
+}
+
 export const turnsWord = (n: number) => `${n} turn${n === 1 ? '' : 's'}`;
 
 export interface WhereSummary {
@@ -220,14 +232,14 @@ export function whereSummary(w: WhereToBuild, here?: number, why = true): WhereS
     const without = w.sites.filter((s) => s.reason !== ALREADY_BUILT);
     if (w.sites.length > 0 && without.length === 0) return { kind: 'none', text: ALL_HAVE_IT };
     const other = without.length < w.sites.length ? 'other ' : '';
-    const none = `No ${other}city can build it now`;
+    // Opened from a city that lacks it, "no other city" would read as "other than this one".
+    const fromOneWithout = !!other && without.some((s) => s.cityId === here);
+    const none = fromOneWithout ? 'No city without one can build it now' : `No ${other}city can build it now`;
     // One city's reason is the answer only when every city without the building shares it.
     const reasons = [...new Set(without.map((s) => s.reason))];
     const shared = reasons.length === 1 ? reasons[0] : null;
     if (!shared) return { kind: 'none', text: none };
-    // "Its Forge is idle" sits in a city's own row; this line speaks for them all.
-    const why = shared.startsWith('Its ') ? shared.replace(/^Its /, `every ${other}`) : `${shared.charAt(0).toLowerCase()}${shared.slice(1)}`;
-    return { kind: 'none', text: `${none}: ${why}` };
+    return { kind: 'none', text: `${none}: ${sharedReason(shared, other)}` };
   }
   const mine = here === undefined ? undefined : w.sites.find((s) => s.cityId === here);
   const when = best.turns === null ? '' : `, done in ${turnsWord(best.turns)}`;

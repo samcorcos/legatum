@@ -4,6 +4,7 @@ import { improvementName, isGrow, isHorseMounted, isNoGoldPlayer, itemKey, itemN
 import { siegeTier } from '../combat';
 import { dealsOn } from '../deals';
 import { empireTitle, headNameIfMet } from '../empires';
+import { withThe } from '../resources';
 import { coalitionTarget, DECLARE_AND_JOIN, joinButtonLabel, pactAgainst } from '../rivalWin';
 import { tombOnAfterOrders } from '../goalCities';
 import { airRestingHeal, airState, airTurnsToHeal, reconBlocker } from '../airWing';
@@ -263,7 +264,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
   const metRival = v.diplomacy?.met?.find((team) =>
     team !== v.team && v.players.some((p) => p.team === team && p.alive));
   if (!ctx.selection && metRival != null && available('diplomacy')) {
-    const rivalName = empireTitle(v, metRival);
+    const rivalName = withThe(empireTitle(v, metRival));
     const noGold = isNoGoldPlayer(v) || teamHasNoGold(metRival);
     const why = dealsOn(v)
       ? (noGold
@@ -286,7 +287,7 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
     const dealRival = v.diplomacy?.met?.find((team) =>
       team !== v.team && v.players.some((p) => p.team === team && p.alive) && dealKindsFor(team).length > 0);
     if (dealRival != null) {
-      const rivalName = empireTitle(v, dealRival);
+      const rivalName = withThe(empireTitle(v, dealRival));
       const peaceOnly = dealKindsFor(dealRival).every((k) => k === 'Peace');
       const members = v.players.filter((p) => p.team === dealRival && p.alive);
       const canQuote = !!ctx.canSuggestDeal && members.length > 0 && members.every((p) => !p.is_human);

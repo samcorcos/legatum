@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { leaderPortraitUrl } from '../../brand/ornaments';
 import { calendarLabel } from '../../data';
 import { feel } from '../../feel';
-import { refreshCloudSaves, signOut } from '../../platform/accounts';
+import { refreshCloudSaves } from '../../platform/accounts';
 import { accountStatusBad, accountStatusLabel, cloudPeoplesLabel, cloudSaveFaction, savedDay, savesListLine, useAccountFlow, useFocusAfterWait } from '../../platform/accountFlow';
 import { PRIVACY_URL } from '../../platform/gameUpload';
 import type { SaveFile } from '../../store';
@@ -109,7 +109,7 @@ export function AccountPage({ onClose, onHostSave, modal = true }: { onClose: ()
         </ul>}
       {alert}
       <ul className="m-rows m-account-foot">
-        <li><button type="button" className="m-row" disabled={busy} onClick={() => { feel.select(); void signOut(); }}>
+        <li><button type="button" className="m-row" disabled={busy} onClick={() => { feel.select(); flow.signOut(); }}>
           <span className="m-row-art m-emblem"><LineIcon name="exit" /></span>
           <span className="m-row-text"><span className="m-row-line">Sign out</span><small>Games on this phone stay</small></span>
         </button></li>

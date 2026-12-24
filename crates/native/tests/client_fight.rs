@@ -86,6 +86,21 @@ fn an_attack_on_a_city_shows_both_sides_with_pictures_and_walls() {
     }
 }
 
+#[test]
+fn a_barbarian_defender_is_drawn_as_a_raider() {
+    let camp = Hex::from_offset(9, 6);
+    let (mut s, _, _) = staged(true, Hex::from_offset(8, 6), |state| {
+        spawn_unit(state, PlayerId::BARBARIAN, UnitKind::Pikeman, camp);
+    });
+    let snap = call(&mut s, json!({"m": "tap", "hex": camp}));
+    let f = &snap["preview"]["forecast"];
+    assert_eq!(
+        f["them_picture"]["art"], "units/barbarian-pikeman-256.png",
+        "{f}"
+    );
+    assert_eq!(f["you_picture"]["art"], "units/spearman-256.png");
+}
+
 /// The page that offers War on a city at Peace shows the same fight as an attack on it at War: the core opens the War
 /// before the attack, so the city's shot falls on the attacker either way.
 #[test]

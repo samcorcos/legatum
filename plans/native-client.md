@@ -165,7 +165,8 @@ As built:
 - Diplomacy and the victory race (`crates/native/src/rivals.rs`, `NativeRivals.swift`; the rules and order slots in
   `crates/client/src/diplomacy.rs`, parity in `app/src/client.wasm.test.ts`): the race on the top bar, the Rivals
   page, and a met rival's page with offers to answer (the turn button's first decision), Peace, Alliance and Open
-  Borders at the AI's price now, Give Gold, treaty endings and Declare War (two taps), each queued order with ×;
+  Borders at the AI's price now, Give Gold, treaty endings and Declare War (two taps), each queued order with ×
+  (once the game is over the page only describes them, as on the web);
   headless in `crates/native/tests/client_diplomacy.rs`.
 - The top bar and turn button (#2730; `crates/native/src/this_turn.rs`, `TopBar.swift`, `TurnFoot.swift`, `NativeGold.swift`;
   headless in the module and `crates/native/tests/client_top_bar.rs`): Gold with its change a turn, the race with the rival's
@@ -295,7 +296,8 @@ In the game the native session runs in online mode: its view comes from the host
 change, End turn is Ready (Keep planning takes it back; the app sends the state it wants, `end_turn` with `ready`, so a second tap changes nothing; Ready sends the plan with the automated cities' builds, exploring units' steps and campaigns' orders added, as the web's `toggleReady` does, `ClientSession::online_ready`), one hairline line on the map says who is away, and who is still planning once you are Ready (a tap opens the Players page), a Ready that would end the
 turn without away players asks first, and forecasts are asked of the host. A guest reconnects by itself with its
 seat's credential (kept between launches); another device taking the seat stops it; the host can remove a player
-or open a seat, and a late guest takes an open seat from the list. Rust holds the protocol and the screens' state;
+or open a seat, which ends the game on that player's phone and forgets the seat, and a late guest takes an open seat
+from the list. Rust holds the protocol and the screens' state;
 Swift moves bytes (one `URLSessionWebSocketTask`, a few requests). Tested on Linux against an in-test relay with the
 relay's frame rules (`crates/native/tests/online.rs`): two humans' turns, a team of two humans, reconnect, seat
 taken over, removal and leaving, a late guest, a Large map. Not yet: the host's turn timer setting, the invite
@@ -550,8 +552,8 @@ the web phone: Science by source; a unit's class and an improvement's own rule u
 free technology chosen on this page.
 
 As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `campaigns.rs`; `crates/native/src/air.rs`;
-`NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: what it is
-doing, the targets in reach with each strike's result (a Peace target says "Declare War first"), Scout, Move to
+`NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: its
+painting (also on the list rows and the aim bar), what it is doing, the targets in reach with each strike's result (a Peace target says "Declare War first"), Scout, Move to
 another city (hangar room shown), Upgrade (the Biplane's Fighter or Bomber choice, Gold and supply checked), and the
 filled button bottom right gives the chosen order (the best target is pre-chosen, `AirPage::best`: "Strike Surat"
 beside a quiet Wait, never a target whose Air Defence stops the strike; a Fighter's is "Stay on guard", with nothing
@@ -766,7 +768,7 @@ VoiceOver reads the web's one line. A tap opens that supply's page, the web's su
 supply goes (a tap on a row shows its unit or city on the map, the next one each time), what builds in progress hold,
 the shortage, the spare and what it still pays for, and each deposit by its place. With nothing supplying or using it, the page is "No Iron yet", the no-deposit line and the deposit rule (#2630). For a supply you have none of while
 something waits on it (a building, unit, build or upgrade), the page says who needs it, lists what uses it, and says who holds the deposits you
-have seen (or that a Levy takes it); when there is a deposit you could take, the dock's filled Show on map goes to the
+have seen (or that a Levy or a lease takes it all); when there is a deposit you could take, the dock's filled Show on map goes to the
 nearest one. Nothing here is an order, so online it reads the seat's own view the same way.
 
 **The shared look (issue #2711).** All text is set in the game's own faces through `Atlas` (`Feel.swift`,

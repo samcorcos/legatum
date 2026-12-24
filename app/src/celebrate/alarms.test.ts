@@ -5,6 +5,8 @@ import { alarmFacts, alarmFocus, alarmHeadline, alarmKicker, alarmsForTurn, hold
 import { FACTIONS } from '../data';
 import { nearRule, victoryNearLine } from '../format';
 import { empireTitle } from '../empires';
+import { upperFirst } from '../plural';
+import { withThe } from '../resources';
 import { holdFacts, nearFacts } from './HoldDetail';
 import { formatEvent, contextFromViews } from '../format';
 import { feedbackForTurn } from '../feel/turnFeedback';
@@ -227,7 +229,7 @@ describe('victory hold alarm', () => {
     // The headline and the line under it no longer speak of a hold that is still running.
     expect(alarmHeadline(view, [live])).toMatch(/ (has|have) 10 VP$/);
     expect(alarmHeadline(view, [ended])).toMatch(/ reached 10 VP$/);
-    expect(alarmHeadline(view, [ended], RACE_LABELS)).toBe(`${empireTitle(view, 1)} reached 10 VP`);
+    expect(alarmHeadline(view, [ended], RACE_LABELS)).toBe(`${upperFirst(withThe(empireTitle(view, 1)))} reached 10 VP`);
     expect(holdSubline(ended)).toBeNull();
     expect(alarmHeadline(view, [holdAlarm(view, { ...line.reopenHold!, team: view.team }, line)])).toMatch(/^You(r team)? reached 10 VP$/);
   });
@@ -497,7 +499,7 @@ describe('phoneAlarmFacts', () => {
   it('keeps a war\'s allies line and drops the rules and the line that says the war again', () => {
     const v = allied(view, [[1, 3]]);
     const [surprise] = alarmsForTurn([war(0, 1, [1])], allied(prev, [[1, 3]]), v);
-    expect(texts(v, surprise)).toEqual(['War is in effect now.', `Allied with ${empireTitle(v, 3)}, who may be called to join their war.`]);
+    expect(texts(v, surprise)).toEqual(['War is in effect now.', `Allied with ${withThe(empireTitle(v, 3))}, who may be called to join their war.`]);
     // Declared for a later turn: "War: X and Y · begins turn N" and "played out at Peace" stay in the report.
     const [later] = alarmsForTurn([war(0, 1, [1], v.turn)], allied(prev, [[1, 3]]), v);
     const shown = texts(v, later);
@@ -520,7 +522,7 @@ describe('phoneAlarmFacts', () => {
     const [lead] = alarmsForTurn([war(0, 1, [1]), war(0, 2, [2]), launch], allied(prev, [[1, 4], [2, 5]]), v);
     expect(lead.coalition).toHaveLength(1);
     const shown = texts(v, lead);
-    expect(shown).toContain(`Allied with ${empireTitle(v, 5)}, who may be called to join their war.`);
+    expect(shown).toContain(`Allied with ${withThe(empireTitle(v, 5))}, who may be called to join their war.`);
     expect(shown[0]).toBe('War is in effect now.');
   });
 
@@ -541,10 +543,11 @@ describe('phoneAlarmFacts', () => {
       const [lead, ...rest] = v.players.filter((p) => p.team === 1);
       lead.faction = f;
       for (const p of rest) p.team = 99;
+      const who = plural.includes(f) ? `The ${empireTitle(v, 1)}` : empireTitle(v, 1);
       const [declare, have] = plural.includes(f) ? ['declare', 'have'] : ['declares', 'has'];
-      expect(alarmHeadline(v, war1, RACE_LABELS)).toBe(`${empireTitle(v, 1)} ${declare} war on you`);
-      expect(alarmHeadline(v, hold, RACE_LABELS)).toBe(`${empireTitle(v, 1)} ${have} 10 VP`);
-      expect(alarmHeadline(v, near, RACE_LABELS)).toBe(`${empireTitle(v, 1)} ${plural.includes(f) ? 'are' : 'is'} 2 VP from victory: 8 of 10`);
+      expect(alarmHeadline(v, war1, RACE_LABELS)).toBe(`${who} ${declare} war on you`);
+      expect(alarmHeadline(v, hold, RACE_LABELS)).toBe(`${who} ${have} 10 VP`);
+      expect(alarmHeadline(v, near, RACE_LABELS)).toBe(`${who} ${plural.includes(f) ? 'are' : 'is'} 2 VP from victory: 8 of 10`);
       expect(alarmHeadline(v, near)).toMatch(/^The .+ are 2 VP from victory: 8 of 10$/);
       // The report's line, and so the phone's "Next:" line, uses the same label as its headline.
       expect(victoryNearLine({ team: 1, vp: 8, target: 10, turnsNeeded: 10 }, contextFromViews(null, v)).text).toBe(alarmHeadline(v, near, RACE_LABELS));

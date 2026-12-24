@@ -680,7 +680,7 @@ pub struct Online {
     kept: Option<KeptSeat>,
     /// Bumped whenever the game screen has something new to draw.
     game_version: u64,
-    /// Why the online game is over for this phone (removed, the room closed), until the player goes back.
+    /// Why the online game is over for this phone (its seat lost, the room closed), until the player goes back.
     ended: Option<String>,
     problem: Option<String>,
     joining: Option<String>,
@@ -1900,20 +1900,17 @@ impl Online {
         }
     }
 
-    /// The host removed us, or closed its room: the online game is over for this phone.
+    /// The seat is no longer ours, or the host closed its room: the online game is over for this phone.
     fn check_ended(&mut self) {
         let Some(link) = &self.link else {
             return;
         };
-        let why = if link.removed {
-            Some("The host removed you from this game.")
-        } else if link.room_closed && !link.local {
-            Some("The host closed the game room.")
-        } else {
-            None
-        };
+        let closed = link.room_closed && !link.local;
+        let why = link
+            .seat_lost
+            .or(closed.then_some("The host closed the game room."));
         if let Some(why) = why {
-            if link.removed
+            if link.seat_lost.is_some()
                 && let Some(Role::Guest { room, .. }) = &self.role
                 && self.kept.as_ref().is_some_and(|k| &k.room == room)
             {

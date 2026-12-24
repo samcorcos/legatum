@@ -472,7 +472,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
       }
       // On the desktop a side panel can stand over the tile: bring it out once, as the step arrives, never against a later pan.
       const waited = performance.now() - askedAt;
-      if (target.kind === 'tile' && !next && !inShell() && jumps < 1 && waited > 600 && waited < 1500 && tileInWindow(target.hex)) {
+      if (target.kind === 'tile' && !next && !inShell() && jumps < 1 && waited > 800 && waited < 1500 && tileInWindow(target.hex)) {
         jumps++;
         useGame.getState().jumpTo(target.hex, true);
       }

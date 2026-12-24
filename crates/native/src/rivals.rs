@@ -207,7 +207,7 @@ pub fn rivals_page(view: &PlayerView, orders: &[Order]) -> RivalsPage {
             hold: r
                 .hold
                 .map(|(held, needed)| format!("Holding the target: {held} of {needed} turns")),
-            waiting: waiting.iter().any(|w| w.team == r.team),
+            waiting: !view.finished && waiting.iter().any(|w| w.team == r.team),
             queued: (!r.you && !r.unmet)
                 .then(|| queued_word(view, orders, r.team))
                 .flatten(),
@@ -962,7 +962,7 @@ pub fn empire_page(
             },
         }
     });
-    Some(EmpirePage {
+    let mut page = EmpirePage {
         team,
         name,
         faction: row.face,
@@ -1000,7 +1000,19 @@ pub fn empire_page(
             }
             _ => None,
         }),
-    })
+    };
+    // Once the game is over there is nothing left to answer, offer, give or declare, as on the web.
+    if view.finished {
+        page.answers.clear();
+        page.sent.clear();
+        page.offers.clear();
+        page.offers_note = None;
+        page.gift = None;
+        page.endings.clear();
+        page.war = None;
+        page.can_deal = false;
+    }
+    Some(page)
 }
 
 /// A queued deal's terms in a few words, yours first: "You give 40 Gold, 5 Gold a turn; they give 2 Iron".

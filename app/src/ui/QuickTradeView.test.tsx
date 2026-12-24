@@ -173,6 +173,31 @@ it('at War, the Peace price opens the deal table on Peace', async () => {
   expect(table()!.querySelector<HTMLInputElement>('[data-testid=deal-they-give] input')!.value).toBe('40');
 });
 
+it('at War, the deal table says "make Peace first" once, under the agreements it rules out', async () => {
+  await start({ warWith: [1], quotes: (_f, _t, kind) => kind === 'Peace' ? { acceptable: true, gold: -40, affordable: true } : { acceptable: false, gold: 0, affordable: false } });
+  render(true);
+  act(() => tabButton('Quick deals')!.click());
+  act(() => (cellOf(1, 'Peace') as HTMLButtonElement).click());
+  expect(table()!.textContent!.match(/At War: make Peace first\./g)).toHaveLength(1);
+  const why = table()!.querySelector('[data-testid=deal-kinds-why]')!;
+  expect(why.textContent).toBe('At War: make Peace first.');
+  for (const kind of ['OpenBorders', 'Alliance', 'Trade']) {
+    const chip = table()!.querySelector<HTMLButtonElement>(`[data-testid=deal-kind-${kind}]`)!;
+    expect(chip.disabled).toBe(true);
+    expect(chip.getAttribute('aria-describedby')).toBe(why.id);
+  }
+  expect(table()!.querySelector('[data-testid=deal-kind-Peace]')!.hasAttribute('aria-describedby')).toBe(false);
+});
+
+it('at Peace, a reason only one agreement has stays on its own button', async () => {
+  await start({ quotes: () => ({ acceptable: true, gold: 60, affordable: true }) });
+  render(true);
+  act(() => tabButton('Quick deals')!.click());
+  act(() => (cellOf(1, 'Alliance') as HTMLButtonElement).click());
+  expect(table()!.querySelector('[data-testid=deal-kinds-why]')).toBeNull();
+  expect(table()!.querySelector('[data-testid=deal-kind-Peace]')!.textContent).toContain('Already at Peace.');
+});
+
 it('hides unmet empires from the grid and counts them in the footer', async () => {
   await start({ unmet: [2, 3] });
   render();

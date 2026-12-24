@@ -8,6 +8,7 @@
 //! and `NativeCampaign.swift`.
 
 use super::*;
+use crate::art::{Picture, unit_picture};
 use legatum_client::air::{
     AirState, Spot, air_headline, air_rings, air_state, air_upgrades, aircraft_needing_orders,
     rebase_options, recon_blocker, recon_targets, set_air_order, spots_in, strike_outcome,
@@ -17,6 +18,7 @@ use legatum_client::campaigns::{
     army_words, campaign_of, campaigns_of, choice_for, leavers, set_campaign,
 };
 use legatum_client::city::bearing;
+use legatum_client::fight::walls_name;
 use legatum_client::unit_orders::pending_promotion;
 use legatum_core::UnitKind;
 use legatum_core::data::{fighter_guard_radius, has_unlimited_air_range, is_fighter};
@@ -55,6 +57,7 @@ pub(super) struct AirUi {
 pub struct AirPage {
     pub plane: UnitId,
     pub name: String,
+    pub picture: Picture,
     pub city: CityId,
     pub city_name: String,
     pub hp: i32,
@@ -122,6 +125,7 @@ pub struct AirDisband {
 pub struct HangarRow {
     pub id: UnitId,
     pub name: String,
+    pub picture: Picture,
     pub hp: i32,
     pub status: String,
     /// Its one order this turn is still free.
@@ -148,6 +152,7 @@ pub struct TargetRow {
 #[derive(Debug, Serialize)]
 pub struct AirAimSnapshot {
     pub plane: UnitId,
+    pub picture: Picture,
     pub aim: Aim,
     pub title: String,
     pub sub: String,
@@ -236,6 +241,7 @@ pub struct AircraftLine {
     pub id: UnitId,
     pub city: CityId,
     pub name: String,
+    pub picture: Picture,
     pub hp: i32,
     pub status: String,
 }
@@ -248,10 +254,7 @@ fn walls_stand(c: &CityView) -> bool {
 /// The one defence line of a campaign's city: "Surat: 280 of 300, health and Walls", "Surat: 180 of 200, health ·
 /// Walls broken", "Surat: 180 of 200, health".
 fn defence_line(view: &PlayerView, c: &CityView) -> String {
-    let walls = legatum_core::data::building_name_for(
-        view.faction_of(c.owner),
-        legatum_core::BuildingKind::Walls,
-    );
+    let walls = walls_name(view, c);
     let (hp, max) = (c.hp + c.walls_hp, c.max_hp + c.walls_max_hp);
     // A breach destroys the Walls (`rules::battle` `destroy_walls`): `walls` is false and `walls_breached` true then.
     // Standing Walls whose bar was never seen (`walls_max_hp` 0) are left out of the numbers, never called broken.
@@ -578,11 +581,9 @@ impl ClientSession {
         let state = air_state(view, city, plane, orders, held.contains(&plane.id));
         let range = legatum_client::air::reach(plane.kind);
         let (hostile, peaceful) = spots_in(view, city.pos, range, orders);
-        let walls = |owner: PlayerId| {
-            legatum_core::data::building_name_for(
-                view.faction_of(owner),
-                legatum_core::BuildingKind::Walls,
-            )
+        let walls = |at: Hex| {
+            let city = view.cities.iter().find(|c| c.pos == at);
+            city.map_or("Walls", |c| walls_name(view, c))
         };
         // Each row with whether its strike can land, and its damage: a stopped strike sorts last.
         let mut targets: Vec<((bool, i32), TargetRow)> = hostile
@@ -590,7 +591,7 @@ impl ClientSession {
             .map(|s| {
                 let f = self.strike_forecast(plane.id, s.at);
                 let result = match &f {
-                    Some(f) if f.air_defence.is_none() => strike_outcome(f, s.city, walls(s.owner)),
+                    Some(f) if f.air_defence.is_none() => strike_outcome(f, s.city, walls(s.at)),
                     Some(_) => self.air_defence_stops(plane.id, s.at).into(),
                     None if self.known_air_defence(plane, s.at) => {
                         self.air_defence_stops(plane.id, s.at).into()
@@ -633,23 +634,12 @@ impl ClientSession {
                 .map(|s| self.target_row(city, s, "Declare War first".into(), true, false)),
         );
         let no_target = hostile.is_empty().then(|| {
-            let mut names: Vec<String> = Vec::new();
-            for s in &peaceful {
-                let n = legatum_client::air::owner_name(view, s.owner);
-                if !names.contains(&n) {
-                    names.push(n);
-                }
-            }
+            let names = legatum_client::air::peace_with(view, &peaceful);
             match (names.is_empty(), range) {
                 // The web's `noTargetReason`, word for word.
                 (false, _) => format!(
-                    "{} {} within reach, but at Peace: declare War to strike. The strike can go in the same turn.",
-                    names.join(" and "),
-                    if names.len() == 1 && !names[0].ends_with('s') {
-                        "is"
-                    } else {
-                        "are"
-                    }
+                    "{} within reach, but at Peace: declare War to strike. The strike can go in the same turn.",
+                    legatum_client::air::is_are(&names)
                 ),
                 (true, None) => "No enemy unit or city is visible on the map.".into(),
                 (true, Some(r)) => format!(
@@ -682,6 +672,7 @@ impl ClientSession {
                 HangarRow {
                     id: a.id,
                     name: self.plane_name(a),
+                    picture: self.plane_picture(a),
                     hp: a.hp,
                     free: !matches!(s, AirState::Ordered { .. }),
                     status: air_headline(view, a, city, &s, orders),
@@ -691,6 +682,7 @@ impl ClientSession {
         Some(AirPage {
             plane: plane.id,
             name: self.plane_name(plane),
+            picture: self.plane_picture(plane),
             city: city.id,
             city_name: city.name.clone(),
             hp: plane.hp,
@@ -791,6 +783,10 @@ impl ClientSession {
         a.name
             .clone()
             .unwrap_or_else(|| unit_name(&self.view, a.owner, a.kind).to_string())
+    }
+
+    fn plane_picture(&self, a: &AircraftView) -> Picture {
+        unit_picture(a.kind, self.view.faction_of(a.owner))
     }
 
     fn target_row(
@@ -931,12 +927,7 @@ impl ClientSession {
                 .into_iter()
                 .find(|s| s.at == at)
                 .map_or_else(|| "Target".to_string(), |s| s.name);
-            let walls = target_city.map_or("Walls", |c| {
-                legatum_core::data::building_name_for(
-                    self.view.faction_of(c.owner),
-                    legatum_core::BuildingKind::Walls,
-                )
-            });
+            let walls = target_city.map_or("Walls", |c| walls_name(&self.view, c));
             let landed = f.as_ref().filter(|f| f.air_defence.is_none());
             AimedStrike {
                 at,
@@ -999,6 +990,7 @@ impl ClientSession {
         });
         Some(AirAimSnapshot {
             plane: plane.id,
+            picture: self.plane_picture(plane),
             aim,
             title,
             sub,
@@ -1174,6 +1166,7 @@ impl ClientSession {
                     id: a.id,
                     city: city.id,
                     name: self.plane_name(a),
+                    picture: self.plane_picture(a),
                     hp: a.hp,
                     status: air_headline(view, a, city, &state, &self.plan.orders),
                 })
@@ -1326,6 +1319,24 @@ mod tests {
     }
 
     #[test]
+    fn every_aircraft_shows_its_painting() {
+        let mut w = world(5);
+        let art = |p: &Picture| p.art.clone().expect("a painting");
+        let (bomber, biplane) = ("units/bomber-256.png", "units/biplane-256.png");
+        let open = json!({"m": "open_air", "plane": w.bomber.0});
+        let snap = call(&mut w.session, open);
+        let page = snap.air_page.expect("the air wing page");
+        assert_eq!(art(&page.picture), bomber);
+        let row = page.hangar.iter().find(|r| r.id == w.biplane).unwrap();
+        assert_eq!(art(&row.picture), biplane);
+        let line = snap.aircraft.iter().find(|a| a.id == w.biplane).unwrap();
+        assert_eq!(art(&line.picture), biplane);
+        let aim = json!({"m": "aim_air", "plane": w.bomber.0, "aim": "strike"});
+        let aim = call(&mut w.session, aim).air_aim.expect("the aim bar");
+        assert_eq!(art(&aim.picture), bomber);
+    }
+
+    #[test]
     fn an_aircraft_with_a_target_is_a_decision_and_its_page_lists_what_it_can_do() {
         let mut w = world(5);
         let snap = call(&mut w.session, json!({"m": "snapshot"}));
@@ -1471,6 +1482,31 @@ mod tests {
             hp_after < hp_before,
             "the strike landed: {hp_before} -> {hp_after}"
         );
+    }
+
+    /// #2805: an ally's sight can show an empire you haven't met. The web's words (`airWing.test.ts`).
+    #[test]
+    fn a_target_of_an_empire_not_met_stays_unnamed() {
+        let mut w = world_at(5, legatum_core::diplomacy::RelationState::Peace);
+        call(
+            &mut w.session,
+            json!({"m": "open_air", "plane": w.bomber.0}),
+        );
+        w.session.view.diplomacy.met = w.session.view.players.iter().map(|p| p.team).collect();
+        let met = w.session.air_page().unwrap();
+        assert!(met.no_target.unwrap().starts_with("Mongols are within"));
+        w.session.view.diplomacy.met.clear();
+        let page = w.session.air_page().unwrap();
+        assert_eq!(
+            page.no_target.as_deref(),
+            Some(
+                "An unknown empire is within reach, but at Peace: declare War to strike. The strike can go in the same turn."
+            )
+        );
+        assert_eq!(page.targets.len(), 2);
+        for t in &page.targets {
+            assert!(t.name.ends_with(" · Unknown empire"), "{}", t.name);
+        }
     }
 
     #[test]

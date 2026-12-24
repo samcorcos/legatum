@@ -290,7 +290,7 @@ impl Stage {
                 Moment {
                     plan: fx_live(plan, t).then_some((plan, t)),
                     // The slip over an interception already says it.
-                    cues: cues_at(cues, t, false, Some(&delay))
+                    cues: cues_at(cues, t, false, Some(&delay), Some(&|h| plan.cue_leave(h)))
                         .into_iter()
                         .filter(|c| !c.air || plan.intercepts.is_empty())
                         .collect(),
@@ -299,7 +299,7 @@ impl Stage {
             None => Moment {
                 plan: None,
                 // A turn of damage figures alone (a city's bombardment) lets them rise, as on the web.
-                cues: cues_at(cues, t, self.still, None),
+                cues: cues_at(cues, t, self.still, None, None),
             },
         })
     }

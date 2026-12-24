@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Event, PlayerView } from '../types';
 import { useGame } from '../store';
 import { ageView } from '../celebrate/ageCardFixture';
+import { rivalEraNotices } from '../rivalNotices';
 import { EraNotice, rivalPointNotices } from './EraNotice';
 
 const levy: Event = { type: 'EraObjectiveScored', player: 1, era: 3, slot: 0, objective: 'Levy: give up all your Iron for 30 turns', vp: 1, how: 'Gave up all its Iron for 30 turns' };
@@ -50,6 +51,22 @@ describe('rivalPointNotices', () => {
     const view = levied();
     view.diplomacy = { ...view.diplomacy, met: [2] } as PlayerView['diplomacy'];
     expect(rivalPointNotices([levy], view)[0]).toMatchObject({ unmet: true, title: 'A point for an unknown empire: 6 of 10' });
+  });
+
+  it('on a phone, the race label takes "the" too', () => {
+    expect(rivalPointNotices([levy], levied(), 1, { labels: true })[0].title.replace(/\u00a0/g, ' ')).toMatch(/^A point for the Celts\b.*: 6 of 10$/);
+  });
+});
+
+describe('rivalEraNotices', () => {
+  const entered: Event = { type: 'EraEntered', player: 1, era: 4, first: false };
+  it('names a people with "the"', () => {
+    expect(rivalEraNotices([entered], levied(), 1)[0].text).toMatch(/^The Celts\b.* entered the Renaissance era$/);
+  });
+  it('an empire you have not met is not named', () => {
+    const view = levied();
+    view.diplomacy = { ...view.diplomacy, met: [2] } as PlayerView['diplomacy'];
+    expect(rivalEraNotices([entered], view, 1)[0].text).toBe('An unknown empire entered the Renaissance era');
   });
 });
 

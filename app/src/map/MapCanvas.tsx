@@ -50,7 +50,7 @@ import { useReducedMotion } from '../ui/useReducedMotion';
 import { motionStill } from '../ui/motion';
 import { observerAnimElapsedMs, rebaseCueStart } from '../observer';
 import { feel, useCombatFx } from '../feel';
-import { captureTime, fxLive, fxUnits, glideMoveMotion, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
+import { captureTime, cueLeave, fxLive, fxUnits, glideMoveMotion, stepPos, type FxGhost, type FxUnitMotion } from './combatFx';
 import { IDLE_FPS } from './idleLife';
 import { resolveUnitSpriteConfig } from '../unitAnim';
 import { hasVisibleSmoulder } from './smoulder';
@@ -190,6 +190,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const dirty = useRef(true);
   const hoverDirty = useRef(false);
   const focusAnimation = useRef(0);
+  // The selection's reveal glide. A focus, minimap, zoom or fit-world move ends it, or what is left of it would be added
+  // on top. When a focus or minimap move is still running as the glide falls due (until `movingUntil`), the glide is dropped.
+  const revealGlide = useRef(0), movingUntil = useRef(0);
   const zoomAnim = useRef<{ raf: number; from: Camera; target: Camera; started: number } | null>(null);
   const cancelZoom = () => {
     if (!zoomAnim.current) return;
@@ -197,6 +200,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     zoomAnim.current = null;
   };
   const [hover, setHover] = useState<Hover | null>(null);
+  // Where the mouse last was on the map: a move of the camera puts another tile under it without a pointer event.
+  const mouseAt = useRef<Point>({ x: 0, y: 0 });
   const [dragTarget, setDragTarget] = useState<Hex | null>(null);
   const gesture = useRef(emptyGesture());
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -683,13 +688,13 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   };
 
   // How far a city's whole banner reaches from its tile, never less than `room`: a city the camera brings into view
-  // shows its name and meters too. Null where no city stands.
-  const bannerRoom = (hex: Hex, zoom: number, room: number) => {
+  // shows its name and meters too. `slack` is room for a report still sliding in. Null where no city stands.
+  const bannerRoom = (hex: Hex, zoom: number, room: number, slack = 10) => {
     const shown = frame.current.view, city = shown?.cities.find((c) => hexEq(c.pos, hex));
     if (!shown || !city) return null;
     const banner = bannerReach(city, { ...frame.current, view: shown }, zoom);
     // The report slides in 10 px as it opens, and is measured before it settles.
-    const reach = (px: number) => Math.max(room, px + 10);
+    const reach = (px: number) => Math.max(room, px + slack);
     return { left: reach(banner.left), top: reach(banner.top), right: reach(banner.right), bottom: reach(banner.bottom) };
   };
 
@@ -714,6 +719,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // Center on focus requests; a `clear` request (a turn report line) settles on the nearest tile position no panel covers.
   useEffect(() => {
     if (!focus) return;
+    cancelAnimationFrame(revealGlide.current);
     appliedSeq.current = focus.seq;
     let p = hexToPixel(focus.hex, HEX_SIZE);
     const canvas = canvasRef.current, game = canvas?.closest('.game');
@@ -734,7 +740,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const start = { ...cam.current };
     const t0 = performance.now();
     const step = (t: number) => {
-      const k = Math.min(1, (t - t0) / 380);
+      const k = Math.min(1, Math.max(0, t - t0) / 380);
       const e = 1 - Math.pow(1 - k, 3);
       cam.current.x = start.x + (p.x - start.x) * e;
       cam.current.y = start.y + (p.y - start.y) * e;
@@ -746,7 +752,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       cam.current.x = p.x;
       cam.current.y = p.y;
       dirty.current = true;
-    } else focusAnimation.current = requestAnimationFrame(step);
+    } else {
+      movingUntil.current = t0 + 400;
+      focusAnimation.current = requestAnimationFrame(step);
+    }
     return () => cancelAnimationFrame(focusAnimation.current);
   }, [focus, still]);
 
@@ -754,7 +763,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!anim || still || !canvas) return;
-    return followQueue(anim, { canvas, cam: cam.current, glide: focusAnimation, redraw: () => { dirty.current = true; } });
+    return followQueue(anim, { canvas, cam: cam.current, glide: focusAnimation, redraw: () => { dirty.current = true; }, clearHover: () => setHover(null) });
   }, [anim, still]);
 
   // Fit entire map in viewport when Observer "Fit world" (F) is triggered.
@@ -763,6 +772,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const v = useGame.getState().views?.[useGame.getState().seat];
     if (!v || !size.current.w || !size.current.h) return;
     cancelAnimationFrame(focusAnimation.current);
+    cancelAnimationFrame(revealGlide.current);
     const fitted = fitWorldCamera(worldBounds(v), size.current);
     cam.current.x = fitted.x;
     cam.current.y = fitted.y;
@@ -781,6 +791,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     if (!at || !canvas || !game) return;
     let timer: ReturnType<typeof setTimeout>;
     const reveal = () => {
+      cancelAnimationFrame(revealGlide.current);
+      if (performance.now() < movingUntil.current) return;
       const r = canvas.getBoundingClientRect(), camera = cam.current;
       if (!r.width || !r.height) return;
       const world = hexToPixel(at, HEX_SIZE);
@@ -796,14 +808,25 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const roomy = Math.max(100, HEX_SIZE * camera.zoom * 2.5);
       // A city: its banner and the tiles around it, or else its banner and its own tile.
       const banner = (room: number) => {
-        const margin = selection.kind === 'unit' ? null : bannerRoom(at, camera.zoom, room);
+        const margin = selection.kind === 'unit' ? null : bannerRoom(at, camera.zoom, room, 0);
         return margin && visibleTilePoint(origin, margin, bounds, obstacles);
       };
       const visible = banner(roomy) ?? banner(HEX_SIZE * camera.zoom + 12) ?? visibleTilePoint(origin, roomy, bounds, obstacles) ?? tile;
       if (!visible) return;
-      camera.x += (origin.x - visible.x) / camera.zoom;
-      camera.y += (origin.y - visible.y) / camera.zoom;
-      dirty.current = true;
+      const dx = (origin.x - visible.x) / camera.zoom, dy = (origin.y - visible.y) / camera.zoom;
+      if (!dx && !dy) return;
+      // Each frame adds its share of the way, so keys that pan the map meanwhile still count.
+      const snap = motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled), t0 = performance.now();
+      let done = 0;
+      const step = (t: number) => {
+        const k = snap ? 1 : Math.min(1, Math.max(0, t - t0) / 300), ease = 1 - (1 - k) ** 3;
+        camera.x += dx * (ease - done);
+        camera.y += dy * (ease - done);
+        done = ease;
+        dirty.current = true;
+        if (k < 1) revealGlide.current = requestAnimationFrame(step);
+      };
+      step(t0);
     };
     const schedule = () => { clearTimeout(timer); timer = setTimeout(reveal, 420); };
     const observer = new ResizeObserver(schedule);
@@ -818,8 +841,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     });
     if (shell) swaps.observe(shell, { childList: true, attributes: true, attributeFilter: ['data-bottom'] });
     // Explicit map navigation wins over an outstanding layout nudge.
-    const cancel = () => clearTimeout(timer);
-    // A player already moving the mouse to the next click keeps the map still under the cursor.
+    const cancel = () => { clearTimeout(timer); cancelAnimationFrame(revealGlide.current); };
+    // A player already moving the mouse to the next click keeps the map still under the cursor, a glide under way included.
     let aimFrom: Point | null = null;
     const aim = (e: PointerEvent) => {
       aimFrom ??= { x: e.clientX, y: e.clientY };
@@ -831,7 +854,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     canvas.addEventListener('keydown', cancel);
     schedule();
     return () => {
-      clearTimeout(timer); observer.disconnect(); swaps.disconnect();
+      cancel(); observer.disconnect(); swaps.disconnect();
       canvas.removeEventListener('pointermove', aim);
       canvas.removeEventListener('pointerdown', cancel);
       canvas.removeEventListener('wheel', cancel);
@@ -998,6 +1021,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       center: (x, y, smooth) => {
         cancelZoom();
         cancelAnimationFrame(focusAnimation.current);
+        cancelAnimationFrame(revealGlide.current);
         if (!smooth || motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled)) {
           cam.current.x = x;
           cam.current.y = y;
@@ -1013,8 +1037,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         }
         const t0 = performance.now();
         const dur = 200;
+        movingUntil.current = t0 + dur + 20;
         const step = (now: number) => {
-          const k = Math.min(1, (now - t0) / dur);
+          const k = Math.min(1, Math.max(0, now - t0) / dur);
           const e = 1 - Math.pow(1 - k, 3);
           cam.current.x = from.x + (x - from.x) * e;
           cam.current.y = from.y + (y - from.y) * e;
@@ -1081,6 +1106,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     let lastFonts = -1;
     let reported = '';
     let lastCam = { x: NaN, y: NaN, zoom: NaN };
+    let settled: ReturnType<typeof setTimeout> | undefined;
     let hadFullMotion = false;
     let lastIdle = -Infinity;
     // The selection ring as the last frame drew it, and the clock of the last frame that drew more than the ring.
@@ -1353,7 +1379,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         cityBuilds: f.cityBuilds,
         cityPlans: f.cityPlans,
         tombOrder: f.tombOrder,
-        cues: f.cues ? cuesAt(plan?.intercepts?.length ? f.cues.list.filter((c) => !c.air) : f.cues.list, cueElapsed, still, cueDelay) : [],
+        cues: f.cues ? cuesAt(plan?.intercepts?.length ? f.cues.list.filter((c) => !c.air) : f.cues.list, cueElapsed, still, cueDelay, plan ? (hex) => cueLeave(plan, hex) : undefined) : [],
         pings: pingMarks,
         ribbonUnfurl,
         reportArrow: (drawnArrow.current = f.arrow ? arrowAt(f.arrow, t - f.arrow.start) : null),
@@ -1438,6 +1464,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       if (camMoved) {
         lastCam = { x: c.x, y: c.y, zoom: c.zoom };
         placeInspector.current?.();
+        // Once the camera rests, the hover card, route preview and hover mark follow what is now under a still mouse.
+        clearTimeout(settled);
+        settled = setTimeout(() => setHover((h) => h && { hex: targetAtScreen(mouseAt.current.x, mouseAt.current.y) }), 120);
       }
       // Terrain chunks still rendering, or fonts and icons arriving: keep drawing.
       // A clipped frame that finished a chunk, or settled on another zoom level, has shown it in its boxes only.
@@ -1466,6 +1495,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     return () => {
       paintRecording.current = null;
       cancelAnimationFrame(raf);
+      clearTimeout(settled);
       canvas.removeEventListener('contextrestored', onContextRestored);
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
@@ -1545,6 +1575,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
 
   const zoomAt = (sx: number, sy: number, factor: number, smooth = false) => {
     cancelAnimationFrame(focusAnimation.current);
+    cancelAnimationFrame(revealGlide.current);
     const base = zoomAnim.current?.target ?? cam.current;
     const target = zoomCamera(base, size.current, { x: sx, y: sy }, { x: sx, y: sy }, factor, effectiveMinZoom());
     if (!smooth || motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled)) {
@@ -1728,9 +1759,10 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     }
   };
 
-  // The map re-renders (and redraws) only when the hovered tile changes, never for each pixel the mouse
-  // moves inside it: on a crowded late-game map that per-pixel work made hover and clicks lag.
+  // A mouse move re-renders (and redraws) the map only when the hovered tile changes, never for each pixel
+  // inside it: on a crowded late-game map that per-pixel work made hover and clicks lag.
   const updateMouseHover = (point: Point) => {
+    mouseAt.current = point;
     const h = targetAtScreen(point.x, point.y);
     if (!hover || !hexEq(hover.hex, h)) setHover({ hex: h });
   };

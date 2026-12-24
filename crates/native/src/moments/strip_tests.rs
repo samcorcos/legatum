@@ -172,6 +172,20 @@ fn a_treaty_signed_is_one_strip() {
     );
     assert!(s.shown[0].line.starts_with("+40 Gold from "), "{s:?}");
     assert_eq!(s.told(), [0, 1, 2]);
+    let mut celts = view.clone();
+    for p in &mut celts.players {
+        if p.id == rival {
+            p.faction = legatum_core::Faction::Celts;
+        } else {
+            // Nobody else plays them, so the name needs no player's name after it.
+            p.faction = legatum_core::Faction::Rome;
+            if p.team == team {
+                p.team = legatum_core::TeamId(99);
+            }
+        }
+    }
+    let s = told(&before, &celts, &[accepted(TreatyKind::Alliance)], &[]);
+    assert_eq!(s.shown[0].title, "Alliance with the Celts");
     let s = told(&before, &view, &[accepted(TreatyKind::Alliance)], &[]);
     assert_eq!(s.shown[0].ms, 5000);
 }

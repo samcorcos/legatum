@@ -709,11 +709,15 @@ describe('occupation lock experiment', () => {
     const taken = { attacks: 1, city_hp: 0, city_hp_after: 0, capture_chance: 100, can_capture: true };
     const cities = rival.cities;
     rival.cities = 1;
-    expect(forecastModel(f, false, view, attacker, target, [], taken).rebelWarning).toBe(`Taking Lastholt eliminates ${ownerName(view, rival.id)}. Their army turns barbarian and raids the cities taken from them.`);
+    const known = { ...view, diplomacy: { ...view.diplomacy, met: [rival.team] } };
+    expect(forecastModel(f, false, known, attacker, target, [], taken).rebelWarning).toBe(`Taking Lastholt eliminates ${ownerName(view, rival.id)}. Their army turns barbarian and raids the cities taken from them.`);
+    // An empire not met yet stays unnamed (#2805).
+    const strangers = { ...view, diplomacy: { ...view.diplomacy, met: [], relations: [] } };
+    expect(forecastModel(f, false, strangers, attacker, target, [], taken).rebelWarning).toMatch(/^Taking Lastholt eliminates an unknown empire\. /);
     // Mid-sentence, a people takes "the" (#2883).
     const people = rival.faction;
     rival.faction = 'Inca';
-    expect(forecastModel(f, false, view, attacker, target, [], taken).rebelWarning).toMatch(/^Taking Lastholt eliminates the Inca\. /);
+    expect(forecastModel(f, false, known, attacker, target, [], taken).rebelWarning).toMatch(/^Taking Lastholt eliminates the Inca\. /);
     rival.faction = people;
     // Elimination lifts the occupation lock, so its warning would be false here.
     enemy.occupation_lock = rival.id as never;

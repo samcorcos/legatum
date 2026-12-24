@@ -1,4 +1,6 @@
 import { headNameIfMet } from '../empires';
+import { upperFirst } from '../plural';
+import { withThe } from '../resources';
 import { describe, expect, it, vi } from 'vitest';
 // Lethal walled-city fire comes from the WASM core (cityFireRoute.wasm.test.ts); a switch stands in for it here.
 const fire = vi.hoisted(() => ({ lethal: false, saves: false }));
@@ -43,7 +45,7 @@ describe('situational tips', () => {
     v.units.filter((u) => u.owner === v.me && u.military).forEach((u) => { u.pos = neighbors(city.pos)[0]; });
     const build = city.detail!.options.find((o) => o.item.kind === 'Unit' && o.item.unit !== 'Scout')!.item;
     const plan: Order[] = [{ type: 'SetProduction', city: city.id, item: build }];
-    const people = ownerName(v, r.id);
+    const people = upperFirst(withThe(ownerName(v, r.id)));
     expect(strategyTip(v, {}, false, null, [], null, {}, events, plan)).toEqual({
       id: `tip:war:${city.id}`, title: `${people} declared war`, why: `${people} declared war on your team. Defend ${city.name}.`,
       steps: [{ instruction: `Click ${city.name}.`, target: { kind: 'tile', hex: city.pos } },
@@ -72,7 +74,7 @@ describe('situational tips', () => {
     });
     const faction = r.faction;
     r.faction = 'Mongols';
-    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(/^Mongols.* have 1 military unit near /);
+    expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)!.why).toMatch(/^The Mongols.* have 1 military unit near /);
     r.faction = faction;
     unit.pos = city.pos;
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe(`tip:war:${city.id}`);
@@ -739,13 +741,42 @@ describe('diplomacy tips from the Hard plan', () => {
     const tip = strategyTip(v, {}, false, null, [], null, {}, [], plan)!;
     expect(tip).toMatchObject({ id: 'tip:aid', steps: [{ instruction: expect.stringMatching(/then click Give Gold and send 30 Gold\.$/), target: { kind: 'control', name: 'rivalRow', value: String(friend) } }] });
     expect(tip.steps).toHaveLength(1);
-    expect(tip.why).toMatch(/^Race leader: (.+), 14 of 20 VP\. 30 Gold helps .+ keep fighting \1\.$/);
+    expect(tip.why).toMatch(/^Race leader: (.+), 14 of 20 VP\. 30 Gold helps .+ keep fighting (?:the )?\1\.$/);
     // Not at War with the leader, or no leader yet: no tip.
     setRelation(v, leader, 'Peace', friend);
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe('tip:aid');
     setRelation(v, leader, 'War', friend);
     lead(v, leader, 5);
     expect(strategyTip(v, {}, false, null, [], null, {}, [], plan)?.id).not.toBe('tip:aid');
+  });
+});
+
+describe('a people in a tip (#2883)', () => {
+  it('takes "the" in the Peace, Alliance and Gold tips', async () => {
+    const v = await game();
+    const [friend, leader] = [...new Set(v.players.filter((p) => p.team !== v.team).map((p) => p.team))];
+    // Nobody else plays them, so neither name needs "· AI 2".
+    v.players.forEach((p) => { p.faction = 'Rome'; });
+    v.players.find((p) => p.team === friend)!.faction = 'Celts';
+    v.players.find((p) => p.team === leader)!.faction = 'Mongols';
+    v.players.filter((p) => p.team !== v.team).forEach((p) => { p.army = 0; });
+    v.diplomacy.met = [friend, leader];
+    v.standings = v.standings.map((s) => ({ ...s, vp: s.team === leader ? 12 : 1, target: 20 }));
+    const base = v.diplomacy.relations[0];
+    const tip = (state: 'War' | 'Peace', order: Order, theirs: 'War' | 'Peace' = 'Peace') => {
+      v.diplomacy.relations = [{ ...base, a: v.team, b: friend, state }, { ...base, a: friend, b: leader, state: theirs }];
+      return strategyTip(v, {}, false, null, [], null, {}, [], [order])!;
+    };
+    const peace = tip('War', { type: 'ProposeTreaty', to: friend, kind: 'Peace' });
+    expect(peace.title).toBe('Make Peace with the Celts');
+    expect(peace.why).toBe('Race leader: Mongols, 12 of 20 VP. Peace with the Celts frees your army to stop the Mongols.');
+    expect(peace.steps[0].instruction).toMatch(/^Click the Celts in the rivals list/);
+    const ally = tip('Peace', { type: 'ProposeTreaty', to: friend, kind: 'Alliance' });
+    expect(ally.title).toBe('Ally with the Celts');
+    expect(ally.why).toMatch(/^Ally with the Celts to stop the race leader, the Mongols \(12 of 20 VP\)\./);
+    const aid = tip('Peace', { type: 'GiveGold', to: v.players.find((p) => p.team === friend)!.id, amount: 30 }, 'War');
+    expect(aid.title).toBe('Give Gold to the Celts');
+    expect(aid.why).toBe('Race leader: Mongols, 12 of 20 VP. 30 Gold helps the Celts keep fighting the Mongols.');
   });
 });
 

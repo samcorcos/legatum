@@ -1,3 +1,4 @@
+import { withThe } from '../resources';
 import { describe, expect, it, vi } from 'vitest';
 import * as cityFire from '../cityFire';
 import { FixtureClient } from '../test/fixtureEngine';
@@ -237,7 +238,7 @@ describe('one decision at a time', () => {
     unit.pos = city.pos;
     unit.occupation_lock = rival.id;
     city.occupation_lock = rival.id;
-    const people = ownerName(view, rival.id);
+    const people = withThe(ownerName(view, rival.id));
     const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === view.me)!.faction);
     expect(advisorSuggestion(ctx(), seen, [])).toEqual({
       id: 'garrisonLock', title: `Your ${name} holds ${city.name}`,

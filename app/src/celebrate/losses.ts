@@ -7,6 +7,7 @@ import { attackerUnit } from '../types';
 import { FACTION_ADJECTIVE, itemName, pluralUnit } from '../data';
 import { empireOfPlayer, placeName, twinHeadName, unmetTeam, UNKNOWN_EMPIRE } from '../empires';
 import { isBarbarian } from '../barbarians';
+import { withThe } from '../resources';
 import type { Tier } from './moments';
 
 /** The Losses card's weight: a loss must never be missed, so it is a major card and is never folded into "+N more". */
@@ -45,7 +46,7 @@ function namer(viewer: PlayerId, before: PlayerView | null, after: PlayerView) {
   const faction = (id: PlayerId) => after.players.find((p) => p.id === id)?.faction;
   const met = (id: PlayerId) => !isBarbarian(id) && !unmetTeam(after, after.players.find((p) => p.id === id)?.team ?? -1);
   const adjective = (id: PlayerId) => isBarbarian(id) ? 'Barbarian' : met(id) && faction(id) ? FACTION_ADJECTIVE[faction(id)!] : null;
-  const empire = (id: PlayerId) => isBarbarian(id) ? 'Barbarians' : met(id) ? empireOfPlayer(after, id) : UNKNOWN_EMPIRE;
+  const empire = (id: PlayerId) => isBarbarian(id) ? 'Barbarians' : met(id) ? withThe(empireOfPlayer(after, id)) : UNKNOWN_EMPIRE;
   const unitKind = (id: number | null): UnitKind | null => id == null ? null
     : (after.units.find((u) => u.id === id) ?? before?.units.find((u) => u.id === id))?.kind as UnitKind ?? null;
   const cities = new Map([...(before?.cities ?? []), ...after.cities].map((c) => [c.id, c]));

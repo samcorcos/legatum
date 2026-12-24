@@ -12,6 +12,7 @@ import { feedbackForTurn } from '../feel/turnFeedback';
 import { momentsForTurn, planMoments, treatyMoment, treatyUpkeep } from './moments';
 import { soundHooksForMoments } from './feedback';
 import { empireTitle } from '../empires';
+import { withThe } from '../resources';
 import type { Event, PeaceProposal } from '../types';
 
 let root: Root, host: HTMLDivElement;
@@ -41,7 +42,7 @@ it('Open Borders with Gold received: a small card with both crests, the emblem a
   const card = host.querySelector('.moment-card')!;
   expect(card).not.toBeNull();
   expect(card.getAttribute('data-tier')).toBe('notable');
-  const them = empireTitle(view(), 1);
+  const them = withThe(empireTitle(view(), 1));
   expect(card.querySelector('.moment-kicker')).toBeNull(); // the title names the event
   expect(card.querySelector('.moment-treaty-gold')!.classList.contains('gain')).toBe(true);
   expect(card.querySelector('h2')!.textContent).toBe(`Open Borders with ${them}`);

@@ -1,4 +1,5 @@
 import { ownerName as ownerNameOf } from '../barbarians';
+import { factionIfMet, unmetPlayer } from '../empires';
 import type { BattleForecast, CityAssaultForecast, CombinedUnitForecast, Faction, Hex, PlayerView, UnitKind, UnitView } from '../types';
 import { attacksInMelee, itemName, unitClass } from '../data';
 import { hexEq } from '../hex';
@@ -49,7 +50,7 @@ function AssaultBlock({ m, view, unit, home }: { m: ReturnType<typeof forecastMo
   if (!t) return null;
   const faction = view.players.find((p) => p.id === view.me)?.faction;
   // Always shown: nothing in a hover card can be clicked (pointer-events: none), so the list is kept short instead (#2114 review).
-  const shares = assaultShareLines(m.assault!, m.city!.name, (x) => shareLabel(view, x, unit.id, m.city!.pos), (k) => itemName({ kind: 'Unit', unit: k }, faction), unit.id, itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === m.city!.owner)?.faction), (x) => teammateMayMeetDefence(view, x.unit, m.city!.pos));
+  const shares = assaultShareLines(m.assault!, m.city!.name, (x) => shareLabel(view, x, unit.id, m.city!.pos), (k) => itemName({ kind: 'Unit', unit: k }, faction), unit.id, itemName({ kind: 'Building', building: 'Walls' }, factionIfMet(view, m.city!.owner)), (x) => teammateMayMeetDefence(view, x.unit, m.city!.pos));
   // The headline already says it ("You will capture Berea"): short windows drop the repeat under a list of attacks (#2539).
   const repeatsHead = m.headline.title === `You will capture ${m.city!.name}` && t.capture === `${m.city!.name} is captured this turn.`;
   return (
@@ -119,9 +120,9 @@ export function CombinedForecastCard({
 }) {
   const placed = usePlacedCard<HTMLDivElement>(anchor);
   const s = combinedSummary(combined);
-  const defFaction = view.players.find((p) => p.id === combined.defender_owner)?.faction;
+  const defFaction = factionIfMet(view, combined.defender_owner);
   const defName = itemName({ kind: 'Unit', unit: combined.defender_kind }, defFaction);
-  const ownerName = ownerNameOf(view, combined.defender_owner);
+  const ownerName = unmetPlayer(view, combined.defender_owner) ? 'Unknown empire' : ownerNameOf(view, combined.defender_owner);
   return (
     <div className="forecast forecast-combined-card" ref={placed.ref} style={placed.style} data-testid="forecast-combined-card" data-verdict={combined.killed ? 'win' : 'even'}>
       <div className={`forecast-head ${s.tone}`}>
@@ -197,7 +198,7 @@ export function ForecastCard({
   const { city, fire, strike } = m;
   const split = healthSplit(f, m);
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
-  const defFaction = view.players.find((p) => p.id === m.defOwner)?.faction;
+  const defFaction = factionIfMet(view, m.defOwner);
   // Which lines show, and their words, are shared with the phone's Why? sheet (forecastWhy.ts::forecastLines); the card
   // only places them. The shot alternative keeps its own block here (it carries the key to press).
   const lines = forecastLines(f, m, view, unit, target, { ranged, routeWarning, bowNote });
@@ -270,7 +271,7 @@ export function ForecastCard({
           faction={defFaction}
           owner={m.ownerName}
           era={m.defUnit?.military ? unitEra(m.defUnit.kind as UnitKind) : undefined}
-          color={playerColor(m.defOwner)}
+          color={unmetPlayer(view, m.defOwner) ? undefined : playerColor(m.defOwner)}
           strength={m.strengths.them.total}
           strengthLabel={m.intercepted ? 'Air Defence' : undefined}
           hp={f.defender_hp}
@@ -354,7 +355,7 @@ export function ForecastSummary({ forecast: f, ranged, view, unit, target, assau
         <b className={`forecast-summary-verdict ${m.tone}`}>{m.headline.title}</b>
         <span>Your <RankMark level={unit.level ?? 0} faction={view.players.find((p) => p.id === unit.owner)?.faction} compact /> {m.unitLabel}: health <b>{m.headline.kind === 'loss' ? `${f.attacker_hp} → lost` : m.hpAfter === f.attacker_hp ? f.attacker_hp : `${f.attacker_hp} → ${m.hpAfter}`}</b></span>
         {!m.interceptedWithCombined && (
-          <span><RankMark level={m.defUnit?.level ?? 0} faction={view.players.find((p) => p.id === m.defOwner)?.faction} compact />{m.defName}: health <b>{m.wallsTakeAll || m.defAfter === f.defender_hp ? f.defender_hp : `${f.defender_hp} → ${m.defAfter}`}</b></span>
+          <span><RankMark level={m.defUnit?.level ?? 0} faction={factionIfMet(view, m.defOwner)} compact />{m.defName}: health <b>{m.wallsTakeAll || m.defAfter === f.defender_hp ? f.defender_hp : `${f.defender_hp} → ${m.defAfter}`}</b></span>
         )}
       </div>
       {/* This turn's cost to your unit, before the capture and occupation lines (UI review of #2114: it fell below the fold). */}
@@ -420,7 +421,7 @@ function Side({
   level?: number;
   faction?: Faction;
   owner: string;
-  color: string;
+  color?: string;
   strength: number;
   /** Whose strength it is, when it is not this side's own (an Air Defence fights for its city). */
   strengthLabel?: string;

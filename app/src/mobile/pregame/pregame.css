@@ -102,9 +102,11 @@
 .m-pager-seat { padding: 4px 12px; border-radius: 14px; background: var(--tip-bg); border: 1px solid var(--rule-2); font: 600 13px var(--sans); }
 .m-pager-sheet { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; max-height: 72%; display: flex; flex-direction: column; padding: 56px 20px calc(env(safe-area-inset-bottom, 0px) + 14px);
   background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--panel) 94%, transparent) 40px, var(--panel) 72px); }
-/* The words scroll if they must; the button under them always shows. */
-.m-pager-read { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.m-pager-sheet > .m-go { flex: none; margin-top: 10px; }
+/* The words scroll if they must; the button under them always shows. While more is below, the last line fades instead
+   of being cut; the fade falls on the blank foot when all the words fit or are scrolled to the end. */
+.m-pager-read { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 10px;
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 20px), transparent); mask-image: linear-gradient(#000 calc(100% - 20px), transparent); }
+.m-pager-sheet > .m-go { flex: none; }
 .m-pager-sheet h1 { margin: 0; font: 600 38px/1 var(--display); }
 .m-pager-motto { margin: 4px 0 6px; font: italic 500 17px/1.25 var(--display); color: var(--ink-2); }
 .m-pager-lines { list-style: none; margin: 0; padding: 0; }

@@ -267,8 +267,8 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
       {
         strength: 'Your land military units cost half as much.',
         strengthDetail: 'Mass Conscription halves the Production and Gold cost of land military units (melee, ranged and mounted; Scouts and Aircraft are unaffected).',
-        price: 'Each land military unit costs 1 population to train or buy.',
-        priceDetail: 'A city needs population 2 or more to train or buy a land military unit, which takes 1 population.',
+        price: `Each land military unit costs 1 population and fights at −${RULES.russiaConscriptPenaltyPercent}% combat strength.`,
+        priceDetail: `A city needs population 2 or more to train or buy a land military unit, which takes 1 population. All your land military units fight at −${RULES.russiaConscriptPenaltyPercent}% combat strength, except Scouts and Aircraft.`,
         strengthIcon: 'unit-spearman',
         priceIcon: 'milestone-twenty-population',
       },
@@ -276,11 +276,6 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
         strength: 'Your capital starts at population 2.',
         strengthDetail: 'Your capital starts at population 2, so it can train a land military unit on turn 1. Cities you found later start at population 1.',
         strengthIcon: 'capital',
-      },
-      {
-        price: `Land military units fight at −${RULES.russiaConscriptPenaltyPercent}% combat strength.`,
-        priceDetail: `Mass Conscription reduces the melee and ranged combat strength of Russian land military units by ${RULES.russiaConscriptPenaltyPercent}% (Scouts and Aircraft are unaffected).`,
-        priceIcon: 'ui-trend-down',
       },
       {
         strength: 'Zemstvo replaces the Mill and gives +4 Food and +1 Production.',

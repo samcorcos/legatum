@@ -6,11 +6,13 @@ import { guardRange, hasUnlimitedAirRange, isFighter, readyNotice, strikeRange }
 import { distance, hexAt, hexEq, tileIndex, within } from './hex';
 import { atWar, barbariansSpareMe, warQueuedNow } from './diplomacy';
 import { BARBARIAN, isBarbarian, ownerName } from './barbarians';
+import { UNKNOWN_EMPIRE, unmetPlayer } from './empires';
 import { airOrderPlane, describeOrder, pendingAirOrder, pendingPromoteOrder, queuedAircraftDisbands } from './orders';
 import { tombOnAfterOrders } from './goalCities';
 import { isRazingFinalTurn } from './razeLosses';
 import type { AirPick, AircraftView, BattleForecast, Breakdown, CityView, Hex, Order, PlayerView, UnitKind, UnitView } from './types';
 import { airRings, type AirOverlay } from './map/airOverlay';
+import { upperFirst } from './plural';
 import { unitNeed } from './resources';
 import { goldOnHand, pendingSpend } from './ui/productionPurchases';
 
@@ -22,6 +24,9 @@ export const effectiveRange = (kind: UnitKind): number => hasUnlimitedAirRange(k
 
 /** `surprise`: you are at Peace but a War declared this turn opens before the strike resolves, so the strike is legal now. */
 export interface Spot { at: Hex; name: string; owner: number; team: number; city: boolean; surprise: boolean; camp?: boolean }
+
+/** An owner in a target's name. An ally's sight shows empires you haven't met, and those stay unnamed (#2805). */
+const rowOwner = (view: PlayerView, owner: number) => unmetPlayer(view, owner) ? 'Unknown empire' : ownerName(view, owner);
 
 /**
  * Visible enemy military units and cities within `range` of the city, one spot per tile: a strike targets a tile, so a
@@ -39,11 +44,11 @@ export function spotsIn(view: PlayerView, city: CityView, range: number, orders:
       const garrison = kindsAt(c.pos);
       // A city target names its empire as unit targets do, unless the city shares the name (Athens of Athens).
       // The full empire name keeps the player suffix when two rival teams share a faction ("Athens · AI 7").
-      const empire = ownerName(view, c.owner);
+      const empire = rowOwner(view, c.owner);
       return { at: c.pos, owner: c.owner, team: teamOf(c.owner), city: true, surprise: false, name: `${garrison ? `${c.name} (${garrison})` : c.name}${empire === c.name ? '' : ` · ${empire}`}` };
     }),
     ...units.filter((u, i) => !cities.some((c) => hexEq(c.pos, u.pos)) && units.findIndex((o) => hexEq(o.pos, u.pos)) === i)
-      .map((u) => ({ at: u.pos, owner: u.owner, team: teamOf(u.owner), city: false, surprise: false, name: `${kindsAt(u.pos)} · ${ownerName(view, u.owner).split(' · ')[0]}` })),
+      .map((u) => ({ at: u.pos, owner: u.owner, team: teamOf(u.owner), city: false, surprise: false, name: `${kindsAt(u.pos)} · ${rowOwner(view, u.owner).split(' · ')[0]}` })),
     // Rules 141: an empty barbarian camp in sight can be blown up from the air (no Gold).
     ...(view.barbarian_camps ?? []).filter((c) => c.visible && distance(c.pos, city.pos) <= range && !view.units.some((u) => hexEq(u.pos, c.pos)))
       .map((c) => ({ at: c.pos, owner: BARBARIAN, team: -1, city: false, surprise: false, camp: true, name: 'Barbarian camp' })),
@@ -160,15 +165,17 @@ export function airHeadline(plane: AircraftView, city: CityView, state: AirState
   return unlimited ? 'No visible targets on the map' : `No targets within ${strikeRange(plane.kind)} tiles`;
 }
 
-/** "Byzantium" / "Byzantium and Sparta": who is in range but not at War with you (the short status line, #2131). */
-function peaceWith(view: PlayerView | undefined, peaceful: Spot[]): string {
-  return view ? [...new Set(peaceful.map((s) => ownerName(view, s.owner)))].join(' and ') : 'an empire';
+/** Who is in range but not at War with you, each once. Empires not met go last and are counted: "Byzantium", "2 unknown empires". */
+function peaceWith(view: PlayerView | undefined, peaceful: Spot[]): string[] {
+  if (!view) return ['an empire'];
+  const owners = [...new Set(peaceful.map((s) => s.owner))], met = owners.filter((o) => !unmetPlayer(view, o)), hidden = owners.length - met.length;
+  return [...new Set(met.map((o) => ownerName(view, o))), ...(hidden ? [hidden === 1 ? UNKNOWN_EMPIRE : `${hidden} unknown empires`] : [])];
 }
 
-/** "Byzantium is" / "Byzantium and Sparta are": who is in range but not at War with you. */
+/** `peaceWith` to start a sentence: "Byzantium is" / "Byzantium and an unknown empire are". */
 function peacefulNames(view: PlayerView | undefined, peaceful: Spot[]): string {
-  const names = view ? [...new Set(peaceful.map((s) => ownerName(view, s.owner)))] : ['An empire'];
-  return `${names.join(' and ')} ${names.length === 1 && !/s$/.test(names[0]) ? 'is' : 'are'}`;
+  const names = peaceWith(view, peaceful);
+  return `${upperFirst(names.join(' and '))} ${names.length === 1 && !/s$/.test(names[0]) ? 'is' : 'are'}`;
 }
 
 /** Why a Bomber (or a Fighter) has nothing to strike, when it is not just that nobody is there. */
@@ -177,8 +184,7 @@ export function noTargetReason(view: PlayerView, city: CityView, kind: UnitKind,
   const range = strikeRange(kind);
   const { hostile, peaceful } = spotsIn(view, city, effectiveRange(kind), orders);
   if (peaceful.length) {
-    const names = [...new Set(peaceful.map((s) => ownerName(view, s.owner)))];
-    return `${names.join(' and ')} ${names.length === 1 && !/s$/.test(names[0]) ? 'is' : 'are'} within reach, but at Peace: declare War to strike. The strike can go in the same turn.`;
+    return `${peacefulNames(view, peaceful)} within reach, but at Peace: declare War to strike. The strike can go in the same turn.`;
   }
   // Spared barbarians are in reach but never attack you, so the card asks for no answer over them (`airState`).
   if (hostile.length && barbariansSpareMe(view) && hostile.every((s) => isBarbarian(s.owner))) {
@@ -375,7 +381,7 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
     : refused ? `${refusedText} · won’t resolve`
     : unanswered && healedToFull(held, plane) ? 'Healed to full · needs orders'
     : state.kind === 'guard' && unanswered ? `Needs orders · on guard over ${guardRange(plane.kind)} tiles around ${city.name}`
-    : state.kind === 'idle' && unanswered ? `Needs orders · ${state.peaceful.length ? `At Peace with ${peaceWith(view, state.peaceful)}` : unlimited ? 'no visible targets' : `no targets within ${range} tiles`}`
+    : state.kind === 'idle' && unanswered ? `Needs orders · ${state.peaceful.length ? `At Peace with ${peaceWith(view, state.peaceful).join(' and ')}` : unlimited ? 'no visible targets' : `no targets within ${range} tiles`}`
     : headline;
   // Asleep, or not yet answered with nothing to strike: the hold puts it to sleep; otherwise it holds for this turn.
   const holdSleeps = asleep || (unanswered && !ready);

@@ -14,7 +14,7 @@ for (const [width, height] of [[1000, 600], [1280, 800], [1440, 900]]) test.desc
     const state = createState(setup);
     state.turn = 32;
     const [first, second] = state.cities;
-    for (const [city, name] of [[first, 'Sarai'], [second, 'Karakorum']] as const) Object.assign(city, { name, founder: 1, owner: 0 });
+    for (const [city, name] of [[first, 'Sarai'], [second, 'Karakorum']] as const) Object.assign(city, { name, founder: 1, owner: 0, resistance: 3 });
     await loadFixture(page, coreFixture(state), state.turn);
     await page.evaluate(() => {
       const game = (window as unknown as GameWindow).legatum.getState();
@@ -29,6 +29,8 @@ for (const [width, height] of [[1000, 600], [1280, 800], [1440, 900]]) test.desc
     await story();
     const card = page.locator('.moment-card'), report = page.locator('.report');
     await expect(card).toContainText('Sarai');
+    // Said on the card at every size: a short window hides the lines below the quote.
+    await expect(card.getByText('Makes nothing for 3 turns')).toBeInViewport({ ratio: 1 });
     await expect(report).toHaveCount(0);
     // Closing the first card brings the second, and frees the report.
     await card.getByRole('button', { name: 'Dismiss celebration' }).click();

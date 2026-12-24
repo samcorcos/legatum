@@ -15,6 +15,7 @@ import { feedbackForTurn } from '../feel/turnFeedback';
 import { contextFromViews, formatEvent, formatEvents } from '../format';
 import { tileIndex } from '../hex';
 import { empireOfPlayer, PEOPLE_NAME } from '../empires';
+import { withThe } from '../resources';
 import { withV2 } from '../test/vpV2Fixture';
 
 const visibleEvents = (events: Event[], before: PlayerView, after: PlayerView): Event[] =>
@@ -292,7 +293,12 @@ it('a captured city is a major card with what you gain; a lost city is a sober l
   const [gain] = map([taken]);
   expect(gain).toMatchObject({ tier: 'major', title: city.name, effect: `Captured from ${empireOfPlayer(view, rival.id)}`, kicker: 'A city taken', at: city.pos });
   expect(gain.loss).toBeUndefined();
-  expect(gain.details[0]).toBe(`Population ${city.population}.`);
+  expect(gain.details.join(' ')).not.toMatch(/Population|resistance/);
+  // Resistance is in the effect, which every window shows; the detail lines are hidden on short windows and phones.
+  const resisting = structuredClone(view);
+  resisting.cities.find((c) => c.id === city.id)!.detail!.resistance = 3;
+  const [held] = momentsForTurn([taken], 0, view, resisting);
+  expect(held.effect).toBe(`Captured from ${empireOfPlayer(view, rival.id)} · Makes\u00a0nothing\u00a0for\u00a03\u00a0turns`);
   expect(soundHooksForMoments([gain], [taken])).toEqual({ cityCaptured: 'sting.major' });
   const lost: Event = { type: 'CityCaptured', city: city.id, from: 0, to: rival.id };
   const [loss] = map([lost]);
@@ -683,6 +689,24 @@ describe('world wonder moments', () => {
     expect(moments[0].loss).toBeFalsy();
   });
 
+  it('a point won with a captured city says the city makes nothing for now: the takeover replaces the city-taken card', () => {
+    const c = city(), r = rival();
+    const after = withWonder(c.id, 0);
+    after.cities.find((x) => x.id === c.id)!.detail!.resistance = 6;
+    const how = (...scored: Event[]) => momentsForTurn([{ type: 'CityCaptured', city: c.id, from: r.id, to: 0 }, ...scored], 0, view, after).find((m) => m.vp)!.vp!.how;
+    const idle = ' The city makes nothing for 6 turns.';
+    expect(how({ type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', vp: 1, again: true })).toBe(`You regained ${c.name}, where the Marib Dam stands.${idle}`);
+    expect(how({ type: 'CapitalTaken', captor: 0, capital: c.id, name: c.name })).toBe(`You took ${c.name}, the original capital of ${empireOfPlayer(view, r.id)}.${idle}`);
+    expect(how({ type: 'CapitalTaken', captor: 0, capital: c.id, name: c.name }, { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', vp: 1, again: true })).toBe(`You took ${c.name}, the original capital of ${empireOfPlayer(view, r.id)}, with the Marib Dam.${idle}`);
+    after.colonias = [{ holder: 0, city: c.id, name: c.name, at: c.pos }] as typeof after.colonias;
+    expect(how({ type: 'FactionGoalCompleted', player: 0, faction: 'Rome', vp: 2, again: true })).toBe(`You took ${c.name}, where the Colonia Victrix stands.${idle}`);
+    // Founded on the turn another city was captured: it was not taken.
+    after.colonias = [{ holder: 0, city: 999, name: 'Nova', at: c.pos }] as typeof after.colonias;
+    expect(how({ type: 'FactionGoalCompleted', player: 0, faction: 'Rome', vp: 2, again: false })).toBe('You founded the Colonia Victrix at Nova.');
+    after.courier_halls = [{ holder: 0, city: c.id }] as typeof after.courier_halls;
+    expect(how({ type: 'FactionGoalLost', player: r.id, faction: 'Mongols', vp: 2 }, { type: 'FactionGoalCompleted', player: 0, faction: 'Mongols', vp: 2, again: true })).toBe(`You took the Yam Relay Station in ${c.name}.${idle}`);
+  });
+
   it('capturing a rival wonder city denies their VP and awards the captor no wonder VP', () => {
     const c = city(), r = rival();
     const moments = momentsForTurn([
@@ -888,12 +912,22 @@ describe('the Losses card (#2097)', () => {
     // Two kinds lost: the empire alone, never nobody, so the phone's two lines still hold it.
     const [two] = momentsForTurn([strike(31, rival.id, a), destroyed(31, 'Tank', a), strike(32, rival.id, a), destroyed(32, 'Tank', a),
       strike(33, rival.id, b), destroyed(33, 'RocketArtillery', b), strike(34, rival.id, b), destroyed(34, 'RocketArtillery', b)], 0, twins, twins).filter((m) => m.losses);
-    expect(two.title).toBe(`Lost 2 ${pluralUnit(name('Tank'))} and 2 ${pluralUnit(name('RocketArtillery'))} to ${empireOfPlayer(twins, rival.id)}`);
+    expect(two.title).toBe(`Lost 2 ${pluralUnit(name('Tank'))} and 2 ${pluralUnit(name('RocketArtillery'))} to ${withThe(empireOfPlayer(twins, rival.id))}`);
     expect(fightLabel([strike(31, rival.id, a)], 0, twins, twins)).toBe(`Hit by an air strike from ${who}`);
     const fire = { ...strike(31, rival.id, a), attacker: { City: 9 }, air_strike: false } as unknown as Event;
     expect(fightLabel([fire], 0, twins, twins)).toBe(`Hit by city fire from ${who}`);
     const mine = { type: 'Battle', attacker: 31, attacker_owner: 0, defender: { kind: 'Unit', unit: 90, owner: rival.id, unit_kind: 'Scout' }, at: a } as unknown as Event;
     expect(fightLabel([mine], 0, twins, twins)).toMatch(new RegExp(`^Your attack on an? .+ from ${who}$`));
+  });
+
+  it('says "the" before a people that took a city (#2883)', () => {
+    const rival = rivalOf();
+    const celts = structuredClone(view);
+    celts.players.forEach((p) => { p.faction = p.id === rival.id ? 'Celts' : 'Rome'; });
+    const home = celts.cities.find((c) => c.owner === 0)!;
+    const taken = { type: 'CityCaptured', city: home.id, from: 0, to: rival.id, bounty: null } as unknown as Event;
+    const [card] = momentsForTurn([destroyed(31, 'Tank', home.pos), taken], 0, celts, celts).filter((m) => m.losses);
+    expect(card.losses!.map((e) => e.text)).toContain(`${home.name}, taken by the Celts`);
   });
 
   it('is not made for a rival’s losses or a turn with none', () => {

@@ -693,6 +693,20 @@ mod tests {
         (s, city, item)
     }
 
+    /// A queued gift changes `place`, so taps that give or take back an order wait: a quick second tap on Give must not
+    /// take the Gold back (`TapGuard.swift`).
+    #[test]
+    fn a_queued_gift_changes_the_place() {
+        let (mut s, _, _) = team_game(500);
+        let open = call(&mut s, json!({ "m": "open_teammate", "player": 1 })).place;
+        let give = json!({ "m": "give_gold_to", "to": 1, "amount": 10 });
+        let given = call(&mut s, give);
+        assert_eq!(super::gift_queued(&given.orders, PlayerId(1)), 10);
+        assert_ne!(given.place, open);
+        let back = call(&mut s, json!({ "m": "cancel_gift_to", "to": 1 })).place;
+        assert_eq!(back, open);
+    }
+
     /// Purchases are paid before gifts (`gifts::apply_gifts`): with a purchase queued, the teammate's page offers
     /// only the Gold left after it and refuses more, and a gift queued first says how much of it arrives, on the page
     /// and in This turn.

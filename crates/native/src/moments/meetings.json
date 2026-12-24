@@ -150,7 +150,7 @@
     },
     "price": {
       "icon": "milestone-twenty-population",
-      "text": "Each land military unit costs 1 population to train or buy."
+      "text": "Each land military unit costs 1 population and fights at −10% combat strength."
     }
   },
   "Inca": {

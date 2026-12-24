@@ -102,6 +102,11 @@ describe('city forecasts', () => {
     const show = (u: TechUnlock, view: PlayerView) => renderToStaticMarkup(createElement(UnlockDetail, { view, unlock: u, turns: 3 })).replace(/<[^>]+>/g, '');
     expect(show(bank, v)).toContain('Capua: Needs a Market first');
     expect(show(bank, v)).not.toContain('Requires Market');
+    // A reason the Where to build line gives is not said again under it.
+    const onMarket = { ...bank, predecessor: 'Market' } as TechUnlock;
+    const text = show(onMarket, { ...v, research: { unlocks: [onMarket], known: [] } } as unknown as PlayerView);
+    expect(text).not.toContain('Needs a Market first.');
+    expect(text).toContain('Capua: Needs a Market first');
     // The Where to build line says it (it reads the store, so it is not drawn here).
     expect(show(bank, v)).not.toContain('No city can build it yet');
     // No Production is a reason that line does not give.

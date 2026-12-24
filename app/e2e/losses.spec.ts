@@ -324,7 +324,7 @@ test('320: the phone notice and its × fit the window', async ({ page }) => {
   await page.screenshot({ path: `${art}/320x568-toast.png` });
   // The longest usual line, an empire that shares its people, wraps instead of losing who did it (#2454).
   const title = toast.locator('.losses-toast-title');
-  for (const line of ['Lost 2 Tanks to air strikes from the Germans · AI 2', 'Lost 2 Rocket Artillery to air strikes from the Germans · AI 2', 'Lost 2 Rocket Artillery and 2 Tanks to Byzantium · AI 2']) {
+  for (const line of ['Lost 2 Tanks to air strikes from the Germans · AI 2', 'Lost 2 Rocket Artillery to air strikes from the Germans · AI 2', 'Lost 2 Rocket Artillery and 2 Tanks to Byzantium · AI 2', 'Lost 2 Rocket Artillery and 2 Tanks to the Mongols · AI 2']) {
     await title.evaluate((el, line) => { el.textContent = line; }, line);
     expect(await title.evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight), `whole: ${line}`).toBe(true);
   }

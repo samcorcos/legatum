@@ -53,6 +53,7 @@ export function unmetTeam(view: Pick<PlayerView, 'team' | 'diplomacy'>, team: Te
   if (team === view.team) return false;
   const met = view.diplomacy?.met;
   if (!met || met.includes(team)) return false;
+  if (view.diplomacy!.strangers?.includes(team)) return true;
   return !view.diplomacy.relations.some(
     (r) =>
       (r.state === 'War' || r.state === 'Alliance' || r.guarantee_until > 0) &&
@@ -79,6 +80,11 @@ export function unmetFaction(view: Pick<PlayerView, 'team' | 'diplomacy' | 'play
 /** The players whose people and colours the map hides: not met yet, while the game goes on. */
 export function unmetSeats(view: Pick<PlayerView, 'team' | 'diplomacy' | 'players' | 'finished'>): ReadonlySet<number> {
   return new Set(view.finished ? [] : view.players.filter((p) => unmetTeam(view, p.team)).map((p) => p.id));
+}
+
+/** A player's people, or undefined when this seat has not met it: for names only one people uses ("Legionary" gives Rome away). */
+export function factionIfMet(view: Pick<PlayerView, 'team' | 'diplomacy' | 'players'>, id: number): Faction | undefined {
+  return unmetPlayer(view, id) ? undefined : view.players.find((p) => p.id === id)?.faction;
 }
 
 /** `empireOfPlayer` in a sentence, or "an unknown empire" when this seat has not met it. */

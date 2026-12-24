@@ -1249,8 +1249,7 @@ pub fn with_article_name(r: &str) -> String {
 
 /// The fix, said the same way everywhere: "Bring another Iron deposit inside your borders, or
 /// build a Mine on one for +1 Iron." (each resource's own improvement: "an Oil Well" for Oil). With none yet
-/// (`any` false) only the deposit is named: a Mine adds supply only on one (a supply leased out in full is
-/// not special-cased).
+/// (`any` false) only the deposit is named: a Mine adds supply only on one.
 pub fn fix_clause(resource: Resource, any: bool, mine_gain: i32) -> String {
     let r = name(resource);
     if !any {
@@ -1296,11 +1295,18 @@ fn shortage_text(
         if let Some(text) = levy_text(state, p, resource) {
             return format!("Needs 1 {r}: {text}");
         }
+        // Not levied, so deposits that leave no supply are leased out in full.
+        let leased = supplied_ignoring_levy(state, p, resource) > 0;
+        let why = if leased {
+            format!("all your {r} is leased out")
+        } else {
+            "you have none yet".into()
+        };
         return format!(
-            "Needs 1 {r}: you have none yet. {}",
+            "Needs 1 {r}: {why}. {}",
             fix_clause(
                 resource,
-                false,
+                leased,
                 mine_supply_gain(
                     state.player(p).faction,
                     state.setup.rule_experiments.faction_rules_off

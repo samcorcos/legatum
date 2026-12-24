@@ -5,7 +5,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { WasmClient } from './wasmClient';
-import { beatAt, buildCombatPlan, fxUnits, hpAt, interceptImpacts, interceptPoses, skipQueue, type CombatPlan } from './map/combatFx';
+import { beatAt, buildCombatPlan, cueLeave, fxUnits, hpAt, interceptImpacts, interceptPoses, skipQueue, type CombatPlan } from './map/combatFx';
 import { battleCues, cuesAt } from './map/cues';
 import type { Event, Hex, PlayerView } from './types';
 
@@ -49,7 +49,7 @@ function web(events: Event[], before: PlayerView | null, after: PlayerView, queu
         pos: Object.fromEntries(u.pos), shift: Object.fromEntries(u.shift), ghosts: u.ghosts.map((g) => ({ ...g, unit: fallen(g.unit) })),
         hp: Object.fromEntries([...p.hp.keys()].map((k) => [k, hpAt(p, k, t)])),
         poses: p.intercepts.map((x) => { const s = interceptPoses(x, t); return [s.striker, s.fighter]; }),
-        cues: cueOut(cuesAt(cues, t, false, (h) => p.cueDelay.get(`${h.q},${h.r}`) ?? 0)),
+        cues: cueOut(cuesAt(cues, t, false, (h) => p.cueDelay.get(`${h.q},${h.r}`) ?? 0, (h) => cueLeave(p, h))),
         beat: beat < 0 ? null : beat,
       };
     }),

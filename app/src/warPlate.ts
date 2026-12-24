@@ -120,12 +120,15 @@ export function warAttackOutcome(client: Pick<GameClient, 'forecast'>, prompt: W
   const base = plane ? view.cities.find((c) => c.id === plane.city) : undefined;
   const unit = plane && base ? aircraftAsUnit(plane, base) : view.units.find((u) => u.id === prompt.unit);
   if (!unit) return null;
-  const wars = [...new Set([...queuedWarTeams(view, orders), prompt.team])];
+  const queued = queuedWarTeams(view, orders);
+  const wars = [...new Set([...queued, prompt.team])];
   const ranged = !!prompt.ranged || !!plane;
   let f;
   try { f = client.forecast(view.me, unit.id, target, ranged ? 'Ranged' : 'Melee', undefined, wars); } catch { return null; }
   if (!f || f.bombard) return null;
-  const warView = withQueuedWars(view, wars);
+  // The forecast needs this War, and a War names an empire. You have not declared it yet, so a stranger stays one (#2805).
+  const known = withQueuedWars(view, queued), projected = withQueuedWars(view, wars);
+  const warView = projected.diplomacy ? { ...projected, diplomacy: { ...projected.diplomacy, strangers: wars.filter((t) => unmetTeam(known, t)) } } : projected;
   const m = forecastModel(f, ranged, warView, unit, target, [...orders]);
   const s = forecastStrip(f, m, { ranged, air: !!plane });
   if (!s.you || !s.them) return null;

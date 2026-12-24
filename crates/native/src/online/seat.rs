@@ -147,8 +147,8 @@ pub struct SeatLink {
     pub code_refused: Option<String>,
     /// The host asks for a code this player has not typed.
     pub code_needed: bool,
-    /// The host removed this player.
-    pub removed: bool,
+    /// Why the seat is no longer this guest's: the host removed them, or opened the seat to someone else.
+    pub seat_lost: Option<&'static str>,
     /// No more reconnects until the player acts.
     pub stopped: bool,
     /// The connection that got `seat_taken`: its close means another window has the seat.
@@ -193,7 +193,7 @@ impl SeatLink {
             notice: None,
             code_refused: None,
             code_needed: false,
-            removed: false,
+            seat_lost: None,
             stopped: false,
             taken: false,
             rate_retried: false,
@@ -313,7 +313,7 @@ impl SeatLink {
         self.conn = Conn::Connecting;
         self.reconnect_at = None;
         self.notice = None;
-        self.removed = false;
+        self.seat_lost = None;
     }
 
     /// Whether a reconnect is due at `now`.
@@ -504,13 +504,10 @@ impl SeatLink {
                 self.code_refused = Some(self.code.clone());
                 self.notice = Some(message.into());
             }
-            Some("removed") => {
-                self.removed = true;
-                self.token = None;
-                self.seat = None;
-                self.room_seat = None;
-                self.room_token = None;
-                self.notice = Some("The host removed you from this game.".into());
+            Some("removed") => self.lose_seat("The host removed you from this game."),
+            // A guest cannot reclaim a seat the host has taken back; the host's own seat can be claimed again.
+            Some("invalid_seat_credential") if !self.local => {
+                self.lose_seat("You no longer hold your seat.");
             }
             Some("invalid_seat_credential") | Some("seat_expired") => {
                 // The credential is dead: the seat must be claimed again.
@@ -529,6 +526,15 @@ impl SeatLink {
             self.conn = Conn::Closed;
             self.reconnect_at = None;
         }
+    }
+
+    fn lose_seat(&mut self, why: &'static str) {
+        self.seat_lost = Some(why);
+        self.token = None;
+        self.seat = None;
+        self.room_seat = None;
+        self.room_token = None;
+        self.notice = Some(why.into());
     }
 
     // ---- The room ----

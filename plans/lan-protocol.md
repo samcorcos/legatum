@@ -172,7 +172,7 @@ Start copies all human credentials into the new game under the same mutex as rea
 
 ### Building the game
 
-On start the server builds a `GameSetup` from the room: player ids go to human seats first (host, then open seats in seat order), then AI seats in seat order; closed seats are dropped. Names/factions come from occupants (human seats) or the config. `"Random"` resolves as `Faction::ALL[(seed % 8 + seat_index) % 8]` (seat index in the room), the same rule the local lobby uses. Team numbers are compacted in player order. `turn_limit`, `width`, `height`, `seed` and AI `difficulty` pass through.
+On start the server builds a `GameSetup` from the room: player ids go to human seats first (host, then open seats in seat order), then AI seats in seat order; closed seats are dropped. Names/factions come from occupants (human seats) or the config. `"Random"` seats are drawn without replacement, in player-id order, from every faction that is neither Beta nor chosen by a seat, with the local lobby's draw (`faction_choice_index(seed, seat index in the room, pool size)` and `BETA` in `crates/client/src/lobby.rs`). Team numbers are compacted in player order. `turn_limit`, `width`, `height`, `seed` and AI `difficulty` pass through.
 
 ### UI
 

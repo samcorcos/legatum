@@ -2110,15 +2110,11 @@
     },
     {
      "k": "p",
-     "t": "**Price:** A city needs population 2 or more to train or buy a land military unit, which takes 1 population."
+     "t": "**Price:** A city needs population 2 or more to train or buy a land military unit, which takes 1 population. All your land military units fight at −10% combat strength, except Scouts and Aircraft."
     },
     {
      "k": "p",
      "t": "**Strength:** Your capital starts at population 2, so it can train a land military unit on turn 1. Cities you found later start at population 1."
-    },
-    {
-     "k": "p",
-     "t": "**Price:** Mass Conscription reduces the melee and ranged combat strength of Russian land military units by 10% (Scouts and Aircraft are unaffected)."
     },
     {
      "k": "p",

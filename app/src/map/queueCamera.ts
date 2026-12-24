@@ -15,6 +15,8 @@ export interface QueueCameraHost {
   /** The map's own glide handle, so a queue glide replaces a focus glide and the other way round. */
   glide: { current: number };
   redraw(): void;
+  /** Closes the hover card: the player is watching the fight, and only a mouse move brings a card back. */
+  clearHover(): void;
 }
 
 /** How long a glide to the next fight takes (ms): within the beat's quiet opening (`BEAT_LEAD_MS`), so no blow lands on the way. */
@@ -34,6 +36,7 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
   });
   const glideTo = (p: Pt) => {
     cancelAnimationFrame(host.glide.current);
+    host.clearHover();
     const start = { x: cam.x, y: cam.y }, t0 = performance.now();
     const step = (now: number) => {
       if (taken) return;

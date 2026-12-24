@@ -54,7 +54,11 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
   // What is left after feeding the city matters for a building that changes its Food. Germany's production buildings each cost some, which `yields` leaves out.
   const changesFood = unlock.item.kind === 'Building' && (!!unlock.yields.food || (faction === 'Germany' && isProductionBuilding(unlock.item.building)));
   // The Where to build line above already says that no city can, unless the reason is that none has any output.
-  const said = showsWhereToBuild(where) && whereSummary(where).kind === 'none' && (tomb || free.length === 0);
+  const line = showsWhereToBuild(where) ? whereSummary(where) : null;
+  const said = line?.kind === 'none' && (tomb || free.length === 0);
+  // "Needs a Bank first" is not said twice: the Where to build line gives it as the reason no city can build this.
+  const needs = unlock.predecessor ? `need ${withArticle(itemName({ kind: 'Building', building: unlock.predecessor }, faction))} first` : null;
+  const needsSaid = !unlock.locked_note && !!needs && line?.kind === 'none' && line.text.endsWith(needs);
   const noBuild = build || said ? null : noBuildYet(unlock, tomb, output);
   const ready = build ? view.turn + build.totalTurns - 1 : 0;
   const late = ready > effectiveTurnLimit(view.turn_limit);
@@ -78,7 +82,7 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
       {unlock.upgrade_cost !== null && <> · {unlock.upgrade_from ? itemName({ kind: 'Unit', unit: unlock.upgrade_from }, faction) : 'Unit'} upgrade: {noGold ? 'free in your own cities' : <><Amount n={unlock.upgrade_cost} unit="Gold" /> in your territory</>}</>}</p>}
     {!unlock.locked_note && <WhereToBuild item={unlock.item} preview />}
     {factionNote && <p className="research-faction-note"><Amounts text={factionNote} /></p>}
-    {unlock.predecessor && <p>Needs {withArticle(itemName({ kind: 'Building', building: unlock.predecessor }, faction))} first.</p>}
+    {unlock.predecessor && !needsSaid && <p>Needs {withArticle(itemName({ kind: 'Building', building: unlock.predecessor }, faction))} first.</p>}
     {unlock.item.kind === 'Building' && isGreatWork(unlock.item.building) && <p><Amounts text={greatWorkRules(faction)} /></p>}
     {!!unlock.min_population && <p>Needs population {unlock.min_population} to start or buy{building && ', not to keep'}.</p>}
     {/* The headline forecast; its research + build split and assumptions are the breakdown (pillar 5). */}

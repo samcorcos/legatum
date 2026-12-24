@@ -12,7 +12,7 @@ import type { Event, Hex, PlayerId, PlayerView, TeamId } from '../types';
 import { HOLD_TURNS, holdOf, turnsWord } from '../victoryHold';
 import { peaceScope } from '../peaceScope';
 import { pluralPeople } from '../plural';
-import { withThe } from '../resources';
+import { listEmpires, withThe } from '../resources';
 
 type AlarmKind = 'war' | 'warByYou' | 'peace' | 'peaceDeclined' | 'peaceExpired' | 'alliance' | 'allianceEnded' | 'callJoined' | 'callDeclined' | 'victoryHold' | 'victoryNear' | 'breach' | 'cityLost' | 'allyWar';
 
@@ -244,11 +244,11 @@ export const keepWhole = (title: string) => title.replace(/(\d+) VP/g, '$1\u00a0
 
 /**
  * How a headline names an empire. The desktop names peoples ("the Swiss", always a plural verb); the phone names an
- * empire by the race's label, one name per empire on its plates: "Switzerland · AI 2 has", but "Mongols · AI 2 have".
+ * empire by the race's label, one name per empire on its plates: "Switzerland · AI 2 has", but "The Mongols · AI 2 have".
  */
 export interface AlarmNames { name(view: PlayerView, team: TeamId): string; plural(view: PlayerView, team: TeamId): boolean }
 const PEOPLES: AlarmNames = { name: empireHeadName, plural: () => true };
-export const RACE_LABELS: AlarmNames = { name: empireTitle, plural: (view, team) => empireMembers(view, team).length > 1 || pluralPeople(empireTitle(view, team)) };
+export const RACE_LABELS: AlarmNames = { name: (view, team) => withThe(empireTitle(view, team)), plural: (view, team) => empireMembers(view, team).length > 1 || pluralPeople(empireTitle(view, team)) };
 
 /** "The Swiss are 2 VP from victory: 8 of 10", by the race's label on a phone: "Switzerland · AI 2 is ...". */
 function nearHeadline(view: PlayerView, a: Alarm, names: AlarmNames): string {
@@ -469,7 +469,7 @@ export function alarmFacts(view: PlayerView, a: Alarm, shared = false): AlarmFac
   const facts: AlarmFact[] = [];
   if ((a.kind === 'war' || a.kind === 'warByYou') && shared) {
     if (a.broke) facts.push({ tone: 'bad', text: a.broke.text });
-    if (theirAllies.length) facts.push({ tone: 'neutral', act: true, text: `Allied with ${theirAllies.map(name).join(' and ')}, who may be called to join their war.` });
+    if (theirAllies.length) facts.push({ tone: 'neutral', act: true, text: `Allied with ${listEmpires(theirAllies.map(name))}, who may be called to join their war.` });
   } else if (a.kind === 'war' || a.kind === 'warByYou') {
     facts.push({ tone: 'bad', strong: true, text: a.surprise ? 'War is in effect now.' : `War is in effect from turn ${a.effectiveTurn}, the turn you are planning.` });
     // The report's line when it says more than that (who they attacked, where); "War: X and Y · begins turn N" only
@@ -479,7 +479,7 @@ export function alarmFacts(view: PlayerView, a: Alarm, shared = false): AlarmFac
     for (const d of a.line.details.filter((d) => !d.startsWith('Declared by'))) facts.push({ tone: 'neutral', rule: true, text: d });
     facts.push({ tone: 'neutral', rule: true, text: 'At War, both sides can attack and enter each other’s territory.' });
     if (a.broke) facts.push({ tone: 'bad', text: a.broke.text });
-    if (theirAllies.length) facts.push({ tone: 'neutral', act: true, text: `Allied with ${theirAllies.map(name).join(' and ')}, who may be called to join their war.` });
+    if (theirAllies.length) facts.push({ tone: 'neutral', act: true, text: `Allied with ${listEmpires(theirAllies.map(name))}, who may be called to join their war.` });
   } else if (a.kind === 'peaceDeclined' || a.kind === 'peaceExpired') {
     facts.push(...peaceOfferFacts(view, a));
   } else {
@@ -498,7 +498,7 @@ export function alarmFacts(view: PlayerView, a: Alarm, shared = false): AlarmFac
     // "Retake" is said once: the VP line already says to retake the city when the points would come back.
     if (a.kind === 'cityLost' && !a.vpRetake) facts.push({ tone: 'neutral', act: true, text: 'Retake it to win back its territory and yields.' });
     if (a.kind === 'allianceEnded' && !a.line.details.length) facts.push({ tone: 'neutral', text: 'Shared sight and border passage stop unless a separate treaty grants them.' });
-    if (a.kind === 'callJoined') facts.push({ tone: 'neutral', text: `The answering team is now at War with ${name(a.enemy!)}.` });
+    if (a.kind === 'callJoined') facts.push({ tone: 'neutral', text: `The answering team is now at War with ${withThe(name(a.enemy!))}.` });
   }
   return facts;
 }

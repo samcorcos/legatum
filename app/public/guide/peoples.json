@@ -11,7 +11,7 @@
    "beta": false,
    "note": [
     {
-     "t": "You get any people except a beta one, chosen when the game begins."
+     "t": "Any people except a beta one, chosen when the game begins."
     }
    ],
    "strengths": [],
@@ -574,7 +574,7 @@
    ],
    "price": [
     {
-     "t": "Each land military unit costs 1 population to train or buy."
+     "t": "Each land military unit costs 1 population and fights at −10% combat strength."
     }
    ],
    "goal": {

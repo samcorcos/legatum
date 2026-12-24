@@ -303,7 +303,7 @@ for (const size of SIZES) test.describe(`Tile aim and the Cities list at ${size.
       s.set({ place: { city: id, building: null, intent: 'tile', pick: null, preview: null } });
     }, id);
     await expect(page.getByTestId('city-placement')).toBeVisible();
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(900); // the map's reveal glide settles first
     // Put Iron on a buyable tile in open map, above the tray, and leave the empire short of it (advisorTips.test.ts's
     // way): the advisor's Buy the Iron tile lesson guides the placement.
     const tray = await page.getByTestId('city-placement').boundingBox();

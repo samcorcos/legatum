@@ -11,7 +11,7 @@ import { campGunsInReach, ownerName } from '../barbarians';
 import { distance, hexEq, tileIndex } from '../hex';
 import { cityExposed } from '../bombard';
 import { UNIT_ACTIONS, canUnitFortify, effectiveResearchQueue, pendingResearchQueue, researchChosen, researchGoal } from '../orders';
-import { revealedByTech } from '../resources';
+import { revealedByTech, withThe } from '../resources';
 import { pendingDecisions } from '../turnFlow';
 import { tileCycle } from '../map/tileCycle';
 import { HOLD_TURNS } from '../victoryHold';
@@ -528,7 +528,7 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
   }
   const garrison = ownUnits(v).find((u) => u.occupation_lock != null);
   if (garrison && !seen.includes('garrisonLock') && !ctx.techOpen && !ctx.selection) {
-    const city = occupiedCityName(v, garrison), people = ownerName(v, garrison.occupation_lock!);
+    const city = occupiedCityName(v, garrison), people = withThe(ownerName(v, garrison.occupation_lock!));
     return { id: 'garrisonLock', title: `Your ${unitName(v, garrison)} holds ${city}`,
       why: `Your garrison cannot take orders or shoot until Peace with ${people} or their elimination.`,
       steps: [{ instruction: `Make Peace with ${people} in Diplomacy to free your garrison.`, target: control('diplomacy') }],

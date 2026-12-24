@@ -10,7 +10,7 @@ import { useEffect, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import { resourceArtUrl } from '../../../icons';
 import { clampDealGold, DEAL_GOLD_STEP, DEAL_GPT_STEP, MAX_DEAL_GOLD, MAX_DEAL_GPT, RESOURCE_DEAL_TURNS, type DealForecast } from '../../../deals';
-import { dealName, dealSubject, useDealDraft, type AddableResource, type SideResource } from '../../../dealDraft';
+import { dealName, dealSubject, kindReasons, useDealDraft, type AddableResource, type SideResource } from '../../../dealDraft';
 import { relationWith, treatyLabel } from '../../../diplomacy';
 import { agreeLines } from '../../../diplomacyTerms';
 import { empireMembers } from '../../../empires';
@@ -51,9 +51,7 @@ export function DealPage({ view, team, kind, gold, gpt, resources, onClose }: {
   // Peace is a chip only while at War: at Peace or allied it can't be offered, and saying so is noise.
   const kinds = d.kinds.filter((k) => k.kind !== 'Peace' || atWar);
   // Why an agreement can't be offered, once per reason: at War every one but Peace has the same.
-  const whys = new Map<string, TreatyKind[]>();
-  for (const k of kinds) if (k.why) whys.set(k.why, [...(whys.get(k.why) ?? []), k.kind]);
-  const whyLines = [...whys].map(([why, ks]) => (/^At War\b/.test(why) ? 'At War: make Peace first.' : `${ks.map(treatyLabel).join(', ')}: ${why}`));
+  const whyLines = kindReasons(kinds).map((r) => r.text);
   // Their price is more Gold than you have: What would it take? can't meet it, so it isn't shown.
   const short = d.overBudget && d.price !== null;
   const more = d.answer === 'more' && !short;

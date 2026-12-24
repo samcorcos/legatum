@@ -693,11 +693,25 @@ export function beatAt(q: FxQueue, t: number): number {
   return k;
 }
 
+/**
+ * When the fight after this tile's takes the stage: its damage figure goes then (`cues.ts::cuesAt`). Undefined for the
+ * last fight, a tile outside the queue and a replay. Once the queue is skipped what is left plays together, so only a
+ * figure whose next fight had already taken the stage still goes then.
+ */
+export function cueLeave(plan: CombatPlan, hex: Hex): number | undefined {
+  const q = plan.queue;
+  if (!q) return undefined;
+  const k = q.beats.findIndex((b) => b.plan.cueDelay.has(`${hex.q},${hex.r}`));
+  const next = k < 0 ? undefined : q.beats[k + 1]?.start;
+  return next != null && q.skipped && next >= q.end ? undefined : next;
+}
+
 /** Skipped at `t`: every beat whose fight has not begun starts it now, all together, with no more camera moves. */
 export function skipQueue(plan: CombatPlan, t: number): CombatPlan {
   const q = plan.queue;
   if (!q || q.skipped || q.replay) return plan;
-  const beats = q.beats.map((b) => (b.start + b.lead > t ? { ...b, start: t, lead: 0 } : b));
+  // A beat already on stage keeps its start (its fight begins now): the figures it sent off stay gone (`cueLeave`).
+  const beats = q.beats.map((b) => (b.start + b.lead > t ? { ...b, start: Math.min(b.start, t), lead: Math.max(0, t - b.start) } : b));
   return withQueue(q.background, beats, { start: q.start, end: t, skipped: true });
 }
 

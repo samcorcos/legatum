@@ -11,10 +11,10 @@ let fightPages: [TourPage] = [
     // clash under a city. The panels are the turn's own; its summary has come and gone by the time of the picture.
     TourPage("fight-shots", save: "p892-sea-rect-t141.current.legatum", once: true, slow: true,
              open: { await FightStop.run(in: $0, left: 1.33) },
-             shown: { FightStop.caught && !$0.fighting }),
+             shown: { FightStop.caught && !$0.fighting && $0.snapshot?.moment == nil }),
     TourPage("fight-clash", save: "p894-rects-t36.current.legatum", once: true, slow: true,
              open: { await FightStop.run(in: $0, left: 0.4) },
-             shown: { FightStop.caught && !$0.fighting }),
+             shown: { FightStop.caught && !$0.fighting && $0.snapshot?.moment == nil }),
 ]
 
 /// Ends the turn and stops the map's drawing `left` seconds before the end of its fights, so the picture can be taken at
@@ -39,6 +39,11 @@ private enum FightStop {
         caught = all > left && now > left - 0.15
         ScreenTourScene.log(String(format: "fights left: %.2f s at first, stopped at %.2f s (wanted %.2f)", all, now, left))
         await game.wait { !game.fighting }
+        // The turn's news waited for the fights and now covers the map: it is put away.
+        while let moment = game.snapshot?.moment {
+            game.momentEscape(moment)
+            guard await game.wait({ game.snapshot?.moment?.id != moment.id }) else { return }
+        }
     }
 
     /// The seconds of fights left, the map stopped if they are down to `stopAt`: read on the thread that draws it.

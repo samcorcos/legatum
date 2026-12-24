@@ -11,7 +11,7 @@ import { distance, hexEq, hexToPixel } from '../hex';
 import { formatBreakdown } from '../format';
 import { ownerName } from '../barbarians';
 import { withThe } from '../resources';
-import { UNKNOWN_EMPIRE, unmetPlayer } from '../empires';
+import { factionIfMet, UNKNOWN_EMPIRE, unmetPlayer } from '../empires';
 import { productionStallText } from '../cityProgress';
 import { AUTOMATION_NO_CHOICE, cityAutomationFocus, cityAutomationPreview } from '../automation';
 import { tombOnAfterOrders } from '../goalCities';
@@ -61,7 +61,7 @@ export function lastCityWarning(view: PlayerView, city: CityView | undefined): s
   const owner = view.players.find((p) => p.id === city.owner);
   if (!owner || owner.cities !== 1) return null;
   const fate = barbariansSpareMe(view) ? 'turns barbarian, but leaves the Celts alone' : 'turns barbarian and raids the cities taken from them';
-  return `Taking ${city.name} eliminates ${withThe(ownerName(view, owner.id))}. Their army ${fate}.`;
+  return `Taking ${city.name} eliminates ${unmetPlayer(view, owner.id) ? UNKNOWN_EMPIRE : withThe(ownerName(view, owner.id))}. Their army ${fate}.`;
 }
 
 /** Occupation lock: an own city frozen until Peace, in the words core refuses its purchases with (`occupation::city_refusal`). Null when the city builds and buys. */
@@ -202,7 +202,7 @@ export function celticSack(view: PlayerView, city: Pick<CityView, 'founder' | 'o
 export function garrisonHeadline(f: BattleForecast, view: PlayerView, cityName: string, ranged: boolean, air = false): string | null {
   const g = f.garrison;
   if (!g) return null;
-  const name = itemName({ kind: 'Unit', unit: g.kind }, view.players.find((p) => p.id === g.owner)?.faction);
+  const name = itemName({ kind: 'Unit', unit: g.kind }, factionIfMet(view, g.owner));
   if (g.shielded) {
     // The short rule only: how a hit carries over is in the Guide, and the longer form pushed the card's foot off a 1000x600 window (#2539).
     return `${cityName} takes damage first, then its ${name} garrison.`
