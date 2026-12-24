@@ -177,7 +177,7 @@ export function benefitLine(entry: TechCardUnlock): string {
     .replace(/^Factories, Stock Exchanges and Research Labs no longer need Coal or Oil$/, 'Factories, Stock Exchanges and Labs need no Coal or Oil')
     .replace(/^Reveal the whole map to your team; units still need sight$/, 'Reveal the whole map to your team')
     .replace(/^Each Research Lab gains (.+)$/, 'Research Labs $1')
-    .replace(/^Upgrade Gold costs [-−]50%$/, 'Upgrade Gold −50%')
+    .replace(/^Upgrade Gold costs −50%$/, 'Upgrade Gold −50%')
     .replace(/^Each Biplane can upgrade to either one, your choice$/, 'Biplanes upgrade to either one');
 }
 

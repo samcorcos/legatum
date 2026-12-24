@@ -328,7 +328,6 @@ fn card_words(label: &str, faction: Faction) -> String {
         "Stealth aircraft use 1 Silicon each; earlier aircraft keep Oil" => {
             "Stealth aircraft use Silicon instead of Oil"
         }
-        "Upgrade Gold costs -50%" => "Upgrade Gold costs −50%",
         other => other,
     }
     .into()

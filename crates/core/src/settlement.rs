@@ -1321,7 +1321,7 @@ fn analyze_sites_with_travel(
                         let production = (potential_yields.production * percent + 50) / 100;
                         let bonus = if initial > 0 { value * (food * 4 + production * 3) / initial } else { 0 };
                         value = adjust(
-                            &|| format!("India local network: {linked} linked cities, +{}% Food/Production", linked * INDIA_NETWORK_PERCENT_PER_CITY),
+                            &|| format!("India local network: {linked} linked {}, +{}% Food/Production", if linked == 1 { "city" } else { "cities" }, linked * INDIA_NETWORK_PERCENT_PER_CITY),
                             value + bonus,
                         );
                     }
@@ -1376,7 +1376,7 @@ fn analyze_sites_with_travel(
             }
             if threats[i] > 0 {
                 adjust(
-                    &|| format!("Known enemy reach: −60 × {} units", threats[i]),
+                    &|| format!("Known enemy reach: −60 × {}", counted(threats[i] as i32, "unit")),
                     value - 60 * threats[i] as i32,
                 );
             }

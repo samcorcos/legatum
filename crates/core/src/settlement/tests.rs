@@ -115,6 +115,49 @@ fn breakdown_labels_count_in_tiles_and_turns() {
 }
 
 #[test]
+fn breakdown_labels_say_one_city_and_one_unit() {
+    let label = |enemies: usize, cities: &[Hex], prefix: &str| {
+        let mut s = game(&[0, 1]);
+        s.player_mut(PlayerId(0)).faction = Faction::India;
+        for &pos in cities {
+            city(&mut s, 0, pos, 2);
+        }
+        let id = unit(&mut s, 0, UnitKind::Settler, hex(8, 3));
+        let mut v = player_view(&s, PlayerId(0));
+        for tile in &mut v.tiles {
+            tile.explored = true;
+            tile.visible = true;
+            tile.terrain = Some(Terrain::Grassland);
+        }
+        let settler = v.units.iter().find(|u| u.id == id).unwrap().clone();
+        for _ in 0..enemies {
+            let mut enemy = settler.clone();
+            enemy.owner = PlayerId(1);
+            enemy.kind = UnitKind::Archer;
+            enemy.military = true;
+            enemy.ranged = 15;
+            enemy.range = 2;
+            enemy.pos = hex(9, 3);
+            v.units.push(enemy);
+        }
+        let site = settlement_site(&v, &settler, &[], hex(7, 3)).unwrap();
+        let part = site.breakdown.iter().find(|p| p.label.starts_with(prefix));
+        part.unwrap().label.clone()
+    };
+    let (one, two) = ([hex(3, 3)], [hex(3, 3), hex(4, 6)]);
+    assert!(label(0, &one, "India local network:").contains(": 1 linked city, +"));
+    assert!(label(0, &two, "India local network:").contains(": 2 linked cities, +"));
+    assert_eq!(
+        label(1, &one, "Known enemy reach:"),
+        "Known enemy reach: −60 × 1 unit"
+    );
+    assert_eq!(
+        label(2, &one, "Known enemy reach:"),
+        "Known enemy reach: −60 × 2 units"
+    );
+}
+
+#[test]
 fn advice_and_resolution_use_identical_founding_rules() {
     let mut s = game(&[0, 1]);
     city(&mut s, 0, hex(3, 3), 2);

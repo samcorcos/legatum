@@ -1041,7 +1041,7 @@ pub fn tech_card_effect_list(tech: TechId) -> &'static [(&'static str, CardEffec
             ("Knights can upgrade to Cuirassiers", HorseUpgrade),
             ("Siege: full damage to Walls up to level III", Siege),
         ],
-        MilitaryEngineering => &[("Upgrade Gold costs -50%", Gold)],
+        MilitaryEngineering => &[("Upgrade Gold costs −50%", Gold)],
         PrintingPress => &[
             ("+1 Science per Library family", CityScience),
             ("+1 Gold per Market family", Gold),

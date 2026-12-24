@@ -281,6 +281,10 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) for (const ad
     // Opening Details scrolls the explanation inside the card; the action stays put and in view.
     await inspector.locator('.settlement-breakdown summary').click();
     await expect(inspector).toContainText('Site quality:');
+    await expect.poll(() => inspector.locator('.settlement-score').evaluate((el) => {
+      const foot = document.querySelector('.settle-preview')!.getBoundingClientRect(), r = el.getBoundingClientRect();
+      return r.top >= el.closest('.map-touch-card')!.getBoundingClientRect().top && r.bottom <= foot.top;
+    }), { message: 'the first line of Details shows as soon as it opens' }).toBe(true);
     await expect(preview).toBeInViewport({ ratio: 1 });
     const pinned = await preview.evaluate((b) => {
       const r = b.getBoundingClientRect(), x = r.left + r.width / 2, foot = b.parentElement!;
