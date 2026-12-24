@@ -204,7 +204,7 @@ fn effect(item: &ProductionItem, faction: Faction) -> Option<String> {
     own.or_else(|| LINES.every.get(&key)).cloned()
 }
 
-fn turns_text(n: i32) -> String {
+pub(crate) fn turns_text(n: i32) -> String {
     match n {
         1 => "1 turn".into(),
         n => format!("{n} turns"),

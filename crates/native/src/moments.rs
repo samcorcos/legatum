@@ -2020,6 +2020,50 @@ mod tests {
         assert!(!out[0].alarm());
     }
 
+    /// A point won with a captured city says what its resistance costs: this plate is all the player sees of the capture.
+    #[test]
+    fn a_point_won_with_a_captured_city_says_it_makes_nothing() {
+        let (mut view, me, rival) = views();
+        let (city, _, name) = capital(&view, me);
+        let building = BuildingKind::GreatLibrary;
+        view.tiles[0].landmark = Some(legatum_core::landmarks::Landmark {
+            building,
+            city,
+            of: me,
+        });
+        let captured = Event::CityCaptured {
+            city,
+            from: rival,
+            to: me,
+            bounty: None,
+            walled: false,
+        };
+        let regained = Event::GreatWorkCompleted {
+            player: me,
+            of: me,
+            building,
+            vp: 1,
+            again: true,
+        };
+        let taken = Event::CapitalTaken {
+            captor: me,
+            capital: city,
+            name: name.clone(),
+        };
+        let how = |view: &PlayerView, scored: &Event| {
+            let out = moments(view, view, &[captured.clone(), scored.clone()]);
+            out[0].lines.join(" ")
+        };
+        assert!(!how(&view, &regained).contains("makes nothing"));
+        let of = |c: &&mut legatum_core::view::CityView| c.id == city;
+        let seen = view.cities.iter_mut().find(of).unwrap();
+        seen.detail.as_mut().unwrap().resistance = 6;
+        for scored in [&regained, &taken] {
+            let how = how(&view, scored);
+            assert!(how.contains("The city makes nothing for 6 turns."), "{how}");
+        }
+    }
+
     /// An empire you have not met is never named: "an unknown empire".
     #[test]
     fn an_unmet_empire_is_never_named() {
