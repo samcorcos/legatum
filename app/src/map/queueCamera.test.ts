@@ -21,7 +21,9 @@ const events = [
 ] as unknown as Event[];
 
 let canvas: HTMLElement;
+const clearHover = vi.fn();
 beforeEach(() => {
+  clearHover.mockClear();
   vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'setTimeout', 'clearTimeout'] });
   useGame.setState(useGame.getInitialState(), true);
   canvas = document.body.appendChild(document.createElement('canvas'));
@@ -34,7 +36,7 @@ const resolve = () => {
   const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
   useGame.setState({ views: [after], anim });
   const cam = { x: 0, y: 0, zoom: 1 };
-  const stop = followQueue(anim, { canvas, cam, glide: { current: 0 }, redraw: () => {} });
+  const stop = followQueue(anim, { canvas, cam, glide: { current: 0 }, redraw: () => {}, clearHover });
   return { plan, cam, stop };
 };
 
@@ -43,9 +45,13 @@ it('glides to an off-screen loss when its beat starts, despite a jump the game m
   const fight = world({ q: 40, r: 30 });
   // The game's own centring (a focus request) does not take the camera from the queue.
   useGame.getState().jumpTo({ q: 1, r: 1 });
+  vi.advanceTimersByTime(1);
+  expect(clearHover).not.toHaveBeenCalled();
   vi.advanceTimersByTime(plan.queue!.beats[0].start + 600);
   expect(cam.x).toBeCloseTo(fight.x, 0);
   expect(cam.y).toBeCloseTo(fight.y, 0);
+  // No tile card may open over the fight the camera went to show.
+  expect(clearHover).toHaveBeenCalledTimes(1);
   stop();
 });
 
@@ -57,7 +63,7 @@ it('reaches an off-screen fight before its first blow lands (#2241)', () => {
   const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
   useGame.setState({ views: [armed], anim });
   const cam = { x: 0, y: 0, zoom: 1 };
-  const stop = followQueue(anim, { canvas, cam, glide: { current: 0 }, redraw: () => {} });
+  const stop = followQueue(anim, { canvas, cam, glide: { current: 0 }, redraw: () => {}, clearHover });
   const blow = Math.min(...plan.shots.map((s) => s.launch), ...plan.clashes.map((c) => c.t));
   vi.advanceTimersByTime(blow);
   const fight = world({ q: 40, r: 30 });

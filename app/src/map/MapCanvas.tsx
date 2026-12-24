@@ -763,7 +763,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!anim || still || !canvas) return;
-    return followQueue(anim, { canvas, cam: cam.current, glide: focusAnimation, redraw: () => { dirty.current = true; } });
+    return followQueue(anim, { canvas, cam: cam.current, glide: focusAnimation, redraw: () => { dirty.current = true; }, clearHover: () => setHover(null) });
   }, [anim, still]);
 
   // Fit entire map in viewport when Observer "Fit world" (F) is triggered.
@@ -1759,8 +1759,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     }
   };
 
-  // The map re-renders (and redraws) only when the hovered tile changes, never for each pixel the mouse
-  // moves inside it: on a crowded late-game map that per-pixel work made hover and clicks lag.
+  // A mouse move re-renders (and redraws) the map only when the hovered tile changes, never for each pixel
+  // inside it: on a crowded late-game map that per-pixel work made hover and clicks lag.
   const updateMouseHover = (point: Point) => {
     mouseAt.current = point;
     const h = targetAtScreen(point.x, point.y);
