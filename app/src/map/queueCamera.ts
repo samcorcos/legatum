@@ -54,8 +54,8 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
   let landed = 0;
   const skip = () => { taken = true; useGame.getState().skipFights(); };
   const take = () => { taken = true; };
-  // An Esc that closed something over the map (`handleOverlayKey`) has done its one thing.
-  const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.isComposing && !e.defaultPrevented) skip(); };
+  // An Esc that closed something over the map (`handleOverlayKey`) has done its one thing, and so has a held one.
+  const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.repeat && !e.isComposing && !e.defaultPrevented) skip(); };
   const unsubscribe = useGame.subscribe((s, p) => {
     if (s.mode !== p.mode || (s.selection && s.selection !== p.selection)) taken = true;
     // An opened report can cover the fight on stage: look at it again.

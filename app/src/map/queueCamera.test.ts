@@ -176,6 +176,7 @@ it('an Esc that closed a panel over the map does not skip the fights too (#2428)
   const used = esc();
   used.preventDefault();
   window.dispatchEvent(used);
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', repeat: true }));
   expect(useGame.getState().anim!.plan!.queue!.skipped).toBeUndefined();
   window.dispatchEvent(esc());
   expect(useGame.getState().anim!.plan!.queue!.skipped).toBe(true);
