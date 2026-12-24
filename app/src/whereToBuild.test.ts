@@ -75,6 +75,10 @@ describe('where to build', () => {
     const stands = { blocker: 'The Library already stands in this city' };
     const all = whereToBuild(view([basel(), city({ id: 4, name: 'Chur' })], [unlock(GL, 'Philosophy', 600, { 3: stands, 4: stands })]), GL, []);
     expect(whereSummary(all).text).toBe('Every city already has it');
+    // A city that has it is no reason; the line speaks for the others.
+    const some = (...blockers: string[]) => whereSummary(whereToBuild(view([basel(), city({ id: 4, name: 'Chur' }), city({ id: 5, name: 'Sion' })], [unlock(GL, 'Philosophy', 600, { 3: stands, 4: { blocker: blockers[0] }, 5: { blocker: blockers[1] } })]), GL, [])).text;
+    expect(some('Build in a city with Library', 'Build in a city with Library')).toBe('No other city can build it now: needs a Library first');
+    expect(some('Build in a city with Library', 'Requires population 5 (currently 3)')).toBe('No other city can build it now');
   });
 
   it('names the Royal Tomb when its work stops every city, and pauses nothing', () => {

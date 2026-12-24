@@ -87,10 +87,11 @@ describe('city forecasts', () => {
     const show = (...blockers: (string | null)[]) => renderToStaticMarkup(createElement(UnlockDetail, { view: empire('Rome'), unlock: { ...granary, item: { kind: 'Building', building: 'Mill' }, name: 'Mill', predecessor: 'Granary', cities: granary.cities!.map((c, i) => ({ ...c, blocker: blockers[i], build_turns: blockers[i] ? null : 5 })) } as unknown as TechUnlock, turns: 3 })).replace(/<[^>]+>/g, '');
     const stands = 'The Mill already stands in this city';
     expect(show(stands, null)).toContain('Thebes: Already built');
-    expect(show(stands, null)).toContain('Needs a Granary first, and keeps that building');
+    expect(show(stands, null)).toContain('Needs a Granary first.');
     expect(show(stands, stands)).toContain('Every city already has it');
     expect(show(stands, stands)).not.toContain('No city can build it yet');
-    expect(show(stands, 'Requires Granary')).toContain('No city can build it yet');
+    expect(show(stands, 'Requires Granary')).toContain('No other city can build it yet');
+    expect(show('Requires Granary', 'Requires Granary')).toContain('No city can build it yet');
   });
 
   it('words a missing building as Where to build does, and says only once that no city can build it', () => {

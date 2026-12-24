@@ -28,8 +28,9 @@ function noBuildYet(unlock: TechUnlock, tomb: boolean, output: string): string |
   const able = unlock.cities?.filter((c) => c.blocker === null) ?? [];
   if (able.some((c) => c.build_turns !== null)) return null;
   if (able.length > 0) return tomb ? 'Your cities build nothing while you work on the Royal Tomb' : `No city has ${output} to build it now`;
-  if (unlock.cities?.length && unlock.cities.every((c) => plainReason(c.blocker!) === ALREADY_BUILT)) return ALL_HAVE_IT;
-  return 'No city can build it yet';
+  const built = unlock.cities?.filter((c) => plainReason(c.blocker!) === ALREADY_BUILT).length ?? 0;
+  if (built > 0 && built === unlock.cities!.length) return ALL_HAVE_IT;
+  return `No ${built > 0 ? 'other ' : ''}city can build it yet`;
 }
 
 export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerView; unlock: TechUnlock; turns: number | null }) {
@@ -77,7 +78,7 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
       {unlock.upgrade_cost !== null && <> · {unlock.upgrade_from ? itemName({ kind: 'Unit', unit: unlock.upgrade_from }, faction) : 'Unit'} upgrade: {noGold ? 'free in your own cities' : <><Amount n={unlock.upgrade_cost} unit="Gold" /> in your territory</>}</>}</p>}
     {!unlock.locked_note && <WhereToBuild item={unlock.item} preview />}
     {factionNote && <p className="research-faction-note"><Amounts text={factionNote} /></p>}
-    {unlock.predecessor && <p>Needs {withArticle(itemName({ kind: 'Building', building: unlock.predecessor }, faction))} first, and keeps that building's faction bonuses.</p>}
+    {unlock.predecessor && <p>Needs {withArticle(itemName({ kind: 'Building', building: unlock.predecessor }, faction))} first.</p>}
     {unlock.item.kind === 'Building' && isGreatWork(unlock.item.building) && <p><Amounts text={greatWorkRules(faction)} /></p>}
     {!!unlock.min_population && <p>Needs population {unlock.min_population} to start or buy{building && ', not to keep'}.</p>}
     {/* The headline forecast; its research + build split and assumptions are the breakdown (pillar 5). */}
