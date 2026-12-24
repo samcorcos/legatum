@@ -81,7 +81,7 @@ for (const size of [...SIZES, { name: '390x664', width: 390, height: 664 }, { na
           return text.left >= box.left && text.right <= box.right && text.top >= box.top && text.bottom <= box.bottom;
         }), `${name}: "${await button.textContent()}" fits its button`).toBe(true);
       }
-      if (conn === 'reconnecting') {
+      if (name === 'reconnecting') {
         const [spinner, words] = await Promise.all(['.spinner', '.closed-why'].map(async (part) => (await banner.locator(part).boundingBox())!));
         expect(words.x, 'the spinner stands beside the words').toBeGreaterThan(spinner.x + spinner.width - 1);
       }

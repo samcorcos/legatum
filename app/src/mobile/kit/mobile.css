@@ -291,6 +291,8 @@ div.m-row { cursor: default; }
 .m-menu-who { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .m-menu-who h2 { font: 600 26px/1 var(--display); margin: 0 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .m-menu-who .m-mut { overflow: hidden; text-overflow: ellipsis; }
+/* How the game is kept wraps: cut off, it loses "keep the game open". */
+.m-menu-who .m-mut:last-child { white-space: normal; }
 .m-menu-head .m-x { align-self: flex-start; margin-top: -4px; }
 .m-row-val { flex: none; font: 700 15px var(--sans); font-variant-numeric: lining-nums tabular-nums; color: var(--ink); }
 .m-menu-sheet .m-row.quiet .m-row-line { color: var(--ink-2); }
