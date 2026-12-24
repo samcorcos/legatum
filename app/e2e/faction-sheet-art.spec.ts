@@ -51,7 +51,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
       await expect(stage.getByTestId('faction-sheet').locator('.fs-sheet-name')).toContainText(name);
       if (faction === 'India') {
         const pairs = stage.getByTestId('faction-sheet').locator('.fs-pairs');
-        await expect(pairs).toContainText('Cities can be founded 3 tiles apart, closer than anyone else.');
+        await expect(pairs).toContainText('Your cities can be 3 tiles apart and get +1 Food each.');
         await expect(pairs).toContainText(`A city gains ${INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production for every other Indian city within ${INDIA_NETWORK_RADIUS} tiles.`);
       }
       await page.mouse.move(size.width - 2, size.height - 2);
@@ -76,6 +76,6 @@ test('India faction sheet explains dense founding and the nearby-city bonus', as
   await expect(stage).toBeVisible();
   await page.getByRole('option', { name: FACTION_INFO.India.name }).click();
   const pairs = stage.getByTestId('faction-sheet').locator('.fs-pairs');
-  await expect(pairs).toContainText('Cities can be founded 3 tiles apart, closer than anyone else.');
+  await expect(pairs).toContainText('Your cities can be 3 tiles apart and get +1 Food each.');
   await expect(pairs).toContainText(`A city gains ${INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production for every other Indian city within ${INDIA_NETWORK_RADIUS} tiles.`);
 });
