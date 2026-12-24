@@ -379,9 +379,11 @@ export function forecastModel(f: BattleForecast, ranged: boolean, view: PlayerVi
         ? '. Until your share is known, this card shows this attack alone.'
         : `: ${Math.min(sharedCounter, f.attacker_hp)} health${sharedCounter >= fullCounter ? '' : `, not ${fullCounter}`}.`}`;
   // Core's table starts with the unit's name as its people call it: a stranger's says the plain kind, as `defName` does (#2805).
-  const peoples = defUnit && unmetPlayer(view, defOwner) ? itemName({ kind: 'Unit', unit: defUnit.kind }, view.players.find((p) => p.id === defOwner)?.faction) : null;
+  // A city's has its Walls under their own name too.
+  const plain = defUnit ? { kind: 'Unit' as const, unit: defUnit.kind } : { kind: 'Building' as const, building: 'Walls' as const };
+  const peoples = unmetPlayer(view, defOwner) ? itemName(plain, view.players.find((p) => p.id === defOwner)?.faction) : null;
   const theirs = peoples === null ? f.defender_strength
-    : { ...f.defender_strength, parts: f.defender_strength.parts.map(([label, n]): [string, number] => [label.replace(peoples, defName), n]) };
+    : { ...f.defender_strength, parts: f.defender_strength.parts.map(([label, n]): [string, number] => [label.replace(peoples, itemName(plain)), n]) };
   // The two strengths that fight: a strike an Air Defence stops is its duel with the Air Defence, never with the target.
   const strengths = intercept
     ? { you: { total: intercept.striker_strength, parts: intercept.striker_parts ?? [] }, them: { total: intercept.interceptor_strength, parts: intercept.interceptor_parts ?? [] } }

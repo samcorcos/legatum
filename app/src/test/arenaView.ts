@@ -12,8 +12,8 @@ export async function arenaView(mine: Faction = 'Sparta'): Promise<PlayerView> {
   v.tiles.forEach((t) => { t.explored = true; t.visible = true; t.terrain = 'Plains'; t.owner = null; t.resource = null; t.road = undefined; });
   v.units = [];
   v.cities = [];
-  // Legacy diplomacy: every other team is at war with you.
-  v.diplomacy = { ...v.diplomacy, legacy: true } as PlayerView['diplomacy'];
+  // Legacy diplomacy: every other team is at war with you, so you have met them all.
+  v.diplomacy = { ...v.diplomacy, legacy: true, met: v.players.map((p) => p.team).filter((t) => t !== v.team) } as PlayerView['diplomacy'];
   return v;
 }
 

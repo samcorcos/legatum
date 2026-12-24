@@ -1,4 +1,4 @@
-import { empireTitle, unmetTeam } from './empires';
+import { empireTitle } from './empires';
 import { isBarbarian } from './barbarians';
 import type { DiplomaticAction, Order, OrderError, PlayerView, TeamId, WarCall, TreatyKind, Hex, Event, UnitKind } from './types';
 import { hexAt, hexEq, neighbors, tileIndex } from './hex';
@@ -314,13 +314,12 @@ export function queuedWarTeams(v: PlayerView, orders: readonly Order[]): TeamId[
   return out;
 }
 
-/** `v` with the queued surprise wars on `teams` in force, for the battle preview's hostility checks (`atWar`). A War counts
- * as contact, but this one hasn't started: an empire not met yet stays a stranger (#2805). */
+/** `v` with the queued surprise wars on `teams` in force, for the battle preview's hostility checks (`atWar`). */
 export function withQueuedWars(v: PlayerView, teams: readonly TeamId[]): PlayerView {
   if (teams.length === 0 || !v.diplomacy) return v;
   const relations = v.diplomacy.relations.map((r) => {
     const other = r.a === v.team ? r.b : r.b === v.team ? r.a : null;
     return other !== null && teams.includes(other) && r.state === 'Peace' && v.turn >= r.guarantee_until ? { ...r, state: 'War' as const } : r;
   });
-  return { ...v, diplomacy: { ...v.diplomacy, relations, strangers: teams.filter((t) => unmetTeam(v, t)) } };
+  return { ...v, diplomacy: { ...v.diplomacy, relations } };
 }

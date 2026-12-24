@@ -829,8 +829,8 @@ pub fn later_line(view: &PlayerView, unit: &UnitView, target: Hex, turns: i32) -
 }
 
 /// The card for `unit`'s attack on `target`. `f` is the core's forecast of it; `assault` its pooled fight at a city,
-/// this attack's and the others `alongside` found. `f` counts a War declared this turn as made; `view` must not, since
-/// a War is contact and the card would then name an empire you have not met (#2805). `others`: your attacks on the same target that `f` and
+/// this attack's and the others `alongside` found. `f` counts a War declared this turn as made; `view` only one already
+/// queued: War is contact, so counting the one you are asked about would name an empire you have not met (#2805). `others`: your attacks on the same target that `f` and
 /// `assault` leave out.
 pub fn fight_card(
     view: &PlayerView,
@@ -863,6 +863,15 @@ pub fn fight_card(
     };
     // The core's table starts with the unit's name as its people call it: a stranger's says the plain kind (#2805).
     let mut their_strength = strength(&f.defender_strength, held.is_some());
+    if let Some(c) = held {
+        let peoples =
+            faction_of(view, c.owner).map(|f| data::building_name_for(f, BuildingKind::Walls));
+        for t in &mut their_strength.terms {
+            if peoples == Some(t.label.as_str()) {
+                t.label = walls_name(view, c).into();
+            }
+        }
+    }
     if let Some(u) = defender {
         let peoples = unit_name(view, u.owner, u.kind);
         if let Some(base) = their_strength

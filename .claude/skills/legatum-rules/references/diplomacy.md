@@ -112,7 +112,7 @@ the teams a queued surprise declaration puts at War at once (the target and the 
 `DiplomaticAction.new_wars`), the map reads hover intent, Peace hints and attack routes from
 `withQueuedWars` (and so does the shot-or-charge choice: `commands.ts::moveSelected`, `ui/unitCardModel.ts::canShoot`, `map/MapCards.tsx::useMapPreview` `aim`; the phone's tags, air tray and forecast strip use `map/targetTags.ts::warForecast`), and every forecast call passes them (`pendingWars`; wasm `pending_wars_json`,
 online `pending_wars`) to core `forecast::project_wars_on_view`, which sets the relation to War
-only where `diplomacy::surprise_war` allows. So the forecast card appears on the turn War is
+only where `diplomacy::surprise_war` allows. A War you are only asked about (the Declare War page) is not contact: an empire not met yet stays unnamed in its forecast until you queue the War. So the forecast card appears on the turn War is
 declared. A declaration that starts next turn (a War on an ally) is not projected: hovering its
 target says "War with X starts next turn. You can attack then." (`PeaceHint`, `warQueuedLater`).
 

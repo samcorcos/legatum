@@ -117,8 +117,25 @@ describe('War on an empire not met yet (#2805)', () => {
     expect(said()).toBe('Legionary destroyed, you lose 12 health');
     v.diplomacy = { ...v.diplomacy!, met: [] };
     expect(said()).toBe('Phalangite destroyed, you lose 12 health');
-    // So does the forecast card once that War is queued, down to the table behind "Why?".
-    const m = forecastModel(client.forecast(), false, withQueuedWars(v, [team]), spear, foe.pos, []);
-    expect([m.defName, m.ownerName, m.strengths.them.parts]).toEqual(['Phalangite', 'Unknown empire', [['Phalangite', 10]]]);
+    // So does the forecast card, down to the table behind "Why?".
+    const card = (view: PlayerView) => { const m = forecastModel(client.forecast(), false, view, spear, foe.pos, []); return [m.defName, m.ownerName, m.strengths.them.parts]; };
+    expect(card(v)).toEqual(['Phalangite', 'Unknown empire', [['Phalangite', 10]]]);
+    // Once you have declared that War, every screen names them.
+    expect(card(withQueuedWars(v, [team]))).toEqual(['Legionary', 'Rome', [['Legionary', 10]]]);
+  });
+
+  it("calls a stranger city's Walls plain Walls", async () => {
+    const v = await arenaView('Mongols');
+    const spear = addUnit(v, 0, 'Spearman', { q: 6, r: 5 });
+    const city = v.cities.find((c) => c.owner === 2) ?? { ...v.cities[0]!, id: 990, owner: 2, pos: { q: 7, r: 5 } };
+    v.cities = [...v.cities.filter((c) => c.id !== city.id), { ...city, hp: 200, walls: true }];
+    v.players = v.players.map((p) => (p.id === 2 ? { ...p, faction: 'Switzerland' as const } : p));
+    const f = fight({ win_chance: 0, defender_strength: { total: 22, parts: [['City', 12], ['Alpine Redoubt', 10]] } });
+    const labels = (met: number[]) => {
+      v.diplomacy = { ...v.diplomacy!, met };
+      return forecastModel(f, false, v, spear, city.pos, []).strengths.them.parts.map(([l]) => l);
+    };
+    expect(labels([v.players.find((p) => p.id === 2)!.team])).toEqual(['City', 'Alpine Redoubt']);
+    expect(labels([])).toEqual(['City', 'Walls']);
   });
 });
