@@ -71,7 +71,9 @@ describe('city forecasts', () => {
   });
 
   it('gives no figures for a building that changes no yields', () => {
-    const own = (id: number, name: string) => ({ id, name, owner: 0, detail: { buildings: [], options: [], unavailable: [], producing: null, production_queue: [], yields } });
+    const own = (id: number, name: string) => ({ id, name, owner: 0, detail: { buildings: [], options: [], unavailable: [], producing: null, production_queue: [], idle_yields: yields,
+      // Making Gold now: the forecast is of the city with nothing in production.
+      yields: { total: { ...yields.total, gold: 7 } } } });
     const show = (listed: number, after: object = yields) => {
       const plain = { ...granary, item: { kind: 'Building', building: 'AirDefence' }, name: 'Air Defence', yields: {}, cost_breakdown: { total: listed, parts: [['Listed cost', listed]] }, cities: granary.cities!.map((c) => ({ ...c, yields_after: after })) } as unknown as TechUnlock;
       const v = { ...empire('Rome', [own(1, 'Roma'), own(2, 'Capua')]), research: { unlocks: [plain], known: [] } } as unknown as PlayerView;

@@ -286,7 +286,8 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
   });
 
   test('the technology detail lists its city figures in the order of Compare all cities, and only where they change', async ({ page }) => {
-    await load(page, (f) => { bankCities(f); f.cities.find((c) => c.name === 'Bern')!.buildings.push('Workshop'); f.cities.find((c) => c.name === 'Zurich')!.buildings.push('Workshop'); });
+    await load(page, (f) => { bankCities(f); f.cities.find((c) => c.name === 'Bern')!.buildings.push('Workshop'); f.cities.find((c) => c.name === 'Zurich')!.buildings.push('Workshop'); f.cities.find((c) => c.name === 'Basel')!.producing = { kind: 'Project', project: 'Gold' }; });
+    expect(await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); const d = s.views![s.seat]!.cities.find((c) => c.name === 'Basel')!.detail!; return d.yields.total.gold - d.idle_yields!.total.gold; })).toBeGreaterThan(0);
     await page.keyboard.press('t');
     const d = page.locator('dialog.tech-modal');
     const detailOf = async (item: string) => {
@@ -308,12 +309,19 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
     expect(await figures.locator('li > b').allTextContents()).toEqual(listed);
     await figures.scrollIntoViewIfNeeded();
     await shot(page, size, '14-forge-figures-in-order');
-    // The core's figures with an Air Defence are the city's own of today, so there is nothing to list.
+    // The core's figures with an Air Defence are the city's own with nothing in production, so there is nothing to list.
+    // Basel is on a Gold project, which moves its yields of today.
     const air = await detailOf('AirDefence');
     await expect(air.locator('.wtb')).toBeVisible();
     await expect(air.getByText('City forecasts')).toHaveCount(0);
     await air.scrollIntoViewIfNeeded();
     await shot(page, size, '15-air-defence-no-figures');
+    // Egypt's build takes surplus Food, so today's yields differ from the forecast of every city that is building.
+    await load(page, (f) => { f.players[0].faction = 'Egypt'; bankCities(f); });
+    await page.keyboard.press('t');
+    const egypt = await detailOf('AirDefence');
+    await expect(egypt.locator('.wtb')).toBeVisible();
+    await expect(egypt.getByText('City forecasts')).toHaveCount(0);
   });
 
   test('short of Oil, no city is named the best, and the city already building it is the answer', async ({ page }) => {

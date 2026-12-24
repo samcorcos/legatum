@@ -4,7 +4,7 @@ import { costInFactionYield, costYield, effectiveTurnLimit, factionItemName, has
 import { hasUnlimitedAirRange, isAircraft } from '../airText';
 import { firstBuildForecast } from '../research';
 import { useGame } from '../store';
-import { unlockAfterTombOrder } from '../tombForecast';
+import { cityAfterTombOrder, unlockAfterTombOrder } from '../tombForecast';
 import { tombOnAfterOrders } from '../goalCities';
 import { ALL_HAVE_IT, ALREADY_BUILT, plainReason, showsWhereToBuild, turnsWord, whereSummary, whereToBuild, withArticle } from '../whereToBuild';
 import { arrivalText } from './eraResearch';
@@ -67,7 +67,8 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
   // "Compare all cities" above already gives each city's build turns or its reason, so under it the forecasts keep
   // only what that list lacks, in the same order: what a city makes once this is built. A building that changes no
   // city's yields (Air Defence) has no figures to give.
-  const now = new Map(own.map((c) => [c.id, c.detail!.yields?.total]));
+  // The core forecasts a city with nothing in production, so compare with that: a Gold project, or Egypt's build, moves its yields.
+  const now = new Map(own.map((c) => { const d = cityAfterTombOrder(view, c, orders ?? []).detail!; return [c.id, (d.idle_yields ?? d.yields)?.total]; }));
   const figures = building && (changesFood || free.some((c) => YIELD_KEYS.some((k) => c.yields_after.total[k] !== now.get(c.city)?.[k])));
   const order = new Map(where.sites.map((s, i) => [s.cityId, i]));
   const rows = !line ? unlock.cities ?? [] : figures ? [...free].sort((a, b) => (order.get(a.city) ?? 0) - (order.get(b.city) ?? 0)) : [];
