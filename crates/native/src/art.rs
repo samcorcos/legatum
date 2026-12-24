@@ -59,8 +59,8 @@ pub fn unit_picture(kind: UnitKind, faction: impl Into<Option<Faction>>) -> Pict
     }
 }
 
-/// `barbarianArtSlug`: a barbarian's own raider painting, which every kind a camp fields has. Any other kind (a rebel
-/// company) keeps the plain unit's.
+/// `barbarianArtSlug`: a barbarian's own raider painting, which every kind a camp fields has. Any other kind (a
+/// defeated empire's rebel Horsemen, say) keeps the plain unit's.
 pub fn barbarian_picture(kind: UnitKind) -> Picture {
     let camps_field = matches!(
         kind,
