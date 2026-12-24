@@ -150,30 +150,45 @@ impl Planner<'_> {
             + ring_production * self.decisions.site_terrain_weight
     }
 
-    /// Value-based corruption discount for Hard India settlement sites, shared by
+    /// Value-based network and corruption pricing for Hard India settlement sites, shared by
     /// Settler production scoring (`production.rs`) and Settler destination selection
-    /// (`civilians.rs`). Core's `settlement.rs` applies linear corruption once; Hard India
-    /// applies an extra `(100 - loss) / 100` factor to price the compounded delay on
-    /// Revenue Offices, Walls, and empire upkeep without imposing a hard distance cutoff.
+    /// (`civilians.rs`). Core's `settlement.rs` prices the new city's own local-network bonus
+    /// and linear corruption once; Hard India also prices the mutual `+5%` Food/Production
+    /// boost granted to each existing Indian city within `INDIA_NETWORK_RADIUS` (5 hexes) and
+    /// applies an extra `(100 - loss) / 100` corruption discount beyond `INDIA_CAPITAL_RADIUS`.
     pub(crate) fn india_site_value(&self, pos: Hex, raw_score: i32) -> i32 {
-        if self.faction != legatum_core::Faction::India
-            || self.difficulty != AiDifficulty::Hard
-            || self
-                .view()
-                .rule_experiments
-                .rule_off(legatum_core::experiments::FactionRule::IndiaCorruption)
+        if self.faction != legatum_core::Faction::India || self.difficulty != AiDifficulty::Hard {
+            return raw_score;
+        }
+        let mut score = raw_score;
+        if !self
+            .view()
+            .rule_experiments
+            .rule_off(legatum_core::experiments::FactionRule::IndiaNetwork)
         {
-            return raw_score;
+            let linked = self
+                .ctx
+                .own_cities
+                .iter()
+                .filter(|c| c.pos.distance(pos) <= data::INDIA_NETWORK_RADIUS)
+                .count() as i32;
+            if linked > 0 {
+                score = score * (100 + linked * data::INDIA_NETWORK_PERCENT_PER_CITY * 2) / 100;
+            }
         }
-        let Some(cap) = self.ctx.own_cities.iter().find(|c| c.is_capital) else {
-            return raw_score;
-        };
-        let beyond = (cap.pos.distance(pos) - data::INDIA_CAPITAL_RADIUS).max(0);
-        if beyond == 0 {
-            return raw_score;
+        if !self
+            .view()
+            .rule_experiments
+            .rule_off(legatum_core::experiments::FactionRule::IndiaCorruption)
+            && let Some(cap) = self.ctx.own_cities.iter().find(|c| c.is_capital)
+        {
+            let beyond = (cap.pos.distance(pos) - data::INDIA_CAPITAL_RADIUS).max(0);
+            if beyond > 0 {
+                let loss = data::india_distance_loss_percent(beyond);
+                score = score * (100 - loss) / 100;
+            }
         }
-        let loss = data::india_distance_loss_percent(beyond);
-        raw_score * (100 - loss) / 100
+        score
     }
 
     /// Do not consume every small income payment finishing buildings while a frontier
@@ -639,7 +654,9 @@ mod tests {
             1,
         );
         hard.difficulty = legatum_core::AiDifficulty::Hard;
-        assert_eq!(hard.india_site_value(near, 100), 100);
+        // Distance 4 is within both INDIA_CAPITAL_RADIUS (0% corruption) and INDIA_NETWORK_RADIUS
+        // (1 linked existing city => +10% mutual network bonus).
+        assert_eq!(hard.india_site_value(near, 100), 110);
         // Smooth corruption discount (50% at dist 9): mediocre sites fall below the floor,
         // while an exceptional site (120 -> 60) still clears settler_min_site_score (40).
         assert_eq!(hard.india_site_value(far, 120), 60);

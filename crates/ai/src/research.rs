@@ -656,23 +656,12 @@ impl Planner<'_> {
         };
         // The opening foundation (food, production, a Library) before the rest of the Ancient
         // era, for an empire that follows no committed strategy.
-        let india_frontier_masonry = tech == TechId::Masonry
-            && self.faction == Faction::India
-            && self.difficulty == legatum_core::AiDifficulty::Hard
-            && self.ctx.own_cities.iter().any(|c| {
-                self.view().cities.iter().any(|e| {
-                    !self.view().same_team(self.view().me, e.owner)
-                        && !self.view().allied(self.view().me, e.owner)
-                        && c.pos.distance(e.pos) <= self.decisions.open_prize_radius
-                })
-            });
         let foundation = if self.strategy.is_none()
             && self.view().research.known.len() < 6
-            && (matches!(
+            && matches!(
                 tech,
                 TechId::Irrigation | TechId::BronzeWorking | TechId::Writing
-            ) || india_frontier_masonry)
-        {
+            ) {
             FOUNDATION_VALUE
         } else {
             0
@@ -705,11 +694,8 @@ impl Planner<'_> {
                             + k.economy / 3
                             + if threatened { 100 } else { 0 }
                             + if wary { 80 } else { 0 }
-                            // Gene `swiss_playbook` / Hard India: early Masonry for Redoubts/Walls.
-                            + if self.redoubt_garrison()
-                                || (self.faction == Faction::India
-                                    && self.difficulty == legatum_core::AiDifficulty::Hard)
-                            {
+                            // Gene `swiss_playbook`: every founded city's garrison is a Redoubt.
+                            + if self.redoubt_garrison() {
                                 SWISS_MASONRY_VALUE
                             } else {
                                 0
