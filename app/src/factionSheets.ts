@@ -268,7 +268,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
         strength: 'Your land military units cost half as much.',
         strengthDetail: 'Mass Conscription halves the Production and Gold cost of land military units (melee, ranged and mounted; Scouts and Aircraft are unaffected).',
         price: `Each land military unit costs 1 population and fights at −${RULES.russiaConscriptPenaltyPercent}% combat strength.`,
-        priceDetail: `A city needs population 2 or more to train or buy a land military unit, which takes 1 population. Mass Conscription also reduces the unit's melee and ranged combat strength by ${RULES.russiaConscriptPenaltyPercent}%. Scouts and Aircraft are unaffected.`,
+        priceDetail: `A city needs population 2 or more to train or buy a land military unit, which takes 1 population. All your land military units fight at −${RULES.russiaConscriptPenaltyPercent}% combat strength, except Scouts and Aircraft.`,
         strengthIcon: 'unit-spearman',
         priceIcon: 'milestone-twenty-population',
       },
