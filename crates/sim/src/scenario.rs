@@ -882,7 +882,7 @@ pub fn main(args: Vec<String>) -> Result<(), String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{distribution, hundredths};
+    use super::{AiDifficulty, ScenarioFile, SeatOptions, distribution, hundredths, play};
 
     #[test]
     fn mean_keeps_its_sign_below_zero() {
@@ -893,5 +893,23 @@ mod tests {
         );
         assert_eq!(hundredths(distribution(&[1, 2]).mean_x100), "1.50");
         assert_eq!(hundredths(0), "0.00");
+    }
+
+    /// As `--ai-params` does to every AI seat: the opponents keep the shipped Hard, search included.
+    #[test]
+    fn an_empty_params_file_changes_nothing() {
+        let file =
+            ScenarioFile::parse(include_str!("../../../scenarios/rush-offense.json")).unwrap();
+        let empty: &'static legatum_ai::AiParams = Box::leak(Box::new(
+            serde_json::from_str(r#"{"schema":1,"name":"empty"}"#).unwrap(),
+        ));
+        let game = |params| {
+            let opts = SeatOptions {
+                params,
+                ..SeatOptions::default()
+            };
+            serde_json::to_string(&play(&file, AiDifficulty::Hard, 0, 99, opts).unwrap()).unwrap()
+        };
+        assert!(game(None) == game(Some(empty)));
     }
 }
