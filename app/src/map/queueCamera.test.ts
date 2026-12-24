@@ -39,7 +39,7 @@ const resolve = () => {
   useGame.setState({ views: [after], anim });
   const cam = { x: 0, y: 0, zoom: 1 };
   const stop = followQueue(anim, { canvas, cam, glide: { current: 0 }, redraw: () => {}, clearHover, covers: () => [] });
-  return { plan, cam, stop };
+  return { plan, anim, cam, stop };
 };
 
 it('glides to an off-screen loss when its beat starts, despite a jump the game makes on its own', () => {
@@ -204,6 +204,39 @@ it('an Esc that skips the fights does nothing else, and one that closes a toolti
     esc();
     expect([skipped(), game.mock.calls.length], 'the fights').toEqual([true, 2]);
   } finally { window.removeEventListener('keydown', game); strip.remove(); dialog.remove(); open.mockRestore(); stop(); }
+});
+
+it('before the strip is up, Esc still only skips; once the fights are over it is the game\'s again (#2428)', () => {
+  const { anim, stop } = resolve();
+  const game = vi.fn();
+  window.addEventListener('keydown', game);
+  const esc = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  try {
+    // No `.fight-strip` on the page: the moves are still playing, or the first fight's pictures are loading.
+    esc();
+    expect([useGame.getState().anim!.plan!.queue!.skipped, game.mock.calls.length], 'the fights').toEqual([true, 0]);
+    stop();
+    // A queue that has played out: the same playback is still the store's, and Esc must not be used up for nothing.
+    useGame.setState({ anim });
+    const again = followQueue(anim, { canvas, cam: { x: 0, y: 0, zoom: 1 }, glide: { current: 0 }, redraw: () => {}, covers: () => [], clearHover });
+    vi.advanceTimersByTime(anim.plan.queue!.end + 1);
+    esc();
+    expect([useGame.getState().anim!.plan!.queue!.skipped, game.mock.calls.length], 'after the fights').toEqual([undefined, 1]);
+    again();
+  } finally { window.removeEventListener('keydown', game); }
+});
+
+it('an Esc that skips from a focused control hands focus back to the map, and a text field keeps its Esc (#2428)', () => {
+  const { stop } = resolve();
+  const map = document.body.appendChild(document.createElement('div')), button = document.body.appendChild(document.createElement('button')), input = document.body.appendChild(document.createElement('input'));
+  map.setAttribute('data-game-map', '');
+  map.tabIndex = 0;
+  const esc = (from: HTMLElement) => { from.focus(); return from.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); };
+  const skipped = () => useGame.getState().anim!.plan!.queue!.skipped;
+  try {
+    expect([esc(input), skipped(), document.activeElement === input], 'a text field').toEqual([true, undefined, true]);
+    expect([esc(button), skipped(), document.activeElement === map], 'a button').toEqual([false, true, true]);
+  } finally { map.remove(); button.remove(); input.remove(); stop(); }
 });
 
 it('stops for good once the player zooms or arms an order', () => {
