@@ -12,7 +12,7 @@ Refs #2353. This test keeps 2D as the only public setting. The opt-in build test
 
 ## Reproduce locally
 
-Install the wasm32 target, wasm-pack and the web dependencies as usual, then run `LEGATUM_WEB_MAP=1 scripts/build-web.sh`. Open a desktop match in a browser with WebGPU and choose **Menu → Settings → Map view → 3D**, or start at `/?map3d=1`. Inspect `canvas.map-canvas` for `data-map-status="active"`. The browser saves the choice. Returning to 2D cancels startup. A failed start or lost GPU returns the game to 2D and clears the 3D preference.
+Install the wasm32 target, wasm-pack and the web dependencies as usual, then run `LEGATUM_WEB_MAP=1 scripts/build-web.sh`. Open a desktop match in a browser with WebGPU and choose **Menu → Settings → Map view → 3D**, or start at `/?map3d=1`. Inspect `canvas.map-canvas` for `data-map-status="active"`. The browser saves the choice. Returning to 2D cancels startup. A failed start or lost GPU returns the game to 2D for that session and leaves the saved choice alone.
 
 For the hosted test, run `cd app && LEGATUM_WEB_MAP=1 npm run e2e:hosted -- mapSurface` on that build. It needs a working Chromium GPU adapter. Without the variable, the same file checks that an ordinary build holds no part of 3D and requests none.
 

@@ -13,9 +13,10 @@ function initialMode() {
 
 export const useMapDisplay = create(() => ({ enabled: initialMode(), failed: false, desktop: false }));
 
-// The internal event can exercise the surface without changing the player's choice.
+// Only the player's own choice is remembered. A failure lasts until 3D is chosen again or the page reloads, and the
+// internal event can exercise the surface without changing what is saved.
 export function chooseMap(mode: '2d' | '3d' | 'failed', persist = true) {
   if (!previewEnabled) return;
   useMapDisplay.setState({ enabled: mode === '3d', failed: mode === 'failed' });
-  if (persist) localSet(key, mode === '3d' ? '3d' : '2d');
+  if (persist && mode !== 'failed') localSet(key, mode);
 }

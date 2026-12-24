@@ -22,6 +22,11 @@ interface RendererModule {
 const load = Object.values(import.meta.glob<RendererModule>('../map-gpu-pkg/legatum_map.js')).at(0);
 const wasm = Object.values(import.meta.glob<string>('../map-gpu-pkg/legatum_map_bg.wasm', { eager: true, query: '?url', import: 'default' })).at(0);
 
+/** A GPU that finishes nothing for this long has stopped. A busy computer can take a few seconds over one frame. */
+const STALL_MS = 5000;
+/** The map asks again every frame, so a longer gap means the page was hidden, asleep or busy. Count no more than this for one. */
+const GAP_MS = 500;
+
 // wasm-bindgen shares an in-flight initialization. Let a retired request settle
 // before retrying with a new owner's signal. Device acquisition stays independent.
 let wasmQueue = Promise.resolve();
@@ -56,20 +61,23 @@ export async function createMapSurface(
     owner.throwIfAborted();
   }
   let uploaded: RenderInput['view'] | undefined;
-  let blockedSince: number | undefined;
+  let stalled = 0;
+  let fullAt: number | undefined;
   let width = 0, height = 0;
   return {
     draw({view, cam, dpr, time, reducedMotion}) {
       if (disposed || owner.aborted) return false;
       if (map.busy()) {
         const now = performance.now();
-        blockedSince ??= now;
-        if (now - blockedSince > 1500) throw new Error('WebGPU queue stopped responding');
+        stalled += Math.min(now - (fullAt ?? now), GAP_MS);
+        fullAt = now;
+        if (stalled > STALL_MS) throw new Error('WebGPU queue stopped responding');
         // A turn, fog reveal or resize must land immediately, even if we
         // need to paint it in 2D while the old submissions drain.
         return uploaded === view && width === canvas.width && height === canvas.height ? 'defer' : false;
       }
-      blockedSince = undefined;
+      stalled = 0;
+      fullAt = undefined;
       // Renames and playback can replace the outer view without changing
       // the filtered tile array that supplies all landscape geometry.
       if (!uploaded || uploaded.tiles !== view.tiles || uploaded.me !== view.me ||

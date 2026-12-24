@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { createMapSurface } from './mapSurface';
+import type { RenderInput } from './render';
 
 function pending() {
   let finish!: () => void;
@@ -95,4 +96,31 @@ it('releases a late device exactly once and ignores its loss callback', async ()
   expect(boot.lost).not.toHaveBeenCalled();
   expect(boot.map.free).toHaveBeenCalledOnce();
   expect(boot.map.draw).not.toHaveBeenCalled();
+});
+
+it('waits five seconds for a GPU that finishes nothing, not counting time the page was hidden or asleep', async () => {
+  const boot = activation();
+  boot.map.draw.mockReturnValue(true);
+  const surface = await boot.start();
+  const input = { view: { tiles: [], me: 0, width: 1, height: 1 }, cam: { x: 0, y: 0, zoom: 1 }, dpr: 1, time: 0 } as unknown as RenderInput;
+  let now = 1000;
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => now);
+  const wait = (seconds: number) => { for (let i = 0; i < seconds * 10; i++) { now += 100; expect(surface.draw(input)).toBe('defer'); } };
+  expect(surface.draw(input)).toBe(true);
+  boot.map.busy.mockReturnValue(true);
+  expect(surface.draw(input)).toBe('defer');
+  wait(4.4);
+  now += 600_000;
+  expect(surface.draw(input)).toBe('defer');
+  wait(0.1);
+  now += 100;
+  expect(() => surface.draw(input)).toThrow('WebGPU queue stopped responding');
+  // A frame it finishes starts the count again.
+  boot.map.busy.mockReturnValue(false);
+  expect(surface.draw(input)).toBe(true);
+  boot.map.busy.mockReturnValue(true);
+  expect(surface.draw(input)).toBe('defer');
+  wait(5);
+  clock.mockRestore();
+  surface.dispose();
 });

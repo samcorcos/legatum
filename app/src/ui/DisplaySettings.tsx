@@ -26,7 +26,7 @@ export function DisplaySettings() {
         </div>
       </div>
       {!gpuSupported ? <p id="map-view-support">3D requires a browser with WebGPU.</p>
-        : failed && <p role="status">3D is unavailable. You can keep playing in 2D.</p>}
+        : failed && <p role="status">3D stopped. You can keep playing in 2D, or choose 3D to try again.</p>}
     </>}
     {canFullscreen && <div className="settings-row">
       <span id="full-screen-label" className="lbl">Full screen</span>

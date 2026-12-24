@@ -77,6 +77,8 @@ async function generated(page: Page, enabled: boolean) {
   await clearOverlays(page);
 }
 
+const savedChoice = (page: Page) => page.evaluate(() => localStorage.getItem('legatum.map-view.v1'));
+
 async function mapSettings(page: Page) {
   await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -214,6 +216,7 @@ test.describe('optional Rust map surface', () => {
     const { errors } = await watch(page, baseURL!);
     await generated(page, true);
     await mode(page, '3d');
+    await page.evaluate(() => localStorage.setItem('legatum.map-view.v1', '3d'));
     const before = await snapshot(page);
     // Delay notifications only. Actual draws, GPU work and the animation
     // loop still execute. Verify the submission count independently.
@@ -243,6 +246,7 @@ test.describe('optional Rust map surface', () => {
     expect(sample).toEqual({ held: 2, connected: true, resumed: true });
     await expect(map(page)).toHaveAttribute('data-map-status', 'failed');
     await mode(page, '2d');
+    expect(await savedChoice(page)).toBe('3d');
     expect(await snapshot(page)).toEqual(before);
     expect(errors).toEqual([]);
   });
@@ -257,6 +261,7 @@ test.describe('optional Rust map surface', () => {
       await openLateRace(page);
       await clearOverlays(page);
       const before = await snapshot(page);
+      await page.evaluate(() => localStorage.setItem('legatum.map-view.v1', '3d'));
       await requestMode(page, '3d');
       await expect(map(page)).toHaveAttribute('data-map-status', 'failed');
       await mode(page, '2d');
@@ -265,11 +270,12 @@ test.describe('optional Rust map surface', () => {
       expect(await snapshot(page)).toEqual(before);
       await zoom(page);
       expect(warnings).toEqual(['warning']);
+      expect(await savedChoice(page)).toBe('3d');
       if (failure === 'import') {
         // Settings says it failed, and choosing 3D there tries again.
         await page.unroute('**' + modulePath);
         const group = await mapSettings(page);
-        await expect(page.getByRole('dialog', { name: 'Settings', exact: true }).getByRole('status')).toHaveText('3D is unavailable. You can keep playing in 2D.');
+        await expect(page.getByRole('dialog', { name: 'Settings', exact: true }).getByRole('status')).toHaveText('3D stopped. You can keep playing in 2D, or choose 3D to try again.');
         await group.getByRole('button', { name: '3D' }).click();
         await page.getByRole('button', { name: 'Close settings' }).click();
         await mode(page, '3d');

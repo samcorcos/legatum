@@ -33,7 +33,7 @@ it('opens in 3D from the address in a build with it', async () => {
   expect((await start(true, true, '?map3d=1')).useMapDisplay.getState().enabled).toBe(true);
 });
 
-it('starts in 2D and remembers a deliberate choice, including recovery after loss', async () => {
+it('starts in 2D and remembers a deliberate choice, which a failure never changes', async () => {
   const { chooseMap, useMapDisplay } = await start(true);
   expect(useMapDisplay.getState().enabled).toBe(false);
   chooseMap('3d', false);
@@ -45,9 +45,12 @@ it('starts in 2D and remembers a deliberate choice, including recovery after los
   expect(next.useMapDisplay.getState().enabled).toBe(true);
   next.chooseMap('failed');
   expect(next.useMapDisplay.getState()).toMatchObject({ enabled: false, failed: true });
-  expect(setItem).toHaveBeenLastCalledWith(key, '2d');
+  expect(setItem.mock.calls).toEqual([[key, '3d']]);
+  expect((await start(true)).useMapDisplay.getState().enabled).toBe(true);
   next.chooseMap('3d');
   expect(next.useMapDisplay.getState()).toMatchObject({ enabled: true, failed: false });
+  next.chooseMap('2d');
+  expect(setItem).toHaveBeenLastCalledWith(key, '2d');
 });
 
 it('keeps playing with unavailable WebGPU or blocked storage', async () => {
