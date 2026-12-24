@@ -227,20 +227,20 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
     const tray = page.getByTestId('air-tray');
     await expect(tray).toBeVisible();
     // The hangar row says why it waits, whole (#2131): its pip already says it needs orders. Clamped text passes a
-    // scrollWidth check, so fit is scrollHeight; the longest real case (two empires at Peace) fits too.
+    // scrollWidth check, so fit is scrollHeight; the longest real cases (a long name, then empires not met) fit too.
     const status = tray.locator('[data-testid="air-row-900"] small');
     await expect(status).toHaveText(/^At Peace with \S/);
     const fits = () => status.evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
     expect(await fits()).toBe(true);
     // Measured on a copy in the same place, so React's own node is left alone.
-    expect(await status.evaluate((el) => {
+    for (const words of ['Switzerland and an unknown empire', 'Switzerland and 2 unknown empires']) expect(await status.evaluate((el, words) => {
       const copy = el.cloneNode() as HTMLElement;
-      copy.textContent = 'At Peace with Byzantium and Sparta';
+      copy.textContent = `At Peace with ${words}`;
       el.after(copy);
       const ok = copy.scrollHeight <= copy.clientHeight + 1;
       copy.remove();
       return ok;
-    }), 'two empires at Peace fit the row').toBe(true);
+    }, words), `${words} fits the row`).toBe(true);
     await tray.locator('.m-orb', { hasText: 'Strike' }).tap();
     await page.getByTestId('air-target-list').tap();
     const sheet = page.getByTestId('air-target-sheet');
