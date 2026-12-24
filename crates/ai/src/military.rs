@@ -1714,7 +1714,12 @@ impl Planner<'_> {
     /// or a defence has a target. (A player reads the map for the neighbour's cities; a
     /// stateless AI only knows what its units have seen.)
     fn scout_front(&mut self, army: &[&UnitView]) {
-        if self.decisions.scout_front == 0 {
+        if self.decisions.scout_front == 0
+            || (self.mongol_horde()
+                && self.ctx.own_cities.len() <= 2
+                && self.view().turn <= 40
+                && self.rule_on(legatum_core::experiments::FactionRule::MongolsNoWalls))
+        {
             return;
         }
         let v = self.view();
