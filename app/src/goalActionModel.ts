@@ -3,11 +3,11 @@
 // panel's row and GoalActionDialog); the phone as a This turn row and a plate (mobile/sheets/GoalPlate.tsx).
 // No markup and no store here: every number comes from the view, the wording of the goal from `FACTION_GOAL`.
 import { FACTION_GOAL, RULES, SWARM_GOAL, factionGoalVp, itemName, type FactionGoal } from './data';
-import { empireOfPlayer } from './empires';
+import { empireIfMet } from './empires';
 import { pendingAction, pendingRetire, retireEntry, setAction } from './goalActions';
 import { tombBlockerPhrase } from './goalCities';
 import { clearUnitOrder } from './orders';
-import { verbFor } from './plural';
+import { empireHolds } from './resources';
 import type { Faction, GoalCityView, Hex, Order, PlayerView, UnitId } from './types';
 
 export type GoalKind = 'Swarm' | 'Sakoku' | 'Broadcast' | 'CallTheWild' | 'Tomb' | 'ScorchedEarth';
@@ -144,7 +144,7 @@ export function goalRow(view: PlayerView, orders: readonly Order[]): GoalRow | n
   if (standing) {
     const held = standing.holder === view.me;
     return { type: 'standing', icon: goal.icon, goalName: goal.name, vp, held, at: standing.at,
-      line: held ? `It stands in ${standing.name}` : `${empireOfPlayer(view, standing.holder)} ${verbFor(empireOfPlayer(view, standing.holder), 'hold')} it in ${standing.name}. Retake the city.` };
+      line: held ? `It stands in ${standing.name}` : `${empireHolds([empireIfMet(view, standing.holder)])} it in ${standing.name}. Retake the city.` };
   }
   const why = st.blocker && !st.ordered ? (st.kind === 'Tomb' ? tombBlockerPhrase(st.blocker) : st.blocker) : null;
   const label = st.kind === 'Sakoku' ? (sakoku?.closed ? 'Reopen the country' : 'Close the country')

@@ -48,6 +48,18 @@ async function renderCity(faction: Faction = 'Switzerland', gold?: number, popul
   return { client, city: c, view };
 }
 
+it("a rival city's header says 'the' before a people", async () => {
+  const { city, view } = await renderCity();
+  const header = (faction: Faction) => {
+    const players = view.players.map((p) => (p.id === 1 ? { ...p, faction } : p));
+    const seen = { ...view, players, diplomacy: { ...view.diplomacy, met: [0, 1] } };
+    act(() => root.render(<CityPanel city={{ ...city, owner: 1, detail: null } as typeof city} view={seen} />));
+    return container.textContent!.replace(/\s+/g, ' ');
+  };
+  expect(header('Celts')).toMatch(/(Capital|City) of the .{0,4}Celts/);
+  expect(header('Rome')).toMatch(/(Capital|City) of (?!the).{0,4}Rome/);
+});
+
 it('hides the Raze section on a captured original capital', async () => {
   const { city, view } = await renderCity('Switzerland', undefined, 2);
   city.detail!.captured = true;

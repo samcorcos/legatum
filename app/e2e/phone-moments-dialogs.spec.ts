@@ -555,7 +555,7 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
     await line.locator('.m-rival-go').focus();
     await check(page, line, size, 'rival-point', { primary: false });
     // The race's label, the count whole: two lines rather than a cut.
-    await expect(line).toContainText(new RegExp(`A point for ${rival.faction}\\s·`));
+    await expect(line).toContainText(new RegExp(`A point for (the\\s)?${rival.faction}\\s·`));
     expect((await line.boundingBox())!.height, 'two lines at most').toBeLessThanOrEqual(52);
     await expect(page.locator('[data-testid="phone-notices"] [data-testid="rival-point"]'), 'a line in the notices column').toBeVisible();
     expect(await line.locator('.m-rival-text').evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1), 'the line is whole').toBe(true);
