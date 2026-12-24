@@ -45,6 +45,18 @@ describe('a lost wonder race', () => {
     expect(cityProductionWarning(city, [{ type: 'SetProductionQueue', city: city.id, queue: [mill] }], 'Switzerland', view)).toBeNull();
   });
 
+  it('says "the" before a people, on the city, in the report and on the card', () => {
+    stop();
+    view.players.find((p) => p.id === rival)!.faction = 'Mongols';
+    const event: Event = { type: 'WonderRaceLost', city: city.id, owner: view.me, winner: rival, building: 'GrandCanal', production: 30, gold: 15, active: true };
+    const said = `The Mongols completed the Grand Canal first: ${city.name} stopped building it.`;
+    expect(cityProductionWarning(city, [], 'Switzerland', view)).toContain(said);
+    expect(formatEvents([event], contextFromViews(view, view))[0].text).toContain(said);
+    const [card] = momentsForTurn([event], view.me, view, view);
+    expect(card.effect).toBe('The Mongols completed it first');
+    expect(card.details[0]).toContain(said);
+  });
+
   it('says the same in the turn report and on a moment card', () => {
     stop();
     const event: Event = { type: 'WonderRaceLost', city: city.id, owner: view.me, winner: rival, building: 'GrandCanal', production: 30, gold: 15, active: true };

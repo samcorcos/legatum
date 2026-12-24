@@ -555,8 +555,13 @@ fn pay_trace_for(
     )
 }
 
-/// An empire by name, or "an unknown empire" when this seat has not met it; "Barbarians" for barbarians.
+/// An empire as a sentence names it: "the Mongols", "Rome", or "an unknown empire" when this seat has not met it.
 fn empire(view: &PlayerView, p: PlayerId) -> String {
+    with_the(&empire_label(view, p))
+}
+
+/// An empire by name alone, or "an unknown empire" when this seat has not met it; "Barbarians" for barbarians.
+fn empire_label(view: &PlayerView, p: PlayerId) -> String {
     if p.is_barbarian() {
         return "Barbarians".into();
     }
@@ -1641,6 +1646,13 @@ mod tests {
         (view, me, rival_id)
     }
 
+    fn with_people(view: &PlayerView, player: PlayerId, faction: Faction) -> PlayerView {
+        let mut view = view.clone();
+        let p = view.players.iter_mut().find(|p| p.id == player).unwrap();
+        p.faction = faction;
+        view
+    }
+
     fn capital(view: &PlayerView, owner: PlayerId) -> (CityId, Hex, String) {
         let c = view.cities.iter().find(|c| c.owner == owner).unwrap();
         (c.id, c.pos, c.name.clone())
@@ -1738,6 +1750,9 @@ mod tests {
             m.lines[1],
             format!("You got 60 Gold back, half the 120 Production {name} had put into it.")
         );
+        let mongols = with_people(&view, rival, Faction::Mongols);
+        let theirs = moments(&mongols, &mongols, &[lost(true)]);
+        assert!(theirs[0].lines[0].starts_with("The Mongols completed "));
         assert_eq!((m.primary.as_str(), m.action), ("Continue", None));
         assert_eq!(m.lines.len(), 2, "no Choose what it builds next: {m:?}");
     }
@@ -1915,6 +1930,9 @@ mod tests {
         );
         assert_eq!(out[0].lines[0], "Taken by Rome.");
         assert_eq!(out[0].at, Some(pos));
+        let mongols = with_people(&view, rival, Faction::Mongols);
+        let theirs = moments(&mongols, &mongols, std::slice::from_ref(&taken));
+        assert_eq!(theirs[0].lines[0], "Taken by the Mongols.");
         assert_eq!(
             (out[0].primary.as_str(), out[0].action, out[0].later),
             ("Show on map", Some("show"), Some("Continue"))

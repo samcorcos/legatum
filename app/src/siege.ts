@@ -9,6 +9,7 @@ import { attacksInMelee, builtInSiege, itemName, pluralUnit, wallTierOf } from '
 import { distance, hexEq, tileIndex } from './hex';
 import { empireOfPlayer } from './empires';
 import { isBarbarian } from './barbarians';
+import { withThe } from './resources';
 import type { Event, Faction, Hex, PlayerView, UnitKind, UnitView } from './types';
 
 /** An enemy army this close to a city (and not yet beside it) raises the early warning. */
@@ -224,7 +225,7 @@ export function hitsForTurn(events: readonly Event[], before: PlayerView | null,
   return cityHits(events, (o) => ours.has(o), (id) => kinds.get(id) ?? null, (id) => hp.get(id) ?? null, (id) => walls.get(id) ?? null);
 }
 
-/** "the Byzantium · Rival", "the barbarians": whose units these are, in the empire names used everywhere else. */
+/** "the Mongols and Rome", "the barbarians": whose units these are, as a sentence names them. */
 export function fromText(owners: readonly number[], name: (id: number) => string): string {
   const names = [...new Set(owners)].map((id) => (isBarbarian(id) ? 'the barbarians' : name(id)));
   return names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
@@ -492,7 +493,7 @@ export function citiesUnderAttack(view: PlayerView, lastHits: readonly CityHit[]
       const forecast = attackers.length && nearby.length ? withJoiners(alone, captureForecast(view, city.id, attackers, nearby, potential).forecast, nearby.length, potential) : alone;
       out.push({ kind: 'attack', cityId: city.id, name: city.name, hp: city.hp, maxHp: city.max_hp, walls: city.walls_hp ?? 0, wallsName: itemName({ kind: 'Building', building: 'Walls' }, factionOf(view, city.owner)), wallsMax: city.walls_max_hp ?? 0, hit, attackedLastTurn, attackers, approaching: nearby, perTurn, wallsPerTurn, forecast,
         force: forceText(attackers.map((u) => ({ kind: u.kind, faction: factionOf(view, u.owner) }))),
-        from: fromText(attackers.map((u) => u.owner), (id) => empireOfPlayer(view, id)) });
+        from: fromText(attackers.map((u) => u.owner), (id) => withThe(empireOfPlayer(view, id))) });
       continue;
     }
     // Early warning: an army (two or more of one empire) within three tiles, not yet beside the city.
@@ -503,7 +504,7 @@ export function citiesUnderAttack(view: PlayerView, lastHits: readonly CityHit[]
     const nearest = Math.min(...army.map((u) => distance(u.pos, city.pos)));
     out.push({ kind: 'approach', cityId: city.id, name: city.name, hp: city.hp, maxHp: city.max_hp, walls: city.walls_hp ?? 0, wallsName: itemName({ kind: 'Building', building: 'Walls' }, factionOf(view, city.owner)), wallsMax: city.walls_max_hp ?? 0, hit: null, attackedLastTurn: false, attackers: [], approaching: army, perTurn: 0, wallsPerTurn: 0,
       force: forceText(army.map((u) => ({ kind: u.kind, faction: factionOf(view, u.owner) }))),
-      from: fromText(army.map((u) => u.owner), (id) => empireOfPlayer(view, id)),
+      from: fromText(army.map((u) => u.owner), (id) => withThe(empireOfPlayer(view, id))),
       forecast: { turns: null, level: 'soon', short: `army ${nearest} tiles away`, text: `Reaches it ${nearest <= 2 ? 'next turn' : 'in about 2 turns'}: reinforce or prepare`,
         detail: `${forceText(army.map((u) => ({ kind: u.kind, faction: factionOf(view, u.owner) })))} stand${army.length === 1 ? 's' : ''} ${nearest} tiles from ${city.name}, ${army.length} units${army.every((u) => isBarbarian(u.owner)) ? '' : ', at War with you'}.` } });
   }

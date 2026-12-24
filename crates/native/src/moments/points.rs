@@ -3,7 +3,8 @@
 //! its point on its reveal (`super::moments`).
 
 use super::{
-    Moment, MomentNext, MomentVp, and, cap, empire, era_art, is_score_game, the, world_era, you,
+    Moment, MomentNext, MomentVp, and, cap, empire, empire_label, era_art, is_score_game, the,
+    world_era, you,
 };
 use legatum_client::age_cards::{AgeCard, Status, age_cards, price_words};
 use legatum_client::report::age_name;
@@ -442,7 +443,7 @@ fn next(view: &PlayerView) -> Option<MomentNext> {
         Some((d, c, of, from)) => format!(
             "Nearest known: {} ({}), {d} {} from your city {}.",
             c.name,
-            empire(view, of),
+            empire_label(view, of),
             if d == 1 { "tile" } else { "tiles" },
             from.name
         ),

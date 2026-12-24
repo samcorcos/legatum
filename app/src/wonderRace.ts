@@ -1,6 +1,7 @@
 import { BUILDING_NAME, itemName, sameItem, theName } from './data';
-import { pluralName } from './plural';
+import { pluralName, upperFirst } from './plural';
 import { empireOfPlayer } from './empires';
+import { withThe } from './resources';
 import type { BuildingKind, CityDetail, CityView, Faction, GreatWorkView, PlayerView } from './types';
 
 /**
@@ -10,8 +11,8 @@ import type { BuildingKind, CityDetail, CityView, Faction, GreatWorkView, Player
  */
 export function wonderLostHeadline(rival: string, building: BuildingKind, city: string, active = true): string {
   return active
-    ? `${rival} completed ${theName(BUILDING_NAME[building])} first: ${city} stopped building it.`
-    : `${rival} completed ${theName(BUILDING_NAME[building])} first, so it was taken out of ${city}'s queue.`;
+    ? `${upperFirst(rival)} completed ${theName(BUILDING_NAME[building])} first: ${city} stopped building it.`
+    : `${upperFirst(rival)} completed ${theName(BUILDING_NAME[building])} first, so it was taken out of ${city}'s queue.`;
 }
 
 /** The refund sentence, or '' when nothing had been put into it. */
@@ -42,7 +43,7 @@ export function wonderLostDecision(view: Pick<PlayerView, 'players'>, city: Pick
   const loss = detail.wonder_lost;
   if (!loss) return null;
   const blocked = blockedQueueHead(detail, faction);
-  return `${wonderLostLine(empireOfPlayer(view, loss.winner), loss.building, city.name, loss.production, loss.gold)} Choose what ${city.name} builds next.${blocked ? ` ${blocked}` : ''}`;
+  return `${wonderLostLine(withThe(empireOfPlayer(view, loss.winner)), loss.building, city.name, loss.production, loss.gold)} Choose what ${city.name} builds next.${blocked ? ` ${blocked}` : ''}`;
 }
 
 /** Turns a rival's public wonder build needs at its public rate, or null when its rate is unknown. */

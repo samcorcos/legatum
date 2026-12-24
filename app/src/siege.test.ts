@@ -597,7 +597,18 @@ describe('a threat before any hit lands (#1665)', () => {
     const alarm = citiesUnderAttack(ranger, null)[0];
     expect(alarm.forecast.text).toBe('Could drop to 0 health next turn if attacked; no melee unit to take it yet');
     expect(alarm.forecast.short).toBe('could reach 0 health next turn');
-    expect(whoLine(alarm)).toMatch(/^2 Archers from \S+ can hit the city for about \d+ health a turn\.$/);
+    expect(whoLine(alarm)).toMatch(/^2 Archers from (?:the )?\S+ can hit the city for about \d+ health a turn\.$/);
+  });
+
+  it('says "the" before a people, in an attack and in an early warning', () => {
+    const { view } = setup();
+    const named = (v: typeof view, faction: 'Mongols' | 'Rome') => {
+      const players = v.players.map((p) => (p.team === v.team ? p : { ...p, faction }));
+      return citiesUnderAttack({ ...v, players }, null)[0];
+    };
+    const near = variant(view, { keep: 0, hp: 30, wallsHp: 0, attackedLastTurn: false, add: [{ kind: 'Archer', at: [5, 5] }, { kind: 'Archer', at: [4, 4] }] });
+    expect(whoLine(named(near, 'Mongols'))).toMatch(/^2 Archers from the Mongols can hit /);
+    expect(whoLine(named(near, 'Rome'))).toMatch(/^2 Archers from Rome can hit /);
   });
 
   it('keeps the observed wording once a hit has landed', () => {
