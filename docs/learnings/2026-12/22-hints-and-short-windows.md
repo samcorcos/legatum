@@ -11,3 +11,6 @@
   (Mongols), piece cards (Inca) and goal block (Aztecs) come from different peoples, and with the hero and gaps they add
   up to about 600 px, so those blocks can't all start at the same height on every sheet there. The name and the traits
   do; the cards follow the traits' height, and the goal follows the traits' and the cards'.
+- **Measured again on 2026-12-24, all 13 sheets.** Starting every section at one height needs 605 px of 555 at 1000x600
+  and 874 of 845 at 1440x900. `layout.spec.ts` therefore checks one height for the name and the traits, and even gaps
+  below them.
