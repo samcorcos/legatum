@@ -6,7 +6,7 @@
 // (airWing.ts::airChoices). More opens the air wing page (pages/AirWingPage.tsx): the base's aircraft, range and strength,
 // rebase, the upgrade, the name, the record and Disband.
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { airChoices, aircraftAsUnit, peaceStrikeText, peaceWord, strikeTargets, type StrikeTarget } from '../../airWing';
+import { airChoices, aircraftAsUnit, peaceStrikeText, peaceWord, strikeTargets, type Spot, type StrikeTarget } from '../../airWing';
 import { distance, hexEq } from '../../hex';
 import { RULES, itemName } from '../../data';
 import { bearing, factionIfMet } from '../../empires';
@@ -79,8 +79,7 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
   if (shown && !over) {
     const aimed = shown === 'strike' && air.hover ? air.hover : null;
     if (aimed && c.reach.hostile.some((s) => hexEq(s.at, aimed))) return <AirStrikeStrip plane={plane} city={city} view={view} target={aimed} />;
-    const hostile = c.reach.hostile.length;
-    const line = shown === 'strike' ? { title: 'Tap a target to strike', sub: `${reachWords(hostile, c.reach.peaceful.length)} · ${name} from ${city.name}` }
+    const line = shown === 'strike' ? { title: 'Tap a target to strike', sub: `${reachWords(view, c.reach.hostile.length, c.reach.peaceful)} · ${name} from ${city.name}` }
       : shown === 'recon' ? { title: 'Tap a tile to scout', sub: `You see ${RULES.reconRadius} tiles around it next turn` }
       : { title: 'Tap a city to move it there', sub: `${c.rebases.filter((r) => r.available).length} with room · ${name} from ${city.name}` };
     return <>
@@ -153,8 +152,7 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
 }
 
 /** "3 in reach", or "1 at Peace" (or "1 allied") when only targets that need War first are in reach, or both. */
-function reachWords(view: PlayerView, targets: StrikeTarget[]): string {
-  const peaceful = targets.filter((t) => t.peace).map((t) => t.spot), hostile = targets.length - peaceful.length;
+function reachWords(view: PlayerView, hostile: number, peaceful: Spot[]): string {
   const waiting = `${peaceful.length} ${peaceWord(view, peaceful)}`;
   return !peaceful.length ? `${hostile} in reach` : hostile ? `${hostile} in reach, ${waiting}` : waiting;
 }
@@ -213,7 +211,7 @@ function AirTargetSheet({ plane, city, view, reach, onClose }: { plane: Aircraft
   return <>
     <div className="m-dim" aria-hidden="true" onClick={onClose} />
     <section className="m-fl m-sheet m-air-targets" role="dialog" aria-label="Targets in reach" data-testid="air-target-sheet">
-      <div className="m-sh"><h2>Targets</h2><span className="m-mut">{reachWords(view, targets)}</span><span className="m-grow" />
+      <div className="m-sh"><h2>Targets</h2><span className="m-mut">{reachWords(view, targets.filter((t) => !t.peace).length, targets.filter((t) => t.peace).map((t) => t.spot))}</span><span className="m-grow" />
         <button type="button" className="m-x" aria-label="Close targets" onClick={onClose}><Icon name="ui-cross" size={16} /></button></div>
       <div className="m-sheet-body">
         <ul className="m-rows">
