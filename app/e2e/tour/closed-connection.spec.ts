@@ -48,7 +48,11 @@ for (const size of [...SIZES, { name: '390x664', width: 390, height: 664 }, { na
     // The turn report is the tallest sheet: the banner stands clear above it, so its heading and close button stay in reach.
     for (const [conn, reason] of [['closed', MSG_TOO_MANY_WINDOWS], ['reconnecting', null]] as const) {
       await stage(page, conn, reason, null);
-      await page.evaluate(() => (window as unknown as GameWindow).legatum.setState((s) => ({ report: { turn: 1, hash: '', events: s.views!.map(() => []), lines: s.views!.map(() => []) }, reportOpen: true })));
+      await page.evaluate(() => (window as unknown as GameWindow).legatum.setState((s) => ({
+        report: { turn: 11, hash: '', events: s.views!.map(() => []), lines: s.views!.map(() => Array.from({ length: 30 }, (_, i) => (
+          { category: 'discoveries' as const, text: `Your Scout explored an ancient ruin (${i + 1})`, details: [], at: null, players: [s.seat], weight: 1 as const, tone: 'good' as const }))) },
+        reportOpen: true,
+      })));
       const sheet = page.locator('.m-sheet');
       await expect(sheet).toBeVisible();
       await shot(page, size as (typeof SIZES)[number], `c04-${conn}-with-report`);

@@ -106,6 +106,7 @@
 /* A lost connection's banner (screens/GameScreen.tsx) stays up over a sheet or a page. It says only that, without the
    reason, and a tall sheet stops below it, so the sheet's heading and × stay in reach. */
 .mobile-game:has(.m-sheet, .m-rpage, .m-rp, .m-page) .closed-why p { display: none; }
+.mobile-game > .conn-banner { box-sizing: border-box; width: max-content; max-width: calc(100% - 24px); }
 :root:root:root .mobile-game:has(> .conn-banner) .m-sheet { max-height: min(72%, calc(100% - 168px)); }
 
 /* G17 (a build replaced, a purchase): while your city's tray is the bottom surface, what happened and Undo sit in the
