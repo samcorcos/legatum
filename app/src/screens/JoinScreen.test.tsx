@@ -192,11 +192,11 @@ it('says when no seat is open, asks for no code, and asks the host only for a se
   expect(host.querySelector('#join-code-input')).toBeNull();
   expect(actions()).toEqual([null, null]);
 
-  // The host opens a seat: the page asks for the code and a seat again.
+  // The host opens a seat: the page asks for the code and a seat again, the open one first.
   show([seat(0, true, true), seat(1, true, true), seat(2, false, false)]);
   expect(lede().textContent).toMatch(/^Pick a seat/);
   expect(document.activeElement).toBe(host.querySelector('#join-code-input'));
-  expect(actions()).toEqual([null, null, 'Play as P2']);
+  expect(actions()).toEqual(['Play as P2', null, null]);
 });
 
 it('shows a guest the seats it can take first, and the rest as shut, with the host seat never on offer', () => {
