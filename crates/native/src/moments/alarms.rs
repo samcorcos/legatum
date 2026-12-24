@@ -4,12 +4,12 @@
 
 use super::meetings::our_places;
 use super::{
-    Moment, MomentArmy, MomentFact, cap, empire_army, era_art, teams_named, unmet, world_era,
+    Moment, MomentArmy, MomentFact, cap, empire_army, era_art, the_teams_named, unmet, world_era,
 };
 use legatum_client::city::bearing;
 use legatum_client::diplomacy::{empire_name, plural_name, verb_for};
 use legatum_client::pickers::unit_name;
-use legatum_client::report::{ReportLine, format_events, plural_unit};
+use legatum_client::report::{ReportLine, format_events, plural_unit, with_the};
 use legatum_core::diplomacy::RelationState;
 use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::view::PlayerView;
@@ -24,13 +24,18 @@ struct War {
     event: Option<usize>,
 }
 
-/// An empire as a headline names it: never one this seat has not met.
+/// An empire by its label, for a row or a verb: never one this seat has not met.
 fn name(view: &PlayerView, team: TeamId) -> String {
     if unmet(view, team) {
         "an unknown empire".into()
     } else {
         empire_name(view, team)
     }
+}
+
+/// An empire as a sentence names it: "the Mongols", "Rome".
+fn the(view: &PlayerView, team: TeamId) -> String {
+    with_the(&name(view, team))
 }
 
 fn other(a: TeamId, b: TeamId, me: TeamId) -> Option<TeamId> {
@@ -167,8 +172,8 @@ pub(super) fn alarms(before: &PlayerView, after: &PlayerView, events: &[Event]) 
             "Your ally is attacked",
             format!(
                 "{} attacked {}, your ally, and you are at War with them too",
-                cap(&name(after, enemy)),
-                name(after, ally)
+                cap(&the(after, enemy)),
+                the(after, ally)
             ),
             enemy,
         );
@@ -186,16 +191,12 @@ pub(super) fn alarms(before: &PlayerView, after: &PlayerView, events: &[Event]) 
         if ended.iter().any(|(t, ..)| t == team) {
             continue;
         }
-        let who = cap(&name(after, *team));
+        let who = cap(&the(after, *team));
+        let breaks = verb_for(&name(after, *team), "break");
         let title = if *allied {
             format!(
-                "{who} {} {} Alliance with you",
-                verb_for(&who, "break"),
-                if verb_for(&who, "break") == "break" {
-                    "their"
-                } else {
-                    "its"
-                }
+                "{who} {breaks} {} Alliance with you",
+                if breaks == "break" { "their" } else { "its" }
             )
         } else {
             format!("{who} betrayed you")
@@ -210,7 +211,7 @@ pub(super) fn alarms(before: &PlayerView, after: &PlayerView, events: &[Event]) 
             after,
             "alliance_ended",
             "Alliance ended",
-            format!("Alliance ended with {}", name(after, team)),
+            format!("Alliance ended with {}", the(after, team)),
             team,
         );
         let broke = breaches.iter().find(|(t, ..)| *t == team);
@@ -280,17 +281,19 @@ fn war_alarm<'a>(
     line: impl Fn(usize) -> Option<&'a ReportLine>,
 ) -> Moment {
     let first = &wars[0];
-    let who = cap(&name(after, first.team));
+    // The verb goes by the bare label: `verb_for` doesn't know "the".
+    let label = name(after, first.team);
+    let who = cap(&the(after, first.team));
     let told = first.event.and_then(&line).map_or("", |l| l.text.as_str());
     // "The Inca allied with Rome and joined its war against you" is a headline of its own.
     let allied_first = first.joined.is_some() && told.contains(" allied with ");
     let teams: Vec<TeamId> = wars.iter().map(|w| w.team).collect();
     let title = if wars.len() > 1 && wars[1..].iter().all(|w| w.joined.is_some()) {
-        let joined = teams_named(after, &teams[1..]);
-        let one = teams.len() == 2 && !plural_name(&joined);
+        let joined = the_teams_named(after, &teams[1..]);
+        let one = teams.len() == 2 && !plural_name(&name(after, teams[1]));
         format!(
             "{who} {} War on you, and {joined} {} them",
-            verb_for(&who, "declare"),
+            verb_for(&label, "declare"),
             if one { "joins" } else { "join" }
         )
     } else if wars.len() > 1 {
@@ -299,9 +302,9 @@ fn war_alarm<'a>(
     } else if allied_first {
         told.split(" · started turn ").next().unwrap_or(told).into()
     } else if first.joined.is_some() {
-        format!("{who} {} the war against you", verb_for(&who, "join"))
+        format!("{who} {} the war against you", verb_for(&label, "join"))
     } else {
-        format!("{who} {} War on you", verb_for(&who, "declare"))
+        format!("{who} {} War on you", verb_for(&label, "declare"))
     };
     let mut m = plate(after, "war", "Declaration of war", title, first.team);
     m.facts.push(MomentFact::new(
@@ -345,7 +348,7 @@ fn war_alarm<'a>(
                 "neutral",
                 format!(
                     "Allied with {}, who may be called to join their war.",
-                    teams_named(after, &allies)
+                    the_teams_named(after, &allies)
                 ),
             ));
         }

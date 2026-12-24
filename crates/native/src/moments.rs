@@ -1065,7 +1065,7 @@ fn hold_moment(
                 && ((r.a == view.team && r.b == team) || (r.b == view.team && r.a == team))
         })
     };
-    // By the race's label, one name per empire (`alarms.ts` `RACE_LABELS`): "Rome has", but "Mongols have".
+    // By the race's label, one name per empire (`alarms.ts` `RACE_LABELS`): "Rome has", but "The Mongols have".
     let many = after.players.iter().filter(|p| p.team == team).count() > 1 && !unmet(after, team);
     let name = team_label(after, team);
     let plural = many || plural_name(&name);
@@ -1089,7 +1089,7 @@ fn hold_moment(
             "An ally reached the VP target",
             format!(
                 "{}, your {}, {have} {target} VP",
-                cap(&name),
+                cap(&with_the(&name)),
                 if plural { "allies" } else { "ally" }
             ),
             "neutral",
@@ -1103,7 +1103,7 @@ fn hold_moment(
     } else {
         (
             "A rival reached the VP target",
-            format!("{} {have} {target} VP", cap(&name)),
+            format!("{} {have} {target} VP", cap(&with_the(&name))),
             "bad",
             [
                 format!("They must hold it for {turns} unless someone stops them."),
@@ -1848,7 +1848,10 @@ mod tests {
             out.remove(0)
         };
 
-        assert_eq!(one(&view, rival_team).title, "Rome & Byzantium have 10 VP");
+        assert_eq!(
+            one(&view, rival_team).title,
+            "Rome and Byzantium have 10 VP"
+        );
         // Rome alone from here on.
         for p in &mut view.players {
             if p.team == rival_team && p.id != rival {
@@ -1859,6 +1862,8 @@ mod tests {
         assert_eq!((m.kind, m.tone, m.action), ("hold", "bad", Some("race")));
         assert_eq!(m.kicker, "A rival reached the VP target");
         assert_eq!(m.title, "Rome has 10 VP");
+        let inca = one(&with_people(&view, rival, Faction::Inca), rival_team);
+        assert_eq!(inca.title, "The Inca have 10 VP");
         assert_eq!(
             m.lines,
             [

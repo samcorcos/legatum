@@ -281,7 +281,7 @@ for (const size of SIZES) test.describe(`${size.width}x${size.height}`, () => {
         }, after);
         await stage(page, { events: [...events], alarms: alarmsForTurn([...events], at(base, 7), after) });
         await expect(plate.locator('.m-war-kicker')).toHaveText(kind === 'near' ? 'A rival is close to victory' : 'A rival reached the VP target');
-        await expect(plate.locator('h1')).toHaveText(unmet ? /^An unknown empire (is 2\sVP from victory: 8\sof\s10|has 10\sVP)$/ : /^(?!The ).+ ((is|are) 2\sVP from victory: 8\sof\s10|(has|have) 10\sVP)$/);
+        await expect(plate.locator('h1')).toHaveText(unmet ? /^An unknown empire (is 2\sVP from victory: 8\sof\s10|has 10\sVP)$/ : /^(?!The (?!Mongols|Celts|Aztecs|Inca)).+ ((is|are) 2\sVP from victory: 8\sof\s10|(has|have) 10\sVP)$/);
         await check(page, plate, size, `alarm-${kind}-${name}`);
         // At most two lines, and none ends on a number cut off from its "VP".
         const lines = await plate.locator('h1').evaluate((h1) => {

@@ -103,7 +103,7 @@ export interface TreatyCard {
   /** The two empires' leaders, the viewer's team first. */
   ours: { id: PlayerId; faction: Faction };
   theirs: { id: PlayerId; faction: Faction };
-  /** Deals: the Gold that changed hands, from the viewer's side ("+40 Gold from Athens", "−40 Gold to Athens"). */
+  /** Deals: the Gold that changed hands, from the viewer's side ("+40 Gold from Athens", "−40 Gold to the Celts"). */
   gold?: { amount: number; received: boolean; text: string };
   /** An Alliance: the Gold a turn the viewer starts paying now (one per city, minimum one); 0 while it is waived. */
   upkeep?: number;
@@ -127,7 +127,7 @@ export function treatyMoment(events: readonly Event[], index: number, viewer: Pl
   const us = leader(after.team), them = leader(other);
   if (!us || !them) return null;
   const kind: TreatyKind = p.kind ?? 'Peace';
-  const name = empireNameOf(after.players.filter((x) => x.team === other), after.players);
+  const name = withThe(empireNameOf(after.players.filter((x) => x.team === other), after.players));
   const next = events[index + 1];
   const paid = next?.type === 'GoldGiven' ? next : null;
   const mine = new Set(after.players.filter((x) => x.team === after.team).map((x) => x.id));
