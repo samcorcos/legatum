@@ -593,6 +593,8 @@ describe('siege tip', () => {
     const me = v.players.find((p) => p.id === v.me)!;
     me.levy = { until: 60, resources: ['Iron'] };
     expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
+    v.supply = [iron({ supplied: { total: 0, parts: [] } })];
+    expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
     me.levy = null;
     unit.siege_offer = { price: { total: 0, parts: [] }, blocker: 'Siege is equipped only in your own territory' };
     expect(strategyTip(v, {})).toMatchObject({ title: 'Equip Siege at home', steps: [{ target: { kind: 'tile', hex: unit.pos } }, { target: { kind: 'tile', hex: city.pos } }] });
