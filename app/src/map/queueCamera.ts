@@ -5,7 +5,7 @@
 // it. Esc or a map click or drag skips what is left; Space never does, it skips a unit.
 import { useGame } from '../store';
 import { visibleTilePoint } from '../celebrate/visibleTile';
-import { observerAnimElapsedMs } from '../observer';
+import { fightsLeft, observerAnimElapsedMs } from '../observer';
 import { tipOpen } from '../ui/Tip';
 import { beatAt, QUEUE_SAFE_FRAME } from './combatFx';
 import type { Pt } from './combatFx';
@@ -56,15 +56,15 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
   const skip = () => { taken = true; useGame.getState().skipFights(); };
   const take = () => { taken = true; };
   // Esc does one thing (#2428). One that closed something over the map (`handleOverlayKey`), or is about to close a
-  // tooltip or a dialog, or is typed in a text field, leaves the fights playing. Otherwise, while fights are left to
+  // tooltip, a dialog or the open Lens sheet, or is typed in a text field, leaves the fights playing. Otherwise, while fights are left to
   // play (the strip need not be up yet), it is the strip's Skip: the game does not also clear the selection, and
   // focus goes back to the map from a control, as the game's own Esc would send it, so the next Esc is the game's.
   const key = (e: KeyboardEvent) => {
     if (e.key !== 'Escape' || e.repeat || e.isComposing || e.defaultPrevented) return;
     if (tipOpen() || document.querySelector('dialog[open], [data-game-overlay]')) return;
     const target = e.target instanceof HTMLElement ? e.target : null;
-    if (target?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return;
-    if (useGame.getState().anim !== anim || observerAnimElapsedMs(anim, performance.now()) >= q.end) return;
+    if (target?.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], .map-lenses[data-open="true"]')) return;
+    if (useGame.getState().anim !== anim || !fightsLeft(anim)) return;
     e.preventDefault();
     e.stopPropagation();
     const map = document.querySelector<HTMLElement>('[data-game-map]');

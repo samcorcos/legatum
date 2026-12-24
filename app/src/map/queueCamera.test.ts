@@ -226,7 +226,7 @@ it('before the strip is up, Esc still only skips; once the fights are over it is
   } finally { window.removeEventListener('keydown', game); }
 });
 
-it('an Esc that skips from a focused control or a lens choice hands focus back to the map, and a text field keeps its Esc (#2428)', () => {
+it('an Esc that skips from a focused control or a lens choice hands focus back to the map, and a text field or the open Lens sheet keeps its Esc (#2428)', () => {
   const { stop } = resolve();
   const map = document.body.appendChild(document.createElement('div')), button = document.body.appendChild(document.createElement('button')), input = document.body.appendChild(document.createElement('input'));
   map.setAttribute('data-game-map', '');
@@ -235,6 +235,11 @@ it('an Esc that skips from a focused control or a lens choice hands focus back t
   const skipped = () => useGame.getState().anim!.plan!.queue!.skipped;
   try {
     expect([esc(input), skipped(), document.activeElement === input], 'a text field').toEqual([true, undefined, true]);
+    // The open Lens sheet closes on its own Esc.
+    const sheet = document.body.appendChild(document.createElement('div')), choice = sheet.appendChild(document.createElement('button'));
+    sheet.className = 'map-lenses';
+    sheet.setAttribute('data-open', 'true');
+    try { expect([esc(choice), skipped()], 'the open Lens sheet').toEqual([true, undefined]); } finally { sheet.remove(); }
     // A map lens choice reached with Tab has no use for Esc: Skip works from there as from any button.
     const lenses = document.body.appendChild(document.createElement('div')), lens = lenses.appendChild(document.createElement('button'));
     lenses.setAttribute('role', 'radiogroup');

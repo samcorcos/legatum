@@ -44,7 +44,7 @@ The report's requested-open state is retained while the provider holds the story
 it becomes visible after the **first** card expires, on a tap that ends it, or on a tap outside the lane or Escape. Later cards continue
 in the lane above the report. Up to 800 px tall no whole report line fits under a card, so there the
 report waits until the cards end (#2535). While your fights play one at a time, an open report starts
-8 px below the fight strip, or lower where it must also clear the leader ribbon. Once the strip is up the first Escape only
+8 px below the fight strip, or lower where it must also clear the leader ribbon. The first Escape then only
 skips the fights; the next closes the report (#2428). On a phone, This turn waits for the fights only when a story or an
 alarm is waiting for them too. Tapping a card's text or Show on map ends that card and releases the report (in a window over 800 px tall) without ending
 the sequence. On a phone the report waits for every strip, and tapping a strip shows its place and puts a due report away,

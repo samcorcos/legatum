@@ -797,7 +797,10 @@ it('shows veteran name and inline rename only at level 3+, queues RenameUnit, an
   const editBtn = container.querySelector<HTMLButtonElement>('[data-testid="unit-rename-btn"]')!;
   expect(editBtn).not.toBeNull();
 
-  // Open inline editor and cancel with Escape (does not queue order).
+  // Open inline editor and cancel with Escape (does not queue order; focus goes to the map, #2428).
+  const map = document.body.appendChild(document.createElement('div'));
+  map.setAttribute('data-game-map', '');
+  map.tabIndex = 0;
   act(() => editBtn.click());
   const input = container.querySelector<HTMLInputElement>('[data-testid="unit-rename-input"]')!;
   expect(input.value).toBe('1st Legio');
@@ -806,6 +809,8 @@ it('shows veteran name and inline rename only at level 3+, queues RenameUnit, an
   });
   expect(container.querySelector('[data-testid="unit-rename-input"]')).toBeNull();
   expect(useGame.getState().orders[0]).toEqual([]);
+  expect(document.activeElement).toBe(map);
+  map.remove();
 
   // Open inline editor, type a new name, and submit -> queues RenameUnit.
   act(() => container.querySelector<HTMLButtonElement>('[data-testid="unit-rename-btn"]')!.click());
