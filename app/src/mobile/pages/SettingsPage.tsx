@@ -20,7 +20,7 @@ import { Page, SliderRow, SwitchRow } from '../kit/Page';
 /** In the iPhone app the window is the app: Full screen and Install mean nothing there. */
 const inApp = inNativeApp;
 
-export function SettingsPage({ onClose, onAccount, modal = false }: { onClose: () => void; onAccount?: () => void; modal?: boolean }) {
+export function SettingsPage({ onClose, onAccount }: { onClose: () => void; onAccount?: () => void }) {
   const sound = useSound();
   const update = (p: Partial<SoundPrefs>) => sound.update(p);
   const advisor = useAdvisor();
@@ -43,7 +43,7 @@ export function SettingsPage({ onClose, onAccount, modal = false }: { onClose: (
   const part = (on: 'sfxOn' | 'musicOn', volume: 'sfx' | 'music') => sound[on] ? Math.round(sound[volume] * 100) : 0;
 
   return (
-    <Page title="Settings" onBack={onClose} backLabel="Close settings" modal={modal} className="m-settings" testid="settings-page">
+    <Page title="Settings" onBack={onClose} backLabel="Close settings" modal className="m-settings" testid="settings-page">
       <h2 className="m-sec">Sound</h2>
       <ul className="m-rows">
         <li><SwitchRow label="Sound" on={!sound.muted} onChange={(on) => update({ muted: !on })} testid="settings-sound" /></li>

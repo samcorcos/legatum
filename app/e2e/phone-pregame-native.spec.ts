@@ -314,6 +314,14 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
     await settings.getByTestId('settings-sound').tap();
     await settings.getByRole('button', { name: 'Close settings' }).tap();
     await expect(settings).toHaveCount(0);
+    // It gives the focus back to the gear, and Escape closes it too.
+    const gear = page.getByRole('button', { name: 'Settings' });
+    await expect(gear).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(settings).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(settings).toHaveCount(0);
+    await expect(gear).toBeFocused();
 
     // How to Play: the contents as rows, each chapter a page of the Guide's own text.
     await page.getByRole('button', { name: 'How to Play' }).tap();

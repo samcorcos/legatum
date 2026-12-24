@@ -575,18 +575,13 @@ function Settings({ gear = false, onHostSave }: { gear?: boolean; onHostSave?: (
   const [account, setAccount] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   if (gear) {
-    // This page is no <dialog>, so the browser gives no focus back.
-    const close = () => {
-      setOpen(false);
-      trigger.current?.focus({ preventScroll: true });
-    };
     return (
       <>
-        <button ref={trigger} className="title-gear" style={open ? { visibility: 'hidden' } : undefined} onClick={() => setOpen(true)} aria-label="Settings" aria-haspopup="dialog" aria-expanded={open}>
+        <button ref={trigger} className="title-gear" onClick={() => openFrom(trigger.current, setOpen)} aria-label="Settings" aria-haspopup="dialog" aria-expanded={open}>
           <GearIcon />
         </button>
         {/* The phone-native Settings page: sign-in is a row in it (02-spec.md, section 13). */}
-        {open && <Suspense fallback={null}><SettingsPage onClose={close} onAccount={() => setAccount(true)} /></Suspense>}
+        {open && <Suspense fallback={null}><SettingsPage onClose={() => setOpen(false)} onAccount={() => setAccount(true)} /></Suspense>}
         {/* Its Account row opens the phone Account page over it, Back returns to Settings. */}
         {account && <Suspense fallback={null}><AccountPage onClose={() => setAccount(false)} onHostSave={(save) => { setAccount(false); setOpen(false); onHostSave?.(save); }} /></Suspense>}
       </>

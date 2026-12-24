@@ -49,6 +49,10 @@ export function AccountDialog({
     removing.current = false;
     if (!dialog.current?.querySelector(':focus')) refreshButton.current?.focus();
   }, [cloudSaves]);
+  // So does the code field, once you are signed in.
+  useEffect(() => {
+    if (session && !dialog.current?.querySelector(':focus')) refreshButton.current?.focus();
+  }, [session]);
   // A tablet gets this window too, and is told to tap.
   const press = useCoarsePointer() ? 'Tap' : 'Click';
   const listLine = savesListLine(flow, !!importable, press);
@@ -80,7 +84,8 @@ export function AccountDialog({
                   autoComplete="email"
                   placeholder="you@example.com"
                   value={email}
-                  disabled={busy}
+                  // Not `disabled`, which would drop the focus: after a refusal you type again.
+                  readOnly={busy}
                   onChange={(e) => setEmail(e.target.value)}
                   autoFocus
                 />
@@ -118,7 +123,7 @@ export function AccountDialog({
                   maxLength={7}
                   placeholder="000000"
                   value={code}
-                  disabled={busy}
+                  readOnly={busy}
                   onChange={(e) => setCode(e.target.value)}
                   autoFocus
                 />

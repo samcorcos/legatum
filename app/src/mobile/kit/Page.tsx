@@ -1,7 +1,7 @@
 // Page, Switch and Slider: the kit parts for full-screen phone pages (docs/design/phone-native/02-spec.md, section 3).
 // A page is full-screen paper: a 52 px nav row (back chevron, serif title), a body that scrolls, and an optional dock
-// that holds the page's one filled button. Over a game it is a modal <dialog> (the top layer, Escape goes back); before
-// the map it is the screen itself.
+// that holds the page's one filled button. Over a game or the title it is a modal <dialog> (the top layer, Escape goes
+// back); a page before the map is the screen itself.
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { touchHaptic } from '../../feel/haptics';
 import { Icon } from '../../ui/index';
@@ -18,7 +18,7 @@ interface PageProps {
   /** The foot: the page's one filled button, and what blocks it. */
   dock?: ReactNode;
   children: ReactNode;
-  /** Over a game: a modal dialog, so the map and its keys are inert behind it. */
+  /** Over a game or the title: a modal dialog, so what is behind it is inert. */
   modal?: boolean;
   className?: string;
   testid?: string;

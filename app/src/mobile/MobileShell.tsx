@@ -205,7 +205,7 @@ export default function MobileShell() {
       <FreeTechLayer view={view} />
       {/* Paying an Age card, from the New Age plate, the Race page or the ledger (moments/PayPlate.tsx). */}
       <PayLayer view={view} reduced={reduced} />
-      {menuDialog === 'settings' && <SettingsPage modal onClose={() => setMenuDialog(null)} onAccount={() => setMenuDialog('account')} />}
+      {menuDialog === 'settings' && <SettingsPage onClose={() => setMenuDialog(null)} onAccount={() => setMenuDialog('account')} />}
       {menuDialog === 'account' && <AccountPage onClose={() => setMenuDialog(null)} />}
       {menuDialog === 'earlier' && <EarlierTurnPage current={view.turn} onClose={() => setMenuDialog(null)} />}
       {/* The faction goal's confirm and a turn that will not finish are plates, never the desktop dialogs. */}

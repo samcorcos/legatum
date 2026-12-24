@@ -51,6 +51,7 @@ describe('AccountDialog', () => {
   const removeButton = () => host.querySelector<HTMLButtonElement>('.account-save-remove')!;
 
   it('walks through email -> 6-digit code -> signed-in synced games -> sign out', async () => {
+    let refuse = true;
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       const method = init?.method ?? 'GET';
@@ -58,6 +59,7 @@ describe('AccountDialog', () => {
         return new Response(JSON.stringify({ ok: true, dev_code: '654321' }), { status: 200 });
       }
       if (url.endsWith('/v1/auth/verify-code')) {
+        if (refuse) { refuse = false; return Response.json({ error: 'That code is wrong.' }, { status: 400 }); }
         return new Response(
           JSON.stringify({ token: 'c'.repeat(64), account: { id: 'acc-1', email: 'sam@example.com' } }),
           { status: 200 },
@@ -110,12 +112,24 @@ describe('AccountDialog', () => {
     expect(codeInput).toBeTruthy();
     await act(async () => { setVal(codeInput, '654321'); });
     const verifyForm = host.querySelector('form')!;
-    await act(async () => { verifyForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    const submitCode = () => act(async () => { verifyForm.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    // A refused code leaves the keyboard in the field. A browser takes the focus from a disabled one; happy-dom doesn't.
+    let everDisabled = false;
+    const watch = new MutationObserver(() => { everDisabled ||= codeInput.disabled; });
+    watch.observe(codeInput, { attributes: true });
+    await submitCode();
+    await settled(() => expect(alertText()).toContain('That code is wrong.'));
+    watch.disconnect();
+    expect(everDisabled).toBe(false);
+    expect(document.activeElement).toBe(codeInput);
+    await submitCode();
 
     // Step 3: Signed-in state shows email and synced Athens Turn 18 save.
     await settled(() => expect(host.querySelector('[data-testid="cloud-saves-list"]')?.textContent).toContain('Athens'));
     expect(host.textContent).toContain('sam@example.com');
     expect(host.querySelector('[data-testid="cloud-saves-list"]')?.textContent).toContain('Turn 18');
+    // The code field is gone, so the keyboard moves to a button that stays.
+    expect(document.activeElement).toBe(button('Refresh'));
 
     // Step 4: Sign out returns to Sign in view.
     const signOutBtn = Array.from(host.querySelectorAll('button')).find((b) => b.textContent === 'Sign out')!;
