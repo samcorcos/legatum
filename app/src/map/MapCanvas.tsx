@@ -5,6 +5,7 @@ import { retirePreview, swarmPreview, wildPreview } from '../goalActions';
 import { useCelebration } from '../celebrate/MomentLane';
 import { drawCounterFlights, EFFECT_MS, FLIGHT_MS, type MapCelebration } from '../celebrate/mapEffect';
 import { visibleTilePoint } from '../celebrate/visibleTile';
+import { visibleTimeout } from './visibleTimeout';
 import { attacksInMelee } from '../data';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { isReadOnlyObserver, useGame } from '../store';
@@ -316,7 +317,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       if (disposed) return;
       disposed = true;
       activation.abort();
-      clearTimeout(timer);
+      stopWaiting();
       surface.current = null;
       releaseSurfaceMarks();
       recordingGround.current = null;
@@ -326,18 +327,21 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       dirty.current = true;
       renderer?.dispose();
     }
-    const lost = () => {
+    const lost = (reason: unknown) => {
       if (disposed) return;
+      console.warn('3D map: back to 2D.', reason);
       retire('failed');
       chooseMap('failed');
     };
-    let timer = window.setTimeout(lost, 15000);
+    // The painted map stays up and playable meanwhile, so a slow computer gets plenty of time. Errors don't wait for this.
+    const startWaiting = () => visibleTimeout(() => lost('No picture after 60 seconds'), 60_000);
+    let stopWaiting = startWaiting();
     canvas.dataset.mapStatus = 'loading';
     layer.width = canvas.width;
     layer.height = canvas.height;
     void import('./mapSurface').then(async ({ createMapSurface }) => {
       if (disposed) return;
-      renderer = await createMapSurface(layer, lost, activation.signal);
+      renderer = await createMapSurface(layer, () => lost('The graphics device was lost'), activation.signal);
       if (disposed) { renderer.dispose(); return; }
       const active = renderer;
       surface.current = (input) => {
@@ -345,14 +349,14 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         if (layer.height !== canvas.height) layer.height = canvas.height;
         let presented: boolean | 'defer';
         try { presented = active.draw(input); }
-        catch { lost(); return false; }
+        catch (error) { lost(error); return false; }
         if (disposed) return false;
         if (presented === 'defer' && layer.isConnected) return 'defer';
         if (presented !== true) {
           if (layer.isConnected) {
             recordingGround.current = null;
             layer.remove();
-            timer = window.setTimeout(lost, 15000);
+            stopWaiting = startWaiting();
             canvas.dataset.mapMode = '2d';
             canvas.dataset.mapStatus = 'loading';
           }
@@ -360,7 +364,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
           return false;
         }
         if (!layer.isConnected) {
-          clearTimeout(timer);
+          stopWaiting();
           layer.dataset.mapSurface = '3d';
           canvas.before(layer);
           recordingGround.current = composite;
@@ -378,7 +382,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
       try { compositeGround(ctx, layer); }
-      catch { lost(); }
+      catch (error) { lost(error); }
     };
     const recordingChanged = () => {
       dirty.current = true;

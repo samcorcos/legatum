@@ -250,6 +250,8 @@ test.describe('optional Rust map surface', () => {
   for (const failure of ['import', 'no GPU']) {
     test(failure + ' failure restores the late game in 2D', async ({ page, baseURL }) => {
       const { requests, errors } = await watch(page, baseURL!);
+      const warnings: string[] = [];
+      page.on('console', m => { if (m.text().startsWith('3D map: back to 2D.')) warnings.push(m.type()); });
       if (failure === 'import') await page.route('**' + modulePath, route => route.abort('failed'));
       else await page.addInitScript(() => Reflect.deleteProperty(Navigator.prototype, 'gpu'));
       await openLateRace(page);
@@ -262,6 +264,16 @@ test.describe('optional Rust map surface', () => {
       else expect(requests.filter(p => p.includes('legatum_map'))).toEqual([]);
       expect(await snapshot(page)).toEqual(before);
       await zoom(page);
+      expect(warnings).toEqual(['warning']);
+      if (failure === 'import') {
+        // Settings says it failed, and choosing 3D there tries again.
+        await page.unroute('**' + modulePath);
+        const group = await mapSettings(page);
+        await expect(page.getByRole('dialog', { name: 'Settings', exact: true }).getByRole('status')).toHaveText('3D is unavailable. You can keep playing in 2D.');
+        await group.getByRole('button', { name: '3D' }).click();
+        await page.getByRole('button', { name: 'Close settings' }).click();
+        await mode(page, '3d');
+      }
       expect(errors).toEqual([]);
     });
   }

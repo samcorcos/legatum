@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMapSurface, type MapSurface } from './mapSurface';
 import { MapCanvas } from './MapCanvas';
 import { tileOnScreen } from './screenPos';
@@ -125,6 +125,96 @@ it.each([[false, 1], [true, 0]])('on a phone (%s) Settings offers 3D %i times, a
   await act(() => vi.dynamicImportSettled());
   expect(document.querySelectorAll('[aria-labelledby="map-view-label"]')).toHaveLength(times);
   expect(open).toHaveBeenCalledTimes(times);
+});
+
+describe('starting the 3D map', () => {
+  const gpu = { draw: vi.fn(() => true), dispose: vi.fn() };
+  const show = (hidden: boolean) => {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(hidden);
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  const pass = (seconds: number) => act(() => vi.advanceTimersByTimeAsync(seconds * 1000));
+  /** 3D is asked for, and its renderer is ready or fails when the test says so. */
+  async function start() {
+    gpu.draw.mockReset().mockReturnValue(true);
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let ready!: () => Promise<void>, fail!: (error: Error) => Promise<void>;
+    vi.mocked(createMapSurface).mockImplementationOnce(() => new Promise((resolve, reject) => {
+      ready = async () => { resolve(gpu); await pass(0); frame(performance.now()); };
+      fail = async (error) => { reject(error); await pass(0); };
+    }));
+    mapMode('3d');
+    await vi.dynamicImportSettled();
+    expect(createMapSurface).toHaveBeenCalledOnce();
+    expect(map.dataset.mapStatus).toBe('loading');
+    return { warn, ready, fail };
+  }
+
+  it('shows 3D however slowly it starts, up to a minute', async () => {
+    const { warn, ready } = await start();
+    await pass(59);
+    await ready();
+    expect(map.dataset.mapStatus).toBe('active');
+    await pass(120);
+    expect(map.dataset.mapStatus).toBe('active');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('does not count the time the tab is hidden', async () => {
+    const { warn, ready } = await start();
+    await pass(10);
+    show(true);
+    await pass(600);
+    show(false);
+    await pass(49);
+    expect(map.dataset.mapStatus).toBe('loading');
+    await ready();
+    expect(map.dataset.mapStatus).toBe('active');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('gives up after a visible minute, says why once, and starts again from Settings', async () => {
+    const { warn } = await start();
+    await pass(30);
+    show(true);
+    show(false);
+    await pass(29);
+    expect(map.dataset.mapStatus).toBe('loading');
+    await pass(1);
+    expect(map.dataset.mapStatus).toBe('failed');
+    expect(warn).toHaveBeenCalledExactlyOnceWith('3D map: back to 2D.', 'No picture after 60 seconds');
+    vi.mocked(createMapSurface).mockResolvedValueOnce(gpu);
+    mapMode('3d');
+    await vi.dynamicImportSettled();
+    await pass(0);
+    frame(performance.now());
+    expect(map.dataset.mapStatus).toBe('active');
+  });
+
+  it('gives a map that stops showing its own minute', async () => {
+    const { ready } = await start();
+    await pass(50);
+    await ready();
+    gpu.draw.mockReturnValue(false);
+    (window as unknown as { legatumMap: { redraw(): void } }).legatumMap.redraw();
+    await pass(0.1);
+    frame(performance.now());
+    expect(map.dataset.mapStatus).toBe('loading');
+    await pass(59);
+    expect(map.dataset.mapStatus).toBe('loading');
+    await pass(1);
+    expect(map.dataset.mapStatus).toBe('failed');
+  });
+
+  it.each(['start', 'draw'])('goes back to 2D at once when it cannot %s', async (when) => {
+    const { warn, ready, fail } = await start();
+    const error = new Error('bad shader');
+    if (when === 'start') await fail(error);
+    else { gpu.draw.mockImplementation(() => { throw error; }); await ready(); }
+    expect(map.dataset.mapStatus).toBe('failed');
+    expect(warn).toHaveBeenCalledExactlyOnceWith('3D map: back to 2D.', error);
+  });
 });
 
 it('keeps both visible layers together until the GPU can draw the latest camera', async () => {
