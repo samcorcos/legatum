@@ -113,7 +113,7 @@
 /* Never clamped: an ellipsis in a rule is hidden math. The words scroll in .m-pager-read instead. */
 .m-pager-rules { min-height: 36px; margin: 0; }
 @container (max-width: 340px) {
-  .m-pager-sheet { max-height: 76%; padding-inline: 14px; padding-top: 40px; }
+  .m-pager-sheet { max-height: 80%; padding-inline: 14px; padding-top: 40px; }
   .m-pager-sheet h1 { font-size: 32px; }
 }
 
