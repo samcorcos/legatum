@@ -62,6 +62,7 @@ for (const [width, height] of [[1000, 600], [1280, 800], [1440, 900]]) test.desc
       return { x: cover.x + b.left, y: cover.y + b.top, w: cover.w, h: cover.h };
     }, first.id);
     const box = (await report.boundingBox())!;
-    expect(banner.x + banner.w <= box.x || banner.x >= box.x + box.width || banner.y + banner.h <= box.y || banner.y >= box.y + box.height, 'the city and its banner are clear of the report').toBe(true);
+    const gap = Math.max(box.x - banner.x - banner.w, banner.x - box.x - box.width, box.y - banner.y - banner.h, banner.y - box.y - box.height);
+    expect(gap, 'the city and its banner are clear of the report').toBeGreaterThan(4);
   });
 });

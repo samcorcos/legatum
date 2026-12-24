@@ -714,7 +714,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         // A city is shown with its whole banner, which is wider than its tile and stands above it.
         const shown = frame.current.view, city = shown?.cities.find((c) => hexEq(c.pos, focus.hex));
         const banner = shown && city && bannerReach(city, { ...frame.current, view: shown }, zoom);
-        const withBanner = banner && { left: Math.max(roomy, banner.left), top: Math.max(roomy, banner.top), right: Math.max(roomy, banner.right), bottom: Math.max(roomy, banner.bottom) };
+        // The report slides in 10 px as it opens, and is measured before it settles.
+        const reach = (px: number) => Math.max(roomy, px + 10);
+        const withBanner = banner && { left: reach(banner.left), top: reach(banner.top), right: reach(banner.right), bottom: reach(banner.bottom) };
         // A small phone's clear band can be too short for the roomy margin: the tile itself in view still beats none.
         const visible = (withBanner && visibleTilePoint(origin, withBanner, bounds, obstacles))
           ?? visibleTilePoint(origin, roomy, bounds, obstacles)
