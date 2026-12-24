@@ -12,7 +12,8 @@
 # LEGATUM_ACCOUNTS_URL (optional) is the accounts & cloud-saves Worker (infra/accounts): when set, players can
 # sign in to sync games across devices, and _headers lets the page connect to it. Unset, accounts are hidden.
 # Usage: scripts/build-web.sh [--skip-wasm]     --skip-wasm reuses an engine already in app/src/wasm-pkg
-# LEGATUM_WEB_MAP=1 also builds the optional 3D map (Settings > Map view); by default the site holds none of it.
+# LEGATUM_WEB_MAP=1 adds the optional 3D map (Settings > Map view), building it unless --skip-wasm (then run
+# scripts/build-map-web.sh first). By default the site holds none of it.
 # LEGATUM_SITE_URL overrides the public address used in the link-preview tags (default: app/package.json homepage).
 # LEGATUM_CARRY_ASSETS_FROM (the production deploy sets it to the live site) keeps the live site's earlier files in
 # the build, so a game left open in a tab keeps its art after the deploy (tools/release/carry-assets.mjs).

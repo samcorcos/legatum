@@ -11,12 +11,18 @@ function initialMode() {
   return gpuSupported && localGet(key) === '3d';
 }
 
-export const useMapDisplay = create(() => ({ enabled: initialMode(), failed: false, desktop: false }));
+/** `failed` is how 3D last failed: before its first picture ('start') or after it ('running'). */
+export const useMapDisplay = create<{ enabled: boolean; failed?: 'start' | 'running'; desktop: boolean }>(
+  () => ({ enabled: initialMode(), desktop: false }));
 
-// Only the player's own choice is remembered. A failure lasts until 3D is chosen again or the page reloads, and the
-// internal event can exercise the surface without changing what is saved.
-export function chooseMap(mode: '2d' | '3d' | 'failed', persist = true) {
+// Only the player's own choice is remembered. The internal event can exercise the surface without changing what is saved.
+export function chooseMap(mode: '2d' | '3d', persist = true) {
   if (!previewEnabled) return;
-  useMapDisplay.setState({ enabled: mode === '3d', failed: mode === 'failed' });
-  if (persist && mode !== 'failed') localSet(key, mode);
+  useMapDisplay.setState({ enabled: mode === '3d', failed: undefined });
+  if (persist) localSet(key, mode);
+}
+
+/** Back to 2D until a view is chosen again or the page reloads. */
+export function mapFailed(failed: 'start' | 'running') {
+  useMapDisplay.setState({ enabled: false, failed });
 }

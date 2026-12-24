@@ -1,4 +1,4 @@
-import { chooseMap, useMapDisplay } from '../platform/mapDisplay';
+import { chooseMap, mapFailed, useMapDisplay } from '../platform/mapDisplay';
 import { setRendererMode } from '../perfTelemetry';
 import { setMapProjector } from './screenPos';
 import { retirePreview, swarmPreview, wildPreview } from '../goalActions';
@@ -311,7 +311,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     layer.setAttribute('aria-hidden', 'true');
     layer.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
     const activation = new AbortController();
-    let disposed = false;
+    let disposed = false, shown = false;
     let renderer: import('./mapSurface').MapSurface | undefined;
     function retire(status: 'off' | 'failed') {
       if (disposed) return;
@@ -331,7 +331,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       if (disposed) return;
       console.warn('3D map: back to 2D.', reason);
       retire('failed');
-      chooseMap('failed');
+      mapFailed(shown ? 'running' : 'start');
     };
     // The painted map stays up and playable meanwhile, so a slow computer gets plenty of time. Errors don't wait for this.
     const startWaiting = () => visibleTimeout(() => lost('No picture after 60 seconds'), 60_000);
@@ -364,6 +364,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
           return false;
         }
         if (!layer.isConnected) {
+          shown = true;
           stopWaiting();
           layer.dataset.mapSurface = '3d';
           canvas.before(layer);

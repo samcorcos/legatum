@@ -15,19 +15,18 @@ export function DisplaySettings() {
   if (!showMap && !canFullscreen && !(canInstall && !runningInstalled())) return null;
   const set = (on: boolean) => { feel.select(); void setFullscreen(on); };
   return <>
-    {showMap && <>
-      <div className="settings-row">
-        <span id="map-view-label" className="lbl">Map view</span>
-        <div className="seg small map-view" role="group" aria-labelledby="map-view-label"
-          aria-describedby={gpuSupported ? undefined : 'map-view-support'}>
-          {[false, true].map(on => <button type="button" key={String(on)} aria-pressed={enabled === on}
-            className={enabled === on ? 'on' : ''} disabled={on && !gpuSupported}
-            onClick={() => { feel.select(); chooseMap(on ? '3d' : '2d'); }}>{on ? '3D' : '2D'}</button>)}
-        </div>
+    {showMap && <div className="settings-row map-view-row">
+      <span id="map-view-label" className="lbl">Map view</span>
+      <div className="seg small" role="group" aria-labelledby="map-view-label"
+        aria-describedby={gpuSupported ? undefined : 'map-view-support'}>
+        {[false, true].map(on => <button type="button" key={String(on)} aria-pressed={enabled === on}
+          className={enabled === on ? 'on' : ''} disabled={on && !gpuSupported}
+          onClick={() => { feel.select(); chooseMap(on ? '3d' : '2d'); }}>{on ? '3D' : '2D'}</button>)}
       </div>
-      {!gpuSupported ? <p id="map-view-support">3D requires a browser with WebGPU.</p>
-        : failed && <p role="status">3D stopped. You can keep playing in 2D, or choose 3D to try again.</p>}
-    </>}
+      {!gpuSupported ? <p id="map-view-support">This browser cannot show the 3D map.</p>
+        : failed && <p role="status">{failed === 'start' ? "The 3D map couldn't start. Choose 3D to try again."
+          : 'The 3D map stopped. Choose 3D to try again, or 2D to stay in 2D.'}</p>}
+    </div>}
     {canFullscreen && <div className="settings-row">
       <span id="full-screen-label" className="lbl">Full screen</span>
       <div className="seg small" role="group" aria-labelledby="full-screen-label">

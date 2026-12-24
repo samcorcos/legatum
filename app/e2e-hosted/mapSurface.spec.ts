@@ -251,12 +251,13 @@ test.describe('optional Rust map surface', () => {
     expect(errors).toEqual([]);
   });
 
-  for (const failure of ['import', 'no GPU']) {
-    test(failure + ' failure restores the late game in 2D', async ({ page, baseURL }) => {
+  // Settings offers another try, and a browser may remember a failed import. So block each file of the 3D map in turn.
+  for (const file of [...parts, undefined]) {
+    test((file?.replace(/-.*\./, '.') ?? 'no GPU') + ' failure restores the late game in 2D', async ({ page, baseURL }) => {
       const { requests, errors } = await watch(page, baseURL!);
       const warnings: string[] = [];
       page.on('console', m => { if (m.text().startsWith('3D map: back to 2D.')) warnings.push(m.type()); });
-      if (failure === 'import') await page.route('**' + modulePath, route => route.abort('failed'));
+      if (file) await page.route('**/assets/' + file, route => route.abort('failed'));
       else await page.addInitScript(() => Reflect.deleteProperty(Navigator.prototype, 'gpu'));
       await openLateRace(page);
       await clearOverlays(page);
@@ -265,17 +266,17 @@ test.describe('optional Rust map surface', () => {
       await requestMode(page, '3d');
       await expect(map(page)).toHaveAttribute('data-map-status', 'failed');
       await mode(page, '2d');
-      if (failure === 'import') expect(requests).toContain(modulePath);
+      if (file) expect(requests).toContain('/assets/' + file);
       else expect(requests.filter(p => p.includes('legatum_map'))).toEqual([]);
       expect(await snapshot(page)).toEqual(before);
       await zoom(page);
       expect(warnings).toEqual(['warning']);
       expect(await savedChoice(page)).toBe('3d');
-      if (failure === 'import') {
+      if (file) {
         // Settings says it failed, and choosing 3D there tries again.
-        await page.unroute('**' + modulePath);
+        await page.unroute('**/assets/' + file);
         const group = await mapSettings(page);
-        await expect(page.getByRole('dialog', { name: 'Settings', exact: true }).getByRole('status')).toHaveText('3D stopped. You can keep playing in 2D, or choose 3D to try again.');
+        await expect(page.getByRole('dialog', { name: 'Settings', exact: true }).getByRole('status')).toHaveText("The 3D map couldn't start. Choose 3D to try again.");
         await group.getByRole('button', { name: '3D' }).click();
         await page.getByRole('button', { name: 'Close settings' }).click();
         await mode(page, '3d');

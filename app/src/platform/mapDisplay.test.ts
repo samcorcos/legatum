@@ -24,7 +24,7 @@ it('has no way into 3D in a build without it: not the saved choice, the address 
   const { chooseMap, useMapDisplay } = await start(false, true, '?map3d=1');
   expect(useMapDisplay.getState().enabled).toBe(false);
   chooseMap('3d');
-  expect(useMapDisplay.getState()).toMatchObject({ enabled: false, failed: false });
+  expect(useMapDisplay.getState().enabled).toBe(false);
   expect(getItem).not.toHaveBeenCalled();
   expect(setItem).not.toHaveBeenCalled();
 });
@@ -43,12 +43,12 @@ it('starts in 2D and remembers a deliberate choice, which a failure never change
   getItem.mockReturnValue('3d');
   const next = await start(true);
   expect(next.useMapDisplay.getState().enabled).toBe(true);
-  next.chooseMap('failed');
-  expect(next.useMapDisplay.getState()).toMatchObject({ enabled: false, failed: true });
+  next.mapFailed('running');
+  expect(next.useMapDisplay.getState()).toMatchObject({ enabled: false, failed: 'running' });
   expect(setItem.mock.calls).toEqual([[key, '3d']]);
   expect((await start(true)).useMapDisplay.getState().enabled).toBe(true);
   next.chooseMap('3d');
-  expect(next.useMapDisplay.getState()).toMatchObject({ enabled: true, failed: false });
+  expect(next.useMapDisplay.getState()).toMatchObject({ enabled: true, failed: undefined });
   next.chooseMap('2d');
   expect(setItem).toHaveBeenLastCalledWith(key, '2d');
 });

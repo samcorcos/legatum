@@ -921,9 +921,9 @@ Not yet:
 - The opening view is centred on the whole window; the TypeScript map allows for the panels around it.
 - Painting on a second worker: a chunk painted while the map moves holds up that frame.
 - Building it in CI and the deploy, with its crates in the third-party notices.
-- One browser adapter: `crates/map-web` (`?map3d=1`, #2399) opens its own WebGPU canvas for the 3D terrain. The two
-  stay apart while both are tests: that one draws on the page's thread under the TypeScript map, this one in a worker
-  in its place. Whoever makes either of them the map players get folds the two together.
+- One browser adapter: `crates/map-web` (`?map3d=1` in a build with `LEGATUM_WEB_MAP=1`, #2399) opens its own WebGPU
+  canvas for the 3D terrain. The two stay apart while both are tests: that one draws on the page's thread under the
+  TypeScript map, this one in a worker in its place. Whoever makes either of them the map players get folds the two together.
 
 ## Later
 

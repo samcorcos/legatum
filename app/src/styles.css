@@ -1432,7 +1432,9 @@ dialog.settings-modal {
   gap: 12px;
   padding: 8px 12px;
 }
-.settings-row .map-view button:disabled { opacity: 0.45; cursor: default; }
+.map-view-row { flex-wrap: wrap; row-gap: 8px; }
+.map-view-row button:disabled { opacity: 0.45; cursor: default; }
+.map-view-row p { flex: 1 0 100%; margin: 0; font-size: 11px; color: var(--ink-2); }
 .settings-row .lbl {
   flex: none;
 }

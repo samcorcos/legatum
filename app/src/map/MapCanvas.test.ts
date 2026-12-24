@@ -105,7 +105,7 @@ it('presents only ready frames and returns to the same game on device loss', asy
   expect(gpu.draw.mock.lastCall![0]).toBe(vi.mocked(draw).mock.lastCall![1]);
   expect(document.querySelector('[data-map-surface]')).toBe(open.mock.calls[0][0]);
   act(() => { open.mock.calls[0][1](); });
-  expect(useMapDisplay.getState()).toMatchObject({ enabled: false, failed: true });
+  expect(useMapDisplay.getState()).toMatchObject({ enabled: false, failed: 'running' });
   expect(getPerfSummary().env.renderer).toBe('2d');
   frame(performance.now());
   expect(gpu.dispose).toHaveBeenCalledTimes(1);
@@ -118,7 +118,7 @@ it('presents only ready frames and returns to the same game on device loss', asy
   open.mockResolvedValueOnce(gpu);
   mapMode('3d');
   await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(2));
-  expect(useMapDisplay.getState()).toMatchObject({ enabled: true, failed: false });
+  expect(useMapDisplay.getState()).toMatchObject({ enabled: true, failed: undefined });
   frame(performance.now());
   expect(map.dataset.mapMode).toBe('3d');
   expect(open.mock.calls[1][0]).not.toBe(open.mock.calls[0][0]);
@@ -195,12 +195,17 @@ describe('starting the 3D map', () => {
     expect(saved()).toBe('3d');
     const settings = createRoot(document.body.appendChild(document.createElement('div')));
     act(() => settings.render(createElement(DisplaySettings)));
+    const note = () => document.querySelector('[role="status"]')?.textContent;
+    expect(note()).toBe("The 3D map couldn't start. Choose 3D to try again.");
     vi.mocked(createMapSurface).mockResolvedValueOnce(gpu);
     act(() => [...document.querySelectorAll('button')].find((b) => b.textContent === '3D')!.click());
     await vi.dynamicImportSettled();
     await pass(0);
     frame(performance.now());
     expect(map.dataset.mapStatus).toBe('active');
+    expect(note()).toBeUndefined();
+    act(() => { vi.mocked(createMapSurface).mock.lastCall![1](); });
+    expect(note()).toBe('The 3D map stopped. Choose 3D to try again, or 2D to stay in 2D.');
     act(() => settings.unmount());
   });
 
@@ -217,6 +222,7 @@ describe('starting the 3D map', () => {
     expect(map.dataset.mapStatus).toBe('loading');
     await pass(1);
     expect(map.dataset.mapStatus).toBe('failed');
+    expect(useMapDisplay.getState().failed).toBe('running');
   });
 
   it.each(['start', 'draw'])('goes back to 2D at once when it cannot %s', async (when) => {
