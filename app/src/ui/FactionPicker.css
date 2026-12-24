@@ -152,6 +152,9 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  /* Room for the tails of g, y and p, which the clipping cut flat. The row stays as tall. */
+  padding-bottom: 2px;
+  margin-bottom: -2px;
 }
 .fs-tile-identity {
   font: italic 400 11.5px/1.18 var(--display);
