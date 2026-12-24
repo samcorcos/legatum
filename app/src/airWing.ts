@@ -195,18 +195,18 @@ function peacefulNames(view: PlayerView | undefined, peaceful: Spot[]): string {
   return `${upperFirst(names.join(' and '))} ${names.length === 1 && !/^the |empires$/.test(names[0]) ? 'is' : 'are'}`;
 }
 
-/** What War would do about targets you are not at War with: "within reach, but at Peace: declare War to strike". A War is with a whole team, so
- *  it is teams that make it a choice. War on an ally starts next turn, so there is no strike this turn; and nothing is
- *  suggested when no War can be declared, as during a Peace guarantee (#2805). */
+/** What War would do about targets you are not at War with: "within reach: declare War to strike". A War is with a whole team, so
+ *  it is teams that make it a choice. War on an ally starts next turn, so there is no strike this turn; and during a
+ *  Peace guarantee no War can be declared (#2805). */
 function warToStrike(view: PlayerView, peaceful: Spot[], orders: Order[]): string {
   // A team whose War is already queued needs no declaration: only the others are a choice.
   const open = peaceful.filter((s) => !warQueuedLater(view, orders, s.team)), teams = [...new Set(open.map((s) => s.team))];
   const reach = `within reach, but ${peaceTie(view, peaceful)}`;
   if (!teams.length) return `${reach}: War starts next turn`;
   const starts = teams.flatMap((t) => { const war = warDeclaration(view, t); return 'action' in war ? [war.action.effective_turn] : []; });
-  if (!starts.length) return reach;
-  // "Declare War" already says you are not at War, and the longest hint has no room to say it twice.
-  const strike = `${peaceWord(view, peaceful) === 'not at War' ? 'within reach' : reach}: declare War ${teams.length === 1 ? `${open.length < peaceful.length ? `on ${peaceWith(view, open).join(' and ')} ` : ''}to strike`
+  if (!starts.length) return `${reach}: you can't declare War now`;
+  // "Declare War" already says you are not at War, and the longest hint has no room to say it twice. An alliance is worth saying.
+  const strike = `${peaceWord(view, peaceful) === 'allied' ? reach : 'within reach'}: declare War ${teams.length === 1 ? `${open.length < peaceful.length ? `on ${peaceWith(view, open).join(' and ')} ` : ''}to strike`
     : `on ${open.length < peaceful.length ? 'one of the others' : 'one'} to strike it`}`;
   if (starts.every((turn) => turn > view.turn)) return `${strike} next turn`;
   return `${strike}. ${starts.some((turn) => turn > view.turn) ? 'War on an ally starts next turn' : 'You can strike the same turn'}`;
@@ -387,6 +387,8 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
   const unlimited = hasUnlimitedAirRange(plane.kind);
   const reach = spotsIn(view, city, unlimited ? Infinity : strikeRange(plane.kind), orders);
   const inReach = reach.hostile.length + reach.peaceful.length;
+  // Something here can be struck, or have War declared on it now: not so under a Peace guarantee, or with War on an ally already queued (#2805).
+  const canStrike = reach.hostile.length > 0 || reach.peaceful.some((s) => !warQueuedLater(view, orders, s.team) && 'action' in warDeclaration(view, s.team));
   const standing = state.kind === 'guard' || state.kind === 'idle';
   const heldNow = standing && state.held;
   const asleep = standing && state.asleep;
@@ -400,14 +402,14 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
   const reconWhy = reconBlocker(view, city, plane, orders);
   // Heal: offered to a damaged aircraft (or one already healing, to stop it). It heals in its hangar on any turn it takes no order.
   const healOffered = state.kind !== 'ordered' && (plane.hp < 100 || healing);
-  const healPrimary = healOffered && !healing && unanswered && inReach === 0 && !shown;
+  const healPrimary = healOffered && !healing && unanswered && !canStrike && !shown;
   const holdLabel = asleep ? 'Wake' : fighter ? 'Stay on guard' : 'Wait for target';
   // Hold and Skip end in the same order when a target is in reach, so only the one that names the aircraft's job shows.
   const showHold = asleep || (unanswered && (!ready || fighter)) || (answered && fighter);
   const showSkip = (unanswered && !(ready && fighter)) || (answered && !fighter);
-  // One primary answer: Strike when something is in reach, otherwise Heal or Hold.
-  const strikePrimary = unanswered && shown !== 'rebase';
-  const holdPrimary = unanswered && inReach === 0 && !shown && !healPrimary;
+  // One primary answer: Strike when it can lead to one, otherwise Heal or Hold.
+  const strikePrimary = unanswered && canStrike && shown !== 'rebase';
+  const holdPrimary = unanswered && !canStrike && !shown && !healPrimary;
   // The status line, from the refused order itself when one will not resolve; an aircraft that still needs an answer says so.
   const refused = orders.find((o, i) => airOrderPlane(o) === plane.id && errors.some((e) => e.index === i));
   const refusedText = refused?.type === 'Rebase' ? `Rebasing to ${view.cities.find((c) => c.id === refused.to)?.name ?? 'another city'}`

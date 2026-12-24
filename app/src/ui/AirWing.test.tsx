@@ -359,7 +359,7 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     const fighter = card(901);
     expect(fighter.getAttribute('data-air-state')).toBe('guard');
     expect(button(/^Strike/, fighter).classList.contains('primary')).toBe(true);
-    expect(fighter.querySelector('.up-hints')?.textContent).toMatch(/within reach, but at Peace: declare War to strike/);
+    expect(fighter.querySelector('.up-hints')?.textContent).toMatch(/within reach: declare War to strike/);
     expect(fighter.querySelector('.up-hints')?.textContent).toContain('Stay on guard to intercept enemy air strikes');
     expect(fighter.querySelector('.up-hints')?.textContent).not.toContain('Nothing to strike');
     // While a picker is the decision, nothing is primary but the button that opened it.

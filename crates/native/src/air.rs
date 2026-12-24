@@ -1504,7 +1504,7 @@ mod tests {
         assert_eq!(
             page.no_target.as_deref(),
             Some(
-                "An unknown empire is within reach, but at Peace: declare War to strike. You can strike the same turn."
+                "An unknown empire is within reach: declare War to strike. You can strike the same turn."
             )
         );
         assert_eq!(page.targets.len(), 2);
@@ -1584,7 +1584,7 @@ mod tests {
     }
 
     /// #2805: War on an ally starts next turn, so neither the hint nor the target list offers a strike this turn; and a
-    /// Peace guarantee leaves no War to suggest. The web's words (`airWing.test.ts`).
+    /// Peace guarantee says no War can be declared. The web's words (`airWing.test.ts`).
     #[test]
     fn war_on_an_ally_offers_no_strike_this_turn() {
         let mut w = world_at(5, legatum_core::diplomacy::RelationState::Peace);
@@ -1607,7 +1607,7 @@ mod tests {
             json!({"m": "open_air", "plane": w.bomber.0}),
         );
         let hint = |w: &World| w.session.air_page().unwrap().no_target.unwrap();
-        assert!(hint(&w).ends_with(" but at Peace: declare War to strike next turn."));
+        assert!(hint(&w).ends_with(" are within reach: declare War to strike next turn."));
         w.session.plan.orders.push(Order::DeclareWar {
             against: team,
             breach: false,
@@ -1623,7 +1623,7 @@ mod tests {
         for a in &mut w.session.view.diplomacy.actions {
             a.blocked_reason = Some("Peace is guaranteed".into());
         }
-        assert!(hint(&w).ends_with(" within reach, but at Peace."));
+        assert!(hint(&w).ends_with(" within reach, but at Peace: you can't declare War now."));
         let results = |w: &World| -> Vec<String> {
             let page = w.session.air_page().unwrap();
             page.targets.into_iter().map(|t| t.result).collect()

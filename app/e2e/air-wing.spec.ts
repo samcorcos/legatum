@@ -402,7 +402,7 @@ for (const size of SIZES) {
       await expect(fighter).toHaveAttribute('data-air-state', 'guard');
       await expect(fighter.getByRole('button', { name: /^Strike/ })).toHaveClass(/primary/);
       // gate-allow: the card still says this; airWing.ts now builds it from parts (peaceWord).
-      await expect(fighter).toContainText('within reach, but at Peace: declare War to strike');
+      await expect(fighter).toContainText('within reach: declare War to strike');
       await expect(fighter).not.toContainText('Nothing to strike');
       await shot(page, size.name, 'fighter-peace-target');
       await fighter.getByRole('button', { name: 'Skip this turn' }).click();

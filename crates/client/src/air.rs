@@ -387,8 +387,9 @@ pub fn peaceful_in_reach(view: &PlayerView, peaceful: &[Spot]) -> String {
 /// Why there is nothing to strike when every target in reach needs War first (TS `noTargetReason`).
 pub fn peaceful_reason(view: &PlayerView, peaceful: &[Spot], orders: &[Order]) -> String {
     let next = war_to_strike(view, peaceful, orders);
-    // "Declare War" already says you are not at War, and the longest hint has no room to say it twice.
-    if peace_word(view, peaceful) == "not at War" && next.starts_with(": declare War") {
+    // "Declare War" already says you are not at War, and the longest hint has no room to say it twice. An alliance is
+    // worth saying.
+    if peace_word(view, peaceful) != "allied" && next.starts_with(": declare War") {
         return format!(
             "{} within reach{next}.",
             is_are(&peace_with(view, peaceful))
@@ -415,7 +416,7 @@ pub fn peace_strike_text(view: &PlayerView, owner: PlayerId, orders: &[Order]) -
 
 /// What War would do about targets you are not at War with, after `peaceful_in_reach` (TS `warToStrike`). A War is
 /// with a whole team, so it is teams that make it a choice. War on an ally starts next turn, so there is no strike this
-/// turn; and nothing is suggested when no War can be declared, as during a Peace guarantee.
+/// turn; and during a Peace guarantee no War can be declared.
 pub fn war_to_strike(view: &PlayerView, peaceful: &[Spot], orders: &[Order]) -> String {
     // A team whose War is already queued needs no declaration: only the others are a choice. Queued and still at Peace,
     // it is War on an ally (TS `warQueuedLater`).
@@ -439,7 +440,7 @@ pub fn war_to_strike(view: &PlayerView, peaceful: &[Spot], orders: &[Order]) -> 
         .map(|a| a.effective_turn)
         .collect();
     if starts.is_empty() {
-        return String::new();
+        return ": you can't declare War now".into();
     }
     let strike = match (teams.len() > 1, open.len() < peaceful.len()) {
         (true, false) => "declare War on one to strike it".to_string(),
