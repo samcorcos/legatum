@@ -5176,6 +5176,7 @@ impl Planner<'_> {
                         && matches!(
                             self.faction,
                             Faction::Aztecs
+                                | Faction::India
                                 | Faction::Sparta
                                 | Faction::Byzantium
                                 | Faction::Switzerland
@@ -5195,6 +5196,7 @@ impl Planner<'_> {
                         hard && matches!(
                             self.faction,
                             Faction::Inca
+                                | Faction::India
                                 | Faction::Sparta
                                 | Faction::Aztecs
                                 | Faction::Switzerland
