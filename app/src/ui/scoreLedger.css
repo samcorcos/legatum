@@ -161,6 +161,11 @@ dialog.vh-sheet.sl-sheet[open] { display: flex; flex-direction: column; }
   .sl-under { font-size: 9px; line-height: 1.1; }
   .sl-corner, .sl-table col.label { width: 212px; }
   .sl-detail .vh-objs { gap: 6px; }
+  /* Each hold is one line where it fits, so the Ages stay in view below it. */
+  .sl-body > .sl-countdown { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin: 4px 0; padding: 3px 10px; font-size: 12px; }
+  .sl-body > .sl-countdown h3 { font-size: 15px; }
+  .sl-body > .sl-countdown :is(p, .sl-stakes) { margin: 0; }
+  .sl-body > .sl-countdown .sl-stakes > * { padding: 2px 7px; }
 }
 
 
@@ -191,10 +196,3 @@ dialog.vh-sheet.sl-sheet[open] { display: flex; flex-direction: column; }
 .sl-stakes button span { margin-left: 5px; color: var(--accent); text-decoration: underline; }
 .slp-body .sl-stakes button, .slp-body .rv-coalition button { min-height: 44px; }
 .slp-body .rv-coalition { margin: 10px 0; font: 500 13px/1.4 var(--sans); }
-/* Short windows: each hold is one line where it fits, so the Ages stay in view below it. */
-@media (max-height: 700px) {
-  .sl-body > .sl-countdown { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin: 4px 0; padding: 3px 10px; font-size: 12px; }
-  .sl-body > .sl-countdown h3 { font-size: 15px; }
-  .sl-body > .sl-countdown :is(p, .sl-stakes) { margin: 0; }
-  .sl-body > .sl-countdown .sl-stakes > * { padding: 2px 7px; }
-}
