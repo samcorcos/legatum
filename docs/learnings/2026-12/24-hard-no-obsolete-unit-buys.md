@@ -22,9 +22,11 @@ To avoid #2969 (where `--ai-params` / `--opponent-params` in `legatum-sim` bypas
 _*Note: Both halves shared the same 1,024 baseline seeds (`9530001..9531024`), so the combined McNemar `p = 0.0210` treats those two halves' baseline comparisons as independent; neither half reaches `p < 0.05` alone (`0.0675` and `0.1661`), though both lean positive in wins and VP share._
 
 ### 2. Full-roster balance check (`ai-bench.yml`, 1,024 paired games)
-- Run `51205879759` (seeds `76001..77024`, 6p Hard FFA, `0/0` panics): zero statistically significant faction regressions across all 13 factions.
+- Run `51205879759` (seeds `76001..77024`, 6p Hard FFA, `0/0` panics): zero statistically significant faction regressions across all 13 factions. It tested the earlier head `d71c458c`, where the gene also changed Byzantium's surplus and frontline purchases; the merged version does not.
 
 ### 3. Unified 3-part `tools/sim/human_bench.py` (`obsolete-off` vs `obsolete-on`)
+Reported before the Byzantium change above was undone; no later run is recorded.
+
 - `--mode proxy`: **Gate: PASS** (`16/16 -> 16/16` Hard stops, `0/0` panics).
 - `--mode checkpoints`: **Gate: PASS** (`+1/-0` across 14 checkpoints / 224 runs; `war-hollow-swiss-t76` `0.0% -> 6.2%`, `+28.1` score; `0` win-rate regressions).
 - `--mode replay`: **Gate: PASS** (`+0.0` across all 35 rows / 256 pooled runs).
