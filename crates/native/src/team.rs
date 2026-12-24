@@ -693,8 +693,8 @@ mod tests {
         (s, city, item)
     }
 
-    /// Give and the × that takes the gift back stand in the same place, so giving changes the screen: a quick second tap
-    /// on Give must not take the Gold back (`TapGuard.swift`).
+    /// A queued gift changes `place`, so taps that give or take back an order wait: a quick second tap on Give must not
+    /// take the Gold back (`TapGuard.swift`).
     #[test]
     fn a_queued_gift_changes_the_place() {
         let (mut s, _, _) = team_game(500);

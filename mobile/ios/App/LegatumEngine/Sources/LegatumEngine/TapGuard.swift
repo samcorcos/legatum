@@ -16,9 +16,8 @@ enum TapGuard {
         "air_strike", "air_recon", "rebase", "upgrade_aircraft", "hold_air", "cancel_air_order", "promote_aircraft",
         "disband_aircraft", "confirm_goal", "confirm_free_techs", "declare_war", "end_treaty", "offer", "answer",
         "offer_deal", "pledge_coalition", "join_coalition", "give_gold", "give_gold_to", "pay_age_card",
-        // The × that takes a queued order back stands where the button that gave it was.
+        // Taking a queued order back waits too: its × can stand where the button that gave it was.
         "cancel_diplomacy", "cancel_answer", "cancel_gift", "cancel_gift_to", "cancel_coalition", "cancel_age_payment",
-        "cancel_goal",
         "open_decision", "cancel_given", "put_back", "undo", "look_attack", "look_shoot", "look_war",
     ]
 

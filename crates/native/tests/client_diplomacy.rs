@@ -269,7 +269,7 @@ fn a_met_rival_takes_offers_gifts_and_war_through_its_page() {
             .clone();
         assert_eq!(row["state"], "queued");
         assert_eq!(row["price"], o["price"], "offered at the price shown");
-        // Its × stands where Offer was: a quick second tap must wait (`TapGuard.swift`).
+        // A queued offer changes `place`, so a quick second tap on its × waits (`TapGuard.swift`).
         assert_ne!(s["place"], place);
         let s = call(&mut session, json!({ "m": "cancel_diplomacy", "team": t }));
         assert!(orders_of(&s, "ProposeTreaty").is_empty());

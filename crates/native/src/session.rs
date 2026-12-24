@@ -3226,7 +3226,7 @@ impl ClientSession {
                         _ => None,
                     })
                     .collect::<Vec<_>>(),
-                // An order queued with another empire, a gift or an Age payment: its × stands where its button was.
+                // An order queued with another empire, a gift or an Age payment: its × can stand where its button was.
                 self.plan
                     .orders
                     .iter()
