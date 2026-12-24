@@ -596,7 +596,14 @@ describe('siege tip', () => {
     v.supply = [iron({ supplied: { total: 0, parts: [] } })];
     expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
     me.levy = null;
+    // Outside your borders the engine names the territory, never the Iron: with none to spare the tip still asks
+    // for Iron, and stays quiet under a Levy, instead of sending the unit home for nothing.
     unit.siege_offer = { price: { total: 0, parts: [] }, blocker: 'Siege is equipped only in your own territory' };
+    expect(strategyTip(v, {})).toMatchObject({ title: 'Get Iron to equip Siege', steps: [{ instruction: 'Bring an Iron deposit inside your borders.' }] });
+    me.levy = { until: 60, resources: ['Iron'] };
+    expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
+    me.levy = null;
+    v.supply = [iron({ supplied: { total: 1, parts: [['Iron near Rome', 1]] }, spare: 1 })];
     expect(strategyTip(v, {})).toMatchObject({ title: 'Equip Siege at home', steps: [{ target: { kind: 'tile', hex: unit.pos } }, { target: { kind: 'tile', hex: city.pos } }] });
     walled.walls_breached = true;
     expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
