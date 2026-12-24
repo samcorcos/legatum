@@ -214,7 +214,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
 
   return (
     <aside ref={panelRef} className="report" data-dismissible="report" data-overlay-slot={embedded ? undefined : 'story-report'} aria-label="Turn report" data-report-turn={report.turn} onKeyDown={(e) => {
-      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+      if (e.key === 'Escape' && !e.repeat) { e.preventDefault(); e.stopPropagation(); close(); }
     }}>
       <div className={`report-head${embedded ? ' compact' : ''}`}>
         <div className="report-head-main">
@@ -231,8 +231,7 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
           onClick={() => setFiltersOpen(!filtersOpen)}>
           Filter <span className="muted">{filter === 'mine' ? 'Mine' : filter === 'team' ? 'Team' : 'Everyone'}{hiddenCount > 0 ? ` · ${hiddenCount} hidden` : ''}</span> <Icon name={filtersOpen ? 'ui-chevron-up' : 'ui-chevron-down'} size={12} className="ui-mark" />
         </button>}
-        {/* The second click of a double click on the fight strip's Skip lands here, as the report moves up into the strip's place (#2428). */}
-        {!embedded && <button ref={closeButton} className="icon-btn" onClick={(e) => { if (e.detail < 2) close(); }} aria-label="Close report" title="Close (Esc, or L)">
+        {!embedded && <button ref={closeButton} className="icon-btn" onClick={close} aria-label="Close report" title="Close (Esc, or L)">
           <Icon name="ui-cross" size={14} />
         </button>}
       </div>

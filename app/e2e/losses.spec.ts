@@ -298,6 +298,11 @@ for (const [width, height] of [[1000, 600], [900, 760]] as const) test(`${width}
   }
   await mkdir(art, { recursive: true });
   await page.screenshot({ path: `${art}/${width}x${height}-8-empires-strip.png` });
+  // The second click of a double click on Skip lands on nothing: at 1000 px a rival's portrait is under it (#2428).
+  await skip.dblclick({ delay: 40 });
+  await expect(strip).toHaveCount(0);
+  await page.waitForTimeout(300);
+  expect(await page.evaluate(() => (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum.getState().diplomacyOpen)).toBe(false);
 });
 
 // With the report open, Skip pressed twice in a hurry skips the fights and leaves the report, which moves up under the

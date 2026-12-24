@@ -156,6 +156,32 @@ it('moves a fight clear of a turn report opened over it, also while the camera i
   }
 });
 
+it('leaves the map alone when panels leave no clear spot, unless the fight is outside the frame (#2428)', () => {
+  const fight = world({ q: 40, r: 30 });
+  for (const [x, ends] of [[436, 436], [50, 500]]) {
+    const plan = buildCombatPlan(events, view, after, { queue: true })!;
+    const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
+    useGame.setState({ views: [after], anim });
+    const cam = { x: fight.x + 500 - x, y: fight.y, zoom: 1 };
+    const stop = followQueue(anim, { canvas, cam, glide: { current: 0 }, redraw: () => {}, clearHover, covers: () => [new DOMRect(0, 0, 1000, 600)] });
+    vi.advanceTimersByTime(plan.queue!.beats[0].start + 600);
+    expect(Math.round(fight.x - cam.x + 500)).toBe(ends);
+    stop();
+  }
+});
+
+it('an Esc that closed a panel over the map does not skip the fights too (#2428)', () => {
+  const { stop } = resolve();
+  const esc = () => new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+  const used = esc();
+  used.preventDefault();
+  window.dispatchEvent(used);
+  expect(useGame.getState().anim!.plan!.queue!.skipped).toBeUndefined();
+  window.dispatchEvent(esc());
+  expect(useGame.getState().anim!.plan!.queue!.skipped).toBe(true);
+  stop();
+});
+
 it('stops for good once the player zooms or arms an order', () => {
   const { cam, stop } = resolve();
   canvas.dispatchEvent(new Event('wheel'));

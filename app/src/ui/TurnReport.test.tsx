@@ -267,13 +267,3 @@ it('while your fights play, Esc only skips them; the next Esc closes the report 
     expect(skipFights).toHaveBeenCalledTimes(1);
   } finally { window.removeEventListener('keydown', handleOverlayKey, true); }
 });
-
-it('the second click of a double click never closes the report (#2428)', () => {
-  useGame.setState({ reportOpen: true });
-  render();
-  const click = (detail: number) => act(() => { $('[aria-label="Close report"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail })); });
-  click(2);
-  expect($('.report')).not.toBeNull();
-  click(1);
-  expect($('.report')).toBeNull();
-});

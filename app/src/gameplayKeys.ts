@@ -77,7 +77,8 @@ export function notePointerDown(): void { tabbed = false; }
  * G15: while something covers the map, the first Return or Escape closes the top surface and is
  * consumed, so the map shows; the next Return is the turn's primary action again (next decision,
  * then End Turn). Installed on window in the capture phase, ahead of every panel's own key
- * handling. Escape defers to an open tooltip, a playing celebration or your playing fights, which each peel first;
+ * handling. Escape defers to an open tooltip or a playing celebration, which each peel first, and
+ * over an open Turn report it only skips your playing fights;
  * Return defers to text entry and to a control the player reached with Tab.
  */
 export function handleOverlayKey(e: KeyboardEvent): void {

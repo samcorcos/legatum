@@ -54,7 +54,8 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
   let landed = 0;
   const skip = () => { taken = true; useGame.getState().skipFights(); };
   const take = () => { taken = true; };
-  const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.isComposing) skip(); };
+  // An Esc that closed something over the map (`handleOverlayKey`) has done its one thing.
+  const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.isComposing && !e.defaultPrevented) skip(); };
   const unsubscribe = useGame.subscribe((s, p) => {
     if (s.mode !== p.mode || (s.selection && s.selection !== p.selection)) taken = true;
     // An opened report can cover the fight on stage: look at it again.
@@ -92,12 +93,14 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
       // Zoomed out, its words ("Destroyed") are wider than the tile.
       const room = Math.max(LABEL_ROOM, HEX_SIZE * cam.zoom), area = { left: 0, top: 0, right: r.width, bottom: r.height }, covers = host.covers();
       const covered = covers.some((b) => sx + room > b.left && sx - room < b.right && sy + room > b.top && sy - room < b.bottom);
-      if (r.width && (covered || sx < mx || sx > r.width - mx || sy < top || sy > foot)) {
+      const outside = sx < mx || sx > r.width - mx || sy < top || sy > foot;
+      if (r.width && (covered || outside)) {
         // To the middle of the map, or the clear spot nearest it when a panel covers that too (of two about as near,
         // the one on the fight's side): with room for the tiles around the fight, or as much as the panels leave.
+        // With no clear spot at all, only a fight outside the frame moves.
         const clear = (tiles: number) => visibleTilePoint(mid, room * tiles, area, covers, { x: sx, y: sy });
-        const to = clear(2.5) ?? clear(2) ?? clear(1) ?? mid;
-        glideTo({ x: p.x + (mid.x - to.x) / cam.zoom, y: p.y + (mid.y - to.y) / cam.zoom });
+        const to = clear(2.5) ?? clear(2) ?? clear(1) ?? (outside ? mid : null);
+        if (to) glideTo({ x: p.x + (mid.x - to.x) / cam.zoom, y: p.y + (mid.y - to.y) / cam.zoom });
       }
     }
     if (t < q.end) frameId = requestAnimationFrame(tick);

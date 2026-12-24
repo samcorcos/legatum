@@ -87,3 +87,24 @@ it('leaves in the same update that lets the story in, however late the next fram
     expect(up()).toEqual({ strip: false, story: true });
   } finally { vi.useRealTimers(); }
 });
+
+it('the second click of a double click on Skip reaches nothing; a click elsewhere does (#2428)', () => {
+  play(0);
+  act(() => root.render(<FightStrip />));
+  const under = document.body.appendChild(document.createElement('button')), clicked = vi.fn();
+  under.addEventListener('pointerdown', clicked); under.addEventListener('click', clicked);
+  const press = (el: Element, x: number, detail: number) => act(() => {
+    el.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, clientX: x, clientY: 90 }));
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: 90, detail }));
+  });
+  try {
+    press(host.querySelector('.fight-strip-skip')!, 600, 1);
+    expect(useGame.getState().anim!.plan!.queue!.skipped).toBe(true);
+    press(under, 100, 1);
+    expect(clicked).toHaveBeenCalledTimes(2);
+    press(under, 602, 2);
+    expect(clicked).toHaveBeenCalledTimes(2);
+    press(under, 602, 1);
+    expect(clicked, 'only one press is swallowed').toHaveBeenCalledTimes(4);
+  } finally { under.remove(); }
+});
