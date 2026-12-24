@@ -28,4 +28,4 @@ To avoid #2969 (where `--ai-params` / `--opponent-params` in `legatum-sim` bypas
 - `--mode replay`: **Gate: PASS** (`+0.0` across all 35 rows / 256 pooled runs).
 
 ### 4. Hygiene & determinism
-- `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --release -p legatum-ai --lib` (`1,186 passed; 0 failed`), `cargo test --release -p legatum-sim --test determinism` (`12/12 passed`, no pin refreshes needed), and `tools/gates/check.py --checks-only` all pass.
+- `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --release -p legatum-ai --lib` (`1,186 passed; 0 failed`), `cargo test --release -p legatum-sim --test determinism` (`12/12 passed`), Easy/Normal `default_ai_tapes_are_pinned` unchanged, Hard-only `scripted_hard_city_fire_tape` refreshed in `crates/sim/tests/pins.json` (`16117547311459720235 -> 6604756481447848253`), and `tools/gates/check.py --checks-only` all pass.
