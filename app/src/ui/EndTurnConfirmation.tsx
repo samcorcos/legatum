@@ -1,6 +1,6 @@
 import { useId, useLayoutEffect, useRef } from 'react';
 import { keepTurns } from '../format';
-import { noConnectionReason, retrying } from '../connectionWords';
+import { connectionOver, noConnectionReason } from '../connectionWords';
 import { useGame } from '../store';
 import { pendingDecisions, queueOrder, reviewDecision, type PendingDecision } from '../turnFlow';
 import { awayLine, awayPlayers, namesList, type AwayPlayer } from '../awayPlayers';
@@ -53,7 +53,7 @@ export function EndTurnConfirmation({ onConfirm }: { onConfirm: () => void }) {
   const net = useGame((s) => s.net);
   const blocked = useGame((s) => !!s.busy) || offline;
   // The connection is over: the way on is the banner's buttons, which this dialog would cover and block.
-  const over = offline && !!net && !retrying(net);
+  const over = offline && !!net && connectionOver(net);
   const dialog = useRef<HTMLDialogElement>(null);
   const firstButton = useRef<HTMLButtonElement>(null);
   const title = useId();

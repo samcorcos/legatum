@@ -1,7 +1,7 @@
 // Online: each seat's status as the seat list shows it (desktop ui/SeatBar.tsx::OnlineSeats, phone This turn rows in
 // mobile/sheets/ThisTurnSheet.tsx). A human who is not connected reads "Away", or "Away · AI plays" while a Hard AI plays
 // the seat, never "Planning" (legatum-ui, online lobby and dropped players).
-import { connectionWord } from './connectionWords';
+import { connectionOver, connectionWord } from './connectionWords';
 import { unmetPlayer } from './empires';
 import type { NetState } from './store';
 import type { Faction, PlayerView } from './types';
@@ -16,8 +16,8 @@ export interface SeatRow {
   ownName: string | null;
   /** Null when unknown, or when this seat has not met the empire. */
   faction: Faction | null;
-  /** Ready, Planning, Away, Away · AI plays, or Observing (an empire that fell). */
-  status: 'Ready' | 'Planning' | 'Away' | 'Away · AI plays' | 'Observing';
+  /** Ready, Planning, Away, Away · AI plays, or Observing (an empire that fell). Null on your own row once the connection is over: you are not planning. */
+  status: 'Ready' | 'Planning' | 'Away' | 'Away · AI plays' | 'Observing' | null;
   ready: boolean;
   connected: boolean;
   /** The connection in a word or two: online, open, not connected; your own as the top bar says it (reconnecting, seat lost, seat taken, disconnected). */
@@ -33,9 +33,10 @@ export function seatRows(net: Pick<NetState, 'seats' | 'mySeat' | 'conn' | 'stat
   return net.seats.map((st) => {
     const p = view?.players.find((x) => x.id === st.player);
     const me = st.seat === net.mySeat;
-    const ready = me ? myReady : !!st.ready;
+    const over = me && connectionOver(net);
+    const ready = me ? myReady && !over : !!st.ready;
     const connected = me ? net.conn === 'open' : !!st.connected;
-    const status: SeatRow['status'] = p?.alive === false ? 'Observing' : !me && !connected ? (st.stand_in ? 'Away · AI plays' : 'Away') : ready ? 'Ready' : 'Planning';
+    const status: SeatRow['status'] = p?.alive === false ? 'Observing' : over ? null : !me && !connected ? (st.stand_in ? 'Away · AI plays' : 'Away') : ready ? 'Ready' : 'Planning';
     const conn = connected ? (me ? st.name ?? p?.name ?? '' : 'online') : me ? connectionWord(net).toLowerCase() : st.reserved === false ? 'open' : 'not connected';
     return {
       seat: st.seat, player: st.player, me, name: me ? 'You' : st.name ?? p?.name ?? 'Player', ownName: st.name ?? p?.name ?? null,

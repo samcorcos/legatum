@@ -144,7 +144,8 @@ for (const size of [...SIZES, { name: '390x664', width: 390, height: 664 }, { na
     await loadFixture(page, coreFixture(improvementCity({ improved: true })), 12);
     const timed = (left: number | null) => page.evaluate((left) => {
       const store = (window as unknown as GameWindow).legatum;
-      store.setState((s) => ({ net: { ...s.net!, turnSecondsLeft: left } }));
+      // With your own seat in the list, for its row.
+      store.setState((s) => ({ net: { ...s.net!, turnSecondsLeft: left, seats: [{ seat: s.seat, player: s.views![s.seat].me, name: 'Ana', connected: true, ready: false, orders: 0 }] as unknown as NonNullable<typeof s.net>['seats'] } }));
     }, left);
     await stage(page, 'open', null, null);
     if (phone) {
@@ -166,6 +167,10 @@ for (const size of [...SIZES, { name: '390x664', width: 390, height: 664 }, { na
         await expect(head.getByRole('timer')).toContainText('Timer unavailable');
         await shot(page, size as (typeof SIZES)[number], `c09-${conn}-this-turn`);
         expect(Math.abs((await close.boundingBox())!.x - closeX), 'the close button keeps its place').toBeLessThan(1);
+        const [bar, open] = await Promise.all([page.locator('.conn-banner'), page.locator('.m-sheet')].map(async (l) => (await l.boundingBox())!));
+        expect(bar.y + bar.height, `${conn} banner ends above This turn`).toBeLessThanOrEqual(open.y);
+        await expect(page.locator('.m-seat.me')).toHaveCount(1);
+        await expect(page.locator('.m-seat.me .m-seat-status')).toHaveCount(conn === 'taken' ? 0 : 1);
       }
       return;
     }
@@ -183,5 +188,18 @@ for (const size of [...SIZES, { name: '390x664', width: 390, height: 664 }, { na
     if (await dot.count()) expect(await dot.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
     await page.getByRole('button', { name: 'Rejoin here' }).click({ trial: true });
     await shot(page, size as (typeof SIZES)[number], 'c10-taken-question-gone');
+    // The banner holds the one filled button: the selected unit's card has none, and your seat has no badge.
+    const card = page.locator('.unit-panel');
+    await stage(page, 'reconnecting', null, null);
+    await timed(null);
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.setState((s) => ({ selection: { kind: 'unit' as const, id: s.views![s.seat].units.find((u) => u.owner === s.views![s.seat].me && u.military)!.id } })));
+    await expect(card).toBeVisible();
+    await expect(page.locator('.seat-ready')).toHaveCount(1);
+    await shot(page, size as (typeof SIZES)[number], 'c11-reconnecting-unit');
+    await stage(page, 'taken', null, null);
+    await timed(null);
+    await expect(card.locator('button.primary')).toHaveCount(0);
+    await expect(page.locator('.seat-ready')).toHaveCount(0);
+    await shot(page, size as (typeof SIZES)[number], 'c12-taken-unit');
   });
 });

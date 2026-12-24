@@ -396,7 +396,7 @@ export function OnlineSeats() {
               {' · '}
               {row.orders} order{row.orders === 1 ? '' : 's'}
             </span>
-            <span className={`seat-ready ${row.ready ? 'on' : ''}${row.status.startsWith('Away') ? (st.stand_in ? ' away stand-in' : ' away') : ''}`}>{row.status === 'Ready' ? <><Icon name="ui-check" size={12} className="ui-mark" /> Ready</> : row.status}</span>
+            {row.status && <span className={`seat-ready ${row.ready ? 'on' : ''}${row.status.startsWith('Away') ? (st.stand_in ? ' away stand-in' : ' away') : ''}`}>{row.status === 'Ready' ? <><Icon name="ui-check" size={12} className="ui-mark" /> Ready</> : row.status}</span>}
             {row.canOpen && (
               <OpenSeatButton name={st.name} disabled={conn !== 'open'} onOpen={() => releaseSeat(seat)} />
             )}

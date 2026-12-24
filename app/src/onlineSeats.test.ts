@@ -32,6 +32,12 @@ describe('online seats as the seat list shows them', () => {
     expect(seatRows(net({ seats, conn: 'reconnecting', credentialRejected: true }), view, false, 0)[0].conn).toBe('seat lost');
     expect(seatRows(net({ seats, conn: 'taken' }), view, false, 0)[0].conn).toBe('seat taken');
     expect(seatRows(net({ seats, conn: 'closed' }), view, false, 0)[0].conn).toBe('disconnected');
+    // Once the connection is over your own row has no badge, ready or not; everyone else keeps theirs.
+    for (const over of [{ conn: 'taken' }, { conn: 'closed' }, { conn: 'reconnecting', credentialRejected: true }] as const) {
+      const rows = seatRows(net({ seats, ...over }), view, true, 0);
+      expect(rows[0]).toMatchObject({ status: null, ready: false });
+      expect(rows[1].status).toBe('Planning');
+    }
     expect(host[1]).toMatchObject({ status: 'Planning', conn: 'online', canRemove: true, canOpen: false });
     const guest = seatRows(net({ seats, status: { is_local: false } as NetState['status'] }), view, false, 0);
     expect(guest.every((r) => !r.canOpen && !r.canRemove)).toBe(true);
