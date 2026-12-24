@@ -10,6 +10,8 @@ it('the countdown verb agrees with the empire’s name', () => {
   expect(holdWords(row('Inca · Sam'))).toBe('The Inca · Sam win in 4 turns');
   expect(holdWords(row('Rome'))).toBe('Rome wins in 4 turns');
   expect(holdWords(row('Rome & Egypt', { members: [{}, {}] as VpRow['members'] }))).toBe('Rome and Egypt win in 4 turns');
+  // A fallen team-mate leaves `members`, but the team's name still lists it.
+  expect(holdWords(row('Rome & Egypt'))).toBe('Rome and Egypt win in 4 turns');
   // How many peoples an unmet empire has is not public.
   expect(holdWords(row('Unknown', { unmet: true, members: [{}, {}] as VpRow['members'] }))).toBe('An unknown empire wins in 4 turns');
 });

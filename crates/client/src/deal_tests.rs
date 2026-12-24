@@ -371,6 +371,23 @@ fn the_ledger_names_who_holds_a_goal_and_who_is_about_to_win() {
     let l = crate::ledger::ledger(&v);
     let page = l.pages.iter().find(|p| p.player == celts).unwrap();
     assert_eq!(page.hold.as_deref(), Some("The Celts win in 4 turns"));
+    // A fallen team-mate has no page, but the team's name still lists it.
+    let mut fallen = v.clone();
+    let mate = fallen.players.iter().position(|p| p.id == rome).unwrap();
+    fallen.players[mate].team = team;
+    fallen.players[mate].alive = false;
+    for s in &mut fallen.standings {
+        s.members.retain(|m| *m != rome);
+        if s.team == team {
+            s.members.push(rome);
+        }
+    }
+    let l = crate::ledger::ledger(&fallen);
+    let page = l.pages.iter().find(|p| p.player == celts).unwrap();
+    assert_eq!(
+        page.hold.as_deref(),
+        Some("Rome and the Celts win in 4 turns")
+    );
 
     v.diplomacy.met.retain(|t| *t != team);
     assert!(held(celts, &v).ends_with("held by an unknown empire"));

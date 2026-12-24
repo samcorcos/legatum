@@ -94,11 +94,11 @@ it('shows team VP over its first member and hold turns in that head', () => {
   expect(mine).toHaveLength(team.members.length);
   expect(sheet().querySelectorAll('.sl-col.mine')).toHaveLength(1);
   expect(mine[0].querySelector('.sl-col-vp')!.textContent).toBe(`${team.target}/${team.target} VP`);
-  expect(mine[0].querySelector('.sl-hold')!.textContent).toContain('Your team wins in 6');
+  expect(mine[0].querySelector('.sl-hold')!.textContent).toBe('Wins in 6');
   for (const other of mine.slice(1)) expect(other.querySelector('.sl-col-vp')!.textContent).toBe(`${team.target}/${team.target} VP`);
   // The last turn of the hold reads "now", never "in 0".
   act(() => useGame.setState({ views: [{ ...v, standings: v.standings.map((r) => r.team === v.team ? { ...r, victory_hold: { turns_held: 10, turns_needed: 10 } } : r) }] }));
-  expect(sheet().querySelector('.sl-col.own-team .sl-hold')!.textContent).toBe('Your team wins now');
+  expect(sheet().querySelector('.sl-col.own-team .sl-hold')!.textContent).toBe('Wins now');
 });
 
 it('an Age scored with a card no longer drawn shows a token beside "scored", never an empty socket', () => {

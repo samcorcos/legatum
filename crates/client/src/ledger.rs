@@ -6,7 +6,7 @@
 //!
 //! The parity test `app/src/client.wasm.test.ts` checks every line of every page against the TS.
 
-use crate::diplomacy::{empire_name, plural_people, race, unmet_team};
+use crate::diplomacy::{empire_name, race, unmet_team, verb_for};
 use crate::report::{UNKNOWN_EMPIRE, cap, with_the};
 use legatum_core::goals::GoalKind;
 use legatum_core::view::{PlayerPublic, PlayerView};
@@ -467,12 +467,8 @@ pub fn ledger(view: &PlayerView) -> Ledger {
                     format!("{} wins", cap(UNKNOWN_EMPIRE))
                 } else {
                     let name = empire_name(view, row.team);
-                    let plural = members.len() > 1 || plural_people(&name);
-                    format!(
-                        "{} {}",
-                        cap(&with_the(&name)),
-                        if plural { "win" } else { "wins" }
-                    )
+                    // From the name, which still lists a fallen team-mate; `members` doesn't.
+                    format!("{} {}", cap(&with_the(&name)), verb_for(&name, "win"))
                 };
                 format!("{who} {when}")
             });

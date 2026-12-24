@@ -94,7 +94,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await shot(page, size, '80b-score-ledger-8-empires');
   });
 
-  test('team: 20 VP shown for both partners', async ({ page }) => {
+  test('team: 20 VP shown for both partners, and a hold whose turns are not cut off', async ({ page }) => {
     await openLateRace(page);
     await page.evaluate(() => {
       const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]);
@@ -115,6 +115,18 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await fitLedger(page, size.height);
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, '80c-score-ledger-team');
+    await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]);
+      const own = v.standings.find((r) => r.team === v.team)!;
+      own.vp = own.target; own.victory_hold = { turns_held: 3, turns_needed: 10 };
+      store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
+    });
+    const tag = mine.first().locator('.sl-hold');
+    await expect(tag).toHaveText('Wins in 7');
+    const [tagBox, column] = [(await tag.boundingBox())!, (await mine.first().boundingBox())!];
+    expect(tagBox.x, 'hold tag stays in its column').toBeGreaterThanOrEqual(column.x);
+    expect(tagBox.x + tagBox.width, 'hold tag stays in its column').toBeLessThanOrEqual(column.x + column.width);
+    await shot(page, size, '80e-score-ledger-team-hold');
   });
 
   test('a hold in progress: turns left under the holder VP', async ({ page }) => {

@@ -1290,7 +1290,7 @@ fn age_moment(view: &PlayerView, era: u8) -> Moment {
             let name = team_label(view, hold.team);
             format!(
                 "{} {} {} VP and {} in {turns} unless someone stops them.",
-                cap(&name),
+                cap(&with_the(&name)),
                 verb_for(&name, "hold"),
                 hold.vp,
                 verb_for(&name, "win")
@@ -1826,6 +1826,7 @@ mod tests {
             let p = view.players.iter_mut().find(|p| p.id == rival).unwrap();
             p.faction = faction;
             says(&view, verbs);
+            assert_eq!(line(&view).starts_with("The "), faction == Faction::Inca);
         }
     }
 

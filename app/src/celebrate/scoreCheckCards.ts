@@ -13,6 +13,7 @@ import { distance } from '../hex';
 import { roman } from '../brand/roman';
 import { isScoreGame } from '../score';
 import { RULES } from '../data';
+import { withThe } from '../resources';
 
 /** The points one VP adds in a score game (Blitz); undefined in a standard game. */
 export const scoreVpOf = (view: Pick<PlayerView, 'players'>): number | undefined => (isScoreGame(view) ? RULES.blitz.score.Vp : undefined);
@@ -157,10 +158,10 @@ export function scoreCheckFor(view: PlayerView, era: number, first: PlayerId, be
   const holding = model.holds[0];
   const hold = holding?.hold
     ? holding.isMine ? `${you} ${you === 'You' ? 'hold' : 'holds'} ${holding.vp} VP and ${you === 'You' ? 'win' : 'wins'} in ${plural(holding.hold.left, 'turn')} if you keep it.`
-      : `${cap(rowName(holding))} ${rowIsPlural(holding) ? 'hold' : 'holds'} ${holding.vp} VP and ${rowIsPlural(holding) ? 'win' : 'wins'} in ${plural(holding.hold.left, 'turn')} unless someone stops them.`
+      : `${cap(withThe(rowName(holding)))} ${rowIsPlural(holding) ? 'hold' : 'holds'} ${holding.vp} VP and ${rowIsPlural(holding) ? 'win' : 'wins'} in ${plural(holding.hold.left, 'turn')} unless someone stops them.`
     : null;
 
-  const opener = first === view.me ? `You reached the ${name} era first.` : `${cap(metName(view, first))} reached the ${name} era first.`;
+  const opener = first === view.me ? `You reached the ${name} era first.` : `${cap(withThe(metName(view, first)))} reached the ${name} era first.`;
   // Announce each live card in turn, but use the final view's prices even for the first of two Ages.
   const replay = mode === 'replay';
   const cards = ageCards(view);

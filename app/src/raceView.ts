@@ -4,7 +4,7 @@
 import { relationWith, warDeclaration } from './diplomacy';
 import { UNKNOWN_EMPIRE } from './empires';
 import { RULES } from './data';
-import { pluralPeople, upperFirst } from './plural';
+import { pluralName, upperFirst } from './plural';
 import { withThe } from './resources';
 import type { Faction, Order, OrderError, PlayerView } from './types';
 import { type Progress, type VpEmpire, type VpModel, type VpRow } from './vpModel';
@@ -44,8 +44,8 @@ export function rowRelation(
   };
 }
 
-/** Whether an empire's name takes a plural verb: several peoples, or one named in the plural ("Mongols win"). */
-export const rowIsPlural = (row: Pick<VpRow, 'label' | 'members' | 'unmet'>) => !row.unmet && (row.members.length > 1 || pluralPeople(row.label));
+/** Whether a rival's name takes a plural verb: several peoples, or one named in the plural ("Mongols win"). Read from the name, which still lists a fallen team-mate; `members` doesn't. */
+export const rowIsPlural = (row: Pick<VpRow, 'label' | 'unmet'>) => !row.unmet && pluralName(row.label);
 
 /** When a hold wins, in words: "in 7 turns", "in 1 turn", "this turn". */
 export const holdWhen = (left: number): string => (left === 0 ? 'this turn' : `in ${left} turn${left === 1 ? '' : 's'}`);

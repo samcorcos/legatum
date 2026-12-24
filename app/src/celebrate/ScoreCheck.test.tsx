@@ -88,7 +88,7 @@ describe('the score check model', () => {
     mongols.vp = 10;
     mongols.victory_hold = { turns_held: 6, turns_needed: 10 };
     const card = scoreCheckFor(view, 3, view.me);
-    expect(card.hold).toBe('Mongols hold 10 VP and win in 4 turns unless someone stops them.');
+    expect(card.hold).toBe('The Mongols hold 10 VP and win in 4 turns unless someone stops them.');
     expect(card.track[10].pieces.map((p) => p.faction)).toEqual(['Mongols']);
   });
 });
@@ -105,7 +105,7 @@ describe('when it plays', () => {
     const rival = view.players.find((p) => p.team !== view.team)!.id;
     const theirs = planMoments(momentsForTurn([{ type: 'AgeBegan', era: 3, first: rival }], view.me, before, view)).shown;
     expect(theirs).toHaveLength(1);
-    expect(theirs[0].scoreCheck?.opener).toBe('Mongols reached the Medieval era first.');
+    expect(theirs[0].scoreCheck?.opener).toBe('The Mongols reached the Medieval era first.');
   });
 
   it('pairs both live checks with their era-ups and prices each card from the resolved turn', () => {

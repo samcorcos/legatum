@@ -103,7 +103,7 @@ import { holdHeadline, holdWords } from '../raceView';
 /** One pip per turn of the hold: filled for turns held, empty for turns still to hold. */
 function HoldMeter({ row }: { row: VpRow }) {
   const h = row.hold!;
-  return <span className="vhc-hold-meter" role="progressbar" aria-label={`${row.label}: holds the target ${h.turnsHeld} of ${h.turnsNeeded} turns`} aria-valuemin={0} aria-valuemax={h.turnsNeeded} aria-valuenow={Math.min(h.turnsHeld, h.turnsNeeded)}>
+  return <span className="vhc-hold-meter" role="progressbar" aria-label={`${row.label}: holding the target, ${h.turnsHeld} of ${h.turnsNeeded} turns`} aria-valuemin={0} aria-valuemax={h.turnsNeeded} aria-valuenow={Math.min(h.turnsHeld, h.turnsNeeded)}>
     {Array.from({ length: h.turnsNeeded }, (_, i) => <i key={i} className={i < h.turnsHeld ? 'on' : ''} />)}
   </span>;
 }
