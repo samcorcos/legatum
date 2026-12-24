@@ -105,7 +105,7 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
     {factionNote && <p className="research-faction-note"><Amounts text={factionNote} /></p>}
     {/* Once "Compare all cities" is open, its rows say it. */}
     {showNeeds && <p className={where.sites.some((s) => s.reason === needs) ? 'needs-in-rows' : undefined}>{needs}.</p>}
-    {greatWork && <p>One per empire, and only one in the world. It takes an owned land tile within three tiles of its city.</p>}
+    {greatWork && <p>One wonder per empire, and each only once in the world. It goes on your land, within 3 tiles of the city.</p>}
     {!!unlock.min_population && <p>Needs population {unlock.min_population} to start or buy{building && ', not to keep'}.</p>}
     {/* The headline forecast; its research + build split and assumptions are the breakdown (pillar 5). */}
     {!unlock.locked_note && (build || noBuild) && <p className="research-first-build">{build && turns !== null
