@@ -928,6 +928,7 @@
 }
 .fs-paid {
   display: inline-flex;
+  vertical-align: top; /* on the baseline it made its row taller than a tagline's */
   align-items: center;
   gap: 4px;
   color: var(--muted);
