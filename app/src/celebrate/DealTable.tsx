@@ -4,7 +4,7 @@
 // screen (Make a deal), Quick deals (a price) and Offer Peace.
 import { useEffect, useRef, useState } from 'react';
 import { DEAL_GOLD_STEP, DEAL_GPT_STEP, GPT_DEAL_TURNS, MAX_DEAL_GOLD, MAX_DEAL_GPT, RESOURCE_DEAL_TURNS } from '../deals';
-import { useDealDraft, type AddableResource, type DealVerdict, type SideResource } from '../dealDraft';
+import { kindReasons, useDealDraft, type AddableResource, type DealVerdict, type SideResource } from '../dealDraft';
 import { relationWith, treatyLabel } from '../diplomacy';
 import { empireTitle } from '../empires';
 import { withThe } from '../resources';
@@ -96,6 +96,8 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
 }) {
   const d = useDealDraft(view, team, { kind: initialKind, gold: initialGold, gpt: initialGpt, resources: initialResources });
   const { kind, gold, gpt, action, engineBlocked, blocked, deals } = d;
+  // A reason three or more agreements share is said once, under the row; any other stays on its own button.
+  const shared = kindReasons(d.kinds).filter((r) => r.kinds.length >= 3);
   const send = useRef<HTMLButtonElement>(null);
   const cancel = useRef<HTMLButtonElement>(null);
   const name = empireTitle(view, team);
@@ -121,14 +123,16 @@ export function DealTable({ view, team, initialKind, initialGold = 0, initialGpt
           <span id="dt-agreement-label" className="dt-label">Agreement</span>
           <div className="dt-kinds">
             {d.kinds.map(({ kind: k, why }) => {
+              const below = shared.some((r) => r.kinds.includes(k));
               return <button key={k} type="button" className={`dt-kind${kind === k ? ' on' : ''}`} aria-pressed={kind === k} disabled={!!why}
-                title={why ?? undefined} data-testid={`deal-kind-${k}`} onClick={() => d.setKind(k)}>
+                title={why ?? undefined} aria-describedby={below ? 'dt-kinds-why' : undefined} data-testid={`deal-kind-${k}`} onClick={() => d.setKind(k)}>
                 <TreatyEmblem kind={k} size={18} />
                 <span>{treatyLabel(k)}</span>
-                {why && <small className="dt-kind-why">{why}</small>}
+                {why && !below && <small className="dt-kind-why">{why}</small>}
               </button>;
             })}
           </div>
+          {shared.length > 0 && <p id="dt-kinds-why" className="dt-kinds-why" data-testid="deal-kinds-why">{shared.map((r) => r.text).join(' ')}</p>}
         </div>
 
         {deals ? <div className="dt-sides">

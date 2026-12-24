@@ -37,7 +37,7 @@ Moved verbatim from SKILL.md on 2026-11-22 (original order kept). The current ru
 - **Show a purchase's per-turn income change and its broke consequence before commit.** A Company costs 2 Gold a turn and turns barbarian when unpaid: the chosen row says "-3 to -5 a turn" and what happens at 0 (not yet built; open item).
 - **A section that adds more than about 4 rows folds to a best-3 preview** with "+N more" (the hire shop does the fold per seller; folding the whole shop is open).
 - **Rows blocked only by a shared "one at a time" rule keep their dimmed price, and the selected row shows an inline Cancel.**
-- **When 3 or more disabled rows share one reason, say it once in the section head.**
+- **When 3 or more disabled rows share one reason, say it once in the section head.** The deal table's agreement buttons say it once under their row ("At War: make Peace first."; `dealDraft.ts::kindReasons`, #2454); a reason only one or two share stays on the button.
 - **A far-zoom plaque never shows a bare number** (the contract countdown reads "7 turns" or "Last turn").
 - **"Countered by" lists only actions the rival controls** (outlast a public countdown, drain the treasury), never "sell to them" or a war that does not stop the faction hiring elsewhere.
 - **Glossary:** "tribute" is gone; the words are "Company" (a hired unit with a contract), "contract", "thin levies" (never "levy cap"), "hired from <empire>" (never "(Spartan)").
