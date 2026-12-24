@@ -326,7 +326,7 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     const id = (await safeCities(page))[0]!;
     const lose = (queued: boolean) => page.evaluate(({ id, queued }) => {
       const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
-      const rival = v.players.find((p) => p.faction === 'Byzantium') ?? v.players.find((p) => p.team !== v.team)!;
+      const rival = v.players.find((p) => p.faction === 'Byzantium')!;
       const views = [...s.views!];
       views[s.seat] = { ...v, diplomacy: { ...v.diplomacy, met: [...new Set([...(v.diplomacy.met ?? []), rival.team])] }, cities: v.cities.map((c) => c.id !== id || !c.detail ? c : { ...c, detail: { ...c.detail,
         producing: null, production_stored: 0, production_queue: queued ? [c.detail.options.find((o) => o.item.kind === 'Unit' && !o.resource_blocker)!.item] : [],
@@ -339,8 +339,7 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
 
     await lose(true);
     const line = page.getByTestId('city-race-lost');
-    await expect(line).toContainText(/^Marib Dam lost to the /);
-    await expect(line).not.toContainText('Choose a new build');
+    await expect(line).toContainText('Marib Dam lost to Byzantium');
     await expect(page.getByTestId('city-now')).toContainText('Waiting');
     expect(await fits(page, '[data-testid="city-tray"]')).toEqual([]);
     expect((await page.getByTestId('city-tray').boundingBox())!.height).toBeLessThanOrEqual(252);
@@ -350,7 +349,9 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     await expect(page.getByTestId('city-now')).not.toContainText('Waiting');
 
     await lose(false);
-    await expect(line).toHaveText(/^Marib Dam lost to the .+\. Choose a new build\.$/);
+    // The title asks for the choice, so the line only says why.
+    await expect(line).toHaveText('Marib Dam lost to Byzantium');
+    await expect(page.getByTestId('city-tray-title')).toHaveText(/^Choose what .+ builds$/);
     await expect(page.getByTestId('race-lost-resume')).toHaveCount(0);
     expect(await fits(page, '[data-testid="city-tray"]')).toEqual([]);
     await info.attach('race lost, nothing queued', { body: await page.screenshot(), contentType: 'image/png' });

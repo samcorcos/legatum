@@ -142,7 +142,7 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
     : refused ? <p className="m-line warn" role="alert" data-testid="production-refused">{refusalLine(refused)} Choose another build.</p>
     : city.razing ? <p className="m-line warn" data-testid="city-razing-status">Being razed: {Math.max(1, city.population)} turn{city.population === 1 ? '' : 's'} left</p>
     : alarm ? <p className={`m-line ${alarm.kind === 'attack' ? 'warn' : 'closing'}`} data-testid="city-alarm">{alarm.kind === 'attack' ? `${city.name} is under attack` : `Army closing on ${city.name}`}</p>
-    : now.raceLost ? <p className="m-line m-buying warn" data-testid="city-race-lost"><span><b>{itemName({ kind: 'Building', building: now.raceLost.building }, faction)}</b> lost to {withThe(empireIfMet(view, now.raceLost.winner))}{now.item || automated ? '' : '. Choose a new build.'}</span>
+    : now.raceLost ? <p className="m-line m-buying warn" data-testid="city-race-lost"><span><b>{itemName({ kind: 'Building', building: now.raceLost.building }, faction)}</b> lost to {withThe(empireIfMet(view, now.raceLost.winner))}</span>
       {now.item && !automated && <button type="button" className="m-link" data-testid="race-lost-resume" aria-label={`Resume ${now.name}`} disabled={view.finished} onClick={act.resume}>Resume</button>}</p>
     : buying ? <p className="m-line m-buying" data-testid="pending-purchase"><span>Buying <b>{itemLabel(view, city, buying.item)}</b> at turn end</span>
       <button type="button" className="m-link" disabled={view.finished} onClick={() => act.cancelBuy(buying.item)}>Cancel</button></p>
