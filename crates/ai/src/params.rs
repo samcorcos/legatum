@@ -1059,6 +1059,7 @@ const BUILTIN_HARD_FACTION_DECISIONS: &[(Faction, &str, i32)] = &[
     (Faction::India, "india_diwan_defer_turn", 120),
     (Faction::India, "india_last_office_value", 1600),
     (Faction::India, "india_office_savings", 1),
+    (Faction::India, "india_playbook", 0),
     (Faction::India, "industry_tech_bonus", 140),
     (Faction::India, "law_tech_bonus", 0),
     (Faction::India, "open_followup", 1),
