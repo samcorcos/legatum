@@ -1,6 +1,6 @@
 // The engagement queue's camera and skip keys (#2097 Part 2; legatum-ui "Engagement queue"). While your fights play
 // one at a time, the camera glides to each one only when it lies outside the central frame (QUEUE_SAFE_FRAME; its top
-// edge is measured over the map below the fight strip) or a panel covers its tile, and never again once the player takes the map: a drag or click (which also skips), a zoom, or an armed order (a mode
+// edge is measured over the map below the fight strip) or a panel covers its tile or the 40 px around it, and never again once the player takes the map: a drag or click (which also skips), a zoom, or an armed order (a mode
 // or a unit picked). A jump the game makes on its own (the advisor stands down while the queue plays) does not end
 // it. Esc or a map click or drag skips what is left; Space never does, it skips a unit.
 import { useGame } from '../store';

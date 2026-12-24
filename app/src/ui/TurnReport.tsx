@@ -137,6 +137,9 @@ export function TurnReport({ embedded = false }: { embedded?: boolean }) {
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     observer.observe(ribbon);
+    // The fight strip comes and goes in the lane above, and moves the report without resizing it.
+    const lane = game.querySelector('.moment-lane');
+    if (lane) observer.observe(lane);
     window.addEventListener('resize', measure);
     return () => {
       observer.disconnect();

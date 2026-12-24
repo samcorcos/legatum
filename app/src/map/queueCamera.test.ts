@@ -118,7 +118,7 @@ it('glides to a fight a panel covers, and never to a spot under one (#2428)', ()
   expect(at(600, 470, dock)).toEqual([600, 470]);
   // A panel over the middle: the fight goes beside it.
   const [x, y] = at(100, 100, new DOMRect(300, 0, 300, 600));
-  expect(x).toBe(690);
+  expect(x).toBe(700);
   expect(y).toBe(300);
   // Too little room for the tiles around it: its own tile still clears the panels.
   const [narrow] = at(100, 100, new DOMRect(0, 0, 450, 600), new DOMRect(550, 0, 450, 600));

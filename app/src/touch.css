@@ -184,6 +184,7 @@
      zoom a window can be 700.5 px tall, which "max-height: 700px" would miss. */
   @media (min-height: 701px) {
     .game .report { max-height: calc(100% - var(--story-top) - var(--report-drop, 0px) - var(--lens-height, 260px) - var(--lens-bottom) - 12px); }
+    .game:has(.fight-strip) .report { max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - var(--report-drop, 0px) - var(--lens-height, 260px) - var(--lens-bottom) - 20px); }
     .game:has(.moment-card) .report { max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - var(--lens-height, 260px) - var(--lens-bottom) - 20px); }
   }
   @media not all and (min-height: 701px) {
