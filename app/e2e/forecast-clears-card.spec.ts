@@ -29,6 +29,7 @@ async function open(page: Page, game: string) {
 /** Aim `unit` at `target` with the camera on each nearby tile in turn, and measure the forecast wherever the target lands mid-map. */
 async function sweep(page: Page, unit: number, target: Hex, name: string) {
   await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), unit);
+  await page.waitForTimeout(900); // the map's reveal glide settles first
   const seen: { x: number; width: number; share: number; cut: boolean; spill: string[]; text: string }[] = [];
   for (let dr = -1; dr <= 0; dr++) for (let dq = -4; dq <= 1; dq++) {
     await page.mouse.move(5, 5);
