@@ -85,7 +85,7 @@ pub fn make_brain(kind: BrainKind, state: &GameState, player: PlayerId) -> Box<d
 }
 
 /// The brain `make_brain` gives a scripted seat, with tuned parameters (`--ai-params`) as its
-/// base: an empty file changes nothing.
+/// base: an empty file changes nothing (Hard v2 setups aside: a params seat never plays it).
 #[cfg(not(target_arch = "wasm32"))]
 pub fn make_tuned_brain(
     state: &GameState,
