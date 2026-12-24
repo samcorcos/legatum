@@ -192,8 +192,8 @@ export function GameMenu() {
               Live game feedback · {liveFeedbackEnabled ? 'On' : 'Off'}
             </button>
           )}
-          <button onClick={() => (trigger.current?.focus(), setOpen(false), openGuide())}>How to Play <span className="menu-key">(?)</span></button>
-          {godView && <button onClick={() => (trigger.current?.focus(), set({ techOpen: true }), setOpen(false))}>Research</button>}
+          <button onClick={openWindow(() => openGuide())}>How to Play <span className="menu-key">(?)</span></button>
+          {godView && <button onClick={openWindow((techOpen) => set({ techOpen }))}>Research</button>}
           <hr />
           {kind === 'remote' ? (
             hostHere ? (

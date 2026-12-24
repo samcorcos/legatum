@@ -3,6 +3,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useGame } from '../store';
 import { GameMenu } from './GameMenu';
+import { useGuide } from './guideState';
 
 let owner: string | null = 'me';
 vi.mock('../platform/accounts', async (original) => ({
@@ -48,4 +49,21 @@ it.each([
   expect(container.querySelector('dialog')!.hasAttribute('data-game-overlay')).toBe(true);
   unmount();
   showModal.mockRestore();
+});
+
+it.each([
+  ['How to Play (?)', 'a key', 0, 'Menu'],
+  ['Research', 'a key', 0, 'Menu'],
+  ['How to Play (?)', 'a click', 1, 'Map'],
+  ['Research', 'a click', 1, 'Map'],
+])('%s opened with %s leaves the focus where closing it should put it', (row, _how, detail, back) => {
+  useGame.setState((s) => ({ observer: { ...s.observer, active: true, perspective: 'god' } }));
+  const { unmount } = render(<><div data-game-map="" tabIndex={0} aria-label="Map" /><GameMenu /></>);
+  fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+  fireEvent.click(screen.getByRole('button', { name: row }), { detail });
+  // Both windows are mounted elsewhere, so what has the focus now is what they will give it back to.
+  expect(document.activeElement?.getAttribute('aria-label')).toBe(back);
+  expect(useGuide.getState().open || useGame.getState().techOpen).toBe(true);
+  useGuide.getState().close();
+  unmount();
 });

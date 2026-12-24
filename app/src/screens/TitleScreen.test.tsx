@@ -339,3 +339,21 @@ it.each([
     resetAccountStateForTest();
   }
 });
+
+it.each([['Settings', '.title-settings button'], ['Sign in', '.title-account-trigger']])(
+  '%s takes the focus before its window opens, so closing the window gives it back', async (_name, selector) => {
+    setAccountsUrlForTest('https://accounts.playlegatum.com');
+    // Safari does not focus a clicked button; happy-dom does not either.
+    let heldBy: Element | null = null;
+    vi.spyOn(HTMLDialogElement.prototype, 'showModal').mockImplementation(function (this: HTMLDialogElement) {
+      heldBy = document.activeElement;
+      this.setAttribute('open', '');
+    });
+    await show(<TitleScreen />);
+    const button = host.querySelector<HTMLButtonElement>(selector)!;
+    await press(button);
+    expect(heldBy).toBe(button);
+    resetAccountStateForTest();
+    setAccountsUrlForTest(null);
+  },
+);
