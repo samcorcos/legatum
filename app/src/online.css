@@ -77,11 +77,12 @@
   color: var(--ink);
   border: var(--frame-pad) solid transparent;
   border-image: var(--frame-image);
-  box-shadow: inset 0 3px 0 var(--pc);
 }
 @media (hover: hover) {
   .join-seat:hover:not(:disabled) {
-    background: color-mix(in srgb, var(--pc) 7%, transparent);
+    /* The frame's own fill is opaque and would hide a tint: draw only its edges, over a tinted card. */
+    border-image-slice: 5;
+    background: color-mix(in srgb, var(--pc) 14%, var(--panel)) padding-box;
   }
 }
 .join-top {

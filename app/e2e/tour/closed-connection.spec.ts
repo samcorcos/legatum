@@ -44,5 +44,16 @@ for (const size of [...SIZES, { name: '390x664', width: 390, height: 664 }, { na
     const [rejoin, leave] = await Promise.all(['Rejoin', 'Leave'].map((name) => banner.getByRole('button', { name }).boundingBox()));
     expect(Math.abs(rejoin!.y - leave!.y)).toBeLessThan(8);
     await shot(page, size as (typeof SIZES)[number], 'c03-closed-with-notice');
+    if (!phone) return;
+    // The turn report is the tallest sheet: the banner stands clear above it, so its heading and close button stay in reach.
+    for (const [conn, reason] of [['closed', MSG_TOO_MANY_WINDOWS], ['reconnecting', null]] as const) {
+      await stage(page, conn, reason, null);
+      await page.evaluate(() => (window as unknown as GameWindow).legatum.setState((s) => ({ report: { turn: 1, hash: '', events: s.views!.map(() => []), lines: s.views!.map(() => []) }, reportOpen: true })));
+      const sheet = page.locator('.m-sheet');
+      await expect(sheet).toBeVisible();
+      await shot(page, size as (typeof SIZES)[number], `c04-${conn}-with-report`);
+      const [bar, open] = [(await page.locator('.conn-banner').boundingBox())!, (await sheet.boundingBox())!];
+      expect(bar.y + bar.height, `${conn} banner ends above the sheet`).toBeLessThanOrEqual(open.y);
+    }
   });
 });

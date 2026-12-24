@@ -103,6 +103,10 @@
 .mobile-game:has(.m-sheet) :is(.moment-lane, .era-notice) { display: none; }
 /* The loss notice has no timer, so it shows only over the map and its trays: a sheet or a full page hides it, and it comes back. */
 .mobile-game:has(.m-sheet, .m-dim, .m-rpage, .m-rp, .m-plate, .m-page) .losses-toast { display: none; }
+/* A lost connection's banner (screens/GameScreen.tsx) stays up over a sheet or a page. It says only that, without the
+   reason, and a tall sheet stops below it, so the sheet's heading and × stay in reach. */
+.mobile-game:has(.m-sheet, .m-rpage, .m-rp, .m-page) .closed-why p { display: none; }
+:root:root:root .mobile-game:has(> .conn-banner) .m-sheet { max-height: min(72%, calc(100% - 168px)); }
 
 /* G17 (a build replaced, a purchase): while your city's tray is the bottom surface, what happened and Undo sit in the
    tray's status line (trays/CityTray.tsx); the shell's notice (shell/Notices.tsx) steps back. */
