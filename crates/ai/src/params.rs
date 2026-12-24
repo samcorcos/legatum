@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub const PARAMS_SCHEMA: u32 = 1;
+const BENCH_GENE: &str = "armour_priority";
+const BENCH_FIRST_HALF: bool = true;
 
 /// Knob values as written in a parameter file: all five required, each 0-100.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1229,11 +1231,17 @@ impl DecisionParams {
 
     /// The shared defaults with this faction's built-in entries for `difficulty` applied.
     pub fn builtin_for_difficulty(faction: Faction, difficulty: AiDifficulty) -> Self {
-        Self::default().with_builtin_faction_difficulty(
+        let mut built = Self::default().with_builtin_faction_difficulty(
             faction,
             difficulty,
             &DecisionOverrides::default(),
-        )
+        );
+        // Benchmark only (#2969), never merged: the gene plays on one half of the peoples.
+        if difficulty == AiDifficulty::Hard {
+            let first = Faction::ALL.iter().position(|f| *f == faction).unwrap() % 2 == 0;
+            built.set_named(BENCH_GENE, (first == BENCH_FIRST_HALF) as i32);
+        }
+        built
     }
 
     /// Apply the faction's built-in entries to every gene still at its shared default.
