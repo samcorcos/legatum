@@ -17,8 +17,8 @@ import { eraUpCardFor, type EraUpCard } from './eraUp';
 import { scoreCheckFor, type ScoreCheckCard } from './scoreCheckCards';
 import { eraName } from '../ui/eraResearch';
 import { cardTitle, howSentence } from './ageCardText';
-import { KEPT, heldWith, vpCardFor, type VpCard, type VpGain } from './vpCards';
-const wonderHeldWith = (city: string): string => `Hold ${city} to keep the point. Losing it denies your point without awarding VP to the captor.`;
+import { KEPT, capitalHeldWith, heldWith, vpCardFor, type VpCard, type VpGain } from './vpCards';
+const wonderHeldWith = (city: string): string => `Hold ${city} to keep the point. If a rival takes it, you lose the point and they gain nothing.`;
 import { WONDER_INFO, wonderArt, wonderBonusSentence, wonderDiscoveryLine, wonderRewardText } from '../wonders';
 import { isAircraft, readyNotice } from '../airText';
 import { revealedByTech, withThe } from '../resources';
@@ -365,7 +365,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
   // A captured city's resistance, for a VP takeover: it replaces the city-taken card, which says this in its effect.
   const idle = (city: number) => {
     const left = after.cities.find((c) => c.id === city)?.detail?.resistance;
-    return left ? ` The city makes nothing for ${turnsWord(left)}.` : '';
+    return left ? ` The city makes nothing for ${turnsWord(left).replace(' ', '\u00a0')}.` : '';
   };
   // A rival's new count on the public track ("Rome: 6 of 10 VP."): every card about a rival's point states where it leaves them.
   const countOf = (id: PlayerId) => {
@@ -892,7 +892,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
             ...(!ours && countOf(e.captor) ? [countOf(e.captor)!] : [])],
           deltas: ours ? [{ counter: 'vp' as const, amount: 1 + workVp }] : [], emblem: 'captured' as const,
           ...(victim !== null && faction(victim) && !unknown(victim) ? { frame: faction(victim)! } : {}), seal: 1, ...(ours ? {} : { loss: true }) };
-        if (ours) push(i, e.captor, { ...card, gain: { name: e.name, how: `${You(e.captor)} took ${e.name}${from ? `, the original capital of ${from}` : ', a rival’s original capital'}${workVp ? `, with ${works.map((x) => theName(BUILDING_NAME[x.building])).join(' and ')}` : ''}.${idle(e.capital)}`, keep: heldWith(e.name) } });
+        if (ours) push(i, e.captor, { ...card, gain: { name: e.name, how: `${You(e.captor)} took ${e.name}${from ? `, the original capital of ${from}` : ', a rival’s original capital'}${workVp ? `, with ${works.map((x) => theName(BUILDING_NAME[x.building])).join(' and ')}` : ''}.${idle(e.capital)}`, keep: capitalHeldWith(e.name, 1 + workVp) } });
         else {
           const player = after.players.find((p) => p.id === e.captor);
           if (player) out.push({ ...card, id: `${after.turn}:${i}:${e.captor}`, eventIndex: i,

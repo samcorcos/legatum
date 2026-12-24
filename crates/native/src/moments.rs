@@ -2060,8 +2060,19 @@ mod tests {
         seen.detail.as_mut().unwrap().resistance = 6;
         for scored in [&regained, &taken] {
             let how = how(&view, scored);
-            assert!(how.contains("The city makes nothing for 6 turns."), "{how}");
+            assert!(
+                how.contains("The city makes nothing for 6\u{a0}turns."),
+                "{how}"
+            );
         }
+        // What losing the city costs, not what its captor gains: the founder scores nothing for taking it back.
+        let one = how(&view, &taken);
+        let lose = format!("Held, not kept. Lose {name} and you lose");
+        assert!(one.contains(&format!("{lose} the point.")), "{one}");
+        let out = moments(&view, &view, &[captured, taken, regained]);
+        let two = out[0].lines.join(" ");
+        assert_eq!(out[0].vp.as_ref().unwrap().gained, 2);
+        assert!(two.contains(&format!("{lose} both points.")), "{two}");
     }
 
     /// An empire you have not met is never named: "an unknown empire".

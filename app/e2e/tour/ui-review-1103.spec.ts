@@ -96,7 +96,7 @@ for (const size of SIZES) test.describe(`ui review 1103 ${size.name}`, () => {
     await expect(gain).toHaveAttribute('data-amount', '1');
     await expect(gain.getByRole('heading', { name: 'Marib Dam' })).toBeVisible();
     await expect(gain.getByTestId('vp-how')).toContainText(f.cityName);
-    await expect(gain.locator('.vp-keep')).toContainText('denies your point without awarding VP to the captor');
+    await expect(gain.locator('.vp-keep')).toContainText('you lose the point and they gain nothing');
     await page.waitForTimeout(600);
     await shot(page, size, 'm2-wonder-city-captured-by-you');
     const context = await soloContext(browser, { baseURL, viewport: { width: size.width, height: size.height } });

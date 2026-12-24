@@ -673,7 +673,7 @@ describe('world wonder moments', () => {
     expect(card.wonder).toBe(building);
     expect(filmUrl(`wonders/${card.wonder}`)).toContain(`/wonders/${building}/`);
     expect(worldWonderHistory(building)?.title).toBe(card.title);
-    expect(card.vp?.keep).toBe(`Hold ${c.name} to keep the point. Losing it denies your point without awarding VP to the captor.`);
+    expect(card.vp?.keep).toBe(`Hold ${c.name} to keep the point. If a rival takes it, you lose the point and they gain nothing.`);
   });
 
   it('regaining your own wonder city is one card naming the wonder and the 1 VP regained', () => {
@@ -685,7 +685,7 @@ describe('world wonder moments', () => {
     expect(moments).toHaveLength(1);
     expect(moments[0]).toMatchObject({ tier: 'legendary', title: 'Marib Dam', kicker: 'World wonder regained', place: c.name, effect: `+1 VP · regained from ${empireOfPlayer(view, r.id)}`, deltas: [{ counter: 'vp', amount: 1 }] });
     expect(moments[0].details).toContain(`Hold ${c.name} to keep your builder point.`);
-    expect(moments[0].vp?.keep).toBe(`Hold ${c.name} to keep the point. Losing it denies your point without awarding VP to the captor.`);
+    expect(moments[0].vp?.keep).toBe(`Hold ${c.name} to keep the point. If a rival takes it, you lose the point and they gain nothing.`);
     expect(moments[0].loss).toBeFalsy();
   });
 
@@ -693,11 +693,15 @@ describe('world wonder moments', () => {
     const c = city(), r = rival();
     const after = withWonder(c.id, 0);
     after.cities.find((x) => x.id === c.id)!.detail!.resistance = 6;
-    const how = (...scored: Event[]) => momentsForTurn([{ type: 'CityCaptured', city: c.id, from: r.id, to: 0 }, ...scored], 0, view, after).find((m) => m.vp)!.vp!.how;
-    const idle = ' The city makes nothing for 6 turns.';
+    const won = (...scored: Event[]) => momentsForTurn([{ type: 'CityCaptured', city: c.id, from: r.id, to: 0 }, ...scored], 0, view, after).find((m) => m.vp)!.vp!;
+    const how = (...scored: Event[]) => won(...scored).how;
+    const idle = ' The city makes nothing for 6\u00a0turns.';
     expect(how({ type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', vp: 1, again: true })).toBe(`You regained ${c.name}, where the Marib Dam stands.${idle}`);
     expect(how({ type: 'CapitalTaken', captor: 0, capital: c.id, name: c.name })).toBe(`You took ${c.name}, the original capital of ${empireOfPlayer(view, r.id)}.${idle}`);
     expect(how({ type: 'CapitalTaken', captor: 0, capital: c.id, name: c.name }, { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', vp: 1, again: true })).toBe(`You took ${c.name}, the original capital of ${empireOfPlayer(view, r.id)}, with the Marib Dam.${idle}`);
+    // What losing the city costs. Not what its captor gains: the founder scores nothing for taking its own capital back.
+    expect(won({ type: 'CapitalTaken', captor: 0, capital: c.id, name: c.name })).toMatchObject({ amount: 1, keep: `Held, not kept. Lose ${c.name} and you lose the point.` });
+    expect(won({ type: 'CapitalTaken', captor: 0, capital: c.id, name: c.name }, { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', vp: 1, again: true })).toMatchObject({ amount: 2, keep: `Held, not kept. Lose ${c.name} and you lose both points.` });
     after.colonias = [{ holder: 0, city: c.id, name: c.name, at: c.pos }] as typeof after.colonias;
     expect(how({ type: 'FactionGoalCompleted', player: 0, faction: 'Rome', vp: 2, again: true })).toBe(`You took ${c.name}, where the Colonia Victrix stands.${idle}`);
     // Founded on the turn another city was captured: it was not taken.
@@ -724,7 +728,7 @@ describe('world wonder moments', () => {
       { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', vp: 1, again: true },
     ], 0, view, view);
     expect(card).toMatchObject({ kicker: 'World wonder regained', title: 'Marib Dam', place: c.name });
-    expect(card.vp?.keep).toBe(`Hold ${c.name} to keep the point. Losing it denies your point without awarding VP to the captor.`);
+    expect(card.vp?.keep).toBe(`Hold ${c.name} to keep the point. If a rival takes it, you lose the point and they gain nothing.`);
   });
 
   it('losing your own wonder city is one loss card with the signed 1 VP', () => {
