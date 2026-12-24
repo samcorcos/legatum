@@ -37,7 +37,6 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     const stage = page.locator('dialog[data-testid="faction-stage"][open]');
     await expect(stage).toBeVisible();
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
-    // The list of peoples scrolls at 1000x600 (14 rows in a 555 px rail); clicking a row below scrolls it into view.
     console.log(`gallery overflow ${size.width}: ${await stage.locator('.fs-gallery').evaluate((el) => el.scrollHeight - el.clientHeight)}`);
     for (const faction of ['Random', ...FACTIONS] as const) {
       if (!shotFactions.includes(faction)) continue;

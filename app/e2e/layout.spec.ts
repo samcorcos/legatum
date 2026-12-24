@@ -121,6 +121,9 @@ test.describe(`${look} look`, () => {
         expect(box.y).toBeGreaterThanOrEqual(0);
         expect(box.x + box.width).toBeLessThanOrEqual(size.width);
         expect(box.y + box.height).toBeLessThanOrEqual(size.height);
+        // Every people shows at once: a scrolled list hid Rome, Russia and the Inca with nothing to say so.
+        const hidden = await stage.locator('.fs-gallery').evaluate((el) => el.scrollHeight - el.clientHeight);
+        expect(hidden, `list of peoples scrolls at ${size.width}×${size.height}`).toBeLessThanOrEqual(1);
         for (let i = 0; i < count; i++) {
           // Pick each tile the way a mouse does: scroll only the gallery, then click it. The click
           // chooses the faction and the dialog stays open.

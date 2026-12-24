@@ -687,6 +687,18 @@
     padding: 8px 12px;
   }
 }
+/* A laptop window (1000x600): shorter rows, so all 14 choices show without scrolling. Touch keeps the taller rows. */
+@media (min-width: 641px) and (max-height: 760px) and (pointer: fine) {
+  .fs-tile {
+    padding-block: 2px;
+  }
+  .fs-tile-text {
+    gap: 0;
+  }
+  .fs-tile .fs-thumb {
+    --rs: 28px !important; /* the size is an inline style */
+  }
+}
 
 /* Full desktop (e.g. 1440x900): generous proportions, large framed portrait & art showcases. */
 @media (min-height: 840px) and (min-width: 1240px) {
