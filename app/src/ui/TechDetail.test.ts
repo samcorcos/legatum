@@ -70,6 +70,21 @@ describe('city forecasts', () => {
     expect(text).toContain('Roma: 5 turns to build from scratch');
   });
 
+  it('gives no figures for a building that changes no yields', () => {
+    const own = (id: number, name: string) => ({ id, name, owner: 0, detail: { buildings: [], options: [], unavailable: [], producing: null, production_queue: [], yields } });
+    const show = (listed: number, after: object = yields) => {
+      const plain = { ...granary, item: { kind: 'Building', building: 'AirDefence' }, name: 'Air Defence', yields: {}, cost_breakdown: { total: listed, parts: [['Listed cost', listed]] }, cities: granary.cities!.map((c) => ({ ...c, yields_after: after })) } as unknown as TechUnlock;
+      const v = { ...empire('Rome', [own(1, 'Roma'), own(2, 'Capua')]), research: { unlocks: [plain], known: [] } } as unknown as PlayerView;
+      return renderToStaticMarkup(createElement(UnlockDetail, { view: v, unlock: plain, turns: 3 })).replace(/<[^>]+>/g, '');
+    };
+    // With a Where to build list, that leaves nothing for the section to say.
+    expect(show(600)).not.toContain('City forecasts');
+    expect(show(600, { total: { ...yields.total, gold: 9 } })).toContain('City forecasts');
+    // A cheap one keeps its build turns.
+    expect(show(50)).toContain('Roma: 5 turns to build from scratch');
+    expect(show(50)).not.toContain('9 Food');
+  });
+
   it('says what the figures mean once, however many cities there are', () => {
     expect(detail(empire('Rome')).split('what it makes once this is built')).toHaveLength(2);
   });
@@ -137,6 +152,11 @@ describe('city forecasts', () => {
     expect(both).toMatch(/Roma\s+9\s+Food/);
     expect(both).toContain('Capua');
     expect(both).not.toMatch(/turns|from scratch/);
+    // In the list's order, fastest first: Capua is second in the view and quicker here.
+    const quickCapua = forecasts({ ...bank, cities: bank.cities!.map((c) => ({ ...c, build_turns: c.city === 2 ? 3 : 9 })) } as TechUnlock);
+    expect(quickCapua.indexOf('Capua')).toBeLessThan(quickCapua.indexOf('Roma'));
+    // Only one city builds a Great Work.
+    expect(forecasts({ ...bank, item: { kind: 'Building', building: 'GrandCanal' }, name: 'Grand Canal' } as unknown as TechUnlock)).toContain('What a city would make with this built, at today');
     // A city that can't build it has no forecast, and the list above gives its reason.
     const oneBlocked = { ...bank, cities: bank.cities!.map((c, i) => (i ? { ...c, blocker: 'Requires Market', build_turns: null } : c)) } as TechUnlock;
     expect(forecasts(oneBlocked)).toContain('Roma');
