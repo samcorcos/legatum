@@ -120,6 +120,8 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
     await expect(why.getByTestId('why-assault')).toHaveCount(0);
     await expect(why.getByTestId('why-result')).toBeVisible();
     await phoneRules(page, '[data-testid="forecast-why"]');
+    // The sheet slides in for 200 ms: measure it where it stops.
+    await why.evaluate((el) => Promise.all((el.closest('.m-sheet') ?? el).getAnimations().map((a) => a.finished)));
     const box = (await why.boundingBox())!;
     expect(Math.abs(box.y + box.height - size.height)).toBeLessThanOrEqual(2);
     await page.waitForTimeout(300);

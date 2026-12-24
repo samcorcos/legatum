@@ -243,18 +243,22 @@ export function Tip({
       else if (ref.current) setRect(ref.current.getBoundingClientRect());
     };
     const reposition = () => { if (modeRef.current && ref.current) setRect(ref.current.getBoundingClientRect()); };
+    // A phone sheet or tray slides in: a tip placed on the way is measured again where it stops.
+    const settled = (e: AnimationEvent) => { if ((e.target as Element).matches('.m-sheet, .m-tray')) reposition(); };
     // A hover tip whose trigger leaves the view without a scroll (a panel collapses, a list reflows) goes too.
     const gone = mode === 'hover' && ref.current && typeof IntersectionObserver !== 'undefined'
       ? new IntersectionObserver((entries) => { if (entries.some((x) => !x.isIntersecting && x.boundingClientRect.width > 0)) close(); })
       : null;
     if (gone && ref.current) gone.observe(ref.current);
     window.addEventListener('resize', reposition);
+    document.addEventListener('animationend', settled, true);
     document.addEventListener('scroll', scrolled, true);
     document.addEventListener('keydown', dismiss, true);
     document.addEventListener('pointerdown', outside, true);
     return () => {
       gone?.disconnect();
       window.removeEventListener('resize', reposition);
+      document.removeEventListener('animationend', settled, true);
       document.removeEventListener('scroll', scrolled, true);
       document.removeEventListener('keydown', dismiss, true);
       document.removeEventListener('pointerdown', outside, true);
