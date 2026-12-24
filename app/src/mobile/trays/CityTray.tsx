@@ -135,17 +135,17 @@ export function CityTray({ city, view, act, onDetail, onPage }: { city: CityView
   const buying = orders.find((o): o is Extract<Order, { type: 'BuyItem' }> => o.type === 'BuyItem' && o.city === city.id);
   const close = () => useGame.getState().select(null);
   // One line, the most pressing: what just happened with Undo (G17; the floating notice steps back while the tray is
-  // up), frozen, refused, being razed, under attack, a wonder race lost, a purchase waiting for the turn's end, a captured city to keep or raze.
+  // up), frozen, refused, being razed, under attack, a purchase waiting for the turn's end, a wonder race lost, a captured city to keep or raze.
   const line: ReactNode = notice ? <p className="m-line m-buying" role="status" data-testid="city-notice"><span>{notice.text}</span>
       <button type="button" className="m-link" onClick={undoNotice}>Undo</button></p>
     : occupied ? <p className="m-line warn" data-testid="city-occupied">{occupied}</p>
     : refused ? <p className="m-line warn" role="alert" data-testid="production-refused">{refusalLine(refused)} Choose another build.</p>
     : city.razing ? <p className="m-line warn" data-testid="city-razing-status">Being razed: {Math.max(1, city.population)} turn{city.population === 1 ? '' : 's'} left</p>
     : alarm ? <p className={`m-line ${alarm.kind === 'attack' ? 'warn' : 'closing'}`} data-testid="city-alarm">{alarm.kind === 'attack' ? `${city.name} is under attack` : `Army closing on ${city.name}`}</p>
-    : now.raceLost ? <p className="m-line m-buying warn" data-testid="city-race-lost"><span><b>{itemName({ kind: 'Building', building: now.raceLost.building }, faction)}</b> lost to {withThe(empireIfMet(view, now.raceLost.winner))}</span>
-      {now.item && !automated && <button type="button" className="m-link" data-testid="race-lost-resume" aria-label={`Resume ${now.name}`} disabled={view.finished} onClick={act.resume}>Resume</button>}</p>
     : buying ? <p className="m-line m-buying" data-testid="pending-purchase"><span>Buying <b>{itemLabel(view, city, buying.item)}</b> at turn end</span>
       <button type="button" className="m-link" disabled={view.finished} onClick={() => act.cancelBuy(buying.item)}>Cancel</button></p>
+    : now.raceLost ? <p className="m-line m-buying warn" data-testid="city-race-lost"><span><b>{itemName({ kind: 'Building', building: now.raceLost.building }, faction)}</b> lost to {withThe(empireIfMet(view, now.raceLost.winner))}</span>
+      {now.item && !automated && <button type="button" className="m-link" data-testid="race-lost-resume" aria-label={`Resume ${now.name}`} disabled={view.finished} onClick={act.resume}>Resume</button>}</p>
     : razeOffered(city) === 'yes' && razeStep(city, orders) === 'off' ? <p className="m-line" data-testid="city-captured-status">
       <button type="button" className="m-link" onClick={() => { onPage(); feel.select(); }}>Captured: keep or raze on its page<span aria-hidden="true"> ›</span></button></p>
     : null;

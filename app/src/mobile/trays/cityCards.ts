@@ -280,7 +280,7 @@ export interface CityNow {
   /** The head waits (for supply, or a lost wonder race): it is not being built this turn. */
   waiting: boolean;
   /** A rival completed the wonder this city was building, and you have not chosen what it builds next, even with a queue
-   * waiting behind it: the desktop panel's `raceLost`. */
+   * waiting behind it. As the desktop panel's `raceLost`, except that it is null while Egypt works on the Royal Tomb. */
   raceLost: WonderLoss | null;
   /** The choice was changed this turn and starts at Ready. */
   changed: boolean;

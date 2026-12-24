@@ -344,7 +344,24 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     expect(await fits(page, '[data-testid="city-tray"]')).toEqual([]);
     expect((await page.getByTestId('city-tray').boundingBox())!.height).toBeLessThanOrEqual(252);
     await info.attach('race lost, queue waiting', { body: await page.screenshot(), contentType: 'image/png' });
-    await page.getByTestId('race-lost-resume').tap();
+    // Resume keeps its size beside the line, and a tap up to 8 px above or below it is still Resume, not City or ×.
+    const resume = page.getByTestId('race-lost-resume');
+    expect(await resume.evaluate((el) => {
+      const r = el.getBoundingClientRect(), x = r.x + r.width / 2;
+      return [r.top - 8, r.top + r.height / 2, r.bottom + 7].map((y) => el.contains(document.elementFromPoint(x, y)));
+    })).toEqual([true, true, true]);
+    // A purchase ordered this turn takes the line, so its Cancel stays in reach.
+    const purchase = (on: boolean) => page.evaluate(({ id, on }) => {
+      const s = (window as unknown as GameWindow).legatum.getState(), orders = [...s.orders];
+      const mine = (orders[s.seat] ?? []).filter((o) => o.type !== 'BuyItem');
+      orders[s.seat] = on ? [...mine, { type: 'BuyItem', city: id, item: { kind: 'Building', building: 'Forge' } }] : mine;
+      s.set({ orders });
+    }, { id, on });
+    await purchase(true);
+    await expect(page.getByTestId('pending-purchase')).toContainText('Buying Forge');
+    await expect(line).toHaveCount(0);
+    await purchase(false);
+    await resume.tap();
     await expect(line).toHaveCount(0);
     await expect(page.getByTestId('city-now')).not.toContainText('Waiting');
 
