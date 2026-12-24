@@ -108,7 +108,7 @@ describe('alarmsForTurn', () => {
     expect(alarmHeadline(view, [against[1]])).toMatch(/ join the war against you$/);
     const newlyAllied: Event = { type: 'TreatyActivated', relation: relation(1, 3, [], view.turn - 1, 'Alliance') };
     const alliedWar = alarmsForTurn([newlyAllied, joined(3, 0, 1, [1])], prev, view);
-    expect(alliedWar[0].line.text).toMatch(/allied with .* and joined its war against you/);
+    expect(alliedWar[0].line.text).toMatch(/allied with .* and joined (its|their) war against you/);
     expect(alarmHeadline(view, alliedWar)).toBe(alliedWar[0].line.text.replace(/ · started turn \d+$/, ''));
     const city = structuredClone(view);
     city.cities.push({ ...structuredClone(city.cities[0] ?? { id: 0, owner: 1, name: 'Home', pos: { q: 3, r: 3 } } as never), id: 77, owner: 1, name: 'Brasslock', pos: { q: 3, r: 3 } });

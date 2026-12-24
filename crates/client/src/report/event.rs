@@ -250,7 +250,7 @@ impl Ctx<'_> {
         } else if b == self.own_team() {
             format!("with {}", self.empire(a))
         } else {
-            format!("between {} and {}", self.empire(a), self.empire(b))
+            format!("between {}", both(&self.empire(a), &self.empire(b)))
         }
     }
 
@@ -2514,6 +2514,16 @@ fn shortage_line(
         .tone(ctx.tone_for(player, false))
 }
 
+/// Two sides of a war or treaty: a team of two ("the Mongols and Rome") takes a comma before the other side.
+fn both(a: &str, b: &str) -> String {
+    let comma = if a.contains(" and ") || b.contains(" and ") {
+        ","
+    } else {
+        ""
+    };
+    format!("{a}{comma} and {b}")
+}
+
 /// A diplomacy event: treaties and offers are named by the empires involved, never by their ids.
 fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
     let own = ctx.own_team();
@@ -2699,10 +2709,15 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
                     if t.state == RelationState::Alliance && t.between(*team, *ally))
             });
             if new_ally && enemy == own {
+                let their = if plural_name(&ctx.empire_label(*ally)) {
+                    "their"
+                } else {
+                    "its"
+                };
                 return Some(
                     dip(
                         &[r.a, r.b],
-                        format!("{joiner} allied with {friend} and joined its war against you"),
+                        format!("{joiner} allied with {friend} and joined {their} war against you"),
                     )
                     .weight(2)
                     .tone(Tone::Bad),
@@ -2807,9 +2822,8 @@ fn diplomacy_line(ctx: &Ctx, e: &Event) -> Option<ReportLine> {
         Event::PeaceEstablished { relation: r } => dip(
             &[r.a, r.b],
             format!(
-                "Peace: {} and {} · begins turn {}",
-                ctx.side(r.a),
-                ctx.side(r.b),
+                "Peace: {} · begins turn {}",
+                both(&ctx.side(r.a), &ctx.side(r.b)),
                 r.effective_turn
             ),
         )
@@ -2952,9 +2966,8 @@ fn peace_war(ctx: &Ctx, p: &PeaceProposal) -> Option<String> {
         format!("your war with {}", ctx.empire(p.from))
     } else {
         format!(
-            "the war between {} and {}",
-            ctx.empire(p.from),
-            ctx.empire(p.to)
+            "the war between {}",
+            both(&ctx.empire(p.from), &ctx.empire(p.to))
         )
     })
 }
@@ -2979,7 +2992,7 @@ fn war_text(ctx: &Ctx, r: &Relation) -> (String, Tone) {
     let turn = ctx
         .before
         .map_or(ctx.after.turn.wrapping_sub(1), |v| v.turn);
-    let sides = format!("War: {} and {}", ctx.side(r.a), ctx.side(r.b));
+    let sides = format!("War: {}", both(&ctx.side(r.a), &ctx.side(r.b)));
     if r.effective_turn != turn {
         let tone = if on_us { Tone::Bad } else { Tone::Neutral };
         return (format!("{sides} · begins turn {}", r.effective_turn), tone);
@@ -3410,6 +3423,15 @@ mod tests {
         let met = told(vec![TeamId(1)]);
         assert!(met.starts_with("Egypt's Royal Tomb is gone: "), "{met}");
         assert!(met.ends_with("Egypt may build another"), "{met}");
+    }
+
+    #[test]
+    fn a_team_of_two_is_kept_apart_from_the_other_side() {
+        assert_eq!(super::both("you", "the Celts"), "you and the Celts");
+        assert_eq!(
+            super::both("the Mongols and Rome", "Sparta"),
+            "the Mongols and Rome, and Sparta"
+        );
     }
 
     /// "the Celts" inside a sentence, "The Celts" at its start, and the verb still plural (TS `formatEventLine`).

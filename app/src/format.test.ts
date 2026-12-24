@@ -66,6 +66,7 @@ it('says "the" before a people in diplomacy and victory lines, with the verb sti
   expect(text({ type: 'VictoryHoldBroken', team: 3, vp: 9, target: 10, turns_held: 1 } as unknown as Event)).toMatch(/^The Inca's hold on 10 VP/);
   const peace = { a: 0, b: 1, state: 'Peace', effective_turn: 5, guarantee_until: 15, version: 1, security: null, declarers: [] };
   expect(text({ type: 'PeaceEstablished', relation: peace } as unknown as Event)).toBe('Peace: you and the Mongols · begins turn 5');
+  expect(text({ type: 'PeaceEstablished', relation: { ...peace, a: 4, b: 3 } } as unknown as Event)).toBe('Peace: the Celts and Rome, and the Inca · begins turn 5');
   const offer = { id: 7, kind: 'Trade', from: 1, to: 2, proposer: 1, created_turn: 2, respond_by: 4, relation_version: 0, gold: 40 };
   expect(text({ type: 'ProposalCreated', proposal: offer } as unknown as Event)).toContain('from the Mongols to Rome · the Mongols offer 40 Gold');
 });

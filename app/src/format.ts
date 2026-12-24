@@ -1078,6 +1078,8 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
   // An empire as a sentence names it ("the Celts"); `label` is its bare name, for the verb that follows.
   const label = (team: number) => empireLabel(ctx, team);
   const empire = (team: number) => withThe(label(team));
+  // Two sides of a war or treaty: a team of two ("the Mongols and Rome") takes a comma before the other side.
+  const both = (a: string, b: string) => `${a}${`${a}${b}`.includes(' and ') ? ',' : ''} and ${b}`;
   const diplomacyLine = (text: string, opts: Partial<ReportLine> = {}) => line('diplomacy', cap(text), {
     players: diplomaticTeams(e).flatMap((t) => ctx.teamPlayers?.(t) ?? []), ...(other === undefined ? {} : { empire: other }), ...opts,
   });
@@ -1085,7 +1087,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
   const toneFor = (p: PlayerId, good = true) => (mine(p) ? (good ? 'good' : 'bad') : 'neutral');
   const treaty = (id: number) => ctx.treatyKind?.(id) ?? 'Treaty';
   // Treaties and offers are named by the empires involved, never by their internal ids.
-  const between = (a: number, b: number) => a === ctx.teamId ? `with ${empire(b)}` : b === ctx.teamId ? `with ${empire(a)}` : `between ${empire(a)} and ${empire(b)}`;
+  const between = (a: number, b: number) => a === ctx.teamId ? `with ${empire(b)}` : b === ctx.teamId ? `with ${empire(a)}` : `between ${both(empire(a), empire(b))}`;
   const offer = (p: { kind?: Parameters<typeof offerLabel>[0]['kind']; from: number; to: number; required_teams?: number[] }) => {
     if ((p.kind ?? 'Peace') === 'Peace' && ctx.teamId !== undefined && [p.from, p.to].includes(ctx.teamId))
       return `Peace with ${empire(p.from === ctx.teamId ? p.to : p.from)}`;
@@ -1107,14 +1109,14 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     ctx.teamId === p.to ? 'answer' : ctx.teamId === p.from ? 'they answer' : 'answer due';
   const peaceWar = (p: { from: number; to: number }) => ctx.teamId === p.from || ctx.teamId === p.to
     ? `your war with ${empire(ctx.teamId === p.from ? p.to : p.from)}`
-    : `the war between ${empire(p.from)} and ${empire(p.to)}`;
+    : `the war between ${both(empire(p.from), empire(p.to))}`;
   const peaceDetails = (p: { kind?: string; from: number; to: number; required_teams?: number[] }, accepted = false) => {
     if ((p.kind ?? 'Peace') !== 'Peace' || !p.required_teams?.length) return [];
     const continued = (ctx.peaceContinuing?.(p.from, p.to) ?? []).map(([a, b]) => {
       const owner = a === ctx.teamId || b === ctx.teamId ? ctx.teamId : [a, b].includes(p.from) ? p.from : p.to;
       const enemy = a === owner ? b : a;
       return owner === ctx.teamId ? `Your war with ${empire(enemy)} continues.`
-        : `The war between ${empire(owner!)} and ${empire(enemy)} continues.`;
+        : `The war between ${both(empire(owner!), empire(enemy))} continues.`;
     });
     return [[`Peace ${accepted ? 'ended' : 'would end'} only ${peaceWar(p)}.`,
       ...continued, accepted ? 'Both teams agreed.' : 'Both teams must agree.'].join(' ')];
@@ -1291,7 +1293,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
             details: ['No treaty stood between you, so the declaration took effect at once (a surprise war).'],
           });
         }
-        return diplomacyLine(`War: ${team(r.a)} and ${team(r.b)} · started this turn`, {
+        return diplomacyLine(`War: ${both(team(r.a), team(r.b))} · started this turn`, {
           weight: 2, tone: 'neutral', details: [`Declared by ${r.declarers.map(team).join(' and ')}.`,
             r.declarers.includes(ctx.teamId ?? -1)
               ? 'No treaty stood between you, so the war began at once and the attacks you ordered took place this turn.'
@@ -1299,7 +1301,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         });
       }
       const onYou = ctx.teamId !== undefined && [r.a, r.b].includes(ctx.teamId) && !r.declarers.includes(ctx.teamId);
-      return diplomacyLine(`War: ${team(r.a)} and ${team(r.b)} · begins turn ${r.effective_turn}`, {
+      return diplomacyLine(`War: ${both(team(r.a), team(r.b))} · begins turn ${r.effective_turn}`, {
         weight: 2, tone: onYou ? 'bad' : 'neutral', details: [`Declared by ${r.declarers.map(team).join(' and ')}.`,
           `Turn ${r.effective_turn - 1} played out at Peace. Both teams can plan before the first combat in turn ${r.effective_turn}.`],
       });
@@ -1316,7 +1318,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
         && ((event.relation.a === e.team && event.relation.b === e.ally)
           || (event.relation.b === e.team && event.relation.a === e.ally)));
       if (alliedNow && enemy === you) {
-        return diplomacyLine(`${name(e.team)} allied with ${name(e.ally)} and joined its war against you`, {
+        return diplomacyLine(`${name(e.team)} allied with ${name(e.ally)} and joined ${pluralName(label(e.ally)) ? 'their' : 'its'} war against you`, {
           weight: 2, tone: 'bad', details: ['Allies defend each other at once.'],
         });
       }
@@ -1365,7 +1367,7 @@ function formatEventLine(e: Event, ctx: ReportContext): ReportLine {
     case 'PeaceEstablished': {
       const r = e.relation;
       const team = (id: number) => withThe(ctx.teamName?.(id) ?? `Team ${id}`);
-      return diplomacyLine(`Peace: ${team(r.a)} and ${team(r.b)} · begins turn ${r.effective_turn}`, {
+      return diplomacyLine(`Peace: ${both(team(r.a), team(r.b))} · begins turn ${r.effective_turn}`, {
         weight: 2, details: [`Guaranteed through turn ${r.guarantee_until - 1}. Earliest new War: turn ${r.guarantee_until}.`,
           'Borders are closed. Units left inside may stay, but can’t attack, heal or fortify there. Each move must bring them closer to an exit.'],
       });
