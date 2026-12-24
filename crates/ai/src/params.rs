@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 pub const PARAMS_SCHEMA: u32 = 1;
-const BENCH_GENE: &str = "armour_priority";
-const BENCH_FIRST_HALF: bool = false;
+const BENCH_GENE: &str = "strategic_supply_priority";
+const BENCH_FIRST_HALF: bool = true;
 
 /// Knob values as written in a parameter file: all five required, each 0-100.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
