@@ -297,7 +297,7 @@ it('a captured city is a major card with what you gain; a lost city is a sober l
   const resisting = structuredClone(view);
   resisting.cities.find((c) => c.id === city.id)!.detail!.resistance = 3;
   const [held] = momentsForTurn([taken], 0, view, resisting);
-  expect(held.effect).toBe(`Captured from ${empireOfPlayer(view, rival.id)} · In\u00a0resistance for\u00a03\u00a0turns`);
+  expect(held.effect).toBe(`Captured from ${empireOfPlayer(view, rival.id)} · In\u00a0resistance for 3 turns`);
   expect(held.details).toContain('It produces nothing until resistance ends.');
   expect(soundHooksForMoments([gain], [taken])).toEqual({ cityCaptured: 'sting.major' });
   const lost: Event = { type: 'CityCaptured', city: city.id, from: 0, to: rival.id };

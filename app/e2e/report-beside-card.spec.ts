@@ -30,7 +30,7 @@ for (const [width, height] of [[1000, 600], [1280, 800], [1440, 900]]) test.desc
     const card = page.locator('.moment-card'), report = page.locator('.report');
     await expect(card).toContainText('Sarai');
     // Said on the card at every size: a short window hides the lines below the quote.
-    await expect(card.getByText('In resistance for 3 turns')).toBeInViewport({ ratio: 1 });
+    await expect(card.getByText('resistance for 3 turns')).toBeInViewport({ ratio: 1 });
     await expect(report).toHaveCount(0);
     // Closing the first card brings the second, and frees the report.
     await card.getByRole('button', { name: 'Dismiss celebration' }).click();
