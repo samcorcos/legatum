@@ -120,6 +120,8 @@ describe('where to build', () => {
     // A reason every city shares speaks for them all.
     const other = { ...idleForge, id: 6, name: 'Thun' };
     expect(whereSummary(whereToBuild(view([idleForge, other], [factory]), FACTORY, [])).text).toBe('No city can build it now: every Forge is idle (no Iron)');
+    const built = unlock(FACTORY, 'Electricity', 400, { 7: { blocker: 'The Factory already stands in this city' } });
+    expect(whereSummary(whereToBuild(view([idleForge, other, city({ id: 7, name: 'Visp' })], [built]), FACTORY, [])).text).toBe('No other city can build it now: every other Forge is idle (no Iron)');
     // The tomb's work ends by itself; the shortage doesn't, so the row keeps naming the resource.
     const tomb = whereToBuild({ ...view([idle, waiting], [factory]), actions: { tomb: { working: true } } } as unknown as PlayerView, FACTORY, []);
     expect(tomb.sites.map((s) => [s.reason, !!s.waits])).toEqual([['Needs Oil', false], ['Needs Oil', false]]);

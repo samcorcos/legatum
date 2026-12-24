@@ -219,13 +219,14 @@ export function whereSummary(w: WhereToBuild, here?: number, why = true): WhereS
     if (w.sites.some((s) => s.waits)) return { kind: 'none', text: 'Your cities build nothing while you work on the Royal Tomb' };
     const without = w.sites.filter((s) => s.reason !== ALREADY_BUILT);
     if (w.sites.length > 0 && without.length === 0) return { kind: 'none', text: ALL_HAVE_IT };
-    const none = `No ${without.length < w.sites.length ? 'other ' : ''}city can build it now`;
+    const other = without.length < w.sites.length ? 'other ' : '';
+    const none = `No ${other}city can build it now`;
     // One city's reason is the answer only when every city without the building shares it.
     const reasons = [...new Set(without.map((s) => s.reason))];
     const shared = reasons.length === 1 ? reasons[0] : null;
     if (!shared) return { kind: 'none', text: none };
     // "Its Forge is idle" sits in a city's own row; this line speaks for them all.
-    const why = shared.startsWith('Its ') ? shared.replace(/^Its/, 'every') : `${shared.charAt(0).toLowerCase()}${shared.slice(1)}`;
+    const why = shared.startsWith('Its ') ? shared.replace(/^Its /, `every ${other}`) : `${shared.charAt(0).toLowerCase()}${shared.slice(1)}`;
     return { kind: 'none', text: `${none}: ${why}` };
   }
   const mine = here === undefined ? undefined : w.sites.find((s) => s.cityId === here);
