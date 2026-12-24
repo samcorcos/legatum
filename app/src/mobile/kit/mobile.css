@@ -193,7 +193,7 @@ button.m-fl, .m-fl button { -webkit-tap-highlight-color: transparent; touch-acti
 .m-orb.danger { color: var(--bad); } .m-orb.danger u { border-color: var(--bad); }
 .m-orb:disabled { color: var(--muted); cursor: default; }
 .m-orb:disabled u { border: 1px dashed var(--rule-2); color: var(--rule-2); background: none; }
-.m-orb small { display: block; font-weight: 500; font-size: 12px; color: var(--bad); }
+.m-orb small { display: block; font-weight: 500; font-size: 12px; }
 .m-orb small.sub { color: var(--ink-2); font-variant-numeric: lining-nums tabular-nums; }
 .m-aim { display: flex; align-items: center; gap: 8px; min-height: 44px; }
 .m-aim p { flex: 1; margin: 0; font-weight: 600; font-size: 14px; line-height: 1.2; }
