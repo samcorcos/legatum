@@ -10,6 +10,7 @@ import { empireLocation, empireNameOf, empireOfPlayer, placeName, UNKNOWN_EMPIRE
 import { isBarbarian } from '../barbarians';
 import { blockedQueueHead, wonderLostLine } from '../wonderRace';
 import { distance, fromOffset, hexAt, hexEq, tileIndex } from '../hex';
+import { turnsWord } from '../victoryHold';
 import { allianceTerms } from '../treaties';
 import { unlockCardFor, type UnlockCard } from './unlockCard';
 import { eraUpCardFor, type EraUpCard } from './eraUp';
@@ -728,7 +729,6 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
           push(i, e.buyer, { tier: 'major', at: city?.pos ?? null, title: cityName(e.city), effect: `Bought from ${empire(e.seller)} for ${paid} Gold`, kicker: 'A city bought',
             lore: 'The banners changed. The city remains.', deltas: [], emblem: 'captured',
             details: [
-              ...(city ? [`Population ${city.population}.`] : []),
               ...(d?.buildings.length ? [`Buildings kept: ${d.buildings.map((b) => itemName({ kind: 'Building', building: b }, faction(e.buyer))).join(', ')}.`] : []),
               'A bought city does not resist: it produces from the first turn.',
             ] });
@@ -784,12 +784,13 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         }
         if (team.has(e.to) && !team.has(e.from)) {
           const d = city?.detail;
-          push(i, e.to, { tier: 'major', at: city?.pos ?? null, title: cityName(e.city), effect: city?.founder === e.to ? `Retaken from ${nameOf(e.from)}` : `Captured from ${nameOf(e.from)}`, kicker: 'A city taken',
+          push(i, e.to, { tier: 'major', at: city?.pos ?? null, title: cityName(e.city), kicker: 'A city taken',
+            // Resistance is in the effect: short windows and phones hide the detail lines.
+            effect: `${city?.founder === e.to ? 'Retaken' : 'Captured'} from ${nameOf(e.from)}${d?.resistance ? ` · In resistance for ${turnsWord(d.resistance)}` : ''}`,
             lore: 'The banners changed. The city remains.', deltas: [], emblem: 'captured',
             details: [
-              ...(city ? [`Population ${city.population}.`] : []),
               ...(d?.buildings.length ? [`Buildings kept: ${d.buildings.map((b) => itemName({ kind: 'Building', building: b }, faction(e.to))).join(', ')}.`] : []),
-              ...(d?.resistance ? [`In resistance for ${d.resistance} turns: it produces nothing until resistance ends.`] : []),
+              ...(d?.resistance ? ['It produces nothing until resistance ends.'] : []),
             ] });
         } else if (team.has(e.from) && !team.has(e.to)) {
           // A rival capital you held takes its point with it: the loss is said on the card, never left to the report.
