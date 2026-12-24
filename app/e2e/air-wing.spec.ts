@@ -415,7 +415,7 @@ for (const size of SIZES) {
       }, reason);
       await guarantee('Peace is guaranteed');
       await fighter.getByRole('button', { name: /^Strike/ }).click();
-      await expect(fighter.locator('.air-target')).toContainText("Can't declare War now");
+      await expect(fighter.locator('.air-target').first()).toContainText("Can't declare War now");
       await expect(fighter.locator('.act.primary')).toHaveText(/^Stay on guard/);
       const heights = await fighter.locator('.act-pair .act').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
       expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(0.6);
