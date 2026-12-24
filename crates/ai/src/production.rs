@@ -2232,6 +2232,7 @@ impl Planner<'_> {
             if self.mongol_horde() {
                 extra = extra.max(2);
             }
+            // Gene `aztecs_playbook` `AZTEC_LEAN_ARMY`: small current-era field army.
             if self.faction == Faction::Aztecs
                 && self.decisions.aztecs_playbook & AZTEC_LEAN_ARMY != 0
             {
@@ -2253,6 +2254,7 @@ impl Planner<'_> {
                 + self.decisions.army_rush_extra
                 + i32::from(self.view().turn > self.decisions.rush_window_turn as u32);
         }
+        // Against a public VP leader, the garrison budget alone concedes the race.
         let pressure = if self.has_reachable_enemy_city() {
             self.conquest_pressure()
         } else {
@@ -3392,18 +3394,15 @@ impl Planner<'_> {
             && self.view().turn <= 35
             && tally.army < 4
         {
-            let item = [UnitKind::Horseman, UnitKind::Spearman]
-                .into_iter()
-                .map(|unit| ProductionItem::Unit { unit })
-                .find(|i| {
-                    c.detail.as_ref().is_some_and(|d| {
-                        d.options
-                            .iter()
-                            .any(|o| o.item == *i && o.turns > 0 && o.resource_blocker.is_none())
-                    })
-                });
-            if let Some(item) = item {
-                return self.early_choice(item, "mongol opening: early Horseman guard");
+            let horse = ProductionItem::Unit {
+                unit: UnitKind::Horseman,
+            };
+            if c.detail.as_ref().is_some_and(|d| {
+                d.options
+                    .iter()
+                    .any(|o| o.item == horse && o.turns > 0 && o.resource_blocker.is_none())
+            }) {
+                return self.early_choice(horse, "mongol opening: early Horseman guard");
             }
         }
         let alarm = self.conqueror_alarm(c);
