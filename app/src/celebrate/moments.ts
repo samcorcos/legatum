@@ -785,8 +785,8 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         if (team.has(e.to) && !team.has(e.from)) {
           const d = city?.detail;
           push(i, e.to, { tier: 'major', at: city?.pos ?? null, title: cityName(e.city), kicker: 'A city taken',
-            // Resistance is in the effect: short windows and phones hide the detail lines.
-            effect: (city?.founder === e.to ? `Retaken from ${nameOf(e.from)}` : `Captured from ${nameOf(e.from)}`) + (d?.resistance ? ` · In resistance for ${turnsWord(d.resistance)}` : ''),
+            // Resistance is in the effect: short windows and phones hide the detail lines. It breaks before "In", never after it.
+            effect: (city?.founder === e.to ? `Retaken from ${nameOf(e.from)}` : `Captured from ${nameOf(e.from)}`) + (d?.resistance ? ` · In\u00a0resistance for\u00a0${turnsWord(d.resistance).replace(' ', '\u00a0')}` : ''),
             lore: 'The banners changed. The city remains.', deltas: [], emblem: 'captured',
             details: [
               ...(d?.buildings.length ? [`Buildings kept: ${d.buildings.map((b) => itemName({ kind: 'Building', building: b }, faction(e.to))).join(', ')}.`] : []),
