@@ -59,7 +59,7 @@ export function WhereToBuild({ item, here, preview = false, onEdit, open, hideNo
   };
   const goTo = (site: BuildSite) => useGame.getState().select({ kind: 'city', id: site.cityId }, true);
   return (
-    <details className={`wtb ${summary.kind}`} data-testid="where-to-build" data-item={itemKey(item)} open={open} onToggle={(e) => setListed(e.currentTarget.open)}>
+    <details className={`wtb ${summary.kind}`} data-testid="where-to-build" data-item={itemKey(item)} open={listed} onToggle={(e) => setListed(e.currentTarget.open)}>
       <summary>
         {/* Once the list is open and scrolled, its sticky head still says which item it is about. */}
         <span className="wtb-item">{name}</span>
