@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { FixtureClient } from '../test/fixtureEngine';
 import { useGame } from '../store';
 import type { PlayerView, ProductionItem } from '../types';
-import { WhereToBuild } from './WhereToBuild';
+import { WhereToBuild, WhereToBuildLine } from './WhereToBuild';
 
 let host: HTMLDivElement;
 let root: Root;
@@ -109,7 +109,7 @@ it('a city short of the resource names it, and offers Queue only behind another 
   Object.assign(busy, { producing: market, production_queue: [] });
   Object.assign(waiting, { producing: market, production_queue: [item] });
   const list = render(view, item);
-  expect(list.querySelector('[data-testid="where-line"]')!.textContent).toBe('No city can build it now: they need Oil');
+  expect(list.querySelector('[data-testid="where-line"]')!.textContent).toBe('No city can build it now: you need Oil');
   const row = (id: number) => list.querySelector<HTMLElement>(`[data-testid="wtb-row"][data-city="${id}"]`)!;
   const acts = (id: number) => [...row(id).querySelectorAll('.wtb-act')].map((b) => b.textContent);
   expect(cityIds.map(acts)).toEqual([[], ['Queue here'], []]);
@@ -170,4 +170,19 @@ it.each([
   const afterRows = rows(list).map((row) => ({ city: row.dataset.city, turns: turns(row) }));
   expect(afterRows.map((row) => row.city)).toEqual(before.map((row) => row.city));
   expect(afterRows.filter((row) => row.city !== String(targetCity))).toEqual(before.filter((row) => row.city !== String(targetCity)));
+});
+
+it('the hovercard lists the cities only when they differ', async () => {
+  const { view, item, cityIds } = await fixture();
+  const hover = () => {
+    useGame.setState({ views: [structuredClone(view)], humans: [view.me], seat: 0, orders: [[]] });
+    act(() => root.render(<WhereToBuildLine item={item} />));
+    return host.querySelector<HTMLElement>('[data-testid="uc-where"]')!;
+  };
+  expect(hover().querySelectorAll('li')).toHaveLength(cityIds.length);
+  for (const city of view.cities.filter((c) => cityIds.includes(c.id))) {
+    Object.assign(city.detail!.options.find((o) => sameItemForTest(o.item, item))!, { supply_need: 'Oil', resource_blocker: 'Needs 1 Oil: you have none yet.' });
+  }
+  expect(hover().querySelector('p')!.textContent).toBe('No city can build it now: you need Oil');
+  expect(hover().querySelectorAll('li')).toHaveLength(0);
 });

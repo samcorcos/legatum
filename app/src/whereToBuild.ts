@@ -81,7 +81,7 @@ export function plainReason(reason: string): string {
   m = /^Requires population (\d+) \(currently (\d+)\)$/.exec(reason);
   if (m) return `Needs population ${m[1]} (has ${m[2]})`;
   m = /^Requires (\d+) owned (.+) buildings \(currently (\d+)\)$/.exec(reason);
-  if (m) return `Needs ${m[1]} ${m[2]} buildings (you have ${m[3]})`;
+  if (m) return `Needs ${m[1]} ${m[2]}s (you have ${m[3]})`;
   m = /^Requires (.+)$/.exec(reason);
   if (m) return `Needs ${withArticle(m[1])} first`;
   if (/^The .+ already stands in this city$/.test(reason)) return ALREADY_BUILT;
@@ -192,13 +192,15 @@ export function showsWhereToBuild(w: WhereToBuild): boolean {
 }
 
 /**
- * A city's reason, said for every city that can't build it. A row's reason has no subject ("Needs a Bank first");
- * after "No city can build it now:" it gets one.
+ * A city's reason, said for every city that can't build it, or for the only one (`one`). A row's reason has no
+ * subject ("Needs a Bank first"); after "No city can build it now:" it gets one.
  */
-function sharedReason(reason: string, other: string): string {
+function sharedReason(reason: string, other: string, one: boolean, supply: boolean): string {
+  // Supply and the count of a building are the empire's, not a city's.
+  if (/\(you have \d+\)$/.test(reason) || (supply && reason.startsWith('Needs '))) return reason.replace(/^Needs /, 'you need ');
+  if (one) return reason.replace(/^Needs /, 'it needs ').replace(/^[A-Z]/, (c) => c.toLowerCase());
   // "Its Forge is idle" sits in a city's own row; this line speaks for them all.
   if (reason.startsWith('Its ')) return reason.replace(/^Its /, `every ${other}`);
-  if (/\(you have \d+\)$/.test(reason)) return reason.replace(/^Needs /, 'you need ');
   if (reason.startsWith('Needs ')) return reason.replace(/^Needs /, 'they need ').replace(/\(has (\d+)\)$/, '(each has $1)');
   return `${reason.charAt(0).toLowerCase()}${reason.slice(1)}`;
 }
@@ -209,7 +211,12 @@ export interface WhereSummary {
   /** "Best city for this: Bern, done in 22 turns", or why this city cannot build it yet. */
   text: string;
   kind: 'fastest' | 'building' | 'none';
+  /** The reason the line gives, in a row's words ("Needs a Bank first"), when no city can build it and all that lack it share one. */
+  reason?: string;
 }
+
+/** The line already gives every city's reason, so a read-only list under it would only repeat it. */
+export const saysEveryRow = (w: WhereToBuild, line: WhereSummary): boolean => !!line.reason && w.sites.every((s) => s.reason === line.reason);
 
 /**
  * The one line above the list. `here` is the city whose panel it sits in (it reads "here"), if any. `why` false leaves
@@ -232,14 +239,17 @@ export function whereSummary(w: WhereToBuild, here?: number, why = true): WhereS
     const without = w.sites.filter((s) => s.reason !== ALREADY_BUILT);
     if (w.sites.length > 0 && without.length === 0) return { kind: 'none', text: ALL_HAVE_IT };
     const other = without.length < w.sites.length ? 'other ' : '';
+    // When only one city lacks it, the line is about that city.
+    const only = other && without.length === 1 ? without[0] : null;
     // Opened from a city that lacks it, "no other city" would read as "other than this one".
     const fromOneWithout = !!other && without.some((s) => s.cityId === here);
-    const none = fromOneWithout ? 'No city without one can build it now' : `No ${other}city can build it now`;
+    const none = only ? `${only.cityId === here ? 'This city' : only.name} can't build it now`
+      : fromOneWithout ? "The cities without it can't build it now" : `No ${other}city can build it now`;
     // One city's reason is the answer only when every city without the building shares it.
     const reasons = [...new Set(without.map((s) => s.reason))];
     const shared = reasons.length === 1 ? reasons[0] : null;
     if (!shared) return { kind: 'none', text: none };
-    return { kind: 'none', text: `${none}: ${sharedReason(shared, other)}` };
+    return { kind: 'none', text: `${none}: ${sharedReason(shared, other, !!only, without.every((s) => s.short))}`, reason: shared };
   }
   const mine = here === undefined ? undefined : w.sites.find((s) => s.cityId === here);
   const when = best.turns === null ? '' : `, done in ${turnsWord(best.turns)}`;

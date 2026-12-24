@@ -5,7 +5,7 @@
 import { useMemo, type ReactNode } from 'react';
 import { useGame } from '../store';
 import { isGreatWork, itemKey, itemName } from '../data';
-import { showsWhereToBuild, siteOffers, turnsWord, whereOrders, whereSummary, whereToBuild, type BuildSite, type WhereToBuild as Where } from '../whereToBuild';
+import { saysEveryRow, showsWhereToBuild, siteOffers, turnsWord, whereOrders, whereSummary, whereToBuild, type BuildSite, type WhereToBuild as Where } from '../whereToBuild';
 import type { ProductionItem } from '../types';
 import { feel } from '../feel';
 import './whereToBuild.css';
@@ -102,10 +102,10 @@ export function WhereToBuildLine({ item }: { item: ProductionItem }) {
     <div className="uc-where" data-testid="uc-where">
       <div className="uc-vs">Where to build it</div>
       <p><b>{summary.text}</b></p>
-      <ul>
+      {!saysEveryRow(w, summary) && <ul>
         {shown.map((s) => <li key={s.cityId}>{s.name}: {s.turns !== null ? turnsWord(s.turns) : s.waits ? 'waits for the tomb' : s.reason ?? 'No output'}</li>)}
         {w.sites.length > shown.length && <li>and {w.sites.length - shown.length} more</li>}
-      </ul>
+      </ul>}
     </div>
   );
 }

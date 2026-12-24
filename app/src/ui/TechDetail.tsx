@@ -6,7 +6,7 @@ import { firstBuildForecast } from '../research';
 import { useGame } from '../store';
 import { unlockAfterTombOrder } from '../tombForecast';
 import { tombOnAfterOrders } from '../goalCities';
-import { ALL_HAVE_IT, ALREADY_BUILT, plainReason, showsWhereToBuild, turnsWord, whereSummary, whereToBuild, withArticle } from '../whereToBuild';
+import { ALL_HAVE_IT, ALREADY_BUILT, plainReason, saysEveryRow, showsWhereToBuild, turnsWord, whereSummary, whereToBuild, withArticle } from '../whereToBuild';
 import { arrivalText } from './eraResearch';
 import { BreakdownTable, Tip, YieldSourceTable } from './index';
 import { YIELD_KEYS, YIELD_LABEL } from './bits';
@@ -57,8 +57,10 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
   const line = showsWhereToBuild(where) ? whereSummary(where) : null;
   const said = line?.kind === 'none' && (tomb || free.length === 0);
   // "Needs a Bank first" is not said twice: the Where to build line gives it as the reason no city can build this.
-  const needs = unlock.predecessor ? `need ${withArticle(itemName({ kind: 'Building', building: unlock.predecessor }, faction))} first` : null;
-  const needsSaid = !unlock.locked_note && !!needs && line?.kind === 'none' && line.text.endsWith(needs);
+  const needs = unlock.predecessor ? `Needs ${withArticle(itemName({ kind: 'Building', building: unlock.predecessor }, faction))} first` : null;
+  const needsSaid = !unlock.locked_note && !!needs && line?.reason === needs;
+  // Nor is a reason every city shares: the forecasts would only repeat it.
+  const everyRowSaid = !unlock.locked_note && !!line && saysEveryRow(where, line);
   const noBuild = build || said ? null : noBuildYet(unlock, tomb, output);
   const ready = build ? view.turn + build.totalTurns - 1 : 0;
   const late = ready > effectiveTurnLimit(view.turn_limit);
@@ -94,7 +96,7 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
           <div className="bd-note">Starts right after research, at today's output.</div>
         </div>}><span><strong>{first}</strong>{!late && ` in ${build.city}`}</span></Tip>
       : <span className="muted">{noBuild}</span>}</p>}
-    {!unlock.locked_note && unlock.cities && unlock.cities.length > 0 && <details><summary>City forecasts</summary>
+    {!unlock.locked_note && !everyRowSaid && unlock.cities && unlock.cities.length > 0 && <details><summary>City forecasts</summary>
       {building && free.length > 0 && <p className="muted">Under each city: what it makes once this is built, at today's population.</p>}
       <ul className="city-forecasts">{unlock.cities.map((c) => <li key={c.city}>
       <b>{view.cities.find((city) => city.id === c.city)?.name}</b>: {c.blocker ? plainReason(c.blocker) : short.get(c.city) ?? (c.build_turns !== null ? `${turnsWord(c.build_turns)} to build from scratch` : tomb ? 'Waits for the tomb' : `No ${output} to build it now`)}
