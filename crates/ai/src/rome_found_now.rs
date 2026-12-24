@@ -377,15 +377,20 @@ impl Planner<'_> {
                 if !ordinary_ok {
                     return None;
                 }
-                // Keep a remembered site while it stays legal; otherwise rank all reachable sites
-                // (including `u.pos` at turns=0) by `score - turns * 20` so a veteran does not
-                // blindly found on a weak tile when a much stronger site is 1–2 steps away.
-                let held = self
-                    .campaigns
-                    .rome_found_sites
-                    .get(&u.id)
-                    .copied()
-                    .filter(|h| usable(*h));
+                let held = Some(u.pos)
+                    .filter(|h| {
+                        usable(*h)
+                            && (own_cities < 3
+                                || v.index(*h)
+                                    .is_some_and(|i| self.ctx.site_score[i].unwrap_or(0) >= 35))
+                    })
+                    .or_else(|| {
+                        self.campaigns
+                            .rome_found_sites
+                            .get(&u.id)
+                            .copied()
+                            .filter(|h| usable(*h))
+                    });
                 held.or_else(|| {
                     (0..v.tiles.len())
                         .filter(|&i| open[i] && field[i] != UNREACHABLE)
