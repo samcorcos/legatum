@@ -485,3 +485,61 @@ fn an_offer_goes_at_the_price_the_ai_named() {
     assert_eq!(row.note.as_deref(), Some("Asks 600 Gold: you have 599."));
     assert_eq!(row.upkeep, Some(format!("You pay {upkeep} Gold a turn.")));
 }
+
+/// Once the game is over an empire's page only tells you about it: no offer, gift, answer or War, and the race marks
+/// nobody as waiting for you.
+#[test]
+fn a_finished_game_leaves_an_empires_page_with_nothing_to_order() {
+    // The race's rows and the page of every empire met.
+    let pages = |save: &str, finished: bool| -> Vec<(Value, Value)> {
+        let mut envelope: Value = serde_json::from_str(save).unwrap();
+        let mut game: Value = serde_json::from_str(envelope["game"].as_str().unwrap()).unwrap();
+        // The app turns deals on for new games; these playtests predate them.
+        game["setup"]["deals"] = json!(true);
+        game["finished"] = json!(finished);
+        envelope["game"] = json!(game.to_string());
+        let mut s = load(&envelope.to_string());
+        // A finished game opens on its end plate: put it away to look around.
+        while !call(&mut s, json!({ "m": "snapshot" }))["moment"].is_null() {
+            call(&mut s, json!({ "m": "dismiss_moment" }));
+        }
+        let race = call(&mut s, json!({ "m": "open_rivals" }));
+        let rows = race["rivals"]["rows"].as_array().unwrap().clone();
+        rows.into_iter()
+            .filter(|r| r["opens"] == true)
+            .map(|r| {
+                let open = json!({ "m": "open_empire", "team": r["team"] });
+                (call(&mut s, open)["empire"].clone(), r)
+            })
+            .collect()
+    };
+    let empty = |v: &Value| v.is_null() || *v == json!([]);
+    // While the games go on, their pages have each of these between them, and an answer waits.
+    let playing = [pages(ALLIANCE_LOOP, false), pages(MID_GAME, false)].concat();
+    for part in ["answers", "offers", "gift", "war"] {
+        assert!(playing.iter().any(|(p, _)| !empty(&p[part])), "{part}");
+    }
+    assert!(playing.iter().any(|(_, row)| row["waiting"] == true));
+
+    let over = [pages(ALLIANCE_LOOP, true), pages(MID_GAME, true)].concat();
+    assert_eq!(over.len(), playing.len());
+    for ((page, row), (before, _)) in over.iter().zip(&playing) {
+        for part in [
+            "answers",
+            "sent",
+            "offers",
+            "offers_note",
+            "gift",
+            "endings",
+            "war",
+        ] {
+            assert!(empty(&page[part]), "{part}: {page:#}");
+        }
+        assert_eq!(page["can_deal"], false);
+        assert_eq!(row["waiting"], false, "nothing waits for an answer");
+        // What the page says about them stays.
+        for part in ["name", "relation", "relation_lines", "stats"] {
+            assert_eq!(page[part], before[part], "{part}");
+        }
+    }
+}

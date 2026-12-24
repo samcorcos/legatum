@@ -165,7 +165,8 @@ As built:
 - Diplomacy and the victory race (`crates/native/src/rivals.rs`, `NativeRivals.swift`; the rules and order slots in
   `crates/client/src/diplomacy.rs`, parity in `app/src/client.wasm.test.ts`): the race on the top bar, the Rivals
   page, and a met rival's page with offers to answer (the turn button's first decision), Peace, Alliance and Open
-  Borders at the AI's price now, Give Gold, treaty endings and Declare War (two taps), each queued order with ×;
+  Borders at the AI's price now, Give Gold, treaty endings and Declare War (two taps), each queued order with ×
+  (once the game is over the page only describes them, as on the web);
   headless in `crates/native/tests/client_diplomacy.rs`.
 - The top bar and turn button (#2730; `crates/native/src/this_turn.rs`, `TopBar.swift`, `TurnFoot.swift`, `NativeGold.swift`;
   headless in the module and `crates/native/tests/client_top_bar.rs`): Gold with its change a turn, the race with the rival's
