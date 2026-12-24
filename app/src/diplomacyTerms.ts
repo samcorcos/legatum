@@ -310,7 +310,7 @@ export const queuedCallText = (joining: boolean, call: WarCall, view: PlayerView
 export function respondToCall(call: WarCall, action: DiplomaticAction, forecastView: PlayerView): void {
   const joining = action.order.type === 'RespondToProposal' && action.order.accept;
   const ally = withThe(empireTitle(forecastView, call.ally)), target = withThe(empireTitle(forecastView, call.target));
-  const done = answerDecision(joining ? `Joining ${possessiveName(ally)} war on ${target}` : `Declined ${possessiveName(ally)} call to arms against ${target}`,
+  const done = answerDecision(joining ? `Joining ${possessiveName(ally)} war on ${target}` : `Declined the war on ${target}`,
     (orders) => queueDiplomacy(orders, action.order, forecastView), call.ally);
   if (done) goToNextAnswer();
 }

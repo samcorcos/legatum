@@ -98,7 +98,7 @@ export const BANNED: CopyRule[] = [
   { pattern: /\(theirs \w|\btheirs (?:rules|link)\b|\bTheirs is \S+, yours is\b|\byours (?:rules|link)\b/i, reason: 'a version mismatch written as a comparison table (UI review, 2026-11-21)', instead: '"This game is on version X and you have Y. Update the older one to play together."', source: true },
   { pattern: /Reconnect to the server/i, reason: 'players do not know there is a server (UI review, 2026-11-21)', instead: '"You can leave once you are connected again."', source: true },
   { pattern: /\bnone is legal\b/i, reason: 'mechanics-speak (UI review, 2026-11-03)', instead: 'say why no choice can be made', source: true },
-  { pattern: /is no betrayal and has no/i, reason: 'wordy decline rule', instead: 'Declining costs nothing', source: true },
+  { pattern: /is no betrayal and has no/i, reason: 'wordy decline rule', instead: '"Declining keeps your Alliance"', source: true },
   { pattern: /\bWait \(F\)|\bFortify(?: or|,) Wait\b|\bFortified or Waiting\b|\bWait\b.{0,60}\b(?:works for military and civilian|keeps? a unit|keeps civilians|is the primary on a unit|takes? a unit out of the order cycle)\b/, reason: 'units use Fortify (military) or Sleep (civilians) for this order (2026-12-06: Wait read like Skip this turn)', instead: 'Fortify or Sleep' },
   { pattern: /\b(Unlocks? (an? )?(Embassy|Academy)|Build an? (Embassy|Academy))\b/i, reason: 'removed buildings must not appear as live unlocks or build choices', instead: 'describe the remaining technology effect and Library of Alexandria route', source: true },
   { pattern: /\bgame menu\b/i, reason: 'the menu is called Menu (UI review, 2026-11-22)', instead: '"Menu → Save to file"', source: true },

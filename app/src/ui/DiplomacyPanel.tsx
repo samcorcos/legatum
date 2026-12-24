@@ -419,7 +419,7 @@ function CallCard({ call, view, forecastView, orders, current }: { call: WarCall
     {!ending && <>
       {otherJoin && <p className="offer-meaning">You already plan to join {possessiveName(withThe(empireTitle(view, otherJoin.ally)))} war on {target}.</p>}
       {join?.blocked_reason && !queuedDecline && <p className="muted">Can’t join now: {join.blocked_reason}</p>}
-      <p className="offer-meaning">{upperFirst(ally)} declared this war. No answer counts as a decline.</p>
+      <p className="offer-meaning">{upperFirst(ally)} declared this war. If you don’t answer, you decline.</p>
       <div className="offer-for-you"><span className="offer-for-you-label">For you</span>
         <Terms items={lines} />
       </div>
