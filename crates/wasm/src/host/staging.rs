@@ -511,7 +511,8 @@ impl Room {
                 .chosen()
         };
         let used: Vec<Faction> = self.player_slots().into_iter().filter_map(chosen).collect();
-        // The lobby's own draw (`lobby::resolve_factions`), so the seat colours the host saw hold.
+        // The lobby's own draw (`lobby::resolve_factions`), so the seat colours the host saw hold
+        // (the paid lock, off by default, is not applied here).
         // A room has at most eight seats, so the pool never runs out.
         let mut pool: Vec<Faction> = Faction::ALL
             .into_iter()
