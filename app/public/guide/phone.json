@@ -902,7 +902,7 @@
     },
     {
      "k": "p",
-     "t": "**Bomber.** Each turn you may order it to strike a visible enemy unit or city within 8 tiles of its city. Its target can't hit back, and it gets +28 against city health. Terrain never blocks a strike: it needs only a target in range that you can see. You must be at War, or declare War the same turn. The strike then happens once the War starts, as a ground attack does."
+     "t": "**Bomber.** Each turn you may order it to strike a visible enemy unit or city within 8 tiles of its city. Its target can't hit back, and it gets +28 against city health. Terrain never blocks a strike: it needs only a target in range that you can see. You must be at War, or declare War the same turn. War on an ally starts next turn, so you can strike them only then."
     },
     {
      "k": "p",
