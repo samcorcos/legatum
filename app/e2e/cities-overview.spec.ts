@@ -285,6 +285,37 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
     }
   });
 
+  test('the technology detail lists its city figures in the order of Compare all cities, and only where they change', async ({ page }) => {
+    await load(page, (f) => { bankCities(f); f.cities.find((c) => c.name === 'Bern')!.buildings.push('Workshop'); f.cities.find((c) => c.name === 'Zurich')!.buildings.push('Workshop'); });
+    await page.keyboard.press('t');
+    const d = page.locator('dialog.tech-modal');
+    const detailOf = async (item: string) => {
+      const tech = await page.evaluate((item) => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]!.research.unlocks.find((u) => u.item.kind === 'Building' && u.item.building === item)!.tech; }, item);
+      await d.locator(`.tree-node[data-tech="${tech}"]`).click();
+      const all = d.locator('.research-detail');
+      if (await all.getAttribute('open') === null) await all.locator('summary').first().click();
+      return d.locator('.research-unlock').filter({ has: page.locator(`[data-item="b:${item}"]`) });
+    };
+    const forge = await detailOf('Forge');
+    const needs = forge.getByText('Needs a Workshop first.', { exact: true });
+    await expect(needs).toBeVisible();
+    await forge.locator('.wtb > summary').click();
+    await expect(needs).toBeHidden();
+    const figures = forge.locator('details:not(.wtb)');
+    await figures.locator('summary').click();
+    const listed = await forge.locator('.wtb-row[data-state="later"] .wtb-city, .wtb-row[data-state="ready"] .wtb-city').allTextContents();
+    expect(listed.length).toBeGreaterThan(1);
+    expect(await figures.locator('li > b').allTextContents()).toEqual(listed);
+    await figures.scrollIntoViewIfNeeded();
+    await shot(page, size, '14-forge-figures-in-order');
+    // The core's figures with an Air Defence are the city's own of today, so there is nothing to list.
+    const air = await detailOf('AirDefence');
+    await expect(air.locator('.wtb')).toBeVisible();
+    await expect(air.getByText('City forecasts')).toHaveCount(0);
+    await air.scrollIntoViewIfNeeded();
+    await shot(page, size, '15-air-defence-no-figures');
+  });
+
   test('short of Oil, no city is named the best, and the city already building it is the answer', async ({ page }) => {
     // Bern and Zurich could build a Stock Exchange, but the empire has no Oil: the greyed card says so, once.
     await load(page, bankCities);
