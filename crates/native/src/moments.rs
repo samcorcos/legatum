@@ -1757,7 +1757,7 @@ mod tests {
         assert_eq!(m.lines.len(), 2, "no Choose what it builds next: {m:?}");
     }
 
-    /// The end plate's verb agrees with the winner's name: "Inca win", "Rome wins".
+    /// The end plate's verb agrees with the winner's name: "The Inca win", "Rome wins".
     #[test]
     fn a_plural_people_wins_with_a_plural_verb() {
         let (mut view, _, rival) = views();
@@ -1768,7 +1768,10 @@ mod tests {
             }
         }
         view.winner = Some(team);
-        for (faction, title) in [(Faction::Inca, "Inca win"), (Faction::Rome, "Rome wins")] {
+        for (faction, title) in [
+            (Faction::Inca, "The Inca win"),
+            (Faction::Rome, "Rome wins"),
+        ] {
             let p = view.players.iter_mut().find(|p| p.id == rival).unwrap();
             p.faction = faction;
             assert_eq!(end_moment(&view, None).title, title);

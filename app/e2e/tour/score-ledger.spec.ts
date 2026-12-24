@@ -139,8 +139,10 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
         r.vp = r.target; r.victory_hold = { turns_held: 3 + i, turns_needed: 10 };
         const holder = v.players.find((p) => p.id === r.members[0])!;
         holder.faction = i ? 'Byzantium' : 'Mongols';
-        holder.vp_sources = [[{ kind: 'CapitalTaken', capital: v.cities[0]!.id }, 1], [{ kind: 'EraObjective', era: 2 }, r.target - 1]];
-        holder.capitals_taken = [[v.cities[0]!.id, v.cities[0]!.name]];
+        const taken = v.cities.filter((c) => c.owner !== v.me)[i]!;
+        taken.owner = holder.id;
+        holder.vp_sources = [[{ kind: 'CapitalTaken', capital: taken.id }, 1], [{ kind: 'EraObjective', era: 2 }, r.target - 1]];
+        holder.capitals_taken = [[taken.id, taken.name]];
       });
       store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
     });
@@ -152,6 +154,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
       expect(words.y + words.height, 'the countdown shows without a scroll').toBeLessThanOrEqual(panel.y + panel.height);
       expect(link.y + link.height, 'its link shows without a scroll').toBeLessThanOrEqual(panel.y + panel.height);
     }
+    if (size.height === 600) for (const strip of await strips.all()) expect((await strip.boundingBox())!.height, 'one line').toBeLessThan(36);
     await shot(page, size, '80f-race-two-holds');
     const sheet = await openLedger(page);
     await expect(sheet.locator('.sl-countdown')).toHaveCount(2);
