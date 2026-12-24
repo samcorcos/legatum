@@ -53,6 +53,14 @@ it('keeps every weight and point behind a closed Details toggle', () => {
   unmount();
 });
 
+it('measures in tiles in Details too, and counts one turn as one', () => {
+  const near = mount(<SettlementDetails site={{ ...site, travel_turns: 1 } as SettlementSite} />);
+  const text = near.host.querySelector('.settlement-breakdown')!.textContent!;
+  expect(text).toContain('5 tiles to your nearest city · 1 travel turn');
+  expect(text).not.toMatch(/\bhex|1 travel turns/i);
+  near.unmount();
+});
+
 it('keeps unseen-city risk in the hover and click-through heading', () => {
   const risky = { ...site, border_risk: true } as SettlementSite;
   const hover = mount(<SettlementCard site={risky} anchor={{ x: 0, y: 0 } as never} />);

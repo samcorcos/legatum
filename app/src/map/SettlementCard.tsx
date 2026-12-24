@@ -47,7 +47,7 @@ export function SettlementDetails({ site, faction }: { site: SettlementSite; fac
     <p className="muted">A city works every tile it owns within 3, and each population claims one more, nearest first. Terrain yields only; city income is added separately.</p>
     <p>Land within 3 tiles (outer ring at half) <YieldLine yields={site.potential_yields} /></p>
     {Object.values(site.terrain_bonus).some(Boolean) && <p>Faction terrain bonus <YieldLine yields={site.terrain_bonus} /></p>}
-    <p>{site.nearest_city === null ? 'Your first city' : `${site.nearest_city} hexes to your nearest city`} · {site.travel_turns === null ? 'No known route' : `${site.travel_turns} travel turns`}</p>
+    <p>{site.nearest_city === null ? 'Your first city' : `${site.nearest_city} tiles to your nearest city`} · {site.travel_turns === null ? 'No known route' : `${site.travel_turns} travel ${site.travel_turns === 1 ? 'turn' : 'turns'}`}</p>
     <p>Border overlap: {site.own_border_tiles} own · {site.foreign_tiles} foreign tiles. Foreign yields excluded; founding can reassign your initial ring.</p>
     <p>{site.threats ? `${site.threats} known enemy units can attack here next turn.` : 'Outside known enemy attack reach.'}</p>
     <p className="muted">{site.unknown_tiles} unknown tiles within 3. Known legal site; unseen cities or changed borders may block founding. Travel assumes no new blockers.</p>

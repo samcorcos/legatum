@@ -162,7 +162,7 @@ fn india_hive_bonus_and_capital_distance_are_quoted() {
         if let Some(source) = distance_source {
             assert_eq!(
                 source.label,
-                format!("Corruption: {distance} tiles from the capital (-{loss}%)")
+                format!("Corruption: {distance} tiles from the capital (−{loss}%)")
             );
             let before = yields
                 .sources

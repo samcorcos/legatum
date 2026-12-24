@@ -95,19 +95,19 @@ pub fn cost_breakdown(state: &GameState, player: PlayerId, item: ProductionItem)
     }
     if economy::mongols_horse_discount(state, player, item) {
         result.add(
-            "Mongols: horse-mounted -33%",
+            "Mongols: horse-mounted −33%",
             result.total * economy::MONGOLS_HORSE_COST_PERCENT / 100 - result.total,
         );
     }
     if economy::russia_conscription_applies(state, player, item) {
         result.add(
-            "Russia: Mass Conscription -50%",
+            "Russia: Mass Conscription −50%",
             result.total * data::RUSSIA_CONSCRIPTION_COST_PERCENT / 100 - result.total,
         );
     }
     if economy::military_science_discount(state, player, item) {
         result.add(
-            "Military Science: land units -10%",
+            "Military Science: land units −10%",
             result.total * 90 / 100 - result.total,
         );
     }

@@ -20,6 +20,11 @@ pub const RECOMMEND_TRAVEL_TURNS: i32 = 6;
 pub const MIN_SITE_SCORE: i32 = 60;
 pub const MAX_SITE_DISTANCE: i32 = 10;
 
+/// "1 turn", "2 turns".
+fn counted(n: i32, noun: &str) -> String {
+    format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
+}
+
 /// The same predicate used by founding resolution; callers supply only the cities they know.
 pub fn legal_site(
     owner: PlayerId,
@@ -1297,14 +1302,14 @@ fn analyze_sites_with_travel(
                     40
                 };
                 value = adjust(
-                    &|| format!("Travel: ×100 / (100 + {rate} × {turns} turns)"),
+                    &|| format!("Travel: ×100 / (100 + {rate} × {})", counted(turns, "turn")),
                     value * 100 / (100 + rate * turns),
                 );
             }
             if let Some(home) = nearest_city {
                 if home > 6 && faction != Faction::Mongols {
                     value = adjust(
-                        &|| format!("Distance: ×100 / (100 + 15 × {} hexes beyond 6)", home - 6),
+                        &|| format!("Distance: ×100 / (100 + 15 × {} beyond 6)", counted(home - 6, "tile")),
                         value * 100 / (100 + 15 * (home - 6)),
                     );
                 }
@@ -1325,7 +1330,7 @@ fn analyze_sites_with_travel(
                         if beyond > 0 {
                             let loss = india_distance_loss_percent(beyond);
                             value = adjust(
-                                &|| format!("Corruption: {} hexes from the capital (-{loss}%)", cap.pos.distance(pos)),
+                                &|| format!("Corruption: {} tiles from the capital (−{loss}%)", cap.pos.distance(pos)),
                                 value * (100 - loss) / 100,
                             );
                         }

@@ -570,7 +570,7 @@ fn mita_city<const FULL: bool>(state: &GameState, city: &City, y: &mut YieldsBui
     let food_upkeep = inca_city_food_upkeep(state, city.id);
     if food_upkeep > 0 {
         y.add(
-            || format!("Mit'a army upkeep (-{food_upkeep} Food)"),
+            || format!("Mit'a army upkeep (−{food_upkeep} Food)"),
             Yields::new(-food_upkeep, 0, 0, 0),
         );
     }
@@ -927,7 +927,7 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
         }
         if count > 0 {
             y.add(
-                || format!("Industry: -{count} Food ({})", names.join(", ")),
+                || format!("Industry: −{count} Food ({})", names.join(", ")),
                 Yields::new(-count, 0, 0, 0),
             );
         }
@@ -1007,7 +1007,7 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
                     y.add(
                         || {
                             format!(
-                                "Corruption: {} tiles from the capital (-{loss}%)",
+                                "Corruption: {} tiles from the capital (−{loss}%)",
                                 capital.pos.distance(city.pos)
                             )
                         },
@@ -2073,13 +2073,13 @@ pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option
     }
     if mongols_horse_discount(state, city.owner, item) {
         production.add(
-            "Mongols: horse-mounted -33%",
+            "Mongols: horse-mounted −33%",
             production.total * MONGOLS_HORSE_COST_PERCENT / 100 - production.total,
         );
     }
     if russia_conscription_applies(state, city.owner, item) {
         production.add(
-            "Russia: Mass Conscription -50%",
+            "Russia: Mass Conscription −50%",
             production.total * data::RUSSIA_CONSCRIPTION_COST_PERCENT / 100 - production.total,
         );
     }
@@ -2089,7 +2089,7 @@ pub fn buy_quote(state: &GameState, city: &City, item: ProductionItem) -> Option
     }
     if military_science_discount(state, city.owner, item) {
         production.add(
-            "Military Science: land units -10%",
+            "Military Science: land units −10%",
             production.total * 90 / 100 - production.total,
         );
     }

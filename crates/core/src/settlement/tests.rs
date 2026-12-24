@@ -60,7 +60,7 @@ fn india_settlement_value_quotes_linear_corruption() {
         .sum::<i32>();
     assert_eq!(
         site.breakdown[distance_index].label,
-        "Corruption: 6 hexes from the capital (-20%)"
+        "Corruption: 6 tiles from the capital (−20%)"
     );
     assert_eq!(
         site.breakdown[distance_index].value,
@@ -83,6 +83,35 @@ fn india_settlement_value_quotes_linear_corruption() {
             .iter()
             .any(|part| part.label.starts_with("Corruption:"))
     );
+}
+
+/// The Settle card shows these labels as they are, so they use the game's words: tiles, never hexes.
+#[test]
+fn breakdown_labels_count_in_tiles_and_turns() {
+    let label = |home: i32, prefix: &str| {
+        let (mut v, u) = fixture();
+        let mut s = game(&[0, 1]);
+        city(&mut s, 0, hex(0, 5), 1);
+        v.cities = player_view(&s, PlayerId(0)).cities;
+        let site = settlement_site(&v, &u, &[], hex(home, 5)).unwrap();
+        assert!(site.breakdown.iter().all(|p| !p.label.contains("hex")));
+        site.breakdown
+            .iter()
+            .find(|p| p.label.starts_with(prefix))
+            .unwrap()
+            .label
+            .clone()
+    };
+    assert_eq!(
+        label(7, "Distance:"),
+        "Distance: ×100 / (100 + 15 × 1 tile beyond 6)"
+    );
+    assert_eq!(
+        label(8, "Distance:"),
+        "Distance: ×100 / (100 + 15 × 2 tiles beyond 6)"
+    );
+    assert!(label(7, "Travel:").ends_with(" 1 turn)"));
+    assert!(label(8, "Travel:").ends_with(" 2 turns)"));
 }
 
 #[test]
