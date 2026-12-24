@@ -13,6 +13,7 @@ import type { Event, PlayerView } from '../types';
 import { SeatBar } from './SeatBar';
 import { TurnReport } from './TurnReport';
 import { handleGameKey } from '../screens/gameKeyHandler';
+import { handleOverlayKey } from '../gameplayKeys';
 
 let root: Root, host: HTMLDivElement;
 let view: PlayerView;
@@ -246,5 +247,33 @@ it('in a narrow window a choice made while a celebration holds the report back c
   expect(useGame.getState().reportOpen).toBe(true);
   act(() => useGame.getState().select({ kind: 'city', id: city.id }));
   expect(useGame.getState().reportOpen, 'the report never opens over the panel just chosen').toBe(false);
+  expect($('.report')).toBeNull();
+});
+
+it('while your fights play, Esc only skips them; the next Esc closes the report (#2428)', () => {
+  const skipFights = vi.fn();
+  useGame.setState({ reportOpen: true, skipFights });
+  render();
+  window.addEventListener('keydown', handleOverlayKey, true);
+  const strip = document.body.appendChild(document.createElement('div'));
+  strip.className = 'fight-strip';
+  try {
+    key('Escape');
+    expect(skipFights).toHaveBeenCalledTimes(1);
+    expect($('.report'), 'the report stays').not.toBeNull();
+    strip.remove();
+    key('Escape');
+    expect($('.report')).toBeNull();
+    expect(skipFights).toHaveBeenCalledTimes(1);
+  } finally { window.removeEventListener('keydown', handleOverlayKey, true); }
+});
+
+it('the second click of a double click never closes the report (#2428)', () => {
+  useGame.setState({ reportOpen: true });
+  render();
+  const click = (detail: number) => act(() => { $('[aria-label="Close report"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true, detail })); });
+  click(2);
+  expect($('.report')).not.toBeNull();
+  click(1);
   expect($('.report')).toBeNull();
 });

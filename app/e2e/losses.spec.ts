@@ -251,9 +251,9 @@ for (const [width, height] of [[720, 600], [800, 600], [960, 700]] as const) {
 
 // An 8-empire game at 1000x600 (UI review of #2119): the rivals panel is wide, and the fight strip's count and Skip stay
 // on top of it, never under it.
-test('1000: in an 8-empire game the fight strip stays above the rivals panel', async ({ page }) => {
+for (const [width, height] of [[1000, 600], [900, 760]] as const) test(`${width}: in an 8-empire game the fight strip stays above the rivals panel`, async ({ page }) => {
   test.setTimeout(180_000);
-  await page.setViewportSize({ width: 1000, height: 600 });
+  await page.setViewportSize({ width, height });
   const save = gunzipSync(readFileSync(path.resolve('e2e/saves/sidebar-mid-t117.current.legatum.gz'))).toString('utf8');
   await page.addInitScript((save) => {
     if (!location.protocol.startsWith('http')) return;
@@ -267,7 +267,7 @@ test('1000: in an 8-empire game the fight strip stays above the rivals panel', a
   const promo = page.locator('.promo-modal');
   if (await promo.isVisible()) { await page.keyboard.press('Escape'); await expect(promo).toHaveCount(0); }
   // Your fights this turn: a rival's strikes on two of your units, played slowly so the strip stays up.
-  await page.evaluate(async () => {
+  const play = () => page.evaluate(async () => {
     const file = '/src/map/combatFx.ts';
     const { buildCombatPlan } = await import(/* @vite-ignore */ file);
     const store = (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum;
@@ -280,6 +280,7 @@ test('1000: in an 8-empire game the fight strip stays above the rivals panel', a
     for (const b of plan.queue!.beats) b.label = 'Hit by an air strike';
     store.setState({ anim: { start: performance.now(), duration: 0, rate: 0.1, paths: new Map(), plan, moments: null } });
   });
+  await play();
   const strip = page.getByTestId('fight-strip');
   await expect(strip).toBeVisible();
   const ribbon = await page.getByTestId('leader-ribbon').boundingBox();
@@ -297,7 +298,29 @@ test('1000: in an 8-empire game the fight strip stays above the rivals panel', a
     expect(hit, 'the fight strip is on top of the rivals panel').toBe(true);
   }
   await mkdir(art, { recursive: true });
-  await page.screenshot({ path: `${art}/1000x600-8-empires-strip.png` });
+  await page.screenshot({ path: `${art}/${width}x${height}-8-empires-strip.png` });
+
+  // With the report open, Skip pressed twice in a hurry skips the fights and leaves the report, which moves up under the
+  // pointer. Esc does one thing at a time too: the fights first, then the report (#2428).
+  const report = page.locator('.report'), open = () => page.evaluate(() => {
+    const store = (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum, s = store.getState();
+    const report = s.report ?? { turn: 116, hash: 'e2e', events: [], moments: [], lines: s.views!.map(() => []) };
+    store.setState({ report, reportHistory: s.reportHistory.length ? s.reportHistory : [report], reportOpen: true });
+  });
+  await open();
+  await expect(report).toBeVisible();
+  const under = await skip.boundingBox();
+  await page.mouse.dblclick(under!.x + under!.width - 12, under!.y + under!.height / 2, { delay: 40 });
+  await expect(strip).toHaveCount(0);
+  await page.screenshot({ path: `${art}/${width}x${height}-after-double-skip.png` });
+  await expect(report).toBeVisible();
+  await play();
+  await expect(strip).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(strip).toHaveCount(0);
+  await expect(report).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(report).toHaveCount(0);
 });
 
 // A 320 px phone (UI review of #2116): the loss notice and its close button stay inside the window.

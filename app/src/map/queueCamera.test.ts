@@ -139,6 +139,23 @@ it('of two clear spots about as near the middle, takes the one on the fight\'s s
   expect(visibleTilePoint({ x: 500, y: 300 }, 90, area, [], { x: 928, y: 40 })).toEqual({ x: 500, y: 300 });
 });
 
+it('moves a fight clear of a turn report opened over it, also while the camera is on its way (#2428)', () => {
+  const report = new DOMRect(400, 0, 300, 600), fight = world({ q: 40, r: 30 });
+  for (const wait of [600, 100]) {
+    const plan = buildCombatPlan(events, view, after, { queue: true })!;
+    const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
+    useGame.setState({ views: [after], anim, reportOpen: false });
+    const cam = { x: 0, y: 0, zoom: 1 };
+    const stop = followQueue(anim, { canvas, cam, glide: { current: 0 }, redraw: () => {}, clearHover, covers: () => (useGame.getState().reportOpen ? [report] : []) });
+    vi.advanceTimersByTime(plan.queue!.beats[0].start + wait);
+    useGame.setState({ reportOpen: true });
+    vi.advanceTimersByTime(900);
+    const x = fight.x - cam.x + 500;
+    expect(x + 40 <= 400 || x - 40 >= 700, `clear of the report, opened ${wait} ms in: ${x}`).toBe(true);
+    stop();
+  }
+});
+
 it('stops for good once the player zooms or arms an order', () => {
   const { cam, stop } = resolve();
   canvas.dispatchEvent(new Event('wheel'));

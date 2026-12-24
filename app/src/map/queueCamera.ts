@@ -1,6 +1,6 @@
 // The engagement queue's camera and skip keys (#2097 Part 2; legatum-ui "Engagement queue"). While your fights play
 // one at a time, the camera glides to each one only when it lies outside the central frame (QUEUE_SAFE_FRAME; its top
-// edge is measured over the map below the fight strip) or a panel covers its tile or the 40 px around it, and never again once the player takes the map: a drag or click (which also skips), a zoom, or an armed order (a mode
+// edge is measured over the map below the fight strip) or a panel covers its tile or the 40 px around it (looked at again when the turn report opens), and never again once the player takes the map: a drag or click (which also skips), a zoom, or an armed order (a mode
 // or a unit picked). A jump the game makes on its own (the advisor stands down while the queue plays) does not end
 // it. Esc or a map click or drag skips what is left; Space never does, it skips a unit.
 import { useGame } from '../store';
@@ -50,16 +50,21 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
   if (!q || q.skipped) return () => {};
   const { canvas, cam } = host;
   let taken = !!q.replay, shown = -1, frameId = 0;
+  /** When the last glide ends: a fight is judged where it stands, not on the way there. */
+  let landed = 0;
   const skip = () => { taken = true; useGame.getState().skipFights(); };
   const take = () => { taken = true; };
   const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.isComposing) skip(); };
   const unsubscribe = useGame.subscribe((s, p) => {
     if (s.mode !== p.mode || (s.selection && s.selection !== p.selection)) taken = true;
+    // An opened report can cover the fight on stage: look at it again.
+    if (s.reportOpen && !p.reportOpen) shown = -1;
   });
   const glideTo = (p: Pt) => {
     cancelAnimationFrame(host.glide.current);
     host.clearHover();
     const start = { x: cam.x, y: cam.y }, t0 = performance.now();
+    landed = t0 + GLIDE_MS;
     const step = (now: number) => {
       if (taken) return;
       const e = 1 - Math.pow(1 - Math.min(1, Math.max(0, now - t0) / GLIDE_MS), 3);
@@ -74,7 +79,7 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
     if (useGame.getState().anim !== anim) return;
     const t = observerAnimElapsedMs(anim, performance.now());
     const k = beatAt(q, t);
-    if (!taken && k >= 0 && k !== shown) {
+    if (!taken && k >= 0 && k !== shown && performance.now() >= landed) {
       shown = k;
       const r = canvas.getBoundingClientRect(), p = q.beats[k].center;
       const mid = { x: r.width / 2, y: r.height / 2 };
