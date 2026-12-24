@@ -192,6 +192,12 @@ for (const size of SIZES) {
       const bomber = plane(page, 900);
       await expect(bomber.getByTestId('air-heal-hint')).toHaveText('Heals 20 health a turn while it rests in its hangar (no strike, scout or rebase).');
       await expect(bomber.getByRole('button', { name: /^Heal/ })).toBeVisible();
+      if (size.height === 600) {
+        // Skip sits as close under Heal as the other rows do.
+        const heal = (await bomber.getByRole('button', { name: /^Heal/ }).boundingBox())!, skip = (await bomber.getByRole('button', { name: 'Skip this turn' }).boundingBox())!;
+        expect(skip.y - heal.y - heal.height).toBeGreaterThan(0);
+        expect(skip.y - heal.y - heal.height).toBeLessThanOrEqual(4);
+      }
       await shot(page, size.name, 'heal-damaged-bomber');
       await page.locator('[data-game-map]').focus();
       await page.keyboard.press('h');
@@ -411,9 +417,13 @@ for (const size of SIZES) {
         const s = g.getState();
         const view = structuredClone(s.views![s.seat]);
         view.diplomacy!.actions.forEach((a) => { a.blocked_reason = reason; });
+        view.diplomacy!.relations.forEach((r) => { r.guarantee_until = reason ? view.turn + 6 : 0; });
         g.setState({ views: s.views!.map((v, i) => (i === s.seat ? view : v)) });
       }, reason);
       await guarantee('Peace is guaranteed');
+      // Turn 2, guaranteed for the next six turns.
+      await expect(fighter).toContainText("within reach, but at Peace: you can't declare War before turn 8.");
+      await shot(page, size.name, 'fighter-peace-guarantee');
       await fighter.getByRole('button', { name: /^Strike/ }).click();
       await expect(fighter.locator('.air-target').first()).toContainText("Can't declare War now");
       await expect(fighter.locator('.act.primary')).toHaveText(/^Stay on guard/);
