@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { addUnit, arenaView } from './test/arenaView';
 import type { BattleForecast, DiplomaticAction, PlayerView } from './types';
+import { withQueuedWars } from './diplomacy';
+import { forecastModel } from './forecastModel';
 import { empireTitle, headNameIfMet, nameIfMet } from './empires';
 import { armyRows, warAttackOutcome, warPlateTerms, warPromptTerms } from './warPlate';
 
@@ -100,5 +102,23 @@ describe('War on an empire not met yet (#2805)', () => {
     expect(nameIfMet(v, target!)).toBe('an unknown empire');
     v.diplomacy = { ...v.diplomacy!, met: [target!] };
     expect(nameIfMet(v, target!)).toBe(empireTitle(v, target!));
+  });
+
+  it("calls a stranger's unit by its plain kind, though the forecast counts the War", async () => {
+    const v = await arenaView('Mongols');
+    const spear = addUnit(v, 0, 'Spearman', { q: 6, r: 5 });
+    const foe = addUnit(v, 2, 'Phalangite', { q: 7, r: 5 });
+    v.players = v.players.map((p) => (p.id === 2 ? { ...p, faction: 'Rome' as const } : p));
+    const team = v.players.find((p) => p.id === 2)!.team;
+    declarable(v, team);
+    const client = { forecast: () => fight({ defender_strength: { total: 10, parts: [['Legionary', 10]] } }) };
+    const said = () => warAttackOutcome(client, { seat: 0, view: v, unit: spear.id, target: foe.pos, team }, []);
+    v.diplomacy = { ...v.diplomacy!, met: [team] };
+    expect(said()).toBe('Legionary destroyed, you lose 12 health');
+    v.diplomacy = { ...v.diplomacy!, met: [] };
+    expect(said()).toBe('Phalangite destroyed, you lose 12 health');
+    // So does the forecast card once that War is queued, down to the table behind "Why?".
+    const m = forecastModel(client.forecast(), false, withQueuedWars(v, [team]), spear, foe.pos, []);
+    expect([m.defName, m.ownerName, m.strengths.them.parts]).toEqual(['Phalangite', 'Unknown empire', [['Phalangite', 10]]]);
   });
 });

@@ -266,3 +266,37 @@ fn taking_a_last_city_names_the_people_it_eliminates() {
     let warn = c.warn.expect("the last city's warning");
     assert!(warn.contains(" eliminates the Mongols. "), "{warn}");
 }
+
+/// An ally can show you a unit of an empire you have not met. The attack's card says the plain kind and draws no people's
+/// picture, though its forecast counts the War the attack declares (#2805).
+#[test]
+fn the_card_never_names_a_stranger() {
+    let mut s = game_with(
+        &[0, 1],
+        &[Faction::Switzerland, Faction::Rome],
+        RelationState::Peace,
+    );
+    let to = hex(3, 2);
+    let mine = unit(&mut s, 0, UnitKind::Spearman, hex(2, 2));
+    unit(&mut s, 1, UnitKind::Phalangite, to);
+    let mut view = view_of(s, 0);
+    let mut at_war = view.clone();
+    project_wars_on_view(&mut at_war, &[TeamId(1)]);
+    let f = forecast_attack_mode(&at_war, mine, to, AttackMode::Melee).expect("a forecast");
+    let mut said = |met: &[TeamId]| {
+        view.diplomacy.met = met.to_vec();
+        let u = view.units.iter().find(|u| u.id == mine).unwrap();
+        let c = fight_card(&view, u, to, &f, None, 0);
+        let faction = c.them.as_ref().unwrap().unit.unwrap().1;
+        (faction, serde_json::to_string(&c).unwrap())
+    };
+    let (people, card) = said(&[TeamId(1)]);
+    assert_eq!(people, Some(Faction::Rome));
+    assert!(card.contains("Legionary"), "{card}");
+    let (people, card) = said(&[]);
+    assert_eq!(people, None);
+    assert!(
+        card.contains("Phalangite") && !card.contains("Legionary"),
+        "{card}"
+    );
+}

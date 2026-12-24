@@ -139,7 +139,7 @@ impl ClientSession {
                 ranged,
                 wars,
             })?;
-            return Some(fight_card(&view, u, to, &f, None, others.len()).into());
+            return Some(fight_card(&self.view, u, to, &f, None, others.len()).into());
         }
         let promotions: Vec<PendingPromotion> = orders
             .iter()
@@ -175,7 +175,7 @@ impl ClientSession {
         });
         let assault = assault.flatten();
         let left_out = if assault.is_some() { 0 } else { others.len() };
-        Some(fight_card(&view, u, to, &f, assault.as_ref(), left_out).into())
+        Some(fight_card(&self.view, u, to, &f, assault.as_ref(), left_out).into())
     }
 
     /// The forecast of a previewed charge. One that arrives on a later turn claims no fight: its numbers would be

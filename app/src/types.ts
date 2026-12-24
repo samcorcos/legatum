@@ -1083,6 +1083,8 @@ export interface DiplomacyView {
   peace_cooldowns: { from: TeamId; to: TeamId; retry_turn: number; kind?: TreatyKind }[];
   /** Other teams this team has met (core `DiplomacyView::met`): an Alliance needs contact. */
   met?: TeamId[];
+  /** Set by the app, never by core: the teams still not met on a view where this turn's War is already counted (`withQueuedWars`). */
+  strangers?: TeamId[];
   /** Public: every team pair (lower id first) with Open Borders. Omitted when none. */
   open_borders?: [TeamId, TeamId][];
   /** Active Gold-per-turn obligations involving this team. Omitted when none. */
