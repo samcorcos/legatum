@@ -90,25 +90,32 @@ describe('city forecasts', () => {
     expect(show(stands, null)).toContain('Needs a Granary first.');
     expect(show(stands, stands)).toContain('Every city already has it');
     expect(show(stands, stands)).not.toContain('No city can build it yet');
-    expect(show(stands, 'Requires Granary')).toContain('No other city can build it yet');
+    expect(show(stands, 'Requires Granary')).toContain('Memphis can&#x27;t build it yet');
     expect(show('Requires Granary', 'Requires Granary')).toContain('No city can build it yet');
+    const three = { ...granary, cities: [stands, 'Requires Granary', 'Requires Granary'].map((blocker, i) => ({ ...granary.cities![0], city: i + 1, blocker, build_turns: null })) } as unknown as TechUnlock;
+    expect(renderToStaticMarkup(createElement(UnlockDetail, { view: empire('Rome'), unlock: three, turns: 3 }))).toContain('The cities without it can&#x27;t build it yet');
   });
 
   it('words a missing building as Where to build does, and says only once that no city can build it', () => {
     const missing = (building: string) => ({ ...granary, item: { kind: 'Building', building }, name: building, yields: { gold: 9 }, cost_breakdown: { total: 600, parts: [['Listed cost', 600]] }, cities: granary.cities!.map((c) => ({ ...c, blocker: 'Requires Market', build_turns: null })) }) as unknown as TechUnlock;
     const bank = missing('Bank');
-    const city = (id: number, name: string) => ({ id, name, owner: 0, detail: { options: [], unavailable: [], producing: null, production_queue: [] } });
+    const city = (id: number, name: string) => ({ id, name, owner: 0, detail: { buildings: [], options: [], unavailable: [], producing: null, production_queue: [] } });
     const v = { ...empire('Rome', [city(1, 'Roma'), city(2, 'Capua')]), research: { unlocks: [bank], known: [] } } as unknown as PlayerView;
     const show = (u: TechUnlock, view: PlayerView) => renderToStaticMarkup(createElement(UnlockDetail, { view, unlock: u, turns: 3 })).replace(/<[^>]+>/g, '');
-    // Rows that differ stay; a reason every city shares is left to the Where to build line.
+    // When no city can build it, "Compare all cities" lists the reasons, whether or not they differ.
     const oneShort = { ...bank, cities: bank.cities!.map((c, i) => (i ? c : { ...c, blocker: 'The Bank already stands in this city' })) } as TechUnlock;
-    expect(show(oneShort, { ...v, research: { unlocks: [oneShort], known: [] } } as unknown as PlayerView)).toContain('Capua: Needs a Market first');
+    expect(show(oneShort, { ...v, research: { unlocks: [oneShort], known: [] } } as unknown as PlayerView)).not.toContain('City forecasts');
     expect(show(bank, v)).not.toContain('City forecasts');
     expect(show(bank, v)).not.toContain('Requires Market');
     // A reason the Where to build line gives is not said again under it.
     const onMarket = { ...bank, predecessor: 'Market' } as TechUnlock;
     const text = show(onMarket, { ...v, research: { unlocks: [onMarket], known: [] } } as unknown as PlayerView);
     expect(text).not.toContain('Needs a Market first.');
+    // Nor is it said at all when every city has the Market, whatever else stops them.
+    const hungry = { ...onMarket, cities: bank.cities!.map((c) => ({ ...c, blocker: 'Requires population 5 (currently 3)' })) } as TechUnlock;
+    const markets = (...built: string[][]) => ({ ...v, cities: v.cities.map((c, i) => ({ ...c, detail: { ...c.detail, buildings: built[i] } })), research: { unlocks: [hungry], known: [] } }) as unknown as PlayerView;
+    expect(show(hungry, markets(['Market'], []))).toContain('Needs a Market first.');
+    expect(show(hungry, markets(['Market'], ['Market']))).not.toContain('Needs a Market first.');
     // The Where to build line says it (it reads the store, so it is not drawn here).
     expect(show(bank, v)).not.toContain('No city can build it yet');
     // No Production is a reason that line does not give.

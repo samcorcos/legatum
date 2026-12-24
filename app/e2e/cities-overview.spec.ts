@@ -277,7 +277,7 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
       if (tech === 'Banking') await expect(cities.getByText('Already built')).toHaveCount(2);
       expect((await cities.innerText()).split('once this is built').length).toBeLessThanOrEqual(2);
       // Said by Where to build (the Grand Canal has it) or by the forecast, never both.
-      expect((await forecasts.innerText()).split(/No (?:other )?city can build it|can't build it now/).length).toBeLessThanOrEqual(2);
+      expect((await forecasts.innerText()).split(/No city can build it|can't build it (?:now|yet)/).length).toBeLessThanOrEqual(2);
       await cities.locator('li').last().scrollIntoViewIfNeeded();
       await shot(page, size, `13-forecasts-${tech}`);
     }

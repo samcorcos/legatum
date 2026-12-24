@@ -212,12 +212,13 @@ export interface WhereSummary {
   /** "Best city for this: Bern, done in 22 turns", or why this city cannot build it yet. */
   text: string;
   kind: 'fastest' | 'building' | 'none';
-  /** The reason the line gives, in a row's words ("Needs a Bank first"), when no city can build it and all that lack it share one. */
+  /** The reason the line gives, in a row's words ("Needs a Bank first"), when all that lack it share one; "Already built" when none lacks it. */
   reason?: string;
 }
 
-/** The line already gives every city's reason, so a read-only list under it would only repeat it. */
-export const saysEveryRow = (w: WhereToBuild, line: WhereSummary): boolean => !!line.reason && w.sites.every((s) => s.reason === line.reason);
+/** The line gives every city's reason, or names the only city without the building: a read-only list under it would only repeat it. */
+export const saysEveryRow = (w: WhereToBuild, line: WhereSummary): boolean => !!line.reason
+  && (w.sites.every((s) => s.reason === line.reason) || w.sites.filter((s) => s.reason !== ALREADY_BUILT).length === 1);
 
 /**
  * The one line above the list. `here` is the city whose panel it sits in (it reads "here"), if any. `why` false leaves
@@ -238,7 +239,7 @@ export function whereSummary(w: WhereToBuild, here?: number, why = true): WhereS
   if (!best) {
     if (w.sites.some((s) => s.waits)) return { kind: 'none', text: 'Your cities build nothing while you work on the Royal Tomb' };
     const without = w.sites.filter((s) => s.reason !== ALREADY_BUILT);
-    if (w.sites.length > 0 && without.length === 0) return { kind: 'none', text: ALL_HAVE_IT };
+    if (w.sites.length > 0 && without.length === 0) return { kind: 'none', text: ALL_HAVE_IT, reason: ALREADY_BUILT };
     const some = without.length < w.sites.length;
     // When only one city lacks it, the line is about that city.
     const only = some && without.length === 1 ? without[0] : null;

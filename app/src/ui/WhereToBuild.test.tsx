@@ -185,4 +185,15 @@ it('the hovercard lists the cities only when they differ', async () => {
   }
   expect(hover().querySelector('p')!.textContent).toBe('No city can build it now: you need Oil');
   expect(hover().querySelectorAll('li')).toHaveLength(0);
+  // One city without it: the line names that city, so the rest would only say "Already built".
+  const own = view.cities.filter((c) => cityIds.includes(c.id));
+  own.forEach((city, i) => {
+    city.detail!.options = city.detail!.options.filter((o) => !sameItemForTest(o.item, item));
+    city.detail!.unavailable.push({ item, cost: 400, reason: i ? 'The Factory already stands in this city' : 'Build in a city with Library', production_banked: 0 });
+  });
+  expect(hover().querySelector('p')!.textContent).toBe(`${own[0].name} can't build it now: it needs a Library first`);
+  expect(hover().querySelectorAll('li')).toHaveLength(0);
+  // Two without it: the rows say which two.
+  own[1].detail!.unavailable.at(-1)!.reason = 'Build in a city with Library';
+  expect(hover().querySelectorAll('li')).toHaveLength(cityIds.length);
 });

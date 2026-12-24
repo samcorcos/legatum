@@ -1,12 +1,12 @@
 import { Fragment, useMemo } from 'react';
 import type { PlayerView, TechUnlock } from '../types';
-import { costInFactionYield, costYield, effectiveTurnLimit, factionItemName, INDIA_CAPITAL_RADIUS, INDIA_NETWORK_RADIUS, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_YIELD_PERCENT_PER_HEX, greatWorkRules, itemDescription, isGreatWork, isNoGoldPlayer, isProductionBuilding, itemName } from '../data';
+import { costInFactionYield, costYield, effectiveTurnLimit, factionItemName, hasBuilding, INDIA_CAPITAL_RADIUS, INDIA_NETWORK_RADIUS, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_YIELD_PERCENT_PER_HEX, greatWorkRules, itemDescription, isGreatWork, isNoGoldPlayer, isProductionBuilding, itemName } from '../data';
 import { hasUnlimitedAirRange, isAircraft } from '../airText';
 import { firstBuildForecast } from '../research';
 import { useGame } from '../store';
 import { unlockAfterTombOrder } from '../tombForecast';
 import { tombOnAfterOrders } from '../goalCities';
-import { ALL_HAVE_IT, ALREADY_BUILT, plainReason, saysEveryRow, showsWhereToBuild, turnsWord, whereSummary, whereToBuild, withArticle } from '../whereToBuild';
+import { ALL_HAVE_IT, ALREADY_BUILT, plainReason, showsWhereToBuild, turnsWord, whereSummary, whereToBuild, withArticle } from '../whereToBuild';
 import { arrivalText } from './eraResearch';
 import { BreakdownTable, Tip, YieldSourceTable } from './index';
 import { YIELD_KEYS, YIELD_LABEL } from './bits';
@@ -24,13 +24,16 @@ export function IndiaForecastNote({ unlocks }: { unlocks: TechUnlock[] }) {
 const growth = (population: number, turns: number | null) => (turns === null ? `Population ${population} needs more Food` : `Population ${population} in ${turnsWord(turns)}`);
 
 /** Why there is no first-build forecast. Null when a city could build it: it is known already, or has no research date. */
-function noBuildYet(unlock: TechUnlock, tomb: boolean, output: string): string | null {
+function noBuildYet(view: PlayerView, unlock: TechUnlock, tomb: boolean, output: string): string | null {
   const able = unlock.cities?.filter((c) => c.blocker === null) ?? [];
   if (able.some((c) => c.build_turns !== null)) return null;
   if (able.length > 0) return tomb ? 'Your cities build nothing while you work on the Royal Tomb' : `No city has ${output} to build it now`;
-  const built = unlock.cities?.filter((c) => plainReason(c.blocker!) === ALREADY_BUILT).length ?? 0;
-  if (built > 0 && built === unlock.cities!.length) return ALL_HAVE_IT;
-  return `No ${built > 0 ? 'other ' : ''}city can build it yet`;
+  const without = unlock.cities?.filter((c) => plainReason(c.blocker!) !== ALREADY_BUILT) ?? [];
+  if (without.length === (unlock.cities?.length ?? 0)) return 'No city can build it yet';
+  if (without.length === 0) return ALL_HAVE_IT;
+  // As the Where to build line says it: the one city without it by name, or all of them.
+  const only = without.length === 1 ? view.cities.find((c) => c.id === without[0]!.city)?.name : null;
+  return `${only ?? 'The cities without it'} can't build it yet`;
 }
 
 export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerView; unlock: TechUnlock; turns: number | null }) {
@@ -56,12 +59,14 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
   // The Where to build line above already says that no city can, unless the reason is that none has any output.
   const line = showsWhereToBuild(where) ? whereSummary(where) : null;
   const said = line?.kind === 'none' && (tomb || free.length === 0);
-  // "Needs a Bank first" is not said twice: the Where to build line gives it as the reason no city can build this.
+  // "Needs a Bank first" is not said twice (the Where to build line may give it as the reason), nor when every city has a Bank.
   const needs = unlock.predecessor ? `Needs ${withArticle(itemName({ kind: 'Building', building: unlock.predecessor }, faction))} first` : null;
-  const needsSaid = !unlock.locked_note && !!needs && line?.reason === needs;
-  // Nor is a reason every city shares: the forecasts would only repeat it.
-  const everyRowSaid = !unlock.locked_note && !!line && saysEveryRow(where, line);
-  const noBuild = build || said ? null : noBuildYet(unlock, tomb, output);
+  const own = view.cities.filter((c) => c.owner === view.me && c.detail);
+  const needsMet = !!unlock.predecessor && own.length > 0 && own.every((c) => hasBuilding(c.detail!.buildings, unlock.predecessor!));
+  const showNeeds = !!needs && !needsMet && (!!unlock.locked_note || line?.reason !== needs);
+  // When no city can build it, the forecasts are only reasons, and "Compare all cities" already lists them.
+  const listed = line?.kind === 'none' && free.length === 0;
+  const noBuild = build || said ? null : noBuildYet(view, unlock, tomb, output);
   const ready = build ? view.turn + build.totalTurns - 1 : 0;
   const late = ready > effectiveTurnLimit(view.turn_limit);
   const first = late ? `First ${unlock.name}: ${arrivalText(ready, effectiveTurnLimit(view.turn_limit))}` : `First ${unlock.name} ≈ turn ${ready}`;
@@ -84,7 +89,7 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
       {unlock.upgrade_cost !== null && <> · {unlock.upgrade_from ? itemName({ kind: 'Unit', unit: unlock.upgrade_from }, faction) : 'Unit'} upgrade: {noGold ? 'free in your own cities' : <><Amount n={unlock.upgrade_cost} unit="Gold" /> in your territory</>}</>}</p>}
     {!unlock.locked_note && <WhereToBuild item={unlock.item} preview />}
     {factionNote && <p className="research-faction-note"><Amounts text={factionNote} /></p>}
-    {unlock.predecessor && !needsSaid && <p>Needs {withArticle(itemName({ kind: 'Building', building: unlock.predecessor }, faction))} first.</p>}
+    {showNeeds && <p>{needs}.</p>}
     {unlock.item.kind === 'Building' && isGreatWork(unlock.item.building) && <p><Amounts text={greatWorkRules(faction)} /></p>}
     {!!unlock.min_population && <p>Needs population {unlock.min_population} to start or buy{building && ', not to keep'}.</p>}
     {/* The headline forecast; its research + build split and assumptions are the breakdown (pillar 5). */}
@@ -96,7 +101,7 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
           <div className="bd-note">Starts right after research, at today's output.</div>
         </div>}><span><strong>{first}</strong>{!late && ` in ${build.city}`}</span></Tip>
       : <span className="muted">{noBuild}</span>}</p>}
-    {!unlock.locked_note && !everyRowSaid && unlock.cities && unlock.cities.length > 0 && <details><summary>City forecasts</summary>
+    {!unlock.locked_note && !listed && unlock.cities && unlock.cities.length > 0 && <details><summary>City forecasts</summary>
       {building && free.length > 0 && <p className="muted">Under each city: what it makes once this is built, at today's population.</p>}
       <ul className="city-forecasts">{unlock.cities.map((c) => <li key={c.city}>
       <b>{view.cities.find((city) => city.id === c.city)?.name}</b>: {c.blocker ? plainReason(c.blocker) : short.get(c.city) ?? (c.build_turns !== null ? `${turnsWord(c.build_turns)} to build from scratch` : tomb ? 'Waits for the tomb' : `No ${output} to build it now`)}
