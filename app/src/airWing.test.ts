@@ -129,9 +129,7 @@ describe('what an aircraft is doing, in plain words', () => {
   it('War on an ally starts next turn, so the hint offers no strike this turn; under a Peace guarantee it suggests no War (#2805)', () => {
     const { v, city, bomber } = wing(null, (view) => {
       for (const owner of [1, 2]) addUnit(view, owner, 'Spearman', fromOffset(9 + owner, 8));
-      view.players.forEach((p) => { p.team = p.id; });
-      view.players.find((p) => p.id === 1)!.faction = 'Mongols';
-      view.players.find((p) => p.id === 2)!.faction = 'Switzerland';
+      view.players.forEach((p, i) => { p.team = p.id; p.faction = (['India', 'Mongols', 'Switzerland', 'Sparta'] as const)[i]; });
       view.team = 0;
       view.diplomacy = { ...view.diplomacy, legacy: false, met: [1, 2], strangers: [], relations: [], actions: [...wars([1], view.turn + 1), ...wars([2], view.turn)] } as unknown as PlayerView['diplomacy'];
     });
