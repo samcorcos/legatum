@@ -400,17 +400,20 @@ pub fn peaceful_reason(view: &PlayerView, peaceful: &[Spot], orders: &[Order]) -
 
 /// What a strike on `owner` waits for, as its row says it (TS `peaceStrikeText`). Here the row can't declare the War
 /// itself, so at Peace it says to do that first.
-pub fn peace_strike_text(view: &PlayerView, owner: PlayerId, orders: &[Order]) -> &'static str {
+pub fn peace_strike_text(view: &PlayerView, owner: PlayerId, orders: &[Order]) -> String {
     let Some(team) = team_of(view, owner) else {
-        return "";
+        return String::new();
     };
     if war_queued(orders, team) {
-        return "War starts next turn";
+        return "War starts next turn".into();
     }
     match war_declaration(view, team) {
-        Err(_) => "Can't declare War now",
-        Ok(a) if a.effective_turn > view.turn => "Declare War, strike next turn",
-        Ok(_) => "Declare War first",
+        Err(_) => match relation_with(view, team).map_or(0, |r| r.guarantee_until) {
+            until if until > view.turn => format!("No War before turn {until}"),
+            _ => "Can't declare War now".into(),
+        },
+        Ok(a) if a.effective_turn > view.turn => "Declare War, strike next turn".into(),
+        Ok(_) => "Declare War first".into(),
     }
 }
 

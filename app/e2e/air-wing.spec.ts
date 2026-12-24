@@ -425,7 +425,7 @@ for (const size of SIZES) {
       await expect(fighter).toContainText("within reach, but at Peace: you can't declare War before turn 8.");
       await shot(page, size.name, 'fighter-peace-guarantee');
       await fighter.getByRole('button', { name: /^Strike/ }).click();
-      await expect(fighter.locator('.air-target').first()).toContainText("Can't declare War now");
+      await expect(fighter.locator('.air-target').first()).toContainText('No War before turn 8');
       await expect(fighter.locator('.act.primary')).toHaveText(/^Stay on guard/);
       const heights = await fighter.locator('.act-pair .act').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
       expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(0.6);

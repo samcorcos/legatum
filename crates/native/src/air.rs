@@ -638,7 +638,7 @@ impl ClientSession {
         let mut targets: Vec<TargetRow> = targets.into_iter().map(|(_, t)| t).collect();
         targets.extend(peaceful.iter().map(|s| {
             let result = legatum_client::air::peace_strike_text(view, s.owner, orders);
-            self.target_row(city, s, result.into(), true, false)
+            self.target_row(city, s, result, true, false)
         }));
         let no_target = hostile.is_empty().then(|| {
             match (peaceful.is_empty(), range) {
@@ -1663,6 +1663,8 @@ mod tests {
             " within reach, but at Peace: you can't declare War before turn {}.",
             turn + 6
         )));
+        let ends = format!("No War before turn {}", turn + 6);
+        assert!(results(&w).iter().all(|r| *r == ends));
         for r in &mut w.session.view.diplomacy.relations {
             r.guarantee_until = 0;
         }

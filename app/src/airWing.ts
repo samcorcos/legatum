@@ -353,11 +353,14 @@ function orderedStrikeDefence(view: PlayerView, orders: readonly Order[], plane:
 const ORDERED_STRIKE = { stopped: ' · Air Defence stops the strike', may: ' · Air Defence may stop it', other: ' · Air Defence stops your other strike', another: ' · Air Defence stops another strike', none: '' };
 
 /** What a strike on a target at Peace waits for, as its row says it: War on an ally starts next turn, so the strike can't go in with it,
- *  and a Peace guarantee allows no War at all (#2805). */
+ *  and a Peace guarantee allows no War until it ends (#2805). */
 export function peaceStrikeText(view: PlayerView, team: number, orders: Order[]): string {
   if (warQueuedLater(view, orders, team)) return 'War starts next turn';
   const war = warDeclaration(view, team);
-  if (!('action' in war)) return "Can't declare War now";
+  if (!('action' in war)) {
+    const until = relationWith(view, team)?.guarantee_until ?? 0;
+    return until > view.turn ? `No War before turn ${until}` : "Can't declare War now";
+  }
   return war.action.effective_turn > view.turn ? 'Declare War, strike next turn' : 'Declare War and strike';
 }
 
