@@ -71,6 +71,27 @@ it('reaches an off-screen fight before its first blow lands (#2241)', () => {
   stop();
 });
 
+it('glides to a fight that would play just under the fight strip (#2428)', () => {
+  // 150 px down a 600 px map: inside the middle 60% of the whole map (from 120), but the strip ends at 100, and the
+  // middle 60% of the map below it starts at 200.
+  const fight = world({ q: 40, r: 30 });
+  const at = (strip: boolean) => {
+    const lane = document.body.appendChild(document.createElement('div'));
+    lane.className = strip ? 'fight-strip' : 'elsewhere';
+    lane.getBoundingClientRect = () => new DOMRect(300, 60, 400, 40);
+    const plan = buildCombatPlan(events, view, after, { queue: true })!;
+    const anim = { start: performance.now(), duration: 0, rate: 1, paths: new Map(), plan, moments: null };
+    useGame.setState({ views: [after], anim });
+    const cam = { x: fight.x, y: fight.y + 150, zoom: 1 };
+    const stop = followQueue(anim, { canvas, cam, glide: { current: 0 }, redraw: () => {}, clearHover });
+    vi.advanceTimersByTime(plan.queue!.beats[0].start + 600);
+    stop(); lane.remove();
+    return cam.y - fight.y;
+  };
+  expect(at(false)).toBe(150);
+  expect(at(true)).toBeCloseTo(0, 0);
+});
+
 it('stops for good once the player zooms or arms an order', () => {
   const { cam, stop } = resolve();
   canvas.dispatchEvent(new Event('wheel'));

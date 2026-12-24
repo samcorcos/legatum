@@ -513,7 +513,7 @@ export const BEAT_MAX_MS = 2500;
 export const BEAT_FLOOR_MS = 600;
 /** Each beat opens with this much quiet (ms): the strip names the fight and the camera reaches it (`queueCamera.ts::GLIDE_MS`) before its first blow. */
 export const BEAT_LEAD_MS = 400;
-/** The camera glides to a fight only when it lies outside this central share of the map's width and height. */
+/** The camera glides to a fight only when it lies outside this central share of the map's width and of its height below the fight strip. */
 export const QUEUE_SAFE_FRAME = 0.6;
 /** The whole queue's length when beats must shorten to fit (ms); past the floor it runs longer rather than drop a fight. */
 export const QUEUE_BUDGET_MS = 8000;

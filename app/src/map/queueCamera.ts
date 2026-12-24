@@ -1,5 +1,6 @@
 // The engagement queue's camera and skip keys (#2097 Part 2; legatum-ui "Engagement queue"). While your fights play
-// one at a time, the camera glides to each one only when it lies outside the central frame (QUEUE_SAFE_FRAME), and
+// one at a time, the camera glides to each one only when it lies outside the central frame (QUEUE_SAFE_FRAME) of the
+// map below the fight strip, and
 // never again once the player takes the map: a drag or click (which also skips), a zoom, or an armed order (a mode
 // or a unit picked). A jump the game makes on its own (the advisor stands down while the queue plays) does not end
 // it. Esc or a map click or drag skips what is left; Space never does, it skips a unit.
@@ -21,6 +22,20 @@ export interface QueueCameraHost {
 
 /** How long a glide to the next fight takes (ms): within the beat's quiet opening (`BEAT_LEAD_MS`), so no blow lands on the way. */
 export const GLIDE_MS = 380;
+
+/** The fight strip's least height (`.fight-strip` in celebrate.css), for the frame before it is drawn. */
+const STRIP_MIN = 36;
+
+/**
+ * How much of the map's top the fight strip covers (px), given the map's own top and height on the page: down to the
+ * strip's foot, or where it will be in the moment lane before it is drawn. Nothing for a strip in the lower half.
+ */
+function stripCover(top: number, height: number): number {
+  const strip = document.querySelector('.fight-strip'), lane = document.querySelector('.moment-lane');
+  const foot = strip ? strip.getBoundingClientRect().bottom : lane ? lane.getBoundingClientRect().top + STRIP_MIN : top;
+  const cover = foot - top;
+  return cover > 0 && cover < height / 2 ? cover : 0;
+}
 
 /** Follows the queue of `anim` on `host` until it ends; returns the cleanup. Nothing for a skipped queue. */
 export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
@@ -56,8 +71,10 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
       shown = k;
       const r = canvas.getBoundingClientRect(), p = q.beats[k].center;
       const sx = (p.x - cam.x) * cam.zoom + r.width / 2, sy = (p.y - cam.y) * cam.zoom + r.height / 2;
-      const mx = r.width * (1 - QUEUE_SAFE_FRAME) / 2, my = r.height * (1 - QUEUE_SAFE_FRAME) / 2;
-      if (r.width && (sx < mx || sx > r.width - mx || sy < my || sy > r.height - my)) glideTo(p);
+      // A fight just under the strip would show its damage figures behind it (#2428): the frame is of the map below.
+      const cover = stripCover(r.top, r.height);
+      const mx = r.width * (1 - QUEUE_SAFE_FRAME) / 2, my = (r.height - cover) * (1 - QUEUE_SAFE_FRAME) / 2;
+      if (r.width && (sx < mx || sx > r.width - mx || sy < cover + my || sy > r.height - my)) glideTo(p);
     }
     if (t < q.end) frameId = requestAnimationFrame(tick);
   };
