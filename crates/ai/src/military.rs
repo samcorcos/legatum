@@ -2812,7 +2812,33 @@ impl Planner<'_> {
             })
             .max_by_key(|(stake, threat)| (i32::from(*threat > 0), *stake))
             .unwrap_or((0, 0));
-        let threat = self.ctx.threat[i].max(deposit_threat);
+        let camp_threat = if self.faction == Faction::Celts
+            && self.difficulty == legatum_core::AiDifficulty::Hard
+            && (self.wild_wanted() || self.view().faction_goal.as_ref().is_some_and(|g| g.done))
+        {
+            self.view()
+                .barbarian_camps
+                .iter()
+                .filter(|camp| {
+                    self.view().tile(camp.pos).and_then(|t| t.owner) == Some(self.ctx.me)
+                        && camp.pos.distance(c.pos) <= 4
+                })
+                .map(|camp| {
+                    self.ctx
+                        .threat_units
+                        .iter()
+                        .filter(|e| {
+                            e.military && !e.owner.is_barbarian() && e.pos.distance(camp.pos) <= 4
+                        })
+                        .map(|e| offense_power(self.view(), e))
+                        .sum::<i32>()
+                })
+                .max()
+                .unwrap_or(0)
+        } else {
+            0
+        };
+        let threat = self.ctx.threat[i].max(deposit_threat).max(camp_threat);
         (threat > 0).then_some((threat, stake))
     }
 

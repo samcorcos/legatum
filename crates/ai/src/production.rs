@@ -7014,27 +7014,7 @@ impl Planner<'_> {
                     let Some(cost) = opt.buy_cost.filter(|cost| *cost > 0) else {
                         continue;
                     };
-                    let mut value = self.item_value(ci, c, opt, tally);
-                    // Hard Celts burns conquered cities for Gold (`CeltsSack`), so convert
-                    // surplus Gold into Settlers from safe developed cities without stalling war builds.
-                    if opt.item
-                        == (ProductionItem::Unit {
-                            unit: UnitKind::Settler,
-                        })
-                        && self.faction == Faction::Celts
-                        && self.difficulty == legatum_core::AiDifficulty::Hard
-                        && self.rule_on(legatum_core::experiments::FactionRule::CeltsSack)
-                        && c.population >= 4
-                        && self.ctx.threat[ci] == 0
-                        && !self.exposed_city(c)
-                        && tally.settler_pipeline == 0
-                        && tally.sites > 0
-                        && self.ctx.own_cities.len() < 10
-                        && self.turns_remaining() > 35
-                        && self.wild_allows_settling()
-                    {
-                        value = value.max(cost * 12);
-                    }
+                    let value = self.item_value(ci, c, opt, tally);
                     if value <= self.decisions.purchase_min_value {
                         continue;
                     }
