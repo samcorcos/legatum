@@ -190,6 +190,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const dirty = useRef(true);
   const hoverDirty = useRef(false);
   const focusAnimation = useRef(0);
+  // The selection's reveal glide: any other camera move ends it, or what is left of it would be added on top.
+  const revealGlide = useRef(0);
   const zoomAnim = useRef<{ raf: number; from: Camera; target: Camera; started: number } | null>(null);
   const cancelZoom = () => {
     if (!zoomAnim.current) return;
@@ -714,6 +716,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // Center on focus requests; a `clear` request (a turn report line) settles on the nearest tile position no panel covers.
   useEffect(() => {
     if (!focus) return;
+    cancelAnimationFrame(revealGlide.current);
     appliedSeq.current = focus.seq;
     let p = hexToPixel(focus.hex, HEX_SIZE);
     const canvas = canvasRef.current, game = canvas?.closest('.game');
@@ -763,6 +766,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     const v = useGame.getState().views?.[useGame.getState().seat];
     if (!v || !size.current.w || !size.current.h) return;
     cancelAnimationFrame(focusAnimation.current);
+    cancelAnimationFrame(revealGlide.current);
     const fitted = fitWorldCamera(worldBounds(v), size.current);
     cam.current.x = fitted.x;
     cam.current.y = fitted.y;
@@ -779,9 +783,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         ? view.aircraft?.find((p) => p.id === selection.id)?.city : selection.id))?.pos;
     const canvas = canvasRef.current, game = canvas?.closest('.game');
     if (!at || !canvas || !game) return;
-    let timer: ReturnType<typeof setTimeout>, glide = 0;
+    let timer: ReturnType<typeof setTimeout>;
     const reveal = () => {
-      cancelAnimationFrame(glide);
+      cancelAnimationFrame(revealGlide.current);
       const r = canvas.getBoundingClientRect(), camera = cam.current;
       if (!r.width || !r.height) return;
       const world = hexToPixel(at, HEX_SIZE);
@@ -813,7 +817,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         camera.y += dy * (ease - done);
         done = ease;
         dirty.current = true;
-        if (k < 1) glide = requestAnimationFrame(step);
+        if (k < 1) revealGlide.current = requestAnimationFrame(step);
       };
       step(t0);
     };
@@ -830,7 +834,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     });
     if (shell) swaps.observe(shell, { childList: true, attributes: true, attributeFilter: ['data-bottom'] });
     // Explicit map navigation wins over an outstanding layout nudge.
-    const cancel = () => { clearTimeout(timer); cancelAnimationFrame(glide); };
+    const cancel = () => { clearTimeout(timer); cancelAnimationFrame(revealGlide.current); };
     // A player already moving the mouse to the next click keeps the map still under the cursor, a glide under way included.
     let aimFrom: Point | null = null;
     const aim = (e: PointerEvent) => {
@@ -1010,6 +1014,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       center: (x, y, smooth) => {
         cancelZoom();
         cancelAnimationFrame(focusAnimation.current);
+        cancelAnimationFrame(revealGlide.current);
         if (!smooth || motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled)) {
           cam.current.x = x;
           cam.current.y = y;
@@ -1557,6 +1562,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
 
   const zoomAt = (sx: number, sy: number, factor: number, smooth = false) => {
     cancelAnimationFrame(focusAnimation.current);
+    cancelAnimationFrame(revealGlide.current);
     const base = zoomAnim.current?.target ?? cam.current;
     const target = zoomCamera(base, size.current, { x: sx, y: sy }, { x: sx, y: sy }, factor, effectiveMinZoom());
     if (!smooth || motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled)) {

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, createElement } from 'react';
+import { centerOnWorld } from './camera';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMapSurface, type MapSurface } from './mapSurface';
@@ -601,7 +602,7 @@ describe('selecting a city under a panel', () => {
     expect(camera()).toEqual(end);
   });
 
-  it('leaves the map alone when the banner is already clear, however narrowly', () => {
+  it('does not move for a wide banner that is clear by 12 px', () => {
     // 12 px between the panel and the banner.
     const { start } = selectCovered(false, 500 - BANNER.left - 12);
     frame(performance.now() + 400);
@@ -615,6 +616,14 @@ describe('selecting a city under a panel', () => {
     act(() => { for (const clientX of [600, 620]) map.dispatchEvent(new PointerEvent('pointermove', { clientX, clientY: 300, pointerType: 'mouse', bubbles: true })); });
     frame(performance.now() + 400);
     expect(camera()).toEqual(midway);
+  });
+
+  it('gives way to a minimap click, which lands where it was asked', () => {
+    selectCovered();
+    frame(performance.now() + 100);
+    act(() => centerOnWorld(900, 700, false));
+    frame(performance.now() + 400);
+    expect(camera()).toMatchObject({ x: 900, y: 700 });
   });
 
   it('is there at once with reduced motion', () => {
