@@ -435,8 +435,16 @@ struct OnlineRoomPage: View {
         }
     }
 
+    /// Ready stands where Take seat was, and Ready ✓ where Ready was.
+    private var dockAnswers: String {
+        if let open = room.gameSeats { return "game seat \(open.first?.seat ?? -1)" }
+        if room.host { return "start \(room.startProblem == nil)" }
+        if let mine = room.mySeat { return "seat \(mine) \(room.myReady)" }
+        return "take \(firstOpen?.index ?? -1)"
+    }
+
     private var page: some View {
-        PageFrame(title: room.title, kicker: room.host ? "You are hosting" : room.settingsLine, onBack: back) {
+        PageFrame(title: room.title, kicker: room.host ? "You are hosting" : room.settingsLine, answers: dockAnswers, onBack: back) {
             if let waiting = room.waiting {
                 HStack(spacing: 10) {
                     ProgressView()
