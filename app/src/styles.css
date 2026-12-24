@@ -1917,24 +1917,6 @@ dialog.settings-modal {
 .foreign-city-buttons .btn {
   flex: 1 1 auto;
 }
-.foreign-city.compact {
-  padding: 0 8px;
-  border-top: 0;
-}
-.foreign-city.compact p {
-  margin-top: 0;
-  line-height: 1.25;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.foreign-city.compact .foreign-city-buttons {
-  flex-wrap: nowrap;
-  margin-top: 4px;
-}
-.foreign-city.compact .foreign-city-buttons .btn {
-  min-width: 0;
-}
 .cp-meta > span {
   display: inline-flex;
   align-items: center;

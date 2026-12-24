@@ -7,7 +7,6 @@ import { foreignCityChoice } from '../foreignCity';
 import { moveSelected, promptWar, rangedSelected } from '../commands';
 import { feel } from '../feel';
 import { RelationBadge } from './ringMedallion';
-import { cityFireStatus } from '../format';
 import { CityBuy } from './CityBuy';
 
 /** Where you stand with a rival city's empire, and the attack at hand (foreignCity.ts, shared with the phone's city tray). */
@@ -18,10 +17,9 @@ export { foreignCityChoice };
  * about it from here: attack it with the unit you had selected, declare War (the same confirmation
  * as an attack), or open diplomacy with that empire. Only an attack at hand is a primary.
  */
-export function ForeignCityActions({ city, view, compact = false }: { city: CityView; view: PlayerView; compact?: boolean }) {
+export function ForeignCityActions({ city, view }: { city: CityView; view: PlayerView }) {
   const attackerId = useGame((s) => s.attacker);
   const orders = useGame((s) => s.orders[s.seat] ?? []);
-  const fire = city.visible ? cityFireStatus(view, city) : null;
   const choice = foreignCityChoice(view, city, attackerId, orders);
   if (!choice) return null;
   const { team, relation, state, atWar, war, declared, unit, ranged, bow, canShoot, tiles, reach, inRange, canAttack } = choice;
@@ -55,22 +53,11 @@ export function ForeignCityActions({ city, view, compact = false }: { city: City
     rangedSelected(city.pos);
   };
   const badge = (!unmet || declared) && <RelationBadge kind={declared ? 'War' : state} text={declared ? 'War declared' : state} />;
-  // The phone sheet's peek: one line of facts and one row of buttons; More ↑ shows the full card.
-  if (compact) return <div className="foreign-city compact" data-testid="foreign-city-actions">
-    <p className="foreign-city-relation">{badge} {unmet ? 'Unknown empire' : name}{city.visible ? <> · Pop {city.population} · Strength {city.strength}{city.razing && <> · <span className="bad" data-testid="foreign-city-razing">Razing ({city.population} {city.population === 1 ? 'turn' : 'turns'} left)</span></>}{fire && <> · <span data-testid="city-fire">{fire.fires ? 'Fires: has Walls' : fire.text.replace('Cannot fire: ', '')}</span></>}</> : ' · out of sight'}</p>
-    {city.greece_captive_tech && <p className="foreign-city-prize">Capture it: +1 free technology</p>}
-    <div className="foreign-city-buttons">
-      {canAttack && <button className="btn primary" onClick={attack}>{attackLabel}</button>}
-      {canShoot && <button className="btn" onClick={shoot}>{shootLabel}</button>}
-      {!canAttack && !atWar && !declared && 'action' in war && <button className="btn" onClick={() => promptWar(team, null, city.pos)}>Declare War…</button>}
-      {!unmet && <button className="btn" aria-label={`Diplomacy with ${them}`} onClick={diplomacy}>Diplomacy</button>}
-    </div>
-  </div>;
   return <div className="foreign-city" data-testid="foreign-city-actions">
     <p className="foreign-city-relation">{badge} {standing}</p>
     {city.visible && city.razing && <p className="prod-blocked" data-testid="foreign-city-razing">Being razed: loses 1 population each turn ({city.population} {city.population === 1 ? 'turn' : 'turns'} left). Retaking it stops razing.</p>}
     {city.greece_captive_tech && <p className="foreign-city-prize">Capture it: +1 free technology</p>}
-    {unit && !inRange && !compact && <p className="muted foreign-city-why">Your {unitName} is {tiles} tiles away ({ranged ? `range ${reach}` : `${reach} moves`}): move it closer to attack.</p>}
+    {unit && !inRange && <p className="muted foreign-city-why">Your {unitName} is {tiles} tiles away ({ranged ? `range ${reach}` : `${reach} moves`}): move it closer to attack.</p>}
     {/* Byzantium's Buy a city, and any offer running on this city (core `buy_city`). */}
     <CityBuy view={view} city={city} />
     <div className="foreign-city-buttons">
@@ -80,6 +67,6 @@ export function ForeignCityActions({ city, view, compact = false }: { city: City
       {!unmet && <button className="btn" onClick={diplomacy}>Diplomacy with {them}</button>}
       {!atWar && !declared && 'action' in war && <button className="btn" onClick={() => promptWar(team, null, city.pos)}>Declare War…</button>}
     </div>
-    {!atWar && !declared && !('action' in war) && !compact && <p className="muted">Not now: Declare War. {war.blocked}</p>}
+    {!atWar && !declared && !('action' in war) && <p className="muted">Not now: Declare War. {war.blocked}</p>}
   </div>;
 }

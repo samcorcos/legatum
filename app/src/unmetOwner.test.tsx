@@ -79,7 +79,6 @@ it('the city card, desktop and phone, names the owner only once you have met it'
   for (const card of [
     (v: PlayerView) => <CityLookTray city={city} view={v} />,
     (v: PlayerView) => <ForeignCityActions city={city} view={v} />,
-    (v: PlayerView) => <ForeignCityActions city={city} view={v} compact />,
   ]) {
     const unmet = await shown(card(view([])));
     expect(unmet).toMatch(/Unknown empire|You haven't met this empire yet/);
