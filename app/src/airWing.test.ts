@@ -7,7 +7,7 @@ import { momentsForTurn } from './celebrate/moments';
 import { contextFromViews, formatEvent } from './format';
 import { distance, fromOffset, tileIndex } from './hex';
 import { describeOrder } from './orders';
-import type { AircraftView, BattleForecast, CityView, Event, Order, PlayerView } from './types';
+import type { AircraftView, AirPick, BattleForecast, CityView, Event, Order, PlayerView } from './types';
 import { meetEveryone } from './test/meetEveryone';
 
 let base: PlayerView;
@@ -160,8 +160,8 @@ describe('what an aircraft is doing, in plain words', () => {
       view.team = 0;
       view.diplomacy = { ...view.diplomacy, legacy: false, met: [1, 2], strangers: [], relations: [], actions: [...wars([1], view.turn + 1), ...wars([2], view.turn)] } as unknown as PlayerView['diplomacy'];
     });
-    const leads = (plane = bomber, orders: Order[] = []) => {
-      const c = airChoices(v, city, plane, orders, [], undefined);
+    const leads = (plane = bomber, orders: Order[] = [], shown: AirPick | null = null) => {
+      const c = airChoices(v, city, plane, orders, [], undefined, shown);
       expect(c.inReach).toBeGreaterThan(0);
       return [c.strikePrimary && 'strike', c.healPrimary && 'heal', c.holdPrimary && 'hold'].filter(Boolean);
     };
@@ -173,8 +173,10 @@ describe('what an aircraft is doing, in plain words', () => {
     expect(leads(bomber, [{ type: 'DeclareWar', against: 1, breach: false }])).toEqual(['hold']);
     v.diplomacy.actions[0].blocked_reason = 'Peace is guaranteed';
     expect([leads(), leads(fighter)]).toEqual([['hold'], ['hold']]);
+    // Opening the list, which only says why, keeps that answer filled; Recon and Rebase wait for a pick.
+    expect([leads(bomber, [], 'strike'), leads(bomber, [], 'recon'), leads(bomber, [], 'rebase')]).toEqual([['hold'], [], []]);
     bomber.hp = 60;
-    expect(leads()).toEqual(['heal']);
+    expect([leads(), leads(bomber, [], 'strike')]).toEqual([['heal'], ['heal']]);
   });
 
   it('an ally in reach is called allied, not at Peace (#2805)', () => {

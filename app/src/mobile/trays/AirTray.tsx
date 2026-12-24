@@ -79,7 +79,7 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
   if (shown && !over) {
     const aimed = shown === 'strike' && air.hover ? air.hover : null;
     if (aimed && c.reach.hostile.some((s) => hexEq(s.at, aimed))) return <AirStrikeStrip plane={plane} city={city} view={view} target={aimed} />;
-    const line = shown === 'strike' ? { title: 'Tap a target to strike', sub: `${reachWords(view, c.reach.hostile.length, c.reach.peaceful)} · ${name} from ${city.name}` }
+    const line = shown === 'strike' ? { title: c.canStrike ? 'Tap a target to strike' : 'No target to strike this turn', sub: `${reachWords(view, c.reach.hostile.length, c.reach.peaceful)} · ${name} from ${city.name}` }
       : shown === 'recon' ? { title: 'Tap a tile to scout', sub: `You see ${RULES.reconRadius} tiles around it next turn` }
       : { title: 'Tap a city to move it there', sub: `${c.rebases.filter((r) => r.available).length} with room · ${name} from ${city.name}` };
     return <>

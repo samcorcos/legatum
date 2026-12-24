@@ -402,14 +402,16 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
   const reconWhy = reconBlocker(view, city, plane, orders);
   // Heal: offered to a damaged aircraft (or one already healing, to stop it). It heals in its hangar on any turn it takes no order.
   const healOffered = state.kind !== 'ordered' && (plane.hp < 100 || healing);
-  const healPrimary = healOffered && !healing && unanswered && !canStrike && !shown;
+  // The target list only says why when nothing in it can be struck, so the answer that led before it opened still leads (#2805).
+  const picking = !!shown && !(shown === 'strike' && !canStrike);
+  const healPrimary = healOffered && !healing && unanswered && !canStrike && !picking;
   const holdLabel = asleep ? 'Wake' : fighter ? 'Stay on guard' : 'Wait for target';
   // Hold and Skip end in the same order when a target is in reach, so only the one that names the aircraft's job shows.
   const showHold = asleep || (unanswered && (!ready || fighter)) || (answered && fighter);
   const showSkip = (unanswered && !(ready && fighter)) || (answered && !fighter);
   // One primary answer: Strike when it can lead to one, otherwise Heal or Hold.
   const strikePrimary = unanswered && canStrike && shown !== 'rebase';
-  const holdPrimary = unanswered && !canStrike && !shown && !healPrimary;
+  const holdPrimary = unanswered && !canStrike && !picking && !healPrimary;
   // The status line, from the refused order itself when one will not resolve; an aircraft that still needs an answer says so.
   const refused = orders.find((o, i) => airOrderPlane(o) === plane.id && errors.some((e) => e.index === i));
   const refusedText = refused?.type === 'Rebase' ? `Rebasing to ${view.cities.find((c) => c.id === refused.to)?.name ?? 'another city'}`
@@ -428,7 +430,7 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
     : headline;
   // Asleep, or not yet answered with nothing to strike: the hold puts it to sleep; otherwise it holds for this turn.
   const holdSleeps = asleep || (unanswered && !ready);
-  return { refused, stopped, status, holdSleeps, state, fighter, unlimited, reach, inReach, heldNow, asleep, healing, unanswered, ready, answered, rebases, canRebase, reconWhy, healOffered, healPrimary, holdLabel, showHold, showSkip, strikePrimary, holdPrimary };
+  return { refused, stopped, status, holdSleeps, state, fighter, unlimited, reach, inReach, canStrike, heldNow, asleep, healing, unanswered, ready, answered, rebases, canRebase, reconWhy, healOffered, healPrimary, holdLabel, showHold, showSkip, strikePrimary, holdPrimary };
 }
 
 /** What an aircraft upgrade gives, in a few words (the desktop card's Improve row and the phone's air wing page). */

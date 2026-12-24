@@ -29,6 +29,8 @@
 .game .refined-unit-panel .act-wrap > .tip-trigger { gap: 0; }
 .game .refined-unit-panel .act-pair { flex: none; gap: 8px; }
 .game .refined-unit-panel .act-pair .act-wrap { flex: 1 1 auto; }
+/* One height across the row, whichever button is the filled one. */
+.game .refined-unit-panel .act-pair .act-wrap > .tip-trigger { flex: 1; }
 .game .refined-unit-panel .act-pair .act { background: var(--field); border: 1px solid var(--rule-2); box-shadow: none; width: 100%; padding: 6px; }
 .game .refined-unit-panel .act-pair .act-wrap:last-child .act { background: transparent; border-color: var(--rule); }
 .game .refined-unit-panel .act-pair .act.primary { background: var(--primary-bg); border-color: var(--primary-bg); color: var(--primary-ink); }

@@ -405,6 +405,23 @@ for (const size of SIZES) {
       await expect(fighter).toContainText('within reach: declare War to strike');
       await expect(fighter).not.toContainText('Nothing to strike');
       await shot(page, size.name, 'fighter-peace-target');
+      // Under a Peace guarantee nothing in the list can be struck: Stay on guard stays filled with it open, as tall as Skip beside it.
+      const guarantee = (reason: string | null) => page.evaluate((reason) => {
+        const g = (window as unknown as GameWindow).legatum;
+        const s = g.getState();
+        const view = structuredClone(s.views![s.seat]);
+        view.diplomacy!.actions.forEach((a) => { a.blocked_reason = reason; });
+        g.setState({ views: s.views!.map((v, i) => (i === s.seat ? view : v)) });
+      }, reason);
+      await guarantee('Peace is guaranteed');
+      await fighter.getByRole('button', { name: /^Strike/ }).click();
+      await expect(fighter.locator('.air-target')).toContainText("Can't declare War now");
+      await expect(fighter.locator('.act.primary')).toHaveText(/^Stay on guard/);
+      const heights = await fighter.locator('.act-pair .act').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+      expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(0.6);
+      await shot(page, size.name, 'fighter-peace-guarantee-list');
+      await fighter.getByRole('button', { name: /^Strike/ }).click();
+      await guarantee(null);
       await fighter.getByRole('button', { name: 'Skip this turn' }).click();
       await movedOn(page, 901);
       await openPlane(page, 901);
