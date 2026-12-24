@@ -83,9 +83,10 @@ pub fn owner_name(view: &PlayerView, owner: PlayerId) -> String {
 }
 
 /// An owner in a target's name (TS `rowOwner`). An ally's sight shows empires you haven't met, and those stay unnamed.
+/// The no-break space keeps "Unknown empire" on one line in a target's title.
 fn row_owner(view: &PlayerView, owner: PlayerId) -> String {
     if unmet(view, owner) {
-        "Unknown empire".into()
+        "Unknown\u{a0}empire".into()
     } else {
         owner_name(view, owner)
     }
@@ -327,11 +328,15 @@ fn plural(n: usize, word: &str) -> String {
 }
 
 /// Who is in range but not at War with you, each once (TS `peaceWith`). Empires not met go last and are counted:
-/// "Byzantium", "2 unknown empires".
+/// "Byzantium", "2 unknown empires". Three or more are only counted: "3 empires".
 pub fn peace_with(view: &PlayerView, peaceful: &[Spot]) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     let mut hidden: Vec<PlayerId> = Vec::new();
+    let mut owners: Vec<PlayerId> = Vec::new();
     for s in peaceful {
+        if !owners.contains(&s.owner) {
+            owners.push(s.owner);
+        }
         if unmet(view, s.owner) {
             if !hidden.contains(&s.owner) {
                 hidden.push(s.owner);
@@ -342,6 +347,9 @@ pub fn peace_with(view: &PlayerView, peaceful: &[Spot]) -> Vec<String> {
                 names.push(n);
             }
         }
+    }
+    if owners.len() >= 3 {
+        return vec![format!("{} empires", owners.len())];
     }
     match hidden.len() {
         0 => {}

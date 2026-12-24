@@ -1505,8 +1505,26 @@ mod tests {
         );
         assert_eq!(page.targets.len(), 2);
         for t in &page.targets {
-            assert!(t.name.ends_with(" · Unknown empire"), "{}", t.name);
+            assert!(t.name.ends_with(" · Unknown\u{a0}empire"), "{}", t.name);
         }
+    }
+
+    /// #2805: three or more empires at Peace in reach are counted, as on the web (`airWing.test.ts`).
+    #[test]
+    fn three_empires_at_peace_are_counted_not_listed() {
+        let w = world_at(5, legatum_core::diplomacy::RelationState::Peace);
+        let spot = |owner: u8| legatum_client::air::Spot {
+            at: at(9, 5),
+            name: String::new(),
+            owner: PlayerId(owner),
+            city: false,
+            camp: false,
+            surprise: false,
+        };
+        let names =
+            legatum_client::air::peace_with(&w.session.view, &[spot(1), spot(2), spot(3), spot(3)]);
+        assert_eq!(names, vec!["3 empires".to_string()]);
+        assert_eq!(legatum_client::air::is_are(&names), "3 empires are");
     }
 
     #[test]

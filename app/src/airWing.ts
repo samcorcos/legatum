@@ -167,7 +167,7 @@ export function airHeadline(plane: AircraftView, city: CityView, state: AirState
 }
 
 /** Who is in range but not at War with you, each once. Empires not met go last and are counted: "Byzantium", "2 unknown empires".
- *  Three or more are only counted ("3 empires"): the list below names them, and the names don't fit a phone's row (#2805). */
+ *  Three or more are only counted ("3 empires"): the target list names them, and the names don't fit a phone's row (#2805). */
 function peaceWith(view: PlayerView | undefined, peaceful: Spot[]): string[] {
   if (!view) return ['an empire'];
   const owners = [...new Set(peaceful.map((s) => s.owner))], met = owners.filter((o) => !unmetPlayer(view, o)), hidden = owners.length - met.length;
