@@ -25,8 +25,9 @@ export const effectiveRange = (kind: UnitKind): number => hasUnlimitedAirRange(k
 /** `surprise`: you are at Peace but a War declared this turn opens before the strike resolves, so the strike is legal now. */
 export interface Spot { at: Hex; name: string; owner: number; team: number; city: boolean; surprise: boolean; camp?: boolean }
 
-/** An owner in a target's name. An ally's sight shows empires you haven't met, and those stay unnamed (#2805). */
-const rowOwner = (view: PlayerView, owner: number) => unmetPlayer(view, owner) ? 'Unknown empire' : ownerName(view, owner);
+/** An owner in a target's name. An ally's sight shows empires you haven't met, and those stay unnamed (#2805).
+ *  The no-break space keeps "Unknown empire" on one line in a target's title. */
+const rowOwner = (view: PlayerView, owner: number) => unmetPlayer(view, owner) ? 'Unknown\u00a0empire' : ownerName(view, owner);
 
 /**
  * Visible enemy military units and cities within `range` of the city, one spot per tile: a strike targets a tile, so a
@@ -165,10 +166,12 @@ export function airHeadline(plane: AircraftView, city: CityView, state: AirState
   return unlimited ? 'No visible targets on the map' : `No targets within ${strikeRange(plane.kind)} tiles`;
 }
 
-/** Who is in range but not at War with you, each once. Empires not met go last and are counted: "Byzantium", "2 unknown empires". */
+/** Who is in range but not at War with you, each once. Empires not met go last and are counted: "Byzantium", "2 unknown empires".
+ *  Three or more are only counted ("3 empires"): the list below names them, and the names don't fit a phone's row (#2805). */
 function peaceWith(view: PlayerView | undefined, peaceful: Spot[]): string[] {
   if (!view) return ['an empire'];
   const owners = [...new Set(peaceful.map((s) => s.owner))], met = owners.filter((o) => !unmetPlayer(view, o)), hidden = owners.length - met.length;
+  if (owners.length >= 3) return [`${owners.length} empires`];
   return [...new Set(met.map((o) => ownerName(view, o))), ...(hidden ? [hidden === 1 ? UNKNOWN_EMPIRE : `${hidden} unknown empires`] : [])];
 }
 

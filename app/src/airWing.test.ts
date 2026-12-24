@@ -98,13 +98,25 @@ describe('what an aircraft is doing, in plain words', () => {
       view.diplomacy = { ...view.diplomacy, legacy: false, met: [1], strangers: [], relations: [] } as unknown as PlayerView['diplomacy'];
     });
     const met = empireOfPlayer(v, 1);
-    expect(spotsIn(v, city, 8).peaceful.map((s) => s.name).sort()).toEqual(['Sardis · Unknown empire', 'Spearman · Unknown empire', `Spearman · ${met.split(' · ')[0]}`].sort());
+    expect(spotsIn(v, city, 8).peaceful.map((s) => s.name).sort()).toEqual(['Sardis · Unknown\u00a0empire', 'Spearman · Unknown\u00a0empire', `Spearman · ${met.split(' · ')[0]}`].sort());
     expect(airHeadline(bomber, city, airState(v, city, bomber, [], undefined), v)).toBe(`${met} and an unknown empire are within reach, but at Peace`);
     v.diplomacy!.met = [];
     expect(noTargetReason(v, city, 'Bomber')).toMatch(/^2 unknown empires are within reach, but at Peace: /);
     v.units = v.units.filter((u) => u.owner !== 1);
     expect(noTargetReason(v, city, 'Bomber')).toMatch(/^An unknown empire is within reach, but at Peace: /);
     expect(airChoices(v, city, bomber, [], [], undefined).status).toBe('Needs orders · At Peace with an unknown empire');
+  });
+
+  it('three or more empires at Peace in reach are counted, not listed (#2805)', () => {
+    const { v, city, bomber } = wing(null, (view) => {
+      for (const owner of [1, 2, 3]) addUnit(view, owner, 'Spearman', fromOffset(9 + owner, 8));
+      view.players.forEach((p) => { p.team = p.id; });
+      view.team = 0;
+      view.diplomacy = { ...view.diplomacy, legacy: false, met: [1, 2], strangers: [], relations: [] } as unknown as PlayerView['diplomacy'];
+    });
+    expect(airChoices(v, city, bomber, [], [], undefined).status).toBe('Needs orders · At Peace with 3 empires');
+    expect(airHeadline(bomber, city, airState(v, city, bomber, [], undefined), v)).toBe('3 empires are within reach, but at Peace');
+    expect(noTargetReason(v, city, 'Bomber')).toMatch(/^3 empires are within reach, but at Peace: /);
   });
 
   it('spared barbarians are in reach but ask for no answer, and the reason says so', () => {
