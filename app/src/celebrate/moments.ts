@@ -556,7 +556,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         if (goalKind) {
           const title = GOAL_CITY_TITLE[goalKind];
           const g = goalCityOf(e.faction, e.player);
-          const captured = events.find((x): x is Extract<Event, { type: 'CityCaptured' }> => x.type === 'CityCaptured' && x.to === e.player);
+          const captured = events.find((x): x is Extract<Event, { type: 'CityCaptured' }> => x.type === 'CityCaptured' && x.to === e.player && (!g || x.city === g.city));
           const name = g?.name ?? (captured ? cityName(captured.city) : undefined);
           const at = g?.at ?? (captured ? cities.get(captured.city)?.pos ?? null : capital(e.player));
           const ownFaction = faction(e.player) === e.faction;
@@ -795,7 +795,6 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
             lore: 'The banners changed. The city remains.', deltas: [], emblem: 'captured',
             details: [
               ...(d?.buildings.length ? [`Buildings kept: ${d.buildings.map((b) => itemName({ kind: 'Building', building: b }, faction(e.to))).join(', ')}.`] : []),
-              ...(d?.resistance ? ['It makes nothing until resistance ends.'] : []),
             ] });
         } else if (team.has(e.from) && !team.has(e.to)) {
           // A rival capital you held takes its point with it: the loss is said on the card, never left to the report.
@@ -893,7 +892,7 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
             ...(!ours && countOf(e.captor) ? [countOf(e.captor)!] : [])],
           deltas: ours ? [{ counter: 'vp' as const, amount: 1 + workVp }] : [], emblem: 'captured' as const,
           ...(victim !== null && faction(victim) && !unknown(victim) ? { frame: faction(victim)! } : {}), seal: 1, ...(ours ? {} : { loss: true }) };
-        if (ours) push(i, e.captor, { ...card, gain: { name: e.name, how: `${You(e.captor)} took ${e.name}${from ? `, the original capital of ${from}` : ', a rival’s original capital'}.${workVp ? ` ${works.map((x) => theName(BUILDING_NAME[x.building])).join(' and ')} came with it.` : ''}${idle(e.capital)}`, keep: heldWith(e.name) } });
+        if (ours) push(i, e.captor, { ...card, gain: { name: e.name, how: `${You(e.captor)} took ${e.name}${from ? `, the original capital of ${from}` : ', a rival’s original capital'}${workVp ? `, with ${works.map((x) => theName(BUILDING_NAME[x.building])).join(' and ')}` : ''}.${idle(e.capital)}`, keep: heldWith(e.name) } });
         else {
           const player = after.players.find((p) => p.id === e.captor);
           if (player) out.push({ ...card, id: `${after.turn}:${i}:${e.captor}`, eventIndex: i,

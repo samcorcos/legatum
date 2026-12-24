@@ -6,7 +6,7 @@ use super::{
     Moment, MomentNext, MomentVp, and, cap, empire, empire_label, era_art, is_score_game, the,
     world_era, you,
 };
-use crate::production_page::turns_text;
+use crate::session::production_page::turns_text;
 use legatum_client::age_cards::{AgeCard, Status, age_cards, price_words};
 use legatum_client::report::age_name;
 use legatum_core::data::{VP_HOLD_TURNS, building_name, is_great_work};
@@ -303,7 +303,7 @@ fn gains(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec<Gain>
                 let with: Vec<String> = works.iter().map(|w| the(building_name(w.0))).collect();
                 let with = match with.is_empty() {
                     true => String::new(),
-                    false => format!(" {} came with it.", cap(&and(&with))),
+                    false => format!(", with {}", and(&with)),
                 };
                 let who = mate(after, *captor).unwrap_or("You".into());
                 let idle = idle(after, *capital);
@@ -312,7 +312,7 @@ fn gains(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec<Gain>
                     *captor,
                     vp,
                     name.clone(),
-                    format!("{who} took {name}{from}.{with}{idle}"),
+                    format!("{who} took {name}{from}{with}.{idle}"),
                     held_with(name),
                 )
             }

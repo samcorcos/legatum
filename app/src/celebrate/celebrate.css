@@ -49,7 +49,7 @@
 .moment-dismiss { position: absolute; top: 0; right: 0; z-index: 2; min-width: 44px; min-height: 44px; border: 0; background: transparent; color: var(--ink); font-size: 24px; cursor: pointer; }
 .moment-details { font: 12px/1.45 var(--sans); text-align: left; padding: 0 8px; color: var(--ink-2); }
 .moment-details p { margin: 4px 0; }
-/* A lone line (a taken city's "It makes nothing until resistance ends.") is centred like the card around it; several lines read as a list, from the left. */
+/* A lone line (a taken city's "Buildings kept: Lyceum.") is centred like the card around it; several lines read as a list, from the left. */
 .moment-details:has(> p:only-child) { text-align: center; }
 .moment-more { pointer-events: auto; border: 1px solid var(--frame); color: var(--ink); background: var(--panel); padding: 6px 12px; min-height: 44px; font: 600 12px var(--sans); cursor: pointer; }
 .moment-more span { font-weight: 400; }

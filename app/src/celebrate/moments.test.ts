@@ -299,7 +299,6 @@ it('a captured city is a major card with what you gain; a lost city is a sober l
   resisting.cities.find((c) => c.id === city.id)!.detail!.resistance = 3;
   const [held] = momentsForTurn([taken], 0, view, resisting);
   expect(held.effect).toBe(`Captured from ${empireOfPlayer(view, rival.id)} · Makes\u00a0nothing\u00a0for\u00a03\u00a0turns`);
-  expect(held.details).toContain('It makes nothing until resistance ends.');
   expect(soundHooksForMoments([gain], [taken])).toEqual({ cityCaptured: 'sting.major' });
   const lost: Event = { type: 'CityCaptured', city: city.id, from: 0, to: rival.id };
   const [loss] = map([lost]);
@@ -694,13 +693,17 @@ describe('world wonder moments', () => {
     const c = city(), r = rival();
     const after = withWonder(c.id, 0);
     after.cities.find((x) => x.id === c.id)!.detail!.resistance = 6;
-    after.courier_halls = [{ holder: 0, city: c.id }] as typeof after.courier_halls;
-    after.colonias = [{ holder: 0, city: c.id, name: c.name, at: c.pos }] as typeof after.colonias;
     const how = (...scored: Event[]) => momentsForTurn([{ type: 'CityCaptured', city: c.id, from: r.id, to: 0 }, ...scored], 0, view, after).find((m) => m.vp)!.vp!.how;
     const idle = ' The city makes nothing for 6 turns.';
-    expect(how({ type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', vp: 1, again: true })).toBe(`You regained ${c.name}, where Marib Dam stands.${idle}`);
+    expect(how({ type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', vp: 1, again: true })).toBe(`You regained ${c.name}, where the Marib Dam stands.${idle}`);
     expect(how({ type: 'CapitalTaken', captor: 0, capital: c.id, name: c.name })).toBe(`You took ${c.name}, the original capital of ${empireOfPlayer(view, r.id)}.${idle}`);
+    expect(how({ type: 'CapitalTaken', captor: 0, capital: c.id, name: c.name }, { type: 'GreatWorkCompleted', player: 0, of: 0, building: 'MaribDam', vp: 1, again: true })).toBe(`You took ${c.name}, the original capital of ${empireOfPlayer(view, r.id)}, with the Marib Dam.${idle}`);
+    after.colonias = [{ holder: 0, city: c.id, name: c.name, at: c.pos }] as typeof after.colonias;
     expect(how({ type: 'FactionGoalCompleted', player: 0, faction: 'Rome', vp: 2, again: true })).toBe(`You took ${c.name}, where the Colonia Victrix stands.${idle}`);
+    // Founded on the turn another city was captured: it was not taken.
+    after.colonias = [{ holder: 0, city: 999, name: 'Nova', at: c.pos }] as typeof after.colonias;
+    expect(how({ type: 'FactionGoalCompleted', player: 0, faction: 'Rome', vp: 2, again: false })).toBe('You founded the Colonia Victrix at Nova.');
+    after.courier_halls = [{ holder: 0, city: c.id }] as typeof after.courier_halls;
     expect(how({ type: 'FactionGoalLost', player: r.id, faction: 'Mongols', vp: 2 }, { type: 'FactionGoalCompleted', player: 0, faction: 'Mongols', vp: 2, again: true })).toBe(`You took the Yam Relay Station in ${c.name}.${idle}`);
   });
 
