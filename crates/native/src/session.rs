@@ -4595,7 +4595,7 @@ mod tests {
         assert_eq!(leaving_turn(&over), page.leaving);
         assert_eq!(
             page.turns[1].forecast,
-            "Turns 1 to 2 are played again. What you did in them is lost."
+            "Turns 1 and 2 are played again. What you did in them is lost."
         );
         assert!(
             page.turns[1].detail.ends_with("4000 BC · 12 min ago"),
