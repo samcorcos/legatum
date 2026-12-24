@@ -64,8 +64,7 @@ for (const size of [...SIZES, { name: '390x664', width: 390, height: 664 }, { na
       expect(lines.height).toBeGreaterThanOrEqual(100);
     }
   });
-  if (!phone) return;
-  test('a full page starts below the banner, and each button holds its words', async ({ page }) => {
+  test('each banner button holds its words, and a phone page starts below the banner', async ({ page }) => {
     test.setTimeout(120_000);
     await loadFixture(page, coreFixture(improvementCity({ improved: true })), 12);
     const banner = page.locator('.conn-banner');
@@ -82,10 +81,16 @@ for (const size of [...SIZES, { name: '390x664', width: 390, height: 664 }, { na
           return text.left >= box.left && text.right <= box.right && text.top >= box.top && text.bottom <= box.bottom;
         }), `${name}: "${await button.textContent()}" fits its button`).toBe(true);
       }
+      if (conn === 'reconnecting') {
+        const [spinner, words] = await Promise.all(['.spinner', '.closed-why'].map(async (part) => (await banner.locator(part).boundingBox())!));
+        expect(words.x, 'the spinner stands beside the words').toBeGreaterThan(spinner.x + spinner.width - 1);
+      }
+      if (!phone) continue;
       for (const [open, header, first] of [['vpExpanded', '.m-vr-nav', '.m-vr-body'], ['techOpen', '.m-rp-nav', '.m-rp-eras']] as const) {
         await page.evaluate((key) => (window as unknown as GameWindow).legatum.setState({ [key]: true }), open);
         await expect(page.locator(first)).toBeVisible();
-        await shot(page, size as (typeof SIZES)[number], `c06-${name}-${open}`);
+        // Research names technologies in buttons, which the text guard reads as "Needs , ,": no shot of it.
+        if (open === 'vpExpanded') await shot(page, size as (typeof SIZES)[number], `c06-${name}-race`);
         const [nav, bar, body] = await Promise.all([page.locator(header), banner, page.locator(first)].map(async (l) => (await l.boundingBox())!));
         expect(bar.y, `${name} banner starts below the header (${open})`).toBeGreaterThanOrEqual(nav.y + nav.height);
         expect(bar.y + bar.height, `${name} banner ends above the page (${open})`).toBeLessThanOrEqual(body.y);

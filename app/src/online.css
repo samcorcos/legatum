@@ -679,6 +679,9 @@ div.seat {
 .conn-banner.closed-banner { flex-wrap: wrap; width: max-content; max-width: min(560px, calc(100% - 24px)); }
 .closed-acts { display: flex; flex: none; gap: 12px; }
 .closed-why { flex: 1 1 220px; }
+/* One short line keeps its own width, so the buttons stay beside it where they fit. */
+.closed-why:not(:has(p)) { flex-basis: auto; }
+.spinner + .closed-why:not(:has(p)) { flex-basis: 120px; }
 .closed-why p { margin: 6px 0 0; font: 500 14px/1.35 var(--sans); }
 @media (min-width: 961px) {
   .conn-banner.closed-banner {
