@@ -265,7 +265,7 @@ fn a_new_empire_is_met_once() {
     assert_eq!(
         texts(m)[..2],
         [
-            "A melee veteran at full health can found a city.",
+            "A melee veteran at full health can become a city.",
             "Rome cannot train or buy Settlers."
         ]
     );
