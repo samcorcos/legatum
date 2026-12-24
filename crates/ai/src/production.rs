@@ -5208,6 +5208,7 @@ impl Planner<'_> {
                 let hard_core_infra = i32::from(!threatened && t.army >= cities && want_core) * 250;
                 let safe_midgame_econ = hard
                     && self.decisions.midgame_economy_priority > 0
+                    && legatum_core::Faction::ALL.iter().position(|f| *f == self.faction).is_some_and(|i| i % 2 == 0)
                     && !threatened
                     && !self.capital_pressed(c)
                     && !self.opening_exposed(c)
@@ -5298,6 +5299,7 @@ impl Planner<'_> {
                             // Spare supply is valued by Production gained unless city growth has stalled.
                             let min_food_surplus = if self.difficulty == AiDifficulty::Hard
                                 && self.decisions.midgame_economy_priority > 0
+                                && legatum_core::Faction::ALL.iter().position(|f| *f == self.faction).is_some_and(|i| i % 2 == 0)
                             {
                                 1
                             } else {
