@@ -4,7 +4,7 @@
 import { RULES, UNIT_NAME, siegeBonusOf } from './data';
 import { guardRange, hasUnlimitedAirRange, isFighter, readyNotice, strikeRange } from './airText';
 import { distance, hexAt, hexEq, tileIndex, within } from './hex';
-import { atWar, barbariansSpareMe, warQueuedNow } from './diplomacy';
+import { atWar, barbariansSpareMe, warDeclaration, warQueuedLater, warQueuedNow } from './diplomacy';
 import { BARBARIAN, isBarbarian, ownerName } from './barbarians';
 import { UNKNOWN_EMPIRE, unmetPlayer } from './empires';
 import { airOrderPlane, describeOrder, pendingAirOrder, pendingPromoteOrder, queuedAircraftDisbands } from './orders';
@@ -13,7 +13,7 @@ import { isRazingFinalTurn } from './razeLosses';
 import type { AirPick, AircraftView, BattleForecast, Breakdown, CityView, Hex, Order, PlayerView, UnitKind, UnitView } from './types';
 import { airRings, type AirOverlay } from './map/airOverlay';
 import { upperFirst } from './plural';
-import { unitNeed } from './resources';
+import { unitNeed, withThe } from './resources';
 import { goldOnHand, pendingSpend } from './ui/productionPurchases';
 
 export { isFighter, strikeRange, hasUnlimitedAirRange, guardRange, readyNotice };
@@ -166,22 +166,35 @@ export function airHeadline(plane: AircraftView, city: CityView, state: AirState
   return unlimited ? 'No visible targets on the map' : `No targets within ${strikeRange(plane.kind)} tiles`;
 }
 
-/** Who is in range but not at War with you, each once. Empires not met go last and are counted: "Byzantium", "2 unknown empires".
+/** Who is in range but not at War with you, each once. Empires not met go last and are counted: "the Mongols", "2 unknown empires".
  *  Three or more are only counted ("3 empires"): the target list names them, and the names don't fit a phone's row (#2805). */
 function peaceWith(view: PlayerView | undefined, peaceful: Spot[]): string[] {
   if (!view) return ['an empire'];
   const owners = [...new Set(peaceful.map((s) => s.owner))], met = owners.filter((o) => !unmetPlayer(view, o)), hidden = owners.length - met.length;
   if (owners.length >= 3) return [`${owners.length} empires`];
-  return [...new Set(met.map((o) => ownerName(view, o))), ...(hidden ? [hidden === 1 ? UNKNOWN_EMPIRE : `${hidden} unknown empires`] : [])];
+  return [...new Set(met.map((o) => withThe(ownerName(view, o)))), ...(hidden ? [hidden === 1 ? UNKNOWN_EMPIRE : `${hidden} unknown empires`] : [])];
 }
 
 /** A target's name as a title: when it wraps, the "·" goes with the owner, not at the end of the first line (#2805). */
 export const spotTitle = (name: string): string => name.replace(/ · /g, ' ·\u00a0');
 
-/** `peaceWith` to start a sentence: "Byzantium is" / "Byzantium and an unknown empire are". */
+/** `peaceWith` to start a sentence: "Byzantium is" / "The Mongols are" / "Byzantium and an unknown empire are". */
 function peacefulNames(view: PlayerView | undefined, peaceful: Spot[]): string {
   const names = peaceWith(view, peaceful);
-  return `${upperFirst(names.join(' and '))} ${names.length === 1 && !/s$/.test(names[0]) ? 'is' : 'are'}`;
+  return `${upperFirst(names.join(' and '))} ${names.length === 1 && !/^the |empires$/.test(names[0]) ? 'is' : 'are'}`;
+}
+
+/** What War would do about targets that are all at Peace, after "within reach, but at Peace". A War is with a whole team, so
+ *  it is teams that make it a choice. War on an ally starts next turn, so there is no strike this turn; and nothing is
+ *  suggested when no War can be declared, as during a Peace guarantee (#2805). */
+function warToStrike(view: PlayerView, peaceful: Spot[], orders: Order[]): string {
+  const teams = [...new Set(peaceful.map((s) => s.team))];
+  if (teams.every((t) => warQueuedLater(view, orders, t))) return ': War starts next turn';
+  const starts = teams.flatMap((t) => { const war = warDeclaration(view, t); return 'action' in war ? [war.action.effective_turn] : []; });
+  if (!starts.length) return '';
+  const strike = `: declare War ${teams.length > 1 ? 'on one to strike it' : 'to strike'}`;
+  if (starts.every((turn) => turn > view.turn)) return `${strike} next turn`;
+  return `${strike}. ${starts.some((turn) => turn > view.turn) ? 'War on an ally starts next turn' : 'You can strike the same turn'}`;
 }
 
 /** Why a Bomber (or a Fighter) has nothing to strike, when it is not just that nobody is there. */
@@ -189,11 +202,7 @@ export function noTargetReason(view: PlayerView, city: CityView, kind: UnitKind,
   const unlimited = hasUnlimitedAirRange(kind);
   const range = strikeRange(kind);
   const { hostile, peaceful } = spotsIn(view, city, effectiveRange(kind), orders);
-  if (peaceful.length) {
-    // A War is with a whole team, so it is teams that make it a choice (#2805).
-    const several = new Set(peaceful.map((s) => s.team)).size > 1;
-    return `${peacefulNames(view, peaceful)} within reach, but at Peace: declare War ${several ? 'on one to strike it' : 'to strike'}. You can strike the same turn.`;
-  }
+  if (peaceful.length) return `${peacefulNames(view, peaceful)} within reach, but at Peace${warToStrike(view, peaceful, orders)}.`;
   // Spared barbarians are in reach but never attack you, so the card asks for no answer over them (`airState`).
   if (hostile.length && barbariansSpareMe(view) && hostile.every((s) => isBarbarian(s.owner))) {
     return unlimited

@@ -7,6 +7,7 @@
 //! The web's Hold, Sleep and Heal are answers kept by the client, not orders: here an aircraft is `held` when the
 //! player answered "keep it as it is" this turn; asleep and healing are not ported yet.
 
+use crate::diplomacy::{war_declaration, war_queued_now};
 use crate::rel::{at_war, team_of};
 use legatum_core::data::{
     self, fighter_guard_radius, has_unlimited_air_range, is_aircraft, is_fighter, unit_name,
@@ -58,17 +59,6 @@ pub fn set_air_order(
 ) {
     orders.retain(|o| air_order_plane(view, o) != Some(plane));
     orders.extend(order);
-}
-
-/// Teams the orders declare War on this turn (TS `warQueuedNow`).
-fn wars_declared(orders: &[Order]) -> Vec<TeamId> {
-    orders
-        .iter()
-        .filter_map(|o| match o {
-            Order::DeclareWar { against, .. } => Some(*against),
-            _ => None,
-        })
-        .collect()
 }
 
 /// TS `ownerName`: "Barbarians", "You", or the empire's name ("Byzantium", "Athens · AI 7" for a twin).
@@ -197,9 +187,10 @@ pub fn spots_in(
         });
     }
     spots.retain(|s| team_of(view, s.owner) != Some(view.team));
-    let declared = wars_declared(orders);
+    // War on an ally starts next turn, so it opens no strike now.
     let surprise = |s: &Spot| {
-        !at_war(view, s.owner) && team_of(view, s.owner).is_some_and(|t| declared.contains(&t))
+        !at_war(view, s.owner)
+            && team_of(view, s.owner).is_some_and(|t| war_queued_now(view, orders, t))
     };
     let (mut hostile, peaceful): (Vec<Spot>, Vec<Spot>) = spots
         .into_iter()
@@ -328,7 +319,7 @@ fn plural(n: usize, word: &str) -> String {
 }
 
 /// Who is in range but not at War with you, each once (TS `peaceWith`). Empires not met go last and are counted:
-/// "Byzantium", "2 unknown empires". Three or more are only counted: "3 empires".
+/// "the Mongols", "2 unknown empires". Three or more are only counted: "3 empires".
 pub fn peace_with(view: &PlayerView, peaceful: &[Spot]) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     let mut hidden: Vec<PlayerId> = Vec::new();
@@ -342,7 +333,7 @@ pub fn peace_with(view: &PlayerView, peaceful: &[Spot]) -> Vec<String> {
                 hidden.push(s.owner);
             }
         } else {
-            let n = owner_name(view, s.owner);
+            let n = crate::report::with_the(&owner_name(view, s.owner));
             if !names.contains(&n) {
                 names.push(n);
             }
@@ -359,9 +350,9 @@ pub fn peace_with(view: &PlayerView, peaceful: &[Spot]) -> Vec<String> {
     names
 }
 
-/// `peace_with` to start a sentence: "Byzantium is" / "Byzantium and an unknown empire are".
+/// `peace_with` to start a sentence: "Byzantium is" / "The Mongols are" / "Byzantium and an unknown empire are".
 pub fn is_are(names: &[String]) -> String {
-    let one = names.len() == 1 && !names[0].ends_with('s');
+    let one = names.len() == 1 && !names[0].starts_with("the ") && !names[0].ends_with("empires");
     format!(
         "{} {}",
         crate::coalition::capitalised(&names.join(" and ")),
@@ -369,15 +360,47 @@ pub fn is_are(names: &[String]) -> String {
     )
 }
 
-/// What to do about targets that are all at Peace, after "within reach, but at Peace: " (TS `noTargetReason`). A War is
-/// with a whole team, so it is teams that make it a choice.
-pub fn declare_war_to_strike(view: &PlayerView, peaceful: &[Spot]) -> &'static str {
-    let first = peaceful.first().and_then(|s| team_of(view, s.owner));
-    if peaceful.iter().any(|s| team_of(view, s.owner) != first) {
+/// What War would do about targets that are all at Peace, after "within reach, but at Peace" (TS `warToStrike`). A War is
+/// with a whole team, so it is teams that make it a choice. War on an ally starts next turn, so there is no strike this
+/// turn; and nothing is suggested when no War can be declared, as during a Peace guarantee.
+pub fn war_to_strike(view: &PlayerView, peaceful: &[Spot], orders: &[Order]) -> String {
+    let mut teams: Vec<TeamId> = Vec::new();
+    for t in peaceful.iter().filter_map(|s| team_of(view, s.owner)) {
+        if !teams.contains(&t) {
+            teams.push(t);
+        }
+    }
+    let queued = |t: &TeamId| {
+        orders
+            .iter()
+            .any(|o| matches!(o, Order::DeclareWar { against, .. } if against == t))
+    };
+    // Queued and still at Peace: it is War on an ally (TS `warQueuedLater`).
+    if teams.iter().all(queued) {
+        return ": War starts next turn".into();
+    }
+    let starts: Vec<u32> = teams
+        .iter()
+        .filter_map(|t| war_declaration(view, *t).ok())
+        .map(|a| a.effective_turn)
+        .collect();
+    if starts.is_empty() {
+        return String::new();
+    }
+    let strike = if teams.len() > 1 {
         "declare War on one to strike it"
     } else {
         "declare War to strike"
+    };
+    if starts.iter().all(|t| *t > view.turn) {
+        return format!(": {strike} next turn");
     }
+    let when = if starts.iter().any(|t| *t > view.turn) {
+        "War on an ally starts next turn"
+    } else {
+        "You can strike the same turn"
+    };
+    format!(": {strike}. {when}")
 }
 
 /// A target's name as a title (TS `spotTitle`): when it wraps, the "·" goes with the owner, not at the end of the line.

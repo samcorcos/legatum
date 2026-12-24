@@ -34,6 +34,8 @@ function wing(tiles: number | null = null, extra: (v: PlayerView, city: CityView
   extra(v, city);
   return { v, city, fighter: v.aircraft[0], bomber: v.aircraft[1] };
 }
+/** The War declarations core offers on `teams`, each starting on `turn` (this turn on a rival, next turn on an ally). */
+const wars = (teams: number[], turn: number) => teams.map((against) => ({ order: { type: 'DeclareWar', against, breach: false }, effective_turn: turn, cost: 0, betrayal: false }));
 const held = (v: PlayerView, ...planes: number[]): Hold => ({ turn: v.turn, planes });
 
 describe('what an aircraft is doing, in plain words', () => {
@@ -83,7 +85,8 @@ describe('what an aircraft is doing, in plain words', () => {
 
   it('a rival you are not at war with is named as the reason', () => {
     const { v, city } = wing(2, (view) => {
-      view.diplomacy = { ...view.diplomacy, legacy: false, relations: [{ a: 0, b: view.players.find((p) => p.id === 2)!.team, state: 'Peace' }] } as PlayerView['diplomacy'];
+      const team = view.players.find((p) => p.id === 2)!.team;
+      view.diplomacy = { ...view.diplomacy, legacy: false, relations: [{ a: 0, b: team, state: 'Peace' }], actions: wars([team], view.turn) } as unknown as PlayerView['diplomacy'];
     });
     expect(airState(v, city, v.aircraft![1], [], undefined)).toMatchObject({ kind: 'idle', targets: 0 });
     expect(noTargetReason(v, city, 'Bomber')).toMatch(/within reach, but at Peace: declare War to strike/);
@@ -113,7 +116,7 @@ describe('what an aircraft is doing, in plain words', () => {
       for (const owner of [1, 2, 3]) addUnit(view, owner, 'Spearman', fromOffset(9 + owner, 8));
       view.players.forEach((p) => { p.team = p.id; });
       view.team = 0;
-      view.diplomacy = { ...view.diplomacy, legacy: false, met: [1, 2], strangers: [], relations: [] } as unknown as PlayerView['diplomacy'];
+      view.diplomacy = { ...view.diplomacy, legacy: false, met: [1, 2], strangers: [], relations: [], actions: wars([1, 2, 3], view.turn) } as unknown as PlayerView['diplomacy'];
     });
     expect(airChoices(v, city, bomber, [], [], undefined).status).toBe('Needs orders · At Peace with 3 empires');
     expect(airHeadline(bomber, city, airState(v, city, bomber, [], undefined), v)).toBe('3 empires are within reach, but at Peace');
@@ -121,6 +124,27 @@ describe('what an aircraft is doing, in plain words', () => {
     // A War is with a whole team, so allies in one team leave nothing to choose.
     v.players.forEach((p) => { if (p.id !== v.me) p.team = 1; });
     expect(noTargetReason(v, city, 'Bomber')).toBe('3 empires are within reach, but at Peace: declare War to strike. You can strike the same turn.');
+  });
+
+  it('War on an ally starts next turn, so the hint offers no strike this turn; under a Peace guarantee it suggests no War (#2805)', () => {
+    const { v, city, bomber } = wing(null, (view) => {
+      for (const owner of [1, 2]) addUnit(view, owner, 'Spearman', fromOffset(9 + owner, 8));
+      view.players.forEach((p) => { p.team = p.id; });
+      view.players.find((p) => p.id === 1)!.faction = 'Mongols';
+      view.players.find((p) => p.id === 2)!.faction = 'Switzerland';
+      view.team = 0;
+      view.diplomacy = { ...view.diplomacy, legacy: false, met: [1, 2], strangers: [], relations: [], actions: [...wars([1], view.turn + 1), ...wars([2], view.turn)] } as unknown as PlayerView['diplomacy'];
+    });
+    const why = (orders: Order[] = []) => noTargetReason(v, city, 'Bomber', orders);
+    expect(why()).toBe('The Mongols and Switzerland are within reach, but at Peace: declare War on one to strike it. War on an ally starts next turn.');
+    expect(airChoices(v, city, bomber, [], [], undefined).status).toBe('Needs orders · At Peace with the Mongols and Switzerland');
+    v.units = v.units.filter((u) => u.owner !== 2);
+    expect(why()).toBe('The Mongols are within reach, but at Peace: declare War to strike next turn.');
+    expect(why([{ type: 'DeclareWar', against: 1, breach: false }])).toBe('The Mongols are within reach, but at Peace: War starts next turn.');
+    v.diplomacy.actions.forEach((a) => { a.blocked_reason = 'Peace is guaranteed'; });
+    expect(why()).toBe('The Mongols are within reach, but at Peace.');
+    v.players.find((p) => p.id === 1)!.faction = 'Athens';
+    expect(why()).toBe('Athens is within reach, but at Peace.');
   });
 
   it('spared barbarians are in reach but ask for no answer, and the reason says so', () => {
@@ -478,8 +502,7 @@ describe('a strike on the turn war is declared', () => {
     return wing(2, (view) => {
       const team = view.players.find((p) => p.id === 2)!.team;
       view.diplomacy = {
-        ...view.diplomacy, legacy: false, relations: [{ a: view.team, b: team, state: 'Peace' }],
-        actions: [{ order: { type: 'DeclareWar', against: team, breach: false }, effective_turn: view.turn, cost: 0, betrayal: false }],
+        ...view.diplomacy, legacy: false, relations: [{ a: view.team, b: team, state: 'Peace' }], actions: wars([team], view.turn),
       } as unknown as PlayerView['diplomacy'];
     });
   }

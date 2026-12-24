@@ -638,9 +638,9 @@ impl ClientSession {
             match (names.is_empty(), range) {
                 // The web's `noTargetReason`, word for word.
                 (false, _) => format!(
-                    "{} within reach, but at Peace: {}. You can strike the same turn.",
+                    "{} within reach, but at Peace{}.",
                     legatum_client::air::is_are(&names),
-                    legatum_client::air::declare_war_to_strike(view, &peaceful)
+                    legatum_client::air::war_to_strike(view, &peaceful, orders)
                 ),
                 (true, None) => "No enemy unit or city is visible on the map.".into(),
                 (true, Some(r)) => format!(
@@ -1495,7 +1495,7 @@ mod tests {
         );
         w.session.view.diplomacy.met = w.session.view.players.iter().map(|p| p.team).collect();
         let met = w.session.air_page().unwrap();
-        assert!(met.no_target.unwrap().starts_with("Mongols are within"));
+        assert!(met.no_target.unwrap().starts_with("The Mongols are within"));
         w.session.view.diplomacy.met.clear();
         let page = w.session.air_page().unwrap();
         assert_eq!(
@@ -1538,11 +1538,56 @@ mod tests {
         other.team = legatum_core::TeamId(2);
         view.players.push(other);
         let words = |v: &PlayerView| {
-            legatum_client::air::declare_war_to_strike(v, &[spot(1), spot(2), spot(2)])
+            legatum_client::air::war_to_strike(v, &[spot(1), spot(2), spot(2)], &[])
         };
-        assert_eq!(words(&view), "declare War on one to strike it");
+        assert_eq!(
+            words(&view),
+            ": declare War on one to strike it. You can strike the same turn"
+        );
         view.players[2].team = view.players[1].team;
-        assert_eq!(words(&view), "declare War to strike");
+        assert_eq!(
+            words(&view),
+            ": declare War to strike. You can strike the same turn"
+        );
+    }
+
+    /// #2805: War on an ally starts next turn, so neither the hint nor the target list offers a strike this turn; and a
+    /// Peace guarantee leaves no War to suggest. The web's words (`airWing.test.ts`).
+    #[test]
+    fn war_on_an_ally_offers_no_strike_this_turn() {
+        let mut w = world_at(5, legatum_core::diplomacy::RelationState::Peace);
+        let team = w
+            .session
+            .view
+            .players
+            .iter()
+            .find(|p| p.id == FOE)
+            .unwrap()
+            .team;
+        let turn = w.session.view.turn;
+        for a in &mut w.session.view.diplomacy.actions {
+            if matches!(a.order, Order::DeclareWar { .. }) {
+                a.effective_turn = turn + 1;
+            }
+        }
+        call(
+            &mut w.session,
+            json!({"m": "open_air", "plane": w.bomber.0}),
+        );
+        let hint = |w: &World| w.session.air_page().unwrap().no_target.unwrap();
+        assert!(hint(&w).ends_with(" but at Peace: declare War to strike next turn."));
+        w.session.plan.orders.push(Order::DeclareWar {
+            against: team,
+            breach: false,
+        });
+        assert!(hint(&w).ends_with(" but at Peace: War starts next turn."));
+        let page = w.session.air_page().unwrap();
+        assert!(page.targets.iter().all(|t| t.result == "Declare War first"));
+        w.session.plan.orders.clear();
+        for a in &mut w.session.view.diplomacy.actions {
+            a.blocked_reason = Some("Peace is guaranteed".into());
+        }
+        assert!(hint(&w).ends_with(" within reach, but at Peace."));
     }
 
     #[test]

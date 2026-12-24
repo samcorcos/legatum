@@ -119,7 +119,7 @@ export const BANNED: CopyRule[] = [
   { pattern: /\b(Science|Gold|Food|Military|Economy|Balanced) will choose\b/, reason: 'the automation focus named as the one who chooses (UI review, 2026-10-31: "Science will choose when it empties")', instead: '"When it empties, the city picks a Science build."', source: true },
   { pattern: /\bbest available choice\b/i, reason: 'a stock phrase that hides why automation picked an item (UI review, 2026-10-31: "Horseman: Science focus, best available choice")', instead: 'the actual focus or civilian build value', source: true },
   { pattern: /\bSiege: No Siege\b/, reason: 'a reason line that repeats its own label (UI review, 2026-10-31)', instead: 'show the era gate where the price would be: "Mongols can buy Siege from the Medieval era."' },
-  { pattern: /\bHold it or rebase it\b/, reason: 'names two buttons that may be missing or disabled (UI review, 2026-11-05: Rebase was unavailable on the same card)', instead: 'name only the buttons on the card: "Wait for a target, or skip this turn."', source: true },
+  { pattern: /\bHold it or rebase it\b/, reason: 'names two buttons that may be missing or disabled (UI review, 2026-11-05: Rebase was unavailable on the same card)', instead: 'say why it has no target; the buttons say what to do', source: true },
   { pattern: /\bmultiplier\b/i, reason: 'maths jargon', instead: '"×2", "doubled", "half"', source: true },
   { pattern: /\bbase (strength|cost|price|melee|ranged|Production|Gold|Science|Food)\b/i, reason: '"base" is a tuning figure the player never sees', instead: 'the real number, or "before bonuses"', source: true },
   { pattern: /\badjusted (Production|price|cost)\b/i, reason: 'bookkeeping', instead: '"its Production cost"', source: true },
