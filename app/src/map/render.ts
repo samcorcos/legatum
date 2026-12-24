@@ -834,7 +834,9 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
     drawAirRings(ctx, inp.air, W, H, inp.seatColor, px);
     // Labels under every token and banner: screen space, then back to the world transform.
     screenT();
-    drawAirLabels(ctx, inp.air, (x, y) => worldToScreen(cam, w, h, x, y), inp.seatColor, FONTS[look].sans, { w, h }, [...(inp.lensAvoid ?? []), ...bannerCovers]);
+    // A gap beside each panel, so a label never reads as part of a chip above it.
+    const panels = (inp.lensAvoid ?? []).map((b) => ({ x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 12 }));
+    drawAirLabels(ctx, inp.air, (x, y) => worldToScreen(cam, w, h, x, y), inp.seatColor, FONTS[look].sans, { w, h }, [...panels, ...bannerCovers]);
     worldT();
   }
 

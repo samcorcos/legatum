@@ -58,7 +58,7 @@ for (const [width, height] of [[1000, 600], [1440, 900]]) test.describe(`a city 
       await placeCity(page, pos, at);
       await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'city', id }), id);
       await expect(page.locator('.city-panel')).toBeVisible();
-      await page.waitForTimeout(700);
+      await page.waitForTimeout(900);
       const by = await coveredBy(page, id);
       if (by.length) covered.push(`zoom ${zoom} from ${at.x},${at.y}: ${by.join(' + ')}`);
       if (at.x === 0.85) await page.screenshot({ path: info.outputPath(`select-${zoom}-${at.y}.png`), animations: 'disabled' });

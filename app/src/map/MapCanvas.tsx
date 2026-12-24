@@ -683,13 +683,13 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   };
 
   // How far a city's whole banner reaches from its tile, never less than `room`: a city the camera brings into view
-  // shows its name and meters too. Null where no city stands.
-  const bannerRoom = (hex: Hex, zoom: number, room: number) => {
+  // shows its name and meters too. `slack` is room for a report still sliding in. Null where no city stands.
+  const bannerRoom = (hex: Hex, zoom: number, room: number, slack = 10) => {
     const shown = frame.current.view, city = shown?.cities.find((c) => hexEq(c.pos, hex));
     if (!shown || !city) return null;
     const banner = bannerReach(city, { ...frame.current, view: shown }, zoom);
     // The report slides in 10 px as it opens, and is measured before it settles.
-    const reach = (px: number) => Math.max(room, px + 10);
+    const reach = (px: number) => Math.max(room, px + slack);
     return { left: reach(banner.left), top: reach(banner.top), right: reach(banner.right), bottom: reach(banner.bottom) };
   };
 
@@ -779,8 +779,9 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         ? view.aircraft?.find((p) => p.id === selection.id)?.city : selection.id))?.pos;
     const canvas = canvasRef.current, game = canvas?.closest('.game');
     if (!at || !canvas || !game) return;
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout>, glide = 0;
     const reveal = () => {
+      cancelAnimationFrame(glide);
       const r = canvas.getBoundingClientRect(), camera = cam.current;
       if (!r.width || !r.height) return;
       const world = hexToPixel(at, HEX_SIZE);
@@ -796,14 +797,25 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       const roomy = Math.max(100, HEX_SIZE * camera.zoom * 2.5);
       // A city: its banner and the tiles around it, or else its banner and its own tile.
       const banner = (room: number) => {
-        const margin = selection.kind === 'unit' ? null : bannerRoom(at, camera.zoom, room);
+        const margin = selection.kind === 'unit' ? null : bannerRoom(at, camera.zoom, room, 0);
         return margin && visibleTilePoint(origin, margin, bounds, obstacles);
       };
       const visible = banner(roomy) ?? banner(HEX_SIZE * camera.zoom + 12) ?? visibleTilePoint(origin, roomy, bounds, obstacles) ?? tile;
       if (!visible) return;
-      camera.x += (origin.x - visible.x) / camera.zoom;
-      camera.y += (origin.y - visible.y) / camera.zoom;
-      dirty.current = true;
+      const dx = (origin.x - visible.x) / camera.zoom, dy = (origin.y - visible.y) / camera.zoom;
+      if (!dx && !dy) return;
+      // Each frame adds its share of the way, so keys that pan the map meanwhile still count.
+      const snap = motionStill(frame.current.reducedMotion, frame.current.combatFx.enabled), t0 = performance.now();
+      let done = 0;
+      const step = (t: number) => {
+        const k = snap ? 1 : Math.min(1, Math.max(0, t - t0) / 300), ease = 1 - (1 - k) ** 3;
+        camera.x += dx * (ease - done);
+        camera.y += dy * (ease - done);
+        done = ease;
+        dirty.current = true;
+        if (k < 1) glide = requestAnimationFrame(step);
+      };
+      step(t0);
     };
     const schedule = () => { clearTimeout(timer); timer = setTimeout(reveal, 420); };
     const observer = new ResizeObserver(schedule);
@@ -818,8 +830,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     });
     if (shell) swaps.observe(shell, { childList: true, attributes: true, attributeFilter: ['data-bottom'] });
     // Explicit map navigation wins over an outstanding layout nudge.
-    const cancel = () => clearTimeout(timer);
-    // A player already moving the mouse to the next click keeps the map still under the cursor.
+    const cancel = () => { clearTimeout(timer); cancelAnimationFrame(glide); };
+    // A player already moving the mouse to the next click keeps the map still under the cursor, a glide under way included.
     let aimFrom: Point | null = null;
     const aim = (e: PointerEvent) => {
       aimFrom ??= { x: e.clientX, y: e.clientY };
@@ -831,7 +843,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
     canvas.addEventListener('keydown', cancel);
     schedule();
     return () => {
-      clearTimeout(timer); observer.disconnect(); swaps.disconnect();
+      cancel(); observer.disconnect(); swaps.disconnect();
       canvas.removeEventListener('pointermove', aim);
       canvas.removeEventListener('pointerdown', cancel);
       canvas.removeEventListener('wheel', cancel);

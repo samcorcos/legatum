@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMapSurface, type MapSurface } from './mapSurface';
 import { MapCanvas } from './MapCanvas';
 import { tileOnScreen } from './screenPos';
@@ -562,6 +562,68 @@ it.each([false, true])('a phone tap on a garrisoned city keeps the city under th
   act(() => vi.advanceTimersByTime(1000)); // Not a double tap.
   tap(city.pos);
   expect(useGame.getState().selection).toEqual({ kind: 'city', id: city.id });
+});
+
+describe('selecting a city under a panel', () => {
+  // The city stands mid-map, 500 px along, with a panel of this width down the left.
+  function selectCovered(reduced = false, panel = 540) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); capture();
+    Object.assign(preference, { matches: reduced });
+    const { city } = selectSpearmanByCity();
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this.matches('.map-canvas, .map-wrap, .game')) return new DOMRect(0, 0, 1000, 600);
+      if (this.matches('.report')) return new DOMRect(0, 0, panel, 600);
+      return new DOMRect();
+    });
+    act(() => useGame.setState({ selection: null, focus: { hex: city.pos, seq: 1 } }));
+    act(() => root.render(createElement('div', { className: 'game' }, createElement(MapCanvas, { key: `covered-${reduced}-${panel}` }), createElement('div', { className: 'report' }))));
+    map = document.querySelector<HTMLCanvasElement>('[data-game-map]')!;
+    capture();
+    frame(performance.now());
+    const start = { ...camera() };
+    act(() => useGame.getState().select({ kind: 'city', id: city.id }));
+    act(() => vi.advanceTimersByTime(420));
+    return { start, city };
+  }
+
+  it('glides the map until the banner is clear', () => {
+    const { start, city } = selectCovered();
+    expect(camera(), 'it sets off from where it was').toEqual(start);
+    frame(performance.now() + 100);
+    const midway = camera().x;
+    expect(midway).toBeLessThan(start.x);
+    frame(performance.now() + 400);
+    expect(camera().x).toBeLessThan(midway);
+    const x = (hexToPixel(city.pos, HEX_SIZE).x - camera().x) * camera().zoom + 500;
+    expect(x - BANNER.left, 'the banner clears the panel').toBeGreaterThanOrEqual(550);
+    const end = { ...camera() };
+    frame(performance.now() + 800);
+    expect(camera()).toEqual(end);
+  });
+
+  it('leaves the map alone when the banner is already clear, however narrowly', () => {
+    // 12 px between the panel and the banner.
+    const { start } = selectCovered(false, 500 - BANNER.left - 12);
+    frame(performance.now() + 400);
+    expect(camera()).toEqual(start);
+  });
+
+  it('stops where it is when the mouse starts to aim', () => {
+    selectCovered();
+    frame(performance.now() + 100);
+    const midway = { ...camera() };
+    act(() => { for (const clientX of [600, 620]) map.dispatchEvent(new PointerEvent('pointermove', { clientX, clientY: 300, pointerType: 'mouse', bubbles: true })); });
+    frame(performance.now() + 400);
+    expect(camera()).toEqual(midway);
+  });
+
+  it('is there at once with reduced motion', () => {
+    const { start } = selectCovered(true);
+    const now = { ...camera() };
+    expect(now.x).toBeLessThan(start.x);
+    frame(performance.now() + 400);
+    expect(camera()).toEqual(now);
+  });
 });
 
 it('clicking an occupation-locked garrison never enters unit selection and shows the toast notice', () => {
