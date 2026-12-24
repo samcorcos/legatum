@@ -2223,28 +2223,20 @@ impl Planner<'_> {
         let k = self.knobs;
         let cities = self.ctx.own_cities.len() as i32;
         if self.conquest_city().is_some() || self.contain_war().is_some() {
-            // Home guards plus two capture units and three shooters; a numerical
-            // garrison quota alone cannot pay for a city-strike siege, nor for a containment
-            // march on the leader (playtest 8.4: rivals at war with it had no field army).
-            let extra = if self.difficulty == legatum_core::AiDifficulty::Hard {
+            // Home guards plus a field siege/containment force (playtest 8.4).
+            let mut extra = if self.difficulty == legatum_core::AiDifficulty::Hard {
                 self.decisions.army_war_extra
             } else {
                 EASIER_WAR_EXTRA
             };
-            let extra = if self.mongol_horde() {
-                extra.max(2)
-            } else {
-                extra
-            };
-            // Gene `aztecs_playbook` bit `AZTEC_LEAN_ARMY`: the designer's Aztecs fought every
-            // war with a small current-era field army (4 to 9 units for up to 20 cities).
-            let extra = if self.faction == Faction::Aztecs
+            if self.mongol_horde() {
+                extra = extra.max(2);
+            }
+            if self.faction == Faction::Aztecs
                 && self.decisions.aztecs_playbook & AZTEC_LEAN_ARMY != 0
             {
-                extra.min(AZTEC_WAR_EXTRA)
-            } else {
-                extra
-            };
+                extra = extra.min(AZTEC_WAR_EXTRA);
+            }
             return cities + extra;
         }
         if let Some(o) = self.opening
@@ -2261,37 +2253,27 @@ impl Planner<'_> {
                 + self.decisions.army_rush_extra
                 + i32::from(self.view().turn > self.decisions.rush_window_turn as u32);
         }
-        // Hard funds garrisons plus a faction-sized contingent at peace; threats restore quota.
+        let pressure = if self.has_reachable_enemy_city() {
+            self.conquest_pressure()
+        } else {
+            0
+        };
         if self.difficulty == legatum_core::AiDifficulty::Hard
             && !self.ctx.threat.iter().any(|t| *t > 0)
         {
-            // Against a public VP leader, the garrison budget alone concedes the race.
-            let pressure = if self.has_reachable_enemy_city() {
-                self.conquest_pressure()
-            } else {
-                0
-            };
             if self.decisions.army_banker > 0 {
                 return self
                     .troop_garrison_cities()
                     .max(legatum_core::data::FREE_MILITARY_UNITS)
                     + i32::from(pressure >= 80);
             }
-            let guarded = cities;
-            let mongol_unwalled_extra = if self.mongol_horde() {
-                if cities >= 5 {
-                    3
-                } else if cities >= 3 {
-                    2
-                } else if cities >= 2 {
-                    1
-                } else {
-                    0
-                }
-            } else {
-                0
+            let mongol_unwalled_extra = match (self.mongol_horde(), cities) {
+                (true, 5..) => 3,
+                (true, 3..=4) => 2,
+                (true, 2) => 1,
+                _ => 0,
             };
-            return guarded
+            return cities
                 + self.decisions.army_hard_extra
                 + mongol_unwalled_extra
                 + if k.military >= 70 {
@@ -2301,12 +2283,7 @@ impl Planner<'_> {
                 }
                 + (cities + 2) * pressure / 100;
         }
-        // Aggressive empires keep a standing field army on top of their garrisons.
-        let pressure = if self.has_reachable_enemy_city() {
-            self.conquest_pressure()
-        } else {
-            0
-        };
+
         // Gene `swiss_playbook`: only the cities a troop must garrison scale it.
         1 + self
             .troop_garrison_cities()
@@ -3408,6 +3385,27 @@ impl Planner<'_> {
                     && self.view().at_war(self.view().me, e.owner)
                     && e.pos.distance(c.pos) <= 4
             });
+        // Hard Mongols T1-35 opening: build 3 Horsemen first to survive unwalled early rushes.
+        if self.mongol_horde()
+            && c.is_capital
+            && self.ctx.own_cities.len() == 1
+            && self.view().turn <= 35
+            && tally.army < 4
+        {
+            let item = [UnitKind::Horseman, UnitKind::Spearman]
+                .into_iter()
+                .map(|unit| ProductionItem::Unit { unit })
+                .find(|i| {
+                    c.detail.as_ref().is_some_and(|d| {
+                        d.options
+                            .iter()
+                            .any(|o| o.item == *i && o.turns > 0 && o.resource_blocker.is_none())
+                    })
+                });
+            if let Some(item) = item {
+                return self.early_choice(item, "mongol opening: early Horseman guard");
+            }
+        }
         let alarm = self.conqueror_alarm(c);
         if !rome_capital_melee_stream
             && (self.assessed_border_threat(c.pos)
