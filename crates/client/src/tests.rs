@@ -1344,6 +1344,9 @@ fn land_of_an_empire_not_met_never_names_it() {
     assert_eq!(land, "This tile belongs to Rome");
     assert!(iron.contains(&"Rome".into()) && iron.contains(&"Sparta".into()));
     assert!(tomb(&view).contains("Rome's Royal Tomb: Sparta"));
+    let mut mongols = view.clone();
+    mongols.players[2].faction = Faction::Mongols;
+    assert!(tomb(&mongols).contains("Rome's Royal Tomb: the Mongols score 2 VP while holding it."));
     view.diplomacy.met = vec![view.team];
     let (land, iron) = said(&view);
     assert_eq!(land, "This tile belongs to an unknown empire");

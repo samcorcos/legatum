@@ -13,7 +13,7 @@ use crate::marks::others;
 use crate::pickers::{item_name, unit_name};
 use crate::purchase::{CityBuyOffer, city_buy_offer};
 use crate::rel::{at_war, relation_with, team_of};
-use crate::report::cap;
+use crate::report::{cap, with_the};
 use crate::route::preview_route;
 use crate::supply::{
     a_works, empire_holds, place_name, resource_users, supply_per_deposit, supply_per_mine,
@@ -934,16 +934,14 @@ fn goal_city_line(view: &PlayerView, kind: GoalCity, g: &GoalCityView) -> String
             "{what}: the empire holding it scores {vp} VP. Take the city to take the points."
         );
     }
-    let holder = empire(view, g.holder);
+    let name = empire(view, g.holder);
+    let (holder, scores) = (with_the(&name), verb_for(&name, "score"));
     let take = if g.of == view.me {
         "Retake the city to score them."
     } else {
         "Take the city to take the points."
     };
-    format!(
-        "{what}: {holder} {} {vp} VP while holding it. {take}",
-        verb_for(&holder, "score")
-    )
+    format!("{what}: {holder} {scores} {vp} VP while holding it. {take}")
 }
 
 // ---- a city that is not yours ----
