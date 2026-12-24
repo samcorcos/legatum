@@ -10,10 +10,11 @@ use legatum_core::data::{
 use legatum_core::experiments::EGYPT_NILE_BUILD_PERCENT;
 use legatum_core::research::TechUnlock;
 use legatum_core::resources::{self, Resource};
+use legatum_core::rules::barbarians::{MELEE_LINE, RANGED_LINE};
 use legatum_core::types::ImprovementKind;
 use legatum_core::view::PlayerView;
 use legatum_core::{BuildingKind, Faction, IndustryProject, ProductionItem, TechId, UnitKind};
-use legatum_render::pieces::art::{unit_art_slug, unit_icon};
+use legatum_render::pieces::art::{unit_art, unit_art_slug, unit_icon};
 use serde::Serialize;
 
 /// What a picture is drawn from.
@@ -48,13 +49,31 @@ fn unlock(slug: impl std::fmt::Display) -> Option<String> {
     Some(format!("unlocks/{slug}-128.png"))
 }
 
-/// A unit's painted miniature as `faction` fields it, and the glyph behind it. With no faction (barbarians, an empire
-/// not met) it is the plain unit's, never a people's own.
+/// A unit's painted miniature as `faction` fields it, and the glyph behind it. With no faction (an empire not met) it
+/// is the plain unit's, never a people's own. A barbarian's is `barbarian_picture`.
 pub fn unit_picture(kind: UnitKind, faction: impl Into<Option<Faction>>) -> Picture {
     let faction = faction.into();
     Picture {
         art: unit_art_slug(kind, faction).map(|slug| format!("units/{slug}-256.png")),
         icon: unit_icon(kind, faction),
+    }
+}
+
+/// `barbarianArtSlug`: a barbarian's own raider painting, which every kind a camp fields has. Any other kind (a rebel
+/// company) keeps the plain unit's.
+pub fn barbarian_picture(kind: UnitKind) -> Picture {
+    let camps_field = matches!(
+        kind,
+        UnitKind::Scout | UnitKind::Spearman | UnitKind::Archer
+    ) || MELEE_LINE.contains(&kind)
+        || RANGED_LINE.contains(&kind);
+    let plain = unit_picture(kind, None);
+    match unit_art(kind) {
+        Some(slug) if camps_field => Picture {
+            art: Some(format!("units/barbarian-{slug}-256.png")),
+            ..plain
+        },
+        _ => plain,
     }
 }
 
@@ -461,6 +480,29 @@ mod tests {
         let mut s = ClientSession::new(&serde_json::to_string(&setup).unwrap()).unwrap();
         s.call(r#"{"m":"plan_ahead","on":false}"#).unwrap();
         s
+    }
+
+    #[test]
+    fn a_barbarian_picture_is_its_raider_wherever_one_is_painted() {
+        let units = repo().join("app/src/assets/units");
+        let mut raiders = 0;
+        for kind in UnitKind::ALL {
+            let art = barbarian_picture(kind).art;
+            let raider = unit_art(kind).map(|slug| format!("barbarian-{slug}-256.png"));
+            match raider.filter(|file| units.join(file).exists()) {
+                Some(file) => {
+                    raiders += 1;
+                    assert_eq!(art, Some(format!("units/{file}")), "{kind:?}");
+                }
+                None => assert_eq!(art, unit_picture(kind, None).art, "{kind:?}"),
+            }
+        }
+        let painted = std::fs::read_dir(&units)
+            .unwrap()
+            .filter_map(|f| f.unwrap().file_name().into_string().ok())
+            .filter(|f| f.starts_with("barbarian-") && f.ends_with("-256.png"))
+            .count();
+        assert_eq!(raiders, painted, "a raider painting no unit shows");
     }
 
     /// The same answer for several peoples is one row that names them all.

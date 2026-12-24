@@ -4,7 +4,7 @@
 //! session's state without widening it.
 
 use super::ClientSession;
-use crate::art::{Picture, unit_picture};
+use crate::art::{Picture, barbarian_picture, unit_picture};
 use crate::online::ForecastAsk;
 use legatum_client::diplomacy::{queued_war_teams, with_queued_wars};
 use legatum_client::fight::{FightCard, alongside, fight_card, later_card};
@@ -30,6 +30,7 @@ impl From<FightCard> for ForecastSummary {
     fn from(card: FightCard) -> Self {
         let side = |side: &Option<legatum_client::fight::Side>| {
             side.as_ref().map(|s| match s.unit {
+                Some((kind, _)) if s.barbarian => barbarian_picture(kind),
                 Some((kind, faction)) => unit_picture(kind, faction),
                 None => Picture {
                     art: None,

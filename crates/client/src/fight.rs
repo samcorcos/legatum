@@ -81,6 +81,9 @@ pub struct Side {
     /// The unit that fights, and as whose, for its picture; none for a city.
     #[serde(skip)]
     pub unit: Option<(UnitKind, Option<Faction>)>,
+    /// The unit is a barbarian's, drawn as a raider.
+    #[serde(skip)]
+    pub barbarian: bool,
 }
 
 /// One strength term (TS `WhyTerm`).
@@ -1505,6 +1508,7 @@ pub fn fight_card(
             lost,
             walls: None,
             unit: Some((unit.kind, my_faction)),
+            barbarian: false,
         }),
         them: Some(Side {
             name: def_name,
@@ -1514,6 +1518,7 @@ pub fn fight_card(
             lost: them_lost,
             walls: walls_bar,
             unit: defender.map(|u| (u.kind, met_faction(view, u.owner))),
+            barbarian: defender.is_some_and(|u| u.owner.is_barbarian()),
         }),
         why: Why {
             detail: Said {
