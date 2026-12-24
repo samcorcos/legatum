@@ -1,9 +1,9 @@
 import { CALENDAR_NOTE, calendarLabel, FACTION_INFO, factionName } from '../data';
 import type { Faction } from '../types';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react';
 import { currentCampaign, needsOnlineHost, parseAutosave, useGame, type SaveFile } from '../store';
 import { listAutosaves, type AutosaveRecord } from '../platform/autosaveStore';
-import { accountsEnabled, getKnownCloudRevision, playedAt, refreshCloudSaves, setRecordBaseRevision, useAccount, type CloudSaveSummary } from '../platform/accounts';
+import { accountsEnabled, getKnownCloudRevision, playedAt, playerSignedOut, refreshCloudSaves, setRecordBaseRevision, useAccount, type CloudSaveSummary } from '../platform/accounts';
 import { shownSync, syncStatusLabel, useFocusAfterWait } from '../platform/accountFlow';
 import { resumeCloudSave } from '../platform/cloudResume';
 import { AccountDialog } from '../ui/AccountDialog';
@@ -63,6 +63,8 @@ export function TitleScreen({ phone = false }: { phone?: boolean }) {
   const [hostSave, setHostSave] = useState<SaveFile | null>(null);
   // The main menu's notice speaks about its Continue, so it goes when that menu does.
   const openMulti = (save: SaveFile | null) => { useGame.setState({ error: null }); setHostSave(save); setMenu('multi'); };
+  // Where the player signs in: the corner button, or the gear on a phone.
+  const signIn = useRef<HTMLButtonElement>(null);
   const note = browserNote();
   // On a phone the painting is the screen: no build line over it (Settings shows the version), and Settings is a
   // gear in the corner, as in a native game.
@@ -97,15 +99,15 @@ export function TitleScreen({ phone = false }: { phone?: boolean }) {
         </h1>
         <div className="title-menu">
           {menu === 'main'
-            ? <MainMenu phone={phone} onMultiplayer={() => openMulti(null)} onHostSave={openMulti} />
+            ? <MainMenu phone={phone} signIn={signIn} onMultiplayer={() => openMulti(null)} onHostSave={openMulti} />
             : <MultiplayerMenu hostSave={hostSave} hostFirst={menu === 'host'} onBack={() => { setHostSave(null); setMenu('main'); }} />}
         </div>
         {footInFlow && foot}
       </div>
       {!footInFlow && foot}
       {/* Sign-in lives in Settings on the phone-native title (02-spec.md, decision 5). */}
-      {menu === 'main' && accountsEnabled() && !phone && <AccountButton onHostSave={openMulti} />}
-      {phone && menu === 'main' && <Settings gear onHostSave={openMulti} />}
+      {menu === 'main' && accountsEnabled() && !phone && <AccountButton trigger={signIn} onHostSave={openMulti} />}
+      {phone && menu === 'main' && <Settings gear={signIn} onHostSave={openMulti} />}
     </div>
   );
 }
@@ -147,7 +149,7 @@ function ResumeButton() {
   );
 }
 
-function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMultiplayer: () => void; onHostSave: (save: SaveFile) => void }) {
+function MainMenu({ phone, signIn, onMultiplayer, onHostSave }: { phone: boolean; signIn: RefObject<HTMLButtonElement | null>; onMultiplayer: () => void; onHostSave: (save: SaveFile) => void }) {
   const online = useGame((s) => s.online);
   const openSetup = useGame((s) => s.openSetup);
   const loadSave = useGame((s) => s.loadSave);
@@ -161,7 +163,6 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
   const [records, setRecords] = useState<AutosaveRecord[] | null>(null);
   const [loadingCloud, setLoadingCloud] = useState(false);
   const continueRef = useRef<HTMLButtonElement>(null);
-  useFocusAfterWait(loadingCloud, continueRef);
   // A failed download keeps the same game in Continue, to try again (localTakesOver).
   const [failedDownloads, setFailedDownloads] = useState(0);
   // A message about a synced game that never arrived: Continue stays the way forward.
@@ -172,10 +173,10 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
     return () => { live = false; };
   }, []);
   useEffect(() => {
-    if (!accountsEnabled() || !session) return;
-    // Signed in again, so a message that asked for it is answered.
-    if (keepsContinue && useGame.getState().error === keepsContinue) set({ error: null });
-    void refreshCloudSaves();
+    if (!accountsEnabled()) return;
+    // Signed in again, so a message that asked for it is answered. Signed out by hand, so the synced game it spoke of is gone.
+    if ((session || playerSignedOut()) && keepsContinue && useGame.getState().error === keepsContinue) set({ error: null });
+    if (session) void refreshCloudSaves();
   }, [session?.account.id]);
   const [, refresh] = useState(0);
   // Newest first. A turn that will not open is skipped, so Continue offers the turn before it, never a dead end.
@@ -210,6 +211,9 @@ function MainMenu({ phone, onMultiplayer, onHostSave }: { phone: boolean; onMult
     }
     return cloudMs > localMs ? top : null;
   })();
+  // An expired sign-in can leave Continue with nothing to open: signing in is then the way on.
+  const canContinue = !!newestCloud || (!!auto && !olderAuto && !autoBlocked);
+  useFocusAfterWait(loadingCloud, session || canContinue ? continueRef : signIn);
   const continueCloud = async (summary: CloudSaveSummary) => {
     setLoadingCloud(true);
     set({ error: null });
@@ -572,15 +576,15 @@ function openFrom(trigger: HTMLButtonElement | null, show: (open: boolean) => vo
 }
 
 /** Settings open in a modal over the title, so the menu never changes size. On a phone the trigger is a gear in the
- * top corner, clear of the menu. */
-function Settings({ gear = false, onHostSave }: { gear?: boolean; onHostSave?: (save: SaveFile) => void }) {
+ * top corner, clear of the menu, and `gear` is its ref. */
+function Settings({ gear, onHostSave }: { gear?: RefObject<HTMLButtonElement | null>; onHostSave?: (save: SaveFile) => void }) {
   const [open, setOpen] = useState(false);
   const [account, setAccount] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   if (gear) {
     return (
       <>
-        <button ref={trigger} className="title-gear" onClick={() => openFrom(trigger.current, setOpen)} aria-label="Settings" aria-haspopup="dialog" aria-expanded={open}>
+        <button ref={gear} className="title-gear" onClick={() => openFrom(gear.current, setOpen)} aria-label="Settings" aria-haspopup="dialog" aria-expanded={open}>
           <GearIcon />
         </button>
         {/* The phone-native Settings page: sign-in is a row in it (02-spec.md, section 13). */}
@@ -601,7 +605,7 @@ function Settings({ gear = false, onHostSave }: { gear?: boolean; onHostSave?: (
 }
 
 /** Account trigger in the top corner of the title screen: sign in or manage synced games without crowding the menu. */
-function AccountButton({ onHostSave }: { onHostSave: (save: SaveFile) => void }) {
+function AccountButton({ trigger, onHostSave }: { trigger: RefObject<HTMLButtonElement | null>; onHostSave: (save: SaveFile) => void }) {
   const accountNow = useAccount();
   const { session } = accountNow;
   const sync = shownSync(accountNow);
@@ -610,7 +614,6 @@ function AccountButton({ onHostSave }: { onHostSave: (save: SaveFile) => void })
   // Also the spoken name: a screen reader joins the two parts with no space.
   const full = session && status ? `${session.account.email} · ${status}` : undefined;
   const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
   return (
     <>
       <button
