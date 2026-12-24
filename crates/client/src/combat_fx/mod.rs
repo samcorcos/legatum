@@ -575,7 +575,7 @@ impl CombatPlan {
     }
 
     /// When the fight after this tile's takes the stage: its damage figure goes then (`cues_at`). None for the last
-    /// fight and a tile outside the queue; once the queue is skipped, for every figure that had not gone yet.
+    /// fight and a tile outside the queue; once the queue is skipped, for every figure whose next fight had not taken the stage.
     pub fn cue_leave(&self, hex: Hex) -> Option<f64> {
         queue::cue_leave(self, hex)
     }

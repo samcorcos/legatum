@@ -696,7 +696,7 @@ export function beatAt(q: FxQueue, t: number): number {
 /**
  * When the fight after this tile's takes the stage: its damage figure goes then (`cues.ts::cuesAt`). Undefined for the
  * last fight, a tile outside the queue and a replay. Once the queue is skipped what is left plays together, so only a
- * figure that had already gone stays gone.
+ * figure whose next fight had already taken the stage still goes then.
  */
 export function cueLeave(plan: CombatPlan, hex: Hex): number | undefined {
   const q = plan.queue;

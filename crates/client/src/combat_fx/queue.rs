@@ -426,7 +426,8 @@ pub(super) fn cue_leave(plan: &CombatPlan, hex: Hex) -> Option<f64> {
         .beats
         .iter()
         .position(|b| b.plan.cue_delay.contains_key(&hex))?;
-    // Skipped: what is left plays together, so only a figure that had already gone stays gone.
+    // Skipped: what is left plays together, so only a figure whose next fight had already taken the stage still
+    // goes then.
     let next = q.beats.get(k + 1)?.start;
     (!q.skipped || next < q.end).then_some(next)
 }
