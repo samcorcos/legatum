@@ -56,8 +56,8 @@ Cards do not steal focus. Show on map is always a bordered primary link, includi
 phones; it uses the existing interruptible 380 ms camera pan, leaves the place clear of the panels
 (on a computer, including the report when the same press opens it; on a phone a due report is put away, #2535)
 and closes the card.
-Legendary alone can also pan automatically (380 ms) to keep its celebrated tile clear of the
-measured cards, report and controls; an already-visible tile stays put. Reduced motion snaps
+Legendary alone can also pan automatically (380 ms) to keep its celebrated tile, and a city's whole banner there
+wherever a spot fits it, clear of the measured cards, report and controls; if that is already clear, the map stays put. Reduced motion snaps
 that adjustment. Reduced motion uses static rays, a fixed ruin mark/reveal boundary, the Scout
 at its real neighbor, and static counter deltas. No camera or counter flight is animated in that mode.
 

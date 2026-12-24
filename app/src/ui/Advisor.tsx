@@ -855,7 +855,8 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
             panned.current = shown;
             let shift = nextLeft < innerWidth / 2 ? right + 8 - Math.min(...covered.map((r) => r.left)) : left - 8 - Math.max(...covered.map((r) => r.right));
             // The step's tile keeps the clear margin the map's selection reveal wants from the side panels
-            // (`MapCanvas` hudObstacles), so a click on it next does not move the map a second time.
+            // (`MapCanvas` hudObstacles), so a click on it next does not move the map a second time
+            // (a city's wider banner may still move it a little).
             const at = step?.target?.kind === 'tile' ? tileOnScreen(step.target.hex) : null;
             if (at) {
               const margin = Math.max(100, 2.5 * at.radius);
