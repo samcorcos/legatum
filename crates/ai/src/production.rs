@@ -5165,9 +5165,10 @@ impl Planner<'_> {
                 let rome_castrum_guard = i32::from(
                     rome_hard
                         && cities >= 2
-                        && !c.is_capital
                         && !c.walls
-                        && (c.population >= 2 || threatened)
+                        && (!c.is_capital && c.population >= 2
+                            || threatened
+                            || self.exposed_city(c))
                         && self.view().turn <= 110
                         && building == B::Walls,
                 ) * 260;

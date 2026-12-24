@@ -249,13 +249,13 @@ impl Planner<'_> {
             .map(|i| {
                 let h = self.ctx.hex_at(i);
                 let near_war_city = self.ctx.enemy_cities.iter().any(|c| {
-                    !c.owner.is_barbarian() && v.at_war(v.me, c.owner) && c.pos.distance(h) <= 3
+                    !c.owner.is_barbarian() && v.at_war(v.me, c.owner) && c.pos.distance(h) <= 5
                 });
                 let near_war_unit = self.ctx.threat_units.iter().any(|e| {
                     e.military
                         && !e.owner.is_barbarian()
                         && v.at_war(v.me, e.owner)
-                        && e.pos.distance(h) <= 2
+                        && e.pos.distance(h) <= 4
                 });
                 legatum_core::settlement::known_legal_site(v, h)
                     && !self.enemy_war_tile(h)
@@ -377,13 +377,15 @@ impl Planner<'_> {
                 if !ordinary_ok {
                     return None;
                 }
-                let held = Some(u.pos).filter(|h| usable(*h)).or_else(|| {
-                    self.campaigns
-                        .rome_found_sites
-                        .get(&u.id)
-                        .copied()
-                        .filter(|h| usable(*h))
-                });
+                // Keep a remembered site while it stays legal; otherwise rank all reachable sites
+                // (including `u.pos` at turns=0) by `score - turns * 20` so a veteran does not
+                // blindly found on a weak tile when a much stronger site is 1–2 steps away.
+                let held = self
+                    .campaigns
+                    .rome_found_sites
+                    .get(&u.id)
+                    .copied()
+                    .filter(|h| usable(*h));
                 held.or_else(|| {
                     (0..v.tiles.len())
                         .filter(|&i| open[i] && field[i] != UNREACHABLE)
