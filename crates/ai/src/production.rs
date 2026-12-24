@@ -3164,7 +3164,9 @@ impl Planner<'_> {
     /// rival empire's known city within `open_prize_radius` hexes over land we can reach. A
     /// Settler already under way keeps its slot.
     fn aztec_frontier_walls(&self, c: &CityView) -> Option<ProductionItem> {
-        if !self.aztec_walls_playbook() || c.walls {
+        let india_hard =
+            self.faction == Faction::India && self.difficulty == legatum_core::AiDifficulty::Hard;
+        if !(self.aztec_walls_playbook() || india_hard) || c.walls {
             return None;
         }
         let d = c.detail.as_ref()?;
