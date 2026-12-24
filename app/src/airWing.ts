@@ -188,11 +188,13 @@ function peacefulNames(view: PlayerView | undefined, peaceful: Spot[]): string {
  *  it is teams that make it a choice. War on an ally starts next turn, so there is no strike this turn; and nothing is
  *  suggested when no War can be declared, as during a Peace guarantee (#2805). */
 function warToStrike(view: PlayerView, peaceful: Spot[], orders: Order[]): string {
-  const teams = [...new Set(peaceful.map((s) => s.team))];
-  if (teams.every((t) => warQueuedLater(view, orders, t))) return 'within reach, but at Peace: War starts next turn';
+  // A team whose War is already queued needs no declaration: only the others are a choice.
+  const open = peaceful.filter((s) => !warQueuedLater(view, orders, s.team)), teams = [...new Set(open.map((s) => s.team))];
+  if (!teams.length) return 'within reach, but at Peace: War starts next turn';
   const starts = teams.flatMap((t) => { const war = warDeclaration(view, t); return 'action' in war ? [war.action.effective_turn] : []; });
   if (!starts.length) return 'within reach, but at Peace';
-  const strike = `within reach, but at Peace: declare War ${teams.length > 1 ? 'on one to strike it' : 'to strike'}`;
+  const strike = `within reach, but at Peace: declare War ${teams.length === 1 ? `${open.length < peaceful.length ? `on ${peaceWith(view, open).join(' and ')} ` : ''}to strike`
+    : `on ${open.length < peaceful.length ? 'another' : 'one'} to strike it`}`;
   if (starts.every((turn) => turn > view.turn)) return `${strike} next turn`;
   return `${strike}. ${starts.some((turn) => turn > view.turn) ? 'War on an ally starts next turn' : 'You can strike the same turn'}`;
 }
@@ -333,6 +335,13 @@ function orderedStrikeDefence(view: PlayerView, orders: readonly Order[], plane:
   return teammate ? 'may' : 'stopped';
 }
 const ORDERED_STRIKE = { stopped: ' · Air Defence stops the strike', may: ' · Air Defence may stop it', other: ' · Air Defence stops your other strike', another: ' · Air Defence stops another strike', none: '' };
+
+/** What a strike on a target at Peace waits for, as its row says it: War on an ally starts next turn, so the strike can't go in with it (#2805). */
+export function peaceStrikeText(view: PlayerView, team: number, orders: Order[]): string {
+  if (warQueuedLater(view, orders, team)) return 'War starts next turn';
+  const war = warDeclaration(view, team);
+  return 'action' in war && war.action.effective_turn > view.turn ? 'Declare War, strike next turn' : 'Declare War and strike';
+}
 
 /** `forecast` is null at Peace (`peace`: declare War first); a War declared this turn (`spot.surprise`) is projected, so it has one (#2099). */
 export type StrikeTarget = { at: Hex; name: string; spot: Spot; peace: boolean; forecast: BattleForecast | null };

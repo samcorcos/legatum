@@ -830,13 +830,14 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
   }
 
   // The aircraft in the selected city: each range as a ring (the labels follow in screen space).
+  const labelRects: Rect[] = [];
   if (inp.air?.rings.length) {
     drawAirRings(ctx, inp.air, W, H, inp.seatColor, px);
     // Labels under every token and banner: screen space, then back to the world transform.
     screenT();
     // A gap beside each panel, so a label never reads as part of a chip above it.
     const panels = (inp.lensAvoid ?? []).map((b) => ({ x: b.x - 6, y: b.y - 6, w: b.w + 12, h: b.h + 12 }));
-    drawAirLabels(ctx, inp.air, (x, y) => worldToScreen(cam, w, h, x, y), inp.seatColor, FONTS[look].sans, { w, h }, [...panels, ...bannerCovers]);
+    labelRects.push(...drawAirLabels(ctx, inp.air, (x, y) => worldToScreen(cam, w, h, x, y), inp.seatColor, FONTS[look].sans, { w, h }, [...panels, ...bannerCovers]));
     worldT();
   }
 
@@ -1096,7 +1097,6 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput, underlay =
   // Lettering: seas, ranges and regions. Names never print over one another (seas first, then
   // ranges, then regions), and zoomed out they keep clear of the city seals. The choice depends on
   // zoom only, not on the pan, so a name never flickers as the map scrolls.
-  const labelRects: Rect[] = [];
   const lscale = Math.max(0.8, Math.min(1.35, Math.sqrt(z / 0.9)));
   if (!inp.lens || inp.lens === 'default') {
     const rank = { sea: 0, range: 1, land: 2 } as const;

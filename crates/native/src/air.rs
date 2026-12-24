@@ -18,7 +18,9 @@ use legatum_client::campaigns::{
     army_words, campaign_of, campaigns_of, choice_for, leavers, set_campaign,
 };
 use legatum_client::city::bearing;
+use legatum_client::diplomacy::war_queued;
 use legatum_client::fight::walls_name;
+use legatum_client::rel::team_of;
 use legatum_client::unit_orders::pending_promotion;
 use legatum_core::UnitKind;
 use legatum_core::data::{fighter_guard_radius, has_unlimited_air_range, is_fighter};
@@ -628,11 +630,15 @@ impl ClientSession {
             .flatten()
             .map(|(_, t)| t.at);
         let mut targets: Vec<TargetRow> = targets.into_iter().map(|(_, t)| t).collect();
-        targets.extend(
-            peaceful
-                .iter()
-                .map(|s| self.target_row(city, s, "Declare War first".into(), true, false)),
-        );
+        targets.extend(peaceful.iter().map(|s| {
+            let queued = team_of(view, s.owner).is_some_and(|t| war_queued(orders, t));
+            let result = if queued {
+                "War starts next turn"
+            } else {
+                "Declare War first"
+            };
+            self.target_row(city, s, result.into(), true, false)
+        }));
         let no_target = hostile.is_empty().then(|| {
             let names = legatum_client::air::peace_with(view, &peaceful);
             match (names.is_empty(), range) {
@@ -1546,10 +1552,23 @@ mod tests {
             words(&view),
             ": declare War on one to strike it. You can strike the same turn"
         );
+        let two_team = view.players[two].team;
         view.players[two].team = one.team;
         assert_eq!(
             words(&view),
             ": declare War to strike. You can strike the same turn"
+        );
+
+        // War already queued on one (an ally, so still at Peace): the hint asks only about the other, by name.
+        view.players[two].team = two_team;
+        let queued = [Order::DeclareWar {
+            against: one.team,
+            breach: false,
+        }];
+        let other = legatum_client::air::peace_with(&view, &spots[1..]).join(" and ");
+        assert_eq!(
+            legatum_client::air::war_to_strike(&view, &spots, &queued),
+            format!(": declare War on {other} to strike. You can strike the same turn")
         );
     }
 
@@ -1584,7 +1603,11 @@ mod tests {
         });
         assert!(hint(&w).ends_with(" but at Peace: War starts next turn."));
         let page = w.session.air_page().unwrap();
-        assert!(page.targets.iter().all(|t| t.result == "Declare War first"));
+        assert!(
+            page.targets
+                .iter()
+                .all(|t| t.result == "War starts next turn")
+        );
         w.session.plan.orders.clear();
         for a in &mut w.session.view.diplomacy.actions {
             a.blocked_reason = Some("Peace is guaranteed".into());

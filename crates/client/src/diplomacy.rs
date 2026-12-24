@@ -555,12 +555,17 @@ pub fn uses_gold(view: &PlayerView) -> bool {
     !no_gold(view, view.me)
 }
 
+/// The orders declare War on `team` this turn, whenever that War starts.
+pub fn war_queued(orders: &[Order], team: TeamId) -> bool {
+    orders
+        .iter()
+        .any(|o| matches!(o, Order::DeclareWar { against, .. } if *against == team))
+}
+
 /// TS `warQueuedNow`: War on `team` is queued and starts this turn, so attacks on them land.
 pub fn war_queued_now(view: &PlayerView, orders: &[Order], team: TeamId) -> bool {
     war_declaration(view, team).is_ok_and(|a| a.effective_turn == view.turn)
-        && orders
-            .iter()
-            .any(|o| matches!(o, Order::DeclareWar { against, .. } if *against == team))
+        && war_queued(orders, team)
 }
 
 /// TS `queuedWarTeams`: the teams this turn's queued War declarations put at War before the attacks resolve (#2099):

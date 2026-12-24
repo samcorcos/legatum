@@ -328,8 +328,8 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
       const { view: shown } = render((view) => {
         if (!state) return;
         const enemy = view.players.find((p) => p.id !== view.me)!;
-        // A surprise War on a Peace takes effect this turn (the declaration's action says so).
-        const actions = declare ? [{ order: { type: 'DeclareWar', against: enemy.team, breach: false }, effective_turn: view.turn, cost: 0 }] : [];
+        // A surprise War on a Peace takes effect this turn, War on an ally next turn (the declaration's action says so).
+        const actions = declare || state === 'Alliance' ? [{ order: { type: 'DeclareWar', against: enemy.team, breach: false }, effective_turn: view.turn + (state === 'Alliance' ? 1 : 0), cost: 0 }] : [];
         view.diplomacy = { ...view.diplomacy, legacy: false, actions, relations: [{ a: view.team, b: enemy.team, state }] } as typeof view.diplomacy;
       });
       const enemyTeam = shown.players.find((p) => p.id !== shown.me)!.team;
@@ -343,7 +343,8 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     for (const r of peace) { expect(r.dataset.relation).toBe('Peace'); expect(r.classList.contains('at-peace')).toBe(true); expect(r.textContent).toContain('Declare War and strike'); }
     const ally = rows('Alliance');
     expect(ally.length).toBeGreaterThan(0);
-    for (const r of ally) { expect(r.dataset.relation).toBe('Alliance'); expect(r.querySelector('.empire-relation')?.textContent).toBe('Alliance'); }
+    for (const r of ally) { expect(r.dataset.relation).toBe('Alliance'); expect(r.querySelector('.empire-relation')?.textContent).toBe('Alliance'); expect(r.textContent).toContain('Declare War, strike next turn'); }
+    for (const r of rows('Alliance', true)) { expect(r.dataset.relation).toBe('Alliance'); expect(r.textContent).toContain('War starts next turn'); }
     const declared = rows('Peace', true);
     expect(declared.length).toBeGreaterThan(0);
     for (const r of declared) { expect(r.dataset.relation).toBe('War'); expect(r.classList.contains('at-war')).toBe(true); }

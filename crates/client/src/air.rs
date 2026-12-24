@@ -7,7 +7,7 @@
 //! The web's Hold, Sleep and Heal are answers kept by the client, not orders: here an aircraft is `held` when the
 //! player answered "keep it as it is" this turn; asleep and healing are not ported yet.
 
-use crate::diplomacy::{war_declaration, war_queued_now};
+use crate::diplomacy::{war_declaration, war_queued, war_queued_now};
 use crate::rel::{at_war, team_of};
 use legatum_core::data::{
     self, fighter_guard_radius, has_unlimited_air_range, is_aircraft, is_fighter, unit_name,
@@ -364,19 +364,20 @@ pub fn is_are(names: &[String]) -> String {
 /// with a whole team, so it is teams that make it a choice. War on an ally starts next turn, so there is no strike this
 /// turn; and nothing is suggested when no War can be declared, as during a Peace guarantee.
 pub fn war_to_strike(view: &PlayerView, peaceful: &[Spot], orders: &[Order]) -> String {
+    // A team whose War is already queued needs no declaration: only the others are a choice. Queued and still at Peace,
+    // it is War on an ally (TS `warQueuedLater`).
+    let open: Vec<Spot> = peaceful
+        .iter()
+        .filter(|s| !team_of(view, s.owner).is_some_and(|t| war_queued(orders, t)))
+        .cloned()
+        .collect();
     let mut teams: Vec<TeamId> = Vec::new();
-    for t in peaceful.iter().filter_map(|s| team_of(view, s.owner)) {
+    for t in open.iter().filter_map(|s| team_of(view, s.owner)) {
         if !teams.contains(&t) {
             teams.push(t);
         }
     }
-    let queued = |t: &TeamId| {
-        orders
-            .iter()
-            .any(|o| matches!(o, Order::DeclareWar { against, .. } if against == t))
-    };
-    // Queued and still at Peace: it is War on an ally (TS `warQueuedLater`).
-    if teams.iter().all(queued) {
+    if teams.is_empty() {
         return ": War starts next turn".into();
     }
     let starts: Vec<u32> = teams
@@ -387,10 +388,14 @@ pub fn war_to_strike(view: &PlayerView, peaceful: &[Spot], orders: &[Order]) -> 
     if starts.is_empty() {
         return String::new();
     }
-    let strike = if teams.len() > 1 {
-        "declare War on one to strike it"
-    } else {
-        "declare War to strike"
+    let strike = match (teams.len() > 1, open.len() < peaceful.len()) {
+        (true, false) => "declare War on one to strike it".to_string(),
+        (true, true) => "declare War on another to strike it".into(),
+        (false, false) => "declare War to strike".into(),
+        (false, true) => format!(
+            "declare War on {} to strike",
+            peace_with(view, &open).join(" and ")
+        ),
     };
     if starts.iter().all(|t| *t > view.turn) {
         return format!(": {strike} next turn");

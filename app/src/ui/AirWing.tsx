@@ -8,7 +8,7 @@ import { bearing } from '../empires';
 import { ownerName } from '../barbarians';
 import { factionIfMet } from '../empires';
 import { healthColor, playerInk } from '../theme';
-import { airChoices, airRestingHeal, airUpgrades, noTargetReason, spotTitle, strikeRange, strikeTargets, guardRange, upgradeEffect } from '../airWing';
+import { airChoices, airRestingHeal, airUpgrades, noTargetReason, peaceStrikeText, spotTitle, strikeRange, strikeTargets, guardRange, upgradeEffect } from '../airWing';
 import { disbandSelected, promptWar } from '../commands';
 import type { AirPick, CityView, Hex, Order, PlayerView } from '../types';
 
@@ -228,7 +228,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
                 <span className="air-forecast">{t.peace ? <RelationBadge kind={t.relation === 'Alliance' ? 'Alliance' : 'Peace'} quiet />
                   : <RelationBadge kind="War" text={t.forecast ? 'War' : 'War declared'} quiet />}
                   <span className="air-sep" aria-hidden="true">·</span>
-                  {t.peace ? 'Declare War and strike'
+                  {t.peace ? peaceStrikeText(view, t.spot.team, orders)
                   : !t.forecast ? 'The strike happens once the War starts'
                   : t.forecast.air_defence ? <>{t.forecast.air_defence_teammate ? 'Air Defence may stop it: your' : 'Air Defence stops it: your'} {name} {t.forecast.air_defence.loss_chance >= 100 ? 'is destroyed' : <>loses <Amounts text={`${t.forecast.air_defence.expected_damage_to_attacker} health`} /></>}{t.forecast.air_defence_teammate
                     // Both outcomes, as on the card (#2539): what this strike alone does if the Air Defence meets another first.

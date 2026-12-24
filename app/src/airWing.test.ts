@@ -1,7 +1,7 @@
 import { empireOfPlayer } from './empires';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { addCity, addUnit, arenaView } from './test/arenaView';
-import { aircraftNeedingOrders, airChoices, airUpgrades, upgradeEffect, airHeadline, airRestingHeal, airTurnsToHeal, airOverlayFor, airState, fightersOnGuard, noTargetReason, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, strikeRange, strikeTargets, guardRange, type Hold } from './airWing';
+import { aircraftNeedingOrders, airChoices, airUpgrades, upgradeEffect, airHeadline, airRestingHeal, airTurnsToHeal, airOverlayFor, airState, fightersOnGuard, noTargetReason, peaceStrikeText, pickerCandidates, rebaseOptions, readyNotice, reconBlocker, reconTargets, spotsIn, strikeRange, strikeTargets, guardRange, type Hold } from './airWing';
 import { nextDecision, pendingDecisions } from './turnFlow';
 import { momentsForTurn } from './celebrate/moments';
 import { contextFromViews, formatEvent } from './format';
@@ -136,9 +136,16 @@ describe('what an aircraft is doing, in plain words', () => {
     const why = (orders: Order[] = []) => noTargetReason(v, city, 'Bomber', orders);
     expect(why()).toBe('The Mongols and Switzerland are within reach, but at Peace: declare War on one to strike it. War on an ally starts next turn.');
     expect(airChoices(v, city, bomber, [], [], undefined).status).toBe('Needs orders · At Peace with the Mongols and Switzerland');
-    v.units = v.units.filter((u) => u.owner !== 2);
+    // With War on the ally queued, only the others are left to declare on, and the picker's rows say when each strike can happen.
+    const queued: Order[] = [{ type: 'DeclareWar', against: 1, breach: false }];
+    expect(why(queued)).toBe('The Mongols and Switzerland are within reach, but at Peace: declare War on Switzerland to strike. You can strike the same turn.');
+    expect([peaceStrikeText(v, 1, []), peaceStrikeText(v, 1, queued), peaceStrikeText(v, 2, queued)])
+      .toEqual(['Declare War, strike next turn', 'War starts next turn', 'Declare War and strike']);
+    addUnit(v, 3, 'Spearman', fromOffset(12, 8));
+    expect(why(queued)).toBe('3 empires are within reach, but at Peace: declare War on another to strike it. You can strike the same turn.');
+    v.units = v.units.filter((u) => u.owner !== 2 && u.owner !== 3);
     expect(why()).toBe('The Mongols are within reach, but at Peace: declare War to strike next turn.');
-    expect(why([{ type: 'DeclareWar', against: 1, breach: false }])).toBe('The Mongols are within reach, but at Peace: War starts next turn.');
+    expect(why(queued)).toBe('The Mongols are within reach, but at Peace: War starts next turn.');
     v.diplomacy.actions.forEach((a) => { a.blocked_reason = 'Peace is guaranteed'; });
     expect(why()).toBe('The Mongols are within reach, but at Peace.');
     v.players.find((p) => p.id === 1)!.faction = 'Athens';
