@@ -8,6 +8,7 @@ import SwiftUI
 struct AirWingPage: Decodable {
     let plane: UInt32
     let name: String
+    let picture: PictureInfo
     let city: UInt32
     let cityName: String
     let hp: Int
@@ -55,6 +56,7 @@ struct AirDisband: Decodable {
 struct AirHangarRow: Decodable {
     let id: UInt32
     let name: String
+    let picture: PictureInfo
     let hp: Int
     let status: String
     let free: Bool
@@ -93,6 +95,7 @@ struct AirUpgradeRow: Decodable {
 /// Aiming on the map (`air_aim`): the line to show, and the tapped strike's forecast.
 struct AirAimState: Decodable {
     let plane: UInt32
+    let picture: PictureInfo
     let aim: String
     let title: String
     let sub: String
@@ -117,6 +120,7 @@ struct AirLine: Decodable {
     let id: UInt32
     let city: UInt32
     let name: String
+    let picture: PictureInfo
     let hp: Int
     let status: String
 }
@@ -320,30 +324,33 @@ struct AirWingPageView: View {
     // MARK: Sections
 
     private var status: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(page.status)
-                .font(Atlas.strong(16))
-                .foregroundColor(Atlas.ink)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
-                Meter(value: page.hp, max: 100, colour: Atlas.health(Double(page.hp) / 100))
-                    .frame(width: 80)
-                Text("Health \(page.hp)")
-                    .font(Atlas.number(13))
-                    .foregroundColor(Atlas.muted)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Health \(page.hp)")
-            if let reach = page.reach {
-                Text(reach)
-                    .font(Atlas.body(13))
-                    .foregroundColor(Atlas.muted)
+        HStack(alignment: .top, spacing: 12) {
+            GamePicture(page.picture, size: 60, frame: .plain)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(page.status)
+                    .font(Atlas.strong(16))
+                    .foregroundColor(Atlas.ink)
                     .fixedSize(horizontal: false, vertical: true)
-            }
-            if let unsupplied = page.unsupplied {
-                Text(unsupplied)
-                    .font(Atlas.body(13))
-                    .foregroundColor(Atlas.bad)
+                HStack(spacing: 8) {
+                    Meter(value: page.hp, max: 100, colour: Atlas.health(Double(page.hp) / 100))
+                        .frame(width: 80)
+                    Text("Health \(page.hp)")
+                        .font(Atlas.number(13))
+                        .foregroundColor(Atlas.muted)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Health \(page.hp)")
+                if let reach = page.reach {
+                    Text(reach)
+                        .font(Atlas.body(13))
+                        .foregroundColor(Atlas.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let unsupplied = page.unsupplied {
+                    Text(unsupplied)
+                        .font(Atlas.body(13))
+                        .foregroundColor(Atlas.bad)
+                }
             }
         }
         .accessibilityElement(children: .combine)
@@ -430,14 +437,14 @@ struct AirWingPageView: View {
                     if index > 0 { RowSeparator() }
                     if row.id == page.plane {
                         // The aircraft this page is about: a plain row, not a button.
-                        AirRowLabel(title: row.name, mark: " · this aircraft", sub: row.status,
+                        AirRowLabel(picture: row.picture, title: row.name, mark: " · this aircraft", sub: row.status,
                                     trailing: "Health \(row.hp)", chosen: false, dim: false)
                             .accessibilityElement(children: .combine)
                     } else {
                         Button {
                             game.openAir(row.id)
                         } label: {
-                            AirRowLabel(title: row.name, sub: row.status, trailing: "Health \(row.hp)",
+                            AirRowLabel(picture: row.picture, title: row.name, sub: row.status, trailing: "Health \(row.hp)",
                                         chosen: false, dim: false)
                         }
                         .buttonStyle(RowStyle())
@@ -580,6 +587,8 @@ struct AirWingPageView: View {
 
 /// A row on the air wing page: what, a line under it, a figure on the right; the chosen row is outlined in ink.
 private struct AirRowLabel: View {
+    /// An aircraft's painting; nil on a row about anything else.
+    var picture: PictureInfo? = nil
     let title: String
     /// A muted note after the title (" · this aircraft").
     var mark: String? = nil
@@ -592,6 +601,7 @@ private struct AirRowLabel: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
+            if let picture { GamePicture(picture, size: 36) }
             VStack(alignment: .leading, spacing: 2) {
                 (Text(title).foregroundColor(dim ? Atlas.muted : Atlas.ink)
                     + Text(mark ?? "").foregroundColor(Atlas.muted))
@@ -626,7 +636,8 @@ struct AirAimBar: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
+            HStack(alignment: .center, spacing: 8) {
+                GamePicture(aim.picture, size: 36)
                 Text(aim.title)
                     .font(Atlas.title(22))
                     .foregroundColor(Atlas.ink)
@@ -697,7 +708,7 @@ struct AirCitySection: View {
                             game.openAir(plane.id)
                         } label: {
                             HStack(spacing: 8) {
-                                AirRowLabel(title: plane.name, sub: plane.status, trailing: "Health \(plane.hp)",
+                                AirRowLabel(picture: plane.picture, title: plane.name, sub: plane.status, trailing: "Health \(plane.hp)",
                                             chosen: false, dim: false)
                                 Image(systemName: "chevron.right")
                                     .font(.system(size: 12, weight: .semibold))

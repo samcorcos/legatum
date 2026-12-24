@@ -552,8 +552,8 @@ the web phone: Science by source; a unit's class and an improvement's own rule u
 free technology chosen on this page.
 
 As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `campaigns.rs`; `crates/native/src/air.rs`;
-`NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: what it is
-doing, the targets in reach with each strike's result (a Peace target says "Declare War first"), Scout, Move to
+`NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: its
+painting (also on the list rows and the aim bar), what it is doing, the targets in reach with each strike's result (a Peace target says "Declare War first"), Scout, Move to
 another city (hangar room shown), Upgrade (the Biplane's Fighter or Bomber choice, Gold and supply checked), and the
 filled button bottom right gives the chosen order (the best target is pre-chosen, `AirPage::best`: "Strike Surat"
 beside a quiet Wait, never a target whose Air Defence stops the strike; a Fighter's is "Stay on guard", with nothing

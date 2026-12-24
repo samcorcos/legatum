@@ -8,6 +8,7 @@
 //! and `NativeCampaign.swift`.
 
 use super::*;
+use crate::art::{Picture, unit_picture};
 use legatum_client::air::{
     AirState, Spot, air_headline, air_rings, air_state, air_upgrades, aircraft_needing_orders,
     rebase_options, recon_blocker, recon_targets, set_air_order, spots_in, strike_outcome,
@@ -55,6 +56,7 @@ pub(super) struct AirUi {
 pub struct AirPage {
     pub plane: UnitId,
     pub name: String,
+    pub picture: Picture,
     pub city: CityId,
     pub city_name: String,
     pub hp: i32,
@@ -122,6 +124,7 @@ pub struct AirDisband {
 pub struct HangarRow {
     pub id: UnitId,
     pub name: String,
+    pub picture: Picture,
     pub hp: i32,
     pub status: String,
     /// Its one order this turn is still free.
@@ -148,6 +151,7 @@ pub struct TargetRow {
 #[derive(Debug, Serialize)]
 pub struct AirAimSnapshot {
     pub plane: UnitId,
+    pub picture: Picture,
     pub aim: Aim,
     pub title: String,
     pub sub: String,
@@ -236,6 +240,7 @@ pub struct AircraftLine {
     pub id: UnitId,
     pub city: CityId,
     pub name: String,
+    pub picture: Picture,
     pub hp: i32,
     pub status: String,
 }
@@ -682,6 +687,7 @@ impl ClientSession {
                 HangarRow {
                     id: a.id,
                     name: self.plane_name(a),
+                    picture: self.plane_picture(a),
                     hp: a.hp,
                     free: !matches!(s, AirState::Ordered { .. }),
                     status: air_headline(view, a, city, &s, orders),
@@ -691,6 +697,7 @@ impl ClientSession {
         Some(AirPage {
             plane: plane.id,
             name: self.plane_name(plane),
+            picture: self.plane_picture(plane),
             city: city.id,
             city_name: city.name.clone(),
             hp: plane.hp,
@@ -791,6 +798,10 @@ impl ClientSession {
         a.name
             .clone()
             .unwrap_or_else(|| unit_name(&self.view, a.owner, a.kind).to_string())
+    }
+
+    fn plane_picture(&self, a: &AircraftView) -> Picture {
+        unit_picture(a.kind, self.view.faction_of(a.owner))
     }
 
     fn target_row(
@@ -999,6 +1010,7 @@ impl ClientSession {
         });
         Some(AirAimSnapshot {
             plane: plane.id,
+            picture: self.plane_picture(plane),
             aim,
             title,
             sub,
@@ -1174,6 +1186,7 @@ impl ClientSession {
                     id: a.id,
                     city: city.id,
                     name: self.plane_name(a),
+                    picture: self.plane_picture(a),
                     hp: a.hp,
                     status: air_headline(view, a, city, &state, &self.plan.orders),
                 })
@@ -1323,6 +1336,24 @@ mod tests {
             .filter(|o| legatum_client::air::air_order_plane(&s.view, o) == Some(plane))
             .cloned()
             .collect()
+    }
+
+    #[test]
+    fn every_aircraft_shows_its_painting() {
+        let mut w = world(5);
+        let art = |p: &Picture| p.art.clone().expect("a painting");
+        let (bomber, biplane) = ("units/bomber-256.png", "units/biplane-256.png");
+        let open = json!({"m": "open_air", "plane": w.bomber.0});
+        let snap = call(&mut w.session, open);
+        let page = snap.air_page.expect("the air wing page");
+        assert_eq!(art(&page.picture), bomber);
+        let row = page.hangar.iter().find(|r| r.id == w.biplane).unwrap();
+        assert_eq!(art(&row.picture), biplane);
+        let line = snap.aircraft.iter().find(|a| a.id == w.biplane).unwrap();
+        assert_eq!(art(&line.picture), biplane);
+        let aim = json!({"m": "aim_air", "plane": w.bomber.0, "aim": "strike"});
+        let aim = call(&mut w.session, aim).air_aim.expect("the aim bar");
+        assert_eq!(art(&aim.picture), bomber);
     }
 
     #[test]
