@@ -349,16 +349,16 @@ test('1000: a double click on Skip, or one Esc, leaves the turn report open', as
   await expect(report, 'the first Esc').toBeVisible();
   await page.keyboard.press('Escape');
   await expect(report).toHaveCount(0);
-  // With only a unit selected, Esc skips the fights and keeps the unit; the next Esc lets it go.
+  // With a city selected, Esc skips the fights and keeps it selected; the next Esc lets it go.
   const selected = () => page.evaluate(() => (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum.getState().selection?.kind ?? null);
   await page.evaluate(() => {
     const s = (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum.getState(), v = s.views![s.seat]!;
-    s.select({ kind: 'unit', id: v.units.find((u) => u.owner === v.me)!.id });
+    s.select({ kind: 'city', id: v.cities.find((c) => c.owner === v.me)!.id });
   });
   await play();
   await page.keyboard.press('Escape');
   await expect(strip).toHaveCount(0);
-  expect(await selected(), 'the first Esc').toBe('unit');
+  expect(await selected(), 'the first Esc').toBe('city');
   await page.keyboard.press('Escape');
   await expect.poll(selected, 'the next Esc').toBeNull();
 });
