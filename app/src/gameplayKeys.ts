@@ -7,7 +7,7 @@ const PAN_KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arro
 const CONTROL_PASS_KEYS = [...PAN_KEYS, 'escape'];
 
 /** Where a key has its own meaning: typing, choosing from a list, or a widget that uses arrows. */
-export function ownsKeys(el: HTMLElement): boolean {
+function ownsKeys(el: HTMLElement): boolean {
   return !!el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], [role="listbox"], [role="menu"], [role="radiogroup"], [role="slider"], [role="tablist"]');
 }
 

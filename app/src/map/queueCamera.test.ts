@@ -226,7 +226,7 @@ it('before the strip is up, Esc still only skips; once the fights are over it is
   } finally { window.removeEventListener('keydown', game); }
 });
 
-it('an Esc that skips from a focused control hands focus back to the map, and a text field keeps its Esc (#2428)', () => {
+it('an Esc that skips from a focused control or a lens choice hands focus back to the map, and a text field keeps its Esc (#2428)', () => {
   const { stop } = resolve();
   const map = document.body.appendChild(document.createElement('div')), button = document.body.appendChild(document.createElement('button')), input = document.body.appendChild(document.createElement('input'));
   map.setAttribute('data-game-map', '');
@@ -235,7 +235,10 @@ it('an Esc that skips from a focused control hands focus back to the map, and a 
   const skipped = () => useGame.getState().anim!.plan!.queue!.skipped;
   try {
     expect([esc(input), skipped(), document.activeElement === input], 'a text field').toEqual([true, undefined, true]);
-    expect([esc(button), skipped(), document.activeElement === map], 'a button').toEqual([false, true, true]);
+    // A map lens choice reached with Tab has no use for Esc: Skip works from there as from any button.
+    const lenses = document.body.appendChild(document.createElement('div')), lens = lenses.appendChild(document.createElement('button'));
+    lenses.setAttribute('role', 'radiogroup');
+    try { expect([esc(lens), skipped(), document.activeElement === map], 'a lens choice').toEqual([false, true, true]); } finally { lenses.remove(); }
   } finally { map.remove(); button.remove(); input.remove(); stop(); }
 });
 
