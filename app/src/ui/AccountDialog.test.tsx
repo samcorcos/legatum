@@ -327,6 +327,27 @@ describe('AccountDialog', () => {
     expect(document.activeElement).toBe(button('Delete account'));
   });
 
+  it.each([
+    ['nothing after Sign out', true, null],
+    ['why after the session ran out', false, 'You were signed out. Sign in again to open your synced games.'],
+  ])('a synced game still loading says %s', async (_name, pressed, said) => {
+    signIn();
+    const save = { campaignId: 'camp-1', turn: 18, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Athens', rulesVersion: 148, sizeBytes: 1024, updatedAt: 1 };
+    let answer!: (r: Response) => void;
+    globalThis.fetch = vi.fn((input: RequestInfo | URL) => (
+      String(input).endsWith('/v1/saves') ? Promise.resolve(Response.json({ saves: [save] }))
+        : String(input).endsWith('/sign-out') ? Promise.resolve(Response.json({ ok: true })) : new Promise<Response>((r) => { answer = r; })
+    )) as unknown as typeof fetch;
+    await act(async () => root.render(<AccountDialog onClose={vi.fn()} />));
+    await settled(() => expect(button('Continue')).toBeTruthy());
+    await act(async () => button('Continue').click());
+    if (pressed) await act(async () => button('Sign out').click());
+    await act(async () => answer(new Response('', { status: 401 })));
+    await settled(() => expect(host.querySelector('#account-email-input')).toBeTruthy());
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(host.querySelector('[role="alert"]')?.textContent ?? null).toBe(said);
+  });
+
   it('closes with Escape after signing out while a synced game was loading', async () => {
     signIn();
     const save = { campaignId: 'camp-1', turn: 18, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Athens', rulesVersion: 148, sizeBytes: 1024, updatedAt: 1 };

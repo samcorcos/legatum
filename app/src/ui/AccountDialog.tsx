@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { calendarLabel } from '../data';
-import { refreshCloudSaves, signOut } from '../platform/accounts';
+import { refreshCloudSaves } from '../platform/accounts';
 import { accountStatusBad, accountStatusLabel, cloudPeoplesLabel, savesListLine, useAccountFlow, useFocusAfterWait } from '../platform/accountFlow';
 import { useTwoTap } from '../mobile/kit/useTwoTap';
 import { PRIVACY_URL } from '../platform/gameUpload';
@@ -269,7 +269,7 @@ export function AccountDialog({
                   type="button"
                   className="btn"
                   disabled={busy}
-                  onClick={() => void signOut()}
+                  onClick={flow.signOut}
                 >
                   Sign out
                 </button>

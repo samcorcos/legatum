@@ -12,6 +12,7 @@ import {
   importLocalSaveToAccount,
   refreshCloudSaves,
   requestSignInCode,
+  signOut as endSession,
   useAccount,
   verifySignInCode,
   type AccountSnapshot,
@@ -166,6 +167,8 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
   const [devCode, setDevCode] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [resumingId, setResumingId] = useState<string | null>(null);
+  // The synced game being opened. Signing out here forgets it, so its download, ending later, says nothing.
+  const opening = useRef<CloudSaveSummary | null>(null);
   const [importable, setImportable] = useUnsyncedGame();
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -200,15 +203,19 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
   const changeEmail = () => { setStep('email'); setCode(''); setError(null); };
 
   const resume = async (summary: CloudSaveSummary) => {
+    opening.current = summary;
     setResumingId(summary.campaignId);
     setError(null);
     const result = await openCloudSave(summary, {
       onHostSave: onHostSave ? (save) => { onClose(); onHostSave(save); } : undefined,
     });
+    if (!result.ok && opening.current !== summary) return;
     setResumingId(null);
     if (result.ok) onClose();
     else setError(result.error);
   };
+
+  const signOut = () => { opening.current = null; void endSession(); };
 
   const importLocal = async () => {
     if (!importable) return;
@@ -233,11 +240,12 @@ export function useAccountFlow({ onClose, onHostSave }: { onClose: () => void; o
     const res = await deleteAccount();
     setBusy(false);
     if (!res.ok) { setError(res.error); return false; }
+    opening.current = null;
     return true;
   };
 
   return {
     ...account, step, email, setEmail, code, setCode, devCode, busy, resumingId, importable, importing, error,
-    sendCode, submitCode, changeEmail, resume, importLocal, removeSave, removeAccount,
+    sendCode, submitCode, changeEmail, resume, signOut, importLocal, removeSave, removeAccount,
   };
 }
