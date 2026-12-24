@@ -40,11 +40,12 @@ describe('miniature geometry', () => {
 describe('waiting for the terrain art', () => {
   afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.resetModules(); });
   async function start(stalled: (url: string) => boolean, delay = () => 0) {
+    const late: (() => void)[] = [];
     vi.useFakeTimers();
     vi.stubGlobal('Image', class {
       naturalWidth = 64; naturalHeight = 64; onload?: () => void;
       set src(url: string) {
-        if (stalled(url)) return;
+        if (stalled(url)) { late.push(() => this.onload?.()); return; }
         const ms = delay();
         if (ms) setTimeout(() => this.onload?.(), ms);
         else queueMicrotask(() => this.onload?.());
@@ -55,7 +56,7 @@ describe('waiting for the terrain art', () => {
     const ready = vi.fn();
     void art.terrainSpritesReady().then(ready);
     await vi.advanceTimersByTimeAsync(0);
-    return { art, ready };
+    return { art, ready, late };
   }
 
   it('is ready as soon as every picture has loaded', async () => {
@@ -81,6 +82,17 @@ describe('waiting for the terrain art', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(ready).toHaveBeenCalledOnce();
     expect(art.isOrganic()).toBe(false);
+  });
+
+  it('leaves out pieces that arrive after the map is drawn, so a Mine keeps its disc', async () => {
+    const { late } = await start((url) => url.includes('/mine/'));
+    await vi.advanceTimersByTimeAsync(ART_WAIT_MS);
+    const { fieldsOnly } = await import('./improvementArt');
+    expect(fieldsOnly('Quarry', false)).toBe(true);
+    expect(fieldsOnly('Mine', false, false, 'Hills')).toBe(false);
+    late.forEach((answer) => answer());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fieldsOnly('Mine', false, false, 'Hills')).toBe(false);
   });
 
   it('keeps the painted forests when only another picture stalls', async () => {
