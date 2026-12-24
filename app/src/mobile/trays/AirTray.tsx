@@ -223,7 +223,7 @@ function AirTargetSheet({ plane, city, view, reach, onClose }: { plane: Aircraft
             return <li key={`${t.at.q},${t.at.r}`}>
               <button type="button" className="m-row" data-testid="air-target-row" data-relation={relation} onClick={() => aimAt(t)}>
                 <span className="m-row-text">
-                  <span className="m-row-line"><b>{what}</b>{owner ? <span className="m-mut"> ·&nbsp;{owner}</span> : null} <span className={`m-rb${t.peace ? ' peace' : ''}`}>{relation}</span></span>
+                  <span className="m-row-line"><b>{what}</b>{owner ? <span className="m-mut"> · {owner}</span> : null} <span className={`m-rb${t.peace ? ' peace' : ''}`}>{relation}</span></span>
                   <small>{distance(t.at, city.pos)} tiles {bearing(city.pos, t.at)} · {result}</small>
                 </span>
                 {tag && <span className={`m-ftag ${tag.tone}`}>{tag.tone === 'loss' ? `▼ ${tag.text}` : tag.text}</span>}

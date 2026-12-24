@@ -638,7 +638,7 @@ impl ClientSession {
             match (names.is_empty(), range) {
                 // The web's `noTargetReason`, word for word.
                 (false, _) => format!(
-                    "{} within reach, but at Peace: {}. The strike can go in the same turn.",
+                    "{} within reach, but at Peace: {}. You can strike the same turn.",
                     legatum_client::air::is_are(&names),
                     legatum_client::air::declare_war_to_strike(view, &peaceful)
                 ),
@@ -1501,7 +1501,7 @@ mod tests {
         assert_eq!(
             page.no_target.as_deref(),
             Some(
-                "An unknown empire is within reach, but at Peace: declare War to strike. The strike can go in the same turn."
+                "An unknown empire is within reach, but at Peace: declare War to strike. You can strike the same turn."
             )
         );
         assert_eq!(page.targets.len(), 2);

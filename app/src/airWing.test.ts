@@ -101,6 +101,7 @@ describe('what an aircraft is doing, in plain words', () => {
     expect(spotsIn(v, city, 8).peaceful.map((s) => s.name).sort()).toEqual(['Sardis · Unknown\u00a0empire', 'Spearman · Unknown\u00a0empire', `Spearman · ${met.split(' · ')[0]}`].sort());
     expect(airHeadline(bomber, city, airState(v, city, bomber, [], undefined), v)).toBe(`${met} and an unknown empire are within reach, but at Peace`);
     v.diplomacy!.met = [];
+    expect(airChoices(v, city, bomber, [], [], undefined).status).toBe('Needs orders · At Peace with 2\u00a0unknown empires');
     expect(noTargetReason(v, city, 'Bomber')).toMatch(/^2 unknown empires are within reach, but at Peace: /);
     v.units = v.units.filter((u) => u.owner !== 1);
     expect(noTargetReason(v, city, 'Bomber')).toMatch(/^An unknown empire is within reach, but at Peace: /);
@@ -116,10 +117,10 @@ describe('what an aircraft is doing, in plain words', () => {
     });
     expect(airChoices(v, city, bomber, [], [], undefined).status).toBe('Needs orders · At Peace with 3 empires');
     expect(airHeadline(bomber, city, airState(v, city, bomber, [], undefined), v)).toBe('3 empires are within reach, but at Peace');
-    expect(noTargetReason(v, city, 'Bomber')).toBe('3 empires are within reach, but at Peace: declare War on one to strike it. The strike can go in the same turn.');
+    expect(noTargetReason(v, city, 'Bomber')).toBe('3 empires are within reach, but at Peace: declare War on one to strike it. You can strike the same turn.');
     // A War is with a whole team, so allies in one team leave nothing to choose.
     v.players.forEach((p) => { if (p.id !== v.me) p.team = 1; });
-    expect(noTargetReason(v, city, 'Bomber')).toBe('3 empires are within reach, but at Peace: declare War to strike. The strike can go in the same turn.');
+    expect(noTargetReason(v, city, 'Bomber')).toBe('3 empires are within reach, but at Peace: declare War to strike. You can strike the same turn.');
   });
 
   it('spared barbarians are in reach but ask for no answer, and the reason says so', () => {
@@ -487,7 +488,7 @@ describe('a strike on the turn war is declared', () => {
   it('a target at Peace is not strikeable until War is queued, then it is, in the same turn', () => {
     const { v, city, bomber } = peace();
     expect(airState(v, city, bomber, [], undefined)).toMatchObject({ kind: 'idle', targets: 0 });
-    expect(noTargetReason(v, city, 'Bomber')).toMatch(/within reach, but at Peace: declare War to strike\. The strike can go in the same turn/);
+    expect(noTargetReason(v, city, 'Bomber')).toMatch(/within reach, but at Peace: declare War to strike\. You can strike the same turn/);
     // The picker still offers the tile, marked as needing a declaration.
     const [offered] = pickerCandidates(v, city, bomber, 'strike');
     expect(offered).toMatchObject({ at: fromOffset(10, 8), peaceTeam: v.players.find((p) => p.id === 2)!.team });
