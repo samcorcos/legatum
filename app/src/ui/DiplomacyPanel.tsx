@@ -383,7 +383,6 @@ function CallCard({ call, view, forecastView, orders, current }: { call: WarCall
     { tone: 'cost', icon: 'unit-spearman', text: `Joining puts you at War with ${target} from turn ${join?.effective_turn ?? view.turn + 1}` },
     ...(defenders.length ? [{ tone: 'cost' as const, icon: 'unit-spearman', text: `${leadNames(view, defenders)}, ${defenders.length > 1 ? 'allies' : 'an ally'} of ${target}, would be at War with you too` }] : []),
     { tone: 'gain', icon: 'ui-check', text: otherJoin ? `Declining keeps your Alliance with ${ally}` : `Declining keeps your Alliance with ${ally} and your Peace with ${target}` },
-    { tone: 'note', text: 'Declining costs nothing.' },
   ];
   return <article className="diplomacy-item offer-card call-card" style={{ ['--empire' as string]: playerInk(leader?.id) }} aria-labelledby={`offer-${call.id}`}>
     <div className="offer-top">
@@ -420,7 +419,7 @@ function CallCard({ call, view, forecastView, orders, current }: { call: WarCall
     {!ending && <>
       {otherJoin && <p className="offer-meaning">You already plan to join {possessiveName(withThe(empireTitle(view, otherJoin.ally)))} war on {target}.</p>}
       {join?.blocked_reason && !queuedDecline && <p className="muted">Can’t join now: {join.blocked_reason}</p>}
-      <p className="offer-meaning">{upperFirst(ally)} declared this war. You may join or decline; your Alliance stands either way. No answer counts as a decline.</p>
+      <p className="offer-meaning">{upperFirst(ally)} declared this war. No answer counts as a decline.</p>
       <div className="offer-for-you"><span className="offer-for-you-label">For you</span>
         <Terms items={lines} />
       </div>

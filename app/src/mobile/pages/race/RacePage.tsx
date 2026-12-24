@@ -218,7 +218,7 @@ function QuickDeals({ view, onAnswer }: { view: PlayerView; onAnswer: (id: numbe
   const kinds = TRADE_TREATIES.filter((k) => k !== 'OpenBorders' || dealsOn(view));
   const sections = quickDealSections(rows, kinds);
   const editOrders = useGame((s) => s.editOrders);
-  const offers = [...incomingCalls(view).map((c) => ({ id: c.id, team: c.ally, text: `${upperFirst(withThe(empireTitle(view, c.ally)))} ${verbFor(empireTitle(view, c.ally), 'call')} you to war`, answer: (yes: boolean) => queuedCallText(yes, c, view) })),
+  const offers = [...incomingCalls(view).map((c) => ({ id: c.id, team: c.ally, text: `${upperFirst(withThe(empireTitle(view, c.ally)))} ${verbFor(empireTitle(view, c.ally), 'call')} you to war with ${withThe(empireTitle(view, c.target))}`, answer: (yes: boolean) => queuedCallText(yes, c, view) })),
     ...incomingOffers(view).map((p) => ({ id: p.id, team: p.from, text: `${upperFirst(withThe(empireTitle(view, p.from)))} ${verbFor(empireTitle(view, p.from), 'offer')} ${treatyLabel(p.kind)}`, answer: (yes: boolean) => `${yes ? 'Accept' : 'Decline'} ${possessiveName(withThe(empireTitle(view, p.from)))} ${treatyLabel(p.kind)} offer` }))];
   // Your queued answer to one: its line with Cancel in the place of the Answer row.
   const answered = (id: number) => view.diplomacy.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.proposal === id && orders.some((o) => sameDiplomaticAction(o, a.order)));

@@ -98,7 +98,8 @@ it('shows a call to arms as one decision: Join is the primary action, Decline si
   expect(card).not.toBeNull();
   expect(card.querySelector('.offer-headline')!.textContent).toMatch(/calls you to war with .*[^.]$/);
   expect(card.textContent).toContain('Declining keeps your Alliance');
-  expect(card.textContent).toContain('Declining costs nothing.');
+  // Said once: no second line that declining is safe.
+  expect(card.querySelector('.offer-for-you')!.textContent!.match(/Declining/g)).toHaveLength(1);
   const buttons = [...card.querySelectorAll<HTMLButtonElement>('.offer-actions button')];
   expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([expect.stringMatching(/^Join the war on /), 'Decline']);
   expect(buttons.filter((b) => b.classList.contains('primary'))).toHaveLength(1);

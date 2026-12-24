@@ -45,7 +45,7 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
   const ally = call && upperFirst(withThe(empireTitle(view, call.ally))), target = call && withThe(empireTitle(view, call.target));
   const headline = call ? `${ally} ${verbFor(empireTitle(view, call.ally), 'call')} you to war with ${target}` : offerHeadline(p!, view);
   const definition = kind === 'Alliance' ? ALLIANCE_SHARES : treatyDefinition(kind);
-  const meaning = call ? `${ally} declared this war. Your Alliance stands whether you join or not.`
+  const meaning = call ? `${ally} declared this war. No answer counts as a decline.`
     // Open Borders: the terms below already say all of it, with what each side gains.
     : definition && kind !== 'OpenBorders' ? firstSentences(definition) : null;
   const terms: ForYou[] = call ? [

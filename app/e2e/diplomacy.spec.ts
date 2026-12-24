@@ -364,7 +364,7 @@ test.describe('two calls 390×664', () => {
     await join.tap();
     // Answering the second kept the first: both answers stand, and nothing is left to answer.
     await expect(page.getByTestId('empire-answered')).toHaveCount(2);
-    await expect(page.getByTestId('empire-answered').first()).toContainText('Decline the call to arms: when you end the turn');
+    await expect(page.getByTestId('empire-answered').first()).toContainText(/Decline the war on .+: when you end the turn/);
     await expect(page.getByTestId('empire-answered').last()).toContainText(/Join the war on .+: when you end the turn/);
     await expect(page.getByTestId('empire-answer')).toHaveCount(0);
   });
