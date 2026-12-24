@@ -821,67 +821,6 @@
   }
 }
 
-/* Phones: stack the gallery above the sheet and collapse multi-column bands to one readable column
-   so cards and traits never squeeze or spill horizontally on narrow viewports (e.g. 390x844). */
-@media (max-width: 640px) {
-  .fs-head {
-    background: var(--panel);
-    box-shadow: none;
-  }
-  .fs-body {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 34%) minmax(0, 66%);
-  }
-  .fs-gallery {
-    flex-direction: row;
-    flex-wrap: wrap;
-    background: var(--panel);
-    border-right: 0;
-    border-bottom: 1px solid var(--rule);
-    box-shadow: none;
-  }
-  .fs-tile {
-    width: auto;
-    border-radius: 0;
-  }
-  .fs-sheet {
-    padding: 8px 12px 12px;
-    gap: 10px;
-    background-color: var(--panel);
-  }
-  .fs-hero {
-    --pw: 72px;
-    --ph: 90px;
-    gap: 12px;
-    padding: 10px 12px;
-    background: none;
-    border: 0;
-    border-bottom: 1px solid var(--rule);
-    border-radius: 0;
-    box-shadow: none;
-  }
-  .fs-random-seals {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .fs-random-seal small {
-    display: none;
-  }
-  .fs-pairs,
-  .fs-cards,
-  .fs-cards[data-count='3'],
-  .fs-facts {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 10px;
-    min-height: 0;
-  }
-  .fs-sheet .pc {
-    --pc-art: 64px;
-    min-height: 0;
-    padding: 8px 10px;
-    column-gap: 10px;
-  }
-}
-
 /* An early design (Egypt, Rome): playable, but with no faction goal yet. The tag sits after the
    name on the tile and the sheet, and the goal slot says so, so the sheet keeps its shape. */
 .fs-early-tag {

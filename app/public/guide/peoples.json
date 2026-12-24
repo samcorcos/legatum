@@ -574,7 +574,7 @@
    ],
    "price": [
     {
-     "t": "Each land military unit costs 1 population to train or buy."
+     "t": "Each land military unit costs 1 population and fights at −10% combat strength."
     }
    ],
    "goal": {
