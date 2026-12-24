@@ -109,7 +109,7 @@ it('a city an ally shows you hides the rules only its people have', async () => 
   const mongol = await texts([], 'Mongols', bare);
   expect(mongol).toContain("No Walls: can't fire");
   expect(mongol).not.toContain('Mongol');
-  expect(await texts([1], 'Mongols', bare)).toContain('Mongols never build Walls');
+  expect(await texts([1], 'Mongols', bare)).toContain("Can't fire: the Mongols never build Walls");
 });
 
 it('a refused city site and an original capital leave the empire unnamed', () => {

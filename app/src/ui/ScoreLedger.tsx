@@ -15,12 +15,13 @@ import { Amount } from './Amounts';
 import { Glyph } from './ringMedallion';
 import { CrestMedallion, Star, roman } from '../brand/ornaments';
 import { PortraitRoundel } from './premium';
-import { EmpireCrest, EraObjectives, FAMILY_ICON, Meter, VpPips, VpSeal, empireVars } from './vpParts';
+import { EmpireCrest, EraObjectives, FAMILY_ICON, Meter, VpPips, VpSeal, empireVars, subjectOf } from './vpParts';
 import { holdWords } from '../raceView';
 import { keepNameTogether } from './nameWrap';
 import { TWO_VP_AGE } from '../ageCards';
 import { type Source, type VpEmpire, type VpModel, type VpRow } from '../vpModel';
 import { pluralName, possessiveName, verbFor } from '../plural';
+import { withThe } from '../resources';
 import type { ObjectiveFamily, PlayerView } from '../types';
 import './scoreLedger.css';
 
@@ -45,9 +46,9 @@ function WorkCell({ s, e }: { s: Source; e: VpEmpire }) {
   if (s.owners.includes(e.id)) return <div className="sl-cell"><Token e={e} icon={s.icon} title={`${e.isMe ? 'You' : e.name}: ${f?.label ?? 'world wonder'} · +${s.vp} VP`} /><small className="sl-under">{f?.label}</small></div>;
   if (f?.label) {
     const [name, prog] = f.label.split(/ (?=\d)/);
-    return <div className="sl-cell"><Socket title={`${e.isMe ? 'You are' : `${e.name} ${pluralName(e.name) ? 'are' : 'is'}`} building the ${f.label}`} /><small className="sl-under">{name}<span className="sl-building"> {prog}</span></small></div>;
+    return <div className="sl-cell"><Socket title={`${subjectOf(e)} ${e.isMe || pluralName(e.name) ? 'are' : 'is'} building the ${f.label}`} /><small className="sl-under">{name}<span className="sl-building"> {prog}</span></small></div>;
   }
-  return <div className="sl-cell"><Socket title={`${e.isMe ? 'You have' : `${e.name} ${pluralName(e.name) ? 'have' : 'has'}`} no world wonder`} /></div>;
+  return <div className="sl-cell"><Socket title={`${subjectOf(e)} ${e.isMe || pluralName(e.name) ? 'have' : 'has'} no world wonder`} /></div>;
 }
 
 /** The faction goal row: each empire's own goal (and any held goal its colours score for). */
@@ -77,7 +78,7 @@ function GoalCell({ model, e, held }: { model: VpModel; e: VpEmpire; held: boole
 /** The capitals row: one token per rival first capital this empire holds now, in its ink. */
 function CapitalCell({ model, e }: { model: VpModel; e: VpEmpire }) {
   const names = model.capitals.find((c) => c.owner === e.id)?.names ?? [];
-  const who = e.isMe ? 'You' : e.name;
+  const who = subjectOf(e);
   const holds = e.isMe ? 'hold' : verbFor(e.name, 'hold');
   if (!names.length) return <div className="sl-cell"><Socket title={`${who} ${holds} no rival's first capital`} /><small className="sl-under">None held</small></div>;
   return <div className="sl-cell">
@@ -88,10 +89,10 @@ function CapitalCell({ model, e }: { model: VpModel; e: VpEmpire }) {
 
 function EraCell({ s, e }: { s: Source; e: VpEmpire }) {
   const info = s.era!;
-  const who = e.isMe ? 'You' : e.name;
+  const who = subjectOf(e);
   // One check for the token and the row's status word: has this empire scored the Age (`info.scored`)?
   // The card it used names the token; a save whose card is no longer drawn gets the Age's own mark.
-  if (!info.scored.includes(e.id)) return <div className="sl-cell"><Socket title={`${who} ${e.isMe ? 'have' : 'has'} not scored the ${ageName(info.eraName)} yet`} /></div>;
+  if (!info.scored.includes(e.id)) return <div className="sl-cell"><Socket title={`${who} ${e.isMe || pluralName(e.name) ? 'have' : 'has'} not scored the ${ageName(info.eraName)} yet`} /></div>;
   const scoredWith = info.objectives.find((o) => o.scorers.includes(e.id));
   if (!scoredWith) return <div className="sl-cell"><Token e={e} icon={s.icon} title={`${who} scored the ${ageName(info.eraName)}`} /></div>;
   return <div className="sl-cell"><Token e={e} icon={FAMILY_ICON[scoredWith.family as ObjectiveFamily]} title={`${who} scored the ${ageName(info.eraName)} with: ${scoredWith.text}`} /></div>;
@@ -125,7 +126,7 @@ function RowDetail({ model, s, kind }: { model: VpModel; s?: Source; kind: 'work
               {g.heldAt && <button type="button" className="btn quiet sl-locate" onClick={() => { useGame.getState().set({ vpExpanded: false }); useGame.getState().jumpTo(g.heldAt!); }}>Show on map</button>}
               {e.isMe && g.progress && !done && <Meter p={g.progress} color={e.ink} />}
             </div>
-            <span className={`sl-goal-state${done ? ' done' : ''}`}>{done ? (g.held ? `Held by ${model.empires.find((x) => x.id === g.owners[0])?.name ?? 'another empire'}` : 'Done') : 'Not yet'}</span>
+            <span className={`sl-goal-state${done ? ' done' : ''}`}>{done ? (g.held ? `Held by ${withThe(model.empires.find((x) => x.id === g.owners[0])?.name ?? 'another empire')}` : 'Done') : 'Not yet'}</span>
           </li>;
         })}
       </ul>
