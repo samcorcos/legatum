@@ -72,6 +72,9 @@ describe('where to build', () => {
     // A reason is the answer only when every city shares it.
     const same = whereToBuild(view([basel(), city({ id: 4, name: 'Chur' })], [unlock(GL, 'Philosophy', 600, { 3: { blocker: 'Build in a city with Library' }, 4: { blocker: 'Build in a city with Library' } })]), GL, []);
     expect(whereSummary(same).text).toBe('No city can build it now: needs a Library first');
+    const stands = { blocker: 'The Library already stands in this city' };
+    const all = whereToBuild(view([basel(), city({ id: 4, name: 'Chur' })], [unlock(GL, 'Philosophy', 600, { 3: stands, 4: stands })]), GL, []);
+    expect(whereSummary(all).text).toBe('Every city already has it');
   });
 
   it('names the Royal Tomb when its work stops every city, and pauses nothing', () => {
@@ -177,6 +180,7 @@ describe('plain reasons', () => {
     ['Requires University', 'Needs a University first'],
     ['Requires population 5 (currently 3)', 'Needs population 5 (has 3)'],
     ['Requires 2 owned Bank buildings (currently 1)', 'Needs 2 Bank buildings (you have 1)'],
+    ['The Stock Exchange already stands in this city', 'Already built'],
     ['Resisting occupation', 'Resisting occupation'],
     ['This empire has already completed its world wonder', 'Your empire has already finished its world wonder'],
   ])('%s', (core, plain) => expect(plainReason(core)).toBe(plain));

@@ -67,18 +67,24 @@ const sameBuild = (choice: ProductionItem | null, item: ProductionItem): boolean
   || ((item.kind === 'Wonder' || item.kind === 'Building') && oncePerEmpire(item)
     && (choice.kind === 'Wonder' || choice.kind === 'Building') && choice.building === item.building));
 
-const a = (word: string) => `${vowelSound(word) ? 'an' : 'a'} ${word}`;
+export const withArticle = (word: string) => `${vowelSound(word) ? 'an' : 'a'} ${word}`;
+
+/** A city's reason when the building, or its upgrade, stands there. */
+export const ALREADY_BUILT = 'Already built';
+/** The one line for all of them. */
+export const ALL_HAVE_IT = 'Every city already has it';
 
 /** The core's reason, in the words the build list uses ("Needs a Library first"). */
 export function plainReason(reason: string): string {
   let m = /^Build in a city with (.+)$/.exec(reason);
-  if (m) return `Needs ${a(m[1])} first`;
+  if (m) return `Needs ${withArticle(m[1])} first`;
   m = /^Requires population (\d+) \(currently (\d+)\)$/.exec(reason);
   if (m) return `Needs population ${m[1]} (has ${m[2]})`;
   m = /^Requires (\d+) owned (.+) buildings \(currently (\d+)\)$/.exec(reason);
   if (m) return `Needs ${m[1]} ${m[2]} buildings (you have ${m[3]})`;
   m = /^Requires (.+)$/.exec(reason);
-  if (m) return `Needs ${a(m[1])} first`;
+  if (m) return `Needs ${withArticle(m[1])} first`;
+  if (/^The .+ already stands in this city$/.test(reason)) return ALREADY_BUILT;
   if (/already completed its world wonder/.test(reason)) return 'Your empire has already finished its world wonder';
   return reason;
 }
@@ -215,6 +221,7 @@ export function whereSummary(w: WhereToBuild, here?: number, why = true): WhereS
     const reasons = [...new Set(w.sites.map((s) => s.reason))];
     const shared = reasons.length === 1 ? reasons[0] : null;
     if (!shared) return { kind: 'none', text: 'No city can build it now' };
+    if (shared === ALREADY_BUILT) return { kind: 'none', text: ALL_HAVE_IT };
     // "Its Forge is idle" sits in a city's own row; this line speaks for them all.
     const why = shared.startsWith('Its ') ? shared.replace(/^Its/, 'every') : `${shared.charAt(0).toLowerCase()}${shared.slice(1)}`;
     return { kind: 'none', text: `No city can build it now: ${why}` };

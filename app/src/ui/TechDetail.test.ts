@@ -83,6 +83,16 @@ describe('city forecasts', () => {
     expect(text).not.toContain('0 turns');
   });
 
+  it('says a building stands already, and names the one it is built on', () => {
+    const show = (...blockers: (string | null)[]) => renderToStaticMarkup(createElement(UnlockDetail, { view: empire('Rome'), unlock: { ...granary, item: { kind: 'Building', building: 'Mill' }, name: 'Mill', predecessor: 'Granary', cities: granary.cities!.map((c, i) => ({ ...c, blocker: blockers[i], build_turns: blockers[i] ? null : 5 })) } as unknown as TechUnlock, turns: 3 })).replace(/<[^>]+>/g, '');
+    const stands = 'The Mill already stands in this city';
+    expect(show(stands, null)).toContain('Thebes: Already built');
+    expect(show(stands, null)).toContain("Needs a Granary first, and keeps that building's faction bonuses.");
+    expect(show(stands, stands)).toContain('Every city already has it');
+    expect(show(stands, stands)).not.toContain('No city can build it yet');
+    expect(show(stands, 'Requires Granary')).toContain('No city can build it yet');
+  });
+
   it('words a missing building as Where to build does, and says only once that no city can build it', () => {
     const missing = (building: string) => ({ ...granary, item: { kind: 'Building', building }, name: building, yields: { gold: 9 }, cost_breakdown: { total: 600, parts: [['Listed cost', 600]] }, cities: granary.cities!.map((c) => ({ ...c, blocker: 'Requires Market', build_turns: null })) }) as unknown as TechUnlock;
     const bank = missing('Bank');

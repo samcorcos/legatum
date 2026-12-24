@@ -2546,8 +2546,7 @@ pub enum ViewDetail {
     /// reads is identical to `Full`; the rest is left empty:
     /// - `CityYields::sources` and `focus_reason` (labels) in city details, build previews
     ///   and tech unlocks (totals, worked tiles and focus are kept);
-    /// - `UnlockCity`'s growth forecasts (`turns_to_six_after`, `turns_to_eight_after`,
-    ///   `turns_to_eight_at_gate`), and its `yields_after` (`CityYields::empty`) and
+    /// - `UnlockCity`'s growth forecasts (`turns_to_six_after`, `turns_to_eight_after`), and its `yields_after` (`CityYields::empty`) and
     ///   `food_surplus_after` (0) except for the Forge and Factory, whose Production
     ///   gain the AI prices;
     /// - `TechOption::income_change`, `TechOption::effects` (in `research.catalog` and

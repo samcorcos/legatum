@@ -16,10 +16,6 @@ pub struct UnlockCity {
     pub turns_to_eight_after: Option<i32>,
     #[serde(default)]
     pub turns_to_six_after: Option<i32>,
-    /// Installed family at max(current population, its gate); zero stored food if raised.
-    /// Excludes research, construction, and the time needed to reach the population gate.
-    #[serde(default)]
-    pub turns_to_eight_at_gate: Option<i32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -293,7 +289,7 @@ pub(crate) fn tech_unlocks_for(
                         (economy::CityYields::empty(), 0)
                     };
                     // Growth forecasts (human views only) walk a copy with the item built.
-                    let (turns_to_eight_after, turns_to_six_after, turns_to_eight_at_gate) =
+                    let (turns_to_eight_after, turns_to_six_after) =
                         if full && unlock.yields.food > 0 {
                             let mut completed = city.clone();
                             if let Some(building) = installed {
@@ -307,20 +303,12 @@ pub(crate) fn tech_unlocks_for(
                             let six = crate::projects::turns_to_population_squatted(
                                 state, &completed, 6, squatted,
                             );
-                            if completed.population < unlock.min_population {
-                                completed.population = unlock.min_population;
-                                completed.food_stored = 0;
-                            }
-                            let gate = crate::projects::turns_to_population_squatted(
-                                state, &completed, 8, squatted,
-                            );
-                            (after, six, gate)
+                            (after, six)
                         } else {
-                            (None, None, None)
+                            (None, None)
                         };
                     UnlockCity {
                         turns_to_six_after,
-                        turns_to_eight_at_gate,
                         turns_to_eight_after,
                         city: city.id,
                         blocker,
