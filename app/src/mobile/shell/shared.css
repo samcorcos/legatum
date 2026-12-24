@@ -108,6 +108,12 @@
 .mobile-game:has(.m-sheet, .m-rpage, .m-rp, .m-page) .closed-why p { display: none; }
 .mobile-game > .conn-banner { box-sizing: border-box; width: max-content; max-width: calc(100% - 24px); }
 :root:root:root .mobile-game:has(> .conn-banner) .m-sheet { max-height: min(72%, calc(100% - 168px)); }
+/* A short window (a phone on its side): the banner takes the top row, on one line, so the sheet keeps room for its contents. */
+@media (max-height: 480px) {
+  .mobile-game:has(.m-sheet) > .conn-banner { top: 8px; flex-wrap: nowrap; }
+  .mobile-game:has(.m-sheet) > .conn-banner .closed-why { flex: 0 1 auto; }
+  :root:root:root .mobile-game:has(> .conn-banner) .m-sheet { max-height: calc(100% - 82px); }
+}
 
 /* G17 (a build replaced, a purchase): while your city's tray is the bottom surface, what happened and Undo sit in the
    tray's status line (trays/CityTray.tsx); the shell's notice (shell/Notices.tsx) steps back. */
