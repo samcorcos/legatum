@@ -188,7 +188,7 @@ for (const size of [...SIZES, { name: '390x664', width: 390, height: 664 }, { na
     if (await dot.count()) expect(await dot.evaluate((el) => getComputedStyle(el).animationName)).toBe('none');
     await page.getByRole('button', { name: 'Rejoin here' }).click({ trial: true });
     await shot(page, size as (typeof SIZES)[number], 'c10-taken-question-gone');
-    // The banner holds the one filled button: the selected unit's card has none, and your seat has no badge.
+    // The banner holds the one filled button: an ordinary unit's card has none, and your seat has no badge.
     const card = page.locator('.unit-panel');
     await stage(page, 'reconnecting', null, null);
     await timed(null);

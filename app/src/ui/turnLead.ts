@@ -2,7 +2,8 @@
 // (improvement, movement, Auto-explore, Found City) and the dock's call to action steps back, unless the call to
 // action is urgent (an attack on a city, an offer to answer, a treasury run dry, a faction goal ready to take, a broken order) or
 // nothing is pending at all (then End turn is the one primary and the card's choice steps back). Once an online game's
-// connection is over, both step back: the banner's Rejoin or Reclaim is the primary.
+// connection is over the card steps back too (the dock is already disabled): the banner's Rejoin or Reclaim leads. A waiting
+// phone promotion, a Colonia, a doomed unit's orders and aircraft cards don't read this.
 import { connectionOver } from '../connectionWords';
 import { useGame } from '../store';
 import { topDecision, nextDecision, pendingDecisions, sameTier, type PendingDecision } from '../turnFlow';
