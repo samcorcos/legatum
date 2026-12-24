@@ -896,20 +896,27 @@ mod tests {
     }
 
     /// As `--ai-params` does to every AI seat: the opponents keep the shipped Hard, search included.
+    /// In each of these scenarios, opponents without the search play a different game.
     #[test]
     fn an_empty_params_file_changes_nothing() {
-        let file =
-            ScenarioFile::parse(include_str!("../../../scenarios/rush-offense.json")).unwrap();
         let empty: &'static legatum_ai::AiParams = Box::leak(Box::new(
             serde_json::from_str(r#"{"schema":1,"name":"empty"}"#).unwrap(),
         ));
-        let game = |params| {
-            let opts = SeatOptions {
-                params,
-                ..SeatOptions::default()
+        for json in [
+            include_str!("../../../scenarios/opening-race.json"),
+            include_str!("../../../scenarios/runaway-conqueror.json"),
+            include_str!("../../../scenarios/rush-defense.json"),
+        ] {
+            let file = ScenarioFile::parse(json).unwrap();
+            let game = |params| {
+                let opts = SeatOptions {
+                    params,
+                    ..SeatOptions::default()
+                };
+                let result = play(&file, AiDifficulty::Hard, 0, 99, opts).unwrap();
+                serde_json::to_string(&result).unwrap()
             };
-            serde_json::to_string(&play(&file, AiDifficulty::Hard, 0, 99, opts).unwrap()).unwrap()
-        };
-        assert!(game(None) == game(Some(empty)));
+            assert!(game(None) == game(Some(empty)), "{}", file.title);
+        }
     }
 }
