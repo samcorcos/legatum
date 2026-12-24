@@ -4660,27 +4660,30 @@ impl Planner<'_> {
                         && self.faction == Faction::India
                         && self.difficulty == legatum_core::AiDifficulty::Hard
                     {
-                        let diwan_delay =
-                            if self.goal_pending() && cities >= 4 && self.view().turn >= 60 {
-                                let missing = self
-                                    .ctx
-                                    .own_cities
-                                    .iter()
-                                    .filter(|city| {
-                                        city.detail.as_ref().is_some_and(|d| {
-                                            !data::has_building(&d.buildings, BuildingKind::Market)
-                                        })
+                        let diwan_delay = if self.goal_pending()
+                            && cities >= 4
+                            && self.view().turn
+                                >= self.decisions.india_diwan_defer_turn.max(60) as u32
+                        {
+                            let missing = self
+                                .ctx
+                                .own_cities
+                                .iter()
+                                .filter(|city| {
+                                    city.detail.as_ref().is_some_and(|d| {
+                                        !data::has_building(&d.buildings, BuildingKind::Market)
                                     })
-                                    .count();
-                                match missing {
-                                    0 => 1800,
-                                    1 => 1200,
-                                    2 => 800,
-                                    _ => 0,
-                                }
-                            } else {
-                                0
-                            };
+                                })
+                                .count();
+                            match missing {
+                                0 => 1800,
+                                1 => 1200,
+                                2 => 800,
+                                _ => 0,
+                            }
+                        } else {
+                            0
+                        };
                         let late_office_drag = if self.view().turn >= 100 && cities >= 6 {
                             (cities - 5) * 400
                         } else {
