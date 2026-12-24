@@ -109,7 +109,7 @@ it('a city short of the resource names it, and offers Queue only behind another 
   Object.assign(busy, { producing: market, production_queue: [] });
   Object.assign(waiting, { producing: market, production_queue: [item] });
   const list = render(view, item);
-  expect(list.querySelector('[data-testid="where-line"]')!.textContent).toBe('No city can build it now: needs Oil');
+  expect(list.querySelector('[data-testid="where-line"]')!.textContent).toBe('No city can build it now: they need Oil');
   const row = (id: number) => list.querySelector<HTMLElement>(`[data-testid="wtb-row"][data-city="${id}"]`)!;
   const acts = (id: number) => [...row(id).querySelectorAll('.wtb-act')].map((b) => b.textContent);
   expect(cityIds.map(acts)).toEqual([[], ['Queue here'], []]);

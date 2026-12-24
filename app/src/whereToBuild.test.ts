@@ -71,13 +71,22 @@ describe('where to build', () => {
     expect(whereSummary(w).text).toBe('No city can build it now');
     // A reason is the answer only when every city shares it.
     const same = whereToBuild(view([basel(), city({ id: 4, name: 'Chur' })], [unlock(GL, 'Philosophy', 600, { 3: { blocker: 'Build in a city with Library' }, 4: { blocker: 'Build in a city with Library' } })]), GL, []);
-    expect(whereSummary(same).text).toBe('No city can build it now: needs a Library first');
+    expect(whereSummary(same).text).toBe('No city can build it now: they need a Library first');
     const stands = { blocker: 'The Library already stands in this city' };
     const all = whereToBuild(view([basel(), city({ id: 4, name: 'Chur' })], [unlock(GL, 'Philosophy', 600, { 3: stands, 4: stands })]), GL, []);
     expect(whereSummary(all).text).toBe('Every city already has it');
     // A city that has it is no reason; the line speaks for the others.
     const some = (...blockers: string[]) => whereSummary(whereToBuild(view([basel(), city({ id: 4, name: 'Chur' }), city({ id: 5, name: 'Sion' })], [unlock(GL, 'Philosophy', 600, { 3: stands, 4: { blocker: blockers[0] }, 5: { blocker: blockers[1] } })]), GL, [])).text;
-    expect(some('Build in a city with Library', 'Build in a city with Library')).toBe('No other city can build it now: needs a Library first');
+    expect(some('Build in a city with Library', 'Build in a city with Library')).toBe('No other city can build it now: they need a Library first');
+    // Opened from a city without it, "other" would read as "other than this one".
+    const from = (here: number) => whereSummary(whereToBuild(view([basel(), city({ id: 4, name: 'Chur' }), city({ id: 5, name: 'Sion' })], [unlock(GL, 'Philosophy', 600, { 3: stands, 4: { blocker: 'Build in a city with Library' }, 5: { blocker: 'Build in a city with Library' } })]), GL, []), here).text;
+    expect(from(4)).toBe('No city without one can build it now: they need a Library first');
+    expect(from(3)).toBe('No other city can build it now: they need a Library first');
+    // The subject fits the reason.
+    const pop = 'Requires population 5 (currently 3)';
+    expect(some(pop, pop)).toBe('No other city can build it now: they need population 5 (each has 3)');
+    const banks = 'Requires 2 owned Bank buildings (currently 1)';
+    expect(some(banks, banks)).toBe('No other city can build it now: you need 2 Bank buildings (you have 1)');
     expect(some('Build in a city with Library', 'Requires population 5 (currently 3)')).toBe('No other city can build it now');
   });
 
@@ -103,7 +112,7 @@ describe('where to build', () => {
     const w = whereToBuild(view([idle, busy, waiting], [factory]), FACTORY, []);
     const site = (name: string) => w.sites.find((s) => s.name === name)!;
     expect(w.fastest).toBeNull();
-    expect(whereSummary(w).text).toBe('No city can build it now: needs Oil');
+    expect(whereSummary(w).text).toBe('No city can build it now: they need Oil');
     expect(site('Bern')).toMatchObject({ state: 'blocked', reason: 'Needs Oil', turns: null });
     expect(site('Zurich')).toMatchObject({ state: 'blocked', reason: 'Needs Oil', turns: null, replaces: null });
     expect(site('Basel')).toMatchObject({ state: 'queued', position: 2, reason: 'Needs Oil', turns: null });
