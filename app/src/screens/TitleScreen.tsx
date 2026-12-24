@@ -149,6 +149,9 @@ function ResumeButton() {
   );
 }
 
+/** A phone's title has no Sign in button: it is in Settings. */
+const signedOutMessage = (phone: boolean) => `You were signed out. Sign in again${phone ? ' in Settings' : ''} to open your synced games.`;
+
 function MainMenu({ phone, signIn, onMultiplayer, onHostSave }: { phone: boolean; signIn: RefObject<HTMLButtonElement | null>; onMultiplayer: () => void; onHostSave: (save: SaveFile) => void }) {
   const online = useGame((s) => s.online);
   const openSetup = useGame((s) => s.openSetup);
@@ -163,6 +166,10 @@ function MainMenu({ phone, signIn, onMultiplayer, onHostSave }: { phone: boolean
   const [records, setRecords] = useState<AutosaveRecord[] | null>(null);
   const [loadingCloud, setLoadingCloud] = useState(false);
   const continueRef = useRef<HTMLButtonElement>(null);
+  const newGameRef = useRef<HTMLButtonElement>(null);
+  // Leaving this menu drops a synced game still downloading: it must not open over the screen the player went to.
+  const here = useRef(false);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   // A failed download keeps the same game in Continue, to try again (localTakesOver).
   const [failedDownloads, setFailedDownloads] = useState(0);
   // A message about a synced game that never arrived: Continue stays the way forward.
@@ -175,7 +182,12 @@ function MainMenu({ phone, signIn, onMultiplayer, onHostSave }: { phone: boolean
   useEffect(() => {
     if (!accountsEnabled()) return;
     // Signed in again, so a message that asked for it is answered. Signed out by hand, so the synced game it spoke of is gone.
-    if ((session || playerSignedOut()) && keepsContinue && useGame.getState().error === keepsContinue) set({ error: null });
+    // Signed out by the server: no synced game is left to try again, so it says that instead.
+    if (keepsContinue && useGame.getState().error === keepsContinue) {
+      const message = session || playerSignedOut() ? null : signedOutMessage(phone);
+      setKeepsContinue(message);
+      set({ error: message });
+    }
     if (session) void refreshCloudSaves();
   }, [session?.account.id]);
   const [, refresh] = useState(0);
@@ -213,22 +225,23 @@ function MainMenu({ phone, signIn, onMultiplayer, onHostSave }: { phone: boolean
   })();
   // An expired sign-in can leave Continue with nothing to open: signing in is then the way on.
   const canContinue = !!newestCloud || (!!auto && !olderAuto && !autoBlocked);
-  useFocusAfterWait(loadingCloud, session || canContinue ? continueRef : signIn);
+  useFocusAfterWait(loadingCloud, canContinue ? continueRef : session ? newGameRef : signIn);
   const continueCloud = async (summary: CloudSaveSummary) => {
     setLoadingCloud(true);
     set({ error: null });
     const result = await resumeCloudSave(summary, {
       onHostSave,
       hostUnavailableError: OTHER_PLAYERS_OFFLINE,
+      stillWanted: () => here.current,
     });
+    if (!here.current) return;
     setLoadingCloud(false);
     if (!result.ok && result.signedOut !== 'player') {
       if (result.downloadFailed) setFailedDownloads((n) => n + 1);
       else if (!result.signedOut) unopenableCloudSaves.add(cloudEntryKey(summary));
       const message = result.downloadFailed && localTakesOver(failedDownloads + 1)
         ? 'Could not download your synced game. Continue opens this device\'s save.'
-        // A phone's title has no Sign in button: it is in Settings.
-        : result.signedOut && phone ? 'You were signed out. Sign in again in Settings to open your synced games.' : result.error;
+        : result.signedOut ? signedOutMessage(phone) : result.error;
       setKeepsContinue(result.downloadFailed || result.signedOut ? message : null);
       set({ error: message });
       refresh((n) => n + 1);
@@ -357,7 +370,7 @@ function MainMenu({ phone, signIn, onMultiplayer, onHostSave }: { phone: boolean
         <ResumeButton />
         {continuePrimary && continueButton}
         {/* Phone-native: the doors are serif rows with no second line; a line stays only where it says something new. */}
-        <button className={`btn big ${newGamePrimary ? 'primary' : ''}`} onClick={startSolo}>
+        <button ref={newGameRef} className={`btn big ${newGamePrimary ? 'primary' : ''}`} onClick={startSolo}>
           {phone ? 'New game' : 'Single Player'}
           {(!phone || behind) && <span className="btn-sub">{behind ? 'New games start on the newest version' : `You against ${MIN_SEATS - 1} to ${MAX_PLAYERS - 1} AI empires`}</span>}
         </button>

@@ -20,10 +20,13 @@ export async function resumeCloudSave(
   options: {
     onHostSave?: (save: SaveFile) => void;
     hostUnavailableError?: string;
+    /** Asked once the download ends: false when the player has gone elsewhere, and then nothing opens. */
+    stillWanted?: () => boolean;
   } = {},
 ): Promise<CloudResumeResult> {
   const session = getAccountSession();
   const text = await downloadCloudSave(summary.campaignId);
+  if (options.stillWanted && !options.stillWanted()) return { ok: false, error: '' };
   const now = getAccountSession();
   if (!text && session && now !== session) {
     return { ok: false, error: 'You were signed out. Sign in again to open your synced games.', signedOut: now || playerSignedOut() ? 'player' : 'server' };

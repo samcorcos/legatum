@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TitleScreen } from './TitleScreen';
 import { AUTOSAVE_KEY, saveFile, useGame, type SaveFile } from '../store';
 import { FixtureClient } from '../test/fixtureEngine';
@@ -10,7 +10,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { RULES } from '../data';
 import { loadFromFile } from '../platform/files';
 import { listAutosaves, resetAutosaveStoreForTests, writeAutosave } from '../platform/autosaveStore';
-import { resetAccountStateForTest, setAccountsUrlForTest, signOut } from '../platform/accounts';
+import { refreshCloudSaves, resetAccountStateForTest, setAccountsUrlForTest, signOut } from '../platform/accounts';
 import * as gameUpload from '../platform/gameUpload';
 
 vi.mock('./TitleArt', () => ({ TitleArt: () => null }));
@@ -355,6 +355,73 @@ it('a synced game still loading says nothing after Sign out, and a failed one gi
     setAccountsUrlForTest(null);
     resetAccountStateForTest();
   }
+});
+
+describe('a synced game whose download ends late', () => {
+  let answer: (r: Response) => void;
+  let expired: boolean;
+  beforeEach(() => {
+    expired = false;
+    localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'a'.repeat(64), account: { id: 'acc-1', email: 'sam@example.com' } }));
+    setAccountsUrlForTest('https://accounts.playlegatum.com');
+    resetAccountStateForTest();
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => (
+      !String(input).endsWith('/v1/saves') ? new Promise<Response>((r) => { answer = r; })
+        : Promise.resolve(expired ? new Response('expired', { status: 401 })
+          : Response.json({ saves: [{ campaignId: 'late-end', turn: 9, savedAt: '2026-12-13T12:00:00.000Z', label: 'Sam', faction: 'Rome', rulesVersion: 148, sizeBytes: 512, updatedAt: 1797163200000 }] })))));
+  });
+  afterEach(() => {
+    setAccountsUrlForTest(null);
+    resetAccountStateForTest();
+  });
+  const cloud = () => host.querySelector('[data-testid="continue-cloud"]') as HTMLButtonElement | null;
+  const named = (name: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith(name))!;
+  const alert = () => host.querySelector('[role="alert"]')?.textContent;
+  const end = async (r: Response) => { await act(async () => answer(r)); await wait(50); };
+  // The app shows the title only while the screen is the title.
+  function Title() { return useGame((s) => s.screen) === 'title' ? <TitleScreen /> : null; }
+
+  it.each(['a game', 'an error'])('does nothing once the player has gone to the new game setup (%s)', async (ends) => {
+    const client = new FixtureClient();
+    await client.newGame(coopVsAiSetup('42', [{ name: 'Sam', faction: 'Rome' }]));
+    const text = JSON.stringify(saveFile(client, [client.view(0)]));
+    await show(<StrictMode><Title /></StrictMode>);
+    await press(cloud()!);
+    await press(named('Single Player'));
+    expect(useGame.getState().screen).toBe('setup');
+    await end(ends === 'a game' ? new Response(text) : new Response('unavailable', { status: 503 }));
+    expect(useGame.getState().screen).toBe('setup');
+    expect(useGame.getState().error).toBeNull();
+  });
+
+  it('still opens for a player who waits', async () => {
+    const client = new FixtureClient();
+    await client.newGame(coopVsAiSetup('42', [{ name: 'Sam', faction: 'Rome' }]));
+    await show(<StrictMode><Title /></StrictMode>);
+    await press(cloud()!);
+    await end(new Response(JSON.stringify(saveFile(client, [client.view(0)]))));
+    expect(useGame.getState().screen).toBe('game');
+  });
+
+  it('says you were signed out when the sign-in expires after a failed download', async () => {
+    await show(<TitleScreen />);
+    await press(cloud()!);
+    await end(new Response('unavailable', { status: 503 }));
+    expect(alert()).toContain('try again');
+    expired = true;
+    await act(async () => { await refreshCloudSaves(); });
+    await wait(50);
+    expect(cloud()).toBeNull();
+    expect(alert()).toBe('You were signed out. Sign in again to open your synced games.');
+  });
+
+  it('gives Single Player the focus when the game cannot be read and nothing else can be continued', async () => {
+    await show(<TitleScreen />);
+    await press(cloud()!);
+    await end(new Response('not a save'));
+    expect(alert()).toBe('Your synced game could not be read.');
+    expect(document.activeElement).toBe(named('Single Player'));
+  });
 });
 
 it.each([
