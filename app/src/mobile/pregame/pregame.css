@@ -97,9 +97,8 @@
   @keyframes m-slide-next { from { transform: translateX(18%); opacity: .2; } }
   @keyframes m-slide-prev { from { transform: translateX(-18%); opacity: .2; } }
 }
-.m-pager-top { position: absolute; z-index: 2; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 8px; right: 8px; display: flex; align-items: center; gap: 8px; }
+.m-pager-top { position: absolute; z-index: 2; top: calc(env(safe-area-inset-top, 0px) + 8px); left: 8px; }
 :root .m-pager-back { background: var(--tip-bg); border: 1px solid var(--ink); box-shadow: var(--m-float); }
-.m-pager-seat { padding: 4px 12px; border-radius: 14px; background: var(--tip-bg); border: 1px solid var(--rule-2); font: 600 13px var(--sans); }
 .m-pager-sheet { position: absolute; z-index: 1; left: 0; right: 0; bottom: 0; max-height: 72%; display: flex; flex-direction: column; padding: 56px 20px calc(env(safe-area-inset-bottom, 0px) + 14px);
   background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--panel) 94%, transparent) 40px, var(--panel) 72px); }
 /* The words scroll if they must; the button under them always shows. While more is below, the last line fades instead

@@ -181,7 +181,9 @@ for (const size of SIZES) test.describe(`phone before the map at ${size.width}×
     await roster.locator('[data-testid="roster-tile"][data-faction="Russia"]').tap();
     const pager = page.getByTestId('faction-pager');
     await expect(pager).toBeVisible();
-    await expect(pager.locator('.m-pager-seat')).toHaveText('Choose an opponent');
+    await expect(pager).toHaveAccessibleName('Choose an opponent');
+    // Only Back lies over the painting: a chip beside it covered a face on most cards.
+    await expect(pager.locator('.m-pager-top > *')).toHaveCount(1);
     await expect(pager.getByTestId('pager-play')).toHaveText('Choose Russia');
     await expect(pager.getByRole('tablist')).toHaveCount(0);
     await pager.getByRole('button', { name: 'Back' }).tap();
