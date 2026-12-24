@@ -6,6 +6,7 @@ import { contextFromViews, formatEvents } from './format';
 import { momentsForTurn } from './celebrate/moments';
 import { empireOfPlayer } from './empires';
 import { itemName } from './data';
+import { playAs } from './test/playAs';
 
 // Thun, 8.9.26 T92: India finished the Grand Canal the turn Thun switched to it, with its Mill
 // queued next. He saw "Mill can't start yet" and nothing that said he had lost the race.
@@ -47,7 +48,7 @@ describe('a lost wonder race', () => {
 
   it('says "the" before a people, on the city, in the report and on the card', () => {
     stop();
-    view.players.find((p) => p.id === rival)!.faction = 'Mongols';
+    view = playAs(view, rival, 'Mongols');
     const event: Event = { type: 'WonderRaceLost', city: city.id, owner: view.me, winner: rival, building: 'GrandCanal', production: 30, gold: 15, active: true };
     const said = `The Mongols completed the Grand Canal first: ${city.name} stopped building it.`;
     expect(cityProductionWarning(city, [], 'Switzerland', view)).toContain(said);

@@ -5,6 +5,7 @@ import { worldWonderHistory } from '../wonderHistory';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { meetEveryone } from '../test/meetEveryone';
 import { FixtureClient } from '../test/fixtureEngine';
+import { playAs } from '../test/playAs';
 import { visible_events_json } from '../wasm-pkg/legatum.js';
 import type { Event, Faction, Hex, PlayerView, RuinReward } from '../types';
 import { momentsForTurn, planMoments, ruinText, type Moment } from './moments';
@@ -296,7 +297,7 @@ it('a captured city is a major card with what you gain; a lost city is a sober l
   const lost: Event = { type: 'CityCaptured', city: city.id, from: 0, to: rival.id };
   const [loss] = map([lost]);
   expect(loss).toMatchObject({ tier: 'major', effect: `Taken by ${empireOfPlayer(view, rival.id)}`, kicker: 'A city is lost', loss: true });
-  const of = (event: Event, faction: Faction) => momentsForTurn([event], 0, view, { ...view, players: view.players.map((p) => (p.id === rival.id ? { ...p, faction } : p)) })[0].effect;
+  const of = (event: Event, faction: Faction) => momentsForTurn([event], 0, view, playAs(view, rival.id, faction))[0].effect;
   expect([of(taken, 'Mongols'), of(lost, 'Mongols')]).toEqual(['Captured from the Mongols', 'Taken by the Mongols']);
   // No triumphant hook: the consequential cityLost feedback stays in charge.
   expect(soundHooksForMoments([loss], [lost])).toEqual({});
