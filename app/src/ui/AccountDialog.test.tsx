@@ -327,6 +327,26 @@ describe('AccountDialog', () => {
     expect(document.activeElement).toBe(button('Delete account'));
   });
 
+  it('closes with Escape after signing out while a synced game was loading', async () => {
+    signIn();
+    const save = { campaignId: 'camp-1', turn: 18, savedAt: '2026-12-13T12:00:00.000Z', label: 'Player', faction: 'Athens', rulesVersion: 148, sizeBytes: 1024, updatedAt: 1 };
+    globalThis.fetch = vi.fn((input: RequestInfo | URL) => (
+      String(input).endsWith('/v1/saves') ? Promise.resolve(Response.json({ saves: [save] }))
+        : String(input).endsWith('/sign-out') ? Promise.resolve(Response.json({ ok: true })) : new Promise<Response>(() => {})
+    )) as unknown as typeof fetch;
+    const onClose = vi.fn();
+    await act(async () => root.render(<AccountDialog onClose={onClose} />));
+    await settled(() => expect(button('Continue')).toBeTruthy());
+    await act(async () => button('Continue').click());
+    const escape = () => act(async () => { host.querySelector('dialog')!.dispatchEvent(new Event('cancel', { cancelable: true })); });
+    await escape();
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => button('Sign out').click());
+    await settled(() => expect(host.querySelector('#account-email-input')).toBeTruthy());
+    await escape();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it.each([
     ['a server error', async () => Response.json({ error: 'internal' }, { status: 500 })],
     ['no answer', async () => { throw new TypeError('Failed to fetch'); }],

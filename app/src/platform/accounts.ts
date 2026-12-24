@@ -1173,14 +1173,22 @@ export async function refreshCloudSaves(): Promise<CloudSaveSummary[] | null> {
   }
 }
 
+/** How long a synced game's download may bring nothing before it is given up. A slow one that keeps coming goes on. */
+const DOWNLOAD_STALL_MS = 30_000;
+
 export async function downloadCloudSave(campaignId: string): Promise<string | null> {
   const current = snapshot.session;
   const base = accountsUrl();
   if (!current || !base) return null;
   const gen = sessionGeneration;
+  const stalled = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const arrived = () => { clearTimeout(timer); timer = setTimeout(() => stalled.abort(), DOWNLOAD_STALL_MS); };
   try {
+    arrived();
     const resp = await fetch(`${base}/v1/saves/${encodeURIComponent(campaignId)}`, {
       headers: { Authorization: `Bearer ${current.token}` },
+      signal: stalled.signal,
     });
     if (!isCurrentSession(gen, current.account.id)) return null;
     if (resp.status === 401) {
@@ -1188,7 +1196,15 @@ export async function downloadCloudSave(campaignId: string): Promise<string | nu
       return null;
     }
     if (!resp.ok) return null;
-    const text = await resp.text();
+    // Read piece by piece, so each piece restarts the wait.
+    let text = '';
+    const decoder = new TextDecoder();
+    const reader = resp.body?.getReader();
+    for (let piece = await reader?.read(); piece && !piece.done; piece = await reader!.read()) {
+      arrived();
+      text += decoder.decode(piece.value, { stream: true });
+    }
+    text += decoder.decode();
     if (!isCurrentSession(gen, current.account.id)) return null;
     return text;
   } catch {
@@ -1196,6 +1212,8 @@ export async function downloadCloudSave(campaignId: string): Promise<string | nu
       updateSnapshot({ syncState: 'offline', answered: false });
     }
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
