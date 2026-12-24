@@ -321,6 +321,41 @@ for (const size of SIZES) test.describe(`City leftovers at ${size.width}×${size
     await expect(sheet).toHaveCount(0);
   });
 
+  test('a lost wonder race is named in the tray with a queue waiting behind it, and Resume answers it (#2883)', async ({ page }, info) => {
+    await openLate(page);
+    const id = (await safeCities(page))[0]!;
+    const lose = (queued: boolean) => page.evaluate(({ id, queued }) => {
+      const s = (window as unknown as GameWindow).legatum.getState(), v = s.views![s.seat];
+      const rival = v.players.find((p) => p.faction === 'Byzantium') ?? v.players.find((p) => p.team !== v.team)!;
+      const views = [...s.views!];
+      views[s.seat] = { ...v, diplomacy: { ...v.diplomacy, met: [...new Set([...(v.diplomacy.met ?? []), rival.team])] }, cities: v.cities.map((c) => c.id !== id || !c.detail ? c : { ...c, detail: { ...c.detail,
+        producing: null, production_stored: 0, production_queue: queued ? [c.detail.options.find((o) => o.item.kind === 'Unit' && !o.resource_blocker)!.item] : [],
+        wonder_lost: { turn: v.turn - 1, winner: rival.id, building: 'MaribDam', production: 140, gold: 70 } } }) };
+      const orders = [...s.orders];
+      orders[s.seat] = (orders[s.seat] ?? []).filter((o) => !('city' in o) || o.city !== id);
+      s.set({ views, orders });
+      s.select({ kind: 'city', id }, true);
+    }, { id, queued });
+
+    await lose(true);
+    const line = page.getByTestId('city-race-lost');
+    await expect(line).toContainText(/^Marib Dam lost to the /);
+    await expect(line).not.toContainText('Choose a new build');
+    await expect(page.getByTestId('city-now')).toContainText('Waiting');
+    expect(await fits(page, '[data-testid="city-tray"]')).toEqual([]);
+    expect((await page.getByTestId('city-tray').boundingBox())!.height).toBeLessThanOrEqual(252);
+    await info.attach('race lost, queue waiting', { body: await page.screenshot(), contentType: 'image/png' });
+    await page.getByTestId('race-lost-resume').tap();
+    await expect(line).toHaveCount(0);
+    await expect(page.getByTestId('city-now')).not.toContainText('Waiting');
+
+    await lose(false);
+    await expect(line).toHaveText(/^Marib Dam lost to the .+\. Choose a new build\.$/);
+    await expect(page.getByTestId('race-lost-resume')).toHaveCount(0);
+    expect(await fits(page, '[data-testid="city-tray"]')).toEqual([]);
+    await info.attach('race lost, nothing queued', { body: await page.screenshot(), contentType: 'image/png' });
+  });
+
   test('an upgrade waits behind its building: + Queue after it queues both; Compare lists where else it builds', async ({ page }, info) => {
     test.setTimeout(150_000);
     await openLate(page);
