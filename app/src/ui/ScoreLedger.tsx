@@ -27,6 +27,11 @@ import './scoreLedger.css';
 
 const fmt = (n: number) => n.toLocaleString('en-US');
 
+/** Whose goal a tooltip names: "Your", "Rome’s", "The Mongols’". */
+const whoseOf = (e: VpEmpire) => (e.isMe ? 'Your' : possessiveName(subjectOf(e)));
+/** Who holds a goal, after "Held by". */
+const holderName = (e?: VpEmpire) => (!e ? 'another empire' : e.isMe ? 'you' : e.unmet ? 'an unknown empire' : withThe(e.name));
+
 /** A point marker: the empire's ink and the source's icon. */
 function Token({ e, icon, of, title, dim }: { e: VpEmpire; icon: string; of?: VpEmpire; title?: string; dim?: boolean }) {
   const token = <span className={`sl-token${e.isMe ? ' mine' : ''}${dim ? ' dim' : ''}`} style={empireVars(e)} role="img" aria-label={title}>
@@ -61,14 +66,14 @@ function GoalCell({ model, e, held }: { model: VpModel; e: VpEmpire; held: boole
   if (scoring.length) {
     const ownScored = scoring.some((s) => s.id === g.id);
     return <div className="sl-cell">
-      <span className="sl-tokens">{scoring.map((s) => <Token key={s.id} e={e} icon={s.icon} of={of(s)} title={`${e.isMe ? 'You' : e.name}: ${s.name} · +${s.vp} VP${s.live || s.held ? ' · held, can be lost' : ''}`} />)}{ownGoalHere && !ownScored && <Socket title={`${e.isMe ? 'Your' : possessiveName(e.name)} goal: ${g.name}. ${g.rule}. ${g.holdNote ?? 'Not yet scored'}`} />}</span>
+      <span className="sl-tokens">{scoring.map((s) => <Token key={s.id} e={e} icon={s.icon} of={of(s)} title={`${e.isMe ? 'You' : e.name}: ${s.name} · +${s.vp} VP${s.live || s.held ? ' · held, can be lost' : ''}`} />)}{ownGoalHere && !ownScored && <Socket title={`${whoseOf(e)} goal: ${g.name}. ${g.rule}. ${g.holdNote ?? 'Not yet scored'}`} />}</span>
       <small className="sl-under">{scoring.map((s) => s.name).join(', ')}</small>
       {e.isMe && ownGoalHere && !ownScored && g.progress && <span className="sl-mini-meter" role="progressbar" aria-valuemin={0} aria-valuemax={g.progress.target} aria-valuenow={Math.min(g.progress.value, g.progress.target)} aria-label={g.progress.label}><i style={{ width: `${Math.min(100, (g.progress.value / Math.max(1, g.progress.target)) * 100)}%` }} /><b>{fmt(Math.min(g.progress.value, g.progress.target))}/{fmt(g.progress.target)}</b></span>}
     </div>;
   }
   const publicLine = g.facts[0]?.label;
-  return <div className="sl-cell" title={`${e.isMe ? 'Your goal' : `${possessiveName(e.name)} goal`}: ${g.name}. ${g.rule}`}>
-    <Socket title={`${e.isMe ? 'Your' : possessiveName(e.name)} goal: ${g.name}. ${g.rule}. ${g.holdNote ?? 'Not yet scored'}`} />
+  return <div className="sl-cell" title={`${whoseOf(e)} goal: ${g.name}. ${g.rule}`}>
+    <Socket title={`${whoseOf(e)} goal: ${g.name}. ${g.rule}. ${g.holdNote ?? 'Not yet scored'}`} />
     <small className="sl-under">{g.name}</small>
     {e.isMe && g.progress && <span className="sl-mini-meter" role="progressbar" aria-valuemin={0} aria-valuemax={g.progress.target} aria-valuenow={Math.min(g.progress.value, g.progress.target)} aria-label={g.progress.label}><i style={{ width: `${Math.min(100, (g.progress.value / Math.max(1, g.progress.target)) * 100)}%` }} /><b>{fmt(Math.min(g.progress.value, g.progress.target))}/{fmt(g.progress.target)}</b></span>}
     {!e.isMe && publicLine && <small className="sl-public">{publicLine.replace(/ \(public count\)$/, '')}</small>}
@@ -126,7 +131,7 @@ function RowDetail({ model, s, kind }: { model: VpModel; s?: Source; kind: 'work
               {g.heldAt && <button type="button" className="btn quiet sl-locate" onClick={() => { useGame.getState().set({ vpExpanded: false }); useGame.getState().jumpTo(g.heldAt!); }}>Show on map</button>}
               {e.isMe && g.progress && !done && <Meter p={g.progress} color={e.ink} />}
             </div>
-            <span className={`sl-goal-state${done ? ' done' : ''}`}>{done ? (g.held ? `Held by ${withThe(model.empires.find((x) => x.id === g.owners[0])?.name ?? 'another empire')}` : 'Done') : 'Not yet'}</span>
+            <span className={`sl-goal-state${done ? ' done' : ''}`}>{done ? (g.held ? `Held by ${holderName(model.empires.find((x) => x.id === g.owners[0]))}` : 'Done') : 'Not yet'}</span>
           </li>;
         })}
       </ul>

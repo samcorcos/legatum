@@ -69,7 +69,8 @@ it('the score ledger writes a people with "the" in its tooltips', () => {
   act(() => root.render(<ObjectiveSheet />));
   const labels = [...document.body.querySelectorAll('.vh-sheet [aria-label]')].map((el) => el.getAttribute('aria-label')!);
   expect(labels).toContain("The Mongols hold no rival's first capital");
-  expect(labels.filter((l) => /^Mongols (hold|have|has|are|scored)\b/.test(l))).toEqual([]);
+  expect(labels.some((l) => l.startsWith('The Mongols’ goal: '))).toBe(true);
+  expect(labels.filter((l) => /^Mongols(’| (hold|have|has|are|scored)\b)/.test(l))).toEqual([]);
 });
 
 it('diplomacy lists only living empires and no betrayal record against the eliminated one', () => {
