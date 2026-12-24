@@ -4452,11 +4452,7 @@ impl Planner<'_> {
                         None if self.difficulty == legatum_core::AiDifficulty::Easy => {
                             cities + t.settler_pipeline < k.target_cities()
                         }
-                        None => {
-                            !(self.mongol_horde()
-                                && cities + t.settler_pipeline >= 6
-                                && self.view().turn < 150)
-                        }
+                        None => true,
                     } && self.wild_allows_settling();
                     // Production, a short journey, founding, then a few turns to contribute.
                     // Do not consume population on a settler that cannot repay it this game.
@@ -4491,39 +4487,20 @@ impl Planner<'_> {
                             && self.difficulty == AiDifficulty::Hard
                             && self.view().rule_experiments.egypt_nile()
                             && has(BuildingKind::Granary));
-                    let developed = if self.mongol_horde() && cities >= 4 {
-                        let needs_workshop = !has(BuildingKind::Workshop)
-                            && d.options.iter().any(|o| {
-                                o.item
-                                    == ProductionItem::Building {
-                                        building: BuildingKind::Workshop,
+                    let developed = self.first_settler_pending(c)
+                        || (has_prod_building && (c.population >= 3 || has(BuildingKind::Granary)))
+                        // A grown city exports a citizen without waiting for a Workshop.
+                        || c.population >= 4
+                        || (!has(BuildingKind::Granary)
+                            && !has(BuildingKind::Workshop)
+                            && d.options.iter().all(|o| {
+                                !matches!(
+                                    o.item,
+                                    ProductionItem::Building {
+                                        building: BuildingKind::Granary | BuildingKind::Workshop
                                     }
-                            });
-                        let needs_library = !has(BuildingKind::Library)
-                            && d.options.iter().any(|o| {
-                                o.item
-                                    == ProductionItem::Building {
-                                        building: BuildingKind::Library,
-                                    }
-                            });
-                        !needs_workshop && !needs_library && c.population >= 3
-                    } else {
-                        self.first_settler_pending(c)
-                            || (has_prod_building
-                                && (c.population >= 3 || has(BuildingKind::Granary)))
-                            // A grown city exports a citizen without waiting for a Workshop.
-                            || c.population >= 4
-                            || (!has(BuildingKind::Granary)
-                                && !has(BuildingKind::Workshop)
-                                && d.options.iter().all(|o| {
-                                    !matches!(
-                                        o.item,
-                                        ProductionItem::Building {
-                                            building: BuildingKind::Granary | BuildingKind::Workshop
-                                        }
-                                    )
-                                }))
-                    };
+                                )
+                            }));
                     // Hard claims its first four sites before developing each colony;
                     // defended garrisons keep those young cities from feeding a rusher.
                     let hard = self.difficulty == legatum_core::AiDifficulty::Hard;
