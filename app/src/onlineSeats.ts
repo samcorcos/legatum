@@ -19,7 +19,7 @@ export interface SeatRow {
   status: 'Ready' | 'Planning' | 'Away' | 'Away · AI plays' | 'Observing';
   ready: boolean;
   connected: boolean;
-  /** The connection in a word or two: online, offline, reconnecting…, open, not connected. */
+  /** The connection in a word or two: online, offline, reconnecting…, seat lost, open, not connected. */
   conn: string;
   orders: number;
   /** The host may let another device take this seat (the player is away and the seat still held for them). */
@@ -28,14 +28,14 @@ export interface SeatRow {
   canRemove: boolean;
 }
 
-export function seatRows(net: Pick<NetState, 'seats' | 'mySeat' | 'conn' | 'status'>, view: PlayerView | null, myReady: boolean, myOrders: number): SeatRow[] {
+export function seatRows(net: Pick<NetState, 'seats' | 'mySeat' | 'conn' | 'status' | 'credentialRejected'>, view: PlayerView | null, myReady: boolean, myOrders: number): SeatRow[] {
   return net.seats.map((st) => {
     const p = view?.players.find((x) => x.id === st.player);
     const me = st.seat === net.mySeat;
     const ready = me ? myReady : !!st.ready;
     const connected = me ? net.conn === 'open' : !!st.connected;
     const status: SeatRow['status'] = p?.alive === false ? 'Observing' : !me && !connected ? (st.stand_in ? 'Away · AI plays' : 'Away') : ready ? 'Ready' : 'Planning';
-    const conn = connected ? (me ? st.name ?? p?.name ?? '' : 'online') : me ? (net.conn === 'reconnecting' ? 'reconnecting…' : 'offline') : st.reserved === false ? 'open' : 'not connected';
+    const conn = connected ? (me ? st.name ?? p?.name ?? '' : 'online') : me ? (net.credentialRejected ? 'seat lost' : net.conn === 'reconnecting' ? 'reconnecting…' : 'offline') : st.reserved === false ? 'open' : 'not connected';
     return {
       seat: st.seat, player: st.player, me, name: me ? 'You' : st.name ?? p?.name ?? 'Player', ownName: st.name ?? p?.name ?? null,
       faction: p && !unmetPlayer(view!, p.id) ? p.faction : null, status, ready, connected, conn, orders: me ? myOrders : st.orders ?? 0,

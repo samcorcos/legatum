@@ -29,6 +29,7 @@ describe('online seats as the seat list shows them', () => {
     const seats = net().seats.map((s) => (s.seat === 1 ? { ...s, connected: true, stand_in: false } : s));
     const host = seatRows(net({ seats, conn: 'reconnecting' }), view, false, 0);
     expect(host[0]).toMatchObject({ status: 'Planning', conn: 'reconnecting…' });
+    expect(seatRows(net({ seats, conn: 'reconnecting', credentialRejected: true }), view, false, 0)[0].conn).toBe('seat lost');
     expect(host[1]).toMatchObject({ status: 'Planning', conn: 'online', canRemove: true, canOpen: false });
     const guest = seatRows(net({ seats, status: { is_local: false } as NetState['status'] }), view, false, 0);
     expect(guest.every((r) => !r.canOpen && !r.canRemove)).toBe(true);
