@@ -900,11 +900,11 @@ describe('the Losses card (#2097)', () => {
   it('says "the" before a people that took a city (#2883)', () => {
     const rival = rivalOf();
     const celts = structuredClone(view);
-    celts.players.find((p) => p.id === rival.id)!.faction = 'Celts';
+    celts.players.forEach((p) => { p.faction = p.id === rival.id ? 'Celts' : 'Rome'; });
     const home = celts.cities.find((c) => c.owner === 0)!;
     const taken = { type: 'CityCaptured', city: home.id, from: 0, to: rival.id, bounty: null } as unknown as Event;
     const [card] = momentsForTurn([destroyed(31, 'Tank', home.pos), taken], 0, celts, celts).filter((m) => m.losses);
-    expect(card.losses!.entries.map((e) => e.text)).toContain(`${home.name}, taken by the Celts`);
+    expect(card.losses!.map((e) => e.text)).toContain(`${home.name}, taken by the Celts`);
   });
 
   it('is not made for a rival’s losses or a turn with none', () => {

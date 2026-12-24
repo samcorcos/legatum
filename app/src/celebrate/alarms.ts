@@ -498,7 +498,7 @@ export function alarmFacts(view: PlayerView, a: Alarm, shared = false): AlarmFac
     // "Retake" is said once: the VP line already says to retake the city when the points would come back.
     if (a.kind === 'cityLost' && !a.vpRetake) facts.push({ tone: 'neutral', act: true, text: 'Retake it to win back its territory and yields.' });
     if (a.kind === 'allianceEnded' && !a.line.details.length) facts.push({ tone: 'neutral', text: 'Shared sight and border passage stop unless a separate treaty grants them.' });
-    if (a.kind === 'callJoined') facts.push({ tone: 'neutral', text: `The answering team is now at War with ${name(a.enemy!)}.` });
+    if (a.kind === 'callJoined') facts.push({ tone: 'neutral', text: `The answering team is now at War with ${withThe(name(a.enemy!))}.` });
   }
   return facts;
 }

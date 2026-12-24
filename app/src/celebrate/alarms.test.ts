@@ -499,7 +499,7 @@ describe('phoneAlarmFacts', () => {
   it('keeps a war\'s allies line and drops the rules and the line that says the war again', () => {
     const v = allied(view, [[1, 3]]);
     const [surprise] = alarmsForTurn([war(0, 1, [1])], allied(prev, [[1, 3]]), v);
-    expect(texts(v, surprise)).toEqual(['War is in effect now.', `Allied with ${empireTitle(v, 3)}, who may be called to join their war.`]);
+    expect(texts(v, surprise)).toEqual(['War is in effect now.', `Allied with ${withThe(empireTitle(v, 3))}, who may be called to join their war.`]);
     // Declared for a later turn: "War: X and Y · begins turn N" and "played out at Peace" stay in the report.
     const [later] = alarmsForTurn([war(0, 1, [1], v.turn)], allied(prev, [[1, 3]]), v);
     const shown = texts(v, later);

@@ -755,6 +755,8 @@ describe('a people in a tip (#2883)', () => {
   it('takes "the" in the Peace, Alliance and Gold tips', async () => {
     const v = await game();
     const [friend, leader] = [...new Set(v.players.filter((p) => p.team !== v.team).map((p) => p.team))];
+    // Nobody else plays them, so neither name needs "· AI 2".
+    v.players.forEach((p) => { p.faction = 'Rome'; });
     v.players.find((p) => p.team === friend)!.faction = 'Celts';
     v.players.find((p) => p.team === leader)!.faction = 'Mongols';
     v.players.filter((p) => p.team !== v.team).forEach((p) => { p.army = 0; });

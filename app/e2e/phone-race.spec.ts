@@ -524,7 +524,7 @@ for (const size of SIZES) test.describe(`Victory race at ${size.width}×${size.h
     await expect(race).toBeVisible();
     // On the page: "Tap <empire>." and the ring on that row; the page's foot clears the card.
     await expect(card).toContainText(/Tap [^,]+\.Got it/);
-    const row = race.locator('.m-vr-row[data-rival-team]').filter({ has: page.locator('.m-vr-name', { hasText: ((await card.textContent())!.match(/Talk to (.+?)Open Diplomacy/) ?? [])[1] ?? '' }) }).first();
+    const row = race.locator('.m-vr-row[data-rival-team]').filter({ has: page.locator('.m-vr-name', { hasText: ((await card.textContent())!.match(/Talk to (?:the )?(.+?)Open Diplomacy/) ?? [])[1] ?? '' }) }).first();
     await row.scrollIntoViewIfNeeded();
     await ringedOn(page, row);
     expect(await race.locator('.m-vr-body').evaluate((el) => getComputedStyle(el).paddingBottom)).toBe('132px');

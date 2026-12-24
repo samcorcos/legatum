@@ -48,6 +48,7 @@ describe('rivalWin', () => {
   it('says "the" before a people, and keeps the plural verb for a team of two', () => {
     const v = structuredClone(at(1, 8));
     const [lead, mate, ...rest] = v.players.filter((p) => p.team !== v.team);
+    v.players.forEach((p) => { p.faction = 'Athens'; });
     lead.faction = 'Mongols'; lead.team = 1;
     for (const p of [mate, ...rest]) p.team = 99;
     const near = { team: 1, vp: 8, target: 10 } as HoldCard;
