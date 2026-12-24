@@ -2279,15 +2279,7 @@ impl Planner<'_> {
             }
             let guarded = cities;
             let mongol_unwalled_extra = if self.mongol_horde() {
-                if cities >= 5 {
-                    3
-                } else if cities >= 3 {
-                    2
-                } else if cities >= 2 {
-                    1
-                } else {
-                    0
-                }
+                if cities >= 5 { 3 } else { 2 }
             } else {
                 0
             };
@@ -4555,7 +4547,9 @@ impl Planner<'_> {
                     } else {
                         2
                     };
-                    let army_ok = (!early || t.army >= army_floor || self.first_settler_pending(c))
+                    let army_ok = (!early
+                        || t.army >= army_floor
+                        || (self.first_settler_pending(c) && !(mongol_unwalled && t.army < 3)))
                         && !(mongol_unwalled && at_war_rival && t.army < cities + 2);
                     let mut gates = SettlerGates {
                         threatened,
@@ -5106,10 +5100,12 @@ impl Planner<'_> {
                     {
                         return 0;
                     }
-                    let early_floor = if self.mongol_horde()
-                        && (self.opening_exposed(c) || self.assessed_border_threat(c.pos))
-                    {
-                        3
+                    let early_floor = if self.mongol_horde() {
+                        if self.opening_exposed(c) || self.assessed_border_threat(c.pos) {
+                            4
+                        } else {
+                            3
+                        }
                     } else {
                         2
                     };
@@ -5122,10 +5118,12 @@ impl Planner<'_> {
                         && t.army < early_floor
                         && early_defender
                         && (self.opening_exposed(c)
-                            || (self.mongol_horde() && self.assessed_border_threat(c.pos))
+                            || (self.mongol_horde()
+                                && (t.army < 3 || self.assessed_border_threat(c.pos)))
                             || !self.first_settler_pending(c))
                     {
-                        let base = if self.mongol_horde() && self.opening_exposed(c) {
+                        let base = if self.mongol_horde() && (self.opening_exposed(c) || t.army < 3)
+                        {
                             k.opening_defense_value().max(1600)
                         } else {
                             k.opening_defense_value()
@@ -6940,11 +6938,18 @@ impl Planner<'_> {
         }
         // Gene `buy_hold`: routine purchases leave the Gold the spike and emergencies want.
         let held = self.held_gold();
+        let mongol_unwalled_reserve =
+            if self.mongol_horde() && self.view().turn <= 60 && self.ctx.own_cities.len() <= 2 {
+                150
+            } else {
+                0
+            };
         let reserve = self
             .gold_reserve()
             .max(self.frontline_upgrade_reserve())
             .max(hold)
-            .max(self.gold_reserve() + held);
+            .max(self.gold_reserve() + held)
+            .max(mongol_unwalled_reserve);
         // Hard AI (with `strategic_supply_priority > 0`), plus legacy Hard Mongols/Byzantium/Rome:
         // buy an adjacent revealed strategic-resource tile (Iron, Niter, Coal, Oil) within work
         // radius using the shared economic purchase reserve and decision-view quote.
