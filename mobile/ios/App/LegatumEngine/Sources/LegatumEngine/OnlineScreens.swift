@@ -152,13 +152,14 @@ struct OnlineWaiting: View {
     }
 }
 
-/// The online game ended for this phone (removed, or the host closed the room): say why, then back to the list.
+/// The online game is over for this phone (its seat was lost, or the host closed the room), though the others may play
+/// on: say why, then back to the list.
 struct OnlineEnded: View {
     let text: String
     let onBack: () -> Void
 
     var body: some View {
-        PageFrame(title: "The game ended", onBack: onBack) {
+        PageFrame(title: "You're out of this game", onBack: onBack) {
             Text(text)
                 .font(Atlas.body(16))
                 .foregroundColor(Atlas.ink)
