@@ -108,3 +108,26 @@ it('the second click of a double click on Skip reaches nothing; a click elsewher
     expect(clicked, 'only one press is swallowed').toHaveBeenCalledTimes(4);
   } finally { under.remove(); }
 });
+
+it('a second press held a long time still reaches nothing, and the wait then ends (#2428)', () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const under = document.body.appendChild(document.createElement('button')), clicked = vi.fn();
+  under.addEventListener('click', clicked);
+  const send = (el: Element, type: string, x = 600) => act(() => { el.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: 90, detail: 1 })); });
+  const skip = () => { play(0); act(() => root.render(<FightStrip />)); send(host.querySelector('.fight-strip-skip')!, 'click'); };
+  try {
+    skip();
+    send(under, 'pointerdown');
+    vi.advanceTimersByTime(2000);
+    send(under, 'pointerup'); send(under, 'click');
+    expect(clicked, 'held for 2 s').not.toHaveBeenCalled();
+    // Let go somewhere else, so no click follows: the next press works again.
+    skip();
+    send(under, 'pointerdown');
+    vi.advanceTimersByTime(2000);
+    send(under, 'pointerup', 100);
+    vi.advanceTimersByTime(600);
+    send(under, 'click');
+    expect(clicked, 'after a press let go elsewhere').toHaveBeenCalledTimes(1);
+  } finally { under.remove(); vi.useRealTimers(); }
+});

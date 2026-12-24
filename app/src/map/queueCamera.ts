@@ -6,6 +6,7 @@
 import { useGame } from '../store';
 import { visibleTilePoint } from '../celebrate/visibleTile';
 import { observerAnimElapsedMs } from '../observer';
+import { tipOpen } from '../ui/Tip';
 import { beatAt, QUEUE_SAFE_FRAME } from './combatFx';
 import type { Pt } from './combatFx';
 import { HEX_SIZE } from './grid';
@@ -54,8 +55,15 @@ export function followQueue(anim: Anim, host: QueueCameraHost): () => void {
   let landed = 0;
   const skip = () => { taken = true; useGame.getState().skipFights(); };
   const take = () => { taken = true; };
-  // An Esc that closed something over the map (`handleOverlayKey`) has done its one thing, and so has a held one.
-  const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.repeat && !e.isComposing && !e.defaultPrevented) skip(); };
+  // Esc does one thing (#2428). One that closed something over the map (`handleOverlayKey`), or is about to close a
+  // tooltip or a dialog, leaves the fights playing. Otherwise it is the strip's Skip, and the game does not also
+  // clear the selection.
+  const key = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || e.repeat || e.isComposing || e.defaultPrevented) return;
+    if (tipOpen() || document.querySelector('dialog[open], [data-game-overlay]')) return;
+    if (document.querySelector('.fight-strip')) { e.preventDefault(); e.stopPropagation(); }
+    skip();
+  };
   const unsubscribe = useGame.subscribe((s, p) => {
     if (s.mode !== p.mode || (s.selection && s.selection !== p.selection)) taken = true;
     // An opened report can cover the fight on stage: look at it again.

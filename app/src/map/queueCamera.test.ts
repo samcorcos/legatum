@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useGame } from '../store';
 import { buildCombatPlan, world } from './combatFx';
 import { followQueue } from './queueCamera';
+import * as tip from '../ui/Tip';
 import { visibleTilePoint } from '../celebrate/visibleTile';
 import type { Event, PlayerView } from '../types';
 
@@ -181,6 +182,28 @@ it('an Esc that closed a panel over the map does not skip the fights too (#2428)
   window.dispatchEvent(esc());
   expect(useGame.getState().anim!.plan!.queue!.skipped).toBe(true);
   stop();
+});
+
+it('an Esc that skips the fights does nothing else, and one that closes a tooltip or a dialog skips nothing (#2428)', () => {
+  const { stop } = resolve();
+  const game = vi.fn(), strip = document.body.appendChild(document.createElement('div')), dialog = document.createElement('dialog');
+  strip.className = 'fight-strip';
+  window.addEventListener('keydown', game);
+  const esc = () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  const skipped = () => useGame.getState().anim!.plan!.queue!.skipped;
+  const open = vi.spyOn(tip, 'tipOpen').mockReturnValue(true);
+  try {
+    esc();
+    expect([skipped(), game.mock.calls.length], 'a tooltip').toEqual([undefined, 1]);
+    open.mockReturnValue(false);
+    dialog.setAttribute('open', '');
+    document.body.append(dialog);
+    esc();
+    expect([skipped(), game.mock.calls.length], 'a dialog').toEqual([undefined, 2]);
+    dialog.remove();
+    esc();
+    expect([skipped(), game.mock.calls.length], 'the fights').toEqual([true, 2]);
+  } finally { window.removeEventListener('keydown', game); strip.remove(); dialog.remove(); open.mockRestore(); stop(); }
 });
 
 it('stops for good once the player zooms or arms an order', () => {
