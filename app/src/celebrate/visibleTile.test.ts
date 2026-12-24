@@ -29,3 +29,10 @@ it('never chooses a tile under the report or a selection panel, and declines a f
     { ...cover, right: 368 }, { ...cover, left: 728 }, { ...cover, bottom: 486 },
   ])).toEqual({ x: 668, y: 546 });
 });
+
+it('keeps a margin of its own on each side, for a banner that is wide and stands above the tile', () => {
+  const report = { left: 0, top: 0, right: 500, bottom: 900 };
+  const banner = { left: 120, top: 90, right: 100, bottom: 48 };
+  expect(visibleTilePoint({ x: 400, y: 450 }, banner, area, [report])).toEqual({ x: 620, y: 450 });
+  expect(visibleTilePoint({ x: 1400, y: 20 }, banner, area, [report])).toEqual({ x: 1332, y: 98 });
+});

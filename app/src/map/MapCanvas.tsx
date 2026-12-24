@@ -9,7 +9,7 @@ import { isReadOnlyObserver, useGame } from '../store';
 import type { Hex, Order, PlayerView, UnitView } from '../types';
 import { distance, hexEq, hexToPixel, pixelToHex, tileIndex, within } from '../hex';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
-import { draw, HEX_SIZE, perf, recoverTerrainCaches, clearPerspectiveTerrain, releaseSurfaceMarks, screenToWorld, stepTerrain, terrainLanded, terrainStats, worldBounds, ambientClipRects, fogRevealClipBoxes, hoverClipBoxes, idleClipBoxes, orderConfirmClipBoxes, type Camera, type RenderInput, type SelectionRing, type TerritoryOverlay } from './render';
+import { bannerReach, draw, HEX_SIZE, perf, recoverTerrainCaches, clearPerspectiveTerrain, releaseSurfaceMarks, screenToWorld, stepTerrain, terrainLanded, terrainStats, worldBounds, ambientClipRects, fogRevealClipBoxes, hoverClipBoxes, idleClipBoxes, orderConfirmClipBoxes, type Camera, type RenderInput, type SelectionRing, type TerritoryOverlay } from './render';
 import { fontEpoch } from './sprites';
 import { onIconLoad } from '../icons';
 import { tileCycle } from './tileCycle';
@@ -710,8 +710,14 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       if (r.width && r.height) {
         const origin = { x: r.width / 2, y: r.height / 2 };
         const bounds = { left: 8, top: 8, right: r.width - 8, bottom: r.height - 8 }, obstacles = hudObstacles(canvas, game);
+        const roomy = Math.max(selection ? 100 : 48, HEX_SIZE * zoom + 24);
+        // A city is shown with its whole banner, which is wider than its tile and stands above it.
+        const shown = frame.current.view, city = shown?.cities.find((c) => hexEq(c.pos, focus.hex));
+        const banner = shown && city && bannerReach(city, { ...frame.current, view: shown }, zoom);
+        const withBanner = banner && { left: Math.max(roomy, banner.left), top: Math.max(roomy, banner.top), right: Math.max(roomy, banner.right), bottom: Math.max(roomy, banner.bottom) };
         // A small phone's clear band can be too short for the roomy margin: the tile itself in view still beats none.
-        const visible = visibleTilePoint(origin, Math.max(selection ? 100 : 48, HEX_SIZE * zoom + 24), bounds, obstacles)
+        const visible = (withBanner && visibleTilePoint(origin, withBanner, bounds, obstacles))
+          ?? visibleTilePoint(origin, roomy, bounds, obstacles)
           ?? visibleTilePoint(origin, HEX_SIZE * zoom + 8, bounds, obstacles);
         if (visible) p = { x: p.x + (origin.x - visible.x) / zoom, y: p.y + (origin.y - visible.y) / zoom };
       }

@@ -55,11 +55,13 @@ for (const [width, height] of [[1000, 600], [1280, 800], [1440, 900]]) test.desc
     await expect(report).toBeVisible();
     await page.waitForTimeout(600);
     await page.screenshot({ path: info.outputPath('show-on-map.png'), animations: 'disabled' });
-    const at = await page.evaluate((hex) => {
-      const p = (window as unknown as GameWindow).legatumMap.toScreen(hex), b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
-      return { x: p.x + b.left, y: p.y + b.top };
-    }, first.pos);
+    // The whole banner is clear, not only the tile: its name and meters say which city this is.
+    const banner = await page.evaluate((id) => {
+      const map = (window as unknown as { legatumMap: { banners: { city: number; cover: { x: number; y: number; w: number; h: number } }[] } }).legatumMap;
+      const { cover } = map.banners.find((x) => x.city === id)!, b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+      return { x: cover.x + b.left, y: cover.y + b.top, w: cover.w, h: cover.h };
+    }, first.id);
     const box = (await report.boundingBox())!;
-    expect(at.x < box.x || at.x > box.x + box.width || at.y < box.y || at.y > box.y + box.height, 'the city is clear of the report').toBe(true);
+    expect(banner.x + banner.w <= box.x || banner.x >= box.x + box.width || banner.y + banner.h <= box.y || banner.y >= box.y + box.height, 'the city and its banner are clear of the report').toBe(true);
   });
 });
