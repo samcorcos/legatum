@@ -794,9 +794,12 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       // at the same spot reaches it again (a garrison first, then its city).
       if (phone && tile?.x === origin.x && tile.y === origin.y) return;
       const roomy = Math.max(100, HEX_SIZE * camera.zoom * 2.5);
-      const withBanner = selection.kind === 'unit' ? null : bannerRoom(at, camera.zoom, roomy);
-      const visible = (withBanner && visibleTilePoint(origin, withBanner, bounds, obstacles))
-        ?? visibleTilePoint(origin, roomy, bounds, obstacles) ?? tile;
+      // A city: its banner and the tiles around it, or else its banner and its own tile.
+      const banner = (room: number) => {
+        const margin = selection.kind === 'unit' ? null : bannerRoom(at, camera.zoom, room);
+        return margin && visibleTilePoint(origin, margin, bounds, obstacles);
+      };
+      const visible = banner(roomy) ?? banner(HEX_SIZE * camera.zoom + 12) ?? visibleTilePoint(origin, roomy, bounds, obstacles) ?? tile;
       if (!visible) return;
       camera.x += (origin.x - visible.x) / camera.zoom;
       camera.y += (origin.y - visible.y) / camera.zoom;

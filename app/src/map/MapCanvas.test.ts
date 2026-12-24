@@ -19,7 +19,9 @@ import { setOverlay } from './overlays';
 import { Game } from '../wasm-pkg/legatum.js';
 
 vi.mock('./mapSurface', () => ({ createMapSurface: vi.fn() }));
-vi.mock('./render', async (original) => ({ ...await original<typeof import('./render')>(), clearPerspectiveTerrain: vi.fn(), draw: vi.fn(() => ({ pending: false, labelRects: [], bannerRects: [], ambient: [] })) }));
+// Measuring a banner draws text, which this DOM cannot: a fixed reach stands in for it.
+const BANNER = { left: 106, top: 90, right: 106, bottom: 20 };
+vi.mock('./render', async (original) => ({ ...await original<typeof import('./render')>(), bannerReach: vi.fn(() => BANNER), clearPerspectiveTerrain: vi.fn(), draw: vi.fn(() => ({ pending: false, labelRects: [], bannerRects: [], ambient: [] })) }));
 
 let root: Root;
 let map: HTMLCanvasElement;
@@ -230,6 +232,7 @@ it.each([
     // The 1440px banner ends at y=486. The full tile plus its label clears that edge.
     const y = (world.y - camera().y) * camera().zoom + 450;
     expect(y - HEX_SIZE * camera().zoom).toBeGreaterThan(486);
+    expect(y - BANNER.top, 'the city\'s banner clears it too').toBeGreaterThan(486);
     expect(camera().x).toBeCloseTo(start.x);
   }
 });
