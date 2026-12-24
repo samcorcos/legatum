@@ -384,6 +384,19 @@ pub fn peaceful_in_reach(view: &PlayerView, peaceful: &[Spot]) -> String {
     )
 }
 
+/// Why there is nothing to strike when every target in reach needs War first (TS `noTargetReason`).
+pub fn peaceful_reason(view: &PlayerView, peaceful: &[Spot], orders: &[Order]) -> String {
+    let next = war_to_strike(view, peaceful, orders);
+    // "Declare War" already says you are not at War, and the longest hint has no room to say it twice.
+    if peace_word(view, peaceful) == "not at War" && next.starts_with(": declare War") {
+        return format!(
+            "{} within reach{next}.",
+            is_are(&peace_with(view, peaceful))
+        );
+    }
+    format!("{}{next}.", peaceful_in_reach(view, peaceful))
+}
+
 /// What a strike on `owner` waits for, as its row says it (TS `peaceStrikeText`). Here the row can't declare the War
 /// itself, so at Peace it says to do that first.
 pub fn peace_strike_text(view: &PlayerView, owner: PlayerId, orders: &[Order]) -> &'static str {

@@ -18,9 +18,7 @@ use legatum_client::campaigns::{
     army_words, campaign_of, campaigns_of, choice_for, leavers, set_campaign,
 };
 use legatum_client::city::bearing;
-use legatum_client::diplomacy::war_queued;
 use legatum_client::fight::walls_name;
-use legatum_client::rel::team_of;
 use legatum_client::unit_orders::pending_promotion;
 use legatum_core::UnitKind;
 use legatum_core::data::{fighter_guard_radius, has_unlimited_air_range, is_fighter};
@@ -645,11 +643,7 @@ impl ClientSession {
         let no_target = hostile.is_empty().then(|| {
             match (peaceful.is_empty(), range) {
                 // The web's `noTargetReason`, word for word.
-                (false, _) => format!(
-                    "{}{}.",
-                    legatum_client::air::peaceful_in_reach(view, &peaceful),
-                    legatum_client::air::war_to_strike(view, &peaceful, orders)
-                ),
+                (false, _) => legatum_client::air::peaceful_reason(view, &peaceful, orders),
                 (true, None) => "No enemy unit or city is visible on the map.".into(),
                 (true, Some(r)) => format!(
                     "No enemy unit or city is visible within {r} tiles of {}.",
@@ -1560,6 +1554,20 @@ mod tests {
         assert_eq!(
             words(&view),
             ": declare War to strike. You can strike the same turn"
+        );
+
+        // One ally and one empire at Peace: the hint is short enough to read, as on the web.
+        let mut mixed = view.clone();
+        let mine = mixed.team;
+        for r in &mut mixed.diplomacy.relations {
+            if r.between(mine, one.team) {
+                r.state = legatum_core::diplomacy::RelationState::Alliance;
+            }
+        }
+        mixed.players[two].team = two_team;
+        assert!(
+            legatum_client::air::peaceful_reason(&mixed, &spots, &[])
+                .contains(" are within reach: declare War on one to strike it.")
         );
 
         // War already queued on one (an ally, so still at Peace): the hint asks only about the other, by name.

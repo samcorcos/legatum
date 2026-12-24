@@ -164,7 +164,7 @@ describe('what an aircraft is doing, in plain words', () => {
     const says = () => [airChoices(v, city, bomber, [], [], undefined).status, airHeadline(bomber, city, airState(v, city, bomber, [], undefined), v), noTargetReason(v, city, 'Bomber')];
     // One ally and one empire at Peace: neither word is true of both.
     expect(says()).toEqual(['Needs orders · Not at War with the Mongols and Switzerland', 'The Mongols and Switzerland are within reach, but not at War with you',
-      'The Mongols and Switzerland are within reach, but not at War with you: declare War on one to strike it. War on an ally starts next turn.']);
+      'The Mongols and Switzerland are within reach: declare War on one to strike it. War on an ally starts next turn.']);
     v.units = v.units.filter((u) => u.owner !== 2);
     expect(says()).toEqual(['Needs orders · Allied with the Mongols', 'The Mongols are within reach, but allied with you',
       'The Mongols are within reach, but allied with you: declare War to strike next turn.']);

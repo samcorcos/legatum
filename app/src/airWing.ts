@@ -205,7 +205,8 @@ function warToStrike(view: PlayerView, peaceful: Spot[], orders: Order[]): strin
   if (!teams.length) return `${reach}: War starts next turn`;
   const starts = teams.flatMap((t) => { const war = warDeclaration(view, t); return 'action' in war ? [war.action.effective_turn] : []; });
   if (!starts.length) return reach;
-  const strike = `${reach}: declare War ${teams.length === 1 ? `${open.length < peaceful.length ? `on ${peaceWith(view, open).join(' and ')} ` : ''}to strike`
+  // "Declare War" already says you are not at War, and the longest hint has no room to say it twice.
+  const strike = `${peaceWord(view, peaceful) === 'not at War' ? 'within reach' : reach}: declare War ${teams.length === 1 ? `${open.length < peaceful.length ? `on ${peaceWith(view, open).join(' and ')} ` : ''}to strike`
     : `on ${open.length < peaceful.length ? 'one of the others' : 'one'} to strike it`}`;
   if (starts.every((turn) => turn > view.turn)) return `${strike} next turn`;
   return `${strike}. ${starts.some((turn) => turn > view.turn) ? 'War on an ally starts next turn' : 'You can strike the same turn'}`;
