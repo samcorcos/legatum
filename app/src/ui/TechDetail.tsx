@@ -1,6 +1,6 @@
 import { Fragment, useMemo } from 'react';
 import type { PlayerView, TechUnlock } from '../types';
-import { costInFactionYield, costYield, effectiveTurnLimit, factionItemName, hasBuilding, INDIA_CAPITAL_RADIUS, INDIA_NETWORK_RADIUS, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_YIELD_PERCENT_PER_HEX, greatWorkRules, itemDescription, isGreatWork, isNoGoldPlayer, isProductionBuilding, itemName } from '../data';
+import { costInFactionYield, costYield, effectiveTurnLimit, factionItemName, hasBuilding, INDIA_CAPITAL_RADIUS, INDIA_NETWORK_RADIUS, INDIA_NETWORK_PERCENT_PER_CITY, INDIA_YIELD_PERCENT_PER_HEX, itemDescription, isGreatWork, isNoGoldPlayer, isProductionBuilding, itemName } from '../data';
 import { hasUnlimitedAirRange, isAircraft } from '../airText';
 import { firstBuildForecast } from '../research';
 import { useGame } from '../store';
@@ -70,6 +70,11 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
   // The core forecasts a city with nothing in production, so compare with that: a Gold project, or Egypt's build, moves its yields.
   const now = new Map(own.map((c) => { const d = cityAfterTombOrder(view, c, orders ?? []).detail!; return [c.id, (d.idle_yields ?? d.yields)?.total]; }));
   const figures = building && (changesFood || free.some((c) => YIELD_KEYS.some((k) => c.yields_after.total[k] !== now.get(c.city)?.[k])));
+  /** " (+3)" after a yield this building changes, against the city with nothing in production. */
+  const gain = (c: (typeof free)[number], k: (typeof YIELD_KEYS)[number]) => {
+    const before = now.get(c.city)?.[k], more = before === undefined ? 0 : c.yields_after.total[k] - before;
+    return more ? ` (${more > 0 ? '+' : '−'}${Math.abs(more)})` : '';
+  };
   const order = new Map(where.sites.map((s, i) => [s.cityId, i]));
   const rows = !line ? unlock.cities ?? [] : figures ? [...free].sort((a, b) => (order.get(a.city) ?? 0) - (order.get(b.city) ?? 0)) : [];
   // Your empire builds a Great Work in one city, so its figures are what each city would make, not what all of them will.
@@ -85,7 +90,8 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
   if (unlock.siege_bonus) benefits.push(`+${unlock.siege_bonus} ranged against city health`);
   if (greatWork) benefits.push('+1 VP to its builder while held');
   const noGold = isNoGoldPlayer(view);
-  if (unlock.item.kind === 'Building' && unlock.item.building === 'Agoge') benefits.push(itemDescription(unlock.item, faction));
+  // No yield or strength to list, so what it does is its short rule.
+  if (unlock.item.kind === 'Building' && (unlock.item.building === 'Agoge' || unlock.item.building === 'AirDefence')) benefits.push(itemDescription(unlock.item, faction));
   if (unlock.item.kind === 'Building' && unlock.item.building === 'Roadworks') benefits.push('roads to every city within 8 tiles');
   // Faction rules that change an ordinary item (Mongol commerce, Byzantine Science, Germany's Markets);
   // replacements already show their own name and numbers.
@@ -99,7 +105,7 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
     {factionNote && <p className="research-faction-note"><Amounts text={factionNote} /></p>}
     {/* Once "Compare all cities" is open, its rows say it. */}
     {showNeeds && <p className={where.sites.some((s) => s.reason === needs) ? 'needs-in-rows' : undefined}>{needs}.</p>}
-    {greatWork && <p><Amounts text={greatWorkRules(faction)} /></p>}
+    {greatWork && <p>One per empire, and only one in the world. It takes an owned land tile within three tiles of its city.</p>}
     {!!unlock.min_population && <p>Needs population {unlock.min_population} to start or buy{building && ', not to keep'}.</p>}
     {/* The headline forecast; its research + build split and assumptions are the breakdown (pillar 5). */}
     {!unlock.locked_note && (build || noBuild) && <p className="research-first-build">{build && turns !== null
@@ -114,7 +120,7 @@ export function UnlockDetail({ view, unlock: standing, turns }: { view: PlayerVi
       {figures && free.length > 0 && <p className="muted">{greatWork ? 'What a city would make with this built' : line ? 'What each city makes once this is built' : 'Under each city: what it makes once this is built'}, at today's population.</p>}
       <ul className="city-forecasts">{rows.map((c) => <li key={c.city}>
       <b>{view.cities.find((city) => city.id === c.city)?.name}</b>{!line && <>: {c.blocker ? plainReason(c.blocker) : short.get(c.city) ?? (c.build_turns !== null ? `${turnsWord(c.build_turns)} to build from scratch` : tomb ? 'Waits for the tomb' : `No ${output} to build it now`)}</>}
-      {figures && free.includes(c) && <><br />{yieldKeys.map((k, i) => <Fragment key={k}>{i > 0 && ' · '}<Tip content={<YieldSourceTable yields={c.yields_after} k={k} />}><span><Amount n={c.yields_after.total[k]} unit={YIELD_LABEL[k] as AmountUnit} /></span></Tip></Fragment>)}{changesFood && <><br /><Tip content={<div className="bd-note">The Food left after feeding the city's population.</div>}><span>Surplus Food: {c.food_surplus_after}</span></Tip></>}
+      {figures && free.includes(c) && <><br />{yieldKeys.map((k, i) => <Fragment key={k}>{i > 0 && ' · '}<Tip content={<YieldSourceTable yields={c.yields_after} k={k} />}><span><Amount n={c.yields_after.total[k]} unit={YIELD_LABEL[k] as AmountUnit} />{gain(c, k)}</span></Tip></Fragment>)}{changesFood && <><br /><Tip content={<div className="bd-note">The Food left after feeding the city's population.</div>}><span>Surplus Food: {c.food_surplus_after}</span></Tip></>}
         {unlock.yields.food > 0 && c.turns_to_eight_after !== undefined && population(c.city) < 8 && <><br /><Tip content={<div className="bd-note">As if the {unlock.name} were built today. New tiles are not counted.</div>}><span>{population(c.city) < 6 && c.turns_to_six_after !== undefined && <>{growth(6, c.turns_to_six_after)}<br /></>}{growth(8, c.turns_to_eight_after)}</span></Tip></>}</>}
     </li>)}</ul></details>}
   </div>;

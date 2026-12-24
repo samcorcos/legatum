@@ -300,19 +300,23 @@ for (const size of SIZES) test.describe(`Cities overview ${size.width}x${size.he
     const forge = await detailOf('Forge');
     const needs = forge.getByText('Needs a Workshop first.', { exact: true });
     await expect(needs).toBeVisible();
+    await expect(forge.locator('.wtb-toggle')).toHaveText('Compare all 5 cities');
     await forge.locator('.wtb > summary').click();
+    await expect(forge.locator('.wtb-toggle')).toHaveText('Hide the list');
     await expect(needs).toBeHidden();
     const figures = forge.locator('details:not(.wtb)');
     await figures.locator('summary').click();
     const listed = await forge.locator('.wtb-row[data-state="later"] .wtb-city, .wtb-row[data-state="ready"] .wtb-city').allTextContents();
     expect(listed.length).toBeGreaterThan(1);
     expect(await figures.locator('li > b').allTextContents()).toEqual(listed);
+    await expect(figures.locator('li').first()).toContainText('(+3)');
     await figures.scrollIntoViewIfNeeded();
     await shot(page, size, '14-forge-figures-in-order');
     // The core's figures with an Air Defence are the city's own with nothing in production, so there is nothing to list.
     // Basel is on a Gold project, which moves its yields of today.
     const air = await detailOf('AirDefence');
     await expect(air.locator('.wtb')).toBeVisible();
+    await expect(air).toContainText('Stops one enemy air strike on this city each turn.');
     await expect(air.getByText('City forecasts')).toHaveCount(0);
     await air.scrollIntoViewIfNeeded();
     await shot(page, size, '15-air-defence-no-figures');

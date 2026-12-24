@@ -81,7 +81,10 @@ describe('city forecasts', () => {
     };
     // With a Where to build list, that leaves nothing for the section to say.
     expect(show(600)).not.toContain('City forecasts');
-    expect(show(600, { total: { ...yields.total, gold: 9 } })).toContain('City forecasts');
+    // It has no yield to name, so it says its short rule.
+    expect(show(600)).toContain('Air Defence · Stops one enemy air strike on this city each turn. Stealth Bombers pass it.');
+    expect(show(600, { total: { ...yields.total, gold: 9 } })).toMatch(/City forecasts.*9 Food · 0 Production · 9 Gold \(\+5\) · 3 Science/);
+    expect(show(600, { total: { ...yields.total, gold: 3 } })).toContain('3 Gold (−1)');
     // A cheap one keeps its build turns.
     expect(show(50)).toContain('Roma: 5 turns to build from scratch');
     expect(show(50)).not.toContain('9 Food');
