@@ -1886,7 +1886,7 @@ mod tests {
         mine.team = view.team;
         mine.vp = mine.target;
         mine.victory_hold = hold(10);
-        view.standings = vec![theirs, mine];
+        *view.standings = vec![theirs, mine];
         let said = |view: &PlayerView, words: &str| {
             let m = age_moment(view, 3);
             assert!(m.lines.iter().any(|l| l.contains(words)), "{words}: {m:?}");
