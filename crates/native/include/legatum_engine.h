@@ -44,8 +44,8 @@ int32_t legatum_map_tap(LegatumMap *map, float x, float y, int32_t *q, int32_t *
 // Where the centre of the tile at axial (q, r) is drawn, in pixels of the layer (*x, *y; may be off screen). 1 if a
 // map is shown, else 0.
 int32_t legatum_map_place(LegatumMap *map, int32_t q, int32_t r, float *x, float *y);
-// Centre the map on the tile at axial (q, r): eased over a moment if animate, else at once. Asked
-// before the new turn is on screen, it waits until their team's fights have been shown.
+// Bring the tile at axial (q, r) to the middle of the part of the map no panel covers: eased over a moment
+// if animate, else at once. Asked before the new turn is on screen, it waits until their team's fights have been shown.
 void legatum_map_focus(LegatumMap *map, int32_t q, int32_t r, int32_t animate);
 void legatum_map_zoom(LegatumMap *map, float factor, float x, float y);
 // Draw one frame; returns the CPU time it took in microseconds (at least 1), or 0 if no frame was submitted.

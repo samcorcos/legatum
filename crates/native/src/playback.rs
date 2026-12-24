@@ -186,11 +186,14 @@ impl Stage {
         }
     }
 
-    /// The player taps the map: every fight still waiting its turn plays now. The camera stays with them, but for the
-    /// new turn's first unit, whose tray is open.
+    /// The player taps the map: every fight still waiting its turn plays now. The camera glides to no further fight;
+    /// once those have played it goes to the new turn's first unit, whose tray is open, if that is out of sight. A
+    /// second tap before then keeps the map where it is: it never moves under a player who is aiming.
     pub fn skip(&mut self, now: f64) {
-        if let Some(s) = &mut self.on {
-            s.taken = true;
+        if let Some(s) = &mut self.on
+            && std::mem::replace(&mut s.taken, true)
+        {
+            self.held = None;
         }
         if let Some(s) = &mut self.on
             && let Some(plan) = &s.plan
@@ -440,6 +443,13 @@ mod tests {
             Some(Look::Unit(Hex::new(1, 1))),
             "its tray is open, so it is not left out of sight"
         );
+        // A second tap while they play: the map no longer moves by itself.
+        let mut s = stage(3, false);
+        s.go_now(Hex::new(1, 1));
+        s.sync(Some(3), 10.0);
+        s.skip(10.1);
+        s.skip(10.3);
+        assert_eq!(s.look(end_of(&s), |_| false), None);
         // In sight already: the player's view stays.
         let mut s = stage(3, false);
         s.go_now(Hex::new(1, 1));

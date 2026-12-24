@@ -390,7 +390,8 @@ impl NativeMap {
         (battle.is_some() || land.is_some()).then_some(MapSounds { battle, land })
     }
 
-    /// Glide to where the playback wants the camera, if anywhere: the middle of the part of the map no panel covers.
+    /// Glide to where the playback wants the camera, if anywhere: the middle of the part of the map no panel covers;
+    /// a fight goes half a tile lower.
     fn look(&mut self, now: f64) {
         let (w, h) = (self.config.width as f32, self.config.height as f32);
         let (cam, clear) = (self.camera, Clear::of(h, self.covered, self.dpr_hint));
@@ -1030,8 +1031,8 @@ pub unsafe extern "C" fn legatum_map_place(
     }
 }
 
-/// Centre the map on the tile at axial (`q`, `r`): eased over a moment if `animate`, else at once. A pan or pinch
-/// stops a glide.
+/// Bring the tile at axial (`q`, `r`) to the middle of the part of the map no panel covers: eased over a moment if
+/// `animate`, else at once. A pan or pinch stops a glide.
 #[unsafe(no_mangle)]
 pub extern "C" fn legatum_map_focus(map: *mut NativeMap, q: i32, r: i32, animate: i32) {
     with_map(map, |m| m.focus(legatum_core::Hex::new(q, r), animate != 0));
@@ -1242,7 +1243,6 @@ mod tests {
             assert!((y - 475.0 - drop).abs() < 0.1, "{y} at zoom {zoom}");
             assert!(clear.in_sight(&cam, fight, w, h));
         }
-        cam.zoom = opening_zoom(dpr);
         // An open picker leaves no room: the camera aims as if nothing covered the map.
         assert_eq!(Clear::of(h, (200.0, 800.0), dpr), whole);
     }

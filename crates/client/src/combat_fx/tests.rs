@@ -237,7 +237,7 @@ fn our_fights_queue_with_losses_first_and_others_play_behind_them() {
 }
 
 #[test]
-fn skipping_starts_every_waiting_fight_and_frees_the_camera() {
+fn skipping_starts_every_waiting_fight_and_frees_the_camera_after_them() {
     let (events, view, ids) = three_fights();
     let plan = build_combat_plan(&events, Some(&view), &view, true).unwrap();
     let first = &plan.queue.as_ref().unwrap().beats[0];
