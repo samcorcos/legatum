@@ -77,16 +77,16 @@ describe('where to build', () => {
     expect(whereSummary(all).text).toBe('Every city already has it');
     // A city that has it is no reason; the line speaks for the others.
     const some = (...blockers: string[]) => whereSummary(whereToBuild(view([basel(), city({ id: 4, name: 'Chur' }), city({ id: 5, name: 'Sion' })], [unlock(GL, 'Philosophy', 600, { 3: stands, 4: { blocker: blockers[0] }, 5: { blocker: blockers[1] } })]), GL, [])).text;
-    expect(some('Build in a city with Library', 'Build in a city with Library')).toBe('No other city can build it now: they need a Library first');
-    // Opened from a city without it, "other" would read as "other than this one".
+    expect(some('Build in a city with Library', 'Build in a city with Library')).toBe("The cities without it can't build it now: they need a Library first");
+    // The same words wherever the list was opened.
     const from = (here: number) => whereSummary(whereToBuild(view([basel(), city({ id: 4, name: 'Chur' }), city({ id: 5, name: 'Sion' })], [unlock(GL, 'Philosophy', 600, { 3: stands, 4: { blocker: 'Build in a city with Library' }, 5: { blocker: 'Build in a city with Library' } })]), GL, []), here).text;
     expect(from(4)).toBe("The cities without it can't build it now: they need a Library first");
-    expect(from(3)).toBe('No other city can build it now: they need a Library first');
+    expect(from(3)).toBe("The cities without it can't build it now: they need a Library first");
     // The subject fits the reason.
     const pop = 'Requires population 5 (currently 3)';
-    expect(some(pop, pop)).toBe('No other city can build it now: they need population 5 (each has 3)');
+    expect(some(pop, pop)).toBe("The cities without it can't build it now: they need population 5 (each has 3)");
     const banks = 'Requires 2 owned Bank buildings (currently 1)';
-    expect(some(banks, banks)).toBe('No other city can build it now: you need 2 Banks (you have 1)');
+    expect(some(banks, banks)).toBe("The cities without it can't build it now: you need 2 Banks (you have 1)");
     // One city without it: the line is about that city.
     const one = (blocker: string, here?: number) => whereSummary(whereToBuild(view([basel(), city({ id: 4, name: 'Chur' })], [unlock(GL, 'Philosophy', 600, { 3: stands, 4: { blocker } })]), GL, []), here).text;
     expect(one('Build in a city with Library')).toBe("Chur can't build it now: it needs a Library first");
@@ -94,7 +94,7 @@ describe('where to build', () => {
     expect(one(pop, 3)).toBe("Chur can't build it now: it needs population 5 (has 3)");
     expect(one(banks)).toBe("Chur can't build it now: you need 2 Banks (you have 1)");
     expect(one('Resisting occupation')).toBe("Chur can't build it now: resisting occupation");
-    expect(some('Build in a city with Library', 'Requires population 5 (currently 3)')).toBe('No other city can build it now');
+    expect(some('Build in a city with Library', 'Requires population 5 (currently 3)')).toBe("The cities without it can't build it now");
   });
 
   it('names the Royal Tomb when its work stops every city, and pauses nothing', () => {
@@ -137,7 +137,7 @@ describe('where to build', () => {
     const other = { ...idleForge, id: 6, name: 'Thun' };
     expect(whereSummary(whereToBuild(view([idleForge, other], [factory]), FACTORY, [])).text).toBe('No city can build it now: every Forge is idle (no Iron)');
     const built = unlock(FACTORY, 'Electricity', 400, { 7: { blocker: 'The Factory already stands in this city' } });
-    expect(whereSummary(whereToBuild(view([idleForge, other, city({ id: 7, name: 'Visp' })], [built]), FACTORY, [])).text).toBe('No other city can build it now: every other Forge is idle (no Iron)');
+    expect(whereSummary(whereToBuild(view([idleForge, other, city({ id: 7, name: 'Visp' })], [built]), FACTORY, [])).text).toBe("The cities without it can't build it now: their Forge is idle (no Iron)");
     // The tomb's work ends by itself; the shortage doesn't, so the row keeps naming the resource.
     const tomb = whereToBuild({ ...view([idle, waiting], [factory]), actions: { tomb: { working: true } } } as unknown as PlayerView, FACTORY, []);
     expect(tomb.sites.map((s) => [s.reason, !!s.waits])).toEqual([['Needs Oil', false], ['Needs Oil', false]]);

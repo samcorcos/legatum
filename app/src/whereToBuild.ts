@@ -192,15 +192,16 @@ export function showsWhereToBuild(w: WhereToBuild): boolean {
 }
 
 /**
- * A city's reason, said for every city that can't build it, or for the only one (`one`). A row's reason has no
- * subject ("Needs a Bank first"); after "No city can build it now:" it gets one.
+ * A city's reason, said for every city, for those without the building when some city has it (`some`), or for the
+ * only one without it (`one`). A row's reason has no subject ("Needs a Bank first"); after "No city can build it now:"
+ * it gets one.
  */
-function sharedReason(reason: string, other: string, one: boolean, supply: boolean): string {
+function sharedReason(reason: string, some: boolean, one: boolean, supply: boolean): string {
   // Supply and the count of a building are the empire's, not a city's.
   if (/\(you have \d+\)$/.test(reason) || (supply && reason.startsWith('Needs '))) return reason.replace(/^Needs /, 'you need ');
   if (one) return reason.replace(/^Needs /, 'it needs ').replace(/^[A-Z]/, (c) => c.toLowerCase());
   // "Its Forge is idle" sits in a city's own row; this line speaks for them all.
-  if (reason.startsWith('Its ')) return reason.replace(/^Its /, `every ${other}`);
+  if (reason.startsWith('Its ')) return reason.replace(/^Its /, some ? 'their ' : 'every ');
   if (reason.startsWith('Needs ')) return reason.replace(/^Needs /, 'they need ').replace(/\(has (\d+)\)$/, '(each has $1)');
   return `${reason.charAt(0).toLowerCase()}${reason.slice(1)}`;
 }
@@ -238,18 +239,16 @@ export function whereSummary(w: WhereToBuild, here?: number, why = true): WhereS
     if (w.sites.some((s) => s.waits)) return { kind: 'none', text: 'Your cities build nothing while you work on the Royal Tomb' };
     const without = w.sites.filter((s) => s.reason !== ALREADY_BUILT);
     if (w.sites.length > 0 && without.length === 0) return { kind: 'none', text: ALL_HAVE_IT };
-    const other = without.length < w.sites.length ? 'other ' : '';
+    const some = without.length < w.sites.length;
     // When only one city lacks it, the line is about that city.
-    const only = other && without.length === 1 ? without[0] : null;
-    // Opened from a city that lacks it, "no other city" would read as "other than this one".
-    const fromOneWithout = !!other && without.some((s) => s.cityId === here);
+    const only = some && without.length === 1 ? without[0] : null;
     const none = only ? `${only.cityId === here ? 'This city' : only.name} can't build it now`
-      : fromOneWithout ? "The cities without it can't build it now" : `No ${other}city can build it now`;
+      : some ? "The cities without it can't build it now" : 'No city can build it now';
     // One city's reason is the answer only when every city without the building shares it.
     const reasons = [...new Set(without.map((s) => s.reason))];
     const shared = reasons.length === 1 ? reasons[0] : null;
     if (!shared) return { kind: 'none', text: none };
-    return { kind: 'none', text: `${none}: ${sharedReason(shared, other, !!only, without.every((s) => s.short))}`, reason: shared };
+    return { kind: 'none', text: `${none}: ${sharedReason(shared, some, !!only, without.every((s) => s.short))}`, reason: shared };
   }
   const mine = here === undefined ? undefined : w.sites.find((s) => s.cityId === here);
   const when = best.turns === null ? '' : `, done in ${turnsWord(best.turns)}`;
