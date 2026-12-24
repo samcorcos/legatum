@@ -785,12 +785,12 @@ export function momentsForTurn(events: readonly Event[], viewer: PlayerId, befor
         if (team.has(e.to) && !team.has(e.from)) {
           const d = city?.detail;
           push(i, e.to, { tier: 'major', at: city?.pos ?? null, title: cityName(e.city), kicker: 'A city taken',
-            // Resistance is in the effect: short windows and phones hide the detail lines. It breaks before "In", never after it.
-            effect: (city?.founder === e.to ? `Retaken from ${nameOf(e.from)}` : `Captured from ${nameOf(e.from)}`) + (d?.resistance ? ` · In\u00a0resistance for ${turnsWord(d.resistance)}` : ''),
+            // What resistance costs is in the effect: short windows and phones hide the detail lines. The phrase stays on one line.
+            effect: (city?.founder === e.to ? `Retaken from ${nameOf(e.from)}` : `Captured from ${nameOf(e.from)}`) + (d?.resistance ? ` · ${`Makes nothing for ${turnsWord(d.resistance)}`.replaceAll(' ', '\u00a0')}` : ''),
             lore: 'The banners changed. The city remains.', deltas: [], emblem: 'captured',
             details: [
               ...(d?.buildings.length ? [`Buildings kept: ${d.buildings.map((b) => itemName({ kind: 'Building', building: b }, faction(e.to))).join(', ')}.`] : []),
-              ...(d?.resistance ? ['It produces nothing until resistance ends.'] : []),
+              ...(d?.resistance ? ['It is in resistance until then.'] : []),
             ] });
         } else if (team.has(e.from) && !team.has(e.to)) {
           // A rival capital you held takes its point with it: the loss is said on the card, never left to the report.
