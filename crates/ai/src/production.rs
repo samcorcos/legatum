@@ -3162,7 +3162,7 @@ impl Planner<'_> {
                 .count() as i32;
             if army >= cities
                 && self.inca_net_food()
-                    < cities * 3 + legatum_core::data::INCA_MITA_ARMY_FOOD_UPKEEP
+                    < cities * 5 + legatum_core::data::INCA_MITA_ARMY_FOOD_UPKEEP
             {
                 return true;
             }
