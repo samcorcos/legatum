@@ -89,6 +89,24 @@ describe('what an aircraft is doing, in plain words', () => {
     expect(noTargetReason(v, city, 'Bomber')).toMatch(/within reach, but at Peace: declare War to strike/);
   });
 
+  it('an empire you have not met is never named, though an ally\'s sight shows it (#2805)', () => {
+    const { v, city, bomber } = wing(2, (view) => {
+      addUnit(view, 1, 'Spearman', fromOffset(11, 8));
+      addCity(view, 2, 'Sardis', fromOffset(12, 8));
+      view.players.forEach((p) => { p.team = p.id; });
+      view.team = 0;
+      view.diplomacy = { ...view.diplomacy, legacy: false, met: [1], strangers: [], relations: [] } as unknown as PlayerView['diplomacy'];
+    });
+    const met = empireOfPlayer(v, 1);
+    expect(spotsIn(v, city, 8).peaceful.map((s) => s.name).sort()).toEqual(['Sardis · Unknown empire', 'Spearman · Unknown empire', `Spearman · ${met.split(' · ')[0]}`].sort());
+    expect(airHeadline(bomber, city, airState(v, city, bomber, [], undefined), v)).toBe(`${met} and an unknown empire are within reach, but at Peace`);
+    v.diplomacy!.met = [];
+    expect(noTargetReason(v, city, 'Bomber')).toMatch(/^2 unknown empires are within reach, but at Peace: /);
+    v.units = v.units.filter((u) => u.owner !== 1);
+    expect(noTargetReason(v, city, 'Bomber')).toMatch(/^An unknown empire is within reach, but at Peace: /);
+    expect(airChoices(v, city, bomber, [], [], undefined).status).toBe('Needs orders · At Peace with an unknown empire');
+  });
+
   it('spared barbarians are in reach but ask for no answer, and the reason says so', () => {
     const { v, city, fighter, bomber } = wing(null, (view) => {
       view.players.find((p) => p.id === view.me)!.faction = 'Celts';

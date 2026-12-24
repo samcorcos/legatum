@@ -82,6 +82,19 @@ pub fn owner_name(view: &PlayerView, owner: PlayerId) -> String {
     }
 }
 
+/// An owner in a target's name (TS `rowOwner`). An ally's sight shows empires you haven't met, and those stay unnamed.
+fn row_owner(view: &PlayerView, owner: PlayerId) -> String {
+    if unmet(view, owner) {
+        "Unknown empire".into()
+    } else {
+        owner_name(view, owner)
+    }
+}
+
+fn unmet(view: &PlayerView, owner: PlayerId) -> bool {
+    team_of(view, owner).is_some_and(|t| crate::diplomacy::unmet_team(view, t))
+}
+
 /// One target tile (TS `Spot`): a city and its garrison are one target.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct Spot {
@@ -124,7 +137,7 @@ pub fn spots_in(
         .filter(|c| c.owner != view.me && c.visible && near(c.pos))
     {
         let garrison = kinds_at(c.pos);
-        let empire = owner_name(view, c.owner);
+        let empire = row_owner(view, c.owner);
         let mut name = if garrison.is_empty() {
             c.name.clone()
         } else {
@@ -157,7 +170,7 @@ pub fn spots_in(
             name: format!(
                 "{} · {}",
                 kinds_at(u.pos),
-                owner_name(view, u.owner)
+                row_owner(view, u.owner)
                     .split(" · ")
                     .next()
                     .unwrap_or_default()
@@ -301,17 +314,10 @@ pub fn air_state(
     if is_fighter(plane.kind) {
         AirState::Guard { targets, held }
     } else {
-        let mut names: Vec<String> = Vec::new();
-        for s in &peaceful {
-            let n = owner_name(view, s.owner);
-            if !names.contains(&n) {
-                names.push(n);
-            }
-        }
         AirState::Idle {
             targets,
             held,
-            peaceful: names,
+            peaceful: peace_with(view, &peaceful),
         }
     }
 }
@@ -320,10 +326,39 @@ fn plural(n: usize, word: &str) -> String {
     format!("{n} {word}{}", if n == 1 { "" } else { "s" })
 }
 
-/// "Byzantium is" / "Byzantium and Sparta are".
-fn is_are(names: &[String]) -> String {
+/// Who is in range but not at War with you, each once (TS `peaceWith`). Empires not met go last and are counted:
+/// "Byzantium", "2 unknown empires".
+pub fn peace_with(view: &PlayerView, peaceful: &[Spot]) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    let mut hidden: Vec<PlayerId> = Vec::new();
+    for s in peaceful {
+        if unmet(view, s.owner) {
+            if !hidden.contains(&s.owner) {
+                hidden.push(s.owner);
+            }
+        } else {
+            let n = owner_name(view, s.owner);
+            if !names.contains(&n) {
+                names.push(n);
+            }
+        }
+    }
+    match hidden.len() {
+        0 => {}
+        1 => names.push(crate::coalition::UNKNOWN_EMPIRE.into()),
+        n => names.push(format!("{n} unknown empires")),
+    }
+    names
+}
+
+/// `peace_with` to start a sentence: "Byzantium is" / "Byzantium and an unknown empire are".
+pub fn is_are(names: &[String]) -> String {
     let one = names.len() == 1 && !names[0].ends_with('s');
-    format!("{} {}", names.join(" and "), if one { "is" } else { "are" })
+    format!(
+        "{} {}",
+        crate::coalition::capitalised(&names.join(" and ")),
+        if one { "is" } else { "are" }
+    )
 }
 
 /// What a queued air order aims at, in a word or two: "Surat", "the Rifleman", "the barbarian camp".

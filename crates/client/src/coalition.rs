@@ -108,10 +108,12 @@ pub fn upkeep_waiver(view: &PlayerView, team: TeamId) -> Option<String> {
     ))
 }
 
-/// "the Swiss" to start a sentence: "The Swiss".
+/// "the Swiss" to start a sentence: "The Swiss". "an unknown empire": "An unknown empire".
 pub fn capitalised(s: &str) -> String {
-    s.strip_prefix("the ")
-        .map_or_else(|| s.to_string(), |rest| format!("The {rest}"))
+    let mut c = s.chars();
+    c.next()
+        .map(|f| f.to_uppercase().chain(c).collect())
+        .unwrap_or_default()
 }
 
 fn alive(view: &PlayerView, team: TeamId) -> bool {

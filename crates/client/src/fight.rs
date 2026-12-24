@@ -208,7 +208,7 @@ fn faction_of(view: &PlayerView, owner: PlayerId) -> Option<Faction> {
 }
 
 /// The city owner's name for its Walls ("Alpine Redoubt").
-fn walls_name(view: &PlayerView, city: &CityView) -> &'static str {
+pub fn walls_name(view: &PlayerView, city: &CityView) -> &'static str {
     match met_faction(view, city.owner) {
         Some(f) => data::building_name_for(f, BuildingKind::Walls),
         None => data::building_name(BuildingKind::Walls),
