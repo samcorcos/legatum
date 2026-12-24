@@ -188,8 +188,11 @@ fn a_city_lost_and_the_end_fire_when_a_neighbour_takes_everything() {
         .iter()
         .find(|m| matches!(m.kind, "fallen" | "defeat"))
         .unwrap_or_else(|| panic!("your fall: {seen:?}"));
-    assert_eq!((end.kind, end.title.as_str()), ("defeat", "Mongols win"));
-    assert_eq!(end.lines[0], "Mongols are the last empire standing.");
+    assert_eq!(
+        (end.kind, end.title.as_str()),
+        ("defeat", "The Mongols win")
+    );
+    assert_eq!(end.lines[0], "The Mongols are the last empire standing.");
     assert_eq!(
         (end.primary.as_str(), end.later, end.later_action),
         ("Game report", Some("View the map"), None)

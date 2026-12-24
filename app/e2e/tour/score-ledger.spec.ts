@@ -136,7 +136,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
       const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]);
       const rivals = v.standings.filter((r) => r.team !== v.team).slice(0, 2);
       rivals.forEach((r, i) => {
-        r.vp = r.target; r.victory_hold = { turns_held: 3 + i, turns_needed: 10 };
+        r.vp = r.target; r.victory_hold = { turns_held: i ? 8 : 3, turns_needed: 10 };
         const holder = v.players.find((p) => p.id === r.members[0])!;
         holder.faction = i ? 'Byzantium' : 'Mongols';
         const taken = v.cities.filter((c) => c.owner !== v.me)[i]!;

@@ -129,6 +129,9 @@
 .right-sidebar .vhc-hold:last-child { border-bottom: 0; }
 .right-sidebar .vhc-hold-text b { font: 600 20px/1.1 var(--display); white-space: normal; text-wrap: balance; }
 .right-sidebar .vhc-hold-text small { font-size: 12px; }
+/* The last two turns: a rival's countdown turns red, yours keeps clear of its gilt ring. */
+.right-sidebar .vhc-hold.rival.last .vhc-hold-text b { color: var(--bad); }
+.right-sidebar .vhc-hold.mine.last { padding-inline: 4px; }
 .right-sidebar .vhc-hold-meter { grid-column: 2; width: 100%; margin-top: 3px; height: 5px; }
 .right-sidebar .vhc-hold-meter i { flex: 1; height: 5px; }
 
