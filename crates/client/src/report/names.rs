@@ -213,8 +213,13 @@ impl Ctx<'_> {
         }
     }
 
-    /// A team's empire (TS `ctx.empireName`).
+    /// A team's empire as a sentence names it: "the Celts", "Sparta".
     pub fn empire(&self, team: TeamId) -> String {
+        with_the(&self.empire_label(team))
+    }
+
+    /// A team's bare name (TS `ctx.empireName`), for the verb that follows.
+    pub fn empire_label(&self, team: TeamId) -> String {
         if unmet_team(self.after, team) {
             UNKNOWN_EMPIRE.into()
         } else {
