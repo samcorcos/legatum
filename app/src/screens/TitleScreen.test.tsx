@@ -310,10 +310,9 @@ it('a synced game still loading says nothing after Sign out, and a failed one gi
   try {
     await show(<TitleScreen />);
     const cloud = () => host.querySelector('[data-testid="continue-cloud"]') as HTMLButtonElement;
-    cloud().focus();
     await press(cloud());
-    // A browser drops the focus of a button that is disabled; happy-dom does not.
-    cloud().blur();
+    // A browser drops the focus of a button that is disabled. happy-dom does not, but never focuses a pressed one either.
+    expect(document.activeElement).toBe(document.body);
     await act(async () => answer(new Response('unavailable', { status: 503 })));
     await wait(50);
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('try again');
