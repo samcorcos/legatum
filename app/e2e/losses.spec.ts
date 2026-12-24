@@ -267,7 +267,7 @@ for (const [width, height] of [[1000, 600], [900, 760]] as const) test(`${width}
   const promo = page.locator('.promo-modal');
   if (await promo.isVisible()) { await page.keyboard.press('Escape'); await expect(promo).toHaveCount(0); }
   // Your fights this turn: a rival's strikes on two of your units, played slowly so the strip stays up.
-  const play = () => page.evaluate(async () => {
+  await page.evaluate(async () => {
     const file = '/src/map/combatFx.ts';
     const { buildCombatPlan } = await import(/* @vite-ignore */ file);
     const store = (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum;
@@ -280,7 +280,6 @@ for (const [width, height] of [[1000, 600], [900, 760]] as const) test(`${width}
     for (const b of plan.queue!.beats) b.label = 'Hit by an air strike';
     store.setState({ anim: { start: performance.now(), duration: 0, rate: 0.1, paths: new Map(), plan, moments: null } });
   });
-  await play();
   const strip = page.getByTestId('fight-strip');
   await expect(strip).toBeVisible();
   const ribbon = await page.getByTestId('leader-ribbon').boundingBox();
@@ -299,26 +298,50 @@ for (const [width, height] of [[1000, 600], [900, 760]] as const) test(`${width}
   }
   await mkdir(art, { recursive: true });
   await page.screenshot({ path: `${art}/${width}x${height}-8-empires-strip.png` });
+});
 
-  // With the report open, Skip pressed twice in a hurry skips the fights and leaves the report, which moves up under the
-  // pointer. Esc does one thing at a time too: the fights first, then the report (#2428).
-  const report = page.locator('.report'), open = () => page.evaluate(() => {
-    const store = (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum, s = store.getState();
-    const report = s.report ?? { turn: 116, hash: 'e2e', events: [], moments: [], lines: s.views!.map(() => []) };
-    store.setState({ report, reportHistory: s.reportHistory.length ? s.reportHistory : [report], reportOpen: true });
+// With the report open, Skip pressed twice in a hurry skips the fights and leaves the report, which moves up under the
+// pointer. Esc does one thing at a time too: the fights first, then the report (#2428).
+test('1000: a double click on Skip, or one Esc, leaves the turn report open', async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.setViewportSize({ width: 1000, height: 600 });
+  await page.addInitScript(() => {
+    if (location.protocol.startsWith('http')) localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: ['welcome'] }));
   });
-  await open();
+  await page.goto('/?client=wasm');
+  await expect(page.getByRole('button', { name: /^Single Player/ })).toBeVisible({ timeout: 60_000 });
+  await inject(page);
+  await expect(page.locator('[data-game-map]')).toBeVisible({ timeout: 60_000 });
+  await inject(page);
+  const strip = page.getByTestId('fight-strip'), skip = strip.getByRole('button', { name: /Skip/ }), report = page.locator('.report');
+  const turn = await page.evaluateHandle(() => (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum.getState().anim!);
+  const play = async () => {
+    await turn.evaluate((anim) => (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum.setState({ anim: { ...anim, start: performance.now(), rate: 0.1 } }));
+    await expect(strip).toBeVisible();
+  };
+  // Only the report is left once the fights end: its Close is where Skip was.
+  await page.getByRole('button', { name: 'Dismiss losses' }).click({ timeout: 30_000 });
+  await page.evaluate(() => (window as unknown as { legatum: typeof import('../src/store').useGame }).legatum.setState({ reportOpen: true }));
   await expect(report).toBeVisible();
-  const under = await skip.boundingBox();
-  await page.mouse.dblclick(under!.x + under!.width - 12, under!.y + under!.height / 2, { delay: 40 });
-  await expect(strip).toHaveCount(0);
-  await page.screenshot({ path: `${art}/${width}x${height}-after-double-skip.png` });
-  await expect(report).toBeVisible();
+  await report.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => null));
+  const close = (await report.getByRole('button', { name: 'Close report' }).boundingBox())!;
   await play();
-  await expect(strip).toBeVisible();
+  const from = (await skip.boundingBox())!;
+  const x = (Math.max(from.x, close.x) + Math.min(from.x + from.width, close.x + close.width)) / 2;
+  const y = (Math.max(from.y, close.y) + Math.min(from.y + from.height, close.y + close.height)) / 2;
+  expect(x > from.x && x < from.x + from.width && y > from.y && y < from.y + from.height, `Skip ${JSON.stringify(from)} and Close ${JSON.stringify(close)} overlap`).toBe(true);
+  await page.mouse.dblclick(x, y, { delay: 40 });
+  await expect(strip).toHaveCount(0);
+  await page.waitForTimeout(300);
+  await expect(report, 'a double click on Skip').toBeVisible();
+  // Off the button, so no hover tip takes the first Esc.
+  await page.mouse.move(500, 560);
+  await expect(page.locator('.tip-bubble:visible')).toHaveCount(0);
+  await play();
   await page.keyboard.press('Escape');
   await expect(strip).toHaveCount(0);
-  await expect(report).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(report, 'the first Esc').toBeVisible();
   await page.keyboard.press('Escape');
   await expect(report).toHaveCount(0);
 });
