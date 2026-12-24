@@ -8,7 +8,7 @@ let owner: string | null = 'me';
 vi.mock('../platform/accounts', async (original) => ({
   ...(await original<typeof import('../platform/accounts')>()),
   accountsEnabled: () => true,
-  useAccount: () => ({ session: { account: { id: 'me', email: 'a@example.com' } }, syncState: 'synced' }),
+  useAccount: () => ({ session: { account: { id: 'me', email: 'a@example.com' } }, syncState: 'synced', cloudSaves: [] }),
   getCampaignOwner: () => owner,
 }));
 
@@ -26,19 +26,24 @@ it.each([
   unmount();
 });
 
-it.each(['Settings', 'Account'])('gives the focus back to the Menu button when %s closes', (row) => {
+it.each([
+  ['Settings', 'a key', 0, 'Menu'],
+  ['Account', 'a key', 0, 'Menu'],
+  // After a click the map takes the keys, so Return plays on instead of opening the menu again.
+  ['Settings', 'a click', 1, 'Map'],
+  ['Account', 'a click', 1, 'Map'],
+])('%s opened with %s gives the focus back to the right place', (row, _how, detail, back) => {
   owner = null;
   // A browser gives the focus back to whatever held it when the dialog opened; happy-dom doesn't, so read that here.
-  const heldBy: (Element | null)[] = [];
+  const heldBy: (string | null | undefined)[] = [];
   const showModal = vi.spyOn(HTMLDialogElement.prototype, 'showModal').mockImplementation(function (this: HTMLDialogElement) {
-    heldBy.push(document.activeElement);
+    heldBy.push(document.activeElement?.getAttribute('aria-label'));
     this.setAttribute('open', '');
   });
-  const { container, unmount } = render(<GameMenu />);
-  const menu = screen.getByRole('button', { name: 'Menu' });
-  fireEvent.click(menu);
-  fireEvent.click(screen.getByRole('button', { name: row }));
-  expect(heldBy).toEqual([menu]);
+  const { container, unmount } = render(<><div data-game-map="" tabIndex={0} aria-label="Map" /><GameMenu /></>);
+  fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+  fireEvent.click(screen.getByRole('button', { name: row }), { detail });
+  expect(heldBy).toEqual([back]);
   // The advisor's card stays away while any of the menu's windows is open.
   expect(container.querySelector('dialog')!.hasAttribute('data-game-overlay')).toBe(true);
   unmount();
