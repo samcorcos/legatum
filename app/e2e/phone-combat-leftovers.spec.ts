@@ -235,9 +235,9 @@ for (const size of SIZES) test.describe(`Phone combat leftovers at ${size.width}
     const fits = () => status.evaluate((el) => el.scrollHeight <= el.clientHeight + 1);
     expect(await fits()).toBe(true);
     // Measured on a copy in the same place, so React's own node is left alone.
-    for (const words of ['Switzerland and an unknown empire', 'Switzerland and 2 unknown empires']) expect(await status.evaluate((el, words) => {
+    for (const words of ['At Peace with Switzerland and an unknown empire', 'At Peace with Switzerland and 2 unknown empires', 'Not at War with Switzerland and an unknown empire']) expect(await status.evaluate((el, words) => {
       const copy = el.cloneNode() as HTMLElement;
-      copy.textContent = `At Peace with ${words}`;
+      copy.textContent = words;
       el.after(copy);
       const ok = copy.scrollHeight <= copy.clientHeight + 1;
       copy.remove();
