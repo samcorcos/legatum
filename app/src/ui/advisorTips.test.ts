@@ -584,7 +584,16 @@ describe('siege tip', () => {
     const { v, unit, walled, city } = await besieging();
     v.research.known = [...v.research.known, 'Mathematics'];
     unit.siege_offer = { price: { total: 0, parts: [] }, blocker: 'Siege: needs 1 Iron: you have none yet.' };
-    expect(strategyTip(v, {})).toMatchObject({ title: 'Get Iron to equip Siege' });
+    v.supply = [iron({ supplied: { total: 0, parts: [] } })];
+    expect(strategyTip(v, {})).toMatchObject({ title: 'Get Iron to equip Siege', steps: [{ instruction: 'Bring an Iron deposit inside your borders.' }] });
+    // All of it leased out: it has a deposit, so the tip asks for another or a Mine.
+    v.supply = [iron({ supplied: { total: 0, parts: [['Iron near Rome', 1], ['Leased out', -1]] } })];
+    expect(strategyTip(v, {})?.steps[0].instruction).toBe('Bring another Iron deposit inside your borders, or build a Mine on one for +1 Iron.');
+    // A Levy takes any new Iron too: nothing to do until it ends.
+    const me = v.players.find((p) => p.id === v.me)!;
+    me.levy = { until: 60, resources: ['Iron'] };
+    expect(strategyTip(v, {})?.id).not.toBe(`tip:siege:${walled.owner}`);
+    me.levy = null;
     unit.siege_offer = { price: { total: 0, parts: [] }, blocker: 'Siege is equipped only in your own territory' };
     expect(strategyTip(v, {})).toMatchObject({ title: 'Equip Siege at home', steps: [{ target: { kind: 'tile', hex: unit.pos } }, { target: { kind: 'tile', hex: city.pos } }] });
     walled.walls_breached = true;

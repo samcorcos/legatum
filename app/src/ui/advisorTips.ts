@@ -9,7 +9,7 @@ import { attacksInMelee, buildingStatsFor, builtInSiege, isNoGoldPlayer, itemKey
 import { siegeTier } from '../combat';
 import { airState, airUpgrades, guardRange } from '../airWing';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
-import { fixClause, withArticle, withThe } from '../resources';
+import { fixClause, levyUntil, suppliesAny, withArticle, withThe } from '../resources';
 import { siegeBlocker, upgradeCheck } from './UnitImprovements';
 import { pendingSpend } from './productionPurchases';
 import { effectiveProduction, productionQueue } from '../orders';
@@ -358,9 +358,12 @@ function siegeTip(v: PlayerView, touch: boolean, selection: { kind: string; id: 
   }
   const blockers = byDistance.map((u) => u.siege_offer?.blocker ?? '');
   if (blockers.some((b) => b.includes('Iron'))) {
+    const iron = v.supply?.find((s) => s.resource === 'Iron');
+    // A Levy takes new Iron too, so there is nothing to do until it ends.
+    if (iron && levyUntil(v, iron) !== null) return null;
     return { key, kind: 'siege', title: 'Get Iron to equip Siege',
       why: `${walls} Each unit needs 1 spare Iron to equip Siege.`,
-      steps: [{ instruction: fixClause('Iron', (v.supply?.find((s) => s.resource === 'Iron')?.supplied.total ?? 0) > 0, faction), target: null }] };
+      steps: [{ instruction: fixClause('Iron', !!iron && suppliesAny(iron), faction), target: null }] };
   }
   const outside = byDistance.find((u) => u.siege_offer?.blocker?.includes('territory'));
   const home = outside && nearest(cities, outside.pos);
