@@ -294,7 +294,8 @@ pub(crate) fn wild_window(
     {
         let slack = if hard { 0 } else { WILD_PLAYBOOK_SLACK };
         return (base + gain + slack >= target && time_to_hold)
-            || is_late(view, decisions.celts_wild_late as u32, open_end);
+            || (!(hard && view.turn_limit.is_none())
+                && is_late(view, decisions.celts_wild_late as u32, open_end));
     }
     (base + gain >= target && time_to_hold) || is_late(view, WILD_LATE_PERCENT, open_end)
 }
@@ -773,10 +774,14 @@ mod tests {
                 action: Action::CallTheWild,
             })
         };
-        // Non-closing Wild holds at T210 (70%) and at 7/10 VP (slack=0), firing at T285 (95%).
+        // Non-closing Wild holds at T210 (70%), at 7/10 VP (slack=0), and at T285 in open-ended
+        // games (no turn-300 tiebreak), firing at T285 only when a turn limit is set.
         assert!(!calls_wild(&celts_view(210, 5, 10, 1)));
         assert!(!calls_wild(&celts_view(180, 7, 10, 1)));
-        assert!(calls_wild(&celts_view(285, 5, 10, 1)));
+        assert!(!calls_wild(&celts_view(285, 5, 10, 1)));
+        let mut capped_285 = celts_view(285, 5, 10, 1);
+        capped_285.turn_limit = Some(300);
+        assert!(calls_wild(&capped_285));
         // Closing Wild (8/10 -> 10/10) fires immediately even with an existing sack/rite camp
         // (`with_camp = 1`, `sites.len() = 1 < cities = 2`), which previously stalled in SearchBrain.
         assert!(calls_wild(&celts_view(180, 8, 10, 1)));
