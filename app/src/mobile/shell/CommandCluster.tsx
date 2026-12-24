@@ -50,7 +50,7 @@ export function CommandCluster({ onOpenTurn }: { onOpenTurn: () => void }) {
       <span><small>Observing</small><b>{canAdvance ? ready ? 'Waiting…' : 'End turn' : 'Watching'}</b></span>
     </button>;
   } else if (ready) {
-    plaque = <button type="button" className="m-fl m-next plain quiet" disabled={busy} onClick={() => requestReady(seat)}>
+    plaque = <button type="button" className="m-fl m-next plain quiet" disabled={busy || disconnected} onClick={() => requestReady(seat)}>
       <span><small>{waitingOn ? `Waiting for ${waitingOn} ${waitingOn === 1 ? 'player' : 'players'}` : 'Resolving…'}</small><b>Keep planning</b></span>
     </button>;
   } else if (next) {

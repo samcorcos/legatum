@@ -91,7 +91,7 @@ function TurnBlock({ view, turn, extra }: { view: PlayerView; turn: Turn; extra?
   if (view.finished) {
     top = 'Game over'; what = 'Game report'; act = () => useGame.getState().openGameReport(); disabled = busy || !view.history;
   } else if (ready) {
-    top = waiting.length ? `Waiting for ${waiting.join(', ')}…` : 'Resolving…'; what = 'Keep planning'; act = () => requestReady(seat); disabled = busy;
+    top = waiting.length ? `Waiting for ${waiting.join(', ')}…` : 'Resolving…'; what = 'Keep planning'; act = () => requestReady(seat);
   } else if (next) {
     const w = words(next), at = decisions.indexOf(next) + 1;
     top = <><span>{w.kicker}</span><span>{at} of {decisions.length} <Kbd>Return</Kbd></span></>;

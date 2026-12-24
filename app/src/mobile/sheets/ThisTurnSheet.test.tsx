@@ -85,6 +85,16 @@ it('with the connection down, the end button neither looks armed nor asks for a 
   expect([...host.querySelectorAll('header .m-mut')].map((e) => e.textContent)).toEqual(['· Timer unavailable']);
 });
 
+it('with the connection down, Keep planning is off: Ready can only be taken back once the host hears it', () => {
+  const view = useGame.getState().views![0]!;
+  useGame.setState({ ready: [true], client: new RemoteClient(0, 'Ana'), net: { status: { mode: 'server', has_game: true, turn: view.turn, seats: [], is_local: false }, seats: [], mySeat: 0, conn: 'open', turnSecondsLeft: 75 } });
+  act(() => root.render(<ThisTurnSheet onClose={onClose} />));
+  const keep = () => [...host.querySelectorAll<HTMLButtonElement>('footer button, button')].find((b) => b.textContent === 'Keep planning')!;
+  expect(keep().disabled).toBe(false);
+  act(() => useGame.setState({ net: { ...useGame.getState().net!, conn: 'closed' } }));
+  expect(keep().disabled).toBe(true);
+});
+
 it('someone watching AI empires reads the whole view they picked, with no team to choose', () => {
   const view = useGame.getState().views![0]!;
   const line = { category: 'cities' as const, text: 'Rival city grew', details: [], at: null, players: [view.players.find((p) => p.team !== view.team)!.id], weight: 1 as const, tone: 'neutral' as const };

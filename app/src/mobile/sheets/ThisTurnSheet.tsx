@@ -204,7 +204,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
     const can = canResolveToEnd(view, net, spectator);
     foot = can ? <button type="button" className="m-btn pri grow" disabled={blocked || ready} onClick={() => { close(); readyAndPass(); }}>{ready ? 'Waiting…' : 'End turn'}</button> : null;
   } else if (ready) {
-    foot = <button type="button" className="m-btn grow" disabled={busy} onClick={() => requestReady(seat)}>Keep planning</button>;
+    foot = <button type="button" className="m-btn grow" disabled={busy || disconnected} onClick={() => requestReady(seat)}>Keep planning</button>;
   } else if (next) {
     const w = nextWords(view, next, next.kind === 'siege' ? alarms.find((a) => a.cityId === next.id)?.forecast.short : undefined);
     foot = <>
