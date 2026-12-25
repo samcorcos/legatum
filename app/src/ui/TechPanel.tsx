@@ -140,6 +140,6 @@ export function TechPanel() {
         </>}
       </section>}
       <TechTree view={forecastView} faction={faction} queue={queue} schedule={schedule} goal={goal} locked={locked} complete={complete} watching={observerActive} open={visible} pending={pendingResearchQueue(seatOrders) !== null} onResearchNow={researchNow} onReplace={replaceOnTree} onQueue={queueOnTree} onRemove={remove} onClearQueue={locked ? undefined : () => editQueue([])} onGoal={setGoal} />
-      <div className="modal-foot muted">{complete ? "Forecasts use today's Science." : "Forecasts use today's Science, prices and discounts; other empires and city growth can change them. Stored Science carries over, with at most one technology finished per turn."}</div>
+      <div className="modal-foot muted">Forecasts use today's Science, prices and discounts; other empires and city growth can change them. Stored Science carries over, with at most one technology finished per turn.</div>
   </dialog>;
 }

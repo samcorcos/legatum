@@ -125,6 +125,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
       // The card the side panel describes is always in view, never behind the panel or past the edge.
       const at = choice ? pos.get(choice) : undefined;
       if (at && at.x + W + 24 > el.scrollLeft + el.clientWidth) el.scrollLeft = at.x + W + 24 - el.clientWidth;
+      if (at && at.y + H + 8 > el.clientHeight) el.scrollTop = at.y + H + 8 - el.clientHeight;
     });
     return () => cancelAnimationFrame(frame);
   }, [open, r.era, layout]);
