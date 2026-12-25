@@ -861,3 +861,13 @@ it('in a Blitz score game, the report legend lists final scores in score order a
   expect(report.textContent).toContain('Target 10 VP');
   expect(report.querySelector('.pg-note')!.textContent).toMatch(/^Final scores are on the right\./);
 });
+
+it('lists the winner above you when the win was not on VP', () => {
+  const v = useGame.getState().views![0];
+  const rival = v.standings.find((s) => s.team !== v.team)!.team;
+  const standings = v.standings.map((s) => ({ ...s, vp: s.team === rival ? 3 : s.team === v.team ? 8 : 0 }));
+  const names = () => [...host.querySelectorAll('.gr-table .go-name')].map((n) => n.textContent);
+  act(() => useGame.setState({ views: [{ ...v, standings, winner: rival }], outcomeDismissed: false }));
+  expect(names()[1]).toBe('You');
+  expect(host.querySelector('.gr-table .go-row')!.classList.contains('win')).toBe(true);
+});

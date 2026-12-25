@@ -1504,8 +1504,15 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
                 let tied = rows
                     .iter()
                     .any(|r| r.0 != view.team && Some(r.0) != winner && r.2 == rank);
-                // The gap only means something when the count decided it (VP held, VP or score at the limit).
-                let short = if winner_vp > vp && !last_standing && !by_capital {
+                // The gap only means something when the count decided it (VP held, VP or score at the limit),
+                // and VP only toward the same target.
+                let my_target = view
+                    .standings
+                    .iter()
+                    .find(|s| s.team == view.team)
+                    .map_or(10, |s| s.target);
+                let counted = !last_standing && !by_capital && (score_game || my_target == target);
+                let short = if winner_vp > vp && counted {
                     let gap = winner_vp - vp;
                     if score_game {
                         format!(", {gap} short of their score")
@@ -2262,7 +2269,7 @@ mod tests {
         };
         let cases = [
             // More VP than a solo rival, but less of the way to a pair's target; and the other way round.
-            ((11, 20), (6, 10), "finished 3rd, 1 VP short.", "3rd when"),
+            ((11, 20), (6, 10), "finished 3rd.", "3rd when"),
             ((6, 10), (11, 20), "finished 2nd, 6 VP short.", "2nd when"),
             // As many VP toward another target is not a tie; toward the same one it is.
             ((5, 10), (5, 20), "finished 2nd, 7 VP short.", "2nd when"),

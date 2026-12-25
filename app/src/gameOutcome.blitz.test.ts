@@ -45,17 +45,23 @@ describe('a score game ends on the highest score', () => {
 });
 
 describe('where you finished', () => {
-  const finish = (mine: [number, number], winner: [number, number], other: [number, number]) => {
+  const finish = (mine: [number, number], winner: [number, number], other: [number, number], gameWon = 'P1 held 10 of 10 VP for 10 turns') => {
     const v = { ...view(1), standings: [mine, winner, other].map(([vp, target], t) => ({ team: t, members: [t], vp, target })) } as unknown as PlayerView;
-    return outcomeFor(v, buildTracks(v), { myId: 0, defeated: false, observer: false, holdTurns: 10, gameWon: 'P1 holds the last capital' }).finish;
+    return outcomeFor(v, buildTracks(v), { myId: 0, defeated: false, observer: false, holdTurns: 10, gameWon }).finish;
   };
+  const capital = 'P1 holds the last capital';
   it('is behind the winner, however the winner won', () => {
-    expect(finish([8, 10], [3, 10], [2, 10])).toBe('You finished 2nd.');
-    expect(finish([5, 10], [5, 10], [2, 10])).toBe('You finished 2nd.');
+    expect(finish([8, 10], [3, 10], [2, 10], capital)).toBe('You finished 2nd.');
+    expect(finish([5, 10], [5, 10], [2, 10], capital)).toBe('You finished 2nd.');
   });
   it('is a tie only at the same place, not at the same VP toward another target', () => {
     expect(finish([5, 10], [12, 10], [5, 20])).toBe('You finished 2nd, 7 VP short.');
     expect(finish([5, 10], [12, 10], [5, 10])).toBe('You finished tied for 2nd, 7 VP short.');
-    expect(finish([11, 20], [12, 10], [6, 10])).toBe('You finished 3rd, 1 VP short.');
+    expect(finish([11, 20], [12, 10], [6, 10])).toBe('You finished 3rd.');
+  });
+  it('gives the gap only when VP toward the same target decided the game', () => {
+    expect(finish([5, 10], [12, 10], [2, 10])).toBe('You finished 2nd, 7 VP short.');
+    expect(finish([5, 10], [12, 10], [2, 10], capital)).toBe('You finished 2nd.');
+    expect(finish([5, 20], [12, 10], [2, 10])).toBe('You finished 2nd.');
   });
 });
