@@ -132,7 +132,8 @@ export function LensSwitcher({ lens, onChange, sites, onInspect, settlerId, play
         {!persistentLegend && settleLegend}
         {best.length ? <><p className="settle-top-key" data-testid="settle-top-key">{settlerId === null ? 'Top three from your capital, marked on the map:' : coloniaBest ? `Top three Colonia sites for ${whose} veteran, marked on the map:` : `Top three for ${whose} ${founderName}, marked on the map:`}</p><div className="settle-recommendations" aria-label="Recommended settlement sites">{best.map((s) => <button className={`btn${s.colonia ? ' colonia' : ''}`} key={s.rank} data-settle-rank={s.rank} onClick={() => { if (compact) close(); onInspect(s.pos); }} aria-label={s.rank === 1 ? (s.colonia ? 'Inspect best Colonia site' : 'Inspect best spot') : `Inspect recommended site ${s.rank}`}>{s.rank === 1 ? (s.colonia ? 'Best Colonia site' : 'Best spot') : `#${s.rank}`}</button>)}</div></>
           // A Colonia founder is only ever pointed at Colonia sites, so ordinary spots nearby don't make this untrue.
-          : <p>{coloniaFounder && sites.some((s) => s.colonia) ? 'No safe Colonia site within reach. Explore more or clear nearby threats.' : 'No safe spot within reach. Explore more or clear nearby threats.'}</p>}
+          // Its sites are already known and ringed, so the way on is to walk toward one, not to explore.
+          : <p>{coloniaFounder && sites.some((s) => s.colonia) ? 'No safe Colonia site within reach. Move closer to a gilt ring, or clear nearby threats.' : 'No safe spot within reach. Explore more or clear nearby threats.'}</p>}
         {settlerId === null && <p>Travel is counted from your capital. Train a Settler to count from where it is.</p>}
       </>
     </div>}
