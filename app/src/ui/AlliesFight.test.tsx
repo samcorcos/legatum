@@ -241,7 +241,14 @@ it('promises no Peace with a target that would defend against a war you already 
   expect(keeps([])).toContain('and your Peace with');
   expect(keeps([{ type: 'RespondToProposal', proposal: 6, accept: false }])).toContain('and your Peace with');
   expect(keeps([{ type: 'RespondToProposal', proposal: 6, accept: true }])).not.toContain('Peace');
-  expect(keeps([{ type: 'DeclareWar', against: 4, breach: false }])).not.toContain('Peace');
+  const card = () => container.querySelector('[aria-labelledby="offer-5"]')!;
+  expect(card().textContent).toMatch(/You already plan to join .+ would join against you\./);
+  // Declaring that war yourself brings the target in before a Join could, so the call ends.
+  const declare: Order = { type: 'DeclareWar', against: 4, breach: false };
+  show(v, { orders: [[declare]] });
+  expect(card().textContent).toMatch(/Your declaration brings War with .+ before you can join\. You don’t need to reply\./);
+  expect(card().querySelector('button[aria-label^="Join"]')).toBeNull();
+  expect(pendingDecisions(v, [declare]).filter((d) => d.kind === 'diplomacy').map((d) => d.id)).not.toContain(5);
 });
 
 it('an incoming Peace ends one war and names the offerers allied war that continues', () => {

@@ -154,7 +154,7 @@
     },
     {
      "k": "p",
-     "t": "**Answer each call to arms separately.** You can answer several calls from the same ally in one turn. A call lapses if you leave the Alliance or declare War on the target before joining. If you accept several calls against the same empire, you join through the first call you received. The others lapse."
+     "t": "**Answer each call to arms separately.** You can answer several calls from the same ally in one turn. A call lapses if you leave the Alliance, or a war brings you to War with the target, before you join. If you accept several calls against the same empire, you join through the first call you received. The others lapse."
     },
     {
      "k": "p",

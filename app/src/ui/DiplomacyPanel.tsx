@@ -106,7 +106,7 @@ function Action({ action, view, orders, compact = false, gold = 0, goldPerTurn =
   if (compact) return queuedLine || button;
   const lines = action.blocked_reason ? [] : actionLines(action, view);
   const lostJoins = !queued && !action.blocked_reason && !view.finished && endsOffers(action.order)
-    ? incomingCalls(view).filter((c) => endsCall(action.order, c) && willJoin(view, c)) : [];
+    ? incomingCalls(view).filter((c) => endsCall(view, action.order, c) && willJoin(view, c)) : [];
   const replaces = !queued && !action.blocked_reason && !view.finished ? replacesText(view, orders, action.order) : null;
   const join = !action.blocked_reason && action.order.type === 'ProposeTreaty' && action.order.kind === 'Alliance' ? joinWarLine(action, view) : null;
   const definition = action.order.type === 'ProposeTreaty' ? treatyDefinition(action.order.kind) : null;

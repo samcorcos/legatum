@@ -261,6 +261,8 @@ A page. Agreement chips across the top. `You give` and `Germany gives` stacked, 
 ### Proposal received [`offer`]
 A sheet over the dimmed map: both portraits overlapping its top edge with the treaty emblem between them, the offer as a serif headline, the treaty's two-sentence definition (left out for Open Borders, whose terms already say it), cost and timing, then `Decline` and `Accept` (filled). There is no counter-offer: only one offer can be open between two empires.
 
+A call to arms uses the same sheet (Decline, Join the war). When your queued orders already end the call, it says why and offers no Join and no terms.
+
 ### War and peace [`war`]
 Full-screen moments. Declaring War: the rival's painting, `Declare War on Germany?`, the consequences as icon rows (army points both sides, who leaves or joins, Gold lost), `Keep the Peace` first with focus and `Declare War` as the one filled button, in red. Peace talks and war declared on you use the same plate.
 
