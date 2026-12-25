@@ -5,6 +5,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
+import { refreshVision, spawnUnit } from '../../src/test/fixtureEngine';
 import { improvementCity } from '../../src/test/improvementsFixture';
 import { MSG_TOO_MANY_WINDOWS, type ConnState } from '../../src/remote';
 import { SIZES, loadFixture, shot, type GameWindow } from './helpers';
@@ -201,6 +202,31 @@ for (const size of [...SIZES, { name: '390x664', width: 390, height: 664 }, { na
     await expect(card.locator('button.primary')).toHaveCount(0);
     await expect(page.locator('.seat-ready')).toHaveCount(0);
     await shot(page, size as (typeof SIZES)[number], 'c12-taken-unit');
+  });
+  if (!phone) test.describe('with a promotion ready', () => {
+    test.use({ promotions: 'show' });
+    test('the promotion popup closes once the connection is over, and no card asks for orders', async ({ page }) => {
+      const s = improvementCity({ improved: true });
+      const veteran = spawnUnit(s, 0, 'Spearman', { q: s.cities[0].pos.q + 1, r: s.cities[0].pos.r }, false);
+      veteran.xp = 16;
+      refreshVision(s);
+      await loadFixture(page, coreFixture(s), 12);
+      const modal = page.getByTestId('promotion-modal'), rejoin = page.getByTestId('closed-banner').getByRole('button', { name: 'Rejoin' });
+      await stage(page, 'reconnecting', null, null);
+      await expect(modal).toBeVisible();
+      await stage(page, 'closed', MSG_TOO_MANY_WINDOWS, null);
+      await expect(modal).toHaveCount(0);
+      // Nothing covers Rejoin.
+      const box = (await rejoin.boundingBox())!;
+      expect(await rejoin.evaluate((el, [x, y]) => el.contains(document.elementFromPoint(x, y)), [box.x + box.width / 2, box.y + box.height / 2])).toBe(true);
+      await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select({ kind: 'unit', id }, true), veteran.id);
+      const card = page.locator('.unit-panel');
+      await expect(card.getByTestId('veteran-promotion-picker')).toBeVisible();
+      await expect(card).not.toContainText(/needs orders/i);
+      await shot(page, size as (typeof SIZES)[number], 'c19-closed-veteran');
+      await stage(page, 'open', null, null);
+      await expect(modal).toBeVisible();
+    });
   });
   test('once the connection is over, no aircraft order is filled either', async ({ page }) => {
     const own = improvementCity({ improved: true });
