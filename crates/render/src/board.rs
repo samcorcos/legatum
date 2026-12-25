@@ -1826,19 +1826,6 @@ mod tests {
         assert_eq!((gait.rounds, gait.rolled), (2.5, 5.));
     }
 
-    /// The files of a pack, if it has been built on this machine. Packs are not in Git.
-    fn pack(name: &str) -> Option<BTreeMap<String, Vec<u8>>> {
-        let app = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/public");
-        let list = std::fs::read_dir(app.join("map-gpu/board").join(name)).ok()?;
-        let file = |f: std::fs::DirEntry| {
-            Some((
-                f.file_name().into_string().ok()?,
-                std::fs::read(f.path()).ok()?,
-            ))
-        };
-        list.map(|f| file(f.ok()?)).collect()
-    }
-
     #[test]
     fn a_change_plants_what_a_board_opened_afresh_has() {
         const SIZE: [i32; 2] = [16, 12];
@@ -1895,15 +1882,13 @@ mod tests {
             (137, "Uluru"),
             (150, "GiantsCauseway"),
         ];
-        let packs = ["works", "wonders"].map(|name| (name, pack(name)));
+        let packs = ["works", "wonders"].map(|name| (name, pack::files(name)));
         let start = || {
             let mut board = Board::new(d, TextureFormat::Rgba8Unorm);
             for (name, files) in &packs {
-                if let Some(files) = files {
-                    board
-                        .install_pack(d, q, name, files, &|_, _, _| Ok(()))
-                        .unwrap();
-                }
+                board
+                    .install_pack(d, q, name, files, &|_, _, _| Ok(()))
+                    .unwrap();
             }
             board
         };
@@ -2056,9 +2041,7 @@ mod tests {
         let Ok(adapter) = pollster::block_on(instance.request_adapter(&Default::default())) else {
             return eprintln!("skipped: no graphics here");
         };
-        let Some(files) = pack("works") else {
-            return eprintln!("skipped: no packs here");
-        };
+        let files = pack::files("works");
         let (d, q) = &pollster::block_on(adapter.request_device(&Default::default())).unwrap();
         let start = || {
             let mut board = Board::new(d, TextureFormat::Rgba8Unorm);

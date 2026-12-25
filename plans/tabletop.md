@@ -59,5 +59,6 @@ the pieces a new game opens with and one solid model per unit class. The full se
 
 ## The packs of solid models
 
-The packs lie in `app/public/map-gpu/board/`, which Git ignores. Neither they nor the scripts that make them are in the
-repository yet. What shows without them: `plans/map-surface.md`, "Reproduce locally".
+The packs are in `assets/tabletop/`, and only a build with 3D copies them into the site. `app/src/assets/PROVENANCE.md` says how each
+was made; the scripts that make them are not in the repository yet. What shows until a pack has loaded: `plans/map-surface.md`,
+"Reproduce locally".

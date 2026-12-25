@@ -130,6 +130,11 @@ The per-file source, author and processing are in `app/public/audio/CREDITS.md` 
 The art is AI-generated and is licensed as described in `LICENSE-ART`. Real landmarks and historical peoples are
 shown in generated illustrations; no photographs are used.
 
+The 3D map's foot soldiers walk with a movement by Quaternius (https://quaternius.com), **CC0 1.0**: `Walk_Loop` from the
+Universal Animation Library, carried over to Legatum's own figures. No part of the library's figure is in the game. No
+attribution is required; credit is given anyway. The source, its hash and the evidence are in
+`app/src/assets/PROVENANCE.md`.
+
 ## Notices in distributed builds
 
 MIT, Apache-2.0, BSD, ISC, Unicode-3.0 and the OFL all require their notices to accompany a binary. The distributed

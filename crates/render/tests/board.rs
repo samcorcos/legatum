@@ -75,11 +75,10 @@ impl Gpu {
 
     fn install(&self, board: &mut Board, names: &[String]) {
         for name in names {
-            let folder = app().join("map-gpu/board").join(name);
-            let Ok(entries) = std::fs::read_dir(&folder) else {
-                eprintln!("No pack {name}");
-                continue;
-            };
+            let folder = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../assets/tabletop")
+                .join(name);
+            let entries = std::fs::read_dir(&folder).unwrap_or_else(|e| panic!("{name}: {e}"));
             let files: BTreeMap<_, _> = entries
                 .map(|e| e.unwrap())
                 .map(|e| {
@@ -196,15 +195,6 @@ impl Gpu {
             .collect();
         image::RgbaImage::from_raw(size[0], size[1], pixels).unwrap()
     }
-}
-
-/// Packs are not in Git, so a test that needs them all runs only where they have been built.
-fn no_packs() -> bool {
-    let none = !app().join("map-gpu/board").is_dir();
-    if none {
-        eprintln!("skipped: no packs here");
-    }
-    none
 }
 
 /// One seat's packets as a browser sent them: `land`, `cities`, `works` and `units` in JSON, then `shore` (its width and
@@ -720,9 +710,6 @@ fn a_remembered_wonder_looks_remembered() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
-    if no_packs() {
-        return;
-    }
     // All on one board, natural ones and built ones, each with a hex or more between it and the next.
     let spots = (0..24).map(|k| (1 + 2 * (k / 6)) * SIZE[0] + 1 + 2 * (k % 6));
     let kinds = WONDERS.map(|name| (name, 0)).into_iter().chain(BUILT);
@@ -805,9 +792,6 @@ fn a_wood_shows_the_marks_on_its_ground() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
-    if no_packs() {
-        return;
-    }
     let tiles = vec![("Forest", true, 0); (SIZE[0] * SIZE[1]) as usize];
     let packet = serde_json::json!({"format": FORMAT, "seat": 0, "size": SIZE, "tiles": tiles, "wonders": []});
     let known: Vec<bool> = (0..tiles.len()).map(|i| i > 0).collect();
@@ -841,9 +825,6 @@ fn unseen_land_changes_no_pixel() {
     let Some(gpu) = gpu() else {
         return eprintln!("skipped: no graphics here");
     };
-    if no_packs() {
-        return;
-    }
     let (packet, known) = land(|i| i % 3 != 0);
     let mut packet: serde_json::Value = serde_json::from_str(&packet).unwrap();
     // The natural wonders, in the middle of the picture and each beside a hex the seat has not explored.

@@ -2,7 +2,8 @@
 # Build the optional 3D map (crates/map-web) beside the engine it was built with, in app/src/wasm-pkg/map.
 # scripts/build-wasm.sh builds the engine alone and clears that folder, so run this after it.
 # Usage: scripts/build-map-web.sh            build it
-#        scripts/build-map-web.sh --stage    hand it to the web build (app/src/map-gpu-pkg), if it matches the engine
+#        scripts/build-map-web.sh --stage    hand it to the web build (app/src/map-gpu-pkg) with its models (app/public/map-gpu),
+#                                           if it matches the engine
 # LEGATUM_PLAYTEST_PROFILE=1 and LEGATUM_WASM_NO_OPT=1 work as in scripts/build-wasm.sh.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -28,6 +29,10 @@ case "${1:-}" in
     fi
     mkdir -p "$staged"
     cp "$pkg"/map/legatum_map{.js,_bg.wasm} "$staged/"
+    # The page asks for its solid models under map-gpu/board/. An ordinary build doesn't have them.
+    rm -rf app/public/map-gpu
+    mkdir -p app/public/map-gpu
+    cp -R assets/tabletop app/public/map-gpu/board
     exit 0 ;;
   "") ;;
   *) echo "usage: scripts/build-map-web.sh [--stage]" >&2; exit 2 ;;

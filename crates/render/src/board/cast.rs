@@ -151,22 +151,10 @@ mod tests {
         }
     }
 
-    /// The packs are not in Git, so they are read only where they have been built.
     #[test]
-    fn built_packs_read_back_with_their_clips() {
-        let board =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../app/public/map-gpu/board");
+    fn every_piece_has_a_pack_with_its_clips() {
         for name in PIECES {
-            let Ok(files) = std::fs::read_dir(board.join(format!("unit-{name}"))) else {
-                continue;
-            };
-            let files = files
-                .map(|f| f.unwrap().path())
-                .map(|f| {
-                    let name = f.file_name().unwrap().to_str().unwrap().to_owned();
-                    (name, std::fs::read(&f).unwrap())
-                })
-                .collect();
+            let files = crate::board::pack::files(&format!("unit-{name}"));
             let pack =
                 super::super::pack::Pack::read(&files).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert!(pack.models[name].levels.len() >= 2, "{name}");
