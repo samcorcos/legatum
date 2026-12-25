@@ -79,8 +79,9 @@ enum AdvisorStore {
 }
 
 extension NativeGame {
-    /// The control the advisor rings now, if any.
-    var ringed: String? { snapshot?.advisor?.ringed }
+    /// The control the advisor rings now, if any: none while the turn's fights play, as the tip waits for them too
+    /// (the map holds its ring back itself, crates/native/src/map.rs).
+    var ringed: String? { fighting ? nil : snapshot?.advisor?.ringed }
 
     /// Got it: a lesson is learned.
     func advisorSeen(_ id: String) {

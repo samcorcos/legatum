@@ -698,6 +698,7 @@ final class NativeGame: ObservableObject {
     }
 
     func zoom(factor: Float, x: Float, y: Float) {
+        fightsOver()
         let engine = self.engine
         EngineThread.shared.async { engine.zoom(factor: factor, x: x, y: y) }
     }
