@@ -4697,7 +4697,6 @@ fn city_detail(
 pub(crate) mod tests {
     use super::*;
     use crate::game::{blank_game, spawn_unit};
-    use crate::kind_set::KindSet;
     use crate::state::{GameSetup, Map};
 
     pub(crate) const P0: PlayerId = PlayerId(0);
@@ -4730,45 +4729,9 @@ pub(crate) mod tests {
     pub(crate) fn add_city(state: &mut GameState, owner: PlayerId, pos: Hex, pop: i32) -> CityId {
         let id = state.alloc_city_id();
         let is_capital = state.capital_of(owner).is_none();
-        state.cities.insert(
-            id,
-            City {
-                last_attacked_turn: None,
-                id,
-                owner,
-                founder: owner,
-                name: format!("City {}", id.0),
-                pos,
-                population: pop,
-                food_stored: 0,
-                production_stored: 0,
-                producing: None,
-                production_banked: Vec::new(),
-                bought: None,
-                production_queue: Vec::new(),
-                build_automation: None,
-                last_auto_pick: None,
-                auto_queued: None,
-                production_queue_notified: Default::default(),
-                wonder_lost: None,
-                last_purchase_turn: None,
-                buildings: KindSet::new(),
-                walls_level: 0,
-                walls_upgrades: 0,
-                walls_damage: 0,
-                hp: CITY_HP,
-                grown_tiles: Vec::new(),
-                tiles_claimed: 0,
-                is_capital,
-                original_capital: is_capital,
-                greece_captive_paid: Default::default(),
-                occupied_from: None,
-                walls_breached_by: None,
-                founded_turn: 1,
-                resistance: 0,
-                razing: false,
-            },
-        );
+        let mut city = crate::rules::test_support::bare_city(id, owner, pos, is_capital);
+        city.population = pop;
+        state.cities.insert(id, city);
         for h in pos.within(1) {
             if let Some(t) = state.map.get_mut(h) {
                 t.owner = Some(owner);
