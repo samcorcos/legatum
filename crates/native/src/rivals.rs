@@ -5,9 +5,10 @@
 //! (`app/src/mobile/pages/race/`, `diplomacyTerms.ts`, `quickTrade.ts`).
 
 use legatum_client::diplomacy::{
-    Slot, ai_deal_target, borders_open, can_gift_to, diplomacy_slot, empire_name, free_gold,
-    gift_recipient, gold_for_viewer, incoming_offers, is_score_game, race, relation_misfit,
-    relation_with, treaty_name, unmet_team, uses_gold, verb_for, war_declaration,
+    Slot, ai_deal_target, borders_open, call_ending, can_gift_to, diplomacy_slot, empire_name,
+    ends_offers, free_gold, gift_recipient, gold_for_viewer, incoming_offers, is_score_game,
+    offer_settled_by, race, relation_misfit, relation_with, treaty_name, unmet_team, uses_gold,
+    verb_for, war_declaration,
 };
 use legatum_client::report::{cap, with_the};
 use legatum_core::diplomacy::{
@@ -293,7 +294,7 @@ pub struct AnswerCard {
     pub call: bool,
     /// "Sparta offers Peace".
     pub title: String,
-    /// Its Gold from your side, when you must answer by.
+    /// Its Gold from your side, when you must answer by; once `ended`, only why.
     pub lines: Vec<String>,
     pub accept: String,
     /// Your queued answer: true accepted, false declined.
@@ -302,6 +303,8 @@ pub struct AnswerCard {
     pub answered_line: Option<String>,
     /// Accepting replaces the order queued toward them.
     pub replaces: Option<String>,
+    /// Your queued War or exit already ends it: there is nothing to answer (the web's `EndedNote`).
+    pub ended: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -823,6 +826,7 @@ pub fn empire_page(
                     explanation: None,
                 },
             ),
+            ended: false,
         })
         .collect();
     answers.extend(
@@ -850,8 +854,36 @@ pub fn empire_page(
                     }
                 }),
                 replaces: None,
+                ended: false,
             }),
     );
+    for card in answers.iter_mut().filter(|c| c.answered.is_none()) {
+        let why = if card.call {
+            let call = view.diplomacy.calls.iter().find(|c| c.id == card.id);
+            call.and_then(|c| Some((c, call_ending(view, orders, c)?)))
+                .map(|(c, order)| match order {
+                    Order::DeclareWar { against, .. } if *against == c.target => format!(
+                        "Your declaration starts the war with {} before you can join.",
+                        names(view, &[c.target])
+                    ),
+                    _ => format!("Your Alliance with {them} ends before you can join."),
+                })
+        } else {
+            let offer = view.diplomacy.proposals.iter().find(|p| p.id == card.id);
+            offer
+                .and_then(|p| offer_settled_by(view, orders, p))
+                .filter(|o| ends_offers(o))
+                .map(|order| match order {
+                    Order::DeclareWar { .. } => format!("Ended by your War on {them}."),
+                    _ => format!("Ended by leaving the Alliance with {them}."),
+                })
+        };
+        if let Some(why) = why {
+            card.lines = vec![format!("{why} You don't need to reply.")];
+            card.replaces = None;
+            card.ended = true;
+        }
+    }
     let sent = view
         .diplomacy
         .proposals

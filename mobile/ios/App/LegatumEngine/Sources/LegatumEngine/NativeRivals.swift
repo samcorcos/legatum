@@ -72,7 +72,7 @@ struct EmpirePage: Decodable {
     let dealQueued: QueuedDeal?
 
     /// The first offer or call still to answer: the page's foot answers it.
-    var waiting: AnswerCard? { answers.first { $0.answered == nil } }
+    var waiting: AnswerCard? { answers.first { $0.answered == nil && $0.ended != true } }
 }
 
 /// A queued deal's trace (`QueuedDeal`): short, with the whole sentence spoken.
@@ -101,6 +101,8 @@ struct AnswerCard: Decodable {
     let answeredLine: String?
     /// Accepting replaces the order queued toward them ("Replaces your declaration of War.").
     let replaces: String?
+    /// Your queued War or exit already ends it: its line says so, and there is nothing to answer.
+    let ended: Bool?
 }
 
 struct OfferRow: Decodable {

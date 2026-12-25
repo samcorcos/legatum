@@ -5290,6 +5290,15 @@ mod tests {
         let (after, second) = shown(&mut s, answer);
         assert!(second.is_some_and(|w| w != first), "{second:?}");
         assert_ne!(after, place);
+        // Your own War on the call's target comes first: nothing is left to answer.
+        s.plan.orders.push(Order::DeclareWar {
+            against: s.view.diplomacy.calls[0].target,
+            breach: false,
+        });
+        let snap = s.call(r#"{"m":"snapshot"}"#).unwrap();
+        let cards = snap.empire.unwrap().answers;
+        let call = cards.iter().find(|a| a.call).unwrap();
+        assert!(call.ended && call.lines[0].starts_with("Your declaration starts the war with "));
     }
 
     /// A route's risk is told in the web's words (`path.ts::routeRiskText`), naming whose unit is in the way.

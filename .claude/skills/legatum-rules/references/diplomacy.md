@@ -59,7 +59,7 @@ replaces the order toward that team, except that declining an offer from a team 
 tribute to is a no-op (`endsOffers`), and `turnFlow.pendingDecisions` counts an offer as settled by a reply or by such an order
 toward its sender (`offerSettledBy`), so it is no longer "Answer offer"; on desktop its card moves from Needs your decision to **No reply needed** and reads "Ended by your War on X"; in the web phone layout the
 empire page and Quick deals show the same words as a note with nothing to press (`EndedNote`), and an offer sheet already open offers no answer.
-The native iPhone empire page (`crates/native/src/rivals.rs::empire_page`) still offers Decline and Accept.
+The native iPhone empire page (`crates/native/src/rivals.rs::empire_page`) does the same for an offer or a call to arms: the card gives the reason, and its buttons go to the next answer or to Make a deal.
 
 **A closed country (Japan's Sakoku vow, §8):** a closed empire cannot declare war, and no Alliance can be proposed or signed by a team with a closed member or with such a team (`diplomacy::closed_refusal` in `check_order`; the reason names the one empire that closed, not its whole team, and reads "X has closed the country (Sakoku): ...", or "You have closed ..." to that empire itself), Peace is unaffected, and `passage_allowed` lets nobody but the closed empire's own team into its land at Peace (no Alliance passage or open road).
 
