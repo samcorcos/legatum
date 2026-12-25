@@ -34,7 +34,7 @@ import { useSettleInspector } from './settleInspector';
 import { PING_PULSE_MS, pingsFor } from '../teamPing';
 import { UNFURL_MS, newlyNamed, unfurlAt } from './ribbonUnfurl';
 import type { PingMark } from './pingDraw';
-import { arrowAt, battleCues, cuesAt, ARROW_FADE_MS, ARROW_HOLD_MS, CUE_FADE_MS, CUE_HOLD_MS, type MapCue, type ReportArrow } from './cues';
+import { arrowAt, battleCues, cuesAt, replayCues, ARROW_FADE_MS, ARROW_HOLD_MS, CUE_FADE_MS, CUE_HOLD_MS, type MapCue, type ReportArrow } from './cues';
 import { UNIT_ACTIONS, orderUnit } from '../orders';
 import { occupationSelectionNotice } from '../ui/forecastWarnings';
 import type { CardAnchor } from '../ui/usePlacedCard';
@@ -248,12 +248,19 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   const report = useGame((s) => s.report);
   const territory = useGame((s) => s.territory);
   // Battle results of the turn just resolved, shown on the map for a few seconds.
-  const cues = useMemo(() => {
+  const turnCues = useMemo(() => {
     const v = views?.[seat];
     if (!report || !v) return null;
     const list = battleCues(report.events[seat] ?? [], v);
     return list.length ? { list, start: performance.now() } : null;
   }, [report, seat]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A fight you asked to see again shows its own results, never the rest of the turn's (#2428).
+  const replayed = anim?.plan?.queue?.replay ? anim.plan.queue.beats[0] : null;
+  const ownCues = useMemo(() => {
+    const v = views?.[seat];
+    return replayed && v ? { list: replayCues(replayed, v), start: performance.now() } : null;
+  }, [replayed, seat]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cues = replayed ? ownCues : turnCues;
   // Preserve monotonic cue age if combat playback snaps off mid-turn (e.g. 4× → 8× while paused
   // or Map animations turned off), so already-faded battle cues never resurrect on the same report.
   const lastCueClock = useRef<{ cues: typeof cues; anim: typeof anim } | null>(null);

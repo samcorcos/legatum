@@ -3,6 +3,7 @@ import { useGame } from '../store';
 import { playerColor } from '../theme';
 import { rivalEraNotices, rivalPointNotices, type EraNoticeLine, type PointNotice } from '../rivalNotices';
 import { heldMoment } from '../celebrate/moments';
+import { useReplayPlaying } from '../celebrate/FightStrip';
 import { useCelebration } from '../celebrate/MomentLane';
 import { Icon } from './bits';
 import { EmpireCrest } from './vpParts';
@@ -65,7 +66,10 @@ export function EraNotice() {
   const done = useCallback(() => setPointsDone(batch), [batch]);
   // A notice would cover the title and close button of a report in the same column, so it waits for the report to close.
   const inColumn = useReportTakesColumn();
-  const covered = useGame((s) => s.reportOpen) && inColumn;
+  const reportOver = useGame((s) => s.reportOpen) && inColumn;
+  // A fight you asked to see again has the map to itself: a notice would cover its strip and Skip (#2428).
+  const replaying = useReplayPlaying();
+  const covered = reportOver || replaying;
   return <>
     {pointsUp && <PointBannerQueue key={batch} notices={points} covered={covered} done={done} />}
     <EraBanner waiting={pointsUp || covered} />
