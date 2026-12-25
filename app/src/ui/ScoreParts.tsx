@@ -13,7 +13,8 @@ const PIECE: CSSProperties = { whiteSpace: 'nowrap' };
 const LEAD: CSSProperties = { minWidth: 0, paddingLeft: DOT };
 const GAP: CSSProperties = { display: 'inline-block', width: DOT, textAlign: 'center' };
 
-export function ScoreParts({ lead, lines }: { lead: ReactNode; lines: ScoreLine[] }) {
+/** Without a lead, only the parts: the caller puts the name beside them or above them. */
+export function ScoreParts({ lead, lines }: { lead?: ReactNode; lines: ScoreLine[] }) {
   const parts = lines.filter((l) => l.count > 0).map(partText);
-  return <span style={CLIP}><span style={LINE}><span style={LEAD}>{lead}</span>{parts.map((p, i) => <span key={i} style={PIECE}><span style={GAP}> · </span>{p}</span>)}</span></span>;
+  return <span style={CLIP}><span style={LINE}>{lead !== undefined && <span style={LEAD}>{lead}</span>}{parts.map((p, i) => <span key={i} style={PIECE}><span style={GAP}> · </span>{p}</span>)}</span></span>;
 }

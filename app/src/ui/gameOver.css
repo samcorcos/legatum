@@ -79,6 +79,8 @@ dialog.gameover.go-reveal {
 
 /* Blitz: under the standings, the parts of the winner's score and of yours. */
 .gameover.go-end .gr-breakdown { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 3px; font: 500 13px/1.35 var(--sans); color: var(--gr-paper); text-shadow: none; animation: gr-fade 500ms 3000ms ease-out backwards; }
+/* Parts that don't fit beside the name go under it together, so no part is left alone on a second line. */
+.gameover.go-end .gr-breakdown li { display: flex; flex-wrap: wrap; column-gap: 1em; }
 .gameover.go-end .gr-breakdown b { color: var(--gr-gold); font-weight: 700; }
 
 .gameover.go-end .gr-actions { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 10px; margin-top: 14px; animation: gr-fade 400ms 350ms ease-out backwards; }

@@ -137,7 +137,7 @@ export function GameReveal({
           {fallen ? (
             <div className="gr-reason">
               <p>Your empire has fallen</p>
-              <p>{reason ?? 'No cities remain.'}{finish && <> <span className="gr-finish">{finish}</span></>}</p>
+              {finish && <p><span className="gr-finish">{finish}</span></p>}
             </div>
           ) : (
             <p className="gr-reason">{reason && <Amounts text={reason} />}{finish && <> <span className="gr-finish">{finish}</span></>}</p>
@@ -186,7 +186,7 @@ export function GameReveal({
             ))}
           </div>
           {scores && breakdown.length > 0 && <ul className="gr-breakdown" aria-label="Score by part" data-testid="score-breakdown">
-            {breakdown.map((r) => <li key={r.team}><ScoreParts lead={<b>{r.isMine ? (r.members.length > 1 ? 'Your team' : 'You') : keepNameTogether(r.label)}</b>} lines={r.lines} /></li>)}
+            {breakdown.map((r) => <li key={r.team}><b>{r.isMine ? (r.members.length > 1 ? 'Your team' : 'You') : keepNameTogether(r.label)}</b><ScoreParts lines={r.lines} /></li>)}
           </ul>}
           <div className="go-actions gr-actions">
             {/* The default (focused) button is the primary, and it is the safe one: Return never leaves the game. */}
