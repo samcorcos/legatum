@@ -97,7 +97,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   }, [razeConfirm]);
   const [unavailableWondersCity, setUnavailableWondersCity] = useState<number | null>(null);
   const unavailableWondersOpen = unavailableWondersCity === city.id;
-  const wonderWhere = (tile: CityView['pos']) => { const n = distance(city.pos, tile); return `${n} tile${n === 1 ? '' : 's'} ${bearing(city.pos, tile)}`; };
+  const wonderWhere = (tile: CityView['pos']) => improvementWhere({ tile }, city.pos);
   /** An improvement names its tile ("Mine — Iron, 2 tiles NE"); every other item keeps its own name. */
   const itemName = (item: ProductionItem, faction?: Faction): string => item.kind === 'Improvement'
     ? improvementTitle(item, city.pos, view.tiles[tileIndex(item.tile, view.width, view.height)]?.resource)
@@ -733,11 +733,11 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     // G11: an item short of its strategic resource can't start now, but can wait behind other work.
     const resourceBlocked = !!o.resource_blocker && !active;
     const headOnly = queue.length === 0;
-    // The card shows the item's own progress: the active build's, or what an earlier switch banked.
+    // The card shows the item's own progress: "so far" on the active or chosen build, as the meter above says, "kept" on the rest.
     const wasActive = sameItem(o.item, d.producing);
     const progress = wasActive && !buildChanged ? progressText(d.production_stored, 0, o.cost, true)
       : wasActive ? pendingCarry > 0 ? null : progressText(d.production_stored, d.production_stored, o.cost, false)
-        : (o.production_banked ?? 0) > 0 ? progressText(o.production_stored, o.production_banked, o.cost, false) : null;
+        : (o.production_banked ?? 0) > 0 ? progressText(o.production_stored, o.production_banked, o.cost, active) : null;
     const key = itemKey(o.item);
     // G53: every build card shows its ongoing cost. Gold/turn after sits in the tooltip, not the
     // card, to keep the card's fixed set of rows from growing per item (legatum-ui: must fit at
@@ -1138,15 +1138,15 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
             <span className={`cp-now-tag${headStarts ? ' starts' : ''}`}>{waitingTag(d) ?? 'waiting'}</span>
           </> : null}{stopBuild}</span>}
           turns={<span className={`cp-now-turns${tombStopped ? ' wrap' : ''}`}>
-            {tombStopped ? (producing ? <>{storedProduction}/{buildChanged ? option?.cost ?? '—' : d.production_cost ?? option?.cost ?? '—'} stored · {tombFinishes ? '1 turn' : 'waits for the tomb'}</> : 'Nothing queued') : <>
+            {tombStopped ? (producing ? <>{storedProduction}/{buildChanged ? option?.cost ?? '—' : d.production_cost ?? option?.cost ?? '—'} so far · {tombFinishes ? '1 turn' : 'waits for the tomb'}</> : 'Nothing queued') : <>
             {producing && pendingQueue && <><span className="pending-dot" aria-hidden="true" /><span className="pending-label" title="Pending until Ready">pending</span>{' '}</>}
             {buildChanged
               ? !producing ? '—' : producing.kind === 'Project' ? projectRate(producing, yields) : option
-                ? <>{option.production_stored}/{option.cost} stored · {egyptBuilding ? `+${egyptProgress} from Food` : <Amount sign="+" n={yields.total.production} unit="Production" />}/turn · {wallsBlocked ? 'Blocked' : buildTurns ? `${buildTurns} turn${buildTurns === 1 ? '' : 's'}` : '—'}</>
+                ? <>{option.production_stored}/{option.cost} so far · {egyptBuilding ? `+${egyptProgress} from Food` : <Amount sign="+" n={yields.total.production} unit="Production" />}/turn · {wallsBlocked ? 'Blocked' : buildTurns ? `${buildTurns} turn${buildTurns === 1 ? '' : 's'}` : '—'}</>
                 : '—'
               : d.producing?.kind === 'Project' ? projectRate(d.producing, yields)
               : d.producing
-                ? <>{d.production_stored}/{d.production_cost} stored · {egyptBuilding ? `+${egyptProgress} from Food` : <Amount sign="+" n={yields.total.production} unit="Production" />}/turn · {wallsBlocked ? 'Blocked' : d.production_stall ? 'Stalled' : `${buildTurns ?? '—'} turn${buildTurns === 1 ? '' : 's'}`}</>
+                ? <>{d.production_stored}/{d.production_cost} so far · {egyptBuilding ? `+${egyptProgress} from Food` : <Amount sign="+" n={yields.total.production} unit="Production" />}/turn · {wallsBlocked ? 'Blocked' : d.production_stall ? 'Stalled' : `${buildTurns ?? '—'} turn${buildTurns === 1 ? '' : 's'}`}</>
                 : raceLost ? (d.production_stored > 0 ? `Stopped · ${d.production_stored} Production held for the next build` : 'Stopped · choose a new build')
                 : waitingCap !== null ? `${d.production_stored}/${waitingCap} held` : `${d.production_stored}/${d.idle_production_cap} stored`}
             </>}
@@ -1162,8 +1162,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {isGrow(producing) && queue[1] && !tombStopped && <div className="production-switch" data-testid="egypt-grow-queue" role="status">{`Grow once, then start the next item (${itemName(queue[1], owner?.faction)}).`}</div>}
         {parkedText && <div className="production-choose" data-testid="production-choose"><b>Choose a new build.</b> <Amounts text={parkedText} /></div>}
         {productionWarning && <Tip as="div" className={headStarts && productionWarning.endsWith('starts by itself when the turn ends.') ? 'production-switch' : 'production-warning'} content={FORECAST_ASSUMPTIONS}><Amounts text={productionWarning} /></Tip>}
-        {shownBanks.length > 0 && <Tip as="div" className="cp-banked" content="Your city saves this progress for later. Switch an active unit to a newer form to carry its progress over.">
-          <span data-testid="city-banked"><span className="lbl">Kept</span> {shownBanks.map((b) => `${itemName(b.item, faction)} ${b.progress}/${costOf(b.item) ?? '?'}`).join(' · ')}</span>
+        {shownBanks.length > 0 && <Tip as="div" className="cp-banked" content="Your city keeps this progress for later. Switch an active unit to a newer form to carry its progress over.">
+          <span data-testid="city-banked"><span className="lbl">Kept</span> {shownBanks.map((b) => `${b.item.kind === 'Wonder' ? `${baseItemName(b.item, faction)} (${wonderWhere(b.item.tile)})` : itemName(b.item, faction)} ${b.progress}/${costOf(b.item) ?? '?'}`).join(' · ')}</span>
         </Tip>}
       </div>
   </>;
