@@ -340,7 +340,7 @@ struct LensSheet: View {
                     .padding(.trailing, 10)
                 }
                 if lens.fromCapital {
-                    note("Travel is counted from your capital. Select or train a Settler to count from where it is.")
+                    note("Travel is counted from your capital. Train a Settler to count from where it is.")
                 }
                 // A Roman veteran ready to found, though none is in hand: the gilt ring's key.
                 if let key = lens.coloniaKey {
