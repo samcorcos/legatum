@@ -728,7 +728,7 @@ impl Planner<'_> {
         let enemy_keep_radius = (force_keep_radius + max_enemy_reach + 1).max(4);
         let mut sim = prospective.clone_for_combat_sim_filtered(|u| {
             if u.owner == me {
-                return ids.contains(&u.id) || u.pos.distance(city.pos) <= force_keep_radius + 1;
+                return ids.contains(&u.id);
             }
             u.pos.distance(city.pos) <= enemy_keep_radius
         });
