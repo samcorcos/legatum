@@ -11,12 +11,9 @@ use legatum_core::view::UnitView;
 use legatum_core::{Hex, Order, Terrain, city_strike_target, forecast_city_strike_quiet};
 use legatum_core::{combat, data};
 
-/// Exact mean of the engine's damage rolls, capped at the target's current HP.
+/// The engine's damage for this hit, capped at the target's current HP.
 pub(crate) fn expected_damage(attack: i32, defense: i32, hp: i32) -> i32 {
-    (combat::ROLL_MIN..=combat::ROLL_MAX)
-        .map(|roll| combat::damage(attack, defense, roll).min(hp))
-        .sum::<i32>()
-        / (combat::ROLL_MAX - combat::ROLL_MIN + 1)
+    combat::damage(attack, defense, combat::ROLL_MIN).min(hp)
 }
 
 /// The class bonuses of one fight (core `combat::fight_class_bonus`): the attacker's against the
@@ -211,10 +208,7 @@ impl Planner<'_> {
             let Some(attack) = attack_on(c.pos) else {
                 continue;
             };
-            let expected = (combat::ROLL_MIN..=combat::ROLL_MAX)
-                .map(|roll| self.enemy_city_damage(e, c, attack, roll))
-                .sum::<i32>()
-                / (combat::ROLL_MAX - combat::ROLL_MIN + 1);
+            let expected = self.enemy_city_damage(e, c, attack, combat::ROLL_MIN);
             // A point of damage matters more as the city approaches a breach: removing
             // the attacker preserves both that HP and the chance to hold the city next
             // round. This prices the city's actual remaining shield, rather than a
@@ -1467,7 +1461,7 @@ mod bombardment_tests {
         // The enemy Archer's volley can break the 10-HP city, exposing a 20-HP garrison that
         // the Spearman can kill in the first movement round.
         assert!(threat(&build(10, Some(20), true)) >= data::CITY_HP);
-        // The same, but the garrison survives the Spearman's best roll.
+        // The same, but the garrison survives the Spearman's hit.
         assert!(threat(&build(10, Some(100), true)) < data::CITY_HP);
     }
 

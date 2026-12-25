@@ -3098,26 +3098,17 @@ mod tests {
                 }
             );
             assert_eq!(*attacker_hp_after, if ranged { 20 } else { 0 });
-            // The displayed expectation averages the same damage math over all possible rolls.
-            let rolls = combat::ROLL_MIN..=combat::ROLL_MAX;
-            let count = rolls.clone().count() as i32;
+            // The forecast shows the same damage, capped at the HP left to lose.
             assert_eq!(
                 forecast.expected_damage_to_defender,
-                rolls
-                    .clone()
-                    .map(|r| combat::damage(a, d, r).min(forecast.defender_hp))
-                    .sum::<i32>()
-                    / count
+                combat::damage(a, d, combat::ROLL_MIN).min(forecast.defender_hp)
             );
             assert_eq!(
                 forecast.expected_damage_to_attacker,
                 if ranged {
                     0
                 } else {
-                    rolls
-                        .map(|r| combat::damage(d, a, r).min(forecast.attacker_hp))
-                        .sum::<i32>()
-                        / count
+                    combat::damage(d, a, combat::ROLL_MIN).min(forecast.attacker_hp)
                 }
             );
         }
