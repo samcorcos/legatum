@@ -228,8 +228,14 @@ export async function centred(page: Page, id: number) {
 /** Pillar 9: the visible primary actions (filled buttons, and the turn's call to action unless it stepped back). */
 export const primaries = (page: Page) => page.locator('.btn.primary:visible, .act.primary:visible, .cta.todo:not(.stepped):visible, .cta.ready:not(.stepped):visible').count();
 
-/** Skip any celebration through its normal dismissal, then open the turn report. */
+/**
+ * Open the turn report. A rival's Peace offer opens full-screen peace talks once the turn's story ends, which can be
+ * after the report's button is found or after the report opens: from here on, put them off ("Decide later" changes nothing).
+ */
 export async function openReport(page: Page) {
+  // As in campaigns.spec.ts: closing one can open the next rival's at once, so don't wait for the plate to go.
+  await page.addLocatorHandler(page.getByTestId('peace-talks'),
+    (talks) => talks.getByRole('button', { name: 'Decide later' }).click({ timeout: 2_000 }).catch(() => undefined), { noWaitAfter: true });
   const report = page.getByRole('complementary', { name: 'Turn report' });
   await expect.poll(async () => {
     const open = page.getByTestId('moment-lane').getByRole('button', { name: 'Turn report', exact: true });
