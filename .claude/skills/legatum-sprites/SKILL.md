@@ -1,6 +1,6 @@
 ---
 name: legatum-sprites
-description: Use when creating, animating, processing, or reviewing 2D animated unit spritesheets for Legatum's 2D hex map (idle, move/march, and attack cycles from existing painted miniatures or turnaround stills via image-to-video + deterministic Python loop extraction, chroma-keying, foot-anchor normalization, and atlas packing). Covers both painterly HD and pixel-art sprite experiments, hex-facing strategy, non-humanoid units (cavalry, crewed artillery, vehicles), and QA on the running game.
+description: Use when creating, animating, processing, or reviewing 2D animated unit spritesheets for Legatum's 2D hex map (idle, move/march, and attack cycles from existing painted miniatures or turnaround stills via image-to-video + deterministic Python loop extraction, chroma-keying, foot-anchor normalization, and atlas packing). Covers painterly HD, an offline pixel-art shimmer check, hex-facing strategy, non-humanoid units (cavalry, crewed artillery, vehicles), and QA on the running game.
 ---
 
 # Legatum animated unit spritesheets
@@ -23,15 +23,15 @@ Hexes have 6 movement directions, not 4 isometric diagonals. Generating 5–8 di
 - **Optional expansion:** Add **NE** (mirrored to **NW**) only if playtesting shows back-facing marches matter visually. Never generate S/N straight-on views unless specifically requested; they require single-pose symmetry checks and 5 s pinned clips.
 - **Asymmetry note:** Mirroring flips weapon hands (e.g., a spearman's spear/shield). At 4X map scale this is standard and acceptable; only generate a separate opposite facing if an asymmetric vehicle/banner looks broken when mirrored.
 
-### 2. Two visual modes (derived from the same source frames)
-**The game draws only Painterly HD with no stone base** (chosen 2026-12-06, #1042). Its `pixel` and `base` sprite sets and their `?sprites=` values were deleted on 2026-12-25; `?sprites=off` still shows the static miniatures. A pixel pack is now only an offline check on shimmer, viewed in the packer's preview GIFs.
+### 2. One shipped visual mode
+**The game draws only Painterly HD with no stone base** (chosen 2026-12-06, #1042). Its `pixel` and `base` sprite sets and their `?sprites=` values were deleted on 2026-12-25; `?sprites=off` still shows the static miniatures.
 
-Generate the I2V clip once in Legatum's painterly style, then derive both visual modes from those **identical decoded frames** in Stage D so motion stays constant across the A/B comparison (never run a separate 16-bit I2V prompt, which changes motion as well as palette):
+Generate the I2V clip once in Legatum's painterly style. For an offline shimmer check, pack those same frames again with `--mode pixel --preview-dir <dir>` and an `--out-dir` outside `app/src/assets/` (never run a separate 16-bit I2V prompt):
 - **Painterly HD (`pixel: false`, default for Legatum):** Preserves Legatum's "refined historical atlas + painted miniatures" direction (`legatum-art`). No palette quantization or 1 px inner outline; output crisp anti-aliased frames at `128×128` or `256×256` cell size (with `-128` / `-64` derivatives as needed). Watch closely for brush-stroke shimmer across frames.
-- **Crisp pixel / illustrative (`pixel: true`, fallback/A-B comparison):** Area-average downscale of the same source frames to `64–96 px` height, slight contrast/saturation lift (`1.12`), median-cut shared palette (`24–28` colours per unit), and 1 px darkened inner outline. Much more forgiving of I2V temporal drift, but must be judged beside Legatum's vellum terrain and oil portraits before adopting.
+- **Crisp pixel / illustrative (`--mode pixel`, offline check only):** Area-average downscale of the same source frames to `64–96 px` height, slight contrast/saturation lift (`1.12`), median-cut shared palette (`24–28` colours per unit), and 1 px darkened inner outline. Much more forgiving of I2V temporal drift.
 
 ### 3. Cycles & frame budgets
-Keep the experiment **opt-in** (default playtests stay on static miniatures). Start with **`move` and `attack`** first, and assess ambient **`idle`** separately in a crowded 15–20-unit scene before deciding whether idle loops belong on the map. Target **8 frames** per cycle:
+Painterly sprites with idle loops are the default; `?sprites=off` and `?spritesIdle=0` turn them off. Start with **`move` and `attack`**, and assess ambient **`idle`** in a crowded 15–20-unit scene. Target **8 frames** per cycle:
 - **`idle`** (3 s clip, **first = last frame pinned**): calm, subtle breathing/weight-shift/banner sway; feet stay planted. Low visual noise when 15+ units are visible on screen.
 - **`move`** (3 s clip, **unpinned** for SE; 5 s **pinned** if adding NE/E/S/N): steady in-place march/canter/roll on a treadmill. Pinning start = end on a 3 s walk makes the model start and stop inside the clip; leave 3 s SE locomotion unpinned and let the loop finder extract the cleanest cycle.
 - **`attack`** (3 s clip, **first = last frame pinned**): snappy anticipation, fast strike/shot/recoil, short follow-through returning cleanly to the ready pose so it chains back into `idle`.
@@ -54,9 +54,9 @@ Legatum's 63 unit variants are not all bipedal RPG heroes. Tailor the prompt and
 
 1. **Prepare & reframe keyframes:** Put the subject on flat `#FF00FF` magenta at **~58% of a `960×960` canvas, feet at 82%**. Do not let the figure fill 90% of the frame — raised spears, bows, and recoil will clip at the top/sides. Leave the stone base out.
 2. **Check key colour conflicts:** Stage B implements `#FF00FF` magenta keying only (the existing still-image `--edge-key` is also a magenta mask). Verify `< 1%` of the figure's own pixels trip the magenta key; if purple/magenta cloth collides with the key, either reframe/re-tone the keyframe and rerender, or add an explicit alternate chroma-key pass in the extractor before running I2V.
-3. **Run the opt-in Spearman experiment first (`move` + `attack`, then `idle` separately):** Generate and inspect Spearman clips end-to-end first. Do **not** generate Keshig or Field Cannon until the live Spearman comparison passes the agreed **go/no-go decision**.
+3. **New units:** generate and inspect `move` and `attack`, then `idle`.
 4. **Run deterministic loop extraction & packing** (see [references/processing-and-qa.md](references/processing-and-qa.md)). Derive the painterly atlases, treat seam scores (`< 0.8`) as a screening metric, verify the widest-stride poses occur twice evenly spaced (no 1.5-stride hitch), and record the attack `contactFrame` to sync with the game's hit effect.
-5. **Inspect in context on the real 2D map & record evidence for go/no-go:** Keep the feature opt-in (zero effect on default playtests). Compare static baseline and painterly frames on the **same seeded map and zoom** at `1000×600` and `1440×900` (close, mid, and far zoom; test ambient `idle` separately in a 15–20-unit scene). Record compressed and decoded atlas bytes, cold-load time, and frame-time deltas against the static game, and upload generated videos and side-by-side review clips to R2 (never commit MP4s).
+5. **Inspect in context on the real 2D map & record evidence for go/no-go:** Compare static baseline and painterly frames on the **same seeded map and zoom** at `1000×600` and `1440×900` (close, mid, and far zoom; test ambient `idle` separately in a 15–20-unit scene). Record compressed and decoded atlas bytes, cold-load time, and frame-time deltas against the static game, and upload generated videos and side-by-side review clips to R2 (never commit MP4s).
 
 ## References
 
