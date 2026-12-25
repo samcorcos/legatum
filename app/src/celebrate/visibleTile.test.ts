@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { visibleTilePoint } from './visibleTile';
+import { nearestWithRoom, visibleTilePoint } from './visibleTile';
 
 const area = { left: 8, top: 8, right: 1432, bottom: 892 };
 it('clears the full celebrated tile below a 1440px legendary banner with the shortest pan', () => {
@@ -35,4 +35,18 @@ it('keeps a margin of its own on each side, for a banner that is wide and stands
   const banner = { left: 120, top: 90, right: 100, bottom: 48 };
   expect(visibleTilePoint({ x: 400, y: 450 }, banner, area, [report])).toEqual({ x: 620, y: 450 });
   expect(visibleTilePoint({ x: 1400, y: 20 }, banner, area, [report])).toEqual({ x: 1332, y: 98 });
+});
+
+it('takes a near spot with a little less room before a far corner with all of it', () => {
+  // The user's laptop with a Settler selected on the 3D table: its panel, the Settle legend over the minimap, the top bar and the sidebar.
+  const laptop = { left: 8, top: 8, right: 992, bottom: 592 }, from = { x: 500, y: 298 };
+  const panels = [{ left: 7, top: 62, right: 345, bottom: 368 }, { left: 338, top: 241, right: 662, bottom: 592 }, { left: 0, top: 0, right: 1000, bottom: 65 }, { left: 662, top: 52, right: 1000, bottom: 592 }];
+  const spot = (room: number) => visibleTilePoint(from, { left: room, right: room, bottom: room, top: Math.max(room, 80) }, laptop, panels);
+  expect(Math.hypot(spot(100)!.x - from.x, spot(100)!.y - from.y)).toBeGreaterThan(250);
+  const near = nearestWithRoom(from, 100, 44, spot)!;
+  expect(near.x).toBe(500);
+  expect(from.y - near.y).toBeLessThan(150);
+  // With all the room at hand it takes that, and stays where it is.
+  expect(nearestWithRoom(from, 100, 44, (room) => visibleTilePoint(from, room, laptop, []))).toEqual(from);
+  expect(nearestWithRoom(from, 100, 44, () => null)).toBeNull();
 });

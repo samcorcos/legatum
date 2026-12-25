@@ -3,6 +3,7 @@ import { useGame } from '../store';
 import type { PlayerView } from '../types';
 import { playerColor } from '../theme';
 import { centerOnWorld, mapViewport, onMapCamera } from './camera';
+import { TableControls } from './TableControls';
 import { MAP_STYLES, mapPlayerColor } from './style';
 import { pingsFor } from '../teamPing';
 import { onTurnPrepare } from '../turnPrep';
@@ -320,6 +321,7 @@ export function Minimap({ lenses }: { lenses?: React.ReactNode } = {}) {
           if (done) returnFocusToMap();
         }} />
       </div>}
+      <TableControls />
     </section>
   );
 }

@@ -12,13 +12,14 @@ import { siegeBlocker, upgradeCheck } from './UnitImprovements';
 import { pendingSpend } from './productionPurchases';
 import { isThreat, unqueuedTeams } from '../diplomacy';
 import { distance, hexEq, tileIndex } from '../hex';
+import { altKeyName } from '../platform/altKey';
 import { reachTiles } from '../map/reach';
 import { aimSteps } from './advisorAim';
 import type { Order, PlayerView } from '../types';
 import type { AdvisorContext, AdvisorStep, Practice, Suggestion } from './advisorModel';
 import { cityFireIsLethal, upgradeSaves } from '../cityFire';
 
-export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
+export const DISCOVERY_IDS = ['cityAutomation', 'autoExplore', 'tileImprovements', 'productionQueue', 'heal', 'autoFire', 'modernize', 'airOperations', 'airHeal', 'teamPing', 'siege', 'projects', 'mapYields', 'tableView', 'cities', 'diplomacy', 'deals', 'quickTrade', 'egyptGrow', 'pillage', 'promotion', 'renameVeteran', 'rivers', 'breachWalls', 'harrying', 'coalition', 'waypoints'] as const;
 export type DiscoveryId = typeof DISCOVERY_IDS[number];
 
 /** Using a feature is evidence it is known, even if its lesson was never displayed. */
@@ -101,6 +102,11 @@ export function discoverySuggestion(ctx: AdvisorContext, seen: readonly string[]
       }
     }
   }
+  // The 3D map, once its player has made a first move. Only while it is on screen, so its buttons are too.
+  if (!ctx.selection && !ctx.placingBuild && ctx.tableView && v.turn >= 2 && available('tableView')) return lesson('tableView', 'Turn and tilt the map',
+    'You can look at the 3D map from above or from the side.',
+    [{ instruction: ctx.touch ? 'Tap the buttons under the minimap to turn and tilt the map.' : `Hold ${altKeyName()} and drag the map, or use the buttons under the minimap.`, target: control('tableView') },
+      { instruction: `To see the normal view again, ${click.toLowerCase()} Reset view.`, target: control('tableView') }], ctx.tableView === 'moved' ? 1 : 0);
   // A runaway leader: the race panel's strip under its row offers to join the empires already fighting it.
   if (!ctx.selection && !ctx.placingBuild && available('coalition')) {
     const rival = coalitionTarget(v);

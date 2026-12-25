@@ -9,6 +9,7 @@ import { HEX_SIZE, worldBounds } from './render';
 import { CAPITAL_GILT } from './sprites';
 import type { MapStyle } from './style';
 import type { MapViewport } from './camera';
+import { groundInView } from './view';
 
 export interface MiniTile {
   hex: Hex;
@@ -116,6 +117,35 @@ export function viewportRect(l: MinimapLayout, v: MapViewport) {
 }
 
 // ---- drawing ----
+
+/** The 3D table's view on the minimap, which stays north up: the land in sight, and an arrowhead where the view looks. */
+function drawTableView(ctx: CanvasRenderingContext2D, l: MinimapLayout, v: MapViewport, ink: MinimapInk) {
+  const corners = groundInView(v, v).map((p) => worldToMini(l, p.x, p.y));
+  const at = worldToMini(l, v.x, v.y), t = v.table!.turn * Math.PI / 180;
+  const ahead = { x: Math.sin(t), y: -Math.cos(t) }, side = { x: -ahead.y, y: ahead.x };
+  const trace = () => {
+    ctx.beginPath();
+    corners.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
+    for (const [along, out] of [[5, 0], [-3, 3.6], [-3, -3.6]]) {
+      const x = at.x + ahead.x * along + side.x * out, y = at.y + ahead.y * along + side.y * out;
+      if (along > 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+  };
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, l.w, l.h);
+  ctx.clip();
+  ctx.lineJoin = 'round';
+  for (const [stroke, width] of [[ink.dark, 3], [ink.light, 1.5]] as const) {
+    trace();
+    ctx.lineWidth = width;
+    ctx.strokeStyle = stroke;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
 
 export function mixHexColors(a: string, b: string, k: number): string {
   const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
@@ -303,7 +333,8 @@ export function drawMinimapOverlay(
     ctx.stroke();
     ctx.setLineDash([]);
   }
-  if (viewport) {
+  if (viewport?.table) drawTableView(ctx, l, viewport, ink);
+  else if (viewport) {
     const v = viewportRect(l, viewport);
     const x = Math.max(1, v.x), y = Math.max(1, v.y);
     const w = Math.min(l.w - 1, v.x + v.w) - x, h = Math.min(l.h - 1, v.y + v.h) - y;

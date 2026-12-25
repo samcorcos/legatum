@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { observeHudLayout } from './hudObserver';
+import { clearMiddle, observeHudLayout } from './hudObserver';
 
 afterEach(() => {
   document.body.innerHTML = '';
@@ -140,4 +140,11 @@ describe('observeHudLayout', () => {
     expect(sample).toHaveBeenCalledTimes(1);
     expect(() => stop()).not.toThrow();
   });
+});
+
+it('puts a sign in the open stretch between the panels, near the middle of the map', () => {
+  const bar = { x: 0, y: -200, w: 1000, h: 255 }, card = { x: 16, y: 72, w: 320, h: 377 }, track = { x: 487, y: 62, w: 497, h: 63 }, low = { x: 300, y: 420, w: 400, h: 160 };
+  expect(clearMiddle([bar, low], 1000, 72, 106, 124)).toBe(500);
+  expect(clearMiddle([bar, track, card, low], 1000, 72, 106, 124)).toBe(425);
+  expect(clearMiddle([track, { ...card, w: 400 }], 1000, 72, 106, 124)).toBe((416 + 487) / 2);
 });

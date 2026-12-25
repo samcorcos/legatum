@@ -29,7 +29,7 @@ import type { TurnReport } from '../store';
 
 /** Keep the old key: disabling first-game hints also disables the advisor. */
 export const ADVISOR_KEY = 'legatum.first-game-hints.v2';
-export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'move' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyConfirm' | 'buyCity' | 'buyItem' | 'automate' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard' | 'openCity' | 'stripOrder' | 'makeDeal' | 'giveGold' | 'goalAction'; value?: string } | null;
+export type AdvisorTarget = { kind: 'tile'; hex: Hex } | { kind: 'control'; name: 'research' | 'turn' | 'race' | 'diplomacy' | 'rivalRow' | 'coalition' | 'found' | 'pillage' | 'promote' | 'renameVeteran' | 'fortify' | 'explore' | 'skip' | 'move' | 'ranged' | 'build' | 'tech' | 'queueTech' | 'researchQueue' | 'closeResearch' | 'buyTile' | 'buyConfirm' | 'buyCity' | 'buyItem' | 'automate' | 'queueBuild' | 'heal' | 'autoFire' | 'upgrade' | 'airRecon' | 'ping' | 'siege' | 'mapYields' | 'tableView' | 'cities' | 'egyptGrow' | 'ageCardPay' | 'ageCard' | 'openCity' | 'stripOrder' | 'makeDeal' | 'giveGold' | 'goalAction'; value?: string } | null;
 export interface AdvisorStep { instruction: string; key?: string; target: AdvisorTarget }
 export interface Suggestion { id: string; title: string; why: string; /** A second, quieter line: how a rule works, for the first showings. */ detail?: string; steps: AdvisorStep[]; current: number; acknowledge?: boolean; tip?: boolean;
   /** Map tiles the card names (an enemy army): its placement keeps them in view where it can. */
@@ -53,6 +53,8 @@ export interface AdvisorContext {
   /** Optional lessons pause for the rest of a turn after one is learned. */
   discoveryTurn?: number;
   yieldsVisible?: boolean;
+  /** The 3D map is on screen: in its normal view, or leaned or turned by the player. */
+  tableView?: 'normal' | 'moved';
   touch: boolean;
   /** A phone (< 700 px): always the phone-native shell, so it goes with `shell`; the desktop leader ribbon is not drawn. */
   phone?: boolean;
@@ -566,7 +568,9 @@ export function advisorSuggestion(ctx: AdvisorContext, seen: readonly string[], 
     if (tip && !skipped.includes(tip.id) && (!ctx.selection || tip.current > 0 || garrisonOfTarget)) return tip;
   }
   if (welcomeSeen) {
-    const discovery = discoverySuggestion({ ...ctx, orders, errors: [] }, seen, skipped, practice);
+    // How to look at the 3D map waits for the turn's builds, research and promotions, but not for units: some always want orders.
+    const undecided = decisions.some((d) => d.kind === 'city' || d.kind === 'research' || d.kind === 'promotion');
+    const discovery = discoverySuggestion({ ...ctx, orders, errors: [] }, seen, undecided ? [...skipped, 'tableView'] : skipped, practice);
     if (discovery) return discovery;
   }
   const withTouchPanHint = (s: Suggestion): Suggestion => (skipWelcome && v.turn === 1

@@ -1619,6 +1619,10 @@ it('replaces the Now producing turn count with a blocked state when Walls, Walls
     expect(container.querySelector('[data-testid="city-production"]')!.classList.contains('paused')).toBe(true);
     expect(container.querySelector('[data-testid="now-walls-under-attack"]')!.textContent).toBe(WALLS_UNDER_ATTACK_NOTE);
 
+    const summary = container.querySelector('.cp-head .cp-inspection-pause')!;
+    expect(summary.textContent).toBe(`Under attack · ${c.label} paused`);
+    expect(summary.getAttribute('aria-hidden')).toBe('true');
+
     // Once clear of attack, the forecast returns to normal.
     active.detail!.walls_blocked = false;
     act(() => root.render(<CityPanel city={active} view={view} />));
@@ -1626,6 +1630,7 @@ it('replaces the Now producing turn count with a blocked state when Walls, Walls
     expect(cleared).toContain(`${c.stored}/${c.cost} stored`);
     expect(cleared).toContain('1 turn');
     expect(cleared).not.toContain('Blocked');
+    expect(container.querySelector('.cp-inspection-pause')).toBeNull();
     expect(container.querySelector('[data-testid="city-production"]')!.classList.contains('paused')).toBe(false);
     expect(container.querySelector('[data-testid="now-walls-under-attack"]')).toBeNull();
   }
@@ -1664,6 +1669,7 @@ it('also blocks pending Walls picks while under attack, without blocking non-Wal
   act(() => root.render(<CityPanel city={besieged} view={view} />));
   const pendingTurns = container.querySelector('.cp-now-turns')!.textContent!;
   expect(pendingTurns).toContain('Blocked');
+  expect(container.querySelector('.cp-head .cp-inspection-pause')?.textContent).toBe('Under attack · Alpine Redoubt paused');
   expect(pendingTurns).not.toMatch(/\d+ turns?/);
   expect(container.querySelector('[data-testid="now-walls-under-attack"]')!.textContent).toBe(WALLS_UNDER_ATTACK_NOTE);
 
@@ -1675,6 +1681,7 @@ it('also blocks pending Walls picks while under attack, without blocking non-Wal
   expect(unitTurns).toContain('10/40 stored');
   expect(unitTurns).toContain('3 turns');
   expect(unitTurns).not.toContain('Blocked');
+  expect(container.querySelector('.cp-inspection-pause')).toBeNull();
   expect(container.querySelector('[data-testid="now-walls-under-attack"]')).toBeNull();
 });
 

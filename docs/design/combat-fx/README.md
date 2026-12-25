@@ -57,4 +57,4 @@ Measured on the cloud box. It draws without a GPU, so compare on with off rather
 
 ## Code
 
-`app/src/map/combatFx.ts` builds the plan and the per-frame unit state, as pure functions of time; its header says how to add an effect. `combatFxDraw.ts` holds the drawing and shared effect blocks such as `puff`, `rays`, `flash`, and `ring`. The preference lives in `feel/combatFxPreferences.ts` and the control in `ui/CombatFxSettings.tsx`. The tests are `combatFx.test.ts` (unit tests) and `e2e/tour/combat-fx.spec.ts` (the tour, frame-stepped).
+`app/src/map/combatFx.ts` builds the plan and the per-frame unit state, as pure functions of time; its header says how to add an effect. `combatFxDraw.ts` holds the drawing and shared effect blocks such as `puff`, `rays`, `flash`, and `ring`. The preference lives in `feel/combatFxPreferences.ts` and the control in `ui/CombatFxSettings.tsx`. The tests are `combatFx.test.ts` (unit tests) and `e2e/tour/combat-fx.spec.ts` (the tour, frame-stepped). The optional 3D map plays the same plan with solid marks of its own, in `combatFxTable.ts`.

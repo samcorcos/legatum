@@ -35,7 +35,7 @@ pub fn around(tile: u32, width: i32, reach: f32) -> Rect {
     [x - reach, y - reach, x + reach, y + reach]
 }
 
-/// The shores and rivers as the host sends them, two units to a texel.
+/// The painted map's shores and rivers, two units to a texel (app/src/map/shoreField.ts).
 #[derive(Default)]
 struct Shores {
     size: [usize; 2],

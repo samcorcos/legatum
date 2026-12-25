@@ -1,3 +1,5 @@
+import { altKeyName } from '../platform/altKey';
+import { previewEnabled } from '../platform/mapDisplay';
 import { WonderHistory } from './WonderHistory';
 import { CAMPAIGN_GATHER_RADIUS, CAMPAIGN_OFFER_AT, CAMPAIGN_OFFER_TURN, CAMPAIGN_STALL_TURNS, PREPARED_PERCENT, PREPARED_TURNS } from '../campaigns';
 import { STRONG_ARMY_RATIO } from './RivalsTable';
@@ -91,6 +93,8 @@ export function GuideContent({ section, phone = false, native = false }: { secti
   const touch = useCoarsePointer();
   // A phone's turn bar and Research differ from a tablet's (one walking primary; a Research page by era): its own lines where they do.
   const shell = phone;
+  // A build may have no 3D map, and a phone's map is always 2D.
+  const map3d = previewEnabled && !shell;
   const key = (k: string) => touch ? null : <> (<kbd>{k}</kbd>)</>;
   const tap = touch ? 'Tap' : 'Click';
   const tapLower = touch ? 'tap' : 'click';
@@ -517,6 +521,7 @@ export function GuideContent({ section, phone = false, native = false }: { secti
         <div><dt>Right-click / drag from unit</dt><dd>Give the selected unit a destination or melee target.</dd></div>
         <div><dt>Shift+right-click</dt><dd>Add a stop to the selected unit's route. The unit keeps to exactly that route and waits if it is blocked. On a trackpad, hold Shift and click with two fingers.</dd></div>
         <div><dt>Drag map / WASD / arrows</dt><dd>Pan the map. Scroll or pinch to zoom; a trackpad pinch never zooms the page.</dd></div>
+        {map3d && <div><dt>{altKeyName()}+drag</dt><dd>Turn and tilt the 3D map.</dd></div>}
         <div><dt>Ctrl+plus / Ctrl+minus</dt><dd>Zoom the whole page for larger text (Cmd on a Mac).</dd></div>
         <div><dt>Space</dt><dd>Skip the selected unit or aircraft for this turn. Aircraft return to the order cycle next turn; a Fighter still intercepts while on guard. In AI vs AI observer mode, Space plays or pauses.</dd></div>
         {!shell && <div><dt>AI vs AI observer</dt><dd><>In setup, switch Seat 1 from You to AI to watch an AI-only match. Use the playback bar to step backward or forward, and press <kbd>Space</kbd> to play or pause. Press <kbd>F</kbd> to fit the whole map, <kbd>H</kbd> to hide the panels for a clean view, choose 8× to skip turn animations, or click Rec to save a map video. Switch between God view and any empire’s fogged view from the bar or the rivals list, and press <kbd>L</kbd> for the Turn report. The advisor stays off because spectators give no orders.</></dd></div>}
@@ -551,6 +556,10 @@ export function GuideContent({ section, phone = false, native = false }: { secti
       <p>To undo a mistake, choose Menu → Load an earlier turn and pick a turn. The game opens at the start of that turn, and you lose the turns after it. {native ? 'Online games cannot go back.' : 'Online games and AI vs AI games that you watch cannot load an earlier turn.'}</p>
       {native && <p>In an online game, the host’s phone keeps the game, and it stops if the app closes. To carry on later, the host chooses Save to file in the menu, then Host a saved game on Multiplayer. Players join the newly hosted game from the game list and take their former seats.</p>}
       {!native && <p>In an online game, the host’s tab keeps the game: a reload carries on, and closing the tab ends it unless the host saved it. To carry on later, the host chooses Save to file in the menu, then Host a saved game on the Multiplayer screen. Players join the newly hosted game from the game list and take their former seats. How to Play keeps your screen and pending plans in place, but other players can still finish the turn while you read.</p>}
+      {map3d && <><h3>The 3D map</h3>
+        <p>The 3D map shows the same game as a model on a table. To switch it on, choose 3D beside Map view in Settings; choose 2D to go back.</p>
+        <p>{touch ? 'The' : <>Hold {altKeyName()} and drag to turn or tilt the map. Drag left or right to turn it, down to look from above, or up to look from the side. The</>} buttons under the minimap {touch ? 'turn the map and tilt it' : 'do the same'}. After you turn or tilt the map, {tapLower} Reset view beside them to put it back.</p>
+        <p>If the 3D map stops or can’t start, the map goes back to 2D and says so. You can try again in Settings.</p></>}
       <h3>Help when you need it</h3>
       {native ? <><p>Open How to Play from the title or Menu. The advisor is on by default. It is off in online games. It shows one step at a time in a line on the map and rings what to tap. It never gives orders for you: you make each move yourself. Its steps draw on a strong AI empire’s plan.</p><p>Tap × to put the advisor away. Once you have done a routine step on 3 different turns, the advisor stops pointing at it. Settings turns the advisor off and has Show every step again.</p></> : <><p>Open How to Play from the main menu{touch ? ' or Menu in a game' : <>, Menu in a game, or <kbd>?</kbd></>}. The advisor is on by default. It explains one recommended action at a time and shows where to {tapLower}. It never gives orders for you: you make each move yourself. Its routine recommendations draw on a strong AI empire’s plan; other tips react to what is happening on your map.</p><p>Not now moves the advisor to its next decision. You can turn the advisor off in Settings. Once you have done a routine step on 3 different turns, the advisor stops pointing at it. Routine steps are moving a unit, Fortify, Sleep, Skip, Auto-explore, End turn and Close Research. It still recommends builds, research, new cities and attacks. It teaches the research queue once. To see routine pointers again, use Show every step again in Settings.</p></>}
       {!native && <><p>When you enter a new era, the advisor shows one choice to consider. The new-era advice shows once for each era. Now and then the advisor also gives advice with a reason. It may warn you about war, a wounded unit near enemies or a city losing Food. It may suggest more military units when a neighbour's army is stronger, a way to claim a resource you lack, or a use for saved Gold. It explains a conquered city's garrison and may suggest Peace when your units are stuck there.</p><p>When enemies can attack a city of yours, the advisor may ask a unit beside the city to support it, or suggest buying or building a second defender there. Support advice comes back every turn the city is in danger, because support lasts one turn. Switzerland never gets the Gold advice, because its Gold earns interest. If the problem is still there, the same advice can come back later, with a longer wait each time. Got it or Not now puts a piece of advice away.</p></>}
@@ -558,12 +567,12 @@ export function GuideContent({ section, phone = false, native = false }: { secti
       {!native && <h3>Fill the screen</h3>}
       {!native && <p>Settings has Full screen. It also has Install Legatum, which gives the game its own window without browser tabs. Each shows only if your browser supports it.</p>}
     </>;
-    case 'credits': return <Credits />;
+    case 'credits': return <Credits native={native} />;
   }
 }
 
 /** Art licence and the music and sound credits (app/public/audio/manifest.json). */
-function Credits() {
+function Credits({ native }: { native?: boolean }) {
   const zeroAd = (e: (typeof SOUND_MANIFEST)[number]) => e.license === 'CC-BY-SA-3.0' && e.author === 'Wildfire Games';
   const title = SOUND_MANIFEST.find((e) => e.file === 'music/atlas.m4a')!;
   const peopleMusic = SOUND_MANIFEST.filter((e) => e.file.startsWith('music/') && zeroAd(e));
@@ -584,6 +593,7 @@ function Credits() {
   return <>
     <h3>Artwork</h3>
     <p>Legatum’s original artwork, cinematics, writing and branding are All Rights Reserved (to the extent rights exist; see LICENSE-ART). The Niter, Oil and Silicon resource medallions were generated with an OpenAI image model, selected and resized for the game. Their prompts and provenance are in the resource art README.</p>
+    {previewEnabled && !native && <p>The soldiers on the 3D map walk with an animation by <a href="https://quaternius.com/" target="_blank" rel="noreferrer">Quaternius</a> (CC0).</p>}
     <h3>Music</h3>
     <p>{title.attribution}. The full piece plays on the title screen and during peaceful play; an intense excerpt plays during an empire war. <a href={title.source} target="_blank" rel="noreferrer">Source</a></p>
     <p>The peoples’ music and the war drums are from {wildfire}, edited for Legatum.</p>

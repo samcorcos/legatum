@@ -18,6 +18,7 @@
 //   - Keep the loop alive only while something plays (`fxLive`), so an idle map draws nothing extra.
 //   - Atlas effects in combatFxDraw.ts: `cloud` (painted washes for dust, smoke and soot), `rays` (woodcut
 //     sunburst), `flash`, `ring`, `debris`. Reuse them so every effect shares one line language (legatum-art).
+//     The 3D table plays the same plan with solid marks of its own (combatFxTable.ts).
 import type { Event, Hex, PlayerView, UnitKind, UnitView } from '../types';
 import { attackerUnit } from '../types';
 import { distance, hexToPixel, hexEq, neighbors, tileIndex } from '../hex';
@@ -125,6 +126,9 @@ export interface FxLoot { city: number; at: Pt; to: Pt; t: number; gold: number;
 export interface FxStep { t0: number; t1: number; path: Pt[]; from: Pt; to: Pt }
 
 export interface CombatPlan {
+  /** Whose events and view it was built from. The 3D map casts nobody without both. */
+  seat?: number;
+  turn?: number;
   /** When the movement rounds start (the ranged phase is over). */
   volley: number;
   stepMs: number;
@@ -496,7 +500,7 @@ function planFor(events: Event[], before: PlayerView | null, after: PlayerView):
 
   // A shot-only turn still leaves 600 ms after the volley marker to read the final impact.
   const ends = [volley + 100, endMoves, ...clashes.map((c) => c.t + 900), ...deaths.map((d) => d.t + DEATH_MS + 600), ...captures.map((c) => c.t + CAPTURE_MS), ...loots.map((l) => l.t + LOOT_MS + 400), ...breaches.map((b) => b.t + 900), ...intercepts.map(interceptEnd)];
-  return { volley, stepMs, total: Math.max(...ends) + TAIL_MS, shots, clashes, deaths, captures, loots, intercepts, wallBars, breaches, moves, ghosts, cueDelay, hp };
+  return { seat: after.me, turn: after.turn, volley, stepMs, total: Math.max(...ends) + TAIL_MS, shots, clashes, deaths, captures, loots, intercepts, wallBars, breaches, moves, ghosts, cueDelay, hp };
 }
 
 // The engagement queue (#2097 Part 2; design review 2026-12-16, legatum-ui "Engagement queue"). Moves with no fight

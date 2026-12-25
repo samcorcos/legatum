@@ -1,6 +1,6 @@
 # Desktop map surface test
 
-Refs #2353. This test keeps 2D as the only public setting. The opt-in build tests Landscape in the Rust renderer crate. Native clients still use its painted map. The design decision is in #2398. The Three.js study stays out of the game.
+Refs #2353. The 3D map is now a tabletop: `plans/tabletop.md` is its plan. This page keeps how to build and test the browser half. The design decision is in #2398. The Three.js study stays out of the game.
 
 ## Checks for the first integration
 
@@ -18,15 +18,17 @@ For the hosted test, run `cd app && LEGATUM_WEB_MAP=1 npm run e2e:hosted -- mapS
 
 For the dev server, run `scripts/build-wasm.sh`, `scripts/build-map-web.sh`, `scripts/build-map-web.sh --stage`, then `cd app && VITE_LEGATUM_MAP_PREVIEW=1 npm run dev`.
 
+The models go in `app/public/map-gpu/board/`, one folder a pack, which Git ignores and `scripts/build-web.sh` clears. They are not in the repository yet. A model that is missing keeps its painting, standing.
+
 ## Keeping 3D out of what players get
 
-- The renderer's 3D code sits behind the `landscape` feature of `crates/render`. Only `crates/map-web` turns it on. Test it with `cargo test -p legatum-render --features landscape`; the ordinary lint and test commands skip it.
+- The table (`board`, `view`) and the rest of the renderer's 3D code sit behind the `landscape` feature of `crates/render`. Only `crates/map-web` turns it on. Test it with `cargo test -p legatum-render --features landscape`; the ordinary lint and test commands skip it.
 - `scripts/build-web.sh` leaves 3D out unless `LEGATUM_WEB_MAP=1`, and stops if a site built without it holds any 3D file. In such a build the setting, the saved choice and `?map3d=1` do nothing.
 - `tools/release/app-dist.sh` always builds the installed apps without it. Phones never offer it.
 - `scripts/build-map-web.sh` records digests of the engine and the 3D map together, and the web build refuses a missing or mixed pair. Vite names both renderer files by content, so an open tab keeps the pair it was built with.
 
-The first pass replaces terrain only. Cities, pieces, marks and inputs stay on the existing map canvas. A filtered PlayerView is serialized on first draw and when its tile array, viewer or map dimensions change. Profile that transfer and mesh rebuild on dense turns before extending this test.
+The renderer draws the land and everything solid on it. Flat marks (borders, routes, ranges, sea names) are drawn on one page that lies on the land (`tablePage.ts`); badges, plates and other upright marks stay on the map canvas above. The view is sent once a turn, and the units' places every frame. `view.ts` is the only module that turns world places into screen places and back.
 
-Two submitted frames may be outstanding. A busy queue holds the last matched terrain and overlay together until the next available animation frame. A new player view or resize uses the painted fallback immediately when the GPU is busy. The hosted suite delays completion notifications and checks both recovery and a stalled queue. Terrain buffers and the shadow map are reused only when the seat, dimensions and all explored terrain, rivers and visibility agree.
+Two submitted frames may be outstanding. A busy queue holds the last matched terrain and overlay together until the next available animation frame. The hosted suite delays completion notifications and checks both recovery and a stalled queue.
 
 For observer recording, a pulse during capture also redraws the GPU ground. A previously presented WebGPU texture can be empty on the following tick. On perspective changes the recorder repaints the new authorized view before capture. Check the downloaded video when testing changes to these paths.

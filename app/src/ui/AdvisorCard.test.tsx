@@ -1,4 +1,6 @@
 // @vitest-environment happy-dom
+import { tableStandIn } from '../map/tableStandIn';
+import { Board } from '../map/view';
 import { act } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -12,6 +14,7 @@ import { readAdvisorPreferences, useAdvisor } from './advisorModel';
 import { setTouchInfo } from '../map/mapTouch';
 import { setOverlay } from '../map/overlays';
 import { setMapProjector } from '../map/screenPos';
+import { NORMAL, setStance, useStance } from '../map/stance';
 import { CitiesButton } from './CitiesOverview';
 import { CityPanel } from './CityPanel';
 import { UnitPanel } from './UnitPanel';
@@ -563,11 +566,16 @@ it('skips the welcome card on phone, marks welcome seen, and carries the pan/zoo
 
 it('brings a marked tile into view with the selected unit when a phone can show both', () => {
   // Four tiles apart on one row at zoom 0.9 is 224 px: a 390 px phone shows both whole.
-  expect(tileJump({ q: 34, r: 8 }, { q: 30, r: 8 }, 0.9, 390, 664)).toEqual({ q: 32, r: 8 });
+  const map = { x: 900, y: 400, zoom: 0.9, w: 390, h: 664 };
+  expect(tileJump({ q: 34, r: 8 }, { q: 30, r: 8 }, map, 390, 664)).toEqual({ q: 32, r: 8 });
   // Too far apart for the screen, or no unit in hand: the tile itself.
-  expect(tileJump({ q: 34, r: 8 }, { q: 30, r: 8 }, 0.9, 320, 568)).toEqual({ q: 34, r: 8 });
-  expect(tileJump({ q: 30, r: 14 }, { q: 30, r: 8 }, 0.9, 390, 664)).toEqual({ q: 30, r: 14 });
-  expect(tileJump({ q: 34, r: 8 }, null, 0.9, 390, 664)).toEqual({ q: 34, r: 8 });
+  expect(tileJump({ q: 34, r: 8 }, { q: 30, r: 8 }, map, 320, 568)).toEqual({ q: 34, r: 8 });
+  expect(tileJump({ q: 30, r: 14 }, { q: 30, r: 8 }, map, 390, 664)).toEqual({ q: 30, r: 14 });
+  expect(tileJump({ q: 34, r: 8 }, null, map, 390, 664)).toEqual({ q: 34, r: 8 });
+  // Turned a quarter round, the row runs up the leaned 3D table and the same two tiles are too far apart that way.
+  const table = (turn: number, lean = 50) => ({ ...map, x: 2050, y: 432, table: { lean, turn, board: new Board(tableStandIn(60, 40, 0)) } });
+  expect(tileJump({ q: 34, r: 8 }, { q: 30, r: 8 }, table(0), 390, 664)).toEqual({ q: 32, r: 8 });
+  expect(tileJump({ q: 34, r: 8 }, { q: 30, r: 8 }, table(90, 90), 390, 664)).toEqual({ q: 34, r: 8 });
 });
 
 it("on the phone shell's unit tray the ring finds the orb, and what has no orb is found behind More", () => {
@@ -951,4 +959,45 @@ it.each([
       expect(card.top >= small.y + small.radius || card.bottom <= small.y - small.radius).toBe(true);
     });
   } finally { act(() => setTouchInfo(null)); setMapProjector(null); }
+});
+
+it('knows the 3D map is learned once its view was moved and put back, or moved unasked', () => {
+  const learned = () => useAdvisor.getState().seen.includes('tableView');
+  const moved = { lean: 60, turn: 30 };
+  try {
+    act(() => useStance.setState({ stance: NORMAL }));
+    render(<Advisor />);
+    // The lesson is up: moving the view leads to Reset view, and only that ends it.
+    act(() => useAdvisor.setState({ showing: 'tableView' }));
+    act(() => useStance.setState({ held: NORMAL }));
+    act(() => setStance(moved));
+    act(() => useStance.setState({ held: undefined }));
+    expect(learned()).toBe(false);
+    act(() => setStance(NORMAL));
+    expect(learned()).toBe(true);
+    act(() => useAdvisor.setState({ seen: [], showing: null }));
+    act(() => setStance(moved));
+    expect(learned()).toBe(true);
+  } finally { act(() => useStance.setState({ stance: null, held: undefined })); }
+});
+
+it('lays the ring along the tile on the 3D table, and leaves it upright in 2D', async () => {
+  document.body.insertAdjacentHTML('afterbegin', '<canvas data-game-map></canvas>');
+  const map = document.querySelector('[data-game-map]')!;
+  vi.spyOn(map, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 1000, 600));
+  vi.spyOn(document, 'elementFromPoint').mockReturnValue(map);
+  let corners: { x: number; y: number }[] | undefined;
+  setMapProjector(() => ({ x: 100, y: 100, radius: 40, corners }));
+  const ring = () => screen.getByTestId('advisor-ring'), shape = () => ring().querySelector('polygon')!.getAttribute('points');
+  try {
+    render(<AdvisorRing target={{ kind: 'tile', hex: { q: 3, r: 3 } }} still />);
+    expect(shape()).toBe('50,3 97,26 97,74 50,97 3,74 3,26');
+    expect([ring().style.left, ring().style.width]).toEqual(['56px', '88px']);
+    corners = [[100, 80], [140, 90], [140, 105], [100, 115], [60, 105], [60, 90]].map(([x, y]) => ({ x, y }));
+    await vi.waitFor(() => expect(shape()).toBe('40.0,0.0 80.0,10.0 80.0,25.0 40.0,35.0 0.0,25.0 0.0,10.0'));
+    expect([ring().style.left, ring().style.top, ring().style.width, ring().style.height]).toEqual(['60px', '80px', '80px', '35px']);
+    // Turned within the same box: the ring turns too.
+    corners = [[110, 80], [140, 95], [130, 110], [90, 115], [60, 100], [70, 85]].map(([x, y]) => ({ x, y }));
+    await vi.waitFor(() => expect(shape()).toBe('50.0,0.0 80.0,15.0 70.0,30.0 30.0,35.0 0.0,20.0 10.0,5.0'));
+  } finally { setMapProjector(null); }
 });

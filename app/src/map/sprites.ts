@@ -63,14 +63,13 @@ function canvas(w: number, h: number, dpr: number): [HTMLCanvasElement, CanvasRe
 }
 
 /** Draw text with manual tracking (canvas letterSpacing is not everywhere). Returns the width. */
-function spaced(g: CanvasRenderingContext2D, text: string, x: number, y: number, track: number, draw = true, outline = false): number {
+function spaced(g: CanvasRenderingContext2D, text: string, x: number, y: number, track: number, draw = true): number {
   let w = 0;
   for (const ch of text) w += g.measureText(ch).width + track;
   w -= track;
   if (!draw) return w;
   let cx = x;
   for (const ch of text) {
-    if (outline) g.strokeText(ch, cx, y);
     g.fillText(ch, cx, y);
     cx += g.measureText(ch).width + track;
   }
@@ -544,7 +543,7 @@ export function drawTag(ctx: CanvasRenderingContext2D, look: LookId, x: number, 
 
 
 /** An ownership roundel, separate from population and order badges: the faction glyph used on race portraits, ringed in its seat colour. */
-function drawPlayerNumber(ctx: CanvasRenderingContext2D, look: LookId, owner: number, x: number, y: number, dpr: number, faction?: Faction) {
+export function drawPlayerNumber(ctx: CanvasRenderingContext2D, look: LookId, owner: number, x: number, y: number, dpr: number, faction?: Faction) {
   if (owner === 255) return; // Barbarians carry no faction crest; their token is their mark.
   ctx.save();
   ctx.beginPath();
@@ -1177,7 +1176,7 @@ function atlasBanner(b: BannerSpec, fs: number, dpr: number): Sprite {
 
 // ---- lettering ----
 
-/** Draw lettering and return its rotated sprite bounds in CSS screen pixels (`draw = false` only measures). */
+/** Draw lettering and return its rotated sprite bounds in CSS screen pixels (`draw = false` only measures). `edge` is a soft dark edge for pale letters. */
 export function drawLabel(
   ctx: CanvasRenderingContext2D,
   look: LookId,
@@ -1190,11 +1189,11 @@ export function drawLabel(
   scale: number,
   dpr: number,
   draw = true,
-  outline = false,
+  edge?: string,
 ): Rect {
   const F = FONTS[look];
   const px = Math.round((kind === 'sea' ? 20 : 13) * scale);
-  const sp = cached(`lab|${outline}|${look}|${kind}|${text}|${color}|${px}|${dpr}`, () => {
+  const sp = cached(`lab|${look}|${kind}|${text}|${color}|${edge}|${px}|${dpr}`, () => {
     const font = kind === 'sea' ? `italic ${500} ${px}px ${F.display}` : `600 ${px}px ${F.sans}`;
     const track = kind === 'sea' ? px * (0.3) : px * 0.6;
     const [, m] = canvas(1, 1, 1);
@@ -1204,12 +1203,13 @@ export function drawLabel(
     const [c, g] = canvas(w + 8, h, dpr);
     g.font = font;
     g.fillStyle = color;
-    if (outline) {
-      g.strokeStyle = 'rgba(242,244,218,0.86)';
-      g.lineJoin = 'round';
-      g.lineWidth = 2.5;
+    if (edge) {
+      g.shadowColor = edge;
+      g.shadowBlur = px * 0.22 * dpr;
+      spaced(g, text, 4, px * 1.12, track);
+      g.shadowColor = 'transparent';
     }
-    spaced(g, text, 4, px * 1.12, track, true, outline);
+    spaced(g, text, 4, px * 1.12, track);
     return { c, ax: (w + 8) / 2, ay: h / 2, w: w + 8, h };
   });
   if (draw) {

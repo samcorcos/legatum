@@ -340,6 +340,39 @@ describe('feature discovery', () => {
     } finally { useAdvisor.setState(old, true); }
   });
 
+  it('teaches the 3D map only while it is on screen, and follows the player to Reset view', async () => {
+    const { ctx, view } = await fixture();
+    const others = [...seen, ...DISCOVERY_IDS.filter((id) => id !== 'tableView')];
+    const lesson = (more: Partial<AdvisorContext>, known = others) => discoverySuggestion({ ...ctx, ...more }, known, [], {});
+    expect(lesson({})).toBeNull();
+    const first = lesson({ tableView: 'normal' })!;
+    expect(first).toMatchObject({ id: 'tableView', current: 0, acknowledge: true });
+    expect(first.steps.map((s) => s.target)).toEqual(Array(2).fill({ kind: 'control', name: 'tableView', value: undefined }));
+    expect(first.steps[0].instruction).toMatch(/^Hold (Option|Alt) and drag the map, or use the buttons under the minimap\.$/);
+    expect(lesson({ tableView: 'normal', touch: true })!.steps[0].instruction).toBe('Tap the buttons under the minimap to turn and tilt the map.');
+    expect(lesson({ tableView: 'moved' })).toMatchObject({ id: 'tableView', current: 1 });
+    expect(lesson({ tableView: 'moved' }, [...others, 'tableView'])).toBeNull();
+    expect(lesson({ tableView: 'normal', selection: { kind: 'city', id: 999 } })).toBeNull();
+    view.turn = 1;
+    expect(lesson({ tableView: 'normal' })).toBeNull();
+  });
+
+  it('keeps the 3D lesson behind an unchosen build or technology, but not behind units that want orders', async () => {
+    const { ctx, view, city, scout } = await fixture();
+    view.turn = 2; view.research.era = 0; view.cities = [city]; view.units = [scout];
+    const known = [...seen, ...DISCOVERY_IDS.filter((id) => id !== 'tableView')];
+    const advice = () => advisorSuggestion({ ...ctx, tableView: 'normal' }, known, []);
+    city.detail!.producing = { kind: 'Building', building: 'Granary' };
+    expect(advice()?.id).toBe(`unit:${scout.id}`);
+    view.units = [];
+    expect(advice()?.id).toBe('research');
+    view.units = [scout];
+    ctx.orders = [{ type: 'SetResearch', tech: view.research.available[0].tech }];
+    expect(advice()?.id).toBe('tableView');
+    view.units = []; city.detail!.producing = null;
+    expect(advice()?.id).toBe(`city:${city.id}`);
+  });
+
   it('omits Gold trading copy in Diplomacy and Deals discovery lessons for moneyless Inca', async () => {
     const { ctx, view } = await fixture();
     view.players = view.players.map((p) => (p.id === view.me ? { ...p, faction: 'Inca' } : p));

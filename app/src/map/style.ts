@@ -45,6 +45,8 @@ export interface MapStyle {
   grid: string;
   /** The grid line over forest, hill and mountain art (organic terrain): a pale casing under an ink core, widths in CSS px. */
   gridArt: { light: string; dark: string; casing: number; core: number };
+  /** The same line on the 3D table, where it lies over the crowns of a wood: it must not cage them, nor drown a move range. */
+  tableGridArt: { light: string; dark: string; casing: number; core: number };
   gridWater: string;
   coast: string;
   coastWidth: number;
@@ -68,12 +70,14 @@ export interface MapStyle {
   border: { width: number; band: number; bandAlpha: number; tint: number; blur: number };
   /** The bolder border looks (see `borderVariant.ts`): every width is a world px, with a floor in CSS px so the line never thins out zoomed out. */
   borders: Record<'a' | 'b' | 'c', BorderSpec>;
+  /** On the 3D table the line does the work: the land under it keeps its own colour. */
+  tableBorder: BorderSpec;
   vignette: number;
   vignetteColor: string;
   /** Empire colours on the map are tints: the faction's UI colour mixed with umber so the hue stays and the chroma settles into the atlas palette. */
   seat: { umber: string; mix: number; paper: string; plate: string; plateMilitary: string; border: Record<Faction, string> };
   /** The pen-and-parchment inks every sprite and overlay shares (counters, banners, tags, halos, cues). */
-  tone: { ink: string; ink2: string; paper: string; vellum: string; rule: string; red: string; light: string; shadow: string; good: string; bad: string; gold: string; goldNotable: string; growth: string; production: string; chevron: string; chevronEdge: string; iron: string; track: string; wash: string; attackWash: string };
+  tone: { ink: string; ink2: string; paper: string; vellum: string; rule: string; red: string; light: string; shadow: string; good: string; bad: string; gold: string; goldNotable: string; growth: string; production: string; chevron: string; chevronEdge: string; iron: string; track: string; wash: string; attackWash: string; /** A target out of sight on the 3D table's dark crowns. */ woodWash: string; woodDash: string };
   /** Barbarians: an aged plate hatched dark, ink rims and the one accent red. */
   barb: { plate: string; ink: string; blood: string };
   /** Screen-space pen weights (CSS px), the one set every map sprite and overlay draws with. */
@@ -98,6 +102,9 @@ export interface MapStyle {
     marker: string;
     markerFill: string;
     sea: string;
+    /** Sea names on the 3D table. */
+    deepSea: string;
+    deepSeaEdge: string;
     land: string;
     ruin: string;
   };
@@ -136,6 +143,7 @@ export const ATLAS: MapStyle = {
   town: { ground: '#eadcc0', roof: '#9d4b32', roofLight: '#cf7d5e', shadow: 'rgba(60,40,20,.35)' },
   grid: 'rgba(70,52,28,.14)',
   gridArt: { light: 'rgba(246,238,218,.42)', dark: 'rgba(44,32,16,.46)', casing: 2.6, core: 1 },
+  tableGridArt: { light: 'rgba(246,238,218,.16)', dark: 'rgba(44,32,16,.3)', casing: 2.6, core: 1 },
   gridWater: 'rgba(40,80,90,.1)',
   coast: '#3c4745',
   coastWidth: 1.1,
@@ -166,6 +174,7 @@ export const ATLAS: MapStyle = {
     // C: A with a clear tint over the whole territory and a heavier ink rule where two empires meet.
     c: { tint: 0.18, band: 14, bandMin: 6, bandAlpha: 0.5, line: 3.4, lineMin: 2.6, ink: 1.1, inkMin: 1, inkAlpha: 0.9, outer: 0, outerMin: 0, outerMix: 0, shared: 1.9 },
   },
+  tableBorder: { tint: 0.06, band: 8, bandMin: 3, bandAlpha: 0.32, line: 3.2, lineMin: 2.4, ink: 1.1, inkMin: 1, inkAlpha: 0.9, outer: 0, outerMin: 0, outerMix: 0, shared: 1.9 },
   vignette: 0.28,
   vignetteColor: '#5a4526',
   seat: {
@@ -181,7 +190,7 @@ export const ATLAS: MapStyle = {
     ink: '#2b2419', ink2: '#5b503f', paper: '#f2ead8', vellum: '#f7f1e3', rule: '#9d8c6c', red: '#9a3322', light: '#fbf6ea',
     shadow: 'rgba(50,38,20,.28)', good: '#2f7a2b', bad: '#d6362b', gold: '#80620d', goldNotable: '#276b78',
     growth: '#4e762e', production: '#965020', chevron: '#f2cf62', chevronEdge: '#e9c35a', iron: '#d6d0c3', track: '#dfd2b5',
-    wash: 'rgba(80, 82, 82, 0.20)', attackWash: 'rgba(80, 82, 82, 0.65)',
+    wash: 'rgba(80, 82, 82, 0.20)', attackWash: 'rgba(80, 82, 82, 0.65)', woodWash: 'rgba(66, 70, 72, 0.62)', woodDash: 'rgba(226, 226, 216, 0.9)',
   },
   barb: { plate: '#d8cdb3', ink: '#2b2419', blood: '#9a3322' },
   pen: { hair: 0.6, thin: 1, line: 1.5, heavy: 2.2 },
@@ -201,6 +210,8 @@ export const ATLAS: MapStyle = {
     marker: '#9a3322',
     markerFill: '#f4ecd9',
     sea: 'rgba(40,70,78,.75)',
+    deepSea: '#f4ecd9',
+    deepSeaEdge: 'rgba(14,40,52,.85)',
     land: 'rgba(70,52,28,.55)',
     ruin: '#6b4a2a',
   },
@@ -210,9 +221,13 @@ export const MAP_STYLES: Record<LookId, MapStyle> = { atlas: ATLAS };
 
 /** An empire's colour as the map draws it (counter rims, borders, roots, rings): its faction's hue kept, chroma toned down. Hex, so `rgba()` works on it. */
 export function mapPlayerColor(owner: number | null | undefined): string {
-  const { umber, mix } = ATLAS.seat;
   const faction = seatColorFaction(owner);
-  if (!faction) return '#888888';
+  return faction ? mapFactionColor(faction) : '#888888';
+}
+
+/** A faction's colour as the map draws it. */
+export function mapFactionColor(faction: Faction): string {
+  const { umber, mix } = ATLAS.seat;
   const base = factionColor(faction);
   const to = (hex: string, i: number) => parseInt(hex.slice(i, i + 2), 16);
   const part = (i: number) => Math.round(to(base, i) * (1 - mix) + to(umber, i) * mix).toString(16).padStart(2, '0');
