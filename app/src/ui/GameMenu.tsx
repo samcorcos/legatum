@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { currentCampaign, hostedSaveText, isReadOnlyObserver, needsOnlineHost, opensWatched, saveFile, useGame, type SaveFile } from '../store';
+import { currentCampaign, hostedSaveText, isGodView, isReadOnlyObserver, needsOnlineHost, opensWatched, saveFile, useGame, type SaveFile } from '../store';
 import { factionName } from '../data';
 import { listAutosaves } from '../platform/autosaveStore';
 import { EarlierTurnDialog } from './EarlierTurnDialog';
@@ -130,7 +130,7 @@ export function GameMenu() {
   const hostHere = useGame((s) => !!s.net?.status.is_local);
   const turn = useGame((s) => s.views?.[s.seat]?.turn);
   // God view hides the top bar's Research slot (and T), so the menu is its way into the read-only tree.
-  const godView = useGame((s) => s.observer.active && s.observer.perspective === 'god');
+  const godView = useGame(isGodView);
   const watching = useGame((s) => s.observer.active);
   const readOnly = useGame(isReadOnlyObserver);
   const liveFeedbackEnabled = useGame((s) => s.liveFeedbackEnabled);

@@ -12,6 +12,7 @@ import type { PlayerView, ScorePart } from '../types';
 import { buildVpModel } from '../vpModel';
 import EndGamePlate from './moments/EndGamePlate';
 import { RaceLayer } from './pages/race/RaceLayer';
+import { MenuSheet } from './sheets/MenuSheet';
 import { Hud } from './shell/Hud';
 
 let host: HTMLElement, root: Root, view: PlayerView;
@@ -59,14 +60,24 @@ it('the race pill is the leader alone', () => {
   expect(pill.querySelector('.m-sep')).toBeNull();
 });
 
-it('God view shows no single empire\'s Gold in the top row; one empire\'s view does', () => {
-  act(() => root.render(<Hud menu={null} />));
-  expect(host.querySelector('.m-top .m-treasury')).toBeNull();
+it('God view shows no single empire\'s Gold, Research or supplies; one empire\'s view does', () => {
+  const supplied = structuredClone(view);
+  supplied.supply!.find((s) => s.resource === 'Horses')!.revealed = true;
+  act(() => { useGame.setState({ views: [supplied] }); root.render(<Hud menu={null} />); });
+  const own = () => ['.m-top .m-treasury', '.m-top .m-research', '.m-rail .m-coin'].map((c) => host.querySelectorAll(c).length);
+  expect(own()).toEqual([0, 0, 0]);
   act(() => useGame.setState((s) => ({ observer: { ...s.observer, perspective: 0 } })));
-  expect(host.querySelector('.m-top .m-treasury')).not.toBeNull();
+  expect(own()).toEqual([1, 1, 1]);
   // An eliminated player watching on in God view: the same.
   act(() => useGame.setState((s) => ({ observer: { ...s.observer, active: false }, spectator: { ...s.spectator, unlocked: true, perspective: 'god' } })));
-  expect(host.querySelector('.m-top .m-treasury')).toBeNull();
+  expect(own()).toEqual([0, 0, 0]);
+  // So the menu, headed "God view", is the way to Research.
+  act(() => root.render(<MenuSheet onClose={() => {}} onDialog={() => {}} onLoadFile={() => {}} />));
+  const menu = $('menu-sheet')!;
+  expect(menu.querySelector('h2')!.textContent).toBe('God view');
+  expect($('menu-cities')).toBeNull();
+  act(() => [...menu.querySelectorAll('button')].find((b) => b.textContent === 'Research')!.click());
+  expect(useGame.getState().techOpen).toBe(true);
 });
 
 it('a watched Blitz game: the pill is the best score and its empire, and the race never says "your score"', () => {

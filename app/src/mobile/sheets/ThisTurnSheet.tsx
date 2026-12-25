@@ -11,7 +11,7 @@ import { feel } from '../../feel';
 import { contextFromViews, filterLines, keepTurns, lineSegments, toneCounts, type ReportFilter, type ReportLine } from '../../format';
 import { describeOrder, orderUnit, removeOrderAt, setUnitOrder } from '../../orders';
 import { connectionOver, noConnectionReason } from '../../connectionWords';
-import { canResolveToEnd, isSeatEliminated, stepReport, useGame, viewedReport } from '../../store';
+import { canResolveToEnd, isGodView, isSeatEliminated, stepReport, useGame, viewedReport } from '../../store';
 import { nextStep, pendingDecisions, queueOrder } from '../../turnFlow';
 import { awayLine, awayPlayers, type AwayPlayer } from '../../awayPlayers';
 import { commitReady, readyAndPass, requestReady } from '../../turnReady';
@@ -83,7 +83,7 @@ export function ThisTurnSheet({ onClose, extras, focus }: { onClose: () => void;
   // Someone watching AI empires has no team and gives no orders: the playback bar picks whose news this is.
   const watching = useGame((s) => s.observer.active);
   const reportTab = useGame((s) => s.reportOpen && !!s.report) || watching;
-  const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
+  const godView = useGame(isGodView);
   // The one empire a watcher follows, if any: a quiet turn is quiet for it, not for the world.
   const following = useGame((s) => (s.observer.active && s.observer.perspective !== 'god' ? s.observer.perspective : null));
   const alarms = useCityAlarms();

@@ -620,6 +620,10 @@ export const isReadOnlyObserver = (s: Pick<State, 'observer' | 'spectator' | 'vi
   return isSeatEliminated(view, seatSpectator(s.spectator, s.seat, s.views?.length ?? 0));
 };
 
+/** God view: the whole map, through nobody's eyes (watching AI vs AI, or an eliminated player watching on). */
+export const isGodView = (s: Pick<State, 'observer' | 'spectator'>): boolean =>
+  (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god');
+
 /** One connected online observer controls pacing; the others acknowledge its turns automatically. */
 export function observerController(net: NetState): SeatStatus | undefined {
   return net.seats.filter((s) => s.connected).sort((a, b) => a.seat - b.seat)[0];

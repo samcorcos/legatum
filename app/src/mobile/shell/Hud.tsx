@@ -9,7 +9,7 @@ import { feel } from '../../feel';
 import { effectiveResearchQueue, researchGoal } from '../../orders';
 import { freeTechGrant, freeTechTarget, techCount } from '../../goalActions';
 import { holdWhen, holdWords } from '../../raceView';
-import { isReadOnlyObserver, useGame } from '../../store';
+import { isGodView, isReadOnlyObserver, useGame } from '../../store';
 import type { PlayerView } from '../../types';
 import { unlockEntryArt } from '../../unlockArt';
 import { isScoreGame, myScoreRow, ordinal, scoreChip, scoreTurnLimit, teamScores, thousands } from '../../score';
@@ -166,8 +166,7 @@ function Research({ view }: { view: PlayerView }) {
   );
 }
 
-function SupplyRail({ view, extras }: { view: PlayerView; extras?: ReactNode }) {
-  const chips = chipSupplies(view);
+function SupplyRail({ view, chips, extras }: { view: PlayerView; chips: ReturnType<typeof chipSupplies>; extras?: ReactNode }) {
   return (
     <div className="m-rail">
       {extras && <div className="m-extras">{extras}</div>}
@@ -201,20 +200,20 @@ function Alarm() {
 /** `menu` is the menu medallion's content and `extras` any faction readouts for the supply rail (both still the game's own until rebuilt). */
 export function Hud({ menu, extras }: { menu: ReactNode; extras?: ReactNode }) {
   const view = useGame((s) => s.views?.[s.seat]);
-  const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
+  const godView = useGame(isGodView);
   if (!view) return null;
-  const rail = chipSupplies(view).length > 0;
+  // God view is nobody's: no one empire's Gold, Research or supplies (as on the desktop bar). Research is in the menu.
+  const chips = godView ? [] : chipSupplies(view);
   return <>
     <header className="m-top" data-overlay-slot="top-bar">
-      {/* God view is nobody's: no one empire's Gold (as on the desktop bar). */}
       {!godView && <Treasury view={view} />}
       <Race view={view} />
       <span className="m-grow" />
       {isScoreGame(view) && <TurnCounter view={view} />}
-      <Research view={view} />
+      {!godView && <Research view={view} />}
       <span className="m-menu-slot">{menu}</span>
     </header>
-    <SupplyRail view={view} extras={extras} />
-    <span style={rail ? undefined : { ['--m-alarm-left' as string]: '8px' }}><Alarm /></span>
+    <SupplyRail view={view} chips={chips} extras={extras} />
+    <span style={chips.length ? undefined : { ['--m-alarm-left' as string]: '8px' }}><Alarm /></span>
   </>;
 }

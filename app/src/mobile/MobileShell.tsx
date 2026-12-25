@@ -1,7 +1,7 @@
 // The phone-native shell: everything a phone draws over the full-bleed map. One bottom surface at a time, either the
 // command cluster, a tray or a sheet (docs/design/phone-native/02-spec.md, law 2).
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react';
-import { isReadOnlyObserver, useGame } from '../store';
+import { isGodView, isReadOnlyObserver, useGame } from '../store';
 import { useActivePlayClock, useCelebration, useLoadFromFile, useStoryHolds, useStoryWaits } from './shared';
 import { NamePlate } from './moments/NamePlate';
 import { PayLayer } from './moments/PayPlate';
@@ -54,6 +54,7 @@ export default function MobileShell() {
   const readOnly = useGame(isReadOnlyObserver);
   // Watching AI against AI: the playback bar takes the command cluster's place (shell/PlaybackBar.tsx).
   const watching = useGame((s) => s.observer.active);
+  const godView = useGame(isGodView);
   // A page over the map (the race, Research) ends any aim, an aircraft's as a land unit's (the map drops that on the tap).
   useEffect(() => { if ((racing || research) && useGame.getState().air.what) useGame.getState().set({ air: { plane: null, what: null, hover: null } }); }, [racing, research]);
   useActivePlayClock();
@@ -186,7 +187,7 @@ export default function MobileShell() {
     : plane ? (promotingPlane ? 'promote' : 'air') : ownCity ? 'city' : city ? 'look' : 'command';
   return (
     <div ref={root} className="m-shell" data-bottom={bottom} onPointerDownCapture={pressed}>
-      <Hud menu={<MenuMedallion open={menuOpen} onOpen={menuOpen ? closeMenu : openMenu} />} extras={<><RailReadouts view={view} /><AwayPlaque onOpen={openPlayers} /></>} />
+      <Hud menu={<MenuMedallion open={menuOpen} onOpen={menuOpen ? closeMenu : openMenu} />} extras={<>{!godView && <RailReadouts view={view} />}<AwayPlaque onOpen={openPlayers} /></>} />
       {bottom === 'command' && (watching ? <PlaybackBar onOpenTurn={openReport} /> : <CommandCluster onOpenTurn={() => { if (fightsHoldTurn) useGame.getState().skipFights(); openTurn(); }} />)}
       {bottom === 'tray' && unit && <UnitTray key={unit.id} unit={unit} view={view} onMore={() => setMore(true)} />}
       {bottom === 'promote' && unit && <PromotionTray key={unit.id} unit={unit} view={view} />}

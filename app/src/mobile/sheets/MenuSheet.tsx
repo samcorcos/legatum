@@ -14,7 +14,7 @@ import { shownSync } from '../../platform/accountFlow';
 import { exportRetainedHistories } from '../../platform/archive';
 import { listCampaignTurns } from '../../platform/autosaveStore';
 import { connectionWord } from '../../connectionWords';
-import { currentCampaign, isReadOnlyObserver, useGame } from '../../store';
+import { currentCampaign, isGodView, isReadOnlyObserver, useGame } from '../../store';
 import { Icon } from '../../ui/index';
 import { LineIcon, type LineIconName } from '../kit/lineIcons';
 import { openGuide, saveGameToFile, saveHostedGameToFile } from '../shared';
@@ -53,8 +53,8 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
   const kind = useGame((s) => s.client?.kind);
   const net = useGame((s) => (s.client?.kind === 'remote' ? s.net : null));
   const hostHere = !!net?.status.is_local;
-  // God view hides the Research medallion's own tree, so the menu is its way in (as on desktop).
-  const godView = useGame((s) => s.observer.active && s.observer.perspective === 'god');
+  // God view has no Research medallion, so the menu is its way in (as on desktop).
+  const godView = useGame(isGodView);
   const watching = useGame((s) => s.observer.active);
   const readOnly = useGame(isReadOnlyObserver);
   const liveFeedbackEnabled = useGame((s) => s.liveFeedbackEnabled);
