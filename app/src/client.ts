@@ -34,6 +34,12 @@ export interface EndTurnAsyncOptions {
   includeArchive?: boolean;
   /** Pre-serialize the public archive in the Worker (e.g. at a history checkpoint). */
   includePublicArchive?: boolean;
+  /**
+   * Early work for the caller, spread over drawn frames, once the result and views are read and before the client
+   * moves to them. A step may not ask this client about the new views. One that throws is skipped. The main-thread
+   * fallback runs none. Without this list the reply is taken at once: a fast replay must not wait for frames.
+   */
+  prepare?: ((result: TurnResult, views: PlayerView[]) => void)[];
 }
 
 export interface EndTurnAsyncResult {
@@ -49,6 +55,11 @@ export interface GameClient {
   readonly kind: 'wasm' | 'remote';
   /** True when heavy AI planning, turn resolution, and save serialization run in a background Web Worker. */
   readonly usesWorker?: boolean;
+  /**
+   * Load a turn the Worker resolved into this thread's engine now. Without it the first question of the turn (an order
+   * to check, a forecast) loads it, about 20 ms late in a game.
+   */
+  warm?(): void;
   newGame(setup: GameSetup): Promise<void>;
   standardSetup(seed: string, faction1: Faction, faction2: Faction, name1: string, name2: string): Promise<GameSetup>;
   view(player: number): PlayerView;

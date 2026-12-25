@@ -28,6 +28,8 @@ export interface WorkerEndTurnResponse {
   save: string | null;
   saveError?: string | null;
   viewsJson: string[];
+  /** Same seat order as viewsJson. Null means unavailable, distinct from an empty shot list. */
+  cityFireJson?: (string | null)[];
   archiveJson?: string | null;
   publicArchiveJson?: string | null;
 }
@@ -110,6 +112,11 @@ export class WasmWorkerBridge {
   get available(): boolean {
     if (this.disposed || this.failed) return false;
     return this.worker !== null || typeof Worker !== 'undefined' || this.factory !== createBrowserWasmWorker;
+  }
+
+  /** Changes whenever `invalidate` or `dispose` supersedes the requests made so far. */
+  get requestEpoch(): number {
+    return this.epoch;
   }
 
   /** True if the underlying Worker has been instantiated and is currently alive. */

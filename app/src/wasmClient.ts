@@ -142,6 +142,29 @@ export function loadWasmPackage(): Promise<WasmModule> {
   })().catch((error) => { packagePromise = null; throw error; });
 }
 
+// A complete forecast for this one immutable worker view, including owned units with no shots.
+// Discard the whole snapshot on any mismatch. Never treat an invalid reply as "safe to move".
+function cityFireSnapshot(view: PlayerView, json: string) {
+  try {
+    const data = JSON.parse(json);
+    if (!data || data.player !== view.me || data.turn !== view.turn || !Array.isArray(data.shots)) return null;
+    const shots = new Map<number, { city: number; damage: number }[]>();
+    const owned = new Map(view.units.filter(u => u.owner === view.me).map(u => [u.id, u.hp]));
+    const cities = new Set(view.cities.map(c => c.id));
+    for (const { unit, city, damage } of data.shots) {
+      const hp = owned.get(unit);
+      if (hp === undefined || !cities.delete(city) ||
+          !Number.isSafeInteger(damage) || damage < 0 || damage > Math.max(0, hp)) return null;
+      const rows = shots.get(unit) ?? [];
+      rows.push({ city, damage });
+      shots.set(unit, rows);
+    }
+    return (unit: number) => owned.has(unit) ? JSON.stringify(shots.get(unit) ?? []) : undefined;
+  } catch {
+    return null;
+  }
+}
+
 export async function createWasmClient(): Promise<GameClient> {
   const loader = Object.values(pkg)[0];
   if (!loader) {
@@ -171,6 +194,18 @@ function timedClient(client: WasmClient): GameClient {
     set: (target, key, value) => Reflect.set(target, key, value, target),
   });
 }
+
+/** Resolves in the task after the next drawn frame. A hidden page draws none, so a timer stands in for the frame. */
+function afterNextFrame(): Promise<void> {
+  if (typeof requestAnimationFrame !== 'function' || typeof document === 'undefined' || document.hidden) return Promise.resolve();
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, 100);
+    requestAnimationFrame(() => { clearTimeout(timer); setTimeout(resolve, 0); });
+  });
+}
+
+/** How long the steps of a landing turn may share one frame. */
+const STEP_MS = 4;
 
 export class WasmClient implements GameClient, TrainingEngine {
   readonly kind = 'wasm' as const;
@@ -204,6 +239,10 @@ export class WasmClient implements GameClient, TrainingEngine {
     previous?.free?.();
   }
 
+  warm(): void {
+    this.syncMainNow();
+  }
+
   private get g(): WasmGame {
     if (this.mainSyncPending !== null) this.syncMainNow();
     if (!this.game) throw new Error('No game in progress');
@@ -226,7 +265,7 @@ export class WasmClient implements GameClient, TrainingEngine {
     }
   }
 
-  private createLiveViewEngine(): LiveViewEngine {
+  private createLiveViewEngine(view: PlayerView, fireJson?: string | null): LiveViewEngine {
     const proto = this.game ?? (this.Game.prototype as Partial<WasmGame> | undefined);
     const engine: LiveViewEngine = {};
     if (typeof proto?.player_settlement_sites === 'function') {
@@ -249,7 +288,15 @@ export class WasmClient implements GameClient, TrainingEngine {
         this.g.player_raze_lost_aircraft!(player, city, orders);
     }
     if (typeof proto?.player_city_fire_on_unit === 'function') {
-      engine.player_city_fire_on_unit = (player, unit) => this.g.player_city_fire_on_unit!(player, unit);
+      let lookup: ReturnType<typeof cityFireSnapshot> | undefined;
+      engine.player_city_fire_on_unit = (player, unit) => {
+        if (fireJson && player === view.me) {
+          if (lookup === undefined) lookup = cityFireSnapshot(view, fireJson);
+          const hit = lookup?.(unit);
+          if (hit !== undefined) return hit;
+        }
+        return this.g.player_city_fire_on_unit!(player, unit);
+      };
     }
     return engine;
   }
@@ -474,6 +521,7 @@ export class WasmClient implements GameClient, TrainingEngine {
       includeArchive: options.includeArchive,
       includePublicArchive: options.includePublicArchive,
     };
+    const epoch = this.worker.requestEpoch;
     const res = await this.worker.call('endTurn', req);
     if (this.generation !== gen) throw new WasmWorkerCancelledError();
     if (res.save === null) {
@@ -485,6 +533,37 @@ export class WasmClient implements GameClient, TrainingEngine {
       this.workerLoadPromise = null;
       return this.endTurnSyncFallback(humanOrders, options);
     }
+    // Parse in steps spread over drawn frames, while the finished turn still stands everywhere. The client moves to
+    // the new state below, in the same task that publishes it.
+    let result: TurnResult;
+    const views: PlayerView[] = [];
+    try {
+      // A load, a new game, an exit or a closed client during the wait supersedes this turn, as it does in flight.
+      const current = () => {
+        if (this.generation !== gen || this.worker?.requestEpoch !== epoch) throw new WasmWorkerCancelledError();
+      };
+      let began = performance.now();
+      const pause = async () => {
+        await afterNextFrame();
+        current();
+        began = performance.now();
+      };
+      const share = async () => { if (options.prepare && performance.now() - began >= STEP_MS) await pause(); };
+      result = JSON.parse(res.resultJson) as TurnResult;
+      for (const json of res.viewsJson) {
+        await share();
+        views.push(JSON.parse(json) as PlayerView);
+      }
+      for (const step of options.prepare ?? []) {
+        await share();
+        try { step(result, views); } catch (error) { console.warn('legatum: early turn work failed', error); }
+      }
+      if (options.prepare) await pause();
+    } catch (error) {
+      // The Worker has resolved a turn this client did not take: it must be loaded again before its next use.
+      if (this.generation === gen) { this.workerSyncedGen = null; this.workerLoadPromise = null; }
+      throw error;
+    }
     this.generation++;
     const nextGen = this.generation;
     this.workerSyncedGen = nextGen;
@@ -493,11 +572,10 @@ export class WasmClient implements GameClient, TrainingEngine {
     this.saveError = null;
     this.lastArchive = res.archiveJson ?? null;
     this.lastPublicArchive = res.publicArchiveJson ?? null;
-    const result = JSON.parse(res.resultJson) as TurnResult;
-    const views = res.viewsJson.map((json) => JSON.parse(json) as PlayerView);
     if (!options.observerView) {
-      const liveEngine = this.createLiveViewEngine();
-      for (const v of views) {
+      for (const [i, v] of views.entries()) {
+        const fire = req.viewsFor[i] === v.me && Array.isArray(res.cityFireJson) ? res.cityFireJson[i] : null;
+        const liveEngine = this.createLiveViewEngine(v, fire);
         this.liveViews.set(v, { generation: nextGen, player: v.me });
         registerLiveView(v, v.me, liveEngine, () => this.generation === nextGen);
       }
