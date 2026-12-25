@@ -201,7 +201,7 @@ function Alarm() {
 /** `menu` is the menu medallion's content and `extras` any faction readouts for the supply rail (both still the game's own until rebuilt). */
 export function Hud({ menu, extras }: { menu: ReactNode; extras?: ReactNode }) {
   const view = useGame((s) => s.views?.[s.seat]);
-  const godView = useGame((s) => s.observer.active && s.observer.perspective === 'god');
+  const godView = useGame((s) => (s.observer.active && s.observer.perspective === 'god') || (s.spectator.unlocked && s.spectator.perspective === 'god'));
   if (!view) return null;
   const rail = chipSupplies(view).length > 0;
   return <>
