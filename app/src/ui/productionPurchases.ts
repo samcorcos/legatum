@@ -50,8 +50,8 @@ function priceSentence(rate: string, production: Breakdown, pendingSettlers: num
   const parts: [string, number][] = pendingSettlers ? [...production.parts, ['pending Settlers', pendingSettlers]] : production.parts;
   const price = `The price is ${rate} of ${thousands(production.total + pendingSettlers)} Production.`;
   if (parts.length < 2) return price;
-  const [[label, listed], ...rest] = parts;
-  return `${price} ${[`${label} ${thousands(listed)}`, ...rest.map(([why, n]) => `${signedAmount(n)}${thousands(Math.abs(n))} (${why})`)].join(', ')}.`;
+  // The first part is the listed cost; the rest add to it or take from it.
+  return `${price} ${parts.map(([why, n], i) => (i === 0 ? `${why} ${thousands(n)}` : `${signedAmount(n)}${thousands(Math.abs(n))} (${why})`)).join(', ')}.`;
 }
 
 const earlierSettlers = (orders: Order[], errors: OrderError[], before: number) => orders.slice(0, before)
