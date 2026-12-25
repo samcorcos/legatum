@@ -7,7 +7,6 @@
 .desk-game { --conn-left: 0px; --conn-right: 0px; }
 .desk-game:has(.left-dock > *) { --conn-left: 292px; }
 .desk-game:has(.d-rail) { --conn-right: 284px; }
-:root .desk-game .conn-banner { left: calc(var(--conn-left) + (100% - var(--conn-left) - var(--conn-right)) / 2); right: auto; margin: 0; transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: min(560px, calc(100% - var(--conn-left) - var(--conn-right) - 24px)); }
 .desk-game .seat-frame { display: none; }
 
 /* Minimap (increment 4 gives it the lens slip): fixed in the console's left corner, standing 22 px proud of it,
