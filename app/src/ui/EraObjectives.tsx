@@ -1,6 +1,6 @@
 // World Ages in the sidebar: the Age cards sit on the table, face up. Each open Age is a card with its price and your
 // own numbers; a price you can pay turns the card gilt and shows the one Pay button. Scored Ages fold to a quiet line.
-// On a short window with a city alert there is no room for a face-up card: every open Age is one row, with its count, until you open it,
+// On a short window with a city alert there is no room for a face-up card: every open Age is one row, with its count if it has one, until you open it,
 // and a card you can pay is its name beside its Pay button (#2462).
 import { useEffect, useState } from 'react';
 import { useGame } from '../store';

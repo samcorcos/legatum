@@ -76,7 +76,7 @@ export function AgeCardFace({ card, onPay, onCancel, refusal }: AgeCardFaceProps
   </article>;
 }
 
-/** A card face down in the stack: one line that turns it up. With `count`, an open card says how far it is instead of "Open". */
+/** A card face down in the stack: one line that turns it up. With `count`, an open card that counts up says how far it is instead of "Open". */
 export function AgeCardTab({ card, onOpen, count = false }: { card: AgeCard; onOpen: (era: number) => void; count?: boolean }) {
   const progress = count && (card.status === 'open' || card.status === 'paying') ? progressWords(card) : null;
   return <button type="button" className={`agc-tab is-${card.status}`} data-testid="age-card-tab" data-advisor="age-card" data-era={card.era} data-status={card.status} onClick={() => onOpen(card.era)}

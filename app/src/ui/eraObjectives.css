@@ -25,7 +25,7 @@
 @media (max-height: 820px) {
   .right-sidebar:has(.siege-alerts) :is(.agc-count ~ .agc-fact, .agc.is-ready .agc-fact) { display: none; }
 }
-/* Shorter still, no face-up card fits beside a city alert, and EraObjectives.tsx folds them (.is-folded): a row each, naming the card and its count. One you can pay, or have ordered, keeps its button on that row; the Pay plate spells out the trade. */
+/* Shorter still, no face-up card fits beside a city alert, and EraObjectives.tsx folds them (.is-folded): a row each, naming the card and any count it has. One you can pay, or have ordered, keeps its button on that row; the Pay plate spells out the trade. */
 .right-sidebar .sidebar-objective.age-cards.is-folded { gap: 3px; padding-block: 4px; }
 .age-cards.is-folded > h3, .is-folded .agc-tab-age { display: none; }
 .is-folded .agc-tab { padding-block: 4px; }
