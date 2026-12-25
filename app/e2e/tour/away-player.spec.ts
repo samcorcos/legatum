@@ -175,7 +175,7 @@ for (const size of WINDOWS) test(`the turn report and a story card start below t
     // The panel has room to be read, or waits for the card to close: never an empty strip.
     if (kind) {
       const panel = page.locator('.unit-panel');
-      expect.soft((await box('.unit-panel')).height > 80 || await panel.evaluate((el) => getComputedStyle(el).visibility) === 'hidden', `${conn}: no empty strip of a panel`).toBe(true);
+      expect.soft((await box('.unit-panel')).height > 110 || await panel.evaluate((el) => getComputedStyle(el).visibility) === 'hidden', `${conn}: no empty strip of a panel`).toBe(true);
     }
   }
   await select(page, null);

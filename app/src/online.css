@@ -687,7 +687,7 @@ div.seat {
   .game:where(:not(.mobile-game, .desk-game):has(> .conn-banner)) .left-dock { top: var(--story-top); }
   /* A story card under the banner can leave the panel no useful height: it waits for the card to close, not an empty strip. */
   .game:not(.mobile-game, .desk-game):has(> .conn-banner):has(.moment-card) .left-dock { container-type: size; }
-  @container (max-height: 80px) { .left-dock > * { visibility: hidden; } }
+  @container (max-height: 110px) { .left-dock > * { visibility: hidden; } }
 }
 @media (min-width: 961px) {
   .game:not(.mobile-game, .desk-game):has(.left-dock > *) { --conn-left: var(--story-left); }
