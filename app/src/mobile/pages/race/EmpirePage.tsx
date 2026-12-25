@@ -21,7 +21,7 @@ import type { DiplomaticAction, Order, PlayerView, TeamId } from '../../../types
 import { buildVpModel } from '../../../vpModel';
 import { useTradeRows } from '../../../ui/dealQuotes';
 import { BreakdownTable, Icon } from '../../../ui/index';
-import { AnsweredLine, EndedCall, useCallEnded } from './OfferSheet';
+import { AnsweredLine, EndedNote, useEnded } from './OfferSheet';
 import { openDeal } from './RacePage';
 import { DealNotes, DealPrice, GoldDelta, Portrait, QueuedLine, RelationTag, TreatyMark, VpTrack, useJustQueued } from './parts';
 import { upperFirst, verbFor } from '../../../plural';
@@ -69,8 +69,8 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
   const calls = incomingCalls(view).filter((c) => c.ally === team);
   // Your queued answer to an offer or a call: its line with Cancel replaces the Answer row.
   const answerOf = (id: number) => d.actions.find((a) => a.order.type === 'RespondToProposal' && a.order.proposal === id && orders.some((o) => sameDiplomaticAction(o, a.order)));
-  const callEnded = useCallEnded(view);
-  const waiting = offers.some((p) => !answerOf(p.id)) || calls.some((c) => !answerOf(c.id) && !callEnded(c));
+  const endedLine = useEnded(view);
+  const waiting = offers.some((p) => !answerOf(p.id) && !endedLine.offer(p)) || calls.some((c) => !answerOf(c.id) && !endedLine.call(c));
   const sent = d.proposals.filter((p) => p.from === view.team && p.to === team);
   const queuedOffers = orders.filter((o): o is Extract<Order, { type: 'ProposeTreaty' }> => o.type === 'ProposeTreaty' && o.to === team);
   const warQueued = orders.some((o) => o.type === 'DeclareWar' && o.against === team);
@@ -96,7 +96,7 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
   const endings = actions.filter((a) => a.order.type === 'BreakTreaty');
   const leaving = endings.some((a) => a.order.type === 'BreakTreaty' && a.order.agreement === 'Security');
   const war = actions.find((a) => a.order.type === 'DeclareWar');
-  const dealWhy = [...notNow.keys()][0] ?? (offers.length && !waiting ? 'your answer to their offer goes when you end the turn.' : undefined);
+  const dealWhy = [...notNow.keys()][0] ?? (offers.some((p) => answerOf(p.id)) ? 'your answer to their offer goes when you end the turn.' : undefined);
   const gift = live && giftRecipient(view, team) !== null && canGiftTo(view, team) && !isNoGoldPlayer(view);
   const loc = empireLocation(view, team);
   const close = () => useGame.getState().set({ diplomacyOpen: false, diplomacyTeam: null, vpExpanded: false });
@@ -151,19 +151,20 @@ export function EmpirePage({ view, team, onBack, onAnswer }: { view: PlayerView;
       </div>
 
       {live && <>
-        {calls.map((c) => { const a = answerOf(c.id), ended = callEnded(c);
+        {calls.map((c) => { const a = answerOf(c.id), ended = endedLine.call(c);
           return a ? <AnsweredLine key={`call-${c.id}`} view={view} action={a} name={(yes) => queuedCallText(yes, c, view)} testId="empire-answered" />
-            : ended ? <EndedCall key={`call-${c.id}`} view={view} call={c} line={ended} testId="empire-call-ended" />
+            : ended ? <EndedNote key={`call-${c.id}`} kind="War" headline={callHeadline(c, view)} line={ended} testId="empire-call-ended" />
             : <div key={`call-${c.id}`} className="m-ep-offer" data-testid="empire-offer">
               <TreatyMark kind="War" size={30} />
               <span className="m-row-text"><b>{callHeadline(c, view)}</b><small>Answer by turn {c.respond_by}</small></span>
               <button type="button" className="m-btn pri" data-testid="empire-answer" onClick={() => { onAnswer(c.id); feel.select(); }}>Answer</button>
             </div>; })}
-        {offers.map((p) => { const a = answerOf(p.id);
+        {offers.map((p) => { const a = answerOf(p.id), ended = endedLine.offer(p), headline = `${upperFirst(withThe(name))} ${verbFor(name, 'offer')} ${treatyLabel(p.kind)}`;
           return a ? <AnsweredLine key={p.id} view={view} action={a} name={(yes) => `${yes ? 'Accept' : 'Decline'} ${treatyLabel(p.kind)}`} testId="empire-answered" />
+            : ended ? <EndedNote key={p.id} kind={p.kind ?? 'Peace'} headline={headline} line={ended} testId="empire-offer-ended" />
             : <div key={p.id} className="m-ep-offer" data-testid="empire-offer">
               <TreatyMark kind={p.kind ?? 'Peace'} size={30} />
-              <span className="m-row-text"><b>{upperFirst(withThe(name))} {verbFor(name, 'offer')} {treatyLabel(p.kind)}</b><small>Answer by turn {p.respond_by}</small></span>
+              <span className="m-row-text"><b>{headline}</b><small>Answer by turn {p.respond_by}</small></span>
               <button type="button" className="m-btn pri" data-testid="empire-answer" onClick={() => { onAnswer(p.id); feel.select(); }}>Answer</button>
             </div>; })}
         {sent.map((p) => <p key={p.id} className="m-ep-sent" data-testid="empire-sent"><TreatyMark kind={p.kind ?? 'Peace'} size={18} />{treatyLabel(p.kind)} offered: they answer by turn {p.respond_by}</p>)}

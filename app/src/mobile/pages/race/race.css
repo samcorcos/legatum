@@ -125,6 +125,7 @@ div.m-vr-row { cursor: default; }
 .m-ep-offer { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; padding: 8px 10px; border: 1px solid var(--ink); border-radius: 12px; background: var(--tip-bg); }
 .m-ep-offer .m-btn { flex: none; }
 .m-ep-sent { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 13px; color: var(--ink-2); }
+.m-vr-deals .m-ep-sent { margin: 10px 0; }
 .m-ep-no .m-row-line { color: var(--ink-2); }
 .m-ep-no u { color: var(--ink); font-weight: 600; text-underline-offset: 3px; }
 .m-ep-gift { margin-top: 12px; padding: 0 12px 12px; border: 1px solid var(--rule-2); border-radius: 12px; }

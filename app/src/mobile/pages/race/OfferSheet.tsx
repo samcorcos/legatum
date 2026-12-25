@@ -5,8 +5,8 @@
 // queues it quietly (no notice over the page): the empire page and Quick deals then show the queued answer with its own
 // Cancel.
 import { useEffect, useRef } from 'react';
-import { incomingCalls, proposalCounterparty, queueDiplomacy, sameDiplomaticAction, withLocalDiplomacy } from '../../../diplomacy';
-import { callHeadline, callLines, callOutlook, offerForecast, offerHeadline, queuedCallText, treatyName, type ForYou } from '../../../diplomacyTerms';
+import { incomingCalls, offerEnding, proposalCounterparty, queueDiplomacy, sameDiplomaticAction, withLocalDiplomacy } from '../../../diplomacy';
+import { callHeadline, callLines, callOutlook, endingText, offerForecast, offerHeadline, queuedCallText, treatyName, type ForYou } from '../../../diplomacyTerms';
 import { empireMembers, empireTitle } from '../../../empires';
 import { upperFirst } from '../../../plural';
 import { feel } from '../../../feel';
@@ -14,7 +14,7 @@ import { peaceScope } from '../../../peaceScope';
 import { withThe } from '../../../resources';
 import { isReadOnlyObserver, useGame } from '../../../store';
 import { ALLIANCE_SHARES, treatyDefinition } from '../../../treaties';
-import type { DiplomaticAction, PlayerView, WarCall } from '../../../types';
+import type { DiplomaticAction, PeaceProposal, PlayerView, TreatyKind, WarCall } from '../../../types';
 import { Icon } from '../../../ui/index';
 import { firstSentences } from './DealPage';
 import { Portrait, QueuedLine, TreatyMark, useJustQueued } from './parts';
@@ -37,20 +37,27 @@ export function AnsweredLine({ view, action, name, testId, focus, explained = fa
     onCancel={() => editOrders((os) => os.filter((o) => !sameDiplomaticAction(o, order)))}>{lapses ? `won’t happen.${explained ? '' : ` ${outlook!.why}`}` : 'when you end the turn'}</QueuedLine>;
 }
 
-/** For each call to arms: the line that says one of your plans already ends it, or null while it still waits for you. */
-export function useCallEnded(view: PlayerView): (call: WarCall) => string | null {
+/** An offer that a queued war or exit already ends, in one line. */
+const endedOfferLine = (view: PlayerView, forecastView: PlayerView, p: PeaceProposal): string | null => {
+  const ending = offerEnding(view, forecastView.diplomacy.queued, p);
+  return ending ? `${endingText(ending, empireTitle(view, proposalCounterparty(view, p, view.team)))}. You don’t need to reply.` : null;
+};
+
+/** For each call to arms or offer: the line that says one of your plans already ends it, or null while it still waits for you. */
+export function useEnded(view: PlayerView): { call: (call: WarCall) => string | null; offer: (p: PeaceProposal) => string | null } {
   const humans = useGame((s) => s.humans);
   const orders = useGame((s) => s.orders);
   const errors = useGame((s) => s.errors);
-  return (call) => {
-    const outlook = callOutlook(call, view, withLocalDiplomacy(view, humans, orders, errors), false);
-    return outlook.ended ? outlook.line : null;
+  const forecast = () => withLocalDiplomacy(view, humans, orders, errors);
+  return {
+    call: (call) => { const outlook = callOutlook(call, view, forecast(), false); return outlook.ended ? outlook.line : null; },
+    offer: (p) => endedOfferLine(view, forecast(), p),
   };
 }
 
-/** A call one of your plans already ends: a note, with nothing to press. */
-export function EndedCall({ view, call, line, testId }: { view: PlayerView; call: WarCall; line: string; testId: string }) {
-  return <p className="m-ep-sent" data-testid={testId}><TreatyMark kind="War" size={18} /><span>{callHeadline(call, view)}. {line}</span></p>;
+/** A call or an offer one of your plans already ends: a note, with nothing to press. */
+export function EndedNote({ kind, headline, line, testId }: { kind: TreatyKind | 'War'; headline: string; line: string; testId: string }) {
+  return <p className="m-ep-sent" data-testid={testId}><TreatyMark kind={kind} size={18} /><span>{headline}. {line}</span></p>;
 }
 
 export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number; onClose: () => void }) {
@@ -78,9 +85,11 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
   const scope = p && kind === 'Peace' ? peaceScope(view, p) : null;
   const ally = call && upperFirst(withThe(empireTitle(view, call.ally)));
   const headline = call ? callHeadline(call, view) : offerHeadline(p!, view);
-  // A plan of yours may already end the call: then there is nothing to join, and no terms to weigh.
+  // A plan of yours may already end it: then there is nothing to accept, and no terms to weigh.
   const outlook = call ? callOutlook(call, view, forecast(), !!answered && answered === decline) : null;
-  const ended = !!outlook?.ended;
+  const offerEnded = p ? endedOfferLine(view, forecast(), p) : null;
+  const ended = !!outlook?.ended || !!offerEnded;
+  const status = outlook?.line ?? offerEnded;
   const definition = kind === 'Alliance' ? ALLIANCE_SHARES : treatyDefinition(kind);
   const meaning = call ? `${ally} declared this war. If you don’t answer, you decline.`
     // Open Borders: the terms below already say all of it, with what each side gains.
@@ -106,8 +115,8 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
       <button type="button" className="m-x m-offer-x" aria-label="Close" onClick={onClose}><Icon name="ui-cross" size={18} /></button>
       <div className="m-sheet-body">
         <h2 className="m-offer-head">{headline}</h2>
-        {scope && <p className="m-offer-def">{[`Ends your war with ${withThe(empireTitle(view, them))}.`, scope.reason].filter(Boolean).join(' ')} Both teams must agree.</p>}
-        {outlook?.line && <p className="m-offer-def" role="status" data-testid="offer-outlook">{outlook.line}</p>}
+        {scope && !ended && <p className="m-offer-def">{[`Ends your war with ${withThe(empireTitle(view, them))}.`, scope.reason].filter(Boolean).join(' ')} Both teams must agree.</p>}
+        {status && <p className="m-offer-def" role="status" data-testid="offer-outlook">{status}</p>}
         {meaning && !ended && <p className="m-offer-def">{meaning}</p>}
         {!ended && <ul className="m-offer-terms">
           {terms.map((t) => <li key={t.text} className={t.tone}>
@@ -118,7 +127,7 @@ export function OfferSheet({ view, id, onClose }: { view: PlayerView; id: number
         {!ended && <p className="m-mut m-offer-when">{accept?.blocked_reason ? null : `Takes effect when you end the turn · answer by turn ${call?.respond_by ?? p!.respond_by}`}</p>}
         {!ended && accept?.blocked_reason && <p className="m-vr-why" data-testid="offer-blocked">Can’t {call ? 'join' : 'accept'} now: {accept.blocked_reason}</p>}
       </div>
-      {live && <footer className="m-sheet-foot m-offer-foot">
+      {live && !(offerEnded && !answered) && <footer className="m-sheet-foot m-offer-foot">
         {answered ? <AnsweredLine view={view} action={answered} name={(yes) => (call ? queuedCallText(yes, call, view) : `${yes ? 'Accept' : 'Decline'} ${treatyName(p!)}`)} testId="offer-queued" focus={just} explained />
           : <>
             {decline && <button type="button" className="m-btn grow" data-testid="offer-decline" disabled={!!decline.blocked_reason} onClick={() => answer(decline)}>Decline</button>}

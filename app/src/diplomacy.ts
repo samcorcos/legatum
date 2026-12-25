@@ -187,9 +187,13 @@ export function callEnding(view: PlayerView, plans: { order: Order }[], call: Wa
  * its Alliance offer as the turn's primary decision, and answering it again cancelled the war).
  */
 export function offerSettledBy(view: PlayerView, queued: { order: Order }[], p: { id: number; kind?: TreatyKind | null; from: TeamId; to: TeamId }): Order | undefined {
+  return queued.find((q) => q.order.type === 'RespondToProposal' && q.order.proposal === p.id)?.order ?? offerEnding(view, queued, p);
+}
+
+/** The queued war or exit toward its sender that ends incoming offer `p`, whatever the reply. */
+export function offerEnding(view: PlayerView, queued: { order: Order }[], p: { id: number; kind?: TreatyKind | null; from: TeamId; to: TeamId }): Order | undefined {
   const other = proposalCounterparty(view, p, view.team);
-  return queued.find((q) => (q.order.type === 'RespondToProposal' && q.order.proposal === p.id)
-    || (endsOffers(q.order) && otherTeam(view, q.order) === other))?.order;
+  return queued.find((q) => endsOffers(q.order) && otherTeam(view, q.order) === other)?.order;
 }
 
 /** The orders a new diplomatic order to TEAM would keep: `queueDiplomacy` replaces the one already queued to it. */

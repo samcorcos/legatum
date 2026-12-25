@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, ty
 import { endTurn } from '../gameOutcome';
 import { isReadOnlyObserver, useGame } from '../store';
 import { describeOrder, errorsWhere } from '../orders';
-import { betrayalsBy, blockedByContact, callEnding, endsCall, endsOffers, incomingCalls, incomingOffers, notMetText, offerLabel, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction } from '../diplomacy';
+import { betrayalsBy, blockedByContact, callEnding, endsCall, endsOffers, incomingCalls, incomingOffers, notMetText, offerEnding, offerLabel, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction } from '../diplomacy';
 import { activeGptDealsWith, activeResourceDealsWith, bordersOpen, canGiftTo, clampDealGold, clampDealGpt, dealsOn, freeGold, freeGpt, giftRecipient, GPT_DEAL_TURNS, sentOfferGold, withDealTerms } from '../deals';
 import type { DiplomaticAction, Order, PeaceProposal, PlayerView, ResourceTerm, TeamId, TreatyKind, WarCall } from '../types';
 import './DiplomacyPanel.css';
@@ -530,13 +530,12 @@ export function DiplomacyPanel() {
   const pendingOffers = pendingDecisions(view, orders, errors, { humans, orders: localOrders, errors: localErrors }).flatMap((x) => x.kind === 'diplomacy' ? [x.id] : []);
   const currentOffer = pendingOffers[0];
   // A plan of yours can already end a call or an offer: it keeps its card, but it is no longer a decision.
-  const offerEnding = (p: PeaceProposal) => (pendingOffers.includes(p.id) ? undefined
-    : forecastView.diplomacy.queued.find((q) => endsOffers(q.order) && otherTeam(view, q.order) === proposalCounterparty(view, p, view.team))?.order);
+  const endingOf = (p: PeaceProposal) => offerEnding(view, forecastView.diplomacy.queued, p);
   const callEnded = (c: WarCall) => !!callEnding(view, forecastView.diplomacy.queued, c);
   const openCalls = calls.filter((c) => !callEnded(c)), endedCalls = calls.filter(callEnded);
-  const openOffers = incoming.filter((p) => !offerEnding(p)), endedOffers = incoming.filter(offerEnding);
+  const openOffers = incoming.filter((p) => !endingOf(p)), endedOffers = incoming.filter(endingOf);
   const callCard = (c: WarCall) => <CallCard key={`call-${c.id}`} call={c} view={view} forecastView={forecastView} orders={orders} current={c.id === currentOffer} />;
-  const offerCard = (p: PeaceProposal) => <OfferCard key={p.id} p={p} view={view} forecastView={forecastView} orders={orders} current={p.id === currentOffer} ending={offerEnding(p)} />;
+  const offerCard = (p: PeaceProposal) => <OfferCard key={p.id} p={p} view={view} forecastView={forecastView} orders={orders} current={p.id === currentOffer} ending={endingOf(p)} />;
   const outgoing = d.proposals.filter((p) => !incoming.includes(p));
   const teamActions = relation ? d.actions.filter((a) => otherTeam(view, a.order) === team && !('proposal' in a.order) && fitsRelation(a, relation, view)) : [];
   const unmet = teamActions.find(blockedByContact);
@@ -702,7 +701,9 @@ export function DiplomacyPanel() {
               {unmet && <p className="diplomacy-blocked-reason">{notMetText(unmet.blocked_reason!, withThe(empireTitle(view, team)))}</p>}
             </div>
             <div className="diplo-actions-ledger">
-              <Unavailable actions={teamActions.filter((a) => a.blocked_reason && !blockedByContact(a) && a.order.type === 'ProposeTreaty')} view={view} team={team} />
+              {/* An offer of theirs that your queued war or exit ends isn't what a new one waits for. */}
+              <Unavailable actions={teamActions.filter((a) => a.blocked_reason && !blockedByContact(a) && a.order.type === 'ProposeTreaty'
+                && !(a.blocked_reason === OUTSTANDING && endedOffers.some((p) => proposalCounterparty(view, p, view.team) === team)))} view={view} team={team} />
               <LeaderActions key={team} team={team} actions={teamActions.filter((a) => !a.blocked_reason || a.order.type === 'DeclareWar')} view={view} forecastView={forecastView} orders={orders} />
               <Unavailable actions={teamActions.filter((a) => a.blocked_reason && !blockedByContact(a) && a.order.type !== 'ProposeTreaty' && a.order.type !== 'DeclareWar')} view={view} team={team} />
             </div>

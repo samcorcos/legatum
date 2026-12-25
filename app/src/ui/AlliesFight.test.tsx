@@ -256,6 +256,32 @@ it.each([
   expect(sections()).toEqual([['Needs your decision', 1]]);
 });
 
+it('an offer that your queued War ends asks for no answer on the phone, and nothing there can replace the War', () => {
+  callToArms();
+  Object.assign(client.debugState().setup, { deals: true });
+  client.debugState().diplomacy!.proposals = [{ id: 9, kind: 'OpenBorders', from: 2, to: 0, proposer: 2, created_turn: 1, respond_by: 9, relation_version: 0, gold: 0 }];
+  const v = client.view(0);
+  const phone = (orders: Order[]) => {
+    show(v, { orders: [orders] });
+    act(() => root.render(<>
+      <OfferSheet view={v} id={9} onClose={() => {}} />
+      <EmpirePage view={v} team={2} onBack={() => {}} onAnswer={() => {}} />
+      <RacePage view={v} tab="deals" onTab={() => {}} onClose={() => {}} onAnswer={() => {}} />
+    </>));
+  };
+  const get = (id: string) => container.querySelector(`[data-testid=${id}]`);
+  phone([]);
+  expect(['empire-answer', 'offer-accept', 'offer-decline'].map((id) => !!get(id))).toEqual([true, true, true]);
+  expect(get('empire-offer-ended') ?? get('deals-offer-ended')).toBeNull();
+  phone([{ type: 'DeclareWar', against: 2, breach: false }]);
+  expect(['empire-answer', 'offer-accept', 'offer-decline'].map((id) => !!get(id))).toEqual([false, false, false]);
+  for (const id of ['empire-offer-ended', 'deals-offer-ended'])
+    expect(get(id)!.textContent).toMatch(/ offers? Open Borders\. Ended by your War on .+\. You don’t need to reply\.$/);
+  expect(get('offer-outlook')!.textContent).toMatch(/^Ended by your War on .+\. You don’t need to reply\.$/);
+  // The dock doesn't claim an answer is on its way.
+  expect(get('make-deal-why')?.textContent ?? '').not.toContain('your answer');
+});
+
 it('on the phone, a queued Join that your own plans already settle says so on every page that lists it', () => {
   callToArms();
   Object.assign(client.debugState().setup, { deals: true });
