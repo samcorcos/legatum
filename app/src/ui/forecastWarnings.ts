@@ -67,7 +67,7 @@ export function lastCityWarning(view: PlayerView, city: CityView | undefined): s
 /** Occupation lock: an own city frozen until Peace, in the words core refuses its purchases with (`occupation::city_refusal`). Null when the city builds and buys. */
 export function cityOccupiedLine(view: PlayerView, city: CityView): string | null {
   if (city.owner !== view.me || city.occupation_lock == null) return null;
-  return `Occupied: ${city.name} builds and buys nothing until Peace with ${ownerName(view, city.occupation_lock)}`;
+  return `Occupied: ${city.name} builds and buys nothing until Peace with ${withThe(ownerName(view, city.occupation_lock))}`;
 }
 
 /** Occupation lock: the name of the city a locked unit holds. */
@@ -79,34 +79,34 @@ export function occupiedCityName(view: PlayerView, unit: UnitView): string {
 export function occupationRefusal(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
-  return `${name} is holding ${occupiedCityName(view, unit)} down and cannot leave until Peace with ${ownerName(view, unit.occupation_lock)}`;
+  return `${name} is holding ${occupiedCityName(view, unit)} down and cannot leave until Peace with ${withThe(ownerName(view, unit.occupation_lock))}`;
 }
 
 /** Occupation lock: why a locked unit cannot shoot or auto-fire, matching core `occupation::ranged_refusal`. Null when the unit is free. */
 export function occupationRangedRefusal(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
-  return `${name} is holding ${occupiedCityName(view, unit)} down: no shooting until Peace with ${ownerName(view, unit.occupation_lock)}`;
+  return `${name} is holding ${occupiedCityName(view, unit)} down: no shooting until Peace with ${withThe(ownerName(view, unit.occupation_lock))}`;
 }
 
 /** Occupation lock: toast notice shown when clicking a non-selectable occupation-locked unit on the map or in the Army overview. */
 export function occupationSelectionNotice(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
   const name = itemName({ kind: 'Unit', unit: unit.kind }, view.players.find((p) => p.id === unit.owner)?.faction);
-  return `${name} is holding ${occupiedCityName(view, unit)} down: no orders until Peace with ${ownerName(view, unit.occupation_lock)}.`;
+  return `${name} is holding ${occupiedCityName(view, unit)} down: no orders until Peace with ${withThe(ownerName(view, unit.occupation_lock))}.`;
 }
 
 /** Occupation lock: the unit card's lead line, the map's lock mark and the tile card say the same thing: the unit is the city's garrison. Null when the unit is free. */
 export function occupationLead(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
-  return `Garrisoning ${occupiedCityName(view, unit)}: holding the city down until Peace with ${ownerName(view, unit.occupation_lock)}.`;
+  return `Garrisoning ${occupiedCityName(view, unit)}: holding the city down until Peace with ${withThe(ownerName(view, unit.occupation_lock))}.`;
 }
 
 /** The muted line under the lead: the reason, and what the lock costs. */
 export function occupationNote(view: PlayerView, unit: UnitView): string | null {
   if (unit.occupation_lock == null) return null;
   const by = ownerName(view, unit.occupation_lock);
-  return `${occupiedCityName(view, unit)}'s people will not accept your rule while ${by} still ${verbFor(by, 'fight')}. This unit cannot leave, shoot, or disband.`;
+  return `${occupiedCityName(view, unit)}'s people will not accept your rule while ${withThe(by)} still ${verbFor(by, 'fight')}. This unit cannot leave, shoot, or disband.`;
 }
 
 /** The tile card's line for a held unit, yours or a rival's (the lock follows from public facts, #2104). */
@@ -114,7 +114,7 @@ export function occupationTileLine(view: PlayerView, unit: UnitView): string | n
   if (unit.occupation_lock == null) return null;
   // The city may be taken from an empire you haven't met.
   const by = unit.occupation_lock;
-  const people = by === view.me ? 'you' : unmetPlayer(view, by) ? UNKNOWN_EMPIRE : ownerName(view, by);
+  const people = by === view.me ? 'you' : withThe(empireIfMet(view, by));
   return `Garrison of ${occupiedCityName(view, unit)} · held here until Peace with ${people}`;
 }
 

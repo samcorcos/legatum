@@ -13,6 +13,7 @@ use legatum_client::empire_lists::tomb_on;
 use legatum_client::pickers::{PickerRow, item_name, production_rows, site_of};
 use legatum_client::plan::{Plan, effective_production, queue_after_build, wonder_elsewhere};
 use legatum_client::purchase::city_automated;
+use legatum_client::report::with_the;
 use legatum_core::data::{
     MAX_WALL_UPGRADES, WALL_UPGRADE_BONUS_PERCENT, available_to_faction, building_family,
     building_min_population, building_name_for, has_unlimited_air_range, is_aircraft,
@@ -781,7 +782,7 @@ impl<'a> Ctx<'a> {
         };
         if let Some(from) = self.city.occupation_lock {
             let team = self.view.players.iter().find(|p| p.id == from)?.team;
-            let with = empire_name(self.view, team);
+            let with = with_the(&empire_name(self.view, team));
             return say(
                 "Occupied",
                 format!("It builds nothing until Peace with {with}."),
@@ -1578,12 +1579,17 @@ mod tests {
             .find(|p| p.id != s.view.me)
             .unwrap()
             .id;
+        let public = s.view.players.iter_mut().find(|p| p.id == rival).unwrap();
+        public.faction = legatum_core::types::Faction::Mongols;
         let own = s.view.cities.iter_mut().find(|c| c.id == city).unwrap();
         own.occupation_lock = Some(rival);
         let p = made(&s);
         let idle = p.idle.unwrap();
         assert_eq!(idle.head, "Occupied");
-        assert!(idle.line.starts_with("It builds nothing until Peace with "));
+        assert!(
+            idle.line
+                .starts_with("It builds nothing until Peace with the Mongols")
+        );
         assert!(p.groups.is_empty() && p.now.is_none() && p.queue.is_empty());
     }
 

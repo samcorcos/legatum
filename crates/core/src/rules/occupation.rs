@@ -77,13 +77,24 @@ pub fn city_freeze(state: &GameState, city: &City) -> Option<PlayerId> {
     (state.player(from).alive && state.at_war(city.owner, from)).then_some(from)
 }
 
+/// How long a freeze or lock against `from` lasts: "until Peace with the Mongols".
+pub fn until_peace(state: &GameState, from: PlayerId) -> String {
+    let name = crate::data::faction_name(state.player(from).faction);
+    let the = if crate::diplomacy::plural_people(name) {
+        "the "
+    } else {
+        ""
+    };
+    format!("until Peace with {the}{name}")
+}
+
 /// The refusal for a purchase or hire in a frozen city.
 pub fn city_refusal(state: &GameState, city: &City) -> Option<String> {
     city_freeze(state, city).map(|from| {
         format!(
-            "Occupied: {} builds and buys nothing until Peace with {}",
+            "Occupied: {} builds and buys nothing {}",
             city.name,
-            crate::data::faction_name(state.player(from).faction)
+            until_peace(state, from)
         )
     })
 }
@@ -92,10 +103,10 @@ pub fn city_refusal(state: &GameState, city: &City) -> Option<String> {
 pub fn refusal(state: &GameState, unit: &Unit) -> Option<String> {
     lock(state, unit).map(|(city, from)| {
         format!(
-            "{} is holding {} down and cannot leave until Peace with {}",
+            "{} is holding {} down and cannot leave {}",
             crate::data::unit_name_for(state.made_by(unit), unit.kind),
             city.name,
-            crate::data::faction_name(state.player(from).faction)
+            until_peace(state, from)
         )
     })
 }
@@ -104,10 +115,10 @@ pub fn refusal(state: &GameState, unit: &Unit) -> Option<String> {
 pub fn ranged_refusal(state: &GameState, unit: &Unit) -> Option<String> {
     lock(state, unit).map(|(city, from)| {
         format!(
-            "{} is holding {} down: no shooting until Peace with {}",
+            "{} is holding {} down: no shooting {}",
             crate::data::unit_name_for(state.made_by(unit), unit.kind),
             city.name,
-            crate::data::faction_name(state.player(from).faction)
+            until_peace(state, from)
         )
     })
 }

@@ -1121,8 +1121,8 @@ fn yields_base<const FULL: bool, const NEED_WORKED: bool>(
         y.add(
             || {
                 format!(
-                    "Occupied: builds nothing until Peace with {}",
-                    data::faction_name(state.player(from).faction)
+                    "Occupied: builds nothing {}",
+                    crate::rules::occupation::until_peace(state, from)
                 )
             },
             Yields::new(0, -lost, 0, 0),
