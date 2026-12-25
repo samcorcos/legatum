@@ -1,6 +1,6 @@
-// Live running-game visual QA & benchmark harness for the opt-in Spearman spritesheet experiment (#1042).
-// Compares static miniature baseline vs. painterly HD (no base), pixel-art (no base), and stone-base-on
-// in fresh isolated browser contexts at 1000x600 and 1440x900, keeping idle and move/attack runs distinct.
+// Live running-game visual QA & benchmark harness for the animated unit sprites (#1042).
+// Compares the static miniatures with the painterly figures in fresh isolated browser contexts
+// at 1000x600 and 1440x900, keeping idle and move/attack runs distinct.
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Browser, Page } from '@playwright/test';
