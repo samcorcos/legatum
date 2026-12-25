@@ -4,6 +4,7 @@ import { fileURLToPath, URL as NodeURL } from 'node:url';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RemoteClient } from '../remote';
 import { WasmClient } from '../wasmClient';
 import { useGame } from '../store';
 import { AirWing } from './AirWing';
@@ -320,6 +321,16 @@ describe.skipIf(!available)('the air wing of a city, on the Rust engine', () => 
     const skip = button(/^Skip this turn/, card(900));
     expect(skip.getAttribute('aria-pressed')).toBe('true');
     expect(skip.querySelector('.action-check')).not.toBeNull();
+  });
+
+  it('once an online connection is over no order is filled, because the banner holds the primary; while it retries, one still is', () => {
+    const { view } = render();
+    const net = { status: { mode: 'server' as const, has_game: true, turn: view.turn, seats: [], is_local: false }, seats: [], mySeat: 0, conn: 'reconnecting' as const };
+    act(() => useGame.setState({ client: new RemoteClient(0, 'Ana'), net }));
+    expect(card(900).querySelectorAll('button.primary')).toHaveLength(1);
+    act(() => useGame.setState({ net: { ...net, conn: 'closed' } }));
+    expect(card(900).querySelectorAll('button.primary')).toHaveLength(0);
+    expect(button(/^Strike/, card(900))).toBeTruthy();
   });
 
   it('marks each strike target with the real relation: War, Peace, Alliance, and a War declared this turn', () => {

@@ -17,7 +17,7 @@ import { placeName } from '../empires';
 import { isExploring } from '../automation';
 import { campaignOf } from '../campaigns';
 import { campaignAction } from './Campaigns';
-import { useUnitCardLeads } from './turnLead';
+import { useConnectionOver, useUnitCardLeads } from './turnLead';
 import { useAdvisor } from './advisorModel';
 import { strengthBonus } from '../promotion';
 import { attackableEnemies } from '../map/unitEra';
@@ -58,6 +58,8 @@ function coloniaSiteHere(view: PlayerView, unit: UnitView): boolean {
 export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
   const orders = useGame((s) => s.orders[s.seat]) ?? [];
   const leads = useUnitCardLeads();
+  // The orders that lead whatever else the turn asks (a promotion, a Colonia, a doomed unit's last ones) keep their place but lose the fill.
+  const quiet = useConnectionOver();
   const errors = useGame((s) => s.errors[s.seat]) ?? [];
   const mode = useGame((s) => s.mode);
   const observerActive = useGame(isReadOnlyObserver);
@@ -184,5 +186,5 @@ export function useUnitCard(unit: UnitView, view: PlayerView, peek = false) {
       preferShot: canShoot && !bow && !pending, canExplore: canAutoExplore(unit.kind), locked, promote: peek && mine && !over && !!unit.promotion_choices && !pendingPromote, moveLessonTile })
     : lead;
   const primaryImprovement = lead === 'upgrade' || lead === 'siege' ? lead : null;
-  return { orders, leads, errors, mode, observerActive, mine, over, strengthTargets, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, unitTile, onWater, onHills, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, idleLoss, fullStrength, teammate, exploring, campaignCity, campaignName, joinCampaign, pending, pendingPromote, pendingRename, veteranName, canRename, healedLastTurn, releasedFrom, released, standing, errs, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, canShoot, lastShot, upgradeSavesIt, pendingText, status, broken, why, spend, upgradeOrder, siegeOrder, upgradeAt, siegeAt, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, roleAction, improvePrimary, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, moveLessonTile, lead, peekSlot, primaryImprovement };
+  return { orders, leads, quiet, errors, mode, observerActive, mine, over, strengthTargets, strengthKey, barbarianStrengthKey, onlyBarbarianStrength, unitTile, onWater, onHills, canFortify, closed, owner, cityHere, roadOwner, onRoad, moves, moveBonus, level, idleLoss, fullStrength, teammate, exploring, campaignCity, campaignName, joinCampaign, pending, pendingPromote, pendingRename, veteranName, canRename, healedLastTurn, releasedFrom, released, standing, errs, stats, bow, madeBy, fromLabel, col, veteran, retiring, locked, cityFire, doomed, canShoot, lastShot, upgradeSavesIt, pendingText, status, broken, why, spend, upgradeOrder, siegeOrder, upgradeAt, siegeAt, upgradeBalance, siegeBalance, gold, siegeGold, upgrade, fireLine, siegeBlocked, roleAction, improvePrimary, movePrimary, canFound, readyToFound, foundBlocked, coloniaHere, foundLabel, healBlocked, healOffered, healForecastText, healReasonId, moveLessonTile, lead, peekSlot, primaryImprovement };
 }

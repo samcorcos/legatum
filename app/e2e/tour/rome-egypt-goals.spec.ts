@@ -90,6 +90,17 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await found.scrollIntoViewIfNeeded();
     await away(page, size.height);
     await shot(page, size, 'r08-rome-found-button');
+    // Once an online connection is over it stays, unfilled: the banner's Rejoin is the one filled button. Staged in the store.
+    await expect(found).toHaveClass(/primary/);
+    await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState();
+      const client = Object.create(s.client!, { kind: { value: 'remote' } }) as typeof s.client;
+      store.setState({ client, net: { status: { is_local: false, seats: [] } as unknown as NonNullable<typeof s.net>['status'], mySeat: s.seat, seats: [], conn: 'closed', closedReason: null, credentialRejected: false } });
+    });
+    await expect(page.getByTestId('closed-banner')).toBeVisible();
+    await expect(found).toBeVisible();
+    await expect(found).not.toHaveClass(/primary/);
+    await shot(page, size, 'r08b-rome-found-button-disconnected');
   });
 
   test('Rome: a rival sees the Colonia on the map, on hover, in a forecast, in a card and in the race', async ({ page }) => {

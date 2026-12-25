@@ -24,6 +24,7 @@ import { ImproveRow } from './UnitImprovements';
 import { warForecast } from '../map/targetTags';
 import { RelationBadge, RingMedallion } from './ringMedallion';
 import { relationKindOf } from '../diplomacy';
+import { useConnectionOver } from './turnLead';
 import { useScrollHint } from './useScrollHint';
 import { Star } from '../brand/ornaments';
 import { PlayerBadge } from './PlayerBadge';
@@ -55,6 +56,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
   const healAir = useGame((s) => s.healAir);
   const air = useGame((s) => s.air);
   const held = useGame((s) => s.airHeld[view.me]);
+  const quiet = useConnectionOver();
   const plane = planes[0];
   if (!plane) return null;
   const setAir = (plane: number | null, what: AirPick | null, hover: Hex | null = null) => useGame.getState().set({ air: { plane, what, hover } });
@@ -161,7 +163,7 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
       </Tip></div>}
       {!observerActive && <div className="actions">
         {plane.promotion_choices && !view.finished && <VeteranPromotionPicker unit={plane} pending={pendingPromote} air />}
-        {state.kind !== 'ordered' && inReach > 0 && <Action label="Strike…" hotkey="S" keyShortcuts="S" primary={strikePrimary} expanded={shown === 'strike'} disabled={view.finished}
+        {state.kind !== 'ordered' && inReach > 0 && <Action label="Strike…" hotkey="S" keyShortcuts="S" primary={strikePrimary && !quiet} expanded={shown === 'strike'} disabled={view.finished}
           onClick={() => togglePick('strike')}
           tip={`${unlimited ? 'Choose a visible enemy from the list or map.' : `Pick a target within ${range} tiles, on the list or on the map.`} The target can't hit back.${fighter ? ' A Fighter that strikes does not intercept this turn.' : ''}`} />}
         {state.kind !== 'ordered' && <Action label="Recon…" icon="unit-scout" hotkey="A" keyShortcuts="A" expanded={shown === 'recon'} disabled={!!reconWhy}
@@ -182,10 +184,10 @@ export function AirWing({ city, view, planeId }: { city: CityView; view: PlayerV
         <div className="unit-orders">
           {(showHold || showSkip || healOffered) && <div className={`act-pair${healOffered ? ' has-heal' : ''}${showHold ? '' : ' no-hold'}`}>
             {showHold && <Action label={holdLabel} icon={fighter && !asleep ? 'fortify' : 'mark-sleep'} hotkey="F" keyShortcuts="F" disabled={view.finished}
-              primary={holdPrimary} active={answered}
+              primary={holdPrimary && !quiet} active={answered}
               onClick={toggleHold}
               tip={asleep ? 'Ask for orders again now.' : fighter ? `Stay on guard: it intercepts enemy air strikes within ${guardRange(plane.kind)} tiles of this city, and wakes when an enemy comes within ${range} tiles.` : unlimited ? 'Wait: it stops asking each turn and wakes when an enemy is visible.' : `Wait: it stops asking each turn and wakes when an enemy is within ${range} tiles.`} />}
-            {healOffered && <Action label="Heal" icon="mark-heal" hotkey="H" keyShortcuts="H" disabled={view.finished} primary={healPrimary} active={healing}
+            {healOffered && <Action label="Heal" icon="mark-heal" hotkey="H" keyShortcuts="H" disabled={view.finished} primary={healPrimary && !quiet} active={healing}
               onClick={() => healAir(plane.id)}
               tip="Rests in its hangar until full health, then asks for orders again." />}
             {showSkip && <Action label="Skip this turn" icon="mark-skip" hotkey="Space" keyShortcuts="Space" disabled={view.finished} active={answered}

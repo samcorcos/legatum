@@ -202,6 +202,23 @@ for (const size of [...SIZES, { name: '390x664', width: 390, height: 664 }, { na
     await expect(page.locator('.seat-ready')).toHaveCount(0);
     await shot(page, size as (typeof SIZES)[number], 'c12-taken-unit');
   });
+  test('once the connection is over, no aircraft order is filled either', async ({ page }) => {
+    const own = improvementCity({ improved: true });
+    const city = own.cities[0].id;
+    // The save holds u64 bitsets that JSON.parse would round, so the hangar is added as text.
+    const aircraft = JSON.stringify([{ id: 900, kind: 'Bomber', city, hp: 40 }]);
+    await loadFixture(page, coreFixture(own).replace(/"next_unit_id":\d+/, '"next_unit_id":910').replace(/^\{/, `{"aircraft":${aircraft},`), 12);
+    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().select({ kind: 'air', id: 900 }, true));
+    const card = page.getByTestId(phone ? 'air-tray' : 'air-wing');
+    const filled = card.locator(phone ? '.m-orb.pri' : 'button.primary');
+    await stage(page, 'reconnecting', null, null);
+    await expect(filled).toHaveCount(1);
+    await shot(page, size as (typeof SIZES)[number], 'c17-reconnecting-aircraft');
+    await stage(page, 'closed', MSG_TOO_MANY_WINDOWS, null);
+    await expect(filled).toHaveCount(0);
+    await expect(card.getByRole('button', { name: /^Heal/ })).toBeVisible();
+    await shot(page, size as (typeof SIZES)[number], 'c18-closed-aircraft');
+  });
   // A desktop window has two turn buttons: today's, and the opt-in desktop frame's (src/desktop/flag.ts).
   for (const desk of phone ? [false] : [false, true]) test(`ready, the turn button names the connection, not who it waits for${desk ? ', desktop frame' : ''}`, async ({ page }) => {
     if (desk) await page.addInitScript(() => localStorage.setItem('legatum.desk-shell', '1'));

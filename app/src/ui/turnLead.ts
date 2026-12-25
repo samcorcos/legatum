@@ -2,8 +2,8 @@
 // (improvement, movement, Auto-explore, Found City) and the dock's call to action steps back, unless the call to
 // action is urgent (an attack on a city, an offer to answer, a treasury run dry, a faction goal ready to take, a broken order) or
 // nothing is pending at all (then End turn is the one primary and the card's choice steps back). Once an online game's
-// connection is over the card steps back too (the dock is already disabled): the banner's Rejoin or Reclaim leads. A waiting
-// phone promotion, a Colonia, a doomed unit's orders and aircraft cards don't read this.
+// connection is over every card steps back too, an aircraft's included (the dock is already disabled): the banner's Rejoin
+// or Reclaim leads.
 import { connectionOver } from '../connectionWords';
 import { useGame } from '../store';
 import { topDecision, nextDecision, pendingDecisions, sameTier, type PendingDecision } from '../turnFlow';
@@ -21,6 +21,9 @@ export function unitCardLeads(decisions: PendingDecision[], selection: Parameter
   return !(next.kind === 'siege' || next.kind === 'diplomacy' || next.kind === 'treasury' || next.kind === 'goal' || (next.kind === 'unit' && !!next.issue));
 }
 
+/** Whether an online game's connection is over, so no unit or aircraft card fills an order: the banner holds the primary. */
+export const useConnectionOver = (): boolean => useGame((s) => s.client?.kind === 'remote' && !!s.net && connectionOver(s.net));
+
 /** Whether the selected unit's card holds the screen's one primary (the dock's call to action steps back). */
 export function useUnitCardLeads(): boolean {
   const view = useGame((s) => s.views?.[s.seat]);
@@ -34,7 +37,7 @@ export function useUnitCardLeads(): boolean {
   const goalDecisionSeen = useGame((s) => s.goalDecisionSeen);
   const report = useGame((s) => s.report);
   const ready = useGame((s) => s.ready[s.seat]);
-  const over = useGame((s) => s.client?.kind === 'remote' && !!s.net && connectionOver(s.net));
+  const over = useConnectionOver();
   if (over) return false;
   if (!view || ready) return true;
   return unitCardLeads(pendingDecisions(view, orders[seat] ?? [], errors[seat] ?? [], { humans, orders, errors, siegeSeen, airHeld, seat, report, goalDecisionSeen }), selection, view);

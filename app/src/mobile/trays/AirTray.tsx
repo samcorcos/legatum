@@ -25,6 +25,7 @@ import { bombardText } from '../../ui/forecastWarnings';
 import { Icon } from '../../ui/index';
 import { forecastWhy } from '../../forecastWhy';
 import { AirWingPage } from '../pages/AirWingPage';
+import { useConnectionOver } from '../shared';
 import { StripView } from './ForecastStrip';
 import { WhySheet } from './WhySheet';
 import { OrbButton } from './UnitTray';
@@ -62,6 +63,7 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
   const held = useGame((s) => s.airHeld[view.me]);
   const air = useGame((s) => s.air);
   const readOnly = useGame(isReadOnlyObserver);
+  const quiet = useConnectionOver();
   const [more, setMore] = useState(false);
   const [list, setList] = useState(false);
   // An order from the page that aims on the map (Recon, Strike, Rebase) puts the page away, as the unit page does.
@@ -114,6 +116,8 @@ export function AirTray({ plane, view }: { plane: AircraftView; view: PlayerView
       if (c.canRebase) orbs.push({ key: 'rebase', label: 'Rebase', icon: 'mark-move', onClick: () => pick('rebase') });
     }
   }
+  // Once an online connection is over, the banner's Rejoin or Reclaim is the one filled button.
+  if (quiet) for (const o of orbs) o.primary = false;
   const shownOrbs = orbs.slice(0, 4);
   shownOrbs.push({ key: 'more', label: 'More', icon: 'ui-chevron-up', onClick: () => { setMore(true); feel.select(); } });
 
