@@ -1491,10 +1491,7 @@ pub fn end_moment(view: &PlayerView, won: Option<&str>) -> Moment {
                 if plural { "are" } else { "is" }
             )
         } else if reason.contains("holds the last capital") {
-            format!(
-                "{name} {} the last original capital. Every other one has been taken or destroyed.",
-                if plural { "hold" } else { "holds" }
-            )
+            format!("{name} won. Every rival's original capital has been taken or destroyed.")
         } else if by_score {
             format!("{name} had the highest score after turn {turn}.")
         } else if reason.contains(" VP for ") && reason.contains(" held ") {
