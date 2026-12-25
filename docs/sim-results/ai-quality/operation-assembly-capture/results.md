@@ -1,5 +1,7 @@
 # Assembly capture: how often it is offered, and what the gene changed (rules 69)
 
+> **Historical record (2026-12-25, #3160):** The one-off scripts referenced below were removed from the working tree and remain in Git history; the generated reports, tables, and assets stay.
+
 Follow-up to #472. Measurement only: no default, rule or pin changes. The
 `operation_assembly_capture` gene stays 0.
 

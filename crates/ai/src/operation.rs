@@ -25,9 +25,9 @@
 //! faction rules (`plan.rs::choose_plan`), its campaign is not ended by the campaign reconciler,
 //! and its strike refuses Peace with the target's team. Only its own abort conditions end it.
 //!
-//! Gene `operations` (default 0) turns the executor on directly for offline `operation_search`
-//! (`search::OracleNode::advance_committed`). In live Hard play, `runaway_coalition` (bits 2/16,
-//! `runaway.rs`) creates and honours second-front strike operations.
+//! Gene `operations` (default 0) turns the executor on directly for offline tests. In live Hard
+//! play, `runaway_coalition` (bits 2/16, `runaway.rs`) creates and honours second-front strike
+//! operations.
 
 use crate::campaign::Campaign;
 use crate::opportunity::legal_declaration;

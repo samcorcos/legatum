@@ -133,7 +133,7 @@ pub struct Tuning {
 pub enum DuelOpponent {
     /// A full-game opening policy on Hard.
     Opening(legatum_ai::openings::Opening),
-    /// The human-playbook proxy of this version (5, 6, 7, 8 Sparta or 9 Mongols),
+    /// The human-playbook proxy of this version (6, 7, 8 Sparta or 9 Mongols),
     /// playing from its own view only.
     Proxy(u32),
 }
@@ -142,12 +142,11 @@ impl std::str::FromStr for DuelOpponent {
     type Err = String;
     fn from_str(s: &str) -> Result<Self, String> {
         match s.to_ascii_lowercase().strip_prefix("proxy") {
-            Some("5") => Ok(Self::Proxy(5)),
             Some("6") => Ok(Self::Proxy(6)),
             Some("7") => Ok(Self::Proxy(7)),
             Some("8o") => Ok(Self::Proxy(8)),
             Some("8g") => Ok(Self::Proxy(9)),
-            Some(_) => Err("choose proxy5, proxy6, proxy7, proxy8o or proxy8g".into()),
+            Some(_) => Err("choose proxy6, proxy7, proxy8o or proxy8g".into()),
             None => s.parse().map(Self::Opening),
         }
     }
@@ -441,11 +440,7 @@ fn play_with_brains(
     }
     let brain_kind = |p: legatum_core::PlayerId| {
         if proxy.is_some_and(|(seat, _, _)| seat == p.0) {
-            if proxy.is_some_and(|(_, version, _)| version == 2) {
-                BrainKind::ProxyV2
-            } else {
-                BrainKind::Proxy
-            }
+            BrainKind::Proxy
         } else {
             mode.brain_for(p)
         }
@@ -457,7 +452,7 @@ fn play_with_brains(
     };
     let mut s = Session::new(setup, brain_kind);
     let custom = decision_trace.is_some()
-        || proxy.is_some_and(|(_, version, opening)| matches!(version, 5..=9) || opening.is_some())
+        || proxy.is_some_and(|(_, version, opening)| matches!(version, 6..=9) || opening.is_some())
         || openings.enabled()
         || strategies.iter().any(Option::is_some)
         || search.iter().any(Option::is_some)
@@ -578,9 +573,6 @@ fn play_with_brains(
                     }
                     (None, None) if proxy == Some((p.id.0, 9, None)) => {
                         Box::new(legatum_ai::HumanMongolsBrain::default())
-                    }
-                    (None, None) if proxy == Some((p.id.0, 5, None)) => {
-                        Box::new(legatum_ai::HumanPlaybookBrain::default())
                     }
                     (None, None) => {
                         legatum_wasm::session::make_brain(brain_kind(p.id), &s.state, p.id)
@@ -1658,7 +1650,7 @@ mod tests {
                     rotate: true,
                     difficulty: AiDifficulty::Hard,
                     start: crate::proxy_benchmark::ProxyStart::Peace,
-                    version: legatum_ai::PROXY_VERSION,
+                    version: legatum_ai::PROXY_V7_VERSION,
                     opening: None,
                 });
             }
@@ -1923,10 +1915,10 @@ mod tests {
             Ok(DuelOpponent::Opening(legatum_ai::openings::Opening::Rush))
         );
         assert_eq!("proxy6".parse(), Ok(DuelOpponent::Proxy(6)));
-        assert_eq!("Proxy5".parse(), Ok(DuelOpponent::Proxy(5)));
         assert_eq!("proxy7".parse(), Ok(DuelOpponent::Proxy(7)));
         assert_eq!("proxy8o".parse(), Ok(DuelOpponent::Proxy(8)));
         assert_eq!("proxy8g".parse(), Ok(DuelOpponent::Proxy(9)));
+        assert!("proxy5".parse::<DuelOpponent>().is_err());
         assert!("proxy4".parse::<DuelOpponent>().is_err());
         assert!("nonsense".parse::<DuelOpponent>().is_err());
     }
@@ -2569,7 +2561,7 @@ mod tests {
                 rotate: true,
                 difficulty: AiDifficulty::Hard,
                 start: crate::proxy_benchmark::ProxyStart::War,
-                version: legatum_ai::PROXY_VERSION,
+                version: legatum_ai::PROXY_V7_VERSION,
                 opening: None,
             }),
             strategies: [None; 8],

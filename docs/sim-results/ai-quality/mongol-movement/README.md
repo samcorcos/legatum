@@ -1,5 +1,7 @@
 # Isolated Mongol movement counterfactual
 
+> **Historical record (2026-12-25, #3160):** The one-off scripts referenced below were removed from the working tree and remain in Git history; the generated reports, tables, and assets stay.
+
 Refs #467; follows the bounded diagnosis in #471. This experiment uses a game played as the Mongols and changes only Cavalry 215's order at T142. It does not change gameplay behavior or establish a win-rate improvement.
 
 ## Method

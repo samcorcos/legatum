@@ -20,6 +20,7 @@
 use super::determinize;
 use super::{PlanKind, SearchConfig, SearchEvent, SearchOption};
 use crate::ScriptedBrain;
+use crate::arena::{Arena, Window};
 use legatum_core::data;
 use legatum_core::flat_map::FlatMap;
 use legatum_core::forecast::{AttackMode, forecast_attack_mode_quiet, ranged_shot_clear};
@@ -250,34 +251,12 @@ fn find_theaters(view: &PlayerView) -> Vec<Theater> {
     theaters
 }
 
-/// Local tactical arena built strictly from `PlayerView`.
-/// Offset `(c0, r0)` has even `r0` so odd-r hex adjacency is preserved identically.
-#[derive(Clone)]
-struct ViewArena {
-    state: GameState,
-    c0: i32,
-    r0: i32,
-}
-
-impl ViewArena {
+impl Arena {
+    /// Local tactical arena built strictly from `PlayerView`.
     fn from_view(view: &PlayerView, theater: &Theater, seed: u64) -> Self {
-        let (cc, cr) = theater.center.to_offset();
-        let span = 2 * ARENA_WINDOW + 1;
-        let w = span.min(view.width);
-        let c0 = (cc - ARENA_WINDOW).clamp(0, view.width - w);
-        let mut r0 = (cr - ARENA_WINDOW).clamp(0, (view.height - span).max(0));
-        r0 -= r0 & 1; // keep even row parity for odd-r coordinates
-        let h = (span + 1).min(view.height - r0);
-
+        let window = Window::around(theater.center, ARENA_WINDOW, view.width, view.height);
+        let Window { c0, r0, w, h } = window;
         let me = view.me;
-        let inside = |p: Hex| {
-            let (c, r) = p.to_offset();
-            c >= c0 && c < c0 + w && r >= r0 && r < r0 + h
-        };
-        let shift = |p: Hex| {
-            let (c, r) = p.to_offset();
-            Hex::from_offset(c - c0, r - r0)
-        };
         let enemy_team = view.team_of(theater.enemy);
         let is_hostile = |owner: PlayerId| {
             owner != me
@@ -290,15 +269,9 @@ impl ViewArena {
         // Cities inside the window belonging to me or at-war enemies.
         let mut cities = FlatMap::new();
         for c in &view.cities {
-            if is_combatant(c.owner) && inside(c.pos) {
+            if is_combatant(c.owner) && window.holds(c.pos) {
                 let mut city = determinize::city_from_view(c, view.turn, me);
-                city.pos = shift(city.pos);
-                city.grown_tiles = city
-                    .grown_tiles
-                    .iter()
-                    .filter(|t| inside(**t))
-                    .map(|t| shift(*t))
-                    .collect();
+                window.shift_city(&mut city);
                 cities.insert(city.id, city);
             }
         }
@@ -307,7 +280,7 @@ impl ViewArena {
         let blocked_cities: BTreeSet<Hex> = view
             .cities
             .iter()
-            .filter(|c| !is_combatant(c.owner) && inside(c.pos))
+            .filter(|c| !is_combatant(c.owner) && window.holds(c.pos))
             .map(|c| c.pos)
             .collect();
 
@@ -381,19 +354,11 @@ impl ViewArena {
         let mut next_unit = 1u32;
         for u in &view.units {
             next_unit = next_unit.max(u.id.0 + 1);
-            if !is_combatant(u.owner) || !inside(u.pos) || data::is_aircraft(u.kind) {
+            if !is_combatant(u.owner) || !window.holds(u.pos) || data::is_aircraft(u.kind) {
                 continue;
             }
             let mut unit = determinize::unit_from_view(u, view);
-            unit.pos = shift(unit.pos);
-            unit.goto = unit.goto.filter(|g| inside(*g)).map(shift);
-            if unit.path.iter().all(|p| inside(*p)) {
-                unit.path = unit.path.iter().map(|p| shift(*p)).collect();
-            } else {
-                unit.path.clear();
-                unit.path_stop_on_block = false;
-            }
-            unit.automation = None;
+            window.shift_unit(&mut unit);
             occupied.insert(unit.pos);
             s.units.insert(unit.id, unit);
         }
@@ -402,7 +367,7 @@ impl ViewArena {
         for o in &view.observed_threats {
             next_unit = next_unit.max(o.unit.0 + 1);
             if !is_hostile(o.owner)
-                || !inside(o.pos)
+                || !window.holds(o.pos)
                 || view.turn.saturating_sub(o.seen_turn) > MAX_THREAT_AGE
                 || s.units.contains_key(&o.unit)
                 || !is_combat_unit(o.kind)
@@ -413,7 +378,7 @@ impl ViewArena {
             if view.tiles[(rr * view.width + rc) as usize].visible {
                 continue;
             }
-            let pos = shift(o.pos);
+            let pos = window.shift(o.pos);
             if occupied.contains(&pos) || s.map.move_cost(pos).is_none() {
                 continue;
             }
@@ -423,79 +388,15 @@ impl ViewArena {
         }
         s.next_unit_id = next_unit;
 
-        Self { state: s, c0, r0 }
+        Self { state: s, window }
     }
 
-    fn to_arena(&self, h: Hex) -> Option<Hex> {
-        let (c, r) = h.to_offset();
-        let at = Hex::from_offset(c - self.c0, r - self.r0);
-        self.state.map.contains(at).then_some(at)
-    }
-
-    fn to_real(&self, h: Hex) -> Hex {
-        let (c, r) = h.to_offset();
-        Hex::from_offset(c + self.c0, r + self.r0)
-    }
-
-    fn order_in(&self, o: &Order) -> Option<Order> {
-        let mapped = match o {
-            Order::MoveUnit { unit, to } | Order::MoveUnitPath { unit, to, .. }
-                if self.to_arena(*to).is_none() =>
-            {
-                Order::MoveUnit {
-                    unit: *unit,
-                    to: self.toward(*to)?,
-                }
-            }
-            Order::MoveUnit { unit, to } => Order::MoveUnit {
-                unit: *unit,
-                to: self.to_arena(*to)?,
-            },
-            Order::MoveUnitPath {
-                unit,
-                to,
-                path,
-                stop_on_block,
-            } => match path
-                .iter()
-                .map(|h| self.to_arena(*h))
-                .collect::<Option<_>>()
-            {
-                Some(path) => Order::MoveUnitPath {
-                    unit: *unit,
-                    to: self.to_arena(*to)?,
-                    path,
-                    stop_on_block: *stop_on_block,
-                },
-                None => Order::MoveUnit {
-                    unit: *unit,
-                    to: self.to_arena(*to)?,
-                },
-            },
-            Order::RangedAttack { unit, target } => Order::RangedAttack {
-                unit: *unit,
-                target: self.to_arena(*target)?,
-            },
-            Order::SleepUnit { .. } | Order::SkipUnit { .. } => o.clone(),
-            _ => return None,
-        };
-        order_unit(&mapped)
-            .is_some_and(|u| self.state.units.contains_key(&u))
-            .then_some(mapped)
-    }
-
-    fn order_out(&self, o: &Order) -> Order {
-        match o {
-            Order::MoveUnit { unit, to } => Order::MoveUnit {
-                unit: *unit,
-                to: self.to_real(*to),
-            },
-            Order::RangedAttack { unit, target } => Order::RangedAttack {
-                unit: *unit,
-                target: self.to_real(*target),
-            },
-            other => other.clone(),
+    /// `order_in` without upgrades, which this search doesn't play: the unit holds instead.
+    fn fight_order_in(&self, o: &Order) -> Option<Order> {
+        if matches!(o, Order::UpgradeUnit { .. }) {
+            return None;
         }
+        self.order_in(o)
     }
 
     /// Whether an arena order can stand in the real game. The arena turns closed neutral land
@@ -510,15 +411,6 @@ impl ViewArena {
             .iter()
             .find(|u| u.id == unit)
             .is_none_or(|u| u.moves_left > 0 && ranged_shot_clear(view, u, self.to_real(target)))
-    }
-
-    fn toward(&self, real: Hex) -> Option<Hex> {
-        self.state
-            .map
-            .hexes()
-            .filter(|h| self.state.map.move_cost(*h).is_some())
-            .filter(|h| !self.state.units.values().any(|u| u.pos == *h))
-            .min_by_key(|h| (self.to_real(*h).distance(real), *h))
     }
 }
 
@@ -1327,7 +1219,7 @@ fn threat_score(e: &UnitView, theater: &Theater) -> i32 {
 /// Focused legal tactical portfolio for one theater unit (in arena coordinates).
 #[allow(clippy::too_many_arguments)]
 fn unit_portfolio(
-    arena: &ViewArena,
+    arena: &Arena,
     arena_view: &PlayerView,
     real_view: &PlayerView,
     unit: UnitId,
@@ -1563,7 +1455,7 @@ fn unit_portfolio(
 /// Build squad-level coherent restarts for `theater.units` (in arena coordinates).
 /// Index 0 is always `hard_unit_orders`.
 fn squad_restarts(
-    arena: &ViewArena,
+    arena: &Arena,
     arena_view: &PlayerView,
     theater: &Theater,
     hard_unit_orders: &[Order],
@@ -1862,7 +1754,7 @@ pub(crate) fn choose(
         )
         .next_u64();
 
-        let arena = ViewArena::from_view(view, theater, base_seed);
+        let arena = Arena::from_view(view, theater, base_seed);
         let center_arena = arena.to_arena(theater.center).unwrap_or(Hex::new(0, 0));
         let public = legatum_core::tactical_public_view(&arena.state);
         let arena_view = legatum_core::tactical_view(&arena.state, view.me, &public);
@@ -1879,7 +1771,7 @@ pub(crate) fn choose(
         let base_other: Vec<Order> = scripted
             .iter()
             .filter(|o| order_unit(o).is_some_and(|u| !theater_set.contains(&u)))
-            .filter_map(|o| arena.order_in(o))
+            .filter_map(|o| arena.fight_order_in(o))
             .collect();
 
         let hard_unit_orders: Vec<Order> = theater
@@ -1889,7 +1781,7 @@ pub(crate) fn choose(
                 scripted
                     .iter()
                     .find(|o| order_unit(o) == Some(uid))
-                    .and_then(|o| arena.order_in(o))
+                    .and_then(|o| arena.fight_order_in(o))
                     .unwrap_or(Order::SkipUnit { unit: uid })
             })
             .collect();
@@ -2227,7 +2119,7 @@ mod tests {
             .into_iter()
             .find(|t| t.units.contains(&archer))
             .expect("the archer is in a theater");
-        let arena = ViewArena::from_view(&v, &theater, 1);
+        let arena = Arena::from_view(&v, &theater, 1);
         let arena_view = legatum_core::player_view(&arena.state, ME);
         let target = arena.to_arena(city).unwrap();
         // The blind spot: in the arena the Forest is Ocean, so the shot forecasts as clear.
@@ -2680,9 +2572,8 @@ mod tests {
             sack_score >= chip_score + 400,
             "Celtic non-capital sack ({sack_score}) must score far above chip damage ({chip_score})"
         );
-        // Disabling `celt_sack_score` while keeping `celt_sack_target = 1` restores legacy chip scoring.
+        // Disabling `celt_sack_score` restores legacy chip scoring.
         let off_d = crate::DecisionParams {
-            celt_sack_target: 1,
             celt_sack_score: 0,
             ..Default::default()
         };

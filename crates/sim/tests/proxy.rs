@@ -41,12 +41,12 @@ fn proxy_cli_rotates_and_reports_only_the_seven_ais_incidents() {
     assert_eq!(report["summary"]["proxy"]["incident_observed_games"], 2);
     assert_eq!(report["summary"]["determinism_failures"], 0);
     assert_eq!(report["meta"]["proxy"]["start"], "peace");
-    assert_eq!(report["meta"]["proxy"]["version"], 4);
-    assert_eq!(report["meta"]["proxy_version"], 4);
+    assert_eq!(report["meta"]["proxy"]["version"], 7);
+    assert_eq!(report["meta"]["proxy_version"], 7);
     for (i, g) in report["games"].as_array().unwrap().iter().enumerate() {
         let seat = i as u64 + 3;
         assert_eq!(g["telemetry"]["proxy"]["seat"], seat);
-        assert_eq!(g["telemetry"]["proxy"]["proxy_version"], 4);
+        assert_eq!(g["telemetry"]["proxy"]["proxy_version"], 7);
         let players = g["players"].as_array().unwrap();
         assert_eq!(players.iter().filter(|p| p["brain"] == "proxy").count(), 1);
         assert_eq!(players[seat as usize]["brain"], "proxy");
@@ -78,7 +78,7 @@ fn proxy_cli_rotates_and_reports_only_the_seven_ais_incidents() {
 
 #[test]
 fn all_policy_versions_and_start_modes_are_reported_and_repeat() {
-    for version in ["2", "4", "5", "6"] {
+    for version in ["6", "7"] {
         for start in ["war", "peace"] {
             let out = std::env::temp_dir().join(format!(
                 "legatum-proxy-matrix-{}-{version}-{start}",

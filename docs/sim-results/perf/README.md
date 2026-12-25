@@ -105,7 +105,7 @@ ordinary scripted turns from determinized states (planning about 55%, views 20%,
 largest items are route searches inside closures: engine movement rounds 11.5%, the AI's
 movement reconciliation 10%, campaign staging 6%, strike forces 5%, city detail 7%.
 
-Phone chart: `chart-mobile.png` (`python3 tools/sim/perf_chart.py`; edit its data first).
+Phone chart: `chart-mobile.png`. Its script was deleted on 2026-12-25; the picture stays as a record.
 
 ## Where things stood after increment 2 (2026-10-06, `--profile sim`, load 6)
 
