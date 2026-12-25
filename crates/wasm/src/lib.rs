@@ -424,6 +424,16 @@ impl PlannedTurn {
     }
 }
 
+/// `player`'s view for forecasts of their own orders. An order of the player's takes a unit out of
+/// its campaign before it fights, so its Prepared assault never applies.
+pub(crate) fn own_orders_view(state: &legatum_core::GameState, player: PlayerId) -> PlayerView {
+    let mut view = player_view(state, player);
+    for u in view.units.iter_mut().filter(|u| u.owner == player) {
+        u.prepared = false;
+    }
+    view
+}
+
 impl Game {
     /// Use the AI orders `planned` holds for this turn, with the brains that planned them. False
     /// (and End Turn plans as usual) if it was planned from another state.
@@ -450,13 +460,7 @@ impl Game {
         {
             return Rc::clone(view);
         }
-        let mut view = player_view(&self.session.state, p);
-        // These forecasts preview the player's own orders, and an order of the player's takes a
-        // unit out of its campaign before it fights, so its Prepared assault never applies.
-        for u in view.units.iter_mut().filter(|u| u.owner == p) {
-            u.prepared = false;
-        }
-        let view = Rc::new(view);
+        let view = Rc::new(own_orders_view(&self.session.state, p));
         self.forecast_view
             .replace(Some((p, self.state_change, Rc::clone(&view))));
         view

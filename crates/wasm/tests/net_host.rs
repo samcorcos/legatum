@@ -754,6 +754,71 @@ fn archer_forecasts_use_the_requested_attack_mode() {
     }
 }
 
+/// A manual order takes a unit out of its campaign before it fights, so no forecast the host answers counts its
+/// Prepared assault, as in a local game.
+#[test]
+fn host_forecasts_drop_the_prepared_assault_a_manual_order_gives_up() {
+    use legatum_core::{AttackMode, Hex, Terrain, forecast_attack_mode, game::spawn_unit};
+
+    let state = legatum_core::new_game(&setup());
+    let (mut state, _) = legatum_core::resolve_turn(
+        &state,
+        &BTreeMap::from([(
+            PlayerId(0),
+            vec![Order::DeclareWar {
+                against: state.team_of(PlayerId(2)),
+                breach: false,
+            }],
+        )]),
+    );
+    state.units.clear();
+    for tile in &mut state.map.tiles {
+        tile.terrain = Terrain::Grassland;
+        tile.ruin = false;
+    }
+    let target = Hex::new(6, 5);
+    let archer = spawn_unit(&mut state, PlayerId(0), UnitKind::Archer, Hex::new(5, 5));
+    spawn_unit(&mut state, PlayerId(2), UnitKind::Spearman, target);
+    // A guarded city, for the assault forecast.
+    let foe = |c: &&legatum_core::state::City| c.owner == PlayerId(2);
+    let city = state.cities.values().find(foe).unwrap().pos;
+    let step = Hex::new(if city.q > 1 { city.q - 1 } else { city.q + 1 }, city.r);
+    let besieger = spawn_unit(&mut state, PlayerId(0), UnitKind::Archer, step);
+    spawn_unit(&mut state, PlayerId(2), UnitKind::Spearman, city);
+
+    let [plain, prepared] = [false, true].map(|prepared| {
+        for unit in [archer, besieger] {
+            state.units.get_mut(&unit).unwrap().prepared = prepared;
+        }
+        legatum_core::visibility::update_explored(&mut state);
+        let root = Disk::new();
+        let server = Running::start(&root);
+        assert_eq!(
+            server.load(&game_json::state_to_json(&state)).status(),
+            200
+        );
+        let (mut peer, view) = server.join(0);
+        peer.send(json!({"type": "forecast", "req_id": 1, "unit": archer, "target": target, "mode": "Ranged"}));
+        let single = peer.until("forecast")["forecast"].clone();
+        peer.send(json!({"type": "assault", "req_id": 2, "unit": besieger, "target": city, "mode": "Ranged"}));
+        let assault = peer.until("assault")["assault"].clone();
+        peer.send(json!({
+            "type": "combined_forecast", "req_id": 3, "turn": state.turn, "queue_revision": 0, "target": target,
+            "attacks": [{"unit": archer, "kind": "Ranged"}],
+        }));
+        let combined = peer.until("combined_forecast")["forecast"].clone();
+        assert!(!single.is_null() && !assault.is_null() && !combined.is_null());
+        let with_bonus = forecast_attack_mode(&view, archer, target, AttackMode::Ranged).unwrap();
+        assert_eq!(
+            serde_json::to_value(with_bonus).unwrap() != single,
+            prepared,
+            "the bonus is worth something"
+        );
+        [single, assault, combined]
+    });
+    assert_eq!(plain, prepared);
+}
+
 #[test]
 fn bad_messages_validation_forecasts_and_host_load_preserve_protocol() {
     let root = Disk::new();
