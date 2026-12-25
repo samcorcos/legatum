@@ -3242,6 +3242,16 @@ impl ClientSession {
                         _ => None,
                     })
                     .collect::<Vec<_>>(),
+                // An order queued with another empire, a gift or an Age payment: its × can stand where its button was.
+                self.plan
+                    .orders
+                    .iter()
+                    .filter(|o| {
+                        matches!(o, Order::GiveGold { .. } | Order::Coalition { .. })
+                            || Self::age_payment_era(o).is_some()
+                            || legatum_client::diplomacy::diplomacy_slot(view, o).is_some()
+                    })
+                    .collect::<Vec<_>>(),
                 (self.moments.front().map(|m| m.id), self.picker),
                 // A technology's or a build's details, over its page. Choosing another tile there moves no button.
                 (self.tech_open.last(), self.build_open.is_some()),
@@ -4652,7 +4662,7 @@ mod tests {
         assert_eq!(leaving_turn(&over), page.leaving);
         assert_eq!(
             page.turns[1].forecast,
-            "Turns 1 to 2 are played again. What you did in them is lost."
+            "Turns 1 and 2 are played again. What you did in them is lost."
         );
         assert!(
             page.turns[1].detail.ends_with("4000 BC · 12 min ago"),

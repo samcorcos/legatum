@@ -7,7 +7,7 @@ use super::reveals::{painting, sightings, unclaimed};
 use super::{Moment, STORY, empire};
 use legatum_client::diplomacy::empire_name;
 use legatum_client::pickers::item_name;
-use legatum_client::report::cap;
+use legatum_client::report::{cap, with_the};
 use legatum_core::diplomacy::TreatyKind;
 use legatum_core::event_visibility::VisibleEvent;
 use legatum_core::events::{RuinReward, TileContestRule};
@@ -127,7 +127,7 @@ fn treaty(
     };
     let them = after.players.iter().filter(|p| p.team == other);
     let lead = them.min_by_key(|p| p.id)?;
-    let name = empire_name(after, other);
+    let name = with_the(&empire_name(after, other));
     let mut told = vec![i];
     let ours = |p: PlayerId| after.team_of(p) == after.team;
     // "Your teammate: +40 Gold from Athens".

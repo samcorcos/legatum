@@ -172,6 +172,52 @@ describe('platform/accounts', () => {
     expect(getAccountSession()).toBeNull();
   });
 
+  it('gives up a synced game that stops arriving, but not one that is only slow', async () => {
+    globalThis.localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'c'.repeat(64), account: { id: 'acc-1', email: 'player@example.com' } }));
+    resetAccountStateForTest();
+    vi.useFakeTimers();
+    try {
+      let send!: ReadableStreamDefaultController<Uint8Array>;
+      let answers = false;
+      globalThis.fetch = vi.fn((_url: RequestInfo | URL, init?: RequestInit) => new Promise<Response>((resolve, reject) => {
+        init!.signal!.addEventListener('abort', () => { reject(init!.signal!.reason); if (answers) send.error(init!.signal!.reason); });
+        if (answers) resolve(new Response(new ReadableStream<Uint8Array>({ start: (c) => { send = c; } })));
+      })) as unknown as typeof fetch;
+      let got: string | null | undefined;
+      const start = () => { got = undefined; void downloadCloudSave('camp-9').then((text) => { got = text; }); };
+
+      // No answer at all.
+      start();
+      await vi.advanceTimersByTimeAsync(29_000);
+      expect(got).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(got).toBeNull();
+
+      // Slow, but always coming: a character split between two pieces is still whole.
+      answers = true;
+      start();
+      const bytes = new TextEncoder().encode('{"label":"Zoë"}');
+      for (const piece of [bytes.slice(0, 13), bytes.slice(13)]) {
+        await vi.advanceTimersByTimeAsync(20_000);
+        send.enqueue(piece);
+      }
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(got).toBeUndefined();
+      send.close();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(got).toBe('{"label":"Zoë"}');
+
+      // Stops halfway.
+      start();
+      await vi.advanceTimersByTimeAsync(0);
+      send.enqueue(bytes.slice(0, 5));
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(got).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps failed uploads pending, retries on refresh, and enforces account ownership + session isolation', async () => {
     globalThis.localStorage.setItem(
       'legatum.account.v1',

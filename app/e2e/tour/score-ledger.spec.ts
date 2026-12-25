@@ -6,7 +6,7 @@ import { progressFixture } from '../../src/test/progressFixture';
 import { withV2 } from '../../src/test/vpV2Fixture';
 import { openLateRace } from '../lateRaceSave';
 import { stageHoldings } from '../vpStage';
-import { SIZES, loadFixture, shot, type GameWindow } from './helpers';
+import { SIZES, loadFixture, meetEveryone, shot, type GameWindow } from './helpers';
 
 test.describe.configure({ mode: 'parallel' });
 
@@ -94,7 +94,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await shot(page, size, '80b-score-ledger-8-empires');
   });
 
-  test('team: 20 VP shown for both partners', async ({ page }) => {
+  test('team: 20 VP shown for both partners, and a hold whose turns are not cut off', async ({ page }) => {
     await openLateRace(page);
     await page.evaluate(() => {
       const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]);
@@ -115,6 +115,52 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
     await fitLedger(page, size.height);
     await page.mouse.move(4, size.height / 2);
     await shot(page, size, '80c-score-ledger-team');
+    await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]);
+      const own = v.standings.find((r) => r.team === v.team)!;
+      own.vp = own.target; own.victory_hold = { turns_held: 3, turns_needed: 10 };
+      store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
+    });
+    const tag = mine.first().locator('.sl-hold');
+    await expect(tag).toHaveText('Wins in 7');
+    const [tagBox, column] = [(await tag.boundingBox())!, (await mine.first().boundingBox())!];
+    expect(tagBox.x, 'hold tag stays in its column').toBeGreaterThanOrEqual(column.x);
+    expect(tagBox.x + tagBox.width, 'hold tag stays in its column').toBeLessThanOrEqual(column.x + column.width);
+    await shot(page, size, '80e-score-ledger-team-hold');
+  });
+
+  test('two teams holding: both countdowns whole in the race panel, and the Ages in view in the ledger', async ({ page }) => {
+    await openLateRace(page);
+    await meetEveryone(page);
+    await page.evaluate(() => {
+      const store = (window as unknown as GameWindow).legatum, s = store.getState(), v = structuredClone(s.views![s.seat]);
+      const rivals = v.standings.filter((r) => r.team !== v.team).slice(0, 2);
+      rivals.forEach((r, i) => {
+        r.vp = r.target; r.victory_hold = { turns_held: i ? 8 : 3, turns_needed: 10 };
+        const holder = v.players.find((p) => p.id === r.members[0])!;
+        holder.faction = i ? 'Byzantium' : 'Mongols';
+        const taken = v.cities.filter((c) => c.owner !== v.me)[i]!;
+        taken.owner = holder.id;
+        holder.vp_sources = [[{ kind: 'CapitalTaken', capital: taken.id }, 1], [{ kind: 'EraObjective', era: 2 }, r.target - 1]];
+        holder.capitals_taken = [[taken.id, taken.name]];
+      });
+      store.setState({ views: s.views!.map((x, i) => i === s.seat ? v : x) });
+    });
+    const strips = page.locator('.race-headline .vhc-hold');
+    await expect(strips).toHaveCount(2);
+    const panel = (await page.locator('.right-sidebar .sidebar-scroll').boundingBox())!;
+    for (const strip of await strips.all()) {
+      const words = (await strip.locator('.vhc-hold-text b').boundingBox())!, link = (await strip.getByRole('button', { name: /See points/ }).boundingBox())!;
+      expect(words.y + words.height, 'the countdown shows without a scroll').toBeLessThanOrEqual(panel.y + panel.height);
+      expect(link.y + link.height, 'its link shows without a scroll').toBeLessThanOrEqual(panel.y + panel.height);
+    }
+    if (size.height === 600) for (const strip of await strips.all()) expect((await strip.boundingBox())!.height, 'one line').toBeLessThan(36);
+    await shot(page, size, '80f-race-two-holds');
+    const sheet = await openLedger(page);
+    await expect(sheet.locator('.sl-countdown')).toHaveCount(2);
+    await expect(sheet.locator('.sl-countdown').first().getByRole('button', { name: /Show on map/ })).toBeInViewport();
+    if (size.height === 600) for (const banner of await sheet.locator('.sl-countdown').all()) expect((await banner.boundingBox())!.height, 'one line').toBeLessThan(40);
+    await shot(page, size, '80g-score-ledger-two-holds');
   });
 
   test('a hold in progress: turns left under the holder VP', async ({ page }) => {

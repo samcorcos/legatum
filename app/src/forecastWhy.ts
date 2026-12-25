@@ -6,6 +6,7 @@
 // model's (forecastModel.ts) and the sentences the shared warning helpers' (ui/forecastWarnings.ts).
 import { CITY_HEAL, outriderBlocks, siegeTier } from './combat';
 import { attacksInMelee, itemName, RULES, unitClass, unitIconName } from './data';
+import { factionIfMet } from './empires';
 import {
   airDefenceSpentText, assaultText, capturedNow, capturePointFor, combinedSummary, healthSplit, laterAttackText, laterAttackTitle, tradeMark, type forecastModel,
 } from './forecastModel';
@@ -77,7 +78,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   const city = m.city;
   const air = unitClass(unit.kind as UnitKind) === 'Air';
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
-  const defFaction = view.players.find((p) => p.id === m.defOwner)?.faction;
+  const defFaction = factionIfMet(view, m.defOwner);
   const melee = !o.ranged && attacksInMelee(unit.kind);
   const sacks = !!city && celticSack(view, city, unit.owner);
   const notes: WhyNote[] = [];
@@ -92,7 +93,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   if (city && f.sack_gold !== undefined) note('sack', `It burns: +${f.sack_gold} Gold (${RULES.celtsSackGoldPerPopulation} for each population).`, 'good', 'yield-gold');
   const outrider = !o.ranged && !!m.defUnit && outriderBlocks(unit.kind as UnitKind, m.defUnit.kind as UnitKind, distance(unit.pos, target));
   if (outrider) note('outrider', `If the ${m.defName} moves this turn, it gets away.`, 'bad', 'mark-move');
-  if (m.defUnit?.military && outclasses(m.defUnit.kind as UnitKind, defFaction, unit.kind as UnitKind, faction, f.defender_strength.total, f.attacker_strength.total))
+  if (m.defUnit?.military && outclasses(m.defUnit.kind as UnitKind, view.players.find((p) => p.id === m.defOwner)?.faction, unit.kind as UnitKind, faction, f.defender_strength.total, f.attacker_strength.total))
     note('era', forecastEraHeadline(m.defUnit.kind as UnitKind, defFaction, unit.kind as UnitKind, f.defender_strength.total, f.attacker_strength.total), 'bad', 'ui-alert');
   if (o.shot) note('shot', `Or shoot instead: strength ${o.shot.f.attacker_strength.total} vs ${o.shot.f.defender_strength.total}. ${o.shot.m.headline.title}. ${o.shot.m.headline.detail}${city ? ' A shot can’t take a city.' : ''}`, 'plain', 'unit-archer');
   if (m.aftermath) note('aftermath', m.aftermath.line, m.aftermath.severe ? 'bad' : 'plain', 'mark-move');
@@ -102,7 +103,7 @@ export function forecastLines(f: BattleForecast, m: Model, view: PlayerView, uni
   if (city && f.spill) note('spill', spillLine(f.spill, city.name), f.spill.destroys ? 'bad' : 'plain', 'ui-alert');
   // A strike Air Defence stops never reaches the Walls: no Walls line, so no "This hit breaks them".
   // The city's Walls under its owner's name ("Bern's Alpine Redoubt. This hit breaks it."; #2183).
-  const cityWalls = city ? itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city.owner)?.faction) : 'Walls';
+  const cityWalls = city ? itemName({ kind: 'Building', building: 'Walls' }, factionIfMet(view, city.owner)) : 'Walls';
   const walls = city && !f.air_defence ? wallsLine(f, city.name, m.unitLabel, siegeTier(view.research.known), m.dealt, cityWalls) : null;
   // Your attacks break the Walls together: "halve this hit" beside "100 → 0" reads as a contradiction (#2682).
   // Every plain Walls line goes then; the full-damage Siege line stays.
@@ -170,7 +171,7 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
       strength: null, health: [], result: null, blocks: [], notes: later, rules: [] };
   }
   const faction = view.players.find((p) => p.id === unit.owner)?.faction;
-  const defFaction = view.players.find((p) => p.id === m.defOwner)?.faction;
+  const defFaction = factionIfMet(view, m.defOwner);
   const { notes, rules } = forecastLines(f, m, view, unit, target, o);
 
   // Health on each side; a city's Walls first, which take the hit before its health (rules 62).
@@ -181,7 +182,7 @@ export function forecastWhy(f: BattleForecast, m: Model, view: PlayerView, unit:
   const health: WhyHealth[] = [{ label: `Your ${m.unitLabel}`, hp: f.attacker_hp, after: lost ? null : m.hpAfter, max: 100, split: youSplit }];
   const cityHeld = !!city && !(m.defUnit && m.defUnit.military);
   const wallsHit = cityHeld && !!f.walls && (f.walls.max_hp ?? 0) > 0 && m.wallsLoss > 0;
-  if (wallsHit && f.walls) health.push({ walls: true, label: `${city!.name}'s ${itemName({ kind: 'Building', building: 'Walls' }, view.players.find((p) => p.id === city!.owner)?.faction)}`, hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0, split: [] });
+  if (wallsHit && f.walls) health.push({ walls: true, label: `${city!.name}'s ${itemName({ kind: 'Building', building: 'Walls' }, factionIfMet(view, city!.owner))}`, hp: f.walls.hp ?? 0, after: (f.walls.hp ?? 0) - m.wallsLoss, max: f.walls.max_hp ?? 0, split: [] });
   // Walls that take the whole hit leave the city's own health as it was: that row says nothing (#2696).
   if (!m.interceptedWithCombined && !m.wallsTakeAll) health.push({ label: city && !cityHeld ? `${m.defName} garrison` : m.defName, hp: f.defender_hp, after: !cityHeld && m.win >= 100 ? null : m.defAfter, max: m.defMax, split: [] });
 

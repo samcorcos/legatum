@@ -13,6 +13,7 @@ use crate::diplomacy::{
     ai_deal_target, diplomacy_slot, empire_name, free_gold, relation_misfit, relation_with,
     treaty_name,
 };
+use crate::report::with_the;
 use legatum_core::diplomacy::{
     DiplomaticAction, MAX_DEAL_GOLD, MAX_DEAL_GPT, MAX_DEAL_RESOURCE, PeaceProposal, RelationState,
     ResourceTerm, TreatyKind,
@@ -433,7 +434,7 @@ pub fn possessive(name: &str) -> String {
 /// with `phone`).
 pub fn pending_offer_reason(view: &PlayerView, team: TeamId) -> Option<String> {
     let p = pending_offer(view, team)?;
-    let them = empire_name(view, team);
+    let them = with_the(&empire_name(view, team));
     let kind = treaty_name(p.kind);
     Some(if p.from == view.team {
         format!(

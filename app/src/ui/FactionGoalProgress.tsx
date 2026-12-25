@@ -11,8 +11,8 @@ import { goalCities, COLONIA_SITE_RULE } from '../goalCities';
 import { hoardReadout, tombReadout, TOMB_PAUSE, TOMB_RULE } from '../factionReadouts';
 import { Icon } from './bits';
 import { coloniaFounder } from '../goalDecision';
-import { empireOfPlayer } from '../empires';
-import { verbFor } from '../plural';
+import { empireIfMet } from '../empires';
+import { empireHolds } from '../resources';
 
 /** A small This Turn reminder when the faction goal is close or already held. An available goal action already has its own row above, so it gets no second line. */
 export function FactionGoalProgressLine({ view }: { view: PlayerView }) {
@@ -103,7 +103,7 @@ function ColoniaGoalRow({ view }: { view: PlayerView }) {
   const founderSelected = founder !== null && selected?.kind === 'unit' && selected.id === founder;
   const tip = <><p><b>{goal.name}</b> · +{vp} VP</p><p>{factionGoalRule('Rome')}.</p><p className="muted">{factionGoalTerms('Rome')}.</p></>;
   const c = view.actions?.colonia, level = c?.level ?? 3;
-  const lost = state === 'lost' ? `${empireOfPlayer(view, standing!.holder)} ${verbFor(empireOfPlayer(view, standing!.holder), 'hold')} it in ${standing!.name}. Retake the city.` : null;
+  const lost = state === 'lost' ? `${empireHolds([empireIfMet(view, standing!.holder)])} it in ${standing!.name}. Retake the city.` : null;
   const short = ordered ? 'founded when the turn ends'
     : state === 'held' ? `you hold it in ${standing!.name}` : lost ? lost
     : state === 'ready' ? `a level ${level} melee veteran is ready`

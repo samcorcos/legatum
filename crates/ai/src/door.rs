@@ -316,11 +316,13 @@ impl Planner<'_> {
                         };
                         if !composition::is_combat(unit)
                             || o.buy_block.is_some()
-                            || (matches!(
-                                self.faction,
-                                legatum_core::Faction::Byzantium
-                                    | legatum_core::Faction::Switzerland
-                            ) && self.difficulty == legatum_core::AiDifficulty::Hard
+                            || (self.difficulty == legatum_core::AiDifficulty::Hard
+                                && (self.decisions.no_obsolete_unit_buys > 0
+                                    || matches!(
+                                        self.faction,
+                                        legatum_core::Faction::Byzantium
+                                            | legatum_core::Faction::Switzerland
+                                    ))
                                 && data::unit_era_tier(unit) + 1 < self.view().era_of(self.ctx.me))
                         {
                             continue;
@@ -667,7 +669,7 @@ impl Planner<'_> {
                     && self.view().tile(e.pos).is_some_and(|t| t.visible)
             })
             .collect();
-        targets.sort_by_key(|e| {
+        targets.sort_by_cached_key(|e| {
             (
                 std::cmp::Reverse(self.enemy_threat(e, e.hp)),
                 e.hp,

@@ -826,6 +826,11 @@ fn founding_blockers_cover_sites_and_romes_veterans() {
         b(&view, legion),
         Some(FoundBlocker::NeedsFullHealth { hp: 60 })
     );
+    // The full line says what the promotion is for: alone above the iPhone's buttons, it has no "Found city" beside it (#2478).
+    assert_eq!(
+        found_blocker_text(&view, &FoundBlocker::NeedsPromotion, false),
+        "To found a city, this unit must first earn a promotion."
+    );
     assert_eq!(
         found_blocker_text(&view, &FoundBlocker::NeedsFullHealth { hp: 60 }, false),
         "Needs full health: 60/100. Heal before founding."
@@ -1339,6 +1344,9 @@ fn land_of_an_empire_not_met_never_names_it() {
     assert_eq!(land, "This tile belongs to Rome");
     assert!(iron.contains(&"Rome".into()) && iron.contains(&"Sparta".into()));
     assert!(tomb(&view).contains("Rome's Royal Tomb: Sparta"));
+    let mut mongols = view.clone();
+    mongols.players[2].faction = Faction::Mongols;
+    assert!(tomb(&mongols).contains("Rome's Royal Tomb: the Mongols score 2 VP while holding it."));
     view.diplomacy.met = vec![view.team];
     let (land, iron) = said(&view);
     assert_eq!(land, "This tile belongs to an unknown empire");
@@ -1346,4 +1354,21 @@ fn land_of_an_empire_not_met_never_names_it() {
     let look = tomb(&view);
     assert!(look.contains("An unknown empire's Royal Tomb: the empire holding it scores 2 VP."));
     assert!(!look.contains("Rome") && !look.contains("Sparta"), "{look}");
+}
+
+/// An ally can show you a unit of an empire you have not met: an attack on it says the plain kind, never the name only
+/// its people use (#2805).
+#[test]
+fn an_attack_on_a_strangers_unit_never_names_its_people() {
+    let factions = [Faction::Switzerland, Faction::Rome];
+    let mut state = game_with(&[0, 1], &factions, RelationState::Peace);
+    let mine = unit(&mut state, 0, UnitKind::Spearman, hex(2, 2));
+    unit(&mut state, 1, UnitKind::Phalangite, hex(4, 2));
+    let mut view = view_of(state, 0);
+    let said =
+        |view: &PlayerView| crate::fight::later_line(view, unit_view(view, mine), hex(4, 2), 2);
+    view.diplomacy.met = vec![TeamId(0), TeamId(1)];
+    assert!(said(&view).contains("the enemy Legionary "));
+    view.diplomacy.met = vec![TeamId(0)];
+    assert!(said(&view).contains("the enemy Phalangite "));
 }

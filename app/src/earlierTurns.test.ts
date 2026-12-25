@@ -5,6 +5,7 @@ import type { PlayerView } from './types';
 
 it('says which turns are played again and that what was done in them is lost', () => {
   expect(earlierTurnForecast(11, 12)).toBe('Turn 11 is played again. What you did in it is lost.');
+  expect(earlierTurnForecast(10, 12)).toBe('Turns 10 and 11 are played again. What you did in them is lost.');
   expect(earlierTurnForecast(8, 12)).toBe('Turns 8 to 11 are played again. What you did in them is lost.');
   expect(NO_EARLIER_TURN).toMatch(/^No earlier turn is saved yet\. The game keeps the last \d+ turns\.$/);
 });

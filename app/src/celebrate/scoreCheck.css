@@ -19,9 +19,18 @@
 .sc-pieces { display: flex; flex-wrap: wrap-reverse; justify-content: center; align-content: flex-start; gap: 2px; min-height: 36px; max-width: 104px; }
 .sc-piece { display: inline-flex; border-radius: 50%; filter: drop-shadow(0 2px 2px rgb(0 0 0 / .35)); }
 .sc-piece.mine { position: relative; z-index: 2; box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--gilt, #8f6f1c); }
+/* A pile (TrackPile.tsx, shared with the VP takeover): each score is a group on its own rows, its tag beside or above its crests. */
+.track-pile { flex-direction: column-reverse; flex-wrap: nowrap; justify-content: flex-start; align-items: center; }
+.track-group { display: flex; flex-wrap: wrap-reverse; justify-content: center; align-items: center; gap: 2px; max-width: 100%; }
+.track-tag { font: 700 11px/1 var(--num-font); font-variant-numeric: lining-nums; color: var(--ink-2); white-space: nowrap; }
 .sc-space { width: 100%; padding: 5px 0; text-align: center; font: 700 14px/1 var(--num-font); font-variant-numeric: lining-nums; background: var(--panel-3); white-space: nowrap; }
 .sc-track li.mine .sc-space { background: var(--panel-2); box-shadow: inset 0 -3px 0 var(--gilt, #8f6f1c); }
 .sc-track li.win .sc-space { background: var(--ink); color: var(--panel); font-size: 12px; }
+/* A pair's track has 21 narrow spaces: four or more crests on one stand small, two abreast, so a tie stays a short pile. */
+:is(.sc-track ol, .vp-track):has(> :nth-child(12)) .crowd .track-piece > * { zoom: .56; }
+/* A thin ring in a pile, so yours never covers the crests beside it. */
+.crowd .track-piece.mine { box-shadow: 0 0 0 2px var(--gilt, #8f6f1c); }
+.sc-track ol:has(> :nth-child(12)) li.win .sc-space { padding-inline: 6px; }
 .sc-standing { display: flex; justify-content: space-between; gap: 16px; margin: 6px 0 0; font: 400 12.5px/1.35 var(--sans); color: var(--ink-2); }
 .sc-standing span:first-child { color: var(--ink); font-weight: 600; }
 .sc-hold { margin: 6px 0 0; padding: 4px 8px; font: 700 12.5px/1.35 var(--sans); color: var(--panel); background: var(--bad); }
@@ -137,7 +146,12 @@
 }
 @media (min-width: 700px) and (max-height: 640px) {
   /* Six tied empires fit in two rows. Leave the score sheet room for all three ways to score. */
-  .sc-pieces:has(> :nth-child(3)) .sc-piece > * { zoom: .75; }
+  .some .track-piece > * { zoom: .75; }
+  /* Several scores on one space, or one tied with a different target, take more rows: small crests and tighter rows keep the screen whole. */
+  .crowd:has(.track-tag) .track-piece > *, .vp-track .crowd .track-piece > * { zoom: .56; }
+  .sc-body:has(.some .track-tag) .sc-row { padding-block: 2px; }
+  .crowd .track-group { row-gap: 1px; }
+  .score-check[data-coach] .sc-track:has(.crowd) { padding-block: 3px; }
   .sc-body { padding-top: 8px; }
   .sc-board { grid-template-columns: minmax(230px, min(40%, 370px)) minmax(0, 1fr); }
   .sc-track { padding-block: 5px; }

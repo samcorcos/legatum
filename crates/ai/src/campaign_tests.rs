@@ -1056,3 +1056,97 @@ fn fogged_sighting_prefers_any_chargers_clear_ring_two_tile_over_an_adjacent_one
         "one charger takes the clear sighting two out: {moves:?}"
     );
 }
+
+#[test]
+fn tactical_orders_respects_great_work_landmark_and_peace_army_at_turn_120() {
+    // Turn >= 120 with:
+    //  1. A held Great Work landmark on CityId(1) (read by `wonder_guard_city`), and
+    //  2. A peaceful rival army massing right outside CityId(1) (read by `door_fronts`).
+    // `tactical_orders` must plan with the same full `Ctx` tables (`landmarks`, `peace_armies`,
+    // `settler_danger`) as `Planner::new` so it guards the Great Work / peace-time front instead
+    // of abandoning the city.
+    let peaceful = legatum_core::PlayerId(2);
+    let home = Hex::new(4, 8);
+    let mut view = ViewBuilder::new(30, 16)
+        .city(1, ME, home, 4)
+        .city(2, ME, Hex::new(10, 8), 3)
+        .city(9, ENEMY, Hex::new(22, 8), 2)
+        // Own units: one in the Great Work city, one adjacent that can reinforce the front or march east.
+        .unit(1, ME, UnitKind::Spearman, home)
+        .unit(2, ME, UnitKind::Spearman, Hex::new(6, 8))
+        .unit(3, ME, UnitKind::Spearman, Hex::new(14, 8))
+        // Peaceful rival army massing 2 hexes west of home (within 2 turns on flat ground).
+        .unit(20, peaceful, UnitKind::Spearman, Hex::new(2, 7))
+        .unit(21, peaceful, UnitKind::Spearman, Hex::new(2, 8))
+        .unit(22, peaceful, UnitKind::Spearman, Hex::new(2, 9))
+        .build();
+    view.turn = 125;
+    let mut p2 = view.players[1].clone();
+    p2.id = peaceful;
+    p2.team = legatum_core::TeamId(2);
+    p2.name = "Peaceful".into();
+    view.players.push(p2);
+    view.diplomacy.legacy = false;
+    view.diplomacy
+        .relations
+        .push(legatum_core::diplomacy::Relation {
+            a: legatum_core::TeamId(0),
+            b: legatum_core::TeamId(1),
+            state: legatum_core::diplomacy::RelationState::War,
+            effective_turn: 10,
+            guarantee_until: 0,
+            version: 1,
+            security: None,
+            war_id: None,
+            declarers: Vec::new(),
+        });
+    // Place a held Great Work landmark on an owned tile of CityId(1).
+    let landmark_idx = view.index(home).unwrap();
+    view.tiles[landmark_idx].owner = Some(ME);
+    view.tiles[landmark_idx].landmark = Some(legatum_core::landmarks::Landmark {
+        building: legatum_core::BuildingKind::GreatLibrary,
+        city: CityId(1),
+        of: ME,
+    });
+
+    let brain =
+        crate::ScriptedBrain::with_difficulty(view.faction_of(ME), 7, ME, AiDifficulty::Hard);
+    let tactical = brain.tactical_orders(&view, None);
+
+    // Build reference orders using the full `Planner::new` (`Ctx::new`) directly.
+    let mut ref_p = crate::scripted::Planner::new(&view, brain.knobs, view.faction_of(ME), 7);
+    ref_p.difficulty = AiDifficulty::Hard;
+    ref_p.decisions = brain.planner_decisions();
+    assert!(
+        !ref_p.ctx.landmarks.is_empty(),
+        "fixture must populate landmarks"
+    );
+    assert!(
+        ref_p.ctx.peace_armies.len() >= 3,
+        "fixture must populate peace_armies"
+    );
+    assert!(
+        ref_p.wonder_guard_city(ref_p.ctx.own_cities[0]),
+        "fixture must trigger wonder_guard_city on CityId(1)"
+    );
+    assert!(
+        !ref_p.door_fronts().is_empty(),
+        "fixture must trigger a peace-time door front at turn 125"
+    );
+    ref_p.plan_siege_buys();
+    ref_p.plan_military();
+    ref_p.dedupe_first_steps();
+    ref_p.supported_defence_orders();
+    let expected = ref_p.orders;
+
+    assert_eq!(
+        tactical, expected,
+        "tactical_orders must match full-Ctx military planning with held Great Work and turn-125 peace army"
+    );
+    assert!(
+        tactical
+            .iter()
+            .any(|o| matches!(o, Order::MoveUnit { unit, to } if *unit == UnitId(2) && *to == Hex::new(5, 8))),
+        "unit 2 must step west to reinforce the Great Work / peace-army door front: {tactical:?}"
+    );
+}

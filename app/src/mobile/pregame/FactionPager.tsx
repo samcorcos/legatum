@@ -13,7 +13,8 @@ import { Icon } from '../../ui/index';
 import { peopleCard, ROSTER_CHOICES, RULES_LINK } from './peopleCard';
 
 export interface PagerSeat {
-  /** "Your people", "Choose an opponent", "Choose an empire". */
+  /** "Your people", "Choose an opponent", "Choose an empire": the roster's heading. The card only speaks it, because
+   * a chip over the painting covered a face on most cards. */
   title: string;
   /** The seat is the player's own: the button says "Play as …", else "Choose …". */
   own: boolean;
@@ -57,14 +58,13 @@ export function FactionPager({ value, choices = ROSTER_CHOICES, seat, onPick, on
   const verb = locked ? `${card.name} is a paid faction` : seat.own ? card.play : card.choose;
 
   return (
-    <main className="m-page m-pager" data-testid="faction-pager" data-faction={f} onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={() => { start.current = null; }}
+    <main className="m-page m-pager" aria-label={seat.title} data-testid="faction-pager" data-faction={f} onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={() => { start.current = null; }}
       onKeyDown={(e) => { if (e.key === 'ArrowRight') go(at + 1, 'next'); else if (e.key === 'ArrowLeft') go(at - 1, 'prev'); else if (e.key === 'Escape') onClose(); }}>
       <div className="m-pager-art" aria-hidden="true">{art && <img key={f} src={art} alt="" loading="eager" draggable={false} className={animate && dir ? `m-slide-${dir}` : undefined} />}</div>
       <header className="m-pager-top">
         <button type="button" className="m-back m-pager-back" aria-label="Back" onClick={() => { touchHaptic('select'); onClose(); }}>
           <Icon name="ui-chevron-down" size={20} className="m-chev-l" />
         </button>
-        <span className="m-pager-seat">{seat.title}</span>
       </header>
       <section className="m-pager-sheet" aria-live="polite" aria-labelledby="m-pager-name">
         <div className="m-pager-read">

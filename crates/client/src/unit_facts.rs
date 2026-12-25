@@ -597,7 +597,7 @@ mod tests {
         price.add("Base upgrade Gold", 80);
         price.add("Faction", -10);
         price.add("Base upgrade Gold", 100);
-        u.upgrade_breakdown = Some(price);
+        u.upgrade_breakdown = Some(price.into());
         let name = |kind| unit_name(&view, u.owner, kind);
         let (a, b, c) = (
             name(UnitKind::Spearman),

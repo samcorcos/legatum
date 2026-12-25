@@ -2,7 +2,9 @@
    names its part and the increment of docs/design/desktop-native/03-plan.md that deletes it. */
 /* The old layout's reservations, re-aimed at the new frame: a 32 px strip, no race column, a 104 px console. */
 :root .game.desk-game { --hud-height: 32px; --race-top: 44px; --race-width: 0px; --story-right: 16px; --lens-bottom: 112px; }
-.desk-game:has(.d-rail) { --story-right: 300px; }
+:root .game.desk-game:has(.d-rail) { --story-right: 300px; }
+/* An open rail keeps its first line (the turn timer): the connection banner centres on the map left beside it. */
+.desk-game:has(.d-rail) .conn-banner { left: calc((100% - var(--story-right)) / 2); right: auto; margin: 0; transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: min(560px, calc(100% - var(--story-right) - 24px)); }
 .desk-game .seat-frame { display: none; }
 
 /* Minimap (increment 4 gives it the lens slip): fixed in the console's left corner, standing 22 px proud of it,
@@ -49,6 +51,7 @@
 
 /* Turn report (increment 6 puts it in the rail): it ends above the console, with or without a moment card over it. */
 :root .game.desk-game .report { max-height: calc(100% - var(--story-top) - var(--report-drop, 0px) - 116px); }
+:root .game.desk-game:has(.fight-strip) .report { max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - var(--report-drop, 0px) - 124px); }
 :root .game.desk-game:has(.moment-card) .report { max-height: calc(100% - var(--story-top) - var(--moment-lane-height, 0px) - 124px); }
 
 /* The rail's list (increment 6): This turn's rows, drawn for a phone sheet, as plain rows here. */

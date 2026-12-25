@@ -152,13 +152,14 @@ struct OnlineWaiting: View {
     }
 }
 
-/// The online game ended for this phone (removed, or the host closed the room): say why, then back to the list.
+/// The online game is over for this phone (its seat was lost, or the host closed the room), though the others may play
+/// on: say why, then back to the list.
 struct OnlineEnded: View {
     let text: String
     let onBack: () -> Void
 
     var body: some View {
-        PageFrame(title: "The game ended", onBack: onBack) {
+        PageFrame(title: "You're no longer in this game", onBack: onBack) {
             Text(text)
                 .font(Atlas.body(16))
                 .foregroundColor(Atlas.ink)
@@ -435,8 +436,16 @@ struct OnlineRoomPage: View {
         }
     }
 
+    /// Ready stands where Take seat was, and Ready ✓ where Ready was.
+    private var dockAnswers: String {
+        if let open = room.gameSeats { return "game seat \(open.first?.seat ?? -1)" }
+        if room.host { return "start \(room.startProblem == nil)" }
+        if let mine = room.mySeat { return "seat \(mine) \(room.myReady)" }
+        return "take \(firstOpen?.index ?? -1)"
+    }
+
     private var page: some View {
-        PageFrame(title: room.title, kicker: room.host ? "You are hosting" : room.settingsLine, onBack: back) {
+        PageFrame(title: room.title, kicker: room.host ? "You are hosting" : room.settingsLine, answers: dockAnswers, onBack: back) {
             if let waiting = room.waiting {
                 HStack(spacing: 10) {
                     ProgressView()

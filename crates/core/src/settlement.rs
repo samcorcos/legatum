@@ -20,6 +20,11 @@ pub const RECOMMEND_TRAVEL_TURNS: i32 = 6;
 pub const MIN_SITE_SCORE: i32 = 60;
 pub const MAX_SITE_DISTANCE: i32 = 10;
 
+/// "1 turn", "2 turns".
+fn counted(n: i32, noun: &str) -> String {
+    format!("{n} {noun}{}", if n == 1 { "" } else { "s" })
+}
+
 /// The same predicate used by founding resolution; callers supply only the cities they know.
 pub fn legal_site(
     owner: PlayerId,
@@ -174,6 +179,100 @@ impl SiteBand {
 /// calibration; the app reads them from `rules.generated.json` (`ui_rules` test).
 pub const SITE_BAND_FLOORS: [i32; 4] = [165, 200, 260, 315];
 
+/// Visit every in-bounds tile index within hex `radius` of `center_idx` by contiguous odd-r row
+/// slices, avoiding per-tile `hex_at` div/mod and `view.index` bounds checks.
+#[inline]
+pub(crate) fn for_each_within(
+    width: i32,
+    height: i32,
+    center_idx: usize,
+    radius: i32,
+    mut f: impl FnMut(usize),
+) {
+    if radius < 0 || width <= 0 || height <= 0 {
+        return;
+    }
+    let c0 = (center_idx as i32) % width;
+    let r0 = (center_idx as i32) / width;
+    let parity = r0 & 1;
+    let dr_lo = (-radius).max(-r0);
+    let dr_hi = radius.min(height - 1 - r0);
+    for dr in dr_lo..=dr_hi {
+        let r = r0 + dr;
+        let lo = (-radius).max(-dr - radius);
+        let hi = radius.min(-dr + radius);
+        let shift = (dr + parity - ((parity + dr) & 1)) >> 1;
+        let c_lo = (c0 + lo + shift).max(0);
+        let c_hi = (c0 + hi + shift).min(width - 1);
+        if c_lo <= c_hi {
+            let row_base = (r * width) as usize;
+            for j in (row_base + c_lo as usize)..=(row_base + c_hi as usize) {
+                f(j);
+            }
+        }
+    }
+}
+
+/// Like [`for_each_within`], passing `is_outer = (distance == radius)` to `f`.
+#[inline]
+fn for_each_within_ring(
+    width: i32,
+    height: i32,
+    center_idx: usize,
+    radius: i32,
+    mut f: impl FnMut(usize, bool),
+) {
+    if radius < 0 || width <= 0 || height <= 0 {
+        return;
+    }
+    let c0 = (center_idx as i32) % width;
+    let r0 = (center_idx as i32) / width;
+    let parity = r0 & 1;
+    let dr_lo = (-radius).max(-r0);
+    let dr_hi = radius.min(height - 1 - r0);
+    for dr in dr_lo..=dr_hi {
+        let r = r0 + dr;
+        let lo = (-radius).max(-dr - radius);
+        let hi = radius.min(-dr + radius);
+        let shift = (dr + parity - ((parity + dr) & 1)) >> 1;
+        let left = c0 + lo + shift;
+        let right = c0 + hi + shift;
+        let c_lo = left.max(0);
+        let c_hi = right.min(width - 1);
+        if c_lo > c_hi {
+            continue;
+        }
+        let row_base = (r * width) as usize;
+        if dr.abs() == radius {
+            for j in (row_base + c_lo as usize)..=(row_base + c_hi as usize) {
+                f(j, true);
+            }
+        } else {
+            let mut inner_lo = c_lo;
+            let mut inner_hi = c_hi;
+            if c_lo == left {
+                f(row_base + c_lo as usize, true);
+                inner_lo += 1;
+            }
+            if c_hi == right && c_hi >= inner_lo {
+                f(row_base + c_hi as usize, true);
+                inner_hi -= 1;
+            }
+            if inner_lo <= inner_hi {
+                for j in (row_base + inner_lo as usize)..=(row_base + inner_hi as usize) {
+                    f(j, false);
+                }
+            }
+        }
+    }
+}
+
+/// Odd-r `(dc, dr)` neighbor offsets matching `crate::hex::DIRECTIONS` (`0..6`) for even and odd rows.
+const ODD_R_NEIGHBORS: [[(i32, i32); 6]; 2] = [
+    [(1, 0), (0, -1), (-1, -1), (-1, 0), (-1, 1), (0, 1)],
+    [(1, 0), (1, -1), (0, -1), (-1, 0), (0, 1), (1, 1)],
+];
+
 /// A visible foreign border is evidence of a city within the work radius (claims can reach
 /// farther, but most land a city claims lies within the radius it works). Mark sites that
 /// could violate spacing around an unseen center consistent with that evidence. Visible
@@ -188,13 +287,13 @@ pub fn border_city_risks(view: &PlayerView) -> Vec<bool> {
     if !has_foreign {
         return vec![false; n];
     }
+    let w = view.width;
+    let h = view.height;
     let gap = view.rule_experiments.min_city_gap(view.faction_of(view.me));
     let mut near_city = vec![false; n];
     for c in &view.cities {
-        for h in c.pos.within_iter(gap) {
-            if let Some(j) = view.index(h) {
-                near_city[j] = true;
-            }
+        if let Some(ci) = view.index(c.pos) {
+            for_each_within(w, h, ci, gap, |j| near_city[j] = true);
         }
     }
     let mut centers = vec![false; n];
@@ -203,12 +302,9 @@ pub fn border_city_risks(view: &PlayerView) -> Vec<bool> {
         if !tile.visible || !tile.owner.is_some_and(|owner| owner != view.me) {
             continue;
         }
-        for center in hex_at(view, i).within_iter(CITY_WORK_RADIUS) {
-            let Some(j) = view.index(center) else {
-                continue;
-            };
+        for_each_within(w, h, i, CITY_WORK_RADIUS, |j| {
             if centers[j] || near_city[j] {
-                continue;
+                return;
             }
             let possible = &view.tiles[j];
             if !possible.visible
@@ -219,7 +315,7 @@ pub fn border_city_risks(view: &PlayerView) -> Vec<bool> {
                 centers[j] = true;
                 any_center = true;
             }
-        }
+        });
     }
     let mut risks = vec![false; n];
     if !any_center {
@@ -227,11 +323,7 @@ pub fn border_city_risks(view: &PlayerView) -> Vec<bool> {
     }
     for (i, possible) in centers.into_iter().enumerate() {
         if possible {
-            for site in hex_at(view, i).within_iter(gap) {
-                if let Some(j) = view.index(site) {
-                    risks[j] = true;
-                }
-            }
+            for_each_within(w, h, i, gap, |j| risks[j] = true);
         }
     }
     risks
@@ -245,7 +337,25 @@ fn hex_at(view: &PlayerView, i: usize) -> Hex {
 /// Start-of-turn bonus moves when a unit begins its turn on tile `i` (`rules::units::reset_turn`):
 /// +1 on a road (+2 once `view.me` knows Railways), or +1 on Coast when able to embark.
 #[inline]
-fn turn_start_bonus_fast(t: &crate::view::TileView, has_railways: bool, can_embark: bool) -> i32 {
+fn turn_start_bonus_packed(p: u16, has_railways: bool, can_embark: bool) -> i32 {
+    if (p & crate::view::PACKED_ROAD) != 0 {
+        if has_railways {
+            data::RAILWAY_MOVES
+        } else {
+            data::ROAD_MOVES
+        }
+    } else if (p & crate::view::PACKED_COAST) != 0 && can_embark {
+        data::COAST_MOVES
+    } else {
+        0
+    }
+}
+
+#[cfg(test)]
+fn turn_start_bonus(view: &PlayerView, unit: &UnitView, i: usize) -> i32 {
+    let has_railways = view.research.known.contains(&crate::TechId::Railways);
+    let can_embark = view.can_embark_coast(unit.owner);
+    let t = &view.tiles[i];
     if t.road != 0 {
         if has_railways {
             data::RAILWAY_MOVES
@@ -259,51 +369,115 @@ fn turn_start_bonus_fast(t: &crate::view::TileView, has_railways: bool, can_emba
     }
 }
 
-#[cfg(test)]
-fn turn_start_bonus(view: &PlayerView, unit: &UnitView, i: usize) -> i32 {
-    let has_railways = view.research.known.contains(&crate::TechId::Railways);
-    let can_embark = view.can_embark_coast(unit.owner);
-    turn_start_bonus_fast(&view.tiles[i], has_railways, can_embark)
+const TRAVEL_BLOCKED: u8 = 1 << 0;
+const TRAVEL_NEUTRAL: u8 = 1 << 1;
+
+/// Reusable scratch buffers for `travel_field_into` so `known_threats` avoids O(map_size)
+/// allocations per enemy unit.
+struct TravelScratch {
+    best: Vec<u32>,
+    stamp: Vec<u32>,
+    epoch: u32,
+    occ: Vec<u8>,
+    occ_dirty: Vec<usize>,
+    open: BinaryHeap<Reverse<u64>>,
 }
 
-/// Travel turns to reach each explored tile from `unit.pos` under continuous movement (`0` at
-/// `unit.pos`, `i32::MAX` when unreachable or beyond `max_turns`). Matches actual turn resolution
-/// (`view.unit_step_cost_from`, `rules::movement::can_step`, and `rules::units::reset_turn` +1
-/// road / +2 Railways / +1 embarked Coast start-of-turn bonuses) without strategic mid-turn stops
-/// on road/Railway tiles. (Note: `path::path_turns_by_step` only models +1 road and no Coast bonus.)
-fn travel_field(view: &PlayerView, unit: &UnitView, civilian: bool, max_turns: i32) -> Vec<i32> {
-    let n = view.tiles.len();
-    let mut best = vec![(i32::MAX, i32::MAX); n];
+impl TravelScratch {
+    fn new(n: usize) -> Self {
+        Self {
+            best: vec![u32::MAX; n],
+            stamp: vec![0; n],
+            epoch: 0,
+            occ: vec![0; n],
+            occ_dirty: Vec::with_capacity(64),
+            open: BinaryHeap::with_capacity(128),
+        }
+    }
+
+    #[inline]
+    fn get_best(&self, i: usize) -> u32 {
+        if self.stamp[i] == self.epoch {
+            self.best[i]
+        } else {
+            u32::MAX
+        }
+    }
+
+    #[inline]
+    fn set_best(&mut self, i: usize, key: u32) {
+        self.stamp[i] = self.epoch;
+        self.best[i] = key;
+    }
+
+    fn reset(&mut self) {
+        self.epoch = self.epoch.wrapping_add(1);
+        if self.epoch == 0 {
+            self.stamp.fill(0);
+            self.epoch = 1;
+        }
+        for i in self.occ_dirty.drain(..) {
+            self.occ[i] = 0;
+        }
+        self.open.clear();
+    }
+}
+
+#[inline]
+fn travel_key(turns: i32, rem: i32) -> u32 {
+    ((turns as u32) << 16) | (0xFFFFu32.saturating_sub(rem as u32))
+}
+
+/// Core Dijkstra for `travel_field` writing into `scratch` (readable via `scratch.get_best(i)`).
+fn travel_field_into(
+    view: &PlayerView,
+    unit: &UnitView,
+    civilian: bool,
+    max_turns: i32,
+    scratch: &mut TravelScratch,
+) {
+    scratch.reset();
     let Some(start) = view.index(unit.pos) else {
-        return vec![i32::MAX; n];
+        return;
     };
+    let w = view.width;
+    let h = view.height;
     let max_moves = unit.max_moves.max(1);
-    best[start] = (0, 0);
-    let mut open = BinaryHeap::from([Reverse((0, 0, start))]);
-    let mut blocked = vec![false; n];
-    let mut neutral = vec![false; n];
+    scratch.set_best(start, 0);
+    scratch.open.push(Reverse(start as u64));
+
+    let unit_team = view.team_of(unit.owner);
     for (owner, pos) in view
         .units
         .iter()
         .map(|u| (u.owner, u.pos))
         .chain(view.cities.iter().map(|c| (c.owner, c.pos)))
-        .filter(|(owner, _)| !view.same_team(unit.owner, *owner))
     {
+        if view.team_of(owner) == unit_team {
+            continue;
+        }
         if let Some(i) = view.index(pos) {
-            blocked[i] = true;
-            neutral[i] |= !view.at_war(unit.owner, owner);
+            if scratch.occ[i] == 0 {
+                scratch.occ_dirty.push(i);
+            }
+            scratch.occ[i] |= TRAVEL_BLOCKED;
+            if !view.at_war(unit.owner, owner) {
+                scratch.occ[i] |= TRAVEL_NEUTRAL;
+            }
         }
     }
+
     // Match the mover's border permissions, including mandatory progress toward an
     // exit for units stranded by a treaty. Only known owners/terrain constrain advice.
+    let (packed, _) = view.tiles.packed_tiles();
     let entry = view.entry_table(unit.owner, unit.kind);
-    let enterable = |h| view.tile(h).is_some_and(|t| entry.can_enter(view, t.owner));
     let egress = (!entry.can_enter(view, view.tiles[start].owner)).then(|| {
-        let mut map = crate::state::Map::new(view.width, view.height, Terrain::Grassland);
-        for (i, tile) in view.tiles.iter().enumerate() {
-            map.tiles[i].terrain = tile.terrain.unwrap_or(Terrain::Grassland);
-        }
-        view.exit_distances_for(&map, unit.owner, enterable)
+        let terrain_map = view.tiles.terrain_map(w, h);
+        let enterable = |pos| {
+            view.tile(pos)
+                .is_some_and(|t| entry.can_enter(view, t.owner))
+        };
+        view.exit_distances_for(terrain_map, unit.owner, enterable)
     });
     let can_embark = view.can_embark_coast(unit.owner);
     let has_railways =
@@ -318,27 +492,42 @@ fn travel_field(view: &PlayerView, unit: &UnitView, civilian: bool, max_turns: i
             data::ignores_rough_terrain_rules(off, faction, unit.kind),
         )
     };
-    while let Some(Reverse((turns, neg_rem, i))) = open.pop() {
-        if (turns, neg_rem) != best[i] || (i != start && blocked[i]) {
+    let tiles = &view.tiles;
+    while let Some(Reverse(packed_state)) = scratch.open.pop() {
+        let key = (packed_state >> 32) as u32;
+        let i = (packed_state & 0xFFFF_FFFF) as usize;
+        if key != scratch.get_best(i) || (i != start && (scratch.occ[i] & TRAVEL_BLOCKED) != 0) {
             continue;
         }
-        let from = hex_at(view, i);
-        let t_from = &view.tiles[i];
-        let from_open = entry.can_enter(view, t_from.owner);
-        let from_coast = t_from.terrain == Some(Terrain::Coast);
-        let from_bonus = turn_start_bonus_fast(t_from, has_railways, can_embark);
+        let turns = (key >> 16) as i32;
+        let p_from = packed[i];
+        let from_open = entry.can_enter(view, tiles[i].owner);
+        let from_coast = (p_from & crate::view::PACKED_COAST) != 0;
+        let from_bonus = turn_start_bonus_packed(p_from, has_railways, can_embark);
         let (cur_turn, rem) = if turns == 0 {
             (1, max_moves + from_bonus)
         } else {
-            (turns, -neg_rem)
+            (turns, (0xFFFFu32 - (key & 0xFFFF)) as i32)
         };
-        for (dir, h) in from.neighbors().into_iter().enumerate() {
-            let Some(j) = view.index(h) else { continue };
-            let t_to = &view.tiles[j];
-            if !t_to.explored || neutral[j] || (civilian && blocked[j]) {
+        let col = (i as i32) % w;
+        let row = (i as i32) / w;
+        let offsets = &ODD_R_NEIGHBORS[(row & 1) as usize];
+        for (dir, &(dc, dr)) in offsets.iter().enumerate() {
+            let nc = col + dc;
+            let nr = row + dr;
+            if nc < 0 || nc >= w || nr < 0 || nr >= h {
                 continue;
             }
-            let to_open = entry.can_enter(view, t_to.owner);
+            let j = (nr * w + nc) as usize;
+            let p_to = packed[j];
+            let occ_j = scratch.occ[j];
+            if (p_to & crate::view::PACKED_EXPLORED) == 0
+                || (occ_j & TRAVEL_NEUTRAL) != 0
+                || (civilian && (occ_j & TRAVEL_BLOCKED) != 0)
+            {
+                continue;
+            }
+            let to_open = entry.can_enter(view, tiles[j].owner);
             let border_allowed = if to_open {
                 true
             } else if from_open {
@@ -349,20 +538,24 @@ fn travel_field(view: &PlayerView, unit: &UnitView, civilian: bool, max_turns: i
             if !border_allowed {
                 continue;
             }
-            let to_coast = t_to.terrain == Some(Terrain::Coast);
-            let Some(base) = (if to_coast && can_embark {
-                Some(1)
+            let to_coast = (p_to & crate::view::PACKED_COAST) != 0;
+            let base = if to_coast && can_embark {
+                1
             } else {
-                t_to.move_cost()
-            }) else {
-                continue;
+                let b = i32::from(p_to >> crate::view::PACKED_COST_SHIFT);
+                if b == 0 {
+                    continue;
+                }
+                b
             };
             let cost = if to_coast || from_coast {
                 1
             } else {
-                let river = if (t_from.river | t_to.river) != 0
-                    && (t_from.has_river_edge(dir) || t_to.has_river_edge((dir + 3) % 6))
-                    && !(t_from.road != 0 && t_to.road != 0)
+                let river = if ((p_from | p_to) & 0x3f) != 0
+                    && (((p_from & (1u16 << dir)) != 0)
+                        || ((p_to & (1u16 << ((dir + 3) % 6))) != 0))
+                    && !((p_from & crate::view::PACKED_ROAD) != 0
+                        && (p_to & crate::view::PACKED_ROAD) != 0)
                 {
                     1
                 } else {
@@ -370,11 +563,7 @@ fn travel_field(view: &PlayerView, unit: &UnitView, civilian: bool, max_turns: i
                 };
                 if is_chariot {
                     data::chariot_step_cost(base, unit.max_moves) + river
-                } else if ignores_rough
-                    && t_to
-                        .terrain
-                        .is_some_and(|t| matches!(t, Terrain::Hills | Terrain::Forest))
-                {
+                } else if ignores_rough && (p_to & crate::view::PACKED_ROUGH) != 0 {
                     1 + river
                 } else {
                     base + river
@@ -387,38 +576,73 @@ fn travel_field(view: &PlayerView, unit: &UnitView, civilian: bool, max_turns: i
                     let fresh = max_moves + from_bonus;
                     (cur_turn + 1, (fresh - cost).max(0))
                 };
-            if next_turn <= max_turns && (next_turn, -next_rem) < best[j] {
-                best[j] = (next_turn, -next_rem);
-                open.push(Reverse((next_turn, -next_rem, j)));
+            if next_turn <= max_turns {
+                let next_key = travel_key(next_turn, next_rem);
+                if next_key < scratch.get_best(j) {
+                    scratch.set_best(j, next_key);
+                    scratch
+                        .open
+                        .push(Reverse(((next_key as u64) << 32) | (j as u64)));
+                }
             }
         }
     }
-    best.into_iter().map(|(turns, _)| turns).collect()
+}
+
+/// Travel turns to reach each explored tile from `unit.pos` under continuous movement (`0` at
+/// `unit.pos`, `i32::MAX` when unreachable or beyond `max_turns`). Matches actual turn resolution
+/// (`view.unit_step_cost_from`, `rules::movement::can_step`, and `rules::units::reset_turn` +1
+/// road / +2 Railways / +1 embarked Coast start-of-turn bonuses) without strategic mid-turn stops
+/// on road/Railway tiles. (Note: `path::path_turns_by_step` only models +1 road and no Coast bonus.)
+fn travel_field(view: &PlayerView, unit: &UnitView, civilian: bool, max_turns: i32) -> Vec<i32> {
+    let n = view.tiles.len();
+    let mut scratch = TravelScratch::new(n);
+    travel_field_into(view, unit, civilian, max_turns, &mut scratch);
+    (0..n)
+        .map(|i| {
+            let k = scratch.get_best(i);
+            if k == u32::MAX {
+                i32::MAX
+            } else {
+                (k >> 16) as i32
+            }
+        })
+        .collect()
 }
 
 /// Potential attack reach next turn, only from known enemy military. Ranged orders fire
 /// before movement, so range is measured from the current tile, never from every move endpoint.
 pub fn known_threats(view: &PlayerView) -> Vec<u32> {
-    let mut threats = vec![0; view.tiles.len()];
+    let n = view.tiles.len();
+    let mut threats = vec![0; n];
+    let mut scratch: Option<TravelScratch> = None;
+    let w = view.width;
+    let h = view.height;
     for unit in view
         .units
         .iter()
         .filter(|u| u.military && view.is_threat(view.me, u.owner))
     {
-        let reach = travel_field(view, unit, false, 1);
+        let Some(ui) = view.index(unit.pos) else {
+            continue;
+        };
+        let sc = scratch.get_or_insert_with(|| TravelScratch::new(n));
+        travel_field_into(view, unit, false, 1, sc);
         let radius = (unit.max_moves.max(1) + data::RAILWAY_MOVES).max(if unit.ranged > 0 {
             unit.range
         } else {
             0
         });
-        for h in unit.pos.within_iter(radius) {
-            let Some(i) = view.index(h) else { continue };
+        let has_ranged = unit.ranged > 0;
+        let range = unit.range;
+        for_each_within(w, h, ui, radius, |i| {
             if view.tiles[i].explored
-                && (reach[i] != i32::MAX || (unit.ranged > 0 && unit.pos.distance(h) <= unit.range))
+                && (sc.get_best(i) != u32::MAX
+                    || (has_ranged && unit.pos.distance(hex_at(view, i)) <= range))
             {
                 threats[i] += 1;
             }
-        }
+        });
     }
     threats
 }
@@ -641,13 +865,13 @@ pub fn base_site_score(view: &PlayerView, pos: Hex) -> i32 {
 /// per tile, whether it's a site and its potential. Use one per view; a view edited after
 /// first use needs a new one.
 pub struct SiteBasics {
-    border_risks: Vec<bool>,
+    border_risks: std::cell::OnceCell<Vec<bool>>,
     /// What each tile adds to a site's potential and strategic count, per tile index.
     inputs: std::cell::OnceCell<Vec<TileInput>>,
     /// The `SiteMemo` generation this view last synced with (0 = not yet).
     synced: std::cell::Cell<u64>,
-    /// Tiles within the viewer's founding distance of a known city (`legal_site`'s spacing rule).
-    near_city: std::cell::OnceCell<Vec<bool>>,
+    /// Tiles disqualified by known-city spacing, `city_gap_blocked`, or `failed_city_sites`.
+    blocked_site: std::cell::OnceCell<Vec<bool>>,
     threats: std::cell::OnceCell<Vec<u32>>,
     /// Unowned natural wonders on the map, gathered once instead of scanning 37 tiles per site.
     unowned_wonders: std::cell::OnceCell<Vec<Hex>>,
@@ -715,10 +939,10 @@ static SITE_MEMO_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::A
 impl SiteBasics {
     pub fn new(view: &PlayerView) -> Self {
         Self {
-            border_risks: border_city_risks(view),
+            border_risks: std::cell::OnceCell::new(),
             inputs: std::cell::OnceCell::new(),
             synced: std::cell::Cell::new(0),
-            near_city: std::cell::OnceCell::new(),
+            blocked_site: std::cell::OnceCell::new(),
             threats: std::cell::OnceCell::new(),
             unowned_wonders: std::cell::OnceCell::new(),
             facts: (0..view.tiles.len())
@@ -765,13 +989,13 @@ impl SiteBasics {
     /// city nearby possible. The map shows these too (a risky site is still legal).
     fn legal_facts(&self, view: &PlayerView, i: usize) -> Option<SiteFacts> {
         *self.facts[i].get_or_init(|| {
-            let pos = hex_at(view, i);
-            if !self.known_legal_site(view, i, pos) {
+            if !self.known_legal_site(view, i) {
                 return None;
             }
-            let (potential, foreign, strategic) = self.site_sums(view, i, pos);
+            let (potential, foreign, strategic) = self.site_sums(view, i);
+            let border_risks = self.border_risks.get_or_init(|| border_city_risks(view));
             Some(SiteFacts {
-                risk: self.border_risks[i],
+                risk: border_risks[i],
                 potential,
                 foreign,
                 strategic,
@@ -779,39 +1003,49 @@ impl SiteBasics {
         })
     }
 
-    /// `known_legal_site(view, pos)` for tile `i`, with city spacing from a precomputed mask.
-    fn known_legal_site(&self, view: &PlayerView, i: usize, pos: Hex) -> bool {
-        let near_city = self.near_city.get_or_init(|| {
-            let mut near = vec![false; view.tiles.len()];
+    /// `known_legal_site(view, pos)` for tile `i`, with spacing and blocked sets precomputed.
+    fn known_legal_site(&self, view: &PlayerView, i: usize) -> bool {
+        let t = &view.tiles[i];
+        let basic = t.explored
+            && t.wonder.is_none()
+            && t.owner.is_none_or(|o| o == view.me)
+            && t.terrain
+                .is_some_and(|terrain| terrain.is_land() && terrain.move_cost().is_some());
+        if !basic {
+            debug_assert!(
+                !known_legal_site(view, hex_at(view, i)),
+                "cached legal site"
+            );
+            return false;
+        }
+        let blocked = self.blocked_site.get_or_init(|| {
+            let w = view.width;
+            let h = view.height;
+            let gap = view.rule_experiments.min_city_gap(view.faction_of(view.me));
+            let mut mask = vec![false; view.tiles.len()];
             for c in view.cities.iter() {
-                for h in c
-                    .pos
-                    .within_iter(view.rule_experiments.min_city_gap(view.faction_of(view.me)))
-                {
-                    if let Some(j) = view.index(h) {
-                        near[j] = true;
-                    }
+                if let Some(ci) = view.index(c.pos) {
+                    for_each_within(w, h, ci, gap, |j| mask[j] = true);
                 }
             }
-            near
+            for &pos in view.city_gap_blocked.iter() {
+                if let Some(j) = view.index(pos) {
+                    mask[j] = true;
+                }
+            }
+            for &pos in &view.failed_city_sites {
+                if let Some(j) = view.index(pos) {
+                    mask[j] = true;
+                }
+            }
+            mask
         });
-        let t = &view.tiles[i];
-        let legal = t.explored
-            && t.wonder.is_none()
-            && t.terrain.is_some_and(|terrain| {
-                legal_site(
-                    view.me,
-                    view.rule_experiments.min_city_gap(view.faction_of(view.me)),
-                    terrain,
-                    t.owner,
-                    pos,
-                    std::iter::empty(),
-                )
-            })
-            && !near_city[i]
-            && !view.city_gap_blocked.contains(&pos)
-            && !view.failed_city_sites.contains(&pos);
-        debug_assert_eq!(legal, known_legal_site(view, pos), "cached legal site");
+        let legal = !blocked[i];
+        debug_assert_eq!(
+            legal,
+            known_legal_site(view, hex_at(view, i)),
+            "cached legal site"
+        );
         legal
     }
 
@@ -889,14 +1123,12 @@ impl SiteBasics {
                 memo.inputs = inputs.to_vec();
                 memo.sums = vec![None; inputs.len()];
             } else {
+                let w = view.width;
+                let h = view.height;
                 for (i, (old, new)) in memo.inputs.iter_mut().zip(inputs).enumerate() {
                     if old != new {
                         *old = *new;
-                        for h in hex_at(view, i).within_iter(CITY_WORK_RADIUS) {
-                            if let Some(j) = view.index(h) {
-                                memo.sums[j] = None;
-                            }
-                        }
+                        for_each_within(w, h, i, CITY_WORK_RADIUS, |j| memo.sums[j] = None);
                     }
                 }
             }
@@ -909,56 +1141,63 @@ impl SiteBasics {
 
     /// `(site_potential(view, pos), site_strategic(view, pos))` for tile `i`, reused from
     /// earlier views while every tile input within `CITY_WORK_RADIUS` is unchanged.
-    fn site_sums(&self, view: &PlayerView, i: usize, pos: Hex) -> SiteSums {
+    fn site_sums(&self, view: &PlayerView, i: usize) -> SiteSums {
         let sums = SITE_MEMOS.with(|memos| {
             let mut memos = memos.borrow_mut();
             let memo = self.sync(view, &mut memos);
             if let Some(sums) = memo.sums[i] {
                 return sums;
             }
-            let sums = Self::sum_inputs(view, &memo.inputs, pos);
+            let sums = Self::sum_inputs(view, &memo.inputs, i);
             memo.sums[i] = Some(sums);
             sums
         });
         debug_assert_eq!(
             sums,
             {
+                let pos = hex_at(view, i);
                 let (potential, foreign) = site_potential(view, pos);
                 (potential, foreign, site_strategic(view, pos))
             },
-            "cached site sums at {pos:?}"
+            "cached site sums at {:?}",
+            hex_at(view, i)
         );
         sums
     }
 
-    fn sum_inputs(view: &PlayerView, inputs: &[TileInput], pos: Hex) -> SiteSums {
+    fn sum_inputs(view: &PlayerView, inputs: &[TileInput], center_idx: usize) -> SiteSums {
         let mut yields = Yields::ZERO;
         let mut foreign = 0;
         let mut strategic = 0;
-        for h in pos.within_iter(CITY_WORK_RADIUS) {
-            let Some(i) = view.index(h) else { continue };
-            let input = inputs[i];
-            strategic += i32::from(input.strategic);
-            match input.contribution {
-                Contribution::None => {}
-                Contribution::Foreign => foreign += 1,
-                Contribution::Tile(tile) => {
-                    yields += if h.distance(pos) >= CITY_WORK_RADIUS {
-                        Yields::new(
-                            tile.food / 2,
-                            tile.production / 2,
-                            tile.gold / 2,
-                            tile.science / 2,
-                        )
-                    } else {
-                        tile
-                    };
-                    if h == pos && input.river_center_extra != 0 {
-                        yields += Yields::new(input.river_center_extra, 0, 0, 0);
+        for_each_within_ring(
+            view.width,
+            view.height,
+            center_idx,
+            CITY_WORK_RADIUS,
+            |j, outer| {
+                let input = inputs[j];
+                strategic += i32::from(input.strategic);
+                match input.contribution {
+                    Contribution::None => {}
+                    Contribution::Foreign => foreign += 1,
+                    Contribution::Tile(tile) => {
+                        yields += if outer {
+                            Yields::new(
+                                tile.food / 2,
+                                tile.production / 2,
+                                tile.gold / 2,
+                                tile.science / 2,
+                            )
+                        } else {
+                            tile
+                        };
+                        if j == center_idx && input.river_center_extra != 0 {
+                            yields += Yields::new(input.river_center_extra, 0, 0, 0);
+                        }
                     }
                 }
-            }
-        }
+            },
+        );
         (yields, foreign, strategic)
     }
 
@@ -1297,14 +1536,14 @@ fn analyze_sites_with_travel(
                     40
                 };
                 value = adjust(
-                    &|| format!("Travel: ×100 / (100 + {rate} × {turns} turns)"),
+                    &|| format!("Travel: ×100 / (100 + {rate} × {})", counted(turns, "turn")),
                     value * 100 / (100 + rate * turns),
                 );
             }
             if let Some(home) = nearest_city {
                 if home > 6 && faction != Faction::Mongols {
                     value = adjust(
-                        &|| format!("Distance: ×100 / (100 + 15 × {} hexes beyond 6)", home - 6),
+                        &|| format!("Distance: ×100 / (100 + 15 × {} beyond 6)", counted(home - 6, "tile")),
                         value * 100 / (100 + 15 * (home - 6)),
                     );
                 }
@@ -1316,7 +1555,7 @@ fn analyze_sites_with_travel(
                         let production = (potential_yields.production * percent + 50) / 100;
                         let bonus = if initial > 0 { value * (food * 4 + production * 3) / initial } else { 0 };
                         value = adjust(
-                            &|| format!("India local network: {linked} linked cities, +{}% Food/Production", linked * INDIA_NETWORK_PERCENT_PER_CITY),
+                            &|| format!("India local network: {linked} linked {}, +{}% Food/Production", if linked == 1 { "city" } else { "cities" }, linked * INDIA_NETWORK_PERCENT_PER_CITY),
                             value + bonus,
                         );
                     }
@@ -1325,7 +1564,7 @@ fn analyze_sites_with_travel(
                         if beyond > 0 {
                             let loss = india_distance_loss_percent(beyond);
                             value = adjust(
-                                &|| format!("Corruption: {} hexes from the capital (-{loss}%)", cap.pos.distance(pos)),
+                                &|| format!("Corruption: {} tiles from the capital (−{loss}%)", cap.pos.distance(pos)),
                                 value * (100 - loss) / 100,
                             );
                         }
@@ -1371,7 +1610,7 @@ fn analyze_sites_with_travel(
             }
             if threats[i] > 0 {
                 adjust(
-                    &|| format!("Known enemy reach: −60 × {} units", threats[i]),
+                    &|| format!("Known enemy reach: −60 × {}", counted(threats[i] as i32, "unit")),
                     value - 60 * threats[i] as i32,
                 );
             }

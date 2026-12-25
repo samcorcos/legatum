@@ -12,7 +12,7 @@ it('every faction’s sheet shows its piece against what it replaces, in its own
   const expected: Record<string, string[]> = {
     Switzerland: ['Walls: 100', 'Walls: +10'],
     Byzantium: ['Pikeman: 152', 'Pikeman: 29'],
-    Germany: ['Forge: +3', 'Each Production building in a German city costs 1 Food.'],
+    Germany: ['Forge: +3', 'Each of your Production buildings eats 1 Food a turn.'],
     Mongols: ['Cataphract: 150', 'Cataphract: 0', 'Shoots or charges each turn, never both.'],
     Athens: ['Library: 80', 'Library: +3'],
     Sparta: ['+5 strength next to another Hoplite (the phalanx).', 'It is lost on upgrade.'],
@@ -71,7 +71,7 @@ it('the German piece card shows its gain without attaching the faction Food cost
   const html = renderToStaticMarkup(<FactionSheetView faction="Germany" sheetId="s" />);
   expect(html).toContain('pc-stat good');
   expect(html).not.toContain('pc-stat bad');
-  const cost = 'Each Production building in a German city costs 1 Food.';
+  const cost = 'Each of your Production buildings eats 1 Food a turn.';
   expect(text(html).split(cost)).toHaveLength(2);
   const prices = html.slice(html.indexOf('data-testid="fs-prices"'), html.indexOf('fs-lower'));
   expect(text(prices)).toContain(cost);

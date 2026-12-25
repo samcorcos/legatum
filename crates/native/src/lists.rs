@@ -6,6 +6,7 @@
 
 use crate::art::{Picture, item_picture, unit_picture};
 use legatum_client::empire_lists::{ArmyRow, CityRow, army_list, city_list};
+use legatum_client::report::with_the;
 use legatum_client::{Decision, Plan, pending_decisions};
 use legatum_core::view::PlayerView;
 use legatum_core::{CityId, Order, ProductionItem, UnitId};
@@ -71,7 +72,7 @@ pub fn cities_page(view: &PlayerView, plan: &Plan, at: Option<CityId>) -> Cities
             row.doing = format!(
                 "{} lost to {}",
                 legatum_client::pickers::item_name(&build, None),
-                legatum_client::founding::empire_if_met(view, lost.winner)
+                with_the(&legatum_client::founding::empire_if_met(view, lost.winner))
             );
             row.item = None;
             row.turns = None;

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TitleScreen } from './TitleScreen';
 import { AUTOSAVE_KEY, saveFile, useGame, type SaveFile } from '../store';
 import { FixtureClient } from '../test/fixtureEngine';
@@ -10,7 +10,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import { RULES } from '../data';
 import { loadFromFile } from '../platform/files';
 import { listAutosaves, resetAutosaveStoreForTests, writeAutosave } from '../platform/autosaveStore';
-import { resetAccountStateForTest, setAccountsUrlForTest } from '../platform/accounts';
+import { refreshCloudSaves, resetAccountStateForTest, setAccountsUrlForTest, signOut } from '../platform/accounts';
 import * as gameUpload from '../platform/gameUpload';
 
 vi.mock('./TitleArt', () => ({ TitleArt: () => null }));
@@ -289,6 +289,8 @@ it('says an expired sign-in signed you out, and offers the same synced game afte
     await press(cloud()!);
     expect(host.querySelector('[role="alert"]')?.textContent).toBe('You were signed out. Sign in again to open your synced games.');
     expect(cloud()).toBeNull();
+    // With no save on this device, signing in is the way on.
+    expect(document.activeElement).toBe(host.querySelector('[data-testid="title-account-btn"]'));
     act(signIn);
     await wait(50);
     expect(host.querySelector('[role="alert"]')).toBeNull();
@@ -297,6 +299,149 @@ it('says an expired sign-in signed you out, and offers the same synced game afte
     setAccountsUrlForTest(null);
     resetAccountStateForTest();
   }
+});
+
+it('a synced game still loading says nothing after Sign out, and a failed one gives Continue the focus back', async () => {
+  const signIn = () => {
+    localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'a'.repeat(64), account: { id: 'acc-1', email: 'sam@example.com' } }));
+    resetAccountStateForTest();
+  };
+  setAccountsUrlForTest('https://accounts.playlegatum.com');
+  signIn();
+  let answer!: (r: Response) => void;
+  vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => (
+    String(input).endsWith('/v1/saves') ? Promise.resolve(Response.json({ saves: [{ campaignId: 'slow-camp', turn: 9, savedAt: '2026-12-13T12:00:00.000Z', label: 'Sam', faction: 'Athens', rulesVersion: 148, sizeBytes: 512, updatedAt: 1797163200000 }] }))
+      : String(input).endsWith('/sign-out') ? Promise.resolve(Response.json({ ok: true })) : new Promise<Response>((r) => { answer = r; }))));
+  try {
+    await show(<TitleScreen />);
+    const cloud = () => host.querySelector('[data-testid="continue-cloud"]') as HTMLButtonElement;
+    await press(cloud());
+    // A browser drops the focus of a button that is disabled. happy-dom does not, but never focuses a pressed one either.
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => answer(new Response('unavailable', { status: 503 })));
+    await wait(50);
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('try again');
+    expect(document.activeElement).toBe(cloud());
+
+    // Signed out and in again before the download ends: nothing failed, and the game is still offered.
+    await press(cloud());
+    await act(async () => { await signOut(); });
+    act(signIn);
+    await wait(50);
+    await act(async () => answer(new Response('late', { status: 503 })));
+    await wait(50);
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    expect(cloud().disabled).toBe(false);
+
+    // Signed out after a failed download: no synced game is left to try again.
+    await press(cloud());
+    await act(async () => answer(new Response('unavailable', { status: 503 })));
+    await wait(50);
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('try again');
+    await act(async () => { await signOut(); });
+    await wait(50);
+    expect(cloud()).toBeNull();
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+
+    act(signIn);
+    await wait(50);
+    await press(cloud());
+    await act(async () => { await signOut(); });
+    await act(async () => answer(new Response('expired', { status: 401 })));
+    await wait(50);
+    expect(cloud()).toBeNull();
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+  } finally {
+    setAccountsUrlForTest(null);
+    resetAccountStateForTest();
+  }
+});
+
+describe('a synced game whose download ends late', () => {
+  let answer: (r: Response) => void;
+  let expired: boolean;
+  beforeEach(() => {
+    expired = false;
+    localStorage.setItem('legatum.account.v1', JSON.stringify({ token: 'a'.repeat(64), account: { id: 'acc-1', email: 'sam@example.com' } }));
+    setAccountsUrlForTest('https://accounts.playlegatum.com');
+    resetAccountStateForTest();
+    vi.stubGlobal('fetch', vi.fn((input: RequestInfo | URL) => (
+      !String(input).endsWith('/v1/saves') ? new Promise<Response>((r) => { answer = r; })
+        : Promise.resolve(expired ? new Response('expired', { status: 401 })
+          : Response.json({ saves: [{ campaignId: 'late-end', turn: 9, savedAt: '2026-12-13T12:00:00.000Z', label: 'Sam', faction: 'Rome', rulesVersion: 148, sizeBytes: 512, updatedAt: 1797163200000 }] })))));
+  });
+  afterEach(() => {
+    setAccountsUrlForTest(null);
+    resetAccountStateForTest();
+  });
+  const cloud = () => host.querySelector('[data-testid="continue-cloud"]') as HTMLButtonElement | null;
+  const named = (name: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith(name))!;
+  const alert = () => host.querySelector('[role="alert"]')?.textContent;
+  const end = async (r: Response) => { await act(async () => answer(r)); await wait(50); };
+  // The app shows the title only while the screen is the title.
+  function Title() { return useGame((s) => s.screen) === 'title' ? <TitleScreen /> : null; }
+
+  it.each(['a game', 'an error'])('does nothing once the player has gone to the new game setup (%s)', async (ends) => {
+    const client = new FixtureClient();
+    await client.newGame(coopVsAiSetup('42', [{ name: 'Sam', faction: 'Rome' }]));
+    const text = JSON.stringify(saveFile(client, [client.view(0)]));
+    await show(<StrictMode><Title /></StrictMode>);
+    await press(cloud()!);
+    await press(named('Single Player'));
+    expect(useGame.getState().screen).toBe('setup');
+    await end(ends === 'a game' ? new Response(text) : new Response('unavailable', { status: 503 }));
+    expect(useGame.getState().screen).toBe('setup');
+    expect(useGame.getState().error).toBeNull();
+  });
+
+  it.each([['How to Play', 'a game'], ['Settings', 'a game'], ['Load Game', 'a game'], ['How to Play', 'an error']])(
+    'does nothing once the player has pressed %s, and Continue is ready again (%s)', async (door, ends) => {
+      vi.mocked(loadFromFile).mockResolvedValue(null);
+      const client = new FixtureClient();
+      await client.newGame(coopVsAiSetup('42', [{ name: 'Sam', faction: 'Rome' }]));
+      await show(<StrictMode><Title /></StrictMode>);
+      await press(cloud()!);
+      expect(cloud()!.disabled).toBe(true);
+      await press(named(door));
+      expect(cloud()!.disabled).toBe(false);
+      await end(ends === 'a game' ? new Response(JSON.stringify(saveFile(client, [client.view(0)]))) : new Response('unavailable', { status: 503 }));
+      expect(useGame.getState().screen).toBe('title');
+      expect(alert()).toBeUndefined();
+      // Asked for again, it opens.
+      await press(cloud()!);
+      await end(new Response(JSON.stringify(saveFile(client, [client.view(0)]))));
+      expect(useGame.getState().screen).toBe('game');
+    },
+  );
+
+  it('still opens for a player who waits', async () => {
+    const client = new FixtureClient();
+    await client.newGame(coopVsAiSetup('42', [{ name: 'Sam', faction: 'Rome' }]));
+    await show(<StrictMode><Title /></StrictMode>);
+    await press(cloud()!);
+    await end(new Response(JSON.stringify(saveFile(client, [client.view(0)]))));
+    expect(useGame.getState().screen).toBe('game');
+  });
+
+  it('says you were signed out when the sign-in expires after a failed download', async () => {
+    await show(<TitleScreen />);
+    await press(cloud()!);
+    await end(new Response('unavailable', { status: 503 }));
+    expect(alert()).toContain('try again');
+    expired = true;
+    await act(async () => { await refreshCloudSaves(); });
+    await wait(50);
+    expect(cloud()).toBeNull();
+    expect(alert()).toBe('You were signed out. Sign in again to open your synced games.');
+  });
+
+  it('gives Single Player the focus when the game cannot be read and nothing else can be continued', async () => {
+    await show(<TitleScreen />);
+    await press(cloud()!);
+    await end(new Response('not a save'));
+    expect(alert()).toBe('Your synced game could not be read. Try the device you last played it on.');
+    expect(document.activeElement).toBe(named('Single Player'));
+  });
 });
 
 it.each([
@@ -339,3 +484,24 @@ it.each([
     resetAccountStateForTest();
   }
 });
+
+it.each([
+  ['Settings', '.title-settings button', false],
+  ['Sign in', '.title-account-trigger', false],
+  ["A phone's Settings", '.title-gear', true],
+])(
+  '%s takes the focus before its window opens, so closing the window gives it back', async (_name, selector, phone) => {
+    setAccountsUrlForTest('https://accounts.playlegatum.com');
+    await show(<TitleScreen phone={phone} />);
+    // Neither Safari nor happy-dom focuses a clicked button. The dialog's own fields come second: a browser can't focus
+    // them until it is open, though happy-dom can.
+    const focused: (EventTarget | null)[] = [];
+    host.addEventListener('focusin', (e) => focused.push(e.target));
+    const button = host.querySelector<HTMLButtonElement>(selector)!;
+    await press(button);
+    expect(host.querySelector('dialog')).toBeTruthy();
+    expect(focused[0]).toBe(button);
+    resetAccountStateForTest();
+    setAccountsUrlForTest(null);
+  },
+);

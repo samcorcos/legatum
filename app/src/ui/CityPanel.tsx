@@ -1,4 +1,4 @@
-import { bearing, empireOfPlayer, UNKNOWN_EMPIRE, unmetPlayer } from '../empires';
+import { bearing, empireIfMet, empireOfPlayer, UNKNOWN_EMPIRE, unmetPlayer } from '../empires';
 import { rivalBuilders as rivalsOnWonder, rivalBuilderText } from '../wonderRace';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { purchasePreviews, tilePurchasePreview } from './productionPurchases';
@@ -44,7 +44,8 @@ import './CityPanel.css';
 import { isPermanentlyUnavailable, missingForQueue, nestBuildingUpgrades, progressText, unavailableText, unitLines, withUnavailable, type BuildingLineNode } from './productionChoices';
 import { feel } from '../feel';
 import { answerDecision } from '../notice';
-import { RESOURCE_INFO, isStrategic, needText, nileYields, supplyPerMine, supplyRuleText } from '../resources';
+import { upperFirst } from '../plural';
+import { RESOURCE_INFO, isStrategic, needText, nileYields, supplyPerMine, supplyRuleText, withThe } from '../resources';
 import { CostChip } from './CostChip';
 import { Amount, Amounts, Quantity } from './Amounts';
 import { ResourceReason, openResourceChip } from './ResourceReason';
@@ -62,7 +63,6 @@ import { TILE_RELEASE_RULE } from './cityTerritoryText';
 import { useCoarsePointer } from './useCoarsePointer';
 
 const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
-const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 /** How Build and + Queue work, and what happens to progress when you switch (one rule, one wording). */
 const BUILD_RULE = 'Build replaces the current item. Shift+click Build to queue it, or tap + Queue.';
@@ -248,8 +248,9 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     ? <Tip content={capitalLine(reader, capMark)} placement={placement}><CapitalStarGlyph mark={capMark} size={11} /></Tip> : <KickerDot />;
   // A replacement capital says what it is on hover: it is the current capital, but capturing it scores nothing.
   const replacedLine = replacementKickerLine(view, city);
+  const ownerName = owner ? empireOfPlayer(view, owner.id) : 'the unknown';
   const kickerLabel = !observerActive && city.owner === view.me ? <>Your {city.visible && city.is_capital ? 'capital' : 'city'} <PlayerBadge id={city.owner} /></>
-    : <>{city.visible && city.is_capital ? 'Capital' : 'City'} of {unmetPlayer(view, city.owner) ? UNKNOWN_EMPIRE : <><PlayerBadge id={city.owner} /> {owner ? empireOfPlayer(view, owner.id) : 'the unknown'}</>}</>;
+    : <>{city.visible && city.is_capital ? 'Capital' : 'City'} of {unmetPlayer(view, city.owner) ? UNKNOWN_EMPIRE : <>{ownerName !== withThe(ownerName) && 'the '}<PlayerBadge id={city.owner} /> {ownerName}</>}</>;
   // The sticky head: name, three numbers and, for a city you can see into, its yields row, so scrolling to the build
   // cards never hides what the city makes (the 1000x600 laptop opened an idle city with the yields scrolled away).
   const headWith = (yieldsRow?: ReactNode) => (
@@ -803,7 +804,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const fullCopy = cardText === description ? description : `${cardText} ${description}`;
     const hallDetail = o.item.kind === 'Building' && o.item.building === 'YamRelayStation' ? hallCardText() : null;
     const detail = [fullCopy, effect, hallDetail, site && isGreatWork(site.building) ? `Only one empire can complete it. ${rivalBuilders.length ? `Known builders: ${rivalBuilders.join(', ')}.` : 'No known rival builder.'}` : null].filter(Boolean).join(' ');
-    const cardLineBase = site && isGreatWork(site.building) ? `${summaryOf(o.item, owner?.faction).replace(/^World wonder: /, '').replace(/^whoever holds its tile scores (\+\d+ VP)$/, '$1 to its tile holder')} · one in the world${rivalBuilders.length ? `, also building: ${rivalBuilders.join(', ')}` : ''}` : [keeps, terrainChange || gains || summaryOf(o.item, owner?.faction)].filter(Boolean).join(' · ');
+    const cardLineBase = site && isGreatWork(site.building) ? `${summaryOf(o.item, owner?.faction).replace(/^World wonder: /, '').replace(/^whoever holds its tile scores (\+\d+ VP)$/, '$1 to its tile holder')}${rivalBuilders.length ? ` · also building: ${rivalBuilders.join(', ')}` : ''}` : [keeps, terrainChange || gains || summaryOf(o.item, owner?.faction)].filter(Boolean).join(' · ');
     const cardLine = industryFood(o.item) ? `${cardLineBase} · −1 Food` : cardLineBase;
     const costLine = <span className="prod-cost">{progress ? <span className="prod-progress">{progress}</span> : <>{costInFactionYield(owner?.faction ?? 'India', o.cost)} <YieldIcon k={costYield(owner?.faction ?? 'India') === 'Food' ? 'food' : 'production'} size={11} /></>}{o.supply_need && <span className="prod-supply-need" title={`${needText(o.supply_need)} for as long as it exists. ${supplyRuleText(o.supply_need, view.players.find((p) => p.id === view.me)?.faction)}`}><Amounts text={needText(o.supply_need)} /></span>}</span>;
     // A build that can't start has no turns to give: the reason on the card, or the tomb line above the list, says why.
@@ -1125,7 +1126,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
             <span className="cp-now-item"><ItemArt item={producing} faction={owner?.faction} size={16} /><span className="cp-now-name">{meterName(producing)}</span></span>
           </> : raceLost ? <>
             <span className="cp-now-item"><ItemArt item={{ kind: 'Building', building: raceLost.building }} faction={owner?.faction} size={16} /><span className="cp-now-name">{BUILDING_NAME[raceLost.building]}</span></span>
-            <span className="cp-now-tag" data-testid="wonder-lost-tag">lost to {empireOfPlayer(view, raceLost.winner)}</span>
+            <span className="cp-now-tag" data-testid="wonder-lost-tag">lost to {withThe(empireIfMet(view, raceLost.winner))}</span>
           </> : waitingQueue && queue[0] ? <>
             <span className="cp-now-item"><ItemArt item={queue[0]} faction={owner?.faction} size={16} /><span className="cp-now-name">{meterName(queue[0])}</span></span>
             <span className={`cp-now-tag${headStarts ? ' starts' : ''}`}>{waitingTag(d) ?? 'waiting'}</span>
@@ -1333,7 +1334,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
           ? <p className="hint" data-testid="wonder-limit-used">You built your world wonder: {baseItemName({ kind: 'Building', building: ownCompletedWonder.completed }, faction)}. Each empire builds only one.</p>
           : availableWonderCards.length + unavailableWonderCards.length === 0
             ? <p className="hint" data-testid="wonders-all-built">Every world wonder has been built. Capturing a rival's wonder city denies its builder the VP.</p>
-            : <Tip as="div" className="hint" content={greatWorkRules(owner?.faction)}>Wonders are built with {owner ? costYield(owner.faction) : 'Production'} only. One built per empire, each once in the world: choose Build, then pick a highlighted tile on the map.</Tip>}
+            : <Tip as="div" className="hint" content={greatWorkRules(owner?.faction)}>Wonders are built with {owner ? costYield(owner.faction) : 'Production'} only: one per empire, and each only once in the world. Choose Build, then pick a highlighted tile.{'\u00a0'}<span className="hint-tip-mark" aria-hidden="true">ⓘ</span></Tip>}
         {availableWonderCards.length > 0 && <div className="prod-list">{availableWonderCards}</div>}
         {unavailableWonderCards.length > 0 && <>
           <button type="button" className="prod-unavailable-toggle" aria-expanded={unavailableWondersOpen} aria-controls={`unavailable-wonders-${city.id}`}

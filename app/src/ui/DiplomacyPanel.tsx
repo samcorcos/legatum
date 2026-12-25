@@ -2,12 +2,12 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, ty
 import { endTurn } from '../gameOutcome';
 import { isReadOnlyObserver, useGame } from '../store';
 import { describeOrder, errorsWhere } from '../orders';
-import { betrayalsBy, blockedByContact, callEnding, endsCall, endsOffers, incomingCalls, incomingOffers, notMetText, offerLabel, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction } from '../diplomacy';
+import { betrayalsBy, blockedByContact, endsCall, endsOffers, incomingCalls, incomingOffers, notMetText, offerLabel, otherTeam, proposalCounterparty, queueDiplomacy, relationWith, teamName, treatyLabel, withLocalDiplomacy, withoutOrdersTo, sameDiplomaticAction } from '../diplomacy';
 import { activeGptDealsWith, activeResourceDealsWith, bordersOpen, canGiftTo, clampDealGold, clampDealGpt, dealsOn, freeGold, freeGpt, giftRecipient, GPT_DEAL_TURNS, sentOfferGold, withDealTerms } from '../deals';
 import type { DiplomaticAction, Order, PeaceProposal, PlayerView, ResourceTerm, TeamId, TreatyKind, WarCall } from '../types';
 import './DiplomacyPanel.css';
 import { replyReason, replyScore } from '../diplomaticReplies';
-import { actionLabel, actionLines, allianceCosts, endingText, fitsRelation, goldTerm, isPeace, joinWarLine, leadNames, names, offerForecast, offerHeadline, peaceBorders, relationText, respondToCall, respondToOffer, RESOLUTION_RULE, scrollToTopWithin, TEAMMATE_RULE, treatyName, warLines, willJoin, type ForYou } from '../diplomacyTerms';
+import { actionLabel, actionLines, allianceCosts, callLines, callOutlook, endingText, fitsRelation, goldTerm, isPeace, joinWarLine, names, offerForecast, offerHeadline, peaceBorders, queuedCallText, relationText, respondToCall, respondToOffer, RESOLUTION_RULE, scrollToTopWithin, TEAMMATE_RULE, treatyName, warLines, willJoin, type ForYou } from '../diplomacyTerms';
 import { CostChip, GainChip, diplomacySpends } from './CostChip';
 import { pendingDecisions } from '../turnFlow';
 import { topDismissible } from '../gameplayKeys';
@@ -28,7 +28,8 @@ import { QueuedDiplomacyLine, useJustQueued } from './QueuedDiplomacyLine';
 import { shownAiLevel } from '../aiLevel';
 import { publicRelationsModel } from '../relations';
 import { peaceScope } from '../peaceScope';
-import { possessiveName, verbFor } from '../plural';
+import { withThe } from '../resources';
+import { possessiveName, upperFirst, verbFor } from '../plural';
 import { hiddenEmpire, OUTSTANDING, pendingOfferReason, recentOfferOutcomes, replacesText } from '../offerStatus';
 import { firstDealKind, TRADE_TREATIES } from '../quickTrade';
 import { QuickTradeView, TradeCell, useTradeRows } from './QuickTradeView';
@@ -105,14 +106,14 @@ function Action({ action, view, orders, compact = false, gold = 0, goldPerTurn =
   if (compact) return queuedLine || button;
   const lines = action.blocked_reason ? [] : actionLines(action, view);
   const lostJoins = !queued && !action.blocked_reason && !view.finished && endsOffers(action.order)
-    ? incomingCalls(view).filter((c) => endsCall(action.order, c) && willJoin(view, c)) : [];
+    ? incomingCalls(view).filter((c) => endsCall(view, action.order, c) && willJoin(view, c)) : [];
   const replaces = !queued && !action.blocked_reason && !view.finished ? replacesText(view, orders, action.order) : null;
   const join = !action.blocked_reason && action.order.type === 'ProposeTreaty' && action.order.kind === 'Alliance' ? joinWarLine(action, view) : null;
   const definition = action.order.type === 'ProposeTreaty' ? treatyDefinition(action.order.kind) : null;
   return <div className="diplomacy-action">
     {definition && <p className="treaty-definition"><strong>{action.order.type === 'ProposeTreaty' && treatyLabel(action.order.kind)}:</strong> {definition}</p>}
     {queued ? queuedLine : button}
-    {lostJoins.map((c) => <p key={c.id} className="diplomacy-replaces">Your queued order to join {possessiveName(empireTitle(view, c.ally))} war on {empireTitle(view, c.target)} will lapse.</p>)}
+    {lostJoins.map((c) => <p key={c.id} className="diplomacy-replaces">Your queued order to join {possessiveName(withThe(empireTitle(view, c.ally)))} war on {withThe(empireTitle(view, c.target))} will lapse.</p>)}
     {replaces && <p className="diplomacy-replaces" data-testid="diplomacy-replaces"><Icon name="ui-alert" size={12} className="ui-mark" /> {replaces}</p>}
     {join && <p className="diplomacy-join-war" data-testid="join-war"><Icon name="unit-spearman" size={13} className="ui-mark" /> {join}</p>}
     {/* A blocked action's reason is stated once for its empire row, not under each button. */}
@@ -143,8 +144,8 @@ function LeaderActions({ actions, view, forecastView, orders, team }: { actions:
       // A treaty that can't be offered now is left out: the "Not now" line above says why.
       return row && row.status !== 'unavailable' ? [[k, row] as const] : []; });
   return <>
-    {agree.length > 0 && <section className="leader-agree" aria-label={`What ${name} would agree to now`} data-testid="leader-agree">
-      <h4 className="diplomacy-section">What {name} would agree to now</h4>
+    {agree.length > 0 && <section className="leader-agree" aria-label={`What ${withThe(name)} would agree to now`} data-testid="leader-agree">
+      <h4 className="diplomacy-section">What {withThe(name)} would agree to now</h4>
       <ul className="leader-agree-list">
         {agree.map(([k, row]) => <li key={k} style={{ display: 'contents' }}>
           <span className="leader-agree-kind"><TreatyEmblem kind={k} size={16} />{treatyLabel(k)}</span>
@@ -154,7 +155,7 @@ function LeaderActions({ actions, view, forecastView, orders, team }: { actions:
     </section>}
     <div className="leader-actions">
       <button type="button" className="btn primary leader-deal" data-testid="make-deal" disabled={!kind || view.finished} onClick={() => openDeal(kind, null)}>Make a deal</button>
-      {!kind && !view.finished && <p className="muted" data-testid="make-deal-why">No agreement can be offered to {name} right now.</p>}
+      {!kind && !view.finished && <p className="muted" data-testid="make-deal-why">No agreement can be offered to {withThe(name)} right now.</p>}
       {gift && <button type="button" className="btn" aria-expanded={giving} data-testid="give-gold-open" onClick={() => setGiving((g) => !g)}>Give Gold</button>}
       {gift && giving && <RivalGift view={view} team={team} orders={orders} />}
       {endings.map(one)}
@@ -195,7 +196,7 @@ function offerMeaning(p: PeaceProposal): ReactNode {
 function CallResponse({ call, action, view, demoted = false, hotkey }: { call: WarCall; action: DiplomaticAction; view: PlayerView; demoted?: boolean; hotkey?: string }) {
   const joining = action.order.type === 'RespondToProposal' && action.order.accept;
   const touch = useCoarsePointer();
-  const label = `${joining ? `Join the war on ${empireTitle(view, call.target)}` : 'Decline'}${demoted ? ' instead' : ''}`;
+  const label = `${joining ? `Join the war on ${withThe(empireTitle(view, call.target))}` : 'Decline'}${demoted ? ' instead' : ''}`;
   return <button className={`btn${joining && !demoted ? ' primary' : ''}${demoted ? ' quiet' : ''}`}
     aria-label={label} disabled={!!action.blocked_reason || view.finished} onClick={() => respondToCall(call, action, view)}>
     <span>{label}</span>
@@ -299,7 +300,7 @@ function OfferCard({ p, view, forecastView, orders, current, ending }: {
         <EmpireWhere view={view} team={p.from} />
       </div>
     </div>
-    {scope && <p className="offer-scope">{[`Ends your war with ${empireTitle(view, proposalCounterparty(view, p, view.team))}.`, scope.reason].filter(Boolean).join(' ')}</p>}
+    {scope && <p className="offer-scope">{[`Ends your war with ${withThe(empireTitle(view, proposalCounterparty(view, p, view.team)))}.`, scope.reason].filter(Boolean).join(' ')}</p>}
     {scope && !ending && !queuedAccept && !queuedDecline && <button className="link" onClick={() => useGame.getState().set({ diplomacyTakeover: { mode: 'offer', id: p.id } })}>Open peace talks</button>}
     {kind === 'Alliance' && termBlock}
     {/* The immediate costs lead, then Accept and Decline stay visible at 1000x600.
@@ -372,18 +373,8 @@ function CallCard({ call, view, forecastView, orders, current }: { call: WarCall
   const justAnswered = useJustQueued(queuedJoin || queuedDecline);
   const members = empireMembers(view, call.ally);
   const leader = members[0];
-  const ally = empireTitle(view, call.ally), target = empireTitle(view, call.target);
-  const ending = callEnding(view, forecastView.diplomacy.queued, call);
-  const otherJoin = incomingCalls(view).filter((c) => c.id !== call.id && c.target === call.target && willJoin(forecastView, c))
-    .sort((a, b) => a.id - b.id)[0];
-  const joinLapses = ending || (otherJoin && otherJoin.id < call.id);
-  const defenders = (join?.new_wars ?? []).map((w) => w.team);
-  const lines: ForYou[] = [
-    { tone: 'cost', icon: 'unit-spearman', text: `Joining puts you at War with ${target} from turn ${join?.effective_turn ?? view.turn + 1}` },
-    ...(defenders.length ? [{ tone: 'cost' as const, icon: 'unit-spearman', text: `${leadNames(view, defenders)}, ${defenders.length > 1 ? 'allies' : 'an ally'} of ${target}, would be at War with you too` }] : []),
-    { tone: 'gain', icon: 'ui-check', text: otherJoin ? `Declining keeps your Alliance with ${ally}` : `Declining keeps your Alliance with ${ally} and your Peace with ${target}` },
-    { tone: 'note', text: 'Declining costs nothing.' },
-  ];
+  const caller = empireTitle(view, call.ally), ally = withThe(caller), target = withThe(empireTitle(view, call.target));
+  const { ended, lapses, line } = callOutlook(call, view, forecastView, queuedDecline);
   return <article className="diplomacy-item offer-card call-card" style={{ ['--empire' as string]: playerInk(leader?.id) }} aria-labelledby={`offer-${call.id}`}>
     <div className="offer-top">
       {leader ? <PortraitFrame faction={leader.faction} crest={false} className="offer-portrait"><span className="offer-emblem"><Icon name="unit-spearman" size={30} /></span></PortraitFrame>
@@ -391,37 +382,32 @@ function CallCard({ call, view, forecastView, orders, current }: { call: WarCall
       <div className="offer-top-text">
         <h4 className="offer-headline" id={`offer-${call.id}`}>
           <EmpireMark view={view} team={call.ally} size={26} />
-          <span>{ally} {verbFor(ally, 'call')} you to war with {target}.</span>
+          <span>{upperFirst(ally)} {verbFor(caller, 'call')} you to war with {target}</span>
         </h4>
         <EmpireWhere view={view} team={call.ally} />
       </div>
     </div>
-    {ending && <p className="offer-meaning" role="status">
-      {ending.type === 'DeclareWar' && ending.against === call.target
-        ? `Your declaration starts the war with ${target} before you can join.`
-        : `Your Alliance with ${ally} ends before you can join.`}{' '}
-      {queuedDecline ? 'Your decline takes effect first.' : 'You don’t need to reply.'}
-    </p>}
+    {ended && <p className="offer-meaning" role="status">{line}</p>}
     {queuedJoin || queuedDecline ? <>
       <div className="offer-answered">
-        <QueuedDiplomacyLine name={queuedJoin ? `Join the war on ${target}` : 'Decline the call to arms'} testId="diplomacy-queued" focus={justAnswered}
+        <QueuedDiplomacyLine name={queuedCallText(queuedJoin, call, view)} testId="diplomacy-queued" focus={justAnswered}
           onCancel={() => useGame.getState().editOrders((o) => o.filter((x) => !sameDiplomaticAction(x, (queuedJoin ? join : decline)!.order)))}>
-          {queuedJoin && joinLapses ? 'this order will lapse.' : queuedJoin ? 'you join when you end the turn.' : 'you decline when you end the turn.'}
+          {queuedJoin && lapses ? 'this order will lapse.' : queuedJoin ? 'you join when you end the turn.' : 'you decline when you end the turn.'}
         </QueuedDiplomacyLine>
         {queuedJoin ? decline && <CallResponse call={call} action={decline} view={forecastView} demoted />
-          : !ending && join && !join.blocked_reason && <CallResponse call={call} action={join} view={forecastView} demoted />}
+          : !ended && join && !join.blocked_reason && <CallResponse call={call} action={join} view={forecastView} demoted />}
       </div>
     </> : <div className="offer-actions">
-      {!ending && join && <CallResponse call={call} action={join} view={forecastView} hotkey={current && !join.blocked_reason ? 'A' : undefined} />}
+      {!ended && join && <CallResponse call={call} action={join} view={forecastView} hotkey={current && !join.blocked_reason ? 'A' : undefined} />}
       {decline && <CallResponse call={call} action={decline} view={forecastView} hotkey={current ? 'D' : undefined} />}
-      {!ending && <span className="offer-deadline">Answer by turn {call.respond_by}</span>}
+      {!ended && <span className="offer-deadline">Answer by turn {call.respond_by}</span>}
     </div>}
-    {!ending && <>
-      {otherJoin && <p className="offer-meaning">You already plan to join {possessiveName(empireTitle(view, otherJoin.ally))} war on {target}.</p>}
+    {!ended && <>
+      {line && <p className="offer-meaning">{line}</p>}
       {join?.blocked_reason && !queuedDecline && <p className="muted">Can’t join now: {join.blocked_reason}</p>}
-      <p className="offer-meaning">{ally} declared this war. You may join or decline; your Alliance stands either way. No answer counts as a decline.</p>
+      <p className="offer-meaning">{upperFirst(ally)} declared this war. If you don’t answer, you decline.</p>
       <div className="offer-for-you"><span className="offer-for-you-label">For you</span>
-        <Terms items={lines} />
+        <Terms items={callLines(call, view, forecastView)} />
       </div>
     </>}
     <details className="rules-details"><summary>How this call works</summary>
@@ -447,7 +433,7 @@ function SentOffer({ p, view, forecastView, orders }: { p: PeaceProposal; view: 
     <div className="sent-top">
       {lead && <PortraitRoundel faction={lead.faction} size={44} />}
       <div className="sent-top-text">
-        <strong className="empire-line"><EmpireMark view={view} team={ours ? p.to : other} size={22} />{scope ? `${ours ? 'Offered' : 'Agreed to'} ${scope.title}` : ours ? `${offerLabel(p)} offered to ${empireTitle(view, p.to)}` : `You agreed to ${offerLabel(p)} with ${empireTitle(view, other)}`}</strong>
+        <strong className="empire-line"><EmpireMark view={view} team={ours ? p.to : other} size={22} />{scope ? `${ours ? 'Offered' : 'Agreed to'} ${scope.title}` : ours ? `${offerLabel(p)} offered to ${withThe(empireTitle(view, p.to))}` : `You agreed to ${offerLabel(p)} with ${withThe(empireTitle(view, other))}`}</strong>
         {scope && <p className="offer-scope">{[scope.reason, 'Both teams must agree.'].filter(Boolean).join(' ')}</p>}
         <p>{ours ? `Awaiting their answer by turn ${p.respond_by}.` : `Waiting for the others by turn ${p.respond_by}.`}{waiting.length > 1 || (!ours && waiting.length) ? ` Still to agree: ${names(view, waiting)}.` : ''}{gold && ` ${gold}`}</p>
       </div>
@@ -620,7 +606,7 @@ export function DiplomacyPanel() {
                 {recentOfferOutcomes(view, reportHistory, seat, s.team).map((o) => <p className={`offer-outcome ${o.kind}`} data-testid="offer-outcome" key={`${o.turn}-${o.text}`}>{o.text}{o.why && <><br />{o.why}</>}</p>)}
                 {/* Public record: an empire that broke an alliance, and how long its victim refuses it. */}
                 {betrayalsBy(view, s.team).filter((b) => isTeamAlive(view, b.against)).map((b) => <p className="betrayal-line" key={`${b.against}-${b.turn}`}>
-                  Broke an Alliance on turn {b.turn}: {b.against === view.team ? 'your team' : empireTitle(view, b.against)} won't ally until turn {b.until}
+                  Broke an Alliance on turn {b.turn}: {b.against === view.team ? 'your team' : withThe(empireTitle(view, b.against))} won't ally until turn {b.until}
                 </p>)}
               </li>;
             })}
@@ -701,7 +687,7 @@ export function DiplomacyPanel() {
                 </p>;
               })}
               {/* An empire you haven't met: say so once; its Alliance offer shows disabled. */}
-              {unmet && <p className="diplomacy-blocked-reason">{notMetText(unmet.blocked_reason!, empireTitle(view, team))}</p>}
+              {unmet && <p className="diplomacy-blocked-reason">{notMetText(unmet.blocked_reason!, withThe(empireTitle(view, team)))}</p>}
             </div>
             <div className="diplo-actions-ledger">
               <Unavailable actions={teamActions.filter((a) => a.blocked_reason && !blockedByContact(a) && a.order.type === 'ProposeTreaty')} view={view} team={team} />
@@ -738,7 +724,7 @@ function DiplomaticReply({ view, reply }: { view: PlayerView; reply: NonNullable
   const { proposal: p, accepted } = reply;
   const reason = replyReason(reply), score = replyScore(reply);
   return <article className="diplomacy-item">
-    <strong><Icon name={accepted ? 'ui-check' : 'ui-cross'} size={12} className={`ui-mark ${accepted ? 'pos' : 'neg'}`} /> {teamName(view, p.to)} {accepted ? 'accepted' : 'declined'} {p.from === view.team ? 'your' : possessiveName(teamName(view, p.from))} {treatyName(p)} offer · turn {reply.effective_turn}</strong>
+    <strong><Icon name={accepted ? 'ui-check' : 'ui-cross'} size={12} className={`ui-mark ${accepted ? 'pos' : 'neg'}`} /> {upperFirst(withThe(teamName(view, p.to)))} {accepted ? 'accepted' : 'declined'} {p.from === view.team ? 'your' : possessiveName(withThe(teamName(view, p.from)))} {treatyName(p)} offer · turn {reply.effective_turn}</strong>
     {reason && <p>{reason}</p>}
     {score && <details><summary aria-label={`How they decided: ${teamName(view, p.to)}, turn ${reply.effective_turn}`}>How they decided</summary>
       <BreakdownTable b={score.table} signedLabels={score.table.parts.map(([label]) => label)} />

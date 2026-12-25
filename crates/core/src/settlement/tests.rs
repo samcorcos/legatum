@@ -60,7 +60,7 @@ fn india_settlement_value_quotes_linear_corruption() {
         .sum::<i32>();
     assert_eq!(
         site.breakdown[distance_index].label,
-        "Corruption: 6 hexes from the capital (-20%)"
+        "Corruption: 6 tiles from the capital (−20%)"
     );
     assert_eq!(
         site.breakdown[distance_index].value,
@@ -82,6 +82,78 @@ fn india_settlement_value_quotes_linear_corruption() {
             .breakdown
             .iter()
             .any(|part| part.label.starts_with("Corruption:"))
+    );
+}
+
+/// The Settle card shows these labels as they are, so they use the game's words: tiles, never hexes.
+#[test]
+fn breakdown_labels_count_in_tiles_and_turns() {
+    let label = |home: i32, prefix: &str| {
+        let (mut v, u) = fixture();
+        let mut s = game(&[0, 1]);
+        city(&mut s, 0, hex(0, 5), 1);
+        v.cities = player_view(&s, PlayerId(0)).cities;
+        let site = settlement_site(&v, &u, &[], hex(home, 5)).unwrap();
+        assert!(site.breakdown.iter().all(|p| !p.label.contains("hex")));
+        site.breakdown
+            .iter()
+            .find(|p| p.label.starts_with(prefix))
+            .unwrap()
+            .label
+            .clone()
+    };
+    assert_eq!(
+        label(7, "Distance:"),
+        "Distance: ×100 / (100 + 15 × 1 tile beyond 6)"
+    );
+    assert_eq!(
+        label(8, "Distance:"),
+        "Distance: ×100 / (100 + 15 × 2 tiles beyond 6)"
+    );
+    assert!(label(7, "Travel:").ends_with(" 1 turn)"));
+    assert!(label(8, "Travel:").ends_with(" 2 turns)"));
+}
+
+#[test]
+fn breakdown_labels_say_one_city_and_one_unit() {
+    let label = |enemies: usize, cities: &[Hex], prefix: &str| {
+        let mut s = game(&[0, 1]);
+        s.player_mut(PlayerId(0)).faction = Faction::India;
+        for &pos in cities {
+            city(&mut s, 0, pos, 2);
+        }
+        let id = unit(&mut s, 0, UnitKind::Settler, hex(8, 3));
+        let mut v = player_view(&s, PlayerId(0));
+        for tile in &mut v.tiles {
+            tile.explored = true;
+            tile.visible = true;
+            tile.terrain = Some(Terrain::Grassland);
+        }
+        let settler = v.units.iter().find(|u| u.id == id).unwrap().clone();
+        for _ in 0..enemies {
+            let mut enemy = settler.clone();
+            enemy.owner = PlayerId(1);
+            enemy.kind = UnitKind::Archer;
+            enemy.military = true;
+            enemy.ranged = 15;
+            enemy.range = 2;
+            enemy.pos = hex(9, 3);
+            v.units.push(enemy);
+        }
+        let site = settlement_site(&v, &settler, &[], hex(7, 3)).unwrap();
+        let part = site.breakdown.iter().find(|p| p.label.starts_with(prefix));
+        part.unwrap().label.clone()
+    };
+    let (one, two) = ([hex(3, 3)], [hex(3, 3), hex(4, 6)]);
+    assert!(label(0, &one, "India local network:").contains(": 1 linked city, +"));
+    assert!(label(0, &two, "India local network:").contains(": 2 linked cities, +"));
+    assert_eq!(
+        label(1, &one, "Known enemy reach:"),
+        "Known enemy reach: −60 × 1 unit"
+    );
+    assert_eq!(
+        label(2, &one, "Known enemy reach:"),
+        "Known enemy reach: −60 × 2 units"
     );
 }
 
@@ -785,4 +857,44 @@ fn travel_turns_matches_path_turns_across_flat_rough_river_road_and_coast() {
         Some(2),
         "Coast embarkation and +1 Coast start-of-turn bonus reach in 2 turns"
     );
+}
+
+#[test]
+fn for_each_within_and_ring_match_hex_within_across_edges_and_parities() {
+    let w = 9;
+    let h = 7;
+    let map = crate::state::Map::new(w, h, Terrain::Grassland);
+    for center_idx in 0..map.len() {
+        let center = map.hex_at(center_idx);
+        for radius in 0..=4 {
+            let mut got_within = Vec::new();
+            for_each_within(w, h, center_idx, radius, |j| got_within.push(j));
+            got_within.sort_unstable();
+            let mut expected: Vec<usize> = center
+                .within(radius)
+                .into_iter()
+                .filter_map(|p| map.index(p))
+                .collect();
+            expected.sort_unstable();
+            assert_eq!(
+                got_within, expected,
+                "for_each_within mismatch at idx={center_idx} r={radius}"
+            );
+
+            let mut got_ring = Vec::new();
+            for_each_within_ring(w, h, center_idx, radius, |j, outer| {
+                got_ring.push((j, outer));
+            });
+            got_ring.sort_unstable();
+            let mut expected_ring: Vec<(usize, bool)> = expected
+                .iter()
+                .map(|&j| (j, center.distance(map.hex_at(j)) == radius))
+                .collect();
+            expected_ring.sort_unstable();
+            assert_eq!(
+                got_ring, expected_ring,
+                "for_each_within_ring mismatch at idx={center_idx} r={radius}"
+            );
+        }
+    }
 }

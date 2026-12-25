@@ -5,7 +5,8 @@ import { AUTOMATION_NO_CHOICE } from '../../automation';
 import { itemName } from '../../data';
 import { teamName } from '../../diplomacy';
 import { placeName } from '../../empires';
-import { verbFor } from '../../plural';
+import { upperFirst, verbFor } from '../../plural';
+import { withThe } from '../../resources';
 import type { EventCategory, ReportLine, Tone } from '../../format';
 import { CATEGORY_ICON } from '../../reportIcons';
 import type { CityAlarm } from '../../siege';
@@ -100,9 +101,9 @@ function decisionRow(view: PlayerView, d: PendingDecision, i: number, alarms: re
       case 'goal': return { key, icon: 'vp', subject: d.title, sub: d.line };
       case 'diplomacy': {
         const call = view.diplomacy?.calls?.find((c) => c.id === d.id);
-        if (call) return { key, icon: 'treaty-offer', subject: teamName(view, call.ally), rest: `${verbFor(teamName(view, call.ally), 'call')} you to war`, sub: `Against ${teamName(view, call.target)} · answer by turn ${call.respond_by}` };
+        if (call) return { key, icon: 'treaty-offer', subject: upperFirst(withThe(teamName(view, call.ally))), rest: `${verbFor(teamName(view, call.ally), 'call')} you to war`, sub: `Against ${withThe(teamName(view, call.target))} · answer by turn ${call.respond_by}` };
         const offer = view.diplomacy?.proposals.find((p) => p.id === d.id);
-        return { key, icon: 'treaty-offer', subject: teamName(view, d.team), rest: `${verbFor(teamName(view, d.team), 'offer')} ${TREATY[offer?.kind ?? 'Peace'] ?? 'a deal'}`, sub: offer ? `Answer by turn ${offer.respond_by}` : undefined };
+        return { key, icon: 'treaty-offer', subject: upperFirst(withThe(teamName(view, d.team))), rest: `${verbFor(teamName(view, d.team), 'offer')} ${TREATY[offer?.kind ?? 'Peace'] ?? 'a deal'}`, sub: offer ? `Answer by turn ${offer.respond_by}` : undefined };
       }
     }
   }

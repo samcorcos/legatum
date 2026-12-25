@@ -1725,8 +1725,9 @@ pub(crate) type AttackMemo =
 pub(crate) type StrikeMemo = RefCell<BTreeMap<StrikeKey, Rc<Vec<(UnitId, Hex, i32)>>>>;
 /// (city, approach window, at war with its owner).
 pub(crate) type StrikeKey = (legatum_core::CityId, i32, bool);
-/// (target team, at war with it, from tile index, to tile index, unit max moves).
-pub(crate) type WalkTurnKey = (legatum_core::TeamId, bool, usize, usize, i32);
+/// (entry-table region slot, from tile index, to tile index, unit max moves).
+pub(crate) type WalkTurnKey = (usize, usize, usize, i32);
+pub(crate) type RegionMemo = RefCell<Vec<(legatum_core::view::EntryTable, MovementRegions)>>;
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum WalkTurnEntry {
     Exact(Option<i32>),
@@ -1745,6 +1746,10 @@ pub(crate) struct Planner<'a> {
     pub(crate) declaration_routes: RouteMemo,
     /// A prospective planner's link to its parent's `declaration_routes`.
     pub(crate) shared_routes: Option<&'a RouteMemo>,
+    /// A prospective planner's link to its parent's `prospective_regions`.
+    pub(crate) shared_regions: Option<&'a RegionMemo>,
+    /// A prospective planner's link to its parent's `assault_walk_turns`.
+    pub(crate) shared_walk_turns: Option<&'a WalkTurnMemo>,
     /// `purchase_defense::can_arrive` per (unit, target) this pass (the view is fixed).
     pub(crate) arrivals: std::cell::RefCell<std::collections::BTreeMap<(UnitId, Hex), bool>>,
     /// Gene `border_explained`: `civilians::unexplained_border_risks` of this view.
@@ -1827,6 +1832,8 @@ pub(crate) struct Planner<'a> {
     pub age_card_savings: i32,
     /// `exposure_key` per tile index: it reads only the view and the fixed enemy lists.
     pub(crate) exposure_memo: std::cell::RefCell<Vec<Option<(i32, i32)>>>,
+    /// `enemy_exposure_key` per tile index: it reads only the view and fixed `threat_units`.
+    pub(crate) enemy_exposure_memo: std::cell::RefCell<Vec<Option<(i32, i32)>>>,
     /// `safe_campaign_tile` per tile index (it reads the same fixed facts as `exposure_key`).
     pub(crate) safe_memo: std::cell::RefCell<Vec<Option<bool>>>,
     /// Memoized strategic supply demand per resource (5 slots) on this fixed `PlayerView`.
@@ -1840,16 +1847,17 @@ pub(crate) struct Planner<'a> {
     /// Tiles blocked by any unit or city in `self.view()` for `assault_tiles`, computed once.
     pub(crate) assault_blocked: std::cell::OnceCell<Vec<bool>>,
     /// Memoized `walk_turns` for own-unit routes in `assault_tiles`, keyed by
-    /// `(target_team, at_war, from_idx, to_idx, max_moves)`.
+    /// `(region_slot, from_idx, to_idx, max_moves)`.
     pub(crate) assault_walk_turns: WalkTurnMemo,
+    /// Memoized `remembered_border_risks()` for this planning pass.
+    pub(crate) remembered_border_risks_memo: std::cell::OnceCell<Vec<bool>>,
     /// Gene `buy_hold`: this pass's held Gold (`gold_hold.rs`), computed once.
     pub(crate) held_gold: std::cell::Cell<Option<i32>>,
     /// Prospective war views cloned at most once per rival team during this planning pass.
     pub(crate) prospective_war: RefCell<BTreeMap<legatum_core::TeamId, Option<Rc<PlayerView>>>>,
     /// Connected components of `movement_path_with` passability for own Spearman entry,
-    /// keyed by `(target_team, at_war)` so unreachable assault tiles fail in O(1).
-    pub(crate) prospective_regions:
-        RefCell<BTreeMap<(legatum_core::TeamId, bool), MovementRegions>>,
+    /// keyed by `EntryTable` so teams sharing identical border passability share one flood.
+    pub(crate) prospective_regions: RegionMemo,
     /// Cached `campaign_outlook(city)` results, enabled only inside a pure-`&self` RAII
     /// `OutlookMemoGuard` scope (so no `Planner` mutation can ever stale an entry).
     pub(crate) outlook_memo_active: std::cell::Cell<bool>,
@@ -1987,6 +1995,8 @@ impl<'a> Planner<'a> {
             outlook_cache: Default::default(),
             declaration_routes: Default::default(),
             shared_routes: None,
+            shared_regions: None,
+            shared_walk_turns: None,
             approach_reach: Default::default(),
             hall_plan: Default::default(),
             goal_techs: Default::default(),
@@ -2046,6 +2056,7 @@ impl<'a> Planner<'a> {
             city_buy_savings: 0,
             age_card_savings: 0,
             exposure_memo: Default::default(),
+            enemy_exposure_memo: Default::default(),
             safe_memo: Default::default(),
             supply_demand: Default::default(),
             good_sites: Default::default(),
@@ -2053,6 +2064,7 @@ impl<'a> Planner<'a> {
             combat_foes: Default::default(),
             assault_blocked: Default::default(),
             assault_walk_turns: Default::default(),
+            remembered_border_risks_memo: Default::default(),
         }
     }
 
@@ -2134,25 +2146,28 @@ impl<'a> Planner<'a> {
     pub(crate) fn movement_regions_for(
         &self,
         prospective: &PlayerView,
-        team: legatum_core::TeamId,
+        _team: legatum_core::TeamId,
         entry: &legatum_core::view::EntryTable,
-    ) -> Rc<Vec<u32>> {
-        let key = (team, prospective.teams_at_war(prospective.team, team));
-        if let Some(cached) = self.prospective_regions.borrow().get(&key) {
-            return cached.clone();
+    ) -> (usize, Rc<Vec<u32>>) {
+        let store = self.shared_regions.unwrap_or(&self.prospective_regions);
+        if let Some((slot, (_, cached))) = store
+            .borrow()
+            .iter()
+            .enumerate()
+            .find(|(_, (e, _))| e == entry)
+        {
+            return (slot, cached.clone());
         }
-        let map = prospective
-            .tiles
-            .terrain_map(prospective.width, prospective.height);
+        let (packed, _) = prospective.tiles.packed_tiles();
         let tiles = prospective.tiles.as_slice();
         let can_embark = prospective.can_embark_coast(prospective.me);
         let n = tiles.len();
         let mut passable = vec![false; n];
         for i in 0..n {
-            if entry.can_enter(prospective, tiles[i].owner)
-                && (map.move_cost_at(i).is_some()
-                    || (can_embark && map.tiles[i].terrain == legatum_core::Terrain::Coast))
-            {
+            let info = packed[i];
+            let terrain_ok = (info >> legatum_core::view::PACKED_COST_SHIFT) != 0
+                || (can_embark && (info & legatum_core::view::PACKED_COAST) != 0);
+            if terrain_ok && entry.can_enter(prospective, tiles[i].owner) {
                 passable[i] = true;
             }
         }
@@ -2179,10 +2194,10 @@ impl<'a> Planner<'a> {
             }
         }
         let rc = Rc::new(regions);
-        self.prospective_regions
-            .borrow_mut()
-            .insert(key, rc.clone());
-        rc
+        let mut borrow = store.borrow_mut();
+        let slot = borrow.len();
+        borrow.push((*entry, rc.clone()));
+        (slot, rc)
     }
 
     pub(crate) fn release_modernization_hold(&mut self, unit: UnitId) {

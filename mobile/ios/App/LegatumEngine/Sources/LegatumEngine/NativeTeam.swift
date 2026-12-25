@@ -274,7 +274,8 @@ struct TeammatePageView: View {
     private var canGive: Bool { page.queued == 0 && page.free >= 1 }
 
     var body: some View {
-        PageFrame(title: page.name, kicker: "Your teammate", dismiss: .back, onBack: { game.openRivals() }) {
+        PageFrame(title: page.name, kicker: "Your teammate", dismiss: .back, answers: canGive ? "give" : "back",
+                  onBack: { game.openRivals() }) {
             PeopleBanner(faction: page.faction, fades: true)
                 .padding([.horizontal, .top], -16)
                 .padding(.bottom, -24)

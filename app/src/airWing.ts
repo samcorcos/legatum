@@ -4,14 +4,16 @@
 import { RULES, UNIT_NAME, siegeBonusOf } from './data';
 import { guardRange, hasUnlimitedAirRange, isFighter, readyNotice, strikeRange } from './airText';
 import { distance, hexAt, hexEq, tileIndex, within } from './hex';
-import { atWar, barbariansSpareMe, warQueuedNow } from './diplomacy';
+import { atWar, barbariansSpareMe, relationKindOf, relationWith, warDeclaration, warQueuedLater, warQueuedNow } from './diplomacy';
 import { BARBARIAN, isBarbarian, ownerName } from './barbarians';
+import { UNKNOWN_EMPIRE, unmetPlayer } from './empires';
 import { airOrderPlane, describeOrder, pendingAirOrder, pendingPromoteOrder, queuedAircraftDisbands } from './orders';
 import { tombOnAfterOrders } from './goalCities';
 import { isRazingFinalTurn } from './razeLosses';
 import type { AirPick, AircraftView, BattleForecast, Breakdown, CityView, Hex, Order, PlayerView, UnitKind, UnitView } from './types';
 import { airRings, type AirOverlay } from './map/airOverlay';
-import { unitNeed } from './resources';
+import { upperFirst } from './plural';
+import { unitNeed, withThe } from './resources';
 import { goldOnHand, pendingSpend } from './ui/productionPurchases';
 
 export { isFighter, strikeRange, hasUnlimitedAirRange, guardRange, readyNotice };
@@ -22,6 +24,10 @@ export const effectiveRange = (kind: UnitKind): number => hasUnlimitedAirRange(k
 
 /** `surprise`: you are at Peace but a War declared this turn opens before the strike resolves, so the strike is legal now. */
 export interface Spot { at: Hex; name: string; owner: number; team: number; city: boolean; surprise: boolean; camp?: boolean }
+
+/** An owner in a target's name. An ally's sight shows empires you haven't met, and those stay unnamed (#2805).
+ *  The no-break space keeps "Unknown empire" on one line in a target's title. */
+const rowOwner = (view: PlayerView, owner: number) => unmetPlayer(view, owner) ? 'Unknown\u00a0empire' : ownerName(view, owner);
 
 /**
  * Visible enemy military units and cities within `range` of the city, one spot per tile: a strike targets a tile, so a
@@ -39,11 +45,11 @@ export function spotsIn(view: PlayerView, city: CityView, range: number, orders:
       const garrison = kindsAt(c.pos);
       // A city target names its empire as unit targets do, unless the city shares the name (Athens of Athens).
       // The full empire name keeps the player suffix when two rival teams share a faction ("Athens · AI 7").
-      const empire = ownerName(view, c.owner);
+      const empire = rowOwner(view, c.owner);
       return { at: c.pos, owner: c.owner, team: teamOf(c.owner), city: true, surprise: false, name: `${garrison ? `${c.name} (${garrison})` : c.name}${empire === c.name ? '' : ` · ${empire}`}` };
     }),
     ...units.filter((u, i) => !cities.some((c) => hexEq(c.pos, u.pos)) && units.findIndex((o) => hexEq(o.pos, u.pos)) === i)
-      .map((u) => ({ at: u.pos, owner: u.owner, team: teamOf(u.owner), city: false, surprise: false, name: `${kindsAt(u.pos)} · ${ownerName(view, u.owner).split(' · ')[0]}` })),
+      .map((u) => ({ at: u.pos, owner: u.owner, team: teamOf(u.owner), city: false, surprise: false, name: `${kindsAt(u.pos)} · ${rowOwner(view, u.owner).split(' · ')[0]}` })),
     // Rules 141: an empty barbarian camp in sight can be blown up from the air (no Gold).
     ...(view.barbarian_camps ?? []).filter((c) => c.visible && distance(c.pos, city.pos) <= range && !view.units.some((u) => hexEq(u.pos, c.pos)))
       .map((c) => ({ at: c.pos, owner: BARBARIAN, team: -1, city: false, surprise: false, camp: true, name: 'Barbarian camp' })),
@@ -156,19 +162,57 @@ export function airHeadline(plane: AircraftView, city: CityView, state: AirState
   if (state.kind === 'idle' && state.asleep) return unlimited ? 'Waiting: wakes when an enemy is visible' : 'Waiting: wakes when an enemy is within reach';
   if (state.kind === 'idle' && state.held) return 'Waiting this turn';
   // The target list below the headline must never contradict it: at Peace the empire is in range, it just is not a target yet.
-  if (state.kind === 'idle' && state.peaceful.length) return `${peacefulNames(view, state.peaceful)} within reach, but at Peace`;
+  if (state.kind === 'idle' && state.peaceful.length) return `${peacefulNames(view, state.peaceful)} within reach, but ${peaceTie(view, state.peaceful)}`;
   return unlimited ? 'No visible targets on the map' : `No targets within ${strikeRange(plane.kind)} tiles`;
 }
 
-/** "Byzantium" / "Byzantium and Sparta": who is in range but not at War with you (the short status line, #2131). */
-function peaceWith(view: PlayerView | undefined, peaceful: Spot[]): string {
-  return view ? [...new Set(peaceful.map((s) => ownerName(view, s.owner)))].join(' and ') : 'an empire';
+/** Who is in range but not at War with you, each once. Empires not met go last and are counted: "the Mongols", "2 unknown empires".
+ *  Three or more are only counted ("3 empires"): the target list names them, and the names don't fit a phone's row (#2805). */
+function peaceWith(view: PlayerView | undefined, peaceful: Spot[]): string[] {
+  if (!view) return ['an empire'];
+  const owners = [...new Set(peaceful.map((s) => s.owner))], met = owners.filter((o) => !unmetPlayer(view, o)), hidden = owners.length - met.length;
+  if (owners.length >= 3) return [`${owners.length} empires`];
+  return [...new Set(met.map((o) => withThe(ownerName(view, o)))), ...(hidden ? [hidden === 1 ? UNKNOWN_EMPIRE : `${hidden} unknown empires`] : [])];
 }
 
-/** "Byzantium is" / "Byzantium and Sparta are": who is in range but not at War with you. */
+/** How you stand with the empires a strike would need War on: "at Peace", "allied", or "not at War" when they differ (#2805). */
+export function peaceWord(view: PlayerView | undefined, peaceful: Spot[]): 'at Peace' | 'allied' | 'not at War' {
+  const allies = view ? peaceful.filter((s) => relationKindOf(view, s.owner) === 'Alliance').length : 0;
+  return !allies ? 'at Peace' : allies === peaceful.length ? 'allied' : 'not at War';
+}
+/** `peaceWord` after "within reach, but": two allies in reach are allied with you, not said to be with each other. */
+function peaceTie(view: PlayerView | undefined, peaceful: Spot[]): string {
+  const word = peaceWord(view, peaceful);
+  return word === 'at Peace' ? word : `${word} with you`;
+}
+
+/** A target's name as a title: when it wraps, the "·" goes with the owner, not at the end of the first line (#2805). */
+export const spotTitle = (name: string): string => name.replace(/ · /g, ' ·\u00a0');
+
+/** `peaceWith` to start a sentence: "Byzantium is" / "The Mongols are" / "Byzantium and an unknown empire are". */
 function peacefulNames(view: PlayerView | undefined, peaceful: Spot[]): string {
-  const names = view ? [...new Set(peaceful.map((s) => ownerName(view, s.owner)))] : ['An empire'];
-  return `${names.join(' and ')} ${names.length === 1 && !/s$/.test(names[0]) ? 'is' : 'are'}`;
+  const names = peaceWith(view, peaceful);
+  return `${upperFirst(names.join(' and '))} ${names.length === 1 && !/^the |empires$/.test(names[0]) ? 'is' : 'are'}`;
+}
+
+/** What War would do about targets you are not at War with: "within reach: declare War to strike". A War is with a whole team, so
+ *  it is teams that make it a choice. War on an ally starts next turn, so there is no strike this turn; and during a
+ *  Peace guarantee no War can be declared (#2805). */
+function warToStrike(view: PlayerView, peaceful: Spot[], orders: Order[]): string {
+  // A team whose War is already queued needs no declaration: only the others are a choice.
+  const open = peaceful.filter((s) => !warQueuedLater(view, orders, s.team)), teams = [...new Set(open.map((s) => s.team))];
+  const reach = `within reach, but ${peaceTie(view, peaceful)}`;
+  if (!teams.length) return `${reach}: War starts next turn`;
+  const starts = teams.flatMap((t) => { const war = warDeclaration(view, t); return 'action' in war ? [war.action.effective_turn] : []; });
+  if (!starts.length) {
+    const until = teams.map((t) => relationWith(view, t)?.guarantee_until ?? 0);
+    return `${reach}: you can't declare War ${until.every((turn) => turn > view.turn) ? `before turn ${Math.min(...until)}` : 'now'}`;
+  }
+  // "Declare War" already says you are not at War, and the longest hint has no room to say it twice. An alliance is worth saying.
+  const strike = `${peaceWord(view, peaceful) === 'allied' ? reach : 'within reach'}: declare War ${teams.length === 1 ? `${open.length < peaceful.length ? `on ${peaceWith(view, open).join(' and ')} ` : ''}to strike`
+    : `on ${open.length < peaceful.length ? 'one of the others' : 'one'} to strike it`}`;
+  if (starts.every((turn) => turn > view.turn)) return `${strike} next turn`;
+  return `${strike}. ${starts.some((turn) => turn > view.turn) ? 'War on an ally starts next turn' : 'You can strike the same turn'}`;
 }
 
 /** Why a Bomber (or a Fighter) has nothing to strike, when it is not just that nobody is there. */
@@ -176,10 +220,7 @@ export function noTargetReason(view: PlayerView, city: CityView, kind: UnitKind,
   const unlimited = hasUnlimitedAirRange(kind);
   const range = strikeRange(kind);
   const { hostile, peaceful } = spotsIn(view, city, effectiveRange(kind), orders);
-  if (peaceful.length) {
-    const names = [...new Set(peaceful.map((s) => ownerName(view, s.owner)))];
-    return `${names.join(' and ')} ${names.length === 1 && !/s$/.test(names[0]) ? 'is' : 'are'} within reach, but at Peace: declare War to strike. The strike can go in the same turn.`;
-  }
+  if (peaceful.length) return `${peacefulNames(view, peaceful)} ${warToStrike(view, peaceful, orders)}.`;
   // Spared barbarians are in reach but never attack you, so the card asks for no answer over them (`airState`).
   if (hostile.length && barbariansSpareMe(view) && hostile.every((s) => isBarbarian(s.owner))) {
     return unlimited
@@ -311,6 +352,18 @@ function orderedStrikeDefence(view: PlayerView, orders: readonly Order[], plane:
 }
 const ORDERED_STRIKE = { stopped: ' · Air Defence stops the strike', may: ' · Air Defence may stop it', other: ' · Air Defence stops your other strike', another: ' · Air Defence stops another strike', none: '' };
 
+/** What a strike on a target at Peace waits for, as its row says it: War on an ally starts next turn, so the strike can't go in with it,
+ *  and a Peace guarantee allows no War until it ends (#2805). */
+export function peaceStrikeText(view: PlayerView, team: number, orders: Order[]): string {
+  if (warQueuedLater(view, orders, team)) return 'War starts next turn';
+  const war = warDeclaration(view, team);
+  if (!('action' in war)) {
+    const until = relationWith(view, team)?.guarantee_until ?? 0;
+    return until > view.turn ? `No War before turn ${until}` : "Can't declare War now";
+  }
+  return war.action.effective_turn > view.turn ? 'Declare War, strike next turn' : 'Declare War and strike';
+}
+
 /** `forecast` is null at Peace (`peace`: declare War first); a War declared this turn (`spot.surprise`) is projected, so it has one (#2099). */
 export type StrikeTarget = { at: Hex; name: string; spot: Spot; peace: boolean; forecast: BattleForecast | null };
 
@@ -340,6 +393,8 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
   const unlimited = hasUnlimitedAirRange(plane.kind);
   const reach = spotsIn(view, city, unlimited ? Infinity : strikeRange(plane.kind), orders);
   const inReach = reach.hostile.length + reach.peaceful.length;
+  // Something here can be struck, or have War declared on it now: not so under a Peace guarantee, or with War on an ally already queued (#2805).
+  const canStrike = reach.hostile.length > 0 || reach.peaceful.some((s) => !warQueuedLater(view, orders, s.team) && 'action' in warDeclaration(view, s.team));
   const standing = state.kind === 'guard' || state.kind === 'idle';
   const heldNow = standing && state.held;
   const asleep = standing && state.asleep;
@@ -353,14 +408,16 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
   const reconWhy = reconBlocker(view, city, plane, orders);
   // Heal: offered to a damaged aircraft (or one already healing, to stop it). It heals in its hangar on any turn it takes no order.
   const healOffered = state.kind !== 'ordered' && (plane.hp < 100 || healing);
-  const healPrimary = healOffered && !healing && unanswered && inReach === 0 && !shown;
+  // The target list only says why when nothing in it can be struck, so the answer that led before it opened still leads (#2805).
+  const picking = !!shown && !(shown === 'strike' && !canStrike);
+  const healPrimary = healOffered && !healing && unanswered && !canStrike && !picking;
   const holdLabel = asleep ? 'Wake' : fighter ? 'Stay on guard' : 'Wait for target';
   // Hold and Skip end in the same order when a target is in reach, so only the one that names the aircraft's job shows.
   const showHold = asleep || (unanswered && (!ready || fighter)) || (answered && fighter);
   const showSkip = (unanswered && !(ready && fighter)) || (answered && !fighter);
-  // One primary answer: Strike when something is in reach, otherwise Heal or Hold.
-  const strikePrimary = unanswered && shown !== 'rebase';
-  const holdPrimary = unanswered && inReach === 0 && !shown && !healPrimary;
+  // One primary answer: Strike when it can lead to one, otherwise Heal or Hold.
+  const strikePrimary = unanswered && canStrike && shown !== 'rebase';
+  const holdPrimary = unanswered && !canStrike && !picking && !healPrimary;
   // The status line, from the refused order itself when one will not resolve; an aircraft that still needs an answer says so.
   const refused = orders.find((o, i) => airOrderPlane(o) === plane.id && errors.some((e) => e.index === i));
   const refusedText = refused?.type === 'Rebase' ? `Rebasing to ${view.cities.find((c) => c.id === refused.to)?.name ?? 'another city'}`
@@ -375,11 +432,11 @@ export function airChoices(view: PlayerView, city: CityView, plane: AircraftView
     : refused ? `${refusedText} · won’t resolve`
     : unanswered && healedToFull(held, plane) ? 'Healed to full · needs orders'
     : state.kind === 'guard' && unanswered ? `Needs orders · on guard over ${guardRange(plane.kind)} tiles around ${city.name}`
-    : state.kind === 'idle' && unanswered ? `Needs orders · ${state.peaceful.length ? `At Peace with ${peaceWith(view, state.peaceful)}` : unlimited ? 'no visible targets' : `no targets within ${range} tiles`}`
+    : state.kind === 'idle' && unanswered ? `Needs orders · ${state.peaceful.length ? `${upperFirst(peaceWord(view, state.peaceful))} with ${peaceWith(view, state.peaceful).join(' and ').replace(/(an|\d+) unknown/, '$1\u00a0unknown')}` : unlimited ? 'no visible targets' : `no targets within ${range} tiles`}`
     : headline;
   // Asleep, or not yet answered with nothing to strike: the hold puts it to sleep; otherwise it holds for this turn.
   const holdSleeps = asleep || (unanswered && !ready);
-  return { refused, stopped, status, holdSleeps, state, fighter, unlimited, reach, inReach, heldNow, asleep, healing, unanswered, ready, answered, rebases, canRebase, reconWhy, healOffered, healPrimary, holdLabel, showHold, showSkip, strikePrimary, holdPrimary };
+  return { refused, stopped, status, holdSleeps, state, fighter, unlimited, reach, inReach, canStrike, heldNow, asleep, healing, unanswered, ready, answered, rebases, canRebase, reconWhy, healOffered, healPrimary, holdLabel, showHold, showSkip, strikePrimary, holdPrimary };
 }
 
 /** What an aircraft upgrade gives, in a few words (the desktop card's Improve row and the phone's air wing page). */

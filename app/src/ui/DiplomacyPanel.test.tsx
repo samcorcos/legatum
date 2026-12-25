@@ -17,6 +17,7 @@ import { FACTION_INFO } from '../data';
 import { playerColor } from '../theme';
 import { ALLIANCE_SHARES, allianceTerms } from '../treaties';
 import { empireTitle } from '../empires';
+import { withThe } from '../resources';
 import { offerDecisionLabel } from '../turnFlow';
 
 let container: HTMLDivElement, root: Root;
@@ -240,7 +241,7 @@ it('a rival row shows its public betrayals, and an Alliance offer it refuses say
   act(() => root.render(<DiplomacyPanel />));
   const rows = [...container.querySelectorAll('.empire-row')];
   const betrayer = rows.find((r) => r.querySelector('.empire-pick-name')!.textContent === empireTitle(view, 1))!;
-  expect(betrayer.querySelector('.betrayal-line')!.textContent!.trim()).toBe(`Broke an Alliance on turn 52: ${empireTitle(view, 2)} won't ally until turn 72`);
+  expect(betrayer.querySelector('.betrayal-line')!.textContent!.trim()).toBe(`Broke an Alliance on turn 52: ${withThe(empireTitle(view, 2))} won't ally until turn 72`);
   expect(container.querySelectorAll('.betrayal-line')).toHaveLength(1);
   expect(container.querySelector('.empire-detail .diplomacy-unavailable')!.textContent).toContain(`Alliance. ${refused}`);
   expect(container.textContent!.toLowerCase()).not.toMatch(/\btrust\b|\bnotice\b|\bpacts?\b/);

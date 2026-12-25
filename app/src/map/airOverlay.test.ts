@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { airLabelLayout, airRings } from './airOverlay';
+import { airLabelLayout, airRings, drawAirLabels } from './airOverlay';
 import { HEX_SIZE } from './grid';
 
 describe('air range label placement', () => {
@@ -27,6 +27,15 @@ describe('air range label placement', () => {
         }
       }
     }
+  });
+
+  it('hands back the plates it drew, so the compass keeps clear of them (#2805)', () => {
+    const boxes: number[][] = [];
+    const ctx = { save() {}, restore() {}, beginPath() {}, fill() {}, stroke() {}, fillText() {}, rect: (...box: number[]) => { boxes.push(box); }, measureText: (t: string) => ({ width: t.length * 6 }) } as unknown as CanvasRenderingContext2D;
+    const plates = drawAirLabels(ctx, { center: { q: 0, r: 0 }, rings: airRings(['Bomber', 'Fighter']), candidates: [], pickKind: null, hover: null },
+      (x, y) => ({ x: 500 + x, y: 300 + y }), '#345678', 'sans-serif', { w: 1000, h: 600 });
+    expect(plates).toHaveLength(2);
+    expect(plates.map((p) => [Math.round(p.x) + 0.5, Math.round(p.y) + 0.5, p.w, p.h])).toEqual(boxes);
   });
 
   it('never puts a label on the base city tile, even zoomed in with every ring off screen (train-1102 review)', () => {

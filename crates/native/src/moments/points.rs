@@ -3,8 +3,10 @@
 //! its point on its reveal (`super::moments`).
 
 use super::{
-    Moment, MomentNext, MomentVp, and, cap, empire, era_art, is_score_game, the, world_era, you,
+    Moment, MomentNext, MomentVp, and, cap, empire, empire_label, era_art, is_score_game, the,
+    world_era, you,
 };
+use crate::session::production_page::turns_text;
 use legatum_client::age_cards::{AgeCard, Status, age_cards, price_words};
 use legatum_client::report::age_name;
 use legatum_core::data::{VP_HOLD_TURNS, building_name, is_great_work};
@@ -20,11 +22,23 @@ fn held_with(place: &str) -> String {
     format!("Held, not kept. Whoever takes {place} takes the points.")
 }
 
-/// A world wonder's point stays with its builder.
-fn wonder_held_with(city: &str) -> String {
-    format!(
-        "Hold {city} to keep the point. Losing it denies your point without awarding VP to the captor."
-    )
+/// A rival's original capital, your own world wonder, or both in one city (`ownHeldWith`). It says only what you lose:
+/// a capital's founder scores nothing for taking it back, and a wonder's point is its builder's.
+fn own_held_with(place: &str, vp: u32) -> String {
+    let points = if vp > 1 { "both points" } else { "the point" };
+    format!("Held, not kept. Lose {place} and you lose {points}.")
+}
+
+/// A captured city's resistance, as the sentence after how it was taken; empty when there is none to tell.
+fn idle(after: &PlayerView, city: CityId) -> String {
+    let city = after.cities.iter().find(|c| c.id == city);
+    match city.and_then(|c| c.detail.as_ref()).map(|d| d.resistance) {
+        Some(n) if n > 0 => format!(
+            " The city makes nothing for {}.",
+            turns_text(n).replace(' ', "\u{a0}")
+        ),
+        _ => String::new(),
+    }
 }
 
 /// The teammate `p` is, by name; None for yourself.
@@ -107,8 +121,9 @@ fn goal(
             } else {
                 "Royal Tomb"
             };
-            if site.is_some_and(|g| taken(g.city)) {
-                let how = format!("{who} took {place}, where the {title} stands.");
+            if let Some(g) = site.filter(|g| taken(g.city)) {
+                let idle = idle(after, g.city);
+                let how = format!("{who} took {place}, where the {title} stands.{idle}");
                 return words(title, how, held_with(place));
             }
             if rome {
@@ -138,7 +153,11 @@ fn goal(
                 None if again => ("Yam Relay Station", "rebuilt"),
                 None => ("The Yam Network", "built"),
             };
-            let how = format!("{who} {verb} the Yam Relay Station{at}.");
+            let idle = match hall {
+                Some(h) if verb == "took" => idle(after, h.city),
+                _ => String::new(),
+            };
+            let how = format!("{who} {verb} the Yam Relay Station{at}.{idle}");
             words(title, how, held_with(name.unwrap_or("its city")))
         }
         _ => {
@@ -287,16 +306,17 @@ fn gains(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec<Gain>
                 let with: Vec<String> = works.iter().map(|w| the(building_name(w.0))).collect();
                 let with = match with.is_empty() {
                     true => String::new(),
-                    false => format!(" {} came with it.", cap(&and(&with))),
+                    false => format!(", with {}", and(&with)),
                 };
                 let who = mate(after, *captor).unwrap_or("You".into());
+                let idle = idle(after, *capital);
                 let vp = 1 + works.iter().map(|w| w.1).sum::<u32>();
                 (
                     *captor,
                     vp,
                     name.clone(),
-                    format!("{who} took {name}{from}.{with}"),
-                    held_with(name),
+                    format!("{who} took {name}{from}{with}.{idle}"),
+                    own_held_with(name, vp),
                 )
             }
             Event::GreatWorkCompleted {
@@ -327,7 +347,8 @@ fn gains(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec<Gain>
                     // The capital's own plate has said it.
                     continue;
                 } else if events.iter().any(|x| took(x, false)) {
-                    format!("{who} regained {place}, where {wonder} stands.")
+                    let idle = at.map_or(String::new(), |c| idle(after, c));
+                    format!("{who} regained {place}, where {wonder} stands.{idle}")
                 } else {
                     format!(
                         "{who} {} {wonder} again.",
@@ -335,7 +356,7 @@ fn gains(before: &PlayerView, after: &PlayerView, events: &[Event]) -> Vec<Gain>
                     )
                 };
                 let title = building_name(*building).to_string();
-                (*player, *vp, title, how, wonder_held_with(&place))
+                (*player, *vp, title, how, own_held_with(&place, *vp))
             }
             _ => continue,
         };
@@ -442,7 +463,7 @@ fn next(view: &PlayerView) -> Option<MomentNext> {
         Some((d, c, of, from)) => format!(
             "Nearest known: {} ({}), {d} {} from your city {}.",
             c.name,
-            empire(view, of),
+            empire_label(view, of),
             if d == 1 { "tile" } else { "tiles" },
             from.name
         ),

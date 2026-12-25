@@ -1,6 +1,7 @@
 import { useGame } from './store';
 import { useGuide } from './ui/guideState';
 import { tipOpen } from './ui/Tip';
+import { fightsLeft } from './observer';
 
 const PAN_KEYS = ['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'];
 /** Keys a plain button has no native use for: panning, and Escape to hand focus back to the map. */
@@ -77,7 +78,8 @@ export function notePointerDown(): void { tabbed = false; }
  * G15: while something covers the map, the first Return or Escape closes the top surface and is
  * consumed, so the map shows; the next Return is the turn's primary action again (next decision,
  * then End Turn). Installed on window in the capture phase, ahead of every panel's own key
- * handling. Escape defers to an open tooltip or a playing celebration, which each peel first;
+ * handling. Escape defers to an open tooltip or a playing celebration, which each peel first, and
+ * over an open Turn report it only skips your playing fights;
  * Return defers to text entry and to a control the player reached with Tab.
  */
 export function handleOverlayKey(e: KeyboardEvent): void {
@@ -91,6 +93,8 @@ export function handleOverlayKey(e: KeyboardEvent): void {
   const modal = doc.querySelector('dialog[open]');
   const tipAbove = modal ? !!modal.querySelector('.tip-bubble.tip-pinned, .unlock-card.pinned') : tipOpen();
   if (e.key === 'Escape' && (tipAbove || (!modal && doc.querySelector('.moment-lane .moment-card, .moment-lane .era-takeover')))) return;
+  // While fights are left to play under an open report, Escape is theirs: it only skips them (`queueCamera.ts`, #2428).
+  if (e.key === 'Escape' && name === 'report' && fightsLeft(useGame.getState().anim)) return;
   // A moment card (tech unlock, wonder, reward) or the era-up takeover owns Return (its primary action) until it ends.
   if (e.key === 'Enter' && doc.querySelector('.moment-lane .moment-card, .moment-lane .era-takeover')) return;
   if (e.key === 'Enter' && target && target !== doc.body) {

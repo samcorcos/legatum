@@ -62,7 +62,7 @@ export function cityAfterTombOrder(view: PlayerView, city: CityView, orders: rea
 export function unlockAfterTombOrder(view: PlayerView, orders: readonly Order[], unlock: TechUnlock): TechUnlock {
   const on = tombOnAfterOrders(view, orders);
   if (!unlock.cities || on === tombWorking(view)) return unlock;
-  const cities = unlock.cities.map(({ turns_to_six_after: _six, turns_to_eight_after: _eight, turns_to_eight_at_gate: _gate, ...c }) => {
+  const cities = unlock.cities.map(({ turns_to_six_after: _six, turns_to_eight_after: _eight, ...c }) => {
     const standing = view.cities.find((x) => x.id === c.city);
     const d = standing && cityAfterTombOrder(view, standing, orders).detail;
     if (!standing || !d) return c;

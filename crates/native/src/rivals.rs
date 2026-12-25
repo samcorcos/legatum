@@ -9,7 +9,7 @@ use legatum_client::diplomacy::{
     gift_recipient, gold_for_viewer, incoming_offers, is_score_game, race, relation_misfit,
     relation_with, treaty_name, unmet_team, uses_gold, verb_for, war_declaration,
 };
-use legatum_client::report::cap;
+use legatum_client::report::{cap, with_the};
 use legatum_core::diplomacy::{
     Agreement, BETRAYAL_TURNS, DiplomaticAction, ProposalId, RelationState, TreatyKind,
 };
@@ -207,7 +207,7 @@ pub fn rivals_page(view: &PlayerView, orders: &[Order]) -> RivalsPage {
             hold: r
                 .hold
                 .map(|(held, needed)| format!("Holding the target: {held} of {needed} turns")),
-            waiting: waiting.iter().any(|w| w.team == r.team),
+            waiting: !view.finished && waiting.iter().any(|w| w.team == r.team),
             queued: (!r.you && !r.unmet)
                 .then(|| queued_word(view, orders, r.team))
                 .flatten(),
@@ -365,6 +365,7 @@ pub struct WarRow {
 /// Why no Gold can go to `team` now, in the player's terms (core `gifts::gift_blocker`'s cases).
 pub fn gift_refusal(view: &PlayerView, team: TeamId) -> String {
     let name = empire_name(view, team);
+    let them = with_the(&name);
     if !uses_gold(view) {
         "Your empire uses no Gold.".into()
     } else if !view.diplomacy.deals {
@@ -372,11 +373,11 @@ pub fn gift_refusal(view: &PlayerView, team: TeamId) -> String {
     } else if unmet_team(view, team) {
         "You haven't met this empire yet.".into()
     } else if relation_with(view, team).is_some_and(|r| r.state == RelationState::War) {
-        format!("You can't give Gold to {name} while at War.")
+        format!("You can't give Gold to {them} while at War.")
     } else if gift_recipient(view, team).is_none() {
-        format!("{name} {} no Gold.", verb_for(&name, "take"))
+        format!("{} {} no Gold.", cap(&them), verb_for(&name, "take"))
     } else {
-        format!("You can't give Gold to {name} now.")
+        format!("You can't give Gold to {them} now.")
     }
 }
 
@@ -396,7 +397,7 @@ fn names(view: &PlayerView, teams: &[TeamId]) -> String {
             seen.push(*t);
         }
     }
-    crate::moments::teams_named(view, &seen)
+    crate::moments::the_teams_named(view, &seen)
 }
 
 fn gold_text(n: i32) -> String {
@@ -619,7 +620,10 @@ fn relation_lines(view: &PlayerView, team: TeamId) -> Vec<String> {
         RelationState::War => {
             lines.push(format!("At War since turn {}.", r.effective_turn));
             if r.declarers.contains(&team) && !r.declarers.contains(&view.team) {
-                lines.push(format!("{} started it.", empire_name(view, team)));
+                lines.push(format!(
+                    "{} started it.",
+                    cap(&with_the(&empire_name(view, team)))
+                ));
             }
         }
         RelationState::Peace => {
@@ -695,7 +699,7 @@ pub(crate) fn action_lines(
     if action.betrayal {
         lines.push(format!(
             "A betrayal: {} won't ally with you for {BETRAYAL_TURNS} turns.",
-            empire_name(view, team)
+            with_the(&empire_name(view, team))
         ));
     }
     let against_you: Vec<TeamId> = action
@@ -705,10 +709,15 @@ pub(crate) fn action_lines(
         .map(|w| w.team)
         .collect();
     if !against_you.is_empty() {
+        // The page's title already calls an empire not met yet an unknown one.
+        let them = if unmet_team(view, team) {
+            "them".into()
+        } else {
+            with_the(&empire_name(view, team))
+        };
         lines.push(format!(
-            "{} would defend {} and be at War with you.",
-            cap(&names(view, &against_you)),
-            empire_name(view, team)
+            "{} would defend {them} and be at War with you.",
+            cap(&names(view, &against_you))
         ));
     }
     let helpers: Vec<TeamId> = action
@@ -772,6 +781,7 @@ pub fn empire_page(
         science: members.iter().map(|p| p.science).sum(),
     };
     let name = empire_name(view, team);
+    let them = with_the(&name);
 
     let mut answers: Vec<AnswerCard> = incoming_offers(view)
         .into_iter()
@@ -780,7 +790,8 @@ pub fn empire_page(
             id: p.id,
             call: false,
             title: format!(
-                "{name} {} {}",
+                "{} {} {}",
+                cap(&them),
                 verb_for(&name, "offer"),
                 treaty_name(p.kind)
             ),
@@ -823,7 +834,8 @@ pub fn empire_page(
                 id: c.id,
                 call: true,
                 title: format!(
-                    "{name} {} you to war with {}",
+                    "{} {} you to war with {}",
+                    cap(&them),
                     verb_for(&name, "call"),
                     names(view, &[c.target])
                 ),
@@ -932,9 +944,9 @@ pub fn empire_page(
                         "War starts when you end the turn.".into()
                     },
                     queued_line: if later {
-                        format!("War on {name} from turn {}.", action.effective_turn)
+                        format!("War on {them} from turn {}.", action.effective_turn)
                     } else {
-                        format!("War on {name} when you end the turn.")
+                        format!("War on {them} when you end the turn.")
                     },
                     replaces: replaces(view, orders, team, &action.order),
                 }
@@ -945,12 +957,12 @@ pub fn empire_page(
                 blocked: Some(why),
                 queued,
                 starts: String::new(),
-                queued_line: format!("War on {name} when you end the turn."),
+                queued_line: format!("War on {them} when you end the turn."),
                 replaces: None,
             },
         }
     });
-    Some(EmpirePage {
+    let mut page = EmpirePage {
         team,
         name,
         faction: row.face,
@@ -988,7 +1000,19 @@ pub fn empire_page(
             }
             _ => None,
         }),
-    })
+    };
+    // Once the game is over there is nothing left to answer, offer, give or declare, as on the web.
+    if view.finished {
+        page.answers.clear();
+        page.sent.clear();
+        page.offers.clear();
+        page.offers_note = None;
+        page.gift = None;
+        page.endings.clear();
+        page.war = None;
+        page.can_deal = false;
+    }
+    Some(page)
 }
 
 /// A queued deal's terms in a few words, yours first: "You give 40 Gold, 5 Gold a turn; they give 2 Iron".

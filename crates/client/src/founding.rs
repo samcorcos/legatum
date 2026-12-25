@@ -62,7 +62,7 @@ pub fn found_blocker_text(view: &PlayerView, blocker: &FoundBlocker, brief: bool
         FoundBlocker::NotAFounder => "Only Settlers or Roman melee veterans found cities.".into(),
         FoundBlocker::NeedsPromotion if brief => "Needs promotion".into(),
         FoundBlocker::NeedsPromotion => {
-            "Fight until this melee unit earns its first promotion.".into()
+            "To found a city, this unit must first earn a promotion.".into()
         }
         FoundBlocker::NeedsFullHealth { .. } if brief => "Needs full health".into(),
         FoundBlocker::NeedsFullHealth { hp } => {

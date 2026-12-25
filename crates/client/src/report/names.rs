@@ -107,8 +107,22 @@ pub fn age_name(era: &str) -> String {
     }
 }
 
-/// TS `withThe`: the peoples named in the plural take an article mid-sentence.
+/// TS `withThe`: the peoples named in the plural take an article mid-sentence. A team of two, "Mongols & Rome",
+/// reads "the Mongols and Rome".
 pub fn with_the(name: &str) -> String {
+    let empire = |n: &str| {
+        Faction::ALL
+            .iter()
+            .any(|f| n.split(" · ").next() == Some(legatum_core::data::faction_name(*f)))
+    };
+    let team: Vec<&str> = name.split(" & ").collect();
+    if let [first @ .., last] = &team[..]
+        && !first.is_empty()
+        && team.iter().all(|n| empire(n))
+    {
+        let first: Vec<String> = first.iter().map(|n| with_the(n)).collect();
+        return format!("{} and {}", first.join(", "), with_the(last));
+    }
     match name.split(" · ").next() {
         // `PEOPLE_NAME`'s values that are also empire names.
         Some("Mongols" | "Aztecs" | "Celts" | "Inca") => format!("the {name}"),
@@ -161,12 +175,12 @@ impl Ctx<'_> {
         }
     }
 
-    /// "You" or the empire.
+    /// "You", or the empire as a sentence names it: "the Celts", "Sparta".
     pub fn who(&self, p: PlayerId) -> String {
         if p == self.me() {
             "You".into()
         } else {
-            self.empire_of(p)
+            with_the(&self.empire_of(p))
         }
     }
 
@@ -175,7 +189,7 @@ impl Ctx<'_> {
         if p == self.me() {
             "you".into()
         } else {
-            self.empire_of(p)
+            with_the(&self.empire_of(p))
         }
     }
 
@@ -190,17 +204,22 @@ impl Ctx<'_> {
         }
     }
 
-    /// "your", "Sparta's", "Barbarians'".
+    /// "your", "Sparta's", "the Mongols'", "Barbarians'".
     pub fn whose(&self, p: PlayerId) -> String {
         if p == self.me() {
             "your".into()
         } else {
-            possessive_of(&self.empire_of(p))
+            possessive_of(&with_the(&self.empire_of(p)))
         }
     }
 
-    /// A team's empire (TS `ctx.empireName`).
+    /// A team's empire as a sentence names it: "the Celts", "Sparta".
     pub fn empire(&self, team: TeamId) -> String {
+        with_the(&self.empire_label(team))
+    }
+
+    /// A team's bare name (TS `ctx.empireName`), for the verb that follows.
+    pub fn empire_label(&self, team: TeamId) -> String {
         if unmet_team(self.after, team) {
             UNKNOWN_EMPIRE.into()
         } else {
@@ -349,5 +368,22 @@ impl Ctx<'_> {
             .iter()
             .find(|c| c.id == city)
             .map(|c| c.walls_upgrades)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::with_the;
+
+    #[test]
+    fn a_people_takes_the_and_a_team_of_two_is_joined_with_and() {
+        assert_eq!(with_the("Celts · AI 2"), "the Celts · AI 2");
+        assert_eq!(with_the("Rome"), "Rome");
+        assert_eq!(with_the("Mongols & Aztecs"), "the Mongols and the Aztecs");
+        assert_eq!(
+            with_the("Mongols & Rome & Celts"),
+            "the Mongols, Rome and the Celts"
+        );
+        assert_eq!(with_the("Rome · Ann & Bo"), "Rome · Ann & Bo");
     }
 }

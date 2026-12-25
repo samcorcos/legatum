@@ -9,9 +9,9 @@
 //! a line says how many are left out), what waits on the tile after a win (`aftermath.ts`), and what a capture does to a
 //! victory hold (`holdSources.ts`).
 
-use crate::air::owner_name;
 use crate::founding::empire_if_met;
 use crate::goals::goal_vp;
+use crate::look::{kind_name, met_faction};
 use crate::marks::own_unit;
 use crate::path::PathStep;
 use crate::pickers::unit_name;
@@ -80,6 +80,9 @@ pub struct Side {
     /// The unit that fights, and as whose, for its picture; none for a city.
     #[serde(skip)]
     pub unit: Option<(UnitKind, Option<Faction>)>,
+    /// The unit is a barbarian's, drawn as a raider.
+    #[serde(skip)]
+    pub barbarian: bool,
 }
 
 /// One strength term (TS `WhyTerm`).
@@ -207,8 +210,8 @@ fn faction_of(view: &PlayerView, owner: PlayerId) -> Option<Faction> {
 }
 
 /// The city owner's name for its Walls ("Alpine Redoubt").
-fn walls_name(view: &PlayerView, city: &CityView) -> &'static str {
-    match faction_of(view, city.owner) {
+pub fn walls_name(view: &PlayerView, city: &CityView) -> &'static str {
+    match met_faction(view, city.owner) {
         Some(f) => data::building_name_for(f, BuildingKind::Walls),
         None => data::building_name(BuildingKind::Walls),
     }
@@ -454,7 +457,7 @@ fn last_city_line(view: &PlayerView, city: &CityView) -> Option<String> {
     Some(format!(
         "Taking {} eliminates {}. Their army {fate}.",
         city.name,
-        with_the(&owner_name(view, owner.id))
+        with_the(&empire_if_met(view, owner.id))
     ))
 }
 
@@ -814,7 +817,7 @@ pub fn later_line(view: &PlayerView, unit: &UnitView, target: Hex, turns: i32) -
             .max_by_key(|u| u.military),
     ) {
         (Some(c), _) => c.name.clone(),
-        (None, Some(u)) => format!("the enemy {}", unit_name(view, u.owner, u.kind)),
+        (None, Some(u)) => format!("the enemy {}", kind_name(view, u.owner, u.kind)),
         (None, None) => "the target".into(),
     };
     let when = match turns {
@@ -828,8 +831,8 @@ pub fn later_line(view: &PlayerView, unit: &UnitView, target: Hex, turns: i32) -
 }
 
 /// The card for `unit`'s attack on `target`. `f` is the core's forecast of it; `assault` its pooled fight at a city,
-/// this attack's and the others `alongside` found. `view` counts a War declared this turn as made
-/// (`legatum_core::forecast::project_wars_on_view`), as `f` does. `others`: your attacks on the same target that `f` and
+/// this attack's and the others `alongside` found. `f` counts a War declared this turn as made; `view` only one already
+/// queued: War is contact, so counting the one you are asked about would name an empire you have not met (#2805). `others`: your attacks on the same target that `f` and
 /// `assault` leave out.
 pub fn fight_card(
     view: &PlayerView,
@@ -856,10 +859,31 @@ pub fn fight_card(
     };
     let held = city.filter(|_| defender.is_none());
     let def_name = match (defender, city) {
-        (Some(u), _) => unit_name(view, u.owner, u.kind).to_string(),
+        (Some(u), _) => kind_name(view, u.owner, u.kind).to_string(),
         (None, Some(c)) => c.name.clone(),
         (None, None) => "Target".into(),
     };
+    // The core's table starts with the unit's name as its people call it: a stranger's says the plain kind (#2805).
+    let mut their_strength = strength(&f.defender_strength, held.is_some());
+    if let Some(c) = held {
+        let peoples =
+            faction_of(view, c.owner).map(|f| data::building_name_for(f, BuildingKind::Walls));
+        for t in &mut their_strength.terms {
+            if peoples == Some(t.label.as_str()) {
+                t.label = walls_name(view, c).into();
+            }
+        }
+    }
+    if let Some(u) = defender {
+        let peoples = unit_name(view, u.owner, u.kind);
+        if let Some(base) = their_strength
+            .terms
+            .first_mut()
+            .filter(|_| peoples != def_name)
+        {
+            base.label = base.label.replace(peoples, &def_name);
+        }
+    }
     let def_kind = defender.map(|u| (u.kind, faction_of(view, u.owner)));
 
     // The city's shot falls on your unit with the least health: it is in this fight only when that is this one.
@@ -989,7 +1013,7 @@ pub fn fight_card(
                 format!(
                     "Your unit stays in {} as its garrison until Peace with {}.",
                     c.name,
-                    owner_name(view, by)
+                    with_the(&empire_if_met(view, by))
                 )
             })
         })
@@ -1077,7 +1101,7 @@ pub fn fight_card(
     let whole = assault.filter(|a| a.garrison.is_some() || a.attacks > 1);
     if let (Some(a), Some(c)) = (whole, city) {
         let g = a.garrison.as_ref();
-        let garrison = g.map(|g| format!("{} garrison", unit_name(view, g.owner, g.kind)));
+        let garrison = g.map(|g| format!("{} garrison", kind_name(view, g.owner, g.kind)));
         let mut rows: Vec<(String, i32, i32, Option<String>)> = Vec::new();
         if a.city_hp > 0 && def_after != a.city_hp_after {
             rows.push((c.name.clone(), a.city_hp, a.city_hp_after, None));
@@ -1272,7 +1296,7 @@ pub fn fight_card(
         note("last-city", text, Tone::Bad, "ui-alert");
     }
     if let (Some(c), Some(g), None) = (city, &f.garrison, whole) {
-        let name = unit_name(view, g.owner, g.kind);
+        let name = kind_name(view, g.owner, g.kind);
         let text = match (g.shielded, ranged) {
             (true, _) => format!(
                 "{} takes damage first, then its {name} garrison.{}",
@@ -1483,6 +1507,7 @@ pub fn fight_card(
             lost,
             walls: None,
             unit: Some((unit.kind, my_faction)),
+            barbarian: false,
         }),
         them: Some(Side {
             name: def_name,
@@ -1491,7 +1516,8 @@ pub fn fight_card(
             max: held.map_or(data::UNIT_HP, |c| c.max_hp),
             lost: them_lost,
             walls: walls_bar,
-            unit: def_kind,
+            unit: defender.map(|u| (u.kind, met_faction(view, u.owner))),
+            barbarian: defender.is_some_and(|u| u.owner.is_barbarian()),
         }),
         why: Why {
             detail: Said {
@@ -1501,7 +1527,7 @@ pub fn fight_card(
             health,
             result,
             you: Some(strength(&f.attacker_strength, false)),
-            them: Some(strength(&f.defender_strength, held.is_some())),
+            them: Some(their_strength),
             block,
             notes,
             rules,

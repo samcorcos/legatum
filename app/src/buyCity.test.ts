@@ -44,6 +44,9 @@ describe('the price on the tile card', () => {
     expect(cityBuyTileLines(v, v.cities[2])[0].text).toBe('Buy for 600 Gold. Select the city to buy it.');
     const war = view(0, { city_buys: [{ city: 3, buyer: 0, price: 600, breakdown, blocker: 'You are at War with AI 2' }] });
     expect(cityBuyTileLines(war, war.cities[2])[0].text).toBe('Make Peace with Sparta to buy it.');
+    // A plural people takes "the".
+    const mongols = { ...war, players: players.map((p) => (p.id === 1 ? { ...p, faction: 'Mongols' as const } : p)) } as PlayerView;
+    expect(cityBuyTileLines(mongols, mongols.cities[2])[0].text).toBe('Make Peace with the Mongols to buy it.');
     expect(cityBuyTileLines(v, v.cities[3])).toEqual([]);
   });
   it('the owner reads what Byzantium would pay and how to raise it', () => {

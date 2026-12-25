@@ -589,8 +589,7 @@ impl Planner<'_> {
                 if let Some((unit, to)) = relief.into_iter().find_map(|u| {
                     let spot = enemy
                         .pos
-                        .within(u.range)
-                        .into_iter()
+                        .within_iter(u.range)
                         .filter(|h| {
                             *h != u.pos
                                 && *h != enemy.pos
@@ -764,6 +763,25 @@ impl Planner<'_> {
     }
 
     pub(crate) fn enemy_exposure_key(&self, pos: Hex) -> (i32, i32) {
+        if self.ctx.threat_units.is_empty() {
+            return (0, 0);
+        }
+        let Some(i) = self.view().index(pos) else {
+            return self.compute_enemy_exposure_key(pos);
+        };
+        if let Some(key) = self.enemy_exposure_memo.borrow().get(i).copied().flatten() {
+            return key;
+        }
+        let key = self.compute_enemy_exposure_key(pos);
+        let mut memo = self.enemy_exposure_memo.borrow_mut();
+        if memo.is_empty() {
+            memo.resize(self.view().tiles.len(), None);
+        }
+        memo[i] = Some(key);
+        key
+    }
+
+    fn compute_enemy_exposure_key(&self, pos: Hex) -> (i32, i32) {
         self.ctx
             .threat_units
             .iter()
@@ -786,7 +804,7 @@ impl Planner<'_> {
                     0
                 };
                 let reach = melee_reach.max(ranged_reach);
-                let remaining = (reach + 1 - e.pos.distance(pos)).max(0);
+                let remaining = (reach + 1 - distance).max(0);
                 if remaining > 0 {
                     (power + threat_power(self.view(), e), depth + remaining)
                 } else {
@@ -887,7 +905,7 @@ impl Planner<'_> {
         if dist == 1 {
             view.index(u.pos)?;
             let goal_idx = view.index(to)?;
-            let cost = self.ctx.move_costs[goal_idx]?;
+            let cost = self.ctx.move_cost_at(goal_idx)?;
             if (u.military && self.mil_dest.contains(&to)) || self.friendly_blocks(u, to) {
                 return None;
             }
@@ -898,7 +916,7 @@ impl Planner<'_> {
         // Only the shape is needed: the cost closure supplies fogged terrain/occupancy.
         // find_path_by_index_within reads only the map's geometry.
         let path = find_path_by_index_within(map, u.pos, to, u.max_moves, |_, bi| {
-            self.ctx.move_costs[bi].filter(|_| {
+            self.ctx.move_cost_at(bi).filter(|_| {
                 (bi == goal_idx || !self.ctx.hostile_at[bi])
                     && if u.military {
                         !self.ctx.friendly_military_at[bi] && !self.mil_dest.contains_index(bi)
@@ -932,13 +950,13 @@ impl Planner<'_> {
         if dist == 1 {
             view.index(u.pos)?;
             let goal_idx = view.index(to)?;
-            let cost = self.ctx.move_costs[goal_idx]?;
+            let cost = self.ctx.move_cost_at(goal_idx)?;
             return can_step(u.max_moves, u.max_moves, cost).then(|| vec![to]);
         }
         let goal_idx = view.index(to)?;
         let map = self.movement_map();
         let path = find_path_by_index_within(map, u.pos, to, u.max_moves, |_, bi| {
-            self.ctx.move_costs[bi].filter(|_| {
+            self.ctx.move_cost_at(bi).filter(|_| {
                 bi == goal_idx
                     || (!self.ctx.hostile_at[bi]
                         && if u.military {
@@ -1000,8 +1018,7 @@ impl Planner<'_> {
         let current = self.unit_exposure_key(u, u.pos);
         let mut spots: Vec<_> = u
             .pos
-            .within(u.max_moves.max(1))
-            .into_iter()
+            .within_iter(u.max_moves.max(1))
             .filter(|h| {
                 *h != u.pos
                     && self.ctx.reachable(u.pos, *h)

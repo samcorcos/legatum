@@ -1,4 +1,5 @@
 import { canResolveToEnd, isReadOnlyObserver, stepReport, toggleLastTurnReport, useGame } from '../store';
+import { connectionOver } from '../connectionWords';
 import { gameplayKeyAllowed } from '../gameplayKeys';
 import { readyAndPass } from '../ui/SeatBar';
 import { pendingDecisions } from '../turnFlow';
@@ -174,6 +175,8 @@ export function handleGameKey(e: KeyboardEvent) {
       const finished = s.views?.[s.seat];
       // A finished game's one action: reopen its report.
       if (finished?.finished) { if (finished.history) s.openGameReport(); break; }
+      // Once an online game's connection is over the turn button is off, and so is its key.
+      if (s.client?.kind === 'remote' && s.net && connectionOver(s.net)) break;
       if (e.shiftKey) readyAndPass();
       else if (!s.ready[s.seat]) {
         const view = s.views?.[s.seat];

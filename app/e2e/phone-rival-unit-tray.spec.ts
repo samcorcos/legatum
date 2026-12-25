@@ -73,7 +73,9 @@ for (const size of [{ width: 390, height: 664 }, { width: 320, height: 568 }]) t
     });
     expect(reach, 'the × answers over its whole height').toBeGreaterThanOrEqual(43);
     await become('Infantry', { ranged: 0, range: 0, strength: 60 });
-    await expect(tray.locator('.m-orb small', { hasText: 'Needs Mechanised Warfare' })).toBeVisible();
+    const reason = tray.locator('.m-orb small', { hasText: 'Needs Mechanised Warfare' });
+    await expect(reason).toBeVisible();
+    expect(await reason.evaluate((el) => getComputedStyle(el).color === getComputedStyle(el.parentElement!).color), 'a blocked order is muted, not red').toBe(true);
     await page.screenshot({ path: info.outputPath(`long-reason-${size.width}.png`) });
     for (const small of await tray.locator('.m-orb small').all()) expect(await small.evaluate((el) => el.scrollWidth - el.clientWidth), 'a reason fits its column').toBeLessThanOrEqual(0);
     const orbs = await tray.locator('.m-orb').evaluateAll((els) => els.map((el) => { const b = el.getBoundingClientRect(); return [b.left, b.right] as const; }));

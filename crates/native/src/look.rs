@@ -8,7 +8,7 @@
 //! would, so the card can carry its forecast. A long press never gives an order and never asks about War.
 
 use super::*;
-use crate::art::{Picture, production_art, unit_picture};
+use crate::art::{Picture, barbarian_picture, production_art, unit_picture};
 use legatum_client::look::{
     self as client, CityLook, Occupant, TileLook, TilePicture, UnitLook, city_choice,
 };
@@ -375,6 +375,13 @@ impl ClientSession {
 
     pub(super) fn look_snapshot(&self) -> LookSnapshot {
         let view = &self.view;
+        let figure = |kind, owner: PlayerId| {
+            if owner.is_barbarian() {
+                barbarian_picture(kind)
+            } else {
+                unit_picture(kind, client::met_faction(view, owner))
+            }
+        };
         let rows = |here: &[Occupant]| -> Vec<RowPicture> {
             here.iter()
                 .map(|o| {
@@ -383,8 +390,7 @@ impl ClientSession {
                         .city
                         .and_then(|id| view.cities.iter().find(|c| c.id == id));
                     RowPicture {
-                        picture: unit
-                            .map(|u| unit_picture(u.kind, client::met_faction(view, u.owner))),
+                        picture: unit.map(|u| figure(u.kind, u.owner)),
                         faction: city.and_then(|c| client::met_faction(view, c.owner)),
                     }
                 })
@@ -409,10 +415,13 @@ impl ClientSession {
                 );
             }
             Some(LookAt::Unit(id)) => {
-                out.unit = client::unit_look(view, id).map(|look| UnitCard {
-                    picture: unit_picture(look.kind, look.owner.faction),
-                    look,
-                });
+                let unit = view.units.iter().find(|u| u.id == id);
+                out.unit = unit
+                    .zip(client::unit_look(view, id))
+                    .map(|(u, look)| UnitCard {
+                        picture: figure(u.kind, u.owner),
+                        look,
+                    });
             }
             None => {}
         }

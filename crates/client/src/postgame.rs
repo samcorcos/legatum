@@ -5,6 +5,7 @@
 
 use crate::deals::thousands;
 use crate::diplomacy::{empire_name, is_score_game, player_name, plural_people};
+use crate::report::{cap, with_the};
 use legatum_core::history::{Chronicle, EmpireHistory, GameHistory};
 use legatum_core::view::PlayerView;
 use legatum_core::{BuildingKind, Faction, PlayerId, TeamId};
@@ -486,8 +487,9 @@ fn story(chronicle: &[Chronicle], timeline: &[Told]) -> Vec<Entry> {
 }
 
 fn tell(c: &Chronicle, view: &PlayerView) -> Told {
-    let name = |id: PlayerId| name_of(view, id);
-    let team = |t: TeamId| team_of(view, t);
+    // Names as they stand in the middle of a sentence ("the Mongols"); the finished line is capitalised.
+    let name = |id: PlayerId| with_the(&name_of(view, id));
+    let team = |t: TeamId| with_the(&team_of(view, t));
     let mine = |id: PlayerId| crate::rel::team_of(view, id) == Some(view.team);
     let ours = |t: TeamId| t == view.team;
     let tone = |yours: bool| if yours { "mine" } else { "neutral" };
@@ -561,7 +563,7 @@ fn tell(c: &Chronicle, view: &PlayerView) -> Told {
                 (Some(by), Some(other)) => {
                     format!("{} declared war on {}", team(*by), object(other))
                 }
-                _ => format!("War between {} and {}", object(*a), object(*b)),
+                _ => format!("{} went to war with {}", team(*a), object(*b)),
             };
             let yours = ours(*a) || ours(*b);
             let tone = match yours {
@@ -573,12 +575,9 @@ fn tell(c: &Chronicle, view: &PlayerView) -> Told {
         }
         Chronicle::Peace { turn, a, b } => {
             let yours = ours(*a) || ours(*b);
-            let text = if yours {
-                let them = if ours(*b) { *a } else { *b };
-                format!("{} made peace with {}", team(view.team), team(them))
-            } else {
-                format!("Peace between {} and {}", team(*a), team(*b))
-            };
+            // Your side comes first.
+            let (x, y) = if ours(*b) { (*b, *a) } else { (*a, *b) };
+            let text = format!("{} made peace with {}", team(x), team(y));
             (*turn, text, yours, tone(yours))
         }
         Chronicle::Era {
@@ -638,7 +637,7 @@ fn tell(c: &Chronicle, view: &PlayerView) -> Told {
             let who = name(*player);
             let whose = match who.as_str() {
                 "You" => "your",
-                _ if plural_people(&who) => "their",
+                _ if plural_people(&name_of(view, *player)) => "their",
                 _ => "its",
             };
             let text = format!("{who} completed {whose} goal: {goal}");
@@ -649,7 +648,7 @@ fn tell(c: &Chronicle, view: &PlayerView) -> Told {
             let who = name(*player);
             let text = if *player == view.me {
                 "Your empire fell".into()
-            } else if plural_people(&who) {
+            } else if plural_people(&name_of(view, *player)) {
                 format!("{who} were eliminated")
             } else {
                 format!("{who} was eliminated")
@@ -681,7 +680,7 @@ fn tell(c: &Chronicle, view: &PlayerView) -> Told {
                 format!("{who} fell below the VP target")
             } else if who == "You" {
                 "Your empire fell".into()
-            } else if (!ours(*t) && members().count() > 1) || plural_people(&who) {
+            } else if (!ours(*t) && members().count() > 1) || plural_people(&team_of(view, *t)) {
                 format!("{who} were eliminated")
             } else {
                 format!("{who} was eliminated")
@@ -724,7 +723,7 @@ fn tell(c: &Chronicle, view: &PlayerView) -> Told {
                 Chronicle::Eliminated { .. } => "ui-cross",
                 Chronicle::HoldStarted { .. } | Chronicle::HoldBroken { .. } => "vp",
             },
-            text,
+            text: cap(&text),
             tone,
             mark: match tone {
                 "against" => "bad",

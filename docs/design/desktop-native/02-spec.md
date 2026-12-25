@@ -74,7 +74,7 @@ With decisions left, `End turn` is still reachable (Shift+Return), and asks once
 Fixed in the bottom-left corner at every size and in every state. The lens label sits on its top edge and opens the lens slip [`lens`]: one choice (Default, Settle, Yields) and two switches (Resources, Grid), Yields keeps its key, Y. Ping, when you have a human teammate, is a small button on the same edge.
 
 ### Turn block
-196 px of ink at the right end. Top line: `Next of N` or `All done`, with Return. Middle: the decision or `End turn`, in the display face. Bottom: date and turn. In multiplayer it also shows who is still playing, and the timer. Waiting for others: `Waiting for Marcus` with `Take back` as a quiet link.
+196 px of ink at the right end; when it waits for the connection it is disabled paper that names the connection instead (while the app reconnects, the next decision can still be opened). Top line: `Next of N` or `All done`, with Return. Middle: the decision or `End turn`, in the display face. Bottom: date and turn. In multiplayer it also shows who is still playing, and the timer. Waiting for others: `Waiting for Marcus` with `Take back` as a quiet link.
 
 ### Unit [`unit`]
 Portrait (96 px), name, class and level, health and moves, strength; then up to five actions, lead first. The lead is the one `unitLead` picks today. `More` opens a slip with the rest (Sleep, Auto-explore, Rename, Disband). Reachable tiles are lit on the map; that is the Move control, and there is no Move button.

@@ -5,6 +5,7 @@ import type { MState } from './test/fixtureState';
 import { goalDialogAvailable, goalDialogButton, goalDialogHeading, goalDialogOrder, goalRow } from './goalActionModel';
 import { goalPlateText } from './mobile/sheets/goalPlateText';
 import { RULES, factionGoalVp } from './data';
+import type { Faction, PlayerView } from './types';
 
 const viewOf = (state: MState) => { const c = new FixtureClient(); c.load(JSON.stringify(state)); return c.view(0); };
 
@@ -20,6 +21,20 @@ describe('the faction goal action, shared by the race panel row and the phone ro
     const orders = order.edit([]);
     expect(orders).toEqual([{ type: 'Action', action: { action: 'Swarm' } }]);
     expect(goalRow(view, orders)).toMatchObject({ type: 'action', ordered: true, why: null });
+  });
+
+  it('a Royal Tomb a rival took says who holds it, and "the" before a people', () => {
+    const view = viewOf(tombState(3, true));
+    const rival = view.players.find((p) => p.team !== view.team)!;
+    const lostTo = (faction: Faction, met: boolean) => goalRow({ ...view,
+      players: view.players.map((p) => (p.id === rival.id ? { ...p, faction } : p)),
+      diplomacy: { ...view.diplomacy, relations: [], met: met ? [rival.team] : [] },
+      actions: { ...view.actions, tomb: { ...view.actions!.tomb!, tomb: 1 } },
+      royal_tombs: [{ of: view.me, holder: rival.id, name: 'Thebes', at: [0, 0] }],
+    } as unknown as PlayerView, []);
+    expect(lostTo('Mongols', true)).toMatchObject({ type: 'standing', held: false, line: 'The Mongols hold it in Thebes. Retake the city.' });
+    expect(lostTo('Rome', true)).toMatchObject({ line: 'Rome holds it in Thebes. Retake the city.' });
+    expect(lostTo('Mongols', false)).toMatchObject({ line: 'An unknown empire holds it in Thebes. Retake the city.' });
   });
 
   it('pausing the Royal Tomb and reopening the country score nothing', () => {

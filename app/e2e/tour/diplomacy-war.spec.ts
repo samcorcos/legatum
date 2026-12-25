@@ -108,6 +108,7 @@ for (const size of SIZES) test.describe(`screen tour ${size.name}`, () => {
     await page.getByTestId('make-deal').click();
     const terms = page.getByTestId('deal-table');
     await expect(terms.getByTestId('deal-kind-Peace')).toHaveAttribute('aria-pressed', 'true');
+    await expect(terms.getByText('At War: make Peace first.')).toHaveCount(1);
     await expect(terms.getByTestId('deal-you-give')).toBeVisible();
     await expect(terms.getByTestId('deal-they-give')).toBeVisible();
     // The terms you edit come first: their add buttons and the answer are on screen, not under the cut.

@@ -11,3 +11,4 @@
   - **1,024-game paired full-roster `ai-bench.yml`** (run `50438663221`, `f95d58ac` vs `master 5dc7118b`, seeds `74001..75024`, `0/0` panics): clean roster, zero statistically significant regressions (smallest `p = 0.371`).
   - **`tools/sim/human_bench.py`** (`supply-off-2254` vs `supply-on-2254`): **`Gate: PASS`** (`proxy` `16/16 -> 16/16`, `0/0` panics; `checkpoints` `defense` `66.7% -> 69.8%` [`+3.1 pp`, `aztecs-hold-chalco-texcoco` `75.0% -> 93.8%`]; `replay` `rome-3` `held_out` `storm counter` `48.4% -> 51.6%` [`+3.1 pp`]).
   - `1,168/1,168` `legatum-ai` unit tests (including 2 new Hard Sparta regression tests), `12/12` `determinism` pins, and refreshed `scripted_hard_city_fire_tape` pass.
+- **2026-12-24 (#2969):** any seat given a params file in the head-to-head above played without search. On the shipped Hard, seats with the gene won 1053 of 2048 games (51.4%, 95% range 49.3% to 53.6%), which can't be told from no effect.

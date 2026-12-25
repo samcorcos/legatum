@@ -2,7 +2,8 @@
 // desktop reveal (`ui/GameOver.tsx`) and the phone's end plate (`mobile/moments/EndGamePlate.tsx`): one wording,
 // never two. Presentation only: every fact comes from the view and its standings.
 import { FACTION_INFO } from './data';
-import { pluralPeople } from './plural';
+import { pluralName, upperFirst } from './plural';
+import { withThe } from './resources';
 import type { PlayerId, PlayerPublic, PlayerView } from './types';
 import { isScoreGame, ordinal, scoreTurnLimit, thousands, type ScoreRow } from './score';
 import type { TeamTrack } from './vp';
@@ -11,13 +12,13 @@ import { turnsWord } from './victoryHold';
 /** How the game was won: the last team standing, the last original capital, holding the VP target, or the most VP at the turn limit. */
 export function winReason(winner: TeamTrack, tracks: TeamTrack[], holdTurns: number, gameWon?: string, neutral = false, turnLimit?: number | null, scoreGame = false): string {
   const you = winner.members.length > 1 ? 'Your team' : 'You';
-  const name = !neutral && winner.isMine ? you : winner.label;
+  const mine = !neutral && winner.isMine;
+  const name = mine ? you : upperFirst(withThe(winner.label));
+  const plural = mine ? you === 'You' : pluralName(winner.label);
   if (tracks.every((t) => t === winner || !t.alive)) {
-    const plural = name === 'You' || name.includes(' & ') || pluralPeople(name);
     return `${name} ${plural ? 'are' : 'is'} the last empire standing.`;
   }
   if (gameWon !== undefined && /\bholds the last capital\b/.test(gameWon)) {
-    const plural = name === 'You' || name.includes(' & ') || pluralPeople(name);
     return `${name} ${plural ? 'hold' : 'holds'} the last original capital: every rival's has been taken or destroyed.`;
   }
   // A score game (Blitz) ends on the highest score, which the engine's reason names.
@@ -90,7 +91,7 @@ export function outcomeFor(view: PlayerView, tracks: TeamTrack[], { myId, defeat
     : observer ? (winner ? 'Game complete' : 'No victor')
     : winner ? (won ? heroTitle : `Victor: ${heroTitle}`) : 'No victor';
   const title = defeated ? 'Defeat'
-    : observer ? (draw ? 'Draw' : winner ? `${heroTitle} ${winner.members.length > 1 || pluralPeople(heroTitle) ? 'win' : 'wins'}` : 'Game over')
+    : observer ? (draw ? 'Draw' : winner ? `${upperFirst(withThe(heroTitle))} ${pluralName(heroTitle) ? 'win' : 'wins'}` : 'Game over')
     : won ? 'Victory' : draw ? 'Draw' : 'Defeat';
   const reason = defeated ? null : winner ? winReason(winner, tracks, holdTurns, gameWon, observer, view.turn_limit, isScoreGame(view)) : 'No team prevailed.';
   const tone: OutcomeTone = defeated ? 'fallen' : observer ? (draw ? 'draw' : 'victory') : won ? 'victory' : draw ? 'draw' : 'lost';

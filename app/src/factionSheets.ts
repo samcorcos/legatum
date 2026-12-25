@@ -114,7 +114,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     lore: 'The Nile flood fed the builders of Egypt. In play, each city chooses between building with its Food and growing with it.',
     ratings: { aggression: 2, economy: 5, complexity: 5 },
     pairs: [
-      { strength: `Egyptian cities get +${RULES.egyptNileFoodPercent - 100}% Food, and surplus Food builds what the city is working on.`, strengthDetail: `Egyptian cities get +${RULES.egyptNileFoodPercent - 100}% Food. Food beyond what their people eat builds whatever the city is working on, units and Settlers included${EGYPT_NILE_BUILD_PERCENT === 100 ? '' : `: ${EGYPT_NILE_BUILD_PERCENT} progress for every 100 Food`}.`, price: "Egypt has no Production. A city that is building doesn't grow: switch it to Grow to grow it.", strengthIcon: 'yield-food', priceIcon: 'yield-production' },
+      { strength: `Egyptian cities get +${RULES.egyptNileFoodPercent - 100}% Food, and surplus Food builds what the city is working on.`, strengthDetail: `Egyptian cities get +${RULES.egyptNileFoodPercent - 100}% Food. Food beyond what their people eat builds whatever the city is working on, units and Settlers included${EGYPT_NILE_BUILD_PERCENT === 100 ? '' : `: ${EGYPT_NILE_BUILD_PERCENT} progress for every 100 Food`}.`, price: 'You have no Production, and a city that builds stops growing.', priceDetail: "Egypt has no Production. A city that is building doesn't grow: switch it to Grow to grow it.", strengthIcon: 'yield-food', priceIcon: 'yield-production' },
       { strength: 'Royal Granary replaces the Granary and gives +3 Food total.', strengthIcon: 'building-royalgranary', onCard: true },
       specialRow('Egypt', 'unit-chariot-archer'),
     ],
@@ -126,8 +126,8 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     lore: 'Roman veterans received land after military service. In play, each new city costs a seasoned soldier, leaving fewer defenders in the field.',
     ratings: { aggression: 5, economy: 2, complexity: 5 },
     pairs: [
-      { strength: 'A melee veteran at full health can found a city.', strengthDetail: 'A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed.', price: 'Rome cannot train or buy Settlers.', strengthIcon: 'faction-rome', priceIcon: 'unit-settler' },
-      { strength: `Roman units gain +${RULES.romeBarbarianBonusPercent}% combat strength against barbarians. Clearing a camp on a valid site founds a city instead of paying Gold.`, price: 'Barbarians spawn more camps on Rome’s frontier and prefer raiding Roman cities.', strengthIcon: 'ui-camp', priceIcon: 'ui-camp' },
+      { strength: 'A melee veteran at full health can become a city.', strengthDetail: 'A full-health melee veteran (level 1 or higher) can found a city; the unit is consumed.', price: 'Rome cannot train or buy Settlers.', strengthIcon: 'faction-rome', priceIcon: 'unit-settler' },
+      { strength: `Clearing a barbarian camp can found a city there. Your units get +${RULES.romeBarbarianBonusPercent}% strength against barbarians.`, strengthDetail: `Roman units gain +${RULES.romeBarbarianBonusPercent}% combat strength against barbarians. Clearing a camp on a valid site founds a city instead of paying Gold.`, price: 'Barbarians spawn more camps on Rome’s frontier and prefer raiding Roman cities.', strengthIcon: 'ui-camp', priceIcon: 'ui-camp' },
       specialRow('Rome', 'unit-legionary'),
       { strength: 'Castrum replaces Walls. Upgrading a melee unit in its city restores 50 health.', strengthDetail: 'Castrum replaces Walls. Upgrading a melee unit in its city restores 50 health, up to full health, once per upgrade order.', strengthIcon: 'building-castrum', onCard: true },
     ],
@@ -140,7 +140,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     lore: 'Tawantinsuyu ran without coinage: subjects paid mit\'a labour tax, stone roads linked the Andes, and state granaries fed the empire.',
     ratings: { aggression: 3, economy: 5, complexity: 4 },
     pairs: [
-      { strength: `Mit'a: free unit upgrades, and 0 Gold upkeep for armies, cities, and Alliances.`, strengthDetail: `Unit upgrades cost 0 Gold, and armies, cities, and Alliances pay no Gold upkeep.`, price: `No Gold at all; each military unit past two costs ${RULES.incaMitaArmyFoodUpkeep} Food/turn from your cities.`, strengthIcon: 'yield-production', priceIcon: 'yield-food' },
+      { strength: 'Unit upgrades are free, and your units, cities and Alliances cost no Gold.', strengthDetail: `Mit'a: unit upgrades cost 0 Gold, and armies, cities, and Alliances pay no Gold upkeep.`, price: `You have no Gold. Each military unit past two costs ${RULES.incaMitaArmyFoodUpkeep} Food a turn.`, priceDetail: `You have no Gold. Each military unit past two costs ${RULES.incaMitaArmyFoodUpkeep} Food a turn, paid by your cities.`, strengthIcon: 'yield-production', priceIcon: 'yield-food' },
       { strength: `Start with a Warak'aq. Your units cross Hills and Forest for 1 move.`, strengthDetail: `Start with a Warak'aq instead of a Spearman. All Inca units spend 1 move to enter Hills or Forest (river crossings still add 1).`, strengthIcon: 'mark-move' },
       { strength: `Tambos replaces Roadworks (${RULES.tambosCost} Production, ${RULES.tambosRange}/${RULES.railwaysTambosRange} tile range, +1 Food, +${RULES.tambosHealBonus} health heal).`, strengthIcon: 'building-roadworks', onCard: true },
       specialRow('Inca', 'unit-archer'),
@@ -163,7 +163,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     ratings: { aggression: 1, economy: 5, complexity: 1 },
     pairs: [
       { strength: `${swissTollRule()} ${swissInterestRule()}`, price: 'Military unit upkeep is triple: 3 Gold a turn instead of 1.', strengthIcon: 'yield-gold', priceIcon: 'unit-spearman' },
-      { strength: SWISS_CHEAP_BUYS, price: 'A rival that captures one of your cities takes part of your treasury.', priceDetail: SWISS_CAPTURE_RULE, strengthIcon: 'building-market', priceIcon: 'city' },
+      { strength: 'You buy buildings and units for less Gold.', strengthDetail: SWISS_CHEAP_BUYS, price: 'A rival that captures one of your cities takes part of your treasury.', priceDetail: SWISS_CAPTURE_RULE, strengthIcon: 'building-market', priceIcon: 'city' },
       specialRow('Switzerland', 'unit-reislaufer'),
     ],
     counteredBy: 'Capture their cities to take a share of their treasury.',
@@ -175,7 +175,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     ratings: { aggression: 2, economy: 4, complexity: 4 },
     pairs: [
       { strength: `A city gains ${INDIA_NETWORK_PERCENT_PER_CITY}% Food and Production for every other Indian city within ${INDIA_NETWORK_RADIUS} tiles.`, price: `Cities lose ${INDIA_YIELD_PERCENT_PER_HEX}% of their yields for every tile beyond ${INDIA_CAPITAL_RADIUS} from your capital.`, priceDetail: `Corruption cuts all four yields by ${INDIA_YIELD_PERCENT_PER_HEX}% per tile beyond ${INDIA_CAPITAL_RADIUS} from the capital. At ${indiaZeroAt} tiles its Food, Gold and Science reach zero, though Production never falls below 3.`, strengthIcon: 'city', priceIcon: 'capital' },
-      { strength: 'Cities can be founded 3 tiles apart, closer than anyone else. Every city gets +1 Food.', strengthIcon: 'yield-food' },
+      { strength: 'Your cities can be just 3 tiles apart, and each gets +1 Food.', strengthDetail: 'Cities can be founded 3 tiles apart, closer than anyone else. Every city gets +1 Food.', strengthIcon: 'yield-food' },
       { strength: 'Revenue Office replaces the Market. Build one in every city to unlock the Imperial Diwan.', strengthDetail: `Revenue Office replaces the Market and keeps +3 Gold. Its city pays no city upkeep, but still counts toward the empire's city total. Build one in every owned city to unlock the Imperial Diwan; whoever holds its city scores ${factionGoalVp('India')} VP.`, strengthIcon: 'building-market-india', onCard: true },
       specialRow('India', 'unit-warelephant'),
     ],
@@ -200,7 +200,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     piecePairs: true,
     pairs: [
       { strength: 'Ruhr Foundry: +6 Production (a Forge gives +3).', strengthIcon: 'building-foundry', onCard: true },
-      { price: 'Each Production building in a German city costs 1 Food.', priceIcon: 'yield-food' },
+      { price: 'Each of your Production buildings eats 1 Food a turn.', priceDetail: 'Each Production building in a German city costs 1 Food. An upgraded building keeps the cost of the ones it replaced.', priceIcon: 'yield-food' },
       { strength: 'Your strategic deposits supply twice as much.', strengthIcon: 'resource-iron' },
       { strength: `Your Gold and Science projects turn ${GERMANY_PROJECT_GOLD_PERCENT}% and ${GERMANY_PROJECT_SCIENCE_PERCENT}% of a city’s Production into Gold and Science.`, strengthDetail: `Your Gold and Science projects turn ${GERMANY_PROJECT_GOLD_PERCENT}% and ${GERMANY_PROJECT_SCIENCE_PERCENT}% of a city’s Production into Gold and Science. Other empires get ${PROJECT_GOLD_PERCENT}% and ${PROJECT_SCIENCE_PERCENT}%.`, strengthIcon: 'yield-gold' },
       specialRow('Germany', 'unit-panzer'),
@@ -213,7 +213,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     lore: 'Celtic-speaking peoples formed many communities across Europe, not one state. In play, warbands raid and burn rather than hold what they take.',
     ratings: { aggression: 4, economy: 3, complexity: 5 },
     pairs: [
-      { strength: `A sack carries off ${RULES.celtsSackGoldPerPopulation} Gold per population and raises a warband camp near the ruins.`, price: 'Celts burn the cities they capture, except original capitals.', priceDetail: 'Celts burn the cities they capture, except original capitals, which they keep. A city you founded comes home intact when you retake it.', strengthIcon: 'yield-gold', priceIcon: 'city' },
+      { strength: `Burning a city pays you ${RULES.celtsSackGoldPerPopulation} Gold per population and raises a warband camp.`, strengthDetail: `A sack carries off ${RULES.celtsSackGoldPerPopulation} Gold per population and raises a warband camp near the ruins.`, price: 'Celts burn the cities they capture, except original capitals.', priceDetail: 'Celts burn the cities they capture, except original capitals, which they keep. A city you founded comes home intact when you retake it.', strengthIcon: 'yield-gold', priceIcon: 'city' },
       { strength: "Barbarians don't attack the Celts.", price: `Each barbarian camp within ${RULES.celtsWarbandFeedRadius} tiles of your cities costs ${RULES.celtsWarbandFeedGold} Gold a turn.`, strengthIcon: 'ui-camp', priceIcon: 'yield-gold' },
       specialRow('Celts', 'unit-gaesatae'),
     ],
@@ -239,7 +239,7 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     ratings: { aggression: 5, economy: 1, complexity: 3 },
     pairs: [
       { strength: 'Your military units start at level 1, level up faster and can reach level 6.', strengthDetail: `Your military units start at level 1, gain experience 50% faster and can reach level 6, Spartan Veteran. Each level adds ${RULES.promotion.strengthPercent}% to a unit’s strength.`, strengthIcon: 'unit-spartanhoplite' },
-      { strength: 'Capturing a city fully heals nearby melee units.', strengthDetail: 'Capturing a city fully heals your melee units within 2 tiles.', strengthIcon: 'mark-heal' },
+      { strength: 'Capturing a city fully heals your nearby melee units.', strengthDetail: 'Capturing a city fully heals your melee units within 2 tiles.', strengthIcon: 'mark-heal' },
       { price: 'Settlers and non-military buildings cost 50% more Production.', priceDetail: 'Settlers and non-military buildings cost 50% more Production. Walls, Walls upgrades and the Agoge cost the normal price.', priceIcon: 'unit-settler' },
     ],
     counteredBy: 'Hold behind Walls and protect your cities, so their wounded infantry cannot heal on capture.',
@@ -250,9 +250,9 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     lore: 'Classical Athens was known for civic debate and learning. In play, Athenian scholarship brings quick discoveries at a cost to its treasury.',
     ratings: { aggression: 1, economy: 4, complexity: 1 },
     pairs: [
-      { strength: 'Every ruin also gives you 20 Science.', price: 'Your Markets give +1 Gold instead of +3.', priceDetail: `Your Markets give +1 Gold a turn instead of +3, at the normal ${BUILDING_STATS.Market.cost} Production.`, strengthIcon: 'ruin', priceIcon: 'building-market' },
+      { strength: 'Every ruin also gives you 20 Science.', price: 'Your Markets give +1 Gold a turn instead of +3.', priceDetail: `Your Markets give +1 Gold a turn instead of +3, at the normal ${BUILDING_STATS.Market.cost} Production.`, strengthIcon: 'ruin', priceIcon: 'building-market' },
       { strength: 'The Lyceum replaces the Library and gives +5 Science a turn.', strengthIcon: 'building-lyceum', onCard: true },
-      { price: 'A rival that captures one of your cities gets a free technology you have and they lack.', priceDetail: 'A rival that captures one of your cities gets one free technology Athens knows that the captor lacks (once per city for each rival).', priceIcon: 'ui-trend-down' },
+      { price: 'A rival that captures one of your cities gets a free technology from you.', priceDetail: 'A rival that captures one of your cities gets one free technology Athens knows that the captor lacks (once per city for each rival).', priceIcon: 'ui-trend-down' },
       specialRow('Athens', 'unit-peltast'),
     ],
     counteredBy: 'Capture an Athenian city for a free technology Athens knows.',
@@ -265,9 +265,10 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
     ratings: { aggression: 4, economy: 3, complexity: 3 },
     pairs: [
       {
-        strength: 'Mass Conscription: land military units cost 50% Production and 50% Gold.',
+        strength: 'Your land military units cost half as much.',
         strengthDetail: 'Mass Conscription halves the Production and Gold cost of land military units (melee, ranged and mounted; Scouts and Aircraft are unaffected).',
-        price: 'Every land military unit requires city population 2+ and consumes 1 population on training or purchase.',
+        price: `Each land military unit costs 1 population and fights at −${RULES.russiaConscriptPenaltyPercent}% combat strength.`,
+        priceDetail: `A city needs population 2 or more to train or buy a land military unit, which takes 1 population. All your land military units fight at −${RULES.russiaConscriptPenaltyPercent}% combat strength, except Scouts and Aircraft.`,
         strengthIcon: 'unit-spearman',
         priceIcon: 'milestone-twenty-population',
       },
@@ -275,11 +276,6 @@ export const FACTION_SHEETS: Record<Faction, FactionSheet> = {
         strength: 'Your capital starts at population 2.',
         strengthDetail: 'Your capital starts at population 2, so it can train a land military unit on turn 1. Cities you found later start at population 1.',
         strengthIcon: 'capital',
-      },
-      {
-        price: `Land military units fight at −${RULES.russiaConscriptPenaltyPercent}% combat strength.`,
-        priceDetail: `Mass Conscription reduces the melee and ranged combat strength of Russian land military units by ${RULES.russiaConscriptPenaltyPercent}% (Scouts and Aircraft are unaffected).`,
-        priceIcon: 'ui-trend-down',
       },
       {
         strength: 'Zemstvo replaces the Mill and gives +4 Food and +1 Production.',

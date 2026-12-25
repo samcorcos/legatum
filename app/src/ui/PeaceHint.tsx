@@ -1,3 +1,4 @@
+import { withThe } from '../resources';
 import { usePlacedCard, type CardAnchor } from './usePlacedCard';
 
 /** Hover hint over a unit or city of a team at Peace (or allied) with a military unit selected (G2). `later`: War on them is
@@ -12,6 +13,7 @@ export function PeaceHint({ anchor, team, mouse, allied = false, later = false }
 
 /** The hint's words, shared with the touch card. */
 export function peaceHintText(team: string, allied: boolean, later: boolean) {
-  if (later) return <><b>War with {team} starts next turn.</b> You can attack then.</>;
-  return allied ? <><b>Allied with {team}.</b> Declaring War on an ally is a betrayal.</> : <><b>At Peace with {team}.</b> Declare War to attack.</>;
+  const them = withThe(team);
+  if (later) return <><b>War with {them} starts next turn.</b> You can attack then.</>;
+  return allied ? <><b>Allied with {them}.</b> Declaring War on an ally is a betrayal.</> : <><b>At Peace with {them}.</b> Declare War to attack.</>;
 }

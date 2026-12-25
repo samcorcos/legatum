@@ -172,7 +172,7 @@ function useStripFit() {
 function Online() {
   const net = useGame((s) => (s.client?.kind === 'remote' ? s.net : null));
   if (!net) return null;
-  return <Tip hoverOnly content={connectionTip(net)} className={`d-net${net.conn === 'open' ? '' : ' warn'}`}>{connectionWord(net.conn)}</Tip>;
+  return <Tip hoverOnly content={connectionTip(net)} className={`d-net${net.conn === 'open' ? '' : ' warn'}`}>{connectionWord(net)}</Tip>;
 }
 
 /** `menu` (with today's Cities button) and `extras` (a faction's own readout) are still the game's own parts until they

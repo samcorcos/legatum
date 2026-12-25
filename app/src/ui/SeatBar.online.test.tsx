@@ -51,9 +51,41 @@ it('waits for living online players and drops eliminated players from the waitin
   }));
   expect(label()).toBe('Resolving…');
   act(() => useGame.setState({ net: { ...useGame.getState().net!, conn: 'reconnecting' } }));
-  expect(container.querySelector('[role=timer]')?.textContent).toContain('Timer unavailable');
+  // With the connection down, the turn waits for that, not for the others: the button says it, once.
+  expect(container.querySelector('[role=timer]')?.textContent).toBe('Timer unavailable');
+  expect(label()).toBe('Reconnecting');
   act(() => useGame.setState({ net: { ...useGame.getState().net!, turnSecondsLeft: null } }));
   expect(container.querySelector('[role=timer]')).toBeNull();
+  // Still planning: the next decision can be opened while the app reconnects, and only then. Ready can't be given.
+  const button = () => container.querySelector<HTMLButtonElement>('.cta')!;
+  const anyway = () => container.querySelector<HTMLButtonElement>('.ready-anyway');
+  act(() => useGame.setState({ ready: [false] }));
+  expect(button().disabled).toBe(false);
+  expect(label()).not.toBe('Reconnecting');
+  expect(anyway()!.disabled).toBe(true);
+  act(() => useGame.setState({ net: { ...useGame.getState().net!, conn: 'closed' } }));
+  expect(button().disabled).toBe(true);
+  expect(button().textContent).toBe('Disconnected');
+  expect(anyway()).toBeNull();
+});
+
+it('puts the End turn question away once the connection is over, so the banner can be used, but not while it is retrying', async () => {
+  const mock = new FixtureClient();
+  await mock.newGame(await mock.standardSetup('7', 'India', 'Byzantium', 'Ana', 'Ben'));
+  const view = mock.view(0);
+  const orders = [[]];
+  const net = { status: { mode: 'server' as const, has_game: true, turn: view.turn, seats: [], is_local: false }, seats: [], mySeat: 0, conn: 'open' as const, turnSecondsLeft: null };
+  useGame.setState({
+    client: new RemoteClient(0, 'Ana'), views: [view], humans: [0], seat: 0, ready: [false], orders, errors: [[]], net,
+    endTurnConfirmation: { seat: 0, view, orders: orders[0] },
+  });
+  act(() => root.render(<SeatBar />));
+  const open = () => !!container.querySelector('dialog.end-turn-confirmation');
+  expect(open()).toBe(true);
+  act(() => useGame.setState({ net: { ...net, conn: 'reconnecting' } }));
+  expect(open()).toBe(true);
+  act(() => useGame.setState({ net: { ...net, conn: 'taken' } }));
+  expect(open()).toBe(false);
 });
 
 it('lets the host remove an open seat no guest has taken, so it stops holding up the turn', async () => {

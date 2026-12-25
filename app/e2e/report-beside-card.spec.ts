@@ -14,7 +14,7 @@ for (const [width, height] of [[1000, 600], [1280, 800], [1440, 900]]) test.desc
     const state = createState(setup);
     state.turn = 32;
     const [first, second] = state.cities;
-    for (const [city, name] of [[first, 'Sarai'], [second, 'Karakorum']] as const) Object.assign(city, { name, founder: 1, owner: 0 });
+    for (const [city, name] of [[first, 'Sarai'], [second, 'Karakorum']] as const) Object.assign(city, { name, founder: 1, owner: 0, resistance: 3 });
     await loadFixture(page, coreFixture(state), state.turn);
     await page.evaluate(() => {
       const game = (window as unknown as GameWindow).legatum.getState();
@@ -29,6 +29,8 @@ for (const [width, height] of [[1000, 600], [1280, 800], [1440, 900]]) test.desc
     await story();
     const card = page.locator('.moment-card'), report = page.locator('.report');
     await expect(card).toContainText('Sarai');
+    // Said on the card at every size: a short window hides the lines below the quote.
+    await expect(card.getByText('Makes nothing for 3 turns')).toBeInViewport({ ratio: 1 });
     await expect(report).toHaveCount(0);
     // Closing the first card brings the second, and frees the report.
     await card.getByRole('button', { name: 'Dismiss celebration' }).click();
@@ -48,18 +50,26 @@ for (const [width, height] of [[1000, 600], [1280, 800], [1440, 900]]) test.desc
     await expect(card).toHaveCount(0);
     await expect(line).toBeInViewport({ ratio: 1 });
     // Show on map on the last card opens the report with the same press: the place stays clear of it.
-    await stageHallReport(page, taken.slice(0, 1));
-    await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ reportOpen: true, focus: null }));
-    await expect(report).toHaveCount(0);
-    await card.getByRole('button', { name: /Show on map/ }).click();
-    await expect(report).toBeVisible();
-    await page.waitForTimeout(600);
-    await page.screenshot({ path: info.outputPath('show-on-map.png'), animations: 'disabled' });
-    const at = await page.evaluate((hex) => {
-      const p = (window as unknown as GameWindow).legatumMap.toScreen(hex), b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
-      return { x: p.x + b.left, y: p.y + b.top };
-    }, first.pos);
-    const box = (await report.boundingBox())!;
-    expect(at.x < box.x || at.x > box.x + box.width || at.y < box.y || at.y > box.y + box.height, 'the city is clear of the report').toBe(true);
+    // With another city's panel open too, a small window has the least room left.
+    for (const panel of [false, true]) {
+      await page.evaluate((id) => (window as unknown as GameWindow).legatum.getState().select(id === null ? null : { kind: 'city', id }), panel ? second.id : null);
+      await expect(page.locator('.city-panel')).toHaveCount(panel ? 1 : 0);
+      await stageHallReport(page, taken.slice(0, 1));
+      await page.evaluate(() => (window as unknown as GameWindow).legatum.getState().set({ reportOpen: true, focus: null }));
+      await expect(report).toHaveCount(0);
+      await card.getByRole('button', { name: /Show on map/ }).click();
+      await expect(report).toBeVisible();
+      await page.waitForTimeout(600);
+      await page.screenshot({ path: info.outputPath(`show-on-map${panel ? '-city-panel' : ''}.png`), animations: 'disabled' });
+      // The whole banner is clear, not only the tile: its name and meters say which city this is.
+      const banner = await page.evaluate((id) => {
+        const map = (window as unknown as { legatumMap: { banners: { city: number; cover: { x: number; y: number; w: number; h: number } }[] } }).legatumMap;
+        const { cover } = map.banners.find((x) => x.city === id)!, b = document.querySelector('[data-game-map]')!.getBoundingClientRect();
+        return { x: cover.x + b.left, y: cover.y + b.top, w: cover.w, h: cover.h };
+      }, first.id);
+      const box = (await report.boundingBox())!;
+      const gap = Math.max(box.x - banner.x - banner.w, banner.x - box.x - box.width, box.y - banner.y - banner.h, banner.y - box.y - box.height);
+      expect(gap, `the city and its banner are clear of the report${panel ? ' beside a city panel' : ''}`).toBeGreaterThan(4);
+    }
   });
 });

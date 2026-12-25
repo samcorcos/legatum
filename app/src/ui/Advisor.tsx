@@ -472,7 +472,7 @@ export function AdvisorRing({ target, still, placed, onTargetKind }: { target: A
       }
       // On the desktop a side panel can stand over the tile: bring it out once, as the step arrives, never against a later pan.
       const waited = performance.now() - askedAt;
-      if (target.kind === 'tile' && !next && !inShell() && jumps < 1 && waited > 600 && waited < 1500 && tileInWindow(target.hex)) {
+      if (target.kind === 'tile' && !next && !inShell() && jumps < 1 && waited > 800 && waited < 1500 && tileInWindow(target.hex)) {
         jumps++;
         useGame.getState().jumpTo(target.hex, true);
       }
@@ -855,11 +855,12 @@ export function Advisor({ shell = false }: { shell?: boolean } = {}) {
             panned.current = shown;
             let shift = nextLeft < innerWidth / 2 ? right + 8 - Math.min(...covered.map((r) => r.left)) : left - 8 - Math.max(...covered.map((r) => r.right));
             // The step's tile keeps the clear margin the map's selection reveal wants from the side panels
-            // (`MapCanvas` hudObstacles), so a click on it next does not move the map a second time.
+            // (`MapCanvas` hudObstacles), so a click on it next does not move the map a second time
+            // (a city's wider banner may still move it a little).
             const at = step?.target?.kind === 'tile' ? tileOnScreen(step.target.hex) : null;
             if (at) {
               const margin = Math.max(100, 2.5 * at.radius);
-              for (const r of document.querySelectorAll('.game .report, .game .vp, .game .seatbar, .game .left-dock > *, .game .minimap, .game .map-lenses')) {
+              for (const r of document.querySelectorAll('.game .report, .game .vp, .game .seatbar > *, .game .left-dock > *, .game .minimap, .game .map-lenses')) {
                 const b = r.getBoundingClientRect();
                 if (!b.width || b.bottom + 10 <= at.y - margin || b.top - 10 >= at.y + margin) continue;
                 if (shift > 0 && b.left >= at.x) shift = Math.min(shift, b.left - 10 - margin - at.x);

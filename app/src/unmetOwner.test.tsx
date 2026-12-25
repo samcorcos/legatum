@@ -79,7 +79,6 @@ it('the city card, desktop and phone, names the owner only once you have met it'
   for (const card of [
     (v: PlayerView) => <CityLookTray city={city} view={v} />,
     (v: PlayerView) => <ForeignCityActions city={city} view={v} />,
-    (v: PlayerView) => <ForeignCityActions city={city} view={v} compact />,
   ]) {
     const unmet = await shown(card(view([])));
     expect(unmet).toMatch(/Unknown empire|You haven't met this empire yet/);
@@ -109,7 +108,7 @@ it('a city an ally shows you hides the rules only its people have', async () => 
   const mongol = await texts([], 'Mongols', bare);
   expect(mongol).toContain("No Walls: can't fire");
   expect(mongol).not.toContain('Mongol');
-  expect(await texts([1], 'Mongols', bare)).toContain('Mongols never build Walls');
+  expect(await texts([1], 'Mongols', bare)).toContain("Can't fire: the Mongols never build Walls");
 });
 
 it('a refused city site and an original capital leave the empire unnamed', () => {

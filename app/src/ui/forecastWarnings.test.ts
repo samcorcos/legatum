@@ -29,6 +29,22 @@ it('warns when a visible barbarian can reach a civilian before a distant capture
   v.units[v.units.length - 1].owner = enemy.id;
   expect(civilianCaptureRace(v, mover, target, 2)).toBeNull();
 });
+it("the capture race calls a stranger's unit by its plain kind, and a met people's by its own name (#2805)", async () => {
+  const client = new FixtureClient();
+  await client.newGame(await client.standardSetup('42', 'Switzerland', 'India', 'Ada', 'Bo'));
+  const v = client.view(0);
+  const mover = v.units.find((u) => u.owner === v.me && u.military)!;
+  const target = { q: 5, r: 5 };
+  const rival = v.players.find((p) => p.team !== v.team)!;
+  rival.faction = 'Rome';
+  v.units.push({ ...mover, id: 900, owner: 255, kind: 'Settler', military: false, pos: target });
+  v.units.push({ ...mover, id: 901, owner: rival.id, kind: 'Phalangite', military: true, pos: { q: 4, r: 5 } });
+  v.diplomacy.met = [rival.team];
+  expect(civilianCaptureRace(v, mover, target, 2)).toContain(': Legionary is already next to it');
+  v.diplomacy.met = [];
+  v.diplomacy.relations = [];
+  expect(civilianCaptureRace(v, mover, target, 2)).toContain(': Phalangite is already next to it');
+});
 beforeEach(async () => {
   const client = new FixtureClient();
   await client.newGame(await client.standardSetup('42', 'Switzerland', 'India', 'Ada', 'Bo'));
@@ -637,7 +653,7 @@ describe('built-in Siege mirrors core data::siege_cover (designer, 2026-10-28)',
 
 describe('occupation lock experiment', () => {
   it('warns before a unit enters a captured city and says what holds a locked unit', () => {
-    const rival = view.players.find((p) => p.team !== view.team)!;
+    const rival = view.players.find((p) => p.faction === 'Mongols')!;
     const mover = view.units.find((u) => u.owner === view.me && u.military)!;
     const away = { ...mover, pos: { q: city.pos.q + 3, r: city.pos.r } };
     expect(occupationLockWarning(view, away, city)).toBeNull();
@@ -648,13 +664,13 @@ describe('occupation lock experiment', () => {
     expect(occupationLockWarning(view, { ...away, pos: city.pos }, city)).toBeNull();
     const held = { ...mover, pos: city.pos, occupation_lock: rival.id };
     const heldName = itemName({ kind: 'Unit', unit: held.kind }, view.players.find((p) => p.id === held.owner)?.faction);
-    expect(occupationRefusal(view, held)).toBe(`${heldName} is holding ${city.name} down and cannot leave until Peace with ${ownerName(view, rival.id)}`);
-    expect(occupationRangedRefusal(view, held)).toBe(`${heldName} is holding ${city.name} down: no shooting until Peace with ${ownerName(view, rival.id)}`);
-    expect(occupationSelectionNotice(view, held)).toBe(`${heldName} is holding ${city.name} down: no orders until Peace with ${ownerName(view, rival.id)}.`);
-    expect(occupationLead(view, held)).toBe(`Garrisoning ${city.name}: holding the city down until Peace with ${ownerName(view, rival.id)}.`);
-    expect(occupationNote(view, held)).toContain(`${city.name}'s people will not accept your rule while ${ownerName(view, rival.id)} still fights. This unit cannot leave, shoot, or disband.`);
+    expect(occupationRefusal(view, held)).toBe(`${heldName} is holding ${city.name} down and cannot leave until Peace with the Mongols`);
+    expect(occupationRangedRefusal(view, held)).toBe(`${heldName} is holding ${city.name} down: no shooting until Peace with the Mongols`);
+    expect(occupationSelectionNotice(view, held)).toBe(`${heldName} is holding ${city.name} down: no orders until Peace with the Mongols.`);
+    expect(occupationLead(view, held)).toBe(`Garrisoning ${city.name}: holding the city down until Peace with the Mongols.`);
+    expect(occupationNote(view, held)).toContain(`${city.name}'s people will not accept your rule while the Mongols still fight. This unit cannot leave, shoot, or disband.`);
     const known = { ...view, diplomacy: { ...view.diplomacy, met: [rival.team] } };
-    expect(occupationTileLine(known, held)).toBe(`Garrison of ${city.name} · held here until Peace with ${ownerName(view, rival.id)}`);
+    expect(occupationTileLine(known, held)).toBe(`Garrison of ${city.name} · held here until Peace with the Mongols`);
     // A rival's unit held against you (#2104): the tile card names you in lower case.
     const theirs = { ...held, owner: rival.id, occupation_lock: view.me };
     expect(occupationTileLine(view, theirs)).toBe(`Garrison of ${city.name} · held here until Peace with you`);
@@ -667,7 +683,7 @@ describe('occupation lock experiment', () => {
   });
 
   it('a frozen city is never offered as a decision and says it is occupied', () => {
-    const rival = view.players.find((p) => p.team !== view.team)!;
+    const rival = view.players.find((p) => p.faction === 'Mongols')!;
     city.detail!.producing = null;
     city.detail!.production_queue = [];
     expect(idleCitiesNeedingProduction(view, []).map((c) => c.id)).toContain(city.id);
@@ -675,7 +691,7 @@ describe('occupation lock experiment', () => {
     city.occupation_lock = rival.id;
     expect(idleCitiesNeedingProduction(view, []).map((c) => c.id)).not.toContain(city.id);
     expect(cityProductionWarning(city, [], undefined, view)).toBeNull();
-    expect(cityOccupiedLine(view, city)).toBe(`Occupied: ${city.name} builds and buys nothing until Peace with ${ownerName(view, rival.id)}`);
+    expect(cityOccupiedLine(view, city)).toBe(`Occupied: ${city.name} builds and buys nothing until Peace with the Mongols`);
     expect(cityOccupiedLine(view, { ...city, owner: rival.id })).toBeNull();
   });
 
@@ -709,11 +725,15 @@ describe('occupation lock experiment', () => {
     const taken = { attacks: 1, city_hp: 0, city_hp_after: 0, capture_chance: 100, can_capture: true };
     const cities = rival.cities;
     rival.cities = 1;
-    expect(forecastModel(f, false, view, attacker, target, [], taken).rebelWarning).toBe(`Taking Lastholt eliminates ${ownerName(view, rival.id)}. Their army turns barbarian and raids the cities taken from them.`);
+    const known = { ...view, diplomacy: { ...view.diplomacy, met: [rival.team] } };
+    expect(forecastModel(f, false, known, attacker, target, [], taken).rebelWarning).toBe(`Taking Lastholt eliminates ${ownerName(view, rival.id)}. Their army turns barbarian and raids the cities taken from them.`);
+    // An empire not met yet stays unnamed (#2805).
+    const strangers = { ...view, diplomacy: { ...view.diplomacy, met: [], relations: [] } };
+    expect(forecastModel(f, false, strangers, attacker, target, [], taken).rebelWarning).toMatch(/^Taking Lastholt eliminates an unknown empire\. /);
     // Mid-sentence, a people takes "the" (#2883).
     const people = rival.faction;
     rival.faction = 'Inca';
-    expect(forecastModel(f, false, view, attacker, target, [], taken).rebelWarning).toMatch(/^Taking Lastholt eliminates the Inca\. /);
+    expect(forecastModel(f, false, known, attacker, target, [], taken).rebelWarning).toMatch(/^Taking Lastholt eliminates the Inca\. /);
     rival.faction = people;
     // Elimination lifts the occupation lock, so its warning would be false here.
     enemy.occupation_lock = rival.id as never;

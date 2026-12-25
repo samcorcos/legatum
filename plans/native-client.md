@@ -165,7 +165,8 @@ As built:
 - Diplomacy and the victory race (`crates/native/src/rivals.rs`, `NativeRivals.swift`; the rules and order slots in
   `crates/client/src/diplomacy.rs`, parity in `app/src/client.wasm.test.ts`): the race on the top bar, the Rivals
   page, and a met rival's page with offers to answer (the turn button's first decision), Peace, Alliance and Open
-  Borders at the AI's price now, Give Gold, treaty endings and Declare War (two taps), each queued order with ×;
+  Borders at the AI's price now, Give Gold, treaty endings and Declare War (two taps), each queued order with ×
+  (once the game is over the page only describes them, as on the web);
   headless in `crates/native/tests/client_diplomacy.rs`.
 - The top bar and turn button (#2730; `crates/native/src/this_turn.rs`, `TopBar.swift`, `TurnFoot.swift`, `NativeGold.swift`;
   headless in the module and `crates/native/tests/client_top_bar.rs`): Gold with its change a turn, the race with the rival's
@@ -201,7 +202,7 @@ As built:
   would it take? when they want more, Use their price when they would take less than you offer or would pay you, and Offer deal). The empire page's Make a deal and each offer row's Offer both
   open the deal table (the row's on that agreement at their price): one path to an offer. The Rivals page has a
   Coalition section against a runaway, and its dock's button is Join the coalition or a Declare War armed by a first
-  tap ("Declare War and join" when it also pledges); your own row opens the Score ledger, one empire at a time. Not yet: the Quick deals tab, Counter on an offer, the war plate's army comparison,
+  tap ("Declare War and join" when it also pledges); your own row opens the Score ledger, one empire at a time. Not yet: the Quick deals tab, the war plate's army comparison,
   goal controls, treaty marks, online games' quotes, and the full consequence lines on the deal table
   (what an Alliance costs, the wars it joins beyond the first line).
 
@@ -296,7 +297,8 @@ In the game the native session runs in online mode: its view comes from the host
 change, End turn is Ready (Keep planning takes it back; the app sends the state it wants, `end_turn` with `ready`, so a second tap changes nothing; Ready sends the plan with the automated cities' builds, exploring units' steps and campaigns' orders added, as the web's `toggleReady` does, `ClientSession::online_ready`), one hairline line on the map says who is away, and who is still planning once you are Ready (a tap opens the Players page), a Ready that would end the
 turn without away players asks first, and forecasts are asked of the host. A guest reconnects by itself with its
 seat's credential (kept between launches); another device taking the seat stops it; the host can remove a player
-or open a seat, and a late guest takes an open seat from the list. Rust holds the protocol and the screens' state;
+or open a seat, which ends the game on that player's phone and forgets the seat, and a late guest takes an open seat
+from the list. Rust holds the protocol and the screens' state;
 Swift moves bytes (one `URLSessionWebSocketTask`, a few requests). Tested on Linux against an in-test relay with the
 relay's frame rules (`crates/native/tests/online.rs`): two humans' turns, a team of two humans, reconnect, seat
 taken over, removal and leaving, a late guest, a Large map. Not yet: the host's turn timer setting, the invite
@@ -431,7 +433,8 @@ place (two perk cards, Choose bottom right; × "Decide later" puts it off for th
 unit that fights only at range fires on a tap at a target in range, or from its Ranged Attack orb (the strip's
 Ranged Attack confirms). Attacking an empire at Peace opens a Declare War page: the attack, its fight when War starts
 now, what else the declaration brings (`rivals::action_lines`) and what it replaces, then Keep the Peace or Declare
-War. It queues through the diplomacy path (`war_declaration`, `queue_diplomacy`), so the race shows "Declaring War";
+War. War needs no contact, so the page calls an empire not met "an unknown empire".
+It queues through the diplomacy path (`war_declaration`, `queue_diplomacy`), so the race shows "Declaring War";
 the attack goes with it only when War starts this turn. A captured city's page has a Raze row, asked first (above
 Defence when taken this turn; none for an original capital). Every refusal is the core's (`validate`), and exploring
 units take their `explore_step` at End turn. The orbs show the web's own icons (`UnitAction::icon`, after
@@ -521,14 +524,14 @@ a unit's one-line description, aircraft in the taps on a tile, these trays for a
 mark for the relation.
 
 As built (2026-12-23, #2705): the web phone's paintings on the city page and its builds (`crates/native/src/art.rs`,
-`NativeArt.swift`). A production row shows its unit, building, improvement, wonder or project and
-its cost with the yield's icon; the research goal's and the free technologies' lists show the painting and headline,
-without the cost. The city page pictures the build in hand, the builds after it and the buildings standing, and writes
-its yields, its tiles' yields and its Gold prices as figures with icons. Rust names every file;
-`crates/native/tests/fixtures/native-art.json` holds the answers for every people and is checked from both sides
+`NativeArt.swift`). A production row shows its unit, building, improvement, wonder or project and its cost with the
+yield's icon; the research goal's list shows the painting and headline, and the free technologies' list the painting and
+everything each one gives, both without the cost. The city page pictures the build in hand, the builds after it and the
+buildings standing, and writes its yields, its tiles' yields and its Gold prices as figures with icons. Rust names every
+file; `crates/native/tests/fixtures/native-art.json` holds the answers for every people and is checked from both sides
 (`art.rs`, `app/src/nativeArt.test.ts`). The effect, improvement and project paintings are copied at 128 px, those
-something draws, and at 256 px for a technology's details. `GamePicture` is the view for any painting by its path. Not yet (city page,
-against the web phone): the natural wonders a city holds.
+something draws, and at 256 px for a technology's details. `GamePicture` is the view for any painting by its path. Not
+yet (city page, against the web phone): the natural wonders a city holds.
 
 As built (2026-12-23): the Production page (`crates/native/src/production_page.rs`, `NativeProduction.swift`), after the
 web phone's city tray and build detail; it replaces the picker everywhere. What the city makes with its bar, the queue
@@ -543,15 +546,15 @@ tile of an improvement, every Walls upgrade), older and newer units folded under
 As built (2026-12-23): the Research page (`crates/native/src/research_page.rs`, `NativeResearch.swift`), after the web
 phone's. It replaces the research picker wherever that opened. The technology in progress with its bar (or, with nothing
 queued, the research goal and what comes first), the queue in order, then the eras still to finish as lists of
-technologies, the goal's row, and the finished eras folded under Finished eras. A tap opens a technology over the list:
-its price, its date, what it needs and everything it gives, with Research filled (first, the queue kept behind it) and
-+ Queue; a queued one has Research first and Remove. The advisor rings the technology, then Research. Not yet, against
-the web phone: Science by source; a unit's class and an improvement's own rule under its line, an upgrade named on the unit's line, and a
-free technology chosen on this page.
+technologies, the goal's row, the finished eras folded under Finished eras, and Science per turn, which unfolds to where
+it comes from. A tap opens a technology over the list: its price, its date, what it needs and everything it gives, with
+Research filled (first, the queue kept behind it) and + Queue; a queued one has Research first and Remove. The advisor
+rings the technology, then Research. Not yet, against the web phone: a unit's class and an improvement's own rule under
+its line, an upgrade named on the unit's line, and a free technology chosen on this page.
 
 As built (2026-12-21): aircraft and campaigns (`crates/client/src/air.rs`, `campaigns.rs`; `crates/native/src/air.rs`;
-`NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: what it is
-doing, the targets in reach with each strike's result (a Peace target says "Declare War first"), Scout, Move to
+`NativeAir.swift`, `NativeCampaign.swift`). The city page lists its aircraft; one opens its air wing page: its
+painting (also on the list rows and the aim bar), what it is doing, the targets in reach with each strike's result (a Peace target says "Declare War first"), Scout, Move to
 another city (hangar room shown), Upgrade (the Biplane's Fighter or Bomber choice, Gold and supply checked), and the
 filled button bottom right gives the chosen order (the best target is pre-chosen, `AirPage::best`: "Strike Surat"
 beside a quiet Wait, never a target whose Air Defence stops the strike; a Fighter's is "Stay on guard", with nothing
@@ -608,8 +611,11 @@ the web's timings and in its order (moves and other teams' fights first, then yo
   the top bar, the summary, the foot, the Lens sheet and the Settle key: `legatum_map_cover`; the medallions stand
   beside that middle), and arrives before its first blow. A tap or drag plays
   the rest at once and still does what it does. A pinch takes the camera, and usually plays the rest too, because its
-  two fingers also drag. The first unit's focus waits for the fights; after a tap the map still goes to that unit if it
-  is out of sight and still selected. The turn's summary and game moments wait until the fights are over or the player
+  two fingers also drag. The first unit's focus waits for the fights; after a tap the map still goes to that unit, once
+  the fights have played, if it is out of sight and still selected; a second tap before then keeps the map still.
+  A fight the camera goes to is placed half a tile below that middle (less when zoomed in close), which leaves its
+  figures more room under the top bar. A city, unit or Settle site the player asks to see goes to that same middle, not
+  the screen's; a tap or drag on the World map still centres the point on the screen. The turn's summary and game moments wait until the fights are over or the player
   touches the map (`legatum_map_fights`); an order given while a moment waits opens it. The Lens and World map buttons
   do not end the fights; going somewhere from their sheets does, as a drag does. Reduce Motion shows the end at once, with the damage figures still and the camera jumping rather than
   gliding; the map takes the setting when it starts and whenever it changes, and turned on during the fights it ends the wait too (`NativeGame.reduceMotion`); figures not yet shown then appear only within 5 s of the fights' start. A turn that resolves before the map has shown its first units plays no fights, and its report does not wait (`Stage::set_blank`). With nothing to play, a frame does no
@@ -763,7 +769,7 @@ VoiceOver reads the web's one line. A tap opens that supply's page, the web's su
 supply goes (a tap on a row shows its unit or city on the map, the next one each time), what builds in progress hold,
 the shortage, the spare and what it still pays for, and each deposit by its place. With nothing supplying or using it, the page is "No Iron yet", the no-deposit line and the deposit rule (#2630). For a supply you have none of while
 something waits on it (a building, unit, build or upgrade), the page says who needs it, lists what uses it, and says who holds the deposits you
-have seen (or that a Levy takes it); when there is a deposit you could take, the dock's filled Show on map goes to the
+have seen (or that a Levy or a lease takes it all); when there is a deposit you could take, the dock's filled Show on map goes to the
 nearest one. Nothing here is an order, so online it reads the seat's own view the same way.
 
 **The shared look (issue #2711).** All text is set in the game's own faces through `Atlas` (`Feel.swift`,

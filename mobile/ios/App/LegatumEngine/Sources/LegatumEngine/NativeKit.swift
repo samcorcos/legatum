@@ -24,19 +24,21 @@ struct PageFrame<Content: View, Dock: View>: View {
     let pinned: AnyView?
     /// Which part of the page shows: a new one starts at its top.
     let part: String
+    /// What the dock's buttons do now: when it changes, they ignore a second tap meant for the ones before.
+    let answers: String
     let onBack: () -> Void
     let content: () -> Content
     let dock: () -> Dock
     /// The advisor's tip, set by the game over its pages: it sits in the dock, above the call to action.
     @Environment(\.advisorPageTip) private var tip
-    /// The page has just appeared, or another took its place: its Back and dock ignore the second half of a double tap
-    /// meant for the button that led here (TapGuard.swift). Its body always works.
+    /// The page has just appeared, another took its place, or its dock changed (`answers`): its Back and dock ignore the
+    /// second half of a double tap meant for the button that was there (TapGuard.swift). Its body always works.
     @State private var fresh = true
     /// Which appearance the pending end of `fresh` belongs to.
     @State private var appearance = 0
 
     init(title: String, kicker: String? = nil, art: String? = nil, dismiss: PageDismiss = .back, showsDock: Bool = true,
-         pinned: AnyView? = nil, part: String = "", onBack: @escaping () -> Void,
+         pinned: AnyView? = nil, part: String = "", answers: String = "", onBack: @escaping () -> Void,
          @ViewBuilder content: @escaping () -> Content, @ViewBuilder dock: @escaping () -> Dock) {
         self.title = title
         self.kicker = kicker
@@ -45,6 +47,7 @@ struct PageFrame<Content: View, Dock: View>: View {
         self.showsDock = showsDock
         self.pinned = pinned
         self.part = part
+        self.answers = answers
         self.onBack = onBack
         self.content = content
         self.dock = dock
@@ -123,7 +126,7 @@ struct PageFrame<Content: View, Dock: View>: View {
         .font(Atlas.body(17))
         .background(Atlas.paper.ignoresSafeArea())
         .onAppear(perform: appeared)
-        .onChange(of: [title, part]) { _ in appeared() }
+        .onChange(of: [title, part, answers]) { _ in appeared() }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
     }

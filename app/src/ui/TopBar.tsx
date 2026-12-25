@@ -20,7 +20,7 @@ import { HoardReadout, TombReadout } from './FactionGoalProgress';
 import { DecadenceNote } from './DecadenceNote';
 import { pendingSpend } from './productionPurchases';
 import { TrainingLine, TrainingTip } from './Training';
-import { connectionTip, connectionWord } from '../connectionWords';
+import { connectionTip, connectionWord, retrying } from '../connectionWords';
 import { empireOfPlayer } from '../empires';
 import './eraChip.css';
 import { PointReadyChip } from './ageCard/PointReadyChip';
@@ -204,8 +204,8 @@ export function TopBar() {
       <div className="tb-right">
         {net && (
           <Tip content={connectionTip(net)} className={`net ${net.conn}`}>
-            <span className={`conn-dot ${net.conn === 'open' ? 'on' : 'warn'}`} />
-            <span className="net-word">{connectionWord(net.conn)}</span>
+            <span className={`conn-dot ${net.conn === 'open' ? 'on' : retrying(net) ? 'warn retrying' : 'warn'}`} />
+            <span className="net-word">{connectionWord(net)}</span>
           </Tip>
         )}
         {!godView && !readOnly && <PointReadyChip view={view} orders={orders ?? []} errors={errors ?? []} />}

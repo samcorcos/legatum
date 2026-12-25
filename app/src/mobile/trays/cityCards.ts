@@ -14,7 +14,7 @@ import { improvementName, improvementShortTitle, improvementSites, improvementWh
 import { effectiveProduction, productionQueue } from '../../orders';
 import { nileYields } from '../../resources';
 import { shortReason } from '../../whereToBuild';
-import type { CityView, Faction, ImprovementKind, Order, PlayerView, ProductionItem, ProductionOption, UnavailableOption } from '../../types';
+import type { CityView, Faction, ImprovementKind, Order, PlayerView, ProductionItem, ProductionOption, UnavailableOption, WonderLoss } from '../../types';
 import { hallStands } from '../../ui/goalText';
 import { isPermanentlyUnavailable, unavailableText, unitLines, upgradeChain } from '../../ui/productionChoices';
 
@@ -279,6 +279,9 @@ export interface CityNow {
   next: string | null;
   /** The head waits (for supply, or a lost wonder race): it is not being built this turn. */
   waiting: boolean;
+  /** A rival completed the wonder this city was building, and you have not chosen what it builds next, even with a queue
+   * waiting behind it. As the desktop panel's `raceLost`, except that it is null while Egypt works on the Royal Tomb. */
+  raceLost: WonderLoss | null;
   /** The choice was changed this turn and starts at Ready. */
   changed: boolean;
   /** Choosing a build is the city's decision now. */
@@ -311,6 +314,8 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
   const waiting = !producing && queue.length > 0;
   const item = producing ?? queue[0] ?? null;
   const tomb = city.owner === view.me && tombOnAfterOrders(view, orders);
+  const ordered = orders.some((o) => (o.type === 'SetProductionQueue' || o.type === 'SetProduction') && o.city === city.id);
+  const raceLost = !producing && !ordered && !tomb ? d.wonder_lost ?? null : null;
   const walls = !!d.walls_blocked && isWallsWork(producing);
   const status = !item ? '' : tomb ? 'Waits for the tomb' : walls ? 'Under attack' : waiting ? `Waiting: ${waitReason(city, item)}`
     : item.kind === 'Project' ? rateParts(projectRate(item.project, yields, faction, city.population, d)).text
@@ -359,7 +364,7 @@ export function cityNow(ctx: CityCtx, automated = false): CityNow {
   const setAside = changed && old && old.kind !== 'Project' && d.production_stored > 0 && !sameItem(old, item)
     ? { name: itemLabel(view, city, old), progress: costInFactionYield(faction ?? 'India', d.production_stored) } : null;
   return {
-    item, name: item ? itemLabel(view, city, item) : '', next, stored, cost: cost === null ? null : costInFactionYield(faction ?? 'India', cost), status, waiting, changed,
+    item, name: item ? itemLabel(view, city, item) : '', next, stored, cost: cost === null ? null : costInFactionYield(faction ?? 'India', cost), status, waiting, raceLost, changed,
     choose: city.owner === view.me && !item && !automated && !occupied, queue, rows, tomb, underAttack: walls && !tomb, level: queue[0] && isUpgradeWalls(queue[0]) ? level(1) : '', banked, setAside,
   };
 }

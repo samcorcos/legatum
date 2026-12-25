@@ -7,7 +7,8 @@
 // wording of the goal from `FACTION_GOAL`.
 import { useEffect, useId, useLayoutEffect, useRef } from 'react';
 import { FACTION_GOAL, FACTION_INFO, RULES, SWARM_GOAL, factionGoalRule, factionGoalTerms, factionGoalVp, itemName } from '../data';
-import { empireOfPlayer, unmetPlayer } from '../empires';
+import { empireIfMet, empireOfPlayer, unmetPlayer } from '../empires';
+import { empireHolds } from '../resources';
 import { answerDecision } from '../notice';
 import { clearAction, pendingRetire, retireEntry, retireProgress, sakokuDiffusion, swarmRows, swarmTotals, wildRows } from '../goalActions';
 import { effectiveProduction } from '../orders';
@@ -25,7 +26,6 @@ import { RingMedallion } from './ringMedallion';
 import { closeTips, Tip } from './Tip';
 import { VpSeal } from './vpParts';
 import { useCoarsePointer } from './useCoarsePointer';
-import { verbFor } from '../plural';
 import './EndTurnConfirmation.css';
 import './goalActions.css';
 
@@ -85,7 +85,7 @@ export function GoalActionRow() {
 function TombStandingRow({ view, tomb }: { view: PlayerView; tomb: import('../types').GoalCityView }) {
   const goal = FACTION_GOAL.Egypt, vp = factionGoalVp('Egypt');
   const held = tomb.holder === view.me;
-  const line = held ? `It stands in ${tomb.name}` : `${empireOfPlayer(view, tomb.holder)} ${verbFor(empireOfPlayer(view, tomb.holder), 'hold')} it in ${tomb.name}. Retake the city.`;
+  const line = held ? `It stands in ${tomb.name}` : `${empireHolds([empireIfMet(view, tomb.holder)])} it in ${tomb.name}. Retake the city.`;
   return <section className={`goal-action${held ? ' ordered' : ''}`} aria-label={`${goal.name}: your faction goal`} data-goal-action="Tomb" data-tomb-state={held ? 'held' : 'lost'}>
     <Tip as="div" className="goal-action-head" content={<><p>{factionGoalRule('Egypt')}.</p><p className="muted">{factionGoalTerms('Egypt')}.</p></>}>
       <RingMedallion icon={goal.icon} tone={held ? 'gilt' : 'hollow'} size={28} />

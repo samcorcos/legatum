@@ -281,6 +281,10 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) for (const ad
     // Opening Details scrolls the explanation inside the card; the action stays put and in view.
     await inspector.locator('.settlement-breakdown summary').click();
     await expect(inspector).toContainText('Site quality:');
+    await expect.poll(() => inspector.locator('.settlement-score').evaluate((el) => {
+      const foot = document.querySelector('.settle-preview')!.getBoundingClientRect(), r = el.getBoundingClientRect();
+      return r.top >= el.closest('.map-touch-card')!.getBoundingClientRect().top && r.bottom <= foot.top;
+    }), { message: 'the first line of Details shows as soon as it opens' }).toBe(true);
     await expect(preview).toBeInViewport({ ratio: 1 });
     const pinned = await preview.evaluate((b) => {
       const r = b.getBoundingClientRect(), x = r.left + r.width / 2, foot = b.parentElement!;
@@ -290,6 +294,35 @@ for (const [width, height] of [[1000, 600], [1440, 900]] as const) for (const ad
     });
     expect(pinned, 'Preview move stays in view, with no text showing under it, with Details open').toEqual({ hit: true, below: true });
     await shot(page, `${width}x${height}`, `06b-inspect-details-advisor-${advisor ? 'on' : 'off'}`);
+  });
+});
+
+// A touch tablet has no room beside most tiles, so the card takes the centre slot or a clear band (#2462).
+test.describe('site inspector on a 1024x768 touch tablet', () => {
+  test.use({ viewport: { width: 1024, height: 768 }, hasTouch: true });
+  test('Best spot, #2 and #3 each open a card clear of their own tile', async ({ page }) => {
+    const away = settlerAwayFixture();
+    await open(page, false, away.fixture);
+    await frameSettler(page, 1, { id: away.settler!, at: away.settlerAt });
+    for (const [rank, name] of [[1, 'Inspect best spot'], [2, 'Inspect recommended site 2'], [3, 'Inspect recommended site 3']] as const) {
+      await showMapOptions(page);
+      await page.getByRole('button', { name, exact: true }).click();
+      await expect(page.getByLabel('Settlement suitability').last().locator('[data-settle-band]')).toBeVisible();
+      await page.waitForTimeout(600);
+      const at = await page.evaluate((rank) => {
+        const w = window as unknown as MapWindow;
+        const tile = w.legatumMap.lensTiles.find((t) => t.rank === rank)!;
+        const width = w.legatum.getState().views![0].width;
+        const col = tile.index % width, row = Math.floor(tile.index / width);
+        const map = document.querySelector('[data-game-map]')!.getBoundingClientRect(), p = w.legatumMap.toScreen({ q: col - (row - (row & 1)) / 2, r: row });
+        const card = document.querySelector('.map-touch-card')!.getBoundingClientRect();
+        const x = map.left + p.x, y = map.top + p.y;
+        return { over: x > card.left && x < card.right && y > card.top && y < card.bottom, height: Math.round(card.height) };
+      }, rank);
+      expect(at.over, `the site card leaves tile ${name} in view`).toBe(false);
+      expect(at.height, 'the site card is tall enough to read').toBeGreaterThanOrEqual(160);
+      await shot(page, '1024x768-touch', `07-inspect-rank-${rank}`);
+    }
   });
 });
 

@@ -3,12 +3,13 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useGame } from '../store';
 import { GameMenu } from './GameMenu';
+import { useGuide } from './guideState';
 
 let owner: string | null = 'me';
 vi.mock('../platform/accounts', async (original) => ({
   ...(await original<typeof import('../platform/accounts')>()),
   accountsEnabled: () => true,
-  useAccount: () => ({ session: { account: { id: 'me', email: 'a@example.com' } }, syncState: 'synced' }),
+  useAccount: () => ({ session: { account: { id: 'me', email: 'a@example.com' } }, syncState: 'synced', cloudSaves: [] }),
   getCampaignOwner: () => owner,
 }));
 
@@ -23,5 +24,46 @@ it.each([
   fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
   expect(screen.getByRole('button', { name: row })).toBeTruthy();
   expect(container.querySelector('.menu-foot')!.textContent).toBe(foot);
+  unmount();
+});
+
+it.each([
+  ['Settings', 'a key', 0, 'Menu'],
+  ['Account', 'a key', 0, 'Menu'],
+  // After a click the map takes the keys, so Return plays on instead of opening the menu again.
+  ['Settings', 'a click', 1, 'Map'],
+  ['Account', 'a click', 1, 'Map'],
+])('%s opened with %s gives the focus back to the right place', (row, _how, detail, back) => {
+  owner = null;
+  // A browser gives the focus back to whatever held it when the dialog opened; happy-dom doesn't, so read that here.
+  const heldBy: (string | null | undefined)[] = [];
+  const showModal = vi.spyOn(HTMLDialogElement.prototype, 'showModal').mockImplementation(function (this: HTMLDialogElement) {
+    heldBy.push(document.activeElement?.getAttribute('aria-label'));
+    this.setAttribute('open', '');
+  });
+  const { container, unmount } = render(<><div data-game-map="" tabIndex={0} aria-label="Map" /><GameMenu /></>);
+  fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+  fireEvent.click(screen.getByRole('button', { name: row }), { detail });
+  expect(heldBy).toEqual([back]);
+  // The advisor's card stays away while any of the menu's windows is open.
+  expect(container.querySelector('dialog')!.hasAttribute('data-game-overlay')).toBe(true);
+  unmount();
+  showModal.mockRestore();
+});
+
+it.each([
+  ['How to Play (?)', 'a key', 0, 'Menu'],
+  ['Research', 'a key', 0, 'Menu'],
+  ['How to Play (?)', 'a click', 1, 'Map'],
+  ['Research', 'a click', 1, 'Map'],
+])('%s opened with %s leaves the focus where closing it should put it', (row, _how, detail, back) => {
+  useGame.setState((s) => ({ observer: { ...s.observer, active: true, perspective: 'god' } }));
+  const { unmount } = render(<><div data-game-map="" tabIndex={0} aria-label="Map" /><GameMenu /></>);
+  fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+  fireEvent.click(screen.getByRole('button', { name: row }), { detail });
+  // Both windows are mounted elsewhere, so what has the focus now is what they will give it back to.
+  expect(document.activeElement?.getAttribute('aria-label')).toBe(back);
+  expect(useGuide.getState().open || useGame.getState().techOpen).toBe(true);
+  useGuide.getState().close();
   unmount();
 });

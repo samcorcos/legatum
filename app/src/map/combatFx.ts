@@ -513,7 +513,7 @@ export const BEAT_MAX_MS = 2500;
 export const BEAT_FLOOR_MS = 600;
 /** Each beat opens with this much quiet (ms): the strip names the fight and the camera reaches it (`queueCamera.ts::GLIDE_MS`) before its first blow. */
 export const BEAT_LEAD_MS = 400;
-/** The camera glides to a fight only when it lies outside this central share of the map's width and height. */
+/** The camera glides to a fight only when it lies outside this central share of the map; its top edge is measured over the map below the fight strip. A fight inside it that a panel covers also brings the camera (`queueCamera.ts`). */
 export const QUEUE_SAFE_FRAME = 0.6;
 /** The whole queue's length when beats must shorten to fit (ms); past the floor it runs longer rather than drop a fight. */
 export const QUEUE_BUDGET_MS = 8000;
@@ -693,11 +693,25 @@ export function beatAt(q: FxQueue, t: number): number {
   return k;
 }
 
+/**
+ * When the fight after this tile's takes the stage: its damage figure goes then (`cues.ts::cuesAt`). Undefined for the
+ * last fight, a tile outside the queue and a replay. Once the queue is skipped what is left plays together, so only a
+ * figure whose next fight had already taken the stage still goes then.
+ */
+export function cueLeave(plan: CombatPlan, hex: Hex): number | undefined {
+  const q = plan.queue;
+  if (!q) return undefined;
+  const k = q.beats.findIndex((b) => b.plan.cueDelay.has(`${hex.q},${hex.r}`));
+  const next = k < 0 ? undefined : q.beats[k + 1]?.start;
+  return next != null && q.skipped && next >= q.end ? undefined : next;
+}
+
 /** Skipped at `t`: every beat whose fight has not begun starts it now, all together, with no more camera moves. */
 export function skipQueue(plan: CombatPlan, t: number): CombatPlan {
   const q = plan.queue;
   if (!q || q.skipped || q.replay) return plan;
-  const beats = q.beats.map((b) => (b.start + b.lead > t ? { ...b, start: t, lead: 0 } : b));
+  // A beat already on stage keeps its start (its fight begins now): the figures it sent off stay gone (`cueLeave`).
+  const beats = q.beats.map((b) => (b.start + b.lead > t ? { ...b, start: Math.min(b.start, t), lead: Math.max(0, t - b.start) } : b));
   return withQueue(q.background, beats, { start: q.start, end: t, skipped: true });
 }
 

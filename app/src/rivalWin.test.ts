@@ -2,6 +2,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { contextFromViews, victoryNearLine, type HoldCard } from './format';
 import { FixtureClient } from './test/fixtureEngine';
 import { empireTitle, headNameIfMet } from './empires';
+import { upperFirst } from './plural';
+import { withThe } from './resources';
 import type { DiplomaticAction, PlayerView } from './types';
 import { allianceCost, andList, atWarLine, COALITION_LEAD, coalitionLine, coalitionTarget, declareWithAlliesHint, joinButtonLabel, nearestRival, pactAgainst, pactAgainstYouLine, pactBreakdown, pactLaunchLine, pactLine, pactRule, pactTwoNote, rivalLine, rivalWin, waiverNote } from './rivalWin';
 import { meetEveryone } from './test/meetEveryone';
@@ -40,7 +42,19 @@ describe('rivalWin', () => {
     expect(joinButtonLabel(v, 1, [], [])).not.toContain('·');
     expect(joinButtonLabel(twins, 1, [], [])).toBe(`${joinButtonLabel(v, 1, [], [])} · ${rival.name}`);
     expect(rivalLine(twins, rivalWin(twins, 1)!)).toContain(` · ${rival.name} have 10 VP and are holding it.`);
-    expect(victoryNearLine({ team: 1, vp: 8, target: 10 } as HoldCard, contextFromViews(null, twins)).text).toMatch(new RegExp(`^${empireTitle(twins, 1)} (is|are) 2 VP from victory`));
+    expect(victoryNearLine({ team: 1, vp: 8, target: 10 } as HoldCard, contextFromViews(null, twins)).text).toMatch(new RegExp(`^${upperFirst(withThe(empireTitle(twins, 1)))} (is|are) 2 VP from victory`));
+  });
+
+  it('says "the" before a people, and keeps the plural verb for a team of two', () => {
+    const v = structuredClone(at(1, 8));
+    const [lead, mate, ...rest] = v.players.filter((p) => p.team !== v.team);
+    v.players.forEach((p) => { p.faction = 'Athens'; });
+    lead.faction = 'Mongols'; lead.team = 1;
+    for (const p of [mate, ...rest]) p.team = 99;
+    const near = { team: 1, vp: 8, target: 10 } as HoldCard;
+    expect(victoryNearLine(near, contextFromViews(null, v)).text).toBe('The Mongols are 2 VP from victory: 8 of 10');
+    mate.faction = 'Rome'; mate.team = 1;
+    expect(victoryNearLine(near, contextFromViews(null, v)).text).toMatch(/^(The Mongols and Rome|Rome and the Mongols) are 2 VP from victory: 8 of 10$/);
   });
 
   it('names who is at war with them, you first, and omits the line when nobody is', () => {

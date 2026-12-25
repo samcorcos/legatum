@@ -4,9 +4,10 @@
 use crate::scripted::Planner;
 #[cfg(test)]
 use legatum_core::Terrain;
-use legatum_core::path::{find_path, hop, route_around_friends_indexed};
+use legatum_core::path::{find_path, hop};
 use legatum_core::rules::movement::can_step;
 use legatum_core::state::Map;
+use legatum_core::view::{PACKED_COAST, PACKED_COST_SHIFT, PACKED_ROAD};
 use legatum_core::{Hex, Order, PlayerId, UnitId};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
@@ -201,9 +202,11 @@ impl Planner<'_> {
             }
         });
         self.assault_groups.push(group);
-        let map = self.movement_map();
+        let view = self.view();
+        let (map, packed) = view.tiles.terrain_map_and_packed(view.width, view.height);
         let mut conflict_ctx = ConflictCtx::new(self, map);
-        let conflict = self.movement_conflict(map, &mut conflict_ctx, &movers, &paths, &priority);
+        let conflict =
+            self.movement_conflict(map, packed, &mut conflict_ctx, &movers, &paths, &priority);
         self.assault_groups.pop();
         self.assault_attacks = attacks;
         conflict
@@ -253,11 +256,11 @@ impl Planner<'_> {
         });
         let priority: Vec<_> = priority.into_iter().map(|u| u.id).collect();
         let view = self.view();
-        let map = self.movement_map();
+        let (map, packed) = view.tiles.terrain_map_and_packed(view.width, view.height);
         let mut conflict_ctx = ConflictCtx::new(self, map);
         let mut tried: BTreeSet<_> = movers.iter().map(|(&id, &to)| (id, to)).collect();
         while let Some(id) =
-            self.movement_conflict(map, &mut conflict_ctx, &movers, &paths, &priority)
+            self.movement_conflict(map, packed, &mut conflict_ctx, &movers, &paths, &priority)
         {
             let u = self.ctx.own_units.iter().find(|u| u.id == id).unwrap();
             // A yield can close the chosen route. Try other known, safer arrivals before
@@ -265,8 +268,7 @@ impl Planner<'_> {
             // mover, so this reconciliation terminates even in an enclosed traffic jam.
             let mut alternatives: Vec<_> = if self.retreats.contains(&id) {
                 u.pos
-                    .within(u.max_moves.max(1))
-                    .into_iter()
+                    .within_iter(u.max_moves.max(1))
                     .filter(|h| {
                         !tried.contains(&(id, *h))
                             && self.ctx.reachable(u.pos, *h)
@@ -369,6 +371,7 @@ impl Planner<'_> {
     fn movement_conflict(
         &self,
         map: &Map,
+        packed: &[u16],
         ctx: &mut ConflictCtx<'_>,
         movers: &BTreeMap<UnitId, Hex>,
         paths: &BTreeMap<UnitId, Vec<Hex>>,
@@ -528,43 +531,87 @@ impl Planner<'_> {
                 let risky = |i: usize| i != pos_idx && (round_flags[i] & R_LEAVING) != 0;
                 let reserved = |i: usize| reserved_soft.contains(&i);
                 let can_embark = view.can_embark_coast(u.owner);
-                let step_cost_at = |ai: usize, bi: usize| -> Option<i32> {
-                    if can_embark && map.tiles[bi].terrain == legatum_core::Terrain::Coast {
+                struct ConflictCost<'a> {
+                    packed: &'a [u16],
+                    hostile_flags: &'a [u8],
+                    settler_blocked: Option<&'a [bool]>,
+                    open_at: &'a [bool],
+                    exits_ref: Option<&'a [i32]>,
+                    can_embark: bool,
+                }
+                impl legatum_core::path::IndexedCost for ConflictCost<'_> {
+                    #[inline(always)]
+                    fn edge_cost(&self, ai: usize, bi: usize, dir: usize) -> Option<i32> {
+                        if (self.hostile_flags[bi] & H_NEUTRAL_BLOCKED) != 0 {
+                            return None;
+                        }
+                        if self.settler_blocked.is_some_and(|sb| sb[bi]) {
+                            return None;
+                        }
+                        let border_ok = self.open_at[bi]
+                            || (!self.open_at[ai] && self.exits_ref.is_some_and(|d| d[bi] < d[ai]));
+                        if !border_ok {
+                            return None;
+                        }
+                        let bi_info = self.packed[bi];
+                        if self.can_embark && (bi_info & PACKED_COAST) != 0 {
+                            return Some(1);
+                        }
+                        let base = (bi_info >> PACKED_COST_SHIFT) as i32;
+                        if base == 0 {
+                            return None;
+                        }
+                        let ai_info = self.packed[ai];
+                        if (ai_info & PACKED_COAST) != 0 {
+                            return Some(1);
+                        }
+                        let road = (ai_info & PACKED_ROAD) != 0 && (bi_info & PACKED_ROAD) != 0;
+                        let river = i32::from(!road && (ai_info & (1u16 << dir)) != 0);
+                        Some(base + river)
+                    }
+                }
+                let step_cost_dir = |ai: usize, bi: usize, dir: usize| -> Option<i32> {
+                    let bi_info = packed[bi];
+                    if can_embark && (bi_info & PACKED_COAST) != 0 {
                         return Some(1);
                     }
-                    if map.tiles[ai].terrain == legatum_core::Terrain::Coast {
-                        let _ = map.move_cost_at(bi)?;
+                    let base = (bi_info >> PACKED_COST_SHIFT) as i32;
+                    if base == 0 {
+                        return None;
+                    }
+                    let ai_info = packed[ai];
+                    if (ai_info & PACKED_COAST) != 0 {
                         return Some(1);
                     }
-                    map.step_cost_at(ai, bi)
+                    let road = (ai_info & PACKED_ROAD) != 0 && (bi_info & PACKED_ROAD) != 0;
+                    let river = i32::from(!road && (ai_info & (1u16 << dir)) != 0);
+                    Some(base + river)
                 };
                 let step_cost_hex = |a: Hex, b: Hex| -> Option<i32> {
+                    let dir = a.direction_to(b)?;
                     map.index(a)
                         .zip(map.index(b))
-                        .and_then(|(ai, bi)| step_cost_at(ai, bi))
+                        .and_then(|(ai, bi)| step_cost_dir(ai, bi, dir))
                 };
-                let cost = |ai: usize, bi: usize| -> Option<i32> {
-                    if (hostile_flags[bi] & H_NEUTRAL_BLOCKED) != 0 {
-                        return None;
-                    }
-                    if settler_blocked.is_some_and(|sb| sb[bi]) {
-                        return None;
-                    }
-                    let border_ok =
-                        open_at[bi] || (!open_at[ai] && exits_ref.is_some_and(|d| d[bi] < d[ai]));
-                    if !border_ok {
-                        return None;
-                    }
-                    step_cost_at(ai, bi)
+                let edge_cost = ConflictCost {
+                    packed,
+                    hostile_flags,
+                    settler_blocked,
+                    open_at,
+                    exits_ref,
+                    can_embark,
                 };
+                use legatum_core::path::IndexedCost;
                 let route = if let Some(path) = paths.get(&id) {
                     // Confirmed routes do not repath around parked units. Match the
                     // resolver's cursor, including a mover that waited a round.
                     let cursor = path.iter().position(|h| *h == pos).map_or(0, |i| i + 1);
                     let rest = &path[cursor.min(path.len())..];
                     let step = rest.first().copied().filter(|h| {
-                        pos.distance(*h) == 1
-                            && map.index(*h).is_some_and(|hi| cost(pos_idx, hi).is_some())
+                        pos.direction_to(*h).is_some_and(|dir| {
+                            map.index(*h)
+                                .is_some_and(|hi| edge_cost.edge_cost(pos_idx, hi, dir).is_some())
+                        })
                     });
                     // A confirmed step into a friend that stays crosses it when the rest of
                     // the route lands (the resolver's `next_step`).
@@ -577,11 +624,17 @@ impl Planner<'_> {
                     })
                 } else {
                     // The resolver's costing (`rules::movement::next_step`).
-                    route_around_friends_indexed(
-                        map,
+                    legatum_core::path::route_around_friends_on_grid_scaled_dir_cost(
+                        map.width,
+                        map.height,
+                        map.has_roads(),
                         pos,
                         goto,
-                        cost,
+                        &edge_cost,
+                        |bi| {
+                            let info = packed[bi];
+                            ((info & PACKED_ROAD) != 0, (info & PACKED_COAST) != 0)
+                        },
                         avoid,
                         passable,
                         waiting,
@@ -777,11 +830,12 @@ mod tests {
             1,
         );
         let movers = BTreeMap::from([(UnitId(1), off(9, 4)), (UnitId(2), off(8, 4))]);
-        let map = planner.movement_map();
+        let (map, packed) = view.tiles.terrain_map_and_packed(view.width, view.height);
         let mut conflict_ctx = ConflictCtx::new(&planner, map);
         assert_eq!(
             planner.movement_conflict(
                 map,
+                packed,
                 &mut conflict_ctx,
                 &movers,
                 &BTreeMap::new(),
