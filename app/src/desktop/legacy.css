@@ -3,8 +3,11 @@
 /* The old layout's reservations, re-aimed at the new frame: a 32 px strip, no race column, a 104 px console. */
 :root .game.desk-game { --hud-height: 32px; --race-top: 44px; --race-width: 0px; --story-right: 16px; --lens-bottom: 112px; }
 :root .game.desk-game:has(.d-rail) { --story-right: 300px; }
-/* An open rail keeps its first line (the turn timer): the connection banner centres on the map left beside it. */
-.desk-game:has(.d-rail) .conn-banner { left: calc((100% - var(--story-right)) / 2); right: auto; margin: 0; transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: min(560px, calc(100% - var(--story-right) - 24px)); }
+/* The connection banner centres on the open map: beside an open unit or city panel, and beside the rail's list. */
+.desk-game { --conn-left: 0px; --conn-right: 0px; }
+.desk-game:has(.left-dock > *) { --conn-left: 292px; }
+.desk-game:has(.d-rail) { --conn-right: 284px; }
+:root .desk-game .conn-banner { left: calc(var(--conn-left) + (100% - var(--conn-left) - var(--conn-right)) / 2); right: auto; margin: 0; transform: translateX(-50%); box-sizing: border-box; width: max-content; max-width: min(560px, calc(100% - var(--conn-left) - var(--conn-right) - 24px)); }
 .desk-game .seat-frame { display: none; }
 
 /* Minimap (increment 4 gives it the lens slip): fixed in the console's left corner, standing 22 px proud of it,
@@ -62,6 +65,10 @@
 .d-rail .phone-turn-row:hover:not(:disabled) { background: var(--panel-2); }
 /* End turn anyway is under the turn block: the list does not repeat it. */
 .d-rail .phone-turn-anyway-foot { display: none; }
+
+/* Online seats: the rail is as narrow as a short window's sidebar, so the badge takes the row under the seat's line (online.css). */
+.d-rail .seats > .seat { grid-template-columns: 36px minmax(0, 1fr); grid-template-rows: auto auto auto; }
+.d-rail .seats > .seat > .seat-ready { grid-column: 2; grid-row: 3; justify-self: start; margin-top: 4px; white-space: nowrap; }
 
 /* The Victory race (increments 5 and 6): today's race panel, fitted to the rail's column. */
 :root:root .game .d-rail .right-sidebar { position: static; display: block; max-width: none; pointer-events: auto; }
