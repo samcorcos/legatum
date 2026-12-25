@@ -201,11 +201,13 @@ function Alarm() {
 /** `menu` is the menu medallion's content and `extras` any faction readouts for the supply rail (both still the game's own until rebuilt). */
 export function Hud({ menu, extras }: { menu: ReactNode; extras?: ReactNode }) {
   const view = useGame((s) => s.views?.[s.seat]);
+  const godView = useGame((s) => s.observer.active && s.observer.perspective === 'god');
   if (!view) return null;
   const rail = chipSupplies(view).length > 0;
   return <>
     <header className="m-top" data-overlay-slot="top-bar">
-      <Treasury view={view} />
+      {/* God view is nobody's: no one empire's Gold (as on the desktop bar). */}
+      {!godView && <Treasury view={view} />}
       <Race view={view} />
       <span className="m-grow" />
       {isScoreGame(view) && <TurnCounter view={view} />}

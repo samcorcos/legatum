@@ -110,12 +110,20 @@ for (const [width, height] of [[390, 664], [320, 568]]) test(`phone ${width}: a 
   await expect(menu.getByRole('heading')).toHaveText('God view');
   await expect(menu.locator('.m-menu-portrait')).toHaveCount(0);
   await menu.getByRole('button', { name: 'Close menu' }).tap();
+  // Nor does the top row show one empire's Gold.
+  await expect(page.locator('.m-top .m-treasury')).toHaveCount(0);
   await page.getByTestId('playback-perspective').tap();
   // The sheet stands on the screen, not inside the playback bar: its rows can be read and tapped.
   const sheet = page.getByTestId('perspective-sheet');
   await expect(sheet.getByRole('radio', { name: /God view/ })).toBeInViewport({ ratio: 1 });
   await sheet.getByRole('radio').nth(1).tap();
   await expect(sheet).toHaveCount(0);
+  // Through one empire's eyes its Gold is back, and the menu's Cities row is that empire's, not "yours".
+  await expect(page.locator('.m-top .m-treasury')).toBeVisible();
+  await page.getByTestId('menu-medallion').tap();
+  await expect(menu.getByTestId('menu-cities')).toContainText('Cities and army');
+  await expect(menu.getByTestId('menu-cities')).not.toContainText(/your/i);
+  await menu.getByRole('button', { name: 'Close menu' }).tap();
   await page.evaluate(() => {
     const s = (window as unknown as GameWindow).legatum.getState();
     s.select({ kind: 'city', id: s.views![s.seat]!.cities[0]!.id });
