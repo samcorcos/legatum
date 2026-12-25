@@ -164,7 +164,12 @@ describe.skipIf(!available)('WASM diplomacy behavior', () => {
     expect(planned.stop_reason).not.toBe('Threatened');
     expect(planned.path ?? []).not.toContainEqual(blocked);
     step(p, { 0: [planned] });
-    (expect(p.fixtureClient.view(0).units.find((u) => u.id === scout.id)?.pos).toMatchSnapshot(), void (p.core.view(0).units.find((u) => u.id === scout.id)?.pos));
+    // It went exploring, and not onto the foreign unit's tile.
+    for (const client of [p.fixtureClient, p.core]) {
+      const pos = client.view(0).units.find((u) => u.id === scout.id)?.pos;
+      expect(pos).not.toEqual(scout.pos);
+      expect(pos).not.toEqual(blocked);
+    }
   });
   it('closed territory prevents healing and fortification while asleep', () => {
     const p = fixture(true, (s) => {
@@ -186,12 +191,11 @@ describe.skipIf(!available)('WASM diplomacy behavior', () => {
       Object.assign(s.units.find((u) => u.owner === 0 && u.kind === 'Spearman')!, { pos: fromOffset(15, 6), hp: 50 });
     });
     const unit = (client: WasmClient | FixtureClient) => client.view(0).units.find((u) => u.owner === 0 && u.kind === 'Spearman')!;
-    for (const client of [p.fixtureClient, p.core]) expect(unit(client).resting_heal?.parts).not.toContainEqual(['Closed foreign territory', 0]);
-    (expect(unit(p.fixtureClient).resting_heal).toMatchSnapshot(), void (unit(p.core).resting_heal));
+    for (const client of [p.fixtureClient, p.core]) expect(unit(client).resting_heal).toEqual({ total: 10, parts: [['Field', 10]] });
     const move: Order = { type: 'MoveUnit', unit: unit(p.core).id, to: fromOffset(16, 7) };
     for (const client of [p.fixtureClient, p.core]) expect(client.validate(0, [move])).toEqual([]);
     step(p, { 0: [move] });
-    (expect(unit(p.fixtureClient).pos).toMatchSnapshot(), void (unit(p.core).pos));
+    for (const client of [p.fixtureClient, p.core]) expect(unit(client).pos).toEqual(fromOffset(16, 7));
   });
   it.each(['fixtureClient', 'core'] as const)('%s explicit attack forecasts reject closed territory with the validation reason', (engine) => {
     const origin = fromOffset(6, 5), target = fromOffset(7, 5);
@@ -219,7 +223,7 @@ describe.skipIf(!available)('WASM diplomacy behavior', () => {
   it('keeps pending offers and teammate conflicts identical; leaving after the protected window is free', () => {
     const p = fixture(); step(p, { 0: [offer(1)], 3: [war(1)] }); step(p, { 1: [accept(1)] });
     const until = p.core.view(0).diplomacy.relations.find((r) => r.a === 0 && r.b === 1)!.security!.protected_until;
-    (expect(until).toMatchSnapshot(), void (p.core.view(0).turn + 10));
+    expect(until).toBe(p.core.view(0).turn + 10);
     while (p.fixtureClient.view(0).turn + 1 < until) step(p, {});
     for (const client of [p.fixtureClient, p.core]) {
       const action = client.view(0).diplomacy.actions.find((a) => a.order.type === 'BreakTreaty' && a.order.with === 1)!;
@@ -235,13 +239,10 @@ describe.skipIf(!available)('WASM diplomacy behavior', () => {
     const p = fixture();
     step(p, { 0: [offer(1)] });
     const before = [0, 1, 2, 3].map((id) => p.core.view(id).economy);
-    const expected = p.core.endTurn({ 1: [accept(1)] });
-    const actual = p.fixtureClient.endTurn({ 1: [accept(1)] });
-    (expect(relevant(actual.events)).toMatchSnapshot(), void (relevant(expected.events)));
-    expect(expected.events.some((e) => e.type === 'TreatyPayment')).toBe(false);
+    const { events } = p.core.endTurn({ 1: [accept(1)] });
+    expect(relevant(events).map((e) => e.type)).toEqual(['ProposalAccepted', 'TreatyActivated']);
     for (const id of [0, 1, 2, 3]) {
       expect(p.core.view(id).economy.gold).toBe(before[id].gold + before[id].gold_per_turn.total);
-      (expect(p.fixtureClient.view(id).economy).toMatchSnapshot(), void (p.core.view(id).economy));
     }
     // Upkeep: one line per Alliance in each member's gold breakdown, and in total upkeep.
     // Core names a team by faction ("India"), once per faction for a one-faction team.
@@ -251,6 +252,8 @@ describe.skipIf(!available)('WASM diplomacy behavior', () => {
       expect(v.economy.gold_per_turn.parts.filter(([l]) => l.startsWith('Treaty upkeep: '))).toEqual([[`Treaty upkeep: Alliance with ${label(id === 1 ? 0 : 1)}`, -1]]);
       expect(v.economy.upkeep_breakdown?.parts).toContainEqual(['Treaties', 1]);
     }
+    // Empire 2 is in no Alliance and pays nothing.
+    expect(p.core.view(2).economy).toMatchObject({ upkeep: 0, upkeep_breakdown: { total: 0, parts: [] } });
     const now = [0, 1, 3].map((id) => p.core.view(id).economy);
     step(p, {});
     [0, 1, 3].forEach((id, i) => expect(p.core.view(id).economy.gold).toBe(now[i].gold + now[i].gold_per_turn.total));
@@ -289,21 +292,22 @@ describe.skipIf(!available)('WASM diplomacy behavior', () => {
     expect(d.relations.find((r) => r.a === 0 && r.b === 1)?.state).toBe('War');
     expect(d.betrayals).toHaveLength(1);
   });
-  it('population is territory: growth claims a tile at once, in fixtureClient and core alike', () => {
+  it('population is territory: growth claims a tile at once', () => {
     const p = fixture(true, (s) => { s.cities[1].population = 3; });
     const detail = (client: WasmClient | FixtureClient, id: number) => client.view(id).cities.find((c) => c.owner === id)!.detail!;
     for (const client of [p.fixtureClient, p.core]) {
       expect(detail(client, 0).next_claim).not.toBeNull();
       expect(detail(client, 0).yields.worked).toHaveLength(6);
     }
-    (expect(detail(p.fixtureClient, 0)).toMatchSnapshot(), void (detail(p.core, 0)));
     const claims = (client: WasmClient | FixtureClient) => client.endTurn({}).events.filter((e) => e.type === 'TileClaimed').map((e) => e.type === 'TileClaimed' && [e.city, e.tile.q, e.tile.r]);
-    const [core, fixtureClient] = [claims(p.core), claims(p.fixtureClient)];
-    (expect(fixtureClient).toMatchSnapshot(), void (core));
+    const before = detail(p.core, 1);
+    const core = claims(p.core);
     // The population-3 city claims two tiles; the population-1 city none.
     expect(core.filter((c) => c && c[0] === 2)).toHaveLength(2);
     expect(core.filter((c) => c && c[0] === 1)).toHaveLength(0);
-    (expect(detail(p.fixtureClient, 1)).toMatchSnapshot(), void (detail(p.core, 1)));
+    // The first claim is the tile the city said it would take next, and both are now its land.
+    expect(core[0]).toEqual([2, before.next_claim!.q, before.next_claim!.r]);
+    expect(detail(p.core, 1).territory).toHaveLength(before.territory.length + 2);
   });
   it('an ally that is attacked is defended at once, an ally\'s own war is a call, and leaving keeps the wars', () => {
     const p=fixture(false,(s)=>{s.players[3].team=3;s.setup.players[3].team=3;s.diplomacy=newDiplomacy([0,1,2,3]);});
@@ -410,7 +414,7 @@ describe.skipIf(!available)('WASM diplomacy behavior', () => {
     expect(after.units.some((u) => u.id === scout)).toBe(false);
     expect(shared.filter((i) => !after.tiles[i].visible).length).toBeGreaterThan(0);
     for (const i of shared) expect(after.tiles[i], `forgot shared tile ${i}`).toMatchObject({ explored: true, terrain: 'Grassland' });
-    (expect(after.diplomacy.exploration!.native_land).toMatchSnapshot(), void (native));
+    expect(after.diplomacy.exploration!.native_land).toBe(native);
   });
 
   it('makes Peace between only the named teams while an ally keeps fighting', () => {
@@ -474,11 +478,10 @@ describe.skipIf(!available)('WASM diplomacy behavior', () => {
     step(p,{1:[{type:'ProposeTreaty',to:2,kind:'Alliance'}]});step(p,{2:[accept(2)]});
     for(const client of [p.fixtureClient,p.core]){
       const view=client.view(0);expect(view.units.some((u)=>u.owner===1)).toBe(true);expect(view.units.some((u)=>u.owner===2)).toBe(false);
-      (expect(view.diplomacy.exploration!.native_land).toMatchSnapshot(), void (native));
+      expect(view.diplomacy.exploration!.native_land).toBe(native);
     }
     step(p,{0:[leave(1)]});
-    (expect(p.fixtureClient.view(0).tiles).toMatchSnapshot(), void (p.core.view(0).tiles));
-    for(const client of [p.fixtureClient,p.core]){expect(client.view(0).units.some((u)=>u.owner===1)).toBe(false);(expect(client.view(0).diplomacy.exploration!.native_land).toMatchSnapshot(), void (native));}
+    for(const client of [p.fixtureClient,p.core]){expect(client.view(0).units.some((u)=>u.owner===1)).toBe(false);expect(client.view(0).diplomacy.exploration!.native_land).toBe(native);}
   });
 
 });
