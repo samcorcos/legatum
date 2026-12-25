@@ -440,11 +440,7 @@ fn play_with_brains(
     }
     let brain_kind = |p: legatum_core::PlayerId| {
         if proxy.is_some_and(|(seat, _, _)| seat == p.0) {
-            if proxy.is_some_and(|(_, version, _)| version == 2) {
-                BrainKind::ProxyV2
-            } else {
-                BrainKind::Proxy
-            }
+            BrainKind::Proxy
         } else {
             mode.brain_for(p)
         }
@@ -456,7 +452,7 @@ fn play_with_brains(
     };
     let mut s = Session::new(setup, brain_kind);
     let custom = decision_trace.is_some()
-        || proxy.is_some_and(|(_, version, opening)| matches!(version, 5..=9) || opening.is_some())
+        || proxy.is_some_and(|(_, version, opening)| matches!(version, 6..=9) || opening.is_some())
         || openings.enabled()
         || strategies.iter().any(Option::is_some)
         || search.iter().any(Option::is_some)
@@ -1654,7 +1650,7 @@ mod tests {
                     rotate: true,
                     difficulty: AiDifficulty::Hard,
                     start: crate::proxy_benchmark::ProxyStart::Peace,
-                    version: legatum_ai::PROXY_VERSION,
+                    version: legatum_ai::PROXY_V7_VERSION,
                     opening: None,
                 });
             }
@@ -2565,7 +2561,7 @@ mod tests {
                 rotate: true,
                 difficulty: AiDifficulty::Hard,
                 start: crate::proxy_benchmark::ProxyStart::War,
-                version: legatum_ai::PROXY_VERSION,
+                version: legatum_ai::PROXY_V7_VERSION,
                 opening: None,
             }),
             strategies: [None; 8],

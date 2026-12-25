@@ -23,7 +23,6 @@ pub enum BrainKind {
     Scripted,
     Random,
     Proxy,
-    ProxyV2,
 }
 
 impl BrainKind {
@@ -31,7 +30,7 @@ impl BrainKind {
         match self {
             BrainKind::Scripted => "scripted",
             BrainKind::Random => "random",
-            BrainKind::Proxy | BrainKind::ProxyV2 => "proxy",
+            BrainKind::Proxy => "proxy",
         }
     }
 }
@@ -74,11 +73,9 @@ pub fn make_brain(kind: BrainKind, state: &GameState, player: PlayerId) -> Box<d
         #[cfg(not(target_arch = "wasm32"))]
         BrainKind::Random => Box::new(legatum_ai::RandomBrain::new(seed, player)),
         #[cfg(not(target_arch = "wasm32"))]
-        BrainKind::Proxy => Box::new(legatum_ai::ProxyBrain),
-        #[cfg(not(target_arch = "wasm32"))]
-        BrainKind::ProxyV2 => Box::new(legatum_ai::ProxyV2Brain),
+        BrainKind::Proxy => Box::new(legatum_ai::HumanPlaybookV7Brain::default()),
         #[cfg(target_arch = "wasm32")]
-        BrainKind::Random | BrainKind::Proxy | BrainKind::ProxyV2 => {
+        BrainKind::Random | BrainKind::Proxy => {
             unreachable!("non-scripted AI brains are native-only")
         }
     }

@@ -409,12 +409,12 @@ models a ranged garrison's own shot; `production.rs::buy_emergency_defender` can
 or Crossbowmen and prefers a shooter while the city has over half its HP, a melee garrison below.
 Threatened cities with over half HP prefer a ranged garrison (`military.rs::prefers_ranged_garrison`, used by `defend_cities` and `garrison_cities`). Rush sieges bombard
 garrisoned cities and send the capturer only when the volley exposes the garrison and the melee
-forecast beats it. `targets()` keeps its force heuristic (garrison + city/4). Proxies v2-v5 are
-frozen benchmarks and keep old-rule projections; v6 is rule-aware (exposure, volley scoring,
-capture finishing, rotation).
+forecast beats it. `targets()` keeps its force heuristic (garrison + city/4). Active proxies
+(v6/v7/v8 in `proxy_playbook/`) are rule-aware (exposure, volley scoring, capture finishing,
+rotation); v2–v5 are retired.
 
 **AI**: all city-fire exposure maths go through `city_fires` (`crates/ai/src/tactics.rs`,
-`analysis.rs`, `exploration.rs`, `victory/goals.rs`, proxies v5/v6). Walls are valued more when a
+`analysis.rs`, `exploration.rs`, `victory/goals.rs`, `proxy_playbook/`). Walls are valued more when a
 rival with a city within 8 hexes is at war with us, has declared any war, or masses 2+ military
 within 6 hexes (`development.rs::aggressive_neighbour`, used in `production.rs` Walls score,
 `infrastructure_bonus`, and Masonry research), and for Hard when a watched or top
