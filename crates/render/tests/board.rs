@@ -1,4 +1,4 @@
-//! The tabletop, drawn off screen from the packets a browser sends.
+//! The tabletop, drawn off screen from its packets.
 use legatum_render::{Board, board::packets::FORMAT};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -51,7 +51,7 @@ impl Gpu {
         );
     }
 
-    /// The 2D map's own paintings, as the page installs them.
+    /// The 2D map's own paintings, installed by name.
     fn grounds(&self, board: &mut Board) {
         for (name, file) in [
             ("Plains", "plains/texture-1024.png"),
@@ -230,7 +230,7 @@ fn land(live: impl Fn(i32) -> bool) -> (String, Vec<bool>) {
     (packet.to_string(), known)
 }
 
-/// The page's shores, with `under` on whatever lies deeper than `deep` units in unknown land.
+/// A shore field, with `under` on whatever lies deeper than `deep` units in unknown land.
 fn shores(known: &[bool], deep: f32, under: [u8; 4]) -> ([u32; 2], Vec<u8>) {
     let size = [
         ((SIZE[0] as f32 + 0.5) * 62.353_83 / 2.).ceil() as u32,

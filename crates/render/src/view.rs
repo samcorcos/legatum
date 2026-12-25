@@ -1,5 +1,5 @@
 //! Where the tabletop is looked at from. The one sum that turns a point on the board into a point on the screen and
-//! back: the renderer draws with it, and the browser and the native apps ask it.
+//! back: the renderer draws with it, and picking goes through it.
 //!
 //! The board: x runs east, y south, z up, in the map's world units (`geom`). The screen: CSS pixels from the top left.
 

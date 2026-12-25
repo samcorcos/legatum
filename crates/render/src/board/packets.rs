@@ -5,7 +5,7 @@ use legatum_core::types::{Faction, ImprovementKind, PlayerId, Terrain, UnitKind}
 use legatum_core::wonders::Wonder;
 use serde::Deserialize;
 
-/// The form of all the packets. Whoever changes what one of them holds raises it here and in mapSurface.ts together.
+/// The form of all the packets. Whoever changes what one of them holds raises it here and in whatever sends them.
 pub const FORMAT: u32 = 4;
 
 /// A hex the seat has explored: its land, whether it is in sight now, and its river edges.
@@ -15,7 +15,7 @@ pub type Known = (Terrain, bool, u8);
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Sight {
-    /// The land comes before every other packet, and speaks for all of them. The first form did not name itself.
+    /// The land comes before every other packet, and speaks for all of them. A packet that names no form is form 1.
     #[serde(default = "first")]
     pub format: u32,
     pub seat: PlayerId,
@@ -128,7 +128,7 @@ pub struct Site {
     pub kind: SiteKind,
 }
 
-/// The siege gear beside a unit that has bought Siege, each a model of the pack `siege-gear`.
+/// The siege gear beside a unit that has bought Siege.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Gear {

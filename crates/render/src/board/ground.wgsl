@@ -1,5 +1,6 @@
 // The board's ground, after light.wgsl. Its paint is worked out once into stored pages (`paint_page`) and only read and
-// lit in a frame (`ground_color`). The paintings, shores and rivers are the painted map's own, laid where that map has them.
+// lit in a frame (`ground_color`). The paintings are the painted map's own, laid
+// where that map has them. The host sends the shores and rivers.
 @group(1) @binding(0) var heights: texture_2d<f32>;
 @group(1) @binding(1) var lay: texture_2d<f32>;
 // A hex: 0 unknown, 1 remembered or 2 in sight, and `BURNT` where its work was pillaged. Its painted ground (`NONE` at sea). `WOOD`, `HILLS` or `PEAKS`, and four times its
@@ -30,7 +31,7 @@ const PEAKS = 3u;
 const BURNT = 4u;
 const TOWN = 64u;
 const WALLED = 128u;
-// Natural wonders, in the order of their pack. Then every one an empire built (`GROUND` in landmarks.rs).
+// Natural wonders, in the order of their pack. `BUILT` is for a wonder an empire built.
 const BUILT = 15u;
 const ULURU = 1u;
 const CANYON = 2u;
@@ -421,8 +422,7 @@ fn toned(p: vec2f, layer: i32, scale: f32, mean: vec3f, own: vec3f, contrast: f3
     return own/255.*(1.+contrast*(pow(painting(p,420.,layer,scale).rgb,vec3(1./2.2))/mean-1.));
 }
 
-// A farm's plots: eleven middles round the middle of a hex, the same lot turned and mirrored from farm to farm (`plots`
-// in growth.rs plants along them).
+// A farm's plots: eleven middles round the middle of a hex, the same lot turned and mirrored from farm to farm.
 const PLOTS = array<vec2f,11>(vec2(-12.9,-9.3),vec2(16.5,-7.8),vec2(-23.4,7.6),vec2(-7.5,19.9),vec2(9.4,-24.3),vec2(8.,4.6),
     vec2(-7.1,-22.7),vec2(17.5,18.),vec2(5.6,26.9),vec2(25.4,3.7),vec2(-6.9,5.5));
 const CROPS = array<vec4f,11>(vec4(150.,162.,104.,1.8),vec4(196.,180.,122.,1.224),vec4(146.,122.,92.,2.016),
@@ -449,7 +449,7 @@ fn farmed(p: vec2f, hex: vec2i, watered: bool, scale: f32) -> Farm {
     let way = vec2(cos(a),sin(a));
     let along = dot(q,way);
     let across = dot(q,vec2(-way.y,way.x))+1.8*sin(.061*along+f32(plot));
-    // Rows as wide as the ones on the board E made, or a little wider: they must read from the game's own height.
+    // Wide rows: they must read from the game's own height.
     let row = 1.35*crop.w;
     let wave = 6.2831853*across/row;
     // Where the rows are too fine to draw without a shimmer, rows twice as wide take over, then none.

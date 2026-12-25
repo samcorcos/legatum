@@ -147,7 +147,7 @@ pub fn crossing(wonder: Wonder, roads: u8) -> Option<([f32; 2], f32)> {
     (wonder == Wonder::GrandCanyon && both).then_some(([-17.64, -0.9], -35.5f32.to_radians()))
 }
 
-/// How far a piece stands above the ground of one, whose top is a model (`SUNK` in wonders.py).
+/// How far a piece stands above the ground of one, whose top is a model.
 pub fn sunk(wonder: Wonder) -> f32 {
     match wonder {
         Wonder::GiantsCauseway | Wonder::HaLongBay => 1.,

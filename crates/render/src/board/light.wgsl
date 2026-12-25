@@ -1,5 +1,5 @@
 // The one light on the board, shared by the ground and everything that stands on it: a low sun in the west-south-west and
-// an even sky, through the film's own tone curve. x runs east, y south, z up, in map units.
+// an even sky, through the Khronos PBR Neutral tone curve. x runs east, y south, z up, in map units.
 struct Board {
     view: mat4x4f, sun_view: mat4x4f, back: mat4x4f,
     eye: vec3f, seconds: f32,
