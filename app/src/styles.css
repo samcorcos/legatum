@@ -4368,7 +4368,7 @@ dialog.gameover::backdrop {
 /* A wonder card is a normal build card. Its tile and what the tile gives up are short lines under the name and wrap in the narrow dock. */
 .production-choice.wonder-site .prod-name .prod-where { white-space: normal; overflow-wrap: anywhere; }
 .production-choice .production-blocker.prod-buy-why { padding: 3px 8px 1px; font-weight: 500; }
-.cp-great-works .hint { cursor: help; }
+.cp-great-works .hint { cursor: help; text-wrap: balance; }
 /* The mark says the hint has more to read (pillar 9). */
 /* Upright and a size up from the italic hint, so it reads as a mark, not as a letter of the sentence. */
 .cp-great-works .hint .hint-tip-mark { color: var(--accent); font: normal 600 16px/1 var(--sans); }
