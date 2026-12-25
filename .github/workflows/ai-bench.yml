@@ -128,16 +128,15 @@ jobs:
         run: |
           set -euo pipefail
           sha=$(git rev-parse HEAD)
-          # Content hash of simulation-affecting paths so non-sim commits (UI, docs, art, tests)
-          # reuse compiled binaries and cached baseline shards instead of busting the 10 GB cache.
+          # Full content hash of every crate in legatum-sim's transitive workspace graph (including
+          # crates/rl and crates/client for older refs predating #3217, plus any build.rs or .cargo
+          # build config). Non-sim commits (docs, UI/app, native/render, tools) reuse compiled
+          # binaries and baseline shards; reused binaries retain their original LEGATUM_ENGINE_COMMIT
+          # in raw shard JSON metadata while the workflow summary labels both arms with HEAD SHAs.
           sim_hash=$(git ls-tree -r --full-tree HEAD -- \
-            crates/core/src crates/core/Cargo.toml \
-            crates/ai/src crates/ai/Cargo.toml \
-            crates/sim/src crates/sim/Cargo.toml \
-            crates/wasm/src crates/wasm/build.rs crates/wasm/Cargo.toml \
-            crates/archive/src crates/archive/Cargo.toml \
-            crates/analysis/src crates/analysis/Cargo.toml \
-            Cargo.toml Cargo.lock rust-toolchain.toml | sha256sum | cut -c1-24)
+            crates/core crates/ai crates/sim crates/wasm \
+            crates/archive crates/analysis crates/rl crates/client \
+            .cargo Cargo.toml Cargo.lock rust-toolchain.toml | sha256sum | cut -c1-24)
           test -n "$sim_hash"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "sim_hash=$sim_hash" >> "$GITHUB_OUTPUT"
