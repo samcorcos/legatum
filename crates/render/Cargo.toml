@@ -9,11 +9,12 @@ repository.workspace = true
 
 [features]
 # The website's optional 3D map. Only crates/map-web turns it on, so no other program compiles or ships it.
-landscape = []
+landscape = ["dep:glam"]
 
 [dependencies]
 ab_glyph = "0.2.33"
 bytemuck = { version = "1.25.2", features = ["derive"] }
+glam = { version = "0.30", optional = true }
 image = { version = "0.25.10", default-features = false, features = ["png", "webp"] }
 legatum-client.workspace = true
 legatum-core.workspace = true
@@ -31,3 +32,7 @@ wgpu = "31.0.1"
 flate2 = "1.1.11"
 legatum-wasm = { path = "../wasm" }
 png = "0.18.1"
+
+[[test]]
+name = "board"
+required-features = ["landscape"]

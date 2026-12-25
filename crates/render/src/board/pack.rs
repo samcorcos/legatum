@@ -1,0 +1,317 @@
+//! Solid models for the tabletop map. Land works, trees, towns and units all come in one pack layout. This reads a pack and
+//! checks it, so whatever draws it can trust every number. The host unpacks its pictures ([`Pictures`]): a browser does
+//! that away from the page's own thread.
+//!
+//! A model stands with its foot at 0 in map units: x east, y south, z up. Those axes are left-handed. Triangles run
+//! counter-clockwise as seen from outside, so their cross product points inward.
+use bytemuck::{Pod, Zeroable};
+use serde::Deserialize;
+use std::{collections::BTreeMap, ops::Range};
+
+/// Copies one of a pack's pictures, by its file's name, whole into a place on the graphics card. It fails if the picture
+/// is missing or has another size than the one it is told.
+pub type Pictures<'a> =
+    &'a dyn Fn(&str, [u32; 2], wgpu::TexelCopyTextureInfo) -> Result<(), String>;
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Pod, Zeroable)]
+pub struct Corner {
+    pub position: [f32; 3],
+    /// The direction, then how open it lies to the sky (127 for all of it).
+    pub normal: [i8; 4],
+    pub uv: [u16; 2],
+    /// The share of the owner's colour, the gloss, the share of the land's own colour, then whether the land shows through
+    /// the picture where that is clear.
+    pub extra: [u8; 4],
+}
+
+/// What a bending corner hangs on: four bones, and their shares of 255.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
+pub struct Hold {
+    pub bones: [u8; 4],
+    pub shares: [u8; 4],
+}
+
+/// One level of detail: its corners, and its indices counted from the first of them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Level {
+    pub corners: Range<u32>,
+    pub indices: Range<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Model {
+    /// Reach from its middle over the ground, and height.
+    pub radius: f32,
+    pub high: f32,
+    /// Finest first.
+    pub levels: Vec<Level>,
+}
+
+/// The poses of a pack that bends, a row for each: three rows of four numbers a bone.
+#[derive(Debug, PartialEq)]
+pub struct Bend {
+    pub bones: u32,
+    pub holds: Vec<Hold>,
+    pub poses: Vec<f32>,
+}
+
+#[derive(Debug)]
+pub struct Pack {
+    pub models: BTreeMap<String, Model>,
+    pub corners: Vec<Corner>,
+    pub indices: Vec<u16>,
+    pub bend: Option<Bend>,
+    /// The size of `paint.webp`, its sheet.
+    pub size: [u32; 2],
+    /// The whole list, for what one kind of model adds to it.
+    pub manifest: serde_json::Value,
+}
+
+#[derive(Deserialize)]
+struct Listed {
+    format: u32,
+    models: BTreeMap<String, ListedModel>,
+    paint: ListedPaint,
+    #[serde(default)]
+    bones: u32,
+    #[serde(default)]
+    poses: usize,
+}
+#[derive(Deserialize)]
+struct ListedModel {
+    radius: f32,
+    high: f32,
+    levels: Vec<ListedLevel>,
+}
+#[derive(Deserialize)]
+struct ListedLevel {
+    corners: [u32; 2],
+    indices: [u32; 2],
+}
+#[derive(Deserialize)]
+struct ListedPaint {
+    size: [u32; 2],
+}
+
+/// The largest side of a sheet every graphics device takes.
+const SHEET: u32 = 8192;
+/// The most bones that fit across one row of poses.
+const BONES: u32 = 128;
+
+fn rows<T: Pod>(files: &BTreeMap<String, Vec<u8>>, name: &str) -> Result<Vec<T>, String> {
+    let bytes = files.get(name).ok_or_else(|| format!("No {name}"))?;
+    if !bytes.len().is_multiple_of(size_of::<T>()) {
+        return Err(format!("{name} is cut short"));
+    }
+    Ok(bytemuck::pod_collect_to_vec(bytes))
+}
+
+fn within([first, count]: [u32; 2], len: usize) -> Option<Range<u32>> {
+    let end = first.checked_add(count)?;
+    (count > 0 && end as usize <= len).then_some(first..end)
+}
+
+impl Pack {
+    pub fn read(files: &BTreeMap<String, Vec<u8>>) -> Result<Self, String> {
+        let list = files.get("manifest.json").ok_or("No manifest.json")?;
+        let manifest: serde_json::Value =
+            serde_json::from_slice(list).map_err(|e| format!("manifest.json: {e}"))?;
+        let list = Listed::deserialize(&manifest).map_err(|e| format!("manifest.json: {e}"))?;
+        if list.format != 1 {
+            return Err(format!("Pack format {} is not known", list.format));
+        }
+        let corners: Vec<Corner> = rows(files, "mesh.v")?;
+        let indices: Vec<u16> = rows(files, "mesh.i")?;
+        if !corners.iter().flat_map(|c| c.position).all(f32::is_finite) {
+            return Err("A corner lies nowhere".into());
+        }
+        let mut models = BTreeMap::new();
+        for (name, m) in list.models {
+            let level = |l: ListedLevel| {
+                let own = Level {
+                    corners: within(l.corners, corners.len())?,
+                    indices: within(l.indices, indices.len())?,
+                };
+                let named = &indices[own.indices.start as usize..own.indices.end as usize];
+                let whole = named.len().is_multiple_of(3)
+                    && named.iter().all(|&i| u32::from(i) < l.corners[1]);
+                whole.then_some(own)
+            };
+            let levels: Option<Vec<_>> = m.levels.into_iter().map(level).collect();
+            let levels = levels
+                .filter(|l| !l.is_empty() && m.radius > 0. && m.high > 0.)
+                .ok_or_else(|| format!("{name} is damaged"))?;
+            let (radius, high) = (m.radius, m.high);
+            models.insert(
+                name,
+                Model {
+                    radius,
+                    high,
+                    levels,
+                },
+            );
+        }
+        if models.is_empty() {
+            return Err("An empty pack".into());
+        }
+        let bend = if list.bones > 0 {
+            Some(Bend::read(files, list.bones, list.poses, corners.len())?)
+        } else {
+            None
+        };
+        let size = list.paint.size;
+        if size.iter().any(|s| !(1..=SHEET).contains(s)) {
+            return Err(format!("A sheet of {size:?}"));
+        }
+        Ok(Self {
+            models,
+            corners,
+            indices,
+            bend,
+            size,
+            manifest,
+        })
+    }
+}
+
+impl Bend {
+    fn read(
+        files: &BTreeMap<String, Vec<u8>>,
+        bones: u32,
+        count: usize,
+        corners: usize,
+    ) -> Result<Self, String> {
+        let holds: Vec<Hold> = rows(files, "skin.v")?;
+        let poses: Vec<f32> = rows(files, "poses.f32")?;
+        let held = |h: &Hold| {
+            h.bones.iter().all(|&b| u32::from(b) < bones)
+                && h.shares.iter().map(|&s| u32::from(s)).sum::<u32>() == 255
+        };
+        if holds.len() != corners || !holds.iter().all(held) {
+            return Err("skin.v is damaged".into());
+        }
+        let whole = count.checked_mul(bones as usize * 12);
+        if bones > BONES || count == 0 || whole != Some(poses.len()) {
+            return Err("poses.f32 does not match its list".into());
+        }
+        if !poses.iter().all(|v| v.is_finite()) {
+            return Err("A bone lies nowhere".into());
+        }
+        Ok(Self {
+            bones,
+            holds,
+            poses,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    type Files = BTreeMap<String, Vec<u8>>;
+
+    /// A pyramid of three sides, and a lighter level of one triangle.
+    fn pyramid(bends: bool) -> Files {
+        let corner = |x: f32, y: f32, z: f32| Corner {
+            position: [x, y, z],
+            normal: [0, 0, 127, 127],
+            uv: [0, u16::MAX],
+            extra: [0; 4],
+        };
+        let corners = [
+            corner(0., 0., 9.),
+            corner(5., 0., 0.),
+            corner(-3., 4., 0.),
+            corner(-3., -4., 0.),
+        ];
+        let mut mesh = corners.to_vec();
+        mesh.extend(&corners[..3]);
+        let order: [u16; 12] = [0, 2, 1, 0, 3, 2, 0, 1, 3, 0, 2, 1];
+        let mut list = serde_json::json!({"format": 1, "paint": {"size": [4, 2]}, "models": {"rock": {
+            "radius": 5, "high": 9, "levels": [
+                {"corners": [0, 4], "indices": [0, 9]}, {"corners": [4, 3], "indices": [9, 3]}]}}});
+        let mut files = Files::from([
+            ("mesh.v".into(), bytemuck::cast_slice(&mesh).to_vec()),
+            ("mesh.i".into(), bytemuck::cast_slice(&order).to_vec()),
+        ]);
+        if bends {
+            (list["bones"], list["poses"]) = (2.into(), 3.into());
+            let hold = Hold {
+                bones: [0, 1, 0, 0],
+                shares: [200, 55, 0, 0],
+            };
+            files.insert("skin.v".into(), bytemuck::cast_slice(&[hold; 7]).to_vec());
+            files.insert("poses.f32".into(), vec![0; 3 * 2 * 48]);
+        }
+        files.insert("manifest.json".into(), list.to_string().into_bytes());
+        files
+    }
+
+    #[test]
+    fn a_pack_comes_back_as_it_was_written() {
+        let pack = Pack::read(&pyramid(false)).unwrap();
+        let rock = &pack.models["rock"];
+        assert_eq!((rock.radius, rock.high), (5., 9.));
+        assert_eq!(
+            (&rock.levels[1].corners, &rock.levels[1].indices),
+            (&(4..7), &(9..12))
+        );
+        assert_eq!(pack.corners[1].position, [5., 0., 0.]);
+        assert_eq!(pack.size, [4, 2]);
+        assert!(pack.bend.is_none());
+        let bend = Pack::read(&pyramid(true)).unwrap().bend.unwrap();
+        assert_eq!((bend.bones, bend.holds.len(), bend.poses.len()), (2, 7, 72));
+    }
+
+    #[test]
+    fn a_damaged_pack_is_refused() {
+        type Harm = fn(&mut Files);
+        fn relist(files: &mut Files, from: &str, to: &str) {
+            let list = files.get_mut("manifest.json").unwrap();
+            let text = String::from_utf8(list.clone()).unwrap();
+            assert!(text.contains(from), "{text}");
+            *list = text.replace(from, to).into_bytes();
+        }
+        let harms: [(&str, Harm); 12] = [
+            ("no list", |f| drop(f.remove("manifest.json"))),
+            ("half a corner", |f| {
+                f.get_mut("mesh.v").unwrap().truncate(100)
+            }),
+            ("a missing level", |f| {
+                f.get_mut("mesh.v").unwrap().truncate(96)
+            }),
+            ("a corner of another level", |f| {
+                f.get_mut("mesh.i").unwrap()[18] = 3
+            }),
+            ("a corner nowhere", |f| {
+                f.get_mut("mesh.v").unwrap()[..4].copy_from_slice(&f32::NAN.to_le_bytes())
+            }),
+            ("a later format", |f| {
+                relist(f, "\"format\":1", "\"format\":2")
+            }),
+            ("a range past the end of all numbers", |f| {
+                relist(f, "[9,3]", "[4294967295,3]")
+            }),
+            ("an empty sheet", |f| relist(f, "[4,2]", "[4,0]")),
+            ("no levels", |f| relist(f, "\"high\":9", "\"high\":0")),
+            ("a bone that is not there", |f| {
+                f.get_mut("skin.v").unwrap()[1] = 2
+            }),
+            ("shares past the whole", |f| {
+                f.get_mut("skin.v").unwrap()[4] = 201
+            }),
+            ("half a pose", |f| {
+                f.get_mut("poses.f32").unwrap().truncate(240)
+            }),
+        ];
+        for (what, harm) in harms {
+            let mut files = pyramid(true);
+            assert!(Pack::read(&files).is_ok());
+            harm(&mut files);
+            assert!(Pack::read(&files).is_err(), "{what}");
+        }
+    }
+}
