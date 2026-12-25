@@ -1,7 +1,7 @@
 import { CALENDAR_NOTE, calendarLabel, FACTION_INFO, factionName } from '../data';
 import type { Faction } from '../types';
 import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from 'react';
-import { currentCampaign, needsOnlineHost, parseAutosave, useGame, type SaveFile } from '../store';
+import { currentCampaign, needsOnlineHost, opensWatched, parseAutosave, useGame, type SaveFile } from '../store';
 import { listAutosaves, type AutosaveRecord } from '../platform/autosaveStore';
 import { accountsEnabled, getKnownCloudRevision, playedAt, playerSignedOut, refreshCloudSaves, setRecordBaseRevision, useAccount, type CloudSaveSummary } from '../platform/accounts';
 import { shownSync, syncStatusLabel, useFocusAfterWait } from '../platform/accountFlow';
@@ -334,7 +334,8 @@ function MainMenu({ phone, signIn, onMultiplayer, onHostSave }: { phone: boolean
       else set({ error: OTHER_PLAYERS_OFFLINE });
       return;
     }
-    const [newest] = await listAutosaves();
+    // Watching an AI vs AI game from a file replaces no saved game.
+    const [newest] = opensWatched(save) ? [] : await listAutosaves();
     if (newest) setChosen({ save, saved: { label: newest.faction || newest.label, turn: newest.turn } });
     else await loadSave(save, true);
   };

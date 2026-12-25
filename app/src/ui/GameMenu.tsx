@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { currentCampaign, hostedSaveText, isReadOnlyObserver, needsOnlineHost, saveFile, useGame, type SaveFile } from '../store';
+import { currentCampaign, hostedSaveText, isReadOnlyObserver, needsOnlineHost, opensWatched, saveFile, useGame, type SaveFile } from '../store';
 import { factionName } from '../data';
 import { listAutosaves } from '../platform/autosaveStore';
 import { EarlierTurnDialog } from './EarlierTurnDialog';
@@ -7,7 +7,7 @@ import { openGuide } from './guideState';
 import { ReplaceGameDialog } from './ReplaceGameDialog';
 import { SettingsDialog } from './SettingsDialog';
 import { AccountDialog } from './AccountDialog';
-import { accountRow, keptLine } from '../mobile/sheets/menuRows';
+import { accountRow, keptLine, WATCHED_LINE } from '../mobile/sheets/menuRows';
 import { accountsEnabled, getCampaignOwner, useAccount } from '../platform/accounts';
 import { shownSync } from '../platform/accountFlow';
 import { loadFromFile, saveToFile } from '../platform/files';
@@ -60,6 +60,7 @@ export async function pickSaveFile(onLoad: (s: SaveFile) => void | Promise<void>
 /**
  * "Load from file" during a game: asks before the file replaces the game, as Load Game on the title does. Someone
  * watching AI empires has no saved copy of that game, so the question is about the game saved here, if there is one.
+ * A file of a watched game replaces no saved game, so it opens at once.
  */
 export function useLoadFromFile() {
   const [chosen, setChosen] = useState<{ save: SaveFile; saved: { label: string; turn: number }; during: 'play' | 'watch' } | null>(null);
@@ -68,6 +69,7 @@ export function useLoadFromFile() {
     // A file with other players can't open here: loading only says so, and there is nothing to ask. One from older rules
     // may still open, in the build that made it, so it asks.
     if (needsOnlineHost(save) && saveHasCurrentRules(save.game)) return load(save);
+    if (opensWatched(save)) return load(save);
     const { observer, views, seat } = useGame.getState();
     const view = views?.[seat];
     if (view && !observer.active) {
@@ -129,6 +131,7 @@ export function GameMenu() {
   const turn = useGame((s) => s.views?.[s.seat]?.turn);
   // God view hides the top bar's Research slot (and T), so the menu is its way into the read-only tree.
   const godView = useGame((s) => s.observer.active && s.observer.perspective === 'god');
+  const watching = useGame((s) => s.observer.active);
   const readOnly = useGame(isReadOnlyObserver);
   const liveFeedbackEnabled = useGame((s) => s.liveFeedbackEnabled);
   const setLiveFeedbackEnabled = useGame((s) => s.setLiveFeedbackEnabled);
@@ -186,8 +189,9 @@ export function GameMenu() {
             <>
               <button onClick={() => (saveGameToFile(), setOpen(false))}>Save to file…</button>
               <button onClick={openWindow(loadFile.pick)}>Load from file…</button>
-              {/* Going back is for games on this screen only: an online game's host would rewind everyone. */}
-              {kind === 'wasm' && turn !== undefined && turn > 1 &&
+              {/* Going back is for games on this screen only: an online game's host would rewind everyone.
+                  A watched game keeps no earlier turns. */}
+              {kind === 'wasm' && !watching && turn !== undefined && turn > 1 &&
                 <button onClick={openWindow(setEarlier)}>Load an earlier turn…</button>}
               <hr />
             </>
@@ -231,7 +235,7 @@ export function GameMenu() {
           )}
           <div className="menu-foot">
             {kind !== 'remote'
-              ? keptLine(signedIn, owned, syncState)
+              ? watching ? WATCHED_LINE : keptLine(signedIn, owned, syncState)
               : hostHere
                 ? 'Online game · you host it: keep this tab open, or save to a file'
                 : 'Online game · the host keeps the game'}

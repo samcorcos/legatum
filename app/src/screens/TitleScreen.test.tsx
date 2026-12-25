@@ -205,6 +205,21 @@ it('Load Game asks before a chosen file replaces a saved game, and loads at once
   expect(useGame.getState().screen).toBe('game');
 });
 
+it('Load Game opens a watched AI vs AI game without a question, and your own saved game stays', async () => {
+  const save = await aSave();
+  const setup = coopVsAiSetup('42', [{ name: 'Ada', faction: 'India' }]);
+  const client = new FixtureClient();
+  await client.newGame({ ...setup, players: setup.players.map((p) => ({ ...p, is_human: false })) });
+  vi.mocked(loadFromFile).mockResolvedValue(JSON.stringify(saveFile(client, [client.view(0)])));
+  await slot(save, 3);
+  await show(<TitleScreen />);
+  await press([...host.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Load Game'))!);
+  expect(host.querySelector('[data-testid="replace-game"]')).toBeNull();
+  expect(useGame.getState()).toMatchObject({ screen: 'game', error: null, observer: { active: true } });
+  expect((await listAutosaves()).map((r) => [r.campaign, r.turn])).toEqual([[game, 3]]);
+  expect(currentCampaign()).not.toBe(game);
+});
+
 it('offers the same synced game after a failed download, then the local save after a second one', async () => {
   const client = new FixtureClient();
   await client.newGame(coopVsAiSetup('42', [{ name: 'Sam', faction: 'Rome' }]));

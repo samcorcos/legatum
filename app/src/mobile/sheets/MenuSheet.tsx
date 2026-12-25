@@ -18,7 +18,7 @@ import { currentCampaign, isReadOnlyObserver, useGame } from '../../store';
 import { Icon } from '../../ui/index';
 import { LineIcon, type LineIconName } from '../kit/lineIcons';
 import { openGuide, saveGameToFile, saveHostedGameToFile } from '../shared';
-import { accountRow, keptLine, menuRows, onlineLine, type MenuDialog, type MenuRowId, type MoreRowId } from './menuRows';
+import { accountRow, keptLine, menuRows, onlineLine, WATCHED_LINE, type MenuDialog, type MenuRowId, type MoreRowId } from './menuRows';
 
 /** The menu medallion in the top row. */
 export function MenuMedallion({ open, onOpen }: { open: boolean; onOpen: () => void }) {
@@ -55,6 +55,7 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
   const hostHere = !!net?.status.is_local;
   // God view hides the Research medallion's own tree, so the menu is its way in (as on desktop).
   const godView = useGame((s) => s.observer.active && s.observer.perspective === 'god');
+  const watching = useGame((s) => s.observer.active);
   const readOnly = useGame(isReadOnlyObserver);
   const liveFeedbackEnabled = useGame((s) => s.liveFeedbackEnabled);
   const setLiveFeedbackEnabled = useGame((s) => s.setLiveFeedbackEnabled);
@@ -92,7 +93,7 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
   const listed = room ? listedRoomName(room) : null;
   const signedIn = !!session && accountsEnabled();
   const { rows, more } = menuRows({
-    kind, hostHere, turn: view.turn, godView, accounts: accountsEnabled(), listed: !!listed, hash: !!hash,
+    kind, hostHere, turn: view.turn, godView, watching, accounts: accountsEnabled(), listed: !!listed, hash: !!hash,
     liveFeedback: !readOnly && kind !== 'remote' && speechRecognitionSupported(),
   });
   const faction = view.players.find((p) => p.id === view.me)?.faction;
@@ -157,7 +158,7 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
         <span className="m-menu-who">
           <h2>{faction ? factionName(faction) : 'Menu'}</h2>
           <span className="m-mut">Turn {endTurn(view)} · {calendarLabel(endTurn(view))}</span>
-          <span className="m-mut" data-testid="menu-kept">{net ? onlineLine(connectionWord(net), hostHere) : keptLine(signedIn, owned, syncState)}</span>
+          <span className="m-mut" data-testid="menu-kept">{net ? onlineLine(connectionWord(net), hostHere) : watching ? WATCHED_LINE : keptLine(signedIn, owned, syncState)}</span>
         </span>
         <button type="button" className="m-x" aria-label="Close menu" onClick={onClose}><Icon name="ui-cross" size={16} /></button>
       </header>

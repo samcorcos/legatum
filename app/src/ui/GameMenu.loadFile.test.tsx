@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { GameClient } from '../client';
 import { loadFromFile } from '../platform/files';
@@ -67,6 +67,32 @@ it('watching AI empires with nothing saved, loads at once', async () => {
   pickFile();
   await waitFor(() => expect(loadSave).toHaveBeenCalledOnce());
   expect(screen.queryByTestId('replace-game')).toBeNull();
+  unmount();
+});
+
+it('a file of a watched game replaces nothing, so it opens at once, unless its older rules would save it', async () => {
+  const watched = (save_version: number) => JSON.stringify({ ...file, game: JSON.stringify({ save_version, players: [{ is_human: false }, { is_human: false }] }) });
+  vi.mocked(loadFromFile).mockResolvedValue(watched(RULES.saveVersion));
+  const { unmount } = render(<GameMenu />);
+  pickFile();
+  await waitFor(() => expect(loadSave).toHaveBeenCalledOnce());
+  expect(screen.queryByTestId('replace-game')).toBeNull();
+  vi.mocked(loadFromFile).mockResolvedValue(watched(RULES.saveVersion - 1));
+  pickFile();
+  expect(await screen.findByTestId('replace-game')).toBeTruthy();
+  expect(loadSave).toHaveBeenCalledOnce();
+  unmount();
+});
+
+it('a watched game is not said to be saved, and offers no earlier turns', () => {
+  const { unmount } = render(<GameMenu />);
+  fireEvent.click(screen.getByRole('button', { name: 'Menu' }));
+  expect(screen.getByText('Saved each turn')).toBeTruthy();
+  expect(screen.getByText('Load an earlier turn…')).toBeTruthy();
+  act(watch);
+  expect(screen.getByText('Not saved automatically')).toBeTruthy();
+  expect(screen.queryByText('Saved each turn')).toBeNull();
+  expect(screen.queryByText('Load an earlier turn…')).toBeNull();
   unmount();
 });
 

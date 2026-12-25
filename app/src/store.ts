@@ -226,10 +226,22 @@ export interface SaveFile {
 
 /** Old local saves with several human empires must be resumed through an online room. */
 export function needsOnlineHost(save: Pick<SaveFile, 'game'>): boolean {
+  return (humanPlayers(save) ?? 0) > 1;
+}
+
+/**
+ * A file of a watched AI vs AI game that opens here. Watched games are not autosaved, so opening one replaces no saved
+ * game and asks nothing. One from older rules may open in the build that made it, which does save it: that one asks.
+ */
+export function opensWatched(save: Pick<SaveFile, 'game'>): boolean {
+  return humanPlayers(save) === 0 && saveHasCurrentRules(save.game);
+}
+
+function humanPlayers(save: Pick<SaveFile, 'game'>): number | null {
   try {
     const game = JSON.parse(save.game) as { players?: { is_human?: boolean }[] };
-    return (game.players?.filter((player) => player.is_human).length ?? 0) > 1;
-  } catch { return false; } // The normal save parser reports malformed files.
+    return game.players?.length ? game.players.filter((player) => player.is_human).length : null;
+  } catch { return null; } // The normal save parser reports malformed files.
 }
 
 /**
@@ -1109,9 +1121,11 @@ export const useGame = create<State>((set, get) => {
           ? JSON.stringify(save.pendingOrders)
           : null;
       campaign = resume ?? newCampaignId();
-      if (!resume) claimNewCampaignIfSignedIn(campaign);
       const startedAtPhoneWidth = !forkHistory && !save.online && typeof save.startedAtPhoneWidth === 'boolean' ? save.startedAtPhoneWidth : undefined;
       measureTurn('afterLoad', () => afterLoad(client, startedAtPhoneWidth, keptOrders));
+      // A watched game is not saved, as in startGame: an autosave here would replace the player's own saved game.
+      const watched = get().observer.active;
+      if (!resume && !watched) claimNewCampaignIfSignedIn(campaign);
       // A loaded turn may already have taken work before this session.
       workloadFor(get())?.markPartial();
       set({ unitIntros: baselineUnitIntros(get().views ?? [], save.unitIntros) });
@@ -1138,7 +1152,7 @@ export const useGame = create<State>((set, get) => {
       // Set only from a cloud save (cloudResume), now that it has loaded: the autosave below uploads against it.
       if (resume && baseRevision !== undefined) adoptCloudRevision(resume, baseRevision);
       // After a rewind the record goes up at once, so the stored copy loses the turns the player went back from.
-      if (views) measureTurn('loadAutosave', () => writeAutosave(client, views, !!rewind));
+      if (views && !watched) measureTurn('loadAutosave', () => writeAutosave(client, views, !!rewind));
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       const refusal = isMissingWasmError(message) ? message : loadErrorMessage(e, save.playtest);
