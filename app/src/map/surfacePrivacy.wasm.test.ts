@@ -24,7 +24,8 @@ const load = (name: string) => Game.load(text(name));
 
 beforeAll(() => {
   vi.stubGlobal('navigator', { gpu: {} });
-  vi.stubGlobal('document', { baseURI: 'https://game.test/' });
+  vi.stubGlobal('window', new EventTarget());
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { baseURI: 'https://game.test/' }));
 });
 afterAll(() => vi.unstubAllGlobals());
 

@@ -60,4 +60,4 @@ the pieces a new game opens with and one solid model per unit class. The full se
 ## The packs of solid models
 
 The packs lie in `app/public/map-gpu/board/`, which Git ignores. Neither they nor the scripts that make them are in the
-repository yet. Without its pack a town, unit, land work or wonder shows as its painting, standing on the board.
+repository yet. What shows without them: `plans/map-surface.md`, "Reproduce locally".

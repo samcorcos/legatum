@@ -204,7 +204,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
   // Anchors and picks must stay on the last frame the player can see.
   const presented = useRef<Camera | null>(null);
   /** What stands in 3D on that frame: a clipped frame repaints the marks round the same pieces. */
-  const standing = useRef<Pick<RenderInput, 'view' | 'modeledCities' | 'modeledImprovements' | 'modeledLandmarks' | 'modeledUnits'> | null>(null);
+  const standing = useRef<Pick<RenderInput, 'view' | 'modeledCities' | 'modeledImprovements' | 'modeledLandmarks' | 'modeledUnits' | 'paintedUnits' | 'paintedWoods'> | null>(null);
   const visibleCamera = () => presented.current ?? cam.current;
   // An Option drag on the 3D table: where it began, and how the table stood.
   const leaning = useRef<{ id: number; from: Point; stance: Stance } | null>(null);
@@ -1603,8 +1603,8 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
         return;
       }
       if (!pulseOnly) {
-        const { view, modeledCities, modeledImprovements, modeledLandmarks, modeledUnits } = input;
-        standing.current = underlay ? { view, modeledCities, modeledImprovements, modeledLandmarks, modeledUnits } : null;
+        const { view, modeledCities, modeledImprovements, modeledLandmarks, modeledUnits, paintedUnits, paintedWoods } = input;
+        standing.current = underlay ? { view, modeledCities, modeledImprovements, modeledLandmarks, modeledUnits, paintedUnits, paintedWoods } : null;
       } else if (underlay) Object.assign(input, standing.current);
       const { pending, platesSlide, labelRects, bannerRects, bannerHits: hits, liftedHits: lifted, unitHits: badges, idle: idleSeen, spriteIdle: spriteIdleSeen, ring, ambient, ribbonIds } = draw(ctx, input);
       if (!pulseOnly) {

@@ -10,7 +10,7 @@ import type { CityPlan } from './orderMarks';
 import type { BuildingKind, CityBuildFocus, CityView, Faction, Hex, PlayerView, ProductionItem, UnitKind, UnitView } from '../types';
 import { growthProgress, productionProgress, type GrowthProgress } from '../cityProgress';
 import type { GoalPreview } from '../goalActions';
-import { itemIcon, itemName, sameItem } from '../data';
+import { itemIcon, itemName, sameItem, unitClass } from '../data';
 import { isFighter } from '../airText';
 import { capitalStar } from '../capitalMark';
 import { hexEq, hexCorner, hexToPixel, pixelToHex, neighbors, tileIndex } from '../hex';
@@ -133,6 +133,8 @@ export function unitOverlapRect(
   return { x: left, y: top, w: right - left, h: bottom - top };
 }
 
+/** Half the width of a painted figure's token on the 3D table, in world units: as tall as a solid piece looks from the normal seat. */
+const PAINTED_HALF = 12.6;
 /** How far ahead of a piece's own middle its shot leaves, in world units. */
 const MUZZLE_REACH = 14;
 
@@ -202,6 +204,10 @@ export interface RenderInput {
   hostBusy?: boolean;
   /** Every unit standing in 3D on this presented surface, living or falling, and where, in world pixels. */
   modeledUnits?: ReadonlyMap<number, { x: number; y: number }>;
+  /** The same for the units that have no solid piece there: they stand as their paintings. */
+  paintedUnits?: ReadonlyMap<number, { x: number; y: number }>;
+  /** The 3D board's trees did not come, so its woods are painted. */
+  paintedWoods?: boolean;
   /** Units gliding outside a fight, on the same eased clock as `unitPos`. */
   walks?: ReadonlyMap<number, import('./unitPoses').Walk>;
   /** Visible towns standing in 3D on this presented surface only. */
@@ -718,6 +724,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     terrain.stampTowns(g, cam, w, h, dpr, near);
   // A town out of sight, or with no model yet, stands as its painting.
   if (table) {
+    if (inp.paintedWoods) terrain.standWoods(ctx, cam, w, h, dpr);
     terrain.stampTowns(ctx, cam, w, h, dpr, (tile) => !solidTowns?.has(tile) && !view.tiles[tile]?.visible, true);
     terrain.stampTowns(ctx, cam, w, h, dpr, (tile) => !solidTowns?.has(tile) && !!view.tiles[tile]?.visible);
     terrain.standWorks(ctx, cam, w, h, dpr, solidWorks);
@@ -1180,7 +1187,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     const placed = order.flatMap((unit) => {
       const hp = fxNow ? hpAt(fxNow.plan, `u${unit.id}`, fxNow.t) : undefined, u = hp !== undefined && hp !== unit.hp ? { ...unit, hp } : unit;
       const key = `${u.pos.q},${u.pos.r}`, faction = factionOf.get(u.owner);
-      const spot = pieceSpot(cam, w, h, inp.modeledUnits?.get(u.id) ?? inp.unitPos.get(u.id) ?? hxCenter(u.pos), pieceHeight(view, u, faction));
+      const spot = pieceSpot(cam, w, h, inp.modeledUnits?.get(u.id) ?? inp.paintedUnits?.get(u.id) ?? inp.unitPos.get(u.id) ?? hxCenter(u.pos), pieceHeight(view, u, faction));
       // Zoomed out a city's own seal fills its hex, so its units sit at the seal's lower right.
       if (far && cityTiles.has(key)) { const p = S2(u.pos); spot.badge = { x: p.x + sealRadius(hexPx) * 0.8 + 3, y: p.y + sealRadius(hexPx) * 0.7 + 3 }; }
       const { x, y } = spot.badge;
@@ -1188,6 +1195,7 @@ export function draw(ctx: CanvasRenderingContext2D, inp: RenderInput): { pending
     });
     // The nearest last, however the table is turned.
     placed.sort((a, b) => Number(chosen(a.u)) - Number(chosen(b.u)) || a.spot.foot.y - b.spot.foot.y);
+    if (inp.paintedUnits && !far) for (const { u, faction, spot: { foot } } of placed) if (inp.paintedUnits.has(u.id)) drawPaintedPiece(ctx, look, view, u, foot, z, dpr, faction);
     for (const { u, faction, spot } of placed) {
       const mine = u.owner === view.me, target = !!strengthCue?.targets.has(u.id);
       const focused = chosen(u) || inp.hover != null && hexEq(u.pos, inp.hover);
@@ -2584,6 +2592,16 @@ function resolveUnitAnimFrame(u: UnitView, faction: Faction | undefined, inp: Re
     return unitAnimFrame(kind, faction, { cycle: 'idle', facing: 'se', elapsedMs: clock + phase }, mode, barb);
   }
   return null;
+}
+
+/** On the 3D table, a unit with no solid piece: its painting, or on the water its boat, with its base at `foot`. The badge says the rest. */
+function drawPaintedPiece(ctx: CanvasRenderingContext2D, look: LookId, view: PlayerView, u: UnitView, foot: { x: number; y: number }, zoom: number, dpr: number, faction?: Faction) {
+  const kind = u.kind as UnitKind, w = PAINTED_HALF * zoom, y = foot.y - miniatureGeometry(w).baseDy;
+  if (view.tiles[tileIndex(u.pos, view.width, view.height)]?.terrain === 'Coast' && unitClass(kind) !== 'Air') {
+    const hull = embarkHullImage(), side = miniatureGeometry(w).S * 1.15;
+    if (hull) ctx.drawImage(hull, foot.x - side / 2, foot.y - side * 0.48, side, side);
+  } else if (isBarbarian(u.owner)) { if (barbarianMiniature(kind)) drawBarbarianToken(ctx, look, kind, u.military, foot.x, y, w, dpr); }
+  else if (miniatureImage(kind, faction)) drawToken(ctx, look, kind, mapPlayerColor(u.owner), u.military, foot.x, y, w, dpr, null, 1, faction);
 }
 
 function drawUnit(ctx: CanvasRenderingContext2D, look: LookId, u: UnitView, x: number, y: number, w: number, dpr: number, mine: boolean, mark: PendingMark | undefined, faction?: Faction, cue?: StrengthCue | null, prop?: SiegeProp | null, hexBox?: { cx: number; half: number }, colonia = false, embarked = false, animFrame?: UnitAnimFrame | null, names: { hexPx: number; out: VeteranRibbon[] } | null = null, doomed = false) {

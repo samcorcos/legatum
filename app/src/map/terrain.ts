@@ -16,7 +16,7 @@ import { getBorderVariant, type BorderVariant } from './borderVariant';
 import { MAX_CACHED_LEVELS, MAX_CHUNKS, cacheLimit, evictionPlan, fallbackLevels, showLanded, stageFits, gestureLevel, affectedChunkKeys } from './chunkCache';
 import { getTerrainVariant, isOrganic } from './terrainVariant';
 import { drawGroundFeature, groundTexture, GROUND_KINDS, improvementGroundTexture, requestTerrainTexture, terrainArtSettlements, terrainArtEpoch, terrainTextureKey, terrainTexturePending, waterTexture, type GroundKind, type GroundTextureKind, type ImprovementGroundKind } from './groundTerrain';
-import { buildForest, drawTree, rockTexture, treesReady, type Forest } from './forest';
+import { buildForest, drawTree, rockTexture, treesReady, type Forest, type Tree } from './forest';
 import { mineLayout, minePiecesReady, type MineSpot } from './minePieces';
 import { quarryLayout, quarryPiecesReady } from './quarryPieces';
 import { pastureLayout, pasturePiecesReady } from './pasturePieces';
@@ -352,6 +352,8 @@ export class TerrainCache {
   private unmet: ReadonlySet<number> = new Set();
   /** Per-tile improvement ground code (0=none, 1=farm, 2=irrigated-farm, 3=pasture, 4=lumber-mill) baked into chunks. */
   private impGround: Uint8Array;
+  /** The tiles that `standWoods` last grew its trees on. */
+  private woodsOf?: PlayerView['tiles'];
   private artEpoch = 0;
   private terrainEpoch = terrainArtEpoch();
   private chunks = new Map<string, Chunk>();
@@ -502,6 +504,7 @@ export class TerrainCache {
         this.regions = computeRegions(this.w, this.h, (i) => kind(view.tiles, i));
       }
       this.tiles = view.tiles;
+      this.impGround = Uint8Array.from(view.tiles, improvementGroundCode);
       this.cityAt = cityAt;
       this.wallAt = wallAt;
       this.ownerEra = ownerEra;
@@ -2558,6 +2561,32 @@ export class TerrainCache {
     g.globalAlpha = (sight ? 1 : this.style.fog.glyph) * this.artFade;
     // Each piece's foot sits at its spot; the sprites carry their own contact shadows.
     for (const { x, y, spot: { piece: p } } of spots) g.drawImage(p.img, x - p.w / 2, y - p.h, p.w, p.h);
+    g.restore();
+  }
+
+  /** The painted woods, each tree standing at its foot on a 3D table that has no trees of its own. */
+  standWoods(g: CanvasRenderingContext2D, cam: Camera, w: number, h: number, dpr: number) {
+    if (this.woodsOf !== this.tiles) {
+      if (!treesReady()) return;
+      const terrainAt = (i: number) => this.tiles[i].explored ? this.tiles[i].terrain : null;
+      this.forest = buildForest({ w: this.w, h: this.h, terrainAt, isCity: (i) => this.cityAt.has(i) }, this.forest);
+      this.woodsOf = this.tiles;
+    }
+    const { trees, byTile } = this.forest!, far = isFar(HEX_SIZE * cam.zoom), out = 2 * HEX_SIZE * cam.zoom, s = dpr * cam.zoom;
+    const spots: { x: number; y: number; tree: Tree }[] = [];
+    for (const [i, own] of byTile) {
+      const at = worldToScreen(cam, w, h, centerX(i, this.w), centerY(i, this.w));
+      if (at.x < -out || at.x > w + out || at.y < -out || at.y > h + out) continue;
+      for (const k of own) spots.push({ ...worldToScreen(cam, w, h, trees[k].x, trees[k].y), tree: trees[k] });
+    }
+    spots.sort((a, b) => a.y - b.y);
+    g.save();
+    g.imageSmoothingEnabled = true;
+    g.imageSmoothingQuality = 'high';
+    for (const { x, y, tree } of spots) {
+      g.setTransform(s, 0, 0, s, dpr * x - s * tree.x, dpr * y - s * tree.y);
+      drawTree(g, tree, s, far, (this.tiles[tree.tile].visible ? 1 : this.style.fog.glyph) * this.artFade);
+    }
     g.restore();
   }
 

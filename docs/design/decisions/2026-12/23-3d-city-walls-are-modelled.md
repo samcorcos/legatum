@@ -12,3 +12,5 @@ round an Ancient town, whose painted wall was already that low and only its towe
 **Cost.** One ring per wall style and town scale. Issue #2353. See `23-3d-cities-use-the-paintings.md`.
 
 **Medieval cities.** Their paintings carry a wall of their own: see `23-3d-medieval-cities-use-the-metropolis-paintings.md`.
+
+**Replaced in part (2026-12-24)** by `24-3d-map-is-a-tabletop.md`: towns are solid models. Walls stay to scale.

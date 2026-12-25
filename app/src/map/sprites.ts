@@ -104,7 +104,7 @@ export function drawToken(
   y: number,
   w: number,
   dpr: number,
-  owner: number,
+  owner: number | null,
   alpha = 1,
   faction?: Faction,
   animFrame?: UnitAnimFrame | null,
@@ -117,7 +117,7 @@ export function drawToken(
     );
     drawAnimatedFigure(ctx, base, animFrame, x, y, q, alpha);
     ctx.globalAlpha = alpha;
-    drawPlayerNumber(ctx, look, owner, x - w * 0.9, y - w * 0.85, dpr, faction);
+    if (owner !== null) drawPlayerNumber(ctx, look, owner, x - w * 0.9, y - w * 0.85, dpr, faction);
     ctx.globalAlpha = 1;
     return;
   }
@@ -131,7 +131,7 @@ export function drawToken(
     );
   ctx.globalAlpha = alpha;
   ctx.drawImage(sp.c, x - sp.ax, y - sp.ay, sp.w, sp.h);
-  drawPlayerNumber(ctx, look, owner, x - w * 0.9, y - w * 0.85, dpr, faction);
+  if (owner !== null) drawPlayerNumber(ctx, look, owner, x - w * 0.9, y - w * 0.85, dpr, faction);
   ctx.globalAlpha = 1;
 }
 

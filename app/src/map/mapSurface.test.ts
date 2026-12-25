@@ -24,7 +24,9 @@ vi.mock('./groundTerrain', async (load) => {
 type Pack = NonNullable<NonNullable<Parameters<typeof createMapSurface>[3]>['pack']>;
 function activation(pack: Pack = async () => ({})) {
   vi.stubGlobal('navigator', {gpu: {}});
-  vi.stubGlobal('document', {baseURI: 'https://game.test/play/', createElement: () => ({ getContext: () => ({ drawImage: vi.fn() }) })});
+  const window = new EventTarget(), document = Object.assign(new EventTarget(), {baseURI: 'https://game.test/play/', visibilityState: 'visible', createElement: () => ({ getContext: () => ({ drawImage: vi.fn() }) })});
+  vi.stubGlobal('window', window);
+  vi.stubGlobal('document', document);
   // No time passes, however busy the machine: a frame that takes long leaves its picture to the next.
   vi.spyOn(performance, 'now').mockReturnValue(1000);
   const owner = new AbortController(), lost = vi.fn(), redraw = vi.fn();
@@ -37,7 +39,7 @@ function activation(pack: Pack = async () => ({})) {
   const init = vi.fn(async (_options: {module_or_path: Request}) => {});
   const load = vi.fn(async () => ({ default: init, open_map: open }));
   const start = () => createMapSurface({ width: 1440, height: 900 } as HTMLCanvasElement, lost, owner.signal, { pack, redraw, runtime: { load: load as never, wasm: './assets/legatum_map_bg-1.wasm' } });
-  return { start, owner, lost, map, open, init, load, redraw };
+  return { start, owner, lost, map, open, init, load, redraw, window, document };
 }
 type Surface = Awaited<ReturnType<ReturnType<typeof activation>['start']>>;
 
@@ -52,7 +54,7 @@ const frame = (surface: Surface, view: RenderInput['view'], more: object = {}) =
 }) as unknown as RenderInput;
 const sent = (call: { mock: { lastCall?: unknown[] } }) => JSON.parse(call.mock.lastCall![0] as string);
 
-afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); paintings.clear(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); vi.useRealTimers(); paintings.clear(); });
 
 it('fails, for the 2D map to take over, in a build without the renderer', async () => {
   activation();
@@ -382,6 +384,82 @@ it('takes in one pack a frame, those that shape the land first, and waits for no
   boot.map.has_pending_frame.mockReturnValue(false);
   expect(surface.complete()).toBe(true);
   surface.dispose();
+});
+
+/** A board that wants these packs, on a clock of our own. `asked` counts how often each was asked for, and `down` holds the ones that fail. */
+async function shaky(names: string[], down: Set<string>) {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {}), missing = new Set(names), asked: Record<string, number> = {};
+  const boot = activation(async (name) => { asked[name] = (asked[name] ?? 0) + 1; if (down.has(name)) throw new Error('Failed to fetch'); return {}; });
+  boot.map.packs_wanted.mockImplementation(() => [...missing]);
+  boot.map.install_pack.mockImplementation((name: string) => { missing.delete(name); });
+  boot.map.pose_units.mockImplementation(() => missing.has('unit-foot') ? new Uint32Array() : Uint32Array.of(3));
+  const surface = await boot.start(), unit = { id: 3, owner: 0, kind: 'Archer', pos: { q: 1, r: 0 }, military: true, hp: 100, created_turn: 1 };
+  const input = frame(surface, land(undefined, { units: [unit] }));
+  return { ...boot, warn, surface, input, asked };
+}
+
+it('asks again for a pack that failed, and takes it in when it comes', async () => {
+  const down = new Set(['unit-foot', 'trees']), { surface, input, asked, redraw, map } = await shaky(['unit-foot', 'trees'], down);
+  expect(surface.draw(input)).toBe(true);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(surface.draw(input)).toBe(true);
+  // Meanwhile the unit and the woods are painted, and the picture counts as whole.
+  expect([[...input.modeledUnits!.keys()], [...input.paintedUnits!.keys()], input.paintedWoods]).toEqual([[], [3], true]);
+  map.has_pending_frame.mockReturnValue(false);
+  expect(surface.complete()).toBe(true);
+  down.clear();
+  await vi.advanceTimersByTimeAsync(1900);
+  expect(asked).toEqual({ 'unit-foot': 1, trees: 1 });
+  redraw.mockClear();
+  await vi.advanceTimersByTimeAsync(200);
+  expect(asked).toEqual({ 'unit-foot': 2, trees: 2 });
+  expect(redraw).toHaveBeenCalled();
+  for (let i = 0; i < 2; i++) expect(surface.draw(input)).toBe(true);
+  expect(map.install_pack).toHaveBeenCalledTimes(2);
+  expect([[...input.modeledUnits!.keys()], input.paintedUnits, input.paintedWoods]).toEqual([[3], undefined, false]);
+  await vi.advanceTimersByTimeAsync(3_600_000);
+  expect(asked).toEqual({ 'unit-foot': 2, trees: 2 });
+  surface.dispose();
+});
+
+it('stops asking for a pack that never comes, but for once each time the page comes back, and not at all once 3D is left', async () => {
+  const { surface, input, asked, warn, window, document } = await shaky(['works'], new Set(['works']));
+  expect(surface.draw(input)).toBe('defer');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(surface.draw(input)).toBe(true);
+  await vi.advanceTimersByTimeAsync(3_600_000);
+  expect(asked.works).toBe(5);
+  expect(surface.draw(frame(surface, land()))).toBe(true);
+  await vi.advanceTimersByTimeAsync(3_600_000);
+  expect(asked.works).toBe(5);
+  window.dispatchEvent(new Event('online'));
+  await vi.advanceTimersByTimeAsync(3_600_000);
+  expect(asked.works).toBe(6);
+  document.visibilityState = 'hidden';
+  document.dispatchEvent(new Event('visibilitychange'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(asked.works).toBe(6);
+  document.visibilityState = 'visible';
+  document.dispatchEvent(new Event('visibilitychange'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(asked.works).toBe(7);
+  expect(warn).toHaveBeenCalledOnce();
+  surface.dispose();
+  window.dispatchEvent(new Event('online'));
+  document.dispatchEvent(new Event('visibilitychange'));
+  await vi.advanceTimersByTimeAsync(3_600_000);
+  expect(asked.works).toBe(7);
+});
+
+it('drops a wait for a pack when 3D is left', async () => {
+  const { surface, input, asked } = await shaky(['trees'], new Set(['trees']));
+  expect(surface.draw(input)).toBe(true);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(vi.getTimerCount()).toBe(1);
+  surface.dispose();
+  expect(vi.getTimerCount()).toBe(0);
+  expect(asked.trees).toBe(1);
 });
 
 it('shows the land without the packs that shape it when they do not come', async () => {

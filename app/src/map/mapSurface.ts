@@ -152,6 +152,8 @@ const TURN_MS = 14;
 const APART_MS = 6;
 /** A GPU that finishes nothing for this long has stopped. A busy computer can take a few seconds over one frame. */
 const STALL_MS = 5000;
+/** How long to wait before asking again for a pack that did not come, each time it fails. After the last, only a page that comes back asks. */
+const AGAIN_MS = [2_000, 8_000, 30_000, 120_000];
 /** The map asks again every frame, so a longer gap means the page was hidden, asleep or busy. Count no more than this for one. */
 const GAP_MS = 500;
 
@@ -218,9 +220,25 @@ export async function createMapSurface(
       grounds.set(kind, true);
     }
   };
-  // Solid pieces, each fetched once. What has none keeps its 2D picture, standing.
+  // Solid pieces. What has none keeps its 2D picture, standing.
   const packs = new Map<string, PackFiles | 'asked' | 'here' | 'failed'>();
-  const missing = (name: string, why: unknown) => { packs.set(name, 'failed'); redraw(); console.warn('3D map: no pack', name, why); };
+  /** How often each pack has failed, and the wait before it is asked for again. */
+  const fails = new Map<string, number>(), waits = new Map<string, ReturnType<typeof setTimeout>>();
+  const missing = (name: string, why: unknown) => {
+    const failed = fails.get(name) ?? 0;
+    packs.set(name, 'failed');
+    fails.set(name, failed + 1);
+    if (failed < AGAIN_MS.length) waits.set(name, setTimeout(again, AGAIN_MS[failed], [name]));
+    if (failed) return;
+    redraw();
+    console.warn('3D map: no pack', name, why);
+  };
+  /** Forgets that these failed. One the board still wants is asked for at once, any other when it is wanted. */
+  const again = (names: Iterable<string>) => {
+    if (disposed || owner.aborted) return;
+    for (const name of names) if (packs.get(name) === 'failed') { clearTimeout(waits.get(name)); waits.delete(name); packs.delete(name); }
+    gather();
+  };
   const onItsWay = (name: string) => { const state = packs.get(name); return state === 'asked' || typeof state === 'object'; };
   const gather = () => {
     for (const name of map.packs_wanted()) {
@@ -250,6 +268,9 @@ export async function createMapSurface(
     try { map.install_pack(name, files as PackFiles); packs.set(name, 'here'); return true; }
     catch (why) { missing(name, why); return false; }
   };
+  const back = () => { if (document.visibilityState !== 'hidden' && [...packs.values()].includes('failed')) again([...packs.keys()]); };
+  window.addEventListener('online', back);
+  document.addEventListener('visibilitychange', back);
   const board = new Board(map), marks = new TablePage(), poser = unitPoser();
   let uploaded: RenderInput['view'] | undefined;
   let shores: { seat: string; tiles: RenderInput['view']['tiles']; bends: string; of: ShoreField } | undefined;
@@ -344,25 +365,28 @@ export async function createMapSurface(
         const most = shown ? TURN_MS : READY_MS;
         shapesBy ??= began + SHAPES_MS;
         board.waiting = true;
-        if (!shown && began < shapesBy && map.packs_wanted().some((name) => SHAPES.has(name) && onItsWay(name))) return 'defer';
+        if (!shown && began < shapesBy && map.packs_wanted().some((name) => SHAPES.has(name) && onItsWay(name) && !fails.has(name))) return 'defer';
         do ready = map.get_ready(); while (!ready && performance.now() - began < most);
         if (!ready || shown && performance.now() - began > APART_MS) return 'defer';
       }
       board.waiting = false;
       const { rows, places, settling } = poser.pose(input, performance.now());
       const standing = new Set(map.pose_units(rows));
-      for (const id of places.keys()) if (!standing.has(id)) places.delete(id);
+      let painted: Map<number, { x: number; y: number }> | undefined;
+      for (const [id, at] of places) if (!standing.has(id)) { places.delete(id); (painted ??= new Map()).set(id, at); }
       input.modeledWonders = wonders;
       marks.update(input, map);
       board.look(cam, input.width, input.height);
       if (!map.draw_view(canvas.width, canvas.height, input.reducedMotion ? 0 : input.time / 1000)) return 'defer';
       shown = true;
       if (settling || map.painting() || map.gliding()) redraw();
-      if (whole || !map.painting() && map.packs_wanted().every((name) => packs.get(name) === 'failed')) whole++;
+      if (whole || !map.painting() && map.packs_wanted().every((name) => fails.has(name))) whole++;
       input.modeledCities = towns;
       input.modeledImprovements = works;
       input.modeledLandmarks = landmarks;
       input.modeledUnits = places;
+      input.paintedUnits = painted;
+      input.paintedWoods = fails.has('trees') && packs.get('trees') !== 'here';
       return true;
     },
     // The GPU holds two frames at most, so it has finished the first once it takes a third.
@@ -370,6 +394,9 @@ export async function createMapSurface(
     dispose() {
       if (disposed) return;
       uploaded = undefined;
+      window.removeEventListener('online', back);
+      document.removeEventListener('visibilitychange', back);
+      waits.forEach(clearTimeout);
       packs.clear();
       map.free();
       release();
