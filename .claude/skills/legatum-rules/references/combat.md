@@ -325,7 +325,7 @@ function decides what an attack on a hostile city's tile damages:
   The `city-heal` rules experiment is gone (this is the default). The city card shows "Heals +20 a
   turn · full in N turns" or "Not healing: an enemy military unit is adjacent"
   (`CityDetail.turns_to_heal`, `heal_blocked`), the health tooltip and Guide state the rule, and the attack forecast on a city
-  with HP says damaging it stops its heal. The proxies' campaign forecasts (`proxy_v5/v6
+  with HP says damaging it stops its heal. The proxies' campaign forecasts (`proxy_playbook/
   campaign.rs::needs_rotation`) project a struck city with no heal and an unstruck one with +20.
 - **City-under-attack alerts** (2026-10-08, UI only; no rule changed): `CityDetail.attacked_last_turn`
   (owner-only, absent when false; core `view.rs`) is true when `City.last_attacked_turn

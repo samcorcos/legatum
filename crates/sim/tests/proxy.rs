@@ -78,7 +78,7 @@ fn proxy_cli_rotates_and_reports_only_the_seven_ais_incidents() {
 
 #[test]
 fn all_policy_versions_and_start_modes_are_reported_and_repeat() {
-    for version in ["2", "4", "5", "6"] {
+    for version in ["2", "4", "6"] {
         for start in ["war", "peace"] {
             let out = std::env::temp_dir().join(format!(
                 "legatum-proxy-matrix-{}-{version}-{start}",

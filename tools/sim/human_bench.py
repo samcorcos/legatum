@@ -1425,7 +1425,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--cand-bin", default=None, help="Candidate legatum-sim binary (enables paired mode)")
     p_run.add_argument("--base-params", default=None, help="Optional --ai-params JSON for baseline arm")
     p_run.add_argument("--cand-params", default=None, help="Optional --ai-params JSON for candidate arm (enables paired mode)")
-    p_run.add_argument("--proxy-version", type=int, default=7, choices=[2, 4, 5, 6, 7])
+    p_run.add_argument("--proxy-version", type=int, default=7, choices=[2, 4, 6, 7])
     p_run.add_argument("--proxy-games", type=int, default=None, help="Proxy-vs-Hard games (default 16, or 2 with --smoke)")
     p_run.add_argument("--runs", type=int, default=None, help="Runs per checkpoint scenario (default 16, or 2 with --smoke)")
     p_run.add_argument("--seed", type=int, default=1, help="Starting seed for Proxy-vs-Hard games")

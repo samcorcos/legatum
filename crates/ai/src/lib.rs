@@ -79,7 +79,6 @@ pub use economic_automation::choose as city_automation_choice;
 mod proxy;
 mod proxy_playbook;
 mod proxy_v4;
-mod proxy_v5;
 mod purchase_defense;
 mod random;
 mod raze;
@@ -171,7 +170,6 @@ pub use proxy_playbook::{
     PROXY_V6_VERSION, PROXY_V7_VERSION, PROXY_V8_MONGOLS_VERSION, PROXY_V8_SPARTA_VERSION,
 };
 pub use proxy_v4::{PROXY_VERSION, ProxyBrain};
-pub use proxy_v5::{HumanPlaybookBrain, PROXY_V5_VERSION};
 pub use random::RandomBrain;
 pub use scripted::{
     CampaignPhase, CampaignPlan, OrderStage, OrderTrace, RejectedOrder, ScriptedBrain,

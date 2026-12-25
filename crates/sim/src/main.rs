@@ -216,7 +216,7 @@ struct Cli {
     duel_matrix: bool,
     /// With --duel-matrix: side B plays this opponent instead of plain Hard: a full-game
     /// opening policy on Hard (e.g. rush) or a human-playbook proxy (proxy8o, proxy8g,
-    /// proxy7, proxy6, proxy5), an
+    /// proxy7, proxy6), an
     /// opponent that exploits plain Hard.
     #[arg(long, requires = "duel_matrix", conflicts_with = "seat_opening")]
     duel_opponent: Option<runner::DuelOpponent>,
@@ -306,9 +306,9 @@ fn parse_experiment(flag: &str) -> Result<String, String> {
 
 fn parse_proxy_version(value: &str) -> Result<u32, String> {
     match value.parse::<u32>() {
-        Ok(v @ (2 | 4 | 5 | 6 | 7)) => Ok(v),
-        Ok(3) => Err("proxy protocol version 3 is no longer supported".into()),
-        _ => Err(format!("expected 2, 4, 5, 6 or 7, got {value}")),
+        Ok(v @ (2 | 4 | 6 | 7)) => Ok(v),
+        Ok(v @ (3 | 5)) => Err(format!("proxy protocol version {v} is no longer supported")),
+        _ => Err(format!("expected 2, 4, 6 or 7, got {value}")),
     }
 }
 
