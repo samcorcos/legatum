@@ -4709,11 +4709,18 @@ mod tests {
             Some(OTHER_PLAYERS_MESSAGE)
         );
         // The website's file of a watched AI vs AI game: nobody to play as, and not a broken file.
-        let mut watched = two;
-        for player in game["players"].as_array_mut().unwrap() {
+        let setup =
+            legatum_wasm::standard_setup_json("11", "Egypt", "Rome", "Player", "B").unwrap();
+        let mut setup: Value = serde_json::from_str(&setup).unwrap();
+        for player in setup["players"].as_array_mut().unwrap() {
             player["is_human"] = json!(false);
         }
-        watched["game"] = json!(game.to_string());
+        let mut watched = two;
+        watched["game"] = json!(
+            Game::from_setup_json(&setup.to_string())
+                .unwrap()
+                .save_json()
+        );
         assert_eq!(
             ClientSession::open_file(&watched.to_string())
                 .err()
