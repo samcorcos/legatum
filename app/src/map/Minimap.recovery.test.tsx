@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useGame } from '../store';
 import type { PlayerView } from '../types';
+import { prepareTurnView } from '../turnPrep';
 import { Minimap } from './Minimap';
 
 function makeVisibleCtx(canvas: HTMLCanvasElement) {
@@ -169,6 +170,39 @@ describe('Minimap canvas context-loss & allocation-failure recovery', () => {
     act(() => { activeBase.dispatchEvent(new Event('contextrestored')); });
     expect(offscreenBases.length).toBe(countAfter);
 
+    act(() => root.unmount());
+  });
+
+  it('takes the base drawn before the turn landed, and draws its own when the players changed', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => {}, removeEventListener: () => {} }));
+    const shown = minimalView();
+    useGame.setState({ views: [shown], seat: 0, pings: [] });
+    const bases = new Set<HTMLCanvasElement>();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement, kind: string) {
+      if (kind !== '2d') return null;
+      if (this.dataset?.testid !== 'minimap-canvas') bases.add(this);
+      return makeVisibleCtx(this) as unknown as CanvasRenderingContext2D;
+    });
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    act(() => root.render(<Minimap />));
+    const first = bases.size;
+
+    const next = minimalView();
+    prepareTurnView(next, shown);
+    expect(bases.size).toBe(first + 1);
+    act(() => useGame.setState({ views: [next] }));
+    expect(bases.size).toBe(first + 1);
+    expect([...bases].at(-1)!.width).toBeGreaterThan(0);
+
+    // A newly met empire changes the colours: nothing is drawn early, and the landing draws the base itself.
+    const met = minimalView();
+    met.players = [...met.players, { ...met.players[0], id: 1 }];
+    prepareTurnView(met, next);
+    expect(bases.size).toBe(first + 1);
+    act(() => useGame.setState({ views: [met] }));
+    expect(bases.size).toBe(first + 2);
     act(() => root.unmount());
   });
 

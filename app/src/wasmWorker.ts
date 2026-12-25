@@ -10,6 +10,7 @@ import type {
 
 export interface WorkerWasmGame {
   view(p: number): string;
+  player_city_fire_snapshot?(player: number): string;
   observer_view?(): string;
   end_turn(humanOrdersJson: string): string;
   plan_ahead?(): number;
@@ -83,6 +84,21 @@ export function createWorkerDispatcher(loadMod: () => Promise<WorkerWasmModule>)
           const g = requireGame();
           const args = req.args as WorkerEndTurnRequest;
           const resultJson = g.end_turn(args.humanOrdersJson);
+          // Record the resolved views before archive timing clears Rust's view cache.
+          // The save and archives below still include both timing records.
+          const cityFireJson: (string | null)[] = [];
+          const viewsJson = args.observerView
+            ? [typeof g.observer_view === 'function' ? g.observer_view() : g.view(0)]
+            : args.viewsFor.map((p) => {
+              const view = g.view(p);
+              // Read immediately, while this seat's fogged view is still cached in Rust.
+              try {
+                cityFireJson.push(g.player_city_fire_snapshot?.(p) ?? null);
+              } catch {
+                cityFireJson.push(null); // Optional forecast, never replay a committed turn for it.
+              }
+              return view;
+            });
           if (args.turnTime && typeof g.record_turn_time === 'function') {
             try {
               const t = args.turnTime;
@@ -101,9 +117,6 @@ export function createWorkerDispatcher(loadMod: () => Promise<WorkerWasmModule>)
           } catch (e) {
             saveError = e instanceof Error ? e.message : String(e);
           }
-          const viewsJson = args.observerView
-            ? [typeof g.observer_view === 'function' ? g.observer_view() : g.view(0)]
-            : args.viewsFor.map((p) => g.view(p));
           const parsedFinished = (() => {
             try { return Boolean((JSON.parse(resultJson) as { finished?: boolean }).finished); } catch { return false; }
           })();
@@ -124,6 +137,7 @@ export function createWorkerDispatcher(loadMod: () => Promise<WorkerWasmModule>)
             save,
             saveError,
             viewsJson,
+            cityFireJson: args.observerView ? undefined : cityFireJson,
             archiveJson,
             publicArchiveJson,
           };
