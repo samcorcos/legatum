@@ -1,7 +1,8 @@
 //! The tabletop: one seat's known land as a real board, seen from wherever the player looks.
 //!
 //! The host sends rows of what the seat sees (`packets`), the paintings and the packs of solid models, and asks for
-//! frames. Nothing here knows of a hex the seat has not explored, so nothing drawn can tell of one.
+//! frames. Of a hex the seat has not explored it knows only a built wonder the seat is told of, so nothing drawn
+//! can tell of the land there.
 
 mod bridges;
 pub mod cast;

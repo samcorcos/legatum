@@ -835,7 +835,7 @@ fn a_wood_shows_the_marks_on_its_ground() {
     assert_eq!(marked(460..900), 0, "marks on another's ground");
 }
 
-/// Whatever lies on a hex the seat has not explored, no pixel shows it: no shore, slope, tree, shadow or pick.
+/// Whatever land lies under a hex the seat has not explored, no pixel shows it: no shore, slope, tree, shadow or pick.
 #[test]
 fn unseen_land_changes_no_pixel() {
     let Some(gpu) = gpu() else {

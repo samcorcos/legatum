@@ -35,7 +35,7 @@ pub fn model(kind: ImprovementKind, upgraded: bool) -> &'static str {
     }
 }
 
-/// The model for a site. The Great Library has none yet.
+/// The model for a site.
 pub fn site(kind: SiteKind) -> Option<&'static str> {
     match kind {
         SiteKind::Camp => Some("camp"),

@@ -102,7 +102,7 @@ impl Tiles<'_> {
     }
 }
 
-/// `bannerShift`: that step for one hex.
+/// `millShift` in `app/src/map/terrain.ts`: that step for one hex.
 pub(crate) fn banner_shift(i: usize, w: i32, h: i32, is_city: &dyn Fn(usize) -> bool) -> f64 {
     let city = |e: usize| neighbor_index(i, e, w, h).is_some_and(is_city);
     if city(1) {
