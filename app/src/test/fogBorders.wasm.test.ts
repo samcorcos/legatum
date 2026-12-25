@@ -4,7 +4,6 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { fromOffset, tileIndex } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from './coreFixture';
-import { FixtureClient } from './fixtureEngine';
 import { idxOf } from './fixtureEngine';
 import { createState, makeStandardSetup } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
@@ -37,13 +36,12 @@ function world(): { state: MState; city: MCity; site: ReturnType<typeof fromOffs
   return { state, city, site };
 }
 
-function pair(state: MState) {
-  const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(state));
+function load(state: MState) {
   const core = makeCore(); core.load(coreFixture(state));
-  return { fixtureClient, core };
+  return core;
 }
 
-function publicView(client: FixtureClient | WasmClient, site: ReturnType<typeof fromOffset>) {
+function publicView(client: WasmClient, site: ReturnType<typeof fromOffset>) {
   const view = client.view(0);
   return {
     tile: view.tiles[tileIndex(site, view.width, view.height)],
@@ -64,9 +62,7 @@ describe.skipIf(!available)('fogged public borders and cities: core behavior', (
     const { state, city, site } = world();
     city.owner = 2; city.name = 'New Waypost'; city.population = 7; city.hp = 12;
     city.buildings.push('Walls'); state.owner[idxOf(state, site)] = 2;
-    const { fixtureClient, core } = pair(state);
-    (expect(publicView(fixtureClient, site)).toMatchSnapshot(), void (publicView(core, site)));
-    expect(publicView(core, site)).toMatchObject({
+    expect(publicView(load(state), site)).toMatchObject({
       tile: { explored: true, visible: false, owner: 2 },
       cities: [{ id: 1, owner: 2, name: 'New Waypost', visible: false, population: 3, hp: 200, walls: true }],
       units: [],
@@ -81,13 +77,11 @@ describe.skipIf(!available)('fogged public borders and cities: core behavior', (
     state.nextCityId = 2;
     state.tileCity[idxOf(state, next)] = 2;
     state.owner[idxOf(state, next)] = 1;
-    let clients = pair(state);
-    (expect(publicView(clients.fixtureClient, site)).toMatchSnapshot(), void (publicView(clients.core, site)));
-    expect(publicView(clients.core, site).cities).toMatchObject([{ id: 1, population: 1, hp: 200 }]);
+    expect(publicView(load(state), site)).toMatchObject({
+      tile: { visible: false, owner: 1 }, cities: [{ id: 1, visible: false, population: 1, hp: 200, walls: false }], units: [],
+    });
     state.cities = state.cities.filter((c) => c.id !== city.id);
     state.tileCity[idxOf(state, site)] = -1; state.owner[idxOf(state, site)] = -1;
-    clients = pair(state);
-    (expect(publicView(clients.fixtureClient, site)).toMatchSnapshot(), void (publicView(clients.core, site)));
-    expect(publicView(clients.core, site)).toMatchObject({ tile: { owner: null }, cities: [] });
+    expect(publicView(load(state), site)).toMatchObject({ tile: { owner: null }, cities: [] });
   });
 });

@@ -5,7 +5,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import type { BuildingKind, Faction } from '../types';
 import { fromOffset, within } from '../hex';
 import { WasmClient } from '../wasmClient';
-import { idxOf, loadFixturePair } from './fixtureEngine';
+import { coreFixture } from './coreFixture';
+import { idxOf, refreshVision } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
@@ -33,9 +34,23 @@ function city(s: MState, owner: number, col: number, row: number, population: nu
   return c;
 }
 
-const pair = (s: MState) => loadFixturePair(s, makeCore);
+function load(s: MState) {
+  refreshVision(s);
+  const core = makeCore(); core.load(coreFixture(s));
+  return core;
+}
 
-const FACTIONS: Faction[] = ['Switzerland', 'India', 'Byzantium', 'Germany', 'Celts', 'Mongols', 'Sparta', 'Athens'];
+/** Each goal's [value, target] for an empty empire and for one with three cities and 123 Gold, and whether it can be lost. */
+const FACTIONS: [Faction, [number, number], [number, number], boolean][] = [
+  ['Switzerland', [60, 5000], [123, 5000], true], // counts its Gold
+  ['India', [0, 1], [0, 1], false],
+  ['Byzantium', [0, 1], [0, 1], true],
+  ['Germany', [0, 4], [0, 4], true],
+  ['Celts', [0, 1], [0, 3], true], // one camp per city
+  ['Mongols', [0, 1], [0, 1], false],
+  ['Sparta', [0, 3], [0, 3], false],
+  ['Athens', [0, 1], [0, 1], false],
+];
 
 describe.skipIf(!available)('faction goal progress: core behavior', () => {
   beforeAll(async () => {
@@ -44,14 +59,11 @@ describe.skipIf(!available)('faction goal progress: core behavior', () => {
     makeCore = () => new WasmClient(mod.Game);
   });
 
-  for (const faction of FACTIONS) {
-    it(`${faction}: an empty empire and a part-way one report the same progress`, () => {
+  for (const [faction, atStart, partWay, live] of FACTIONS) {
+    it(`${faction}: reports its progress for an empty empire and a part-way one`, () => {
       const s = fixture(faction);
       city(s, 1, 36, 36, 2, [], true);
-      let { fixtureClient, core } = pair(s);
-      const empty = core.view(0).faction_goal!;
-      expect(empty.value).toBeLessThan(empty.target); // (Switzerland start with Gold)
-      expect(fixtureClient.view(0).faction_goal).toMatchSnapshot();
+      expect(load(s).view(0).faction_goal).toMatchObject({ value: atStart[0], target: atStart[1], live, done: false });
       // Part-way: cities with the buildings the goal asks about, spread out and walled where it matters.
       const all: BuildingKind[] = ['Granary', 'Workshop', 'Market', 'Library', 'Walls'];
       const own = fixture(faction);
@@ -62,11 +74,10 @@ describe.skipIf(!available)('faction goal progress: core behavior', () => {
       if (faction === 'Sparta') spawnUnit(own, 0, 'Spearman', fromOffset(4, 4), false);
       if (faction === 'Athens') own.players[0].techs = ['Philosophy'];
       own.players[0].gold = 123;
-      ({ fixtureClient, core } = pair(own));
+      const core = load(own);
       const part = core.view(0).faction_goal!;
-      expect(part.target).toBeGreaterThan(0);
+      expect(part).toMatchObject({ value: partWay[0], target: partWay[1], live, done: false });
       expect(part.label.length).toBeGreaterThan(5);
-      expect(fixtureClient.view(0).faction_goal).toMatchSnapshot();
       // A rival's progress is never in your view: only your own goal is.
       expect(core.view(1).faction_goal?.label).not.toBe(part.label);
     });
@@ -82,12 +93,8 @@ describe.skipIf(!available)('faction goal progress: core behavior', () => {
     s.owner[workTile] = 0;
     s.landmark = Array(s.terrain.length).fill(null);
     s.landmark[workTile] = { building: 'GreatLibrary', city: 1, of: 0 };
-    const { fixtureClient, core } = pair(s);
+    const core = load(s);
     expect(core.view(0).faction_goal ?? null).toBeNull();
-    expect(fixtureClient.view(0).faction_goal ?? null).toBeNull();
-    const sources = core.view(0).players[0].vp_sources;
-    expect(sources).toContainEqual([{ kind: 'GreatWork', of: 0 }, 1]);
-    expect(sources).toContainEqual([{ kind: 'FactionGoal', of: 0 }, expect.any(Number)]);
-    expect(fixtureClient.view(0).players[0].vp_sources).toMatchSnapshot();
+    expect(core.view(0).players[0].vp_sources).toEqual([[{ kind: 'GreatWork', of: 0 }, 1], [{ kind: 'FactionGoal', of: 0 }, 2]]);
   });
 });
