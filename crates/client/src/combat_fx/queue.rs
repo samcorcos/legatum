@@ -366,9 +366,13 @@ pub(super) fn queued_plan(
             beat
         })
         .collect();
+    // The last beat also waits for its last figure: then the turn's cards may cover the map.
     let end = beats
         .iter()
-        .map(|b| b.start + b.lead + decisive_ms(&b.plan).clamp(BEAT_FLOOR_MS, BEAT_MAX_MS))
+        .map(|b| {
+            let seen = decisive_ms(&b.plan).max(figures_ms(&b.plan));
+            b.start + b.lead + seen.clamp(BEAT_FLOOR_MS, BEAT_MAX_MS)
+        })
         .fold(0.0, f64::max);
     Some(with_queue(Queue {
         beats,

@@ -664,7 +664,8 @@ function queuedPlan(events: Event[], before: PlayerView | null, after: PlayerVie
   return withQueue(background, beats, { start, end: queueEnd(beats) });
 }
 
-const queueEnd = (beats: FxBeat[]) => Math.max(0, ...beats.map((b) => b.start + b.lead + Math.max(BEAT_FLOOR_MS, Math.min(BEAT_MAX_MS, decisiveMs(b.plan)))));
+/** When the last beat has played and its last figure has been seen: then the turn's cards may cover the map. */
+const queueEnd = (beats: FxBeat[]) => Math.max(0, ...beats.map((b) => b.start + b.lead + Math.max(BEAT_FLOOR_MS, Math.min(BEAT_MAX_MS, Math.max(decisiveMs(b.plan), figuresMs(b.plan))))));
 
 /** The background with each beat's plan shifted to its start, as one plan on one clock. */
 function withQueue(bg: CombatPlan, beats: FxBeat[], q: Omit<FxQueue, 'beats' | 'background'>): CombatPlan {

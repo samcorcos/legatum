@@ -515,6 +515,8 @@ describe('engagement queue', () => {
     const plan = buildCombatPlan(shot, far, far, { queue: true })!, [first, second] = plan.queue!.beats;
     const landed = plan.cueDelay.get(`${first.at.q},${first.at.r}`)!;
     expect(second.start).toBeGreaterThanOrEqual(landed + CUE_MIN_MS);
+    // The queue ends, and the turn's cards come up, only once the last fight's figure has had its time too.
+    expect(plan.queue!.end).toBeGreaterThanOrEqual(plan.cueDelay.get(`${second.at.q},${second.at.r}`)! + CUE_MIN_MS);
   });
 
   it('is off without the option (an observer) and keeps one clock', () => {
