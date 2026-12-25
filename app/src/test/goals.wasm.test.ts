@@ -5,8 +5,9 @@ import { RULES } from '../data';
 import type { Faction } from '../types';
 import { fromOffset, within } from '../hex';
 import { WasmClient } from '../wasmClient';
+import { coreFixture } from './coreFixture';
 import { newBarbarians } from './fixtureEngine';
-import { BARBARIAN, idxOf, loadFixturePair } from './fixtureEngine';
+import { BARBARIAN, idxOf, refreshVision } from './fixtureEngine';
 import { createState, makeStandardSetup, spawnUnit } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
 
@@ -35,7 +36,11 @@ function city(s: MState, owner: number, col: number, row: number, radius = 1) {
   return c;
 }
 
-const pair = (s: MState) => loadFixturePair(s, makeCore);
+function load(s: MState) {
+  refreshVision(s);
+  const core = makeCore(); core.load(coreFixture(s));
+  return core;
+}
 
 const goalEvents = (events: { type: string }[]) => events.filter((e) => e.type.startsWith('FactionGoal'));
 
@@ -61,14 +66,13 @@ describe.skipIf(!available)('faction goal WASM behavior', () => {
       const s = fixture('Switzerland', 'Mongols');
       city(s, 0, 4, 4); city(s, 1, 16, 16);
       s.players[0].gold = phase.gold; s.players[0].factionGoalDone = phase.done; s.players[0].factionGoalReachedBefore = phase.before;
-      const { fixtureClient, core } = pair(s);
-      (expect(fixtureClient.view(0).faction_goal).toMatchSnapshot(), void (core.view(0).faction_goal));
-      expect(core.view(0).faction_goal).toMatchObject({ target: hoard, live: true, done: phase.done });
-      const a = fixtureClient.endTurn({}), b = core.endTurn({});
-      (expect(goalEvents(a.events)).toMatchSnapshot(), void (goalEvents(b.events)));
-      (expect(goalEvents(b.events)).toMatchSnapshot(), void (phase.expected ? [phase.expected] : []));
-      (expect(fixtureClient.view(0).players[0].vp_sources).toMatchSnapshot(), void (core.view(0).players[0].vp_sources));
-      (expect(fixtureClient.view(0).players[0].faction_goal_done).toMatchSnapshot(), void (core.view(0).players[0].faction_goal_done));
+      const core = load(s);
+      expect(core.view(0).faction_goal).toMatchObject({ target: hoard, value: Math.min(hoard, phase.gold), live: true, done: phase.done });
+      expect(goalEvents(core.endTurn({}).events)).toEqual(phase.expected ? [phase.expected] : []);
+      // The goal and its VP are held exactly while the Gold is.
+      const held = phase.gold >= hoard, me = core.view(0).players[0];
+      expect(me.faction_goal_done).toBe(held);
+      expect(me.vp_sources).toEqual(held ? [[{ kind: 'FactionGoal', of: 0 }, 2]] : []);
     }
   });
 
@@ -76,43 +80,39 @@ describe.skipIf(!available)('faction goal WASM behavior', () => {
     const s = fixture('India', 'Mongols');
     city(s, 0, 4, 4); city(s, 1, 16, 16);
     s.players[0].goalRule = 'Swarm'; s.players[0].factionGoalDone = true; s.players[0].factionGoalReachedBefore = true;
-    const { fixtureClient, core } = pair(s);
-    const a = fixtureClient.endTurn({}), b = core.endTurn({});
-    expect(goalEvents(a.events)).toEqual([]);
-    expect(goalEvents(b.events)).toEqual([]);
-    expect(core.view(0).players[0].vp_sources).toContainEqual([{ kind: 'FactionGoal', of: 0 }, 2]);
-    (expect(fixtureClient.view(0).players[0].vp_sources).toMatchSnapshot(), void (core.view(0).players[0].vp_sources));
-    (expect(fixtureClient.view(0).faction_goal).toMatchSnapshot(), void (core.view(0).faction_goal));
+    const core = load(s);
+    expect(goalEvents(core.endTurn({}).events)).toEqual([]);
+    expect(core.view(0).players[0].vp_sources).toEqual([[{ kind: 'FactionGoal', of: 0 }, 2]]);
+    expect(core.view(0).faction_goal ?? null).toBeNull();
   });
 
-  it('every faction goal view agrees', () => {
+  it('every faction goal starts unmet and says whether it can be lost, as its rule does', () => {
     for (const f of ['India', 'Germany', 'Celts', 'Mongols', 'Sparta', 'Athens', 'Byzantium', 'Switzerland'] as Faction[]) {
       const s = fixture(f, f === 'Mongols' ? 'India' : 'Mongols');
       city(s, 0, 4, 4); city(s, 1, 16, 16);
-      const { fixtureClient, core } = pair(s);
-      (expect(fixtureClient.view(0).faction_goal).toMatchSnapshot(), void (core.view(0).faction_goal));
+      const goal = load(s).view(0).faction_goal!;
+      expect(goal, f).toMatchObject({ done: false, live: RULES.factionGoals[f].kind === 'Live' });
+      expect(goal.value, f).toBeLessThan(goal.target);
+      expect(goal.label, f).not.toBe('');
     }
   });
 
-  it('a barbarian unit or camp on a worked tile removes its yields, in fixtureClient and core alike', () => {
+  it('a barbarian unit or camp on a worked tile removes its yields', () => {
     for (const kind of ['unit', 'camp'] as const) {
       const s = fixture('Switzerland', 'Mongols');
       const c = city(s, 0, 8, 8, 3);
       city(s, 1, 17, 17);
       const tile = fromOffset(9, 8);
-      const before = pair(s);
-      const baseline = before.core.view(0).cities.find((x) => x.id === c.id)!.detail!.yields;
-      (expect(before.fixtureClient.view(0).cities.find((x) => x.id === c.id)!.detail!.yields).toMatchSnapshot(), void (baseline));
+      const baseline = load(s).view(0).cities.find((x) => x.id === c.id)!.detail!.yields;
+      expect(baseline.worked).toContainEqual(tile);
       if (kind === 'unit') spawnUnit(s, BARBARIAN, 'Spearman', tile, false);
       else {
         s.barbarians = newBarbarians();
         s.barbarians.camps.push({ id: 1, pos: tile, founded_turn: 1, guard: null, scout: null, raiders: [], scout_report: null, raid: null, next_raid_turn: 0, next_spawn_turn: 99 });
         s.barbarians.next_camp_id = 2;
       }
-      const { fixtureClient, core } = pair(s);
-      const coreYields = core.view(0).cities.find((x) => x.id === c.id)!.detail!.yields;
-      (expect(fixtureClient.view(0).cities.find((x) => x.id === c.id)!.detail!.yields, kind).toMatchSnapshot(), void (coreYields));
-      expect(coreYields.total).not.toEqual(baseline.total);
+      const coreYields = load(s).view(0).cities.find((x) => x.id === c.id)!.detail!.yields;
+      expect(coreYields.total.food, kind).toBeLessThan(baseline.total.food);
       expect(coreYields.sources).toEqual(expect.arrayContaining([expect.objectContaining({ label: expect.stringContaining('Barbarians hold the tile') })]));
     }
   });
