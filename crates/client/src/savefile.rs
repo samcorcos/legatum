@@ -17,7 +17,7 @@ pub const OTHER_PLAYERS_MESSAGE: &str = "This game has other players. Open Multi
 /// The engine's reason when every empire in the game is AI: the phone plays saved games, and has no way to watch one.
 pub const NO_HUMAN_SEAT: &str = "this game has no human seat to play";
 /// The file of a watched AI vs AI game, which the website opens to watch again (`store.ts` `openSave`).
-pub const WATCHED_GAME_MESSAGE: &str = "This is a watched AI vs AI game, which the app can't open. Load it on the website to watch it again. Nothing was changed.";
+pub const WATCHED_GAME_MESSAGE: &str = "This is a watched AI vs AI game, which the app can't open. Load it on the website instead.";
 /// Any other reason a save did not open: the engine's words go to the log, never the screen.
 pub const COULD_NOT_OPEN_MESSAGE: &str = "The saved game could not be opened. Nothing was changed; choose another file or start a new game.";
 /// "Load an earlier turn" with nothing earlier kept. The phone's store keeps 3 turns a game
