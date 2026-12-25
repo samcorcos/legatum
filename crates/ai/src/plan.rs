@@ -2025,9 +2025,6 @@ impl Planner<'_> {
 
     fn campaign_candidates(&self, base: &WinFacts, c0: i32) -> Vec<Candidate> {
         let v = self.view();
-        if self.takes_no_cities() {
-            return Vec::new();
-        }
         let mut cities: Vec<(CityId, Option<Vec<UnitId>>)> = Vec::new();
         if let Some(active) = &self.campaigns.active {
             cities.push((active.target, Some(active.committed.clone())));
@@ -2136,10 +2133,10 @@ impl Planner<'_> {
         // One point short of our own target: every rival city whose capture scores a point for
         // us (a title or milestone it would swing; goals-3 stalls: 9-VP teams sat at peace for
         // 900 turns while a capture would have taken the title they lacked), soonest first.
-        let one_short = self.decisions.endgame_push > 0
-            && v.standings
-                .iter()
-                .any(|s| s.team == v.team && s.vp + 1 >= s.target && s.vp < s.target);
+        let one_short = v
+            .standings
+            .iter()
+            .any(|s| s.team == v.team && s.vp + 1 >= s.target && s.vp < s.target);
         if one_short {
             let mut open: Vec<CampaignOutlook> = v
                 .cities
@@ -2221,7 +2218,6 @@ impl Planner<'_> {
     fn reaim_enemy(&self, open: &[Candidate]) -> Option<(TeamId, CityId)> {
         if self.decisions.war_reaim == 0
             || !self.hard_defense()
-            || self.takes_no_cities()
             || self.campaigns.held_capture.is_some()
         {
             return None;
@@ -2470,8 +2466,6 @@ impl Planner<'_> {
                     && (self.faction == Faction::Sparta
                         || self.sack_commits()
                         || self.decisions.leader_commit >= 2)
-                    && self.decisions.contain_commit > 0
-                    && self.decisions.contain_campaign > 0
                     && !self.busy_leader_front(t)
                     && !self
                         .campaign_against(t)
@@ -2547,11 +2541,7 @@ impl Planner<'_> {
                 // The war slows their race only where armies can meet: full effect within 5
                 // hexes of their nearest known city, none beyond 15.
                 let ratio = (coalition * 100 / theirs).min(100);
-                let old_army_near = if holder || self.decisions.contain_campaign > 0 {
-                    army_near
-                } else {
-                    None
-                };
+                let old_army_near = army_near;
                 let distance = crate::diplomacy::nearest_known(v, t).unwrap_or(99).min(
                     if self.decisions.coalition_push > 0 {
                         army_near
@@ -2603,7 +2593,7 @@ impl Planner<'_> {
                 // separate front splits its defence, so our own war takes more from its race
                 // in the same window (user, 2026-10-17: "attack all at once and open multiple
                 // fronts"). Only what we see: their units beside the target's cities.
-                if self.decisions.coalition_front > 0 && race > 0 {
+                if race > 0 {
                     let fronts = self.coalition_fronts(t);
                     if fronts > 0 {
                         terms.push(("joint strike".into(), race * fronts.min(2) / 2));
@@ -2656,9 +2646,6 @@ impl Planner<'_> {
     /// The team a routed containment war is fighting, when it marches (`contain_campaign`):
     /// it funds a field force like a campaign (`production.rs::desired_army`).
     pub(crate) fn contain_war(&self) -> Option<TeamId> {
-        if self.decisions.contain_campaign == 0 || self.takes_no_cities() {
-            return None;
-        }
         match self.routed_plan().map(|p| &p.kind) {
             Some(PlanKind::Contain { against })
                 if self.view().teams_at_war(self.view().team, *against) =>
@@ -3930,8 +3917,6 @@ impl Planner<'_> {
                     && (self.faction == Faction::Sparta
                         || self.sack_commits()
                         || self.decisions.leader_commit >= 2)
-                    && self.decisions.contain_commit > 0
-                    && self.decisions.contain_campaign > 0
                     && !self.busy_leader_front(team)
                     && !self
                         .campaign_against(team)
@@ -4230,7 +4215,7 @@ impl Planner<'_> {
         let beyond: Vec<i32> = pool
             .iter()
             .map(|c| {
-                if self.decisions.search_race > 0 && matches!(c.kind, PlanKind::Contain { .. }) {
+                if matches!(c.kind, PlanKind::Contain { .. }) {
                     c.terms
                         .iter()
                         .filter(|(name, _)| name == LEADER_RACE)
@@ -4635,11 +4620,7 @@ impl Planner<'_> {
                     self.begin_campaign(city);
                 }
             }
-            Some(PlanKind::Contain { against })
-                if self.decisions.contain_campaign > 0
-                    && !self.takes_no_cities()
-                    && v.teams_at_war(v.team, against) =>
-            {
+            Some(PlanKind::Contain { against }) if v.teams_at_war(v.team, against) => {
                 let mut cities: Vec<(usize, &CityView)> = v
                     .cities
                     .iter()

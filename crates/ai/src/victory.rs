@@ -280,7 +280,6 @@ impl Planner<'_> {
 
     pub(crate) fn sacks(&self) -> bool {
         self.faction == Faction::Celts
-            && self.decisions.sack_price > 0
             && self.rule_on(legatum_core::experiments::FactionRule::CeltsNoKeep)
     }
 

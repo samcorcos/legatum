@@ -40,7 +40,6 @@ impl Planner<'_> {
     pub(crate) fn rome_drill(&self) -> bool {
         self.faction == Faction::Rome
             && self.hard_defense()
-            && self.decisions.roman_founders > 0
             && self.decisions.rome_drill_rotation > 0
     }
 
@@ -61,7 +60,7 @@ impl Planner<'_> {
 
     /// Order this turn's hits on every besieged city (see the module text).
     pub(crate) fn rome_drill_sieges(&mut self, army: &[&UnitView]) {
-        if !self.rome_drill() || self.takes_no_cities() {
+        if !self.rome_drill() {
             return;
         }
         let v = self.view();

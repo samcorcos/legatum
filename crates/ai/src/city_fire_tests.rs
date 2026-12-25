@@ -150,10 +150,9 @@ fn a_wounded_unit_heals_outside_the_ring_and_an_undefended_zero_hp_city_is_still
 }
 
 #[test]
-fn proxy_geography_stays_frozen_for_the_paired_benchmark() {
+fn city_fire_ring_marks_edge_tile_as_in_danger() {
     let view = view(100);
     assert!(crate::analysis::Ctx::new(&view).in_danger(EDGE));
-    assert!(!crate::analysis::Ctx::for_proxy(&view).in_danger(EDGE));
 }
 
 #[test]

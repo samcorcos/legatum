@@ -188,7 +188,7 @@ impl Planner<'_> {
             } else {
                 (0, 0)
             };
-            let celt_sack = self.faction == Faction::Celts && self.decisions.celt_sack_target > 0;
+            let celt_sack = self.faction == Faction::Celts;
             let sack_div = if celt_sack { 2 } else { 4 };
             let wounded = if c.visible && c.hp < c.max_hp {
                 self.decisions.conquest_wounded_bonus
@@ -279,7 +279,6 @@ impl Planner<'_> {
     fn conquest_min_cities(&self) -> i32 {
         let needed = self.decisions.conquest_min_cities;
         if self.faction == Faction::Rome
-            && self.decisions.roman_founders > 0
             && self.decisions.roman_early_war > 0
             && (!self.ctx.own_units.iter().any(|u| {
                 u.level >= 1
@@ -831,7 +830,6 @@ mod tests {
             let mut p = hard(v);
             p.decisions = crate::DecisionParams::builtin_for(Faction::Rome);
             p.decisions.conquest_min_cities = 2;
-            p.decisions.roman_founders = 1;
             p.decisions.roman_early_war = early_war;
             p.decisions.roman_finish_siege = 1;
             if campaign {

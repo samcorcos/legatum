@@ -4,12 +4,16 @@ import type { Page } from '@playwright/test';
 import { test, expect } from '../fixtures';
 import { coreFixture } from '../../src/test/coreFixture';
 import { improvementCity } from '../../src/test/improvementsFixture';
-import { SIZES, loadFixture, shot, type GameWindow } from './helpers';
+import { diplomacyState } from '../../src/test/diplomacyFixture';
+import { contextFromViews, formatEvents } from '../../src/format';
+import { momentsForTurn } from '../../src/celebrate/moments';
+import type { Event } from '../../src/types';
+import { SIZES, loadFixture, shot, showMoment, type GameWindow } from './helpers';
 
 type Net = NonNullable<ReturnType<GameWindow['legatum']['getState']>['net']>;
 
 /** Ben is away and a Hard AI plays for them. */
-const stage = (page: Page, conn: 'open' | 'reconnecting' = 'open') => page.evaluate((conn) => {
+const stage = (page: Page, conn: 'open' | 'reconnecting' | 'closed' = 'open') => page.evaluate((conn) => {
   const store = (window as unknown as GameWindow).legatum, s = store.getState();
   const client = s.client!.kind === 'remote' ? s.client : Object.create(s.client!, { kind: { value: 'remote' } }) as typeof s.client;
   const view = s.views![s.seat], others = view.players.filter((p) => p.id !== view.me);
@@ -55,6 +59,12 @@ for (const size of SIZES) test.describe(`away player ${size.name}`, () => {
       });
       expect(apart(words, badge), `${part} stands clear of the badge`).toBe(true);
     }
+    // Your own row while reconnecting has the longest words beside a badge: still one line.
+    await stage(page, 'reconnecting');
+    const mine = page.locator('.seats .seat.on .seat-meta');
+    await expect(mine).toContainText('reconnecting');
+    await shot(page, size, `a05-own-seat${desk ? '-desk' : ''}`);
+    expect((await mine.boundingBox())!.height, 'your line does not wrap').toBeLessThan(22);
   });
 
   test('desktop frame: the banner is centred on the open map, beside an open panel', async ({ page }) => {
@@ -101,4 +111,55 @@ for (const size of SIZES) test.describe(`away player ${size.name}`, () => {
       if (size.width >= 1440) for (const u of units) expect.soft(apart(a, { x: u.x - 12, y: u.y - 12, width: 24, height: 24 }), `${kind}: card ${JSON.stringify(a)} unit ${JSON.stringify(u)}`).toBe(true);
     }
   });
+});
+
+// The ordinary layout, down to the narrowest desktop window: every connection banner stands on the open map.
+const WINDOWS = [{ name: '700x600', width: 700, height: 600 }, { name: '900x600', width: 900, height: 600 }, ...SIZES];
+for (const size of WINDOWS) test(`the banner stands clear of the panels ${size.name}`, async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize(size);
+  await loadFixture(page, coreFixture(improvementCity({ improved: true })), 12);
+  for (const conn of ['open', 'reconnecting', 'closed'] as const) for (const kind of [null, 'unit', 'city'] as const) {
+    await select(page, kind);
+    await stage(page, conn);
+    const name = `${conn === 'open' ? 'away' : conn}-${kind ?? 'none'}`;
+    await shot(page, size as (typeof SIZES)[number], `a04-${name}`);
+    const banner = (await page.locator('.conn-banner').boundingBox())!;
+    expect.soft(banner.x, `${name}: on screen`).toBeGreaterThanOrEqual(0);
+    for (const part of ['.right-sidebar', ...(kind ? [`.${kind}-panel`] : [])]) {
+      const panel = (await page.locator(part).first().boundingBox())!;
+      expect.soft(apart(banner, panel), `${name}: banner ${JSON.stringify(banner)} ${part} ${JSON.stringify(panel)}`).toBe(true);
+    }
+  }
+});
+
+for (const size of WINDOWS) test(`the turn report and a story card start below the banner ${size.name}`, async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize(size);
+  const state = diplomacyState(12, { met: true });
+  state.setup.deals = true;
+  await loadFixture(page, coreFixture(state), 12);
+  const view = await page.evaluate(() => { const s = (window as unknown as GameWindow).legatum.getState(); return s.views![s.seat]!; });
+  const events = [{ type: 'ProposalAccepted', proposal: { id: 3, from: 0, to: 1, proposer: 0, kind: 'Alliance', created_turn: 10, respond_by: 11, relation_version: 0 }, effective_turn: 12 }, { type: 'TreatyActivated', relation: { ...view.diplomacy!.relations[0], state: 'Alliance', effective_turn: 12, guarantee_until: 22 } }] as unknown as Event[];
+  const report = { turn: 11, hash: '', events: [events], moments: [momentsForTurn(events, view.me, null, view)], alarms: [[]], lines: [formatEvents(events, contextFromViews(view, view))] };
+  await page.evaluate((report) => (window as unknown as GameWindow).legatum.getState().set({ report, alarmSeen: [], reportOpen: false } as never), report);
+  await showMoment(page, 'Alliance with');
+  const box = async (part: string) => (await page.locator(part).first().boundingBox())!;
+  const clear = async (name: string, parts: string[]) => {
+    await shot(page, size as (typeof SIZES)[number], `a06-${name}`);
+    const boxes = await Promise.all(parts.map(box));
+    boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b, j) => expect.soft(apart(a, b), `${name}: ${parts[i]} ${JSON.stringify(a)} ${parts[i + 1 + j]} ${JSON.stringify(b)}`).toBe(true)));
+  };
+  for (const conn of ['open', 'closed'] as const) for (const kind of [null, 'unit'] as const) {
+    await select(page, kind);
+    await stage(page, conn);
+    await clear(`${conn}-card-${kind ?? 'none'}`, ['.conn-banner', '.moment-card', ...(kind ? ['.unit-panel'] : [])]);
+  }
+  await select(page, null);
+  await page.evaluate((report) => (window as unknown as GameWindow).legatum.getState().set({ report: { ...report, moments: [[]] }, reportOpen: true } as never), report);
+  await expect(page.locator('.report')).toBeVisible();
+  for (const conn of ['open', 'closed'] as const) {
+    await stage(page, conn);
+    await clear(`${conn}-report`, ['.conn-banner', '.report']);
+  }
 });

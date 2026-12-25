@@ -29,7 +29,6 @@ fn veteran(b: ViewBuilder, id: u32, pos: Hex, hp: i32) -> ViewBuilder {
 fn hard(v: &PlayerView, gene: i32) -> Planner<'_> {
     let mut p = planner(v, 7);
     p.difficulty = AiDifficulty::Hard;
-    p.decisions.roman_founders = 1;
     p.decisions.roman_soldier_route = 1;
     p.decisions.rome_found_now = gene;
     p
@@ -253,7 +252,6 @@ fn a_wounded_veteran_leaves_a_siege_below_half_health_but_not_a_fallen_city() {
         let mut v = veteran(rome(3).city(50, ENEMY, rival, 3), 1, at, hp).build();
         v.cities.iter_mut().find(|c| c.pos == rival).unwrap().hp = city_hp;
         let mut p = hard(&v, 1);
-        p.decisions.rome_opening_march = 1;
         // `rome_opening_finish` rests wounded units at the siege; off, to test this rule alone.
         p.decisions.rome_opening_finish = 0;
         p.campaigns.rome_opening_target = Some(legatum_core::CityId(50));

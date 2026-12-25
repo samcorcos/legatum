@@ -14,15 +14,12 @@ mod proxy_benchmark;
 mod replay;
 mod runner;
 mod scenario;
-mod scenario_build;
 mod scenario_check;
 mod scenario_cut;
-mod scenario_reveal;
 mod scenario_told;
 mod stats;
 mod telemetry;
 mod vp_race;
-mod war_build;
 
 use clap::Parser;
 
@@ -165,16 +162,15 @@ struct Cli {
     /// Rotate the Proxy's seat and faction in a balanced 64-game cycle.
     #[arg(long, requires = "proxy")]
     rotate_proxy: bool,
-    /// Policy: 2 for legacy combat, 4 for alliances, 5/6/7 for versioned human playbooks (opt-in).
-    /// Legacy proxy protocol version retained for a clear compatibility error.
-    #[arg(long, default_value_t = legatum_ai::PROXY_VERSION, value_parser = parse_proxy_version, requires = "proxy")]
+    /// Policy: 6 or 7 for versioned human playbooks (default 7).
+    /// Retired proxy protocol versions (2-5) return a clear compatibility error.
+    #[arg(long, default_value_t = legatum_ai::PROXY_V7_VERSION, value_parser = parse_proxy_version, requires = "proxy")]
     proxy_version: u32,
     /// Run a tuned opening in the Proxy harness for matched seeds, factions and telemetry.
     #[arg(long, requires = "proxy", conflicts_with = "proxy_version")]
     proxy_opening: Option<legatum_ai::openings::Opening>,
-    /// How Proxy benchmark games start: `war` (legacy all-war, as Proxy v2 was calibrated)
-    /// or `peace` (current diplomacy). Recorded in every report.
-    /// Defaults to Peace for v3/v4/v5/v6/v7, legacy all-war for v2.
+    /// How Proxy benchmark games start: `war` (legacy all-war) or `peace` (current diplomacy).
+    /// Recorded in every report. Defaults to Peace.
     #[arg(long, value_enum, requires = "proxy")]
     proxy_start: Option<proxy_benchmark::ProxyStart>,
     /// Barbarian camps (true/false). Default: on, except Proxy benchmarks, which stay
@@ -216,7 +212,7 @@ struct Cli {
     duel_matrix: bool,
     /// With --duel-matrix: side B plays this opponent instead of plain Hard: a full-game
     /// opening policy on Hard (e.g. rush) or a human-playbook proxy (proxy8o, proxy8g,
-    /// proxy7, proxy6, proxy5), an
+    /// proxy7, proxy6), an
     /// opponent that exploits plain Hard.
     #[arg(long, requires = "duel_matrix", conflicts_with = "seat_opening")]
     duel_opponent: Option<runner::DuelOpponent>,
@@ -306,9 +302,9 @@ fn parse_experiment(flag: &str) -> Result<String, String> {
 
 fn parse_proxy_version(value: &str) -> Result<u32, String> {
     match value.parse::<u32>() {
-        Ok(v @ (2 | 4 | 5 | 6 | 7)) => Ok(v),
-        Ok(3) => Err("proxy protocol version 3 is no longer supported".into()),
-        _ => Err(format!("expected 2, 4, 5, 6 or 7, got {value}")),
+        Ok(v @ (6 | 7)) => Ok(v),
+        Ok(v @ 2..=5) => Err(format!("proxy protocol version {v} is no longer supported")),
+        _ => Err(format!("expected 6 or 7, got {value}")),
     }
 }
 
@@ -337,11 +333,8 @@ fn main() -> ExitCode {
     let sub: Option<Subcommand> = match args.get(1).map(String::as_str) {
         Some("scenario") => Some(scenario::main),
         Some("card-loop") => Some(card_loop::main),
-        Some("scenario-build") => Some(scenario_build::main),
         Some("scenario-check") => Some(scenario_check::main),
         Some("scenario-cut") => Some(scenario_cut::main),
-        Some("scenario-reveal-migrate") => Some(scenario_reveal::main),
-        Some("war-build") => Some(war_build::main),
         _ => None,
     };
     if let Some(sub) = sub {
@@ -665,11 +658,9 @@ fn run(cli: &Cli, threads: usize) -> Result<ExitCode, String> {
             seat,
             rotate: cli.rotate_proxy,
             difficulty: cli.difficulty,
-            start: cli.proxy_start.unwrap_or(if cli.proxy_version == 2 {
-                proxy_benchmark::ProxyStart::War
-            } else {
-                proxy_benchmark::ProxyStart::Peace
-            }),
+            start: cli
+                .proxy_start
+                .unwrap_or(proxy_benchmark::ProxyStart::Peace),
             version: cli.proxy_version,
             opening: cli.proxy_opening,
         }),
@@ -1469,14 +1460,17 @@ mod tests {
         assert_eq!(cli.proxy, Some(7));
         assert!(cli.rotate_proxy);
         assert_eq!(cli.difficulty, legatum_core::AiDifficulty::Hard);
-        assert_eq!(cli.proxy_version, 4);
+        assert_eq!(cli.proxy_version, 7);
         assert_eq!(cli.proxy_start, None);
         let peace =
             Cli::try_parse_from(["legatum-sim", "--proxy", "0", "--proxy-start", "peace"]).unwrap();
         assert_eq!(peace.proxy_start, Some(proxy_benchmark::ProxyStart::Peace));
         for args in [
-            vec!["legatum-sim", "--proxy-version", "2"],
+            vec!["legatum-sim", "--proxy-version", "7"],
             vec!["legatum-sim", "--proxy", "0", "--proxy-version", "1"],
+            vec!["legatum-sim", "--proxy", "0", "--proxy-version", "2"],
+            vec!["legatum-sim", "--proxy", "0", "--proxy-version", "4"],
+            vec!["legatum-sim", "--proxy", "0", "--proxy-version", "5"],
             vec!["legatum-sim", "--proxy", "0", "--proxy-version", "8"],
             vec!["legatum-sim", "--proxy-start", "war"],
             vec!["legatum-sim", "--proxy", "8"],

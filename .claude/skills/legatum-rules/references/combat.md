@@ -39,7 +39,7 @@ movement/melee. **A shot fights as the ranged class** (`combat::fight_class`, `f
 `rules/battle.rs::plan_fight_on` and `forecast.rs::forecast_attack_mode`; mirrored in `app/src/combat.ts`): a
 mounted unit firing its bow (the Keshig) gets no class bonus for the shot, a melee-line target gets none against it
 (arrows are not a charge), and a mounted target gets no "Mounted against ranged" against any shot, an Archer's included (designer, 2026-11-10; the bonus is for charging). Charging
-and defending, the Keshig is mounted. Every other unit fights as its own class, so nothing else changed. **Egypt's Chariot Archer (rules 59)** adds +40% of its ranged strength to its own shot at a melee-line unit while the triangle applies (`combat::fight_chariot_volley_for_rules`, its own breakdown line); never when it is the target. At range 2, ground ranged units, including those with the Siege upgrade, need a clear line of sight (`los::ranged_clear_with_tech`), except a unit standing in its own walled city (any wall tier) or one with indirect fire. Aircraft ignore terrain blockers. Adjacent shots always work. The shooter-side checks (not in closed foreign land, not on Coast unless Air, range, line of sight) live in `forecast::ranged_shot_clear`, which `forecast_attack_mode` and the Hard search's `ViewArena::shot_ok` both call (2026-12-15). Walled city strikes also ignore terrain blockers (§4 City strike), while team visibility still limits every target. On a hostile city's tile the city absorbs the shot while it has HP (below). A shot at a city hits the city while it has HP (`rules/battle.rs::ranged_target`).
+and defending, the Keshig is mounted. Every other unit fights as its own class, so nothing else changed. **Egypt's Chariot Archer (rules 59)** adds +40% of its ranged strength to its own shot at a melee-line unit while the triangle applies (`combat::fight_chariot_volley_for_rules`, its own breakdown line); never when it is the target. At range 2, ground ranged units, including those with the Siege upgrade, need a clear line of sight (`los::ranged_clear_with_tech`), except a unit standing in its own walled city (any wall tier) or one with indirect fire. Aircraft ignore terrain blockers. Adjacent shots always work. The shooter-side checks (not in closed foreign land, not on Coast unless Air, range, line of sight) live in `forecast::ranged_shot_clear`, which `forecast_attack_mode` and the Hard search's `Arena::shot_ok` (`crates/ai/src/search/joint_tactics.rs`) both call (2026-12-15). Walled city strikes also ignore terrain blockers (§4 City strike), while team visibility still limits every target. On a hostile city's tile the city absorbs the shot while it has HP (below). A shot at a city hits the city while it has HP (`rules/battle.rs::ranged_target`).
 
 **Breakable Walls (rules 62, 2026-11-25; auto-scaling & stackable fortification in rules 106, #1010; `combat::walls_max_hp_upgraded`, `combat::city_hit`, `state::City::walls_upgrades`, `state::City::walls_damage`, `rules::cities::scale_walls_to_era`, `rules::cities::walls_work_blocked`).**
 - Walls (Masonry, 100 Production) establish a city's **Walls bar** at the owner's current era level (Ancient I through Future IX, `rules::cities::era_walls_level`): `WALLS_BASE_HP` (100) + `WALLS_HP_PER_LEVEL` (50) × (level − 1) (I 100, III 200, V 300, IX 500), plus +10 city strength (+15 for Switzerland), the city strike and a garrison's line-of-sight exception. Standing Walls **auto-scale** to the owner's current era at turn-end (`scale_walls_to_era`): a full bar stays full, while a damaged bar keeps its current remaining HP (the added max HP arrives as damage) so an era advance never heals damaged walls mid-siege.
@@ -325,7 +325,7 @@ function decides what an attack on a hostile city's tile damages:
   The `city-heal` rules experiment is gone (this is the default). The city card shows "Heals +20 a
   turn · full in N turns" or "Not healing: an enemy military unit is adjacent"
   (`CityDetail.turns_to_heal`, `heal_blocked`), the health tooltip and Guide state the rule, and the attack forecast on a city
-  with HP says damaging it stops its heal. The proxies' campaign forecasts (`proxy_v5/v6
+  with HP says damaging it stops its heal. The proxies' campaign forecasts (`proxy_playbook/
   campaign.rs::needs_rotation`) project a struck city with no heal and an unstruck one with +20.
 - **City-under-attack alerts** (2026-10-08, UI only; no rule changed): `CityDetail.attacked_last_turn`
   (owner-only, absent when false; core `view.rs`) is true when `City.last_attacked_turn
@@ -409,12 +409,12 @@ models a ranged garrison's own shot; `production.rs::buy_emergency_defender` can
 or Crossbowmen and prefers a shooter while the city has over half its HP, a melee garrison below.
 Threatened cities with over half HP prefer a ranged garrison (`military.rs::prefers_ranged_garrison`, used by `defend_cities` and `garrison_cities`). Rush sieges bombard
 garrisoned cities and send the capturer only when the volley exposes the garrison and the melee
-forecast beats it. `targets()` keeps its force heuristic (garrison + city/4). Proxies v2-v5 are
-frozen benchmarks and keep old-rule projections; v6 is rule-aware (exposure, volley scoring,
-capture finishing, rotation).
+forecast beats it. `targets()` keeps its force heuristic (garrison + city/4). Active proxies
+(v6/v7/v8 in `proxy_playbook/`) are rule-aware (exposure, volley scoring, capture finishing,
+rotation); v2–v5 are retired.
 
 **AI**: all city-fire exposure maths go through `city_fires` (`crates/ai/src/tactics.rs`,
-`analysis.rs`, `exploration.rs`, `victory/goals.rs`, proxies v5/v6). Walls are valued more when a
+`analysis.rs`, `exploration.rs`, `victory/goals.rs`, `proxy_playbook/`). Walls are valued more when a
 rival with a city within 8 hexes is at war with us, has declared any war, or masses 2+ military
 within 6 hexes (`development.rs::aggressive_neighbour`, used in `production.rs` Walls score,
 `infrastructure_bonus`, and Masonry research), and for Hard when a watched or top

@@ -69,13 +69,15 @@ for (const size of [...SIZES, { name: '390x664', width: 390, height: 664 }, { na
   if (!phone) test('a tile\'s hover card stays off the banner and its buttons', async ({ page }) => {
     await loadFixture(page, coreFixture(improvementCity({ improved: true })), 12);
     await stage(page, 'closed', MSG_TOO_MANY_WINDOWS, null);
-    const banner = (await page.getByTestId('closed-banner').boundingBox())!;
     const card = page.locator('.tilecard');
     const over: string[] = [];
     let seen = 0;
     // Tiles below the banner and on both sides of it, first with the unit's card open, then without.
-    for (const open of [true, false]) for (const dy of [30, 110]) for (const x of [banner.x - (open ? -40 : 60), banner.x + banner.width / 2, banner.x + banner.width + 50]) {
+    for (const open of [true, false]) for (const dy of [30, 110]) for (const side of ['left', 'middle', 'right']) {
       if (!open) await page.evaluate(() => (window as unknown as GameWindow).legatum.setState({ selection: null }));
+      // The banner moves to the middle of the map once the unit's card closes.
+      const banner = (await page.getByTestId('closed-banner').boundingBox())!;
+      const x = side === 'left' ? banner.x - (open ? -40 : 60) : side === 'middle' ? banner.x + banner.width / 2 : banner.x + banner.width + 50;
       const y = banner.y + banner.height + dy;
       await page.mouse.move(5, size.height - 5);
       await page.mouse.move(x - 3, y);

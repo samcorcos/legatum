@@ -640,11 +640,6 @@ pub fn walls_max_hp_with(level: u8, constantinople: bool) -> i32 {
     }
 }
 
-/// `walls_hp` with the Walls of Constantinople (`walls_max_hp_with`).
-pub fn walls_hp_with(level: u8, damage: i32, constantinople: bool) -> i32 {
-    (walls_max_hp_with(level, constantinople) - damage).max(0)
-}
-
 /// The Walls bar of a city at era `level`, with `upgrades` stackable +10% `UpgradeWalls`
 /// fortifications (rules 106, #1010), and optional `constantinople` walls.
 pub fn walls_max_hp_upgraded(level: u8, upgrades: u8, constantinople: bool) -> i32 {
