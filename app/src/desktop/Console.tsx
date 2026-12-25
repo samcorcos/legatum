@@ -85,7 +85,7 @@ function TurnBlock({ view, turn, extra }: { view: PlayerView; turn: Turn; extra?
   const net = useGame((s) => (s.client?.kind === 'remote' ? s.net : null));
   const solo = useGame((s) => s.client?.kind !== 'remote' && s.humans.length === 1);
   const disconnected = !!net && net.conn !== 'open';
-  // A key that would do nothing is not shown.
+  // The buttons are off, so they name no key.
   const key = (name: string) => !disconnected && <> <Kbd>{name}</Kbd></>;
   const waiting = (net?.seats ?? []).filter((x) => x.seat !== net?.mySeat && !x.ready && view.players.find((p) => p.id === x.player)?.alive !== false).map((x) => x.name);
   const clock = net && !view.finished && net.turnSecondsLeft != null
