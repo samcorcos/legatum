@@ -96,7 +96,8 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
     kind, hostHere, turn: view.turn, godView, watching, accounts: accountsEnabled(), listed: !!listed, hash: !!hash,
     liveFeedback: !readOnly && kind !== 'remote' && speechRecognitionSupported(),
   });
-  const faction = view.players.find((p) => p.id === view.me)?.faction;
+  // God view is nobody's: no empire's name or portrait in the head.
+  const faction = godView ? undefined : view.players.find((p) => p.id === view.me)?.faction;
   const portrait = faction ? leaderPortraitUrl(faction, true) : null;
   const large = faction ? leaderPortraitUrl(faction) : null;
   const cities = view.cities.filter((c) => c.owner === view.me).length;
@@ -129,7 +130,7 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
           <Row icon={line('more')} className="quiet" testid="menu-more" label="More" expanded={moreOpen}
             sub={moreOpen || !more.length ? null : more.map((m) => moreLabel[m]).join(', ')} onTap={() => setMoreOpen(!moreOpen)} />
           {moreOpen && more.map((m) => <Row key={m} icon={line(m)} label={moreLabel[m]} testid={`menu-${m}`}
-            sub={m === 'load' ? 'Replaces this game' : 'A record for bug reports'}
+            sub={m === 'load' ? 'Opens in place of this game' : 'A record for bug reports'}
             onTap={m === 'load'
               ? go(onLoadFile)
               : go(() => void exportRetainedHistories(s().client?.archive?.()).catch(fail))} />)}
@@ -154,9 +155,9 @@ export function MenuSheet({ onClose, onDialog, onLoadFile }: { onClose: () => vo
     <section className="m-fl m-sheet m-menu-sheet" role="dialog" aria-label="Menu" data-testid="menu-sheet" data-game-overlay="">
       <header className="m-menu-head">
         {portrait ? <img className="m-menu-portrait" src={portrait} srcSet={large && large !== portrait ? `${portrait} 112w, ${large} 360w` : undefined} sizes="52px" alt="" width={52} height={52} draggable={false} />
-          : <span className="m-menu-portrait" />}
+          : !godView && <span className="m-menu-portrait" />}
         <span className="m-menu-who">
-          <h2>{faction ? factionName(faction) : 'Menu'}</h2>
+          <h2>{godView ? 'God view' : faction ? factionName(faction) : 'Menu'}</h2>
           <span className="m-mut">Turn {endTurn(view)} · {calendarLabel(endTurn(view))}</span>
           <span className="m-mut" data-testid="menu-kept">{net ? onlineLine(connectionWord(net), hostHere) : watching ? WATCHED_LINE : keptLine(signedIn, owned, syncState)}</span>
         </span>

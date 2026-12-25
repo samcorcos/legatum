@@ -103,7 +103,14 @@ for (const [width, height] of [[390, 664], [320, 568]]) test(`phone ${width}: a 
   await page.getByTestId('setup-more').tap();
   await page.getByRole('radio', { name: 'Watch' }).tap();
   await page.getByText(/^Watch AI vs AI/).tap();
-  await page.getByTestId('playback-perspective').tap({ timeout: 60_000 });
+  await expect(page.getByTestId('playback-perspective')).toBeVisible({ timeout: 60_000 });
+  // God view is nobody's: the menu's head names no empire and shows no portrait.
+  await page.getByTestId('menu-medallion').tap();
+  const menu = page.getByTestId('menu-sheet');
+  await expect(menu.getByRole('heading')).toHaveText('God view');
+  await expect(menu.locator('.m-menu-portrait')).toHaveCount(0);
+  await menu.getByRole('button', { name: 'Close menu' }).tap();
+  await page.getByTestId('playback-perspective').tap();
   // The sheet stands on the screen, not inside the playback bar: its rows can be read and tapped.
   const sheet = page.getByTestId('perspective-sheet');
   await expect(sheet.getByRole('radio', { name: /God view/ })).toBeInViewport({ ratio: 1 });

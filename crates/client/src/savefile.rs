@@ -14,6 +14,10 @@ pub const NEWER_FORMAT_MESSAGE: &str = "This save file was made by a different v
 /// A game with more than one human seat is not opened to play here: it is hosted online, from Multiplayer's Host a
 /// saved game (the web's words, `store.ts` `openSave`). The phone's title sends such a file there by itself.
 pub const OTHER_PLAYERS_MESSAGE: &str = "This game has other players. Open Multiplayer and choose Host a saved game, so they can rejoin.";
+/// The engine's reason when every empire in the game is AI: the phone plays saved games, and has no way to watch one.
+pub const NO_HUMAN_SEAT: &str = "this game has no human seat to play";
+/// The file of a watched AI vs AI game, which the website opens to watch again (`store.ts` `openSave`).
+pub const WATCHED_GAME_MESSAGE: &str = "This is a watched AI vs AI game, which the app can't open. Load it on the website to watch it again. Nothing was changed.";
 /// Any other reason a save did not open: the engine's words go to the log, never the screen.
 pub const COULD_NOT_OPEN_MESSAGE: &str = "The saved game could not be opened. Nothing was changed; choose another file or start a new game.";
 /// "Load an earlier turn" with nothing earlier kept. The phone's store keeps 3 turns a game
@@ -91,6 +95,9 @@ pub fn load_error_message(detail: &str, playtest: Option<&str>) -> String {
     let detail = detail.strip_prefix("Error: ").unwrap_or(detail);
     if detail.starts_with("This game was saved by ") || detail == NOT_A_SAVE_MESSAGE {
         return detail.to_string();
+    }
+    if detail == NO_HUMAN_SEAT {
+        return WATCHED_GAME_MESSAGE.into();
     }
     let lower = detail.to_ascii_lowercase();
     if lower.contains("incompatible rules version") || lower.contains("incompatible engine") {
@@ -202,6 +209,10 @@ mod tests {
         assert_eq!(
             load_error_message("invalid saved game: missing field", None),
             DAMAGED_SAVE_MESSAGE
+        );
+        assert_eq!(
+            load_error_message(NO_HUMAN_SEAT, None),
+            WATCHED_GAME_MESSAGE
         );
         assert_eq!(
             load_error_message("Error: something odd", None),

@@ -1039,7 +1039,7 @@ impl ClientSession {
     fn start(game: Game, orders: Vec<Order>, extras: Extras) -> Result<ClientSession, String> {
         let me = game
             .first_human()
-            .ok_or("this game has no human seat to play")?;
+            .ok_or(legatum_client::savefile::NO_HUMAN_SEAT)?;
         let view = game.player_view(me)?;
         let handle = crate::adopt(CLIENT_OWNER, game)
             .as_u64()
@@ -4641,7 +4641,7 @@ mod tests {
     #[test]
     fn a_saved_file_round_trips_and_a_bad_file_is_refused_plainly() {
         use legatum_client::savefile::{
-            DAMAGED_SAVE_MESSAGE, NOT_A_SAVE_MESSAGE, OTHER_PLAYERS_MESSAGE,
+            DAMAGED_SAVE_MESSAGE, NOT_A_SAVE_MESSAGE, OTHER_PLAYERS_MESSAGE, WATCHED_GAME_MESSAGE,
         };
         let mut s = session();
         s.call(r#"{"m":"end_turn"}"#).unwrap();
@@ -4707,6 +4707,18 @@ mod tests {
         assert_eq!(
             ClientSession::open_file(&two.to_string()).err().as_deref(),
             Some(OTHER_PLAYERS_MESSAGE)
+        );
+        // The website's file of a watched AI vs AI game: nobody to play as, and not a broken file.
+        let mut watched = two;
+        for player in game["players"].as_array_mut().unwrap() {
+            player["is_human"] = json!(false);
+        }
+        watched["game"] = json!(game.to_string());
+        assert_eq!(
+            ClientSession::open_file(&watched.to_string())
+                .err()
+                .as_deref(),
+            Some(WATCHED_GAME_MESSAGE)
         );
     }
 
