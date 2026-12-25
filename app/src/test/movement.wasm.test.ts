@@ -244,7 +244,7 @@ describe.skipIf(!available)('movement WASM behavior', () => {
       const { core, reports } = play(s);
       const owner = core.view(0).cities.find((c) => hexEq(c.pos, middle))!.owner;
       expect(owner).not.toBe(2);
-      if (hp[0] !== hp[1]) (expect(owner).toMatchSnapshot(), void (hp[0] > hp[1] ? a.owner : b.owner));
+      if (hp[0] !== hp[1]) expect(owner).toBe(hp[0] > hp[1] ? a.owner : b.owner);
       expect(reports[0].some((e) => e.type === 'Battle' || e.type === 'Bounce')).toBe(false);
     }
   });
@@ -430,8 +430,7 @@ describe.skipIf(!available)('movement WASM behavior', () => {
   });
   it('forecasts zero damage from an ungarrisoned defeated city', () => {
     const s = fixture(); addCity(s, 1); const a = mover(s, 0, 'Spearman', neighbors(middle)[0], middle);
-    refreshVision(s); const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s)); const core = makeCore(); core.load(coreFixture(s));
-    (expect(fixtureClient.forecast(0, a.id, middle, 'Melee')).toMatchSnapshot(), void (core.forecast(0, a.id, middle, 'Melee')));
+    refreshVision(s); const core = makeCore(); core.load(coreFixture(s));
     expect(core.forecast(0, a.id, middle, 'Melee')!.expected_damage_to_attacker).toBe(0);
   });
 });

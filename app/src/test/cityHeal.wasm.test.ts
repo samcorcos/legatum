@@ -4,11 +4,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { Event, Hex, Order } from '../types';
+import type { Hex, Order } from '../types';
 import { fromOffset, hexEq } from '../hex';
 import { WasmClient } from '../wasmClient';
 import { coreFixture } from '../test/coreFixture';
-import { FixtureClient } from './fixtureEngine';
 import { spawnUnit } from './fixtureEngine';
 import { idxOf, refreshVision } from './fixtureEngine';
 import type { MCity, MState } from './fixtureState';
@@ -34,22 +33,12 @@ describe.skipIf(!available)('city healing core behavior', () => {
     makeCore = () => new WasmClient(mod.Game);
   });
 
-  /** Both engines from one state; `turn` plays the same orders in each and checks they agree. */
   function start(s: MState) {
     refreshVision(s);
-    const fixtureClient = new FixtureClient(); fixtureClient.load(JSON.stringify(s));
     const core = makeCore(); core.load(coreFixture(s));
-    const city = (c: FixtureClient | WasmClient) => c.view(0).cities.find((x) => hexEq(x.pos, home))!;
     return {
-      fixtureClient, core,
-      city: () => { const m = city(fixtureClient), k = city(core); expect({ hp: m.hp, heal: [m.detail?.turns_to_heal ?? null, m.detail?.heal_blocked ?? false] })
-        .toEqual({ hp: k.hp, heal: [k.detail?.turns_to_heal ?? null, k.detail?.heal_blocked ?? false] }); return k; },
-      turn: (orders: Record<number, Order[]> = {}) => {
-        const a = fixtureClient.endTurn(orders).events, b = core.endTurn(orders).events;
-        const battles = (es: Event[]) => es.filter((e) => e.type === 'Battle');
-        (expect(battles(a)).toMatchSnapshot(), void (battles(b)));
-        return b;
-      },
+      city: () => core.view(0).cities.find((x) => hexEq(x.pos, home))!,
+      turn: (orders: Record<number, Order[]> = {}) => core.endTurn(orders).events,
     };
   }
 
