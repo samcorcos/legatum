@@ -1067,7 +1067,6 @@ fn breach_walls_bar(s: &mut GameState, attacker_owner: PlayerId, city: CityId) -
     s.cities.get_mut(&city).unwrap().walls_damage = crate::combat::walls_max_hp(tier) - 5;
     let mut fight = crate::rules::battle::plan_fight(
         s,
-        1,
         unit,
         crate::rules::battle::Target::City(city),
         crate::rules::battle::FightKind::Melee,

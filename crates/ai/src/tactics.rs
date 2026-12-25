@@ -603,8 +603,8 @@ impl Planner<'_> {
     }
 
     /// A garrison leaves only when the city is certain to fall this turn and staying
-    /// would destroy the unit with no gain: even the lowest damage rolls of the visible
-    /// attackers that can reach it add up to its HP, and one of them is melee, so the
+    /// would destroy the unit with no gain: the damage of the visible
+    /// attackers that can reach it adds up to its HP, and one of them is melee, so the
     /// city is captured whether or not it stays. Anything short of certainty holds.
     pub(crate) fn garrison_doomed(&self, u: &UnitView) -> bool {
         // The city absorbs every attack while it has HP: only a city that can be broken this

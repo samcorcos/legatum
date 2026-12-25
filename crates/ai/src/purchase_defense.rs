@@ -117,7 +117,7 @@ pub(crate) fn city_attacks(
     attacks
 }
 
-/// Project visible ranged fire, then reachable melee attacks, using exact roll forecasts.
+/// Project visible ranged fire, then reachable melee attacks, using exact damage forecasts.
 /// This is a conditional forecast (enemies must actually attack), never hidden enemy orders.
 ///
 /// Civ 6 (`combat::city_tile_defender`): while the city has HP it takes every attack and its
