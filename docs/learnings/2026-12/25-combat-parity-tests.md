@@ -12,3 +12,4 @@ their `*_total_rules` twins.
 - **Prepared is not in the city assault forecast.** An attack ordered by hand loses the bonus before it fights.
 
 `crates/core/src/forecast/parity_tests.rs` compares the three, one modifier at a time and together.
+It also compares the forecasts of a city's own shot and of the Air Defence duel with the turn.
