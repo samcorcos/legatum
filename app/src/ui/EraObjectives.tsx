@@ -1,6 +1,6 @@
 // World Ages in the sidebar: the Age cards sit on the table, face up. Each open Age is a card with its price and your
 // own numbers; a price you can pay turns the card gilt and shows the one Pay button. Scored Ages fold to a quiet line.
-// On a short window with a city alert there is no room for a face-up card: every open Age is one row until you open it,
+// On a short window with a city alert there is no room for a face-up card: every open Age is one row, with its count, until you open it,
 // and a card you can pay is its name beside its Pay button (#2462).
 import { useEffect, useState } from 'react';
 import { useGame } from '../store';
@@ -24,7 +24,7 @@ export function leadCard(view: PlayerView, cards: readonly AgeCard[], plan?: rea
   return recommendedCard(view, open, plan) ?? open.find((c) => c.status === 'queued') ?? open.find((c) => c.status === 'met') ?? open.find((c) => c.status === 'paying') ?? open[open.length - 1] ?? null;
 }
 
-/** The tallest window that folds the cards beside a city alert: from here up one open card fits. */
+/** Up to this window height the cards fold beside a city alert; taller, one open card fits (a met capture card under a countdown needs about 820). */
 const SHORT_WINDOW = '(max-height: 780px)';
 
 function useShortWindow(): boolean {
@@ -76,7 +76,7 @@ export function AgeCardStack({ view, orders = [], errors = [], onPay, onCancel, 
       </Tip>;
     })}
     {lead && <AgeCardFace card={lead} onPay={onPay} onCancel={onCancel} refusal={refusal?.era === lead.era ? refusal.message : null} />}
-    {open.filter((c) => c !== lead).reverse().map((c) => <AgeCardTab key={c.era} card={c} onOpen={(era) => setPick({ era, folded, turn: view.turn })} />)}
+    {open.filter((c) => c !== lead).reverse().map((c) => <AgeCardTab key={c.era} card={c} count={folded} onOpen={(era) => setPick({ era, folded, turn: view.turn })} />)}
     {cards.length > 0 && !open.length && <p className="agc-none">Every Age card so far is scored.</p>}
     {scored.length > 0 && <p className="agc-scored" data-testid="age-cards-scored">
       Scored: {scored.map((c) => c.age.replace(/ Age$/, '')).join(', ')} · {scored.reduce((n, c) => n + c.vp, 0)} VP

@@ -285,6 +285,7 @@ for (const size of SIZES) test.describe(`score ledger ${size.name}`, () => {
       if (kind === 'ready') await expect(page.getByTestId('age-card-pay')).toBeInViewport({ ratio: 1 });
       else {
         await expect(page.locator('.right-sidebar .agc')).toHaveCount(0);
+        await expect(page.getByTestId('age-card-tab')).toContainText('0 of 1 capture');
         if (holders !== 1) continue;
         await page.getByTestId('age-card-tab').click();
         await expect(page.locator('.right-sidebar .agc-rule')).toBeVisible();

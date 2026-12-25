@@ -1,5 +1,6 @@
 ## 2026-12-25: the full siege card fits every mix of Age cards, countdowns and alerts only from 1200 px tall
 
+- **Partly superseded (#2462):** up to 780 px tall, open Age cards now fold to one row each while a city alert shows, so "What is left" below no longer describes those heights: see `25-age-cards-fold-beside-a-city-alert.md`.
 - **Corrects** `25-siege-card-vs-race-column-heights.md`: its 900 px cut-off was measured on a save with every Age card scored.
 - **Measured (#2462, 1440 wide, the turn-203 save, 0 to 2 open Age cards, 0 to 2 countdowns, 1 or 3 cities under attack):** with the full siege card, the race column was cut by up to 216 px at 900 px tall and 85 px at 1080 px, and three alerts cut "Turn details" by 15 px at 900 px. At 1200 px nothing was cut in any combination.
 - **Fix:** the two-line siege card applies under 1200 px tall. With a city alert, two countdowns are one line each under 900 px; without one the cut-off stays 780: at 899 px there is room for both meters. Just above 780, open Age cards can still be cut (4 px with one at 781, 38 px with two). With a city alert, up to 820 px tall, a card with a count, or one ready to pay, drops its small print.

@@ -60,6 +60,8 @@ describe('the Age cards in the sidebar', () => {
     draw(broke, true);
     expect(face()).toBeNull();
     expect(tabs()).toHaveLength(2);
+    // The count stays in view.
+    expect(tabs().map((t) => t.textContent).join()).toContain('300 of 450 Gold');
     // It is still one press from its rule.
     act(() => tabs()[0].click());
     expect(text('.agc-rule', face())).not.toBe('');
