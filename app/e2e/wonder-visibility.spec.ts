@@ -4,6 +4,7 @@
 // then resource, then terrain. Screenshots land in WONDER_SHOTS (default test-results/wonder-visibility).
 import type { Page } from '@playwright/test';
 import { expect, test } from './devServer';
+import { seedGame } from './autosave';
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setOverlay, showMapOptions } from './overlayHelpers';
@@ -26,10 +27,7 @@ async function load(page: Page, size: { width: number; height: number }) {
   page.on('pageerror', (e) => errors.push(`${e.message} ${e.stack?.split('\n').slice(0, 4).join(' / ') ?? ''}`));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await page.setViewportSize({ width: size.width, height: size.height });
-  await page.addInitScript(({ game }) => {
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 12, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game: coreFixture(setup.fixture) });
+  await seedGame(page, coreFixture(setup.fixture), { turn: 12 });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('12');

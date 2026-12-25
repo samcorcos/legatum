@@ -5,6 +5,7 @@
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import { expectGameTurn } from './tour/helpers';
 import { ALARM_TURN, alarmCoreSave } from '../src/test/alarmFixture';
 import { holdBroken, holdStarted, stageHoldReport } from './holdFixture';
@@ -15,11 +16,7 @@ const SIZES = [{ width: 1000, height: 600 }, { width: 1440, height: 900 }] as co
 const shots = process.env.HOLD_SHOTS;
 
 async function load(page: Page) {
-  await page.addInitScript(({ game, turn }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game: alarmCoreSave(), turn: ALARM_TURN });
+  await seedGame(page, alarmCoreSave(), { turn: ALARM_TURN });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expectGameTurn(page, ALARM_TURN);

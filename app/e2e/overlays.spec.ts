@@ -1,4 +1,5 @@
 import { expect, test } from './devServer';
+import { seedGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { mapArtFixture } from '../src/test/mapArtFixture';
 import { lensRadio, overlayBox, showMapOptions } from './overlayHelpers';
@@ -8,10 +9,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     test.use({ viewport: size });
     test('Yields stacks over Default and Settle and survives reload', async ({ page }) => {
       const game = coreFixture(mapArtFixture().fixture);
-      await page.addInitScript((game) => {
-        localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 12, names: ['Player'], savedAt: new Date().toISOString(), game }));
-        localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-      }, game);
+      await seedGame(page, game, { turn: 12, names: ['Player'] });
       await page.goto('/?client=wasm');
       await page.getByRole('button', { name: /^Continue/ }).click();
       await expect(page.getByTestId('turn-number')).toHaveText('12');

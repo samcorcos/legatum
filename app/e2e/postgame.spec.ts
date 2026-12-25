@@ -7,6 +7,7 @@ import type { Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import { openRivals } from './rivalsDrawer';
 import { skipEndFilm } from './turnActions';
 import { postGameSave, type PostGameFixture } from '../src/test/postGameFixture';
@@ -19,13 +20,7 @@ const SIZES = [{ width: 1000, height: 600 }, { width: 1440, height: 900 }];
 
 async function load(page: Page, f: PostGameFixture) {
   const { game, turn } = postGameSave(f);
-  await page.addInitScript(({ game, turn }) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({
-      format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Player 1'], savedAt: new Date().toISOString(), game,
-    }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game, turn });
+  await seedGame(page, game, { turn, names: ['Player 1'] });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.locator('.loading-screen')).toHaveCount(0);

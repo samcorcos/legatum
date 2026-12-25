@@ -3,6 +3,7 @@
 // Set YIELD_SHOTS=<dir> to also write screenshots (the same capture runs on master for before/after).
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import { endPlanning } from './turnActions';
 import { coreFixture } from '../src/test/coreFixture';
 import { researchFixture } from '../src/test/researchFixture';
@@ -16,11 +17,7 @@ const before = process.env.YIELD_BEFORE === '1';
 async function start(page: Page, edit: (f: ReturnType<typeof researchFixture>) => void) {
   const state = researchFixture('India');
   edit(state);
-  await page.addInitScript((game) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, coreFixture(state));
+  await seedGame(page, coreFixture(state), { turn: 2 });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('2');

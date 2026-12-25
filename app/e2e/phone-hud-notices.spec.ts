@@ -6,6 +6,7 @@
 // in one tap over the Cities list (#2131).
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import { coreFixture } from '../src/test/coreFixture';
 import { siegeFixture } from '../src/test/siegeFixture';
 import { setMapSeed } from './mapSeed';
@@ -111,11 +112,7 @@ for (const size of SIZES) test.describe(`phone HUD and notices at ${size.width}Ã
 
   for (const kind of ['attack', 'approach'] as const) test(`the World map medallion and key say a city's alarm (${kind})`, async ({ page }, info) => {
     test.setTimeout(120_000);
-    await page.addInitScript((game) => {
-      if (!location.protocol.startsWith('http')) return;
-      localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 2, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    }, coreFixture(siegeFixture(kind === 'attack' ? { fresh: true } : { approach: true }).fixture));
+    await seedGame(page, coreFixture(siegeFixture(kind === 'attack' ? { fresh: true } : { approach: true }).fixture), { turn: 2 });
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Continue/ }).tap();
     await expect(page.locator('.m-shell')).toBeAttached({ timeout: 60_000 });

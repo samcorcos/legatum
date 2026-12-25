@@ -1,4 +1,5 @@
 import { revealSidebar } from './sidebarAssertions';
+import { seedGame } from './autosave';
 import type { Page } from '@playwright/test';
 import type { useGame } from '../src/store';
 import type { Hex } from '../src/types';
@@ -15,11 +16,7 @@ type GameWindow = Window & { legatum: typeof useGame; legatumMap: { toScreen(hex
 const shots = process.env.G2_SHOTS;
 
 async function start(page: Page, war = false, ranged = false) {
-  await page.addInitScript((game) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 1, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, warPromptCoreSave(war, ranged));
+  await seedGame(page, warPromptCoreSave(war, ranged), { turn: 1 });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('1');

@@ -4,6 +4,7 @@ import type { Hex } from '../src/types';
 import { coreFixture } from '../src/test/coreFixture';
 import { hallFixture } from '../src/test/hallFixture';
 import { setMapSeed } from './mapSeed';
+import { seedGame } from './autosave';
 import { overlayBox } from './overlayHelpers';
 import { testWithFailingRequests as test, expect, skipPeopleIntro } from './fixtures';
 
@@ -206,11 +207,7 @@ for (const size of [{ width: 1000, height: 600 }, { width: 1440, height: 900 }])
     page.on('pageerror', (e) => errors.push(e.message));
     // Mid-game fixture: the whole island explored, three cities of yours, no Settler anywhere.
     const game = coreFixture(hallFixture('buildable').fixture);
-    await page.addInitScript((game) => {
-      if (!location.protocol.startsWith('http')) return;
-      localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 12, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-      localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-    }, game);
+    await seedGame(page, game, { turn: 12 });
     await page.goto('/?client=wasm');
     await page.getByRole('button', { name: /^Continue/ }).click();
     await expect(page.getByTestId('turn-number')).toHaveText('12');

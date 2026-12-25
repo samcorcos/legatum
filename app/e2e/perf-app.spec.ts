@@ -1,5 +1,6 @@
 // Release-build measurement only. Run with tools/perf/app-measure.sh on the cloud box.
 import { readFile, writeFile } from 'node:fs/promises';
+import { seedGame } from './autosave';
 import { resolve } from 'node:path';
 import { test, expect, type Page } from '@playwright/test';
 
@@ -57,10 +58,7 @@ async function save(name: string, data: unknown) {
 async function loadSave(page: Page, name: 'start' | 'late') {
   const game = await readFile(resolve(root, 'out', `perf-save-${name === 'late' ? late : name}.json`), 'utf8');
   const turn = name === 'start' ? 1 : late + 1;
-  await page.addInitScript(({ game, turn }) => {
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn, names: ['Me'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game, turn });
+  await seedGame(page, game, { turn, names: ['Me'] });
 }
 
 async function loaded(page: Page, turn: number) {

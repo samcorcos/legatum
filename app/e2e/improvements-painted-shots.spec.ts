@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { test, expect } from './fixtures';
+import { seedGame } from './autosave';
 import type { useGame } from '../src/store';
 import type { Resource, TechId, Terrain } from '../src/types';
 import { coreFixture } from '../src/test/coreFixture';
@@ -46,10 +47,7 @@ function fixture(c: (typeof cases)[number]) {
 }
 
 async function open(page: Page, game: string) {
-  await page.addInitScript(({ game }) => {
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 12, names: ['Ada'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, { game });
+  await seedGame(page, game, { turn: 12 });
   await page.goto('/?client=wasm');
   await page.getByRole('button', { name: /^Continue/ }).click();
   await expect(page.getByTestId('turn-number')).toHaveText('12');

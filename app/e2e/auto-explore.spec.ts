@@ -1,4 +1,4 @@
-import { newestGameState } from './autosave';
+import { newestGameState, seedGame } from './autosave';
 import { revealSidebar } from './sidebarAssertions';
 import { endPlanning } from './turnActions';
 import { test, expect } from './fixtures';
@@ -67,11 +67,7 @@ test('E toggles auto-explore on a military unit, and it moves on the next turn',
   watchErrors(context);
   const fixture = explorationFixture();
   fixture.units[0].kind = 'Spearman';
-  await context.addInitScript((game) => {
-    if (!location.protocol.startsWith('http')) return;
-    localStorage.setItem('legatum.autosave.v1', JSON.stringify({ format: 'legatum-save', version: 1, client: 'wasm', turn: 1, names: ['Explorer'], savedAt: new Date().toISOString(), game }));
-    localStorage.setItem('legatum.first-game-hints.v2', JSON.stringify({ enabled: false, seen: [] }));
-  }, explorationCoreSave(fixture));
+  await seedGame(context, explorationCoreSave(fixture), { turn: 1, names: ['Explorer'] });
   const page = await context.newPage();
   try {
     await page.goto('/?client=wasm');
