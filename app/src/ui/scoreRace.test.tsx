@@ -102,6 +102,16 @@ it("the phone ledger says in words what your own goal's bar counts", () => {
   // Said once: the bar beside it is only drawn.
   expect(goal.querySelector('.m-vr-meter')!.getAttribute('aria-hidden')).toBe('true');
   expect(host.querySelectorAll('[data-testid="ledger-progress"]')).toHaveLength(1);
+  expect(goal.textContent).not.toContain('not yet');
+});
+
+it('the phone ledger draws no bar for a goal of one step', () => {
+  const label = 'The Imperial Diwan is not built';
+  const view = { ...base, faction_goal: { ...base.faction_goal!, done: false, value: 0, target: 1, label } };
+  act(() => root.render(<RacePage view={view} tab="ledger" onTab={() => {}} onClose={() => {}} onAnswer={() => {}} />));
+  const goal = host.querySelector('[data-testid="ledger-line-goal"]')!;
+  expect(goal.querySelector('[data-testid="ledger-progress"]')!.textContent).toBe(label);
+  expect(goal.querySelector('.m-vr-meter')).toBeNull();
 });
 
 it('the phone HUD shows the turn counter and the score chip in a score game only, clamping at game end', () => {

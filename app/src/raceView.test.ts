@@ -31,3 +31,15 @@ it('a goal someone else holds names them as a sentence does', () => {
   expect(goalLine({ name: 'You', isMe: true })).toBe('Colonia Victrix · held by you');
   expect(goalLine({ name: 'Unknown empire', unmet: true })).toBe('Colonia Victrix · held by an unknown empire');
 });
+
+it('your own goal under way leaves "not yet" to its progress line; a rival\'s keeps it', () => {
+  const goal = { id: 'goal-1', name: 'The Imperial Diwan', icon: 'vp', owners: [], progress: { value: 0, target: 1, label: 'The Imperial Diwan is not built' } };
+  const line = (over: object) => {
+    const e = { id: 1, name: 'India', held: [], goal, ...over } as unknown as VpEmpire;
+    return ledgerLines({ empires: [e], works: [], capitals: [], eras: [] } as unknown as VpModel, e).find((l) => l.kind === 'goal')!;
+  };
+  expect(line({ isMe: true })).toMatchObject({ value: 'The Imperial Diwan', progress: goal.progress });
+  expect(line({ isMe: false })).toMatchObject({ value: 'The Imperial Diwan · not yet' });
+  expect(line({ isMe: false }).progress).toBeUndefined();
+  expect(line({ isMe: true, goal: { ...goal, progress: undefined } })).toMatchObject({ value: 'The Imperial Diwan · not yet' });
+});

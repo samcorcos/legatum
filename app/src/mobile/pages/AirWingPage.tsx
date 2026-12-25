@@ -11,7 +11,7 @@ import { distance } from '../../hex';
 import { feel } from '../../feel';
 import { airOrderPlane, clearAirOrder, pendingRenameOrder, setAirOrder } from '../../orders';
 import { perkName, perkSummary } from '../../promotion';
-import { cleanUnitName, unitNameDraftOk, unitNameFits } from '../../promotionChoices';
+import { cleanUnitName, longestWord, unitNameDraftOk, unitNameFits } from '../../promotionChoices';
 import { UNSUPPLIED_STRENGTH_PERCENT, unitNeed } from '../../resources';
 import { isReadOnlyObserver, useGame } from '../../store';
 import type { AircraftView, CityView, Order, PlayerView } from '../../types';
@@ -120,7 +120,7 @@ export function AirWingPage({ plane, city, view, rest: overflow = [], onClose }:
               <button type="submit" className="m-btn" data-testid="air-rename-save">Save</button>
             </form>
           ) : (
-            <span className="m-unit-name">
+            <span className="m-unit-name" style={{ ['--word' as string]: longestWord(name) }}>
               <h2>{name}</h2>
               {canRename && <button type="button" className="m-link m-rename-btn" data-testid="air-rename-btn" data-advisor-target="renameVeteran"
                 onClick={() => { setDraft(planeName ?? ''); setEditing(true); feel.select(); }}>{planeName ? 'Rename' : 'Name it'}</button>}

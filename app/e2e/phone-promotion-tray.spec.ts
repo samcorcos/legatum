@@ -195,6 +195,11 @@ for (const size of SIZES) test.describe(`Promotion tray at ${size.width}×${size
       };
       return [...text.textContent!.matchAll(/\S+/g)].filter((w) => lines(w.index, w.index + w[0].length) > 1).map((w) => w[0]);
     })).toEqual([]);
+    // The class line wraps rather than cut, and its tap target keeps clear of Rename's.
+    expect(await sheet.locator('.m-unit-head').evaluate((head) => {
+      const line = head.querySelector('.m-unit-class')!, rename = head.querySelector('.m-rename-btn');
+      return { whole: line.scrollWidth <= line.clientWidth, clear: !rename || rename.getBoundingClientRect().bottom <= line.getBoundingClientRect().top + 0.5 };
+    })).toEqual({ whole: true, clear: true });
     // Stats are icon-and-number tiles, the record is words, the rules a paragraph; never "Not promoted".
     const tiles = sheet.locator('.m-tile');
     expect(await tiles.count()).toBeGreaterThanOrEqual(3);

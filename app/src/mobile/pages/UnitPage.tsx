@@ -11,7 +11,7 @@ import { ARTILLERY_HEADLINE, builtInSiege, factionGoalVp, firesIndirect, ignores
 import { feel } from '../../feel';
 import { COLONIA_REACH, isColoniaFounder } from '../../goalCities';
 import { perkName, perkSummary } from '../../promotion';
-import { cleanUnitName, unitNameDraftOk, unitNameFits } from '../../promotionChoices';
+import { cleanUnitName, longestWord, unitNameDraftOk, unitNameFits } from '../../promotionChoices';
 import { UNSUPPLIED_STRENGTH_PERCENT } from '../../resources';
 import { coloniaSiteKnown } from '../../settlement';
 import { useGame } from '../../store';
@@ -105,7 +105,7 @@ export function UnitPage({ unit, view, onClose }: { unit: UnitView; view: Player
               <button type="submit" className="m-btn" data-testid="unit-rename-save">Save</button>
             </form>
           ) : (
-            <span className="m-unit-name">
+            <span className="m-unit-name" style={{ ['--word' as string]: longestWord(name) }}>
               <h2 data-testid={m.veteranName ? 'unit-veteran-name' : undefined}>{name}</h2>
               {m.canRename && <button type="button" className="m-link m-rename-btn" data-testid="unit-rename-btn" data-advisor-target="renameVeteran"
                 onClick={() => { setDraft(m.veteranName ?? ''); setEditing(true); feel.select(); }}>{m.veteranName ? 'Rename' : 'Name unit'}</button>}
