@@ -625,7 +625,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     const until = why.growth?.startsWith(`${city.name} grows to`) ? why.growth : `${city.name} can build it again (${lowerFirst(why.short)}${why.growth ? `; ${why.growth}` : ''})`;
     return `${city.name} keeps the ${parked.progress} ${costYield(faction ?? 'India')} already put into ${theName(itemName(parked.item, faction))} until ${until}.`;
   })();
-  // The Kept for later line skips what another line already states (the resumed build, the parked item).
+  // The Kept line skips what another line already states (the resumed build, the parked item).
   const shownBanks = banks.filter((b) => !(buildChanged && sameItem(b.item, producing)) && b !== parked);
   /** Build completes this decision; the Cities list keeps this panel reachable. */
   const advanceAfterBuild = () => {
@@ -1162,7 +1162,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
         {parkedText && <div className="production-choose" data-testid="production-choose"><b>Choose a new build.</b> <Amounts text={parkedText} /></div>}
         {productionWarning && <Tip as="div" className={headStarts && productionWarning.endsWith('starts by itself when the turn ends.') ? 'production-switch' : 'production-warning'} content={FORECAST_ASSUMPTIONS}><Amounts text={productionWarning} /></Tip>}
         {shownBanks.length > 0 && <Tip as="div" className="cp-banked" content="Your city saves this progress for later. Switch an active unit to a newer form to carry its progress over.">
-          <span data-testid="city-banked"><span className="lbl">Kept for later</span> {shownBanks.map((b) => `${itemName(b.item, faction)} ${b.progress}/${costOf(b.item) ?? '?'}`).join(' · ')}</span>
+          <span data-testid="city-banked"><span className="lbl">Kept</span> {shownBanks.map((b) => `${itemName(b.item, faction)} ${b.progress}/${costOf(b.item) ?? '?'}`).join(' · ')}</span>
         </Tip>}
       </div>
   </>;

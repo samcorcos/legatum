@@ -943,7 +943,7 @@ it('shows banked progress on cards and in the city, and what is kept when switch
   expect(cost('u:Spearman')).toBe(`12/${spearman.cost} so far`);
   expect(cost('b:Granary')).toBe(`20/${granary.cost} kept`);
   expect(cost('u:Archer')).toContain(String(archer.cost));
-  expect(container.querySelector('[data-testid="city-banked"]')!.textContent).toBe(`Kept for later Granary 20/${granary.cost}`);
+  expect(container.querySelector('[data-testid="city-banked"]')!.textContent).toBe(`Kept Granary 20/${granary.cost}`);
   expect(container.querySelector('[data-testid="production-switch"]')).toBeNull();
   act(() => container.querySelector<HTMLButtonElement>('[aria-label="Build Archer"]')!.click());
   expect(container.querySelector('[data-testid="production-switch"]')!.textContent)

@@ -132,7 +132,7 @@ export function usePlacePicker(view: PlayerView | null, selection: Selection, or
     : placeHover
     ? `${capitalise(theName(placeSites.name))} here ${placeSites.kept && hexEq(placeSites.kept.tile, placeHover.tile) ? `resumes at ${placeSites.kept.text} and ` : ''}${givesUpText(placeHover.lost)}. ${click} to place it here.`
     : `${capitalise(theName(placeSites.name))} can't go here. ${click} a highlighted tile${orEsc}.`;
-  return { placeOverlay, placeNote, placeRefusal };
+  return { placeOverlay, placeNote, placeRefusal, placeLost: placeHover?.lost ?? null };
 }
 
 /** The selected own city's aircraft: their range rings and the picker's candidates; a hovered strike target's forecast. */

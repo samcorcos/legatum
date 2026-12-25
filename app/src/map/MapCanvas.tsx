@@ -636,7 +636,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
 
   // Tile pickers: a city's improvable tiles, placing a wonder or buying a tile, an aircraft's target.
   const improveOverlay = useImproveOverlay(view, selection, orders);
-  const { placeOverlay, placeNote, placeRefusal } = usePlacePicker(view, selection, orders, orderErrors, hover?.hex);
+  const { placeOverlay, placeNote, placeRefusal, placeLost } = usePlacePicker(view, selection, orders, orderErrors, hover?.hex);
   const { airOverlay, airShot, airForecast } = useAirPicker(client, view, selection, orders, orderErrors, hover?.hex, forecastTick, pingMode);
 
   // The phone shell: tags on what the selected unit (or an aircraft aiming a strike) can hit, worked out once per
@@ -1933,7 +1933,7 @@ export function MapCanvas({ inspectRequest, shell = false }: { inspectRequest?: 
       <MapCards preview={preview} view={view} orders={orders} ownSel={ownSel} seat={seat} mode={mode} hover={hover} anchor={cardAnchor}
         mouse={lastPointerType.current === 'mouse'} gesturing={!!gesture.current.contacts.length} tileHoverReady={tileHoverReady}
         inspectorRef={inspectorRef} lens={lens} scoreUnit={scoreUnit} siteAt={siteAt} inspectedSite={inspectedSite} canPing={canPing}
-        placeNote={placeNote} placeRefusal={placeRefusal} airForecast={airForecast} airShot={airShot} blockedSiteNote={blockedSiteNote}
+        placeNote={placeNote} placeRefusal={placeRefusal} placeLost={placeLost} airForecast={airForecast} airShot={airShot} blockedSiteNote={blockedSiteNote}
         clickHex={clickHex} confirmOrder={confirmOrder} />
     </div>
   );
