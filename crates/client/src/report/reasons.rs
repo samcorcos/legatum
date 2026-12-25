@@ -220,10 +220,7 @@ pub fn city_production_failure(reason: &str) -> Option<(&str, String)> {
                 !why.is_empty() && number(n).is_some_and(|(_, rest)| rest.is_empty())
             });
         let (why, kept) = match banked {
-            Some((why, n)) => (
-                why,
-                format!("Its {n} Production is kept for the {item}. "),
-            ),
+            Some((why, n)) => (why, format!("Its {n} Production is kept for the {item}. ")),
             None => (why, String::new()),
         };
         let why = plain_blocker(why);
