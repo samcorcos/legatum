@@ -1239,6 +1239,17 @@ it('a Shift+click on an unplaced wonder with a full queue says Queue full and ne
   expect(card.querySelector('.prod-go')!.textContent).toContain('Queue full');
 });
 
+it('says Egypt keeps Food, not Production, when it switches away from a world wonder', async () => {
+  const { client, city } = await greatWorkCity('Egypt');
+  const view = client.view(0);
+  const wonder = city.detail!.options.find((o) => o.item.kind === 'Wonder')!;
+  const unit = city.detail!.options.find((o) => o.item.kind === 'Unit')!;
+  Object.assign(city.detail!, { producing: wonder.item, production_stored: 12, production_cost: wonder.cost });
+  act(() => useGame.setState({ selection: { kind: 'city', id: city.id }, orders: [[{ type: 'SetProductionQueue', city: city.id, queue: [unit.item] }]] }));
+  act(() => root.render(<CityPanel city={city} view={view} />));
+  expect(container.querySelector('[data-testid="production-switch"]')!.textContent).toMatch(new RegExp(`^${city.name} keeps the 12 Food already put into `));
+});
+
 it('shows a world wonder on the tile that holds its progress, and names that tile until one is chosen', async () => {
   const { client, city } = await greatWorkCity('India');
   const view = client.view(0);

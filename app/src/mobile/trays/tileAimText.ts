@@ -8,6 +8,7 @@ import { costInFactionYield, itemName, theName } from '../../data';
 import { heldProgress, siteOption } from '../../ui/productionChoices';
 import { improvementName, improvementSites } from '../../improvements';
 import { hexEq, tileIndex } from '../../hex';
+import { upperFirst } from '../../plural';
 import { nileYields, tileYields } from '../../resources';
 import type { CityView, Hex, ImprovementKind, Order, OrderError, PlayerView } from '../../types';
 import { tilePurchasePreview } from '../../ui/productionPurchases';
@@ -68,16 +69,18 @@ export function tileAim(view: PlayerView, city: CityView, place: Place, orders: 
   const sites = (city.detail?.options ?? []).filter((o) => o.item.kind === 'Wonder' && o.item.building === place.building);
   const site = at ? sites.find((o) => o.item.kind === 'Wonder' && hexEq(o.item.tile, at)) : undefined;
   const verb = VERB[place.intent];
+  // Progress stays with its tile, so the tray says which one holds it.
+  const held = siteOption(sites, () => false, city.detail?.producing);
+  const kept = held ? heldProgress(held, city.detail?.producing) : 0;
+  const paid = (n: number) => costInFactionYield(faction ?? 'India', n);
   if (!at || !site) {
-    // Progress stays with its tile, so the tray says which one holds it.
-    const held = siteOption(sites, () => false, city.detail?.producing);
-    const kept = held ? heldProgress(held, city.detail?.producing) : 0;
-    const paid = (n: number) => costInFactionYield(faction ?? 'India', n);
     return { title: `Tap a marked tile for ${theName(name)}`, price: null, short: false, confirm: null, ready: false,
       sub: held?.item.kind === 'Wonder' && kept > 0 ? `${paid(kept)} of ${paid(held.cost)} kept on ${tileWhere(view, city, held.item.tile)}`
         : `${verb} in ${city.name} · ${sites.length} ${sites.length === 1 ? 'tile' : 'tiles'} to choose from` };
   }
   const lost = site.wonder?.lost;
+  const givesUp = lost && yieldsText(lost) !== 'no yield' ? `gives up ${amounts(lost)}` : 'gives up nothing';
   return { title: `${name}: ${tileWhere(view, city, at)}`, price: null, confirm: verb, ready: !view.finished, short: false,
-    sub: `${lost && yieldsText(lost) !== 'no yield' ? `Gives up ${amounts(lost)}` : 'Gives up nothing'} · tap the tile again to ${verb.toLowerCase()}` };
+    sub: site === held && kept > 0 ? `${paid(kept)} of ${paid(site.cost)} kept here · ${givesUp}`
+      : `${upperFirst(givesUp)} · tap the tile again to ${verb.toLowerCase()}` };
 }

@@ -611,8 +611,8 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
   const oldItem = d.producing;
   // Said only when progress moves somewhere: an old build's banks, or a new one resuming or carrying some.
   const switchNote = buildChanged && ((oldItem && oldItem.kind !== 'Project' && d.production_stored > 0) || (option?.production_stored ?? 0) > 0) ? upperFirst([
-    pendingCarry > 0 && oldItem && producing ? `${pendingCarry} Production from ${theName(itemName(oldItem, faction))} carries to ${theName(itemName(producing, faction))}`
-      : oldItem && oldItem.kind !== 'Project' && d.production_stored > 0 ? `${city.name} keeps the ${d.production_stored} ${faction === 'Egypt' && oldItem.kind === 'Building' ? 'Food-funded progress' : 'Production'} already put into ${theName(itemName(oldItem, faction))}` : null,
+    pendingCarry > 0 && oldItem && producing ? `${pendingCarry} ${costYield(faction ?? 'India')} from ${theName(itemName(oldItem, faction))} carries to ${theName(itemName(producing, faction))}`
+      : oldItem && oldItem.kind !== 'Project' && d.production_stored > 0 ? `${city.name} keeps the ${d.production_stored} ${costYield(faction ?? 'India')} already put into ${theName(itemName(oldItem, faction))}` : null,
     !producing ? 'choose a new build' : producing.kind !== 'Project' && option ? `${itemName(producing, faction)} ${option.production_banked > 0 ? 'resumes' : 'starts'} at ${option.production_stored}/${option.cost}` : null,
   ].filter(Boolean).join('; ')) : '';
   // No build because the city can't make what it banked (e.g. a Settler after the city shrank to 1).
@@ -623,7 +623,7 @@ export function CityPanel({ city: standing, view }: { city: CityView; view: Play
     if (!u) return null;
     const why = whyUnavailable(u);
     const until = why.growth?.startsWith(`${city.name} grows to`) ? why.growth : `${city.name} can build it again (${lowerFirst(why.short)}${why.growth ? `; ${why.growth}` : ''})`;
-    return `${city.name} keeps the ${parked.progress} ${faction === 'Egypt' && parked.item.kind === 'Building' ? 'Food-funded progress' : 'Production'} already put into ${theName(itemName(parked.item, faction))} until ${until}.`;
+    return `${city.name} keeps the ${parked.progress} ${costYield(faction ?? 'India')} already put into ${theName(itemName(parked.item, faction))} until ${until}.`;
   })();
   // The Banked line skips what another line already states (the resumed build, the parked item).
   const shownBanks = banks.filter((b) => !(buildChanged && sameItem(b.item, producing)) && b !== parked);

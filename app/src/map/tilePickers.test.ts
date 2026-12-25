@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { improveOverlayFor, pickerClick } from './tilePickers';
+import { improveOverlayFor, pickerClick, placeOverlayFor, placeSitesFor } from './tilePickers';
 import { useGame } from '../store';
 import { drawImproveHot } from './pickerDraw';
 import type { Hex, PlayerView } from '../types';
@@ -94,5 +94,24 @@ describe('pickerClick on a wonder site', () => {
     start(false);
     expect(pickerClick(site)).toBe(true);
     expect(useGame.getState().place?.pick).toEqual(site);
+  });
+});
+
+describe('the tile that holds a wonder\'s progress', () => {
+  const at = (q: number, building = 'MaribDam', banked = 0) => ({ item: { kind: 'Wonder', building, tile: { q, r: 0 } }, cost: 360, production_stored: banked, production_banked: banked });
+  const overlay = (options: unknown[], faction = 'India', hover: Hex | null = null) => {
+    const view = { me: 0, finished: false, players: [{ id: 0, faction }], cities: [{ id: 1, owner: 0, pos: { q: 0, r: 0 }, detail: { producing: null, options } }] } as unknown as PlayerView;
+    const place = { city: 1, building: 'MaribDam', intent: 'build', pick: null } as never;
+    return placeOverlayFor(placeSitesFor(view, { kind: 'city', id: 1 }, place, [], []), place, hover);
+  };
+
+  it('wears its progress on the map while the tile is chosen, whichever tile is hovered', () => {
+    const options = [at(1), at(2, 'MaribDam', 60), at(3, 'GreatLibrary', 90)];
+    expect(overlay(options)!.kept).toEqual({ tile: { q: 2, r: 0 }, text: '60/360' });
+    expect(overlay(options, 'India', { q: 1, r: 0 })).toMatchObject({ hover: { q: 1, r: 0 }, kept: { tile: { q: 2, r: 0 } } });
+  });
+
+  it('marks no tile when none holds progress', () => {
+    expect(overlay([at(1), at(2), at(3, 'GreatLibrary', 90)])!.kept).toBeUndefined();
   });
 });

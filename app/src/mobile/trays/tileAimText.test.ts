@@ -47,6 +47,12 @@ describe('the phone aim tray', () => {
     Object.assign(c.detail!.options[1]!, { production_stored: 80, production_banked: 60 });
     const open = tileAim(view(0, c), c, { city: 10, building: 'GreatLibrary', intent: 'build', preview: null }, [], []);
     expect(open.sub).toMatch(/^80 of 200 kept on Grassland, 1 tile [NESW]+$/);
+    // Tapped, that tile says so; another tile does not.
+    const place = { city: 10, building: 'GreatLibrary', intent: 'build' as const };
+    const tile = (o: { item: unknown }) => (o.item as { tile: { q: number; r: number } }).tile;
+    const [kept, other] = [c.detail!.options[1]!, c.detail!.options.find((o) => o.item.kind === 'Wonder' && o !== c.detail!.options[1])!];
+    expect(tileAim(view(0, c), c, { ...place, preview: tile(kept) }, [], []).sub).toMatch(/^80 of 200 kept here · gives up /);
+    expect(tileAim(view(0, c), c, { ...place, preview: tile(other) }, [], []).sub).not.toMatch(/kept/);
   });
   it('marks the free tiles of a terrain improvement, then names the tapped one and what it adds', () => {
     const farm = (q: number) => ({ item: { kind: 'Improvement', improvement: 'Farm', tile: { q, r: 0 } }, cost: 30, turns: 5,
