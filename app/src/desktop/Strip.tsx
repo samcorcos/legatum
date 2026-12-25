@@ -15,7 +15,7 @@ import { Amounts } from '../ui/Amounts';
 import { thousands } from '../score';
 import { signed } from '../ui/bits';
 import { DecadenceNote } from '../ui/DecadenceNote';
-import { queueSchedule, researchProgress, treatiseNotice, treatisePause, unpaidTreatise, withOrderedTreatise } from '../ui/eraResearch';
+import { allResearched, queueSchedule, researchProgress, treatiseNotice, treatisePause, unpaidTreatise, withOrderedTreatise } from '../ui/eraResearch';
 import { bankruptcyWarning, FORECAST_ASSUMPTIONS } from '../ui/forecastWarnings';
 import { BreakdownTable, Icon, Kbd, Tip, YieldIcon } from '../ui/index';
 import { PortraitRoundel } from '../ui/premium';
@@ -93,9 +93,10 @@ function Research({ view }: { view: PlayerView }) {
   const done = tech && tech === r.current && r.cost ? Math.min(1, Math.max(0, researchProgress(forecastView) / r.cost)) : 0;
   // With nothing queued, a goal fills the queue when the turn ends: nothing to choose.
   const goal = researchGoal(orders, r);
-  const name = tech ? TECH_NAME[tech] : goal ? `Heading for ${TECH_NAME[goal]}` : readOnly ? 'Idle' : 'Choose a technology';
+  const complete = allResearched(r);
+  const name = tech ? TECH_NAME[tech] : goal ? `Heading for ${TECH_NAME[goal]}` : complete ? 'Every technology is known' : readOnly ? 'Idle' : 'Choose a technology';
   return (
-    <button type="button" className={`d-research${tech || goal ? '' : ' needs'}`} data-advisor-target="research" aria-haspopup="dialog" title={treatiseNotice(forecastView) ?? undefined}
+    <button type="button" className={`d-research${tech || goal || complete ? '' : ' needs'}`} data-advisor-target="research" aria-haspopup="dialog" title={treatiseNotice(forecastView) ?? undefined}
       aria-label={tech ? `Research: ${name}${turns == null ? '' : `, ${counted(turns, 'turn')}`}` : `Research: ${name}`}
       onClick={() => { useGame.getState().set({ techOpen: true }); feel.select(); }}>
       <Icon name="milestone-six-techs" size={15} />

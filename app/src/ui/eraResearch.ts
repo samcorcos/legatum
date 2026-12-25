@@ -10,6 +10,9 @@ export const eraName = (era: number) => ERA_NAMES[era] ?? `Era ${era + 1}`;
 export const eraNumeral = (era: number) => ERA_NUMERALS[era] ?? String(era + 1);
 
 /** The techs this empire's research screens show: every tech but those its faction skips (they give it nothing). */
+/** Every technology this faction researches is known: nothing is left to choose. */
+export const allResearched = (r: ResearchView): boolean => researchCatalog(r).every((t) => r.known.includes(t.tech));
+
 export function researchCatalog(r: ResearchView): TechOption[] {
   const skipped = new Set(r.skipped ?? []);
   return r.catalog.filter((t) => !skipped.has(t.tech));

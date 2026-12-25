@@ -93,7 +93,7 @@
 .science-choice small { color: var(--ink-2); font: 400 12px/1.3 var(--sans); }
 .science-choice.chosen { border-color: var(--ink); background: var(--panel); box-shadow: inset 0 0 0 1px var(--ink); }
 .science-choice-mark { display: inline-flex; align-items: center; gap: 3px; margin-left: auto; font: 700 11px/1 var(--sans); text-transform: uppercase; letter-spacing: 0.05em; }
-@media (hover: hover) { .science-choice:hover { border-color: var(--ink); } }
+@media (hover: hover) { .science-choice:hover { border-color: var(--ink-2); } }
 .science-choice:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 /* A laptop-height window keeps every benefit row of a card in view even when a rule wraps to two lines. */

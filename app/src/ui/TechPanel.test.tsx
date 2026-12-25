@@ -212,6 +212,11 @@ it('keeps the finished tree under the Science choice, with nothing left to resea
   expect(container.querySelector<HTMLElement>('.tree-inspector')!.dataset.tech).toBe(v.research.catalog.at(-1)!.tech);
   click(container.querySelector('.tree-node')!);
   expect(container.querySelector<HTMLElement>('.tree-inspector')!.dataset.tech).toBe(container.querySelector<HTMLElement>('.tree-node')!.dataset.tech);
+  // With the details hidden, a click brings them back: the line above promises them.
+  click(container.querySelector('[data-testid="tree-details-toggle"]')!);
+  expect(container.querySelector('.tree-inspector')).toBeNull();
+  click(container.querySelector('.tree-node')!);
+  expect(container.querySelector('.tree-inspector')).not.toBeNull();
   expect(orders()).toEqual([]);
 });
 it('Science is written with a thousands separator, in the head and on a technology (#2459)', async () => {

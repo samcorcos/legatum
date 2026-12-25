@@ -210,7 +210,7 @@ export function TechTree({ view, faction, queue, schedule, goal, locked, complet
       onPointerLeave={() => { hover((was) => was === t ? null : was); setHoverAppend(false); }}>
       <button type="button" className={`tree-node ${state}${choice === t ? ' selected' : ''}${would ? ' previewed' : ''}`} data-tech={t} data-state={state} data-enter-activates tabIndex={choice === t ? 0 : -1} aria-pressed={choice === t}
         aria-label={`${TECH_NAME[t]}. ${n >= 0 ? `Research order ${n + 1}` : done ? 'Researched' : touch ? (queue.length ? 'Tap to switch research' : 'Tap to research') : queue.length ? 'Click to switch research, Shift+click to add to queue' : 'Click to research'}.`}
-        onClick={(e) => pick(t, e.shiftKey)}
+        onClick={(e) => { if (complete && detailsHidden) toggleDetails(); pick(t, e.shiftKey); }}
         onKeyDown={(e) => {
         const axis = e.key === 'ArrowLeft' || e.key === 'ArrowRight' ? 'x' : e.key === 'ArrowUp' || e.key === 'ArrowDown' ? 'y' : null;
         if (!axis) return;
