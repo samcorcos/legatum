@@ -4,7 +4,9 @@
 @group(1) @binding(0) var heights: texture_2d<f32>;
 @group(1) @binding(1) var lay: texture_2d<f32>;
 // A hex: 0 unknown, 1 remembered or 2 in sight, and `BURNT` where its work was pillaged. Its painted ground (`NONE` at sea). `WOOD`, `HILLS` or `PEAKS`, and four times its
-// field: 1 a farm, 2 a watered farm, 3 grazing. Sixteen times its natural wonder, from 1. Its roads, a bit for each edge from the east clockwise, with `TOWN` and `WALLED`.
+// field: 1 a farm, 2 a watered farm, 3 grazing. Sixteen times its natural wonder, from 1. Its roads, a bit for each edge from the east clockwise, with `TOWN` and `WALLED`, and
+// 256 times its yard: which way its land work is turned, from 1, and eight times the work's layer in `yards`. For a town,
+// how large it stands, in hundredths.
 @group(1) @binding(2) var hexes: texture_2d<u32>;
 // Distance inland, distance inside a river's bank, share of shallow sea, half that river's width.
 @group(1) @binding(3) var shore: texture_2d<f32>;
@@ -12,6 +14,8 @@
 @group(1) @binding(5) var grounds: texture_2d_array<f32>;
 @group(1) @binding(6) var repeated: sampler;
 @group(1) @binding(7) var wonders: texture_2d_array<f32>;
+// The ground round each kind of land work, facing north: how far off the work stands, and how dark the earth is.
+@group(1) @binding(8) var yards: texture_2d_array<f32>;
 @group(2) @binding(0) var store: texture_2d_array<f32>;
 // Where a page lies in the store, one square a page and one block of them a fineness.
 @group(2) @binding(1) var ready: texture_2d<u32>;
@@ -31,7 +35,7 @@ const PEAKS = 3u;
 const BURNT = 4u;
 const TOWN = 64u;
 const WALLED = 128u;
-// Natural wonders, in the order of their pack. `BUILT` is for a wonder an empire built.
+// Natural wonders, in the order of their pack. Then every one an empire built (`GROUND` in landmarks.rs).
 const BUILT = 15u;
 const ULURU = 1u;
 const CANYON = 2u;
@@ -308,7 +312,9 @@ fn roaded(ground: vec3f, p: vec2f, at: vec2f, bits: u32, wonder: u32, scale: f32
     let pixel = 1./scale;
     let ends = countOneBits(bits&63u) == 1u && (bits&TOWN) == 0u && wonder == 0u;
     let on = select(1.,smoothstep(1.,16.,length(at)+4.*grain(p,.35,scale)),ends);
-    let gate = select(2.45,mix(1.15,2.45,smoothstep(21.5,27.,length(at))),(bits&WALLED) != 0u);
+    // The gate is as large as its town.
+    let town = f32(bits>>8u)/100.;
+    let gate = select(2.45,mix(1.15*town,2.45,smoothstep(21.5*town,min(27.*town,31.),length(at))),(bits&WALLED) != 0u);
     let half_ = max(gate*mix(.45,1.,on),1.7*pixel);
     let grass = brushed_on(p,vec2(.33,.944),vec2(2.7,.5),.9,41u,scale);
     var way = 0.;
@@ -324,6 +330,31 @@ fn roaded(ground: vec3f, p: vec2f, at: vec2f, bits: u32, wonder: u32, scale: f32
     c = mix(c,mix(vec3(140.,135.,124.),vec3(196.,190.,176.),stone.z)/255.*(1.+.22*stone.y),.85*stone.x);
     // The grass is shorter and darker beside it.
     return vec4(mix(ground*(1.-.3*verge),pow(c,vec3(2.2)),road),road);
+}
+// Trodden earth under and round a land work, and a cart track from it to the road in the middle of the hex. Where no road
+// waits there, the track is lost in the grass.
+fn worn(ground: vec3f, p: vec2f, at: vec2f, ways: u32, scale: f32) -> vec3f {
+    let yard = ways>>8u;
+    if yard == 0u || (ways&TOWN) != 0u { return ground; }
+    let turn = (f32(yard&7u)-1.)*1.0471976;
+    let q = vec2(cos(turn)*at.x+sin(turn)*at.y,cos(turn)*at.y-sin(turn)*at.x);
+    let own = textureSampleLevel(yards,clamped,q/72.+.5,yard>>3u,0.).xy;
+    let grass = brushed_on(p,vec2(.33,.944),vec2(2.7,.5),.9,41u,scale);
+    let rough = 1.7*grain(p,.15,scale)+1.1*grain(p,.5,scale)+.8*grass.shade*grass.cover;
+    // It wears out before the hex ends, so no yard is cut off straight at the edge.
+    let inside = 31.177-max(abs(at.x),.5*abs(at.x)+.8660254*abs(at.y));
+    let trodden = (1.-smoothstep(.6,4.6,own.x*18.214-2.+2.*rough))*smoothstep(.3,3.6,inside-.9*rough);
+    let side = abs(q.x-2.2*sin(q.y*.21+f32(yard)));
+    let lost = select(smoothstep(-15.,-1.,q.y+3.*rough),0.,(ways&63u) != 0u);
+    let lane = (1.-smoothstep(1.4,2.9,max(side,max(q.y+1.,-21.-q.y))+.8*rough))*(1.-lost);
+    let ruts = lane*(1.-smoothstep(.2,.65,abs(side-1.1)+.25*rough));
+    var earth = mix(vec3(196.,184.,156.),vec3(158.,133.,97.),smoothstep(0.,.42,own.y));
+    // Dark earth is dark only on grass. On sand, dry plains and snow it takes on the ground's own tone, or it looks burnt.
+    let dark = smoothstep(.42,.9,own.y);
+    let green = smoothstep(0.,.06,ground.g-ground.r);
+    earth = mix(mix(earth,vec3(92.,78.,62.),dark)/255.,sqrt(ground),.5*dark*(1.-green));
+    earth *= 1.+.16*grain(p,.46,scale)+.18*grain(p,1.6,scale)+.07*grass.shade*grass.cover;
+    return mix(ground,pow(earth,vec3(2.2)),.86*max(trodden,.8*lane))*(1.-.24*ruts);
 }
 fn lay_at(p: vec2f, scale: f32) -> vec4f {
     let e = 1./(scale*vec2f(textureDimensions(lay)));
@@ -423,7 +454,8 @@ fn toned(p: vec2f, layer: i32, scale: f32, mean: vec3f, own: vec3f, contrast: f3
     return own/255.*(1.+contrast*(pow(painting(p,420.,layer,scale).rgb,vec3(1./2.2))/mean-1.));
 }
 
-// A farm's plots: eleven middles round the middle of a hex, the same lot turned and mirrored from farm to farm.
+// A farm's plots: eleven middles round the middle of a hex, the same lot turned and mirrored from farm to farm
+// (`PLOTS` in growth.rs plants hedges between them).
 const PLOTS = array<vec2f,11>(vec2(-12.9,-9.3),vec2(16.5,-7.8),vec2(-23.4,7.6),vec2(-7.5,19.9),vec2(9.4,-24.3),vec2(8.,4.6),
     vec2(-7.1,-22.7),vec2(17.5,18.),vec2(5.6,26.9),vec2(25.4,3.7),vec2(-6.9,5.5));
 const CROPS = array<vec4f,11>(vec4(150.,162.,104.,1.8),vec4(196.,180.,122.,1.224),vec4(146.,122.,92.,2.016),
@@ -616,6 +648,8 @@ fn painted(p: vec2f, scale: f32) -> vec4f {
     var base = pow(land(p,hex,n.hex,lay_at(p,scale),scale),vec3(2.2));
     let wonder = n.hex.z>>4u;
     if wonder != 0u && wonder != REEF && wonder != BUILT { base = wondered(base,p-middle(hex),wonder,scale); }
+    // Burnt soil hides what was trodden.
+    if (n.hex.x&BURNT) == 0u { base = worn(base,p,p-middle(hex),n.hex.w,scale); }
     let road = roaded(base,p,p-middle(hex),n.hex.w,wonder,scale);
     base = road.rgb;
     var river = River(base,vec3(0.),1e3,0.);

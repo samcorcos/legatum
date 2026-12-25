@@ -44,6 +44,7 @@ pub struct Ground {
     shore: Texture,
     grounds: Texture,
     wonders: Texture,
+    yards: Texture,
     store: Texture,
     ready: Texture,
     sheet: Texture,
@@ -155,6 +156,7 @@ impl Ground {
                     gpu::float(D2Array),
                     gpu::FILTERING,
                     gpu::float(D2Array),
+                    gpu::float(D2Array),
                 ],
             ),
             gpu::layout(d, &[gpu::float(D2Array), gpu::INTEGER, gpu::float(D2)]),
@@ -223,7 +225,7 @@ impl Ground {
             heights: small("heights", TextureFormat::R16Float),
             lay: small("lie of the land", plain),
             blank: false,
-            hexes: small("hexes", TextureFormat::Rgba8Uint),
+            hexes: small("hexes", TextureFormat::Rgba16Uint),
             shore: small("shores", plain),
             grounds: paint(
                 "painted grounds",
@@ -232,6 +234,7 @@ impl Ground {
                 TextureFormat::Rgba8UnormSrgb,
             ),
             wonders: small("wonders", TextureFormat::Rgba8UnormSrgb),
+            yards: small("yards", TextureFormat::Rg8Unorm),
             store: paint(
                 "stored ground",
                 [across * PAGE, down * PAGE, deep],
@@ -269,7 +272,7 @@ impl Ground {
         self.lay = lay.make(d);
         self.blank = true;
         let size = size.map(|v| v as u32);
-        self.hexes = data(d, "hexes", size, TextureFormat::Rgba8Uint);
+        self.hexes = data(d, "hexes", size, TextureFormat::Rgba16Uint);
         let pages = [w, h].map(|v| ((v as f32 + 2. * 16.) / pages::side(0)).ceil() as u32);
         let table = [pages[0], pages[1] * pages::LEVELS as u32];
         self.ready = data(d, "page table", table, TextureFormat::Rgba8Uint);
@@ -325,7 +328,7 @@ impl Ground {
         parts.into_iter().map(place).collect()
     }
 
-    pub fn write_hexes(&self, q: &Queue, hexes: &[[u8; 4]]) {
+    pub fn write_hexes(&self, q: &Queue, hexes: &[[u16; 4]]) {
         let all = [0, 0, self.hexes.width(), self.hexes.height()];
         gpu::write(q, &self.hexes, all, bytemuck::cast_slice(hexes));
     }
@@ -405,6 +408,29 @@ impl Ground {
         Ok(())
     }
 
+    /// Take the maps of the ground round each land work, a layer each.
+    pub fn yards(&mut self, d: &Device, q: &Queue, maps: &[[u8; 2]]) {
+        let side = super::works::YARD;
+        let size = [side, side, maps.len() as u32 / (side * side)];
+        let yards = Picture {
+            label: "yards",
+            size,
+            mips: 1,
+            samples: 1,
+            format: TextureFormat::Rg8Unorm,
+            usage: DATA,
+        }
+        .make(d);
+        let rows = wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(2 * side),
+            rows_per_image: Some(side),
+        };
+        let bytes = bytemuck::cast_slice(maps);
+        q.write_texture(yards.as_image_copy(), bytes, rows, yards.size());
+        (self.yards, self.groups) = (yards, None);
+    }
+
     /// Take the page's marks, colour already multiplied by cover. `copy` puts them in the place it is given.
     pub fn mark(
         &mut self,
@@ -441,8 +467,8 @@ impl Ground {
         let [heights, lay, hexes, shore] =
             [&self.heights, &self.lay, &self.hexes, &self.shore].map(view);
         let [ready, marks] = [&self.ready, &self.marks].map(view);
-        let [grounds, wonders, store] =
-            [&self.grounds, &self.wonders, &self.store].map(gpu::layers);
+        let [grounds, wonders, yards, store] =
+            [&self.grounds, &self.wonders, &self.yards, &self.store].map(gpu::layers);
         use BindingResource::{Sampler, TextureView};
         let land = [
             TextureView(&heights),
@@ -453,6 +479,7 @@ impl Ground {
             TextureView(&grounds),
             Sampler(&self.repeated),
             TextureView(&wonders),
+            TextureView(&yards),
         ];
         let store = [
             TextureView(&store),

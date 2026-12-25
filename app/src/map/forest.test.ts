@@ -71,3 +71,21 @@ describe('incremental forest', () => {
     expect(original).toEqual(saved);
   });
 });
+
+describe('the 3D map\'s copy of this scatter (crates/render/src/forest.rs)', () => {
+  it('plants the trees listed in the file both are checked against', async () => {
+    const kinds = { F: 'Forest', G: 'Grassland', P: 'Plains', D: 'Desert', T: 'Tundra', H: 'Hills', M: 'Mountains', C: 'Coast', O: 'Ocean', '-': null } as const;
+    // Mixed country, a wood to every rim of the map, and a cold belt with seas and unexplored gaps.
+    const maps: [number, number, string, number[]][] = [
+      [8, 7, 'FFGPFFFHFGDFPFTF', [20, 38, 39]],
+      [4, 3, 'F', [5]],
+      [6, 10, 'FFTFMF-FFCFOFFDDFP', [20, 21, 50]],
+    ];
+    const lines = maps.flatMap(([w, h, letters, cities]) => {
+      const land = Array.from({ length: w * h }, (_, i) => letters[(i * 7 + Math.floor(i / w) * 3) % letters.length]).join('');
+      const { trees } = buildForest({ w, h, terrainAt: (i) => kinds[land[i] as keyof typeof kinds], isCity: (i) => cities.includes(i) });
+      return [`map ${w} ${h} ${land} ${cities.join()}`, ...trees.map((t) => [t.x.toFixed(3), t.y.toFixed(3), t.tile, t.group, t.sprite, t.scale.toFixed(3), +t.flip, t.rank.toFixed(3)].join(' '))];
+    });
+    await expect(`${lines.join('\n')}\n`).toMatchFileSnapshot('../../../crates/render/tests/fixtures/forest-web.txt');
+  });
+});
