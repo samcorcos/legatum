@@ -613,11 +613,15 @@ pub fn design_stats(kind: UnitKind) -> UnitStats {
         // (maintainer, 2026-12-20; `bomber_veteran_tests`). The numbers differ because damage
         // follows the strength gap, which the era curve widens. What the strike lost against
         // units it keeps against city health (`siege_city_bonus`).
+        //
+        // A Jet Fighter duels at 58 like every Fighter, but strikes at 52: at 58 a level-3 one
+        // destroyed full-health level-1 Mechanised Infantry, which the Jet Bomber no longer
+        // does (#2292; `bomber_veteran_tests`).
         UnitKind::JetFighter => (
             470,
             1,
             58,
-            58,
+            52,
             JET_FIGHTER_STRIKE_RANGE,
             true,
             Some(TechId::JetEngines),
