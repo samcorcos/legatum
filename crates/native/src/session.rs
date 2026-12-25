@@ -5362,6 +5362,30 @@ mod tests {
             });
         let line = ended(&mut s).unwrap();
         assert!(line.starts_with("Your declaration puts you at War with "));
+        // A Join queued before that War says it won't happen, and why; without the War it stands, and a Decline always does.
+        let answered = |s: &mut ClientSession, accept, war: Option<Order>| {
+            s.plan.orders = vec![Order::RespondToProposal {
+                proposal: ProposalId(901),
+                accept,
+                explanation: None,
+            }];
+            s.plan.orders.extend(war);
+            let page = s.call(r#"{"m":"snapshot"}"#).unwrap().empire.unwrap();
+            let call = page.answers.into_iter().find(|a| a.call).unwrap();
+            assert!(!call.ended);
+            call.answered_line.unwrap()
+        };
+        let joining = "Joining the war when you end the turn";
+        assert_eq!(answered(&mut s, true, None), joining);
+        let line = answered(&mut s, true, Some(war(third)));
+        assert!(
+            line.starts_with(
+                "Joining the war won't happen. Your declaration puts you at War with "
+            ),
+            "{line}"
+        );
+        let line = answered(&mut s, false, Some(war(third)));
+        assert_eq!(line, "Declined when you end the turn");
     }
 
     /// A route's risk is told in the web's words (`path.ts::routeRiskText`), naming whose unit is in the way.

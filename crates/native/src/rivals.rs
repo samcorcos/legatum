@@ -858,7 +858,11 @@ pub fn empire_page(
             }),
     );
     let team_plan = team_orders(view, orders);
-    for card in answers.iter_mut().filter(|c| c.answered.is_none()) {
+    // An offer or call that a queued War or exit ends needs no answer, and a Join queued before it won't happen.
+    for card in answers
+        .iter_mut()
+        .filter(|c| c.answered.is_none() || (c.call && c.answered == Some(true)))
+    {
         let why = if card.call {
             let call = view.diplomacy.calls.iter().find(|c| c.id == card.id);
             call.and_then(|c| Some((c, call_ending(view, &team_plan, c)?)))
@@ -882,7 +886,10 @@ pub fn empire_page(
                     _ => format!("Ended by leaving the Alliance with {them}."),
                 })
         };
-        if let Some(why) = why {
+        let Some(why) = why else { continue };
+        if card.answered.is_some() {
+            card.answered_line = Some(format!("Joining the war won't happen. {why}"));
+        } else {
             card.lines = vec![format!("{why} You don't need to reply.")];
             card.replaces = None;
             card.ended = true;
