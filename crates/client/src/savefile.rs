@@ -117,17 +117,17 @@ pub fn load_error_message(detail: &str, playtest: Option<&str>) -> String {
 /// TS `earlierTurnForecast`: which turns are played again, and that what was done in them, and any orders given this
 /// turn (`orders`), is lost.
 pub fn earlier_turn_forecast(pick: u32, current: u32, orders: bool) -> String {
-    let played = if pick + 1 >= current {
-        format!("Turn {pick} is played again. What you did in it is lost.")
+    let lost = if orders {
+        ", and your orders this turn, are lost."
+    } else {
+        " is lost."
+    };
+    if pick + 1 >= current {
+        format!("Turn {pick} is played again. What you did in it{lost}")
     } else {
         let last = current - 1;
         let joined = if last - pick == 1 { "and" } else { "to" };
-        format!("Turns {pick} {joined} {last} are played again. What you did in them is lost.")
-    };
-    if orders {
-        played + " The orders you gave this turn are lost too."
-    } else {
-        played
+        format!("Turns {pick} {joined} {last} are played again. What you did in them{lost}")
     }
 }
 
@@ -242,8 +242,12 @@ mod tests {
             "Turns 9 to 11 are played again. What you did in them is lost."
         );
         assert_eq!(
+            earlier_turn_forecast(9, 12, true),
+            "Turns 9 to 11 are played again. What you did in them, and your orders this turn, are lost."
+        );
+        assert_eq!(
             earlier_turn_forecast(11, 12, true),
-            "Turn 11 is played again. What you did in it is lost. The orders you gave this turn are lost too."
+            "Turn 11 is played again. What you did in it, and your orders this turn, are lost."
         );
         let at = "2026-12-16T10:00:00.000Z";
         let ms = parse_iso_timestamp(at).unwrap();

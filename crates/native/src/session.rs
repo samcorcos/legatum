@@ -4622,7 +4622,7 @@ mod tests {
         assert!(
             s.earlier_turns(&dir, 3_000, 0).turns[0]
                 .forecast
-                .ends_with("The orders you gave this turn are lost too.")
+                .ends_with(", and your orders this turn, are lost.")
         );
         // Only a kept, earlier turn opens; the session it came from is untouched by a refusal.
         assert_eq!(

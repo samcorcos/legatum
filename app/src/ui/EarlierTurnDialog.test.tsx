@@ -45,7 +45,7 @@ it('lists the earlier kept turns, newest first, and goes back to the one chosen'
   expect(forecast()).toBe('Turn 4 is played again. What you did in it is lost.');
   // Orders already given this turn go too, whichever seat on this screen gave them.
   await act(async () => useGame.setState({ orders: [[], [{ type: 'SkipUnit', unit: 1 }]] }));
-  expect(forecast()).toBe('Turn 4 is played again. What you did in it is lost. The orders you gave this turn are lost too.');
+  expect(forecast()).toBe('Turn 4 is played again. What you did in it, and your orders this turn, are lost.');
   await act(async () => useGame.setState({ orders: [[], []] }));
   expect(forecast()).toBe('Turn 4 is played again. What you did in it is lost.');
   // Turn 2 is gzipped in storage: it still opens.

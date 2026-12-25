@@ -24,9 +24,9 @@ export const ordersGiven = (s: { orders: readonly (readonly unknown[])[] }): boo
 /** Which turns are played again, and that what was done in them, and any orders given this turn (`orders`), is lost. */
 export function earlierTurnForecast(pick: number, current: number, orders: boolean): string {
   const last = current - 1;
-  const played = pick === last ? `Turn ${pick} is played again. What you did in it is lost.`
-    : `Turns ${pick} ${last - pick === 1 ? 'and' : 'to'} ${last} are played again. What you did in them is lost.`;
-  return orders ? `${played} The orders you gave this turn are lost too.` : played;
+  const lost = orders ? ', and your orders this turn, are lost.' : ' is lost.';
+  return pick === last ? `Turn ${pick} is played again. What you did in it${lost}`
+    : `Turns ${pick} ${last - pick === 1 ? 'and' : 'to'} ${last} are played again. What you did in them${lost}`;
 }
 
 /** How long ago a turn was saved: "just now", "12 min ago", "3 hours ago", then the day ("16 Dec"). */
